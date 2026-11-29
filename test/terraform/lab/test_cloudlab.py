@@ -1,9 +1,11 @@
 """Managed cloud batches must preflight, isolate owners and clean every cloud.
 
 The lifecycle tests run the real Terraform executable against fixture
-cluster/deployment roots built from terraform_data, so init, plan, apply,
-output, destroy and state readback are actual. Provider CLIs are replaced by
-recorded answers on PATH; the cluster API is a real local TLS listener.
+platform, cluster and deployment roots built from terraform_data, so init,
+plan, apply, output, destroy and state readback are actual. Provider CLIs and
+the lab helper are replaced by recorded answers on PATH; the cluster API is a
+real local TLS listener. Onboarding is replaced by a recorder here, since
+test_onboard.py drives it against a real HTTPS platform and provider.
 """
 
 import argparse
@@ -76,6 +78,37 @@ output "cluster" {
 }
 """
 
+PLATFORM_ROOT = """
+terraform {
+  backend "local" {}
+}
+variable "ownership" {
+  type = object({ owner = string, batch = string, expires_at = string, labels = map(string) })
+}
+variable "provider_name" { type = string }
+variable "domain_name" { type = string }
+variable "operator_keys" { type = list(object({ id = string, secret_sha256 = string })) }
+variable "idp" {
+  type      = object({ client_id = string, client_secret = string, user_email = string, user_password_bcrypt = string })
+  sensitive = true
+}
+variable "idp_image" { type = string }
+resource "terraform_data" "platform" {
+  input = { tags = { "io.infraweave.lab.owner" = var.ownership.owner }, image = var.idp_image }
+}
+output "platform" {
+  value = {
+    schema = 1, kind = "platform", provider = var.provider_name, owner = var.ownership.owner,
+    batch = var.ownership.batch, public_url = "https://${var.domain_name}",
+    idp = { issuer = "https://idp.${var.domain_name}" }
+  }
+}
+output "inventory" {
+  value = [{ kind = "platform", id = "platform/${var.ownership.owner}", scope = "region", owned = true,
+             owner = var.ownership.owner, lifecycle = "deployment" }]
+}
+"""
+
 DEPLOYMENT_ROOT = """
 terraform {
   backend "local" {}
@@ -88,6 +121,9 @@ variable "cloud" {
 }
 variable "cluster_stage" { type = any }
 variable "cluster" { type = any }
+variable "server" {
+  type = object({ endpoint = string, tls = object({ system_roots = bool }) })
+}
 variable "pools" { type = any }
 variable "reported_owner" {
   type    = string
@@ -167,6 +203,9 @@ def answers(overrides=()):
         {"cli": "kubectl", "match": ["delete"]},
         {"cli": "kubectl", "match": ["get", "--ignore-not-found"], "stdout": ""},
         {"cli": "kubectl", "match": ["get namespace"], "stdout": "namespace/iw-workers\n"},
+        {"cli": "infraweave-lab", "match": ["hash-password --scheme break-glass"],
+         "stdout": "$pbkdf2-sha256$i=600000$c2FsdA$aGFzaA\n"},
+        {"cli": "infraweave-lab", "match": ["hash-password --scheme dex"], "stdout": "$2a$12$" + "a" * 53 + "\n"},
     ]
     return rules
 
@@ -211,13 +250,21 @@ def cluster_api(cert, key):
         server.close()
 
 
+CONTROLLER = {"id": "01JABCDEFGHJKMNPQRSTVWXYZ0", "secret": "iwk_m4nagement-s3cr3t"}
+
+
 class Lab:
     """A private workspace: fixture roots, recorded CLIs, inputs and a TLS cluster API."""
 
-    def __init__(self, root, failing=(), reported_owner=None):
+    def __init__(self, root, failing=(), reported_owner=None, onboarding=None):
         self.root = root
         self.roots = root / "roots"
+        self.platform_roots = root / "platform-roots"
         for name in cloud.CLOUDS:
+            path = self.platform_roots / name
+            path.mkdir(parents=True)
+            (path / "versions.tf").write_text(PLATFORM_ROOT)
+            (path / ".terraform.lock.hcl").write_text("")
             for stage, source in (("cluster", CLUSTER_ROOT), ("deployment", DEPLOYMENT_ROOT)):
                 path = self.roots / name / stage
                 path.mkdir(parents=True)
@@ -225,7 +272,7 @@ class Lab:
                 (path / ".terraform.lock.hcl").write_text("")
         self.bin = root / "bin"
         self.bin.mkdir()
-        for name in ("aws", "az", "gcloud", "kubectl"):
+        for name in ("aws", "az", "gcloud", "kubectl", "infraweave-lab"):
             (self.bin / name).write_text(FAKE_CLI)
             (self.bin / name).chmod(0o700)
         self.rules = root / "answers.json"
@@ -233,11 +280,32 @@ class Lab:
         self.answer()
         self.cert, self.key = certificate(root, "cluster")
         self.failing, self.reported_owner = set(failing), reported_owner or {}
+        # onboarding, when given, is the exception onboarding raises.
+        self.onboarding, self.onboarded, self.offboarded = onboarding, [], []
+
+    def onboard(self, directory, platform, secrets, owner, journal=None, context=None):
+        record = {"organization": "iwlab-" + owner[-10:], "account": "lab", "status": "creating"}
+        journal(record)
+        self.onboarded.append({"platform": platform, "secrets": secrets, "owner": owner})
+        if self.onboarding:
+            raise self.onboarding
+        for name in ("controller", "admin"):
+            with open(directory / (name + ".json"), "x", opener=lambda path, flags: os.open(path, flags, 0o600)) as output:
+                json.dump(CONTROLLER, output)
+        record.update(status="onboarded", keys={"controller": CONTROLLER["id"], "admin": CONTROLLER["id"]})
+        journal(record)
+        return record
+
+    def offboard(self, platform, secrets, record, context=None):
+        self.offboarded.append({"platform": platform, "record": dict(record), "operator": secrets["operator"]["id"]})
+        return {"organization": "absent"}
 
     def answer(self, overrides=()):
         self.rules.write_text(json.dumps(answers(overrides)))
 
-    def inputs(self, clouds, endpoint, capacity=2, mode=0o600, setup=None, **extra):
+    def inputs(self, clouds, endpoint, capacity=2, mode=0o600, setup=None, platform=None, **extra):
+        """Each cloud's inputs; the platform cloud, by default the first, adds its platform section."""
+        platform = platform or clouds[0]
         paths = []
         for name in clouds:
             path = self.root / (name + "-inputs.json")
@@ -251,6 +319,8 @@ class Lab:
             value = {"cloud": {"provider": name, "identifiers": IDS[name]}, "cluster": cluster, "deployment": deployment}
             if setup is not None:
                 value["setup"] = setup
+            if name == platform:
+                value["platform"] = {"provider_name": name, "domain_name": name + ".lab.example.test"}
             path.write_text(json.dumps(value))
             path.chmod(mode)
             paths.append(name + "=" + str(path))
@@ -260,7 +330,11 @@ class Lab:
     def active(self):
         environment = {"PATH": str(self.bin) + os.pathsep + os.environ["PATH"], "FAKE_CLOUD": str(self.rules),
                        "FAKE_CLOUD_LOG": str(self.calls)}
-        with patch.dict(os.environ, environment), patch.object(cloud, "ROOTS", self.roots):
+        with patch.dict(os.environ, environment), patch.object(cloud, "ROOTS", self.roots), \
+                patch.object(cloud, "PLATFORM_ROOTS", self.platform_roots), \
+                patch.object(cloud.onboarding, "onboard", side_effect=self.onboard), \
+                patch.object(cloud.onboarding, "offboard", side_effect=self.offboard), \
+                patch.object(cloud.onboarding, "wait_ready"):
             yield
 
 
@@ -332,6 +406,8 @@ class CloudBatchTests(unittest.TestCase):
                 feature = lab.REPO / "test/acceptance" / definition["features"]
                 self.assertTrue(feature.is_file())
                 self.assertIn("@managed-cloud-workers", feature.read_text().splitlines()[0])
+        self.assertEqual(cloud.definition("workers-aws")["platform"], "aws")
+        self.assertEqual(cloud.definition("workers-multicloud")["platform"], "aws")
         with self.assertRaises(ValueError):
             cloud.definition("policies")
         batches = self.root / "batches"
@@ -343,7 +419,9 @@ class CloudBatchTests(unittest.TestCase):
                              ("duplicate-cloud", lambda d: d.update(clouds=["aws", "aws"])),
                              ("parallelism", lambda d: d["bounds"].update(parallelism=2)),
                              ("boolean-bound", lambda d: d["bounds"].update(parallelism=True)),
-                             ("extra-key", lambda d: d.update(region="eu-west-1"))):
+                             ("extra-key", lambda d: d.update(region="eu-west-1")),
+                             ("foreign-platform", lambda d: d.update(platform="google")),
+                             ("unnamed-platform", lambda d: d.update(clouds=["aws", "azure"], bounds=dict(d["bounds"])))):
             with self.subTest(definition=name):
                 candidate = json.loads(json.dumps(valid))
                 mutate(candidate)
@@ -355,7 +433,7 @@ class CloudBatchTests(unittest.TestCase):
         workspace = Lab(self.root)
         bounds = cloud.definition("workers-aws")["bounds"]
         path = Path(workspace.inputs(["aws"], "https://127.0.0.1:1")[0].split("=", 1)[1])
-        self.assertEqual(cloud.read_inputs("aws", path, bounds)["cloud"]["identifiers"], IDS["aws"])
+        self.assertEqual(cloud.read_inputs("aws", path, bounds, platform=True)["cloud"]["identifiers"], IDS["aws"])
         original = json.loads(path.read_text())
         for name, mutate, message in (
                 ("readable", None, "private"),
@@ -364,6 +442,10 @@ class CloudBatchTests(unittest.TestCase):
                 ("identifier", lambda d: d["cloud"]["identifiers"].update(account_id="12"), "account_id"),
                 ("discovery", lambda d: d["cloud"]["identifiers"].pop("region"), "exactly"),
                 ("reserved", lambda d: d["cluster"].update(ownership={}), "coordinator"),
+                ("server", lambda d: d["deployment"].update(server={}), "coordinator"),
+                ("platform-reserved", lambda d: d["platform"].update(idp={}), "coordinator"),
+                ("platform-shape", lambda d: d.update(platform=[]), "object"),
+                ("platform-missing", lambda d: d.pop("platform"), "exactly"),
                 ("mode", lambda d: d["deployment"]["cluster"].update(mode="adopt"), "create or existing"),
                 ("existing", lambda d: d["deployment"]["cluster"].update(existing_id="arn"), "existing_id"),
                 ("capacity", lambda d: d["deployment"]["pools"][0].update(capacity=5), "batch bound"),
@@ -375,7 +457,11 @@ class CloudBatchTests(unittest.TestCase):
                 path.write_text(json.dumps(candidate))
                 path.chmod(0o644 if mutate is None else 0o600)
                 with self.assertRaisesRegex(ValueError, message):
-                    cloud.read_inputs("aws", path, bounds)
+                    cloud.read_inputs("aws", path, bounds, platform=True)
+        # Only the platform cloud takes a platform section.
+        path.write_text(json.dumps(original))
+        with self.assertRaisesRegex(ValueError, "exactly"):
+            cloud.read_inputs("aws", path, bounds)
         with self.assertRaisesRegex(ValueError, "no private inputs"):
             cloud.read_inputs("aws", None, bounds)
         for value in (["aws"], ["aws=relative.json"], ["other=/x"], ["aws=/a", "aws=/b"]):
@@ -477,18 +563,121 @@ class CloudBatchTests(unittest.TestCase):
             for key in cloud.REDACTED:
                 if key in values:
                     self.assertNotIn(values[key], published)
+        # One platform, on aws, hosts every cloud's pools and is onboarded and
+        # offboarded once; its stage is destroyed after every deployment.
+        self.assertEqual([call["platform"]["public_url"] for call in workspace.onboarded], ["https://aws.lab.example.test"])
+        self.assertEqual(len(workspace.offboarded), 1)
+        self.assertEqual(workers["platform"]["provider"], "aws")
+        self.assertEqual(workers["platform"]["public_url"], "https://aws.lab.example.test")
+        self.assertEqual(cleanup["clouds"]["aws"]["stages"]["platform"]["state"], "destroyed")
+        self.assertEqual(cleanup["clouds"]["aws"]["offboarding"], {"organization": "absent"})
+        self.assertNotIn("platform", cleanup["clouds"]["azure"]["stages"])
+        self.assertEqual(len(lab.read_json(directory / "clouds/aws/platform/terraform.tfstate")["resources"]), 0)
+        for private in cloud.PRIVATE_FILES:
+            self.assertFalse((directory / "clouds/aws/platform" / private).exists())
+        self.assertEqual(list((directory / "onboarding").iterdir()), [])
+        self.assertIn({"kind": "platform", "id": "platform/" + journal["owner"], "owned": True, "lifecycle": "deployment",
+                       "outcome": "absent"}, cleanup["clouds"]["aws"]["readback"]["inventory"])
+        # The generated credentials never reach the journal or the evidence.
+        generated = workspace.onboarded[0]["secrets"]
+        private = [generated["operator"]["secret"], generated["break_glass"]["password"], generated["idp"]["client_secret"],
+                   generated["idp"]["user_password"]]
+        self.assertTrue(all(len(value) >= 32 for value in private))
+        self.assertRegex(generated["operator"]["id"], cloud.ULID.pattern)
+        for value in private:
+            self.assertNotIn(value, published)
+            self.assertNotIn(value, (directory / "deployment.json").read_text())
+            self.assertNotIn(value, workspace.calls.read_text())
         # A repeated teardown needs neither the removed variables nor the plans.
         with workspace.active():
             again = cloud.down(directory)
         self.assertTrue(again["passed"])
         self.assertEqual(again["clouds"]["aws"]["stages"]["cluster"]["state"], "empty")
+        self.assertEqual(again["clouds"]["aws"]["stages"]["platform"]["state"], "empty")
+        self.assertEqual(again["clouds"]["aws"]["offboarding"], {"state": "offboarded"})
+
+    def test_deployments_register_with_the_platform_through_the_minted_key(self):
+        workspace = Lab(self.root)
+        with cluster_api(workspace.cert, workspace.key) as endpoint, \
+                patch.object(cloud, "apply_stage", wraps=cloud.apply_stage) as staged:
+            directory, result, _acceptance, _down = self.run_batch(workspace, "workers-aws",
+                                                                  self.setup_inputs(workspace, endpoint))
+        self.assertIsInstance(result, dict, result)
+        self.assertEqual([call.args[2] for call in staged.call_args_list], ["platform", "cluster", "deployment"])
+        config = staged.call_args_list[2].args[4]
+        self.assertEqual(config["deployment"]["server"], {"endpoint": "https://aws.lab.example.test",
+                                                          "tls": {"system_roots": True}})
+        self.assertEqual(config["setup"]["management_credentials"], str(directory / "onboarding/controller.json"))
+        calls = workspace.calls.read_text()
+        # The helper hashes both passwords from standard input alone.
+        self.assertIn("infraweave-lab hash-password --scheme break-glass", calls)
+        self.assertIn("infraweave-lab hash-password --scheme dex", calls)
+        self.assertNotIn(workspace.onboarded[0]["secrets"]["break_glass"]["password"], calls)
+
+    def test_platform_variables_carry_hashes_and_the_pinned_identity_provider(self):
+        secrets = {"operator": {"id": "01JABCDEFGHJKMNPQRSTVWXYZ0", "secret": "operator-secret"},
+                   "idp": {"client_id": "infraweave-lab", "client_secret": "c" * 43, "user_email": cloud.LAB_USER,
+                           "user_password": "user-password", "user_password_bcrypt": "$2a$12$hash"}}
+        journal = {"owner": "iw-lab-owner", "batch": "workers-aws", "expiresAt": "2026-01-01T00:00:00Z"}
+        variables = cloud.platform_variables({"platform": {"domain_name": "lab.example.test"}}, journal, secrets)
+        self.assertEqual(variables["operator_keys"], [{"id": "01JABCDEFGHJKMNPQRSTVWXYZ0",
+                                                        "secret_sha256": __import__("hashlib").sha256(b"operator-secret").hexdigest()}])
+        self.assertNotIn("user_password", variables["idp"])
+        self.assertEqual(variables["idp_image"], lab.image("ImageDex"))
+        self.assertEqual(variables["domain_name"], "lab.example.test")
+        for output, message in (({"schema": 1, "kind": "platform", "provider": "azure", "owner": "iw-lab-owner",
+                                  "batch": "workers-aws"}, "another"),
+                                ({"schema": 1, "kind": "platform", "provider": "aws", "owner": "iw-lab-owner",
+                                  "batch": "workers-aws", "public_url": "http://lab", "idp": {"issuer": "https://idp"}},
+                                 "public_url")):
+            with self.assertRaisesRegex(ValueError, message):
+                cloud.validate_platform("aws", output, journal)
+
+    def test_a_failed_hash_names_no_password(self):
+        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "", "boom")):
+            with self.assertRaises(RuntimeError) as raised:
+                cloud.hash_password("infraweave-lab", "dex", "s3cret-password")
+        self.assertNotIn("s3cret", str(raised.exception))
+        with self.assertRaisesRegex(RuntimeError, "could not hash"):
+            cloud.hash_password(str(self.root / "missing"), "dex", "s3cret-password")
+
+    def test_failed_onboarding_still_offboards_and_destroys_the_platform(self):
+        workspace = Lab(self.root, onboarding=RuntimeError("account claim answered 409"))
+        with cluster_api(workspace.cert, workspace.key) as endpoint:
+            directory, error, acceptance, _down = self.run_batch(workspace, "workers-aws",
+                                                                 workspace.inputs(["aws"], endpoint))
+        self.assertIsInstance(error, RuntimeError)
+        self.assertIn("account claim", str(error))
+        acceptance.assert_not_called()
+        cleanup = lab.read_json(directory / "cleanup.json")
+        self.assertTrue(cleanup["passed"], cleanup)
+        self.assertEqual(len(workspace.offboarded), 1)
+        self.assertEqual(workspace.offboarded[0]["record"]["status"], "creating")
+        self.assertEqual(cleanup["clouds"]["aws"]["stages"]["platform"]["state"], "destroyed")
+        self.assertEqual(cleanup["clouds"]["aws"]["stages"]["cluster"]["state"], "never-applied")
+
+    def test_failed_offboarding_destroys_the_platform_and_fails_the_batch(self):
+        workspace = Lab(self.root)
+        directory = self.root / "owned"
+        with cluster_api(workspace.cert, workspace.key) as endpoint, workspace.active(), \
+                patch.object(lab, "up", side_effect=platform_up), patch.object(lab, "down", return_value={"passed": True}):
+            cloud.up(directory, "workers-aws", TERRAFORM, "infraweave-lab", "iw-lab-owned",
+                     cloud.parse_inputs(workspace.inputs(["aws"], endpoint)))
+            with patch.object(cloud.onboarding, "offboard", side_effect=RuntimeError("organization delete answered 503")):
+                with self.assertRaisesRegex(RuntimeError, "could not verify absence"):
+                    cloud.down(directory)
+            failed = lab.read_json(directory / "cleanup.json")["clouds"]["aws"]
+            self.assertFalse(failed["passed"])
+            self.assertIn("503", failed["offboarding"]["error"])
+            self.assertEqual(failed["stages"]["platform"]["state"], "destroyed")
+            # The secrets stay for a retry, which offboards.
+            self.assertTrue((directory / "clouds/aws/platform/secrets.json").exists())
+            self.assertTrue(cloud.down(directory)["passed"])
+        self.assertEqual(len(workspace.offboarded), 1)
 
     def setup_inputs(self, workspace, endpoint):
-        management = self.root / "management.json"
-        management.write_text(json.dumps({"id": "01JABCDEFGHJKMNPQRSTVWXYZ0", "secret": "iwk_m4nagement-s3cr3t"}))
-        management.chmod(0o600)
         return workspace.inputs(
-            ["aws"], endpoint, setup={"management_credentials": str(management)},
+            ["aws"], endpoint, setup={},
             namespace={"name": "iw-workers", "setup_owned": True},
             management_credentials_ref={"name": "management", "id_key": "id", "secret_key": "secret"},
             pools=[{"resource_name": "stable", "mode": "Managed", "capacity": 2, "credentials_ref": "stable-credentials"}])
@@ -551,12 +740,15 @@ class CloudBatchTests(unittest.TestCase):
         workspace = Lab(self.root)
         bounds = cloud.definition("workers-aws")["bounds"]
         path = Path(self.setup_inputs(workspace, "https://127.0.0.1:1")[0].split("=", 1)[1])
-        self.assertIn("setup", cloud.read_inputs("aws", path, bounds))
+        self.assertIn("setup", cloud.read_inputs("aws", path, bounds, platform=True))
         original = json.loads(path.read_text())
+        public = {"resource_name": "public", "mode": "Public", "capacity": 1, "credentials_ref": "public-credentials"}
         for name, mutate, message in (
-                ("relative", lambda d: d["setup"].update(management_credentials="management.json"), "absolute"),
+                ("supplied-controller", lambda d: d["setup"].update(management_credentials="/m.json"),
+                 "only pool_credentials"),
                 ("unknown", lambda d: d["setup"].update(kubeconfig="/k"), "only"),
-                ("unreferenced", lambda d: d["deployment"].pop("management_credentials_ref"), "only for"),
+                ("relative", lambda d: (d["deployment"]["pools"].append(public),
+                                        d["setup"].update(pool_credentials={"public": "p.json"})), "absolute"),
                 ("managed-file", lambda d: d["setup"].update(pool_credentials={"stable": "/p.json"}), "Existing and Public"),
                 ("namespace", lambda d: d["deployment"].pop("namespace"), "setup_owned")):
             with self.subTest(case=name):
@@ -564,12 +756,12 @@ class CloudBatchTests(unittest.TestCase):
                 mutate(candidate)
                 path.write_text(json.dumps(candidate))
                 with self.assertRaisesRegex(ValueError, message):
-                    cloud.read_inputs("aws", path, bounds)
+                    cloud.read_inputs("aws", path, bounds, platform=True)
         candidate = json.loads(json.dumps(original))
         candidate["cloud"] = {"provider": "azure", "identifiers": IDS["azure"]}
         path.write_text(json.dumps(candidate))
         with self.assertRaisesRegex(ValueError, "ships with its cloud delivery"):
-            cloud.read_inputs("azure", path, bounds)
+            cloud.read_inputs("azure", path, bounds, platform=True)
         loose = self.root / "loose.json"
         loose.write_text(json.dumps({"id": "x", "secret": "y"}))
         loose.chmod(0o644)
@@ -668,7 +860,7 @@ class CloudBatchTests(unittest.TestCase):
             self.assertFalse(remaining["passed"])
             self.assertEqual(remaining["checks"][0], {"check": "owner-search", "outcome": "present", "remaining": 1})
             self.assertEqual({item["kind"]: item["outcome"] for item in remaining["inventory"]},
-                             {"cluster": "present", "namespace": "absent"})
+                             {"cluster": "present", "namespace": "absent", "platform": "absent"})
             workspace.answer()
             self.assertTrue(cloud.down(directory)["passed"])
         self.assertFalse((directory / "clouds/azure/deployment/variables.tfvars.json").exists())
