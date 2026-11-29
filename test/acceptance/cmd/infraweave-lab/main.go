@@ -182,6 +182,6 @@ func command() *cobra.Command {
 		},
 	}
 	verify.Flags().StringVar(&manifest, "manifest", "", "Private Terraform acceptance manifest")
-	root.AddCommand(setup, readiness, restore, install, tunnel, urlCommand, stopCommand, pki, verify)
+	root.AddCommand(setup, readiness, restore, install, tunnel, urlCommand, stopCommand, pki, verify, hashPasswordCommand())
 	return root
 }
