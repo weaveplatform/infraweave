@@ -48,3 +48,9 @@ variable "grantable_roles" {
     error_message = "grantable_roles must not name a role that grants access, administers a service or impersonates a service account."
   }
 }
+
+variable "lab_dns_managed_zone" {
+  description = "dns/google's dns_managed_zone, where platform applies create their A records. Null grants no record changes, so platform/google applies only with its dns_managed_zone null."
+  type        = string
+  default     = null
+}

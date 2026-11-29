@@ -205,3 +205,13 @@ variable "idp" {
     error_message = "idp.user_password_bcrypt must be a bcrypt hash and idp.client_secret at least 32 characters."
   }
 }
+
+variable "role_scope" {
+  description = "workers-identity/aws's stage_scope, when that root's CI role applies this one: the execution and task roles then take its name prefix, IAM path and permissions boundary, the only roles the CI role may create. Null creates them unscoped, for an apply with administrator credentials."
+  type = object({
+    name_prefix          = string
+    iam_path             = string
+    permissions_boundary = string
+  })
+  default = null
+}

@@ -157,3 +157,15 @@ variable "idp" {
     error_message = "idp.user_password_bcrypt must be a bcrypt hash and idp.client_secret at least 32 characters."
   }
 }
+
+variable "resource_group_name" {
+  description = "An existing resource group the platform lives in: workers-identity/azure's platform_resource_group_name, when that root's CI identity applies this one, since it may create nothing outside it. Null creates the group <owner>-platform. An existing group holds one batch's platform at a time, since the platform's resource names are fixed within it."
+  type        = string
+  default     = null
+}
+
+variable "register_resource_providers" {
+  description = "Whether the provider registers the resource providers the platform uses. False when workers-identity/azure's CI identity applies the root, since it may register none and that root registers them."
+  type        = bool
+  default     = true
+}

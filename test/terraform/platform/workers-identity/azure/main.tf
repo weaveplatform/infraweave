@@ -4,7 +4,8 @@
 # networks and their managed identities in one dedicated resource group,
 # assigns a fixed set of roles there, and reads the quota, resource and
 # cluster inventory preflight and cleanup check across the subscription.
-# Nothing is registered in the tenant's directory.
+# platform.tf adds the group platform/azure builds in. Nothing is
+# registered in the tenant's directory.
 
 locals {
   subscription = "/subscriptions/${var.subscription_id}"

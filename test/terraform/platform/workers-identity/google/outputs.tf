@@ -14,3 +14,11 @@ output "service_account" {
 output "node_service_account" {
   value = google_service_account.node.email
 }
+
+# platform/google's service_accounts in WORKERS_GOOGLE_INPUTS.
+output "platform_service_accounts" {
+  value = {
+    platform = google_service_account.platform.email
+    idp      = google_service_account.idp.email
+  }
+}

@@ -13,11 +13,16 @@ provider "azurerm" {
   features {}
   subscription_id = var.subscription_id
   # The worker identity cannot register resource providers, so the stages
-  # register none and applying this root registers the ones they use.
+  # and platform/azure register none and applying this root registers the
+  # ones they use.
   resource_providers_to_register = [
+    "Microsoft.App",
     "Microsoft.Compute",
     "Microsoft.ContainerService",
+    "Microsoft.DBforPostgreSQL",
+    "Microsoft.KeyVault",
     "Microsoft.ManagedIdentity",
     "Microsoft.Network",
+    "Microsoft.OperationalInsights",
   ]
 }

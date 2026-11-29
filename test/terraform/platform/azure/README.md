@@ -81,6 +81,8 @@ belongs to `azure_pg_admin` and is not a superuser.
 | `idp_image` | yes | Dex pinned by digest: `test/deps/images.go`'s `ImageDex` |
 | `idp` | yes | `{client_id, client_secret, user_email, user_password_bcrypt}`, sensitive, which `cloudlab.py` generates per batch: Dex's one client, whose redirect URI is `<public_url>/auth/oidc/callback`, and its one static user |
 | `operator_keys` | no | `auth.operator.keys`: `{id, secret_sha256}` with a ULID and the lower-case hex SHA-256 of a secret that only the runner holds. Never use the acceptance harness's derived operator key on this public server |
+| `resource_group_name` | no | an existing group to build in, `workers-identity/azure`'s `platform_resource_group_name` when its CI identity applies the root; it holds one batch's platform at a time. Null creates `<owner>-platform` |
+| `register_resource_providers` | no | `true`; `false` when `workers-identity/azure`'s CI identity applies the root, which registers them instead |
 | `location` | no | `uksouth` |
 | `vnet_cidr` | no | `10.72.0.0/16`, a /22 or larger |
 | `cpu`, `memory` | no | Each replica's size: `1` and `2Gi` |

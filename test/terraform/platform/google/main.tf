@@ -43,7 +43,7 @@ locals {
 
   # Cloud SQL names a service account's IAM database user by its email
   # without the .gserviceaccount.com suffix.
-  database_user = trimsuffix(google_service_account.platform.email, ".gserviceaccount.com")
+  database_user = trimsuffix(local.platform_account.email, ".gserviceaccount.com")
 
   # Cloud Run routes requests to one container port, the API listener's.
   # The probes reach the admin listener on its own port.
@@ -110,20 +110,45 @@ resource "google_service_networking_connection" "services" {
 
 # The runtime identity of the Cloud Run service. Each grant below is the
 # least a role of infraweave all needs.
-
+#
+# A lab CI identity may act as no service account it did not make, so
+# workers-identity/google makes both of the platform's and passes them in
+# service_accounts; otherwise the root makes its own.
 resource "google_service_account" "platform" {
+  count        = var.service_accounts == null ? 1 : 0
   account_id   = local.name
   display_name = "infraweave platform ${var.ownership.owner}"
 
   depends_on = [google_project_service.apis]
 }
 
+data "google_service_account" "platform" {
+  count      = var.service_accounts == null ? 0 : 1
+  account_id = var.service_accounts.platform
+}
+
+locals {
+  # The resource and the data source differ in type, so each is read
+  # into the same shape.
+  platform_account = var.service_accounts == null ? {
+    email  = google_service_account.platform[0].email
+    member = google_service_account.platform[0].member
+    name   = google_service_account.platform[0].name
+    id     = google_service_account.platform[0].id
+    } : {
+    email  = data.google_service_account.platform[0].email
+    member = data.google_service_account.platform[0].member
+    name   = data.google_service_account.platform[0].name
+    id     = data.google_service_account.platform[0].id
+  }
+}
+
 # Keyless V4 signed URLs: the gcs driver signs through IAM signBlob as
 # itself.
 resource "google_service_account_iam_member" "sign_own_urls" {
-  service_account_id = google_service_account.platform.name
+  service_account_id = local.platform_account.name
   role               = "roles/iam.serviceAccountTokenCreator"
-  member             = google_service_account.platform.member
+  member             = local.platform_account.member
 }
 
 # Object store: serve reads and creates objects, scheduler deletes them,
@@ -156,7 +181,7 @@ resource "google_project_iam_custom_role" "objectstore" {
 resource "google_storage_bucket_iam_member" "objectstore" {
   bucket = google_storage_bucket.objectstore.name
   role   = google_project_iam_custom_role.objectstore.id
-  member = google_service_account.platform.member
+  member = local.platform_account.member
 }
 
 # Cloud KMS: the KEK the keyring's data keys are wrapped under
@@ -224,7 +249,7 @@ resource "google_kms_crypto_key" "federation" {
 resource "google_kms_crypto_key_iam_member" "kek" {
   crypto_key_id = google_kms_crypto_key.kek.id
   role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
-  member        = google_service_account.platform.member
+  member        = local.platform_account.member
 }
 
 # The signer reads each version's public key once at start and signs with
@@ -233,14 +258,14 @@ resource "google_kms_crypto_key_iam_member" "signing" {
   for_each      = toset(["roles/cloudkms.signer", "roles/cloudkms.publicKeyViewer"])
   crypto_key_id = google_kms_crypto_key.signing.id
   role          = each.value
-  member        = google_service_account.platform.member
+  member        = local.platform_account.member
 }
 
 resource "google_kms_crypto_key_iam_member" "federation" {
   for_each      = toset(["roles/cloudkms.signer", "roles/cloudkms.publicKeyViewer"])
   crypto_key_id = google_kms_crypto_key.federation.id
   role          = each.value
-  member        = google_service_account.platform.member
+  member        = local.platform_account.member
 }
 
 # Cloud SQL for PostgreSQL, on a private IP only, with IAM database
@@ -310,7 +335,7 @@ resource "google_sql_user" "platform" {
 resource "google_project_iam_member" "database_login" {
   project = var.project_id
   role    = "roles/cloudsql.instanceUser"
-  member  = google_service_account.platform.member
+  member  = local.platform_account.member
 
   condition {
     title      = "${local.name} only"
@@ -415,7 +440,7 @@ resource "google_secret_manager_secret_version" "config" {
 resource "google_secret_manager_secret_iam_member" "config" {
   secret_id = google_secret_manager_secret.config.id
   role      = "roles/secretmanager.secretAccessor"
-  member    = google_service_account.platform.member
+  member    = local.platform_account.member
 }
 
 resource "google_cloud_run_v2_service" "platform" {
@@ -432,7 +457,7 @@ resource "google_cloud_run_v2_service" "platform" {
   deletion_protection  = false
 
   template {
-    service_account       = google_service_account.platform.email
+    service_account       = local.platform_account.email
     execution_environment = "EXECUTION_ENVIRONMENT_GEN2"
     labels                = local.labels
 

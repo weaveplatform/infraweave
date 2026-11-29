@@ -64,6 +64,7 @@ for RDS is signed for.
 | `idp` | yes | `{client_id, client_secret, user_email, user_password_bcrypt}`, sensitive, which `cloudlab.py` generates per batch: Dex's one client, whose redirect URI is `<public_url>/auth/oidc/callback`, and its one static user |
 | `landing_zone_role_arn` | no | `landing-zone/aws`'s `role_arn`; null applies into the caller's own account |
 | `operator_keys` | no | `[{id, secret_sha256}]` for `auth.operator.keys`, where `id` is a ULID and `secret_sha256` the hex SHA-256 of a secret only the runner holds |
+| `role_scope` | no | `workers-identity/aws`'s `stage_scope` when its CI role applies the root: the two roles take its name prefix, path and permissions boundary. Null creates them unscoped |
 | `region` | no | default `eu-north-1` |
 | `ingress_cidrs` | no | who may reach 443; default `0.0.0.0/0`, since the runner and three clouds' clusters call it |
 | `bootstrap_image` | no | default the acceptance tests' `postgres:18.7` digest |

@@ -38,8 +38,32 @@ locals {
 
 # Dex calls no Google API; its own identity reads only its configuration.
 resource "google_service_account" "idp" {
+  count        = var.service_accounts == null ? 1 : 0
   account_id   = "iw-idp-${local.suffix}"
   display_name = "infraweave lab identity provider ${local.suffix}"
+
+  depends_on = [google_project_service.apis]
+}
+
+data "google_service_account" "idp" {
+  count      = var.service_accounts == null ? 0 : 1
+  account_id = var.service_accounts.idp
+}
+
+locals {
+  # The resource and the data source differ in type, so each is read
+  # into the same shape.
+  idp_account = var.service_accounts == null ? {
+    email  = google_service_account.idp[0].email
+    member = google_service_account.idp[0].member
+    name   = google_service_account.idp[0].name
+    id     = google_service_account.idp[0].id
+    } : {
+    email  = data.google_service_account.idp[0].email
+    member = data.google_service_account.idp[0].member
+    name   = data.google_service_account.idp[0].name
+    id     = data.google_service_account.idp[0].id
+  }
 }
 
 resource "google_secret_manager_secret" "idp" {
@@ -61,7 +85,7 @@ resource "google_secret_manager_secret_version" "idp" {
 resource "google_secret_manager_secret_iam_member" "idp" {
   secret_id = google_secret_manager_secret.idp.id
   role      = "roles/secretmanager.secretAccessor"
-  member    = google_service_account.idp.member
+  member    = local.idp_account.member
 }
 
 resource "google_cloud_run_v2_service" "idp" {
@@ -75,7 +99,7 @@ resource "google_cloud_run_v2_service" "idp" {
   deletion_protection  = false
 
   template {
-    service_account = google_service_account.idp.email
+    service_account = local.idp_account.email
     labels          = local.labels
     scaling {
       min_instance_count = 1

@@ -28,9 +28,9 @@ it creates.
 | `objectstore/google` | `objectstore-cloud` | a bucket that deletes objects after a day; a workload identity pool and provider admitting only this repository's `objectstore-cloud.yml` on `main`; writer and deleter service accounts with decision 0020's custom roles |
 | `objectstore/aws` | `objectstore-cloud` | a bucket that deletes objects (and incomplete multipart uploads) after a day; the GitHub OIDC provider, unless the account has one; writer and deleter roles with decision 0020's grants, assumable only from the repository's `objectstore-cloud` environment |
 | `objectstore/azure` | `objectstore-cloud` | a resource group with a storage account that allows no shared keys and deletes blobs after a day; writer and deleter user-assigned identities with decision 0020's custom roles on the account, whose federated credentials admit only the repository's `objectstore-cloud` environment; nothing is registered in the tenant's directory |
-| `workers-identity/aws` | `managed-cloud-workers` | the GitHub OIDC provider, unless the account has one; a role assumable only from the repository's `workers-cloud` environment, for four-hour sessions, that builds EKS clusters, their VPC networking and log groups, and IAM roles under one path and name prefix that must carry the root's permissions boundary, in one region, and reads the quotas and owner tags preflight and cleanup check |
-| `workers-identity/azure` | `managed-cloud-workers` | a resource group for the worker stages; a user-assigned identity, in a resource group of its own, whose federated credential admits only the repository's `workers-cloud` environment, with Contributor on the worker group, the right to assign AKS's roles there to managed identities, and quota, inventory and cluster reads on the subscription; nothing is registered in the tenant's directory |
-| `workers-identity/google` | `managed-cloud-workers` | a workload identity pool and provider admitting only this repository's `managed-cloud-workers.yml` on `main` in the `workers-cloud` environment; a service account with GKE, network and asset inventory roles on the project that may act only as the node service account the root also creates |
+| `workers-identity/aws` | `managed-cloud-workers` | the GitHub OIDC provider, unless the account has one; a role assumable only from the repository's `workers-cloud` environment, for four-hour sessions, that builds EKS clusters, their VPC networking and log groups, and IAM roles under one path and name prefix that must carry the root's permissions boundary, in one region, and reads the quotas and owner tags preflight and cleanup check; a managed policy lets it apply `platform/aws`'s `iwlab-*` resources, owner-tagged where the service authorizes on tags, and change records in the lab zone |
+| `workers-identity/azure` | `managed-cloud-workers` | a resource group for the worker stages; a user-assigned identity, in a resource group of its own, whose federated credential admits only the repository's `workers-cloud` environment, with Contributor on the worker group, the right to assign AKS's roles there to managed identities, and quota, inventory and cluster reads on the subscription; a second group `platform/azure` builds in, where it is Contributor, defines roles and assigns any but the privileged ones, and DNS Zone Contributor on the lab zone; nothing is registered in the tenant's directory |
+| `workers-identity/google` | `managed-cloud-workers` | a workload identity pool and provider admitting only this repository's `managed-cloud-workers.yml` on `main` in the `workers-cloud` environment; a service account with GKE, network, asset inventory and `platform/google` roles on the project that may act only as the node service account and the two platform service accounts the root also creates, and DNS admin on the lab zone |
 | `kek/google` | the `gcpkms` KEK and signing live tests, run by a maintainer | a key ring, `infraweave-ci`, with a symmetric CryptoKey, `kek`, an `EC_SIGN_P256_SHA256` CryptoKey, `signing`, and `RSA_SIGN_PKCS1_3072_SHA256` and `RSA_SIGN_PSS_3072_SHA256` CryptoKeys, `federation-pkcs1` and `federation-pss`, whose versions are destroyed a day after the key is; Cloud KMS never deletes a key ring, so a later apply adopts it |
 | `kek/azure` | the `azurekv` KEK and signing live tests, run by a maintainer | a resource group with a vault that authorizes through Azure RBAC and is purged when destroyed, an RSA key, `kek`, an EC key on P-256, `signing`, an RSA 3072 signing key, `federation`, and Key Vault Crypto Officer on the vault for whoever applies the root |
 | `kek/aws` | the `awskms` signing live test, run by a maintainer | an `ECC_NIST_P256` and an `RSA_3072` KMS key for `SIGN_VERIFY`, each deleted seven days after it is destroyed |
@@ -149,6 +149,16 @@ nodes as; the service account may act as no other, so a cluster that
 names none is refused. Setting `grantable_roles` lets a stage grant those
 project roles, and no others, to Kubernetes service accounts through
 Workload Identity Federation for GKE.
+
+The platform roots take the same bounds when the CI identity applies
+them: `platform/aws` takes `stage_scope` as its `role_scope`;
+`platform/azure` takes `platform_resource_group_name` as its
+`resource_group_name`, with `register_resource_providers` false;
+`platform/google` takes `platform_service_accounts` as its
+`service_accounts`. Each identity changes records only in the zone its
+`lab_zone_id`, `lab_dns_zone_id` or `lab_dns_managed_zone` names, so those
+are set once the `dns/` roots exist. A shared group or pair of accounts
+holds one batch's platform at a time.
 
 The `kek` roots' outputs are the live tests' variables:
 

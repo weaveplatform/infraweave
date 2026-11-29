@@ -129,8 +129,10 @@ data "aws_iam_policy_document" "ecs_tasks_trust" {
 # the bootstrap container the master password and Dex its configuration.
 # The images come from public registries, so it pulls with no grant.
 resource "aws_iam_role" "execution" {
-  name               = "${local.name}-execution"
-  assume_role_policy = data.aws_iam_policy_document.ecs_tasks_trust.json
+  name                 = "${local.role_prefix}${local.name}-execution"
+  path                 = local.role_path
+  permissions_boundary = local.role_boundary
+  assume_role_policy   = data.aws_iam_policy_document.ecs_tasks_trust.json
 }
 
 data "aws_iam_policy_document" "execution" {
@@ -152,8 +154,10 @@ resource "aws_iam_role_policy" "execution" {
 
 # The task role is the server's identity, through the SDKs' default chain.
 resource "aws_iam_role" "task" {
-  name               = "${local.name}-task"
-  assume_role_policy = data.aws_iam_policy_document.ecs_tasks_trust.json
+  name                 = "${local.role_prefix}${local.name}-task"
+  path                 = local.role_path
+  permissions_boundary = local.role_boundary
+  assume_role_policy   = data.aws_iam_policy_document.ecs_tasks_trust.json
 }
 
 data "aws_iam_policy_document" "task" {

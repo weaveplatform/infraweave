@@ -132,3 +132,12 @@ variable "idp" {
     error_message = "idp.user_password_bcrypt must be a bcrypt hash and idp.client_secret at least 32 characters."
   }
 }
+
+variable "service_accounts" {
+  description = "workers-identity/google's platform_service_accounts, as emails, when that root's CI service account applies this one: the server and the identity provider run as them, since the CI account may act as no other. They hold one batch's platform at a time. Null makes both here."
+  type = object({
+    platform = string
+    idp      = string
+  })
+  default = null
+}

@@ -24,10 +24,32 @@ locals {
   prefix     = tonumber(split("/", var.vnet_cidr)[1])
 }
 
+# The platform's own group, or the one workers-identity/azure grants its
+# CI identity, which outlives the batch.
 resource "azurerm_resource_group" "platform" {
+  count    = var.resource_group_name == null ? 1 : 0
   name     = "${local.owner}-platform"
   location = var.location
   tags     = local.tags
+}
+
+data "azurerm_resource_group" "existing" {
+  count = var.resource_group_name == null ? 0 : 1
+  name  = var.resource_group_name
+}
+
+locals {
+  # The resource and the data source differ in type, so each is read
+  # into the same shape.
+  resource_group = var.resource_group_name == null ? {
+    name     = azurerm_resource_group.platform[0].name
+    location = azurerm_resource_group.platform[0].location
+    id       = azurerm_resource_group.platform[0].id
+    } : {
+    name     = data.azurerm_resource_group.existing[0].name
+    location = data.azurerm_resource_group.existing[0].location
+    id       = data.azurerm_resource_group.existing[0].id
+  }
 }
 
 # Network: the environment's delegated subnet and PostgreSQL's, with the
@@ -35,8 +57,8 @@ resource "azurerm_resource_group" "platform" {
 
 resource "azurerm_virtual_network" "platform" {
   name                = "infraweave"
-  resource_group_name = azurerm_resource_group.platform.name
-  location            = azurerm_resource_group.platform.location
+  resource_group_name = local.resource_group.name
+  location            = local.resource_group.location
   address_space       = [var.vnet_cidr]
   tags                = local.tags
 }
@@ -46,7 +68,7 @@ resource "azurerm_virtual_network" "platform" {
 # change and for platform upgrades.
 resource "azurerm_subnet" "apps" {
   name                 = "apps"
-  resource_group_name  = azurerm_resource_group.platform.name
+  resource_group_name  = local.resource_group.name
   virtual_network_name = azurerm_virtual_network.platform.name
   address_prefixes     = [cidrsubnet(var.vnet_cidr, 23 - local.prefix, 0)]
 
@@ -62,7 +84,7 @@ resource "azurerm_subnet" "apps" {
 # The /24 after the environment's /23.
 resource "azurerm_subnet" "postgres" {
   name                 = "postgres"
-  resource_group_name  = azurerm_resource_group.platform.name
+  resource_group_name  = local.resource_group.name
   virtual_network_name = azurerm_virtual_network.platform.name
   address_prefixes     = [cidrsubnet(var.vnet_cidr, 24 - local.prefix, 2)]
 
@@ -77,7 +99,7 @@ resource "azurerm_subnet" "postgres" {
 
 resource "azurerm_private_dns_zone" "postgres" {
   name                = "iwp-${local.suffix}.private.postgres.database.azure.com"
-  resource_group_name = azurerm_resource_group.platform.name
+  resource_group_name = local.resource_group.name
   tags                = local.tags
 }
 
@@ -92,8 +114,8 @@ resource "azurerm_private_dns_zone_virtual_network_link" "postgres" {
 # The app's identity, the only principal the server signs in as.
 resource "azurerm_user_assigned_identity" "app" {
   name                = "infraweave-${local.suffix}"
-  resource_group_name = azurerm_resource_group.platform.name
-  location            = azurerm_resource_group.platform.location
+  resource_group_name = local.resource_group.name
+  location            = local.resource_group.location
   tags                = local.tags
 }
 
@@ -101,8 +123,8 @@ resource "azurerm_user_assigned_identity" "app" {
 
 resource "azurerm_postgresql_flexible_server" "platform" {
   name                          = "iwp-${local.suffix}"
-  resource_group_name           = azurerm_resource_group.platform.name
-  location                      = azurerm_resource_group.platform.location
+  resource_group_name           = local.resource_group.name
+  location                      = local.resource_group.location
   version                       = "18"
   sku_name                      = var.postgres_sku
   storage_mb                    = 32768
@@ -134,7 +156,7 @@ resource "azurerm_postgresql_flexible_server" "platform" {
 # azure_pg_admin, not a superuser, and it is the role database.url names.
 resource "azurerm_postgresql_flexible_server_active_directory_administrator" "app" {
   server_name         = azurerm_postgresql_flexible_server.platform.name
-  resource_group_name = azurerm_resource_group.platform.name
+  resource_group_name = local.resource_group.name
   tenant_id           = data.azurerm_client_config.current.tenant_id
   object_id           = azurerm_user_assigned_identity.app.principal_id
   principal_name      = azurerm_user_assigned_identity.app.name
@@ -154,8 +176,8 @@ resource "azurerm_postgresql_flexible_server_database" "infraweave" {
 
 resource "azurerm_storage_account" "platform" {
   name                            = "iwp${local.suffix}"
-  resource_group_name             = azurerm_resource_group.platform.name
-  location                        = azurerm_resource_group.platform.location
+  resource_group_name             = local.resource_group.name
+  location                        = local.resource_group.location
   account_kind                    = "StorageV2"
   account_tier                    = "Standard"
   account_replication_type        = "LRS"
@@ -178,8 +200,8 @@ resource "azurerm_storage_container" "platform" {
 
 resource "azurerm_key_vault" "platform" {
   name                       = "iwp-${local.suffix}"
-  resource_group_name        = azurerm_resource_group.platform.name
-  location                   = azurerm_resource_group.platform.location
+  resource_group_name        = local.resource_group.name
+  location                   = local.resource_group.location
   tenant_id                  = data.azurerm_client_config.current.tenant_id
   sku_name                   = "standard"
   rbac_authorization_enabled = true
@@ -302,8 +324,8 @@ resource "azurerm_role_assignment" "delegator" {
 
 resource "azurerm_log_analytics_workspace" "platform" {
   name                = "infraweave"
-  resource_group_name = azurerm_resource_group.platform.name
-  location            = azurerm_resource_group.platform.location
+  resource_group_name = local.resource_group.name
+  location            = local.resource_group.location
   sku                 = "PerGB2018"
   retention_in_days   = 30
   tags                = local.tags
@@ -311,8 +333,8 @@ resource "azurerm_log_analytics_workspace" "platform" {
 
 resource "azurerm_container_app_environment" "platform" {
   name                           = "infraweave"
-  resource_group_name            = azurerm_resource_group.platform.name
-  location                       = azurerm_resource_group.platform.location
+  resource_group_name            = local.resource_group.name
+  location                       = local.resource_group.location
   infrastructure_subnet_id       = azurerm_subnet.apps.id
   internal_load_balancer_enabled = false
   # Container Apps creates and deletes this group, which holds the
@@ -399,7 +421,7 @@ locals {
 
 resource "azurerm_container_app" "platform" {
   name                         = "infraweave"
-  resource_group_name          = azurerm_resource_group.platform.name
+  resource_group_name          = local.resource_group.name
   container_app_environment_id = azurerm_container_app_environment.platform.id
   revision_mode                = "Single"
   workload_profile_name        = "Consumption"
@@ -604,7 +626,7 @@ resource "terraform_data" "certificate_binding" {
 
   input = {
     subscription   = var.subscription_id
-    resource_group = azurerm_resource_group.platform.name
+    resource_group = local.resource_group.name
     app            = each.value.app.name
     domain         = azurerm_container_app_custom_domain.origin[each.key].name
     certificate    = azurerm_container_app_environment_managed_certificate.origin[each.key].id

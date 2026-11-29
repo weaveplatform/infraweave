@@ -2,9 +2,9 @@
 # job in the repository's workers-cloud environment can assume, through
 # GitHub's OIDC token, for up to four hours. It may create and destroy EKS
 # clusters, node groups, access entries and Pod Identity associations, their
-# VPC networking and log groups, and the IAM roles they need, in one region,
-# and read the quotas and ownership tags preflight and cleanup check. No
-# access key is created.
+# VPC networking and log groups, the IAM roles they need, and the platform
+# platform.tf grants, in one region, and read the quotas and ownership tags
+# preflight and cleanup check. No access key is created.
 #
 # Every role the role creates must sit under iam_path, start with
 # name_prefix and carry the permissions boundary below, which caps what an
@@ -59,7 +59,9 @@ locals {
 }
 
 # The ceiling of every role a stage creates. It admits what the attachable
-# EKS managed policies use, so attaching them works unchanged, and no IAM
+# EKS managed policies use, so attaching them works unchanged, what the
+# platform's execution and task roles use (objects, keys, the database
+# login and secrets, each narrowed by the role's own policy), and no IAM
 # beyond instance profiles, service-linked roles and passing stage roles.
 # ec2:* and elasticloadbalancing:* are broader than any one attached policy
 # needs: Auto Mode's compute, networking, storage and load balancing
@@ -93,6 +95,17 @@ data "aws_iam_policy_document" "boundary" {
       "shield:GetSubscriptionState",
       "wafv2:GetWebACLForResource",
       "tag:GetResources",
+      "s3:GetObject",
+      "s3:PutObject",
+      "s3:DeleteObject",
+      "s3:AbortMultipartUpload",
+      "s3:ListBucket",
+      "kms:Encrypt",
+      "kms:Decrypt",
+      "kms:GetPublicKey",
+      "kms:Sign",
+      "rds-db:connect",
+      "secretsmanager:GetSecretValue",
       "iam:CreateServiceLinkedRole",
       "iam:GetInstanceProfile",
       "iam:ListInstanceProfiles",

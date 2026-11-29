@@ -35,7 +35,7 @@ locals {
 
 resource "azurerm_container_app" "idp" {
   name                         = "dex"
-  resource_group_name          = azurerm_resource_group.platform.name
+  resource_group_name          = local.resource_group.name
   container_app_environment_id = azurerm_container_app_environment.platform.id
   revision_mode                = "Single"
   workload_profile_name        = "Consumption"

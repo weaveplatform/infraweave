@@ -15,7 +15,7 @@ output "platform" {
       tenant_id           = data.azurerm_client_config.current.tenant_id
       subscription_id     = var.subscription_id
       location            = var.location
-      resource_group_name = azurerm_resource_group.platform.name
+      resource_group_name = local.resource_group.name
     }
     public_url     = local.public_url
     ca_certificate = null
@@ -69,7 +69,6 @@ output "platform" {
 # state is their evidence.
 locals {
   owned = [
-    { kind = "Microsoft.Resources/resourceGroups", id = azurerm_resource_group.platform.id },
     { kind = "Microsoft.Resources/resourceGroups", id = "/subscriptions/${var.subscription_id}/resourceGroups/${azurerm_container_app_environment.platform.infrastructure_resource_group_name}" },
     { kind = "Microsoft.Network/virtualNetworks", id = azurerm_virtual_network.platform.id },
     { kind = "Microsoft.Network/privateDnsZones", id = azurerm_private_dns_zone.postgres.id },
@@ -104,6 +103,22 @@ output "inventory" {
       owner     = var.ownership.owner
       lifecycle = "deployment"
     })],
+    [for g in azurerm_resource_group.platform : {
+      kind      = "Microsoft.Resources/resourceGroups"
+      id        = g.id
+      scope     = "/subscriptions/${var.subscription_id}"
+      owned     = true
+      owner     = var.ownership.owner
+      lifecycle = "deployment"
+    }],
+    [for g in data.azurerm_resource_group.existing : {
+      kind      = "Microsoft.Resources/resourceGroups"
+      id        = g.id
+      scope     = "/subscriptions/${var.subscription_id}"
+      owned     = false
+      owner     = var.ownership.owner
+      lifecycle = "external"
+    }],
     [{
       kind      = "Microsoft.Network/dnsZones"
       id        = data.azurerm_dns_zone.lab.id

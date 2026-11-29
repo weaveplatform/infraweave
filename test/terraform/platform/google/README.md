@@ -73,6 +73,7 @@ head.
 | `idp_image` | | Dex on GHCR pinned by digest: `test/deps/images.go`'s `ImageDex` |
 | `idp` | | `{client_id, client_secret, user_email, user_password_bcrypt}`, sensitive, which `cloudlab.py` generates per batch: Dex's one client, whose redirect URI is `<public_url>/auth/oidc/callback`, and its one static user |
 | `operator_keys` | `[]` | `auth.operator.keys`: `{id, secret_sha256}` |
+| `service_accounts` | `null` | `{platform, idp}` emails, `workers-identity/google`'s `platform_service_accounts`, when its CI service account applies the root; they hold one batch's platform at a time. Null makes both accounts here |
 | `subnet_cidr` | `10.20.0.0/24` | the Direct VPC egress subnet, `/26` or larger |
 | `database_tier` | `db-custom-1-3840` | the Cloud SQL machine type |
 

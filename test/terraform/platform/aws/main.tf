@@ -32,6 +32,11 @@ locals {
   # group name allows for any owner.
   name = "iwlab-${substr(sha256(var.ownership.owner), 0, 10)}"
 
+  # A lab CI identity creates roles only inside its stage scope.
+  role_prefix   = var.role_scope == null ? "" : var.role_scope.name_prefix
+  role_path     = var.role_scope == null ? "/" : var.role_scope.iam_path
+  role_boundary = var.role_scope == null ? null : var.role_scope.permissions_boundary
+
   zones      = slice(data.aws_availability_zones.available.names, 0, 2)
   public_url = "https://${var.domain_name}"
 }
