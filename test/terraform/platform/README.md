@@ -19,6 +19,9 @@ it creates.
 | `landing-zone/aws` | every AWS root | the AWS Organization, with all features and no trusted services, which makes the applying account its management account and payer for the lab account; an organizational unit under the organization's root, or `parent_id`, holding one member account, `infraweave-lab`, whose `OrganizationAccountAccessRole` the management account assumes; a destroy closes the account only with `close_on_destroy` |
 | `landing-zone/azure` | every Azure root | a subscription, `infraweave-lab`, created through a subscription alias at `billing_scope_id`; a destroy cancels it only with `cancel_on_destroy` |
 | `landing-zone/google` | every Google root | a project linked to `billing_account`, in `org_id` or `folder_id`, with no default network and the APIs the other roots use enabled; a destroy deletes it only with `delete_on_destroy` |
+| `dns/aws` | every platform root | the public Route 53 zone `infraweave-lab.weaveplatform.run` in the lab account, which the organization's registrar delegates to once, and an NS delegation for each zone in `child_zones` (`azure.` and `gcp.`); platforms borrow it through `route53_zone_id` |
+| `dns/azure` | `azure` | the public zone `azure.infraweave-lab.weaveplatform.run`, in a resource group of its own; `dns/aws` delegates it through `child_zones`, and `azure` borrows it through `dns_zone` |
+| `dns/google` | `google` | the Cloud DNS managed zone `gcp.infraweave-lab.weaveplatform.run`; `dns/aws` delegates it through `child_zones`, and `google` borrows it through `dns_managed_zone` |
 | `aws` | `managed-cloud-workers`, the platform the AWS workers attach to | `infraweave all` as two ECS Fargate tasks behind an HTTPS load balancer on `domain_name`, RDS for PostgreSQL with IAM authentication, an S3 bucket and KMS keys for the KEK and signing, in a VPC with one NAT gateway |
 | `azure` | `managed-cloud-workers`, the platform the Azure workers attach to | `infraweave all` as two Container Apps replicas with managed HTTPS ingress on `domain_name`, PostgreSQL Flexible Server with Entra authentication, a storage account and Key Vault keys for the KEK and signing, in a VNet |
 | `google` | `managed-cloud-workers`, the platform the Google workers attach to | `infraweave all` as a Cloud Run service with two always-allocated instances behind an external HTTPS load balancer on `domain_name`, Cloud SQL with IAM authentication, a bucket and Cloud KMS keys for the KEK and signing, pulling GHCR through an Artifact Registry remote repository |
@@ -46,6 +49,14 @@ resolves the same provider builds.
 | AWS roots | `landing_zone_role_arn`, `landing-zone/aws`'s `role_arn`, which the provider assumes from the management account's credentials; for `objectstore/aws` and `workers-identity/aws`, the ARN of an existing GitHub OIDC provider, if the account has one, including one the other root created |
 | Azure roots | `subscription_id`, `landing-zone/azure`'s `subscription_id` |
 | Google roots | `project_id`, `landing-zone/google`'s `project_id` |
+| `dns/aws` | also `child_zones`: `{ azure = <dns/azure's name_servers>, gcp = <dns/google's name_servers> }` |
+
+The lab zones are applied once and outlive every batch. `dns/azure` and
+`dns/google` go first, then `dns/aws` with their name servers in
+`child_zones`. The organization's registrar then delegates
+`infraweave-lab.weaveplatform.run` to `dns/aws`'s `name_servers`: one NS
+delegation, through which the Azure and Google zones resolve too. A
+platform creates and deletes only its own records in its zone.
 
 ```sh
 cd test/terraform/platform/landing-zone/aws   # then objectstore/aws and the rest
