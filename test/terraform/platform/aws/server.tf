@@ -125,9 +125,9 @@ data "aws_iam_policy_document" "ecs_tasks_trust" {
   }
 }
 
-# The execution role starts the containers: it writes their logs and hands
-# the bootstrap container the master password. The images come from public
-# registries, so it pulls with no grant.
+# The execution role starts the containers: it writes their logs, and hands
+# the bootstrap container the master password and Dex its configuration.
+# The images come from public registries, so it pulls with no grant.
 resource "aws_iam_role" "execution" {
   name               = "${local.name}-execution"
   assume_role_policy = data.aws_iam_policy_document.ecs_tasks_trust.json
@@ -140,7 +140,7 @@ data "aws_iam_policy_document" "execution" {
   }
   statement {
     actions   = ["secretsmanager:GetSecretValue"]
-    resources = [aws_db_instance.platform.master_user_secret[0].secret_arn]
+    resources = [aws_db_instance.platform.master_user_secret[0].secret_arn, aws_secretsmanager_secret.idp.arn]
   }
 }
 

@@ -561,16 +561,28 @@ resource "google_compute_backend_service" "platform" {
   }
 }
 
+# idp.<domain_name> goes to the identity provider, every other host to
+# the server.
 resource "google_compute_url_map" "platform" {
   name            = local.name
   default_service = google_compute_backend_service.platform.id
+
+  host_rule {
+    hosts        = [local.idp_domain]
+    path_matcher = "idp"
+  }
+
+  path_matcher {
+    name            = "idp"
+    default_service = google_compute_backend_service.idp.id
+  }
 }
 
 resource "google_compute_managed_ssl_certificate" "platform" {
   name = local.name
 
   managed {
-    domains = [var.domain_name]
+    domains = [var.domain_name, local.idp_domain]
   }
 
   depends_on = [google_project_service.apis]

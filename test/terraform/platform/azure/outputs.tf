@@ -51,9 +51,13 @@ output "platform" {
       principal_id = azurerm_user_assigned_identity.app.principal_id
     }
     log_analytics_workspace_id = azurerm_log_analytics_workspace.platform.workspace_id
+    # The OpenID Connect provider the organization signs in through.
+    idp = {
+      issuer = "https://${local.idp_domain}"
+    }
   }
 
-  # The origin serves HTTPS only once the certificate is bound.
+  # Each origin serves HTTPS only once its certificate is bound.
   depends_on = [terraform_data.certificate_binding]
 }
 
@@ -76,11 +80,14 @@ locals {
     { kind = "Microsoft.KeyVault/vaults", id = azurerm_key_vault.platform.id },
     { kind = "Microsoft.OperationalInsights/workspaces", id = azurerm_log_analytics_workspace.platform.id },
     { kind = "Microsoft.App/managedEnvironments", id = azurerm_container_app_environment.platform.id },
-    { kind = "Microsoft.App/managedEnvironments/managedCertificates", id = azurerm_container_app_environment_managed_certificate.platform.id },
     { kind = "Microsoft.App/containerApps", id = azurerm_container_app.platform.id },
-    { kind = "Microsoft.Network/dnsZones/TXT", id = azurerm_dns_txt_record.verification.id },
-    { kind = "Microsoft.Network/dnsZones/CNAME", id = azurerm_dns_cname_record.platform.id },
+    { kind = "Microsoft.App/containerApps", id = azurerm_container_app.idp.id },
   ]
+  origin_entries = flatten([for k in keys(local.origins) : [
+    { kind = "Microsoft.App/managedEnvironments/managedCertificates", id = azurerm_container_app_environment_managed_certificate.origin[k].id },
+    { kind = "Microsoft.Network/dnsZones/TXT", id = azurerm_dns_txt_record.verification[k].id },
+    { kind = "Microsoft.Network/dnsZones/CNAME", id = azurerm_dns_cname_record.origin[k].id },
+  ]])
   authorization = concat(
     [for d in azurerm_role_definition.app : { kind = "Microsoft.Authorization/roleDefinitions", id = d.role_definition_resource_id }],
     [for a in concat(values(azurerm_role_assignment.app), [azurerm_role_assignment.delegator, azurerm_role_assignment.caller]) :
@@ -91,7 +98,7 @@ locals {
 
 output "inventory" {
   value = concat(
-    [for e in concat(local.owned, local.authorization) : merge(e, {
+    [for e in concat(local.owned, local.origin_entries, local.authorization) : merge(e, {
       scope     = "/subscriptions/${var.subscription_id}"
       owned     = true
       owner     = var.ownership.owner

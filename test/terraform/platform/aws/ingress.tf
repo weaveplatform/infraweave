@@ -9,8 +9,9 @@ data "aws_route53_zone" "lab" {
 }
 
 resource "aws_acm_certificate" "platform" {
-  domain_name       = var.domain_name
-  validation_method = "DNS"
+  domain_name               = var.domain_name
+  subject_alternative_names = [local.idp_domain]
+  validation_method         = "DNS"
 
   lifecycle {
     create_before_destroy = true
@@ -25,23 +26,24 @@ resource "aws_acm_certificate" "platform" {
   }
 }
 
-# The certificate names domain_name alone, so ACM asks for one record.
-locals {
-  validation = one(aws_acm_certificate.platform.domain_validation_options)
-}
-
+# The certificate names domain_name and the identity provider's host, so
+# ACM asks for one record per name.
 resource "aws_route53_record" "validation" {
+  for_each = {
+    for o in aws_acm_certificate.platform.domain_validation_options : o.domain_name => o
+  }
+
   zone_id         = var.route53_zone_id
-  name            = local.validation.resource_record_name
-  type            = local.validation.resource_record_type
-  records         = [local.validation.resource_record_value]
+  name            = each.value.resource_record_name
+  type            = each.value.resource_record_type
+  records         = [each.value.resource_record_value]
   ttl             = 60
   allow_overwrite = true
 }
 
 resource "aws_acm_certificate_validation" "platform" {
   certificate_arn         = aws_acm_certificate.platform.arn
-  validation_record_fqdns = [aws_route53_record.validation.fqdn]
+  validation_record_fqdns = [for r in aws_route53_record.validation : r.fqdn]
 }
 
 resource "aws_lb" "platform" {

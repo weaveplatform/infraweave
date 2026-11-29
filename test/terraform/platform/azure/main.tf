@@ -5,7 +5,8 @@
 # They reach PostgreSQL Flexible Server over private access, and Blob
 # Storage and Key Vault over their public endpoints, each through Entra ID
 # as the app's user-assigned identity. No key, password or connection
-# secret exists anywhere in the platform.
+# secret exists anywhere in the server's path. idp.tf adds the lab
+# identity provider beside it.
 
 data "azurerm_client_config" "current" {}
 
@@ -20,7 +21,6 @@ locals {
   tags = merge(var.ownership.labels, { "io.infraweave.lab.expires-at" = var.ownership.expires_at })
 
   public_url = "https://${var.domain_name}"
-  record     = trimsuffix(var.domain_name, ".${var.dns_zone.name}")
   prefix     = tonumber(split("/", var.vnet_cidr)[1])
 }
 
@@ -513,58 +513,80 @@ resource "azurerm_container_app" "platform" {
   ]
 }
 
-# The public origin: domain_name in the borrowed zone, verified by its
-# asuid TXT record, pointed at the app, and served with a certificate
-# Container Apps issues and renews.
+# The public origins: domain_name for the server and idp.<domain_name> for
+# the identity provider, each in the borrowed zone, verified by its asuid
+# TXT record, pointed at its app, and served with a certificate Container
+# Apps issues and renews.
 
 data "azurerm_dns_zone" "lab" {
   name                = var.dns_zone.name
   resource_group_name = var.dns_zone.resource_group_name
 }
 
+locals {
+  origins = {
+    platform = {
+      domain = var.domain_name
+      app    = azurerm_container_app.platform
+    }
+    idp = {
+      domain = local.idp_domain
+      app    = azurerm_container_app.idp
+    }
+  }
+}
+
 resource "azurerm_dns_txt_record" "verification" {
-  name                = "asuid.${local.record}"
+  for_each = local.origins
+
+  name                = "asuid.${trimsuffix(each.value.domain, ".${var.dns_zone.name}")}"
   zone_name           = data.azurerm_dns_zone.lab.name
   resource_group_name = data.azurerm_dns_zone.lab.resource_group_name
   ttl                 = 300
   tags                = local.tags
 
   record {
-    value = azurerm_container_app.platform.custom_domain_verification_id
+    value = each.value.app.custom_domain_verification_id
   }
 }
 
-resource "azurerm_dns_cname_record" "platform" {
-  name                = local.record
+resource "azurerm_dns_cname_record" "origin" {
+  for_each = local.origins
+
+  name                = trimsuffix(each.value.domain, ".${var.dns_zone.name}")
   zone_name           = data.azurerm_dns_zone.lab.name
   resource_group_name = data.azurerm_dns_zone.lab.resource_group_name
   ttl                 = 300
-  record              = azurerm_container_app.platform.ingress[0].fqdn
+  record              = each.value.app.ingress[0].fqdn
   tags                = local.tags
 }
 
 # The hostname joins the app unbound; the managed certificate validates
 # through it and the CNAME, and terraform_data.certificate_binding binds
 # them, outside what this resource tracks.
-resource "azurerm_container_app_custom_domain" "platform" {
-  name             = var.domain_name
-  container_app_id = azurerm_container_app.platform.id
+resource "azurerm_container_app_custom_domain" "origin" {
+  for_each = local.origins
+
+  name             = each.value.domain
+  container_app_id = each.value.app.id
 
   lifecycle {
     ignore_changes = [certificate_binding_type, container_app_environment_certificate_id]
   }
 
-  depends_on = [azurerm_dns_txt_record.verification, azurerm_dns_cname_record.platform]
+  depends_on = [azurerm_dns_txt_record.verification, azurerm_dns_cname_record.origin]
 }
 
-resource "azurerm_container_app_environment_managed_certificate" "platform" {
-  name                         = "infraweave"
+resource "azurerm_container_app_environment_managed_certificate" "origin" {
+  for_each = local.origins
+
+  name                         = each.value.app.name
   container_app_environment_id = azurerm_container_app_environment.platform.id
-  subject_name                 = var.domain_name
+  subject_name                 = each.value.domain
   domain_control_validation    = "CNAME"
   tags                         = local.tags
 
-  depends_on = [azurerm_container_app_custom_domain.platform]
+  depends_on = [azurerm_container_app_custom_domain.origin]
 }
 
 # azurerm_container_app_custom_domain binds only certificates uploaded to
@@ -573,19 +595,20 @@ resource "azurerm_container_app_environment_managed_certificate" "platform" {
 # since Container Apps refuses to delete a certificate a hostname uses;
 # the hostname's own resource then finds nothing to remove.
 resource "terraform_data" "certificate_binding" {
+  for_each = local.origins
+
   triggers_replace = [
-    azurerm_container_app_custom_domain.platform.id,
-    azurerm_container_app_environment_managed_certificate.platform.id,
+    azurerm_container_app_custom_domain.origin[each.key].id,
+    azurerm_container_app_environment_managed_certificate.origin[each.key].id,
   ]
 
   input = {
     subscription   = var.subscription_id
     resource_group = azurerm_resource_group.platform.name
-    app            = azurerm_container_app.platform.name
-    domain         = azurerm_container_app_custom_domain.platform.name
-    certificate    = azurerm_container_app_environment_managed_certificate.platform.id
+    app            = each.value.app.name
+    domain         = azurerm_container_app_custom_domain.origin[each.key].name
+    certificate    = azurerm_container_app_environment_managed_certificate.origin[each.key].id
   }
-
   provisioner "local-exec" {
     command = "az containerapp hostname bind --subscription \"$SUBSCRIPTION\" --resource-group \"$RESOURCE_GROUP\" --name \"$APP\" --hostname \"$DOMAIN\" --certificate \"$CERTIFICATE\" --output none"
     environment = {

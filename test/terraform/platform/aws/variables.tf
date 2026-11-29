@@ -179,3 +179,29 @@ variable "log_retention_days" {
   type        = number
   default     = 7
 }
+
+variable "idp_image" {
+  description = "The Dex image the identity provider runs, pinned by digest: test/deps/images.go's ImageDex, which cloudlab.py passes."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[^@\\s]+@sha256:[0-9a-f]{64}$", var.idp_image))
+    error_message = "idp_image must be pinned by digest: <repository>@sha256:<64 hex digits>."
+  }
+}
+
+variable "idp" {
+  description = "The lab identity provider's one client and one user, which cloudlab.py generates per batch: the client the organization's OIDC provider signs in with, and the user its onboarding signs in as. user_password_bcrypt is the bcrypt hash infraweave-lab hash-password --scheme dex prints."
+  type = object({
+    client_id            = string
+    client_secret        = string
+    user_email           = string
+    user_password_bcrypt = string
+  })
+  sensitive = true
+
+  validation {
+    condition     = can(regex("^\\$2[aby]\\$[0-9]{2}\\$", var.idp.user_password_bcrypt)) && length(var.idp.client_secret) >= 32
+    error_message = "idp.user_password_bcrypt must be a bcrypt hash and idp.client_secret at least 32 characters."
+  }
+}

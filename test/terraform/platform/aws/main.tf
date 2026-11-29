@@ -7,8 +7,9 @@
 # credential.
 #
 # network.tf holds the VPC, ingress.tf the load balancer, its certificate
-# and DNS, database.tf RDS, storage.tf the bucket, keys.tf the KMS keys, and
-# server.tf the server's configuration, roles and ECS service.
+# and DNS, database.tf RDS, storage.tf the bucket, keys.tf the KMS keys,
+# server.tf the server's configuration, roles and ECS service, and idp.tf
+# the lab identity provider.
 
 data "aws_caller_identity" "current" {}
 

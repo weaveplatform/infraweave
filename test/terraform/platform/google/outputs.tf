@@ -15,12 +15,17 @@ output "platform" {
     # caller trusts it through the system roots.
     public_url = local.public_url
     endpoints = {
-      api    = "${local.public_url}/api/v1"
-      worker = "${local.public_url}/worker/v1"
-      state  = "${local.public_url}/state/v1"
+      api      = "${local.public_url}/api/v1"
+      operator = "${local.public_url}/operator/v1"
+      worker   = "${local.public_url}/worker/v1"
+      state    = "${local.public_url}/state/v1"
     }
-    # The A record of domain_name must hold this address before the
-    # certificate provisions.
+    # The OpenID Connect provider the organization signs in through.
+    idp = {
+      issuer = "https://${local.idp_domain}"
+    }
+    # The A records of domain_name and idp.<domain_name> must hold this
+    # address before the certificate provisions.
     domain_name      = var.domain_name
     load_balancer_ip = google_compute_global_address.platform.address
 
@@ -69,6 +74,11 @@ output "inventory" {
       { kind = "sql-instance", id = "projects/${var.project_id}/instances/${google_sql_database_instance.platform.name}" },
       { kind = "artifact-registry-repository", id = google_artifact_registry_repository.ghcr.id },
       { kind = "secret", id = "secrets/${google_secret_manager_secret.config.secret_id}" },
+      { kind = "secret", id = "secrets/${google_secret_manager_secret.idp.secret_id}" },
+      { kind = "service-account", id = google_service_account.idp.id },
+      { kind = "cloud-run-service", id = google_cloud_run_v2_service.idp.id },
+      { kind = "network-endpoint-group", id = google_compute_region_network_endpoint_group.idp.id },
+      { kind = "backend-service", id = google_compute_backend_service.idp.id },
       { kind = "cloud-run-service", id = google_cloud_run_v2_service.platform.id },
       { kind = "network-endpoint-group", id = google_compute_region_network_endpoint_group.platform.id },
       { kind = "backend-service", id = google_compute_backend_service.platform.id },
@@ -83,7 +93,7 @@ output "inventory" {
         owner     = var.ownership.owner
         lifecycle = "deployment"
     })],
-    [for r in google_dns_record_set.platform : {
+    [for r in concat(google_dns_record_set.platform, google_dns_record_set.idp) : {
       kind      = "dns-record"
       id        = r.id
       scope     = "projects/${var.project_id}"

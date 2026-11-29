@@ -16,8 +16,9 @@ the same project never collide.
 | Component | Resources |
 |---|---|
 | Network | A VPC and subnet with Private Google Access; Cloud Run reaches it through Direct VPC egress, for private ranges only. Private services access (a reserved `/20` and the Service Networking peering) holds Cloud SQL's private IP. |
-| Load balancer | A global external Application Load Balancer (`EXTERNAL_MANAGED`): a global address, a forwarding rule on 443, a target HTTPS proxy with a Google-managed certificate for `domain_name`, a URL map and a backend service on a serverless NEG to Cloud Run. With `dns_managed_zone`, the domain's A record in that Cloud DNS zone. |
+| Load balancer | A global external Application Load Balancer (`EXTERNAL_MANAGED`): a global address, a forwarding rule on 443, a target HTTPS proxy with a Google-managed certificate for `domain_name` and `idp.<domain_name>`, a URL map whose host rule sends `idp.<domain_name>` to the identity provider and every other host to the server, and a backend service on a serverless NEG to each Cloud Run service. With `dns_managed_zone`, both names' A records in that Cloud DNS zone. |
 | Cloud Run | A service running `infraweave all`, reachable only through the load balancer, its run.app URL disabled. CPU is always allocated and the instance count is fixed at two, because the scheduler runs in the background of each instance. |
+| Identity provider | A second Cloud Run service running Dex (`idp_image`), behind the same load balancer, at exactly one instance, since Dex keeps codes in memory. Its own service account reads only its configuration, a Secret Manager secret mounted as the file Dex serves, which holds the client secret and the user's bcrypt hash. |
 | Artifact Registry | A remote Docker repository proxying `https://ghcr.io`, since Cloud Run cannot pull from GHCR. Cloud Run pulls the pinned digest through it. |
 | Cloud SQL | PostgreSQL 18, Enterprise edition, zonal, private IP only, TLS required, IAM database authentication on. The database `infraweave` and the service account's IAM user, a member of `cloudsqlsuperuser`. |
 | GCS | A bucket with uniform access and public access prevention, emptied on destroy. |
@@ -68,7 +69,9 @@ head.
 | `ownership` | | `{owner, batch, expires_at, labels}`, which `cloudlab.py` supplies to every stage |
 | `image` | | the digest-pinned GHCR image |
 | `domain_name` | | the lab domain, `server.public_url`'s host |
-| `dns_managed_zone` | `null` | a Cloud DNS zone in the project holding `domain_name`; null leaves the A record to you |
+| `dns_managed_zone` | `null` | a Cloud DNS zone in the project holding `domain_name`, `dns/google`'s `dns_managed_zone`; null leaves both A records to you |
+| `idp_image` | | Dex on GHCR pinned by digest: `test/deps/images.go`'s `ImageDex` |
+| `idp` | | `{client_id, client_secret, user_email, user_password_bcrypt}`, sensitive, which `cloudlab.py` generates per batch: Dex's one client, whose redirect URI is `<public_url>/auth/oidc/callback`, and its one static user |
 | `operator_keys` | `[]` | `auth.operator.keys`: `{id, secret_sha256}` |
 | `subnet_cidr` | `10.20.0.0/24` | the Direct VPC egress subnet, `/26` or larger |
 | `database_tier` | `db-custom-1-3840` | the Cloud SQL machine type |
@@ -105,9 +108,10 @@ terraform apply lab.tfplan
 terraform output platform
 ```
 
-The certificate provisions only once `domain_name`'s A record holds
-`load_balancer_ip`; without `dns_managed_zone`, create that record after the
-first apply. Until the certificate is `ACTIVE`, HTTPS to the domain fails.
+The certificate provisions only once the A records of `domain_name` and
+`idp.<domain_name>` hold `load_balancer_ip`; without `dns_managed_zone`,
+create both after the first apply. Until the certificate is `ACTIVE`,
+HTTPS to either name fails.
 
 ### Time and cost
 
