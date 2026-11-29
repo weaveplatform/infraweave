@@ -203,7 +203,7 @@ func TestAccApprovalPendingReviewEntryPersistsItsOwnGate(t *testing.T) {
 				}
 				last := history[r.ID][len(history[r.ID])-1]
 				if last.Note == nil || *last.Note != "Run rejected by approval policies" {
-					t.Fatal("pending rejection lost captured C291 note")
+					t.Fatal("pending rejection lost the approval rejections capture's note")
 				}
 			}
 		})

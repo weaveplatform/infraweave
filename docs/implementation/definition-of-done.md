@@ -76,7 +76,7 @@ A phase is complete when:
 6. Its acceptance features live in `test/acceptance/features/<area>/<topic>.feature`
    and pass in CI with no scenario skipped.
 7. Where an exit depends on a capture of report 30, the capture is checked in
-   under `test/fixtures/captures/C<n>/` and replays; until then the scenario
+   under `test/fixtures/captures/<behavior>/` and replays; until then the scenario
    names the decision record it tests against, and the phase notes the open
    capture in its Build status row.
 8. Its decision records still describe the code; a change of design amends

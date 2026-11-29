@@ -243,7 +243,7 @@ infraweave/
 │   ├── deps/                      the Docker dependencies of every TestAcc test; images.go pins each by digest
 │   ├── depguard/                  a module of its own breaking each depguard rule once; make lint-fixtures
 │   ├── fixtures/                  Terraform and OpenTofu projects, Git repositories, policy corpus (P9)
-│   │   ├── captures/C<n>/         meta.yaml, request.graphql, response.json, expect.yaml (report 30 captures; P1c)
+│   │   ├── captures/<behavior>/    meta.yaml, request.graphql, response.json, expect.yaml (report 30 captures; P1c)
 │   │   ├── policy-inputs/         policy inputs and decisions Spacelift evaluated, redacted; read by P13's contract test
 │   │   └── vendor-documents/      what Pulumi, kubectl and ansible-core write when driven; read by P20's and P20b's vendors
 │   └── terraform/
@@ -456,7 +456,7 @@ option 5's
 | Machine | `TestUnit<Name>` | `internal/runs/internal/core/machine`: every transition row and every illegal pair | all three |
 | Policy corpus | `TestUnitPolicyLibrary` | `internal/policies/internal/combine` and `internal/platform/rego` over the example library | all three |
 | Acceptance | `TestAccFeatures` | `test/acceptance/features/<area>/<topic>.feature`, godog `Strict: true` | ubuntu |
-| Captures | `TestAccCaptures`, `TestUnitCaptureRedaction` | `test/fixtures/captures/C<n>/` | ubuntu; redaction everywhere |
+| Captures | `TestAccCaptures`, `TestUnitCaptureRedaction` | `test/fixtures/captures/<behavior>/` | ubuntu; redaction everywhere |
 | Provider | `TestAccProvider` | `test/terraform/<resource>/` | ubuntu |
 | CLI | `TestAccFeatures` | `test/acceptance/features/cli/<area>.feature`, one per row of report 06 section 8 | ubuntu |
 | Console unit | Vitest | beside the code in `web/console/` | ubuntu |

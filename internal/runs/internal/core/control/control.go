@@ -47,7 +47,7 @@ func (e *Blocked) Unwrap() error { return ErrBlocking }
 // Refused is an ErrState with the run's state now and what the action
 // needs, which the refusal answers.
 //
-// ref: report 08 § "6. Run actions" (C36)
+// ref: report 08 § "6. Run actions"; capture C36
 type Refused struct {
 	Run   kernel.ULID
 	State kernel.RunState

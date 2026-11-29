@@ -61,7 +61,7 @@ func TestUnitCatalogueMatchesEveryCapturedMetadataAndProductionCompiler(t *testi
 			} `json:"response"`
 		} `json:"pages"`
 	}
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "test", "fixtures", "captures", "C54", "response.json"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "test", "fixtures", "captures", "policy-catalogue", "response.json"))
 	if err != nil || json.Unmarshal(raw, &capture) != nil {
 		t.Fatal("read recorded catalogue", err)
 	}

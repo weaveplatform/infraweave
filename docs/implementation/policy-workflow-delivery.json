@@ -2441,15 +2441,15 @@
   ],
   "typedFixtureInventory": [
     {
-      "path": "test/fixtures/policy-inputs/approval-c51-queued.json",
+      "path": "test/fixtures/policy-inputs/approval-current-owner-reset-queued.json",
       "sha256": "6cc651577d0cd8f93d562cf5eca83248c6ef433889fda828afdf058c6317d9a8"
     },
     {
-      "path": "test/fixtures/policy-inputs/approval-c51-reset-after.json",
+      "path": "test/fixtures/policy-inputs/approval-current-owner-reset-after.json",
       "sha256": "fdb52ef884e1505e86ed6d79c9204f5fff5e117afdb973668a7f2e400864ed49"
     },
     {
-      "path": "test/fixtures/policy-inputs/approval-c51-unconfirmed.json",
+      "path": "test/fixtures/policy-inputs/approval-current-owner-reset-unconfirmed.json",
       "sha256": "f934b5b8c2cb24baf64711b39a035a89e522397c1b8a7b665d03f3da6bd4b347"
     },
     {
@@ -2477,7 +2477,7 @@
       "sha256": "40a54770490b2ee5885989b397f73d538ad6b65e3ad7133b8db982874abf9d57"
     },
     {
-      "path": "test/fixtures/policy-inputs/plan-c53-capture.json",
+      "path": "test/fixtures/policy-inputs/plan-sampling-tooling.json",
       "sha256": "d0821986ba7a5a6a764d0bbebb3f12a236994c88b3c8261974a43b536f9d586f"
     },
     {

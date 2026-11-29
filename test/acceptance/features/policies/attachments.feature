@@ -331,7 +331,7 @@ Feature: Effective policy attachments
     And the answer's attachedPolicies is '[]'
 
   @op:policyAttach @op:policyDetach @op:policyAttachedStack @op:stackPolicyAttachment @op:policyDelete @case:success @case:failure
-  Scenario: C9 forced deletion removes the policy and both attachment projections
+  Scenario: Forced deletion removes the policy and both attachment projections
     Given token "h" sends "PUT /api/v1/stacks/infra/policies/{policy}" through A
     And it answers 200
     And the answer's id names "attachment"

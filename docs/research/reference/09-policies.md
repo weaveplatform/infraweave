@@ -136,7 +136,7 @@ has three policy-related values, `ACCESS_POLICIES`, `NOTIFICATION_POLICIES` and
 `WORKFLOW_POLICIES` [G]. The 2026-11-19 V5_FREE capture advertises none of
 these three features, but permits creation of eight non-login/access policy types
 and records real PLAN, APPROVAL and INITIALIZATION evaluations
-([C48 fixture](../../../test/fixtures/captures/C48/README.md)) **[C]** 2026-11-19.
+([C48 fixture](../../../test/fixtures/captures/policy-free-tier-management/README.md)) **[C]** 2026-11-19.
 Creation/attachment is not proof of execution entitlement. Which types
 `WORKFLOW_POLICIES` gates remains *(unverified)* (C48); an entitled-account
 comparison is missing, and report 26 owns the unresolved tier mapping.
@@ -159,15 +159,15 @@ comparison is missing, and report 26 owns the unresolved tier mapping.
   console's editor opens every new policy on Rego V1
   ([32](32-spacelift-console-survey.md) section 16.1), so a policy created there is
   `REGO_V1` unless its author switches. **[C] 2026-11-19:** an omitted API
-  field creates `REGO_V0` ([C49](../../../test/fixtures/captures/C49/response.json));
+  field creates `REGO_V0` ([C49](../../../test/fixtures/captures/policy-create-engine-default/response.json));
   the unattached test policy was deleted and the final policy list was empty.
 - The UI's editor has a version selector and a policy can switch versions at any
   time [D] policy, [RN 2025-11-07].
 - `policyRuntime { openPolicyAgentVersion }` returns the OPA version Spacelift runs
   [G] [D] policy. **[C] 2026-11-19:** it answers `v1.17.1`
-  ([C57](../../../test/fixtures/captures/C57/response.json)); this is a dated
+  ([C57](../../../test/fixtures/captures/policy-runtime/response.json)); this is a dated
   observation, not infraweave's dependency pin. C57's
-  [REST handoff](../../../test/fixtures/captures/C57/README.md) now reads the real
+  [REST handoff](../../../test/fixtures/captures/policy-runtime/README.md) now reads the real
   infraweave runtime and checks its current linked dependency pin separately,
   retaining the original upstream response. The example library's CI pins OPA 0.64.0 and Regal v0.36.1 and runs
   `opa check --strict` and `opa test` [S]
@@ -320,7 +320,7 @@ the three common rules in section 5 (`flag`, `reset_flag`, `sample`).
   policy fails the run regardless of the others, as the "denial wins" rule in section 2.4
   implies: with one policy approving and another rejecting, the aggregate is a reject and
   the run fails ([32](32-spacelift-console-survey.md) section 16.2), which resolves C41.
-  The [C291 real API capture](../../../test/fixtures/captures/C291/README.md)
+  The [C291 real API capture](../../../test/fixtures/captures/policy-approval-rejections/README.md)
   **[C]** 2026-11-19 observes the mixed approve/reject result in both UNCONFIRMED
   and PENDING_REVIEW: both transition to FAILED with the exact history note
   `Run rejected by approval policies`. This resolves C291 without reopening C40/C41.
@@ -416,7 +416,7 @@ the three common rules in section 5 (`flag`, `reset_flag`, `sample`).
   returns an error. Blocking admins is advisory only, since an admin can detach the
   policy [D] task.
 - Server-side initialization: any `deny` prevents the run or task from initializing
-  [D] init. The [C52 real capture](../../../test/fixtures/captures/C52/README.md)
+  [D] init. The [C52 real capture](../../../test/fixtures/captures/policy-initialization-tooling/README.md)
   **[C]** 2026-11-19 resolves the state: QUEUED → READY → FAILED, with the exact
   history note `job assignment failed: denied by 1 initialization policy` and
   a sampled INITIALIZATION deny receipt. No worker INITIALIZING phase occurred.
@@ -656,7 +656,7 @@ the edges [D] contract:
   ([32](32-spacelift-console-survey.md) section 16.1); that observation does not
   establish the shape or eligibility of every policy ID. A newly API-created policy
   with a slug-shaped public ID successfully resets its own flag between QUEUED
-  and UNCONFIRMED in the [C51 samples](../../../test/fixtures/captures/C51/README.md)
+  and UNCONFIRMED in the [C51 samples](../../../test/fixtures/captures/policy-current-owner-reset/README.md)
   **[C]** 2026-11-19. Its subsequent evaluation input no longer has the flag,
   while the earlier receipt retains its historical flag. No legacy policy without
   the internal ID was available; acquisition/migration and legacy reset eligibility
@@ -732,7 +732,7 @@ Report 06 owns spacectl.
   [S] [`templates.go`](https://github.com/spacelift-io/spacelift-policies-example-library/blob/6ff5edb08bc8/templates.go).
   The 2026-11-17 console observation listed 59 templates and read only its first
   50 entries ([32](32-spacelift-console-survey.md) section 16.1). **[C] 2026-11-19:**
-  [C54](../../../test/fixtures/captures/C54/response.json) reads both pages through
+  [C54](../../../test/fixtures/captures/policy-catalogue/response.json) reads both pages through
   `hasNextPage: false`: 62 templates, all bodies byte-identical by SHA-256 to the
   non-login templates at library commit `8e8894fbd4cefffa3c261746bcdd70ef9fbb53a8`.
   Its 68 templates include six LOGIN templates, absent from the catalogue; it has
@@ -811,7 +811,7 @@ A run left in `PENDING_REVIEW` is canceled 30 days after creation [D]
 | `labels` | `[String!]!` | `labels` (set) | Carries `autoattach:` labels |
 | `space` / `spaceDetails` | `ID!` / `Space!` | `space_id` (optional, computed) | Login policies only in root |
 | `description` | `String` | `description` (non-empty if set) | Markdown in the UI [D] policy |
-| `createdAt`, `updatedAt` | `Int!` | | Unix seconds, with createdAt preserved on update; real create/update values lie within recorded UTC request bounds ([C56](../../../test/fixtures/captures/C56/README.md)) **[C]** 2026-11-19 |
+| `createdAt`, `updatedAt` | `Int!` | | Unix seconds, with createdAt preserved on update; real create/update values lie within recorded UTC request bounds ([C56](../../../test/fixtures/captures/policy-timestamps/README.md)) **[C]** 2026-11-19 |
 | `plugin` | `Plugin` | | Set when a plugin manages the policy; edits then go through the plugin [G], [RN 2025-11-13] |
 | `attachedStacks`, `attachedStack(id)`, `hasAttachedStacks`, `attachedIntentProjects`, `hasAttachedIntentProjects` | | | Attachments, including automatic ones |
 | `evaluationRecords`, `evaluationSample(key)`, `searchEvaluationRecords`, `sampleCount`, `notificationCount` | | | Section 6 |
@@ -829,7 +829,7 @@ Queries: `policy(id)`, `policies`, `searchPolicies`, `searchSpacePolicies`,
 An attached ordinary policy cannot be deleted with `force` omitted: the API returns
 `policy still has attachments` and preserves the attachment. With `force: true`,
 it deletes the policy and removes the stack attachment
-([C9](../../../test/fixtures/captures/C9/README.md)) **[C]** 2026-11-19.
+([C9](../../../test/fixtures/captures/policy-forced-deletion/README.md)) **[C]** 2026-11-19.
 The contextDelete and plugin-managed portions remain *(unverified)* (C9); all
 policies in this lab had `plugin: null`.
 
@@ -1129,7 +1129,7 @@ entitlement, and public policy ID syntax does not decide reset eligibility.
 
 The approved #644 lab used one stack, six policies, eight provider-free runs and
 one ordinary non-admin API key expiring within an hour. It applied no resources.
-The [five fixture groups](../../../test/fixtures/captures/C273/README.md) preserve
+The [five fixture groups](../../../test/fixtures/captures/policy-page-tooling/README.md) preserve
 dated, redacted request/response bodies and cleanup; immutable prior C53 input
 provenance used by #641 remains unchanged in the first exchange.
 

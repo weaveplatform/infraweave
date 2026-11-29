@@ -1,6 +1,6 @@
 @postgres @objectstore @vcs @docker @terraform @policy-initialization
 Feature: Server initialization policies refuse assignment before tool startup
-  C52 records QUEUED, READY, FAILED with the exact assignment-denial note.
+  The initialization tooling capture records QUEUED, READY, FAILED with the exact assignment-denial note.
   This server decision occurs before the launcher starts a run container.
   A task's skipInitialization setting changes tool initialization, not this gate.
   ref: decisions 0008 and 0009; capture C52; #660

@@ -81,7 +81,7 @@
         753
       ],
       "procedure": "Queue multiple runs on an entitled private pool with one worker. Record the real prioritize control, mutation, before/after queue and worker assignment ordering.",
-      "fixture": "../../test/fixtures/captures/C292/README.md"
+      "fixture": "../../test/fixtures/captures/worker-pool-public-projections/README.md"
     }
   ],
   "replayOwner": 744,

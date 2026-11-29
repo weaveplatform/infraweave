@@ -33,7 +33,7 @@ type catalogueCapture struct {
 }
 
 func recordedTemplates() (map[string]string, error) {
-	raw, err := os.ReadFile(filepath.Join(harness.RepoRoot, "test", "fixtures", "captures", "C54", "response.json"))
+	raw, err := os.ReadFile(filepath.Join(harness.RepoRoot, "test", "fixtures", "captures", "policy-catalogue", "response.json"))
 	if err != nil {
 		return nil, fmt.Errorf("read captured catalogue: %w", err)
 	}

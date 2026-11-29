@@ -24,7 +24,7 @@ grant origin or uses this storage model.
 
 ## Evidence and boundaries
 
-[C273](../../test/fixtures/captures/C273/README.md) records the actual upstream
+[C273](../../test/fixtures/captures/policy-page-tooling/README.md) records the actual upstream
 scheme/peer-session behavior and restoration. It does not settle LOGIN policy
 admission or the unsupported C50 flag cases. The accepted documented inferences
 remain labelled; this change makes no new claim of upstream observation.

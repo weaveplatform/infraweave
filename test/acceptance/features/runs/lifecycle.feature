@@ -7,19 +7,19 @@ Feature: Every run type, action and timer through the run lifecycle
   run_updated events the outbox holds of it, which follow the path the
   run's type takes, or the choice made where the reference leaves a gap
   open until its capture is recorded: a proposed run plans and finishes;
-  a failed run retries on its commit with its recorded hooks (C10), while
+  a failed run retries on its commit with its recorded hooks, while
   a finished run cannot retry; a tracked run
   waits in UNCONFIRMED until confirmed, and on an autodeploy stack applies
   straight from PLANNING; a task performs in PERFORMING, and one that
   skips initialization still passes through INITIALIZING, running no init
-  command or hook and logging the skip (C42); a destroy run on a deleted
-  stack plans the destroy, then destroys in the planning container (C34);
+  command or hook and logging the skip; a destroy run on a deleted
+  stack plans the destroy, then destroys in the planning container;
   a targeted
   replan loops back to UNCONFIRMED, and one whose handover stalls in
-  PREPARING_REPLAN fails on the preparing timeout (C44); a stop ends the
+  PREPARING_REPLAN fails on the preparing timeout; a stop ends the
   run STOPPED, and a kill FAILED with the
-  note "killed" (C36); and a launcher's no-log timeout fails the run with
-  the note "no log output" (C39). A killed launcher's worker turns OFFLINE
+  note "killed"; and a launcher's no-log timeout fails the run with
+  the note "no log output". A killed launcher's worker turns OFFLINE
   and keeps its run, which its restart resumes, and a worker unseen for
   run.lost_after is deleted and its run fails as lost. The timers end the
   runs nobody moves, a task queued behind its stack's lock included, each
@@ -35,6 +35,7 @@ Feature: Every run type, action and timer through the run lifecycle
   ref: decision 0008
   ref: decision 0016
   ref: report 08
+  ref: captures C10, C34, C36, C39, C42 and C44
 
   Background:
     Given the release indexes serve the recorded fixtures

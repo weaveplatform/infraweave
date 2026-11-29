@@ -2,8 +2,8 @@
 Feature: Managed users and groups
   A managed user is a member of the organization as one account sees it.
   Inviting a login admits the organization's member with it, or creates a
-  pending member, and records the invitation without e-mail delivery
-  (capture C251); a second invitation for an address with a pending one
+  pending member, and records the invitation without e-mail delivery;
+  a second invitation for an address with a pending one
   answers 409 invalid-state. Removing a managed user stops the account
   admitting them, and they stay a member of the organization. A member
   counts once against the seats limit however many accounts admit it. Groups
@@ -17,6 +17,7 @@ Feature: Managed users and groups
   change's action on the top space. The member key,
   01KACME000000000000000000A, holds only the bindings a scenario gives it.
   ref: decision 0007
+  ref: capture C251
 
   Background:
     Given two infraweave servers, A and B, on one database, with an operator key

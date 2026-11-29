@@ -807,7 +807,7 @@ eligibility and the remaining policy captures stay open.
 
 ## Policy-page traffic and scheme controls, 2026-11-19/20
 
-The [C273 fixture](../../../test/fixtures/captures/C273/README.md) resolves the
+The [C273 fixture](../../../test/fixtures/captures/policy-page-tooling/README.md) resolves the
 policy-page operation question with real Chrome DevTools network request and
 response bodies from the approved #644 lab. Its PLAN page has body, Used by 1,
 Samples 2, sample details and a simulation panel. The attachment names the one

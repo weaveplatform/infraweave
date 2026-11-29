@@ -9,7 +9,7 @@ capture time, schema fingerprint, classification, missing evidence and owners.
 
 A logged-in Chrome DevTools MCP session inspected the pool overview, private-pool
 creation form, public queue, public used-by page and first stack-wizard step.
-The [partial C292 fixture](../../test/fixtures/captures/C292/README.md) contains
+The [partial C292 fixture](../../test/fixtures/captures/worker-pool-public-projections/README.md) contains
 nine completed HTTP 200 GraphQL exchanges: eight actual UI-triggered queries and
 one explicitly authored read-only inventory query. Its five text snapshots are
 actual accessibility trees, not reconstructed screens. The private raw capture

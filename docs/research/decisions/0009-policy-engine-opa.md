@@ -657,7 +657,7 @@ synthetic upstream response to resolve one of these register records.
 
 ### P13b capture evidence, 2026-11-19/20
 
-The [#644 fixture report](../../../test/fixtures/captures/C273/README.md) supplies
+The [#644 fixture report](../../../test/fixtures/captures/policy-page-tooling/README.md) supplies
 actual policy-page requests and active/inactive scheme session controls. C52
 settles server initialization denial as READY → FAILED before worker preparation;
 #660 owns the new transition/driver and exact-history implementation. The intended
@@ -765,7 +765,7 @@ consumer does not block evaluation. Runs owns durable receipts and flags.
   approval policy rejects while another approves
   ([09 section 3.3](../reference/09-policies.md#33-approval)); infraweave fails the run on
   a reject in every state that evaluates approval policies, `PENDING_REVIEW` and
-  `UNCONFIRMED` included. The [C291 fixture](../../../test/fixtures/captures/C291/README.md)
+  `UNCONFIRMED` included. The [C291 fixture](../../../test/fixtures/captures/policy-approval-rejections/README.md)
   directly verifies both states on 2026-11-19, including mixed approve/reject
   outcomes and the exact `Run rejected by approval policies` history note.
 - **Flags from types with no run.** What such a flag does is unverified (C50); infraweave

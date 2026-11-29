@@ -114,7 +114,7 @@ func registerCapturedPage(sc *godog.ScenarioContext, w *harness.World) {
 				slices.Sort(names)
 				want := []string{"createdAt", "outcome", "runDriftDetection", "runType", "stackName", "stackRepository"}
 				if suggestions.FilteredCount != int32(records) || !slices.Equal(names, want) {
-					return false, fmt.Errorf("%w: PLAN fields/count differ from C273's captured schema", harness.ErrStep)
+					return false, fmt.Errorf("%w: PLAN fields/count differ from the policy page tooling capture's captured schema", harness.ErrStep)
 				}
 				if records == 0 {
 					return true, nil

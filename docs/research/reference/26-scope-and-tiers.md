@@ -543,7 +543,7 @@ rerun must fold those corrections in.
 
 ## Policy entitlement capture, 2026-11-19
 
-The [C48 capture](../../../test/fixtures/captures/C48/README.md) records V5_FREE
+The [C48 capture](../../../test/fixtures/captures/policy-free-tier-management/README.md) records V5_FREE
 with no WORKFLOW_POLICIES feature. Creation and stack attachment are permitted
 for several workflow types, and real receipts show PLAN, APPROVAL and
 INITIALIZATION evaluation. A real push with an attached ignore=true policy still
@@ -563,7 +563,7 @@ entitlement, and public policy ID syntax does not decide reset eligibility.
 
 ## Deprecated ACCESS creation observation, 2026-11-19
 
-The [C47 capture](../../../test/fixtures/captures/C47/README.md) records root
+The [C47 capture](../../../test/fixtures/captures/policy-access-retirement/README.md) records root
 ACCESS creation refusing an account with no legacy space. It cannot settle the
 post-disable-date evaluation question for retained legacy policies. C47 stays
 open; the accepted ACCESS supersession remains intentional.

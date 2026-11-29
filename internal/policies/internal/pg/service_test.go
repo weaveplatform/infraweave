@@ -63,7 +63,7 @@ func TestAccPolicyMetadataSurvivesReplacement(t *testing.T) {
 }
 
 // The attachment is an authored relation fixture: attachment APIs belong to
-// POL-06. This verifies POL-05's C9 delete boundary against actual PostgreSQL.
+// This verifies the forced deletion capture's delete boundary against actual PostgreSQL.
 func TestAccAttachedPolicyDeletion(t *testing.T) {
 	f := newFixture(t)
 	p := f.create(t, "Guard")

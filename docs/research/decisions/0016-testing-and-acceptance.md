@@ -374,9 +374,9 @@ The fixture layout is:
 
 | Path | Content |
 |---|---|
-| `test/fixtures/captures/C<n>/meta.yaml` | capture date, account tier, introspection hash, the report 30 entry, who captured it, what was redacted |
-| `…/C<n>/request.graphql`, `…/C<n>/response.json` | the GraphQL exchange as sent and received, redacted |
-| `…/C<n>/expect.yaml` | the infraweave REST call that stands for it and the assertions on status, problem type and body fields that follow from the capture |
+| `test/fixtures/captures/<behavior>/meta.yaml` | capture date, account tier, introspection hash, the report 30 entry, who captured it, what was redacted |
+| `…/<behavior>/request.graphql`, `…/<behavior>/response.json` | the GraphQL exchange as sent and received, redacted |
+| `…/<behavior>/expect.yaml` | the infraweave REST call that stands for it and the assertions on status, problem type and body fields that follow from the capture |
 
 - `TestUnitCaptureRedaction` fails on anything in a fixture that looks like
   a credential (JWT, API key secret, AWS key, private key block) or an

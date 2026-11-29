@@ -1,6 +1,6 @@
 @postgres @objectstore @vcs @docker @terraform @worker-initialization
 Feature: Worker local initialization admits a run before source and tool startup
-  These programs are infraweave's authored input contract, not a C68 vendor capture.
+  These programs are infraweave's authored input contract, not a recorded vendor capture.
   Server INITIALIZATION remains a separate READY admission gate. A policy's exec
   calls run, each in a fresh Docker container of the run's resolved runner image
   whose arguments arrive only on its standard input, never on the launcher's
@@ -11,6 +11,7 @@ Feature: Worker local initialization admits a run before source and tool startup
   io.jwt.decode_verify under its own constraints; a valid token admits
   nothing a program denies.
   ref: decisions 0006, 0008, 0009 and 0013
+  ref: capture C68
 
   Background:
     Given the release indexes serve the recorded fixtures

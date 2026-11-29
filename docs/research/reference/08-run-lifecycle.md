@@ -193,7 +193,7 @@ each with its basis in its record. T5, T24 and T29 give an approval policy
 `reject` as `FAILED`, while the approval page's walkthrough describes
 **Reject** as canceling the run; the console shows a reject in `QUEUED`
 failing the run ([32](32-spacelift-console-survey.md) section 16.2), which
-resolves C40. The [C291 capture](../../../test/fixtures/captures/C291/README.md)
+resolves C40. The [C291 capture](../../../test/fixtures/captures/policy-approval-rejections/README.md)
 **[C]** 2026-11-19 now directly records T24 and T29: a reject in PENDING_REVIEW
 or UNCONFIRMED fails the run with `Run rejected by approval policies`, even
 while another attached approval policy approves. A
@@ -465,7 +465,7 @@ is admin-only and marked experimental [G].
 Report 11 covers each VCS provider's check behaviour.
 
 
-The [C46 real-webhook attempt](../../../test/fixtures/captures/C46/README.md)
+The [C46 real-webhook attempt](../../../test/fixtures/captures/policy-ignored-history-cleanup/README.md)
 **[C]** 2026-11-19 records a custom-ignore push and a no-custom-policy comparison
 on V5_FREE. Both create tracked runs, and both ignored-trigger queries return
 `Your billing tier does not support listing ignored runs.` No CUSTOM_POLICY,
@@ -688,7 +688,7 @@ entitlement, and public policy ID syntax does not decide reset eligibility.
 
 ## Server initialization denial capture, 2026-11-19
 
-[C52](../../../test/fixtures/captures/C52/README.md) directly observes a server-side
+[C52](../../../test/fixtures/captures/policy-initialization-tooling/README.md) directly observes a server-side
 INITIALIZATION denial: QUEUED → READY → FAILED, with the note
 `job assignment failed: denied by 1 initialization policy` and an INITIALIZATION
 deny receipt. This precedes PREPARING and INITIALIZING. #660 must add the explicit
