@@ -5,7 +5,7 @@ Parent: [#636](https://github.com/weaveplatform/infraweave/issues/636).
 
 ## Public operation mapping for P24c
 
-[C273](../../test/fixtures/captures/C273/README.md) records actual browser requests
+[C273](../../test/fixtures/captures/policy-page-tooling/README.md) records actual browser requests
 and their responses. The mapping below uses the served REST/SDK operations;
 there is no console-specific backend or new operation in this ticket. Paths
 are relative to `/api/v1`.

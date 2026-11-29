@@ -5,7 +5,7 @@ under [P13b](https://github.com/weaveplatform/infraweave/issues/636).
 
 The server evaluates effective INITIALIZATION policies while claiming a READY
 run, before PREPARING, worker assignment, run-token minting or tool startup.
-[C52](../../test/fixtures/captures/C52/README.md) records the upstream boundary:
+[C52](../../test/fixtures/captures/policy-initialization-tooling/README.md) records the upstream boundary:
 `QUEUED → READY → FAILED`, with the note
 `job assignment failed: denied by 1 initialization policy`. This reconciles
 the older planning phrase “before QUEUED→READY”; the documented transition is

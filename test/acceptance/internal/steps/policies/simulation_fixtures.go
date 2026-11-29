@@ -37,7 +37,7 @@ func registerSimulationFixtures(sc *godog.ScenarioContext, w *harness.World) {
 		}
 		compared := 0
 		for i, row := range rows {
-			if name == "C273" && row.Request.OperationName != "SimulatePolicyV2" {
+			if name == "policy-page-tooling" && row.Request.OperationName != "SimulatePolicyV2" {
 				continue
 			}
 			if row.Response.Data.Decision == "" && len(row.Response.Errors) == 0 {
@@ -96,11 +96,11 @@ func registerSimulationFixtures(sc *godog.ScenarioContext, w *harness.World) {
 
 func simulationExchanges(name string) ([]simulationExchange, error) {
 	files := map[string]string{
-		"preambles": "rego/preamble-simulations.json",
-		"roles":     "rego/login-role-forms.json",
-		"trigger":   "policy-inputs/provenance/trigger-defaults.json",
-		"C273":      "captures/C273/response.json",
-		"C192":      "captures/C192/response.json",
+		"preambles":           "rego/preamble-simulations.json",
+		"roles":               "rego/login-role-forms.json",
+		"trigger":             "policy-inputs/provenance/trigger-defaults.json",
+		"policy-page-tooling": "captures/policy-page-tooling/response.json",
+		"policy-simulation":   "captures/policy-simulation/response.json",
 	}
 	file, ok := files[name]
 	if !ok {
@@ -120,11 +120,11 @@ func simulationExchanges(name string) ([]simulationExchange, error) {
 		return set.Exchanges, nil
 	}
 	var single simulationExchange
-	if name == "C192" {
+	if name == "policy-simulation" {
 		if err := json.Unmarshal(raw, &single.Response); err != nil {
 			return nil, fmt.Errorf("decode recorded hash decision: %w", err)
 		}
-		request, err := os.ReadFile(filepath.Join(harness.RepoRoot, "test/fixtures/captures/C192/request.graphql"))
+		request, err := os.ReadFile(filepath.Join(harness.RepoRoot, "test/fixtures/captures/policy-simulation/request.graphql"))
 		if err != nil {
 			return nil, fmt.Errorf("read recorded hash request: %w", err)
 		}

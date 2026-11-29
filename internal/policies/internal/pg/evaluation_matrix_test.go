@@ -35,7 +35,7 @@ func TestAccEvaluationNativeTimeoutCannotApproveOrAllow(t *testing.T) {
 		want       policyapi.Outcome
 	}{
 		{policyapi.Plan, "deny contains \"late\"", "plan-tracked-warn.json", policyapi.Deny},
-		{policyapi.Approval, "approve", "approval-c51-queued.json", policyapi.Undecided},
+		{policyapi.Approval, "approve", "approval-current-owner-reset-queued.json", policyapi.Undecided},
 	} {
 		t.Run(string(test.kind), func(t *testing.T) {
 			f := newFixture(t)
@@ -172,7 +172,7 @@ func TestAccEvaluationEveryServedTypeDefaultAndError(t *testing.T) {
 		defaultOutcome, errorOutcome policyapi.Outcome
 	}{
 		{policyapi.Plan, "plan-tracked-warn.json", "", policyapi.Allow, policyapi.Deny},
-		{policyapi.Approval, "approval-c51-queued.json", "", policyapi.Undecided, policyapi.Undecided},
+		{policyapi.Approval, "approval-current-owner-reset-queued.json", "", policyapi.Undecided, policyapi.Undecided},
 		{policyapi.Push, "push-track.json", "", policyapi.Ignore, policyapi.Ignore},
 		{policyapi.Trigger, "trigger-finished.json", "", policyapi.Ignore, policyapi.Ignore},
 		{policyapi.Notification, "notification-finished.json", "", policyapi.Ignore, policyapi.Ignore},

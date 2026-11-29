@@ -35,12 +35,12 @@ Feature: Edited policy simulation uses the live runtime without persistence
     Then the simulation leaves evaluation, workflow and object storage unchanged
 
     Examples:
-      | recording |
-      | preambles |
-      | roles     |
-      | trigger   |
-      | C273      |
-      | C192      |
+      | recording           |
+      | preambles           |
+      | roles               |
+      | trigger             |
+      | policy-page-tooling |
+      | policy-simulation   |
 
   @op:policySimulatev2 @case:denial
   Scenario: A caller with no readable space cannot simulate account policy code

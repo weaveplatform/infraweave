@@ -2,6 +2,7 @@ package harness
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -25,7 +26,7 @@ import (
 // ExampleCapture is the synthetic capture that shows the layout. It is
 // validated and replayed like any other, but records nothing Spacelift did,
 // so it never counts as a capture.
-const ExampleCapture = "C0"
+const ExampleCapture = "example"
 
 // The files of one capture directory.
 //
@@ -40,8 +41,9 @@ const (
 // CaptureMeta is a capture's meta.yaml: where and when it was taken, and
 // what was redacted before it was committed.
 type CaptureMeta struct {
-	// Entry is the capture's open question in docs/data/open-questions.json,
-	// and the name of its directory.
+	// Entry is the capture's open question in docs/data/open-questions.json.
+	// It is the only place a capture carries its register ID; the directory
+	// is named for the behavior the capture proves.
 	//
 	// ref: report 30
 	Entry string `yaml:"entry"`
@@ -92,7 +94,8 @@ type CaptureHandoff struct {
 
 // Capture is one checked-in capture directory.
 type Capture struct {
-	ID    string
+	// Name is the directory's name: its replayer's name when it has one.
+	Name  string
 	Meta  CaptureMeta
 	Calls []CaptureCall
 	// ReplayAfter names the implementation issue that enables REST replay.
@@ -109,7 +112,8 @@ type Capture struct {
 }
 
 var (
-	captureID     = regexp.MustCompile(`^C(0|[1-9][0-9]*)$`)
+	captureName   = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
+	captureEntry  = regexp.MustCompile(`^C(0|[1-9][0-9]*)$`)
 	introspection = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 	// ErrCapture is returned for a capture directory that breaks the layout.
@@ -121,7 +125,8 @@ var (
 
 // LoadCaptures reads and validates every capture directory under root.
 // entries are the capture records of the open-questions register; a
-// capture other than the example must name one of them.
+// capture other than the example must name one of them, and no two
+// captures may name the same one.
 //
 // ref: report 30
 func LoadCaptures(root string, entries map[string]bool) ([]Capture, error) {
@@ -130,6 +135,7 @@ func LoadCaptures(root string, entries map[string]bool) ([]Capture, error) {
 		return nil, fmt.Errorf("captures: %w", err)
 	}
 	var out []Capture
+	byEntry := map[string]string{}
 	for _, d := range dirs {
 		if !d.IsDir() {
 			continue
@@ -138,20 +144,24 @@ func LoadCaptures(root string, entries map[string]bool) ([]Capture, error) {
 		if err != nil {
 			return nil, err
 		}
+		if other, ok := byEntry[c.Meta.Entry]; ok {
+			return nil, fmt.Errorf("%w %s: meta.yaml entry %s is also %s's", ErrCapture, c.Name, c.Meta.Entry, other)
+		}
+		byEntry[c.Meta.Entry] = c.Name
 		out = append(out, c)
 	}
 	return out, nil
 }
 
 func loadCapture(dir string, entries map[string]bool) (Capture, error) {
-	id := filepath.Base(dir)
+	name := filepath.Base(dir)
 	fail := func(format string, args ...any) (Capture, error) {
-		return Capture{}, fmt.Errorf("%w %s: %s", ErrCapture, id, fmt.Sprintf(format, args...))
+		return Capture{}, fmt.Errorf("%w %s: %s", ErrCapture, name, fmt.Sprintf(format, args...))
 	}
-	if !captureID.MatchString(id) {
-		return fail("the directory is not named C<n>")
+	if !captureName.MatchString(name) {
+		return fail("the directory is not named in lower-case words joined by hyphens")
 	}
-	c := Capture{ID: id}
+	c := Capture{Name: name}
 	if err := decodeStrict(filepath.Join(dir, MetaFile), &c.Meta); err != nil {
 		return fail("%v", err)
 	}
@@ -213,11 +223,12 @@ func decodeStrict(path string, v any) error {
 // invalid returns why the capture breaks the layout, or "" when it holds.
 func (c *Capture) invalid(entries map[string]bool) string {
 	m := c.Meta
+	replayer := cmp.Or(c.ReplayWith, c.ReplaySubset)
 	switch {
-	case m.Entry != c.ID:
-		return fmt.Sprintf("meta.yaml entry %q is not the directory's name", m.Entry)
-	case m.Example != (c.ID == ExampleCapture):
+	case m.Example != (c.Name == ExampleCapture):
 		return "only " + ExampleCapture + " is the example, and it is marked example: true"
+	case !captureEntry.MatchString(m.Entry):
+		return fmt.Sprintf("meta.yaml entry %q is not a register ID", m.Entry)
 	case !m.Example && !entries[m.Entry]:
 		return m.Entry + " is no capture record of docs/data/open-questions.json"
 	case m.Tier == "" || m.CapturedBy == "" || len(m.Redacted) == 0:
@@ -232,6 +243,8 @@ func (c *Capture) invalid(entries map[string]bool) string {
 		return "expect.yaml cannot mix a stateful replayer with calls or deferral"
 	case c.ReplaySubset != "" && (len(c.Calls) != 0 || c.ReplayAfter != "" || c.ReplayWith != ""):
 		return "expect.yaml cannot mix a subset replayer with calls, deferral or a full replayer"
+	case replayer != "" && replayer != c.Name:
+		return fmt.Sprintf("the directory is not named for its replayer %q", replayer)
 	}
 	if reason := c.invalidHandoffs(); reason != "" {
 		return reason
@@ -281,7 +294,7 @@ func (c *Capture) invalidHandoffs() string {
 // An empty handler or an unrelated successful operation cannot complete a subset.
 func (c *Capture) CheckSubset(executed []string) error {
 	fail := func(reason string) error {
-		return fmt.Errorf("%w %s: REST subset %s", ErrParity, c.ID, reason)
+		return fmt.Errorf("%w %s: REST subset %s", ErrParity, c.Name, reason)
 	}
 	if c.ReplaySubset == "" || len(executed) == 0 {
 		return fail("executed no assertions")

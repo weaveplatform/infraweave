@@ -2494,7 +2494,7 @@ Intent policies. The 2026-11-17 survey listed 59 templates; C54 records
   REST replay. Captures C47, C50, C52, C53 and C273 execute their implemented
   behavior through real services; the [P13b delivery audit](policy-workbench-delivery.md)
   retains upstream observations, approved inferences and intentional deviations. C48 executes its implemented management/attachment subset
-  through real services; its [assertion handoff](../../test/fixtures/captures/C48/README.md)
+  through real services; its [assertion handoff](../../test/fixtures/captures/policy-free-tier-management/README.md)
   retains the #650/#651/#654 workflow proof and unresolved entitled-account
   comparison. A passing subset does not satisfy the remaining workflow gate.
 - `make gate` passes at 95% in total and 90% per package.
@@ -4195,7 +4195,7 @@ qualified against the tests, and the console survey's open items
    Before using any console control, read it, since some act on click
    rather than opening a form (report 32 section 6.5).
 2. Redact each exchange (account and user names, IDs, tokens, secrets and
-   host names) and check it in under `test/fixtures/captures/C<n>/` with
+   host names) and check it in under `test/fixtures/captures/<behavior>/` with
    its `expect.yaml`; mark the record resolved in `open-questions.json`,
    and change each report's *(unverified)* marker for it to **[C]** with
    the capture's date. A capture no authorized account can take is

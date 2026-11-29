@@ -238,7 +238,7 @@
         "PROPOSED"
       ],
       "cause": "An approval policy reject fires in PENDING_REVIEW; C291’s 2026-11-19 real API capture confirms FAILED with Run rejected by approval policies, including one rejecting policy among approving policies",
-      "evidence": "[C] [C291](../../test/fixtures/captures/C291/README.md), 2026-11-19; [D] [approval policy](https://docs.spacelift.io/concepts/policy/approval-policy#rules)",
+      "evidence": "[C] [C291](../../test/fixtures/captures/policy-approval-rejections/README.md), 2026-11-19; [D] [approval policy](https://docs.spacelift.io/concepts/policy/approval-policy#rules)",
       "source": "report 08"
     },
     {
@@ -296,7 +296,7 @@
         "DESTROY"
       ],
       "cause": "An approval policy reject fires in UNCONFIRMED; C291’s 2026-11-19 real API capture confirms FAILED with Run rejected by approval policies, including one rejecting policy among approving policies",
-      "evidence": "[C] [C291](../../test/fixtures/captures/C291/README.md), 2026-11-19; [D] [approval policy](https://docs.spacelift.io/concepts/policy/approval-policy#rules); [I] a destroy run that waits for confirmation takes the tracked run's confirmation path, from the `runDestroyTrigger` description [G]",
+      "evidence": "[C] [C291](../../test/fixtures/captures/policy-approval-rejections/README.md), 2026-11-19; [D] [approval policy](https://docs.spacelift.io/concepts/policy/approval-policy#rules); [I] a destroy run that waits for confirmation takes the tracked run's confirmation path, from the `runDestroyTrigger` description [G]",
       "source": "report 08"
     },
     {
@@ -486,7 +486,7 @@
       "to": "FAILED",
       "runTypes": "all",
       "cause": "Server-side INITIALIZATION policies deny worker assignment before PREPARING. The failure note counts denying policies; no worker receives the refused run.",
-      "evidence": "[C] [C52](../../test/fixtures/captures/C52/README.md) records QUEUED, READY, FAILED with the note \"job assignment failed: denied by 1 initialization policy\". This is separate from launcher initialization.",
+      "evidence": "[C] [C52](../../test/fixtures/captures/policy-initialization-tooling/README.md) records QUEUED, READY, FAILED with the note \"job assignment failed: denied by 1 initialization policy\". This is separate from launcher initialization.",
       "source": "decision 0008"
     },
     {

@@ -59,12 +59,12 @@ these records; they do not turn an inference into an upstream observation.
 
 | Records | Named replay/evidence gate and P13 use |
 |---|---|
-| C9 | `TestAccCaptures/C9/recorded` and `TestAccCaptures/C9`: deletion behavior; policy management and attachment lifecycle. |
+| C9 | `TestAccCaptures/policy-forced-deletion/recorded` and `TestAccCaptures/policy-forced-deletion`: deletion behavior; policy management and attachment lifecycle. |
 | C46, C48 | Corresponding `/recorded` subtests preserve entitlement refusals, observed fields and each assertion's REST/deviation/inference/future-owner classification. C48's implemented REST subset is replayed independently. Authored push tests exercise the accepted ignored/no-trigger contracts without claiming the free-tier account observed them. |
 | C49, C56, C57 | Recorded omitted-engine result, timestamp request bounds and vendor runtime version. Implemented management/runtime replays retain the intentional V1 default deviation and check the actual linked local version independently. |
 | C51, C291 | Recorded flag-reset and review-rejection evidence; the new public owner-reset scenarios and existing actual rejection worker scenarios exercise their implemented workflow contracts. |
 | C54, C192 | Recorded catalogue/OPA decision evidence. `TestUnitRegoCapturedDecisions` and `TestUnitRecordedDecisions` compare complete captured results under supported dialects and typed decision combination. Catalogue/import completion remains with #664. |
-| C47, C50, C52, C53, C273 | `TestAccCaptures/<id>/recorded` verifies the tooling documents and cleanup. Legacy comparison, actual LOGIN flags, TASK/INITIALIZATION admission and sealed sample/capture behavior remain visibly assigned to their P13b owners; skipped REST replay is not counted as implementation. |
+| C47, C50, C52, C53, C273 | `TestAccCaptures/<capture directory>/recorded` verifies the tooling documents and cleanup. Legacy comparison, actual LOGIN flags, TASK/INITIALIZATION admission and sealed sample/capture behavior remain visibly assigned to their P13b owners; skipped REST replay is not counted as implementation. |
 
 The five MIT files in `test/fixtures/rego-compatibility` are pinned by path,
 commit, license and SHA-256. `TestUnitRegoMITCompatibilityCorpus` runs their

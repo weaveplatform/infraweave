@@ -8,8 +8,9 @@ Feature: Personal API keys
   ownedApiKeys name the keys the caller created and owns. Removing the
   owner from the account, or deactivating them, disables the key as
   DEPROVISIONED and ends its sessions, and its exchange answers 401 like any
-  refused key's (capture C123). A personal key rides on its owner's seat.
+  refused key's. A personal key rides on its owner's seat.
   ref: decision 0006
+  ref: capture C123
 
   Background:
     Given two infraweave servers, A and B, on one database, with an operator key
