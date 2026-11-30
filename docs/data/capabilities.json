@@ -44,7 +44,7 @@
       "id": "tag:Account",
       "kind": "tag",
       "product": "deploy",
-      "ops": 7,
+      "ops": 8,
       "spacelift": {
         "inventory": "[04](../research/reference/04-platform-api-inventory.md)",
         "owningReport": "[04](../research/reference/04-platform-api-inventory.md), [10](../research/reference/10-workers-and-execution.md)",
@@ -57,15 +57,15 @@
         "lowestTier": "Free",
         "phase": "P3",
         "also": "P8, P14, P15",
-        "state": "implemented",
-        "notes": "`id`, `name`, `type` and `defaultPrivateWorkerPoolRunnerImage` are served (P3), the image as the account's default that `accountUpdateDefaultWorkerPoolRunnerImages` sets (P8), else infraweave's Terraform runner image; `defaultPublicWorkerPoolRunnerImage` and `outgoingIPAddresses` are served (P14), the addresses from the operator's configuration; `spaceliftAwsAccountId` is served as the installation's AWS account (P15)"
+        "state": "partial",
+        "notes": "`id`, `name`, `type` and `defaultPrivateWorkerPoolRunnerImage` are served (P3), the image as the account's default that `accountUpdateDefaultWorkerPoolRunnerImages` sets (P8), else infraweave's Terraform runner image; `defaultPublicWorkerPoolRunnerImage` and `outgoingIPAddresses` are served (P14), the addresses from the operator's configuration; `spaceliftAwsAccountId` is served as the installation's AWS account (P15); `outgoingIPv6CIDRs` is not served"
       }
     },
     {
       "id": "tag:Account Settings",
       "kind": "tag",
       "product": "deploy",
-      "ops": 45,
+      "ops": 46,
       "spacelift": {
         "inventory": "[04](../research/reference/04-platform-api-inventory.md)",
         "owningReport": "[04](../research/reference/04-platform-api-inventory.md), [14](../research/reference/14-spaces-rbac-and-identity.md), [22](../research/reference/22-intelligence.md)",
@@ -793,8 +793,8 @@
         "feature": "`oidc-sso`, `saml-sso`, `scim`",
         "lowestTier": "Starter for `oidc-sso`; Enterprise for `saml-sso` and `scim`",
         "phase": "P23",
-        "state": "partial",
-        "notes": "Configures the organization's identity providers, which every account of it shares. `oidcSettings`, `oidcCreate`, `oidcUpdate` and `oidcDelete` (P23) address the organization's default OIDC provider and admit only organization admins in person, a member's session or CLI token holding `organization-admin` or the break-glass admin: `oidcCreate` reads the discovery document and stores the provider disabled until the saving admin's enabling sign-in, `oidcUpdate` replaces the claim mapping, and `oidcDelete` unlinks single sign-on, deleting the provider's identities and ending its sessions. `samlSettings`, `samlCreate`, `samlUpdate` and `samlDelete` (P23) do the same for the default SAML provider, gated on `saml-sso`: `samlCreate` takes the identity provider's metadata XML or its https URL, refusing metadata that names several identity providers or signs only with SHA-1, generates the provider's RSA-2048 signing key, sealed, and stores it disabled; the organization's service provider metadata is served at `/auth/saml/{organization}/metadata` and its Responses are posted to `/auth/saml/{organization}/acs`. `oidcSubjectTemplate` (P23) answers the account's OIDC federation subject template in effect, gated on `oidc-federation`, to the account's admins and the organization admins in it. The SCIM operations are not served"
+        "state": "implemented",
+        "notes": "Configures the organization's identity providers, which every account of it shares. `oidcSettings`, `oidcCreate`, `oidcUpdate` and `oidcDelete` (P23) address the organization's default OIDC provider and admit only organization admins in person, a member's session or CLI token holding `organization-admin` or the break-glass admin: `oidcCreate` reads the discovery document and stores the provider disabled until the saving admin's enabling sign-in, `oidcUpdate` replaces the claim mapping, and `oidcDelete` unlinks single sign-on, deleting the provider's identities and ending its sessions. `samlSettings`, `samlCreate`, `samlUpdate` and `samlDelete` (P23) do the same for the default SAML provider, gated on `saml-sso`: `samlCreate` takes the identity provider's metadata XML or its https URL, refusing metadata that names several identity providers or signs only with SHA-1, generates the provider's RSA-2048 signing key, sealed, and stores it disabled; the organization's service provider metadata is served at `/auth/saml/{organization}/metadata` and its Responses are posted to `/auth/saml/{organization}/acs`. `oidcSubjectTemplate` (P23) answers the account's OIDC federation subject template in effect, gated on `oidc-federation`, to the account's admins and the organization admins in it. `scimSettings`, `createOauthClientForSCIM`, `resetOauthClientForSCIM` and `deleteOauthClientForSCIM` (P23), gated on `scim`, manage the SCIM client of the default SAML provider when it is enabled, otherwise the default OIDC provider, answering 422 with neither: the create, 409 when the provider has a client, and the reset answer the client's secret once, kept only as its SHA-256, and the reset ends the old secret and its tokens. The client trades its credentials at `/oauth/token` by the client credentials grant for an hour's bearer token that works only at the SCIM v2 service provider at `/scim/v2`, which provisions members and groups: a user is a pending member until its first sign-in, `active` false or a deletion deactivates the member, ending its sessions and disabling its personal keys, and its groups are answered as `scimGroupMemberships`. A provider with a SCIM client refuses the sign-in of a subject it has not provisioned"
       }
     },
     {

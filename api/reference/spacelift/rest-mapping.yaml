@@ -168,6 +168,12 @@ operations:
   slackOauthRedirect:
     method: POST
     path: /slack-integration/oauth/redirect
+  # No Bruno request names outgoingIPv6CIDRs, so it takes the tag of its
+  # IPv4 sibling, outgoingIPAddresses.
+  outgoingIPv6CIDRs:
+    method: GET
+    path: /outgoing-ipv6-cidrs
+    tag: Account
   uiConfigGet:
     method: GET
     path: /ui-config
@@ -179,7 +185,8 @@ operations:
     path: /generic-forms/{name}
   # Feature previews: one object holding the organization's opt-in, which
   # accountSetFeaturePreviewsEnabled sets as the other /account/set-*
-  # settings, and the signed-in user's own, which is its personal part. No
+  # settings, and the signed-in user's own, which is its personal part, for
+# every preview at once or for one preview by its key. No
   # Bruno request names them, so they carry the account settings' tag.
   featurePreview:
     method: GET
@@ -188,6 +195,10 @@ operations:
   featurePreviewSetPersonalEnabled:
     method: PUT
     path: /feature-preview/personal
+    tag: Account Settings
+  featurePreviewSetPersonalFeatureEnabled:
+    method: PUT
+    path: /feature-preview/personal/{key}
     tag: Account Settings
 
   # --- Notifications. Dismissal is a state change, not a deletion.

@@ -22,17 +22,25 @@ import (
 
 // userSelect reads managed users from account_users as u, each with its
 // member, how many of the account's groups its latest groups match, and
-// its latest invitation to the account; the caller adds the WHERE.
+// its latest invitation to the account, its latest SCIM provisioning and
+// the names of the SCIM groups holding it; the caller adds the WHERE.
 const userSelect = `SELECT u.account_id, m.organization_id, m.id, m.login, m.name, m.email,
 	m.status, m.created_at, m.last_seen_at, coalesce(m.last_sign_in_kind, ''),
 	coalesce(u.slack_member_id, ''), u.latest_groups,
 	(SELECT count(*) FROM managed_user_groups g
 		WHERE g.account_id = u.account_id AND g.name = ANY(u.latest_groups)),
-	i.id, i.email, i.created_at, i.sent_at, u.version
+	i.id, i.email, i.created_at, i.sent_at, u.version,
+	su.id, coalesce(su.external_id, ''), su.given_name, su.family_name, su.formatted_name,
+	su.display_name, su.email, su.provisioned_at,
+	ARRAY(SELECT DISTINCT sg.display_name FROM scim_group_members gm
+		JOIN scim_groups sg ON sg.id = gm.group_id WHERE gm.member_id = m.id ORDER BY 1)
 FROM account_users u JOIN members m ON m.id = u.member_id
 LEFT JOIN LATERAL (SELECT id, email, created_at, sent_at FROM account_invitations
 	WHERE account_id = u.account_id AND member_id = u.member_id
-	ORDER BY created_at DESC, id DESC LIMIT 1) i ON true`
+	ORDER BY created_at DESC, id DESC LIMIT 1) i ON true
+LEFT JOIN LATERAL (SELECT * FROM scim_users
+	WHERE organization_id = m.organization_id AND member_id = m.id
+	ORDER BY provisioned_at DESC, id DESC LIMIT 1) su ON true`
 
 func scanUser(r pgx.Row) (user.User, error) {
 	var (
@@ -42,15 +50,29 @@ func scanUser(r pgx.Row) (user.User, error) {
 		invMail *string
 		created *time.Time
 		sent    *time.Time
+		scimID  *kernel.ULID
+		sc      user.SCIMUser
+		given   *string
+		family  *string
+		format  *string
+		display *string
+		email   *string
+		since   *time.Time
 	)
 	err := r.Scan(&u.AccountID, &u.Member.OrganizationID, &u.Member.ID, &u.Member.Login,
 		&u.Member.Name, &u.Member.Email, &u.Member.Status, &u.Member.CreatedAt,
 		&u.Member.LastSeenAt, &u.Member.LastSignInKind, &u.SlackMemberID, &u.LatestGroups, &groups,
-		&invID, &invMail, &created, &sent, &u.Version)
+		&invID, &invMail, &created, &sent, &u.Version,
+		&scimID, &sc.ExternalID, &given, &family, &format, &display, &email, &since, &u.SCIMGroups)
 	if err != nil {
 		return user.User{}, err //nolint:wrapcheck // the caller names the read
 	}
 	u.GroupCount = int(groups)
+	if scimID != nil {
+		sc.GivenName, sc.FamilyName, sc.FormattedName = *given, *family, *format
+		sc.DisplayName, sc.Email, sc.ProvisionedAt = *display, *email, *since
+		u.SCIM = &sc
+	}
 	if invID != nil {
 		u.Invitation = &user.Invitation{
 			ID:        *invID,
@@ -376,17 +398,22 @@ func (s *Store) recordAccount(ctx context.Context, e kernel.AuditEntry, write fu
 	})
 }
 
-// groupSelect reads groups as g with their members' logins.
+// groupSelect reads groups as g with their members' logins and the
+// externalId of the organization's oldest SCIM group of its name.
 const groupSelect = `SELECT g.account_id, g.id, g.name, g.description, g.created_at,
 	ARRAY(SELECT m.login FROM account_users u JOIN members m ON m.id = u.member_id
 		WHERE u.account_id = g.account_id AND g.name = ANY(u.latest_groups) ORDER BY m.login),
-	g.version
+	g.version,
+	(SELECT coalesce(sg.external_id, '') FROM scim_groups sg JOIN accounts a
+		ON a.organization_id = sg.organization_id
+		WHERE a.id = g.account_id AND sg.display_name = g.name
+		ORDER BY sg.created_at, sg.id LIMIT 1)
 FROM managed_user_groups g`
 
 func scanGroup(r pgx.Row) (group.Group, error) {
 	var g group.Group
 	err := r.Scan(&g.AccountID, &g.ID, &g.Name, &g.Description, &g.CreatedAt, &g.Members,
-		&g.Version)
+		&g.Version, &g.SCIMExternalID)
 	return g, err //nolint:wrapcheck // the caller names the read
 }
 

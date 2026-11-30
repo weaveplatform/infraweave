@@ -129,6 +129,15 @@ func (s *Store) SignInIdentity(ctx context.Context, rec sso.SignInRecord) (sessi
 		if err != nil {
 			return err
 		}
+		if bound == nil {
+			managed, err := scimManaged(ctx, q, p)
+			if err != nil {
+				return err
+			}
+			if managed {
+				return fmt.Errorf("%w: subject %q", sso.ErrNotProvisioned, id.Subject)
+			}
+		}
 		res, m, err := sso.ResolveMember(bound, pending)
 		if err != nil {
 			return err //nolint:wrapcheck // the rule names the refusal
@@ -231,6 +240,18 @@ func (s *Store) admitMember(ctx context.Context, q tx.Querier, org kernel.Organi
 			return kernel.MemberID{}, fmt.Errorf("access: create member: %w", sql.Unavailable(err))
 		}
 	case sso.ResolveActivate:
+		// A pending member no account admits, as a SCIM client provisions
+		// one, takes its seat now; an invited member holds one already.
+		var seated bool
+		if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM account_users
+			WHERE organization_id = $1 AND member_id = $2)`, org, m).Scan(&seated); err != nil {
+			return kernel.MemberID{}, fmt.Errorf("access: read admission: %w", sql.Unavailable(err))
+		}
+		if !seated {
+			if err := s.checkSeat(ctx, org, kernel.AccountID{}, false); err != nil {
+				return kernel.MemberID{}, err
+			}
+		}
 		if _, err := q.Exec(ctx, `UPDATE members SET status = 'active'
 			WHERE organization_id = $1 AND id = $2`, org, m); err != nil {
 			return kernel.MemberID{}, fmt.Errorf("access: activate member %s: %w", m, sql.Unavailable(err))

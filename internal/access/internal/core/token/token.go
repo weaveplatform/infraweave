@@ -33,12 +33,15 @@ const (
 	// the worker protocol's, which have no session row.
 	KindWorker Kind = "worker"
 	KindRunner Kind = "runner"
+	// KindSCIM is an organization's SCIM client's token, whose aud is the
+	// SCIM base URL, so only /scim/v2 accepts it.
+	KindSCIM Kind = "scim"
 )
 
 // Kinds are every Kind.
 var Kinds = []Kind{
 	KindUser, KindAPIKey, KindOrganizationKey, KindOAuth, KindRun, KindOperator, KindWorker,
-	KindRunner,
+	KindRunner, KindSCIM,
 }
 
 // Leeway is the clock skew Verify allows on iat, nbf and exp, between

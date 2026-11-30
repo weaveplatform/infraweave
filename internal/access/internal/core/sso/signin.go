@@ -153,6 +153,12 @@ var (
 	// ErrOtherMember refuses a re-authentication whose identity is not the
 	// signed-in member's.
 	ErrOtherMember = errors.New("another member's identity")
+	// ErrNotProvisioned refuses a sign-in, through a provider a SCIM
+	// client manages, of an identity no member holds: only the members
+	// the client provisioned sign in through it.
+	//
+	// ref: decision 0006 § "Members and identity providers"
+	ErrNotProvisioned = errors.New("identity not provisioned")
 )
 
 // CheckIDToken applies the checks go-oidc leaves to its caller to an ID

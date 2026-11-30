@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
+	"github.com/weaveplatform/infraweave/internal/access/internal/core/scim"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/session"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/token"
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -42,6 +43,8 @@ const (
 const (
 	GrantAuthorizationCode = "authorization_code"
 	GrantRefreshToken      = "refresh_token"
+	// GrantClientCredentials is a SCIM client's grant alone.
+	GrantClientCredentials = "client_credentials"
 	ResponseCode           = "code"
 	// codeInvalidTarget is the refusal of a resource in RFC 8707.
 	codeInvalidTarget = "invalid_target"
@@ -100,6 +103,13 @@ type Store interface {
 	ExpireOAuth(ctx context.Context, requests, clients time.Time) error
 }
 
+// ClientCredentials grants a confidential client's token for its ID and
+// secret, and how long it lives; *scim.Clients is one, whose refusal is
+// scim.ErrInvalidClient.
+type ClientCredentials interface {
+	Grant(ctx context.Context, id, secret, ip string) (string, time.Duration, error)
+}
+
 // Issuer issues access tokens; *token.Service is one.
 type Issuer interface {
 	Issue(ctx context.Context, r token.Request) (string, token.Claims, error)
@@ -109,6 +119,9 @@ type Issuer interface {
 type Deps struct {
 	Store  Store
 	Tokens Issuer
+	// Confidential grants the client-credentials grant of SCIM clients;
+	// nil serves no such grant.
+	Confidential ClientCredentials
 	// Drop forgets a revoked grant's session in this replica's cache.
 	Drop func(kernel.ULID)
 	// PublicURL is server.public_url: the issuer, the endpoints' base and
@@ -146,12 +159,13 @@ type Metadata struct {
 
 // Metadata is the server's RFC 8414 document: the issuer, its three
 // endpoints, and only the response type, grant types, PKCE method, client
-// authentication and scopes it supports.
+// authentication and scopes it supports. A registered client is public
+// (none); a SCIM client's secret is sent by HTTP Basic or in the form.
 //
 // ref: decision 0006 § "The OAuth authorization server for MCP"
 func (s *Service) Metadata() Metadata {
 	base := strings.TrimSuffix(s.d.PublicURL, "/")
-	return Metadata{
+	m := Metadata{
 		Issuer:                            base,
 		AuthorizationEndpoint:             base + AuthorizePath,
 		TokenEndpoint:                     base + TokenPath,
@@ -162,6 +176,12 @@ func (s *Service) Metadata() Metadata {
 		TokenEndpointAuthMethodsSupported: []string{"none"},
 		ScopesSupported:                   []string{ScopeRead, ScopeWrite},
 	}
+	if s.d.Confidential != nil {
+		m.GrantTypesSupported = append(m.GrantTypesSupported, GrantClientCredentials)
+		m.TokenEndpointAuthMethodsSupported = append(m.TokenEndpointAuthMethodsSupported,
+			"client_secret_basic", "client_secret_post")
+	}
+	return m
 }
 
 // Registration is an RFC 7591 registration request's fields the server
@@ -395,6 +415,7 @@ func (s *Service) Deny(ctx context.Context, p kernel.Principal, id kernel.ULID) 
 type TokenParams struct {
 	GrantType    string
 	ClientID     string
+	ClientSecret string
 	Code         string
 	RedirectURI  string
 	CodeVerifier string
@@ -410,24 +431,47 @@ type Tokens struct {
 	AccessToken  string `json:"access_token"`
 	TokenType    string `json:"token_type"`
 	ExpiresIn    int64  `json:"expires_in"`
-	RefreshToken string `json:"refresh_token"`
-	Scope        string `json:"scope"`
+	RefreshToken string `json:"refresh_token,omitempty"`
+	Scope        string `json:"scope,omitempty"`
 }
 
 // Token is the token endpoint: it redeems a code or a refresh token for
 // an access token and the grant's next refresh token, recording ip as a
-// new grant's address. Every refusal is an *Error.
+// new grant's address, or grants a SCIM client's credentials a token with
+// no refresh token. Every refusal is an *Error.
 func (s *Service) Token(ctx context.Context, t TokenParams, ip string) (Tokens, error) {
 	switch t.GrantType {
 	case GrantAuthorizationCode:
 		return s.redeem(ctx, t, ip)
 	case GrantRefreshToken:
 		return s.refresh(ctx, t)
+	case GrantClientCredentials:
+		if s.d.Confidential != nil {
+			return s.clientCredentials(ctx, t, ip)
+		}
 	case "":
 		return Tokens{}, fail(CodeInvalidRequest, "grant_type is required")
 	}
 	return Tokens{}, fail(CodeUnsupportedGrantType, "the grant type %q is not supported",
 		t.GrantType)
+}
+
+// clientCredentials grants a SCIM client's ID and secret its token. A
+// missing ID or secret, or one the client refuses, is invalid_client.
+//
+// ref: RFC 6749 § 4.4
+func (s *Service) clientCredentials(ctx context.Context, t TokenParams, ip string) (Tokens, error) {
+	if t.ClientID == "" || t.ClientSecret == "" {
+		return Tokens{}, fail(CodeInvalidClient, "the client's ID and secret are required")
+	}
+	raw, ttl, err := s.d.Confidential.Grant(ctx, t.ClientID, t.ClientSecret, ip)
+	if errors.Is(err, scim.ErrInvalidClient) {
+		return Tokens{}, fail(CodeInvalidClient, "the client's ID or secret is not a SCIM client's")
+	}
+	if err != nil {
+		return Tokens{}, err //nolint:wrapcheck // the client names the failure
+	}
+	return Tokens{AccessToken: raw, TokenType: "Bearer", ExpiresIn: int64(ttl / time.Second)}, nil
 }
 
 // invalidGrant is every refused code or refresh token, which says no more

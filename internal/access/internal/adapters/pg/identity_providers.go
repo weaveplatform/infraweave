@@ -196,8 +196,9 @@ func (s *Store) UpdateProvider(ctx context.Context, p sso.Provider, secret []byt
 	return out, nil
 }
 
-// DeleteProvider deletes org's identity provider id and the identities
-// that sign in through it, revokes every session signed in through it,
+// DeleteProvider deletes org's identity provider id, the identities
+// that sign in through it and its SCIM client, users and groups, revokes
+// every session signed in through it and its SCIM client's,
 // makes the oldest remaining provider of its kind the default when it
 // was, and records e, in one transaction. It returns the provider as it
 // was and the revoked sessions.
@@ -211,6 +212,11 @@ func (s *Store) DeleteProvider(ctx context.Context, org kernel.OrganizationID, i
 		if err != nil {
 			return err
 		}
+		clients, err := deleteSCIMOfProvider(ctx, q, org, id)
+		if err != nil {
+			return err
+		}
+		ids = append(ids, clients...)
 		if _, err := q.Exec(ctx, `DELETE FROM member_identities
 			WHERE organization_id = $1 AND identity_provider_id = $2`, org, id); err != nil {
 			return fmt.Errorf("access: delete identities: %w", sql.Unavailable(err))

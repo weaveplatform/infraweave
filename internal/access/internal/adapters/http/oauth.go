@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 
 	"github.com/go-chi/chi/v5"
 
@@ -126,9 +127,15 @@ func (o OAuth) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := r.PostForm
+	id, secret, basic, err := clientCredentials(r)
+	if err != nil {
+		writeOAuthError(w, err)
+		return
+	}
 	tok, err := o.svc.Token(r.Context(), oauth.TokenParams{
 		GrantType:    f.Get("grant_type"),
-		ClientID:     f.Get("client_id"),
+		ClientID:     id,
+		ClientSecret: secret,
 		Code:         f.Get("code"),
 		RedirectURI:  f.Get("redirect_uri"),
 		CodeVerifier: f.Get("code_verifier"),
@@ -137,12 +144,43 @@ func (o OAuth) token(w http.ResponseWriter, r *http.Request) {
 		Resource:     f.Get("resource"),
 	}, ratelimit.ClientAddr(r))
 	if err != nil {
+		if e, ok := errors.AsType[*oauth.Error](err); ok && basic && e.Code == oauth.CodeInvalidClient {
+			w.Header().Set("WWW-Authenticate", `Basic realm="infraweave"`)
+		}
 		writeOAuthError(w, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Pragma", "no-cache")
 	writeJSON(w, http.StatusOK, tok)
+}
+
+// clientCredentials are the client's ID and secret: from HTTP Basic,
+// whose user name and password are form-encoded, or else from the form's
+// client_id and client_secret, and whether they came by Basic. A client
+// that sends both, or Basic credentials that do not decode, is
+// invalid_request.
+//
+// ref: RFC 6749 § 2.3.1
+func clientCredentials(r *http.Request) (string, string, bool, error) {
+	user, pass, basic := r.BasicAuth()
+	f := r.PostForm
+	if !basic {
+		return f.Get("client_id"), f.Get("client_secret"), false, nil
+	}
+	if f.Get("client_secret") != "" {
+		return "", "", true, &oauth.Error{
+			Code: oauth.CodeInvalidRequest, Description: "the client authenticates by Basic or the form, not both",
+		}
+	}
+	id, idErr := url.QueryUnescape(user)
+	secret, secretErr := url.QueryUnescape(pass)
+	if idErr != nil || secretErr != nil {
+		return "", "", true, &oauth.Error{
+			Code: oauth.CodeInvalidRequest, Description: "the Basic credentials are not form-encoded",
+		}
+	}
+	return id, secret, true, nil
 }
 
 // writeOAuthError answers an *oauth.Error as RFC 6749 section 5.2's JSON,

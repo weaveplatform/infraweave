@@ -362,6 +362,28 @@ func (s *Store) merge(ctx context.Context, q tx.Querier, l linking.Link) error {
 			WHERE organization_id = $1 AND member_id = $2`, []any{org, gone}},
 		{"organization keys", `UPDATE organization_keys SET creator_member_id = $2
 			WHERE organization_id = $1 AND creator_member_id = $3`, []any{org, keep, gone}},
+		// A provider's SCIM user of the merged member becomes the kept
+		// member's unless the provider provisioned the kept member too, and
+		// its group memberships move with it.
+		{
+			"SCIM users", `UPDATE scim_users g SET member_id = $2 WHERE g.organization_id = $1
+			AND g.member_id = $3 AND NOT EXISTS (SELECT 1 FROM scim_users k
+				WHERE k.identity_provider_id = g.identity_provider_id AND k.member_id = $2)`,
+			[]any{org, keep, gone},
+		},
+		{
+			"merged SCIM users", `DELETE FROM scim_users WHERE organization_id = $1 AND member_id = $2`,
+			[]any{org, gone},
+		},
+		{
+			"SCIM group memberships", `INSERT INTO scim_group_members (group_id, member_id)
+			SELECT group_id, $1 FROM scim_group_members WHERE member_id = $2 ON CONFLICT DO NOTHING`,
+			[]any{keep, gone},
+		},
+		{
+			"merged SCIM group memberships", `DELETE FROM scim_group_members WHERE member_id = $1`,
+			[]any{gone},
+		},
 		{"other links", `DELETE FROM member_links WHERE organization_id = $1
 			AND (member_id = $2 OR other_member_id = $2) AND id <> $3`, []any{org, gone, l.ID}},
 		{

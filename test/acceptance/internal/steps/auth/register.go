@@ -24,4 +24,5 @@ func Register(sc *godog.ScenarioContext, w *harness.World) {
 	(&discoverySteps{w: w}).register(sc)
 	(&gitHubSignInSteps{w: w}).register(sc)
 	(&relyingPartySteps{w: w}).register(sc)
+	(&scimSteps{w: w, clients: map[string]scimClient{}}).register(sc)
 }

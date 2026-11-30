@@ -7,6 +7,9 @@
       "aiIntegrationUpdate",
       "aiIntegrations"
     ],
+    "Account": [
+      "outgoingIPv6CIDRs"
+    ],
     "Account Settings": [
       "accountRequestInfraAssistantEnabling",
       "accountSetInfraAssistantBuildModeEnabled",
@@ -18,6 +21,7 @@
       "availableAIModels",
       "availableAIProviders",
       "enforceMFA",
+      "featurePreviewSetPersonalFeatureEnabled",
       "hasAnsibleStacks",
       "infraAssistantBuildModeEnabled",
       "infraAssistantEnabled",
@@ -261,10 +265,6 @@
       "runTraceSpans",
       "runWorkerMetrics"
     ],
-    "SSO": [
-      "createOauthClientForSCIM",
-      "scimSettings"
-    ],
     "Saved Filters": [
       "savedFilter",
       "savedFilterCreate",
@@ -425,10 +425,8 @@
       "searchNamedWebhooksIntegrations"
     ],
     "untagged": [
-      "deleteOauthClientForSCIM",
       "openTofuMigrate",
       "openTofuMigrationQueueClean",
-      "resetOauthClientForSCIM",
       "stackMigrateVendorAll",
       "userSecurityKeyDeleteAll"
     ]

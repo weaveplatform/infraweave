@@ -123,6 +123,11 @@ type Fake struct {
 	providers  map[string]OIDCProvider
 	web        map[string][]statement
 	verifier   *federationtest.Verifier
+	// inflight counts the requests still being answered, whose calls are
+	// recorded after their answers are written; idle is signalled when it
+	// reaches zero, so Calls and Reset never see a call land after them.
+	inflight int
+	idle     *sync.Cond
 }
 
 // New returns a fake with no caller, role or OIDC provider, which reaches
@@ -132,11 +137,41 @@ func New() *Fake {
 		callers: map[string]caller{}, roles: map[string]Role{}, roleFaults: map[string]Fault{},
 		providers: map[string]OIDCProvider{}, web: map[string][]statement{}, verifier: federationtest.NewVerifier(),
 	}
+	f.idle = sync.NewCond(&f.mu)
 	r := chi.NewRouter()
+	r.Use(f.track)
 	r.Post("/", f.serve)
 	r.Get("/", f.serve)
 	f.router = r
 	return f
+}
+
+// track counts a request in flight until its handler, which records its
+// call last, returns.
+func (f *Fake) track(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.inflight++
+		f.mu.Unlock()
+		defer func() {
+			f.mu.Lock()
+			f.inflight--
+			if f.inflight == 0 {
+				f.idle.Broadcast()
+			}
+			f.mu.Unlock()
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// settle waits, holding f.mu, until no request is in flight. A client
+// can read an answer, or give up on a timed-out one, before its handler
+// records the call.
+func (f *Fake) settle() {
+	for f.inflight > 0 {
+		f.idle.Wait()
+	}
 }
 
 // ServeHTTP answers an STS request.
@@ -185,6 +220,7 @@ func (f *Fake) FailRole(roleARN string, fault Fault) {
 func (f *Fake) Calls() []Call {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.settle()
 	out := slices.Clone(f.calls)
 	for i := range out {
 		out[i].Tags = maps.Clone(out[i].Tags)
@@ -199,6 +235,7 @@ func (f *Fake) Calls() []Call {
 func (f *Fake) Reset() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.settle()
 	f.calls = nil
 	f.next, f.nextN = FaultNone, 0
 	clear(f.roleFaults)

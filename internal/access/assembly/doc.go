@@ -47,14 +47,18 @@
 // OperatorAuthenticator the one in front of the operator API,
 // WorkerAuthenticator the one in front of the worker API and
 // StateAuthenticator the one in front of the state backend, which keeps
-// the tokens of the API keys its clients send for this replica; Tokens
+// the tokens of the API keys its clients send for this replica, and
+// SCIMAuthenticator the one in front of the SCIM service provider, which
+// admits SCIM client tokens alone; Tokens
 // mints the worker protocol's tokens and each run's OIDC federation
 // token, whose aud is auth.federation.audience, or the federation
 // issuer's host, followed by "/" and the account's slug, and BindRuns binds the runs an
 // in-run API token's authentication reads; Routes
 // mounts the break-glass login at accessapi.LoginPattern, the
-// authorization server for MCP clients at the OAuth patterns, and the
-// federation issuer's discovery document and JWKS at
+// authorization server for MCP clients at the OAuth patterns, whose
+// token endpoint grants SCIM clients their tokens, the SCIM v2 service
+// provider at accessapi.SCIMPatterns, through the scim core's
+// Provisioner, and the federation issuer's discovery document and JWKS at
 // FederationDiscoveryPatterns, under the issuer's path too;
 // HashPassword and VerifyPassword are the break-glass password hash, which infraweave auth hash-password prints; WatchSessions keeps the
 // replica's session cache in step with infraweave_invalidate.
@@ -89,11 +93,11 @@
 // carries for the organization's entitlement, the account limits and the
 // features identity provider kinds need, the
 // access domain's adapters (oidc among them) and
-// its apikey, authn, authz, breakglass, group, linking, operator, orgadmin, session,
+// its apikey, authn, authz, breakglass, group, linking, operator, orgadmin, scim, session,
 // settings, space, sso, token and user packages, platform/cron and platform/queue for its
 // tasks, platform/outbox for its event, platform/crypt and
 // platform/crypt/signer, platform/sql/integrity, platform/sql/migrate,
-// platform/sql/notify, platform/httpkit/problem and chi. Only
+// platform/sql/notify, platform/httpkit/problem, the SCIM library's errors and chi. Only
 // internal/app and cmd/ import it, as the
 // constructors rule enforces.
 package assembly

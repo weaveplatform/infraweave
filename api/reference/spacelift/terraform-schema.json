@@ -3140,6 +3140,12 @@
           "block": {
             "description": "OpenTofu-specific configuration. Presence means this Stack is a native OpenTofu Stack.",
             "attributes": {
+              "enable_cpu_profiling": {
+                "type": "bool",
+                "description": "Indicates whether Spacelift captures CPU profiles from the OpenTofu init, plan, apply, destroy and show commands. Requires OpenTofu 1.11+; older versions run without profiling. When unset on create, defaults to `true` on OpenTofu 1.11+ and to `false` on older versions. When unset on update, keeps the current value.",
+                "optional": true,
+                "computed": true
+              },
               "external_state_access": {
                 "type": "bool",
                 "description": "Indicates whether you can access the Stack state file from other stacks or outside of Spacelift. Defaults to `false`.",
@@ -7272,6 +7278,7 @@
             [
               "object",
               {
+                "enable_cpu_profiling": "bool",
                 "external_state_access": "bool",
                 "logging": [
                   "list",
@@ -7732,6 +7739,7 @@
                   [
                     "object",
                     {
+                      "enable_cpu_profiling": "bool",
                       "external_state_access": "bool",
                       "logging": [
                         "list",

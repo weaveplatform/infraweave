@@ -23,20 +23,25 @@
 // presented again revokes the whole grant, as a code redeemed twice
 // does. An access token is a JWT of iw_kind oauth whose aud is the
 // grant's resource and whose scope is the grant's, or narrower on a
-// refresh; its sub is the member's login. Every refusal of the protocol
+// refresh; its sub is the member's login. Token also serves the
+// client_credentials grant of SCIM clients through Deps.Confidential,
+// answering a token with no refresh token; a missing or refused client ID
+// or secret is invalid_client. Every refusal of the protocol
 // is an *Error carrying an OAuth error code. Expire deletes requests a
 // day after their end and clients unused for ClientRetention.
 //
 // ref: decision 0006 § "The OAuth authorization server for MCP"
+// ref: decision 0006 § "Human login"
 //
 // # Input and output
 //
 // None of its own: Service reads and writes through Store, signs through
-// Issuer, and reads crypto/rand for codes and refresh tokens.
+// Issuer, grants client credentials through ClientCredentials, and reads
+// crypto/rand for codes and refresh tokens.
 //
 // # Dependencies
 //
 // It imports the standard library, internal/kernel and the access
-// domain's port, session and token packages. The access domain's HTTP
+// domain's port, scim, session and token packages. The access domain's HTTP
 // adapter, pg adapter and assembly use it.
 package oauth
