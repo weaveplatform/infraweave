@@ -7,7 +7,17 @@ CREATE TABLE organizations (
     id         uuid        PRIMARY KEY,
     slug       text        NOT NULL UNIQUE,
     name       text        NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT now()
+    created_at timestamptz NOT NULL DEFAULT now(),
+    -- Whether a sign-in through any identity provider completes only after
+    -- a security key's assertion. The break-glass sign-in never asks for
+    -- one.
+    mfa_enforced boolean   NOT NULL DEFAULT false,
+    -- The organization's limits on a browser session, which only shorten
+    -- auth.session.max_age and auth.session.idle_timeout; NULL is the
+    -- installation's.
+    -- ref: decision 0006 § "Members and identity providers"
+    session_max_age      interval CHECK (session_max_age > interval '0'),
+    session_idle_timeout interval CHECK (session_idle_timeout > interval '0')
 );
 COMMENT ON TABLE organizations IS
     'global: organizations sit above every account';

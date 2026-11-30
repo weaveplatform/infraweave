@@ -15,12 +15,10 @@
       "accountSetInfraAssistantBuildModeEnabled",
       "accountSetInfraAssistantEnabled",
       "accountSetSpaceliftIntelligenceEnabled",
-      "accountToggleEnforcingMFA",
       "aiIntegrationToggle",
       "auditTrailRetentionDays",
       "availableAIModels",
       "availableAIProviders",
-      "enforceMFA",
       "featurePreviewSetPersonalFeatureEnabled",
       "hasAnsibleStacks",
       "infraAssistantBuildModeEnabled",
@@ -314,10 +312,6 @@
       "searchRepoFilesSuggestions",
       "searchReposSuggestions"
     ],
-    "Sessions and Security Keys": [
-      "securityKeyDelete",
-      "securityKeys"
-    ],
     "Slack": [
       "isGovSlackAvailable",
       "slackAppConfig",
@@ -427,8 +421,7 @@
     "untagged": [
       "openTofuMigrate",
       "openTofuMigrationQueueClean",
-      "stackMigrateVendorAll",
-      "userSecurityKeyDeleteAll"
+      "stackMigrateVendorAll"
     ]
   },
   "reasons": {

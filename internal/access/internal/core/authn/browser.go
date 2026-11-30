@@ -80,7 +80,8 @@ func (x *secretIndex) put(hash []byte, id kernel.ULID) {
 // AuthenticateBrowser is the principal a browser session's cookie value
 // acts as on a route of reach, and the session. A cookie that names no session, or a session
 // that is not live or not a browser session, is ErrUnauthenticated. A use
-// moves the session's idle end at most once a minute.
+// moves the session's idle end at most once a minute, by the idle limit of
+// the session's organization when it is shorter than the installation's.
 func (s *Service) AuthenticateBrowser(ctx context.Context, secret string, reach Reach) (kernel.Principal, session.Session, error) {
 	hash := session.HashSecret(secret)
 	id, ok := s.secrets.get(hash)
@@ -106,8 +107,8 @@ func (s *Service) AuthenticateBrowser(ctx context.Context, secret string, reach 
 	if ss.Channel != session.ChannelWeb || !ss.Live(now) || !reaches(reach)(ss) {
 		return kernel.Principal{}, session.Session{}, ErrUnauthenticated
 	}
-	if now.Sub(ss.IdleExpiresAt.Add(-s.d.Idle)) >= touchEvery {
-		if err := s.d.Sessions.TouchSession(ctx, ss.ID, now.Add(s.d.Idle)); err != nil {
+	if idle := ss.Idle(s.d.Idle); now.Sub(ss.IdleExpiresAt.Add(-idle)) >= touchEvery {
+		if err := s.d.Sessions.TouchSession(ctx, ss.ID, now.Add(idle)); err != nil {
 			return kernel.Principal{}, session.Session{}, err //nolint:wrapcheck // as above
 		}
 		// The next use reads the moved idle end.
@@ -175,6 +176,7 @@ func (s *Service) SignInBreakGlass(ctx context.Context, slug, login, password, i
 		return Browser{}, ErrUnauthenticated
 	}
 	secret, hash := session.NewSecret()
+	maxAge, idle := org.SessionLimits(s.d.MaxAge, s.d.Idle)
 	ss := session.Session{
 		ID:             kernel.NewULID(),
 		OrganizationID: org.ID,
@@ -186,8 +188,8 @@ func (s *Service) SignInBreakGlass(ctx context.Context, slug, login, password, i
 		Admin:          true,
 		IPAddress:      ip,
 		CreatedAt:      now,
-		ExpiresAt:      now.Add(s.d.MaxAge),
-		IdleExpiresAt:  now.Add(s.d.Idle),
+		ExpiresAt:      now.Add(maxAge),
+		IdleExpiresAt:  now.Add(idle),
 		SecretHash:     hash,
 	}
 	if err := s.d.BreakGlass.SignIn(ctx, ss, entry("success")); err != nil {
@@ -319,7 +321,7 @@ func (s *Service) SwitchAccount(ctx context.Context, p kernel.Principal, acct ke
 	out := Switched{Account: a}
 	if cur.Channel == session.ChannelWeb {
 		out.Secret, next.SecretHash = session.NewSecret()
-		next.IdleExpiresAt = now.Add(s.d.Idle)
+		next.IdleExpiresAt = now.Add(cur.Idle(s.d.Idle))
 	} else {
 		ttl := remaining(cur.ExpiresAt, now)
 		if ttl < time.Second {

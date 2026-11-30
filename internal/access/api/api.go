@@ -169,6 +169,28 @@ const (
 // ref: decision 0006 § "Human login"
 const GitHubCallbackPattern = "/auth/github/callback"
 
+// The routes of a member's security key ceremonies, outside the API's base
+// URL: the page a sign-in held for an assertion sends the browser to, and
+// the WebAuthn ceremonies its script, or the console, runs. Each begin
+// answers a challenge its finish names. A ceremony is for the member of
+// the browser's held sign-in, or else of its session, and a POST needs an
+// Origin of the public URL.
+//
+// ref: decision 0006 § "Human login"
+const (
+	MFAPattern                   = "/auth/mfa"
+	MFARegistrationPattern       = "/auth/mfa/registration"
+	MFARegistrationFinishPattern = "/auth/mfa/registration/{challengeId}"
+	MFAAssertionPattern          = "/auth/mfa/assertion"
+	MFAAssertionFinishPattern    = "/auth/mfa/assertion/{challengeId}"
+)
+
+// MFAPatterns are the security key ceremonies' routes.
+var MFAPatterns = []string{
+	MFAPattern, MFARegistrationPattern, MFARegistrationFinishPattern, MFAAssertionPattern,
+	MFAAssertionFinishPattern,
+}
+
 // The routes of the authorization server for MCP clients, outside the
 // API's base URL as the OAuth protocol places them: RFC 8414 metadata, RFC
 // 7591 registration, and the authorization and token endpoints. None takes

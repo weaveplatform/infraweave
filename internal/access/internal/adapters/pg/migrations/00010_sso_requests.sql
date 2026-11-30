@@ -24,9 +24,22 @@ CREATE TABLE sso_requests (
     created_at           timestamptz NOT NULL DEFAULT now(),
     expires_at           timestamptz NOT NULL,
     consumed_at          timestamptz,
+    -- A sign-in of an organization that enforces MFA, or a fresh sign-in
+    -- of a member with a security key, is held once its callback verifies
+    -- the identity: the member it resolved to, what the session is created
+    -- from, and the ID token sealed to the row's id, until a security
+    -- key's assertion completes it within expires_at, which the hold
+    -- moves on. Completing it deletes the row.
+    -- ref: decision 0006 § "Human login"
+    held_member_id       uuid,
+    held_sign_in         jsonb,
+    held_id_token_sealed bytea,
     FOREIGN KEY (organization_id, identity_provider_id)
         REFERENCES identity_providers (organization_id, id) ON DELETE CASCADE,
-    CHECK ((purpose = 'link') = (link_id IS NOT NULL))
+    FOREIGN KEY (organization_id, held_member_id)
+        REFERENCES members (organization_id, id) ON DELETE CASCADE,
+    CHECK ((purpose = 'link') = (link_id IS NOT NULL)),
+    CHECK ((held_member_id IS NULL) = (held_sign_in IS NULL))
 );
 COMMENT ON TABLE sso_requests IS
     'global: a sign-in authenticates at the organization, before any account admits the member';
@@ -34,6 +47,9 @@ CREATE UNIQUE INDEX sso_requests_state ON sso_requests (state_hash);
 CREATE INDEX sso_requests_provider ON sso_requests (organization_id, identity_provider_id);
 -- authn.sessions.expire's scan for ended requests.
 CREATE INDEX sso_requests_expires ON sso_requests (expires_at);
+-- A held sign-in is found by its browser's cookie.
+CREATE INDEX sso_requests_browser ON sso_requests (browser_hash) WHERE held_member_id IS NOT NULL;
+CREATE INDEX sso_requests_held_member ON sso_requests (organization_id, held_member_id);
 
 -- The jti of each back-channel logout token a provider sent, until it
 -- expires, so a replayed token ends nothing twice and is refused.

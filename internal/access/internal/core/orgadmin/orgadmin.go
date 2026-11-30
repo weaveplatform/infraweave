@@ -84,7 +84,10 @@ type AccountUsage struct {
 // org, so a row of another organization is the store's not found error.
 type Store interface {
 	Organization(ctx context.Context, id kernel.OrganizationID) (organization.Organization, error)
-	RenameOrganization(ctx context.Context, org kernel.OrganizationID, name string, e kernel.OrganizationAuditEntry) (organization.Organization, error)
+
+	// UpdateOrganization sets u's name and session limits on the
+	// organization u.ID, a zero limit for the installation's.
+	UpdateOrganization(ctx context.Context, u organization.Organization, e kernel.OrganizationAuditEntry) (organization.Organization, error)
 	// IsOrganizationAdmin reports whether the member, acting through the
 	// session sess, holds the organization role: through an
 	// organization_admins row, or because sess signed in through one of the
@@ -151,7 +154,72 @@ type Deps struct {
 	Features featuresapi.Entitlements
 	// Drop drops a revoked session from this replica's cache at once.
 	Drop func(kernel.ULID)
-	Now  func() time.Time
+	// SessionMaxAge and SessionIdle are auth.session's max_age and
+	// idle_timeout, which an organization's own limits may not exceed.
+	SessionMaxAge, SessionIdle time.Duration
+	Now                        func() time.Time
+}
+
+// SessionLimit is a change of an organization's session limit: none when Set is
+// false, the installation's when Value is zero.
+type SessionLimit struct {
+	Set   bool
+	Value time.Duration
+}
+
+// Update is a change of the organization: its name when not nil, and its
+// session limits.
+type Update struct {
+	Name                       *string
+	SessionMaxAge, SessionIdle SessionLimit
+}
+
+// Update changes the caller's organization's name and session limits as
+// u says. A name CheckName refuses, or a limit CheckSessionLimit refuses
+// against the installation's, is organization.ErrInvalid. A shorter limit
+// applies to the sessions signed in from then on and to every session's
+// idle extension, never cutting a session's absolute end short.
+//
+// ref: decision 0006 § "Members and identity providers"
+func (s *Service) Update(ctx context.Context, by Actor, u Update) (organization.Organization, error) {
+	if err := s.admit(ctx, by); err != nil {
+		return organization.Organization{}, err
+	}
+	org := by.Principal.OrganizationID
+	o, err := s.d.Store.Organization(ctx, org)
+	if err != nil {
+		return organization.Organization{}, err //nolint:wrapcheck // the store names the read
+	}
+	changed := map[string]any{}
+	var errs []error
+	if u.Name != nil {
+		errs = append(errs, organization.CheckName("name", *u.Name))
+		o.Name, changed["name"] = *u.Name, *u.Name
+	}
+	for _, l := range []struct {
+		field string
+		l     SessionLimit
+		to    *time.Duration
+		of    time.Duration
+	}{
+		{"sessionMaxAge", u.SessionMaxAge, &o.SessionMaxAge, s.d.SessionMaxAge},
+		{"sessionIdleTimeout", u.SessionIdle, &o.SessionIdleTimeout, s.d.SessionIdle},
+	} {
+		if !l.l.Set {
+			continue
+		}
+		*l.to, changed[l.field] = l.l.Value, nil
+		if l.l.Value != 0 {
+			errs = append(errs, organization.CheckSessionLimit(l.field, l.l.Value, l.of))
+			changed[l.field] = int64(l.l.Value / time.Second)
+		}
+	}
+	if err := errors.Join(errs...); err != nil {
+		return organization.Organization{}, err
+	}
+	//nolint:wrapcheck // the store names the write
+	return s.d.Store.UpdateOrganization(ctx, o, by.entry(org, ActionUpdate, "UPDATE",
+		kernel.AuditResource{Type: ResourceOrganization, ID: string(o.Slug)}, body(changed), s.d.Now()))
 }
 
 // Service is the Organization tag. The authenticator admits only
@@ -202,26 +270,6 @@ func (s *Service) Organization(ctx context.Context, by Actor) (organization.Orga
 	}
 	//nolint:wrapcheck // the store names the read
 	return s.d.Store.Organization(ctx, by.Principal.OrganizationID)
-}
-
-// Rename renames the caller's organization; a name it refuses is
-// organization.ErrInvalid.
-func (s *Service) Rename(ctx context.Context, by Actor, name string) (organization.Organization, error) {
-	if err := s.admit(ctx, by); err != nil {
-		return organization.Organization{}, err
-	}
-	if err := organization.CheckName("name", name); err != nil {
-		return organization.Organization{}, err //nolint:wrapcheck // a FieldError, answered as it is
-	}
-	org := by.Principal.OrganizationID
-	o, err := s.d.Store.Organization(ctx, org)
-	if err != nil {
-		return organization.Organization{}, err //nolint:wrapcheck // as above
-	}
-	//nolint:wrapcheck // the store names the write
-	return s.d.Store.RenameOrganization(ctx, org, name, by.entry(org, ActionUpdate, "UPDATE",
-		kernel.AuditResource{Type: ResourceOrganization, ID: string(o.Slug)},
-		body(map[string]any{"name": name}), s.d.Now()))
 }
 
 // Accounts are up to limit of the organization's accounts from the first

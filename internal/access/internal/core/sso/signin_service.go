@@ -43,6 +43,9 @@ type SignInStore interface {
 	// consumed one or an expired one is port.ErrNotFound. Two callbacks
 	// of one request consume it once.
 	ConsumeSignInRequest(ctx context.Context, stateHash, browserHash []byte) (Request, error)
+	// Organization reads the organization id, with its MFA enforcement and
+	// session limits.
+	Organization(ctx context.Context, id kernel.OrganizationID) (organization.Organization, error)
 	// SignInIdentity resolves rec's identity to a member by ResolveMember, checks
 	// a new member's seat, records the identity, sets the member's
 	// last_seen_at, and creates rec.Session for it, replacing the member's
@@ -55,8 +58,19 @@ type SignInStore interface {
 	// sign-in proves, and the second member's sign-in merges the link's
 	// other member into its member, whose session it then creates; the
 	// sessions the merge revokes are dropped from this replica's cache
-	// once it commits.
+	// once it commits. With rec.Hold HoldAlways, or HoldIfKeyed and a
+	// member that has a security key, it instead admits and records the
+	// identity's member and holds the request rec.Request for the member's
+	// assertion, and returns a session with no ID; a link is proved and a
+	// provider enabled only when the held sign-in completes.
 	SignInIdentity(ctx context.Context, rec SignInRecord) (session.Session, error)
+	// HeldSignIn reads the live held sign-in of the browser whose cookie
+	// hashes to browserHash; none is port.ErrNotFound.
+	HeldSignIn(ctx context.Context, browserHash []byte) (Held, error)
+	// CompleteHeldSignIn deletes the live held sign-in id of browserHash and
+	// returns it with its ID token opened; none is port.ErrNotFound, so it
+	// completes once.
+	CompleteHeldSignIn(ctx context.Context, id kernel.ULID, browserHash []byte) (Held, error)
 	// ProvidersByClientID are the OIDC providers of every organization
 	// whose client ID is one of ids.
 	ProvidersByClientID(ctx context.Context, ids []string) ([]Provider, error)
@@ -95,7 +109,70 @@ type SignInRecord struct {
 	// none.
 	Link   kernel.ULID
 	Prover kernel.MemberID
+	// Hold is whether the sign-in waits for a security key's assertion,
+	// and Request the request it is held on.
+	Hold    Hold
+	Request kernel.ULID
 }
+
+// Hold is whether a verified sign-in waits for a security key's assertion
+// before its session is created.
+type Hold int
+
+// The holds.
+const (
+	// HoldNever creates the session at once.
+	HoldNever Hold = iota
+	// HoldIfKeyed holds the sign-in of a member that has a security key:
+	// a fresh sign-in, which also asks for the member's key.
+	HoldIfKeyed
+	// HoldAlways holds every sign-in, in an organization that enforces
+	// MFA; a member without a key registers one first.
+	HoldAlways
+)
+
+// HoldOf is the hold of a sign-in for purpose in org: every sign-in while
+// it enforces MFA, otherwise a fresh sign-in of a member with a key.
+//
+// ref: decision 0006 § "Human login"
+func HoldOf(org organization.Organization, purpose Purpose) Hold {
+	switch {
+	case org.MFAEnforced:
+		return HoldAlways
+	case purpose.Fresh():
+		return HoldIfKeyed
+	}
+	return HoldNever
+}
+
+// Held is a sign-in held for its member's assertion: its request, the
+// member its identity resolved to, and what its session is created from.
+type Held struct {
+	Request        kernel.ULID
+	OrganizationID kernel.OrganizationID
+	ProviderID     kernel.ULID
+	Purpose        Purpose
+	LinkID         kernel.ULID
+	ReturnTo       string
+	MemberID       kernel.MemberID
+	Signed         HeldRecord
+	IDToken        string
+}
+
+// HeldRecord is what a held sign-in keeps of its record, as JSON on its
+// request: the identity, the client's address, the member a
+// re-authentication must resolve to, and a link's prover.
+type HeldRecord struct {
+	Identity Identity        `json:"identity"`
+	IP       string          `json:"ip"`
+	Member   kernel.MemberID `json:"member"`
+	Prover   kernel.MemberID `json:"prover"`
+}
+
+// ErrMFARequired refuses a sign-in that no browser holds, as a GitHub
+// token's through the API, in an organization that enforces MFA: only a
+// browser can assert with a security key.
+var ErrMFARequired = errors.New("the organization enforces MFA")
 
 // SignInDeps are what the sign-in needs.
 type SignInDeps struct {
@@ -164,11 +241,14 @@ type Callback struct {
 }
 
 // SignedIn is the browser session a callback created, its cookie value,
-// and where the browser goes next.
+// and where the browser goes next. Held is set instead of a session when
+// the sign-in waits for its member's security key, which the browser's
+// request cookie now names.
 type SignedIn struct {
 	Secret   string
 	Session  session.Session
 	ReturnTo string
+	Held     bool
 }
 
 // Organization reads the organization slug names and its providers a
@@ -380,9 +460,54 @@ func (s *SignIn) Callback(ctx context.Context, in Callback) (SignedIn, error) {
 // finish signs in rec's identity, verified through p for the request r,
 // as r's purpose asks: an enable enables p, a re-authentication must
 // resolve to the member whose session by is, and a link's sign-in proves
-// its member of the link. A sign-in and a link's need p enabled.
+// its member of the link. A sign-in and a link's need p enabled. The
+// organization's MFA enforcement, or a fresh sign-in's member's key, holds
+// the sign-in on r for an assertion (HoldOf); a request no browser holds,
+// with a zero ID, cannot be held, and is ErrMFARequired where it must.
 func (s *SignIn) finish(ctx context.Context, p Provider, r Request, rec SignInRecord, by *kernel.Principal, ip string) (SignedIn, error) {
+	rec, err := s.record(p, r, rec, by, ip)
+	if err != nil {
+		return SignedIn{}, err
+	}
+	org, err := s.d.Store.Organization(ctx, p.OrganizationID)
+	if err != nil {
+		return SignedIn{}, err //nolint:wrapcheck // the store names the read
+	}
+	rec.Hold, rec.Request = HoldOf(org, r.Purpose), r.ID
+	if r.ID.IsZero() {
+		if rec.Hold == HoldAlways {
+			return SignedIn{}, ErrMFARequired
+		}
+		rec.Hold = HoldNever
+	}
+	return s.signIn(ctx, org, p, r, rec, time.Time{})
+}
+
+// signIn writes rec, signing its identity in through p for r in org with
+// a new browser session, asserted at asserted unless it is zero, or
+// holding r as rec.Hold says.
+func (s *SignIn) signIn(ctx context.Context, org organization.Organization, p Provider, r Request, rec SignInRecord, asserted time.Time) (SignedIn, error) {
+	secret, ss := s.session(org, p, rec.Identity, rec.Session.IPAddress)
+	if r.Purpose.Fresh() {
+		ss.ReauthenticatedAt = ss.CreatedAt
+	}
+	ss.MFAAssertedAt = asserted
+	rec.Session = ss
+	out, err := s.d.Store.SignInIdentity(ctx, rec)
+	if err != nil {
+		return SignedIn{}, err //nolint:wrapcheck // the store names the write and its refusals
+	}
+	if out.ID.IsZero() {
+		return SignedIn{ReturnTo: r.ReturnTo, Held: true}, nil
+	}
+	return SignedIn{Secret: secret, Session: out, ReturnTo: r.ReturnTo}, nil
+}
+
+// record is rec completed as r's purpose asks, with ip as its session's
+// address.
+func (s *SignIn) record(p Provider, r Request, rec SignInRecord, by *kernel.Principal, ip string) (SignInRecord, error) {
 	id := rec.Identity
+	rec.Session.IPAddress = ip
 	switch r.Purpose {
 	case PurposeEnable:
 		// The store names the member the sign-in resolves to as the actor.
@@ -392,12 +517,12 @@ func (s *SignIn) finish(ctx context.Context, p Provider, r Request, rec SignInRe
 		rec.Enable = &e
 	case PurposeReauthenticate:
 		if by == nil || by.MemberID.IsZero() || by.OrganizationID != p.OrganizationID {
-			return SignedIn{}, fmt.Errorf("%w: re-authentication needs a member's session", ErrForbidden)
+			return SignInRecord{}, fmt.Errorf("%w: re-authentication needs a member's session", ErrForbidden)
 		}
 		rec.Member = by.MemberID
 	case PurposeLink:
 		if !p.Enabled() {
-			return SignedIn{}, fmt.Errorf("%w: %s is not enabled", ErrNotOffered, p.Name)
+			return SignInRecord{}, fmt.Errorf("%w: %s is not enabled", ErrNotOffered, p.Name)
 		}
 		rec.Link = r.LinkID
 		if by != nil && by.OrganizationID == p.OrganizationID {
@@ -405,16 +530,68 @@ func (s *SignIn) finish(ctx context.Context, p Provider, r Request, rec SignInRe
 		}
 	default:
 		if !p.Enabled() {
-			return SignedIn{}, fmt.Errorf("%w: %s is not enabled", ErrNotOffered, p.Name)
+			return SignInRecord{}, fmt.Errorf("%w: %s is not enabled", ErrNotOffered, p.Name)
 		}
 	}
-	secret, ss := s.session(p, id, ip)
-	rec.Session = ss
-	out, err := s.d.Store.SignInIdentity(ctx, rec)
-	if err != nil {
-		return SignedIn{}, err //nolint:wrapcheck // the store names the write and its refusals
+	return rec, nil
+}
+
+// Held reads the sign-in held for the browser whose request cookie is
+// cookie, for its member's ceremonies; none is ErrRequest.
+func (s *SignIn) Held(ctx context.Context, cookie string) (Held, error) {
+	if cookie == "" {
+		return Held{}, ErrRequest
 	}
-	return SignedIn{Secret: secret, Session: out, ReturnTo: r.ReturnTo}, nil
+	h, err := s.d.Store.HeldSignIn(ctx, digest(cookie))
+	if errors.Is(err, port.ErrNotFound) {
+		return Held{}, ErrRequest
+	}
+	return h, err //nolint:wrapcheck // the store names the read
+}
+
+// Complete completes the sign-in id held for the browser whose request
+// cookie is cookie, once its member's security key asserted at asserted:
+// it signs the held identity in as the held purpose asks, its session
+// recording the assertion. A sign-in that is not held for the browser, or
+// that completed already, is ErrRequest.
+//
+// ref: decision 0006 § "Human login"
+func (s *SignIn) Complete(ctx context.Context, id kernel.ULID, cookie string, asserted time.Time) (SignedIn, error) {
+	h, err := s.d.Store.CompleteHeldSignIn(ctx, id, digest(cookie))
+	if errors.Is(err, port.ErrNotFound) {
+		return SignedIn{}, ErrRequest
+	}
+	if err != nil {
+		return SignedIn{}, err //nolint:wrapcheck // the store names the write
+	}
+	p, err := s.d.Store.Provider(ctx, h.OrganizationID, h.ProviderID)
+	if errors.Is(err, port.ErrNotFound) {
+		return SignedIn{}, fmt.Errorf("%w: the provider is gone", ErrNotOffered)
+	}
+	if err != nil {
+		return SignedIn{}, err //nolint:wrapcheck // the store names the read
+	}
+	org, err := s.d.Store.Organization(ctx, h.OrganizationID)
+	if err != nil {
+		return SignedIn{}, err //nolint:wrapcheck // as above
+	}
+	r := Request{
+		ID: h.Request, OrganizationID: h.OrganizationID, ProviderID: h.ProviderID, Purpose: h.Purpose,
+		LinkID: h.LinkID, ReturnTo: h.ReturnTo,
+	}
+	// The member whose session started a re-authentication, or proved a
+	// link's first member, is the one the hold kept.
+	by := &kernel.Principal{OrganizationID: h.OrganizationID, MemberID: h.Signed.Member}
+	if h.Purpose == PurposeLink {
+		by.MemberID = h.Signed.Prover
+	}
+	rec, err := s.record(p, r, SignInRecord{
+		Provider: p, Identity: h.Signed.Identity, IDToken: h.IDToken,
+	}, by, h.Signed.IP)
+	if err != nil {
+		return SignedIn{}, err
+	}
+	return s.signIn(ctx, org, p, r, rec, asserted)
 }
 
 // redeem exchanges the code for the ID token and verifies it.
@@ -442,9 +619,10 @@ func (s *SignIn) redeem(ctx context.Context, p Provider, r Request, code string)
 
 // session is the browser session a sign-in of id through p creates: a WEB
 // session of actor kind user in no account, whose original teams are the
-// identity's groups, and its cookie value.
-func (s *SignIn) session(p Provider, id Identity, ip string) (string, session.Session) {
+// identity's groups, within org's session limits, and its cookie value.
+func (s *SignIn) session(org organization.Organization, p Provider, id Identity, ip string) (string, session.Session) {
 	now := s.d.Now()
+	maxAge, idle := org.SessionLimits(s.d.MaxAge, s.d.Idle)
 	secret, hash := session.NewSecret()
 	member, subject := true, id.Subject
 	return secret, session.Session{
@@ -465,8 +643,8 @@ func (s *SignIn) session(p Provider, id Identity, ip string) (string, session.Se
 		IDPAdmin:           id.Admin,
 		IPAddress:          ip,
 		CreatedAt:          now,
-		ExpiresAt:          now.Add(s.d.MaxAge),
-		IdleExpiresAt:      now.Add(s.d.Idle),
+		ExpiresAt:          now.Add(maxAge),
+		IdleExpiresAt:      now.Add(idle),
 		SecretHash:         hash,
 	}
 }

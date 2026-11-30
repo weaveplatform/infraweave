@@ -22,7 +22,9 @@
 // unmarked account or its organization's last answers 409 invalid-state,
 // and an account gone since its token was issued answers 404; id, name
 // and type read the caller's account, name through Accounts. The Organization tag's operations, through
-// orgadmin.Service, read and rename the caller's organization, create,
+// orgadmin.Service, read the caller's organization and update its name,
+// session lifetime and idle timeout, each limit a positive number of
+// seconds no longer than the installation's, or null to clear it, create,
 // claim, rename and delete its accounts by slug, set and clear an
 // account's limits, list, deactivate and grant or revoke organization-admin
 // to its members, manage its organization keys, whose secret only their
@@ -208,6 +210,31 @@
 // accessapi's link patterns, which answer pages as the sign-in's do, 410
 // link-ended for a link that expired or completed and 403 not-linked or
 // other-browser for a sign-in the link refuses.
+// The security key operations, through mfa.Service, list the keys the
+// caller may see, every key of the organization to an organization admin
+// and a member's own to any other member, and delete one or all of the
+// caller's: another member's key answers 404 to a member without
+// organization-admin, a principal of no member 403 to deleteAll, and a
+// member's last key while the organization enforces MFA 422
+// validation-failed. enforceMFA and accountToggleEnforcingMFA read and
+// flip the organization's enforcement for its organization admins: a
+// member's session not re-authenticated through a provider within 10
+// minutes answers 403 forbidden, and enabling it without an enabled OIDC
+// or SAML provider 422 validation-failed. MFA serves the security key
+// ceremonies at accessapi's MFA patterns for the browser holding a sign-in
+// that awaits its key, by its __Host-infraweave_sso cookie, or else a
+// session: the page, whose nonce-bound script registers a first key and
+// asserts, and each ceremony's begin and finish, which need an Origin of
+// the public URL (else 403) and a JSON body or none (else 415) and answer
+// problems: 401 with neither holder, 403 for a principal of no member or
+// a cloned key, 404 for an unknown or used challenge, 409 for a
+// registration where a held sign-in's member has a key or an assertion
+// where it has none, and 422 for a registration the relying party
+// refuses. The assertion that completes a held sign-in sets the session's
+// cookie, clears the request's, and answers where to send the browser.
+// A callback whose sign-in is held keeps the request's cookie and answers
+// 302 to the security key page, and a sign-in that cannot be held, such
+// as oauthUser's under enforcement, answers 403 mfa-required.
 // OperatorServer is its partial of the operator API's
 // strict server, which internal/app embeds under the AccessOperatorAPI
 // alias: organizations, organizationCreate, organization,
@@ -256,7 +283,7 @@
 // # Dependencies
 //
 // It imports the access domain's apikey, authn, breakglass, federation,
-// linking, loopback, group, member, oauth, operator, orgadmin, organization, port, session,
+// linking, loopback, group, member, mfa, oauth, operator, orgadmin, organization, port, session,
 // settings, space, sso and user packages, accessapi,
 // featuresapi for limit-reached and a feature's refusal, internal/kernel, chi, go-jose for the federation keys, the generated servers of both APIs, and
 // platform/httpkit's apisearch, page, problem, ratelimit and strict. Only the access domain's assembly

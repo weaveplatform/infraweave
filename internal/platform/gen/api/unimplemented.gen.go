@@ -62,6 +62,10 @@ func (UnimplementedStrict) AccountToggleDeletionMark(context.Context, AccountTog
 	return nil, &problem.NotImplementedError{OperationID: "accountToggleDeletionMark", Route: "POST /account/toggle-deletion-mark"}
 }
 
+func (UnimplementedStrict) AccountToggleEnforcingMFA(context.Context, AccountToggleEnforcingMFARequestObject) (AccountToggleEnforcingMFAResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "accountToggleEnforcingMFA", Route: "POST /account/toggle-enforcing-mfa"}
+}
+
 func (UnimplementedStrict) AccountUpdateAuthorizationScheme(context.Context, AccountUpdateAuthorizationSchemeRequestObject) (AccountUpdateAuthorizationSchemeResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "accountUpdateAuthorizationScheme", Route: "POST /account/update-authorization-scheme"}
 }
@@ -556,6 +560,10 @@ func (UnimplementedStrict) DefaultPrivateWorkerPoolRunnerImage(context.Context, 
 
 func (UnimplementedStrict) DefaultPublicWorkerPoolRunnerImage(context.Context, DefaultPublicWorkerPoolRunnerImageRequestObject) (DefaultPublicWorkerPoolRunnerImageResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "defaultPublicWorkerPoolRunnerImage", Route: "GET /default-public-worker-pool-runner-image"}
+}
+
+func (UnimplementedStrict) EnforceMFA(context.Context, EnforceMFARequestObject) (EnforceMFAResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "enforceMFA", Route: "GET /enforce-mfa"}
 }
 
 func (UnimplementedStrict) EvaluateFeatureFlags(context.Context, EvaluateFeatureFlagsRequestObject) (EvaluateFeatureFlagsResponseObject, error) {
@@ -1128,6 +1136,18 @@ func (UnimplementedStrict) Seats(context.Context, SeatsRequestObject) (SeatsResp
 
 func (UnimplementedStrict) SecurityEmail(context.Context, SecurityEmailRequestObject) (SecurityEmailResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "securityEmail", Route: "GET /security-email"}
+}
+
+func (UnimplementedStrict) UserSecurityKeyDeleteAll(context.Context, UserSecurityKeyDeleteAllRequestObject) (UserSecurityKeyDeleteAllResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "userSecurityKeyDeleteAll", Route: "DELETE /security-keys"}
+}
+
+func (UnimplementedStrict) SecurityKeys(context.Context, SecurityKeysRequestObject) (SecurityKeysResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "securityKeys", Route: "GET /security-keys"}
+}
+
+func (UnimplementedStrict) SecurityKeyDelete(context.Context, SecurityKeyDeleteRequestObject) (SecurityKeyDeleteResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "securityKeyDelete", Route: "DELETE /security-keys/{securityKeyId}"}
 }
 
 func (UnimplementedStrict) SessionDeleteAll(context.Context, SessionDeleteAllRequestObject) (SessionDeleteAllResponseObject, error) {

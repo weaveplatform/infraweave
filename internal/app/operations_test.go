@@ -179,6 +179,7 @@ func TestUnitAPIOperations(t *testing.T) {
 			key == "GET "+accessapi.OAuthMetadataPattern, strings.Contains(key, " /oauth/"),
 			strings.Contains(key, " /auth/login"), strings.Contains(key, " /auth/oidc/"), strings.Contains(key, " /auth/saml/"),
 			strings.Contains(key, " /auth/link/"), key == "GET "+accessapi.GitHubCallbackPattern,
+			strings.HasSuffix(key, " "+accessapi.MFAPattern), strings.Contains(key, " /auth/mfa/"),
 			strings.HasSuffix(key, " "+accessapi.FederationDiscoveryPattern),
 			strings.HasSuffix(key, " "+accessapi.FederationJWKSPattern),
 			op.Worker, op.State, op.SCIM:

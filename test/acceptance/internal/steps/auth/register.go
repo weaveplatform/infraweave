@@ -23,6 +23,7 @@ func Register(sc *godog.ScenarioContext, w *harness.World) {
 	sso.registerGroups(sc)
 	(&discoverySteps{w: w}).register(sc)
 	(&gitHubSignInSteps{w: w}).register(sc)
+	(&mfaSteps{w: w}).register(sc)
 	(&relyingPartySteps{w: w}).register(sc)
 	(&scimSteps{w: w, clients: map[string]scimClient{}}).register(sc)
 }

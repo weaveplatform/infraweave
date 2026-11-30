@@ -2,6 +2,7 @@ package pg
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/linking"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/organization"
+	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/session"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/sso"
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -39,10 +41,8 @@ var sessionIDToken = crypt.Column{
 
 // SignInOrganization reads the organization slug names.
 func (s *Store) SignInOrganization(ctx context.Context, slug kernel.Slug) (organization.Organization, error) {
-	var o organization.Organization
-	err := tx.Q(ctx, s.db).QueryRow(ctx,
-		`SELECT id, slug, name, created_at FROM organizations WHERE slug = $1`, slug).
-		Scan(&o.ID, &o.Slug, &o.Name, &o.CreatedAt)
+	o, err := scanOrgRow(tx.Q(ctx, s.db).QueryRow(ctx,
+		`SELECT `+organizationColumns+` FROM organizations o WHERE o.slug = $1`, slug))
 	return o, read(err, "organization", slug)
 }
 
@@ -145,10 +145,15 @@ func (s *Store) SignInIdentity(ctx context.Context, rec sso.SignInRecord) (sessi
 		if !rec.Member.IsZero() && m != rec.Member {
 			return sso.ErrOtherMember
 		}
+		if !rec.Link.IsZero() && bound == nil {
+			return fmt.Errorf("%w: no member holds the identity", linking.ErrNotLinked)
+		}
+		held, err := s.hold(ctx, q, rec, res, m, bound != nil)
+		if err != nil || held {
+			ss = session.Session{}
+			return err
+		}
 		if !rec.Link.IsZero() {
-			if bound == nil {
-				return fmt.Errorf("%w: no member holds the identity", linking.ErrNotLinked)
-			}
 			merged, err := s.proveLink(ctx, q, rec, m)
 			if err != nil {
 				return err
@@ -194,6 +199,119 @@ func (s *Store) SignInIdentity(ctx context.Context, rec sso.SignInRecord) (sessi
 		return session.Session{}, fmt.Errorf("sign in through identity provider %s: %w", p, sql.Unavailable(err))
 	}
 	return ss, nil
+}
+
+// heldIDToken is a held sign-in's ID token, bound to its request's id as
+// its uuid text.
+var heldIDToken = crypt.Column{
+	Table: "sso_requests",
+	Name:  "held_id_token_sealed",
+	Key:   []string{"id"},
+}
+
+// hold holds rec's sign-in on its request, in the caller's transaction,
+// when rec.Hold says so for the member m it resolves to by res, which bound
+// reports a member holds the identity of already: it admits the member and
+// records the identity, so the member's ceremonies have a member and the
+// completing sign-in resolves to it, and keeps what the session is created
+// from. It reports whether it held the sign-in.
+func (s *Store) hold(ctx context.Context, q tx.Querier, rec sso.SignInRecord, res sso.Resolution, m kernel.MemberID, bound bool) (bool, error) {
+	org, p, id := rec.Provider.OrganizationID, rec.Provider.ID, rec.Identity
+	switch rec.Hold {
+	case sso.HoldNever:
+		return false, nil
+	case sso.HoldIfKeyed:
+		if !bound {
+			return false, nil
+		}
+		keyed, err := memberHasKey(ctx, q, org, m)
+		if err != nil || !keyed {
+			return false, err
+		}
+	case sso.HoldAlways:
+	}
+	m, err := s.admitMember(ctx, q, org, res, m, id)
+	if err != nil {
+		return false, err
+	}
+	if !bound {
+		if _, err := q.Exec(ctx, `INSERT INTO member_identities
+				(organization_id, member_id, identity_provider_id, subject, login)
+			VALUES ($1, $2, $3, $4, $5)`, org, m, p, id.Subject, id.Login); err != nil {
+			return false, fmt.Errorf("access: record identity: %w", sql.Unavailable(err))
+		}
+	}
+	signed, err := json.Marshal(sso.HeldRecord{
+		Identity: id, IP: rec.Session.IPAddress, Member: rec.Member, Prover: rec.Prover,
+	})
+	if err != nil {
+		return false, fmt.Errorf("access: encode held sign-in: %w", err)
+	}
+	var sealed []byte
+	if rec.IDToken != "" {
+		if sealed, err = s.seal.SealColumn(ctx, heldIDToken, []string{rec.Request.UUID()},
+			[]byte(rec.IDToken)); err != nil {
+			return false, fmt.Errorf("access: seal held sign-in %s's ID token: %w", rec.Request, err)
+		}
+	}
+	tag, err := q.Exec(ctx, `UPDATE sso_requests SET held_member_id = $3, held_sign_in = $4,
+			held_id_token_sealed = $5, expires_at = $6
+		WHERE organization_id = $1 AND id = $2`, org, rec.Request, m, signed, sealed,
+		rec.Session.CreatedAt.Add(sso.RequestTTL))
+	if err != nil {
+		return false, fmt.Errorf("access: hold sign-in %s: %w", rec.Request, sql.Unavailable(err))
+	}
+	if tag.RowsAffected() == 0 {
+		return false, fmt.Errorf("%w: sign-in request %s", port.ErrNotFound, rec.Request)
+	}
+	return true, nil
+}
+
+// heldColumns are what scanHeld reads of a held sign-in.
+const heldColumns = `id, organization_id, identity_provider_id, purpose, link_id, return_to,
+	held_member_id, held_sign_in, held_id_token_sealed`
+
+func (s *Store) scanHeld(ctx context.Context, r pgx.Row) (sso.Held, error) {
+	var (
+		h              sso.Held
+		link           *kernel.ULID
+		signed, sealed []byte
+	)
+	if err := r.Scan(&h.Request, &h.OrganizationID, &h.ProviderID, &h.Purpose, &link, &h.ReturnTo,
+		&h.MemberID, &signed, &sealed); err != nil {
+		return sso.Held{}, read(err, "held sign-in", "by its browser")
+	}
+	if link != nil {
+		h.LinkID = *link
+	}
+	if err := json.Unmarshal(signed, &h.Signed); err != nil {
+		return sso.Held{}, fmt.Errorf("access: decode held sign-in %s: %w", h.Request, err)
+	}
+	if sealed != nil {
+		v, err := s.seal.OpenColumn(ctx, heldIDToken, []string{h.Request.UUID()}, sealed)
+		if err != nil {
+			return sso.Held{}, fmt.Errorf("access: open held sign-in %s's ID token: %w", h.Request, err)
+		}
+		h.IDToken = string(v.Reveal())
+	}
+	return h, nil
+}
+
+// HeldSignIn reads the live held sign-in of the browser whose cookie
+// hashes to browserHash, its latest when it holds several.
+func (s *Store) HeldSignIn(ctx context.Context, browserHash []byte) (sso.Held, error) {
+	return s.scanHeld(ctx, tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+heldColumns+` FROM sso_requests
+		WHERE browser_hash = $1 AND held_member_id IS NOT NULL AND expires_at > now()
+		ORDER BY created_at DESC, id DESC LIMIT 1`, browserHash))
+}
+
+// CompleteHeldSignIn deletes the live held sign-in id of browserHash and
+// returns it. The DELETE's row lock makes a second completion wait for the
+// first and then find nothing, so a held sign-in completes once.
+func (s *Store) CompleteHeldSignIn(ctx context.Context, id kernel.ULID, browserHash []byte) (sso.Held, error) {
+	return s.scanHeld(ctx, tx.Q(ctx, s.db).QueryRow(ctx, `DELETE FROM sso_requests
+		WHERE id = $1 AND browser_hash = $2 AND held_member_id IS NOT NULL AND expires_at > now()
+		RETURNING `+heldColumns, id, browserHash))
 }
 
 // candidates are the member the provider's subject names, locked, or nil
@@ -369,9 +487,14 @@ func (s *Store) RevokeIdentitySessions(ctx context.Context, provider kernel.ULID
 func (s *Store) ExpireSignIns(ctx context.Context, before time.Time) (int64, error) {
 	q := tx.Q(ctx, s.db)
 	reqs, err := q.Exec(ctx, `DELETE FROM sso_requests
-		WHERE least(consumed_at, expires_at) < $1`, before)
+		WHERE expires_at < $1 OR (consumed_at < $1 AND held_member_id IS NULL)`, before)
 	if err != nil {
 		return 0, fmt.Errorf("access: expire sign-in requests: %w", sql.Unavailable(err))
+	}
+	challenges, err := q.Exec(ctx, `DELETE FROM security_key_challenges
+		WHERE least(consumed_at, expires_at) < $1`, before)
+	if err != nil {
+		return 0, fmt.Errorf("access: expire security key challenges: %w", sql.Unavailable(err))
 	}
 	toks, err := q.Exec(ctx, `DELETE FROM oidc_logout_tokens WHERE expires_at < $1`, before)
 	if err != nil {
@@ -386,7 +509,8 @@ func (s *Store) ExpireSignIns(ctx context.Context, before time.Time) (int64, err
 	if err != nil {
 		return 0, fmt.Errorf("access: expire SAML assertions: %w", sql.Unavailable(err))
 	}
-	return reqs.RowsAffected() + toks.RowsAffected() + links.RowsAffected() + assertions.RowsAffected(), nil
+	return reqs.RowsAffected() + challenges.RowsAffected() + toks.RowsAffected() + links.RowsAffected() +
+		assertions.RowsAffected(), nil
 }
 
 // AcceptSAMLAssertion records the hash of an assertion org accepted until

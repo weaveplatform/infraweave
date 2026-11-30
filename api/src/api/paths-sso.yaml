@@ -1,4 +1,5 @@
 # The SSO tag's OIDC and SAML operations and Account Settings' hasSSO,
+# enforceMFA and accountToggleEnforcingMFA,
 # curated from the reference's. Each acts on the identity providers of the
 # caller's organization, never on its account, and the single-provider
 # operations address the organization's default OIDC or SAML provider,
@@ -167,6 +168,112 @@ components:
       type: object
       x-graphql-args-of: samlCreate
 paths:
+  /account/toggle-enforcing-mfa:
+    post:
+      description: |-
+        Flip the organization's MFA enforcement and answer the new value. While it is on, a sign-in
+        through any identity provider completes only after an assertion by one of the member's
+        security keys, and a member without one registers one first; the break-glass sign-in is never
+        asked for one. Enabling it needs an enabled OIDC or SAML provider, else 422
+        validation-failed, and ends every person's session of the organization but the caller's. A
+        member's session needs a re-authentication through an identity provider within the last 10
+        minutes, else 403 forbidden; the break-glass admin's needs none.
+      operationId: accountToggleEnforcingMFA
+      x-infraweave-feature: mfa
+      x-infraweave-action: ORGANIZATION_ADMIN
+      x-infraweave-subject: organization
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: boolean
+          description: The accountToggleEnforcingMFA result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Account Toggle Enforcing MFA
+      tags:
+        - Account Settings
+      x-bruno: Advanced/Account Settings/Account Toggle Enforcing MFA.bru
+      x-graphql:
+        field: accountToggleEnforcingMFA
+        operation: mutation
+        type: Mutation
+      x-infraweave-access: organization-admin-person
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-110
+        - idempotency-key
+        - rate-limit
+      x-rest-style: singleton
+  /enforce-mfa:
+    get:
+      description: |-
+        Whether the organization enforces MFA: a sign-in through any of its identity providers
+        completes only after an assertion by one of the member's security keys.
+      operationId: enforceMFA
+      x-infraweave-feature: mfa
+      x-infraweave-action: ORGANIZATION_ADMIN
+      x-infraweave-subject: organization
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: boolean
+          description: The enforceMFA result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Enforce MFA
+      tags:
+        - Account Settings
+      x-bruno: Advanced/Account Settings/Enforce MFA.bru
+      x-graphql:
+        field: enforceMFA
+        operation: query
+        type: Query
+      x-infraweave-access: organization-admin-person
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-110
+        - rate-limit
+      x-rest-style: read
   /has-sso:
     get:
       description: |-
