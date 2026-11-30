@@ -11,14 +11,15 @@ Feature: Runs receive the AWS credentials the server assumes for them
   variable. The server assumes the role with the side's external ID, the
   run's session name, the integration's duration and, when it tags its
   sessions, the run, stack and space as session tags. The run's log masks
-  each value, and no log, artifact, saved workspace, answer or server log
-  holds one. A stack an attachment serves lists the four variables in its
-  runtimeConfig as computed write-only variables. A role that refuses the
-  server, or AWS STS failing, fails the run in preparation, naming the
-  integration; so does an integration whose worker assumes its role, on a
-  launcher that cannot. Each hook prints the SHA-256 of the four
-  variables, which the scenario compares with the credentials the fake AWS
-  STS issued. The servers hold AWS credentials of account 111111111111,
+  each value, and no log, artifact, saved workspace, answer, server log
+  or database row holds one. A stack an attachment serves lists the four
+  variables in its runtimeConfig as computed write-only variables. A role
+  that refuses the server, or AWS STS failing, fails the run in
+  preparation, naming the integration; so does an integration whose
+  worker assumes its role with its own AWS identity, on a launcher that
+  has none. Each hook prints the SHA-256 of the four variables, which the
+  scenario compares with the credentials the fake AWS STS issued. The
+  servers hold AWS credentials of account 111111111111,
   which the fake knows; the home key is space-admin on the account's top
   space; stacks live in legacy, keep their state in infraweave and run on
   the pool, whose launcher is real.
@@ -61,7 +62,7 @@ Feature: Runs receive the AWS credentials the server assumes for them
     And the digests of the credentials AWS STS issued the run "run" with the external ID "acme@{deploy}@infra@write" are kept as "write"
     And token "h" reads the run "run"'s PLANNING log through A, which holds "{read}\nsecret: *****" and not "{write}"
     And token "h" reads the run "run"'s APPLYING log through B, which holds "{write}" and not "{read}"
-    And no credential AWS STS issued is in an answer, a server's log or any of at least 3 objects of the scenario's bucket
+    And no credential AWS STS issued is in an answer, a server's log, the database or any of at least 3 objects of the scenario's bucket
 
   @op:awsIntegrationAttach @op:stackProposedRuns @op:runTrigger @op:taskCreate @op:runDestroyTrigger @op:runLogs @case:success
   Scenario: A proposed run plans with the read side, and a run on a stack that deploys automatically, a task and a destroy run read the write side
@@ -106,7 +107,7 @@ Feature: Runs receive the AWS credentials the server assumes for them
     And token "h" reads the run "destroy"'s DESTROYING log through A, which holds "{destroyed}" and not "{deployed}"
 
   @op:awsIntegrationAttach @op:runTrigger @op:run @case:failure
-  Scenario: A role that refuses the server, AWS STS failing, or a worker's role on a launcher that cannot assume it fails the run in preparation, naming the integration
+  Scenario: A role that refuses the server, AWS STS failing, or a worker's role on a launcher with no AWS identity fails the run in preparation, naming the integration
     Given token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"opentofu":{}}},"manageState":true}' through B
     And token "h" sends "POST /api/v1/aws-integrations" with '{"name":"Deploy","space":"legacy","roleArn":"arn:aws:iam::222222222222:role/deploy","generateCredentialsInWorker":false,"labels":[]}' through A
     And the answer's id names "deploy"
@@ -132,4 +133,5 @@ Feature: Runs receive the AWS credentials the server assumes for them
     And the answer's id names "unassumed"
     Then token "h" eventually reads the run "unassumed" in the state "FAILED" through A
     And the answer's history is the states "QUEUED, READY, PREPARING, FAILED"
-    And the answer's last state transition's note contains 'role on the worker: AWS integration Worker'
+    And the answer's last state transition's note contains 'AWS integration Worker could not assume role arn:aws:iam::222222222222:role/worker: the launcher'
+    And the answer's last state transition's note contains 'own AWS identity has no credentials'

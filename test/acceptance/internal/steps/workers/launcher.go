@@ -398,7 +398,7 @@ func (l *launcherSteps) run(ctx context.Context, name string) error {
 		return err
 	}
 	if ln.srv, err = harness.StartLauncher(ctx, bin, ln.dir, w.Suite.CoverDir, ln.config,
-		host.Host, append(w.Environment(), ln.env...)...); err != nil {
+		host.Host, slices.Concat(w.Environment(), w.LauncherEnvironment(), ln.env)...); err != nil {
 		return err
 	}
 	//nolint:wrapcheck // names what it waited for

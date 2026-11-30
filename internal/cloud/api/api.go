@@ -44,7 +44,7 @@ type Variable struct {
 type AssumeWith string
 
 const (
-	AssumeWithWorkerCredentials AssumeWith = "WORKER_CREDENTIALS"
+	AssumeWithWorkerCredentials AssumeWith = "WORKER_CREDENTIALS" //nolint:gosec // a mode, not a credential
 	AssumeWithRunToken          AssumeWith = "RUN_TOKEN"
 )
 
