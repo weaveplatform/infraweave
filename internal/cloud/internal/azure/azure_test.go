@@ -479,8 +479,12 @@ func TestUnitApplications(t *testing.T) {
 	if apps := f.fake.Applications(); len(apps) != 0 {
 		t.Errorf("the adopted application survived: %+v", apps)
 	}
+	// The fresh client signs in before its first request, so its deadline
+	// leaves room for that on a slow runner; Graph's Retry-After of 60
+	// seconds then ends the create at its first answer.
+	f.fake.RetryAfter(60)
 	f.fake.FailNext(entrafake.FaultUnavailable, 1<<30)
-	a.C = New(f.set, Options{Backoff: time.Millisecond, Deadline: 50 * time.Millisecond})
+	a.C = New(f.set, Options{Backoff: time.Millisecond, Deadline: 5 * time.Second})
 	_, err = a.Create(t.Context(), "down")
 	g, ok := errors.AsType[*core.GraphFailure](err)
 	if !ok || g.Status != http.StatusServiceUnavailable || g.Code != "serviceNotAvailable" {
