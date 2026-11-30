@@ -14,8 +14,11 @@
 // document and JWKS, an aud among the provider's client IDs, and a trust
 // policy statement that names the provider and whose StringEquals and
 // StringLike conditions on <host>:sub and <host>:aud hold, a * of
-// StringLike matching any run of characters, colons among them. The call
-// records the token's claims, and whether they verified.
+// StringLike matching any run of characters, colons among them. A token
+// whose https://aws.amazon.com/tags claim sets session tags needs a
+// statement that allows sts:TagSession too, and its aws:RequestTag/<key>
+// conditions match the tags' values. The call records the token's
+// claims, whether they verified, and its principal and transitive tags.
 // FailNext and FailRole make it answer with a server error, throttling, a
 // body that is not XML or no answer at all, so the client's handling of
 // each is tested without the real service.
@@ -30,8 +33,10 @@
 // condition fails answers 403 AccessDenied; a session name or duration
 // outside STS's constraints answers 400 ValidationError. A web identity
 // needs no signature: a token that is no JWT, of an issuer with no
-// provider, that fails verification or whose audience the provider does
-// not list answers 400 InvalidIdentityToken, an expired one 400
+// provider, that fails verification, whose audience the provider does
+// not list or whose session tags break STS's rules (one value each, keys
+// to 128 and values to 256 characters, at most 50, transitive keys among
+// them) answers 400 InvalidIdentityToken, an expired one 400
 // ExpiredTokenException, an issuer it cannot discover 400
 // IDPCommunicationError, and a trust policy that admits none of it 403
 // AccessDenied; no answer holds the token. Issuers are discovered through
