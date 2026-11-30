@@ -206,6 +206,18 @@ func (UnimplementedStrict) CliConfirmationToken(context.Context, CliConfirmation
 	return nil, &problem.NotImplementedError{OperationID: "cliConfirmationToken", Route: "POST /auth/cli-confirmation-tokens"}
 }
 
+func (UnimplementedStrict) OauthRedirect(context.Context, OauthRedirectRequestObject) (OauthRedirectResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "oauthRedirect", Route: "POST /auth/github/redirect"}
+}
+
+func (UnimplementedStrict) OauthToken(context.Context, OauthTokenRequestObject) (OauthTokenResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "oauthToken", Route: "POST /auth/github/token"}
+}
+
+func (UnimplementedStrict) OauthUser(context.Context, OauthUserRequestObject) (OauthUserResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "oauthUser", Route: "POST /auth/github/user"}
+}
+
 func (UnimplementedStrict) Logout(context.Context, LogoutRequestObject) (LogoutResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "logout", Route: "POST /auth/logout"}
 }

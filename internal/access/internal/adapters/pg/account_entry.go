@@ -247,6 +247,7 @@ func entrySource(ctx context.Context, q tx.Querier, next *session.Session, id ke
 	next.OriginalMember, next.OriginalTeamsKnown = cur.OriginalMember, cur.OriginalTeamsKnown
 	next.OriginalTeams = slices.Clone(cur.OriginalTeams)
 	next.IdentityProviderID, next.IDPSubject, next.IDPSID = cur.IdentityProviderID, cur.IDPSubject, cur.IDPSID
+	next.IDPAdmin = cur.IDPAdmin
 	next.Admin, next.Teams = false, slices.Clone(cur.Teams)
 	if cur.OriginalTeamsKnown {
 		next.Teams = slices.Clone(cur.OriginalTeams)

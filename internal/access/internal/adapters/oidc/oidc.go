@@ -121,7 +121,8 @@ func New(o Options) (*Verifier, error) {
 }
 
 // Client is the verifier's outbound HTTPS client, which the SAML adapter
-// fetches identity provider metadata through, trusting the same roots.
+// fetches identity provider metadata through and the GitHub adapter
+// reaches GitHub servers through, trusting the same roots.
 func (v *Verifier) Client() *http.Client { return v.client }
 
 // Verify implements port.OIDC.

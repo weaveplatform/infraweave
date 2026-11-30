@@ -2561,6 +2561,191 @@ paths:
         - idempotency-key
         - rate-limit
       x-rest-style: override
+  /auth/github/redirect:
+    post:
+      description: |-
+        Start a sign-in through the organization's enabled GitHub OAuth provider, for a client that sends the
+        browser to GitHub itself. The answer's temporaryToken is also set as the __Host-infraweave_sso cookie, so
+        GitHub's return to /auth/github/callback completes the sign-in in the same browser; a client that
+        redeems the code itself takes it to oauthToken instead. An organization without an enabled GitHub OAuth
+        provider answers enabled false. The organization is the installation's only one unless the organization
+        parameter names it; a tier without the provider's feature answers 403 feature-not-in-tier.
+      operationId: oauthRedirect
+      x-infraweave-feature: auth
+      x-infraweave-action: AUTHENTICATED
+      x-infraweave-subject: organization
+      parameters:
+        - $ref: '#/components/parameters/SignInOrganization'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthRedirect'
+          description: Where the browser signs in.
+          headers:
+            Set-Cookie:
+              description: The cookie that binds the sign-in to the browser, when enabled is true.
+              schema:
+                type: string
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      security: []
+      summary: Oauth Redirect
+      tags:
+        - Auth
+      x-bruno: Advanced/OAuth/Oauth Redirect.bru
+      x-graphql:
+        field: oauthRedirect
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: expensive
+      x-infraweave-divergence:
+        - DV-139
+        - parameter:organization
+        - rate-limit
+      x-rest-style: override
+  /auth/github/token:
+    post:
+      description: |-
+        Finish a sign-in oauthRedirect started, for a client that redeems GitHub's code itself: the state and the
+        temporaryToken must name one live sign-in, which is used once, within 10 minutes. The code is redeemed
+        with the sign-in's PKCE verifier, and the GitHub user must hold an active membership of the provider's
+        GitHub organization, or the answer is 403 forbidden; an admin of it signs in holding organization-admin.
+        The answer is the new browser session's ID, and the cookie carries its credential. A bad or used state or
+        a wrong temporaryToken answers 401, and GitHub failing or timing out 502 upstream-error.
+      operationId: oauthToken
+      x-infraweave-feature: auth
+      x-infraweave-action: AUTHENTICATED
+      x-infraweave-subject: organization
+      parameters:
+        - $ref: '#/components/parameters/SignInOrganization'
+      requestBody:
+        content:
+          application/json:
+            example:
+              code: example
+              state: example
+              temporaryToken: example
+            schema:
+              $ref: '#/components/schemas/OauthTokenRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: string
+          description: The new browser session's ID.
+          headers:
+            Set-Cookie:
+              description: The new browser session's cookie.
+              schema:
+                type: string
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      security: []
+      summary: Oauth Token
+      tags:
+        - Auth
+      x-bruno: Advanced/OAuth/Oauth Token.bru
+      x-graphql:
+        field: oauthToken
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: expensive
+      x-infraweave-divergence:
+        - DV-139
+        - parameter:organization
+        - rate-limit
+      x-rest-style: override
+  /auth/github/user:
+    post:
+      description: |-
+        Sign in through the organization's enabled GitHub OAuth provider with a GitHub token instead of a code:
+        the token's user signs in as a code's would, and the answer is the user in the new browser session, whose
+        cookie the answer sets. A token GitHub refuses answers 401, a user outside the provider's GitHub
+        organization 403 forbidden, and GitHub failing or timing out 502 upstream-error. An organization without
+        an enabled GitHub OAuth provider answers 404.
+      operationId: oauthUser
+      x-infraweave-feature: auth
+      x-infraweave-action: AUTHENTICATED
+      x-infraweave-subject: organization
+      parameters:
+        - $ref: '#/components/parameters/SignInOrganization'
+      requestBody:
+        content:
+          application/json:
+            example:
+              token: example
+            schema:
+              $ref: '#/components/schemas/OauthUserRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: The user in the new browser session.
+          headers:
+            Set-Cookie:
+              description: The new browser session's cookie.
+              schema:
+                type: string
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      security: []
+      summary: Oauth User
+      tags:
+        - Auth
+      x-bruno: Advanced/OAuth/Oauth User.bru
+      x-graphql:
+        field: oauthUser
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: expensive
+      x-infraweave-divergence:
+        - DV-139
+        - parameter:organization
+        - rate-limit
+      x-rest-style: override
   /auth/logout:
     post:
       description: End the current session. A browser session's answer also clears its cookie, and a session signed in through an OIDC provider with an end-session endpoint answers logoutUrl.
@@ -25103,6 +25288,12 @@ components:
       required: true
       schema:
         type: string
+    SignInOrganization:
+      description: The slug of the organization to sign in to, which an installation with several organizations needs; with one, it is that one.
+      in: query
+      name: organization
+      schema:
+        type: string
   responses:
     ApiDisabled:
       description: The operator has disabled the API for this caller.
@@ -30930,6 +31121,24 @@ components:
         - type
       type: object
       x-graphql-type: ModuleResource
+    OAuthRedirect:
+      description: Where a client sends a browser to sign in through the organization's GitHub OAuth provider.
+      properties:
+        enabled:
+          description: Whether the organization has an enabled GitHub OAuth provider to sign in through; when false, providerUrl and temporaryToken are empty.
+          type: boolean
+        providerUrl:
+          description: GitHub's authorization URL, with a PKCE S256 challenge, the state and the scopes read:org and user:email.
+          type: string
+        temporaryToken:
+          description: The value that binds the sign-in to the client for 10 minutes, which oauthToken takes back beside GitHub's code and state.
+          type: string
+      required:
+        - enabled
+        - providerUrl
+        - temporaryToken
+      type: object
+      x-graphql-type: OAuthRedirect
     OIDCSettings:
       description: The settings of the organization's default OIDC provider, which never include its client secret.
       properties:
@@ -30976,6 +31185,36 @@ components:
       required:
         - items
       type: object
+    OauthTokenRequest:
+      additionalProperties: false
+      description: The code and state GitHub sent the browser back with, and the temporary token oauthRedirect answered.
+      properties:
+        code:
+          description: The code GitHub sent the browser back with.
+          type: string
+        state:
+          description: The state GitHub sent the browser back with.
+          type: string
+        temporaryToken:
+          description: The temporaryToken oauthRedirect answered.
+          type: string
+      required:
+        - code
+        - state
+        - temporaryToken
+      type: object
+      x-graphql-args-of: oauthToken
+    OauthUserRequest:
+      additionalProperties: false
+      description: A GitHub token of the person signing in.
+      properties:
+        token:
+          description: A GitHub token that reads the user, its e-mails, its teams and its organization membership.
+          type: string
+      required:
+        - token
+      type: object
+      x-graphql-args-of: oauthUser
     ObservabilityProcessingStatus:
       description: |-
         ObservabilityProcessingStatus says how far a run's observability data got

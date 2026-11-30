@@ -134,8 +134,8 @@
         "lowestTier": "Free",
         "phase": "P3",
         "also": "P23 (`oauthRedirect`, `oauthToken`, `oauthUser`)",
-        "state": "partial",
-        "notes": "`apiKeyUser` and `logout` are served (P3); `cliConfirmationToken` and the OAuth operations arrive with their phases"
+        "state": "implemented",
+        "notes": "Every operation is served: `apiKeyUser`, `logout` and `cliConfirmationToken` (P3); `oauthRedirect`, `oauthToken` and `oauthUser` sign in through the organization's GitHub OAuth provider at github.com or GitHub Enterprise Server (P23), the organization the installation's sole one or named by an `organization` query parameter"
       }
     },
     {

@@ -6080,6 +6080,18 @@ type ModuleResource struct {
 	Type string `json:"type"`
 }
 
+// OAuthRedirect Where a client sends a browser to sign in through the organization's GitHub OAuth provider.
+type OAuthRedirect struct {
+	// Enabled Whether the organization has an enabled GitHub OAuth provider to sign in through; when false, providerUrl and temporaryToken are empty.
+	Enabled bool `json:"enabled"`
+
+	// ProviderUrl GitHub's authorization URL, with a PKCE S256 challenge, the state and the scopes read:org and user:email.
+	ProviderUrl string `json:"providerUrl"`
+
+	// TemporaryToken The value that binds the sign-in to the client for 10 minutes, which oauthToken takes back beside GitHub's code and state.
+	TemporaryToken string `json:"temporaryToken"`
+}
+
 // OIDCSettings The settings of the organization's default OIDC provider, which never include its client secret.
 type OIDCSettings struct {
 	// AdminLogin The login of the first sign-in through the provider, which enabled it and always holds the
@@ -6106,6 +6118,24 @@ type OauthRedirectAllowedHostsPage struct {
 
 	// NextCursor Pass as cursor to fetch the next page. Absent on the last page.
 	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+// OauthTokenRequest The code and state GitHub sent the browser back with, and the temporary token oauthRedirect answered.
+type OauthTokenRequest struct {
+	// Code The code GitHub sent the browser back with.
+	Code string `json:"code"`
+
+	// State The state GitHub sent the browser back with.
+	State string `json:"state"`
+
+	// TemporaryToken The temporaryToken oauthRedirect answered.
+	TemporaryToken string `json:"temporaryToken"`
+}
+
+// OauthUserRequest A GitHub token of the person signing in.
+type OauthUserRequest struct {
+	// Token A GitHub token that reads the user, its e-mails, its teams and its organization membership.
+	Token string `json:"token"`
 }
 
 // ObservabilityProcessingStatus ObservabilityProcessingStatus says how far a run's observability data got
@@ -11360,6 +11390,9 @@ type OrganizationLimitName = string
 // OrganizationMemberID defines model for OrganizationMemberID.
 type OrganizationMemberID = string
 
+// SignInOrganization defines model for SignInOrganization.
+type SignInOrganization = string
+
 // ApiDisabled An RFC 9457 problem detail. Every error response uses the status code and this body.
 type ApiDisabled = Problem
 
@@ -11646,6 +11679,24 @@ type AttachableWorkerPoolsInSpaceParams struct {
 type CliConfirmationTokenParams struct {
 	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// OauthRedirectParams defines parameters for OauthRedirect.
+type OauthRedirectParams struct {
+	// Organization The slug of the organization to sign in to, which an installation with several organizations needs; with one, it is that one.
+	Organization *SignInOrganization `form:"organization,omitempty" json:"organization,omitempty"`
+}
+
+// OauthTokenParams defines parameters for OauthToken.
+type OauthTokenParams struct {
+	// Organization The slug of the organization to sign in to, which an installation with several organizations needs; with one, it is that one.
+	Organization *SignInOrganization `form:"organization,omitempty" json:"organization,omitempty"`
+}
+
+// OauthUserParams defines parameters for OauthUser.
+type OauthUserParams struct {
+	// Organization The slug of the organization to sign in to, which an installation with several organizations needs; with one, it is that one.
+	Organization *SignInOrganization `form:"organization,omitempty" json:"organization,omitempty"`
 }
 
 // LogoutParams defines parameters for Logout.
@@ -13597,6 +13648,12 @@ type ApiKeyUpdateJSONRequestBody = ApiKeyUpdateInput
 
 // CliConfirmationTokenJSONRequestBody defines body for CliConfirmationToken for application/json ContentType.
 type CliConfirmationTokenJSONRequestBody = CliConfirmationTokenRequest
+
+// OauthTokenJSONRequestBody defines body for OauthToken for application/json ContentType.
+type OauthTokenJSONRequestBody = OauthTokenRequest
+
+// OauthUserJSONRequestBody defines body for OauthUser for application/json ContentType.
+type OauthUserJSONRequestBody = OauthUserRequest
 
 // AuthOAuthRequestApproveJSONRequestBody defines body for AuthOAuthRequestApprove for application/json ContentType.
 type AuthOAuthRequestApproveJSONRequestBody = AuthOAuthApproveRequest
@@ -16500,6 +16557,72 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /auth/cli-confirmation-tokens (the `CliConfirmationToken` operationId).
 	CliConfirmationToken(ctx context.Context, params *CliConfirmationTokenParams, body CliConfirmationTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OauthRedirect Oauth Redirect
+	//
+	// Start a sign-in through the organization's enabled GitHub OAuth provider, for a client that sends the
+	// browser to GitHub itself. The answer's temporaryToken is also set as the __Host-infraweave_sso cookie, so
+	// GitHub's return to /auth/github/callback completes the sign-in in the same browser; a client that
+	// redeems the code itself takes it to oauthToken instead. An organization without an enabled GitHub OAuth
+	// provider answers enabled false. The organization is the installation's only one unless the organization
+	// parameter names it; a tier without the provider's feature answers 403 feature-not-in-tier.
+	//
+	// Corresponds with POST /auth/github/redirect (the `OauthRedirect` operationId).
+	OauthRedirect(ctx context.Context, params *OauthRedirectParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OauthTokenWithBody Oauth Token
+	//
+	// Finish a sign-in oauthRedirect started, for a client that redeems GitHub's code itself: the state and the
+	// temporaryToken must name one live sign-in, which is used once, within 10 minutes. The code is redeemed
+	// with the sign-in's PKCE verifier, and the GitHub user must hold an active membership of the provider's
+	// GitHub organization, or the answer is 403 forbidden; an admin of it signs in holding organization-admin.
+	// The answer is the new browser session's ID, and the cookie carries its credential. A bad or used state or
+	// a wrong temporaryToken answers 401, and GitHub failing or timing out 502 upstream-error.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /auth/github/token (the `OauthToken` operationId).
+	OauthTokenWithBody(ctx context.Context, params *OauthTokenParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OauthToken Oauth Token
+	//
+	// Finish a sign-in oauthRedirect started, for a client that redeems GitHub's code itself: the state and the
+	// temporaryToken must name one live sign-in, which is used once, within 10 minutes. The code is redeemed
+	// with the sign-in's PKCE verifier, and the GitHub user must hold an active membership of the provider's
+	// GitHub organization, or the answer is 403 forbidden; an admin of it signs in holding organization-admin.
+	// The answer is the new browser session's ID, and the cookie carries its credential. A bad or used state or
+	// a wrong temporaryToken answers 401, and GitHub failing or timing out 502 upstream-error.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /auth/github/token (the `OauthToken` operationId).
+	OauthToken(ctx context.Context, params *OauthTokenParams, body OauthTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OauthUserWithBody Oauth User
+	//
+	// Sign in through the organization's enabled GitHub OAuth provider with a GitHub token instead of a code:
+	// the token's user signs in as a code's would, and the answer is the user in the new browser session, whose
+	// cookie the answer sets. A token GitHub refuses answers 401, a user outside the provider's GitHub
+	// organization 403 forbidden, and GitHub failing or timing out 502 upstream-error. An organization without
+	// an enabled GitHub OAuth provider answers 404.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /auth/github/user (the `OauthUser` operationId).
+	OauthUserWithBody(ctx context.Context, params *OauthUserParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OauthUser Oauth User
+	//
+	// Sign in through the organization's enabled GitHub OAuth provider with a GitHub token instead of a code:
+	// the token's user signs in as a code's would, and the answer is the user in the new browser session, whose
+	// cookie the answer sets. A token GitHub refuses answers 401, a user outside the provider's GitHub
+	// organization 403 forbidden, and GitHub failing or timing out 502 upstream-error. An organization without
+	// an enabled GitHub OAuth provider answers 404.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /auth/github/user (the `OauthUser` operationId).
+	OauthUser(ctx context.Context, params *OauthUserParams, body OauthUserJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// Logout Logout
 	//
@@ -22614,6 +22737,122 @@ func (c *Client) CliConfirmationTokenWithBody(ctx context.Context, params *CliCo
 // Corresponds with POST /auth/cli-confirmation-tokens (the `CliConfirmationToken` operationId).
 func (c *Client) CliConfirmationToken(ctx context.Context, params *CliConfirmationTokenParams, body CliConfirmationTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCliConfirmationTokenRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OauthRedirect Oauth Redirect
+//
+// Start a sign-in through the organization's enabled GitHub OAuth provider, for a client that sends the
+// browser to GitHub itself. The answer's temporaryToken is also set as the __Host-infraweave_sso cookie, so
+// GitHub's return to /auth/github/callback completes the sign-in in the same browser; a client that
+// redeems the code itself takes it to oauthToken instead. An organization without an enabled GitHub OAuth
+// provider answers enabled false. The organization is the installation's only one unless the organization
+// parameter names it; a tier without the provider's feature answers 403 feature-not-in-tier.
+//
+// Corresponds with POST /auth/github/redirect (the `OauthRedirect` operationId).
+func (c *Client) OauthRedirect(ctx context.Context, params *OauthRedirectParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOauthRedirectRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OauthTokenWithBody Oauth Token
+//
+// Finish a sign-in oauthRedirect started, for a client that redeems GitHub's code itself: the state and the
+// temporaryToken must name one live sign-in, which is used once, within 10 minutes. The code is redeemed
+// with the sign-in's PKCE verifier, and the GitHub user must hold an active membership of the provider's
+// GitHub organization, or the answer is 403 forbidden; an admin of it signs in holding organization-admin.
+// The answer is the new browser session's ID, and the cookie carries its credential. A bad or used state or
+// a wrong temporaryToken answers 401, and GitHub failing or timing out 502 upstream-error.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /auth/github/token (the `OauthToken` operationId).
+func (c *Client) OauthTokenWithBody(ctx context.Context, params *OauthTokenParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOauthTokenRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OauthToken Oauth Token
+//
+// Finish a sign-in oauthRedirect started, for a client that redeems GitHub's code itself: the state and the
+// temporaryToken must name one live sign-in, which is used once, within 10 minutes. The code is redeemed
+// with the sign-in's PKCE verifier, and the GitHub user must hold an active membership of the provider's
+// GitHub organization, or the answer is 403 forbidden; an admin of it signs in holding organization-admin.
+// The answer is the new browser session's ID, and the cookie carries its credential. A bad or used state or
+// a wrong temporaryToken answers 401, and GitHub failing or timing out 502 upstream-error.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /auth/github/token (the `OauthToken` operationId).
+func (c *Client) OauthToken(ctx context.Context, params *OauthTokenParams, body OauthTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOauthTokenRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OauthUserWithBody Oauth User
+//
+// Sign in through the organization's enabled GitHub OAuth provider with a GitHub token instead of a code:
+// the token's user signs in as a code's would, and the answer is the user in the new browser session, whose
+// cookie the answer sets. A token GitHub refuses answers 401, a user outside the provider's GitHub
+// organization 403 forbidden, and GitHub failing or timing out 502 upstream-error. An organization without
+// an enabled GitHub OAuth provider answers 404.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /auth/github/user (the `OauthUser` operationId).
+func (c *Client) OauthUserWithBody(ctx context.Context, params *OauthUserParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOauthUserRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OauthUser Oauth User
+//
+// Sign in through the organization's enabled GitHub OAuth provider with a GitHub token instead of a code:
+// the token's user signs in as a code's would, and the answer is the user in the new browser session, whose
+// cookie the answer sets. A token GitHub refuses answers 401, a user outside the provider's GitHub
+// organization 403 forbidden, and GitHub failing or timing out 502 upstream-error. An organization without
+// an enabled GitHub OAuth provider answers 404.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /auth/github/user (the `OauthUser` operationId).
+func (c *Client) OauthUser(ctx context.Context, params *OauthUserParams, body OauthUserJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOauthUserRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -35807,6 +36046,194 @@ func NewCliConfirmationTokenRequestWithBody(server string, params *CliConfirmati
 		}
 
 	}
+
+	return req, nil
+}
+
+// NewOauthRedirectRequest constructs an http.Request for the OauthRedirect method
+func NewOauthRedirectRequest(server string, params *OauthRedirectParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/auth/github/redirect")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Organization != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "organization", *params.Organization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewOauthTokenRequest calls the generic OauthToken builder with application/json body
+func NewOauthTokenRequest(server string, params *OauthTokenParams, body OauthTokenJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewOauthTokenRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewOauthTokenRequestWithBody constructs an http.Request for the OauthToken method, with any body, and a specified content type
+func NewOauthTokenRequestWithBody(server string, params *OauthTokenParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/auth/github/token")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Organization != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "organization", *params.Organization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewOauthUserRequest calls the generic OauthUser builder with application/json body
+func NewOauthUserRequest(server string, params *OauthUserParams, body OauthUserJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewOauthUserRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewOauthUserRequestWithBody constructs an http.Request for the OauthUser method, with any body, and a specified content type
+func NewOauthUserRequestWithBody(server string, params *OauthUserParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/auth/github/user")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Organization != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "organization", *params.Organization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -58117,6 +58544,74 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /auth/cli-confirmation-tokens (the `CliConfirmationToken` operationId).
 	CliConfirmationTokenWithResponse(ctx context.Context, params *CliConfirmationTokenParams, body CliConfirmationTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CliConfirmationTokenResponse, error)
 
+	// OauthRedirectWithResponse Oauth Redirect
+	//
+	// Start a sign-in through the organization's enabled GitHub OAuth provider, for a client that sends the
+	// browser to GitHub itself. The answer's temporaryToken is also set as the __Host-infraweave_sso cookie, so
+	// GitHub's return to /auth/github/callback completes the sign-in in the same browser; a client that
+	// redeems the code itself takes it to oauthToken instead. An organization without an enabled GitHub OAuth
+	// provider answers enabled false. The organization is the installation's only one unless the organization
+	// parameter names it; a tier without the provider's feature answers 403 feature-not-in-tier.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /auth/github/redirect (the `OauthRedirect` operationId).
+	OauthRedirectWithResponse(ctx context.Context, params *OauthRedirectParams, reqEditors ...RequestEditorFn) (*OauthRedirectResponse, error)
+
+	// OauthTokenWithBodyWithResponse Oauth Token
+	//
+	// Finish a sign-in oauthRedirect started, for a client that redeems GitHub's code itself: the state and the
+	// temporaryToken must name one live sign-in, which is used once, within 10 minutes. The code is redeemed
+	// with the sign-in's PKCE verifier, and the GitHub user must hold an active membership of the provider's
+	// GitHub organization, or the answer is 403 forbidden; an admin of it signs in holding organization-admin.
+	// The answer is the new browser session's ID, and the cookie carries its credential. A bad or used state or
+	// a wrong temporaryToken answers 401, and GitHub failing or timing out 502 upstream-error.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /auth/github/token (the `OauthToken` operationId).
+	OauthTokenWithBodyWithResponse(ctx context.Context, params *OauthTokenParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OauthTokenResponse, error)
+
+	// OauthTokenWithResponse Oauth Token
+	//
+	// Finish a sign-in oauthRedirect started, for a client that redeems GitHub's code itself: the state and the
+	// temporaryToken must name one live sign-in, which is used once, within 10 minutes. The code is redeemed
+	// with the sign-in's PKCE verifier, and the GitHub user must hold an active membership of the provider's
+	// GitHub organization, or the answer is 403 forbidden; an admin of it signs in holding organization-admin.
+	// The answer is the new browser session's ID, and the cookie carries its credential. A bad or used state or
+	// a wrong temporaryToken answers 401, and GitHub failing or timing out 502 upstream-error.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /auth/github/token (the `OauthToken` operationId).
+	OauthTokenWithResponse(ctx context.Context, params *OauthTokenParams, body OauthTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*OauthTokenResponse, error)
+
+	// OauthUserWithBodyWithResponse Oauth User
+	//
+	// Sign in through the organization's enabled GitHub OAuth provider with a GitHub token instead of a code:
+	// the token's user signs in as a code's would, and the answer is the user in the new browser session, whose
+	// cookie the answer sets. A token GitHub refuses answers 401, a user outside the provider's GitHub
+	// organization 403 forbidden, and GitHub failing or timing out 502 upstream-error. An organization without
+	// an enabled GitHub OAuth provider answers 404.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /auth/github/user (the `OauthUser` operationId).
+	OauthUserWithBodyWithResponse(ctx context.Context, params *OauthUserParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OauthUserResponse, error)
+
+	// OauthUserWithResponse Oauth User
+	//
+	// Sign in through the organization's enabled GitHub OAuth provider with a GitHub token instead of a code:
+	// the token's user signs in as a code's would, and the answer is the user in the new browser session, whose
+	// cookie the answer sets. A token GitHub refuses answers 401, a user outside the provider's GitHub
+	// organization 403 forbidden, and GitHub failing or timing out 502 upstream-error. An organization without
+	// an enabled GitHub OAuth provider answers 404.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /auth/github/user (the `OauthUser` operationId).
+	OauthUserWithResponse(ctx context.Context, params *OauthUserParams, body OauthUserJSONRequestBody, reqEditors ...RequestEditorFn) (*OauthUserResponse, error)
+
 	// LogoutWithResponse Logout
 	//
 	// End the current session. A browser session's answer also clears its cookie, and a session signed in through an OIDC provider with an end-session endpoint answers logoutUrl.
@@ -68215,6 +68710,294 @@ func (r CliConfirmationTokenResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CliConfirmationTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// OauthRedirectResponse200Headers the declared response headers of an HTTP 200 response for OauthRedirect
+type OauthRedirectResponse200Headers struct {
+	SetCookie           *string
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// OauthRedirectResponse429Headers the declared response headers of an HTTP 429 response for OauthRedirect
+type OauthRedirectResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// OauthRedirectResponse503Headers the declared response headers of an HTTP 503 response for OauthRedirect
+type OauthRedirectResponse503Headers struct {
+	RetryAfter *int
+}
+
+type OauthRedirectResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OAuthRedirect
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *OauthRedirectResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *OauthRedirectResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *OauthRedirectResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OauthRedirectResponse) GetJSON200() *OAuthRedirect {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OauthRedirectResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r OauthRedirectResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OauthRedirectResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r OauthRedirectResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r OauthRedirectResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OauthRedirectResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OauthRedirectResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OauthRedirectResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// OauthTokenResponse200Headers the declared response headers of an HTTP 200 response for OauthToken
+type OauthTokenResponse200Headers struct {
+	SetCookie           *string
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// OauthTokenResponse429Headers the declared response headers of an HTTP 429 response for OauthToken
+type OauthTokenResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// OauthTokenResponse503Headers the declared response headers of an HTTP 503 response for OauthToken
+type OauthTokenResponse503Headers struct {
+	RetryAfter *int
+}
+
+type OauthTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *string
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *OauthTokenResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *OauthTokenResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *OauthTokenResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OauthTokenResponse) GetJSON200() *string {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OauthTokenResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r OauthTokenResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OauthTokenResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r OauthTokenResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r OauthTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OauthTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OauthTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OauthTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// OauthUserResponse200Headers the declared response headers of an HTTP 200 response for OauthUser
+type OauthUserResponse200Headers struct {
+	SetCookie           *string
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// OauthUserResponse429Headers the declared response headers of an HTTP 429 response for OauthUser
+type OauthUserResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// OauthUserResponse503Headers the declared response headers of an HTTP 503 response for OauthUser
+type OauthUserResponse503Headers struct {
+	RetryAfter *int
+}
+
+type OauthUserResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *User
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *OauthUserResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *OauthUserResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *OauthUserResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OauthUserResponse) GetJSON200() *User {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OauthUserResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r OauthUserResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OauthUserResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r OauthUserResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r OauthUserResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OauthUserResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OauthUserResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OauthUserResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -110698,6 +111481,104 @@ func (c *ClientWithResponses) CliConfirmationTokenWithResponse(ctx context.Conte
 	return ParseCliConfirmationTokenResponse(rsp)
 }
 
+// OauthRedirectWithResponse Oauth Redirect
+//
+// Start a sign-in through the organization's enabled GitHub OAuth provider, for a client that sends the
+// browser to GitHub itself. The answer's temporaryToken is also set as the __Host-infraweave_sso cookie, so
+// GitHub's return to /auth/github/callback completes the sign-in in the same browser; a client that
+// redeems the code itself takes it to oauthToken instead. An organization without an enabled GitHub OAuth
+// provider answers enabled false. The organization is the installation's only one unless the organization
+// parameter names it; a tier without the provider's feature answers 403 feature-not-in-tier.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /auth/github/redirect (the `OauthRedirect` operationId).
+func (c *ClientWithResponses) OauthRedirectWithResponse(ctx context.Context, params *OauthRedirectParams, reqEditors ...RequestEditorFn) (*OauthRedirectResponse, error) {
+	rsp, err := c.OauthRedirect(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOauthRedirectResponse(rsp)
+}
+
+// OauthTokenWithBodyWithResponse Oauth Token
+//
+// Finish a sign-in oauthRedirect started, for a client that redeems GitHub's code itself: the state and the
+// temporaryToken must name one live sign-in, which is used once, within 10 minutes. The code is redeemed
+// with the sign-in's PKCE verifier, and the GitHub user must hold an active membership of the provider's
+// GitHub organization, or the answer is 403 forbidden; an admin of it signs in holding organization-admin.
+// The answer is the new browser session's ID, and the cookie carries its credential. A bad or used state or
+// a wrong temporaryToken answers 401, and GitHub failing or timing out 502 upstream-error.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /auth/github/token (the `OauthToken` operationId).
+func (c *ClientWithResponses) OauthTokenWithBodyWithResponse(ctx context.Context, params *OauthTokenParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OauthTokenResponse, error) {
+	rsp, err := c.OauthTokenWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOauthTokenResponse(rsp)
+}
+
+// OauthTokenWithResponse Oauth Token
+//
+// Finish a sign-in oauthRedirect started, for a client that redeems GitHub's code itself: the state and the
+// temporaryToken must name one live sign-in, which is used once, within 10 minutes. The code is redeemed
+// with the sign-in's PKCE verifier, and the GitHub user must hold an active membership of the provider's
+// GitHub organization, or the answer is 403 forbidden; an admin of it signs in holding organization-admin.
+// The answer is the new browser session's ID, and the cookie carries its credential. A bad or used state or
+// a wrong temporaryToken answers 401, and GitHub failing or timing out 502 upstream-error.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /auth/github/token (the `OauthToken` operationId).
+func (c *ClientWithResponses) OauthTokenWithResponse(ctx context.Context, params *OauthTokenParams, body OauthTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*OauthTokenResponse, error) {
+	rsp, err := c.OauthToken(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOauthTokenResponse(rsp)
+}
+
+// OauthUserWithBodyWithResponse Oauth User
+//
+// Sign in through the organization's enabled GitHub OAuth provider with a GitHub token instead of a code:
+// the token's user signs in as a code's would, and the answer is the user in the new browser session, whose
+// cookie the answer sets. A token GitHub refuses answers 401, a user outside the provider's GitHub
+// organization 403 forbidden, and GitHub failing or timing out 502 upstream-error. An organization without
+// an enabled GitHub OAuth provider answers 404.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /auth/github/user (the `OauthUser` operationId).
+func (c *ClientWithResponses) OauthUserWithBodyWithResponse(ctx context.Context, params *OauthUserParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OauthUserResponse, error) {
+	rsp, err := c.OauthUserWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOauthUserResponse(rsp)
+}
+
+// OauthUserWithResponse Oauth User
+//
+// Sign in through the organization's enabled GitHub OAuth provider with a GitHub token instead of a code:
+// the token's user signs in as a code's would, and the answer is the user in the new browser session, whose
+// cookie the answer sets. A token GitHub refuses answers 401, a user outside the provider's GitHub
+// organization 403 forbidden, and GitHub failing or timing out 502 upstream-error. An organization without
+// an enabled GitHub OAuth provider answers 404.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /auth/github/user (the `OauthUser` operationId).
+func (c *ClientWithResponses) OauthUserWithResponse(ctx context.Context, params *OauthUserParams, body OauthUserJSONRequestBody, reqEditors ...RequestEditorFn) (*OauthUserResponse, error) {
+	rsp, err := c.OauthUser(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOauthUserResponse(rsp)
+}
+
 // LogoutWithResponse Logout
 //
 // End the current session. A browser session's answer also clears its cookie, and a session signed in through an OIDC provider with an end-session endpoint answers logoutUrl.
@@ -125587,6 +126468,393 @@ func ParseCliConfirmationTokenResponse(rsp *http.Response) (*CliConfirmationToke
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers CliConfirmationTokenResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseOauthRedirectResponse parses an HTTP response from a OauthRedirectWithResponse call
+func ParseOauthRedirectResponse(rsp *http.Response) (*OauthRedirectResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OauthRedirectResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OAuthRedirect
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers OauthRedirectResponse200Headers
+		if values := rsp.Header.Values("Set-Cookie"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Set-Cookie", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.SetCookie = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers OauthRedirectResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers OauthRedirectResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseOauthTokenResponse parses an HTTP response from a OauthTokenWithResponse call
+func ParseOauthTokenResponse(rsp *http.Response) (*OauthTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OauthTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest string
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers OauthTokenResponse200Headers
+		if values := rsp.Header.Values("Set-Cookie"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Set-Cookie", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.SetCookie = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers OauthTokenResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers OauthTokenResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseOauthUserResponse parses an HTTP response from a OauthUserWithResponse call
+func ParseOauthUserResponse(rsp *http.Response) (*OauthUserResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OauthUserResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest User
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers OauthUserResponse200Headers
+		if values := rsp.Header.Values("Set-Cookie"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Set-Cookie", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.SetCookie = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers OauthUserResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers OauthUserResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

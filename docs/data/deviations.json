@@ -1395,6 +1395,15 @@
       "why": "An organization's own identity provider keeps a session that infraweave's logout alone would leave signed in",
       "impact": "An additive, optional member; a client that ignores it ends only the infraweave session",
       "source": "[0006 Human login](../research/decisions/0006-authentication-and-tokens.md#human-login)"
+    },
+    {
+      "id": "DV-139",
+      "group": "Identity and access: decisions 0006 and 0007",
+      "spacelift": "`oauthRedirect`, `oauthToken` and `oauthUser` sign in to the one Spacelift account the host names, and `oauthToken` answers a GitHub token",
+      "infraweave": "Each takes an optional `organization` query parameter naming the organization to sign in to, which an installation with one organization does without. `oauthToken` answers the new browser session's ID, not a credential: the `__Host-infraweave_session` cookie it sets carries the credential. `oauthRedirect` also sets the `__Host-infraweave_sso` cookie to its `temporaryToken`, so GitHub's return to `/auth/github/callback` completes the sign-in in the same browser",
+      "why": "One installation serves many organizations, each with its own GitHub OAuth provider, and a browser session is an opaque cookie, never a token a script can read",
+      "impact": "A client on an installation with several organizations names one; a client that read `oauthToken`'s answer as a token holds a session ID that authenticates nothing",
+      "source": "[0006 Human login](../research/decisions/0006-authentication-and-tokens.md#human-login)"
     }
   ]
 }

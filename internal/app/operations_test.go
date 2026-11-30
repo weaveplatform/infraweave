@@ -93,6 +93,7 @@ func TestUnitAPIOperations(t *testing.T) {
 		"GET /auth/login/{organization}/{providerId}": {Cost: ratelimit.Expensive, Public: true},
 		"GET /auth/oidc/callback":                     {Cost: ratelimit.Expensive, Public: true},
 		"POST /auth/oidc/backchannel-logout":          {Public: true},
+		"GET /auth/github/callback":                   {Cost: ratelimit.Expensive, Public: true},
 		"GET /auth/saml/{organization}/metadata":      {Public: true},
 		"POST /auth/saml/{organization}/acs":          {Public: true, Cost: ratelimit.Expensive},
 		"GET /.well-known/openid-configuration":       {Public: true, Cost: ratelimit.Standard},
@@ -177,7 +178,7 @@ func TestUnitAPIOperations(t *testing.T) {
 			strings.HasSuffix(key, " "+fs.Pattern), signedState[key],
 			key == "GET "+accessapi.OAuthMetadataPattern, strings.Contains(key, " /oauth/"),
 			strings.Contains(key, " /auth/login"), strings.Contains(key, " /auth/oidc/"), strings.Contains(key, " /auth/saml/"),
-			strings.Contains(key, " /auth/link/"),
+			strings.Contains(key, " /auth/link/"), key == "GET "+accessapi.GitHubCallbackPattern,
 			strings.HasSuffix(key, " "+accessapi.FederationDiscoveryPattern),
 			strings.HasSuffix(key, " "+accessapi.FederationJWKSPattern),
 			op.Worker, op.State:

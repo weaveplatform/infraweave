@@ -305,6 +305,8 @@ type world struct {
 	// sso and party are the OIDC sign-in's store and provider.
 	sso   *ssoStore
 	party *relyingParty
+	// gh is the GitHub OAuth sign-in's GitHub server.
+	gh *gitHubServer
 	// auth and oidc are the authentication and the OIDC sign-in the
 	// routes serve through.
 	auth *authn.Service
@@ -326,7 +328,7 @@ var organizationRoutes = []string{
 // access classes a request's route as internal/app does from the spec.
 func access(r *http.Request) accessapi.Access {
 	switch {
-	case r.URL.Path == public:
+	case r.URL.Path == public, strings.HasPrefix(r.URL.Path, "/auth/github/"):
 		return accessapi.Public
 	case slices.Contains(organizationRoutes, r.URL.Path),
 		strings.HasPrefix(r.URL.Path, "/auth/oauth/requests/"):

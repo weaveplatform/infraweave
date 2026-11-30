@@ -91,7 +91,9 @@
 // enabled_at and admin_login with its trail entry, all in one transaction;
 // an account switch carries the ID token to the session it creates.
 // IsOrganizationAdmin also admits a session signed in through one of the
-// organization's providers as that provider's admin login. A back-channel
+// organization's providers as that provider's admin login, and one whose
+// idp_admin records a GitHub organization admin's sign-in; an account
+// switch carries idp_admin to the session it creates. A back-channel
 // logout's jti is kept in oidc_logout_tokens until it expires, its primary
 // key accepting each once; so is the hash of each SAML assertion an
 // organization accepted, in saml_assertions. ExpireSignIns deletes the

@@ -53,7 +53,13 @@ type Session struct {
 	IDPSubject         *string
 	// IDPSID is the provider's session the ID token named as sid, which a
 	// back-channel logout ends the session by; empty when it named none.
-	IDPSID    string
+	IDPSID string
+	// IDPAdmin marks a session whose identity provider asserted the
+	// organization admin role at its sign-in, as a GitHub OAuth provider
+	// does for its GitHub organization's admins: the session's member holds
+	// organization-admin without a row, in that session's line of account
+	// switches alone.
+	IDPAdmin  bool
 	Scopes    []string
 	IPAddress string
 	CreatedAt time.Time
