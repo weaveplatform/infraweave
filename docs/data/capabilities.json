@@ -871,7 +871,7 @@
         "lowestTier": "Business for `sessions`; Enterprise for `mfa`",
         "phase": "P3",
         "also": "P3b (`securityEmail`), P23 (security keys)",
-        "state": "partial",
+        "state": "implemented",
         "notes": "`sessions` and `sessionDelete` are served (P3), with the untagged `sessionDeleteAll`; `securityKeys` and `securityKeyDelete` (P23), with the untagged `userSecurityKeyDeleteAll`, list the keys a member registers through the WebAuthn ceremonies under `/auth/mfa`, an organization admin seeing every key of the organization, and delete them, keeping a member's last key while MFA is enforced"
       }
     },

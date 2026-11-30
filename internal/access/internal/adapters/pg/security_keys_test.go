@@ -393,3 +393,51 @@ func TestAccSecurityKeysUnavailable(t *testing.T) {
 		}
 	}
 }
+
+// TestAccSecurityKeysFailInTransaction checks that a statement failing
+// after its transaction has begun aborts the change with an error, for
+// each store method that writes keys or enforcement. Renaming a table in
+// the test's own database makes each statement on it fail.
+func TestAccSecurityKeysFailInTransaction(t *testing.T) {
+	ctx := t.Context()
+	db := pool(t)
+	x := seed(t, db, "initech")
+	signInProvider(t, x, x.s.WithSealer(keyring(t, db)))
+	rename := func(from, to string) {
+		t.Helper()
+		if _, err := db.Exec(ctx, `ALTER TABLE `+from+` RENAME TO `+to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e := keyEntry(x, mfa.ActionEnforce)
+	enforce := func(on bool) error { _, err := x.s.SetEnforced(ctx, x.org, on, kernel.NewULID(), e); return err }
+	failed := func(name string, err error) {
+		t.Helper()
+		if err == nil || errors.Is(err, port.ErrNotFound) || errors.Is(err, mfa.ErrNoSSO) {
+			t.Errorf("%s with its table gone = %v", name, err)
+		}
+	}
+	rename("security_keys", "security_keys_gone")
+	rename("identity_providers", "identity_providers_gone")
+	for name, call := range map[string]func() error{
+		"add": func() error {
+			return x.s.AddKey(ctx, mfa.Key{ID: kernel.NewULID(), OrganizationID: x.org, MemberID: x.member}, e)
+		},
+		"delete": func() error {
+			_, err := x.s.DeleteKeys(ctx, x.org, x.member, []kernel.ULID{kernel.NewULID()}, true,
+				func(mfa.Key) kernel.OrganizationAuditEntry { return e })
+			return err
+		},
+		"enforce": func() error { return enforce(true) },
+	} {
+		failed(name, call())
+	}
+	rename("identity_providers_gone", "identity_providers")
+	rename("sessions", "sessions_gone")
+	failed("enforce revoking sessions", enforce(true))
+	if o, err := x.s.Organization(ctx, x.org); err != nil || o.MFAEnforced {
+		t.Errorf("a failed enforcement changed the organization: %+v, %v", o, err)
+	}
+	rename("organizations", "organizations_gone")
+	failed("enforce locking the organization", enforce(false))
+}
