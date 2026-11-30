@@ -77,31 +77,61 @@ CREATE UNIQUE INDEX aws_integration_attachments_write
 -- Entra; consent_actor and consent_at are who made the latest statement,
 -- or cleared it, and when. An integration with autoattach_enabled has a
 -- default_subscription_id, which an automatic attachment uses.
+--
+-- credential_type is how the application authenticates runs. A
+-- CLIENT_SECRET integration holds the application's current password in
+-- client_secret_sealed, sealed to the row, with Graph's key ID and the
+-- time it was stored; a rotation moves it to previous_client_secret_sealed,
+-- resealed, and previous_client_secret_replaced_at is when its successor
+-- was stored, which bounds how long a run may still hold it. A
+-- FEDERATED_CREDENTIAL integration's application has no password, and
+-- every secret column is NULL. rotation_failing_since is when the first
+-- of the current run of failed rotations began, NULL while they succeed.
 CREATE TABLE azure_integrations (
-    account_id                  uuid        NOT NULL,
-    id                          uuid        NOT NULL,
-    space_id                    uuid        NOT NULL,
-    name                        text        NOT NULL,
-    tenant_id                   text        NOT NULL,
-    application_id              text        NOT NULL,
-    object_id                   text        NOT NULL,
-    display_name                text        NOT NULL,
-    service_principal_object_id text,
-    default_subscription_id     text,
-    labels                      text[]      NOT NULL DEFAULT '{}',
-    autoattach_enabled          boolean     NOT NULL DEFAULT false,
-    admin_consent_provided      boolean     NOT NULL DEFAULT false,
-    consent_actor               text,
-    consent_at                  timestamptz,
-    created_at                  timestamptz NOT NULL DEFAULT now(),
-    updated_at                  timestamptz NOT NULL DEFAULT now(),
-    version                     bigint      NOT NULL DEFAULT 1,
+    account_id                         uuid        NOT NULL,
+    id                                 uuid        NOT NULL,
+    space_id                           uuid        NOT NULL,
+    name                               text        NOT NULL,
+    tenant_id                          text        NOT NULL,
+    application_id                     text        NOT NULL,
+    object_id                          text        NOT NULL,
+    display_name                       text        NOT NULL,
+    service_principal_object_id        text,
+    default_subscription_id            text,
+    labels                             text[]      NOT NULL DEFAULT '{}',
+    autoattach_enabled                 boolean     NOT NULL DEFAULT false,
+    admin_consent_provided             boolean     NOT NULL DEFAULT false,
+    consent_actor                      text,
+    consent_at                         timestamptz,
+    credential_type                    text        NOT NULL DEFAULT 'CLIENT_SECRET'
+        CHECK (credential_type IN ('CLIENT_SECRET', 'FEDERATED_CREDENTIAL')),
+    client_secret_sealed               bytea,
+    client_secret_key_id               text,
+    client_secret_created_at           timestamptz,
+    previous_client_secret_sealed      bytea,
+    previous_client_secret_key_id      text,
+    previous_client_secret_replaced_at timestamptz,
+    rotation_failing_since             timestamptz,
+    created_at                         timestamptz NOT NULL DEFAULT now(),
+    updated_at                         timestamptz NOT NULL DEFAULT now(),
+    version                            bigint      NOT NULL DEFAULT 1,
     PRIMARY KEY (account_id, id),
     CONSTRAINT azure_integrations_name UNIQUE (account_id, name),
-    CHECK (NOT autoattach_enabled OR default_subscription_id IS NOT NULL)
+    CHECK (NOT autoattach_enabled OR default_subscription_id IS NOT NULL),
+    CHECK ((client_secret_sealed IS NULL) = (client_secret_key_id IS NULL)
+        AND (client_secret_sealed IS NULL) = (client_secret_created_at IS NULL)),
+    CHECK ((previous_client_secret_sealed IS NULL) = (previous_client_secret_key_id IS NULL)
+        AND (previous_client_secret_sealed IS NULL) = (previous_client_secret_replaced_at IS NULL)),
+    CHECK (credential_type = 'CLIENT_SECRET' OR (client_secret_sealed IS NULL
+        AND previous_client_secret_sealed IS NULL))
 );
 
 CREATE INDEX azure_integrations_space ON azure_integrations (account_id, space_id);
+
+-- The rotation task finds the integrations whose secret is due across
+-- every account.
+CREATE INDEX azure_integrations_rotation ON azure_integrations (client_secret_created_at)
+    WHERE client_secret_created_at IS NOT NULL;
 
 CREATE INDEX azure_integrations_labels ON azure_integrations USING gin (labels);
 

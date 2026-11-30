@@ -228,6 +228,7 @@ the owning record beside it.
 | `worker_pool_ca` | `private_key_sealed`, the installation's pool CA | certificate, next serial | [0008](0008-run-execution-and-worker-protocol.md) |
 | `idempotency_keys` | `body_sealed` | status, headers | [0005](0005-persistence-postgresql.md) |
 | `blob_objects` | `content_key_sealed`, for objects in sealed stores | size, checksum | [0005](0005-persistence-postgresql.md) |
+| `azure_integrations` | `client_secret_sealed`, the current client secret of a client secret integration's Entra application; `previous_client_secret_sealed`, the one it replaced, kept for a day after the rotation | tenant, application, credential type, each secret's key ID and time | [0021](0021-capability-scope-and-supersession.md) |
 
 - **Hashed, never sealed.** The following are never stored in a form that
   can be reversed: API key secrets, session identifiers, SCIM client secrets,

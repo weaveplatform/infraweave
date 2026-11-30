@@ -21,11 +21,13 @@ import (
 // Deps are what the service is constructed over. Enabled reports whether
 // an account may use cloud integrations; Azure stores Azure integrations,
 // and Applications is the installation's Graph client, nil without
-// cloud.azure.
+// cloud.azure. Trusts renders the claims of the runs' OIDC federation
+// tokens a federated credential trusts.
 type Deps struct {
 	Store        Store
 	Azure        AzureStore
 	Applications Applications
+	Trusts       accessapi.FederationTrusts
 	DB           tx.Beginner
 	Spaces       accessapi.Spaces
 	Accounts     accessapi.Accounts
@@ -43,6 +45,7 @@ type Service struct {
 	store    Store
 	azure    AzureStore
 	apps     Applications
+	trusts   accessapi.FederationTrusts
 	db       tx.Beginner
 	spaces   accessapi.Spaces
 	accounts accessapi.Accounts
@@ -60,7 +63,7 @@ func New(d Deps) *Service {
 		now = time.Now
 	}
 	return &Service{
-		store: d.Store, azure: d.Azure, apps: d.Applications, db: d.DB, spaces: d.Spaces,
+		store: d.Store, azure: d.Azure, apps: d.Applications, trusts: d.Trusts, db: d.DB, spaces: d.Spaces,
 		accounts: d.Accounts, stacks: d.Stacks,
 		authz: d.Authz, roles: d.Roles, enabled: d.Enabled, now: now,
 	}

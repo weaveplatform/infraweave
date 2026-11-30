@@ -223,18 +223,9 @@ func (c *Client) load() (*runtime.Pipeline, error) {
 	if c.pipeline != nil {
 		return c.pipeline, nil
 	}
-	o := azcore.ClientOptions{Transport: c.opts.Transport}
-	if o.Transport == nil && c.settings.CAFile != "" {
-		pool, err := roots(c.settings.CAFile)
-		if err != nil {
-			return nil, err
-		}
-		t := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert // net/http's own type
-		t.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
-		o.Transport = &http.Client{Transport: t}
-	}
-	if c.settings.AuthorityHost != "" {
-		o.Cloud = cloud.Configuration{ActiveDirectoryAuthorityHost: c.settings.AuthorityHost}
+	o, err := c.clientOptions()
+	if err != nil {
+		return nil, err
 	}
 	cred, err := azidentity.NewDefaultAzureCredential(&azidentity.DefaultAzureCredentialOptions{
 		ClientOptions: o, TenantID: c.settings.TenantID,
@@ -245,14 +236,39 @@ func (c *Client) load() (*runtime.Pipeline, error) {
 	if err != nil {
 		return nil, fmt.Errorf("azure: the operator's credential: %w", err)
 	}
+	c.pipeline = c.pipelineFor(cred, o)
+	return c.pipeline, nil
+}
+
+// clientOptions are the options every credential and pipeline of c is
+// built with: the test's transport, or one trusting Settings.CAFile, and
+// the authority host.
+func (c *Client) clientOptions() (azcore.ClientOptions, error) {
+	o := azcore.ClientOptions{Transport: c.opts.Transport}
+	if o.Transport == nil && c.settings.CAFile != "" {
+		pool, err := roots(c.settings.CAFile)
+		if err != nil {
+			return azcore.ClientOptions{}, err
+		}
+		t := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert // net/http's own type
+		t.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+		o.Transport = &http.Client{Transport: t}
+	}
+	if c.settings.AuthorityHost != "" {
+		o.Cloud = cloud.Configuration{ActiveDirectoryAuthorityHost: c.settings.AuthorityHost}
+	}
+	return o, nil
+}
+
+// pipelineFor is a Graph pipeline that authenticates with cred.
+func (c *Client) pipelineFor(cred azcore.TokenCredential, o azcore.ClientOptions) *runtime.Pipeline {
 	scope := c.graph() + "/.default"
 	// The client retries itself, since Graph's replication delay answers a
 	// 404 the pipeline's policy would not retry.
 	o.Retry = policy.RetryOptions{MaxRetries: -1}
-	c.pipeline = new(runtime.NewPipeline("infraweave", "", runtime.PipelineOptions{
+	return new(runtime.NewPipeline("infraweave", "", runtime.PipelineOptions{
 		PerRetry: []policy.Policy{runtime.NewBearerTokenPolicy(cred, []string{scope}, nil)},
 	}, &o))
-	return c.pipeline, nil
 }
 
 // CreateApplication creates a multi-tenant application named displayName

@@ -1422,6 +1422,15 @@
       "why": "One token reaches a cloud and another relying party bound to its own audience, and a trust policy matches the space, stack or run as `aws:RequestTag/<key>` without encoding them all in `sub`",
       "impact": "An additive, optional member and label; a stack with neither issues Spacelift's claim set. Spacelift's exact tag set awaits a capture",
       "source": "[0006 OIDC federation token](../research/decisions/0006-authentication-and-tokens.md#oidc-federation-token)"
+    },
+    {
+      "id": "DV-142",
+      "group": "Identity and access: decisions 0006 and 0007",
+      "spacelift": "An Azure integration's runs authenticate as its Entra application with a client secret Spacelift holds and hands them in `ARM_CLIENT_SECRET`",
+      "infraweave": "An Azure integration also carries `credentialType`: `CLIENT_SECRET`, the default, gives the application a password the server seals, rotates daily and hands runs in `ARM_CLIENT_SECRET`; `FEDERATED_CREDENTIAL` gives it no password but one federated identity credential per attached stack, run type and scope, trusting the runs' OIDC federation tokens, which runs present through `ARM_USE_OIDC` and `ARM_OIDC_TOKEN_FILE_PATH`. More than Entra's 20 credentials, or a subject template that names each run, answers `409`. Switching removes the other type's passwords or credentials; an update that omits it keeps the current type",
+      "why": "A customer whose policy forbids long-lived application passwords can still attach the integration, with no secret stored anywhere",
+      "impact": "An additive, optional member; a client that omits it gets Spacelift's behaviour",
+      "source": "[0021 Vendor-bound operations](../research/decisions/0021-capability-scope-and-supersession.md#vendor-bound-operations)"
     }
   ]
 }

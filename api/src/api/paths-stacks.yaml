@@ -411,6 +411,8 @@ components:
           description: Unix timestamp representing the integration creation.
           format: int32
           type: integer
+        credentialType:
+          $ref: '#/components/schemas/AzureIntegrationCredentialType'
         defaultSubscriptionId:
           description: The default subscription ID to use, if one isn't specified at the stack level.
           nullable: true
@@ -463,6 +465,7 @@ components:
         - attachedStacks
         - autoattachEnabled
         - createdAt
+        - credentialType
         - displayName
         - hasAttachedStacks
         - id

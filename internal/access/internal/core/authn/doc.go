@@ -76,7 +76,9 @@
 // federation.NewToken builds from the account's slug, subject template
 // and the ancestry of the caller's space, which Deps.Subjects reads, with
 // a fresh jti and no session row, signed through Deps.Federation, the
-// active federation key.
+// active federation key. FederationTrust renders the same iss, aud and
+// sub for a caller's runs of a type and scope without minting a token,
+// refusing a template that names {runId}.
 //
 // Authenticate and AuthenticateBrowser read sessions through the
 // replica's session.Cache, which the assembly's watcher drops a session

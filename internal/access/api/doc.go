@@ -50,7 +50,9 @@
 // for an InRunRequest, and an OIDC federation token for a
 // FederationRequest, whose caller is a FederationStack or a
 // FederationModule, ErrInvalidToken for any other token presented as one
-// of the first two. Runs is the back edge, which the runs domain
+// of the first two. FederationTrusts renders the issuer, audience and
+// subject a relying party trusts a caller's runs by before they exist,
+// ErrRunSubject for a subject template that names each run. Runs is the back edge, which the runs domain
 // implements, that an in-run API token's authentication reads its run's
 // RunAccess through.
 //

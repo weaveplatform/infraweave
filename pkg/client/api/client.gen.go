@@ -663,6 +663,24 @@ func (e AzureDevOpsRepoIntegrationKind) Valid() bool {
 	}
 }
 
+// Defines values for AzureIntegrationCredentialType.
+const (
+	CLIENTSECRET        AzureIntegrationCredentialType = "CLIENT_SECRET"
+	FEDERATEDCREDENTIAL AzureIntegrationCredentialType = "FEDERATED_CREDENTIAL"
+)
+
+// Valid indicates whether the value is a known member of the AzureIntegrationCredentialType enum.
+func (e AzureIntegrationCredentialType) Valid() bool {
+	switch e {
+	case CLIENTSECRET:
+		return true
+	case FEDERATEDCREDENTIAL:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BillingAddonType.
 const (
 	ADDITIONALPUBLICWORKER BillingAddonType = "ADDITIONAL_PUBLIC_WORKER"
@@ -3799,6 +3817,9 @@ type AzureIntegration struct {
 	// CreatedAt Unix timestamp representing the integration creation.
 	CreatedAt int32 `json:"createdAt"`
 
+	// CredentialType How the integration's Entra application authenticates its runs. CLIENT_SECRET, the default, gives the application a password that infraweave stores encrypted, replaces about every 24 hours and keeps valid for 24 hours more after each replacement, and hands runs in ARM_CLIENT_SECRET. FEDERATED_CREDENTIAL gives the application no password: it holds federated identity credentials that trust the runs' own OIDC federation tokens, and runs get ARM_USE_OIDC=true and ARM_OIDC_TOKEN_FILE_PATH, the token's file, instead. Entra matches a token's subject exactly, so the application holds one credential per attached stack, run type and scope, five for a stack attached for read and write, and Entra lets an application hold 20; an attachment that would need more is refused with 409, as is a subject template that names each run's ID. Each credential trusts the installation's federation issuer, the token's subject and the account's audience, and follows the attachments within the hour. A switch to FEDERATED_CREDENTIAL removes the application's passwords; a switch back adds one. An update that omits it keeps the integration's type.
+	CredentialType AzureIntegrationCredentialType `json:"credentialType"`
+
 	// DefaultSubscriptionId The default subscription ID to use, if one isn't specified at the stack level.
 	DefaultSubscriptionId *string `json:"defaultSubscriptionId,omitempty"`
 
@@ -3869,6 +3890,9 @@ type AzureIntegrationCreateRequest struct {
 	// AutoattachEnabled Enables `autoattach:` labels functionality for this integration, which needs a defaultSubscriptionId.
 	AutoattachEnabled *bool `json:"autoattachEnabled,omitempty"`
 
+	// CredentialType How the integration's Entra application authenticates its runs. CLIENT_SECRET, the default, gives the application a password that infraweave stores encrypted, replaces about every 24 hours and keeps valid for 24 hours more after each replacement, and hands runs in ARM_CLIENT_SECRET. FEDERATED_CREDENTIAL gives the application no password: it holds federated identity credentials that trust the runs' own OIDC federation tokens, and runs get ARM_USE_OIDC=true and ARM_OIDC_TOKEN_FILE_PATH, the token's file, instead. Entra matches a token's subject exactly, so the application holds one credential per attached stack, run type and scope, five for a stack attached for read and write, and Entra lets an application hold 20; an attachment that would need more is refused with 409, as is a subject template that names each run's ID. Each credential trusts the installation's federation issuer, the token's subject and the account's audience, and follows the attachments within the hour. A switch to FEDERATED_CREDENTIAL removes the application's passwords; a switch back adds one. An update that omits it keeps the integration's type.
+	CredentialType *AzureIntegrationCredentialType `json:"credentialType,omitempty"`
+
 	// DefaultSubscriptionId The default subscription ID to use, a GUID, if one isn't specified at the stack level.
 	DefaultSubscriptionId *string `json:"defaultSubscriptionId,omitempty"`
 
@@ -3884,6 +3908,9 @@ type AzureIntegrationCreateRequest struct {
 	// TenantID The Entra tenant ID of the customer, a GUID. It cannot change after creation.
 	TenantID string `json:"tenantID"`
 }
+
+// AzureIntegrationCredentialType How the integration's Entra application authenticates its runs. CLIENT_SECRET, the default, gives the application a password that infraweave stores encrypted, replaces about every 24 hours and keeps valid for 24 hours more after each replacement, and hands runs in ARM_CLIENT_SECRET. FEDERATED_CREDENTIAL gives the application no password: it holds federated identity credentials that trust the runs' own OIDC federation tokens, and runs get ARM_USE_OIDC=true and ARM_OIDC_TOKEN_FILE_PATH, the token's file, instead. Entra matches a token's subject exactly, so the application holds one credential per attached stack, run type and scope, five for a stack attached for read and write, and Entra lets an application hold 20; an attachment that would need more is refused with 409, as is a subject template that names each run's ID. Each credential trusts the installation's federation issuer, the token's subject and the account's audience, and follows the attachments within the hour. A switch to FEDERATED_CREDENTIAL removes the application's passwords; a switch back adds one. An update that omits it keeps the integration's type.
+type AzureIntegrationCredentialType string
 
 // AzureIntegrationPage One page of a cursor-paginated list.
 type AzureIntegrationPage struct {
@@ -3926,11 +3953,14 @@ type AzureIntegrationStackAttachment struct {
 
 // AzureIntegrationUpdateRequest The arguments of azureIntegrationUpdate not carried in the path.
 type AzureIntegrationUpdateRequest struct {
-	AutoattachEnabled     *bool    `json:"autoattachEnabled,omitempty"`
-	DefaultSubscriptionId *string  `json:"defaultSubscriptionId,omitempty"`
-	Labels                []string `json:"labels"`
-	Name                  string   `json:"name"`
-	Space                 *string  `json:"space,omitempty"`
+	AutoattachEnabled *bool `json:"autoattachEnabled,omitempty"`
+
+	// CredentialType How the integration's Entra application authenticates its runs. CLIENT_SECRET, the default, gives the application a password that infraweave stores encrypted, replaces about every 24 hours and keeps valid for 24 hours more after each replacement, and hands runs in ARM_CLIENT_SECRET. FEDERATED_CREDENTIAL gives the application no password: it holds federated identity credentials that trust the runs' own OIDC federation tokens, and runs get ARM_USE_OIDC=true and ARM_OIDC_TOKEN_FILE_PATH, the token's file, instead. Entra matches a token's subject exactly, so the application holds one credential per attached stack, run type and scope, five for a stack attached for read and write, and Entra lets an application hold 20; an attachment that would need more is refused with 409, as is a subject template that names each run's ID. Each credential trusts the installation's federation issuer, the token's subject and the account's audience, and follows the attachments within the hour. A switch to FEDERATED_CREDENTIAL removes the application's passwords; a switch back adds one. An update that omits it keeps the integration's type.
+	CredentialType        *AzureIntegrationCredentialType `json:"credentialType,omitempty"`
+	DefaultSubscriptionId *string                         `json:"defaultSubscriptionId,omitempty"`
+	Labels                []string                        `json:"labels"`
+	Name                  string                          `json:"name"`
+	Space                 *string                         `json:"space,omitempty"`
 }
 
 // BillingAddon BillingAddon represents an addon that can be bought along with the plan.
