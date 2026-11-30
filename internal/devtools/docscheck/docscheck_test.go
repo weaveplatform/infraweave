@@ -978,6 +978,12 @@ func TestUnitCheckOwnTags(t *testing.T) {
 		}, []string{
 			"docs/data/capabilities.json:2: infraweave record tag:Organization names a tag no operation of " + servedAPI + " carries",
 		}},
+		{"reference tag miscounted", func(m fstest.MapFS) {
+			with(m, spec+"  - name: Expressions\npaths:\n  /x:\n    get:\n      tags: [Expressions]\n    post:\n      tags: [Expressions]\n",
+				`{"id": "tag:Expressions", "product": "deploy", "ops": 3, "infraweave": {"phase": "P0"}}`)
+		}, []string{
+			"docs/data/capabilities.json:2: deploy record tag:Expressions counts 3 ops, and " + referenceAPI + " files 2 under it",
+		}},
 		{"reference tag needs no own record", func(m fstest.MapFS) {
 			with(m, spec+"  - name: Expressions\n", `{"id": "tag:Expressions", "product": "deploy", "infraweave": {"phase": "P0"}}`)
 		}, nil},

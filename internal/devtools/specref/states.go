@@ -168,6 +168,9 @@ type CapabilityState struct {
 	Recorded   State
 	Computed   State
 	Operations []string
+	// Terraform marks a resource or data source row, whose state also
+	// needs the provider.
+	Terraform bool
 }
 
 // ClaimsMore reports whether the record claims more than the acceptance
@@ -179,8 +182,11 @@ func (s CapabilityState) ClaimsMore() bool {
 // ClaimsLess reports whether the acceptance results show more than the
 // record claims, so a delivered capability cannot stay recorded as missing.
 // A superseded record is a decision, not a claim, so it never claims less.
+// Nor does a Terraform row: the operations it calls are shared with other
+// rows, so served operations show what the API offers it, not that the
+// provider serves it.
 func (s CapabilityState) ClaimsLess() bool {
-	return s.Recorded != StateSuperseded && s.Computed.rank() > s.Recorded.rank()
+	return s.Recorded != StateSuperseded && !s.Terraform && s.Computed.rank() > s.Recorded.rank()
 }
 
 // evidence is what the passing scenarios show for one operation.
@@ -271,7 +277,7 @@ func (r *ParityReport) States(records []CapabilityRecord, scenarios []Scenario, 
 			}
 			ids = opsOf(calls)
 		}
-		st := CapabilityState{ID: rec.ID, Recorded: rec.State, Operations: ids}
+		st := CapabilityState{ID: rec.ID, Recorded: rec.State, Operations: ids, Terraform: terraform}
 		st.Computed = computeState(ids, ops, proven)
 		if terraform && st.Computed == StateImplemented && !providers[rec.ID] {
 			st.Computed = StatePartial

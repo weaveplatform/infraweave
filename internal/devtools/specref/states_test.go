@@ -151,7 +151,8 @@ func TestUnitStateClaims(t *testing.T) {
 		t.Errorf("claims (-want +got):\n%s", d)
 	}
 	// A superseded record that the results show missing is a decision, not
-	// a claim, so only tag:Account claims less.
+	// a claim, and a Terraform row never claims less, so only tag:Account
+	// does.
 	if d := cmp.Diff([]string{
 		"tag:Account claims partial, and the acceptance results show implemented over 1 operations",
 	}, StateClaimsLess(st)); d != "" {
@@ -214,5 +215,19 @@ func TestUnitReadCapabilities(t *testing.T) {
 	}
 	if _, err := ReadTerraformOperations([]byte("[")); err == nil {
 		t.Error("decoded an operation map that is not JSON")
+	}
+}
+
+// TestUnitTerraformRowNeverClaimsLess proves a Terraform row whose shared
+// operations are evidenced still may record less, while a tag may not.
+func TestUnitTerraformRowNeverClaimsLess(t *testing.T) {
+	row := CapabilityState{ID: "resource:spacelift_blueprint", Recorded: StateMissing, Computed: StatePartial, Terraform: true}
+	tag := CapabilityState{ID: "tag:Blueprints", Recorded: StateMissing, Computed: StatePartial}
+	if row.ClaimsLess() || !tag.ClaimsLess() {
+		t.Errorf("row claims less %v, tag claims less %v", row.ClaimsLess(), tag.ClaimsLess())
+	}
+	row.Recorded, row.Computed = StateImplemented, StatePartial
+	if !row.ClaimsMore() {
+		t.Error("a Terraform row claiming more passed")
 	}
 }

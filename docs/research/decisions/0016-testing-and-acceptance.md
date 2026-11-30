@@ -336,7 +336,10 @@ register's states stay hand-maintained (report 30, PD-12);
 or less than the computed one, so the register can neither claim more than
 the tests show nor leave a delivered capability recorded below its
 evidence. A recorded `superseded` is a scope decision, not a claim the
-tests could show, so it never claims more or less. The scope behind the states is
+tests could show, so it never claims more or less. A Terraform row never
+claims less either: the operations it calls are shared with other rows, so
+their evidence shows what the API offers it, not that the provider serves
+it. The scope behind the states is
 [0021](0021-capability-scope-and-supersession.md)'s.
 
 ### The Terraform provider parity oracle
