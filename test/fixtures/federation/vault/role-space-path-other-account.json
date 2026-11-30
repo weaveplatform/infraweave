@@ -1,0 +1,9 @@
+{
+  "role_type": "jwt",
+  "user_claim": "iss",
+  "bound_audiences": ["{audience.other}"],
+  "bound_claims_type": "glob",
+  "bound_claims": {"spacePath": "/acme-dev/legacy*"},
+  "token_policies": ["{vault.policy}"],
+  "token_ttl": "5m"
+}

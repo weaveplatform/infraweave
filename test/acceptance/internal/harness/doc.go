@@ -18,7 +18,12 @@
 // tool's process (RunTool) in a container of one; RunnerContract holds a
 // runner image to deploy/images/contract.sh. A Relay is the worker API and
 // state backend as those containers reach them, recording each call and
-// holding reports, UNLOCK calls or state writes on demand. Stress is what EnvStress
+// holding reports, UNLOCK calls or state writes on demand. An IssuerFront
+// is the scenario's OIDC federation issuer as relying parties in
+// containers reach it: an HTTPS reverse proxy to its servers, under a
+// certificate authority of its own, at the host's name in a container,
+// bound where ContainerListenHost says before the servers start so they
+// can name it. Stress is what EnvStress
 // puts a run under: an @objectstore scenario's StoreRelay holds each
 // object store request for a latency and refuses a share of signed
 // uploads and of the launcher's signed reads as a skewed store does,
@@ -38,7 +43,9 @@
 // their listeners, builds the runner images from deploy/images with the
 // Docker daemon's builder, serves the pinned tool releases to launchers
 // as a tool mirror, and a scenario's tampered mirror one build altered,
-// reaches their listeners over loopback HTTP, queries
+// reaches their listeners over loopback HTTP, fronts them over HTTPS on
+// the Docker bridge network's gateway or loopback for a relying party's
+// container, queries
 // the scenario's database, and writes godog's cucumber report, the
 // subprocesses' coverage, a failed scenario's evidence and a stressed
 // run's store refusals. It reads the lab node's CPU limit from Docker

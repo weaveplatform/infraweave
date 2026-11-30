@@ -280,7 +280,14 @@ func (d *discoverySteps) verify(ctx context.Context, purpose, outcome string) er
 	if d.provider == nil {
 		return fmt.Errorf("%w: no issuer discovered", harness.ErrStep)
 	}
-	raw, err := d.signWithActive(ctx, purpose)
+	now := time.Now()
+	raw, err := signWithActive(ctx, d.w, purpose, map[string]any{
+		"iss": d.issuer, "sub": "space:legacy:stack:infra:run_type:TRACKED:scope:write",
+		"aud": "sts.example.com", "exp": now.Add(time.Hour).Unix(), "iat": now.Unix(), "nbf": now.Unix(),
+		"jti": kernel.NewULID().String(), "spaceId": "legacy", "spacePath": "legacy",
+		"callerType": "stack", "callerId": "infra", "runType": "TRACKED",
+		"runId": kernel.NewULID().String(), "scope": "write",
+	})
 	if err != nil {
 		return err
 	}
@@ -299,18 +306,19 @@ func (d *discoverySteps) verify(ctx context.Context, purpose, outcome string) er
 	return nil
 }
 
-// signWithActive signs a federation token's claims with the active key of
-// purpose under its kid and algorithm.
-func (d *discoverySteps) signWithActive(ctx context.Context, purpose string) (string, error) {
+// signWithActive signs claims as a JWT with the active key of purpose
+// under its kid and algorithm, opened from signing_keys under the
+// scenario's keyring as the servers open it.
+func signWithActive(ctx context.Context, w *harness.World, purpose string, claims map[string]any) (string, error) {
 	var (
 		id, kid, alg string
 		sealed       []byte
 	)
-	if err := d.w.Row(ctx, `SELECT id::text, public_jwk->>'kid', algorithm, private_key_sealed
+	if err := w.Row(ctx, `SELECT id::text, public_jwk->>'kid', algorithm, private_key_sealed
 FROM signing_keys WHERE purpose = $1 AND state = 'active'`, []any{purpose}, &id, &kid, &alg, &sealed); err != nil {
 		return "", err
 	}
-	keys, pool, err := d.w.Keyring(ctx)
+	keys, pool, err := w.Keyring(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -331,14 +339,7 @@ FROM signing_keys WHERE purpose = $1 AND state = 'active'`, []any{purpose}, &id,
 	if err != nil {
 		return "", fmt.Errorf("sign with the %s key %s: %w", purpose, kid, err)
 	}
-	now := time.Now()
-	raw, err := jwt.Signed(sg).Claims(map[string]any{
-		"iss": d.issuer, "sub": "space:legacy:stack:infra:run_type:TRACKED:scope:write",
-		"aud": "sts.example.com", "exp": now.Add(time.Hour).Unix(), "iat": now.Unix(), "nbf": now.Unix(),
-		"jti": kernel.NewULID().String(), "spaceId": "legacy", "spacePath": "legacy",
-		"callerType": "stack", "callerId": "infra", "runType": "TRACKED",
-		"runId": kernel.NewULID().String(), "scope": "write",
-	}).Serialize()
+	raw, err := jwt.Signed(sg).Claims(claims).Serialize()
 	if err != nil {
 		return "", fmt.Errorf("sign with the %s key %s: %w", purpose, kid, err)
 	}

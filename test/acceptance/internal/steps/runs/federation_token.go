@@ -17,6 +17,7 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/cucumber/godog"
+	jose "github.com/go-jose/go-jose/v4"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
@@ -55,6 +56,7 @@ func (f *federationSteps) register(sc *godog.ScenarioContext) {
 		f.verify)
 	sc.Step(`^the answer's federation token is kept as "(\w+)"$`, f.answered)
 	sc.Step(`^the federation token "(\w+)" expires after the federation token "(\w+)"$`, f.later)
+	sc.Step(`^the federation token "(\w+)" is signed by the federation key "([\w.]+)"$`, f.signedBy)
 	sc.Step(`^no object in the scenario's bucket holds the federation token "(\w+)"$`, f.unstored)
 	sc.Step(`^token "(\w+)" gives the home organization a copy of the tier "([^"]+)" without "([a-z-]+)", with billing on, through ([AB])$`,
 		f.tierWithout)
@@ -103,7 +105,8 @@ func (t toIssuer) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r) //nolint:wrapcheck // the transport's own error
 }
 
-// verify discovers issuer through replica with go-oidc, verifies the kept
+// verify discovers issuer, with the scenario's names resolved, through
+// replica with go-oidc, verifies the kept
 // token's signature against the served JWKS and its issuer and expiry,
 // and checks its claims are exactly the discovery document's
 // claims_supported, with the table's values, each JSON with the
@@ -114,6 +117,7 @@ func (f *federationSteps) verify(ctx context.Context, name, issuer, replica, lif
 	if !ok {
 		return fmt.Errorf("%w: no federation token kept as %q", harness.ErrStep, name)
 	}
+	issuer = f.w.Resolve(issuer)
 	life := time.Hour
 	if lifetime != "" {
 		var err error
@@ -236,6 +240,27 @@ func (f *federationSteps) later(name, before string) error {
 	}
 	if exp <= first {
 		return fmt.Errorf("%w: %q expires at %d, not after %q at %d", harness.ErrStep, name, exp, before, first)
+	}
+	return nil
+}
+
+// signedBy checks that the kept token's header names the federation key
+// whose kid the scenario kept as key.
+func (f *federationSteps) signedBy(name, key string) error {
+	raw, ok := f.tokens[name]
+	if !ok {
+		return fmt.Errorf("%w: no federation token kept as %q", harness.ErrStep, name)
+	}
+	kid, ok := f.w.IDs[key]
+	if !ok {
+		return fmt.Errorf("%w: no federation key kept as %q", harness.ErrStep, key)
+	}
+	sig, err := jose.ParseSignedCompact(raw, []jose.SignatureAlgorithm{jose.RS256, jose.PS256, jose.ES256})
+	if err != nil {
+		return fmt.Errorf("%w: the federation token %q: %w", harness.ErrStep, name, err)
+	}
+	if got := sig.Signatures[0].Header.KeyID; got != kid {
+		return fmt.Errorf("%w: the federation token %q is signed by %q, not %s's %q", harness.ErrStep, name, got, key, kid)
 	}
 	return nil
 }
