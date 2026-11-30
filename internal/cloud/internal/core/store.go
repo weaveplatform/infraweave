@@ -117,9 +117,10 @@ type AzureStore interface {
 	// recorded already.
 	SetServicePrincipal(ctx context.Context, acct kernel.AccountID, id kernel.ULID, objectID string) error
 	// Maintainable reads up to n integrations of every account after
-	// after, by key: the federated credential ones, and the client secret
-	// ones whose secret is missing or was stored at or before rotate, or
-	// whose previous one was replaced at or before remove.
+	// after, by key: the federated credential and worker identity ones,
+	// and the client secret ones whose secret is missing or was stored at
+	// or before rotate, or whose previous one was replaced at or before
+	// remove.
 	Maintainable(ctx context.Context, rotate, remove time.Time, after AzureKey, n int) ([]AzureIntegration, error)
 	// Get reads acct's integration id, locked as lock says; ErrNotFound
 	// when acct lacks it.

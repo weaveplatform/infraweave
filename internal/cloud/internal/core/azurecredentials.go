@@ -20,15 +20,33 @@ import (
 
 // CredentialType is how an Azure integration's application authenticates
 // its runs: CredentialClientSecret with a password the server holds sealed
-// and rotates, handed to runs as ARM_CLIENT_SECRET, or CredentialFederated
+// and rotates, handed to runs as ARM_CLIENT_SECRET; CredentialFederated
 // with federated identity credentials that trust the runs' own OIDC
-// federation tokens, so no password exists.
+// federation tokens; or CredentialWorkerIdentity with federated identity
+// credentials that trust the identities the worker pools of its attached
+// stacks declare, whose tokens the workers exchange before each phase.
+// Neither of the last two has a password.
 type CredentialType string
 
 const (
-	CredentialClientSecret CredentialType = "CLIENT_SECRET" //nolint:gosec // a mode, not a credential
-	CredentialFederated    CredentialType = "FEDERATED_CREDENTIAL"
+	CredentialClientSecret   CredentialType = "CLIENT_SECRET" //nolint:gosec // a mode, not a credential
+	CredentialFederated      CredentialType = "FEDERATED_CREDENTIAL"
+	CredentialWorkerIdentity CredentialType = "WORKER_IDENTITY"
 )
+
+// passwordless reports whether an integration of type t has federated
+// identity credentials and no password.
+func passwordless(t CredentialType) bool {
+	return t == CredentialFederated || t == CredentialWorkerIdentity
+}
+
+// TokenExchangeAudience is the audience a federated identity credential
+// that trusts a worker's own identity names, the one Entra ID's managed
+// identities and Google's ID tokens are issued for when they are
+// exchanged for an application's token.
+//
+// ref: decision 0006 § "Azure integration credentials"
+const TokenExchangeAudience = "api://AzureADTokenExchange" //nolint:gosec // an audience, not a credential
 
 // Secret is a client secret's value. It prints as [redacted], so neither
 // a log line nor an error that formats a value holding it shows it;
@@ -97,11 +115,11 @@ func runsOf(side Side) []kernel.RunType {
 	return []kernel.RunType{kernel.RunTypeTracked, kernel.RunTypeTask, kernel.RunTypeDestroy}
 }
 
-// credentialName is the name of the federated credential that trusts t,
-// fixed by its claims, so the credential a set of attachments needs is
-// found again by name.
-func credentialName(t accessapi.FederationTrust) string {
-	sum := sha256.Sum256([]byte(t.Issuer + "\n" + t.Subject + "\n" + t.Audience))
+// credentialName is the name of the federated credential that trusts the
+// tokens of issuer, subject and audience, fixed by those claims, so the
+// credential a set of attachments needs is found again by name.
+func credentialName(issuer, subject, audience string) string {
+	sum := sha256.Sum256([]byte(issuer + "\n" + subject + "\n" + audience))
 	return credentialPrefix + hex.EncodeToString(sum[:20])
 }
 
@@ -115,11 +133,17 @@ func (s *Service) graph() (Applications, error) {
 
 // wantedCredentials are the federated credentials i's application needs
 // for its attachments, stored and computed, read in the transaction ctx
-// carries: one for each distinct subject a run of each attached stack
-// renders for each run type and scope its sides serve, with the account's
-// audience. More than MaxFederatedCredentials is a *Conflict, and a
-// subject template that names each run's ID is one too.
+// carries: for a federated credential integration, one for each distinct
+// subject a run of each attached stack renders for each run type and
+// scope its sides serve, with the account's audience; for a worker
+// identity integration, one for each distinct identity the pools of its
+// attached stacks declare, as poolCredentials answers them. More than
+// MaxFederatedCredentials is a *Conflict, and a subject template that
+// names each run's ID is one too.
 func (s *Service) wantedCredentials(ctx context.Context, i AzureIntegration) ([]FederatedCredential, error) {
+	if i.Credential == CredentialWorkerIdentity {
+		return s.poolCredentials(ctx, i)
+	}
 	if s.trusts == nil {
 		return nil, ErrAzureUnsupported
 	}
@@ -179,9 +203,65 @@ func (s *Service) credentialFor(ctx context.Context, i AzureIntegration, st stac
 		return FederatedCredential{}, err //nolint:wrapcheck // the access domain names the read
 	}
 	return FederatedCredential{
-		Name: credentialName(trust), Issuer: trust.Issuer, Subject: trust.Subject, Audience: trust.Audience,
+		Name: credentialName(trust.Issuer, trust.Subject, trust.Audience), Issuer: trust.Issuer,
+		Subject: trust.Subject, Audience: trust.Audience,
 		Description: fmt.Sprintf("infraweave: the %s runs of stack %s, scope %s", t, st.Slug, side),
 	}, nil
+}
+
+// poolCredentials are the federated credentials a worker identity
+// integration i's application needs, read in the transaction ctx
+// carries: one for each distinct identity the private pools of its
+// attached stacks, stored and computed, declare, trusting its issuer and
+// subject with TokenExchangeAudience. A stack on the public pool, or on a
+// pool that declares no identity, needs none; its runs fail in
+// preparation instead. More than MaxFederatedCredentials is a *Conflict.
+func (s *Service) poolCredentials(ctx context.Context, i AzureIntegration) ([]FederatedCredential, error) {
+	if s.pools == nil {
+		return nil, ErrAzureUnsupported
+	}
+	attached, err := s.AzureAttachedTo(ctx, i)
+	if err != nil {
+		return nil, err
+	}
+	var pools []kernel.ULID
+	for _, a := range attached {
+		st, err := s.stacks.Settings(ctx, i.Account, a.Stack)
+		if errors.Is(err, stacksapi.ErrNotFound) {
+			continue
+		} else if err != nil {
+			return nil, err //nolint:wrapcheck // the stacks domain names the read
+		}
+		if st.WorkerPool != nil {
+			pools = append(pools, *st.WorkerPool)
+		}
+	}
+	identities, err := s.pools.PoolIdentities(ctx, i.Account, pools)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the workers domain names the read
+	}
+	var out []FederatedCredential
+	for _, p := range identities {
+		id := p.Identity
+		if id == nil {
+			continue
+		}
+		c := FederatedCredential{
+			Name:   credentialName(id.Issuer, id.Subject, TokenExchangeAudience),
+			Issuer: id.Issuer, Subject: id.Subject, Audience: TokenExchangeAudience,
+			Description: "infraweave: the workers of the pools whose identity this is",
+		}
+		if !slices.ContainsFunc(out, func(o FederatedCredential) bool { return o.Name == c.Name }) {
+			out = append(out, c)
+		}
+	}
+	if len(out) > MaxFederatedCredentials {
+		return nil, &Conflict{Detail: fmt.Sprintf(
+			"the Azure integration's application would need %d federated credentials, one per worker identity "+
+				"of the pools its stacks run on, and Entra lets an application hold %d", len(out), MaxFederatedCredentials)}
+	}
+	slices.SortFunc(out, func(a, b FederatedCredential) int { return strings.Compare(a.Name, b.Name) })
+	return out, nil
 }
 
 // trustAttachments makes i's application hold exactly the federated
@@ -229,20 +309,21 @@ func (s *Service) syncCredentials(ctx context.Context, i AzureIntegration, want 
 	return nil
 }
 
-// trustIfFederated is trustAttachments for a federated credential
-// integration, and nothing for a client secret one.
-func (s *Service) trustIfFederated(ctx context.Context, i AzureIntegration) error {
-	if i.Credential != CredentialFederated {
+// trustIfPasswordless is trustAttachments for a federated credential or
+// worker identity integration, and nothing for a client secret one.
+func (s *Service) trustIfPasswordless(ctx context.Context, i AzureIntegration) error {
+	if !passwordless(i.Credential) {
 		return nil
 	}
 	return s.trustAttachments(ctx, i)
 }
 
 // azureLock is how an attachment's write holds i's row: FOR UPDATE for a
-// federated credential integration, whose credentials the write changes
-// in Graph, so two such writes never interleave; FOR SHARE otherwise.
+// federated credential or worker identity integration, whose credentials
+// the write changes in Graph, so two such writes never interleave; FOR
+// SHARE otherwise.
 func azureLock(i AzureIntegration) Lock {
-	if i.Credential == CredentialFederated {
+	if passwordless(i.Credential) {
 		return Update
 	}
 	return Share
@@ -265,20 +346,22 @@ func (s *Service) addSecret(ctx context.Context, i AzureIntegration, now time.Ti
 
 // switchCredential moves i, whose row its caller holds FOR UPDATE, to the
 // credential type next, in the transaction ctx carries. To a federated
-// credential, it removes every password of the application and adds the
-// credentials its attachments need; to a client secret, it deletes the
-// federated credentials and adds a password, which a failed store removes
-// again. An integration already of type next is left as it is, but a
-// federated one's credentials are brought in line with its attachments.
+// credential or a worker identity, it removes every password of the
+// application and makes it hold the credentials of type next its
+// attachments need, and no other the installation added; to a client
+// secret, it deletes the federated credentials and adds a password, which
+// a failed store removes again. An integration already of type next is
+// left as it is, but a passwordless one's credentials are brought in line
+// with its attachments.
 func (s *Service) switchCredential(ctx context.Context, i *AzureIntegration, next CredentialType) error {
 	if next == i.Credential {
-		return s.trustIfFederated(ctx, *i)
+		return s.trustIfPasswordless(ctx, *i)
 	}
 	apps, err := s.graph()
 	if err != nil {
 		return err
 	}
-	if next == CredentialFederated {
+	if passwordless(next) {
 		keys, err := apps.Passwords(ctx, i.ObjectID)
 		if err != nil {
 			return err //nolint:wrapcheck // the adapter's errors are the answers
@@ -320,33 +403,42 @@ func (s *Service) dropSecret(ctx context.Context, id, key string) {
 	_ = s.apps.RemovePassword(ctx, id, key) // the caller's own error is the answer
 }
 
-// azurePhase is the environment a phase on side of st receives from the
-// Azure attachment, stored or computed, that serves that side, in the
-// account's tree: ARM_CLIENT_ID, ARM_TENANT_ID and, from the attachment's
+// azurePhase is what a phase on side of st receives from the Azure
+// attachment, stored or computed, that serves that side, in the account's
+// tree: ARM_CLIENT_ID, ARM_TENANT_ID and, from the attachment's
 // subscription or else the integration's default, ARM_SUBSCRIPTION_ID;
-// then the current client secret, a secret, in ARM_CLIENT_SECRET, or
+// then the current client secret, a secret, in ARM_CLIENT_SECRET;
 // ARM_USE_OIDC and ARM_OIDC_TOKEN_FILE_PATH for a federated credential
+// integration; or ARM_USE_OIDC and the exchange the worker makes with its
+// own identity, as workerExchange answers it, for a worker identity
 // integration. Admin consent gates nothing: a tenant without it refuses
 // the run's tool with Entra's own error. A client secret integration
 // without a secret is a *kernel.Invalid naming it.
 //
 // ref: report 12 § "3.1 Behaviour"
-func (s *Service) azurePhase(ctx context.Context, acct kernel.AccountID, st stacksapi.Stack, labels []string, tree Tree, side Side) ([]cloudapi.Variable, error) {
+func (s *Service) azurePhase(
+	ctx context.Context,
+	acct kernel.AccountID,
+	st stacksapi.Stack,
+	labels []string,
+	tree Tree,
+	side Side,
+) ([]cloudapi.Variable, *cloudapi.AzureExchange, error) {
 	effective, err := s.effective(ctx, s.azureKind(), acct, []stacksapi.Stack{st}, map[kernel.ULID][]string{st.ID: labels}, tree)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	attached := effective[st.ID]
 	n := slices.IndexFunc(attached, func(a Attachment) bool {
 		return (side == Read && a.Read) || (side == Write && a.Write)
 	})
 	if n < 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	a := attached[n]
 	i, err := s.azure.Get(ctx, acct, a.Integration, NoLock)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store names the read
+		return nil, nil, err //nolint:wrapcheck // the store names the read
 	}
 	out := []cloudapi.Variable{
 		{Name: cloudapi.ARMClientID, Value: i.ApplicationID},
@@ -355,23 +447,67 @@ func (s *Service) azurePhase(ctx context.Context, acct kernel.AccountID, st stac
 	if sub := cmp.Or(a.Subscription, i.DefaultSubscription); sub != nil {
 		out = append(out, cloudapi.Variable{Name: cloudapi.ARMSubscriptionID, Value: *sub})
 	}
-	if i.Credential == CredentialFederated {
+	switch i.Credential {
+	case CredentialFederated:
 		return append(out,
 			cloudapi.Variable{Name: cloudapi.ARMUseOIDC, Value: "true"},
 			cloudapi.Variable{Name: cloudapi.ARMOIDCTokenFilePath, Value: cloudapi.OIDCTokenPath},
-		), nil
+		), nil, nil
+	case CredentialWorkerIdentity:
+		x, err := s.workerExchange(ctx, i, st)
+		if err != nil {
+			return nil, nil, err
+		}
+		return append(out, cloudapi.Variable{Name: cloudapi.ARMUseOIDC, Value: "true"}), x, nil
 	}
 	secret, err := s.azure.Secret(ctx, acct, i.ID)
 	if errors.Is(err, ErrNotFound) {
-		return nil, &kernel.Invalid{Detail: fmt.Sprintf(
+		return nil, nil, &kernel.Invalid{Detail: fmt.Sprintf(
 			"Azure integration %s holds no client secret yet; its maintenance adds one within the hour.", i.Name)}
 	} else if err != nil {
-		return nil, err //nolint:wrapcheck // the store names the read
+		return nil, nil, err //nolint:wrapcheck // the store names the read
 	}
 	if i.ServicePrincipal == nil {
 		s.recordServicePrincipal(ctx, i, secret)
 	}
-	return append(out, cloudapi.Variable{Name: cloudapi.ARMClientSecret, Value: string(secret), Secret: true}), nil
+	return append(out, cloudapi.Variable{Name: cloudapi.ARMClientSecret, Value: string(secret), Secret: true}), nil, nil
+}
+
+// workerExchange is the exchange the worker of a run of st makes with its
+// own identity for the worker identity integration i: the provider the
+// stack's pool declares its identity's token comes from. A stack on the
+// public pool, or on a pool that declares no identity, is a
+// *kernel.Invalid naming the pool and the integration, which fails the
+// run in preparation, since no credential of i's application trusts its
+// workers.
+//
+// ref: decision 0006 § "Azure integration credentials"
+func (s *Service) workerExchange(ctx context.Context, i AzureIntegration, stack stacksapi.Stack) (*cloudapi.AzureExchange, error) {
+	st, err := s.stacks.Settings(ctx, i.Account, stack.ID)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the stacks domain names the read
+	}
+	if st.WorkerPool == nil {
+		return nil, &kernel.Invalid{Detail: fmt.Sprintf("Azure integration %s trusts the identity of the worker pool "+
+			"its stack runs on, and stack %s runs on the public worker pool, which declares none.", i.Name, st.Slug)}
+	}
+	if s.pools == nil {
+		return nil, ErrAzureUnsupported
+	}
+	pools, err := s.pools.PoolIdentities(ctx, i.Account, []kernel.ULID{*st.WorkerPool})
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the workers domain names the read
+	}
+	p, ok := pools[*st.WorkerPool]
+	if !ok || p.Identity == nil {
+		name := cmp.Or(p.Name, st.WorkerPool.String())
+		return nil, &kernel.Invalid{Detail: fmt.Sprintf("Azure integration %s trusts the identity of the worker pool "+
+			"its stack runs on, and worker pool %s declares no identity.", i.Name, name)}
+	}
+	return &cloudapi.AzureExchange{
+		Integration: i.ID, IntegrationName: i.Name, TenantID: i.TenantID, ClientID: i.ApplicationID,
+		Provider: cloudapi.IdentityProvider(p.Identity.Provider),
+	}, nil
 }
 
 // servicePrincipalTimeout bounds reading an application's service
@@ -399,7 +535,8 @@ func (s *Service) recordServicePrincipal(ctx context.Context, i AzureIntegration
 // receive from their Azure attachments, keyed by stack ID: ARM_CLIENT_ID
 // and ARM_TENANT_ID, ARM_SUBSCRIPTION_ID when an attachment or its
 // integration names a subscription, and ARM_CLIENT_SECRET, or
-// ARM_USE_OIDC and ARM_OIDC_TOKEN_FILE_PATH, by the integration's type.
+// ARM_USE_OIDC and ARM_OIDC_TOKEN_FILE_PATH, or ARM_USE_OIDC and
+// ARM_OIDC_TOKEN, by the integration's type.
 func (s *Service) azureVariables(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID][]string, error) {
 	attached, err := s.AzureAttached(ctx, acct, stacks)
 	if err != nil {
@@ -427,9 +564,12 @@ func (s *Service) azureVariables(ctx context.Context, acct kernel.AccountID, sta
 			if cmp.Or(a.Subscription, i.DefaultSubscription) != nil {
 				names = append(names, cloudapi.ARMSubscriptionID)
 			}
-			if i.Credential == CredentialFederated {
+			switch i.Credential {
+			case CredentialFederated:
 				names = append(names, cloudapi.ARMUseOIDC, cloudapi.ARMOIDCTokenFilePath)
-			} else {
+			case CredentialWorkerIdentity:
+				names = append(names, cloudapi.ARMUseOIDC, cloudapi.ARMOIDCToken)
+			default:
 				names = append(names, cloudapi.ARMClientSecret)
 			}
 		}
@@ -458,9 +598,10 @@ type Failing struct {
 // password that has outlived PreviousLifetime since its successor was
 // stored is removed, and one RotateAfter old is replaced: a new password
 // is added, stored as current and the old one kept as previous. A
-// federated credential integration's credentials are brought in line with
-// its attachments, which catches a stack moved, a label changed or a
-// subject template edited since. Graph is called outside each
+// federated credential or worker identity integration's credentials are
+// brought in line with its attachments, which catches a stack moved, a
+// label changed, a subject template edited or a pool's identity declared
+// since. Graph is called outside each
 // transaction, which then checks the row is still as read, so a pass that
 // overlaps another changes each integration once; a password whose store
 // lost such a race is removed again. Each integration that fails keeps
@@ -536,8 +677,8 @@ func (s *Service) recordFailure(ctx context.Context, i AzureIntegration, now tim
 
 // maintainAzure maintains i at now as MaintainAzure describes.
 func (s *Service) maintainAzure(ctx context.Context, i AzureIntegration, now time.Time) error {
-	if i.Credential == CredentialFederated {
-		return s.heldAs(ctx, i, s.trustIfFederated)
+	if passwordless(i.Credential) {
+		return s.heldAs(ctx, i, s.trustIfPasswordless)
 	}
 	if i.PreviousKeyID != "" && !now.Before(i.PreviousReplacedAt.Add(PreviousLifetime)) {
 		if err := s.apps.RemovePassword(ctx, i.ObjectID, i.PreviousKeyID); err != nil {

@@ -133,6 +133,8 @@ components:
             environment sets, and masks them; an assumption that fails
             fails the phase in preparation, naming the integration. Absent
             when none applies.
+        azureExchange:
+          $ref: '#/components/schemas/RunSpecAzureExchange'
         sealed:
           type: string
           format: byte
@@ -427,6 +429,44 @@ components:
           type: integer
           format: int64
           description: When the commit was made, in Unix seconds.
+    RunSpecAzureExchange:
+      description: >-
+        The Entra token exchange the run's worker makes for this phase, for
+        an Azure integration that trusts the worker's own identity. The
+        worker obtains its identity's token for the audience
+        api://AzureADTokenExchange from identityProvider, presents it to
+        Entra ID as the client assertion of clientId in tenantId, and hands
+        the run the token in ARM_OIDC_TOKEN, masked, unless environment
+        sets that name; environment carries ARM_CLIENT_ID, ARM_TENANT_ID,
+        ARM_USE_OIDC and any ARM_SUBSCRIPTION_ID. Entra refusing the
+        exchange fails the phase in preparation, naming the integration and
+        Entra's AADSTS code. None of its members is a secret. Absent when
+        no such integration serves the phase.
+      type: object
+      additionalProperties: false
+      required: [integrationId, integration, tenantId, clientId, identityProvider]
+      properties:
+        integrationId:
+          type: string
+          maxLength: 26
+          description: The Azure integration's ID.
+        integration:
+          type: string
+          description: The Azure integration's name, which a failure names.
+        tenantId:
+          type: string
+          description: The customer's Entra tenant, a GUID.
+        clientId:
+          type: string
+          description: The application ID of the integration's Entra application.
+        identityProvider:
+          type: string
+          enum: [AZURE_MANAGED_IDENTITY, GOOGLE_SERVICE_ACCOUNT]
+          description: >-
+            Where the worker obtains its identity's token, as its pool
+            declares: AZURE_MANAGED_IDENTITY from the Azure host's managed
+            identity, or its AKS workload identity; GOOGLE_SERVICE_ACCOUNT
+            an ID token of the Google Cloud host's service account.
     RunSpecCloudAssumption:
       description: >-
         A role the run's worker assumes. None of its members is a secret.

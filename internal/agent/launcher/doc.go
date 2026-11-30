@@ -25,7 +25,12 @@
 // identity or the phase's OIDC federation token, and adds their
 // credentials to the run's environment as write-only variables, which the
 // runner masks, except a name the environment already sets; a role it
-// cannot assume fails the run, naming the integration. It then fetches
+// cannot assume fails the run, naming the integration. It makes the
+// Entra exchange the specification's azureExchange names through its
+// Azure, by default cloudauth's Exchanger over the host's
+// internal/agent/workeridentity sources, and adds the worker's identity
+// token as ARM_OIDC_TOKEN the same way; an exchange Entra refuses fails
+// the run, naming the integration and Entra's code. It then fetches
 // the release of the tool the specification names,
 // and for a Terragrunt stack's run the Terragrunt release that drives it,
 // through internal/agent/tools, each unless its download is false, and
@@ -133,7 +138,8 @@
 // # Dependencies
 //
 // It imports internal/agent/client, cloudauth, config, executor, handoff,
-// initcommand, initpolicy, phaseinputs, signedrun, source, tools and wire, kernel's hosting owner, platform/rego
+// initcommand, initpolicy, phaseinputs, signedrun, source, tools, wire
+// and workeridentity, kernel's hosting owner, platform/rego
 // for the policy's commands, platform/seal to open
 // specifications, and go-jose to sign registrations; no server package.
 // internal/agent/cli runs it as infraweave launcher, and

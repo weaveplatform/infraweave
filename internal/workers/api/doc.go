@@ -14,6 +14,10 @@
 // fail runs, and Signals the one through which a busy worker's poll
 // delivers its run's stop or kill. Samples is the read of a pool's minute
 // samples that the usage assessment and the usage read models make.
+// PoolIdentities reads the WorkerIdentity each private pool declares its
+// workers hold, which an Azure integration's federated credentials trust,
+// and AzureExchange is the Entra exchange a Spec asks the worker to make
+// with that identity.
 //
 // # Input and output
 //
@@ -24,6 +28,6 @@
 // It imports the standard library and internal/kernel. The stacks domain
 // imports it and implements PoolGuard; the runs domain imports it and
 // implements Scheduler, Reports, Liveness and Signals; the workers
-// domain's assembly implements Pools
-// and Samples.
+// domain's assembly implements Pools, PoolIdentities
+// and Samples; the cloud domain reads PoolIdentities.
 package api

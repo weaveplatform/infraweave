@@ -290,12 +290,26 @@ components:
         template that names each run's ID. Each credential trusts the
         installation's federation issuer, the token's subject and the
         account's audience, and follows the attachments within the hour. A
-        switch to FEDERATED_CREDENTIAL removes the application's passwords;
-        a switch back adds one. An update that omits it keeps the
-        integration's type.
+        WORKER_IDENTITY gives the application no password either: it holds
+        one federated identity credential for each identity of the worker
+        pools its attached stacks run on, with the pool's issuer and
+        subject and the audience api://AzureADTokenExchange, and Entra lets
+        an application hold 20 of them, beyond which an attachment is
+        refused with 409. Before each phase the worker exchanges its own
+        identity's token at Entra ID for the customer's tenant, which fails
+        the run in preparation with Entra's AADSTS code when the tenant
+        refuses it, and hands the run ARM_USE_OIDC=true and the token in
+        ARM_OIDC_TOKEN, masked; the server never holds a credential. A run
+        whose stack runs on a pool that declares no identity, or on the
+        public pool, fails in preparation naming the pool and the
+        integration. A switch to FEDERATED_CREDENTIAL or WORKER_IDENTITY
+        removes the application's passwords and the other type's
+        credentials; a switch back to CLIENT_SECRET adds a password. An
+        update that omits it keeps the integration's type.
       enum:
         - CLIENT_SECRET
         - FEDERATED_CREDENTIAL
+        - WORKER_IDENTITY
       type: string
     AzureIntegrationUpdateRequest:
       additionalProperties: false

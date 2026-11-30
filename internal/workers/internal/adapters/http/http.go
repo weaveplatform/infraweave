@@ -238,6 +238,7 @@ func (s Server) WorkerPoolCreate(ctx context.Context, req api.WorkerPoolCreateRe
 		Labels: deref(b.Labels), PreparingTimeoutSeconds: b.PreparingTimeoutSeconds,
 		DriftDetectionRunLimit: b.DriftDetectionRunLimit,
 		Management:             ownerInput(b.Management),
+		Identity:               identityInput(b.Identity),
 	}, b.CertificateSigningRequest)
 	if err != nil {
 		return nil, poolError(err)
@@ -274,6 +275,7 @@ func (s Server) update(ctx context.Context, p kernel.Principal, id string, expec
 		Labels: deref(b.Labels), PreparingTimeoutSeconds: b.PreparingTimeoutSeconds,
 		DriftDetectionRunLimit: b.DriftDetectionRunLimit,
 		Management:             ownerInput(b.Management),
+		Identity:               identityInput(b.Identity),
 	})
 	return wp, err //nolint:wrapcheck // answered by poolError
 }
@@ -328,6 +330,7 @@ func inputView(wp pool.Pool, space string) api.WorkerPoolUpdateRequest {
 		Name: wp.Name, Space: &space, Labels: &wp.Labels,
 		DriftDetectionRunLimit: wp.DriftDetectionRunLimit,
 		Management:             ownerView(wp.Management),
+		Identity:               identityView(wp.Identity),
 	}
 	if wp.Description != "" {
 		out.Description = &wp.Description
@@ -455,6 +458,7 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...pool.Pool)
 			Workers:                make([]api.Worker, 0, len(workers[wp.ID])),
 			WorkersCount:           int32(len(workers[wp.ID])), //nolint:gosec // limited by private-workers
 			Management:             ownerView(wp.Management),
+			Identity:               identityView(wp.Identity),
 			ManagedByK8sController: wp.Management != nil,
 			PendingRuns:            count(queued[wp.ID].Pending),
 			SchedulableRunsCount:   count(queued[wp.ID].Schedulable),

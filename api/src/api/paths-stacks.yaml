@@ -6577,6 +6577,8 @@ components:
       properties:
         management:
           $ref: '#/components/schemas/WorkerPoolManagement'
+        identity:
+          $ref: '#/components/schemas/WorkerPoolIdentity'
         allowedActions:
           description: Actions that the user can perform on this WorkerPool.
           items:

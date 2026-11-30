@@ -1,0 +1,118 @@
+package pg_test
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/weaveplatform/infraweave/internal/kernel"
+	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
+	"github.com/weaveplatform/infraweave/internal/workers/internal/core/pool"
+)
+
+const azureIssuer = "https://login.microsoftonline.com/11111111-2222-3333-4444-555555555555/v2.0"
+
+// TestAccPoolIdentity checks that a pool declares, changes and drops the
+// identity its workers hold, a managed identity's object ID stored in
+// lower case, and that PoolIdentities answers each of the account's pools
+// among those asked once, without one it lacks.
+func TestAccPoolIdentity(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	p, err := f.svc.Create(ctx, f.admin, pool.Input{Name: "Azure", Identity: &workersapi.WorkerIdentity{
+		Provider: workersapi.IdentityAzureManaged, Issuer: azureIssuer, Subject: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
+	}}, f.csr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := workersapi.WorkerIdentity{
+		Provider: workersapi.IdentityAzureManaged, Issuer: azureIssuer, Subject: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+	}
+	if got, err := f.store.Get(ctx, f.acct, p.ID, false); err != nil || got.Identity == nil || *got.Identity != want {
+		t.Fatalf("stored %+v, %v", got.Identity, err)
+	}
+	bare, err := f.svc.Create(ctx, f.admin, pool.Input{Name: "Bare"}, f.csr)
+	if err != nil || bare.Identity != nil {
+		t.Fatalf("bare %+v, %v", bare.Identity, err)
+	}
+	gone := kernel.NewULID()
+	ids, err := f.svc.PoolIdentities(ctx, f.acct, []kernel.ULID{p.ID, bare.ID, p.ID, gone})
+	if err != nil || len(ids) != 2 || ids[p.ID].Name != "Azure" || *ids[p.ID].Identity != want ||
+		ids[bare.ID].Identity != nil || ids[bare.ID].ID != bare.ID {
+		t.Fatalf("identities %+v, %v", ids, err)
+	}
+
+	google := workersapi.WorkerIdentity{
+		Provider: workersapi.IdentityGoogleServiceAccount, Issuer: "https://accounts.google.com", Subject: "1234567890",
+	}
+	up, err := f.svc.Update(ctx, f.admin, p.ID.String(), kernel.Expect{}, pool.Input{Name: "Azure", Identity: &google})
+	if err != nil || up.Identity == nil || *up.Identity != google {
+		t.Fatalf("updated %+v, %v", up.Identity, err)
+	}
+	if up, err = f.svc.Update(ctx, f.admin, p.ID.String(), kernel.Expect{}, pool.Input{Name: "Azure"}); err != nil ||
+		up.Identity != nil {
+		t.Fatalf("dropped %+v, %v", up.Identity, err)
+	}
+	if ids, err := f.svc.PoolIdentities(ctx, kernel.NewAccountID(), []kernel.ULID{p.ID}); err != nil || len(ids) != 0 {
+		t.Fatalf("another account's %+v, %v", ids, err)
+	}
+	if _, err := pool.New(f.deps).PoolIdentities(ctx, f.acct, []kernel.ULID{{}}); err != nil {
+		t.Fatalf("the zero ID: %v", err)
+	}
+}
+
+// TestAccPoolIdentityRefusals checks that an identity a federated
+// credential could not trust is refused, naming each field, and that a
+// store that cannot be read fails PoolIdentities.
+func TestAccPoolIdentityRefusals(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	long := "https://issuer.example/" + strings.Repeat("a", 600)
+	for _, c := range []struct {
+		name string
+		id   workersapi.WorkerIdentity
+		want []string
+	}{
+		{"no provider", workersapi.WorkerIdentity{Issuer: azureIssuer, Subject: "x"}, []string{"/identity/provider"}},
+		{
+			"not a GUID",
+			workersapi.WorkerIdentity{Provider: workersapi.IdentityAzureManaged, Issuer: azureIssuer, Subject: "x"},
+			[]string{"/identity/subject"},
+		},
+		{"not numerals", workersapi.WorkerIdentity{
+			Provider: workersapi.IdentityGoogleServiceAccount, Issuer: "https://accounts.google.com", Subject: "sa@x.iam",
+		}, []string{"/identity/subject"}},
+		{"not a URL", workersapi.WorkerIdentity{
+			Provider: workersapi.IdentityGoogleServiceAccount, Issuer: "accounts.google.com",
+			Subject: "1",
+		}, []string{"/identity/issuer"}},
+		{
+			"too long",
+			workersapi.WorkerIdentity{Provider: workersapi.IdentityGoogleServiceAccount, Issuer: long, Subject: "1"},
+			[]string{"/identity/issuer"},
+		},
+		{"unparsable", workersapi.WorkerIdentity{
+			Provider: workersapi.IdentityGoogleServiceAccount, Issuer: "https://%zz",
+			Subject: "1",
+		}, []string{"/identity/issuer"}},
+	} {
+		_, err := f.svc.Create(ctx, f.admin, pool.Input{Name: c.name, Identity: &c.id}, f.csr)
+		invalid, ok := errors.AsType[*kernel.Invalid](err)
+		if !ok {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		got := make([]string, 0, len(invalid.Errors))
+		for _, e := range invalid.Errors {
+			got = append(got, e.Pointer)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+	f.db.Close()
+	if _, err := f.svc.PoolIdentities(ctx, f.acct, []kernel.ULID{kernel.NewULID()}); err == nil {
+		t.Fatal("a closed store answered")
+	}
+}

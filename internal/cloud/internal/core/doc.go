@@ -63,22 +63,31 @@
 // scope, trusting the subject accessapi.FederationTrusts renders, which
 // every write of its attachments brings in line in its transaction, and
 // runs get ARM_USE_OIDC and ARM_OIDC_TOKEN_FILE_PATH instead of a secret.
+// A CredentialWorkerIdentity integration's application has no password
+// either; it holds one federated identity credential for
+// TokenExchangeAudience per identity the pools of its attached stacks
+// declare, read through workersapi.PoolIdentities, at most
+// MaxFederatedCredentials of them, and ForPhase hands runs ARM_USE_OIDC
+// with the Phase's AzureExchange, the exchange the run's worker makes
+// with its own identity; a stack on the public pool or on a pool that
+// declares none fails the phase, naming the pool and the integration.
 // An update switches the type, removing the passwords or the federated
 // credentials of the one it leaves. MaintainAzure is the hourly pass that
 // rotates each password once it is RotateAfter old, removes the one it
-// replaced PreviousLifetime later, repairs federated credentials, and
+// replaced PreviousLifetime later, repairs federated credentials,
+// following the identities pools declare, and
 // answers the integrations whose maintenance has failed for
 // RotationAlarm.
 //
 // # Input and output
 //
-// None: the stores, the spaces, the accounts, the stacks, the authorizer,
-// the federation trusts, the server's AWS identity and the Graph client
-// are interfaces its callers pass. A Secret prints as [redacted].
+// None: the stores, the spaces, the accounts, the stacks, the worker
+// pools' identities, the authorizer, the federation trusts, the server's
+// AWS identity and the Graph client are interfaces its callers pass. A Secret prints as [redacted].
 //
 // # Dependencies
 //
-// It imports the access, cloud and stacks api packages, internal/kernel
+// It imports the access, cloud, stacks and workers api packages, internal/kernel
 // and platform/tx. The cloud domain's assembly constructs it over the pg
 // stores, the STS client and the Graph client.
 package core

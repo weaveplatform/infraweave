@@ -363,6 +363,12 @@ func runSpec(spec worker.RunSpec) gen.RunSpec {
 		}
 		out.CloudAssumptions = &assumptions
 	}
+	if x := spec.AzureExchange; x != nil {
+		out.AzureExchange = &gen.RunSpecAzureExchange{
+			IntegrationId: x.Integration.String(), Integration: x.IntegrationName, TenantId: x.TenantID,
+			ClientId: x.ClientID, IdentityProvider: gen.RunSpecAzureExchangeIdentityProvider(x.Provider),
+		}
+	}
 	for _, f := range spec.Files {
 		file := gen.RunSpecFile{
 			Path: f.Path, FileMode: f.Mode, Checksum: f.Checksum, WriteOnly: f.WriteOnly,

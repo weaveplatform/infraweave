@@ -30,6 +30,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
+	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
 
 // Stream is the cloud domain's migration stream.
@@ -95,6 +96,7 @@ type Deps struct {
 	DB           pg.DB
 	Keys         pg.Sealer
 	Trusts       accessapi.FederationTrusts
+	Pools        workersapi.PoolIdentities
 	Spaces       accessapi.Spaces
 	Accounts     accessapi.Accounts
 	Stacks       stacksapi.Stacks
@@ -125,7 +127,7 @@ func New(d Deps) (*Domain, error) {
 		apps = azure.Applications{C: azure.New(d.Settings.Azure, d.Graph)}
 	}
 	svc := core.New(core.Deps{
-		Store: store, Azure: pg.NewAzure(d.DB, d.Keys), Applications: apps, Trusts: d.Trusts, DB: d.DB,
+		Store: store, Azure: pg.NewAzure(d.DB, d.Keys), Applications: apps, Trusts: d.Trusts, Pools: d.Pools, DB: d.DB,
 		Spaces: d.Spaces, Accounts: d.Accounts, Stacks: d.Stacks, Authz: d.Authz,
 		Roles:   roles{aws.New(d.Settings.AWS, d.STS...)},
 		Enabled: enabled(d.Features, d.Organization), Now: d.Now,

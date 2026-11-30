@@ -622,6 +622,24 @@ func (e WorkerPoolKind) Valid() bool {
 	}
 }
 
+// Defines values for WorkerPoolIdentityProvider.
+const (
+	AZUREMANAGEDIDENTITY WorkerPoolIdentityProvider = "AZURE_MANAGED_IDENTITY"
+	GOOGLESERVICEACCOUNT WorkerPoolIdentityProvider = "GOOGLE_SERVICE_ACCOUNT"
+)
+
+// Valid indicates whether the value is a known member of the WorkerPoolIdentityProvider enum.
+func (e WorkerPoolIdentityProvider) Valid() bool {
+	switch e {
+	case AZUREMANAGEDIDENTITY:
+		return true
+	case GOOGLESERVICEACCOUNT:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WorkerStatus.
 const (
 	BUSY    WorkerStatus = "BUSY"
@@ -911,6 +929,9 @@ type WorkerPool struct {
 	// Id Globally unique, immutable ID of the WorkerPool.
 	Id string `json:"id"`
 
+	// Identity The platform identity the pool's workers hold, which an Azure integration whose credentialType is WORKER_IDENTITY trusts: its Entra application holds one federated identity credential for each identity of the pools its attached stacks run on, with this issuer, this subject and the audience api://AzureADTokenExchange. Before each phase the worker obtains a token of this identity for that audience, exchanges it at Entra ID for the customer's tenant, and hands the run the token in ARM_OIDC_TOKEN. A change reaches the integrations' applications when an integration or attachment is next written, or within the hour.
+	Identity *WorkerPoolIdentity `json:"identity,omitempty"`
+
 	// IntentProjects List of intent projects using this WorkerPool.
 	// It will return an empty result for the public worker pool.
 	IntentProjects []IntentProjectReference `json:"intentProjects"`
@@ -997,8 +1018,11 @@ type WorkerPoolCreateRequest struct {
 	Description *string `json:"description,omitempty"`
 
 	// DriftDetectionRunLimit Limit of how many concurrent drift detection runs are allowed per worker pool
-	DriftDetectionRunLimit *int32    `json:"driftDetectionRunLimit,omitempty"`
-	Labels                 *[]string `json:"labels,omitempty"`
+	DriftDetectionRunLimit *int32 `json:"driftDetectionRunLimit,omitempty"`
+
+	// Identity The platform identity the pool's workers hold, which an Azure integration whose credentialType is WORKER_IDENTITY trusts: its Entra application holds one federated identity credential for each identity of the pools its attached stacks run on, with this issuer, this subject and the audience api://AzureADTokenExchange. Before each phase the worker obtains a token of this identity for that audience, exchanges it at Entra ID for the customer's tenant, and hands the run the token in ARM_OIDC_TOKEN. A change reaches the integrations' applications when an integration or attachment is next written, or within the hour.
+	Identity *WorkerPoolIdentity `json:"identity,omitempty"`
+	Labels   *[]string           `json:"labels,omitempty"`
 
 	// Management Immutable Kubernetes resource identity; carrying it grants no permission.
 	Management *WorkerPoolManagement `json:"management,omitempty"`
@@ -1010,6 +1034,21 @@ type WorkerPoolCreateRequest struct {
 	// Space ID (slug) of the space the worker pool is in
 	Space *string `json:"space,omitempty"`
 }
+
+// WorkerPoolIdentity The platform identity the pool's workers hold, which an Azure integration whose credentialType is WORKER_IDENTITY trusts: its Entra application holds one federated identity credential for each identity of the pools its attached stacks run on, with this issuer, this subject and the audience api://AzureADTokenExchange. Before each phase the worker obtains a token of this identity for that audience, exchanges it at Entra ID for the customer's tenant, and hands the run the token in ARM_OIDC_TOKEN. A change reaches the integrations' applications when an integration or attachment is next written, or within the hour.
+type WorkerPoolIdentity struct {
+	// Issuer The iss of the identity's tokens, an http or https URL.
+	Issuer string `json:"issuer"`
+
+	// Provider Where the workers obtain their identity token. AZURE_MANAGED_IDENTITY is the managed identity of the workers' Azure host, a virtual machine, Container Apps or AKS workload identity, whose issuer is https://login.microsoftonline.com/{tenant}/v2.0 of the identity's tenant and whose subject is its object ID. GOOGLE_SERVICE_ACCOUNT is the service account of the workers' Google Cloud host, from the metadata server, whose issuer is https://accounts.google.com and whose subject is the account's unique ID.
+	Provider WorkerPoolIdentityProvider `json:"provider"`
+
+	// Subject The sub of the identity's tokens: a managed identity's object ID, a GUID, or a service account's unique ID, its digits.
+	Subject string `json:"subject"`
+}
+
+// WorkerPoolIdentityProvider Where the workers obtain their identity token. AZURE_MANAGED_IDENTITY is the managed identity of the workers' Azure host, a virtual machine, Container Apps or AKS workload identity, whose issuer is https://login.microsoftonline.com/{tenant}/v2.0 of the identity's tenant and whose subject is its object ID. GOOGLE_SERVICE_ACCOUNT is the service account of the workers' Google Cloud host, from the metadata server, whose issuer is https://accounts.google.com and whose subject is the account's unique ID.
+type WorkerPoolIdentityProvider string
 
 // WorkerPoolManagement Immutable Kubernetes resource identity; carrying it grants no permission.
 type WorkerPoolManagement struct {
@@ -1037,9 +1076,12 @@ type WorkerPoolScanReference struct {
 
 // WorkerPoolUpdateRequest The arguments of workerPoolUpdate not carried in the path.
 type WorkerPoolUpdateRequest struct {
-	Description            *string   `json:"description,omitempty"`
-	DriftDetectionRunLimit *int32    `json:"driftDetectionRunLimit,omitempty"`
-	Labels                 *[]string `json:"labels,omitempty"`
+	Description            *string `json:"description,omitempty"`
+	DriftDetectionRunLimit *int32  `json:"driftDetectionRunLimit,omitempty"`
+
+	// Identity The platform identity the pool's workers hold, which an Azure integration whose credentialType is WORKER_IDENTITY trusts: its Entra application holds one federated identity credential for each identity of the pools its attached stacks run on, with this issuer, this subject and the audience api://AzureADTokenExchange. Before each phase the worker obtains a token of this identity for that audience, exchanges it at Entra ID for the customer's tenant, and hands the run the token in ARM_OIDC_TOKEN. A change reaches the integrations' applications when an integration or attachment is next written, or within the hour.
+	Identity *WorkerPoolIdentity `json:"identity,omitempty"`
+	Labels   *[]string           `json:"labels,omitempty"`
 
 	// Management Immutable Kubernetes resource identity; carrying it grants no permission.
 	Management              *WorkerPoolManagement `json:"management,omitempty"`

@@ -124,6 +124,7 @@ func (c *controllerSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the run "(\w+)" eventually has no initialization command Pod$`, c.noHelper)
 	sc.Step(`^the active deadline of the run "(\w+)"'s initialization command Pod ends it$`, c.deadlineEnds)
 	c.registerPhaseInputs(sc)
+	c.registerIdentity(sc)
 	sc.After(c.cleanup)
 }
 

@@ -6,7 +6,8 @@
 // columns for the key rotation; SpaceGuard is its say in space deletes
 // and moves; SpaceOf finds the space the access domain decides a pool's
 // operations on; Pools is the workersapi.Pools internal/app hands the
-// stacks domain, GuardPools registers the stacks domain's
+// stacks domain, PoolIdentities the workersapi.PoolIdentities it hands
+// the cloud domain, GuardPools registers the stacks domain's
 // workersapi.PoolGuard and BindStacks its SpaceOf; Protocol is the worker
 // API's strict server, which internal/app mounts behind the controls of
 // every API surface, BindScheduler binds the runs domain's

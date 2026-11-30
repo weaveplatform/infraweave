@@ -264,6 +264,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		DB:           db.Primary(),
 		Keys:         keys,
 		Trusts:       access.FederationTrusts(),
+		Pools:        workers.PoolIdentities(),
 		Spaces:       access.Spaces(),
 		Accounts:     access.Accounts(),
 		Stacks:       stacks.Stacks(),

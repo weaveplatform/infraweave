@@ -9,7 +9,10 @@
 // by its owner (cluster ID, namespace and resource UID), creating it once
 // with a certificate signing request of the credential Secret's private
 // key under an idempotency key derived from the resource UID; it writes
-// only the token key back to that Secret. An Existing or Public pool
+// only the token key back to that Secret. Its spec's settings, the
+// platform identity its workers hold among them, replace the remote
+// pool's when they differ, a managed identity's object ID compared in any
+// case, as the server keeps it in lower case. An Existing or Public pool
 // reads its token and private key from the Secret and must name the pool
 // its token names. Every pool then binds the remote pool to its owner
 // with a signed proof, so a pool bound elsewhere, or managed by another

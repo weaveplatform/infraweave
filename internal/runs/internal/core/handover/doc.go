@@ -28,8 +28,9 @@
 // stack's autodeploy, before the source's credential is minted: each
 // computed variable no stack, context or run variable names goes into the
 // Spec by name and into the secrets by value when it is a secret, and a
-// role the run's worker assumes goes into the Spec's CloudAssumptions;
-// a refusal fails the handover. When the run's account has the
+// role the run's worker assumes goes into the Spec's CloudAssumptions,
+// and the Entra exchange it makes with its own identity into the Spec's
+// AzureExchange; a refusal fails the handover. When the run's account has the
 // oidc-federation feature, which the features domain decides at each
 // handover, the OIDC federation token of the phase the handover starts
 // goes into the secrets beside the in-run API token: the access domain

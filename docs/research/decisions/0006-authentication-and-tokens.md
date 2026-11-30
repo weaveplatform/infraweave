@@ -771,6 +771,60 @@ ID of each side, for 900 seconds, and discard the credentials; a role that
 refuses answers `422` with the detail `you need to configure trust
 relationship section in your AWS account` and a field error per side.
 
+### Azure integration credentials
+
+An Azure integration's runs sign in as its Entra application in the
+customer's tenant. Its `credentialType` (DV-142) says how:
+
+| `credentialType` | The application holds | The run receives |
+|---|---|---|
+| `CLIENT_SECRET` (the default) | a password the server adds, seals and rotates daily | `ARM_CLIENT_SECRET`, a secret |
+| `FEDERATED_CREDENTIAL` | one federated identity credential per attached stack, run type and scope, trusting the run's OIDC federation token | `ARM_USE_OIDC` and `ARM_OIDC_TOKEN_FILE_PATH`, the token's file |
+| `WORKER_IDENTITY` | one federated identity credential per identity the pools of its attached stacks declare, for the audience `api://AzureADTokenExchange` | `ARM_USE_OIDC`, and from the worker `ARM_OIDC_TOKEN`, write-only |
+
+Every run also receives `ARM_CLIENT_ID`, `ARM_TENANT_ID` and, from the
+attachment or the integration's default, `ARM_SUBSCRIPTION_ID`. Entra lets
+an application hold 20 federated identity credentials; a write that would
+need more answers `409` `invalid-state` and changes nothing.
+
+A private worker pool declares the platform identity its workers hold in
+`identity`, through the worker pool API or, for a Managed Kubernetes pool,
+its WorkerPool's `spec.identity`:
+
+| `provider` | `issuer` | `subject` |
+|---|---|---|
+| `AZURE_MANAGED_IDENTITY` | `https://login.microsoftonline.com/<tenant>/v2.0` | the managed identity's object ID, kept in lower case |
+| `GOOGLE_SERVICE_ACCOUNT` | `https://accounts.google.com` | the service account's unique ID |
+
+An administrator of the pool's space declares it; the worker does not
+report it, so a compromised worker cannot widen what an application
+trusts. The issuer is an http or https URL of at most 600 characters, and
+the subject a GUID or a run of decimal numerals by provider. Attachment
+and integration writes bring a `WORKER_IDENTITY` application's credentials
+in line with the pools' identities, and the hourly maintenance pass does
+so after a pool's identity changes. Pools that declare the same identity
+share one credential.
+
+At each phase's handover the server names, in the run specification's
+`azureExchange`, the integration, the tenant, the application and the
+pool's provider. Before the phase starts, the worker,
+`internal/agent/cloudauth` in the launcher's preparation, obtains a token
+of its own identity for `api://AzureADTokenExchange` from
+`internal/agent/workeridentity`: on Azure, azidentity's managed identity
+or workload identity credential; on Google Cloud, an ID token from the
+metadata server. It presents that token through azidentity's client
+assertion credential as the application, and Entra issuing an ARM token
+proves the trust before the run's tool depends on it. The run receives
+the identity's token itself in `ARM_OIDC_TOKEN`, which the azurerm
+provider presents as its client assertion, so neither the server, the
+workspace nor any artifact holds a credential. A refusal fails the run in
+its preparing state with `Azure integration <name> could not exchange the
+worker's identity: Entra ID refused it: AADSTS<code>.`, never Entra's
+description, which echoes the token's claims. A stack on the public pool,
+or on a pool that declares no identity, fails its handover with `Azure
+integration <name> trusts the identity of the worker pool its stack runs
+on, and worker pool <pool> declares no identity.`
+
 ### Signing keys
 
 - **Table** `signing_keys(id, purpose, algorithm, public_jwk jsonb,
