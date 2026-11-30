@@ -75,7 +75,8 @@
 // GitHubEndpointsOf its base URL, and finishes at GitHubCallback; a client
 // finishes one GitHubRedirect started through GitHubTokenSignIn, with the
 // state and the temporary token the request is bound to, or signs in with
-// a GitHub token it holds through GitHubUserSignIn. GitHub redeems the
+// a GitHub token it holds through GitHubUserSignIn, which GitHub first
+// checks was issued to the provider's own OAuth App. GitHub redeems the
 // code and reads the user; GitHubIdentity maps it: the numeric ID as the
 // subject, the groups <org>/<team slug>, refused with ErrNotMember without
 // an active membership, and Admin for an organization admin, which the

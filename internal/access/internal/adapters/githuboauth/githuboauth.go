@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/google/go-github/v93/github"
@@ -142,6 +143,43 @@ func (g *GitHub) User(ctx context.Context, ep sso.GitHubEndpoints, org, token st
 		out.Role = m.GetRole()
 	}
 	return out, nil
+}
+
+// Check implements sso.GitHub with go-github's check of a token,
+// POST applications/{client_id}/token under the API's base URL,
+// authenticating as the OAuth App with its client ID and secret. GitHub
+// answers 404 for a token it did not issue to the App, another App's or
+// a personal access token, and 422 for one it cannot check; both are
+// sso.ErrToken. Any other refusal, such as a 401 for the App's own
+// credentials, says the provider is misconfigured rather than the token
+// bad, so it is sso.ErrProvider with GitHub failing.
+//
+// ref: https://docs.github.com/rest/apps/oauth-applications#check-a-token
+func (g *GitHub) Check(ctx context.Context, ep sso.GitHubEndpoints, c sso.Client, token string) (int64, error) {
+	basic := &github.BasicAuthTransport{Username: c.ID, Password: c.Secret, Transport: g.client.Transport}
+	hc := *g.client
+	hc.Transport = basic
+	gc, err := github.NewClient(github.WithHTTPClient(&hc), github.WithURLs(&ep.API, &ep.API))
+	if err != nil {
+		return 0, fmt.Errorf("%w: a client of %s: %w", sso.ErrProvider, ep.API, err)
+	}
+	// The App's credentials go to the API's own origin alone, never to a
+	// host a redirect names; with no origins named, the transport sends
+	// them to github.com's API whatever the provider's base URL.
+	api, _ := url.Parse(gc.BaseURL()) // WithURLs parsed it already
+	basic.AllowedOrigins = []*url.URL{api}
+	a, _, err := gc.Authorizations.Check(ctx, c.ID, token)
+	if er, ok := errors.AsType[*github.ErrorResponse](err); ok && er.Response != nil &&
+		(er.Response.StatusCode == http.StatusNotFound || er.Response.StatusCode == http.StatusUnprocessableEntity) {
+		return 0, fmt.Errorf("%w: GitHub did not issue the token to the App", sso.ErrToken)
+	}
+	if err != nil {
+		return 0, fmt.Errorf("%w: checking the token: %w", sso.ErrProvider, err)
+	}
+	if id := a.GetUser().GetID(); id > 0 {
+		return id, nil
+	}
+	return 0, fmt.Errorf("%w: GitHub checked the token and named no user", sso.ErrProvider)
 }
 
 // classify marks GitHub's 401, a token it does not know or has revoked,

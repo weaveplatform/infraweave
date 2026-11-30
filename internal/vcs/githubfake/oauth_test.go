@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -89,6 +90,10 @@ func TestUnitOAuthWebFlow(t *testing.T) {
 			t.Errorf("a redeemed code: %s", w.Body)
 		}
 		bearer := "Bearer " + tok["access_token"]
+		if w := check(t, h, prefix, "client", "s3cret", tok["access_token"]); w.Code != http.StatusOK ||
+			!strings.Contains(w.Body.String(), fmt.Sprintf(`"id":%d,"login":"octo"`, id)) {
+			t.Errorf("the check of the App's own token: %d %s", w.Code, w.Body)
+		}
 		var user map[string]any
 		w = serve(t, h, http.MethodGet, prefix+"/user", bearer, nil)
 		if json.Unmarshal(w.Body.Bytes(), &user) != nil || user["login"] != "octo" || user["id"] != float64(id) {
@@ -115,7 +120,7 @@ func TestUnitOAuthWebFlow(t *testing.T) {
 		}
 	}
 	// A token held already, a form answer, and a removed membership.
-	held := f.UserToken("octo")
+	held := f.UserToken("octo", "client")
 	f.SetMembership("acme-gh", "octo", "", "")
 	h := f.PublicHandler()
 	if w := serve(t, h, http.MethodGet, "/orgs/acme-gh/memberships/octo", "token "+held, nil); w.Code != http.StatusNotFound {
@@ -136,7 +141,7 @@ func TestUnitOAuthWebFlow(t *testing.T) {
 		t.Errorf("a body that is not a form: %s", w.Body)
 	}
 	f.AddUser("quiet", "", "", false)
-	if w := serve(t, h, http.MethodGet, "/user/emails", "token "+f.UserToken("quiet"), nil); strings.Contains(w.Body.String(), `"primary":true`) {
+	if w := serve(t, h, http.MethodGet, "/user/emails", "token "+f.UserToken("quiet", "client"), nil); strings.Contains(w.Body.String(), `"primary":true`) {
 		t.Errorf("a user with no e-mail: %s", w.Body)
 	}
 }
@@ -147,7 +152,7 @@ func TestUnitOAuthWebFlow(t *testing.T) {
 func TestUnitFailNext(t *testing.T) {
 	f := githubfake.New()
 	f.AddUser("octo", "", "", false)
-	tok := "token " + f.UserToken("octo")
+	tok := "token " + f.UserToken("octo", "client")
 	h := f.Handler()
 	f.FailNext("/user/emails", githubfake.ServerError)
 	f.FailNext("/user", githubfake.Malformed)
@@ -169,5 +174,91 @@ func TestUnitFailNext(t *testing.T) {
 	h.ServeHTTP(w, req)
 	if w.Code != http.StatusOK || w.Body.Len() != 0 {
 		t.Errorf("a slow body: %d %s", w.Code, w.Body)
+	}
+}
+
+// check posts token to the check route of the App client, authenticated
+// with secret, under prefix.
+func check(t *testing.T, h http.Handler, prefix, client, secret, token string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, prefix+"/applications/"+client+"/token",
+		strings.NewReader(fmt.Sprintf(`{"access_token":%q}`, token)))
+	if client != "" {
+		req.SetBasicAuth(client, secret)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	return w
+}
+
+// TestUnitCheckToken checks tokens as an OAuth App in both layouts: its
+// own token answers the user, another App's, one of no App and an
+// unknown one 404, a body naming no token 422, and credentials that are
+// not the App's 401; FailNext fails one check with a server error or no
+// answer at all.
+func TestUnitCheckToken(t *testing.T) {
+	f := githubfake.New()
+	f.AddOAuthApp("client", "s3cret")
+	f.AddOAuthApp("other", "0ther")
+	id := f.AddUser("octo", "", "", false)
+	own, elsewhere, personal := f.UserToken("octo", "client"), f.UserToken("octo", "other"), f.UserToken("octo", "")
+	if !strings.HasPrefix(personal, "ghp_") {
+		t.Errorf("a personal access token: %s", personal)
+	}
+	for prefix, h := range map[string]http.Handler{"/api/v3": f.Handler(), "": f.PublicHandler()} {
+		if w := check(t, h, prefix, "client", "s3cret", own); w.Code != http.StatusOK ||
+			!strings.Contains(w.Body.String(), fmt.Sprintf(`"id":%d`, id)) ||
+			!strings.Contains(w.Body.String(), `"client_id":"client"`) {
+			t.Errorf("%s: the App's own token: %d %s", prefix, w.Code, w.Body)
+		}
+		if w := check(t, h, prefix, "other", "0ther", elsewhere); w.Code != http.StatusOK {
+			t.Errorf("%s: the other App's own token: %d %s", prefix, w.Code, w.Body)
+		}
+		for name, tok := range map[string]string{"another App's": elsewhere, "no App's": personal, "an unknown": "gho_unknown"} {
+			if w := check(t, h, prefix, "client", "s3cret", tok); w.Code != http.StatusNotFound {
+				t.Errorf("%s: %s token: %d %s", prefix, name, w.Code, w.Body)
+			}
+		}
+		if w := check(t, h, prefix, "client", "s3cret", ""); w.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%s: no token: %d", prefix, w.Code)
+		}
+		for name, c := range map[string][2]string{
+			"a wrong secret": {"client", "wrong"}, "an unknown App": {"nobody", "s3cret"}, "another App's credentials": {"other", "0ther"},
+		} {
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, prefix+"/applications/client/token",
+				strings.NewReader(fmt.Sprintf(`{"access_token":%q}`, own)))
+			req.SetBasicAuth(c[0], c[1])
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+			if w.Code != http.StatusUnauthorized {
+				t.Errorf("%s: %s: %d", prefix, name, w.Code)
+			}
+		}
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, prefix+"/applications/client/token",
+			strings.NewReader(fmt.Sprintf(`{"access_token":%q}`, own)))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != http.StatusUnauthorized {
+			t.Errorf("%s: no credentials: %d", prefix, w.Code)
+		}
+	}
+	h := f.Handler()
+	f.FailNext("/applications", githubfake.ServerError)
+	if w := check(t, h, "/api/v3", "client", "s3cret", own); w.Code < http.StatusInternalServerError {
+		t.Errorf("a server error: %d", w.Code)
+	}
+	if w := check(t, h, "/api/v3", "client", "s3cret", own); w.Code != http.StatusOK {
+		t.Errorf("the check after it: %d", w.Code)
+	}
+	f.FailNext("/applications", githubfake.Hang)
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v3/applications/client/token",
+		strings.NewReader(fmt.Sprintf(`{"access_token":%q}`, own)))
+	req.SetBasicAuth("client", "s3cret")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Body.Len() != 0 {
+		t.Errorf("a check with no answer: %d %s", w.Code, w.Body)
 	}
 }

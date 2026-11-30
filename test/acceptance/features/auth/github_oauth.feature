@@ -10,7 +10,8 @@ Feature: Sign-in through an organization's GitHub OAuth provider
   operations: oauthRedirect answers the authorization URL and a temporary
   token, oauthToken redeems GitHub's code with the state and that token
   and answers the session's ID, and oauthUser signs in with a GitHub token
-  the client holds. The identity is the user's numeric GitHub ID, its login
+  the client holds, once GitHub's check of the token, authenticated as the
+  provider's OAuth App, says the App issued it. The identity is the user's numeric GitHub ID, its login
   and name, its primary verified e-mail and the groups <org>/<team slug>;
   a user without an active membership of the GitHub organization is
   refused, and an admin of it holds organization-admin. GitHub reached at
@@ -91,6 +92,23 @@ Feature: Sign-in through an organization's GitHub OAuth provider
       | github.com               | no member        |
       | GitHub Enterprise Server | a pending member |
 
+  @op:oauthUser @case:denial
+  Scenario Outline: A GitHub token the provider's OAuth App did not issue signs no one in at <layout>
+    Given two infraweave servers, A and B, on one database, signing in through GitHub at <layout>
+    And the GitHub user "mona" is an admin of the GitHub organization in the teams "ops"
+    And the GitHub user "mona" holds a token another OAuth App issued kept as "appToken"
+    And the GitHub user "mona" holds a token no OAuth App issued kept as "personalToken"
+    When the browser sends "POST /api/v1/auth/github/user?organization={org}" with '{"token":"{appToken}"}' through A
+    Then it answers a 401 problem "unauthenticated"
+    When the browser sends "POST /api/v1/auth/github/user?organization={org}" with '{"token":"{personalToken}"}' through B
+    Then it answers a 401 problem "unauthenticated"
+    And no session was signed in through GitHub
+
+    Examples:
+      | layout                   |
+      | github.com               |
+      | GitHub Enterprise Server |
+
   @op:oauthRedirect @op:oauthToken @op:oauthUser @case:denial
   Scenario: A tier without the organization feature refuses GitHub's sign-in
     Given two infraweave servers, A and B, on one database, signing in through GitHub at github.com
@@ -151,6 +169,9 @@ Feature: Sign-in through an organization's GitHub OAuth provider
     Then it answers a 401 problem "unauthenticated"
     When the browser sends "POST /api/v1/auth/github/user?organization={org}" with '{"token":""}' through A
     Then it answers a 401 problem "unauthenticated"
+    Given GitHub answers its next "/applications/" with a server error
+    When the browser sends "POST /api/v1/auth/github/user?organization={org}" with '{"token":"{monaToken}"}' through A
+    Then it answers a 502 problem "upstream-error"
     Given GitHub answers its next "/user" with a server error
     When the browser sends "POST /api/v1/auth/github/user?organization={org}" with '{"token":"{monaToken}"}' through A
     Then it answers a 502 problem "upstream-error"
