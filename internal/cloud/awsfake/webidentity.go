@@ -272,11 +272,13 @@ const tagsClaim = "https://aws.amazon.com/tags"
 // STS's bounds on session tags: how many a session has, and the length
 // in characters of a key and of a value.
 const (
-	maxTags        = 50
-	maxTagKey      = 128
-	maxTagValue    = 256
-	invalidTagsMsg = "The session tags in the web identity token are invalid: "
+	maxTags     = 50
+	maxTagKey   = 128
+	maxTagValue = 256
 )
+
+// errInvalidTags is a token whose session tags break STS's rules.
+var errInvalidTags = errors.New("the session tags in the web identity token are invalid")
 
 // sessionTags are the session tags of claims' tagsClaim, as STS maps
 // them: each principal_tags key to its one value, and the
@@ -296,26 +298,26 @@ func sessionTags(claims federationtest.Claims) (map[string]string, []string, err
 		Transitive []string            `json:"transitive_tag_keys"` //nolint:tagliatelle // as above
 	}
 	if err := json.Unmarshal(b, &claim); err != nil {
-		return nil, nil, fmt.Errorf("%s%w", invalidTagsMsg, err)
+		return nil, nil, fmt.Errorf("%w: %w", errInvalidTags, err)
 	}
 	if len(claim.Principal) > maxTags {
-		return nil, nil, fmt.Errorf("%smore than %d tags", invalidTagsMsg, maxTags)
+		return nil, nil, fmt.Errorf("%w: more than %d tags", errInvalidTags, maxTags)
 	}
 	tags := make(map[string]string, len(claim.Principal))
 	for k, values := range claim.Principal {
 		switch {
 		case len(values) != 1:
-			return nil, nil, fmt.Errorf("%sthe tag %s has %d values, not one", invalidTagsMsg, k, len(values))
+			return nil, nil, fmt.Errorf("%w: the tag %s has %d values, not one", errInvalidTags, k, len(values))
 		case k == "" || utf8.RuneCountInString(k) > maxTagKey:
-			return nil, nil, fmt.Errorf("%sa key of %d characters", invalidTagsMsg, utf8.RuneCountInString(k))
+			return nil, nil, fmt.Errorf("%w: a key of %d characters", errInvalidTags, utf8.RuneCountInString(k))
 		case utf8.RuneCountInString(values[0]) > maxTagValue:
-			return nil, nil, fmt.Errorf("%sthe tag %s's value is over %d characters", invalidTagsMsg, k, maxTagValue)
+			return nil, nil, fmt.Errorf("%w: the tag %s's value is over %d characters", errInvalidTags, k, maxTagValue)
 		}
 		tags[k] = values[0]
 	}
 	for _, k := range claim.Transitive {
 		if _, ok := tags[k]; !ok {
-			return nil, nil, fmt.Errorf("%sthe transitive key %s is no tag", invalidTagsMsg, k)
+			return nil, nil, fmt.Errorf("%w: the transitive key %s is no tag", errInvalidTags, k)
 		}
 	}
 	return tags, claim.Transitive, nil
