@@ -60,7 +60,7 @@ paths:
         field: userSecurityKeyDeleteAll
         operation: mutation
         type: Mutation
-      x-infraweave-access: organization-admin-person
+      x-infraweave-access: organization
       x-infraweave-cost: standard
       x-infraweave-divergence:
         - DV-110
@@ -109,7 +109,7 @@ paths:
         field: securityKeys
         operation: query
         type: Query
-      x-infraweave-access: organization-admin-person
+      x-infraweave-access: organization
       x-infraweave-cost: standard
       x-infraweave-divergence:
         - DV-110
@@ -168,7 +168,7 @@ paths:
         field: securityKeyDelete
         operation: mutation
         type: Mutation
-      x-infraweave-access: organization-admin-person
+      x-infraweave-access: organization
       x-infraweave-cost: standard
       x-infraweave-divergence:
         - DV-110
