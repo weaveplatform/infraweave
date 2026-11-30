@@ -601,6 +601,44 @@ func TestAccServiceUpdate(t *testing.T) {
 	}
 }
 
+// TestAccServiceOIDCAudiences keeps a stack's OIDC audiences in the order
+// it names them, clears them on an update that omits them, and refuses
+// an empty, too long, non-ASCII, whitespace or repeated audience and
+// each one past five, naming the entry.
+func TestAccServiceOIDCAudiences(t *testing.T) {
+	ctx := t.Context()
+	f := newFixture(t)
+	if _, err := f.svc.Create(ctx, f.admin, "", false, "", input("Infra")); err != nil {
+		t.Fatal(err)
+	}
+	audiences := input("Infra")
+	audiences.OIDCAudiences = []string{"vault", "sts.amazonaws.com"}
+	if got, err := f.svc.Update(ctx, f.admin, "infra", kernel.Expect{}, audiences); err != nil ||
+		!reflect.DeepEqual(got.OIDCAudiences, []string{"vault", "sts.amazonaws.com"}) {
+		t.Errorf("Update with audiences = %+v, %v", got, err)
+	}
+	if got, err := f.svc.Stack(ctx, f.acct, "infra"); err != nil ||
+		!reflect.DeepEqual(got.OIDCAudiences, []string{"vault", "sts.amazonaws.com"}) {
+		t.Errorf("audiences read back %v, %v", got.OIDCAudiences, err)
+	}
+	if got, err := f.svc.Update(ctx, f.admin, "infra", kernel.Expect{}, input("Infra")); err != nil ||
+		got.OIDCAudiences == nil || len(got.OIDCAudiences) != 0 {
+		t.Errorf("an Update that omits audiences = %v, %v", got.OIDCAudiences, err)
+	}
+	audiences.OIDCAudiences = []string{
+		"a", "", "with space", strings.Repeat("x", 256), "a", "té", "b", "c",
+	}
+	if got := pointers(t, func() error {
+		_, err := f.svc.Update(ctx, f.admin, "infra", kernel.Expect{}, audiences)
+		return err
+	}()); !reflect.DeepEqual(got, []string{
+		"/oidcAudiences/1", "/oidcAudiences/2", "/oidcAudiences/3", "/oidcAudiences/4",
+		"/oidcAudiences/5", "/oidcAudiences/6", "/oidcAudiences/7",
+	}) {
+		t.Errorf("refused audiences name %v", got)
+	}
+}
+
 // authzGrant lets p perform action in space too.
 func (f fixture) authzGrant(p kernel.Principal, space kernel.ULID, action accessapi.Action) {
 	az := f.authz

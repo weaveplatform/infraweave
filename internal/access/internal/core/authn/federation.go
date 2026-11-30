@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/federation"
@@ -24,7 +25,9 @@ var errNoFederation = errors.New("no OIDC federation signer")
 // FederationToken is an OIDC federation token for r's run: the claims
 // federation.NewToken builds from the account's slug, its subject
 // template and the ancestry of r's space, which Subjects reads in the
-// transaction ctx carries, with a fresh ULID as its jti, signed by the
+// transaction ctx carries, r's OIDC audiences, and AWS session tags when
+// r's labels hold federation.SessionTagsLabel, with a fresh ULID as its
+// jti, signed by the
 // active federation key. It has no session row and nothing records it.
 // A parse run, an incomplete request and a rendered subject over its
 // bound are token.ErrRequest; a space the account lacks is the store's
@@ -43,20 +46,22 @@ func (s *Service) FederationToken(ctx context.Context, r accessapi.FederationReq
 		return accessapi.Token{}, fmt.Errorf("federation token for run %s: %w", r.Run, err)
 	}
 	claims, err := federation.NewToken(federation.Issue{
-		Issuer:     s.d.FederationIssuer,
-		Audience:   s.d.FederationAudience,
-		Account:    subject.Account,
-		Template:   subject.Template,
-		Spaces:     subject.Spaces,
-		CallerType: r.CallerType,
-		CallerID:   r.Caller,
-		RunType:    r.RunType,
-		Run:        r.Run,
-		Phase:      r.Phase,
-		Autodeploy: r.Autodeploy,
-		ID:         kernel.NewULID(),
-		Now:        s.d.Now(),
-		TTL:        s.d.FederationTTL,
+		Issuer:      s.d.FederationIssuer,
+		Audience:    s.d.FederationAudience,
+		Account:     subject.Account,
+		Template:    subject.Template,
+		Spaces:      subject.Spaces,
+		CallerType:  r.CallerType,
+		CallerID:    r.Caller,
+		RunType:     r.RunType,
+		Run:         r.Run,
+		Phase:       r.Phase,
+		Autodeploy:  r.Autodeploy,
+		Audiences:   r.Audiences,
+		SessionTags: slices.Contains(r.Labels, federation.SessionTagsLabel),
+		ID:          kernel.NewULID(),
+		Now:         s.d.Now(),
+		TTL:         s.d.FederationTTL,
 	})
 	if err != nil {
 		return accessapi.Token{}, fmt.Errorf("%w: federation token for run %s: %w", token.ErrRequest, r.Run, err)

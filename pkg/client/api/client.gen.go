@@ -9129,6 +9129,9 @@ type Stack struct {
 	// NotificationCount Number of the new stack notifications.
 	NotificationCount int32 `json:"notificationCount"`
 
+	// OidcAudiences Audiences the OIDC federation tokens of the stack's runs carry after the account's own, in order; empty when their aud is the account's audience alone.
+	OidcAudiences []string `json:"oidcAudiences"`
+
 	// Outputs The list of stack outputs, if any.
 	Outputs []StackOutput `json:"outputs"`
 
@@ -9906,6 +9909,9 @@ type StackInput struct {
 	// Namespace Namespace is the optional namespace which the repository belongs to. If not
 	// provided, the name of the linked GitHub account is used.
 	Namespace *string `json:"namespace,omitempty"`
+
+	// OidcAudiences Audiences the OIDC federation tokens of the stack's runs carry after the account's own, in this order: at most 5, each 1 to 255 characters of printable ASCII with no whitespace, none repeated. With any, the token's aud is a list whose first member is the account's audience; with none, aud is that one string. An update that omits it names none.
+	OidcAudiences *[]string `json:"oidcAudiences,omitempty"`
 
 	// ProjectRoot Project root is the optional directory relative to the workspace root
 	// containing the entrypoint to the Stack.

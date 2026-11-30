@@ -8,6 +8,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -243,6 +244,8 @@ func TestUnitHandoverFederationReissue(t *testing.T) {
 		federated(t, w, f, org, nil)
 		w.store.run.Type, w.store.run.State = tc.typ, tc.state
 		w.stacks.settings.Autodeploy = tc.autodeploy
+		w.stacks.settings.OIDCAudiences = []string{"vault", "sts.amazonaws.com"}
+		w.stacks.settings.Labels = []string{"feature:aws_oidc_session_tagging"}
 		got, err := w.reissue(t, w.run.ID)
 		want := workersapi.FederationToken{Raw: "oidc-" + string(tc.state), Expires: time.Unix(2e9+7, 0)}
 		if err != nil || got != want {
@@ -253,8 +256,9 @@ func TestUnitHandoverFederationReissue(t *testing.T) {
 			Account: w.run.Account, Run: w.run.ID, RunType: tc.typ,
 			CallerType: accessapi.FederationStack, Caller: "infra", Space: w.space,
 			Phase: tc.state, Autodeploy: tc.autodeploy,
+			Audiences: []string{"vault", "sts.amazonaws.com"}, Labels: []string{"feature:aws_oidc_session_tagging"},
 		}
-		if len(w.tokens.federation) != 1 || w.tokens.federation[0] != wantReq {
+		if len(w.tokens.federation) != 1 || !reflect.DeepEqual(w.tokens.federation[0], wantReq) {
 			t.Errorf("%s in %s: requests %+v, want %+v", tc.typ, tc.state, w.tokens.federation, wantReq)
 		}
 		if len(f.asked) != 1 || f.asked[0] != org.String()+" "+featuresapi.OIDCFederation {

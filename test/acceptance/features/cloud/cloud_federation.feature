@@ -14,7 +14,10 @@ Feature: Runs reach AWS, Google Cloud and Azure through their OIDC federation to
   against the discovery document and JWKS the servers serve before it
   matches it: AWS against the OIDC provider's client IDs and the role's
   StringEquals and StringLike conditions on the subject and audience,
-  whose * spans the subject's segments in order; Google against the
+  whose * spans the subject's segments in order, and, for a stack
+  labelled feature:aws_oidc_session_tagging, the principal tags its token
+  sets, which a role allowing sts:TagSession matches as
+  aws:RequestTag/<key>; Google against the
   workload identity provider's allowed audiences, its attribute mapping,
   which refuses a google.subject over 127 bytes, and its attribute
   condition; Entra against a federated credential's issuer, exact subject
@@ -114,6 +117,45 @@ Feature: Runs reach AWS, Google Cloud and Azure through their OIDC federation to
       | another account's token                     | oidc-provider-other-account.json | trust-stack.json | 0s    | legacy      | InvalidIdentityToken: Incorrect token audience |
       | an expired token                            | oidc-provider.json               | trust-stack.json | 2h    | legacy      | ExpiredTokenException                     |
       | a read token the role's condition excludes | oidc-provider.json               | trust-write.json | 0s    | legacy      | AccessDenied                              |
+
+  @case:success
+  Scenario: A stack labelled for AWS session tags assumes a role whose trust conditions on aws:RequestTag/callerId, and STS maps the token's tags to principal tags
+    Given AWS IAM holds the OIDC provider of the fixture "aws/oidc-provider.json" in the account "111111111111"
+    And the AWS role "arn:aws:iam::111111111111:role/deploy" trusts web identities as the fixture "aws/trust-session-tags.json" says
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","labels":["feature:aws_oidc_session_tagging"],"vendorConfig":{"opentofu":{}},"beforeInit":["t=$(printf %s \"$INFRAWEAVE_OIDC_TOKEN\" | tr . ,)","echo \"oidc token: $t\"","sh /mnt/workspace/aws-exchange.sh"]},"manageState":true}' through B
+    And token "h" creates the context "AWS" in the space "legacy", attached to the stack "infra", through A, mounting the fixtures "aws/aws-exchange.sh" and setting:
+      | AWS_ROLE_ARN                | arn:aws:iam::111111111111:role/deploy |
+      | AWS_WEB_IDENTITY_TOKEN_FILE | /mnt/workspace/infraweave.oidc        |
+      | AWS_ROLE_SESSION_NAME       | infraweave                            |
+      | AWS_ENDPOINT_URL_STS        | {aws.sts}                             |
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
+    And the answer's id names "run"
+    Then token "h" eventually reads the run "run" in the state "FINISHED" through B
+    And token "h" reads the run "run"'s INITIALIZING log through A, which holds "aws: assumed arn:aws:sts::111111111111:assumed-role/deploy/infraweave" and not "refused"
+    And the AWS token service exchanged the run "run"'s verified federation token with the subject "space:legacy:stack:infra:run_type:PROPOSED:scope:read"
+    And the AWS token service read the session tags "callerId=infra, callerType=stack, runId={run}, runType=PROPOSED, scope=read, spaceId=legacy", passing on "spaceId, callerId", in the run "run"'s tokens
+
+  @case:failure
+  Scenario Outline: A role whose trust conditions on aws:RequestTag/callerId refuses <refusal>
+    Given AWS IAM holds the OIDC provider of the fixture "aws/oidc-provider.json" in the account "111111111111"
+    And the AWS role "arn:aws:iam::111111111111:role/deploy" trusts web identities as the fixture "aws/trust-session-tags.json" says
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"<name>","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","labels":<labels>,"vendorConfig":{"opentofu":{}},"beforeInit":["t=$(printf %s \"$INFRAWEAVE_OIDC_TOKEN\" | tr . ,)","echo \"oidc token: $t\"","sh /mnt/workspace/aws-exchange.sh"]},"manageState":true}' through B
+    And token "h" creates the context "AWS" in the space "legacy", attached to the stack "<stack>", through A, mounting the fixtures "aws/aws-exchange.sh" and setting:
+      | AWS_ROLE_ARN                | arn:aws:iam::111111111111:role/deploy |
+      | AWS_WEB_IDENTITY_TOKEN_FILE | /mnt/workspace/infraweave.oidc        |
+      | AWS_ROLE_SESSION_NAME       | infraweave                            |
+      | AWS_ENDPOINT_URL_STS        | {aws.sts}                             |
+    When token "h" sends "POST /api/v1/stacks/<stack>/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
+    And the answer's id names "run"
+    Then token "h" eventually reads the run "run" in the state "FAILED" through B
+    And token "h" reads the run "run"'s INITIALIZING log through A, which holds "aws: refused" and not "aws: assumed"
+    And the AWS token service refused the run "run"'s federation token, answering "AccessDenied"
+    And the AWS token service read the session tags "<tags>", passing on "<passing>", in the run "run"'s tokens
+
+    Examples:
+      | refusal                                           | name  | stack | labels                                | tags                                                                                                | passing           |
+      | another stack's tagged token                      | Other | other | ["feature:aws_oidc_session_tagging"] | callerId=other, callerType=stack, runId={run}, runType=PROPOSED, scope=read, spaceId=legacy        | spaceId, callerId |
+      | the token of a stack without the label, which carries no tags | Infra | infra | []                       |                                                                                                     |                   |
 
   @case:success
   Scenario: Google exchanges the token of a run in a space and of a run in a space below it, whose paths the provider's condition admits, and impersonates the service account
