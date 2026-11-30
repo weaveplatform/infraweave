@@ -1,5 +1,12 @@
 // Package entrafake is Microsoft Entra ID and the Microsoft Graph
-// application routes for tests. Fake holds the tenants' registered clients,
+// application routes for tests. An application created through Graph
+// gains passwords through addPassword and removePassword, and federated
+// identity credentials, which Graph's names identify; Consent makes it
+// known in a customer's tenant with a service principal, after which the
+// token endpoint accepts it there with a current password that has not
+// reached its endDateTime on the fake's clock, or with an assertion its
+// federated credentials match, and the servicePrincipals listing answers
+// that service principal to a token of that tenant. Fake holds the tenants' registered clients,
 // each with a client secret or a federated assertion it accepts, or the
 // federated identity credentials a run's OIDC federation token matches,
 // and the applications created through Graph. It answers a tenant's OpenID
@@ -28,9 +35,20 @@
 //
 // It serves GET /{tenant}/v2.0/.well-known/openid-configuration, POST
 // /{tenant}/oauth2/v2.0/token with a form body, and POST and GET
-// /v1.0/applications, GET and DELETE /v1.0/applications/{id} with a JSON
-// body; the GET of /v1.0/applications takes $filter=displayName eq '<name>'
-// alone, and answers 400 Request_UnsupportedQuery to any other filter.
+// /v1.0/applications, GET and DELETE /v1.0/applications/{id}, POST
+// /v1.0/applications/{id}/addPassword and removePassword, GET and POST
+// /v1.0/applications/{id}/federatedIdentityCredentials, DELETE
+// /v1.0/applications/{id}/federatedIdentityCredentials/{name} and GET
+// /v1.0/servicePrincipals with a JSON body; the GET of
+// /v1.0/applications takes $filter=displayName eq '<name>' alone, and
+// answers 400 Request_UnsupportedQuery to any other filter, as the
+// servicePrincipals listing does for any filter but appId eq '<id>'. A
+// password refused answers AADSTS7000215, or AADSTS7000222 once it has
+// expired; removing a password the application lacks answers 400
+// Request_BadRequest, and a federated credential whose name, or whose
+// issuer and subject, another holds answers 409
+// Request_MultipleObjectsWithSameKeyValue, one past an application's
+// twentieth 400 Request_BadRequest.
 // An unknown client or a wrong secret or assertion answers 401
 // invalid_client, a federated assertion with the AADSTS code of the
 // check it fails and never the assertion itself; a Graph request without one of its tokens answers 401

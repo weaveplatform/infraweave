@@ -260,8 +260,10 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	stacks.BindManagedState(state.ManagedState())
 	stacks.BindStateRollbacks(state.StateRollbacks())
 	access.ResolveSubjects(stateassembly.Entity, state.SpaceOf())
-	cloud := cloudassembly.New(cloudassembly.Deps{
+	cloud, err := cloudassembly.New(cloudassembly.Deps{
 		DB:           db.Primary(),
+		Keys:         keys,
+		Trusts:       access.FederationTrusts(),
 		Spaces:       access.Spaces(),
 		Accounts:     access.Accounts(),
 		Stacks:       stacks.Stacks(),
@@ -270,6 +272,9 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Organization: access.AccountOrganization,
 		Settings:     c.Cloud,
 	})
+	if err != nil {
+		return Domains{}, err //nolint:wrapcheck // names the instrument
+	}
 	access.GuardSpaces(cloud.SpaceGuard())
 	stacks.GuardStacks(cloud.StackGuard())
 	access.ResolveSubjects(cloudassembly.Entity, cloud.SpaceOf())
@@ -403,5 +408,6 @@ func newKinds() *outbox.Kinds {
 // over q, which the scheduler role runs, logging to log.
 func (d Domains) cron(q tx.Querier, log *slog.Logger) []cron.Task {
 	return slices.Concat(d.Access.Cron(), d.Vendors.Cron(log), d.Workers.Cron(),
-		d.Policies.Cron(), d.Runs.Cron(log), d.State.Cron(log), d.VCS.Cron(), d.Events.Cron(), []cron.Task{orphansTask(q, log)})
+		d.Policies.Cron(), d.Runs.Cron(log), d.State.Cron(log), d.Cloud.Cron(log), d.VCS.Cron(), d.Events.Cron(),
+		[]cron.Task{orphansTask(q, log)})
 }

@@ -3,6 +3,7 @@ package pg_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -20,8 +21,9 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 )
 
-// apps is a fake Graph: the applications it holds by object ID, the
-// failures it answers next, and every delete it was asked for.
+// apps is a fake Graph: the applications it holds by object ID, with
+// their passwords' key IDs and their federated credentials, the failures
+// it answers next, and every delete it was asked for.
 type apps struct {
 	mu        sync.Mutex
 	held      map[string]string
@@ -29,6 +31,92 @@ type apps struct {
 	createErr error
 	deleteErr error
 	deleted   []string
+	passwords map[string][]string
+	creds     map[string][]core.FederatedCredential
+	keys      int
+	// passwordErr fails adding and removing passwords, credErr every
+	// federated credential call, and spErr reading a service principal.
+	passwordErr, credErr, spErr error
+}
+
+func (a *apps) AddPassword(_ context.Context, id string, _ time.Time) (core.ClientSecret, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.passwordErr != nil {
+		return core.ClientSecret{}, a.passwordErr
+	}
+	if a.passwords == nil {
+		a.passwords = map[string][]string{}
+	}
+	a.keys++
+	key := fmt.Sprintf("key-%d", a.keys)
+	a.passwords[id] = append(a.passwords[id], key)
+	return core.ClientSecret{KeyID: key, Value: core.Secret("secret-" + key)}, nil
+}
+
+func (a *apps) RemovePassword(_ context.Context, id, key string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.passwordErr != nil {
+		return a.passwordErr
+	}
+	a.passwords[id] = slices.DeleteFunc(a.passwords[id], func(k string) bool { return k == key })
+	return nil
+}
+
+func (a *apps) Passwords(_ context.Context, id string) ([]string, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.passwords[id]), a.passwordErr
+}
+
+func (a *apps) FederatedCredentials(_ context.Context, id string) ([]core.FederatedCredential, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.creds[id]), a.credErr
+}
+
+func (a *apps) AddFederatedCredential(_ context.Context, id string, c core.FederatedCredential) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.credErr != nil {
+		return a.credErr
+	}
+	if a.creds == nil {
+		a.creds = map[string][]core.FederatedCredential{}
+	}
+	a.creds[id] = append(a.creds[id], c)
+	return nil
+}
+
+func (a *apps) DeleteFederatedCredential(_ context.Context, id, name string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.credErr != nil {
+		return a.credErr
+	}
+	a.creds[id] = slices.DeleteFunc(a.creds[id], func(c core.FederatedCredential) bool { return c.Name == name })
+	return nil
+}
+
+func (a *apps) ServicePrincipal(context.Context, string, string, core.Secret) (string, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return "sp-object", a.spErr
+}
+
+// passwordsOf are the key IDs of the passwords of the application id.
+func (a *apps) passwordsOf(id string) []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.passwords[id])
+}
+
+// credsOf are the federated credentials of the application id.
+func (a *apps) credsOf(id string) []core.FederatedCredential {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.creds[id])
 }
 
 func (a *apps) Create(_ context.Context, name string) (core.Application, error) {
@@ -220,7 +308,7 @@ func TestAccAzureCreateRefuses(t *testing.T) {
 	f.apps.createErr = nil
 	// An account whose slug cannot be read names no application.
 	svc := core.New(core.Deps{
-		Store: f.store, Azure: pg.NewAzure(f.db), Applications: f.apps, DB: f.db, Spaces: f.spaces,
+		Store: f.store, Azure: pg.NewAzure(f.db, f.keys), Applications: f.apps, DB: f.db, Spaces: f.spaces,
 		Accounts: accounts{err: errBroken}, Stacks: f.stacks, Authz: f.authzOf(), Roles: f.roles,
 	})
 	if _, err := svc.CreateAzure(ctx, f.admin, core.AzureInput{Name: "slugless", TenantID: customer}); !errors.Is(err, errBroken) {
@@ -243,7 +331,7 @@ func TestAccAzureAbandon(t *testing.T) {
 	// The space is readable before Graph is called, and gone by the
 	// transaction's hold.
 	svc := core.New(core.Deps{
-		Store: f.store, Azure: pg.NewAzure(f.db), Applications: f.apps, DB: f.db,
+		Store: f.store, Azure: pg.NewAzure(f.db, f.keys), Applications: f.apps, DB: f.db,
 		Spaces: holdFails{f.spaces, errBroken}, Accounts: accounts{}, Stacks: f.stacks,
 		Authz: f.authzOf(), Roles: f.roles, Now: func() time.Time { return f.now },
 	})
@@ -277,7 +365,7 @@ func TestAccAzureAbandonAdopted(t *testing.T) {
 		GraphEndpoint: srv.URL, CAFile: ca,
 	}, azure.Options{Backoff: time.Millisecond, Deadline: 5 * time.Second})}
 	svc := core.New(core.Deps{
-		Store: f.store, Azure: pg.NewAzure(f.db), Applications: graph, DB: f.db,
+		Store: f.store, Azure: pg.NewAzure(f.db, f.keys), Applications: graph, DB: f.db,
 		Spaces: holdFails{f.spaces, errBroken}, Accounts: accounts{}, Stacks: f.stacks,
 		Authz: f.authzOf(), Roles: f.roles, Now: func() time.Time { return f.now },
 	})
@@ -395,7 +483,7 @@ func TestAccAzureUpdateConsentAndDelete(t *testing.T) {
 	if _, err := f.svc.DeleteAzure(ctx, f.admin, i.ID.String(), kernel.Expect{}); !isMissing(err) {
 		t.Fatalf("a second delete: %v", err)
 	}
-	if ids, _ := pg.NewAzure(f.db).AttachedStacks(ctx, f.acct); len(ids) != 0 {
+	if ids, _ := pg.NewAzure(f.db, f.keys).AttachedStacks(ctx, f.acct); len(ids) != 0 {
 		t.Fatalf("attachments outlived the integration: %v", ids)
 	}
 	want := []string{
@@ -414,7 +502,7 @@ func TestAccAzureUnsupported(t *testing.T) {
 	ctx := t.Context()
 	i := f.createAzure(t, "prod", "team", core.AzureInput{})
 	svc := core.New(core.Deps{
-		Store: f.store, Azure: pg.NewAzure(f.db), DB: f.db, Spaces: f.spaces, Accounts: accounts{},
+		Store: f.store, Azure: pg.NewAzure(f.db, f.keys), DB: f.db, Spaces: f.spaces, Accounts: accounts{},
 		Stacks: f.stacks, Authz: f.authzOf(), Roles: f.roles,
 		Enabled: func(context.Context, kernel.AccountID) (bool, error) { return true, nil },
 	})
@@ -503,7 +591,7 @@ func TestAccAzureAttachments(t *testing.T) {
 	if err != nil || *up.Subscription != sub2 {
 		t.Fatalf("update %+v %v", up, err)
 	}
-	stored, err := pg.NewAzure(f.db).Attachment(ctx, f.acct, a.ID)
+	stored, err := pg.NewAzure(f.db, f.keys).Attachment(ctx, f.acct, a.ID)
 	if err != nil || *stored.Subscription != sub2 {
 		t.Fatalf("stored %+v %v", stored, err)
 	}
@@ -599,7 +687,7 @@ func TestAccAzureGuards(t *testing.T) {
 	if err := stack.Deleting(ctx, f.web); err != nil {
 		t.Fatal(err)
 	}
-	if ids, err := pg.NewAzure(f.db).AttachedStacks(ctx, f.acct); err != nil || len(ids) != 0 {
+	if ids, err := pg.NewAzure(f.db, f.keys).AttachedStacks(ctx, f.acct); err != nil || len(ids) != 0 {
 		t.Fatalf("attached stacks = %v, %v", ids, err)
 	}
 }
@@ -608,11 +696,11 @@ func TestAccAzureGuards(t *testing.T) {
 func TestAccAzureStore(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	s := pg.NewAzure(f.db)
+	s := pg.NewAzure(f.db, f.keys)
 	i := f.createAzure(t, "prod", "team", core.AzureInput{})
 	dup := i
 	dup.ID = kernel.NewULID()
-	if err := s.Create(ctx, dup); !isTaken(err) {
+	if err := s.Create(ctx, dup, nil); !isTaken(err) {
 		t.Fatalf("a taken name: %v", err)
 	}
 	other := f.createAzure(t, "other", "team", core.AzureInput{})
@@ -698,7 +786,7 @@ func TestAccAzurePurge(t *testing.T) {
 	if f.apps.count() != 0 {
 		t.Fatalf("%d applications outlived the purge", f.apps.count())
 	}
-	if ids, _ := pg.NewAzure(f.db).AttachedStacks(ctx, f.acct); len(ids) != 0 {
+	if ids, _ := pg.NewAzure(f.db, f.keys).AttachedStacks(ctx, f.acct); len(ids) != 0 {
 		t.Fatal("attachments outlived the purge")
 	}
 }
@@ -708,7 +796,7 @@ func TestAccAzurePurge(t *testing.T) {
 // refusal.
 func TestAccAzureStoreUnavailable(t *testing.T) {
 	db := pool(t)
-	s := pg.NewAzure(db)
+	s := pg.NewAzure(db, nil)
 	db.Close()
 	ctx := t.Context()
 	acct, id := kernel.NewAccountID(), kernel.NewULID()
@@ -723,8 +811,13 @@ func TestAccAzureStoreUnavailable(t *testing.T) {
 	_, attErr := s.Attachment(ctx, acct, id)
 	_, attsErr := s.Attachments(ctx, acct, []kernel.ULID{id}, false)
 	_, stacksErr := s.AttachedStacks(ctx, acct)
+	_, secretErr := s.Secret(ctx, acct, id)
+	_, dueErr := s.Maintainable(ctx, time.Now(), time.Now(), core.AzureKey{}, 1)
 	for n, err := range []error{
-		s.Create(ctx, i), s.Write(ctx, i), getErr, byIDsErr, listErr, labelErr, inErr, countErr,
+		secretErr, dueErr, s.SetCredential(ctx, i, nil), s.Rotate(ctx, i, core.ClientSecret{}),
+		s.ForgetPrevious(ctx, acct, id), s.SetRotationFailing(ctx, acct, id, nil),
+		s.SetServicePrincipal(ctx, acct, id, "sp"),
+		s.Create(ctx, i, nil), s.Write(ctx, i), getErr, byIDsErr, listErr, labelErr, inErr, countErr,
 		oldErr, s.Delete(ctx, acct, id), s.Attach(ctx, core.Attachment{Account: acct, ID: id}),
 		s.SetAttachment(ctx, acct, id, true, false, nil), attErr, s.Detach(ctx, acct, id), attsErr,
 		stacksErr, s.DeleteStack(ctx, acct, id),

@@ -3,6 +3,11 @@
 // trust checks and runs' handovers assume roles through, and the Entra ID
 // and Microsoft Graph that create and delete Azure integrations'
 // applications, which fakes serve, and the credentials STS issues runs.
+// An Azure integration's runs reach the same Entra ID over plain HTTP on
+// the host's loopback, with the client secret or the federation token the
+// server hands them; steps consent for a customer's tenant, check the
+// passwords and federated credentials Graph holds and the tokens Entra
+// issued, and search the scenario for any password's value.
 // It also serves the token services a run exchanges its OIDC federation
 // token at, AWS STS, Google's Security Token Service and IAM Credentials,
 // and Entra ID, each configured from the relying-party fixtures of

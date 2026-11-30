@@ -86,6 +86,38 @@ type FederationRequest struct {
 	Autodeploy bool
 }
 
+// FederationTrustRequest names the runs a relying party trusts ahead of
+// them: the account, the caller, FederationStack or FederationModule, by
+// slug, the caller's space, and the run type and scope, "read" or
+// "write", of the runs.
+type FederationTrustRequest struct {
+	Account    kernel.AccountID
+	CallerType string
+	Caller     string
+	Space      kernel.ULID
+	RunType    kernel.RunType
+	Scope      string
+}
+
+// FederationTrust is what an OIDC federation token of the runs a
+// FederationTrustRequest names carries, which a relying party matches
+// exactly: its iss, the account's audience, which every such token's aud
+// holds, and its sub.
+type FederationTrust struct {
+	Issuer, Audience, Subject string
+}
+
+// ErrRunSubject reports an account whose subject template names {runId},
+// so no subject is known before its run exists.
+var ErrRunSubject = errors.New("the account's OIDC subject template names each run's ID")
+
+// FederationTrusts renders the claims a relying party trusts the OIDC
+// federation tokens of a caller's runs by, as the token those runs
+// receive renders them. A template that names {runId} is ErrRunSubject.
+type FederationTrusts interface {
+	FederationTrust(ctx context.Context, r FederationTrustRequest) (FederationTrust, error)
+}
+
 // Tokens mints and verifies the tokens the worker protocol hands out. A
 // worker session token names a worker and positive certificate serial, and lives
 // auth.tokens.worker.ttl; a

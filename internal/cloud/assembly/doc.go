@@ -16,6 +16,12 @@
 // stacksapi.StackCredentials it binds there too, whose view lists the
 // computed credential variables; Credentials is the cloudapi.Credentials
 // it binds into runs, whose handovers hand each phase its credentials.
+// SealedColumns are its sealed columns, which internal/app joins into the
+// reseal registry, and Cron is Rotate, the hourly
+// cloud.azure.secrets.rotate task that rotates Azure integrations' client
+// secrets and keeps federated ones' credentials in step with their
+// attachments, logging and counting on FailingMetric each integration
+// whose maintenance has failed for 48 hours.
 // Settings are cloud.aws, where the server reaches
 // AWS STS with the credentials of the SDK's default chain, and cloud.azure,
 // the operator's Entra application, whose credential azidentity's default
@@ -29,7 +35,8 @@
 //
 // It imports the domain's aws, azure, core, http and pg packages, the
 // access, cloud, features and stacks api packages, internal/kernel,
-// platform/gen/api, the AWS SDK's STS client and platform/sql's integrity
-// and migrate packages. Only
+// platform/cron, platform/crypt, platform/gen/api, platform/queue, the
+// AWS SDK's STS client, OpenTelemetry's metric API and platform/sql's
+// integrity and migrate packages. Only
 // internal/app and cmd/ import it, as the constructors rule enforces.
 package assembly

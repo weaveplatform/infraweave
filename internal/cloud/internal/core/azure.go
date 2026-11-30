@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -25,6 +26,15 @@ import (
 // ConsentAt name who made the latest statement, or cleared it, and when.
 // An integration with Autoattach enabled has a DefaultSubscription, which
 // its automatic attachments use.
+//
+// Credential is how the application authenticates runs. A
+// CredentialClientSecret integration holds the application's current
+// password, whose Graph key ID is SecretKeyID and which was stored at
+// SecretAt, and, for PreviousLifetime after PreviousReplacedAt, the one
+// it replaced, PreviousKeyID; their values live sealed in the store
+// alone. A CredentialFederated integration holds none. RotationFailing
+// is when the current run of failed maintenance began, nil while it
+// succeeds.
 type AzureIntegration struct {
 	Account             kernel.AccountID
 	ID                  kernel.ULID
@@ -41,6 +51,12 @@ type AzureIntegration struct {
 	ConsentProvided     bool
 	ConsentActor        *string
 	ConsentAt           *time.Time
+	Credential          CredentialType
+	SecretKeyID         string
+	SecretAt            *time.Time
+	PreviousKeyID       string
+	PreviousReplacedAt  *time.Time
+	RotationFailing     *time.Time
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
 	Version             int64
@@ -48,7 +64,8 @@ type AzureIntegration struct {
 
 // AzureInput is what a create or an update sets of an Azure integration.
 // Space is the space's slug, the account's top space when empty; TenantID
-// is read on create alone.
+// is read on create alone. Credential empty is CredentialClientSecret on
+// create, and keeps the integration's on update.
 type AzureInput struct {
 	Name                string
 	Space               string
@@ -56,6 +73,7 @@ type AzureInput struct {
 	DefaultSubscription *string
 	Labels              []string
 	Autoattach          bool
+	Credential          CredentialType
 }
 
 // Application is an Entra application the installation created: its
@@ -68,10 +86,25 @@ type Application struct {
 // Applications is the installation's Microsoft Graph client: Create
 // creates a multi-tenant application named displayName, and Delete
 // deletes one by its object ID, an application already gone included.
-// Either answers a *GraphFailure when Graph fails beyond its retries.
+// AddPassword adds a password to the application objectID that expires
+// at expires, and RemovePassword removes one by its key ID, one already
+// gone included; Passwords lists the key IDs of its passwords.
+// FederatedCredentials lists its federated identity credentials,
+// AddFederatedCredential adds one and DeleteFederatedCredential deletes
+// one by name, one already gone included. ServicePrincipal reads the
+// object ID of the service principal of the application appID in
+// tenant, signing in to tenant as the application with secret. Each
+// answers a *GraphFailure when Graph or Entra fails beyond its retries.
 type Applications interface {
 	Create(ctx context.Context, displayName string) (Application, error)
 	Delete(ctx context.Context, objectID string) error
+	AddPassword(ctx context.Context, objectID string, expires time.Time) (ClientSecret, error)
+	RemovePassword(ctx context.Context, objectID, keyID string) error
+	Passwords(ctx context.Context, objectID string) ([]string, error)
+	FederatedCredentials(ctx context.Context, objectID string) ([]FederatedCredential, error)
+	AddFederatedCredential(ctx context.Context, objectID string, c FederatedCredential) error
+	DeleteFederatedCredential(ctx context.Context, objectID, name string) error
+	ServicePrincipal(ctx context.Context, tenant, appID string, secret Secret) (string, error)
 }
 
 // GraphFailure is Microsoft Graph failing a call beyond its retries: its
@@ -148,6 +181,11 @@ func checkAzure(in AzureInput, create bool) error {
 	if in.Autoattach && in.DefaultSubscription == nil {
 		add("defaultSubscriptionId", kernel.ReasonRule,
 			"Auto-attachment needs a default subscription for the stacks its labels attach to.")
+	}
+	switch in.Credential {
+	case "", CredentialClientSecret, CredentialFederated:
+	default:
+		add("credentialType", kernel.ReasonFormat, "credentialType is CLIENT_SECRET or FEDERATED_CREDENTIAL.")
 	}
 	if len(errs) > 0 {
 		return &kernel.Invalid{Detail: azureInvalidDetail, Errors: errs}
@@ -270,11 +308,14 @@ func (s *Service) AzureEnabled(ctx context.Context, acct kernel.AccountID) (bool
 }
 
 // CreateAzure creates an Azure integration of p's account from in, with
-// its Entra application. The route has decided SPACE_ADMIN on in's
-// space; its refusals point into azureIntegrationCreate's body. Graph is
-// called outside the transaction that stores the integration, and an
-// application whose integration is not stored is deleted again, so a
-// failure leaves neither.
+// its Entra application and, for a client secret integration, the
+// application's first password, sealed with the row. The route has
+// decided SPACE_ADMIN on in's space; its refusals point into
+// azureIntegrationCreate's body. Graph creates the application outside
+// the transaction that stores the integration, and an application whose
+// integration is not stored is deleted again, so a failure leaves
+// neither. A federated credential integration's application gains, in
+// that transaction, the credentials its automatic attachments need.
 func (s *Service) CreateAzure(ctx context.Context, p kernel.Principal, in AzureInput) (AzureIntegration, error) {
 	if s.apps == nil {
 		return AzureIntegration{}, ErrAzureUnsupported
@@ -299,7 +340,7 @@ func (s *Service) CreateAzure(ctx context.Context, p kernel.Principal, in AzureI
 	now := s.now()
 	i := AzureIntegration{
 		ID: kernel.NewULID(), Account: p.AccountID, TenantID: strings.ToLower(in.TenantID),
-		CreatedAt: now, UpdatedAt: now, Version: 1,
+		Credential: cmp.Or(in.Credential, CredentialClientSecret), CreatedAt: now, UpdatedAt: now, Version: 1,
 	}
 	i.DisplayName = DisplayName(account, i.ID)
 	applyAzure(&i, space, in)
@@ -308,12 +349,24 @@ func (s *Service) CreateAzure(ctx context.Context, p kernel.Principal, in AzureI
 		return AzureIntegration{}, err //nolint:wrapcheck // the adapter's errors are the answers
 	}
 	i.ApplicationID, i.ObjectID = app.AppID, app.ObjectID
+	var secret *ClientSecret
+	if i.Credential == CredentialClientSecret {
+		pw, err := s.addSecret(ctx, i, now)
+		if err != nil {
+			s.abandon(ctx, app.ObjectID)
+			return AzureIntegration{}, err
+		}
+		secret, i.SecretKeyID, i.SecretAt = &pw, pw.KeyID, &pw.At
+	}
 	err = tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
 		if _, err := s.space(ctx, p, in.Space); err != nil {
 			return err
 		}
-		if err := s.azure.Create(ctx, i); err != nil {
+		if err := s.azure.Create(ctx, i, secret); err != nil {
 			return err //nolint:wrapcheck // the store names the write
+		}
+		if err := s.trustIfFederated(ctx, i); err != nil {
+			return err
 		}
 		return s.auditAzure(ctx, p, AzureActionCreate, "CREATE", i, nil, in)
 	})
@@ -342,7 +395,11 @@ func (s *Service) abandon(ctx context.Context, id string) {
 // The route has decided SPACE_ADMIN on the integration's space; a move to
 // another space also needs SPACE_ADMIN there, and is refused when a stack
 // attached to the integration by hand could no longer reach it. Its
-// refusals point into azureIntegrationUpdate's body.
+// refusals point into azureIntegrationUpdate's body. A change of
+// credential type switches the application's credential in Graph within
+// the transaction, as switchCredential does, and a federated credential
+// integration's credentials follow its attachments, which its labels may
+// have changed.
 func (s *Service) UpdateAzure(ctx context.Context, p kernel.Principal, id string, expect kernel.Expect, in AzureInput) (AzureIntegration, error) {
 	if err := checkAzure(in, false); err != nil {
 		return AzureIntegration{}, err
@@ -373,6 +430,9 @@ func (s *Service) UpdateAzure(ctx context.Context, p kernel.Principal, id string
 		i.UpdatedAt = s.now()
 		if err := s.azure.Write(ctx, i); err != nil {
 			return err //nolint:wrapcheck // the store names the write
+		}
+		if err := s.switchCredential(ctx, &i, cmp.Or(in.Credential, i.Credential)); err != nil {
+			return err
 		}
 		return s.auditAzure(ctx, p, AzureActionUpdate, "UPDATE", i, nil, in)
 	})

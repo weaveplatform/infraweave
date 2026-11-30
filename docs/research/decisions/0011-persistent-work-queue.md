@@ -274,7 +274,8 @@ once by three rules.
   `CompleteTx`.
 - **Periodic tasks** use the same ticker, with `unique_key = name` and
   `Ignore`, so a slow task never overlaps itself. Each record registers its
-  own; the tasks of decisions 0005 to 0013 are:
+  own; the tasks of decisions 0005 to 0013, and of the cloud integrations,
+  are:
 
   | Task | Interval | Owner |
   |---|---|---|
@@ -289,6 +290,7 @@ once by three rules.
   | `state.retention` | 1 day | [0010](0010-state-backend.md) |
   | `vcs.deliveries.prune` | 1 hour | [0012](0012-vcs-integration-model.md) |
   | `secrets.rotate` | 1 day | [0013](0013-secrets-at-rest.md) |
+  | `cloud.azure.secrets.rotate` | 1 hour: a client secret is replaced once it is a day old, the one it replaced removed a day later, and federated credentials brought in line with their attachments | [0021](0021-capability-scope-and-supersession.md) |
 
 ### Shutdown
 

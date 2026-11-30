@@ -145,7 +145,7 @@ func (s Server) AzureIntegrationCreate(ctx context.Context, req api.AzureIntegra
 	i, err := s.svc.CreateAzure(ctx, p, core.AzureInput{
 		Name: b.Name, Space: deref(b.Space), TenantID: b.TenantID,
 		DefaultSubscription: b.DefaultSubscriptionId, Labels: b.Labels,
-		Autoattach: deref(b.AutoattachEnabled),
+		Autoattach: deref(b.AutoattachEnabled), Credential: credentialOf(b.CredentialType),
 	})
 	if err != nil {
 		return nil, cloudError(err)
@@ -161,8 +161,17 @@ func (s Server) AzureIntegrationCreate(ctx context.Context, req api.AzureIntegra
 func azureUpdateInput(b api.AzureIntegrationUpdateRequest) core.AzureInput {
 	return core.AzureInput{
 		Name: b.Name, Space: deref(b.Space), DefaultSubscription: b.DefaultSubscriptionId,
-		Labels: b.Labels, Autoattach: deref(b.AutoattachEnabled),
+		Labels: b.Labels, Autoattach: deref(b.AutoattachEnabled), Credential: credentialOf(b.CredentialType),
 	}
+}
+
+// credentialOf is a body's credentialType as the service reads it, empty
+// when the body leaves it out.
+func credentialOf(t *api.AzureIntegrationCredentialType) core.CredentialType {
+	if t == nil {
+		return ""
+	}
+	return core.CredentialType(*t)
 }
 
 // AzureIntegrationUpdate replaces an Azure integration's settings with its

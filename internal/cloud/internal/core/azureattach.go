@@ -57,7 +57,9 @@ func (s *Service) azureIntegration(ctx context.Context, p kernel.Principal, id s
 // nil, and answers the attachment with the stack. The route has decided
 // STACK_AZURE_INTEGRATION_ATTACH in the stack's space; the caller must
 // read the integration too, and an integration outside the stack's reach
-// is refused. Its refusals point into azureIntegrationAttach's body.
+// is refused. Its refusals point into azureIntegrationAttach's body. A
+// federated credential integration's application gains the credentials
+// the attachment needs in the same transaction.
 func (s *Service) AttachAzure(ctx context.Context, p kernel.Principal, slug, id string, read, write bool, sub *string) (Attachment, stacksapi.Stack, error) {
 	if err := sides("", read, write); err != nil {
 		return Attachment{}, stacksapi.Stack{}, err
@@ -94,6 +96,9 @@ func (s *Service) AttachAzure(ctx context.Context, p kernel.Principal, slug, id 
 		if err := s.azure.Attach(ctx, a); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
+		if err := s.trustIfFederated(ctx, i); err != nil {
+			return err
+		}
 		return s.auditAzure(ctx, p, AzureActionAttach, "CREATE", i, &st, attachmentBody(read, write, sub))
 	})
 	return a, st, err //nolint:wrapcheck // each step in the transaction names itself
@@ -109,10 +114,11 @@ func attachmentBody(read, write bool, sub *string) any {
 	}{read, write, sub}
 }
 
-// holdAzure locks i's row FOR SHARE and checks it is the version the
-// caller read, so neither a move nor a delete passes the write unseen.
+// holdAzure locks i's row as azureLock says and checks it is the version
+// the caller read, so neither a move nor a delete passes the write
+// unseen.
 func (s *Service) holdAzure(ctx context.Context, i AzureIntegration) error {
-	now, err := s.azure.Get(ctx, i.Account, i.ID, Share)
+	now, err := s.azure.Get(ctx, i.Account, i.ID, azureLock(i))
 	if errors.Is(err, ErrNotFound) {
 		return azureMissing(i.ID.String())
 	} else if err != nil {
@@ -152,7 +158,8 @@ func (s *Service) AzureAttachmentSpaceOf(ctx context.Context, acct kernel.Accoun
 // UpdateAzureAttachment sets which sides p's account's Azure attachment
 // id serves and the subscription it uses, and answers it with its stack.
 // The route has decided STACK_AZURE_INTEGRATION_UPDATE in the stack's
-// space.
+// space. A federated credential integration's credentials follow the
+// sides in the same transaction.
 func (s *Service) UpdateAzureAttachment(ctx context.Context, p kernel.Principal, id string, read, write bool, sub *string) (Attachment, stacksapi.Stack, error) {
 	if err := sides("", read, write); err != nil {
 		return Attachment{}, stacksapi.Stack{}, err
@@ -182,6 +189,9 @@ func (s *Service) UpdateAzureAttachment(ctx context.Context, p kernel.Principal,
 		if err := s.azure.SetAttachment(ctx, p.AccountID, a.ID, read, write, sub); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
+		if err := s.trustIfFederated(ctx, i); err != nil {
+			return err
+		}
 		return s.auditAzure(ctx, p, AzureActionAttachment, "UPDATE", i, &st, attachmentBody(read, write, sub))
 	})
 	a.Read, a.Write, a.Subscription = read, write, sub
@@ -190,7 +200,10 @@ func (s *Service) UpdateAzureAttachment(ctx context.Context, p kernel.Principal,
 
 // DetachAzure deletes p's account's Azure attachment id and answers it as
 // it was, with its stack. The route has decided
-// STACK_AZURE_INTEGRATION_DETACH in the stack's space.
+// STACK_AZURE_INTEGRATION_DETACH in the stack's space. A federated
+// credential integration's application loses the credentials no other
+// attachment needs in the same transaction, whose row lock FOR UPDATE
+// orders it with every other change of them.
 func (s *Service) DetachAzure(ctx context.Context, p kernel.Principal, id string) (Attachment, stacksapi.Stack, error) {
 	a, err := s.azureAttachment(ctx, p.AccountID, id)
 	if err != nil {
@@ -198,7 +211,7 @@ func (s *Service) DetachAzure(ctx context.Context, p kernel.Principal, id string
 	}
 	var st stacksapi.Stack
 	err = tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
-		i, err := s.azure.Get(ctx, p.AccountID, a.Integration, Share)
+		i, err := s.azure.Get(ctx, p.AccountID, a.Integration, Update)
 		if err != nil {
 			return err //nolint:wrapcheck // the store names the read
 		}
@@ -207,6 +220,9 @@ func (s *Service) DetachAzure(ctx context.Context, p kernel.Principal, id string
 		}
 		if err := s.azure.Detach(ctx, p.AccountID, a.ID); err != nil {
 			return err //nolint:wrapcheck // the store names the write
+		}
+		if err := s.trustIfFederated(ctx, i); err != nil {
+			return err
 		}
 		return s.auditAzure(ctx, p, AzureActionDetach, "DELETE", i, &st, nil)
 	})

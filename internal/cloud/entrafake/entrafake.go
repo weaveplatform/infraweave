@@ -71,13 +71,15 @@ type RequiredResourceAccess struct {
 }
 
 // Application is a Graph application: ID is its object ID, AppID its
-// application (client) ID, and Owner the client that created it.
+// application (client) ID, Owner the client that created it, and
+// PasswordCredentials its passwords, without their values.
 type Application struct {
 	ID                     string                   `json:"id"`
 	AppID                  string                   `json:"appId"`
 	DisplayName            string                   `json:"displayName"`
 	SignInAudience         string                   `json:"signInAudience"`
 	RequiredResourceAccess []RequiredResourceAccess `json:"requiredResourceAccess"`
+	PasswordCredentials    []PasswordCredential     `json:"passwordCredentials"`
 	CreatedDateTime        time.Time                `json:"createdDateTime"`
 	Owner                  string                   `json:"-"`
 }
@@ -105,26 +107,38 @@ type Call struct {
 
 // client is a registered client's credential: the secret or the assertion
 // its token requests carry, or the federated credentials an assertion
-// matches.
+// matches; for an application created through Graph, its passwords, by
+// key ID, too.
 type client struct {
 	secret, assertion string
 	federated         []FederatedCredential
+	passwords         map[string]PasswordCredential
 }
+
+// issued is whom a token was issued to: the client and its tenant.
+type issued struct{ client, tenant string }
 
 // Fake is Entra's token endpoint and Graph's application routes.
 type Fake struct {
 	router chi.Router
 
-	mu         sync.Mutex
-	clients    map[string]map[string]client
-	tokens     map[string]string
-	apps       map[string]*Application
-	unreplied  map[string]int
-	replicas   int
-	next       Fault
-	nextN      int
-	retryAfter int
-	calls      []Call
+	mu      sync.Mutex
+	clients map[string]map[string]client
+	tokens  map[string]issued
+	apps    map[string]*Application
+	// secrets are the values of the applications' passwords by key ID,
+	// appCredentials their federated identity credentials by object ID, and
+	// consents the service principal of each application, by client ID,
+	// in each tenant whose admin consented to it.
+	secrets        map[string]string
+	appCredentials map[string][]FederatedCredential
+	consents       map[string]map[string]string
+	unreplied      map[string]int
+	replicas       int
+	next           Fault
+	nextN          int
+	retryAfter     int
+	calls          []Call
 
 	tokenFault  Fault
 	tokenFaultN int
@@ -140,8 +154,10 @@ type Fake struct {
 // unavailable answers carry Retry-After: 1 until RetryAfter changes it.
 func New() *Fake {
 	f := &Fake{
-		clients: map[string]map[string]client{}, tokens: map[string]string{},
+		clients: map[string]map[string]client{}, tokens: map[string]issued{},
 		apps: map[string]*Application{}, unreplied: map[string]int{}, retryAfter: 1,
+		secrets: map[string]string{}, appCredentials: map[string][]FederatedCredential{},
+		consents: map[string]map[string]string{},
 		verifier: federationtest.NewVerifier(),
 	}
 	f.idle = sync.NewCond(&f.mu)
@@ -154,7 +170,13 @@ func New() *Fake {
 		r.Get("/", f.list)
 		r.Get("/{id}", f.read)
 		r.Delete("/{id}", f.remove)
+		r.Post("/{id}/addPassword", f.addPassword)
+		r.Post("/{id}/removePassword", f.removePassword)
+		r.Get("/{id}/federatedIdentityCredentials", f.listCredentials)
+		r.Post("/{id}/federatedIdentityCredentials", f.addCredential)
+		r.Delete("/{id}/federatedIdentityCredentials/{name}", f.deleteCredential)
 	})
+	r.Get("/v1.0/servicePrincipals", f.servicePrincipals)
 	f.router = r
 	return f
 }
@@ -242,6 +264,7 @@ func (f *Fake) Applications() []Application {
 	for _, a := range f.apps {
 		c := *a
 		c.RequiredResourceAccess = slices.Clone(a.RequiredResourceAccess)
+		c.PasswordCredentials = slices.Clone(a.PasswordCredentials)
 		out = append(out, c)
 	}
 	slices.SortFunc(out, func(a, b Application) int {
@@ -325,6 +348,9 @@ func (f *Fake) token(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Lock()
 	known, ok := f.clients[c.Tenant][id]
+	if !ok {
+		known, ok = f.consented(c.Tenant, id)
+	}
 	f.mu.Unlock()
 	switch {
 	case !ok:
@@ -345,6 +371,14 @@ func (f *Fake) token(w http.ResponseWriter, r *http.Request) {
 		c.Status = oauthError(w, http.StatusUnauthorized, "invalid_client",
 			"AADSTS700213: No matching federated identity record found for presented assertion.")
 		return
+	case assertion == "" && known.passwords != nil:
+		key, err := f.password(known.passwords, secret)
+		if err != nil {
+			c.Error = err.Error()
+			c.Status = oauthError(w, http.StatusUnauthorized, "invalid_client", c.Error)
+			return
+		}
+		c.Credential = key
 	case assertion == "" && (known.secret == "" || secret != known.secret):
 		c.Status = oauthError(w, http.StatusUnauthorized, "invalid_client",
 			"AADSTS7000215: Invalid client secret provided.")
@@ -352,7 +386,7 @@ func (f *Fake) token(w http.ResponseWriter, r *http.Request) {
 	}
 	tok := "eyJ0eXAiOiJKV1QifQ." + random(24)
 	f.mu.Lock()
-	f.tokens[tok] = id
+	f.tokens[tok] = issued{client: id, tenant: c.Tenant}
 	f.mu.Unlock()
 	c.Client, c.Status = id, http.StatusOK
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -375,7 +409,8 @@ func oauthError(w http.ResponseWriter, status int, code, msg string) int {
 func (f *Fake) graph(w http.ResponseWriter, r *http.Request, c *Call) (ok, committed bool) {
 	tok, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	f.mu.Lock()
-	who, known := f.tokens[tok]
+	holder, known := f.tokens[tok]
+	who := holder.client
 	fault := FaultNone
 	if known && f.nextN > 0 {
 		f.nextN--
@@ -564,7 +599,11 @@ func (f *Fake) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.mu.Lock()
+	for _, p := range f.apps[id].PasswordCredentials {
+		delete(f.secrets, p.KeyID)
+	}
 	delete(f.apps, id)
+	delete(f.appCredentials, id)
 	f.mu.Unlock()
 	c.Status = http.StatusNoContent
 	w.WriteHeader(http.StatusNoContent)

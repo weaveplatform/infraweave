@@ -1,15 +1,20 @@
 package assembly
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"math"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/sts"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/weaveplatform/infraweave/internal/cloud/awsfake"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/aws"
@@ -17,6 +22,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/core"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/queue"
 )
 
 func TestUnitValidate(t *testing.T) {
@@ -151,7 +157,10 @@ func TestUnitRolesOverSTS(t *testing.T) {
 }
 
 func TestUnitBackEdges(t *testing.T) {
-	d := New(Deps{})
+	d, err := New(Deps{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if d.Credentials() == nil || d.StackCredentials() == nil {
 		t.Fatal("the domain answers no back edge")
 	}
@@ -173,12 +182,53 @@ func TestUnitValidateAzure(t *testing.T) {
 
 func TestUnitAzureConfigured(t *testing.T) {
 	for _, s := range []Settings{{}, {Azure: azure.Settings{TenantID: "t", ClientID: "c"}}} {
-		d := New(Deps{Settings: s})
+		d, err := New(Deps{Settings: s})
+		if err != nil {
+			t.Fatal(err)
+		}
 		if d.AzureSpaceOf() == nil || d.AzureAttachmentSpaceOf() == nil {
 			t.Fatal("the domain resolves no Azure subject")
 		}
 	}
 	if count(math.MaxInt32+1) != math.MaxInt32 || count(3) != 3 {
 		t.Error("counts are not clamped")
+	}
+}
+
+func TestUnitRotate(t *testing.T) {
+	if got := SealedColumns(); len(got) != 2 || got[0].Table != "azure_integrations" {
+		t.Fatalf("sealed columns %+v", got)
+	}
+	reader := sdkmetric.NewManualReader()
+	d, err := New(Deps{Meter: sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logged bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&logged, nil))
+	tasks := d.Cron(log)
+	if len(tasks) != 1 || tasks[0].Kind != Rotate || tasks[0].Every != RotateEvery {
+		t.Fatalf("tasks %+v", tasks)
+	}
+	// Without cloud.azure there is nothing to maintain.
+	if err := tasks[0].Handler(t.Context(), queue.Job{}); err != nil || logged.Len() != 0 {
+		t.Fatalf("a pass without Azure: %v, %q", err, logged.String())
+	}
+	d.report(t.Context(), log, []core.Failing{{
+		Integration: core.AzureIntegration{Account: kernel.NewAccountID(), ID: kernel.NewULID(), Name: "prod"},
+		Since:       time.Unix(1_800_000_000, 0), Err: errors.New("graph down"),
+	}})
+	if !strings.Contains(logged.String(), "name=prod") || !strings.Contains(logged.String(), "graph down") {
+		t.Fatalf("logged %q", logged.String())
+	}
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(t.Context(), &rm); err != nil {
+		t.Fatal(err)
+	}
+	if len(rm.ScopeMetrics) != 1 || rm.ScopeMetrics[0].Metrics[0].Name != FailingMetric {
+		t.Fatalf("metrics %+v", rm)
+	}
+	if sum, ok := rm.ScopeMetrics[0].Metrics[0].Data.(metricdata.Sum[int64]); !ok || sum.DataPoints[0].Value != 1 {
+		t.Fatalf("count %+v", rm.ScopeMetrics[0].Metrics[0].Data)
 	}
 }
