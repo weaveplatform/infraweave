@@ -68,13 +68,13 @@ func TestUnitAPIOperations(t *testing.T) {
 		t.Fatalf("%d operations, want every scaffolded one", len(ops))
 	}
 	for key, want := range map[string]Operation{
-		"POST /api/v1/policies/check":                              {Cost: ratelimit.Standard, Gate: gate("expressions")},
-		"POST /api/v1/stacks/search":                               {Cost: ratelimit.Expensive, Search: true, Gate: gate("stacks")},
-		"POST /api/v1/stack-dependencies/batch":                    {Cost: ratelimit.Expensive, Gate: gate("stacks")},
+		"POST /api/v1/policies/check":                              {Cost: ratelimit.Standard, Media: jsonType, Gate: gate("expressions")},
+		"POST /api/v1/stacks/search":                               {Cost: ratelimit.Expensive, Search: true, Media: jsonType, Gate: gate("stacks")},
+		"POST /api/v1/stack-dependencies/batch":                    {Cost: ratelimit.Expensive, Media: jsonType, Gate: gate("stacks")},
 		"GET /api/v1/stacks":                                       {Cost: ratelimit.Standard, Gate: gate("stacks")},
 		"GET /api/v1/stacks/{stackId}/search-run-ignored-triggers": {Cost: ratelimit.Expensive, Search: true, Gate: gate("ignored-runs")},
 		// A stack input's vendorConfig member needs its vendor's option.
-		"POST /api/v1/stacks": {Cost: ratelimit.Standard, Gate: featuresapi.Gate{
+		"POST /api/v1/stacks": {Cost: ratelimit.Standard, Media: jsonType, Gate: featuresapi.Gate{
 			Feature: "stacks", Options: []featuresapi.OptionGate{
 				{Pointer: "/input/vendorConfig/opentofu", Feature: "vendor-opentofu"},
 				{Pointer: "/input/vendorConfig/terraform", Feature: "vendor-terraform"},
@@ -109,7 +109,7 @@ func TestUnitAPIOperations(t *testing.T) {
 		"PUT /state/v1/uploads/{token}":               {Public: true, OwnBodyBound: true},
 		"POST /api/v1/state/upload-url":               {Cost: ratelimit.Standard, Unkeyed: true, Gate: gate("stacks")},
 		"POST /api/v1/stacks/{stackId}/state/download-url": {
-			Cost: ratelimit.Standard, Unkeyed: true, Gate: gate("stacks"),
+			Cost: ratelimit.Standard, Unkeyed: true, Media: jsonType, Gate: gate("stacks"),
 		},
 		"POST /state/v1/stacks/{stack}/workspaces/{workspace}": {
 			State: true, OwnBodyBound: true,
@@ -739,7 +739,10 @@ func TestUnitSignedURLRoutes(t *testing.T) {
 // an unknown field, a missing required one or a wrong type, each named by
 // its pointer and reason, and for a body that is empty, and passes a good
 // body with or without a Content-Type; a lenient operation's body is not
-// checked. The served apiKeyCreate is strict.
+// checked. A declared Content-Type other than the operation's media, strict
+// or lenient, answers 415 unsupported-media-type before the handler, and
+// its parameters are ignored. The served apiKeyCreate is strict, and each
+// served operation's media is JSON, a merge patch for a PATCH, or none.
 func TestUnitStrictBodies(t *testing.T) {
 	ops := apiOperations()
 	if ops["POST "+BaseURL+"/api-keys"].Body == nil {
@@ -751,6 +754,17 @@ func TestUnitStrictBodies(t *testing.T) {
 		method, path, _ := strings.Cut(key, " ")
 		if ops[method+" "+BaseURL+path].Body == nil {
 			t.Errorf("%s's body is not checked", key)
+		}
+	}
+	for key, want := range map[string]string{
+		"POST /api-keys":          jsonType,
+		"PATCH /stacks/{stackId}": mergePatchType,
+		"PUT /stacks/{stackId}":   jsonType,
+		"GET /stacks/{stackId}":   "",
+	} {
+		method, path, _ := strings.Cut(key, " ")
+		if got := ops[method+" "+BaseURL+path].Media; got != want {
+			t.Errorf("%s's media is %q, want %q", key, got, want)
 		}
 	}
 	no := false
@@ -771,8 +785,8 @@ func TestUnitStrictBodies(t *testing.T) {
 	}
 	runs := 0
 	r := Guarded(discard(), config.Defaults().Server, Operations{
-		"POST /strict":  {Cost: ratelimit.Standard, Public: true, Body: strict},
-		"POST /lenient": {Cost: ratelimit.Standard, Public: true},
+		"POST /strict":  {Cost: ratelimit.Standard, Public: true, Body: strict, Media: jsonType},
+		"POST /lenient": {Cost: ratelimit.Standard, Public: true, Media: jsonType},
 	}, memory(config.Defaults().Server), nil, nil, nil)
 	ok := func(w http.ResponseWriter, r *http.Request) {
 		runs++
@@ -807,12 +821,20 @@ func TestUnitStrictBodies(t *testing.T) {
 	if runs != 0 {
 		t.Fatalf("a refused body reached the handler %d times", runs)
 	}
-	for _, ct := range []string{"application/json", ""} {
+	for _, path := range []string{"/strict", "/lenient"} {
+		for _, ct := range []string{"text/plain", mergePatchType, "application/vnd.api+json", "application/x-www-form-urlencoded", "not a media type"} {
+			wantTyped(t, post(path, `{"name":"k"}`, ct), problem.UnsupportedMediaType)
+		}
+	}
+	if runs != 0 {
+		t.Fatalf("an unsupported media type reached the handler %d times", runs)
+	}
+	for _, ct := range []string{"application/json", "", "application/json; charset=utf-8"} {
 		if rec := post("/strict", `{"name":"k"}`, ct); rec.Code != http.StatusOK {
 			t.Errorf("a good body with Content-Type %q: %d %s", ct, rec.Code, rec.Body)
 		}
 	}
-	if rec := post("/lenient", `{"anything":1}`, ""); rec.Code != http.StatusOK || runs != 3 {
+	if rec := post("/lenient", `{"anything":1}`, ""); rec.Code != http.StatusOK || runs != 4 {
 		t.Errorf("a lenient body: %d, %d runs", rec.Code, runs)
 	}
 }

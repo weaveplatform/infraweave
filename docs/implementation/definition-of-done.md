@@ -35,7 +35,7 @@ until then the row is a rule reviewers apply by hand.
 | Reference drift | `make verify-reference` (CI job `reference`): the committed Spacelift reference, `coverage.md`, report 29 and the GraphQL inventory register are exactly what the snapshots generate |
 | Generated drift | `make verify-generate` (CI job `generated`): bundling, oapi-codegen, stubgen and, from P24c, orval produce no diff in `api/*.openapi.yaml`, the generated servers, `pkg/client` or the console's generated client |
 | Parity | From P1c: `make verify-parity` (CI job `parity`) decides served, served with divergence, superseded or missing for every reference operation, and fails on an unrecorded divergence or a served superseded operation |
-| States | From P1c: `specref parity --states --check` fails when a recorded state in [capabilities.json](../data/capabilities.json) claims more than the passing `@op:` scenarios show |
+| States | From P1c: `specref parity --states --check` fails when a recorded state in [capabilities.json](../data/capabilities.json) claims more or less than the passing `@op:` scenarios show |
 | Captures | From P1c: `TestUnitCaptureRedaction` rejects credentials and non-`example.com` e-mail addresses in `test/fixtures/captures/`; `TestAccCaptures` replays every `expect.yaml` |
 | Provider parity | From P24: `specref provider-parity` maps every Spacelift resource, data source and attribute through `api/reference/provider-parity.yaml`, and `TestAccProvider` applies, plans empty, imports and destroys each `test/terraform/<resource>/` configuration |
 | CLI | From P24b: one `cli/<area>.feature` per capability row of [report 06](../research/reference/06-spacectl-and-clients.md), driving the built `infraweavectl` |

@@ -223,7 +223,7 @@ verify-reference:
 parity:
 	@for p in $(PRODUCTS); do $(GO) run ./tools/specref parity --product $$p --list || exit 1; done
 
-## verify-parity: fail when a served operation diverges unrecorded or is superseded, a baseline is stale, or capabilities.json claims a state cover/accept/cucumber.json does not show
+## verify-parity: fail when a served operation diverges unrecorded or is superseded, a baseline is stale, or capabilities.json claims a state other than cover/accept/cucumber.json shows
 verify-parity:
 	@for p in $(PRODUCTS); do $(GO) run ./tools/specref parity --product $$p --states --check || exit 1; done
 

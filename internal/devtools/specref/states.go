@@ -168,12 +168,25 @@ type CapabilityState struct {
 	Recorded   State
 	Computed   State
 	Operations []string
+	// Terraform marks a resource or data source row, whose state also
+	// needs the provider.
+	Terraform bool
 }
 
 // ClaimsMore reports whether the record claims more than the acceptance
 // results show.
 func (s CapabilityState) ClaimsMore() bool {
 	return s.Recorded != StateSuperseded && s.Recorded.rank() > s.Computed.rank()
+}
+
+// ClaimsLess reports whether the acceptance results show more than the
+// record claims, so a delivered capability cannot stay recorded as missing.
+// A superseded record is a decision, not a claim, so it never claims less.
+// Nor does a Terraform row: the operations it calls are shared with other
+// rows, so served operations show what the API offers it, not that the
+// provider serves it.
+func (s CapabilityState) ClaimsLess() bool {
+	return s.Recorded != StateSuperseded && !s.Terraform && s.Computed.rank() > s.Recorded.rank()
 }
 
 // evidence is what the passing scenarios show for one operation.
@@ -264,7 +277,7 @@ func (r *ParityReport) States(records []CapabilityRecord, scenarios []Scenario, 
 			}
 			ids = opsOf(calls)
 		}
-		st := CapabilityState{ID: rec.ID, Recorded: rec.State, Operations: ids}
+		st := CapabilityState{ID: rec.ID, Recorded: rec.State, Operations: ids, Terraform: terraform}
 		st.Computed = computeState(ids, ops, proven)
 		if terraform && st.Computed == StateImplemented && !providers[rec.ID] {
 			st.Computed = StatePartial
@@ -328,9 +341,19 @@ func computeState(ids []string, ops map[string]OperationParity, proven map[strin
 // StateClaims lists, sorted, each record that claims more than its computed
 // state.
 func StateClaims(states []CapabilityState) []string {
+	return claims(states, CapabilityState.ClaimsMore)
+}
+
+// StateClaimsLess lists, sorted, each record that claims less than its
+// computed state.
+func StateClaimsLess(states []CapabilityState) []string {
+	return claims(states, CapabilityState.ClaimsLess)
+}
+
+func claims(states []CapabilityState, differs func(CapabilityState) bool) []string {
 	var out []string
 	for _, s := range states {
-		if s.ClaimsMore() {
+		if differs(s) {
 			out = append(out, fmt.Sprintf(
 				"%s claims %s, and the acceptance results show %s over %d operations",
 				s.ID, s.Recorded, s.Computed, len(s.Operations)))
@@ -345,8 +368,11 @@ func StatesText(states []CapabilityState) string {
 	var b strings.Builder
 	for _, s := range states {
 		mark := ""
-		if s.ClaimsMore() {
+		switch {
+		case s.ClaimsMore():
 			mark = "  claims more"
+		case s.ClaimsLess():
+			mark = "  claims less"
 		}
 		fmt.Fprintf(&b, "%s: recorded %s, computed %s%s\n", s.ID, s.Recorded, s.Computed, mark)
 	}
