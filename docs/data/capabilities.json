@@ -278,13 +278,14 @@
       "id": "tag:Expressions",
       "kind": "tag",
       "product": "infraweave",
-      "ops": 3,
+      "ops": 4,
       "infraweave": {
         "feature": "`expressions`",
         "lowestTier": "Free",
         "phase": "P6",
+        "also": "P13 (`policyCheck`)",
         "state": "implemented",
-        "notes": "infraweave's own: check, complete and evaluate an expression or a template against a surface and one of its contexts, starting with `environment`, whose context is a stack read by whoever reads its space; every secret is evaluated masked"
+        "notes": "infraweave's own: check, complete and evaluate an expression or a template against a surface and one of its contexts, starting with `environment`, whose context is a stack read by whoever reads its space; every secret is evaluated masked. `policyCheck` (P13) compiles a Rego body with the policy domain's preamble and answers its diagnostics with ranges in the submitted body, writing nothing"
       }
     },
     {
@@ -606,6 +607,20 @@
         "lowestTier": "Free",
         "phase": "P20b",
         "state": "missing"
+      }
+    },
+    {
+      "id": "tag:Organization",
+      "kind": "tag",
+      "product": "infraweave",
+      "ops": 25,
+      "infraweave": {
+        "feature": "`organization`",
+        "lowestTier": "Free",
+        "phase": "P3b",
+        "also": "P23 (identity providers, account claims, identity links)",
+        "state": "implemented",
+        "notes": "infraweave's own, outside the parity surface: the organization above its accounts, served to organization admins. It reads and updates the organization; creates, updates, claims and deletes its accounts; lists its members, grants and revokes `organization-admin`, deactivates a member and links an identity to one; creates, disables and deletes organization keys; reads limits and usage across accounts and sets or clears an account's limit; and creates, updates, deletes and sets the default of its identity providers (P23), which every account of it shares, each provider kind gated by `oidc-sso` or `saml-sso`"
       }
     },
     {

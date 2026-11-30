@@ -19,8 +19,6 @@
 ## Status
 
 Decisions 0001 to 0024 are Accepted, and the plan's phases build them; a
-decision changes by amendment in place. P0, the
-specification reference, is done. P1, the served API skeleton, is in
-progress under [#8](https://github.com/weaveplatform/infraweave/issues/8).
-Every later phase is not started; the plan's
-[build status](implementation/plan.md#build-status) is the record.
+decision changes by amendment in place. The plan's
+[build status](implementation/plan.md#build-status) records each phase's
+state and the tickets that delivered it.
