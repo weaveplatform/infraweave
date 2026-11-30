@@ -22,4 +22,5 @@ func Register(sc *godog.ScenarioContext, w *harness.World) {
 	sso.register(sc)
 	sso.registerGroups(sc)
 	(&discoverySteps{w: w}).register(sc)
+	(&relyingPartySteps{w: w}).register(sc)
 }
