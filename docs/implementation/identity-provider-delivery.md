@@ -15,8 +15,24 @@ The audit rests on executed sources only, none of them a synthetic fixture:
 
 | Source | Revision | Result |
 | --- | --- | --- |
-| Delivery pull request's quality gate | Recorded once its run completes | Recorded once its run completes |
-| Local `auth/identity_delivery.feature` run | Recorded below | Recorded below |
+| Delivery pull request's quality gate, [#952](https://github.com/weaveplatform/infraweave/pull/952), [CI 46535130285](https://github.com/weaveplatform/infraweave/actions/runs/46535130285) | `f41cd0a4` | Every job passed, the blocking lint on its second attempt after a GitHub provider download answered 618: eight acceptance partitions with **1,409 scenarios / 33,050 steps**, every step passed, the `identity` partition **232 / 3,842** among them; the same eight partitions, the native suites and the unit tests under certified FIPS; the three unit-test operating systems; parity; and coverage at **95.3%** (64,194 / 67,386) in total with every package at 90% or more |
+| Local `auth/identity_delivery.feature` run, two replicas on PostgreSQL | `f41cd0a4`'s tree | **3 scenarios / 162 steps** passed; the features whose steps changed, `organization/limits`, `auth/sso_groups`, `auth/identity_linking` and `auth/saml`, **31 / 590** |
+
+The `identity` partition's report holds `auth/identity_delivery.feature` with
+its 3 scenarios and 162 steps, each passed, in the normal and the certified
+FIPS executions alike.
+
+| Partition | Scenarios | Steps |
+| --- | ---: | ---: |
+| `core` | 394 | 6,012 |
+| `identity` | 232 | 3,842 |
+| `integrations` | 375 | 10,119 |
+| `run-credentials` | 51 | 1,540 |
+| `runs` | 101 | 3,519 |
+| `terraform` | 141 | 4,283 |
+| `terraform-plans` | 53 | 1,496 |
+| `terraform-vcs` | 62 | 2,239 |
+| **Total** | **1,409** | **33,050** |
 
 Each acceptance report counts only scenarios whose every step passed. A
 scenario with no steps, a skipped, pending or undefined step, or an empty
