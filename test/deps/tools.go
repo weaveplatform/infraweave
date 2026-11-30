@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"os"
@@ -426,10 +427,10 @@ func download(ctx context.Context, url, path string) error {
 		if stopped := ctx.Err(); stopped != nil {
 			return fmt.Errorf("download %s: %w", url, stopped)
 		}
-		if err == nil || !retry || attempt == 2 {
+		if err == nil || !retry || attempt == downloadAttempts-1 {
 			return err
 		}
-		timer := time.NewTimer(time.Duration(attempt+1) * 100 * time.Millisecond)
+		timer := time.NewTimer(downloadBackoff(attempt))
 		select {
 		case <-ctx.Done():
 			timer.Stop()
@@ -437,6 +438,19 @@ func download(ctx context.Context, url, path string) error {
 		case <-timer.C:
 		}
 	}
+}
+
+// downloadAttempts bounds the tries of one release file. With
+// downloadBackoff's schedule the last starts about 15 s after the first,
+// which outlasts a release host's brief refusals.
+const downloadAttempts = 6
+
+// downloadBackoff is the wait after a failed try: 250 ms doubled per try,
+// plus up to as much again at random, so concurrent test binaries do not
+// retry in step.
+var downloadBackoff = func(attempt int) time.Duration {
+	base := 250 * time.Millisecond << attempt
+	return base + rand.N(base)
 }
 
 // Only transport failures may retry. A completed body still has to match its
@@ -482,13 +496,18 @@ func transientDownload(err error) bool {
 	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.As(err, &network) && network.Timeout()
 }
 
+// transientStatus reports whether a refusal may pass: a timeout, a rate
+// limit, any server error, or a status outside HTTP's classes, which
+// GitHub's release host answers for a moment (618, for one). A 4xx
+// otherwise names the request itself and stays terminal.
 func transientStatus(status int) bool {
-	switch status {
-	case http.StatusRequestTimeout, http.StatusTooManyRequests, http.StatusInternalServerError,
-		http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+	switch {
+	case status == http.StatusRequestTimeout, status == http.StatusTooManyRequests:
+		return true
+	case status >= 500:
 		return true
 	default:
-		return false
+		return status < 100
 	}
 }
 
