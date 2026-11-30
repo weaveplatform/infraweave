@@ -12,7 +12,8 @@ import (
 
 // Claims are the claims of every OIDC federation token, in the order the
 // reference lists them, which the discovery document lists as
-// claims_supported.
+// claims_supported followed by SessionTagsClaim, the one claim a token
+// carries only when its stack asks for it.
 //
 // ref: decision 0006 § "OIDC federation token"
 // ref: report 12 section 6.3
@@ -67,7 +68,7 @@ func NewDocument(issuer, jwksURI string, keys []jose.JSONWebKey) Document {
 		ResponseTypesSupported:           []string{"id_token"},
 		SubjectTypesSupported:            []string{"public"},
 		IDTokenSigningAlgValuesSupported: algs,
-		ClaimsSupported:                  slices.Clone(Claims),
+		ClaimsSupported:                  append(slices.Clone(Claims), SessionTagsClaim),
 	}
 }
 

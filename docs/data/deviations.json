@@ -1415,6 +1415,15 @@
       "source": "[0006 AWS external ID and session name](../research/decisions/0006-authentication-and-tokens.md#aws-external-id-and-session-name)"
     },
     {
+      "id": "DV-141",
+      "group": "Identity and access: decisions 0006 and 0007",
+      "spacelift": "A run's OIDC federation token has a fixed claim set with one `aud`, the account's, and only an account-wide subject template; the stack label `feature:aws_oidc_session_tagging` adds the AWS session tags claim",
+      "infraweave": "A stack also carries `oidcAudiences`, at most 5 further audiences its runs' tokens list after the account's, which make `aud` a list; with none `aud` stays one string. The label `feature:aws_oidc_session_tagging` adds `https://aws.amazon.com/tags` with the principal tags `spaceId`, `callerType`, `callerId`, `runType`, `runId` and `scope`, values cut to 256 characters, and the transitive keys `spaceId` and `callerId`, which the discovery document lists in `claims_supported`",
+      "why": "One token reaches a cloud and another relying party bound to its own audience, and a trust policy matches the space, stack or run as `aws:RequestTag/<key>` without encoding them all in `sub`",
+      "impact": "An additive, optional member and label; a stack with neither issues Spacelift's claim set. Spacelift's exact tag set awaits a capture",
+      "source": "[0006 OIDC federation token](../research/decisions/0006-authentication-and-tokens.md#oidc-federation-token)"
+    },
+    {
       "id": "DV-142",
       "group": "Identity and access: decisions 0006 and 0007",
       "spacelift": "An Azure integration's runs authenticate as its Entra application with a client secret Spacelift holds and hands them in `ARM_CLIENT_SECRET`",

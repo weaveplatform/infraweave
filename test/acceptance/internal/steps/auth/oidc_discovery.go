@@ -24,13 +24,17 @@ import (
 )
 
 // federationClaims are the claims every OIDC federation token carries,
-// in the reference's order, which the discovery document lists.
+// in the reference's order, which the discovery document lists followed
+// by sessionTagsClaim, the claim a token carries only when its stack
+// asks for AWS session tags.
 //
 // ref: decision 0006 § "OIDC federation token"
 var federationClaims = []string{
 	"iss", "sub", "aud", "exp", "iat", "jti", "nbf",
 	"spaceId", "spacePath", "callerType", "callerId", "runType", "runId", "scope",
 }
+
+const sessionTagsClaim = "https://aws.amazon.com/tags"
 
 // privateMembers are the JWK members of a private key, none of which a
 // published key may carry, and the certificate members, which the
@@ -154,7 +158,7 @@ func (d *discoverySteps) document(issuer, jwksURI, alg string) error {
 		!slices.Equal(doc.ResponseTypes, []string{"id_token"}) ||
 		!slices.Equal(doc.SubjectTypes, []string{"public"}) ||
 		!slices.Equal(doc.SigningAlgs, []string{alg}) ||
-		!slices.Equal(doc.ClaimsSupported, federationClaims) {
+		!slices.Equal(doc.ClaimsSupported, append(slices.Clone(federationClaims), sessionTagsClaim)) {
 		return fmt.Errorf("%w: the discovery document is not issuer %s's with jwks_uri %s and %s: %s",
 			harness.ErrStep, issuer, jwksURI, alg, body)
 	}

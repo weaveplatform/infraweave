@@ -662,14 +662,36 @@ server.
   `auth.federation.jwks_uri` overrides the discovery document's `jwks_uri`,
   as self-hosted Spacelift's `FEDERATION_CUSTOM_ISSUER` and
   `FEDERATION_CUSTOM_JWKS_URI` do.
-- **Audience.** One string: `auth.federation.audience`, default the
+- **Audience.** `auth.federation.audience`, default the
   issuer's host without scheme, followed by `/` and the run's account
   slug. The setting is a prefix, not the whole audience, so a custom
   setting keeps the account slug too and one account's token never
   satisfies another account's trust policy. Spacelift's default audience
   is its account's host, so a trust policy that checks the audience
   accepts only one account's tokens; the account slug keeps that property
-  on an installation that hosts many accounts.
+  on an installation that hosts many accounts. `aud` is that one string,
+  unless the run's stack names OIDC audiences.
+- **Stack audiences.** A stack's `oidcAudiences`, an infraweave field of
+  its create, update and read schemas (DV-141), names at most 5 further
+  audiences, each 1 to 255 characters of printable ASCII with no
+  whitespace and none repeated; any other list answers `422`
+  `validation-failed` naming the entry. With any, the token's `aud` is a
+  list: the account's audience first, then the stack's in order, so one
+  token satisfies a cloud's trust policy and, say, a Vault role bound to
+  another audience. With none, `aud` stays one string, so a relying party
+  that accepts only a string keeps working. A module's test run carries
+  no extra audience.
+- **AWS session tags.** A stack labelled `feature:aws_oidc_session_tagging`,
+  the label Spacelift gives the same feature, puts the claim
+  `https://aws.amazon.com/tags` in its runs' tokens, in the shape AWS STS
+  reads from a web identity token: `principal_tags` of `spaceId`,
+  `callerType`, `callerId`, `runType`, `runId` and `scope`, each a list of
+  its claim's one value cut to AWS's 256-character limit, and
+  `transitive_tag_keys` `["spaceId", "callerId"]` (DV-141). A trust policy
+  then conditions on `aws:RequestTag/callerId` and the others instead of
+  encoding them in `sub`, and allows `sts:TagSession` as STS requires for
+  tags. Without the label the claim is absent. Spacelift's exact tag set
+  is unconfirmed by a capture; infraweave's is fixed by a golden test.
 - **Discovery.** `GET /.well-known/openid-configuration` returns `issuer`,
   `jwks_uri`, `response_types_supported: ["id_token"]`,
   `subject_types_supported: ["public"]`,
@@ -688,8 +710,9 @@ server.
   ([6.3](../reference/12-cloud-integrations-and-oidc.md#63-claims)): `iss`,
   `sub`, `aud`, `exp`, `iat`, `jti`, `nbf`, `spaceId`, `spacePath`,
   `callerType`, `callerId`, `runType`, `runId`, `scope`, with `scope` by
-  report 12's table ([6.4](../reference/12-cloud-integrations-and-oidc.md#64-scope)).
-  A testing run gets `write`. Where Spacelift's claims say `root`, the
+  report 12's table ([6.4](../reference/12-cloud-integrations-and-oidc.md#64-scope)),
+  and the AWS session tags claim only when the stack asks for it, which
+  `claims_supported` lists after them. A testing run gets `write`. Where Spacelift's claims say `root`, the
   account's top space is named by the account's slug (0007).
 - **Subject template.** The account setting `oidc_subject_template`, empty
   meaning the default

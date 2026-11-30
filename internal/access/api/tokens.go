@@ -74,7 +74,10 @@ const (
 // FederationModule, by slug, the caller's space, whose ancestry the
 // access domain reads, the state whose handover starts the phase, and
 // whether the stack deploys automatically, which with the type and the
-// state pick the token's scope.
+// state pick the token's scope. A stack's run also carries the stack's
+// OIDC audiences, which the token's aud lists after the account's, and
+// its labels, whose feature:aws_oidc_session_tagging puts AWS session
+// tags in the token; a module's test run carries neither.
 type FederationRequest struct {
 	Account    kernel.AccountID
 	Run        kernel.ULID
@@ -84,6 +87,8 @@ type FederationRequest struct {
 	Space      kernel.ULID
 	Phase      kernel.RunState
 	Autodeploy bool
+	Audiences  []string
+	Labels     []string
 }
 
 // FederationTrustRequest names the runs a relying party trusts ahead of

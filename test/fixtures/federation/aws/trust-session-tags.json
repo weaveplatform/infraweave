@@ -1,0 +1,23 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "InfraweaveStackTaggedInfra",
+      "Effect": "Allow",
+      "Principal": {
+        "Federated": "arn:aws:iam::111111111111:oidc-provider/infraweave.test"
+      },
+      "Action": ["sts:AssumeRoleWithWebIdentity", "sts:TagSession"],
+      "Condition": {
+        "StringEquals": {
+          "infraweave.test:aud": "infraweave.test/acme",
+          "aws:RequestTag/callerId": "infra",
+          "aws:RequestTag/callerType": "stack"
+        },
+        "StringLike": {
+          "aws:RequestTag/spaceId": "legacy"
+        }
+      }
+    }
+  ]
+}

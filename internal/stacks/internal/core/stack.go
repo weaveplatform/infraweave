@@ -2,8 +2,10 @@ package core
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,7 +21,6 @@ import (
 type Stack struct {
 	stacksapi.Settings
 	Description *string
-	Labels      []string
 	CreatedAt   time.Time
 	State       kernel.StackState
 	Blocked     bool
@@ -51,6 +52,7 @@ type Input struct {
 	TerraformVersion             *string
 	Hooks                        map[string][]string
 	Labels                       []string
+	OIDCAudiences                []string
 	Autodeploy                   *bool
 	Autoretry                    *bool
 	ProtectFromDeletion          *bool
@@ -90,6 +92,7 @@ func check(at string, in Input) error {
 		refuse("branch", kernel.ReasonRequired, "A stack needs a branch.")
 	}
 	errs = append(errs, kernel.CheckLabels(at+"/labels", in.Labels)...)
+	errs = append(errs, checkAudiences(at+"/oidcAudiences", in.OIDCAudiences)...)
 	err := iac.ValidateSettings(iac.Input{
 		VendorConfig: in.VendorConfig, TerraformVersion: in.TerraformVersion,
 	})
@@ -103,6 +106,46 @@ func check(at string, in Input) error {
 		return nil
 	}
 	return &kernel.Invalid{Detail: invalidDetail, Errors: errs}
+}
+
+// The bounds of a stack's OIDC audiences: how many it names, and each
+// one's length in bytes. maxAudiences matches the stacks table's CHECK.
+const (
+	maxAudiences      = 5
+	maxAudienceLength = 255
+)
+
+// checkAudiences refuses each of audiences, under at, that is empty,
+// longer than maxAudienceLength, holds a byte other than printable ASCII
+// with no space, or repeats an earlier one, and each one past the first
+// maxAudiences. A relying party matches an audience as a whole string,
+// so one with whitespace or a control character could never be matched
+// as written in a trust policy.
+//
+// ref: decision 0006 § "OIDC federation token"
+func checkAudiences(at string, audiences []string) []kernel.FieldError {
+	var errs []kernel.FieldError
+	seen := make(map[string]bool, len(audiences))
+	for i, a := range audiences {
+		var reason, msg string
+		switch {
+		case i >= maxAudiences:
+			reason, msg = kernel.ReasonMaxLength, fmt.Sprintf("A stack names at most %d OIDC audiences.", maxAudiences)
+		case a == "":
+			reason, msg = kernel.ReasonMinLength, "An OIDC audience is not empty."
+		case len(a) > maxAudienceLength:
+			reason, msg = kernel.ReasonMaxLength, fmt.Sprintf("An OIDC audience is at most %d characters.", maxAudienceLength)
+		case strings.ContainsFunc(a, func(r rune) bool { return r <= ' ' || r > '~' }):
+			reason, msg = kernel.ReasonPattern, "An OIDC audience is printable ASCII with no whitespace."
+		case seen[a]:
+			reason, msg = kernel.ReasonDuplicate, "The stack names this OIDC audience already."
+		}
+		seen[a] = true
+		if reason != "" {
+			errs = append(errs, kernel.FieldError{Pointer: at + "/" + strconv.Itoa(i), Reason: reason, Message: msg})
+		}
+	}
+	return errs
 }
 
 // vendorOf is the vendor in's vendorConfig sets and that vendor's
@@ -188,6 +231,7 @@ func apply(st *Stack, space kernel.ULID, in Input) {
 		}
 	}
 	st.Labels = slices.Sorted(slices.Values(in.Labels))
+	st.OIDCAudiences = slices.Clone(orEmpty(in.OIDCAudiences))
 	st.Autodeploy = deref(in.Autodeploy, false)
 	st.Autoretry = deref(in.Autoretry, false)
 	st.ProtectFromDeletion = deref(in.ProtectFromDeletion, false)
