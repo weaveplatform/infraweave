@@ -16821,6 +16821,7 @@ paths:
         type: Mutation
       x-infraweave-cost: standard
       x-infraweave-divergence:
+        - DV-141
         - idempotency-key
         - rate-limit
       x-rest-style: create
@@ -17154,6 +17155,7 @@ paths:
         type: Query
       x-infraweave-cost: standard
       x-infraweave-divergence:
+        - DV-141
         - if-match
         - rate-limit
       x-rest-style: item
@@ -17214,6 +17216,7 @@ paths:
         - Stacks
       x-infraweave-cost: standard
       x-infraweave-divergence:
+        - DV-141
         - idempotency-key
         - if-match
         - merge-patch
@@ -17286,6 +17289,7 @@ paths:
         type: Mutation
       x-infraweave-cost: standard
       x-infraweave-divergence:
+        - DV-141
         - if-match
         - merge-patch
         - rate-limit
@@ -36801,6 +36805,12 @@ components:
           description: Number of the new stack notifications.
           format: int32
           type: integer
+        oidcAudiences:
+          description: >-
+            Audiences the OIDC federation tokens of the stack's runs carry after the account's own, in order; empty when their aud is the account's audience alone.
+          items:
+            type: string
+          type: array
         outputs:
           description: The list of stack outputs, if any.
           items:
@@ -36960,6 +36970,7 @@ components:
         - namespace
         - needsApproval
         - notificationCount
+        - oidcAudiences
         - outputs
         - protectFromDeletion
         - provider
@@ -38126,6 +38137,13 @@ components:
             provided, the name of the linked GitHub account is used.
           nullable: true
           type: string
+        oidcAudiences:
+          description: >-
+            Audiences the OIDC federation tokens of the stack's runs carry after the account's own, in this order: at most 5, each 1 to 255 characters of printable ASCII with no whitespace, none repeated. With any, the token's aud is a list whose first member is the account's audience; with none, aud is that one string. An update that omits it names none.
+          items:
+            type: string
+          nullable: true
+          type: array
         projectRoot:
           description: |-
             Project root is the optional directory relative to the workspace root

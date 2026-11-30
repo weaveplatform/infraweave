@@ -1,0 +1,9 @@
+{
+  "role_type": "jwt",
+  "user_claim": "iss",
+  "bound_audiences": ["vault.infraweave.test"],
+  "bound_claims_type": "glob",
+  "bound_claims": {"spacePath": "/acme/legacy*"},
+  "token_policies": ["{vault.policy}"],
+  "token_ttl": "5m"
+}

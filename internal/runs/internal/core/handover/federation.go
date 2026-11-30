@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
@@ -61,12 +62,15 @@ func (s *Service) federated(ctx context.Context, r lifecycle.Run) error {
 // federationRequest is the federation token request of r, a run of the
 // stack st, in its current state: a handover names the preparing state
 // that starts the phase, a reissue the phase's own state, and the access
-// domain's scope reads the two alike.
+// domain's scope reads the two alike. It carries the stack's OIDC
+// audiences and labels as they read now, so a reissue follows a change
+// to either.
 func federationRequest(r lifecycle.Run, st stacksapi.Settings) accessapi.FederationRequest {
 	return accessapi.FederationRequest{
 		Account: r.Account, Run: r.ID, RunType: r.Type,
 		CallerType: accessapi.FederationStack, Caller: st.Slug, Space: st.Space,
 		Phase: r.State, Autodeploy: st.Autodeploy,
+		Audiences: slices.Clone(st.OIDCAudiences), Labels: slices.Clone(st.Labels),
 	}
 }
 

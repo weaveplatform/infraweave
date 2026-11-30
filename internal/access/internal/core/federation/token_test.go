@@ -83,6 +83,59 @@ func TestUnitFederationTokenClaims(t *testing.T) {
 	}
 }
 
+// TestUnitFederationTokenExtensions checks a stack's token with two OIDC
+// audiences and the AWS session tags against golden JSON: aud a list with
+// the account's audience first, and the tags claim in the shape AWS STS
+// reads, each value cut to 256 characters. A stack with no audiences
+// keeps a string aud, and a module's token takes neither extension.
+func TestUnitFederationTokenExtensions(t *testing.T) {
+	in := issue()
+	in.Audiences = []string{"vault.example.com", "sts.amazonaws.com"}
+	in.SessionTags = true
+	tagged, err := NewToken(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	golden(t, "token_stack_extended.json", tagged)
+
+	in.Audiences = nil
+	in.Spaces = []string{"acme", strings.Repeat("s", 300)}
+	long, err := NewToken(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := json.Marshal(long)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var claims struct {
+		Aud  any `json:"aud"`
+		Tags struct {
+			PrincipalTags map[string][]string `json:"principal_tags"` //nolint:tagliatelle // the name AWS STS reads
+		} `json:"https://aws.amazon.com/tags"` //nolint:tagliatelle // as above
+	}
+	if err := json.Unmarshal(doc, &claims); err != nil {
+		t.Fatal(err)
+	}
+	if claims.Aud != "infraweave.example.com/acme" {
+		t.Errorf("aud of a stack with no audiences = %#v", claims.Aud)
+	}
+	if got := claims.Tags.PrincipalTags["spaceId"]; len(got) != 1 || got[0] != strings.Repeat("s", 256) {
+		t.Errorf("spaceId tag = %v", got)
+	}
+
+	in = issue()
+	in.Audiences, in.SessionTags = []string{"vault.example.com"}, true
+	in.CallerType, in.CallerID, in.RunType = CallerModule, "network", kernel.RunTypeTesting
+	module, err := NewToken(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(module.Audience, Audiences{"infraweave.example.com/acme"}) || module.Tags != nil {
+		t.Errorf("a module's token = %+v", module)
+	}
+}
+
 // TestUnitFederationTokenAudience checks the audience of each account is
 // the prefix and its slug, the issuer's host when no prefix is set, so
 // two accounts of one installation never share one.
