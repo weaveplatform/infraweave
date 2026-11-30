@@ -378,7 +378,7 @@
       "area": "Platform, API and clients (reports 01 to 06)",
       "question": "Which `BillingTierFeature`, if any, gates OIDC single sign-on? The docs put it on paid accounts and no feature name matches",
       "howToCapture": "Compare `tierFeatures` on a free trial and a paid account",
-      "blocks": "PD-05; the SSO gate",
+      "blocks": "PD-05; the SSO gate. Pending replay: no capture is recorded, and P23 asserts infraweave's own behavior instead: the `oidc-sso` feature, from Starter, gates OIDC single sign-on (`auth/sso.feature`); the capture replays once recorded",
       "reports": [
         "docs/research/reference/03-deploy-core-api-inventory.md",
         "docs/research/reference/04-platform-api-inventory.md",
@@ -1575,7 +1575,7 @@
       "area": "Spaces, RBAC and identity (report 14)",
       "question": "Is a managed user with no role refused at login (docs) or given a token with empty access (changelog 2026-04-14)?",
       "howToCapture": "Log in as an invited user with no bindings",
-      "blocks": "the login decision",
+      "blocks": "the login decision. Pending replay: no capture is recorded, and P23 asserts infraweave's own behavior instead: a member no account admits sees an empty account switcher and entering an account answers `404 not-found` (`auth/sso_groups.feature`, `auth/identity_delivery.feature`); the capture replays once recorded",
       "reports": [
         "docs/research/reference/14-spaces-rbac-and-identity.md"
       ]
@@ -1599,7 +1599,7 @@
       "area": "Spaces, RBAC and identity (report 14)",
       "question": "How is a FIDO2 security key registered, given that no GraphQL mutation does it?",
       "howToCapture": "Capture the browser's calls while registering a key",
-      "blocks": "the MFA surface",
+      "blocks": "the MFA surface. Pending replay: no capture is recorded, and P23 asserts infraweave's own behavior instead: security keys register through the WebAuthn ceremonies under `/auth/mfa` (`auth/mfa.feature`); the capture replays once recorded",
       "reports": [
         "docs/research/reference/14-spaces-rbac-and-identity.md",
         "docs/research/reference/28-data-model.md"
@@ -1611,7 +1611,7 @@
       "area": "Spaces, RBAC and identity (report 14)",
       "question": "Which plans include spaces (Free in particular), custom roles and login policies?",
       "howToCapture": "Read `tierFeatures` on each plan; ask sales",
-      "blocks": "PD-05",
+      "blocks": "PD-05. Pending replay: no capture is recorded, and P23 asserts infraweave's own behavior instead: infraweave's own tiers gate single sign-on, `oidc-sso` from Starter and `saml-sso` on Enterprise (`auth/sso.feature`, `auth/saml.feature`); the capture replays once recorded",
       "reports": [
         "docs/research/reference/14-spaces-rbac-and-identity.md"
       ]
@@ -3760,7 +3760,7 @@
       "area": "Console survey (report 32)",
       "question": "Does `accountToggleEnforcingMFA` refuse when the account has no SAML or OIDC single sign-on, and with which error?",
       "howToCapture": "Call it on a trial account that signs in through GitHub only",
-      "blocks": "decision 0006's MFA precondition and its problem",
+      "blocks": "decision 0006's MFA precondition and its problem. Pending replay: no capture is recorded, and P23 asserts infraweave's own behavior instead: enforcing MFA without an enabled OIDC or SAML provider answers `422 validation-failed` (`auth/mfa.feature`); the capture replays once recorded",
       "reports": [
         "docs/research/reference/32-spacelift-console-survey.md"
       ]
@@ -3771,7 +3771,7 @@
       "area": "Console survey (report 32)",
       "question": "What does SAML's dynamic configuration take in place of static metadata, and how often is the metadata read again?",
       "howToCapture": "Turn the switch on in the SAML form and read its field; ask Spacelift for the refresh interval",
-      "blocks": "P23's SAML provider settings",
+      "blocks": "P23's SAML provider settings. Pending replay: no capture is recorded, and P23 asserts infraweave's own behavior instead: a metadata URL is read when the settings are saved and again every hour, a failed read keeping the last good metadata (`auth/saml.feature` and the SAML adapter's unit tests); the capture replays once recorded",
       "reports": [
         "docs/research/reference/32-spacelift-console-survey.md"
       ]
