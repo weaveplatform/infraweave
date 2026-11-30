@@ -466,8 +466,13 @@ components:
       enum:
         - AZURE_INTEGRATION_CLEAR_CONSENT
         - AZURE_INTEGRATION_CONFIRM_CONSENT
+        - CONTEXT_ADD_PLAINTEXT_CONFIG
+        - CONTEXT_ADD_SECRET_CONFIG
         - CONTEXT_CREATE
+        - CONTEXT_CREATE_PLAINTEXT
         - CONTEXT_DELETE
+        - CONTEXT_DELETE_PLAINTEXT_CONFIG
+        - CONTEXT_DELETE_SECRET_CONFIG
         - CONTEXT_UPDATE
         - DRIFT_DETECTION_INTEGRATION_CREATE
         - DRIFT_DETECTION_INTEGRATION_UPDATE
@@ -543,9 +548,13 @@ components:
         - SPACE_WRITE
         - SPACE_SHARE_MODULE
         - STACK_ADD_CONFIG
+        - STACK_ADD_PLAINTEXT_CONFIG
+        - STACK_ADD_SECRET_CONFIG
         - STACK_CREATE
         - STACK_DELETE
         - STACK_DELETE_CONFIG
+        - STACK_DELETE_PLAINTEXT_CONFIG
+        - STACK_DELETE_SECRET_CONFIG
         - STACK_DEPENDENCIES_MANAGE
         - STACK_DEPENDENCIES_REFERENCES_MANAGE
         - STACK_DISABLE
@@ -3361,6 +3370,9 @@ components:
           type: string
         space:
           $ref: '#/components/schemas/SpaceRef'
+        ulid:
+          description: Unique identifier of the integration (ULID)
+          type: string
         useGitCheckout:
           type: boolean
         userFacingHost:
@@ -3383,6 +3395,7 @@ components:
         - labels
         - name
         - organizationURL
+        - ulid
         - useGitCheckout
         - userFacingHost
         - vcsChecks
@@ -4091,6 +4104,9 @@ components:
           type: string
         space:
           $ref: '#/components/schemas/SpaceRef'
+        ulid:
+          description: Unique identifier of the integration (ULID)
+          type: string
         useGitCheckout:
           type: boolean
         userFacingHost:
@@ -4117,6 +4133,7 @@ components:
         - kind
         - labels
         - name
+        - ulid
         - useGitCheckout
         - userFacingHost
         - username
@@ -5486,6 +5503,9 @@ components:
           type: string
         spaceDetails:
           $ref: '#/components/schemas/SpaceRef'
+        ulid:
+          description: Unique identifier of the context (ULID)
+          type: string
         updatedAt:
           description: Unix timestamp of the last context update.
           format: int32
@@ -5503,6 +5523,7 @@ components:
         - name
         - space
         - spaceDetails
+        - ulid
         - updatedAt
       type: object
       x-graphql-omitted:
@@ -6562,12 +6583,18 @@ components:
           type: string
         name:
           type: string
+        personalEnabled:
+          description: |-
+            False while the current user has opted out of this preview on its own. Opting out of all
+            previews does not change it.
+          type: boolean
       required:
         - active
         - description
         - docsUrl
         - key
         - name
+        - personalEnabled
       type: object
       x-graphql-type: FeaturePreviewFeature
     FeaturePreviewOrganizationSettings:
@@ -6586,7 +6613,7 @@ components:
     FeaturePreviewPersonalSettings:
       properties:
         enabled:
-          description: False while the current user has opted out of feature previews.
+          description: False while the current user has opted out of all feature previews.
           type: boolean
       required:
         - enabled
@@ -6601,6 +6628,15 @@ components:
         - enabled
       type: object
       x-graphql-args-of: featurePreviewSetPersonalEnabled
+    FeaturePreviewSetPersonalFeatureEnabledRequest:
+      description: The arguments of featurePreviewSetPersonalFeatureEnabled not carried in the path.
+      properties:
+        enabled:
+          type: boolean
+      required:
+        - enabled
+      type: object
+      x-graphql-args-of: featurePreviewSetPersonalFeatureEnabled
     FederationProvider:
       description: All supported federation providers.
       enum:
@@ -6860,6 +6896,9 @@ components:
           $ref: '#/components/schemas/CustomVCSInput'
         state:
           type: string
+        triggerRunPerCommit:
+          nullable: true
+          type: boolean
       required:
         - code
         - state
@@ -6901,6 +6940,8 @@ components:
           type: string
         space:
           $ref: '#/components/schemas/SpaceRef'
+        triggerRunPerCommit:
+          type: boolean
         useGitCheckout:
           type: boolean
         userFacingHost:
@@ -6926,6 +6967,7 @@ components:
         - kind
         - labels
         - name
+        - triggerRunPerCommit
         - useGitCheckout
         - userFacingHost
         - vcsChecks
@@ -6944,6 +6986,9 @@ components:
           $ref: '#/components/schemas/CustomVCSInput'
         privateKey:
           type: string
+        triggerRunPerCommit:
+          nullable: true
+          type: boolean
         userFacingHost:
           nullable: true
           type: string
@@ -6986,6 +7031,9 @@ components:
         privateKey:
           nullable: true
           type: string
+        triggerRunPerCommit:
+          nullable: true
+          type: boolean
         userFacingHost:
           nullable: true
           type: string
@@ -7009,6 +7057,8 @@ components:
           enum:
             - GithubIntegration
           type: string
+        triggerRunPerCommit:
+          type: boolean
         useGitCheckout:
           type: boolean
         vcsCheckOptions:
@@ -7019,6 +7069,7 @@ components:
         - apiHost
         - isEnterprise
         - kind
+        - triggerRunPerCommit
         - useGitCheckout
         - vcsChecks
       type: object
@@ -7026,6 +7077,9 @@ components:
     GithubIntegrationUpdateRequest:
       description: The arguments of githubIntegrationUpdate not carried in the path.
       properties:
+        triggerRunPerCommit:
+          nullable: true
+          type: boolean
         useGitCheckout:
           nullable: true
           type: boolean
@@ -7061,6 +7115,9 @@ components:
           type: string
         space:
           $ref: '#/components/schemas/SpaceRef'
+        ulid:
+          description: Unique identifier of the integration (ULID)
+          type: string
         useGitCheckout:
           type: boolean
         userFacingHost:
@@ -7081,6 +7138,7 @@ components:
         - kind
         - labels
         - name
+        - ulid
         - useGitCheckout
         - userFacingHost
         - vcsChecks
@@ -9112,6 +9170,9 @@ components:
         terraformProvider:
           description: TerraformProvider represents Module's Terraform provider
           type: string
+        ulid:
+          description: Unique identifier of the module (ULID)
+          type: string
         vcsIntegration:
           $ref: '#/components/schemas/VCSIntegrationRef'
         workerPool:
@@ -9151,6 +9212,7 @@ components:
         - spaceDetails
         - starred
         - terraformProvider
+        - ulid
         - workflowTool
       type: object
       x-graphql-omitted:
@@ -9722,6 +9784,9 @@ components:
           type: array
         space:
           $ref: '#/components/schemas/SpaceRef'
+        ulid:
+          description: Unique identifier of the named webhooks integration (ULID)
+          type: string
       required:
         - createdAt
         - deleted
@@ -9734,6 +9799,7 @@ components:
         - secret
         - secretHeaders
         - space
+        - ulid
       type: object
       x-graphql-omitted:
         deliveries: served by GET /named-webhooks-integrations/{namedWebhooksIntegrationId}/deliveries
@@ -10009,8 +10075,13 @@ components:
         - PROCESSING
         - AVAILABLE
         - UNAVAILABLE
+        - ARCHIVE_AVAILABLE
       type: string
       x-enum-descriptions:
+        ARCHIVE_AVAILABLE: |-
+          ARCHIVE_AVAILABLE means the spans are past the span retention, so they
+          can no longer be queried, but the trace download still works. Only
+          traces report it.
         AVAILABLE: AVAILABLE means the data is stored and can be read.
         NOT_ELIGIBLE: NOT_ELIGIBLE means the run will never produce this data.
         NOT_ELIGIBLE_TERRAFORM_VENDOR: |-
@@ -10566,6 +10637,9 @@ components:
           type: string
         spaceDetails:
           $ref: '#/components/schemas/SpaceRef'
+        ulid:
+          description: Unique identifier of the plugin (ULID)
+          type: string
         updatedAt:
           description: Unix timestamp representing the plugin last update.
           format: int32
@@ -10579,6 +10653,7 @@ components:
         - name
         - slug
         - spaceDetails
+        - ulid
         - updatedAt
       type: object
       x-graphql-type: Plugin
@@ -10698,6 +10773,9 @@ components:
         slug:
           description: URL-safe slug for the plugin template.
           type: string
+        ulid:
+          description: Unique identifier of the plugin template (ULID)
+          type: string
         updatedAt:
           description: Unix timestamp representing the plugin template last update.
           format: int32
@@ -10711,6 +10789,7 @@ components:
         - name
         - parameters
         - slug
+        - ulid
         - updatedAt
       type: object
       x-graphql-type: PluginTemplate
@@ -10891,6 +10970,9 @@ components:
           $ref: '#/components/schemas/PolicyTemplateRef'
         type:
           $ref: '#/components/schemas/PolicyType'
+        ulid:
+          description: Unique identifier of the policy (ULID)
+          type: string
         updatedAt:
           description: Unix timestamp of the last policy update.
           format: int32
@@ -10913,6 +10995,7 @@ components:
         - space
         - spaceDetails
         - type
+        - ulid
         - updatedAt
       type: object
       x-graphql-omitted:
@@ -11633,6 +11716,9 @@ components:
           items:
             type: string
           type: array
+        ulid:
+          description: Unique identifier of the repo (ULID)
+          type: string
         updatedAt:
           format: int32
           type: integer
@@ -11650,6 +11736,7 @@ components:
         - name
         - slug
         - stacks
+        - ulid
         - updatedAt
         - vcsChecks
       type: object
@@ -14712,6 +14799,7 @@ components:
         - INVALID_CREDENTIALS
         - SERVICE_NOT_ENABLED
         - PROVIDER_ERROR
+        - WORKERS_OUTDATED
       type: string
       x-graphql-type: ScanFailureCode
     ScanIgnoredResource:
@@ -18062,6 +18150,9 @@ components:
         trackedCommitSetBy:
           description: Note about who or what set the current tracked commit, if anything.
           type: string
+        ulid:
+          description: Unique identifier of the stack (ULID)
+          type: string
         vcsDetached:
           description: VCSDetached indicates whether the stack's VCS integration has been deleted.
           type: boolean
@@ -18070,7 +18161,7 @@ components:
         vendorConfig:
           $ref: '#/components/schemas/StackConfigVendor'
         wasMigratedFromTerraform:
-          description: Indicates whether this stack was migrated from Terraform to native Terragrunt.
+          description: Indicates whether the latest vendor migration of this Terragrunt stack took it from Terraform to native Terragrunt.
           type: boolean
         workerPool:
           $ref: '#/components/schemas/WorkerPoolRef'
@@ -18143,6 +18234,7 @@ components:
         - state
         - stateIsTerminal
         - trackedCommitSetBy
+        - ulid
         - vcsDetached
         - wasMigratedFromTerraform
       type: object
@@ -20238,6 +20330,9 @@ components:
           $ref: '#/components/schemas/TemplateDeploymentTemplate'
         templateVersion:
           $ref: '#/components/schemas/TemplateDeploymentVersion'
+        ulid:
+          description: Unique identifier of the template deployment (ULID)
+          type: string
       required:
         - allowedActions
         - createdAt
@@ -20250,6 +20345,7 @@ components:
         - state
         - template
         - templateVersion
+        - ulid
       type: object
       x-graphql-omitted:
         searchChangeHistory: served by GET /templates/{templateId}/deployments/{deploymentId}/search-change-history
@@ -23469,7 +23565,7 @@ components:
 info:
   description: The Spacelift GraphQL API projected onto resource-oriented REST routes. Generated by `specref generate` from the pinned introspection snapshot, the spacelift-api-bruno collection and the Spacelift Terraform provider; see docs/research/reference/02-graphql-to-rest-mapping.md. Every operation names the GraphQL field it stands for in `x-graphql`.
   title: Spacelift API reference (REST projection)
-  version: schema-82108d354b04
+  version: schema-9795c7cf85ad
   x-sources:
     bruno:
       ref: bb9ee53ee694cfb20e1a1ee310846af9286b7b77
@@ -23477,11 +23573,11 @@ info:
       sha256: 817063417c689a8529a56519905968a30a8f373de67c2fe046403d1703b06bb6
     introspection:
       endpoint: https://demo.app.spacelift.io/graphql
-      sha256: 82108d354b04f2bdbd822ccf66c3916830c355a126252dfe4458cde39ca04361
+      sha256: 9795c7cf85ad0a483c9cf09b7ed4097f31683aafe7e5b84815602286972388b9
     provider:
-      ref: v1.60.1
+      ref: v1.61.0
       repository: spacelift-io/terraform-provider-spacelift
-      sha256: 0a5d117eec6349c1a11b6fd27e7e2d46d36847b87e1a14903dbc365be255c059
+      sha256: eae23004113cdc65b03d28a5167c6067271345b839ba140561d0cb426487387c
 openapi: 3.0.3
 paths:
   /account/api-key-non-root-managers:
@@ -29181,7 +29277,7 @@ paths:
       x-rest-style: override
   /feature-preview/personal:
     put:
-      description: Opts the current user out of feature previews, or back in. Refused where personal is null.
+      description: Opts the current user out of all feature previews, or back in. Refused where personal is null.
       operationId: featurePreviewSetPersonalEnabled
       requestBody:
         content:
@@ -29203,6 +29299,42 @@ paths:
         - Account Settings
       x-graphql:
         field: featurePreviewSetPersonalEnabled
+        operation: mutation
+        type: Mutation
+      x-rest-style: override
+  /feature-preview/personal/{key}:
+    put:
+      description: Opts the current user out of one feature preview, or back in. Refused where personal is null.
+      operationId: featurePreviewSetPersonalFeatureEnabled
+      parameters:
+        - in: path
+          name: key
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: key
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeaturePreviewSetPersonalFeatureEnabledRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeaturePreview'
+          description: The featurePreviewSetPersonalFeatureEnabled result.
+        "404":
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Feature preview set personal feature enabled
+      tags:
+        - Account Settings
+      x-graphql:
+        field: featurePreviewSetPersonalFeatureEnabled
         operation: mutation
         type: Mutation
       x-rest-style: override
@@ -29751,7 +29883,9 @@ paths:
         type: Query
       x-rest-style: singleton
     put:
-      description: Updates the build-in GitHub integration
+      description: |-
+        Updates the build-in GitHub integration
+        triggerRunPerCommit makes a push with multiple commits trigger a run per commit. If not provided, the current setting is kept.
       operationId: githubIntegrationUpdate
       requestBody:
         content:
@@ -35254,6 +35388,29 @@ paths:
         operation: query
         type: Query
       x-rest-style: read
+  /outgoing-ipv6-cidrs:
+    get:
+      description: List of IPv6 ranges (in CIDR notation) Spacelift's outgoing traffic originates from.
+      operationId: outgoingIPv6CIDRs
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  type: string
+                type: array
+          description: The outgoingIPv6CIDRs result.
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Outgoing IPv6 CIDRs
+      tags:
+        - Account
+      x-graphql:
+        field: outgoingIPv6CIDRs
+        operation: query
+        type: Query
+      x-rest-style: override
   /personal-api-keys:
     get:
       description: List of all personal API keys for the account with their owners. Root admins only.
@@ -37699,7 +37856,10 @@ paths:
         `spanType: SPACELIFT_STATE` for one span per executed state. Drill into
         a state with `parentSpanId`. Find failures with `errorsOnly` and slow
         spans with `minDurationSeconds`. `observabilityStatus.traces` says
-        whether the spans are complete. Null when the spans could not be read.
+        whether the spans are complete. With ARCHIVE_AVAILABLE this field returns
+        no spans, because they expired; get the trace from
+        `otelTraceForJaegerDownloadURL` instead. Null when the spans could not be
+        read.
       operationId: runTraceSpans
       parameters:
         - description: Selects the parent object.

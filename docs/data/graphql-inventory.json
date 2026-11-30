@@ -2317,6 +2317,11 @@
           "nullable": false
         },
         {
+          "name": "ulid",
+          "type": "String!",
+          "nullable": false
+        },
+        {
           "name": "name",
           "type": "String!",
           "nullable": false
@@ -2806,6 +2811,11 @@
         {
           "name": "id",
           "type": "ID!",
+          "nullable": false
+        },
+        {
+          "name": "ulid",
+          "type": "String!",
           "nullable": false
         },
         {
@@ -3938,6 +3948,11 @@
           "nullable": false
         },
         {
+          "name": "ulid",
+          "type": "String!",
+          "nullable": false
+        },
+        {
           "name": "space",
           "type": "ID!",
           "nullable": false
@@ -4684,6 +4699,11 @@
           "name": "active",
           "type": "Boolean!",
           "nullable": false
+        },
+        {
+          "name": "personalEnabled",
+          "type": "Boolean!",
+          "nullable": false
         }
       ]
     },
@@ -4979,6 +4999,11 @@
           "name": "useGitCheckout",
           "type": "Boolean!",
           "nullable": false
+        },
+        {
+          "name": "triggerRunPerCommit",
+          "type": "Boolean!",
+          "nullable": false
         }
       ]
     },
@@ -5028,6 +5053,11 @@
           "nullable": false
         },
         {
+          "name": "triggerRunPerCommit",
+          "type": "Boolean!",
+          "nullable": false
+        },
+        {
           "name": "apiHost",
           "type": "String!",
           "nullable": false
@@ -5046,6 +5076,11 @@
         {
           "name": "id",
           "type": "ID!",
+          "nullable": false
+        },
+        {
+          "name": "ulid",
+          "type": "String!",
           "nullable": false
         },
         {
@@ -6742,6 +6777,11 @@
         {
           "name": "id",
           "type": "ID!",
+          "nullable": false
+        },
+        {
+          "name": "ulid",
+          "type": "String!",
           "nullable": false
         },
         {
@@ -8875,6 +8915,23 @@
         {
           "name": "featurePreviewSetPersonalEnabled",
           "args": [
+            {
+              "name": "enabled",
+              "type": "Boolean!",
+              "nullable": false
+            }
+          ],
+          "type": "FeaturePreview!",
+          "nullable": false
+        },
+        {
+          "name": "featurePreviewSetPersonalFeatureEnabled",
+          "args": [
+            {
+              "name": "key",
+              "type": "String!",
+              "nullable": false
+            },
             {
               "name": "enabled",
               "type": "Boolean!",
@@ -13096,6 +13153,11 @@
               "name": "customInput",
               "type": "CustomVCSInput",
               "nullable": true
+            },
+            {
+              "name": "triggerRunPerCommit",
+              "type": "Boolean",
+              "nullable": true
             }
           ],
           "type": "GithubEnterpriseIntegration!",
@@ -13144,6 +13206,11 @@
             {
               "name": "customInput",
               "type": "CustomVCSInput",
+              "nullable": true
+            },
+            {
+              "name": "triggerRunPerCommit",
+              "type": "Boolean",
               "nullable": true
             }
           ],
@@ -13213,6 +13280,11 @@
               "name": "customInput",
               "type": "CustomVCSUpdateInput",
               "nullable": true
+            },
+            {
+              "name": "triggerRunPerCommit",
+              "type": "Boolean",
+              "nullable": true
             }
           ],
           "type": "GithubEnterpriseIntegration!",
@@ -13233,6 +13305,11 @@
             },
             {
               "name": "useGitCheckout",
+              "type": "Boolean",
+              "nullable": true
+            },
+            {
+              "name": "triggerRunPerCommit",
               "type": "Boolean",
               "nullable": true
             }
@@ -13879,6 +13956,11 @@
           "nullable": false
         },
         {
+          "name": "ulid",
+          "type": "String!",
+          "nullable": false
+        },
+        {
           "name": "space",
           "type": "Space!",
           "nullable": false
@@ -14515,6 +14597,11 @@
           "nullable": false
         },
         {
+          "name": "ulid",
+          "type": "String!",
+          "nullable": false
+        },
+        {
           "name": "name",
           "type": "String!",
           "nullable": false
@@ -14589,6 +14676,11 @@
         {
           "name": "id",
           "type": "ID!",
+          "nullable": false
+        },
+        {
+          "name": "ulid",
+          "type": "String!",
           "nullable": false
         },
         {
@@ -14689,6 +14781,11 @@
         {
           "name": "id",
           "type": "ID!",
+          "nullable": false
+        },
+        {
+          "name": "ulid",
+          "type": "String!",
           "nullable": false
         },
         {
@@ -15480,6 +15577,11 @@
         },
         {
           "name": "outgoingIPAddresses",
+          "type": "[String!]!",
+          "nullable": false
+        },
+        {
+          "name": "outgoingIPv6CIDRs",
           "type": "[String!]!",
           "nullable": false
         },
@@ -18393,6 +18495,11 @@
           "nullable": false
         },
         {
+          "name": "ulid",
+          "type": "String!",
+          "nullable": false
+        },
+        {
           "name": "name",
           "type": "String!",
           "nullable": false
@@ -21038,21 +21145,16 @@
           "args": [
             {
               "name": "status",
-              "type": "ScanCoverageStackStatus",
+              "type": "[ScanCoverageStackStatus!]",
               "nullable": true
             },
             {
               "name": "recommendation",
-              "type": "ID",
+              "type": "[ID!]",
               "nullable": true
             },
             {
-              "name": "tool",
-              "type": "TerraformWorkflowTool",
-              "nullable": true
-            },
-            {
-              "name": "toolVersions",
+              "name": "tools",
               "type": "[String!]",
               "nullable": true
             },
@@ -21067,8 +21169,8 @@
               "nullable": true
             },
             {
-              "name": "after",
-              "type": "String",
+              "name": "offset",
+              "type": "Int",
               "nullable": true
             }
           ],
@@ -21144,38 +21246,22 @@
       ]
     },
     {
-      "id": "ScanCoverageStackConnection",
-      "kind": "OBJECT",
-      "fields": [
-        {
-          "name": "cursor",
-          "type": "String!",
-          "nullable": false
-        },
-        {
-          "name": "node",
-          "type": "ScanCoverageStack!",
-          "nullable": false
-        }
-      ]
-    },
-    {
       "id": "ScanCoverageStacksOutput",
       "kind": "OBJECT",
       "fields": [
         {
-          "name": "edges",
-          "type": "[ScanCoverageStackConnection!]!",
-          "nullable": false
-        },
-        {
-          "name": "pageInfo",
-          "type": "PageInfo!",
+          "name": "stacks",
+          "type": "[ScanCoverageStack!]!",
           "nullable": false
         },
         {
           "name": "total",
           "type": "Int!",
+          "nullable": false
+        },
+        {
+          "name": "suggestions",
+          "type": "SearchSuggestionsOutput!",
           "nullable": false
         }
       ]
@@ -23791,6 +23877,11 @@
           "nullable": false
         },
         {
+          "name": "ulid",
+          "type": "String!",
+          "nullable": false
+        },
+        {
           "name": "space",
           "type": "ID!",
           "nullable": false
@@ -25696,6 +25787,11 @@
         {
           "name": "id",
           "type": "ID!",
+          "nullable": false
+        },
+        {
+          "name": "ulid",
+          "type": "String!",
           "nullable": false
         },
         {
@@ -33107,10 +33203,25 @@
           "name": "AZURE_INTEGRATION_CONFIRM_CONSENT"
         },
         {
+          "name": "CONTEXT_ADD_PLAINTEXT_CONFIG"
+        },
+        {
+          "name": "CONTEXT_ADD_SECRET_CONFIG"
+        },
+        {
           "name": "CONTEXT_CREATE"
         },
         {
+          "name": "CONTEXT_CREATE_PLAINTEXT"
+        },
+        {
           "name": "CONTEXT_DELETE"
+        },
+        {
+          "name": "CONTEXT_DELETE_PLAINTEXT_CONFIG"
+        },
+        {
+          "name": "CONTEXT_DELETE_SECRET_CONFIG"
         },
         {
           "name": "CONTEXT_UPDATE"
@@ -33338,6 +33449,12 @@
           "name": "STACK_ADD_CONFIG"
         },
         {
+          "name": "STACK_ADD_PLAINTEXT_CONFIG"
+        },
+        {
+          "name": "STACK_ADD_SECRET_CONFIG"
+        },
+        {
           "name": "STACK_CREATE"
         },
         {
@@ -33345,6 +33462,12 @@
         },
         {
           "name": "STACK_DELETE_CONFIG"
+        },
+        {
+          "name": "STACK_DELETE_PLAINTEXT_CONFIG"
+        },
+        {
+          "name": "STACK_DELETE_SECRET_CONFIG"
         },
         {
           "name": "STACK_DEPENDENCIES_MANAGE"
@@ -34560,6 +34683,9 @@
         },
         {
           "name": "UNAVAILABLE"
+        },
+        {
+          "name": "ARCHIVE_AVAILABLE"
         }
       ]
     },
@@ -35174,6 +35300,9 @@
         },
         {
           "name": "PROVIDER_ERROR"
+        },
+        {
+          "name": "WORKERS_OUTDATED"
         }
       ]
     },

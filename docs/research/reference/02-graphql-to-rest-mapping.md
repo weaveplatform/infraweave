@@ -183,7 +183,7 @@ through a list or a scalar.
 | Family | Shape |
 |---|---|
 | Sign-in | `/auth/token`, `/auth/github/{redirect,token,user}` (public), `/auth/cli-confirmation-tokens` |
-| Account settings | `/scim-settings` (POST, DELETE, `/reset`), `/ui-config` (GET, PUT), `/account/api-key-non-root-managers`, `/feature-preview` (GET, and PUT `/personal` for the signed-in user's opt-out) |
+| Account settings | `/scim-settings` (POST, DELETE, `/reset`), `/ui-config` (GET, PUT), `/account/api-key-non-root-managers`, `/feature-preview` (GET, and PUT `/personal` and `/personal/{key}` for the signed-in user's opt-out from every preview or one) |
 | Notifications | `POST /notifications/dismiss`, `/notifications/dismiss-all`, `/notification-groups/{groupingKey}/dismiss` |
 | Active user guide | `POST /active-user-guide-progress/{abandon,complete,next-step,previous-step}` |
 | Stack dependencies | `/stack-dependencies/{id}/references` (+ `/batch`), `/stack-dependency-references/{referenceId}`, batch `PUT`/`DELETE` on `/stack-dependency-references` |

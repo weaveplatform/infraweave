@@ -3007,6 +3007,17 @@
       ]
     },
     {
+      "id": "C313",
+      "kind": "capture",
+      "area": "Spaces, RBAC and identity (report 14)",
+      "question": "Which legacy fallbacks apply to the plaintext and secret config actions (`STACK_ADD_PLAINTEXT_CONFIG`, `STACK_ADD_SECRET_CONFIG`, `STACK_DELETE_PLAINTEXT_CONFIG`, `STACK_DELETE_SECRET_CONFIG`, `CONTEXT_ADD_PLAINTEXT_CONFIG`, `CONTEXT_ADD_SECRET_CONFIG`, `CONTEXT_DELETE_PLAINTEXT_CONFIG`, `CONTEXT_DELETE_SECRET_CONFIG`) and `CONTEXT_CREATE_PLAINTEXT`, which the docs' action tables omit (read 2026-11-30)?",
+      "howToCapture": "Test with a Writer-level user adding and deleting a plaintext and a secret variable on a stack and on a context, and creating a context with a plaintext variable",
+      "blocks": "the fallback table",
+      "reports": [
+        "docs/research/reference/14-spaces-rbac-and-identity.md"
+      ]
+    },
+    {
       "id": "C243",
       "kind": "capture",
       "area": "Self-hosted (report 24)",
