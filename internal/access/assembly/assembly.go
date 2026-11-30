@@ -13,6 +13,7 @@ import (
 	jose "github.com/go-jose/go-jose/v4"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	"github.com/weaveplatform/infraweave/internal/access/internal/adapters/githuboauth"
 	"github.com/weaveplatform/infraweave/internal/access/internal/adapters/http"
 	"github.com/weaveplatform/infraweave/internal/access/internal/adapters/oidc"
 	"github.com/weaveplatform/infraweave/internal/access/internal/adapters/pg"
@@ -280,8 +281,11 @@ func New(d Deps) (*Domain, error) {
 	orgAdmin := orgadmin.NewService(orgadmin.Deps{
 		Store: store, Features: d.Features, Drop: auth.Cache().Drop, Now: now,
 	})
+	// GitHub is reached through the verifier's client, so a GitHub
+	// Enterprise Server under a private CA is trusted by the same ca_file.
 	signIn := sso.NewSignIn(sso.SignInDeps{
-		Store: store, Party: verifier, Admins: orgAdmin, Features: d.Features,
+		Store: store, Party: verifier, GitHub: githuboauth.New(verifier.Client()),
+		Admins: orgAdmin, Features: d.Features,
 		Drop: auth.Cache().Drop, PublicURL: d.PublicURL,
 		Idle: d.Settings.Session.IdleTimeout, MaxAge: d.Settings.Session.MaxAge, Now: now,
 	})
@@ -410,6 +414,7 @@ func (d *Domain) Routes(r chi.Router) {
 			accessapi.OIDCBackchannelLogoutPattern, accessapi.OAuthMetadataPattern,
 			accessapi.OAuthRegisterPattern, accessapi.OAuthAuthorizePattern,
 			accessapi.OAuthTokenPattern, accessapi.LinkPattern, accessapi.LinkProviderPattern,
+			accessapi.GitHubCallbackPattern,
 		}, d.FederationDiscoveryPatterns()...) {
 			r.HandleFunc(p, func(w nethttp.ResponseWriter, _ *nethttp.Request) {
 				problem.Write(w, problem.NotImplemented.New("No access domain serves this route."))

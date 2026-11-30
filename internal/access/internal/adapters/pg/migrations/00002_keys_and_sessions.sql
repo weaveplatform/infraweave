@@ -84,6 +84,11 @@ CREATE TABLE sessions (
     -- ref: decision 0013
     idp_sid              text,
     idp_id_token_sealed  bytea,
+    -- The provider asserted the organization admin role at the sign-in, as
+    -- a GitHub OAuth provider does for its GitHub organization's admins,
+    -- which holds organization-admin without an organization_admins row.
+    -- ref: decision 0007 § "Tenancy"
+    idp_admin            boolean     NOT NULL DEFAULT false,
     oauth_client_id      text,
     scopes               text[]      NOT NULL DEFAULT '{}',
     ip_address           inet,

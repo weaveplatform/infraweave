@@ -147,6 +147,14 @@ const (
 	LinkProviderPattern = "/auth/link/{linkId}/{providerId}"
 )
 
+// GitHubCallbackPattern is the one callback of every GitHub OAuth
+// provider, outside the API's base URL, a page for a browser: GitHub sends
+// the browser back to it with the code, and the state routes it to its
+// request. It takes no credential.
+//
+// ref: decision 0006 § "Human login"
+const GitHubCallbackPattern = "/auth/github/callback"
+
 // The routes of the authorization server for MCP clients, outside the
 // API's base URL as the OAuth protocol places them: RFC 8414 metadata, RFC
 // 7591 registration, and the authorization and token endpoints. None takes

@@ -9,7 +9,19 @@
 // vcs.ca_file. Fail and FailPath make it answer with a primary or
 // secondary rate limit, a server error or no answer at all, so the
 // provider's handling of each is tested without the real service, which
-// the scheduled vcs-lab job checks.
+// the scheduled vcs-lab job checks; FailNext answers one request alone
+// with any of those faults, a body that is not JSON or a body that never
+// arrives.
+// Its OAuth routes sign in users of OAuth Apps as GitHub's web flow does:
+// /login/oauth/authorize at the host root, in both layouts, signs in the
+// user SignInNext names and sends the browser back with a code, and
+// /login/oauth/access_token redeems the code once, given the App's client
+// secret and the verifier of the PKCE S256 challenge; /user,
+// /user/emails, /user/teams, /user/orgs and
+// /orgs/{org}/memberships/{user} answer what AddUser, SetMembership and
+// AddTeam hold to a token the token route or UserToken minted. Handler
+// serves them as GitHub Enterprise Server does, the reads under /api/v3,
+// and PublicHandler as github.com and api.github.com do, at the root.
 // Sender posts signed App deliveries once and records each attempt's status;
 // only an explicit Redeliver resends one. Payload builds documented webhook
 // shapes with synthetic identities and example.com e-mail addresses.
@@ -24,7 +36,10 @@
 // installation, or the token's narrowed repositories, do not reach, and
 // 403 to a token narrowed to permissions without contents. A token
 // request naming a repository the installation lacks, or a permission
-// above the App's, is refused with 422. Seeding a repository panics on a
+// above the App's, is refused with 422. The user reads need an OAuth
+// token and answer 401 to any other; the token route refuses a wrong
+// secret, an unknown or redeemed code and a verifier that is not the
+// challenge's with 200 and GitHub's error, as GitHub does. Seeding a repository panics on a
 // go-git failure, which no test recovers from.
 // The sender uses GitHub's event, delivery and SHA-256 signature headers. It
 // follows no redirects and retries no failed response or transport operation.

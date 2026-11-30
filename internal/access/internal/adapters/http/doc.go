@@ -139,8 +139,10 @@
 // organization's choice, sent on when the installation has one; its
 // enabled providers, sent on when it has one; a start, which sets the
 // __Host-infraweave_sso cookie and answers 302 to the provider; and the
-// callback, which sets the session's cookie and answers 302 to return_to.
-// Every refusal answers a page naming its code, never a problem: 400 for
+// callback, which sets the session's cookie and answers 302 to return_to;
+// a GitHub OAuth provider's callback is accessapi's GitHub callback
+// pattern, which refuses a user without an active membership of the
+// GitHub organization with 403 forbidden. Every refusal answers a page naming its code, never a problem: 400 for
 // a request this browser did not start or that expired, 401 for a token
 // that fails a check, 403 for a deactivated member, another member, a
 // browser that may not start the purpose, a full seats limit
@@ -149,6 +151,19 @@
 // failed and 503 for an unreachable database. The back-channel logout
 // answers 200, or 400 invalid_request for a logout token it refuses.
 // logout's Session also answers logoutUrl, through sso.SignIn.LogoutURL.
+// oauthRedirect, oauthToken and oauthUser sign in through the
+// organization's GitHub OAuth provider, the organization the
+// installation's sole one or the organization query parameter's:
+// oauthRedirect answers the authorization URL and a temporary token, also
+// set as the __Host-infraweave_sso cookie, or enabled false with no
+// enabled provider; oauthToken redeems the code with the state and the
+// temporary token and answers the session's ID; oauthUser signs in with a
+// GitHub token and answers the User. The latter two set the session's
+// cookie. A bad, used or expired state, a wrong temporary token or a
+// token GitHub refuses answers 401 unauthenticated, a user outside the
+// GitHub organization or a deactivated member 403 forbidden, a kind
+// outside the tier 403 feature-not-in-tier, no such organization or
+// provider 404, and GitHub failing 502 upstream-error.
 // FederationDiscovery serves the federation issuer's discovery document
 // and JWKS, through the core federation package, for GET and HEAD at
 // FederationDiscoveryPatterns: accessapi's federation patterns and, for

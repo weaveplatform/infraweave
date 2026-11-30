@@ -58,7 +58,16 @@
 // member and a WEB session of actor kind user in no account, replacing the
 // member's live one, with the groups as its original teams. A link's
 // sign-in carries the link and the member whose session the browser
-// holds, for the store to prove and merge. LogoutURL is the provider's
+// holds, for the store to prove and merge. A GitHub OAuth provider's
+// sign-in starts the same way without a nonce, with GitHubScopes, at
+// GitHubEndpointsOf its base URL, and finishes at GitHubCallback; a client
+// finishes one GitHubRedirect started through GitHubTokenSignIn, with the
+// state and the temporary token the request is bound to, or signs in with
+// a GitHub token it holds through GitHubUserSignIn. GitHub redeems the
+// code and reads the user; GitHubIdentity maps it: the numeric ID as the
+// subject, the groups <org>/<team slug>, refused with ErrNotMember without
+// an active membership, and Admin for an organization admin, which the
+// session records as IDPAdmin. LogoutURL is the provider's
 // end-session URL for a session, and BackchannelLogout ends the sessions
 // a verified logout token names, accepting each jti once.
 //
@@ -68,7 +77,7 @@
 //
 // None of its own: Service and SignIn read and write through their stores,
 // check features through featuresapi.Options, and reach a provider only
-// through RelyingParty and Discovery. NewSigningKey and SignIn's states, nonces and
+// through RelyingParty, Discovery and GitHub. NewSigningKey and SignIn's states, nonces and
 // cookie values read crypto/rand, and kernel.NewULID the clock and
 // crypto/rand.
 //
