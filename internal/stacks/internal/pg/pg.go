@@ -82,7 +82,8 @@ const columns = `s.account_id, s.id, s.slug, s.space_id, s.name, s.description, 
 	s.vcs_integration_id, s.vcs_detached, s.vendor, s.vendor_config, s.terraform_version, s.autodeploy,
 	s.autoretry, s.protect_from_deletion, s.disabled, s.local_preview_enabled,
 	s.github_action_deploy, s.enable_sensitive_output_upload,
-	s.enable_well_known_secret_masking, s.skip_vendor_binary_download, s.manages_state, s.locked_at,
+	s.enable_well_known_secret_masking, s.skip_vendor_binary_download, s.oidc_audiences,
+	s.manages_state, s.locked_at,
 	s.lock_holder, s.locked_by, s.lock_note, s.created_at, s.version, s.tracked_branch_head,
 	s.tracked_commit, s.tracked_commit_set_by, s.state, s.blocked, s.deleting,
 	(SELECT coalesce(jsonb_object_agg(phase, commands), '{}') FROM (
@@ -107,7 +108,8 @@ func scan(row pgx.Row, extra ...any) (core.Stack, error) {
 		&st.VCSIntegration, &st.VCSDetached, &st.Vendor, &config, &st.TerraformVersion,
 		&st.Autodeploy, &st.Autoretry, &st.ProtectFromDeletion, &st.Disabled,
 		&st.LocalPreviewEnabled, &st.GithubActionDeploy, &st.EnableSensitiveOutputUpload,
-		&st.EnableWellKnownSecretMasking, &st.SkipVendorBinaryDownload, &st.ManagesState, &lockedAt,
+		&st.EnableWellKnownSecretMasking, &st.SkipVendorBinaryDownload, &st.OIDCAudiences,
+		&st.ManagesState, &lockedAt,
 		&holder, &lockedBy, &note, &st.CreatedAt, &st.Version, &head, &commit,
 		&st.TrackedCommitSetBy, &st.State, &st.Blocked, &st.Deleting, &hooks, &st.Labels,
 	}, extra...)...)
@@ -428,6 +430,10 @@ func (s *Store) write(ctx context.Context, st core.Stack) error {
 	if len(config) == 0 {
 		config = []byte(`{}`)
 	}
+	audiences := st.OIDCAudiences
+	if audiences == nil {
+		audiences = []string{}
+	}
 	tag, err := q.Exec(ctx, `UPDATE stacks SET slug = $3, space_id = $4, name = $5,
 			description = $6, repository = $7, repository_url = $8, branch = $9, provider = $10,
 			namespace = $11, project_root = $12, additional_project_globs = $13,
@@ -437,7 +443,8 @@ func (s *Store) write(ctx context.Context, st core.Stack) error {
 			local_preview_enabled = $25, github_action_deploy = $26,
 			enable_sensitive_output_upload = $27, enable_well_known_secret_masking = $28,
 			skip_vendor_binary_download = $29, locked_at = $30, lock_holder = $31, locked_by = $32,
-			lock_note = $33, version = $34, vcs_detached = $35, updated_at = clock_timestamp()
+			lock_note = $33, version = $34, vcs_detached = $35, oidc_audiences = $36,
+			updated_at = clock_timestamp()
 		WHERE account_id = $1 AND id = $2`,
 		st.Account, st.ID, st.Slug, st.Space, st.Name, st.Description, st.Repository,
 		st.RepositoryURL, st.Branch, st.Provider, st.Namespace, st.ProjectRoot,
@@ -445,7 +452,8 @@ func (s *Store) write(ctx context.Context, st core.Stack) error {
 		st.VCSIntegration, st.Vendor, config, st.TerraformVersion, st.Autodeploy, st.Autoretry,
 		st.ProtectFromDeletion, st.Disabled, st.LocalPreviewEnabled, st.GithubActionDeploy,
 		st.EnableSensitiveOutputUpload, st.EnableWellKnownSecretMasking,
-		st.SkipVendorBinaryDownload, lockedAt, holder, by, note, st.Version, st.VCSDetached)
+		st.SkipVendorBinaryDownload, lockedAt, holder, by, note, st.Version, st.VCSDetached,
+		audiences)
 	switch {
 	case err != nil:
 		return writeError(st, err)

@@ -24,6 +24,7 @@
     "callerId",
     "runType",
     "runId",
-    "scope"
+    "scope",
+    "https://aws.amazon.com/tags"
   ]
 }

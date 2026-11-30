@@ -77,11 +77,15 @@ type Call struct {
 	ExternalID  string
 	SessionName string
 	Duration    time.Duration
-	Tags        map[string]string
-	Region      string
-	Status      int
-	Code        string
-	Issued      Issued
+	// Tags are an AssumeRole's session tags, or the principal tags an
+	// AssumeRoleWithWebIdentity's token sets, and TransitiveTagKeys the
+	// token's transitive tag keys.
+	Tags              map[string]string
+	TransitiveTagKeys []string
+	Region            string
+	Status            int
+	Code              string
+	Issued            Issued
 	// Message is the message of the STS error an
 	// AssumeRoleWithWebIdentity met, empty on success.
 	Message string
@@ -220,6 +224,7 @@ func (f *Fake) Calls() []Call {
 	out := slices.Clone(f.calls)
 	for i := range out {
 		out[i].Tags = maps.Clone(out[i].Tags)
+		out[i].TransitiveTagKeys = slices.Clone(out[i].TransitiveTagKeys)
 		out[i].Claims = maps.Clone(out[i].Claims)
 	}
 	return out

@@ -132,7 +132,10 @@ type Commit struct {
 // SkipVendorBinaryDownload runs the image's own tool rather than the one
 // the launcher mounts. LocalPreviewEnabled lets runs be proposed on
 // uploaded local workspaces, and GithubActionDeploy lets a proposed run
-// be promoted to a tracked one. ProtectFromDeletion refuses its delete and
+// be promoted to a tracked one. Labels are the stack's labels, sorted, and
+// OIDCAudiences the audiences its runs' OIDC federation tokens carry after
+// the account's, in the order the stack names them; the access domain
+// reads both when it issues a token. ProtectFromDeletion refuses its delete and
 // a destroy trigger. Deleting marks a stack whose delete waits for its
 // destroy run, which no other run joins. Version counts the
 // stack's writes, which SetTracked is not, nor Destroyed but where it
@@ -158,6 +161,8 @@ type Settings struct {
 	EnableWellKnownSecretMasking bool
 	EnableSensitiveOutputUpload  bool
 	SkipVendorBinaryDownload     bool
+	Labels                       []string
+	OIDCAudiences                []string
 	Autodeploy                   bool
 	Autoretry                    bool
 	Disabled                     bool

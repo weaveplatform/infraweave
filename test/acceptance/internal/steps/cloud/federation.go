@@ -5,11 +5,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -65,6 +67,8 @@ func (f *federationSteps) register(sc *godog.ScenarioContext) {
 		`with the subject "([^"]+)"$`, f.exchanged)
 	sc.Step(`^the (AWS|Google|Entra) token service refused the run "(\w+)"'s federation token, answering "([^"]+)"$`,
 		f.refused)
+	sc.Step(`^the AWS token service read the session tags "([^"]*)", passing on "([^"]*)", in the run "(\w+)"'s tokens$`,
+		f.tagged)
 	sc.Step(`^Google issued the run "(\w+)" an access token of the service account "([^"]+)"$`, f.impersonated)
 	sc.Step(`^Entra ID matched the run "(\w+)"'s verified federation tokens to the federated credentials "([^"]*)"$`,
 		f.matched)
@@ -270,11 +274,14 @@ func (f *federationSteps) context(ctx context.Context, tok, name, space, stack, 
 
 // exchange is one token service's answer to a run's token: whether it
 // verified the token, whether it issued credentials, the subject it read,
-// the federated credential it matched and the refusal it answered.
+// the federated credential it matched, the refusal it answered, and the
+// AWS session tags it read, as sorted key=value pairs, with the keys
+// they pass on.
 type exchange struct {
 	verified, issued    bool
 	subject, credential string
 	refusal             string
+	tags, transitive    string
 }
 
 // exchanges are the answers cloud gave to the tokens of the run kept as
@@ -296,6 +303,7 @@ func (f *federationSteps) exchanges(cloud, run string) ([]exchange, error) {
 				out = append(out, exchange{
 					verified: c.Verified, issued: c.Status == http.StatusOK, subject: c.Claims.String("sub"),
 					refusal: strings.TrimSuffix(c.Code+": "+c.Message, ": "),
+					tags:    pairs(c.Tags), transitive: strings.Join(c.TransitiveTagKeys, ", "),
 				})
 			}
 		}
@@ -334,6 +342,41 @@ func (f *federationSteps) exchanged(cloud, run, subject string) error {
 		}
 	}
 	return fmt.Errorf("%w: %s exchanged no verified token of %s with the subject %q: %+v", harness.ErrStep, cloud, run, subject, all)
+}
+
+// pairs is tags as key=value pairs sorted by key, comma-separated.
+func pairs(tags map[string]string) string {
+	out := make([]string, 0, len(tags))
+	for _, k := range slices.Sorted(maps.Keys(tags)) {
+		out = append(out, k+"="+tags[k])
+	}
+	return strings.Join(out, ", ")
+}
+
+// tagged checks that AWS read the session tags want, with the scenario's
+// names resolved, and the transitive keys passing in every verified
+// token of the run it received, at least one; empty wants none.
+func (f *federationSteps) tagged(want, passing, run string) error {
+	all, err := f.exchanges("AWS", run)
+	if err != nil {
+		return err
+	}
+	want = f.w.Resolve(want)
+	verified := 0
+	for _, e := range all {
+		if !e.verified {
+			continue
+		}
+		verified++
+		if e.tags != want || e.transitive != passing {
+			return fmt.Errorf("%w: AWS read the session tags %q passing on %q in a token of %s, want %q passing on %q",
+				harness.ErrStep, e.tags, e.transitive, run, want, passing)
+		}
+	}
+	if verified == 0 {
+		return fmt.Errorf("%w: AWS verified no token of %s: %+v", harness.ErrStep, run, all)
+	}
+	return nil
 }
 
 // refused checks that cloud refused every token of the run it received,

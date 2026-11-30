@@ -3,6 +3,7 @@ package authn_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -39,7 +40,9 @@ func (s *subjects) FederationSubject(_ context.Context, _ kernel.AccountID, spac
 
 // TestUnitFederationToken checks that a federation token carries the
 // claims the account's subject, the request and the settings give, with a
-// fresh jti each time and no session row, and that a missing signer, an
+// fresh jti each time and no session row, a stack's audiences after the
+// account's and its session tags when its label asks, a module's token
+// with neither, and that a missing signer, an
 // incomplete request, a parse run, an unknown space and a failed signing
 // are each refused.
 func TestUnitFederationToken(t *testing.T) {
@@ -68,7 +71,7 @@ func TestUnitFederationToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := sg.claims[0]
-	if c.Issuer != "https://infraweave.example.com" || c.Audience != "infraweave.example.com/acme" ||
+	if c.Issuer != "https://infraweave.example.com" || !slices.Equal(c.Audience, federation.Audiences{"infraweave.example.com/acme"}) || c.Tags != nil ||
 		c.Subject != "space:legacy:stack:infra:run_type:TRACKED:scope:write" || c.SpaceID != "legacy" ||
 		c.SpacePath != "/acme/legacy" || c.RunID != req.Run.String() || c.Scope != federation.ScopeWrite ||
 		c.IssuedAt != t0.Unix() || c.NotBefore != c.IssuedAt || c.Expiry != t0.Add(time.Hour).Unix() {
@@ -81,14 +84,27 @@ func TestUnitFederationToken(t *testing.T) {
 		t.Errorf("sessions %v, spaces asked %v", f.sessions, sub.asked)
 	}
 
-	sub.subject.Template, sub.subject.Account = "{callerType}|{callerId}|{scope}", "acme-dev"
-	req.CallerType, req.Caller, req.RunType = accessapi.FederationModule, "network", kernel.RunTypeTesting
-	if _, err := s.FederationToken(ctx, req); err != nil {
+	tagged := req
+	tagged.Audiences = []string{"vault", "sts.example.net"}
+	tagged.Labels = []string{"autoattach:prod", federation.SessionTagsLabel}
+	if _, err := s.FederationToken(ctx, tagged); err != nil {
 		t.Fatal(err)
 	}
-	if c := sg.claims[2]; c.Subject != "module|network|write" || c.Audience != "infraweave.example.com/acme-dev" {
+	if c := sg.claims[2]; !slices.Equal(c.Audience, federation.Audiences{"infraweave.example.com/acme", "vault", "sts.example.net"}) ||
+		c.Tags == nil || c.Tags.PrincipalTags["callerId"][0] != "infra" {
+		t.Errorf("a tagged stack's claims = %+v", c)
+	}
+
+	sub.subject.Template, sub.subject.Account = "{callerType}|{callerId}|{scope}", "acme-dev"
+	tagged.CallerType, tagged.Caller, tagged.RunType = accessapi.FederationModule, "network", kernel.RunTypeTesting
+	if _, err := s.FederationToken(ctx, tagged); err != nil {
+		t.Fatal(err)
+	}
+	if c := sg.claims[3]; c.Subject != "module|network|write" ||
+		!slices.Equal(c.Audience, federation.Audiences{"infraweave.example.com/acme-dev"}) || c.Tags != nil {
 		t.Errorf("a module's claims = %+v", c)
 	}
+	req.CallerType, req.Caller, req.RunType = tagged.CallerType, tagged.Caller, tagged.RunType
 
 	parse := req
 	parse.RunType = kernel.RunTypeParse

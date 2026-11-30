@@ -49,6 +49,10 @@ const (
 	refreshedLine  = "oidc refreshed: "
 )
 
+// sessionTagsClaim is the claim of the AWS session tags a token carries
+// only when its stack asks for them.
+const sessionTagsClaim = "https://aws.amazon.com/tags"
+
 func (f *federationSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^token "(\w+)" reads the run "(\w+)"'s ([A-Z_]+) log through ([AB]), whose (refreshed )?federation token is kept as "(\w+)"$`,
 		f.keep)
@@ -109,7 +113,8 @@ func (t toIssuer) RoundTrip(r *http.Request) (*http.Response, error) {
 // replica with go-oidc, verifies the kept
 // token's signature against the served JWKS and its issuer and expiry,
 // and checks its claims are exactly the discovery document's
-// claims_supported, with the table's values, each JSON with the
+// claims_supported, less the AWS session tags claim unless the table
+// names it, with the table's values, each JSON with the
 // scenario's IDs resolved, and a fresh ULID jti, a lifetime of an hour,
 // or of lifetime when the step names one, and nbf equal to iat.
 func (f *federationSteps) verify(ctx context.Context, name, issuer, replica, lifetime string, table *godog.Table) error {
@@ -150,14 +155,21 @@ func (f *federationSteps) verify(ctx context.Context, name, issuer, replica, lif
 	if err := idt.Claims(&claims); err != nil {
 		return fmt.Errorf("%w: the claims: %w", harness.ErrStep, err)
 	}
+	tagged := false
+	for _, row := range table.Rows {
+		tagged = tagged || len(row.Cells) > 0 && row.Cells[0].Value == sessionTagsClaim
+	}
+	want := slices.DeleteFunc(slices.Clone(doc.Claims), func(c string) bool {
+		return c == sessionTagsClaim && !tagged
+	})
 	if got := slices.Sorted(func(yield func(string) bool) {
 		for k := range claims {
 			if !yield(k) {
 				return
 			}
 		}
-	}); !slices.Equal(got, slices.Sorted(slices.Values(doc.Claims))) {
-		return fmt.Errorf("%w: the token's claims are %v, want the document's %v", harness.ErrStep, got, doc.Claims)
+	}); !slices.Equal(got, slices.Sorted(slices.Values(want))) {
+		return fmt.Errorf("%w: the token's claims are %v, want %v of the document's", harness.ErrStep, got, want)
 	}
 	for _, row := range table.Rows {
 		if len(row.Cells) != 2 {

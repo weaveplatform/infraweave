@@ -223,3 +223,85 @@ func TestUnitTrustPolicyRefused(t *testing.T) {
 		}
 	}
 }
+
+// tagTrust admits the issuer's tokens for acme's audience whose session
+// tags name the stack infra in a space below legacy, allowing action.
+func tagTrust(host, action string) string {
+	return `{"Version":"2012-10-17","Statement":[
+	  {"Effect":"Allow","Principal":{"Federated":"arn:aws:iam::222222222222:oidc-provider/` + host + `"},
+	   "Action":` + action + `,
+	   "Condition":{"StringEquals":{"` + host + `:aud":"infraweave.test/acme","aws:RequestTag/callerId":"infra"},
+	    "StringLike":{"aws:RequestTag/spaceId":"legacy*"}}}]}`
+}
+
+// sessionTags is the AWS tags claim of a stack callerID's token in legacy.
+func sessionTags(callerID string) map[string]any {
+	return map[string]any{
+		"principal_tags": map[string]any{
+			"spaceId": []any{"legacy"}, "callerId": []any{callerID}, "callerType": []any{"stack"},
+		},
+		"transitive_tag_keys": []any{"spaceId", "callerId"},
+	}
+}
+
+// TestUnitWebIdentitySessionTags checks a token's AWS tags claim becomes
+// the session's principal tags, which a trust policy's
+// aws:RequestTag conditions match only with sts:TagSession allowed, and
+// that a claim outside STS's rules is refused.
+func TestUnitWebIdentitySessionTags(t *testing.T) {
+	w := webSetup(t)
+	host := strings.TrimPrefix(w.issuer.URL, "http://")
+	both := `["sts:AssumeRoleWithWebIdentity","sts:TagSession"]`
+	if err := w.fake.TrustWebIdentity(webRole, []byte(tagTrust(host, both))); err != nil {
+		t.Fatal(err)
+	}
+	const untagged = "arn:aws:iam::222222222222:role/untagged"
+	if err := w.fake.TrustWebIdentity(untagged, []byte(tagTrust(host, `"sts:AssumeRoleWithWebIdentity"`))); err != nil {
+		t.Fatal(err)
+	}
+	claims := func(tags any) map[string]any {
+		c := map[string]any{"sub": "s", "aud": []any{"infraweave.test/acme", "vault"}}
+		if tags != nil {
+			c["https://aws.amazon.com/tags"] = tags
+		}
+		return c
+	}
+	if _, err := w.assume(t.Context(), webRole, w.token(claims(sessionTags("infra")))); err != nil {
+		t.Fatal(err)
+	}
+	calls := w.fake.Calls()
+	if c := calls[len(calls)-1]; c.Tags["callerId"] != "infra" || c.Tags["spaceId"] != "legacy" || len(c.Tags) != 3 ||
+		strings.Join(c.TransitiveTagKeys, ",") != "spaceId,callerId" {
+		t.Fatalf("call = %+v", c)
+	}
+	long := sessionTags("infra")
+	long["principal_tags"].(map[string]any)["callerId"] = []any{strings.Repeat("x", 257)}
+	many := sessionTags("infra")
+	many["principal_tags"].(map[string]any)["callerId"] = []any{"a", "b"}
+	stray := sessionTags("infra")
+	stray["transitive_tag_keys"] = []any{"runId"}
+	bigKey := sessionTags("infra")
+	bigKey["principal_tags"].(map[string]any)[strings.Repeat("k", 129)] = []any{"v"}
+	lots := map[string]any{}
+	for i := range 51 {
+		lots[strings.Repeat("k", i+1)] = []any{"v"}
+	}
+	for _, c := range []struct {
+		name, role, code string
+		tags             any
+	}{
+		{"another stack's tags", webRole, "AccessDenied", sessionTags("other")},
+		{"no tags where the trust conditions on them", webRole, "AccessDenied", nil},
+		{"tags where the trust lacks sts:TagSession", untagged, "AccessDenied", sessionTags("infra")},
+		{"a value over 256 characters", webRole, "InvalidIdentityToken", long},
+		{"a tag of two values", webRole, "InvalidIdentityToken", many},
+		{"a transitive key that is no tag", webRole, "InvalidIdentityToken", stray},
+		{"a key over 128 characters", webRole, "InvalidIdentityToken", bigKey},
+		{"more than 50 tags", webRole, "InvalidIdentityToken", map[string]any{"principal_tags": lots}},
+		{"a claim of another shape", webRole, "InvalidIdentityToken", "tags"},
+	} {
+		if _, err := w.assume(t.Context(), c.role, w.token(claims(c.tags))); code(t, err) != c.code {
+			t.Errorf("%s = %v", c.name, err)
+		}
+	}
+}

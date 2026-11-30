@@ -6,7 +6,8 @@ Feature: Vault accepts a run's OIDC federation token
   it discovers the issuer through the discovery document and JWKS the
   servers serve, and each role names the audience, the issuer's host
   followed by the account's slug, and a glob over the spacePath claim or
-  an exact subject. The servers' federation issuer is an HTTPS front,
+  an exact subject, or an audience a stack names besides the account's,
+  which the stack's runs' tokens list after it. The servers' federation issuer is an HTTPS front,
   under a certificate authority of the scenario's own, which Vault's
   container dials and trusts. The stack's hook logs in as the Vault
   provider's auth_login_jwt does, with the token's file, and reads a KV
@@ -105,6 +106,81 @@ Feature: Vault accepts a run's OIDC federation token
       | runType    | "PROPOSED" |
       | runId      | "{custom}" |
       | scope      | "read" |
+
+  @op:stackCreate @op:stack @case:success
+  Scenario: A stack's OIDC audiences follow the account's in its runs' tokens, and a Vault role bound to one of them alone admits the run
+    Given Vault's jwt auth method holds the role "space" of the fixture "vault/role-stack-audience.json"
+    When token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"opentofu":{}},"oidcAudiences":["vault.infraweave.test","sts.amazonaws.com"],"beforeInit":["t=$(printf %s \"$INFRAWEAVE_OIDC_TOKEN\" | tr . ,)","echo \"oidc token: $t\"","sh /mnt/workspace/vault-login.sh"]},"manageState":true}' through B
+    Then it answers 201
+    And the answer's oidcAudiences is '["vault.infraweave.test","sts.amazonaws.com"]'
+    When token "h" sends "GET /api/v1/stacks/infra" through A
+    Then it answers 200
+    And the answer's oidcAudiences is '["vault.infraweave.test","sts.amazonaws.com"]'
+    And token "h" creates the context "Vault" in the space "legacy", attached to the stack "infra", through A, mounting the fixtures "vault/vault-login.sh" and setting:
+      | VAULT_ADDR      | {vault.addr}   |
+      | VAULT_AUTH_PATH | {vault.auth}   |
+      | VAULT_ROLE      | space          |
+      | VAULT_SECRET    | {vault.secret} |
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
+    And the answer's id names "run"
+    Then token "h" eventually reads the run "run" in the state "FINISHED" through B
+    And token "h" reads the run "run"'s INITIALIZING log through A, which holds "vault: read opened through federation" and not "refused"
+    And token "h" reads the run "run"'s INITIALIZING log through B, whose federation token is kept as "token"
+    And the federation token "token" verifies against the issuer "{issuer}" discovered through A, with the claims:
+      | iss        | "{issuer}" |
+      | aud        | ["{audience}","vault.infraweave.test","sts.amazonaws.com"] |
+      | sub        | "space:legacy:stack:infra:run_type:PROPOSED:scope:read" |
+      | spaceId    | "legacy" |
+      | callerId   | "infra" |
+      | runId      | "{run}" |
+
+  @op:stackUpdate @case:success
+  Scenario: A Vault role bound to an extra audience refuses a stack's token until an update names the audience
+    Given Vault's jwt auth method holds the role "space" of the fixture "vault/role-stack-audience.json"
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"opentofu":{}},"beforeInit":["t=$(printf %s \"$INFRAWEAVE_OIDC_TOKEN\" | tr . ,)","echo \"oidc token: $t\"","sh /mnt/workspace/vault-login.sh"]},"manageState":true}' through B
+    And the answer's oidcAudiences is '[]'
+    And token "h" creates the context "Vault" in the space "legacy", attached to the stack "infra", through A, mounting the fixtures "vault/vault-login.sh" and setting:
+      | VAULT_ADDR      | {vault.addr}   |
+      | VAULT_AUTH_PATH | {vault.auth}   |
+      | VAULT_ROLE      | space          |
+      | VAULT_SECRET    | {vault.secret} |
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
+    And the answer's id names "before"
+    Then token "h" eventually reads the run "before" in the state "FAILED" through B
+    And token "h" reads the run "before"'s INITIALIZING log through A, which holds "vault: refused: {\"errors\":[\"error validating token: invalid audience (aud) claim" and not "vault: read"
+    And token "h" reads the run "before"'s INITIALIZING log through B, whose federation token is kept as "before"
+    And the federation token "before" verifies against the issuer "{issuer}" discovered through A, with the claims:
+      | aud        | "{audience}" |
+      | runId      | "{before}" |
+    When token "h" sends "PUT /api/v1/stacks/infra" with '{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"opentofu":{}},"oidcAudiences":["vault.infraweave.test"],"beforeInit":["t=$(printf %s \"$INFRAWEAVE_OIDC_TOKEN\" | tr . ,)","echo \"oidc token: $t\"","sh /mnt/workspace/vault-login.sh"]}' through A
+    Then it answers 200
+    And the answer's oidcAudiences is '["vault.infraweave.test"]'
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through B
+    And the answer's id names "after"
+    Then token "h" eventually reads the run "after" in the state "FINISHED" through A
+    And token "h" reads the run "after"'s INITIALIZING log through B, which holds "vault: read opened through federation" and not "refused"
+    And token "h" reads the run "after"'s INITIALIZING log through A, whose federation token is kept as "after"
+    And the federation token "after" verifies against the issuer "{issuer}" discovered through B, with the claims:
+      | aud        | ["{audience}","vault.infraweave.test"] |
+      | runId      | "{after}" |
+
+  @op:stackCreate @op:stackUpdate @case:failure
+  Scenario Outline: A stack's OIDC audiences refuse <fault>, naming the entry
+    When token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","space":"legacy","oidcAudiences":<audiences>},"manageState":false}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/input/oidcAudiences/<entry>" as "<reason>"
+    When token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","space":"legacy"},"manageState":false}' through A
+    Then it answers 201
+    When token "h" sends "PUT /api/v1/stacks/infra" with '{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","space":"legacy","oidcAudiences":<audiences>}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/oidcAudiences/<entry>" as "<reason>"
+    When token "h" sends "GET /api/v1/stacks/infra" through A
+    Then the answer's oidcAudiences is '[]'
+
+    Examples:
+      | fault                 | audiences                     | entry | reason     |
+      | a sixth audience      | ["a","b","c","d","e","f"]     | 5     | max-length |
+      | an audience with whitespace | ["vault","vault rp"]    | 1     | pattern    |
 
   @case:failure
   Scenario Outline: Vault refuses <refusal>, and the run fails without the token in its log

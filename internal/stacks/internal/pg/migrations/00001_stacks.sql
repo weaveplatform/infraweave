@@ -22,7 +22,9 @@
 -- changes no version, since no request body carries them. vcs_detached marks a stack
 -- whose VCS integration was deleted, which the vcs domain sets, clearing
 -- vcs_integration_id, in the delete's transaction; a write that changes
--- the stack's source clears it.
+-- the stack's source clears it. oidc_audiences are the audiences the
+-- stack's runs' OIDC federation tokens carry after the account's, in the
+-- order the stack names them; the service checks each one.
 CREATE TABLE stacks (
     account_id                       uuid        NOT NULL,
     id                               uuid        NOT NULL,
@@ -54,6 +56,7 @@ CREATE TABLE stacks (
     enable_sensitive_output_upload   boolean     NOT NULL DEFAULT false,
     enable_well_known_secret_masking boolean     NOT NULL DEFAULT false,
     skip_vendor_binary_download      boolean     NOT NULL DEFAULT false,
+    oidc_audiences                   text[]      NOT NULL DEFAULT '{}',
     manages_state                    boolean     NOT NULL DEFAULT false,
     locked_at                        timestamptz,
     lock_holder                      text,
@@ -72,7 +75,9 @@ CREATE TABLE stacks (
     version                          bigint      NOT NULL DEFAULT 1,
     PRIMARY KEY (account_id, id),
     UNIQUE (account_id, slug),
-    CHECK ((locked_at IS NULL) = (lock_holder IS NULL))
+    CHECK ((locked_at IS NULL) = (lock_holder IS NULL)),
+    -- 5 is the stacks service's maxAudiences.
+    CHECK (cardinality(oidc_audiences) <= 5)
 );
 
 CREATE INDEX stacks_space ON stacks (account_id, space_id);

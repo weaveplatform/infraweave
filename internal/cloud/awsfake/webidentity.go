@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/federationtest"
 )
@@ -51,21 +52,34 @@ type condition struct {
 }
 
 // statement is a trust policy's Allow of sts:AssumeRoleWithWebIdentity to
-// the federated principals it names, under every condition it holds.
+// the federated principals it names, under every condition it holds, and
+// whether it allows sts:TagSession too, which a token with session tags
+// needs.
 type statement struct {
 	federated  []string
 	conditions []condition
+	tagSession bool
 }
 
-// webAction is the action a statement must allow for a web identity.
-const webAction = "sts:AssumeRoleWithWebIdentity"
+// webAction is the action a statement must allow for a web identity, and
+// tagAction the one it must allow too for a token that carries session
+// tags.
+const (
+	webAction = "sts:AssumeRoleWithWebIdentity"
+	tagAction = "sts:TagSession"
+)
+
+// requestTag prefixes the condition key of a session tag the request
+// sets, aws:RequestTag/<key>.
+const requestTag = "aws:RequestTag/"
 
 // parseTrust reads the statements of policy that allow a web identity to
 // assume the role: Allow statements naming sts:AssumeRoleWithWebIdentity,
 // a Principal of Federated providers and conditions of StringEquals and
-// StringLike on a provider's sub and aud keys, <host>:sub and <host>:aud.
-// Another operator or key is refused, since the fake could not decide it
-// as IAM does.
+// StringLike on a provider's sub and aud keys, <host>:sub and <host>:aud,
+// and on the session tags the token sets, aws:RequestTag/<key>. Another
+// operator or key is refused, since the fake could not decide it as IAM
+// does.
 func parseTrust(policy []byte) ([]statement, error) {
 	var doc struct {
 		Statement []struct {
@@ -85,13 +99,14 @@ func parseTrust(policy []byte) ([]statement, error) {
 		if s.Effect != "Allow" || !slices.Contains(s.Action, webAction) {
 			continue
 		}
-		st := statement{federated: s.Principal.Federated}
+		st := statement{federated: s.Principal.Federated, tagSession: slices.Contains(s.Action, tagAction)}
 		for op, keys := range s.Condition {
 			if op != "StringEquals" && op != "StringLike" {
 				return nil, fmt.Errorf("%w: the operator %s", ErrTrustPolicy, op)
 			}
 			for key, values := range keys {
-				if !strings.HasSuffix(key, ":sub") && !strings.HasSuffix(key, ":aud") {
+				if !strings.HasSuffix(key, ":sub") && !strings.HasSuffix(key, ":aud") &&
+					!strings.HasPrefix(key, requestTag) {
 					return nil, fmt.Errorf("%w: the condition key %s", ErrTrustPolicy, key)
 				}
 				st.conditions = append(st.conditions, condition{like: op == "StringLike", key: key, values: values})
@@ -103,10 +118,12 @@ func parseTrust(policy []byte) ([]statement, error) {
 }
 
 // admits reports whether s lets the token of the provider arn, at host,
-// assume the role: s names the provider, and each condition holds for
-// one of its values, a condition on another provider's key failing.
-func (s statement) admits(arn, host string, claims federationtest.Claims) bool {
-	if !slices.Contains(s.federated, arn) {
+// with the session tags tags, assume the role: s names the provider,
+// allows sts:TagSession when tags is not nil, and each condition holds
+// for one of its values, a condition on another provider's key or on a
+// tag the token does not set failing.
+func (s statement) admits(arn, host string, claims federationtest.Claims, tags map[string]string) bool {
+	if !slices.Contains(s.federated, arn) || tags != nil && !s.tagSession {
 		return false
 	}
 	for _, c := range s.conditions {
@@ -116,6 +133,10 @@ func (s statement) admits(arn, host string, claims federationtest.Claims) bool {
 			got = []string{claims.String("sub")}
 		case host + ":aud":
 			got = claims.Audiences()
+		default:
+			if v, ok := tags[strings.TrimPrefix(c.key, requestTag)]; ok && strings.HasPrefix(c.key, requestTag) {
+				got = []string{v}
+			}
 		}
 		if !slices.ContainsFunc(got, func(g string) bool {
 			return slices.ContainsFunc(c.values, func(v string) bool {
@@ -234,10 +255,72 @@ func (f *Fake) webIdentity(r *http.Request, c *Call) (provider OIDCProvider, err
 	if !verified.Contains(provider.ClientIDs) {
 		return provider, invalidIdentity("Incorrect token audience")
 	}
-	if !slices.ContainsFunc(statements, func(s statement) bool { return s.admits(arn, host, verified) }) {
+	tags, transitive, err := sessionTags(verified)
+	if err != nil {
+		return provider, invalidIdentity(err.Error())
+	}
+	c.Tags, c.TransitiveTagKeys = tags, transitive
+	if !slices.ContainsFunc(statements, func(s statement) bool { return s.admits(arn, host, verified, tags) }) {
 		return provider, &refusal{http.StatusForbidden, "AccessDenied", "Not authorized to perform sts:AssumeRoleWithWebIdentity"}
 	}
 	return provider, nil
+}
+
+// tagsClaim is the claim STS reads a web identity's session tags from.
+const tagsClaim = "https://aws.amazon.com/tags"
+
+// STS's bounds on session tags: how many a session has, and the length
+// in characters of a key and of a value.
+const (
+	maxTags     = 50
+	maxTagKey   = 128
+	maxTagValue = 256
+)
+
+// errInvalidTags is a token whose session tags break STS's rules.
+var errInvalidTags = errors.New("the session tags in the web identity token are invalid")
+
+// sessionTags are the session tags of claims' tagsClaim, as STS maps
+// them: each principal_tags key to its one value, and the
+// transitive_tag_keys, each of which must be a principal tag. A token
+// without the claim has none, nil. A claim of another shape, a tag of
+// more or fewer than one value, a key or value over STS's bounds, more
+// than maxTags tags or a transitive key no tag has is an error, which
+// STS answers as InvalidIdentityToken.
+func sessionTags(claims federationtest.Claims) (map[string]string, []string, error) {
+	raw, ok := claims[tagsClaim]
+	if !ok {
+		return nil, nil, nil
+	}
+	b, _ := json.Marshal(raw) // a value decoded from JSON encodes again
+	var claim struct {
+		Principal  map[string][]string `json:"principal_tags"`      //nolint:tagliatelle // the name STS reads
+		Transitive []string            `json:"transitive_tag_keys"` //nolint:tagliatelle // as above
+	}
+	if err := json.Unmarshal(b, &claim); err != nil {
+		return nil, nil, fmt.Errorf("%w: %w", errInvalidTags, err)
+	}
+	if len(claim.Principal) > maxTags {
+		return nil, nil, fmt.Errorf("%w: more than %d tags", errInvalidTags, maxTags)
+	}
+	tags := make(map[string]string, len(claim.Principal))
+	for k, values := range claim.Principal {
+		switch {
+		case len(values) != 1:
+			return nil, nil, fmt.Errorf("%w: the tag %s has %d values, not one", errInvalidTags, k, len(values))
+		case k == "" || utf8.RuneCountInString(k) > maxTagKey:
+			return nil, nil, fmt.Errorf("%w: a key of %d characters", errInvalidTags, utf8.RuneCountInString(k))
+		case utf8.RuneCountInString(values[0]) > maxTagValue:
+			return nil, nil, fmt.Errorf("%w: the tag %s's value is over %d characters", errInvalidTags, k, maxTagValue)
+		}
+		tags[k] = values[0]
+	}
+	for _, k := range claim.Transitive {
+		if _, ok := tags[k]; !ok {
+			return nil, nil, fmt.Errorf("%w: the transitive key %s is no tag", errInvalidTags, k)
+		}
+	}
+	return tags, claim.Transitive, nil
 }
 
 // assumeRoleWithWebIdentity answers AssumeRoleWithWebIdentity, an unsigned
