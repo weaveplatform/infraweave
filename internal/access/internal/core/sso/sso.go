@@ -452,18 +452,29 @@ var defaultClaims = map[Target][]string{
 	TargetGroups: {"groups"},
 }
 
+// SAMLGroupsAttribute is the attribute a SAML provider's groups come from
+// when the claim mapping names none.
+const SAMLGroupsAttribute = "Teams"
+
 // Claims are the claims or attributes each target reads, in order until one
 // is present: the mapping's entry, or the target's default. An OIDC
-// subject reads sub unless mapped, as Entra ID's oid is; a SAML subject
+// subject reads sub unless mapped, as Entra ID's oid is. A SAML provider's
+// defaults are the groups from SAMLGroupsAttribute alone: its subject
 // reads its mapped attribute, and under a persistent NameID without one,
-// the NameID, which no claim names, so the target is absent.
+// the NameID, which no attribute names, so the target is absent, and its
+// login, name and e-mail are absent unless mapped.
 func (s Settings) Claims(k Kind) map[Target][]string {
 	out := make(map[Target][]string, len(targets))
-	for t, claims := range defaultClaims {
-		out[t] = slices.Clone(claims)
-	}
-	if k == OIDC {
+	switch k {
+	case SAML:
+		out[TargetGroups] = []string{SAMLGroupsAttribute}
+	case OIDC:
 		out[TargetSubject] = []string{"sub"}
+		fallthrough
+	default:
+		for t, claims := range defaultClaims {
+			out[t] = slices.Clone(claims)
+		}
 	}
 	for _, e := range s.ClaimMapping {
 		out[Target(e.Name)] = []string{e.Value}

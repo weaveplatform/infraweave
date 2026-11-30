@@ -14,7 +14,7 @@
 // organization's login. The claim mapping maps the targets subject, login,
 // name, email and groups to claims; Claims applies the defaults (an OIDC
 // subject from sub, login from preferred_username, then email, then sub,
-// groups from groups). The issuer, client ID, kind, NameID format, base URL
+// groups from groups; a SAML provider's groups from Teams). The issuer, client ID, kind, NameID format, base URL
 // and GitHub organization never change: Settings.Change refuses another
 // value, as a provider is deleted and created again instead. Invalid input
 // is a FieldError of the organization package, naming the field.
@@ -34,9 +34,16 @@
 // Discovery with the exact issuer, refusing a second with
 // ErrDefaultExists, which the store also holds under the organization's
 // lock; UpdateOIDC replaces its claim mapping, leaving it enabled or not;
-// DeleteOIDC deletes it as Delete does. Their FieldErrors name the tag's
-// body fields, clientCredentials for the secret. HasSSO reports an
-// enabled OIDC or SAML provider.
+// DeleteOIDC deletes it as Delete does. SAMLSettings, CreateSAML,
+// UpdateSAML and DeleteSAML do the same for the default SAML provider,
+// CreateSAML reading its identity provider's metadata through
+// MetadataReader, which refuses metadata naming several identity
+// providers or offering SHA-1 alone (ErrMetadata, a FieldError on
+// metadata) and marks a URL it cannot fetch ErrProvider, and naming it
+// after the identity provider's entity ID. Their FieldErrors name the
+// tag's body fields, clientCredentials for the secret and metadata for
+// either kind of SAML metadata. HasSSO reports an enabled OIDC or SAML
+// provider.
 //
 // SignIn signs people in through an organization's OIDC providers. Start
 // stores a Request, bound to a new RequestCookie value by its SHA-256, and
@@ -62,13 +69,27 @@
 // end-session URL for a session, and BackchannelLogout ends the sessions
 // a verified logout token names, accepting each jti once.
 //
+// SignIn signs people in through an organization's SAML providers too, for
+// a sign-in or an enable, through SAMLParty. Start stores the Request with
+// the RelayState's SHA-256 as its state and the AuthnRequest's ID as its
+// nonce, its cookie cross-site (Started.CrossSite), as the identity
+// provider posts its Response from its own site. ACS consumes the request
+// as Callback does and has SAMLParty verify the Response as the answer to
+// that AuthnRequest; a Response that answers no request is *Unsolicited,
+// naming the start of a sign-in through the provider its unverified
+// issuer picks, and never signs in. Settings.SAMLIdentity maps the
+// assertion: the subject from the mapped attribute or a persistent NameID,
+// the login from its attribute or the subject, the groups from Teams by
+// default, and the session index as sid. SAMLMetadata answers the
+// organization's service provider metadata, for its default SAML
+// provider.//
 // ref: decisions 0006 and 0021
 //
 // # Input and output
 //
 // None of its own: Service and SignIn read and write through their stores,
 // check features through featuresapi.Options, and reach a provider only
-// through RelyingParty and Discovery. NewSigningKey and SignIn's states, nonces and
+// through RelyingParty, Discovery and SAMLParty. NewSigningKey and SignIn's states, nonces and
 // cookie values read crypto/rand, and kernel.NewULID the clock and
 // crypto/rand.
 //
@@ -77,6 +98,6 @@
 // It imports the standard library, golang.org/x/oauth2, internal/kernel,
 // internal/features/api, internal/platform/crypt, the access domain's api
 // package and its member, orgadmin, organization, port and session
-// packages. The access domain's HTTP adapter, pg adapter, OIDC adapter and
-// assembly use it.
+// packages. The access domain's HTTP adapter, pg adapter, OIDC adapter,
+// SAML adapter and assembly use it.
 package sso
