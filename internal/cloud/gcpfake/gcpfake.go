@@ -1,0 +1,555 @@
+package gcpfake
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"mime"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"cel.dev/cel-go/cel"
+	"github.com/go-chi/chi/v5"
+
+	"github.com/weaveplatform/infraweave/internal/cloud/internal/federationtest"
+)
+
+// Fault is how the fake answers a request it fails.
+type Fault int
+
+const (
+	// FaultNone answers the request.
+	FaultNone Fault = iota
+	// FaultServerError answers 500 INTERNAL.
+	FaultServerError
+	// FaultThrottle answers 429 RESOURCE_EXHAUSTED, Google's quota
+	// refusal.
+	FaultThrottle
+	// FaultMalformed answers 200 with a body that is not JSON.
+	FaultMalformed
+	// FaultTimeout answers nothing until the request's context ends.
+	FaultTimeout
+)
+
+// The token exchange's grant and token types, as RFC 8693 names them;
+// they name kinds of token, and hold none.
+//
+//nolint:gosec // type names, not credentials
+const (
+	grantTokenExchange = "urn:ietf:params:oauth:grant-type:token-exchange"
+	tokenTypeJWT       = "urn:ietf:params:oauth:token-type:jwt"
+	tokenTypeIDToken   = "urn:ietf:params:oauth:token-type:id_token"
+	tokenTypeAccess    = "urn:ietf:params:oauth:token-type:access_token"
+)
+
+// maxSubject is the most bytes Google lets a mapped google.subject hold.
+const maxSubject = 127
+
+// impersonator is the role that lets a federated principal impersonate a
+// service account.
+const impersonator = "roles/iam.workloadIdentityUser"
+
+// iamPrefix starts a member's principal identifier and the audience of a
+// workload identity provider.
+const iamPrefix = "//iam.googleapis.com/"
+
+// ErrProvider is a workload identity provider the fake cannot hold: a name
+// that is not a provider's resource name, or a mapping or condition that
+// is not CEL over the assertion.
+var ErrProvider = errors.New("invalid workload identity provider")
+
+// OIDC is a provider's OpenID Connect issuer and the audiences its tokens
+// may carry.
+type OIDC struct {
+	IssuerURI        string   `json:"issuerUri"`
+	AllowedAudiences []string `json:"allowedAudiences"`
+}
+
+// Provider is a workload identity pool provider as Google's REST resource
+// holds it: Name is
+// projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<id>,
+// AttributeMapping maps google.subject and attribute.<name> to CEL over
+// assertion, the token's claims, and AttributeCondition is CEL over
+// assertion, google and attribute that must hold, none when empty.
+type Provider struct {
+	Name               string            `json:"name"`
+	DisplayName        string            `json:"displayName,omitempty"`
+	Description        string            `json:"description,omitempty"`
+	AttributeMapping   map[string]string `json:"attributeMapping"`
+	AttributeCondition string            `json:"attributeCondition,omitempty"`
+	OIDC               OIDC              `json:"oidc"`
+}
+
+// Binding grants Role to Members.
+type Binding struct {
+	Role    string   `json:"role"`
+	Members []string `json:"members"`
+}
+
+// Policy is a service account's IAM policy: its bindings of
+// roles/iam.workloadIdentityUser let principal://…/subject/<subject>,
+// principalSet://…/attribute.<name>/<value> and principalSet://…/* members
+// of a pool impersonate it.
+type Policy struct {
+	Bindings []Binding `json:"bindings"`
+}
+
+// Call is a request as the fake answered it. Action is "token" for an STS
+// token exchange and "generateAccessToken" for an impersonation; Provider
+// is the provider the exchange's audience names, or the one that issued
+// the impersonating token; ServiceAccount is the account impersonated.
+// Claims are the subject token's: verified against the issuer's discovery
+// document and JWKS when Verified, and otherwise as the token holds them.
+// Subject and Attributes are what the provider mapped. Status is the
+// answer's HTTP status, zero for a FaultTimeout request, and Error the
+// refusal's description, empty on success.
+type Call struct {
+	Action         string
+	Provider       string
+	ServiceAccount string
+	Claims         federationtest.Claims
+	Verified       bool
+	Subject        string
+	Attributes     map[string]string
+	Status         int
+	Error          string
+}
+
+// provider is a Provider with its CEL compiled.
+type provider struct {
+	Provider
+	mapping   map[string]cel.Program
+	condition cel.Program
+}
+
+// principal is a federated access token's holder.
+type principal struct {
+	provider   string
+	subject    string
+	attributes map[string]string
+	claims     federationtest.Claims
+}
+
+// Fake is Google's Security Token Service token exchange and IAM
+// Credentials' generateAccessToken.
+type Fake struct {
+	router   chi.Router
+	verifier *federationtest.Verifier
+
+	mu         sync.Mutex
+	providers  map[string]*provider
+	accounts   map[string]Policy
+	principals map[string]principal
+	calls      []Call
+	next       Fault
+	nextN      int
+}
+
+// New returns a fake with no provider and no service account, which
+// reaches issuers through http.DefaultClient.
+func New() *Fake {
+	f := &Fake{
+		verifier: federationtest.NewVerifier(), providers: map[string]*provider{},
+		accounts: map[string]Policy{}, principals: map[string]principal{},
+	}
+	r := chi.NewRouter()
+	r.Post("/v1/token", f.token)
+	r.Post("/v1/projects/{project}/serviceAccounts/{account}:generateAccessToken", f.generateAccessToken)
+	f.router = r
+	return f
+}
+
+// ServeHTTP answers a request to STS or IAM Credentials.
+func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) { f.router.ServeHTTP(w, r) }
+
+// SetIssuerClient makes the fake discover a provider's issuer, and read
+// its keys, through c.
+func (f *Fake) SetIssuerClient(c *http.Client) { f.verifier.SetClient(c) }
+
+// SetClock makes the fake read the time a token's exp and nbf are checked
+// at from now.
+func (f *Fake) SetClock(now func() time.Time) { f.verifier.SetClock(now) }
+
+// celEnv declares what a provider's CEL reads: assertion, the token's
+// claims, and for a condition, google and attribute, what it mapped.
+func celEnv() (*cel.Env, error) {
+	env, err := cel.NewEnv(
+		cel.Variable("assertion", cel.MapType(cel.StringType, cel.DynType)),
+		cel.Variable("google", cel.MapType(cel.StringType, cel.DynType)),
+		cel.Variable("attribute", cel.MapType(cel.StringType, cel.DynType)),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrProvider, err)
+	}
+	return env, nil
+}
+
+func compile(env *cel.Env, expr string) (cel.Program, error) {
+	ast, iss := env.Compile(expr)
+	if iss.Err() != nil {
+		return nil, fmt.Errorf("%w: %q: %w", ErrProvider, expr, iss.Err())
+	}
+	prg, err := env.Program(ast)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %q: %w", ErrProvider, expr, err)
+	}
+	return prg, nil
+}
+
+// AddProvider registers p, replacing a provider of its name. Its mapping
+// must map google.subject, and only google.subject, google.groups and
+// attribute.<name>.
+func (f *Fake) AddProvider(p Provider) error {
+	parts := strings.Split(p.Name, "/")
+	if len(parts) != 8 || parts[0] != "projects" || parts[2] != "locations" ||
+		parts[4] != "workloadIdentityPools" || parts[6] != "providers" {
+		return fmt.Errorf("%w: the name %q", ErrProvider, p.Name)
+	}
+	if _, ok := p.AttributeMapping["google.subject"]; !ok {
+		return fmt.Errorf("%w: the mapping maps no google.subject", ErrProvider)
+	}
+	env, err := celEnv()
+	if err != nil {
+		return err
+	}
+	held := &provider{Provider: p, mapping: map[string]cel.Program{}}
+	held.AttributeMapping = maps.Clone(p.AttributeMapping)
+	held.OIDC.AllowedAudiences = slices.Clone(p.OIDC.AllowedAudiences)
+	for key, expr := range p.AttributeMapping {
+		if key != "google.subject" && key != "google.groups" && !strings.HasPrefix(key, "attribute.") {
+			return fmt.Errorf("%w: the mapped attribute %q", ErrProvider, key)
+		}
+		if held.mapping[key], err = compile(env, expr); err != nil {
+			return err
+		}
+	}
+	if p.AttributeCondition != "" {
+		if held.condition, err = compile(env, p.AttributeCondition); err != nil {
+			return err
+		}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.providers[p.Name] = held
+	return nil
+}
+
+// AddServiceAccount registers the service account email with policy,
+// replacing its policy when it exists.
+func (f *Fake) AddServiceAccount(email string, policy Policy) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	held := Policy{}
+	for _, b := range policy.Bindings {
+		held.Bindings = append(held.Bindings, Binding{Role: b.Role, Members: slices.Clone(b.Members)})
+	}
+	f.accounts[email] = held
+}
+
+// FailNext answers the next n requests, of either service, with fault.
+func (f *Fake) FailNext(fault Fault, n int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.next, f.nextN = fault, n
+}
+
+// Calls returns a copy of every request answered since New or Reset,
+// faulted ones among them, in arrival order.
+func (f *Fake) Calls() []Call {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := slices.Clone(f.calls)
+	for i := range out {
+		out[i].Claims = maps.Clone(out[i].Claims)
+		out[i].Attributes = maps.Clone(out[i].Attributes)
+	}
+	return out
+}
+
+// Reset forgets the recorded calls and pending faults, keeping providers,
+// service accounts and the tokens issued.
+func (f *Fake) Reset() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = nil
+	f.next, f.nextN = FaultNone, 0
+}
+
+func (f *Fake) record(c Call) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, c)
+}
+
+// faulted takes the fault the request meets and answers it, reporting
+// whether it did.
+func (f *Fake) faulted(w http.ResponseWriter, r *http.Request, c *Call) bool {
+	f.mu.Lock()
+	fault := FaultNone
+	if f.nextN > 0 {
+		f.nextN--
+		fault = f.next
+	}
+	f.mu.Unlock()
+	switch fault {
+	case FaultNone:
+		return false
+	case FaultServerError:
+		c.Status, c.Error = googleError(w, http.StatusInternalServerError, "INTERNAL", "Internal error encountered.")
+	case FaultThrottle:
+		c.Status, c.Error = googleError(w, http.StatusTooManyRequests, "RESOURCE_EXHAUSTED", "Quota exceeded.")
+	case FaultMalformed:
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"access_token": `))
+		c.Status = http.StatusOK
+	case FaultTimeout:
+		// The server notices the client has gone only once the body is
+		// read.
+		_, _ = io.Copy(io.Discard, r.Body)
+		<-r.Context().Done()
+	}
+	return true
+}
+
+// form reads the request's parameters from a form or a JSON object, as
+// STS takes either.
+func form(r *http.Request) (url.Values, error) {
+	ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if ct != "application/json" {
+		if err := r.ParseForm(); err != nil {
+			return nil, fmt.Errorf("the body: %w", err)
+		}
+		return r.PostForm, nil
+	}
+	var body map[string]any
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		return nil, fmt.Errorf("the body: %w", err)
+	}
+	out := url.Values{}
+	for k, v := range body {
+		if s, ok := v.(string); ok {
+			out.Set(k, s)
+		}
+	}
+	return out, nil
+}
+
+// errExchange is STS's refusal of an exchange: its OAuth error and its
+// description, which never holds the token.
+type errExchange struct {
+	status     int
+	code, desc string
+}
+
+func (e *errExchange) Error() string { return e.code + ": " + e.desc }
+
+func invalidGrant(desc string) *errExchange {
+	return &errExchange{http.StatusBadRequest, "invalid_grant", desc}
+}
+
+// token answers an RFC 8693 token exchange of a run's OIDC token for a
+// federated access token, as STS does for a workload identity provider.
+func (f *Fake) token(w http.ResponseWriter, r *http.Request) {
+	c := Call{Action: "token"}
+	defer func() { f.record(c) }()
+	if f.faulted(w, r, &c) {
+		return
+	}
+	in, err := form(r)
+	if err != nil {
+		c.Status, c.Error = oauthError(w, &errExchange{http.StatusBadRequest, "invalid_request", "Invalid request body."})
+		return
+	}
+	p, err := f.exchange(r, in, &c)
+	if err != nil {
+		var refused *errExchange
+		errors.As(err, &refused)
+		c.Status, c.Error = oauthError(w, refused)
+		return
+	}
+	tok := "ya29.sts-" + random()
+	f.mu.Lock()
+	f.principals[tok] = principal{provider: p.Name, subject: c.Subject, attributes: maps.Clone(c.Attributes), claims: c.Claims}
+	f.mu.Unlock()
+	c.Status = http.StatusOK
+	writeJSON(w, http.StatusOK, map[string]any{
+		"access_token": tok, "issued_token_type": tokenTypeAccess, "token_type": "Bearer", "expires_in": 3600,
+	})
+}
+
+// exchange checks the request and its subject token as STS does: the
+// grant and token types, a provider the audience names, a token whose
+// iss is the provider's issuer and that verifies against its discovery
+// document and JWKS, an aud among the allowed audiences, a mapping whose
+// google.subject is at most 127 bytes, and a condition that holds. It
+// records the claims, the mapped subject and attributes on c.
+func (f *Fake) exchange(r *http.Request, in url.Values, c *Call) (*provider, error) {
+	if in.Get("grant_type") != grantTokenExchange {
+		return nil, &errExchange{http.StatusBadRequest, "unsupported_grant_type", "Invalid value for \"grant_type\"."}
+	}
+	if tt := in.Get("subject_token_type"); tt != tokenTypeJWT && tt != tokenTypeIDToken {
+		return nil, &errExchange{http.StatusBadRequest, "invalid_request", "Invalid value for \"subject_token_type\"."}
+	}
+	raw := in.Get("subject_token")
+	claims, err := federationtest.Unverified(raw)
+	if err != nil {
+		return nil, invalidGrant("The ID Token is not a valid JWT.")
+	}
+	c.Claims = claims
+	name, _ := strings.CutPrefix(in.Get("audience"), iamPrefix)
+	f.mu.Lock()
+	p, ok := f.providers[name]
+	f.mu.Unlock()
+	if !ok {
+		return nil, &errExchange{http.StatusBadRequest, "invalid_target", "The target service indicated by the \"audience\" " +
+			"parameters is invalid. This might either be because the pool or provider is disabled or deleted or because it doesn't exist."}
+	}
+	c.Provider = p.Name
+	if claims.String("iss") != p.OIDC.IssuerURI {
+		return nil, invalidGrant(fmt.Sprintf("The issuer in ID Token %s does not match the expected ones: %s.",
+			claims.String("iss"), p.OIDC.IssuerURI))
+	}
+	verified, err := f.verifier.Verify(r.Context(), p.OIDC.IssuerURI, raw)
+	switch {
+	case errors.Is(err, federationtest.ErrExpired):
+		return nil, invalidGrant("The ID Token has expired.")
+	case errors.Is(err, federationtest.ErrUnknown):
+		return nil, invalidGrant("The OIDC discovery document or the JWKS of the issuer could not be retrieved.")
+	case err != nil:
+		return nil, invalidGrant("Invalid JWT signature.")
+	}
+	c.Claims, c.Verified = verified, true
+	if !verified.Contains(p.OIDC.AllowedAudiences) {
+		return nil, invalidGrant(fmt.Sprintf("The audience in ID Token %v does not match the expected audience.", verified.Audiences()))
+	}
+	google, attributes, err := p.mapClaims(verified)
+	if err != nil {
+		return nil, err
+	}
+	c.Subject, c.Attributes = google["subject"], attributes
+	if len(c.Subject) > maxSubject {
+		return nil, invalidGrant(fmt.Sprintf("The size of mapped attribute google.subject exceeds the %d bytes limit. "+
+			"Either modify your attribute mapping or the incoming assertion to produce a mapped attribute that is less than %d bytes.",
+			maxSubject, maxSubject))
+	}
+	if p.condition == nil {
+		return p, nil
+	}
+	out, _, err := p.condition.Eval(map[string]any{"assertion": map[string]any(verified), "google": google, "attribute": attributes})
+	if err != nil || out.Value() != true {
+		return nil, invalidGrant("The given credential is rejected by the attribute condition.")
+	}
+	return p, nil
+}
+
+// mapClaims evaluates the provider's mapping over claims: google's
+// attributes by their name after google., and the custom ones by theirs
+// after attribute.. Each must evaluate to a string.
+func (p *provider) mapClaims(claims federationtest.Claims) (google, attributes map[string]string, err error) {
+	google, attributes = map[string]string{}, map[string]string{}
+	for key, prg := range p.mapping {
+		out, _, err := prg.Eval(map[string]any{"assertion": map[string]any(claims)})
+		var s string
+		if err == nil {
+			s, _ = out.Value().(string)
+		}
+		if s == "" {
+			return nil, nil, invalidGrant(fmt.Sprintf("The mapped attribute %s is not a non-empty string.", key))
+		}
+		if name, ok := strings.CutPrefix(key, "google."); ok {
+			google[name] = s
+		} else {
+			attributes[strings.TrimPrefix(key, "attribute.")] = s
+		}
+	}
+	return google, attributes, nil
+}
+
+// generateAccessToken answers IAM Credentials' generateAccessToken for a
+// federated access token whose principal the service account's policy
+// lets impersonate it.
+func (f *Fake) generateAccessToken(w http.ResponseWriter, r *http.Request) {
+	c := Call{Action: "generateAccessToken", ServiceAccount: chi.URLParam(r, "account")}
+	defer func() { f.record(c) }()
+	if f.faulted(w, r, &c) {
+		return
+	}
+	tok, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	f.mu.Lock()
+	who, known := f.principals[tok]
+	policy, exists := f.accounts[c.ServiceAccount]
+	f.mu.Unlock()
+	if !known {
+		c.Status, c.Error = googleError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Request had invalid authentication credentials.")
+		return
+	}
+	c.Provider, c.Claims, c.Verified, c.Subject, c.Attributes = who.provider, who.claims, true, who.subject, who.attributes
+	if !exists {
+		c.Status, c.Error = googleError(w, http.StatusNotFound, "NOT_FOUND", "Not found; Gaia id not found for email "+c.ServiceAccount)
+		return
+	}
+	if !policy.admits(who) {
+		c.Status, c.Error = googleError(w, http.StatusForbidden, "PERMISSION_DENIED",
+			"Permission 'iam.serviceAccounts.getAccessToken' denied on resource (or it may not exist).")
+		return
+	}
+	c.Status = http.StatusOK
+	writeJSON(w, http.StatusOK, map[string]any{
+		"accessToken": "ya29.sa-" + random(), "expireTime": time.Now().UTC().Add(time.Hour).Format(time.RFC3339),
+	})
+}
+
+// admits reports whether a workloadIdentityUser binding names the
+// principal: its subject, an attribute it was mapped with, or its whole
+// pool.
+func (p Policy) admits(who principal) bool {
+	name, _, _ := strings.Cut(who.provider, "/providers/")
+	pool := iamPrefix + name
+	for _, b := range p.Bindings {
+		if b.Role != impersonator {
+			continue
+		}
+		for _, m := range b.Members {
+			if m == "principal:"+pool+"/subject/"+who.subject || m == "principalSet:"+pool+"/*" {
+				return true
+			}
+			rest, ok := strings.CutPrefix(m, "principalSet:"+pool+"/attribute.")
+			if !ok {
+				continue
+			}
+			name, value, _ := strings.Cut(rest, "/")
+			if v, mapped := who.attributes[name]; mapped && v == value {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// oauthError answers STS's error shape.
+func oauthError(w http.ResponseWriter, e *errExchange) (int, string) {
+	writeJSON(w, e.status, map[string]any{"error": e.code, "error_description": e.desc})
+	return e.status, e.desc
+}
+
+// googleError answers the error shape of Google's JSON APIs.
+func googleError(w http.ResponseWriter, status int, code, msg string) (int, string) {
+	writeJSON(w, status, map[string]any{"error": map[string]any{"code": status, "message": msg, "status": code}})
+	return status, msg
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v) // the client gone mid-answer is its own failure
+}
+
+func random() string { return strings.ToLower(rand.Text() + rand.Text()) }

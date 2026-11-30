@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -16,6 +17,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+
+	"github.com/weaveplatform/infraweave/internal/cloud/internal/federationtest"
 )
 
 // Fault is how the fake answers a Graph request it fails.
@@ -36,6 +39,10 @@ const (
 	// answers 500 InternalServerError, as Graph does when it fails after
 	// its write; any other request it answers 500 alone.
 	FaultCommitted
+	// FaultMalformed answers 200 with a body that is not JSON.
+	FaultMalformed
+	// FaultTimeout answers nothing until the request's context ends.
+	FaultTimeout
 )
 
 // The grants a token request authenticates its client with.
@@ -77,21 +84,31 @@ type Application struct {
 
 // Call is a request as the fake answered it: Tenant and Grant for a token
 // request, Client the client the request authenticated as, empty when it
-// did not, and Status the answer's HTTP status.
+// did not, and Status the answer's HTTP status, zero for a FaultTimeout
+// request. A federated assertion's call holds its claims, verified
+// against its issuer's discovery document and JWKS when Verified and
+// otherwise as the assertion holds them, the federated credential it
+// matched, or Error, the AADSTS refusal it met.
 type Call struct {
-	Method string
-	Path   string
-	Tenant string
-	Client string
-	Grant  string
-	Scope  string
-	Status int
+	Method     string
+	Path       string
+	Tenant     string
+	Client     string
+	Grant      string
+	Scope      string
+	Status     int
+	Claims     federationtest.Claims
+	Verified   bool
+	Credential string
+	Error      string
 }
 
 // client is a registered client's credential: the secret or the assertion
-// its token requests carry.
+// its token requests carry, or the federated credentials an assertion
+// matches.
 type client struct {
 	secret, assertion string
+	federated         []FederatedCredential
 }
 
 // Fake is Entra's token endpoint and Graph's application routes.
@@ -108,6 +125,15 @@ type Fake struct {
 	nextN      int
 	retryAfter int
 	calls      []Call
+
+	tokenFault  Fault
+	tokenFaultN int
+	verifier    *federationtest.Verifier
+	// inflight counts the requests still being answered, whose calls are
+	// recorded after their answers are written; idle is signalled when it
+	// reaches zero, so Calls and Reset never see a call land after them.
+	inflight int
+	idle     *sync.Cond
 }
 
 // New returns a fake with no client and no application. Throttled and
@@ -116,8 +142,11 @@ func New() *Fake {
 	f := &Fake{
 		clients: map[string]map[string]client{}, tokens: map[string]string{},
 		apps: map[string]*Application{}, unreplied: map[string]int{}, retryAfter: 1,
+		verifier: federationtest.NewVerifier(),
 	}
+	f.idle = sync.NewCond(&f.mu)
 	r := chi.NewRouter()
+	r.Use(f.track)
 	r.Get("/{tenant}/v2.0/.well-known/openid-configuration", f.discovery)
 	r.Post("/{tenant}/oauth2/v2.0/token", f.token)
 	r.Route("/v1.0/applications", func(r chi.Router) {
@@ -128,6 +157,33 @@ func New() *Fake {
 	})
 	f.router = r
 	return f
+}
+
+// track counts a request in flight until its handler, which records its
+// call last, returns.
+func (f *Fake) track(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.inflight++
+		f.mu.Unlock()
+		defer func() {
+			f.mu.Lock()
+			f.inflight--
+			if f.inflight == 0 {
+				f.idle.Broadcast()
+			}
+			f.mu.Unlock()
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// settle waits, holding f.mu, until no request is in flight. A client
+// can read an answer before its handler records the call.
+func (f *Fake) settle() {
+	for f.inflight > 0 {
+		f.idle.Wait()
+	}
 }
 
 // ServeHTTP answers a request to Entra or Graph.
@@ -152,8 +208,8 @@ func (f *Fake) add(tenant, id string, c client) {
 	f.clients[tenant][id] = c
 }
 
-// FailNext answers the next n Graph requests with fault; token requests
-// are never failed.
+// FailNext answers the next n Graph requests with fault; FailTokens fails
+// token requests.
 func (f *Fake) FailNext(fault Fault, n int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -202,7 +258,12 @@ func (f *Fake) Applications() []Application {
 func (f *Fake) Calls() []Call {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return slices.Clone(f.calls)
+	f.settle()
+	out := slices.Clone(f.calls)
+	for i := range out {
+		out[i].Claims = maps.Clone(out[i].Claims)
+	}
+	return out
 }
 
 // Reset forgets the recorded calls and pending faults, keeping clients,
@@ -210,8 +271,10 @@ func (f *Fake) Calls() []Call {
 func (f *Fake) Reset() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.settle()
 	f.calls = nil
 	f.next, f.nextN, f.replicas = FaultNone, 0, 0
+	f.tokenFault, f.tokenFaultN = FaultNone, 0
 	clear(f.unreplied)
 }
 
@@ -245,6 +308,9 @@ func (f *Fake) discovery(w http.ResponseWriter, r *http.Request) {
 func (f *Fake) token(w http.ResponseWriter, r *http.Request) {
 	c := Call{Method: r.Method, Path: r.URL.Path, Tenant: chi.URLParam(r, "tenant")}
 	defer func() { f.record(c) }()
+	if f.tokenFaulted(w, r, &c) {
+		return
+	}
 	if err := r.ParseForm(); err != nil || r.PostForm.Get("grant_type") != "client_credentials" {
 		c.Status = oauthError(w, http.StatusBadRequest, "unsupported_grant_type",
 			"AADSTS70003: The app requested an unsupported grant type.")
@@ -265,6 +331,15 @@ func (f *Fake) token(w http.ResponseWriter, r *http.Request) {
 		c.Status = oauthError(w, http.StatusBadRequest, "unauthorized_client",
 			"AADSTS700016: Application with identifier '"+id+"' was not found in the directory.")
 		return
+	case assertion != "" && r.PostForm.Get("client_assertion_type") == assertionType && len(known.federated) > 0 &&
+		assertion != known.assertion:
+		cred, err := f.federated(r.Context(), known.federated, assertion, &c)
+		if err != nil {
+			c.Error = err.Error()
+			c.Status = oauthError(w, http.StatusUnauthorized, "invalid_client", c.Error)
+			return
+		}
+		c.Credential = cred
 	case assertion != "" && (r.PostForm.Get("client_assertion_type") != assertionType ||
 		known.assertion == "" || assertion != known.assertion):
 		c.Status = oauthError(w, http.StatusUnauthorized, "invalid_client",
@@ -330,6 +405,10 @@ func (f *Fake) graph(w http.ResponseWriter, r *http.Request, c *Call) (ok, commi
 		w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
 		c.Status = graphError(w, http.StatusTooManyRequests, "TooManyRequests",
 			"Too many requests from the application.")
+	case FaultMalformed:
+		c.Status = malformed(w)
+	case FaultTimeout:
+		hang(r)
 	case FaultNone:
 		return true, false
 	}

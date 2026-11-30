@@ -1,12 +1,21 @@
 // Package awsfake is AWS STS for tests: Fake holds the callers it knows by
 // access key ID and the roles they assume, each with the accounts and
 // principals its trust policy names, an sts:ExternalId condition matched
-// as StringLike matches, and a maximum session duration. It answers
-// AssumeRole and GetCallerIdentity over the awsQuery protocol as STS does,
+// as StringLike matches, and a maximum session duration, and the IAM OIDC
+// providers and web identity trust policies a run's OIDC federation token
+// assumes a role through. It answers AssumeRole, AssumeRoleWithWebIdentity
+// and GetCallerIdentity over the awsQuery protocol as STS does,
 // so the SDK's own STS client is what calls it, and records every call
 // with its parameters, the region of its signature and its answer, with
 // the credentials an AssumeRole issued, which a test compares with what a
-// run received.
+// run received. AssumeRoleWithWebIdentity verifies the token as STS
+// does: an OIDC provider of the role's account whose URL is the token's
+// iss, the signature, alg, exp and nbf against the provider's discovery
+// document and JWKS, an aud among the provider's client IDs, and a trust
+// policy statement that names the provider and whose StringEquals and
+// StringLike conditions on <host>:sub and <host>:aud hold, a * of
+// StringLike matching any run of characters, colons among them. The call
+// records the token's claims, and whether they verified.
 // FailNext and FailRole make it answer with a server error, throttling, a
 // body that is not XML or no answer at all, so the client's handling of
 // each is tested without the real service.
@@ -19,11 +28,20 @@
 // and an unknown or missing key answers 403 InvalidClientTokenId. A role
 // that does not exist, does not trust the caller or whose external ID
 // condition fails answers 403 AccessDenied; a session name or duration
-// outside STS's constraints answers 400 ValidationError. Credentials it
-// issues start ASIA and are callers in turn, as the assumed role.
+// outside STS's constraints answers 400 ValidationError. A web identity
+// needs no signature: a token that is no JWT, of an issuer with no
+// provider, that fails verification or whose audience the provider does
+// not list answers 400 InvalidIdentityToken, an expired one 400
+// ExpiredTokenException, an issuer it cannot discover 400
+// IDPCommunicationError, and a trust policy that admits none of it 403
+// AccessDenied; no answer holds the token. Issuers are discovered through
+// SetIssuerClient's client, and SetClock moves the time tokens expire
+// against. Credentials it issues start ASIA and are callers in turn, as
+// the assumed role.
 //
 // # Dependencies
 //
-// It imports chi. The aws client's tests and the acceptance suite
+// It imports chi, and the cloud domain's federationtest for the token's
+// verification. The aws client's tests and the acceptance suite
 // construct it.
 package awsfake

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"mime"
 	"net/http"
 	"net/url"
 	"slices"
@@ -115,6 +116,13 @@ type Operation struct {
 	// handler decodes leniently. A PATCH beside an update PUT checks its
 	// merge patch against patchSchema of the PUT's input.
 	Body *openapi3.RequestBody
+	// Media is the media type an operation's JSON body must carry,
+	// application/json or, for a PATCH, application/merge-patch+json;
+	// empty for an operation that takes no JSON body. strictBodies refuses
+	// any other declared Content-Type before it reads the body.
+	//
+	// ref: decision 0022
+	Media string
 	// SemanticBodyFields names body subtrees whose type and unknown-field
 	// refusals are operation validation (422). Other schema refusals keep
 	// their normal 400, including missing required fields.
@@ -229,6 +237,7 @@ func operationsOf(doc *openapi3.T, base string, authorized bool) (Operations, er
 				OrganizationAdmin:       admin,
 				OrganizationAdminPerson: person,
 				Body:                    strictBody(body),
+				Media:                   body.media(),
 				SemanticBodyFields:      semanticBodyFields,
 				Path:                    strictParams(op, openapi3.ParameterInPath),
 				Query:                   strictParams(op, openapi3.ParameterInQuery),
@@ -264,6 +273,7 @@ func workerOperationsOf(doc *openapi3.T, base string) (Operations, error) {
 				Worker: true,
 				Runner: runToken(op.Security),
 				Body:   strictBody(mediaOf(op)),
+				Media:  mediaOf(op).media(),
 				Path:   strictParams(op, openapi3.ParameterInPath),
 				Query:  strictParams(op, openapi3.ParameterInQuery),
 			}
@@ -476,6 +486,14 @@ type bodyMedia struct {
 	openapi3.MediaType
 	typ      string
 	required bool
+}
+
+// media is mt's media type, empty for no body.
+func (mt *bodyMedia) media() string {
+	if mt == nil {
+		return ""
+	}
+	return mt.typ
 }
 
 // mediaOf is op's JSON or merge-patch request body media, nil for an
@@ -933,8 +951,9 @@ func (o Operation) access() accessapi.Access {
 	return accessapi.Account
 }
 
-// strictBodies checks the body of a request whose operation has a strict
-// one against its schema, answering 400 invalid-request for an unknown
+// strictBodies refuses a request whose declared Content-Type is not its
+// operation's body media with 415 unsupported-media-type, and checks the
+// body of a request whose operation has a strict one against its schema, answering 400 invalid-request for an unknown
 // field, a missing required one or a wrong type before the handler decodes
 // it. An operation's semantic-body policy promotes only its named fields'
 // type and unknown-field refusals to 422 validation-failed. A body with no Content-Type is checked as the operation's one media
@@ -946,6 +965,10 @@ func strictBodies(operation func(*http.Request) Operation) func(http.Handler) ht
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			op := operation(r)
+			if !acceptsMedia(r.Header.Get("Content-Type"), op.Media) {
+				problem.Write(w, problem.UnsupportedMediaType.New("The body must be "+op.Media+"."))
+				return
+			}
 			rb := op.Body
 			if rb == nil {
 				next.ServeHTTP(w, r)
@@ -967,6 +990,17 @@ func strictBodies(operation func(*http.Request) Operation) func(http.Handler) ht
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// acceptsMedia reports whether a request declaring contentType may carry
+// media, the operation's body media: an absent Content-Type is read as
+// media, and its parameters, such as charset, are ignored.
+func acceptsMedia(contentType, media string) bool {
+	if media == "" || contentType == "" {
+		return true
+	}
+	typ, _, err := mime.ParseMediaType(contentType)
+	return err == nil && typ == media
 }
 
 // semanticBodyError applies only the operation's explicit validation policy,

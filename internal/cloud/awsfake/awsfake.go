@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/weaveplatform/infraweave/internal/cloud/internal/federationtest"
 )
 
 // Fault is how the fake answers a request it fails.
@@ -80,6 +82,15 @@ type Call struct {
 	Status      int
 	Code        string
 	Issued      Issued
+	// Message is the message of the STS error an
+	// AssumeRoleWithWebIdentity met, empty on success.
+	Message string
+	// Claims are the claims of an AssumeRoleWithWebIdentity's token:
+	// verified against its issuer's discovery document and JWKS when
+	// Verified, and otherwise as the token holds them, for a token
+	// refused before it verified.
+	Claims   federationtest.Claims
+	Verified bool
 }
 
 // Issued are the temporary credentials an AssumeRole answered.
@@ -105,11 +116,18 @@ type Fake struct {
 	next       Fault
 	nextN      int
 	roleFaults map[string]Fault
+	providers  map[string]OIDCProvider
+	web        map[string][]statement
+	verifier   *federationtest.Verifier
 }
 
-// New returns a fake with no caller and no role.
+// New returns a fake with no caller, role or OIDC provider, which reaches
+// issuers through http.DefaultClient.
 func New() *Fake {
-	f := &Fake{callers: map[string]caller{}, roles: map[string]Role{}, roleFaults: map[string]Fault{}}
+	f := &Fake{
+		callers: map[string]caller{}, roles: map[string]Role{}, roleFaults: map[string]Fault{},
+		providers: map[string]OIDCProvider{}, web: map[string][]statement{}, verifier: federationtest.NewVerifier(),
+	}
 	r := chi.NewRouter()
 	r.Post("/", f.serve)
 	r.Get("/", f.serve)
@@ -146,7 +164,7 @@ func (f *Fake) FailNext(fault Fault, n int) {
 	f.next, f.nextN = fault, n
 }
 
-// FailRole answers every AssumeRole of roleARN with fault until FailRole
+// FailRole answers every AssumeRole and AssumeRoleWithWebIdentity of roleARN with fault until FailRole
 // sets FaultNone. FailNext's faults come first.
 func (f *Fake) FailRole(roleARN string, fault Fault) {
 	f.mu.Lock()
@@ -166,6 +184,7 @@ func (f *Fake) Calls() []Call {
 	out := slices.Clone(f.calls)
 	for i := range out {
 		out[i].Tags = maps.Clone(out[i].Tags)
+		out[i].Claims = maps.Clone(out[i].Claims)
 	}
 	return out
 }
@@ -198,6 +217,8 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 		status, code = f.callerIdentity(w, c)
 	case "AssumeRole":
 		status, code, c.Issued = f.assumeRole(w, c, r.Form.Has("DurationSeconds"))
+	case "AssumeRoleWithWebIdentity":
+		status, code = f.assumeRoleWithWebIdentity(w, r, &c)
 	default:
 		status, code = http.StatusBadRequest, "InvalidAction"
 		writeError(w, status, code, fmt.Sprintf("Could not find operation %s for version 2011-06-15", c.Action))
@@ -214,7 +235,7 @@ func (f *Fake) fault(c Call) Fault {
 		f.nextN--
 		return f.next
 	}
-	if c.Action == "AssumeRole" {
+	if c.Action == "AssumeRole" || c.Action == "AssumeRoleWithWebIdentity" {
 		return f.roleFaults[c.RoleARN]
 	}
 	return FaultNone
