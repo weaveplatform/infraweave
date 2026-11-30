@@ -1,0 +1,16 @@
+{
+  "name": "projects/123456789012/locations/global/workloadIdentityPools/infraweave/providers/acme",
+  "displayName": "infraweave acme writes",
+  "description": "Trusts the OIDC federation tokens of the acme account's runs in the legacy space and below whose scope is write, so planning reaches no write credential.",
+  "attributeMapping": {
+    "google.subject": "assertion.sub",
+    "attribute.spacePath": "assertion.spacePath",
+    "attribute.caller": "assertion.callerId",
+    "attribute.scope": "assertion.scope"
+  },
+  "attributeCondition": "attribute.spacePath.startsWith('/acme/legacy') && attribute.scope == 'write'",
+  "oidc": {
+    "issuerUri": "http://infraweave.test",
+    "allowedAudiences": ["infraweave.test/acme"]
+  }
+}

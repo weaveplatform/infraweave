@@ -3,6 +3,11 @@
 // trust checks and runs' handovers assume roles through, and the Entra ID
 // and Microsoft Graph that create and delete Azure integrations'
 // applications, which fakes serve, and the credentials STS issues runs.
+// It also serves the token services a run exchanges its OIDC federation
+// token at, AWS STS, Google's Security Token Service and IAM Credentials,
+// and Entra ID, each configured from the relying-party fixtures of
+// test/fixtures/federation and verifying the token against the
+// scenario's served discovery document and JWKS.
 //
 // # Input and output
 //
@@ -12,10 +17,16 @@
 // settings and their AWS and AZURE_* environment; reads the answers the
 // scenario's requests recorded, the fakes' calls and applications and the
 // servers' logs; and searches the scenario's bucket for the credentials
-// the fake STS issued.
+// the fake STS issued. The federation token services listen on the host's
+// loopback, which World.HostPorts adds to what the scenario's run
+// containers reach, and discover the issuer through a replica's API
+// listener; a step creates the context that mounts a cloud's client
+// configuration from the fixtures, and the checks attribute each
+// exchange to its run by the token's runId claim.
 //
 // # Dependencies
 //
 // It builds on harness.World, test/deps' object store,
-// internal/cloud/awsfake and internal/cloud/entrafake.
+// internal/cloud/awsfake, internal/cloud/entrafake and
+// internal/cloud/gcpfake.
 package cloud
