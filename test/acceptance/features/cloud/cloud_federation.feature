@@ -27,7 +27,9 @@ Feature: Runs reach AWS, Google Cloud and Azure through their OIDC federation to
   111111111111, Google's project 123456789012 and Entra's tenant
   11111111-2222-3333-4444-555555555555. The home key is space-admin on
   the account's top space; the repository's configuration has a
-  terraform_data resource alone, so no provider is downloaded.
+  terraform_data resource alone, so no provider is downloaded. The pool
+  lives in the top space, and legacy and the spaces the scenarios create
+  inherit from their parents, so every stack runs on it.
   ref: decision 0006
   ref: decision 0021
   ref: report 12 section 7
@@ -42,7 +44,9 @@ Feature: Runs reach AWS, Google Cloud and Azure through their OIDC federation to
     And a Gitea repository "infra" with the files:
       | main.tf | resource "terraform_data" "this" {\n  input = "one"\n}\n |
     And the head of "main" of "infra" is kept as "seed"
-    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
+    And token "h" sends "PUT /api/v1/spaces/legacy" with '{"name":"legacy","description":"","inheritEntities":true,"parentSpace":"acme"}' through B
+    And it answers 200
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"acme","certificateSigningRequest":"{csr}"}' through A
     And the answer's id names "pool"
     And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
     And token "h" eventually reads the worker "l" of the pool "pool" as "IDLE" through B
