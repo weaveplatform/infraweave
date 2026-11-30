@@ -318,7 +318,7 @@ func newRoot() *cobra.Command {
 			"from the baseline. --states computes each record's state of\n" +
 			"docs/data/capabilities.json from the acceptance results in --cucumber. --check\n" +
 			"fails on a rule broken, a baseline difference or, with --states, a record that\n" +
-			"claims more than the results show. --write-baseline rewrites the baseline to\n" +
+			"claims more or less than the results show. --write-baseline rewrites the baseline to\n" +
 			"the computed missing list, keeping each recorded reason.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -409,7 +409,7 @@ func newRoot() *cobra.Command {
 	pyf.Bool(
 		"check",
 		false,
-		"fail when a rule is broken, the baseline differs or a state claims more",
+		"fail when a rule is broken, the baseline differs or a state claims more or less",
 	)
 	pyf.Bool("list", false, "print every operation with its outcome")
 	pyf.Bool(
@@ -442,7 +442,7 @@ func newRoot() *cobra.Command {
 }
 
 // states prints the computed state of each of the product's capability
-// records and returns the records that claim more than it.
+// records and returns the records that claim more or less than it.
 func states(cmd *cobra.Command, c *config, p specref.Product, rep *specref.ParityReport) ([]string, error) {
 	caps, err := os.ReadFile(c.Capabilities)
 	if err != nil {
@@ -476,6 +476,7 @@ func states(cmd *cobra.Command, c *config, p specref.Product, rep *specref.Parit
 	}
 	st := rep.States(records, scenarios, tf)
 	claims := specref.StateClaims(st)
+	less := specref.StateClaimsLess(st)
 	cmd.Printf("\nStates of %d %s records in %s, from %d scenarios:\n",
 		len(st), p.Name, c.Capabilities, len(scenarios))
 	if c.List {
@@ -484,10 +485,13 @@ func states(cmd *cobra.Command, c *config, p specref.Product, rep *specref.Parit
 	for _, s := range claims {
 		cmd.Printf("claims more: %s\n", s)
 	}
-	if len(claims) == 0 {
-		cmd.Println("No record claims more than the acceptance results show.")
+	for _, s := range less {
+		cmd.Printf("claims less: %s\n", s)
 	}
-	return claims, nil
+	if len(claims)+len(less) == 0 {
+		cmd.Println("No record claims more or less than the acceptance results show.")
+	}
+	return append(claims, less...), nil
 }
 
 // loadConfig layers settings flag > env > file > lock pins > defaults.

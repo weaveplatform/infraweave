@@ -62,7 +62,7 @@ the features against the seeded tiers and counts the rows each phase owns.
 - **State** (`state`) is the availability state the record claims; at the
   research baseline, 2026-10-28, it is report 26's computed state.
   `specref parity --states` computes the current state, and its `--check`
-  fails when a record claims more than the passing scenarios show.
+  fails when a record claims more or less than the passing scenarios show.
 - Every phase a record of the three registers names, outside a capability's
   `spacelift` member, is a phase of [plan.md](plan.md); `make docs-check`
   fails otherwise.

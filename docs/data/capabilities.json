@@ -57,15 +57,15 @@
         "lowestTier": "Free",
         "phase": "P3",
         "also": "P8, P14, P15",
-        "state": "partial",
-        "notes": "`id`, `name`, `type` and `defaultPrivateWorkerPoolRunnerImage` are served (P3), the image as the account's default that `accountUpdateDefaultWorkerPoolRunnerImages` sets (P8), else infraweave's Terraform runner image; `defaultPublicWorkerPoolRunnerImage` and `outgoingIPAddresses` are served (P14), the addresses from the operator's configuration; `spaceliftAwsAccountId` arrives with its phase"
+        "state": "implemented",
+        "notes": "`id`, `name`, `type` and `defaultPrivateWorkerPoolRunnerImage` are served (P3), the image as the account's default that `accountUpdateDefaultWorkerPoolRunnerImages` sets (P8), else infraweave's Terraform runner image; `defaultPublicWorkerPoolRunnerImage` and `outgoingIPAddresses` are served (P14), the addresses from the operator's configuration; `spaceliftAwsAccountId` is served as the installation's AWS account (P15)"
       }
     },
     {
       "id": "tag:Account Settings",
       "kind": "tag",
       "product": "deploy",
-      "ops": 42,
+      "ops": 45,
       "spacelift": {
         "inventory": "[04](../research/reference/04-platform-api-inventory.md)",
         "owningReport": "[04](../research/reference/04-platform-api-inventory.md), [14](../research/reference/14-spaces-rbac-and-identity.md), [22](../research/reference/22-intelligence.md)",
@@ -201,7 +201,7 @@
       "id": "tag:Cloud Integrations",
       "kind": "tag",
       "product": "deploy",
-      "ops": 27,
+      "ops": 30,
       "spacelift": {
         "inventory": "[04](../research/reference/04-platform-api-inventory.md)",
         "owningReport": "[12](../research/reference/12-cloud-integrations-and-oidc.md)",
@@ -214,7 +214,8 @@
         "lowestTier": "Free",
         "phase": "P15",
         "also": "P25b (Intent project attachments)",
-        "state": "missing"
+        "state": "partial",
+        "notes": "AWS integrations are stored in spaces, attached to stacks for read phases, write phases or both, and assumed by the server for each run with an external ID fixed by the account, the integration, the stack and the side (P15); Azure integrations are multi-tenant Entra applications the installation creates for a customer's tenant, attached to stacks with each stack's subscription (P15). `awsIntegrationExternalIdForScan` and the Intent project attachments are not served"
       }
     },
     {
@@ -232,7 +233,7 @@
         "feature": "`contexts`",
         "lowestTier": "Free",
         "phase": "P6",
-        "state": "partial",
+        "state": "implemented",
         "notes": "Every operation is served (P6 task 1), with `searchSpaceContexts` and its suggestions on the Spaces tag; a context labelled `autoattach:<label>` or `autoattach:*` attaches itself to the stacks within reach, `isAutoattached`, following label changes on either side; a deleted account's contexts are purged with P6's purge task"
       }
     },
@@ -278,13 +279,14 @@
       "id": "tag:Expressions",
       "kind": "tag",
       "product": "infraweave",
-      "ops": 3,
+      "ops": 4,
       "infraweave": {
         "feature": "`expressions`",
         "lowestTier": "Free",
         "phase": "P6",
+        "also": "P13 (`policyCheck`)",
         "state": "implemented",
-        "notes": "infraweave's own: check, complete and evaluate an expression or a template against a surface and one of its contexts, starting with `environment`, whose context is a stack read by whoever reads its space; every secret is evaluated masked"
+        "notes": "infraweave's own: check, complete and evaluate an expression or a template against a surface and one of its contexts, starting with `environment`, whose context is a stack read by whoever reads its space; every secret is evaluated masked. `policyCheck` (P13) compiles a Rego body with the policy domain's preamble and answers its diagnostics with ranges in the submitted body, writing nothing"
       }
     },
     {
@@ -609,6 +611,20 @@
       }
     },
     {
+      "id": "tag:Organization",
+      "kind": "tag",
+      "product": "infraweave",
+      "ops": 25,
+      "infraweave": {
+        "feature": "`organization`",
+        "lowestTier": "Free",
+        "phase": "P3b",
+        "also": "P23 (identity providers, account claims, identity links)",
+        "state": "implemented",
+        "notes": "infraweave's own, outside the parity surface: the organization above its accounts, served to organization admins. It reads and updates the organization; creates, updates, claims and deletes its accounts; lists its members, grants and revokes `organization-admin`, deactivates a member and links an identity to one; creates, disables and deletes organization keys; reads limits and usage across accounts and sets or clears an account's limit; and creates, updates, deletes and sets the default of its identity providers (P23), which every account of it shares, each provider kind gated by `oidc-sso` or `saml-sso`"
+      }
+    },
+    {
       "id": "tag:Origin Integration",
       "kind": "tag",
       "product": "deploy",
@@ -745,7 +761,7 @@
       "id": "tag:Runs",
       "kind": "tag",
       "product": "deploy",
-      "ops": 35,
+      "ops": 37,
       "spacelift": {
         "inventory": "[03](../research/reference/03-deploy-core-api-inventory.md)",
         "owningReport": "[08](../research/reference/08-run-lifecycle.md)",
@@ -777,8 +793,8 @@
         "feature": "`oidc-sso`, `saml-sso`, `scim`",
         "lowestTier": "Starter for `oidc-sso`; Enterprise for `saml-sso` and `scim`",
         "phase": "P23",
-        "state": "missing",
-        "notes": "Configures the organization's identity providers, which every account of it shares. `oidcSettings`, `oidcCreate`, `oidcUpdate` and `oidcDelete` (P23) address the organization's default OIDC provider and admit only organization admins in person, a member's session or CLI token holding `organization-admin` or the break-glass admin: `oidcCreate` reads the discovery document and stores the provider disabled until the saving admin's enabling sign-in, `oidcUpdate` replaces the claim mapping, and `oidcDelete` unlinks single sign-on, deleting the provider's identities and ending its sessions. `oidcSubjectTemplate` (P23) answers the account's OIDC federation subject template in effect, gated on `oidc-federation`, to the account's admins and the organization admins in it"
+        "state": "partial",
+        "notes": "Configures the organization's identity providers, which every account of it shares. `oidcSettings`, `oidcCreate`, `oidcUpdate` and `oidcDelete` (P23) address the organization's default OIDC provider and admit only organization admins in person, a member's session or CLI token holding `organization-admin` or the break-glass admin: `oidcCreate` reads the discovery document and stores the provider disabled until the saving admin's enabling sign-in, `oidcUpdate` replaces the claim mapping, and `oidcDelete` unlinks single sign-on, deleting the provider's identities and ending its sessions. `oidcSubjectTemplate` (P23) answers the account's OIDC federation subject template in effect, gated on `oidc-federation`, to the account's admins and the organization admins in it. The SAML and SCIM operations are not served"
       }
     },
     {
@@ -803,7 +819,7 @@
       "id": "tag:Scans",
       "kind": "tag",
       "product": "deploy",
-      "ops": 17,
+      "ops": 25,
       "spacelift": {
         "inventory": "[04](../research/reference/04-platform-api-inventory.md)",
         "owningReport": "[21](../research/reference/21-resources-scans-search.md)",
@@ -863,7 +879,7 @@
       "id": "tag:Slack",
       "kind": "tag",
       "product": "deploy",
-      "ops": 7,
+      "ops": 8,
       "spacelift": {
         "inventory": "[04](../research/reference/04-platform-api-inventory.md)",
         "owningReport": "[19](../research/reference/19-events-notifications-audit.md)",
@@ -875,7 +891,8 @@
         "lowestTier": "Free",
         "phase": "P18",
         "also": "P12 (`githubAppGenerateManifest`, `githubAppCreateFromManifest`)",
-        "state": "missing"
+        "state": "partial",
+        "notes": "`githubAppGenerateManifest` and `githubAppCreateFromManifest` are served (P12); the Slack app's configuration, manifest and integration are not"
       }
     },
     {
