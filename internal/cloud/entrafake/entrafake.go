@@ -108,6 +108,11 @@ type Fake struct {
 	nextN      int
 	retryAfter int
 	calls      []Call
+	// inflight counts the requests still being answered, whose calls are
+	// recorded after their answers are written; idle is signalled when it
+	// reaches zero, so Calls and Reset never see a call land after them.
+	inflight int
+	idle     *sync.Cond
 }
 
 // New returns a fake with no client and no application. Throttled and
@@ -117,7 +122,9 @@ func New() *Fake {
 		clients: map[string]map[string]client{}, tokens: map[string]string{},
 		apps: map[string]*Application{}, unreplied: map[string]int{}, retryAfter: 1,
 	}
+	f.idle = sync.NewCond(&f.mu)
 	r := chi.NewRouter()
+	r.Use(f.track)
 	r.Get("/{tenant}/v2.0/.well-known/openid-configuration", f.discovery)
 	r.Post("/{tenant}/oauth2/v2.0/token", f.token)
 	r.Route("/v1.0/applications", func(r chi.Router) {
@@ -128,6 +135,33 @@ func New() *Fake {
 	})
 	f.router = r
 	return f
+}
+
+// track counts a request in flight until its handler, which records its
+// call last, returns.
+func (f *Fake) track(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.inflight++
+		f.mu.Unlock()
+		defer func() {
+			f.mu.Lock()
+			f.inflight--
+			if f.inflight == 0 {
+				f.idle.Broadcast()
+			}
+			f.mu.Unlock()
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// settle waits, holding f.mu, until no request is in flight. A client
+// can read an answer before its handler records the call.
+func (f *Fake) settle() {
+	for f.inflight > 0 {
+		f.idle.Wait()
+	}
 }
 
 // ServeHTTP answers a request to Entra or Graph.
@@ -202,6 +236,7 @@ func (f *Fake) Applications() []Application {
 func (f *Fake) Calls() []Call {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.settle()
 	return slices.Clone(f.calls)
 }
 
@@ -210,6 +245,7 @@ func (f *Fake) Calls() []Call {
 func (f *Fake) Reset() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.settle()
 	f.calls = nil
 	f.next, f.nextN, f.replicas = FaultNone, 0, 0
 	clear(f.unreplied)
