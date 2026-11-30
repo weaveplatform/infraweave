@@ -1,0 +1,8 @@
+{
+  "role_type": "jwt",
+  "user_claim": "iss",
+  "bound_audiences": ["{audience}"],
+  "bound_subject": "/acme/legacy",
+  "token_policies": ["{vault.policy}"],
+  "token_ttl": "5m"
+}

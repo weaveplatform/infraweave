@@ -536,10 +536,13 @@ func (d *Dependencies) ObjectStore(ctx context.Context) (*ObjectStore, error) {
 }
 
 // Vault is the @vault dependency: Vault in dev mode, with the Transit
-// engine mounted at transit, which the vault KEK provider wraps with.
+// engine mounted at transit, which the vault KEK provider wraps with, and
+// the KV version 2 engine at secret. Vault dials HostName for the host,
+// where an OIDC issuer its jwt auth method discovers listens.
 type Vault struct {
-	// Addr is Vault's address from the host; Token is its root token.
-	Addr, Token string
+	// Addr is Vault's address from the host, and Port its port on the
+	// host's loopback; Token is its root token.
+	Addr, Port, Token string
 }
 
 // Vault returns the shared Vault, starting it on first use.
@@ -552,6 +555,9 @@ func (d *Dependencies) Vault(ctx context.Context) (*Vault, error) {
 				// Dev mode keeps everything in memory, so it needs no
 				// mlock, and the container no IPC_LOCK.
 				"SKIP_SETCAP": "true",
+			}),
+			testcontainers.WithHostConfigModifier(func(hc *container.HostConfig) {
+				hc.ExtraHosts = append(hc.ExtraHosts, HostGateway)
 			}),
 			testcontainers.WithWaitStrategy(wait.ForHTTP("/v1/sys/health").WithPort("8200/tcp")),
 		)
@@ -567,7 +573,12 @@ func (d *Dependencies) Vault(ctx context.Context) (*Vault, error) {
 			d.vaultErr = fmt.Errorf("@vault: %w", err)
 			return
 		}
-		v := &Vault{Addr: addr, Token: vaultToken}
+		port, err := c.MappedPort(ctx, "8200/tcp")
+		if err != nil {
+			d.vaultErr = fmt.Errorf("@vault: %w", err)
+			return
+		}
+		v := &Vault{Addr: addr, Port: port.Port(), Token: vaultToken}
 		if err := v.Post(ctx, "sys/mounts/transit", `{"type":"transit"}`); err != nil {
 			d.vaultErr = fmt.Errorf("@vault: %w", err)
 			return
@@ -597,22 +608,38 @@ var ErrVault = errors.New("vault refused the call")
 
 // Post sends body to Vault's API at path with the root token.
 func (v *Vault) Post(ctx context.Context, path, body string) error {
+	status, msg, err := v.Send(ctx, path, body, v.Token)
+	if err != nil {
+		return err
+	}
+	if status >= http.StatusMultipleChoices {
+		return fmt.Errorf("%w: POST %s: %d: %s", ErrVault, path, status, msg)
+	}
+	return nil
+}
+
+// Send posts body to Vault's API at path with the Vault token token, or
+// none when it is empty, as a login does, and returns Vault's status and
+// answer, whatever the status.
+func (v *Vault) Send(ctx context.Context, path, body, token string) (int, []byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, v.Addr+"/v1/"+path,
 		strings.NewReader(body))
 	if err != nil {
-		return fmt.Errorf("POST %s: %w", path, err)
+		return 0, nil, fmt.Errorf("POST %s: %w", path, err)
 	}
-	req.Header.Set("X-Vault-Token", v.Token)
+	if token != "" {
+		req.Header.Set("X-Vault-Token", token)
+	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("POST %s: %w", path, err)
+		return 0, nil, fmt.Errorf("POST %s: %w", path, err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode >= http.StatusMultipleChoices {
-		msg, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("%w: POST %s: %s: %s", ErrVault, path, resp.Status, msg)
+	answer, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return 0, nil, fmt.Errorf("POST %s: %w", path, err)
 	}
-	return nil
+	return resp.StatusCode, answer, nil
 }
 
 // OIDC returns the shared issuer, starting it on first use.

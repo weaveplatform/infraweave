@@ -4,7 +4,10 @@
 // test of the test binary: PostgreSQL, a fresh database per caller copied
 // from a migrated template, a caller's own PostgreSQL on a fixed port
 // that stops, starts and pauses, and one below the supported floor;
-// RustFS; Vault in dev mode with the Transit engine; Gitea, serving HTTPS
+// RustFS; Vault in dev mode with the Transit engine; a caller's own
+// Kubernetes control plane of k3s, whose API server authenticates with the
+// structured authentication configuration the caller gives it, which
+// StartKubernetesAPI starts and Terminate removes; Gitea, serving HTTPS
 // under a CA made for the run; and navikt's mock-oauth2-server over TLS,
 // whose every path segment is an OpenID Provider of its own. Issuer is
 // the in-process OpenID Provider, which a scenario starts as its own: it
