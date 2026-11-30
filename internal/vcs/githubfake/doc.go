@@ -19,9 +19,13 @@
 // secret and the verifier of the PKCE S256 challenge; /user,
 // /user/emails, /user/teams, /user/orgs and
 // /orgs/{org}/memberships/{user} answer what AddUser, SetMembership and
-// AddTeam hold to a token the token route or UserToken minted. Handler
-// serves them as GitHub Enterprise Server does, the reads under /api/v3,
-// and PublicHandler as github.com and api.github.com do, at the root.
+// AddTeam hold to a token the token route or UserToken minted, and
+// /applications/{client_id}/token checks a token for the OAuth App that
+// issued it: the token route's tokens are their code's App's, and
+// UserToken mints one of any App, or of none as a personal access token
+// is. Handler serves them as GitHub Enterprise Server does, the reads
+// and the check under /api/v3, and PublicHandler as github.com and
+// api.github.com do, at the root.
 // Sender posts signed App deliveries once and records each attempt's status;
 // only an explicit Redeliver resends one. Payload builds documented webhook
 // shapes with synthetic identities and example.com e-mail addresses.
@@ -39,7 +43,10 @@
 // above the App's, is refused with 422. The user reads need an OAuth
 // token and answer 401 to any other; the token route refuses a wrong
 // secret, an unknown or redeemed code and a verifier that is not the
-// challenge's with 200 and GitHub's error, as GitHub does. Seeding a repository panics on a
+// challenge's with 200 and GitHub's error, as GitHub does. The check of
+// a token needs the App's client ID and secret as basic credentials and
+// answers 401 to any other, 422 to a body naming no token, and 404 to a
+// token the App did not issue. Seeding a repository panics on a
 // go-git failure, which no test recovers from.
 // The sender uses GitHub's event, delivery and SHA-256 signature headers. It
 // follows no redirects and retries no failed response or transport operation.

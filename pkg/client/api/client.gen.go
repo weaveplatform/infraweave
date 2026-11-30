@@ -16602,7 +16602,9 @@ type ClientInterface interface {
 	//
 	// Sign in through the organization's enabled GitHub OAuth provider with a GitHub token instead of a code:
 	// the token's user signs in as a code's would, and the answer is the user in the new browser session, whose
-	// cookie the answer sets. A token GitHub refuses answers 401, a user outside the provider's GitHub
+	// cookie the answer sets. The token must be one GitHub issued to the provider's own OAuth App, which GitHub
+	// confirms before the user is read. A token GitHub refuses, or one another OAuth App or no OAuth App issued,
+	// such as a personal access token, answers 401, a user outside the provider's GitHub
 	// organization 403 forbidden, and GitHub failing or timing out 502 upstream-error. An organization without
 	// an enabled GitHub OAuth provider answers 404.
 	//
@@ -16615,7 +16617,9 @@ type ClientInterface interface {
 	//
 	// Sign in through the organization's enabled GitHub OAuth provider with a GitHub token instead of a code:
 	// the token's user signs in as a code's would, and the answer is the user in the new browser session, whose
-	// cookie the answer sets. A token GitHub refuses answers 401, a user outside the provider's GitHub
+	// cookie the answer sets. The token must be one GitHub issued to the provider's own OAuth App, which GitHub
+	// confirms before the user is read. A token GitHub refuses, or one another OAuth App or no OAuth App issued,
+	// such as a personal access token, answers 401, a user outside the provider's GitHub
 	// organization 403 forbidden, and GitHub failing or timing out 502 upstream-error. An organization without
 	// an enabled GitHub OAuth provider answers 404.
 	//
@@ -22821,7 +22825,9 @@ func (c *Client) OauthToken(ctx context.Context, params *OauthTokenParams, body 
 //
 // Sign in through the organization's enabled GitHub OAuth provider with a GitHub token instead of a code:
 // the token's user signs in as a code's would, and the answer is the user in the new browser session, whose
-// cookie the answer sets. A token GitHub refuses answers 401, a user outside the provider's GitHub
+// cookie the answer sets. The token must be one GitHub issued to the provider's own OAuth App, which GitHub
+// confirms before the user is read. A token GitHub refuses, or one another OAuth App or no OAuth App issued,
+// such as a personal access token, answers 401, a user outside the provider's GitHub
 // organization 403 forbidden, and GitHub failing or timing out 502 upstream-error. An organization without
 // an enabled GitHub OAuth provider answers 404.
 //
@@ -22844,7 +22850,9 @@ func (c *Client) OauthUserWithBody(ctx context.Context, params *OauthUserParams,
 //
 // Sign in through the organization's enabled GitHub OAuth provider with a GitHub token instead of a code:
 // the token's user signs in as a code's would, and the answer is the user in the new browser session, whose
-// cookie the answer sets. A token GitHub refuses answers 401, a user outside the provider's GitHub
+// cookie the answer sets. The token must be one GitHub issued to the provider's own OAuth App, which GitHub
+// confirms before the user is read. A token GitHub refuses, or one another OAuth App or no OAuth App issued,
+// such as a personal access token, answers 401, a user outside the provider's GitHub
 // organization 403 forbidden, and GitHub failing or timing out 502 upstream-error. An organization without
 // an enabled GitHub OAuth provider answers 404.
 //
@@ -58590,7 +58598,9 @@ type ClientWithResponsesInterface interface {
 	//
 	// Sign in through the organization's enabled GitHub OAuth provider with a GitHub token instead of a code:
 	// the token's user signs in as a code's would, and the answer is the user in the new browser session, whose
-	// cookie the answer sets. A token GitHub refuses answers 401, a user outside the provider's GitHub
+	// cookie the answer sets. The token must be one GitHub issued to the provider's own OAuth App, which GitHub
+	// confirms before the user is read. A token GitHub refuses, or one another OAuth App or no OAuth App issued,
+	// such as a personal access token, answers 401, a user outside the provider's GitHub
 	// organization 403 forbidden, and GitHub failing or timing out 502 upstream-error. An organization without
 	// an enabled GitHub OAuth provider answers 404.
 	//
@@ -58603,7 +58613,9 @@ type ClientWithResponsesInterface interface {
 	//
 	// Sign in through the organization's enabled GitHub OAuth provider with a GitHub token instead of a code:
 	// the token's user signs in as a code's would, and the answer is the user in the new browser session, whose
-	// cookie the answer sets. A token GitHub refuses answers 401, a user outside the provider's GitHub
+	// cookie the answer sets. The token must be one GitHub issued to the provider's own OAuth App, which GitHub
+	// confirms before the user is read. A token GitHub refuses, or one another OAuth App or no OAuth App issued,
+	// such as a personal access token, answers 401, a user outside the provider's GitHub
 	// organization 403 forbidden, and GitHub failing or timing out 502 upstream-error. An organization without
 	// an enabled GitHub OAuth provider answers 404.
 	//
@@ -111545,7 +111557,9 @@ func (c *ClientWithResponses) OauthTokenWithResponse(ctx context.Context, params
 //
 // Sign in through the organization's enabled GitHub OAuth provider with a GitHub token instead of a code:
 // the token's user signs in as a code's would, and the answer is the user in the new browser session, whose
-// cookie the answer sets. A token GitHub refuses answers 401, a user outside the provider's GitHub
+// cookie the answer sets. The token must be one GitHub issued to the provider's own OAuth App, which GitHub
+// confirms before the user is read. A token GitHub refuses, or one another OAuth App or no OAuth App issued,
+// such as a personal access token, answers 401, a user outside the provider's GitHub
 // organization 403 forbidden, and GitHub failing or timing out 502 upstream-error. An organization without
 // an enabled GitHub OAuth provider answers 404.
 //
@@ -111564,7 +111578,9 @@ func (c *ClientWithResponses) OauthUserWithBodyWithResponse(ctx context.Context,
 //
 // Sign in through the organization's enabled GitHub OAuth provider with a GitHub token instead of a code:
 // the token's user signs in as a code's would, and the answer is the user in the new browser session, whose
-// cookie the answer sets. A token GitHub refuses answers 401, a user outside the provider's GitHub
+// cookie the answer sets. The token must be one GitHub issued to the provider's own OAuth App, which GitHub
+// confirms before the user is read. A token GitHub refuses, or one another OAuth App or no OAuth App issued,
+// such as a personal access token, answers 401, a user outside the provider's GitHub
 // organization 403 forbidden, and GitHub failing or timing out 502 upstream-error. An organization without
 // an enabled GitHub OAuth provider answers 404.
 //

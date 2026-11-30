@@ -67,11 +67,15 @@ func TestUnitGitHubIdentity(t *testing.T) {
 	}
 }
 
-// gitHub is sso.GitHub answering user, recording the exchange.
+// gitHub is sso.GitHub answering user, recording the exchange and the
+// check; owner is the user ID Check answers, user's when 0.
 type gitHub struct {
 	user        sso.GitHubUser
 	exchangeErr error
 	userErr     error
+	checkErr    error
+	owner       int64
+	checked     sso.Client
 	ep          sso.GitHubEndpoints
 	client      sso.Client
 	code, pkce  string
@@ -86,6 +90,14 @@ func (g *gitHub) Exchange(_ context.Context, ep sso.GitHubEndpoints, c sso.Clien
 func (g *gitHub) User(_ context.Context, ep sso.GitHubEndpoints, org, token string) (sso.GitHubUser, error) {
 	g.ep, g.org, g.token = ep, org, token
 	return g.user, g.userErr
+}
+
+func (g *gitHub) Check(_ context.Context, ep sso.GitHubEndpoints, c sso.Client, token string) (int64, error) {
+	g.ep, g.checked, g.token = ep, c, token
+	if g.owner != 0 {
+		return g.owner, g.checkErr
+	}
+	return g.user.ID, g.checkErr
 }
 
 // gitHubWorld is signInWorld with an enabled GitHub OAuth provider, the
@@ -341,6 +353,31 @@ func TestUnitGitHubUserSignIn(t *testing.T) {
 	in, err := w.svc.GitHubUserSignIn(ctx, "acme", "gho_held", "192.0.2.4")
 	if err != nil || in.Session.Login != "octo" || w.gh.token != "gho_held" || in.ReturnTo != "" {
 		t.Fatalf("GitHubUserSignIn = %+v, %v", in, err)
+	}
+	if w.gh.checked.ID != "gh-client" || w.gh.checked.Secret == "" {
+		t.Errorf("the check authenticates as %+v", w.gh.checked)
+	}
+	signed := len(w.st.recs)
+	w.gh.checkErr = fmt.Errorf("%w: another App's token", sso.ErrToken)
+	if _, err := w.svc.GitHubUserSignIn(ctx, "acme", "gho_elsewhere", ""); !errors.Is(err, sso.ErrToken) {
+		t.Errorf("a token of another App: %v", err)
+	}
+	w.gh.checkErr = fmt.Errorf("%w: 502", sso.ErrProvider)
+	if _, err := w.svc.GitHubUserSignIn(ctx, "acme", "gho_held", ""); !errors.Is(err, sso.ErrProvider) {
+		t.Errorf("the check failing: %v", err)
+	}
+	w.gh.checkErr, w.gh.owner = nil, 7
+	if _, err := w.svc.GitHubUserSignIn(ctx, "acme", "gho_held", ""); !errors.Is(err, sso.ErrProvider) {
+		t.Errorf("a check naming another user: %v", err)
+	}
+	w.gh.owner = 0
+	w.st.fail = "ProviderSecret"
+	if _, err := w.svc.GitHubUserSignIn(ctx, "acme", "gho_held", ""); !errors.Is(err, errDown) {
+		t.Errorf("the secret unread: %v", err)
+	}
+	w.st.fail = ""
+	if len(w.st.recs) != signed {
+		t.Errorf("a refused token signed %d in", len(w.st.recs)-signed)
 	}
 	if _, err := w.svc.GitHubUserSignIn(ctx, "acme", "", ""); !errors.Is(err, sso.ErrToken) {
 		t.Errorf("no token: %v", err)
