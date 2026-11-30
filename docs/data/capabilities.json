@@ -79,7 +79,7 @@
         "phase": "P3b",
         "also": "P3c, P4, P8, P10, P12b, P13b, P15, P18b, P20b, P23, P25",
         "state": "partial",
-        "notes": "Each setting lands with the phase that owns its subject; `runLogRetentionDays` (P10) answers `objectstore.retention.run-logs` in whole days; the feature previews (P3c) list the catalogue's own previews, gated on the account's opt-in, with the three operations, cross-replica settings, CLI and empty catalogue verified in docs/implementation/feature-previews-delivery.md (#825); `hasSSO` (P23) answers whether the organization has an enabled OIDC or SAML provider, to its organization admins alone"
+        "notes": "Each setting lands with the phase that owns its subject; `runLogRetentionDays` (P10) answers `objectstore.retention.run-logs` in whole days; the feature previews (P3c) list the catalogue's own previews, gated on the account's opt-in, with the three operations, cross-replica settings, CLI and empty catalogue verified in docs/implementation/feature-previews-delivery.md (#825); `hasSSO` (P23) answers whether the organization has an enabled OIDC or SAML provider, to its organization admins alone; `enforceMFA` and `accountToggleEnforcingMFA` (P23), gated on `mfa`, read and flip the organization's MFA enforcement for its organization admins, the toggle needing a member's re-authentication through a provider within 10 minutes (the break-glass admin needs none) and an enabled OIDC or SAML provider to enable, which ends every other session of the organization"
       }
     },
     {
@@ -621,7 +621,7 @@
         "phase": "P3b",
         "also": "P23 (identity providers, account claims, identity links)",
         "state": "implemented",
-        "notes": "infraweave's own, outside the parity surface: the organization above its accounts, served to organization admins. It reads and updates the organization; creates, updates, claims and deletes its accounts; lists its members, grants and revokes `organization-admin`, deactivates a member and links an identity to one; creates, disables and deletes organization keys; reads limits and usage across accounts and sets or clears an account's limit; and creates, updates, deletes and sets the default of its identity providers (P23), which every account of it shares, each provider kind gated by `oidc-sso` or `saml-sso`"
+        "notes": "infraweave's own, outside the parity surface: the organization above its accounts, served to organization admins. It reads and updates the organization, its name and its session lifetime and idle timeout, which may only shorten the installation's; creates, updates, claims and deletes its accounts; lists its members, grants and revokes `organization-admin`, deactivates a member and links an identity to one; creates, disables and deletes organization keys; reads limits and usage across accounts and sets or clears an account's limit; and creates, updates, deletes and sets the default of its identity providers (P23), which every account of it shares, each provider kind gated by `oidc-sso` or `saml-sso`"
       }
     },
     {
@@ -872,7 +872,7 @@
         "phase": "P3",
         "also": "P3b (`securityEmail`), P23 (security keys)",
         "state": "partial",
-        "notes": "`sessions` and `sessionDelete` are served (P3), with the untagged `sessionDeleteAll`"
+        "notes": "`sessions` and `sessionDelete` are served (P3), with the untagged `sessionDeleteAll`; `securityKeys` and `securityKeyDelete` (P23), with the untagged `userSecurityKeyDeleteAll`, list the keys a member registers through the WebAuthn ceremonies under `/auth/mfa`, an organization admin seeing every key of the organization, and delete them, keeping a member's last key while MFA is enforced"
       }
     },
     {

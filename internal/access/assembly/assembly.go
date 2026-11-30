@@ -27,6 +27,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/group"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/holder"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/linking"
+	"github.com/weaveplatform/infraweave/internal/access/internal/core/mfa"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/oauth"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/operator"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/orgadmin"
@@ -161,6 +162,7 @@ type Domain struct {
 	providers      *sso.Service
 	signIn         *sso.SignIn
 	linking        *linking.Service
+	mfa            *mfa.Service
 	settings       *settings.Service
 	users          *user.Service
 	groups         *group.Service
@@ -283,7 +285,19 @@ func New(d Deps) (*Domain, error) {
 	})
 	orgs := operator.NewService(operator.Deps{Store: store, Drop: auth.Cache().Drop, Now: now})
 	orgAdmin := orgadmin.NewService(orgadmin.Deps{
-		Store: store, Features: d.Features, Drop: auth.Cache().Drop, Now: now,
+		Store: store, Features: d.Features, Drop: auth.Cache().Drop,
+		SessionMaxAge: d.Settings.Session.MaxAge, SessionIdle: d.Settings.Session.IdleTimeout, Now: now,
+	})
+	// Without a public URL there is no origin for a ceremony to come from,
+	// so no relying party, and every ceremony is refused.
+	var party *mfa.RelyingParty
+	if d.PublicURL != "" {
+		if party, err = mfa.NewRelyingParty(d.PublicURL, "infraweave"); err != nil {
+			return nil, fmt.Errorf("%w: server.public_url: %w", ErrConfig, err)
+		}
+	}
+	securityKeys := mfa.NewService(mfa.Deps{
+		Store: store, Party: party, Sessions: store, Admins: orgAdmin, Drop: auth.Cache().Drop, Now: now,
 	})
 	scimClients := scim.NewClients(scim.ClientDeps{
 		Store: store, Admins: orgAdmin, Tokens: tokens, Features: d.Features,
@@ -347,6 +361,7 @@ func New(d Deps) (*Domain, error) {
 		}),
 		signIn:  signIn,
 		linking: links,
+		mfa:     securityKeys,
 		settings: settings.NewService(
 			settings.Deps{Store: store, Authz: decide, Admins: orgAdmin, Drop: auth.Cache().Drop, Now: now},
 		),
@@ -391,7 +406,7 @@ func (d *Domain) API() AccessAPI {
 		Settings: d.settings, Orgs: d.orgAdmin, Providers: d.providers, SignIn: d.signIn, Users: d.users,
 		Groups: d.groups, Roles: d.roles,
 		Bindings: d.bindings, Holders: d.holders, OAuth: d.oauth, Linking: d.linking, SCIM: d.scim,
-		Atomic: d.store.Atomic,
+		MFA: d.mfa, Atomic: d.store.Atomic,
 	})
 }
 
@@ -428,7 +443,8 @@ func (d *Domain) Seats(ctx context.Context, org kernel.OrganizationID, acct kern
 // Routes mounts the domain's pages and protocols beside the APIs on r:
 // the break-glass login at accessapi.LoginPattern, the sign-in through an
 // organization's identity providers at the sign-in and OIDC patterns, an
-// identity link's page and its sign-ins at the link patterns, the
+// identity link's page and its sign-ins at the link patterns, the security
+// key page and ceremonies at accessapi.MFAPatterns, the
 // authorization server's endpoints at the OAuth patterns, and the
 // federation issuer's discovery document and JWKS at
 // FederationDiscoveryPatterns. A nil domain's answer 501, as its API
@@ -442,7 +458,7 @@ func (d *Domain) Routes(r chi.Router) {
 			accessapi.OAuthRegisterPattern, accessapi.OAuthAuthorizePattern,
 			accessapi.OAuthTokenPattern, accessapi.LinkPattern, accessapi.LinkProviderPattern,
 			accessapi.SAMLMetadataPattern, accessapi.SAMLACSPattern, accessapi.GitHubCallbackPattern,
-		}, d.FederationDiscoveryPatterns()...) {
+		}, append(accessapi.MFAPatterns, d.FederationDiscoveryPatterns()...)...) {
 			r.HandleFunc(p, func(w nethttp.ResponseWriter, _ *nethttp.Request) {
 				problem.Write(w, problem.NotImplemented.New("No access domain serves this route."))
 			})
@@ -461,6 +477,7 @@ func (d *Domain) Routes(r chi.Router) {
 	}
 	http.NewLogin(d.authn, d.publicURL).Routes(r)
 	http.NewSignIn(d.signIn, d.authn).Routes(r)
+	http.NewMFA(d.mfa, d.signIn, d.authn, d.publicURL).Routes(r)
 	http.NewLinking(d.linking, d.authn).Routes(r)
 	http.NewOAuth(d.oauth).Routes(r)
 	http.NewFederationDiscovery(d.federation, d.federationIssuer, d.federationJWKSURI).Routes(r)

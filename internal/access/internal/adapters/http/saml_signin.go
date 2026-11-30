@@ -6,7 +6,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/weaveplatform/infraweave/internal/access/internal/core/authn"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/sso"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware/ratelimit"
 )
@@ -60,6 +59,5 @@ func (s SignIn) acs(w http.ResponseWriter, r *http.Request) {
 		refuse(w, r, err)
 		return
 	}
-	w.Header().Add("Set-Cookie", sessionCookie(authn.Browser{Secret: in.Secret, Session: in.Session}))
-	redirect(w, r, in.ReturnTo)
+	signedIn(w, r, in, cookie)
 }

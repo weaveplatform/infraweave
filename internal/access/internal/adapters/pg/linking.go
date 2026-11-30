@@ -362,6 +362,10 @@ func (s *Store) merge(ctx context.Context, q tx.Querier, l linking.Link) error {
 			WHERE organization_id = $1 AND member_id = $2`, []any{org, gone}},
 		{"organization keys", `UPDATE organization_keys SET creator_member_id = $2
 			WHERE organization_id = $1 AND creator_member_id = $3`, []any{org, keep, gone}},
+		// The merged member's security keys are the kept member's: the
+		// same person holds them.
+		{"security keys", `UPDATE security_keys SET member_id = $2
+			WHERE organization_id = $1 AND member_id = $3`, []any{org, keep, gone}},
 		// A provider's SCIM user of the merged member becomes the kept
 		// member's unless the provider provisioned the kept member too, and
 		// its group memberships move with it.

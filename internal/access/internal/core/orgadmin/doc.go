@@ -1,7 +1,8 @@
 // Package orgadmin is the Organization tag: what an organization's admins
 // do across its accounts without reaching any account's stacks, runs,
 // state or secrets.
-// Service reads and renames the organization; lists, creates, claims,
+// Service reads the organization and updates its name, session lifetime
+// and idle timeout, which may only shorten the installation's; lists, creates, claims,
 // renames and deletes its accounts; lists and deactivates its members and
 // grants or revokes their organization role; lists, creates, disables and
 // deletes its organization keys; and reads the pooled limits, each

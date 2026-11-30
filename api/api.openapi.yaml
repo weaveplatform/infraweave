@@ -671,6 +671,65 @@ paths:
         - idempotency-key
         - rate-limit
       x-rest-style: singleton
+  /account/toggle-enforcing-mfa:
+    post:
+      description: |-
+        Flip the organization's MFA enforcement and answer the new value. While it is on, a sign-in
+        through any identity provider completes only after an assertion by one of the member's
+        security keys, and a member without one registers one first; the break-glass sign-in is never
+        asked for one. Enabling it needs an enabled OIDC or SAML provider, else 422
+        validation-failed, and ends every person's session of the organization but the caller's. A
+        member's session needs a re-authentication through an identity provider within the last 10
+        minutes, else 403 forbidden; the break-glass admin's needs none.
+      operationId: accountToggleEnforcingMFA
+      x-infraweave-feature: mfa
+      x-infraweave-action: ORGANIZATION_ADMIN
+      x-infraweave-subject: organization
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: boolean
+          description: The accountToggleEnforcingMFA result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Account Toggle Enforcing MFA
+      tags:
+        - Account Settings
+      x-bruno: Advanced/Account Settings/Account Toggle Enforcing MFA.bru
+      x-graphql:
+        field: accountToggleEnforcingMFA
+        operation: mutation
+        type: Mutation
+      x-infraweave-access: organization-admin-person
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-110
+        - idempotency-key
+        - rate-limit
+      x-rest-style: singleton
   /account/update-authorization-scheme:
     post:
       description: >-
@@ -7285,6 +7344,53 @@ paths:
       x-infraweave-divergence:
         - rate-limit
       x-rest-style: read
+  /enforce-mfa:
+    get:
+      description: |-
+        Whether the organization enforces MFA: a sign-in through any of its identity providers
+        completes only after an assertion by one of the member's security keys.
+      operationId: enforceMFA
+      x-infraweave-feature: mfa
+      x-infraweave-action: ORGANIZATION_ADMIN
+      x-infraweave-subject: organization
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: boolean
+          description: The enforceMFA result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Enforce MFA
+      tags:
+        - Account Settings
+      x-bruno: Advanced/Account Settings/Enforce MFA.bru
+      x-graphql:
+        field: enforceMFA
+        operation: query
+        type: Query
+      x-infraweave-access: organization-admin-person
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-110
+        - rate-limit
+      x-rest-style: read
   /evaluate-feature-flags:
     get:
       description: >-
@@ -10484,7 +10590,9 @@ paths:
       x-upstream: none
     patch:
       description: |-
-        Rename the caller's organization; its slug never changes.
+        Rename the caller's organization, whose slug never changes, or shorten its browser sessions'
+        limits below the installation's. A session limit needs the mfa feature; one that is not
+        positive or is above the installation's answers 422 validation-failed naming it.
       operationId: organizationUpdate
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
@@ -14632,6 +14740,164 @@ paths:
       x-infraweave-divergence:
         - rate-limit
       x-rest-style: read
+  /security-keys:
+    delete:
+      description: |-
+        Delete every security key of the caller's member and answer them. While the organization
+        enforces MFA the deletion is refused with 422 validation-failed, as it would leave the member
+        no key to sign in with; a caller that is no member, as the break-glass admin, answers 403.
+      operationId: userSecurityKeyDeleteAll
+      x-infraweave-feature: mfa
+      x-infraweave-action: AUTHENTICATED
+      x-infraweave-subject: organization
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/SecurityKey'
+                type: array
+          description: The userSecurityKeyDeleteAll result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "422":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: User Security Key Delete All
+      x-bruno: Danger Zone/User Security Key Delete All.bru
+      x-graphql:
+        field: userSecurityKeyDeleteAll
+        operation: mutation
+        type: Mutation
+      x-infraweave-access: organization-admin-person
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-110
+        - rate-limit
+      x-rest-style: override
+    get:
+      description: |-
+        The security keys the caller may see, oldest first: every key of the organization to its
+        organization admins, the break-glass admin among them, and the member's own keys to any other
+        member. Keys belong to members, so every account of the organization lists the same keys.
+      operationId: securityKeys
+      x-infraweave-feature: mfa
+      x-infraweave-action: AUTHENTICATED
+      x-infraweave-subject: organization
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/SecurityKey'
+                type: array
+          description: The securityKeys result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Security Keys
+      tags:
+        - Sessions and Security Keys
+      x-bruno: Advanced/Sessions and Security Keys/Security Keys.bru
+      x-graphql:
+        field: securityKeys
+        operation: query
+        type: Query
+      x-infraweave-access: organization-admin-person
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-110
+        - rate-limit
+      x-rest-style: read
+  /security-keys/{securityKeyId}:
+    delete:
+      description: |-
+        Delete a security key: a member's own, or any key of the organization for an organization
+        admin. Another member's key answers 404 to a member that is no organization admin. A member's
+        own last key, while the organization enforces MFA, answers 422 validation-failed.
+      operationId: securityKeyDelete
+      x-infraweave-feature: mfa
+      x-infraweave-action: AUTHENTICATED
+      x-infraweave-subject: organization
+      parameters:
+        - in: path
+          name: securityKeyId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityKey'
+          description: The securityKeyDelete result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "422":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Security Key Delete
+      tags:
+        - Sessions and Security Keys
+      x-bruno: Advanced/Sessions and Security Keys/Security Key Delete.bru
+      x-graphql:
+        field: securityKeyDelete
+        operation: mutation
+        type: Mutation
+      x-infraweave-access: organization-admin-person
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-110
+        - rate-limit
+      x-rest-style: override
   /sessions:
     delete:
       description: Invalidate all account sessions except for the session making the request. Returns the deleted sessions.
@@ -32024,14 +32290,26 @@ components:
       type: string
     OrganizationUpdateRequest:
       additionalProperties: false
-      description: The organization's new display name.
+      description: >-
+        A JSON Merge Patch of the organization: each member it names replaces the organization's, and null resets a session limit to the installation's.
       properties:
         name:
           description: At most 100 characters, not blank.
           type: string
-      required:
-        - name
+        sessionIdleTimeout:
+          description: >-
+            Seconds a browser session lasts unused: positive, at most the installation's, and null for the installation's. A session's next use extends it by the shorter limit.
+          format: int64
+          nullable: true
+          type: integer
+        sessionMaxAge:
+          description: >-
+            Seconds a browser session lasts from its sign-in: positive, at most the installation's, and null for the installation's. It applies to the sessions signed in from then on; a session keeps the end it was signed in with.
+          format: int64
+          nullable: true
+          type: integer
       type: object
+      x-go-type: map[string]any
     OrganizationUsagePage:
       description: One page of a cursor-paginated list.
       properties:
@@ -32058,13 +32336,32 @@ components:
         name:
           description: The organization's display name.
           type: string
+        mfaEnforced:
+          description: >-
+            Whether a sign-in through any of the organization's identity providers completes only after an assertion by one of the member's security keys.
+          type: boolean
+        sessionIdleTimeout:
+          description: >-
+            Seconds a browser session of the organization lasts unused, shorter than the installation's; null for the installation's.
+          format: int64
+          nullable: true
+          type: integer
+        sessionMaxAge:
+          description: >-
+            Seconds a browser session of the organization lasts from its sign-in, shorter than the installation's; null for the installation's.
+          format: int64
+          nullable: true
+          type: integer
         slug:
           description: The organization's slug, unique across the installation.
           type: string
       required:
         - createdAt
         - id
+        - mfaEnforced
         - name
+        - sessionIdleTimeout
+        - sessionMaxAge
         - slug
       type: object
     OriginIntegration:

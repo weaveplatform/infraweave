@@ -37,6 +37,8 @@ type signings struct {
 	revoked  []string
 	expired  time.Time
 	fail     string
+	keyed    bool
+	held     []heldRow
 }
 
 func (s *signings) down(m string) error {
@@ -101,14 +103,67 @@ func (s *signings) ConsumeSignInRequest(_ context.Context, state, browser []byte
 	return sso.Request{}, port.ErrNotFound
 }
 
+func (s *signings) Organization(context.Context, kernel.OrganizationID) (organization.Organization, error) {
+	return s.org, s.down("Organization")
+}
+
 func (s *signings) SignInIdentity(_ context.Context, rec sso.SignInRecord) (session.Session, error) {
 	if s.signErr != nil {
 		return session.Session{}, s.signErr
 	}
 	s.recs = append(s.recs, rec)
+	if rec.Hold == sso.HoldAlways || (rec.Hold == sso.HoldIfKeyed && s.keyed) {
+		for _, r := range s.reqs {
+			if r.ID == rec.Request {
+				s.held = append(s.held, heldOf(r, rec))
+			}
+		}
+		return session.Session{}, nil
+	}
 	ss := rec.Session
 	ss.MemberID = kernel.NewMemberID()
 	return ss, nil
+}
+
+// heldOf is r held for rec's assertion, as the store keeps it.
+func heldOf(r sso.Request, rec sso.SignInRecord) heldRow {
+	return heldRow{browser: string(r.BrowserHash), h: sso.Held{
+		Request: r.ID, OrganizationID: r.OrganizationID, ProviderID: r.ProviderID, Purpose: r.Purpose,
+		LinkID: r.LinkID, ReturnTo: r.ReturnTo, MemberID: kernel.NewMemberID(), IDToken: rec.IDToken,
+		Signed: sso.HeldRecord{
+			Identity: rec.Identity, IP: rec.Session.IPAddress, Member: rec.Member, Prover: rec.Prover,
+		},
+	}}
+}
+
+type heldRow struct {
+	browser string
+	h       sso.Held
+}
+
+func (s *signings) HeldSignIn(_ context.Context, browser []byte) (sso.Held, error) {
+	if err := s.down("HeldSignIn"); err != nil {
+		return sso.Held{}, err
+	}
+	for _, r := range s.held {
+		if r.browser == string(browser) {
+			return r.h, nil
+		}
+	}
+	return sso.Held{}, port.ErrNotFound
+}
+
+func (s *signings) CompleteHeldSignIn(_ context.Context, id kernel.ULID, browser []byte) (sso.Held, error) {
+	if err := s.down("CompleteHeldSignIn"); err != nil {
+		return sso.Held{}, err
+	}
+	for i, r := range s.held {
+		if r.h.Request == id && r.browser == string(browser) {
+			s.held = append(s.held[:i], s.held[i+1:]...)
+			return r.h, nil
+		}
+	}
+	return sso.Held{}, port.ErrNotFound
 }
 
 func (s *signings) ProvidersByClientID(_ context.Context, ids []string) ([]sso.Provider, error) {

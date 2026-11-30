@@ -91,6 +91,43 @@ type Organization struct {
 	Slug      kernel.Slug
 	Name      string
 	CreatedAt time.Time
+	// MFAEnforced makes a sign-in through any identity provider complete
+	// only after a security key's assertion.
+	MFAEnforced bool
+	// SessionMaxAge and SessionIdleTimeout shorten a browser session's
+	// limits below the installation's; zero is the installation's.
+	SessionMaxAge, SessionIdleTimeout time.Duration
+}
+
+// SessionLimits are a browser session's absolute and idle limits in o: the
+// installation's maxAge and idle, each shortened to o's own when it sets a
+// shorter one.
+//
+// ref: decision 0006 § "Members and identity providers"
+func (o Organization) SessionLimits(maxAge, idle time.Duration) (time.Duration, time.Duration) {
+	return Shorter(maxAge, o.SessionMaxAge), Shorter(idle, o.SessionIdleTimeout)
+}
+
+// Shorter is limit, or own when own is set and shorter.
+func Shorter(limit, own time.Duration) time.Duration {
+	if own > 0 && own < limit {
+		return own
+	}
+	return limit
+}
+
+// CheckSessionLimit checks an organization's session limit named field
+// against the installation's: a value that is not positive, or longer
+// than limit, is a FieldError, as an organization may shorten a session
+// but never lengthen it.
+func CheckSessionLimit(field string, v, limit time.Duration) error {
+	switch {
+	case v <= 0:
+		return &FieldError{field, "is not a positive number of seconds"}
+	case v > limit:
+		return &FieldError{field, fmt.Sprintf("is longer than the installation's %d seconds", int64(limit.Seconds()))}
+	}
+	return nil
 }
 
 // New checks a new organization's slug and name and gives it an ID.

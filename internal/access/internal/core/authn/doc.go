@@ -52,7 +52,9 @@
 // Deps.Idle and Deps.MaxAge as its idle and absolute limits; each attempt
 // on an organization that exists is on its trail as
 // ActionBreakGlassSignIn. AuthenticateBrowser turns a cookie value into
-// the principal, moving the idle end at most once a minute. CLIToken
+// the principal, moving the idle end at most once a minute, by the
+// organization's idle limit when it is shorter. A break-glass session
+// takes the shorter of the organization's and the installation's limits. CLIToken
 // issues a member's CLI token from their browser session, sealed by
 // loopback.Seal, whose INFRAWEAVECTL session names the browser session as
 // its parent and ends with it. Accounts lists the accounts Deps.Admission

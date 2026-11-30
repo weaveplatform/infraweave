@@ -16,25 +16,63 @@ components:
         name:
           description: The organization's display name.
           type: string
+        mfaEnforced:
+          description: >-
+            Whether a sign-in through any of the organization's identity providers completes only after
+            an assertion by one of the member's security keys.
+          type: boolean
+        sessionIdleTimeout:
+          description: >-
+            Seconds a browser session of the organization lasts unused, shorter than the installation's;
+            null for the installation's.
+          format: int64
+          nullable: true
+          type: integer
+        sessionMaxAge:
+          description: >-
+            Seconds a browser session of the organization lasts from its sign-in, shorter than the
+            installation's; null for the installation's.
+          format: int64
+          nullable: true
+          type: integer
         slug:
           description: The organization's slug, unique across the installation.
           type: string
       required:
         - createdAt
         - id
+        - mfaEnforced
         - name
+        - sessionIdleTimeout
+        - sessionMaxAge
         - slug
       type: object
     OrganizationUpdateRequest:
       additionalProperties: false
-      description: The organization's new display name.
+      description: >-
+        A JSON Merge Patch of the organization: each member it names replaces the organization's, and
+        null resets a session limit to the installation's.
       properties:
         name:
           description: At most 100 characters, not blank.
           type: string
-      required:
-        - name
+        sessionIdleTimeout:
+          description: >-
+            Seconds a browser session lasts unused: positive, at most the installation's, and null for
+            the installation's. A session's next use extends it by the shorter limit.
+          format: int64
+          nullable: true
+          type: integer
+        sessionMaxAge:
+          description: >-
+            Seconds a browser session lasts from its sign-in: positive, at most the installation's, and
+            null for the installation's. It applies to the sessions signed in from then on; a session
+            keeps the end it was signed in with.
+          format: int64
+          nullable: true
+          type: integer
       type: object
+      x-go-type: map[string]any
     OrganizationAccount:
       description: An account of the caller's organization, as its organization admins see it.
       properties:
@@ -588,7 +626,9 @@ paths:
       x-upstream: none
     patch:
       description: |-
-        Rename the caller's organization; its slug never changes.
+        Rename the caller's organization, whose slug never changes, or shorten its browser sessions'
+        limits below the installation's. A session limit needs the mfa feature; one that is not
+        positive or is above the installation's answers 422 validation-failed naming it.
       operationId: organizationUpdate
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN

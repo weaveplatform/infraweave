@@ -22,16 +22,28 @@ import (
 
 var _ orgadmin.Store = (*Store)(nil)
 
-// RenameOrganization renames the organization org and records e.
-func (s *Store) RenameOrganization(ctx context.Context, org kernel.OrganizationID, name string, e kernel.OrganizationAuditEntry) (organization.Organization, error) {
+// UpdateOrganization sets the organization org's name and session limits,
+// a zero limit storing NULL, the installation's, and records e.
+func (s *Store) UpdateOrganization(ctx context.Context, u organization.Organization, e kernel.OrganizationAuditEntry) (organization.Organization, error) {
 	var o organization.Organization
+	limit := func(d time.Duration) *int64 {
+		if d <= 0 {
+			return nil
+		}
+		v := int64(d / time.Second)
+		return &v
+	}
 	err := s.record(ctx, e, func(ctx context.Context, q tx.Querier) error {
-		return read(q.QueryRow(ctx, `UPDATE organizations SET name = $2 WHERE id = $1
-			RETURNING id, slug, name, created_at`, org, name).
-			Scan(&o.ID, &o.Slug, &o.Name, &o.CreatedAt), "organization", org.ULID)
+		var err error
+		o, err = scanOrgRow(q.QueryRow(ctx, `UPDATE organizations o SET name = $2,
+				session_max_age = $3::bigint * interval '1 second',
+				session_idle_timeout = $4::bigint * interval '1 second'
+			WHERE o.id = $1 RETURNING `+organizationColumns,
+			u.ID, u.Name, limit(u.SessionMaxAge), limit(u.SessionIdleTimeout)))
+		return read(err, "organization", u.ID.ULID)
 	})
 	if err != nil {
-		return organization.Organization{}, fmt.Errorf("rename organization %s: %w", org, err)
+		return organization.Organization{}, fmt.Errorf("update organization %s: %w", u.ID, err)
 	}
 	return o, nil
 }

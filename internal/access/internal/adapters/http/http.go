@@ -16,6 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/group"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/holder"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/linking"
+	"github.com/weaveplatform/infraweave/internal/access/internal/core/mfa"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/oauth"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/orgadmin"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
@@ -55,6 +56,7 @@ type Server struct {
 	oauth     *oauth.Service
 	linking   *linking.Service
 	scim      *scim.Clients
+	mfa       *mfa.Service
 	atomic    func(context.Context, func(context.Context) error) error
 }
 
@@ -69,7 +71,8 @@ type Accounts interface {
 // operations of the authorization server, Spaces the Spaces tag, Roles
 // the Roles tag, Bindings the role bindings of users, groups and API keys,
 // Holders the views of who holds a space, Linking the identity linking
-// operations and the viewer's identity (nil answers none), and Authz the
+// operations and the viewer's identity (nil answers none), MFA the
+// security keys and MFA enforcement, and Authz the
 // actions each view lists. Atomic runs a function in one
 // transaction, which the stores' writes in its context join, so an actor
 // and the bindings its input carries are written together or not at all.
@@ -91,6 +94,7 @@ type Services struct {
 	OAuth     *oauth.Service
 	Linking   *linking.Service
 	SCIM      *scim.Clients
+	MFA       *mfa.Service
 	Atomic    func(context.Context, func(context.Context) error) error
 }
 
@@ -100,7 +104,7 @@ func NewServer(sv Services) Server {
 		auth: sv.Auth, keys: sv.Keys, authz: sv.Authz, spaces: sv.Spaces, accounts: sv.Accounts,
 		settings: sv.Settings, orgs: sv.Orgs, providers: sv.Providers, signIn: sv.SignIn,
 		users: sv.Users, groups: sv.Groups, roles: sv.Roles, bindings: sv.Bindings, oauth: sv.OAuth,
-		holders: sv.Holders, linking: sv.Linking, scim: sv.SCIM, atomic: sv.Atomic,
+		holders: sv.Holders, linking: sv.Linking, scim: sv.SCIM, mfa: sv.MFA, atomic: sv.Atomic,
 	}
 }
 

@@ -6539,11 +6539,8 @@ type OrganizationMemberPage struct {
 // OrganizationMemberStatus Whether the member may sign in: ACTIVE once they have, PENDING while an invitation awaits them, DEACTIVATED once an organization admin deactivated them. A deactivated member holds no seat.
 type OrganizationMemberStatus string
 
-// OrganizationUpdateRequest The organization's new display name.
-type OrganizationUpdateRequest struct {
-	// Name At most 100 characters, not blank.
-	Name string `json:"name"`
-}
+// OrganizationUpdateRequest A JSON Merge Patch of the organization: each member it names replaces the organization's, and null resets a session limit to the installation's.
+type OrganizationUpdateRequest = map[string]any
 
 // OrganizationUsagePage One page of a cursor-paginated list.
 type OrganizationUsagePage struct {
@@ -6561,8 +6558,17 @@ type OrganizationView struct {
 	// Id The organization's ID.
 	Id string `json:"id"`
 
+	// MfaEnforced Whether a sign-in through any of the organization's identity providers completes only after an assertion by one of the member's security keys.
+	MfaEnforced bool `json:"mfaEnforced"`
+
 	// Name The organization's display name.
 	Name string `json:"name"`
+
+	// SessionIdleTimeout Seconds a browser session of the organization lasts unused, shorter than the installation's; null for the installation's.
+	SessionIdleTimeout *int64 `json:"sessionIdleTimeout"`
+
+	// SessionMaxAge Seconds a browser session of the organization lasts from its sign-in, shorter than the installation's; null for the installation's.
+	SessionMaxAge *int64 `json:"sessionMaxAge"`
 
 	// Slug The organization's slug, unique across the installation.
 	Slug string `json:"slug"`
@@ -11519,6 +11525,12 @@ type AccountToggleDeletionMarkParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// AccountToggleEnforcingMFAParams defines parameters for AccountToggleEnforcingMFA.
+type AccountToggleEnforcingMFAParams struct {
+	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
 // AccountUpdateAuthorizationSchemeParams defines parameters for AccountUpdateAuthorizationScheme.
 type AccountUpdateAuthorizationSchemeParams struct {
 	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
@@ -16233,6 +16245,19 @@ type ClientInterface interface {
 	// Corresponds with POST /account/toggle-deletion-mark (the `AccountToggleDeletionMark` operationId).
 	AccountToggleDeletionMark(ctx context.Context, params *AccountToggleDeletionMarkParams, body AccountToggleDeletionMarkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AccountToggleEnforcingMFA Account Toggle Enforcing MFA
+	//
+	// Flip the organization's MFA enforcement and answer the new value. While it is on, a sign-in
+	// through any identity provider completes only after an assertion by one of the member's
+	// security keys, and a member without one registers one first; the break-glass sign-in is never
+	// asked for one. Enabling it needs an enabled OIDC or SAML provider, else 422
+	// validation-failed, and ends every person's session of the organization but the caller's. A
+	// member's session needs a re-authentication through an identity provider within the last 10
+	// minutes, else 403 forbidden; the break-glass admin's needs none.
+	//
+	// Corresponds with POST /account/toggle-enforcing-mfa (the `AccountToggleEnforcingMFA` operationId).
+	AccountToggleEnforcingMFA(ctx context.Context, params *AccountToggleEnforcingMFAParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AccountUpdateAuthorizationSchemeWithBody Account Update Authorization Scheme
 	//
 	// Select the account's authorization strategy while retaining inactive configuration. The switch, caller-session grant, peer-session revocation and audit/outbox evidence commit together. The caller retains account administration only for its current session, without extending its lifetime. Setting the current strategy again is a no-op.
@@ -17651,6 +17676,14 @@ type ClientInterface interface {
 	// Corresponds with GET /default-public-worker-pool-runner-image (the `DefaultPublicWorkerPoolRunnerImage` operationId).
 	DefaultPublicWorkerPoolRunnerImage(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// EnforceMFA Enforce MFA
+	//
+	// Whether the organization enforces MFA: a sign-in through any of its identity providers
+	// completes only after an assertion by one of the member's security keys.
+	//
+	// Corresponds with GET /enforce-mfa (the `EnforceMFA` operationId).
+	EnforceMFA(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// EvaluateFeatureFlags Evaluate Feature Flags
 	//
 	// An empty set: infraweave holds no vendor-set flags. Its own features are the operator's to switch.
@@ -18355,7 +18388,9 @@ type ClientInterface interface {
 
 	// OrganizationUpdateWithBody Organization Update
 	//
-	// Rename the caller's organization; its slug never changes.
+	// Rename the caller's organization, whose slug never changes, or shorten its browser sessions'
+	// limits below the installation's. A session limit needs the mfa feature; one that is not
+	// positive or is above the installation's answers 422 validation-failed naming it.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -18364,7 +18399,9 @@ type ClientInterface interface {
 
 	// OrganizationUpdateWithApplicationMergePatchPlusJSONBody Organization Update
 	//
-	// Rename the caller's organization; its slug never changes.
+	// Rename the caller's organization, whose slug never changes, or shorten its browser sessions'
+	// limits below the installation's. A session limit needs the mfa feature; one that is not
+	// positive or is above the installation's answers 422 validation-failed naming it.
 	//
 	// Takes a body of the `application/merge-patch+json` content type.
 	//
@@ -19348,6 +19385,33 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /security-email (the `SecurityEmail` operationId).
 	SecurityEmail(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UserSecurityKeyDeleteAll User Security Key Delete All
+	//
+	// Delete every security key of the caller's member and answer them. While the organization
+	// enforces MFA the deletion is refused with 422 validation-failed, as it would leave the member
+	// no key to sign in with; a caller that is no member, as the break-glass admin, answers 403.
+	//
+	// Corresponds with DELETE /security-keys (the `UserSecurityKeyDeleteAll` operationId).
+	UserSecurityKeyDeleteAll(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SecurityKeys Security Keys
+	//
+	// The security keys the caller may see, oldest first: every key of the organization to its
+	// organization admins, the break-glass admin among them, and the member's own keys to any other
+	// member. Keys belong to members, so every account of the organization lists the same keys.
+	//
+	// Corresponds with GET /security-keys (the `SecurityKeys` operationId).
+	SecurityKeys(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SecurityKeyDelete Security Key Delete
+	//
+	// Delete a security key: a member's own, or any key of the organization for an organization
+	// admin. Another member's key answers 404 to a member that is no organization admin. A member's
+	// own last key, while the organization enforces MFA, answers 422 validation-failed.
+	//
+	// Corresponds with DELETE /security-keys/{securityKeyId} (the `SecurityKeyDelete` operationId).
+	SecurityKeyDelete(ctx context.Context, securityKeyId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SessionDeleteAll Session Delete All
 	//
@@ -21961,6 +22025,29 @@ func (c *Client) AccountToggleDeletionMarkWithBody(ctx context.Context, params *
 // Corresponds with POST /account/toggle-deletion-mark (the `AccountToggleDeletionMark` operationId).
 func (c *Client) AccountToggleDeletionMark(ctx context.Context, params *AccountToggleDeletionMarkParams, body AccountToggleDeletionMarkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAccountToggleDeletionMarkRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AccountToggleEnforcingMFA Account Toggle Enforcing MFA
+//
+// Flip the organization's MFA enforcement and answer the new value. While it is on, a sign-in
+// through any identity provider completes only after an assertion by one of the member's
+// security keys, and a member without one registers one first; the break-glass sign-in is never
+// asked for one. Enabling it needs an enabled OIDC or SAML provider, else 422
+// validation-failed, and ends every person's session of the organization but the caller's. A
+// member's session needs a re-authentication through an identity provider within the last 10
+// minutes, else 403 forbidden; the break-glass admin's needs none.
+//
+// Corresponds with POST /account/toggle-enforcing-mfa (the `AccountToggleEnforcingMFA` operationId).
+func (c *Client) AccountToggleEnforcingMFA(ctx context.Context, params *AccountToggleEnforcingMFAParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAccountToggleEnforcingMFARequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -25089,6 +25176,24 @@ func (c *Client) DefaultPublicWorkerPoolRunnerImage(ctx context.Context, reqEdit
 	return c.Client.Do(req)
 }
 
+// EnforceMFA Enforce MFA
+//
+// Whether the organization enforces MFA: a sign-in through any of its identity providers
+// completes only after an assertion by one of the member's security keys.
+//
+// Corresponds with GET /enforce-mfa (the `EnforceMFA` operationId).
+func (c *Client) EnforceMFA(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEnforceMFARequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // EvaluateFeatureFlags Evaluate Feature Flags
 //
 // An empty set: infraweave holds no vendor-set flags. Its own features are the operator's to switch.
@@ -26623,7 +26728,9 @@ func (c *Client) Organization(ctx context.Context, reqEditors ...RequestEditorFn
 
 // OrganizationUpdateWithBody Organization Update
 //
-// Rename the caller's organization; its slug never changes.
+// Rename the caller's organization, whose slug never changes, or shorten its browser sessions'
+// limits below the installation's. A session limit needs the mfa feature; one that is not
+// positive or is above the installation's answers 422 validation-failed naming it.
 //
 // Takes any type of body and a specified content type.
 //
@@ -26642,7 +26749,9 @@ func (c *Client) OrganizationUpdateWithBody(ctx context.Context, contentType str
 
 // OrganizationUpdateWithApplicationMergePatchPlusJSONBody Organization Update
 //
-// Rename the caller's organization; its slug never changes.
+// Rename the caller's organization, whose slug never changes, or shorten its browser sessions'
+// limits below the installation's. A session limit needs the mfa feature; one that is not
+// positive or is above the installation's answers 422 validation-failed naming it.
 //
 // Takes a body of the `application/merge-patch+json` content type.
 //
@@ -28687,6 +28796,63 @@ func (c *Client) Seats(ctx context.Context, reqEditors ...RequestEditorFn) (*htt
 // Corresponds with GET /security-email (the `SecurityEmail` operationId).
 func (c *Client) SecurityEmail(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSecurityEmailRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UserSecurityKeyDeleteAll User Security Key Delete All
+//
+// Delete every security key of the caller's member and answer them. While the organization
+// enforces MFA the deletion is refused with 422 validation-failed, as it would leave the member
+// no key to sign in with; a caller that is no member, as the break-glass admin, answers 403.
+//
+// Corresponds with DELETE /security-keys (the `UserSecurityKeyDeleteAll` operationId).
+func (c *Client) UserSecurityKeyDeleteAll(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUserSecurityKeyDeleteAllRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SecurityKeys Security Keys
+//
+// The security keys the caller may see, oldest first: every key of the organization to its
+// organization admins, the break-glass admin among them, and the member's own keys to any other
+// member. Keys belong to members, so every account of the organization lists the same keys.
+//
+// Corresponds with GET /security-keys (the `SecurityKeys` operationId).
+func (c *Client) SecurityKeys(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSecurityKeysRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SecurityKeyDelete Security Key Delete
+//
+// Delete a security key: a member's own, or any key of the organization for an organization
+// admin. Another member's key answers 404 to a member that is no organization admin. A member's
+// own last key, while the organization enforces MFA, answers 422 validation-failed.
+//
+// Corresponds with DELETE /security-keys/{securityKeyId} (the `SecurityKeyDelete` operationId).
+func (c *Client) SecurityKeyDelete(ctx context.Context, securityKeyId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSecurityKeyDeleteRequest(c.Server, securityKeyId)
 	if err != nil {
 		return nil, err
 	}
@@ -34247,6 +34413,48 @@ func NewAccountToggleDeletionMarkRequestWithBody(server string, params *AccountT
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewAccountToggleEnforcingMFARequest constructs an http.Request for the AccountToggleEnforcingMFA method
+func NewAccountToggleEnforcingMFARequest(server string, params *AccountToggleEnforcingMFAParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/account/toggle-enforcing-mfa")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	if params != nil {
 
@@ -40703,6 +40911,33 @@ func NewDefaultPublicWorkerPoolRunnerImageRequest(server string) (*http.Request,
 	}
 
 	operationPath := fmt.Sprintf("/default-public-worker-pool-runner-image")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewEnforceMFARequest constructs an http.Request for the EnforceMFA method
+func NewEnforceMFARequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/enforce-mfa")
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -47584,6 +47819,94 @@ func NewSecurityEmailRequest(server string) (*http.Request, error) {
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUserSecurityKeyDeleteAllRequest constructs an http.Request for the UserSecurityKeyDeleteAll method
+func NewUserSecurityKeyDeleteAllRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/security-keys")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSecurityKeysRequest constructs an http.Request for the SecurityKeys method
+func NewSecurityKeysRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/security-keys")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSecurityKeyDeleteRequest constructs an http.Request for the SecurityKeyDelete method
+func NewSecurityKeyDeleteRequest(server string, securityKeyId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "securityKeyId", securityKeyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/security-keys/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -58429,6 +58752,21 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /account/toggle-deletion-mark (the `AccountToggleDeletionMark` operationId).
 	AccountToggleDeletionMarkWithResponse(ctx context.Context, params *AccountToggleDeletionMarkParams, body AccountToggleDeletionMarkJSONRequestBody, reqEditors ...RequestEditorFn) (*AccountToggleDeletionMarkResponse, error)
 
+	// AccountToggleEnforcingMFAWithResponse Account Toggle Enforcing MFA
+	//
+	// Flip the organization's MFA enforcement and answer the new value. While it is on, a sign-in
+	// through any identity provider completes only after an assertion by one of the member's
+	// security keys, and a member without one registers one first; the break-glass sign-in is never
+	// asked for one. Enabling it needs an enabled OIDC or SAML provider, else 422
+	// validation-failed, and ends every person's session of the organization but the caller's. A
+	// member's session needs a re-authentication through an identity provider within the last 10
+	// minutes, else 403 forbidden; the break-glass admin's needs none.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /account/toggle-enforcing-mfa (the `AccountToggleEnforcingMFA` operationId).
+	AccountToggleEnforcingMFAWithResponse(ctx context.Context, params *AccountToggleEnforcingMFAParams, reqEditors ...RequestEditorFn) (*AccountToggleEnforcingMFAResponse, error)
+
 	// AccountUpdateAuthorizationSchemeWithBodyWithResponse Account Update Authorization Scheme
 	//
 	// Select the account's authorization strategy while retaining inactive configuration. The switch, caller-session grant, peer-session revocation and audit/outbox evidence commit together. The caller retains account administration only for its current session, without extending its lifetime. Setting the current strategy again is a no-op.
@@ -60003,6 +60341,16 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /default-public-worker-pool-runner-image (the `DefaultPublicWorkerPoolRunnerImage` operationId).
 	DefaultPublicWorkerPoolRunnerImageWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DefaultPublicWorkerPoolRunnerImageResponse, error)
 
+	// EnforceMFAWithResponse Enforce MFA
+	//
+	// Whether the organization enforces MFA: a sign-in through any of its identity providers
+	// completes only after an assertion by one of the member's security keys.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enforce-mfa (the `EnforceMFA` operationId).
+	EnforceMFAWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*EnforceMFAResponse, error)
+
 	// EvaluateFeatureFlagsWithResponse Evaluate Feature Flags
 	//
 	// An empty set: infraweave holds no vendor-set flags. Its own features are the operator's to switch.
@@ -60789,7 +61137,9 @@ type ClientWithResponsesInterface interface {
 
 	// OrganizationUpdateWithBodyWithResponse Organization Update
 	//
-	// Rename the caller's organization; its slug never changes.
+	// Rename the caller's organization, whose slug never changes, or shorten its browser sessions'
+	// limits below the installation's. A session limit needs the mfa feature; one that is not
+	// positive or is above the installation's answers 422 validation-failed naming it.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -60798,7 +61148,9 @@ type ClientWithResponsesInterface interface {
 
 	// OrganizationUpdateWithApplicationMergePatchPlusJSONBodyWithResponse Organization Update
 	//
-	// Rename the caller's organization; its slug never changes.
+	// Rename the caller's organization, whose slug never changes, or shorten its browser sessions'
+	// limits below the installation's. A session limit needs the mfa feature; one that is not
+	// positive or is above the installation's answers 422 validation-failed naming it.
 	//
 	// Takes a body of the `application/merge-patch+json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -61890,6 +62242,39 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /security-email (the `SecurityEmail` operationId).
 	SecurityEmailWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SecurityEmailResponse, error)
+
+	// UserSecurityKeyDeleteAllWithResponse User Security Key Delete All
+	//
+	// Delete every security key of the caller's member and answer them. While the organization
+	// enforces MFA the deletion is refused with 422 validation-failed, as it would leave the member
+	// no key to sign in with; a caller that is no member, as the break-glass admin, answers 403.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /security-keys (the `UserSecurityKeyDeleteAll` operationId).
+	UserSecurityKeyDeleteAllWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*UserSecurityKeyDeleteAllResponse, error)
+
+	// SecurityKeysWithResponse Security Keys
+	//
+	// The security keys the caller may see, oldest first: every key of the organization to its
+	// organization admins, the break-glass admin among them, and the member's own keys to any other
+	// member. Keys belong to members, so every account of the organization lists the same keys.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /security-keys (the `SecurityKeys` operationId).
+	SecurityKeysWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SecurityKeysResponse, error)
+
+	// SecurityKeyDeleteWithResponse Security Key Delete
+	//
+	// Delete a security key: a member's own, or any key of the organization for an organization
+	// admin. Another member's key answers 404 to a member that is no organization admin. A member's
+	// own last key, while the organization enforces MFA, answers 422 validation-failed.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /security-keys/{securityKeyId} (the `SecurityKeyDelete` operationId).
+	SecurityKeyDeleteWithResponse(ctx context.Context, securityKeyId string, reqEditors ...RequestEditorFn) (*SecurityKeyDeleteResponse, error)
 
 	// SessionDeleteAllWithResponse Session Delete All
 	//
@@ -65559,6 +65944,122 @@ func (r AccountToggleDeletionMarkResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r AccountToggleDeletionMarkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// AccountToggleEnforcingMFAResponse200Headers the declared response headers of an HTTP 200 response for AccountToggleEnforcingMFA
+type AccountToggleEnforcingMFAResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// AccountToggleEnforcingMFAResponse429Headers the declared response headers of an HTTP 429 response for AccountToggleEnforcingMFA
+type AccountToggleEnforcingMFAResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// AccountToggleEnforcingMFAResponse503Headers the declared response headers of an HTTP 503 response for AccountToggleEnforcingMFA
+type AccountToggleEnforcingMFAResponse503Headers struct {
+	RetryAfter *int
+}
+
+type AccountToggleEnforcingMFAResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *bool
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *IdempotencyConflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *AccountToggleEnforcingMFAResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *AccountToggleEnforcingMFAResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *AccountToggleEnforcingMFAResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AccountToggleEnforcingMFAResponse) GetJSON200() *bool {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r AccountToggleEnforcingMFAResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AccountToggleEnforcingMFAResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AccountToggleEnforcingMFAResponse) GetApplicationproblemJSON409() *IdempotencyConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r AccountToggleEnforcingMFAResponse) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r AccountToggleEnforcingMFAResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r AccountToggleEnforcingMFAResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AccountToggleEnforcingMFAResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AccountToggleEnforcingMFAResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AccountToggleEnforcingMFAResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AccountToggleEnforcingMFAResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AccountToggleEnforcingMFAResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -77820,6 +78321,108 @@ func (r DefaultPublicWorkerPoolRunnerImageResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r DefaultPublicWorkerPoolRunnerImageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// EnforceMFAResponse200Headers the declared response headers of an HTTP 200 response for EnforceMFA
+type EnforceMFAResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// EnforceMFAResponse429Headers the declared response headers of an HTTP 429 response for EnforceMFA
+type EnforceMFAResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// EnforceMFAResponse503Headers the declared response headers of an HTTP 503 response for EnforceMFA
+type EnforceMFAResponse503Headers struct {
+	RetryAfter *int
+}
+
+type EnforceMFAResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *bool
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *EnforceMFAResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *EnforceMFAResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *EnforceMFAResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r EnforceMFAResponse) GetJSON200() *bool {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r EnforceMFAResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r EnforceMFAResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r EnforceMFAResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r EnforceMFAResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r EnforceMFAResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r EnforceMFAResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r EnforceMFAResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EnforceMFAResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r EnforceMFAResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -92417,6 +93020,333 @@ func (r SecurityEmailResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SecurityEmailResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// UserSecurityKeyDeleteAllResponse200Headers the declared response headers of an HTTP 200 response for UserSecurityKeyDeleteAll
+type UserSecurityKeyDeleteAllResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// UserSecurityKeyDeleteAllResponse429Headers the declared response headers of an HTTP 429 response for UserSecurityKeyDeleteAll
+type UserSecurityKeyDeleteAllResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// UserSecurityKeyDeleteAllResponse503Headers the declared response headers of an HTTP 503 response for UserSecurityKeyDeleteAll
+type UserSecurityKeyDeleteAllResponse503Headers struct {
+	RetryAfter *int
+}
+
+type UserSecurityKeyDeleteAllResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]SecurityKey
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *UserSecurityKeyDeleteAllResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *UserSecurityKeyDeleteAllResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *UserSecurityKeyDeleteAllResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UserSecurityKeyDeleteAllResponse) GetJSON200() *[]SecurityKey {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r UserSecurityKeyDeleteAllResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r UserSecurityKeyDeleteAllResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r UserSecurityKeyDeleteAllResponse) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r UserSecurityKeyDeleteAllResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r UserSecurityKeyDeleteAllResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UserSecurityKeyDeleteAllResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UserSecurityKeyDeleteAllResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UserSecurityKeyDeleteAllResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UserSecurityKeyDeleteAllResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UserSecurityKeyDeleteAllResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// SecurityKeysResponse200Headers the declared response headers of an HTTP 200 response for SecurityKeys
+type SecurityKeysResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// SecurityKeysResponse429Headers the declared response headers of an HTTP 429 response for SecurityKeys
+type SecurityKeysResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// SecurityKeysResponse503Headers the declared response headers of an HTTP 503 response for SecurityKeys
+type SecurityKeysResponse503Headers struct {
+	RetryAfter *int
+}
+
+type SecurityKeysResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]SecurityKey
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *SecurityKeysResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *SecurityKeysResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *SecurityKeysResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SecurityKeysResponse) GetJSON200() *[]SecurityKey {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SecurityKeysResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SecurityKeysResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r SecurityKeysResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r SecurityKeysResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SecurityKeysResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SecurityKeysResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SecurityKeysResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SecurityKeysResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SecurityKeysResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// SecurityKeyDeleteResponse200Headers the declared response headers of an HTTP 200 response for SecurityKeyDelete
+type SecurityKeyDeleteResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// SecurityKeyDeleteResponse429Headers the declared response headers of an HTTP 429 response for SecurityKeyDelete
+type SecurityKeyDeleteResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// SecurityKeyDeleteResponse503Headers the declared response headers of an HTTP 503 response for SecurityKeyDelete
+type SecurityKeyDeleteResponse503Headers struct {
+	RetryAfter *int
+}
+
+type SecurityKeyDeleteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityKey
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *SecurityKeyDeleteResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *SecurityKeyDeleteResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *SecurityKeyDeleteResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SecurityKeyDeleteResponse) GetJSON200() *SecurityKey {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SecurityKeyDeleteResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SecurityKeyDeleteResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SecurityKeyDeleteResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r SecurityKeyDeleteResponse) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r SecurityKeyDeleteResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r SecurityKeyDeleteResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SecurityKeyDeleteResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SecurityKeyDeleteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SecurityKeyDeleteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SecurityKeyDeleteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SecurityKeyDeleteResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -111590,6 +112520,27 @@ func (c *ClientWithResponses) AccountToggleDeletionMarkWithResponse(ctx context.
 	return ParseAccountToggleDeletionMarkResponse(rsp)
 }
 
+// AccountToggleEnforcingMFAWithResponse Account Toggle Enforcing MFA
+//
+// Flip the organization's MFA enforcement and answer the new value. While it is on, a sign-in
+// through any identity provider completes only after an assertion by one of the member's
+// security keys, and a member without one registers one first; the break-glass sign-in is never
+// asked for one. Enabling it needs an enabled OIDC or SAML provider, else 422
+// validation-failed, and ends every person's session of the organization but the caller's. A
+// member's session needs a re-authentication through an identity provider within the last 10
+// minutes, else 403 forbidden; the break-glass admin's needs none.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /account/toggle-enforcing-mfa (the `AccountToggleEnforcingMFA` operationId).
+func (c *ClientWithResponses) AccountToggleEnforcingMFAWithResponse(ctx context.Context, params *AccountToggleEnforcingMFAParams, reqEditors ...RequestEditorFn) (*AccountToggleEnforcingMFAResponse, error) {
+	rsp, err := c.AccountToggleEnforcingMFA(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAccountToggleEnforcingMFAResponse(rsp)
+}
+
 // AccountUpdateAuthorizationSchemeWithBodyWithResponse Account Update Authorization Scheme
 //
 // Select the account's authorization strategy while retaining inactive configuration. The switch, caller-session grant, peer-session revocation and audit/outbox evidence commit together. The caller retains account administration only for its current session, without extending its lifetime. Setting the current strategy again is a no-op.
@@ -114184,6 +115135,22 @@ func (c *ClientWithResponses) DefaultPublicWorkerPoolRunnerImageWithResponse(ctx
 	return ParseDefaultPublicWorkerPoolRunnerImageResponse(rsp)
 }
 
+// EnforceMFAWithResponse Enforce MFA
+//
+// Whether the organization enforces MFA: a sign-in through any of its identity providers
+// completes only after an assertion by one of the member's security keys.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enforce-mfa (the `EnforceMFA` operationId).
+func (c *ClientWithResponses) EnforceMFAWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*EnforceMFAResponse, error) {
+	rsp, err := c.EnforceMFA(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEnforceMFAResponse(rsp)
+}
+
 // EvaluateFeatureFlagsWithResponse Evaluate Feature Flags
 //
 // An empty set: infraweave holds no vendor-set flags. Its own features are the operator's to switch.
@@ -115468,7 +116435,9 @@ func (c *ClientWithResponses) OrganizationWithResponse(ctx context.Context, reqE
 
 // OrganizationUpdateWithBodyWithResponse Organization Update
 //
-// Rename the caller's organization; its slug never changes.
+// Rename the caller's organization, whose slug never changes, or shorten its browser sessions'
+// limits below the installation's. A session limit needs the mfa feature; one that is not
+// positive or is above the installation's answers 422 validation-failed naming it.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -115483,7 +116452,9 @@ func (c *ClientWithResponses) OrganizationUpdateWithBodyWithResponse(ctx context
 
 // OrganizationUpdateWithApplicationMergePatchPlusJSONBodyWithResponse Organization Update
 //
-// Rename the caller's organization; its slug never changes.
+// Rename the caller's organization, whose slug never changes, or shorten its browser sessions'
+// limits below the installation's. A session limit needs the mfa feature; one that is not
+// positive or is above the installation's answers 422 validation-failed naming it.
 //
 // Takes a body of the `application/merge-patch+json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -117216,6 +118187,57 @@ func (c *ClientWithResponses) SecurityEmailWithResponse(ctx context.Context, req
 		return nil, err
 	}
 	return ParseSecurityEmailResponse(rsp)
+}
+
+// UserSecurityKeyDeleteAllWithResponse User Security Key Delete All
+//
+// Delete every security key of the caller's member and answer them. While the organization
+// enforces MFA the deletion is refused with 422 validation-failed, as it would leave the member
+// no key to sign in with; a caller that is no member, as the break-glass admin, answers 403.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /security-keys (the `UserSecurityKeyDeleteAll` operationId).
+func (c *ClientWithResponses) UserSecurityKeyDeleteAllWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*UserSecurityKeyDeleteAllResponse, error) {
+	rsp, err := c.UserSecurityKeyDeleteAll(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUserSecurityKeyDeleteAllResponse(rsp)
+}
+
+// SecurityKeysWithResponse Security Keys
+//
+// The security keys the caller may see, oldest first: every key of the organization to its
+// organization admins, the break-glass admin among them, and the member's own keys to any other
+// member. Keys belong to members, so every account of the organization lists the same keys.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /security-keys (the `SecurityKeys` operationId).
+func (c *ClientWithResponses) SecurityKeysWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SecurityKeysResponse, error) {
+	rsp, err := c.SecurityKeys(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSecurityKeysResponse(rsp)
+}
+
+// SecurityKeyDeleteWithResponse Security Key Delete
+//
+// Delete a security key: a member's own, or any key of the organization for an organization
+// admin. Another member's key answers 404 to a member that is no organization admin. A member's
+// own last key, while the organization enforces MFA, answers 422 validation-failed.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /security-keys/{securityKeyId} (the `SecurityKeyDelete` operationId).
+func (c *ClientWithResponses) SecurityKeyDeleteWithResponse(ctx context.Context, securityKeyId string, reqEditors ...RequestEditorFn) (*SecurityKeyDeleteResponse, error) {
+	rsp, err := c.SecurityKeyDelete(ctx, securityKeyId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSecurityKeyDeleteResponse(rsp)
 }
 
 // SessionDeleteAllWithResponse Session Delete All
@@ -122851,6 +123873,149 @@ func ParseAccountToggleDeletionMarkResponse(rsp *http.Response) (*AccountToggleD
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers AccountToggleDeletionMarkResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseAccountToggleEnforcingMFAResponse parses an HTTP response from a AccountToggleEnforcingMFAWithResponse call
+func ParseAccountToggleEnforcingMFAResponse(rsp *http.Response) (*AccountToggleEnforcingMFAResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AccountToggleEnforcingMFAResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest bool
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdempotencyConflict
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers AccountToggleEnforcingMFAResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers AccountToggleEnforcingMFAResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers AccountToggleEnforcingMFAResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
@@ -138664,6 +139829,135 @@ func ParseDefaultPublicWorkerPoolRunnerImageResponse(rsp *http.Response) (*Defau
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers DefaultPublicWorkerPoolRunnerImageResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseEnforceMFAResponse parses an HTTP response from a EnforceMFAWithResponse call
+func ParseEnforceMFAResponse(rsp *http.Response) (*EnforceMFAResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EnforceMFAResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest bool
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers EnforceMFAResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers EnforceMFAResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers EnforceMFAResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
@@ -157230,6 +158524,414 @@ func ParseSecurityEmailResponse(rsp *http.Response) (*SecurityEmailResponse, err
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers SecurityEmailResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseUserSecurityKeyDeleteAllResponse parses an HTTP response from a UserSecurityKeyDeleteAllWithResponse call
+func ParseUserSecurityKeyDeleteAllResponse(rsp *http.Response) (*UserSecurityKeyDeleteAllResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UserSecurityKeyDeleteAllResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []SecurityKey
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers UserSecurityKeyDeleteAllResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers UserSecurityKeyDeleteAllResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers UserSecurityKeyDeleteAllResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseSecurityKeysResponse parses an HTTP response from a SecurityKeysWithResponse call
+func ParseSecurityKeysResponse(rsp *http.Response) (*SecurityKeysResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SecurityKeysResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []SecurityKey
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers SecurityKeysResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers SecurityKeysResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers SecurityKeysResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseSecurityKeyDeleteResponse parses an HTTP response from a SecurityKeyDeleteWithResponse call
+func ParseSecurityKeyDeleteResponse(rsp *http.Response) (*SecurityKeyDeleteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SecurityKeyDeleteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityKey
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers SecurityKeyDeleteResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers SecurityKeyDeleteResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers SecurityKeyDeleteResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

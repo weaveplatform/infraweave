@@ -160,3 +160,15 @@ func TestUnitSecret(t *testing.T) {
 		t.Errorf("hash = %x, want the secret's SHA-256", ha)
 	}
 }
+
+func TestUnitSessionIdle(t *testing.T) {
+	if got := (Session{}).Idle(time.Hour); got != time.Hour {
+		t.Errorf("no organization limit = %v", got)
+	}
+	if got := (Session{OrganizationIdle: 10 * time.Minute}).Idle(time.Hour); got != 10*time.Minute {
+		t.Errorf("a shorter organization limit = %v", got)
+	}
+	if got := (Session{OrganizationIdle: 2 * time.Hour}).Idle(time.Hour); got != time.Hour {
+		t.Errorf("a longer organization limit = %v", got)
+	}
+}

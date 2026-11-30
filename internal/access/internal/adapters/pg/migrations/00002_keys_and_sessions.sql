@@ -106,6 +106,11 @@ CREATE TABLE sessions (
     revoked_at           timestamptz,
     -- The MCP resource an OAuth grant's access tokens name as their aud.
     oauth_resource       text,
+    -- When a security key's assertion last proved the session's member at
+    -- the browser, and when a fresh sign-in through an identity provider
+    -- (max_age=0, prompt=login) last did; NULL for never.
+    mfa_asserted_at      timestamptz,
+    reauthenticated_at   timestamptz,
     UNIQUE (account_id, id),
     FOREIGN KEY (organization_id, account_id)
         REFERENCES accounts (organization_id, id) ON DELETE RESTRICT,

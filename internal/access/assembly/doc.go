@@ -12,6 +12,9 @@
 // binding operations through the binding service and the grant views
 // through the holder service, and identity linking, with the link pages
 // Routes mounts at the link patterns, through the linking service;
+// the security key operations and the ceremonies Routes mounts at the MFA
+// patterns, through the mfa service, whose relying party is the public
+// URL's host and origin, none without a public URL;
 // Bindings is the
 // accessapi.Bindings through which another domain binds the actors it
 // keeps, such as stacks, and Grants the accessapi.Grants that explains

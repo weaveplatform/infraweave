@@ -197,7 +197,7 @@ func TestUnitStream(t *testing.T) {
 	}
 	want := []string{
 		"signing_keys.private_key_sealed", "identity_providers.secret_sealed",
-		"sso_requests.pkce_verifier_sealed", "sessions.idp_id_token_sealed",
+		"sso_requests.pkce_verifier_sealed", "sessions.idp_id_token_sealed", "sso_requests.held_id_token_sealed",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("SealedColumns = %v, want %v", got, want)

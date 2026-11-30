@@ -209,6 +209,8 @@ func TestAccMemberMerge(t *testing.T) {
 		is_personal) VALUES ($1, $2, 'laptop', 'SECRET', $3, '{}', 'bob', $4, true)`, x.acct, key.ID, key.SecretHash, b)
 	exec(t, x, `INSERT INTO account_invitations (account_id, id, member_id, created_at, sent_at)
 		VALUES ($1, gen_random_uuid(), $2, now(), now())`, x.acct, b)
+	exec(t, x, `INSERT INTO security_keys (organization_id, member_id, id, name, credential_id, public_key)
+		VALUES ($1, $2, gen_random_uuid(), 'bob''s', 'cred-bob', 'cose')`, x.org, b)
 
 	l := newLink(x, a, b)
 	if err := s.CreateLink(ctx, l, byAdmin(x, linking.ActionCreate)); err != nil {
@@ -281,12 +283,13 @@ func TestAccMemberMerge(t *testing.T) {
 		query string
 		want  int
 	}{
-		"admissions":   {`SELECT count(*) FROM account_users WHERE member_id = $1`, 1},
-		"bindings":     {`SELECT count(*) FROM role_bindings WHERE actor_kind = 'user' AND actor_id = $1`, 2},
-		"keys":         {`SELECT count(*) FROM api_keys WHERE owner_user_id = $1`, 1},
-		"admin":        {`SELECT count(*) FROM organization_admins WHERE member_id = $1`, 1},
-		"invitations":  {`SELECT count(*) FROM account_invitations WHERE member_id = $1`, 0},
-		"live session": {`SELECT count(*) FROM sessions WHERE member_id = $1 AND revoked_at IS NULL`, 1},
+		"admissions":    {`SELECT count(*) FROM account_users WHERE member_id = $1`, 1},
+		"bindings":      {`SELECT count(*) FROM role_bindings WHERE actor_kind = 'user' AND actor_id = $1`, 2},
+		"keys":          {`SELECT count(*) FROM api_keys WHERE owner_user_id = $1`, 1},
+		"admin":         {`SELECT count(*) FROM organization_admins WHERE member_id = $1`, 1},
+		"invitations":   {`SELECT count(*) FROM account_invitations WHERE member_id = $1`, 0},
+		"security keys": {`SELECT count(*) FROM security_keys WHERE member_id = $1`, 1},
+		"live session":  {`SELECT count(*) FROM sessions WHERE member_id = $1 AND revoked_at IS NULL`, 1},
 	} {
 		if n := countOf(t, x, c.query, a); n != c.want {
 			t.Errorf("ada's %s: %d, want %d", what, n, c.want)
