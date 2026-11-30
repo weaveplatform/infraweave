@@ -19,9 +19,10 @@ import (
 // Register registers the cloud area's steps on sc, sharing the scenario's
 // World w.
 func Register(sc *godog.ScenarioContext, w *harness.World) {
-	(&stsSteps{w: w}).register(sc)
+	s := &stsSteps{w: w}
+	s.register(sc)
 	(&entraSteps{w: w}).register(sc)
-	(&federationSteps{w: w}).register(sc)
+	(&federationSteps{w: w, sts: s}).register(sc)
 }
 
 // The servers' AWS identity: the installation's account and the access
@@ -38,6 +39,8 @@ type stsSteps struct {
 	fake    *awsfake.Fake
 	srv     *httptest.Server
 	account string
+	// launcher is the launchers' AWS identity, empty until they hold one.
+	launcher string
 }
 
 func (s *stsSteps) register(sc *godog.ScenarioContext) {
@@ -57,15 +60,16 @@ func (s *stsSteps) register(sc *godog.ScenarioContext) {
 		s.externalIDs)
 	sc.Step(`^AWS STS issued the run "(\w+)" credentials of the role "([^"]+)" with the external ID "([^"]+)", `+
 		`the session name "([^"]+)", (\d+) seconds and the session tags "([^"]*)"$`, s.assumption)
-	sc.Step(`^the digests of the credentials AWS STS issued the run "(\w+)" with the external ID "([^"]+)" `+
+	sc.Step(`^the digests of the credentials AWS STS issued the run "(\w+)" (?:with the external ID "([^"]+)"|for its federation token) `+
 		`are kept as "(\w+)"$`, s.digests)
-	sc.Step(`^no credential AWS STS issued is in an answer, a server's log or any of at least (\d+) objects `+
+	sc.Step(`^no credential AWS STS issued is in an answer, a server's log, the database or any of at least (\d+) objects `+
 		`of the scenario's bucket$`, s.nowhere)
 	sc.Step(`^the answer's runtimeConfig lists the computed write-only variables "([^"]+)"$`, s.computed)
 	sc.Step(`^the answer lists the (?:AWS|Azure) integrations "([^"]*)"$`, s.lists)
 	sc.Step(`^the answer's attached stacks are "([^"]*)"$`, s.attached)
 	sc.Step(`^the stack "([^"]+)" lists the AWS integrations "([^"]*)"$`, s.stackLists)
 	sc.Step(`^the stack "([^"]+)" shows the AWS integration "([^"]+)" with the external ID "([^"]+)"$`, s.stackExternalID)
+	s.registerWorker(sc)
 }
 
 // serve starts the fake and points the scenario's servers at it, with the
@@ -77,7 +81,7 @@ func (s *stsSteps) serve() {
 	s.srv = httptest.NewServer(s.fake)
 	cloudSettings(s.w)["aws"] = map[string]any{"sts_endpoint": s.srv.URL}
 	none := filepath.Join(s.w.Dir, "no-aws-config")
-	for k, v := range map[string]string{
+	blank := map[string]string{
 		"AWS_ACCESS_KEY_ID": "", "AWS_SECRET_ACCESS_KEY": "", "AWS_SESSION_TOKEN": "",
 		"AWS_ACCESS_KEY": "", "AWS_SECRET_KEY": "", "AWS_PROFILE": "", "AWS_DEFAULT_PROFILE": "",
 		"AWS_CONFIG_FILE": none, "AWS_SHARED_CREDENTIALS_FILE": none, "AWS_ROLE_ARN": "",
@@ -85,8 +89,15 @@ func (s *stsSteps) serve() {
 		"AWS_CONTAINER_CREDENTIALS_RELATIVE_URI": "", "AWS_ENDPOINT_URL": "",
 		"AWS_ENDPOINT_URL_STS": "", "AWS_REGION": "us-east-1", "AWS_DEFAULT_REGION": "us-east-1",
 		"AWS_EC2_METADATA_DISABLED": "true",
-	} {
+	}
+	for k, v := range blank {
 		s.w.Setenv(k, v)
+	}
+	// A launcher assumes a worker's roles at the fake too, with no AWS
+	// identity until the launchers are given one.
+	blank["AWS_ENDPOINT_URL_STS"] = s.srv.URL
+	for k, v := range blank {
+		s.w.SetLauncherEnv(k, v)
 	}
 }
 

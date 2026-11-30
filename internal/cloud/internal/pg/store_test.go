@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/core"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/pg"
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -95,7 +96,8 @@ func TestAccPurge(t *testing.T) {
 	kept := kernel.NewAccountID()
 	if err := f.store.Create(ctx, core.Integration{
 		Account: kept, ID: kernel.NewULID(), Space: kept.ULID, Name: "kept", RoleARN: role("k"),
-		Duration: core.DefaultDuration, Labels: []string{}, CreatedAt: f.now, UpdatedAt: f.now, Version: 1,
+		Duration: core.DefaultDuration, AssumeWith: cloudapi.AssumeWithWorkerCredentials, Labels: []string{},
+		CreatedAt: f.now, UpdatedAt: f.now, Version: 1,
 	}); err != nil {
 		t.Fatal(err)
 	}

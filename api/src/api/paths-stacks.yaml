@@ -294,6 +294,8 @@ components:
         tagAssumeRole:
           description: Enable session tags when assuming the role
           type: boolean
+        workerAssumeWith:
+          $ref: '#/components/schemas/AwsIntegrationWorkerAssumeWith'
       required:
         - attachedScans
         - attachedStacks
@@ -312,6 +314,7 @@ components:
         - space
         - spaceDetails
         - tagAssumeRole
+        - workerAssumeWith
       type: object
       x-graphql-omitted:
         attachedStack: served by GET /aws-integrations/{awsIntegrationId}/attached-stack

@@ -1364,11 +1364,30 @@ surfaces retain their separate delivery owners.
   what a plan saves for its confirmation. `TF_VAR_infraweave_workspace_root`
   stays `/mnt/workspace`.
 - **Preparation**, inside the preparing timeout: fetch the specification and
-  decrypt its secrets; evaluate the worker-side initialization policy; fetch the
+  decrypt its secrets; evaluate the worker-side initialization policy; assume
+  the AWS roles of the specification's `cloudAssumptions`; fetch the
   source into the workspace's `source/` or restore the workspace; download
   and verify tool binaries; pull the runner image; start the container.
   A Git source with sparse paths checks out only those directories; a local
   preview's archive is extracted whole. A failure reports T11, T36 or T44.
+- **Roles assumed on the worker.** `internal/agent/cloudauth` assumes each
+  of `cloudAssumptions` in the launcher's process, a Kubernetes slot's in
+  the controller's: `WORKER_CREDENTIALS` with `sts:AssumeRole` as the
+  launcher's own AWS identity from the AWS SDK's default chain, with the
+  external ID, the session name, the duration (up to 43200 seconds), the
+  regional endpoint and, when the integration tags sessions, the `run`,
+  `stack` and `space` tags; `RUN_TOKEN` with `sts:AssumeRoleWithWebIdentity`
+  and the phase's OIDC federation token, unsigned, without external ID or
+  tags (0006's external ID table). The launcher adds `AWS_ACCESS_KEY_ID`,
+  `AWS_SECRET_ACCESS_KEY`, `AWS_SECURITY_TOKEN` and `AWS_SESSION_TOKEN` to
+  the handoff as write-only variables, which the runner masks, unless the
+  run's environment already names one, as a stack variable replaces a
+  credential the server assumes. They live in the launcher's memory, the
+  handoff and the environment the runner gives the phase's commands alone: never reported to the server, written
+  to the workspace or saved in an artifact. A failure (T11) names the
+  integration, the role and STS's error code, with the trust text for
+  `AccessDenied`, or the launcher's missing identity or federation token,
+  and never a credential.
 - **The container.** Docker through `github.com/moby/moby/client`. The launcher
   bind-mounts its own executable read-only at `/opt/infraweave/bin/infraweave`
   and runs it as the container's root process with the argument `runner`,

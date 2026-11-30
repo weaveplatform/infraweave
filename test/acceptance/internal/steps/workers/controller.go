@@ -328,7 +328,7 @@ func (c *controllerSteps) launch(ctx context.Context) error {
 		return err //nolint:wrapcheck // names the build
 	}
 	srv, err := harness.StartWorkerController(ctx, bin, dir, c.w.Suite.CoverDir, config, c.cluster.Kubeconfig,
-		c.pods.Environment()...)
+		append(c.pods.Environment(), c.w.LauncherEnvironment()...)...)
 	if err != nil {
 		return err //nolint:wrapcheck // names the process
 	}

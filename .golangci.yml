@@ -200,6 +200,7 @@ linters:
             - "**/internal/agent/**"
             - "**/cmd/infraweave/agent.go"
             - "**/cmd/infraweave-agent/**"
+            - "!**/internal/agent/cloudauth/*_test.go"
           deny:
             - pkg: github.com/weaveplatform/infraweave/internal
               desc: the agent imports only its allow list
@@ -223,6 +224,21 @@ linters:
             - github.com/weaveplatform/infraweave/internal/platform/seal$
             - github.com/weaveplatform/infraweave/internal/platform/expr$
             - github.com/weaveplatform/infraweave/internal/platform/mask$
+        # cloudauth's tests assume roles at the cloud domain's AWS STS fake,
+        # which enforces trust policies as STS does; the fake links into the
+        # test binary alone, never into the agent.
+        agent-cloud-fakes:
+          list-mode: lax
+          files:
+            - "**/internal/agent/cloudauth/*_test.go"
+          deny:
+            - pkg: github.com/weaveplatform/infraweave/internal
+              desc: cloudauth's tests import the agent and the AWS STS fake alone
+            - pkg: github.com/weaveplatform/infraweave/pkg
+              desc: cloudauth's tests import the agent and the AWS STS fake alone
+          allow:
+            - github.com/weaveplatform/infraweave/internal/agent/
+            - github.com/weaveplatform/infraweave/internal/cloud/awsfake$
         # The declared graph of which domain may import which, written only
         # here (repo-layout.md, "Declared graph"): one rule per domain, which
         # allows the shared packages, the domain's own tree and the api/ of

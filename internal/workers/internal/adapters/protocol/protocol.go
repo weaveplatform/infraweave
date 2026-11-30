@@ -356,7 +356,8 @@ func runSpec(spec worker.RunSpec) gen.RunSpec {
 		for _, a := range spec.CloudAssumptions {
 			assumptions = append(assumptions, gen.RunSpecCloudAssumption{
 				IntegrationId: a.Integration.String(), Integration: a.IntegrationName,
-				RoleArn: a.RoleARN, ExternalId: a.ExternalID, SessionName: a.SessionName,
+				AssumeWith: gen.RunSpecCloudAssumptionAssumeWith(a.AssumeWith),
+				RoleArn:    a.RoleARN, ExternalId: a.ExternalID, SessionName: a.SessionName,
 				DurationSeconds: a.DurationSeconds, Region: optional(a.Region), Tags: nonNilMap(a.Tags),
 			})
 		}

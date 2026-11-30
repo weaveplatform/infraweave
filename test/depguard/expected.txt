@@ -1,4 +1,5 @@
 internal/access/graph/graph.go graph-access github.com/weaveplatform/infraweave/internal/stacks/api
+internal/agent/cloudauth/cloudauth_test.go agent-cloud-fakes github.com/weaveplatform/infraweave/internal/platform/sql
 internal/agent/z/z.go agent-isolation github.com/weaveplatform/infraweave/internal/platform/sql
 internal/agent/z/z.go agent-isolation github.com/weaveplatform/infraweave/pkg/sdk
 internal/configuration/down/down.go graph-configuration github.com/weaveplatform/infraweave/internal/runs/api

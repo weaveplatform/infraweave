@@ -81,7 +81,7 @@ func (s *Service) ForPhase(ctx context.Context, r cloudapi.PhaseRequest) (clouda
 	a := PhaseAssumption(i, st, tree[st.Space].Slug, account, r.Run, side)
 	if i.Worker {
 		return cloudapi.Phase{WorkerAssumptions: []cloudapi.Assumption{{
-			Integration: i.ID, IntegrationName: i.Name, RoleARN: a.RoleARN,
+			Integration: i.ID, IntegrationName: i.Name, AssumeWith: i.AssumeWith, RoleARN: a.RoleARN,
 			ExternalID: a.ExternalID, SessionName: a.SessionName, DurationSeconds: i.Duration,
 			Region: a.Region, Tags: a.Tags,
 		}}}, nil

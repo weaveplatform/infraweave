@@ -155,8 +155,9 @@ func TestUnitHandoverCloudCredentials(t *testing.T) {
 	integration := kernel.NewULID()
 	tags := map[string]string{"run": w.run.ID.String()}
 	c.phase = cloudapi.Phase{WorkerAssumptions: []cloudapi.Assumption{{
-		Integration: integration, IntegrationName: "Deploy", RoleARN: "arn:aws:iam::222222222222:role/deploy",
-		ExternalID: "ours", SessionName: "s", DurationSeconds: 7200, Region: "eu-west-1", Tags: tags,
+		Integration: integration, IntegrationName: "Deploy", AssumeWith: cloudapi.AssumeWithRunToken,
+		RoleARN: "arn:aws:iam::222222222222:role/deploy", ExternalID: "ours", SessionName: "s",
+		DurationSeconds: 7200, Region: "eu-west-1", Tags: tags,
 	}}}
 	h, err = w.firstHandover(t, w.run.ID)
 	if err != nil {
@@ -168,7 +169,8 @@ func TestUnitHandoverCloudCredentials(t *testing.T) {
 	}}
 	if len(h.Spec.CloudAssumptions) != 1 || !maps.Equal(h.Spec.CloudAssumptions[0].Tags, tags) ||
 		h.Spec.CloudAssumptions[0].Integration != want[0].Integration ||
-		h.Spec.CloudAssumptions[0].ExternalID != "ours" || h.Spec.CloudAssumptions[0].DurationSeconds != 7200 {
+		h.Spec.CloudAssumptions[0].ExternalID != "ours" || h.Spec.CloudAssumptions[0].DurationSeconds != 7200 ||
+		h.Spec.CloudAssumptions[0].AssumeWith != "RUN_TOKEN" {
 		t.Errorf("assumptions = %+v", h.Spec.CloudAssumptions)
 	}
 	var worker sealed

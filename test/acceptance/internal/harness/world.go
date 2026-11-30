@@ -95,6 +95,10 @@ type World struct {
 	// the test binary's environment: the object store's keys and what
 	// Setenv adds.
 	env []string
+	// launcherEnv is what the scenario's launchers and worker controllers
+	// run with beyond that: the AWS identity and STS endpoint a worker
+	// assumes cloud roles with, which SetLauncherEnv adds.
+	launcherEnv []string
 }
 
 // Ports are the ports on the host's loopback that the scenario's
@@ -348,6 +352,17 @@ func (w *World) Setenv(key, value string) {
 
 // Environment returns a copy of this scenario's process overrides.
 func (w *World) Environment() []string { return slices.Clone(w.env) }
+
+// SetLauncherEnv sets key to value in the environment of the launchers and
+// worker controllers the scenario starts from now on, after Setenv's.
+func (w *World) SetLauncherEnv(key, value string) {
+	w.launcherEnv = append(slices.DeleteFunc(w.launcherEnv, func(kv string) bool {
+		return strings.HasPrefix(kv, key+"=")
+	}), key+"="+value)
+}
+
+// LauncherEnvironment returns a copy of what SetLauncherEnv set.
+func (w *World) LauncherEnvironment() []string { return slices.Clone(w.launcherEnv) }
 
 // Launch runs one more infraweave process mode with config and gives the
 // scenario SDK clients for its listeners.

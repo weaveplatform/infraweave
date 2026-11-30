@@ -303,14 +303,17 @@ type SpecCommit struct {
 }
 
 // CloudAssumption is a role a Spec's worker assumes for the phase: the
-// integration's ID and name, the role, the external ID and RoleSessionName
-// it passes, the session's duration in seconds, the region whose STS
-// endpoint it calls, empty for the worker's default, and the session tags.
+// integration's ID and name, the credential it assumes the role with,
+// WORKER_CREDENTIALS or RUN_TOKEN, the role, the external ID and
+// RoleSessionName it passes, the session's duration in seconds, the
+// region whose STS endpoint it calls, empty for the worker's default, and
+// the session tags.
 //
 // ref: decision 0013 § "Delivery to runs"
 type CloudAssumption struct {
 	Integration     kernel.ULID
 	IntegrationName string
+	AssumeWith      string
 	RoleARN         string
 	ExternalID      string
 	SessionName     string

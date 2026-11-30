@@ -101,11 +101,13 @@ func TestUnitProtocolRunSpec(t *testing.T) {
 			CloudAssumptions: []workersapi.CloudAssumption{
 				{
 					Integration: integration, IntegrationName: "Deploy", RoleARN: "arn:aws:iam::222222222222:role/deploy",
+					AssumeWith: "WORKER_CREDENTIALS",
 					ExternalID: "ours", SessionName: run.String() + "@infra@acme", DurationSeconds: 7200,
 					Region: "eu-west-1", Tags: map[string]string{"run": run.String()},
 				},
 				{
 					Integration: integration, IntegrationName: "Plain", RoleARN: "arn:aws:iam::222222222222:role/plain",
+					AssumeWith: "RUN_TOKEN",
 					ExternalID: "acme@x@infra@read", SessionName: "s", DurationSeconds: 900,
 				},
 			},
@@ -189,13 +191,13 @@ func TestUnitProtocolRunSpec(t *testing.T) {
 		},
 		"cloudAssumptions": []any{
 			map[string]any{
-				"integrationId": integration.String(), "integration": "Deploy",
+				"integrationId": integration.String(), "integration": "Deploy", "assumeWith": "WORKER_CREDENTIALS",
 				"roleArn": "arn:aws:iam::222222222222:role/deploy", "externalId": "ours",
 				"sessionName": run.String() + "@infra@acme", "durationSeconds": 7200.0,
 				"region": "eu-west-1", "tags": map[string]any{"run": run.String()},
 			},
 			map[string]any{
-				"integrationId": integration.String(), "integration": "Plain",
+				"integrationId": integration.String(), "integration": "Plain", "assumeWith": "RUN_TOKEN",
 				"roleArn": "arn:aws:iam::222222222222:role/plain", "externalId": "acme@x@infra@read",
 				"sessionName": "s", "durationSeconds": 900.0, "tags": map[string]any{},
 			},

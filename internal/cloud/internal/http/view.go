@@ -48,13 +48,14 @@ func (s Server) views(ctx context.Context, acct kernel.AccountID, all ...core.In
 	}
 	out := make([]api.AwsIntegration, len(all))
 	for n, i := range all {
+		with := api.AwsIntegrationWorkerAssumeWith(i.AssumeWith)
 		v := api.AwsIntegration{
 			Id: i.ID.String(), Kind: api.AwsIntegrationKindAwsIntegration, Name: i.Name,
 			Space: slugs[i.Space], SpaceDetails: api.SpaceRef{Id: slugs[i.Space]},
 			RoleArn: i.RoleARN, Region: i.Region, DurationSeconds: &i.Duration,
 			GenerateCredentialsInWorker: i.Worker, ExternalId: i.ExternalID,
 			Labels: labelsOf(i.Labels), AutoattachEnabled: i.Autoattach,
-			TagAssumeRole: i.TagSession, Legacy: i.Legacy,
+			TagAssumeRole: i.TagSession, Legacy: i.Legacy, WorkerAssumeWith: with,
 			AttachedScans:  []api.AwsIntegrationScanAttachment{},
 			AttachedStacks: []api.AwsIntegrationStackAttachment{},
 		}
@@ -105,11 +106,12 @@ func (s Server) attachmentOn(ctx context.Context, a core.Attachment, st stacksap
 
 // inputView is i as an update's body, which a merge patch applies to.
 func inputView(i core.Integration, space string) api.AwsIntegrationUpdateRequest {
+	with := api.AwsIntegrationWorkerAssumeWith(i.AssumeWith)
 	return api.AwsIntegrationUpdateRequest{
 		Name: i.Name, Space: &space, RoleArn: i.RoleARN, Region: i.Region,
 		DurationSeconds: i.Duration, GenerateCredentialsInWorker: i.Worker,
 		ExternalID: i.ExternalID, Labels: labelsOf(i.Labels), AutoattachEnabled: &i.Autoattach,
-		TagAssumeRole: &i.TagSession,
+		TagAssumeRole: &i.TagSession, WorkerAssumeWith: &with,
 	}
 }
 

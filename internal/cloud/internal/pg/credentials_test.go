@@ -91,6 +91,7 @@ func TestAccForPhase(t *testing.T) {
 	}
 	a := p.WorkerAssumptions[0]
 	if a.Integration != worker.ID || a.IntegrationName != "worker" || a.RoleARN != worker.RoleARN ||
+		a.AssumeWith != cloudapi.AssumeWithWorkerCredentials ||
 		a.ExternalID != "ours" || a.SessionName != core.SessionName(run, "db", "acme") ||
 		a.DurationSeconds != 7200 || a.Region != "us-east-2" ||
 		!maps.Equal(a.Tags, map[string]string{core.TagRun: run.String(), core.TagStack: "db", core.TagSpace: "hidden"}) {

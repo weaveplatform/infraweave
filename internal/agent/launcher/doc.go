@@ -14,14 +14,18 @@
 // the assigned run under the run token keys its worker session reads, and
 // a token that fails, or keys it cannot read, fails the run in its
 // preparing state before anything below; it then fetches the run's
-// specification with the run token, refuses one whose cloud integration
-// assumes its role on the worker, naming the integration, since this
-// launcher cannot assume it, opens its sealed part with the pool's
+// specification with the run token, opens its sealed part with the pool's
 // private key, resolves the run's image and refuses one a public pool does
 // not admit, evaluates any startup-compiled local initialization policy over
 // its minimal version-1 snapshot, whose exec calls run through
 // internal/agent/initcommand in fresh helpers of that image which the
-// executor starts and removes, never on the launcher's host, then fetches
+// executor starts and removes, never on the launcher's host, assumes the
+// AWS roles the specification's cloudAssumptions name through its Cloud,
+// by default internal/agent/cloudauth, with the launcher's own AWS
+// identity or the phase's OIDC federation token, and adds their
+// credentials to the run's environment as write-only variables, which the
+// runner masks, except a name the environment already sets; a role it
+// cannot assume fails the run, naming the integration. It then fetches
 // the release of the tool the specification names,
 // and for a Terragrunt stack's run the Terragrunt release that drives it,
 // through internal/agent/tools, each unless its download is false, and
@@ -112,9 +116,10 @@
 //
 // # Input and output
 //
-// It calls the worker API and downloads tool releases, source archives
-// and saved workspaces through the caller's HTTP client, or one trusting
-// the system's roots and launcher.ca_file's, fetches Git sources from
+// It calls the worker API, and AWS STS through its Cloud, and downloads
+// tool releases, source archives and saved workspaces through the
+// caller's HTTP client, or one trusting the system's roots and
+// launcher.ca_file's, fetches Git sources from
 // their providers over the same roots, reads launcher.ca_file, whose
 // bundle each handoff carries to the runner, starts and waits on
 // containers through the executor, reads and writes its State through
@@ -127,8 +132,8 @@
 //
 // # Dependencies
 //
-// It imports internal/agent/client, config, executor, handoff, initcommand,
-// initpolicy, phaseinputs, signedrun, source, tools and wire, kernel's hosting owner, platform/rego
+// It imports internal/agent/client, cloudauth, config, executor, handoff,
+// initcommand, initpolicy, phaseinputs, signedrun, source, tools and wire, kernel's hosting owner, platform/rego
 // for the policy's commands, platform/seal to open
 // specifications, and go-jose to sign registrations; no server package.
 // internal/agent/cli runs it as infraweave launcher, and
