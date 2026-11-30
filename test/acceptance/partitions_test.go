@@ -85,6 +85,8 @@ func TestUnitPlace(t *testing.T) {
 		{nil, "core"},
 		{[]string{"@identity", "@postgres"}, "identity"},
 		{[]string{"@identity", "@oidc"}, "identity"},
+		{[]string{"@identity", "@saml", "@postgres"}, "identity"},
+		{[]string{"@saml"}, "core"},
 		{[]string{"@identity", "@terraform"}, "terraform"},
 		{[]string{"@identity", "@vcs"}, "integrations"},
 		{[]string{"@terraform-plans", "@plan-sanitization", "@terraform", "@docker"}, "terraform-plans"},
@@ -269,7 +271,7 @@ func TestUnitSelection(t *testing.T) {
 
 func TestUnitDockerTags(t *testing.T) {
 	got := harness.DockerTags([]string{
-		"@postgres", "@identity", "@run-credentials", "@oidc", "@ai", "@op:stacks", "@vcs", "@runtime-config-reject", "@webhook-controls",
+		"@postgres", "@identity", "@run-credentials", "@oidc", "@saml", "@ai", "@op:stacks", "@vcs", "@runtime-config-reject", "@webhook-controls",
 	})
 	if !slices.Equal(got, []string{"@postgres", "@oidc", "@vcs"}) {
 		t.Errorf("dockerTags = %q", got)

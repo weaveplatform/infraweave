@@ -45,7 +45,11 @@
 // organization-admin answers 403 forbidden, no default OIDC provider 404,
 // a second 409 already-exists, and invalid settings or a host whose
 // discovery document is unusable 422 validation-failed naming the body's
-// field. The SSO tag's oidcSubjectTemplate, through the settings service,
+// field. The SSO tag's SAML operations do the same for the default SAML
+// provider, answering the metadata it was given, XML or URL, never its
+// signing key; metadata that is not one identity provider's 422
+// validation-failed naming metadata, and a metadata URL that cannot be
+// fetched 502 upstream-error. The SSO tag's oidcSubjectTemplate, through the settings service,
 // answers the subject template in effect for the caller's account to its
 // account admins and the organization admins in it: anyone else answers
 // 403 forbidden naming ACCOUNT_ADMIN. The Managed Users
@@ -147,7 +151,13 @@
 // (limit-reached) or a kind outside the tier (feature-not-in-tier), 404
 // for no such organization, provider or purpose, 502 for a provider that
 // failed and 503 for an unreachable database. The back-channel logout
-// answers 200, or 400 invalid_request for a logout token it refuses.
+// answers 200, or 400 invalid_request for a logout token it refuses. At
+// accessapi's SAML patterns it serves the organization's service provider
+// metadata as application/samlmetadata+xml, and the assertion consumer
+// service, which finishes a SAML sign-in as the callback does an OIDC one
+// and answers a Response that names no request 303 to the start of a
+// sign-in through the provider its issuer names. A SAML start's cookie is
+// SameSite=None, as the identity provider posts the Response cross-site.
 // logout's Session also answers logoutUrl, through sso.SignIn.LogoutURL.
 // FederationDiscovery serves the federation issuer's discovery document
 // and JWKS, through the core federation package, for GET and HEAD at

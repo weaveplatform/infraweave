@@ -192,6 +192,8 @@ type signInWorld struct {
 	feat    features
 	dropped []kernel.ULID
 	admin   kernel.MemberID
+	saml    *samlFake
+	samlP   sso.Provider
 }
 
 func newSignInWorld(t *testing.T) *signInWorld {
@@ -207,9 +209,13 @@ func newSignInWorld(t *testing.T) *signInWorld {
 		OrganizationID: org.ID, ID: kernel.NewULID(), Kind: sso.OIDC, Name: "Entra",
 		Settings: sso.Settings{IdentityProviderHost: "https://entra.test", ClientID: "entra-client"},
 	}
-	saml := sso.Provider{OrganizationID: org.ID, ID: kernel.NewULID(), Kind: sso.SAML, Name: "ADFS", EnabledAt: t0}
+	w.samlP = sso.Provider{
+		OrganizationID: org.ID, ID: kernel.NewULID(), Kind: sso.SAML, Name: "ADFS", EnabledAt: t0,
+		Settings: sso.Settings{IDPMetadataURL: "https://adfs.test/metadata", NameIDFormat: sso.NameIDPersistent},
+	}
+	w.saml = newSAMLFake()
 	w.st = &signings{
-		org: org, ps: []sso.Provider{w.on, w.off, saml}, consumed: map[kernel.ULID]bool{},
+		org: org, ps: []sso.Provider{w.on, w.off, w.samlP}, consumed: map[kernel.ULID]bool{},
 		tokens: map[kernel.ULID]string{}, jtis: map[string]bool{},
 	}
 	w.party = &party{ep: sso.Endpoints{
@@ -224,7 +230,7 @@ func newSignInWorld(t *testing.T) *signInWorld {
 		}
 	}
 	w.svc = sso.NewSignIn(sso.SignInDeps{
-		Store: w.st, Party: w.party, Admins: admins{admin: w.admin}, Features: &w.feat,
+		Store: w.st, Party: w.party, SAML: w.saml, Admins: admins{admin: w.admin}, Features: &w.feat,
 		Drop: func(id kernel.ULID) { w.dropped = append(w.dropped, id) }, PublicURL: "https://iw.test/",
 		Idle: time.Hour, MaxAge: 10 * time.Hour, Now: func() time.Time { return t0 },
 	})
@@ -335,8 +341,11 @@ func TestUnitSignInStartRefusals(t *testing.T) {
 		"a link through a disabled provider": {in: func(w *signInWorld) sso.Start {
 			return sso.Start{Organization: "acme", Provider: w.off.ID.String(), Purpose: "link", Link: kernel.NewULID()}
 		}, want: sso.ErrNotOffered},
-		"SAML": {in: func(w *signInWorld) sso.Start {
-			return sso.Start{Organization: "acme", Provider: w.st.ps[2].ID.String()}
+		"a SAML link": {in: func(w *signInWorld) sso.Start {
+			return sso.Start{Organization: "acme", Provider: w.samlP.ID.String(), Purpose: "link", Link: kernel.NewULID()}
+		}, want: sso.ErrNotOffered},
+		"a SAML re-authentication": {in: func(w *signInWorld) sso.Start {
+			return sso.Start{Organization: "acme", Provider: w.samlP.ID.String(), Purpose: "reauthenticate", By: w.principal(kernel.PrincipalUser, member)}
 		}, want: sso.ErrNotOffered},
 		"disabled": {in: func(w *signInWorld) sso.Start { return sso.Start{Organization: "acme", Provider: w.off.ID.String()} }, want: sso.ErrNotOffered},
 		"enable without a session": {in: func(w *signInWorld) sso.Start {
@@ -541,7 +550,7 @@ func TestUnitSignInOrganization(t *testing.T) {
 	ctx := context.Background()
 	w := newSignInWorld(t)
 	org, ps, err := w.svc.Organization(ctx, "acme")
-	if err != nil || org.ID != w.st.org.ID || len(ps) != 1 || ps[0].ID != w.on.ID {
+	if err != nil || org.ID != w.st.org.ID || len(ps) != 2 || ps[0].ID != w.on.ID || ps[1].ID != w.samlP.ID {
 		t.Errorf("Organization = %+v, %+v, %v", org, ps, err)
 	}
 	if _, _, err := w.svc.Organization(ctx, "nope"); !errors.Is(err, port.ErrNotFound) {

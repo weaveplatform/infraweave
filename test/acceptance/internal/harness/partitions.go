@@ -76,7 +76,7 @@ var Partitions = []Partition{
 		},
 	},
 	{Name: "identity", Tags: []string{"@identity"}},
-	{Name: "core", Tags: []string{"@postgres", "@objectstore", "@oidc", "@vault"}},
+	{Name: "core", Tags: []string{"@postgres", "@objectstore", "@oidc", "@saml", "@vault"}},
 }
 
 // Tags that place no scenario: @op:, @case: and @provider: name what a

@@ -17,6 +17,51 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 )
 
+// TestAccSAMLAssertionReplay checks an assertion is accepted once per
+// organization when replicas are given it at once, and is forgotten once
+// it has expired.
+func TestAccSAMLAssertionReplay(t *testing.T) {
+	ctx := t.Context()
+	db := pool(t)
+	x := seed(t, db, "umbrella")
+	other := seed(t, db, "other")
+	s := x.s
+	exp := time.Now().Add(time.Minute)
+	const replicas = 8
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	accepted := 0
+	for range replicas {
+		wg.Go(func() {
+			ok, err := pg.New(db).AcceptSAMLAssertion(ctx, x.org, hash("assertion-1"), exp)
+			if err != nil {
+				t.Error(err)
+			}
+			if ok {
+				mu.Lock()
+				accepted++
+				mu.Unlock()
+			}
+		})
+	}
+	wg.Wait()
+	if accepted != 1 {
+		t.Fatalf("%d of %d replicas accepted one assertion", accepted, replicas)
+	}
+	if ok, err := s.AcceptSAMLAssertion(ctx, other.org, hash("assertion-1"), exp); err != nil || !ok {
+		t.Errorf("another organization's = %t, %v", ok, err)
+	}
+	if n, err := s.ExpireSignIns(ctx, exp.Add(time.Second)); err != nil || n != 2 {
+		t.Errorf("ExpireSignIns = %d, %v; want the two expired assertions", n, err)
+	}
+	if ok, err := s.AcceptSAMLAssertion(ctx, x.org, hash("assertion-1"), exp); err != nil || !ok {
+		t.Errorf("after it expired = %t, %v", ok, err)
+	}
+	if _, err := s.AcceptSAMLAssertion(ctx, x.org, []byte("short"), exp); err == nil {
+		t.Error("a hash that is no SHA-256 was recorded")
+	}
+}
+
 func hash(s string) []byte {
 	h := sha256.Sum256([]byte(s))
 	return h[:]

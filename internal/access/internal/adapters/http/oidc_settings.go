@@ -22,7 +22,7 @@ func (s Server) OidcSettings(ctx context.Context, _ api.OidcSettingsRequestObjec
 	}
 	p, err := s.providers.OIDCSettings(ctx, by)
 	if err != nil {
-		return nil, ssoError(err)
+		return nil, ssoError(err, sso.OIDC)
 	}
 	return api.OidcSettings200JSONResponse{Body: oidcSettingsView(p)}, nil
 }
@@ -38,7 +38,7 @@ func (s Server) OidcCreate(ctx context.Context, req api.OidcCreateRequestObject)
 		ClientCredentials: req.Body.ClientCredentials, ClaimMapping: claimMappingInput(req.Body.ClaimMapping),
 	})
 	if err != nil {
-		return nil, ssoError(err)
+		return nil, ssoError(err, sso.OIDC)
 	}
 	return api.OidcCreate201JSONResponse{Body: oidcSettingsView(p)}, nil
 }
@@ -52,7 +52,7 @@ func (s Server) OidcUpdate(ctx context.Context, req api.OidcUpdateRequestObject)
 	}
 	p, err := s.providers.UpdateOIDC(ctx, by, claimMappingInput(req.Body.ClaimMapping))
 	if err != nil {
-		return nil, ssoError(err)
+		return nil, ssoError(err, sso.OIDC)
 	}
 	return api.OidcUpdate200JSONResponse{Body: oidcSettingsView(p)}, nil
 }
@@ -66,7 +66,7 @@ func (s Server) OidcDelete(ctx context.Context, _ api.OidcDeleteRequestObject) (
 	}
 	p, err := s.providers.DeleteOIDC(ctx, by)
 	if err != nil {
-		return nil, ssoError(err)
+		return nil, ssoError(err, sso.OIDC)
 	}
 	return api.OidcDelete200JSONResponse{Body: oidcSettingsView(p)}, nil
 }
@@ -82,17 +82,19 @@ func (s Server) HasSSO(ctx context.Context, _ api.HasSSORequestObject) (api.HasS
 	}
 	on, err := s.providers.HasSSO(ctx, by)
 	if err != nil {
-		return nil, ssoError(err)
+		return nil, ssoError(err, sso.OIDC)
 	}
 	return api.HasSSO200JSONResponse{Body: on}, nil
 }
 
-// ssoError is err as the SSO tag answers it: 403 naming
-// ORGANIZATION_ADMIN for a member without the organization role, 404 for
-// an organization without a default OIDC provider, 409 already-exists for
-// a second one, and otherwise as the Organization tag's identity provider
-// operations answer it.
-func ssoError(err error) error {
+// ssoError is err, of an operation on the default provider of kind k, as
+// the SSO tag answers it: 403 naming ORGANIZATION_ADMIN for a member
+// without the organization role, 404 for an organization without a
+// default provider of the kind, 409 already-exists for a second one, 502
+// upstream-error for an identity provider that cannot be reached, and
+// otherwise as the Organization tag's identity provider operations answer
+// it.
+func ssoError(err error, k sso.Kind) error {
 	switch {
 	case errors.Is(err, orgadmin.ErrForbidden):
 		p := problem.Forbidden.New(fmt.Sprintf(
@@ -102,11 +104,14 @@ func ssoError(err error) error {
 		p.Action = string(accessapi.ActionOrganizationAdmin)
 		return &problem.Error{Problem: p}
 	case errors.Is(err, port.ErrNotFound):
-		return problem.NotFound.Error("The organization has no OIDC settings.") //nolint:wrapcheck // a problem, answered as it is
+		return problem.NotFound.Error(fmt.Sprintf("The organization has no %s settings.", k)) //nolint:wrapcheck // a problem, answered as it is
 	case errors.Is(err, sso.ErrDefaultExists):
 		//nolint:wrapcheck // a problem, answered as it is
-		return problem.AlreadyExists.Error(
-			"The organization has OIDC settings; delete them to configure another provider.")
+		return problem.AlreadyExists.Error(fmt.Sprintf(
+			"The organization has %s settings; delete them to configure another provider.", k))
+	case errors.Is(err, sso.ErrProvider):
+		//nolint:wrapcheck // a problem, answered as it is
+		return problem.UpstreamError.Error("The identity provider's metadata cannot be read.")
 	}
 	return providerError(err, "")
 }

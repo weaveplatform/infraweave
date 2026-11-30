@@ -16,6 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/adapters/http"
 	"github.com/weaveplatform/infraweave/internal/access/internal/adapters/oidc"
 	"github.com/weaveplatform/infraweave/internal/access/internal/adapters/pg"
+	"github.com/weaveplatform/infraweave/internal/access/internal/adapters/saml"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/apikey"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/authn"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/authz"
@@ -227,6 +228,12 @@ func New(d Deps) (*Domain, error) {
 		return nil, fmt.Errorf("%w: auth.oidc_api_keys.ca_file %s: %w",
 			ErrConfig, d.Settings.OIDCAPIKeys.CAFile, err)
 	}
+	// A metadata URL is fetched through the verifier's client, so a SAML
+	// identity provider under a private CA is trusted by the same ca_file.
+	samlParty := saml.New(saml.Options{
+		Client: verifier.Client(), Replay: store,
+		OnFetchError: func(err error) { slog.Warn("SAML identity provider metadata refresh failed", "err", err) },
+	})
 	auth := authn.New(authn.Deps{
 		Keys:             store,
 		OrganizationKeys: store,
@@ -281,7 +288,7 @@ func New(d Deps) (*Domain, error) {
 		Store: store, Features: d.Features, Drop: auth.Cache().Drop, Now: now,
 	})
 	signIn := sso.NewSignIn(sso.SignInDeps{
-		Store: store, Party: verifier, Admins: orgAdmin, Features: d.Features,
+		Store: store, Party: verifier, SAML: samlParty, Admins: orgAdmin, Features: d.Features,
 		Drop: auth.Cache().Drop, PublicURL: d.PublicURL,
 		Idle: d.Settings.Session.IdleTimeout, MaxAge: d.Settings.Session.MaxAge, Now: now,
 	})
@@ -313,7 +320,7 @@ func New(d Deps) (*Domain, error) {
 		orgs:       orgs,
 		orgAdmin:   orgAdmin,
 		providers: sso.NewService(sso.Deps{
-			Store: store, Admins: orgAdmin, Features: d.Features, Discovery: verifier,
+			Store: store, Admins: orgAdmin, Features: d.Features, Discovery: verifier, SAML: samlParty,
 			Drop: auth.Cache().Drop, Now: now,
 		}),
 		signIn:  signIn,
@@ -410,6 +417,7 @@ func (d *Domain) Routes(r chi.Router) {
 			accessapi.OIDCBackchannelLogoutPattern, accessapi.OAuthMetadataPattern,
 			accessapi.OAuthRegisterPattern, accessapi.OAuthAuthorizePattern,
 			accessapi.OAuthTokenPattern, accessapi.LinkPattern, accessapi.LinkProviderPattern,
+			accessapi.SAMLMetadataPattern, accessapi.SAMLACSPattern,
 		}, d.FederationDiscoveryPatterns()...) {
 			r.HandleFunc(p, func(w nethttp.ResponseWriter, _ *nethttp.Request) {
 				problem.Write(w, problem.NotImplemented.New("No access domain serves this route."))

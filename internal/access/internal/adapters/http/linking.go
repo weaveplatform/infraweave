@@ -176,6 +176,6 @@ func (l Linking) start(w http.ResponseWriter, r *http.Request) {
 		refuse(w, r, err)
 		return
 	}
-	w.Header().Add("Set-Cookie", requestCookie(st.Cookie, int(sso.RequestTTL.Seconds())))
+	w.Header().Add("Set-Cookie", requestCookie(st.Cookie, int(sso.RequestTTL.Seconds()), st.CrossSite))
 	redirect(w, r, st.Location)
 }

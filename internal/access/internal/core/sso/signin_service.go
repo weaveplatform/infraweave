@@ -99,8 +99,10 @@ type SignInRecord struct {
 
 // SignInDeps are what the sign-in needs.
 type SignInDeps struct {
-	Store  SignInStore
-	Party  RelyingParty
+	Store SignInStore
+	Party RelyingParty
+	// SAML is each organization's SAML service provider.
+	SAML   SAMLParty
 	Admins Admins
 	// Features checks the provider kind's feature at each start; nil
 	// checks none.
@@ -140,10 +142,13 @@ type Start struct {
 
 // Started is where the browser goes, the authorization request, and the
 // value of the cookie that binds the request to it until Expires.
+// CrossSite is set when the provider answers with a cross-site POST, a
+// SAML Response, which a SameSite=Lax cookie does not reach.
 type Started struct {
-	Location string
-	Cookie   string
-	Expires  time.Time
+	Location  string
+	Cookie    string
+	Expires   time.Time
+	CrossSite bool
 }
 
 // Callback is the provider's answer as the browser brings it back.
@@ -165,8 +170,8 @@ type SignedIn struct {
 }
 
 // Organization reads the organization slug names and its providers a
-// browser may start a sign-in through: its enabled OIDC providers, oldest
-// first. An unknown or malformed slug is port.ErrNotFound.
+// browser may start a sign-in through: its enabled OIDC and SAML
+// providers, oldest first. An unknown or malformed slug is port.ErrNotFound.
 func (s *SignIn) Organization(ctx context.Context, slug string) (organization.Organization, []Provider, error) {
 	org, err := s.organization(ctx, slug)
 	if err != nil {
@@ -178,7 +183,7 @@ func (s *SignIn) Organization(ctx context.Context, slug string) (organization.Or
 	}
 	var out []Provider
 	for _, p := range all {
-		if p.Kind == OIDC && p.Enabled() {
+		if (p.Kind == OIDC || p.Kind == SAML) && p.Enabled() {
 			out = append(out, p)
 		}
 	}
@@ -221,7 +226,7 @@ func (s *SignIn) Start(ctx context.Context, in Start) (Started, error) {
 	if err != nil {
 		return Started{}, err
 	}
-	if p.Kind != OIDC || (purpose == PurposeLink) == in.Link.IsZero() {
+	if !offered(p.Kind, purpose) || (purpose == PurposeLink) == in.Link.IsZero() {
 		return Started{}, fmt.Errorf("%w: a %s %s through %s", ErrNotOffered, p.Kind, purpose, p.Name)
 	}
 	if s.d.Features != nil {
@@ -235,6 +240,9 @@ func (s *SignIn) Start(ctx context.Context, in Start) (Started, error) {
 	returnTo, err := CheckReturnTo(in.ReturnTo)
 	if err != nil {
 		return Started{}, err
+	}
+	if p.Kind == SAML {
+		return s.startSAML(ctx, org, p, purpose, returnTo)
 	}
 	ep, err := s.d.Party.Discover(ctx, p.Settings.IdentityProviderHost)
 	if err != nil {
@@ -265,6 +273,20 @@ func (s *SignIn) Start(ctx context.Context, in Start) (Started, error) {
 			oauth2.SetAuthURLParam("prompt", "login"))
 	}
 	return Started{Location: conf.AuthCodeURL(state, opts...), Cookie: cookie, Expires: r.ExpiresAt}, nil
+}
+
+// offered reports whether a sign-in for purpose starts through a provider
+// of kind k: any through an OIDC provider, and a sign-in or an enable
+// through a SAML one, which asks its identity provider for no fresh
+// authentication.
+func offered(k Kind, purpose Purpose) bool {
+	switch k {
+	case OIDC:
+		return true
+	case SAML:
+		return purpose == PurposeSignIn || purpose == PurposeEnable
+	}
+	return false
 }
 
 // allowed refuses a start its browser may not make: a sign-in or a
@@ -330,6 +352,9 @@ func (s *SignIn) Callback(ctx context.Context, in Callback) (SignedIn, error) {
 	if err != nil {
 		return SignedIn{}, err //nolint:wrapcheck // the store names the read
 	}
+	if p.Kind != OIDC {
+		return SignedIn{}, fmt.Errorf("%w: the request is a %s sign-in's", ErrRequest, p.Kind)
+	}
 	if in.Error != "" {
 		return SignedIn{}, fmt.Errorf("%w: %s answered %q", ErrProvider, p.Name, in.Error)
 	}
@@ -344,33 +369,41 @@ func (s *SignIn) Callback(ctx context.Context, in Callback) (SignedIn, error) {
 	if err != nil {
 		return SignedIn{}, err
 	}
-	rec := SignInRecord{Provider: p, Identity: id, IDToken: raw}
+	return s.finish(ctx, p, r, SignInRecord{Provider: p, Identity: id, IDToken: raw}, in.By, in.IP)
+}
+
+// finish signs in rec's identity, verified through p for the request r,
+// as r's purpose asks: an enable enables p, a re-authentication must
+// resolve to the member whose session by is, and a link's sign-in proves
+// its member of the link. A sign-in and a link's need p enabled.
+func (s *SignIn) finish(ctx context.Context, p Provider, r Request, rec SignInRecord, by *kernel.Principal, ip string) (SignedIn, error) {
+	id := rec.Identity
 	switch r.Purpose {
 	case PurposeEnable:
 		// The store names the member the sign-in resolves to as the actor.
 		e := entry(orgadmin.Actor{Principal: kernel.Principal{
 			Kind: kernel.PrincipalUser, OrganizationID: p.OrganizationID,
-		}, RemoteIP: in.IP}, ActionEnable, "UPDATE", p.ID, body(map[string]any{"adminLogin": id.Login}), s.d.Now())
+		}, RemoteIP: ip}, ActionEnable, "UPDATE", p.ID, body(map[string]any{"adminLogin": id.Login}), s.d.Now())
 		rec.Enable = &e
 	case PurposeReauthenticate:
-		if in.By == nil || in.By.MemberID.IsZero() || in.By.OrganizationID != p.OrganizationID {
+		if by == nil || by.MemberID.IsZero() || by.OrganizationID != p.OrganizationID {
 			return SignedIn{}, fmt.Errorf("%w: re-authentication needs a member's session", ErrForbidden)
 		}
-		rec.Member = in.By.MemberID
+		rec.Member = by.MemberID
 	case PurposeLink:
 		if !p.Enabled() {
 			return SignedIn{}, fmt.Errorf("%w: %s is not enabled", ErrNotOffered, p.Name)
 		}
 		rec.Link = r.LinkID
-		if in.By != nil && in.By.OrganizationID == p.OrganizationID {
-			rec.Prover = in.By.MemberID
+		if by != nil && by.OrganizationID == p.OrganizationID {
+			rec.Prover = by.MemberID
 		}
 	default:
 		if !p.Enabled() {
 			return SignedIn{}, fmt.Errorf("%w: %s is not enabled", ErrNotOffered, p.Name)
 		}
 	}
-	secret, ss := s.session(p, id, in.IP)
+	secret, ss := s.session(p, id, ip)
 	rec.Session = ss
 	out, err := s.d.Store.SignInIdentity(ctx, rec)
 	if err != nil {
