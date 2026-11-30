@@ -82,6 +82,9 @@ type Call struct {
 	Status      int
 	Code        string
 	Issued      Issued
+	// Message is the message of the STS error an
+	// AssumeRoleWithWebIdentity met, empty on success.
+	Message string
 	// Claims are the claims of an AssumeRoleWithWebIdentity's token:
 	// verified against its issuer's discovery document and JWKS when
 	// Verified, and otherwise as the token holds them, for a token

@@ -1,0 +1,16 @@
+{
+  "name": "projects/123456789012/locations/global/workloadIdentityPools/infraweave/providers/acme",
+  "displayName": "infraweave acme-dev",
+  "description": "Trusts the OIDC federation tokens of the acme-dev account alone, whose audience is infraweave.test/acme-dev.",
+  "attributeMapping": {
+    "google.subject": "assertion.sub",
+    "attribute.spacePath": "assertion.spacePath",
+    "attribute.caller": "assertion.callerId",
+    "attribute.scope": "assertion.scope"
+  },
+  "attributeCondition": "attribute.spacePath.startsWith('/acme-dev/legacy')",
+  "oidc": {
+    "issuerUri": "http://infraweave.test",
+    "allowedAudiences": ["infraweave.test/acme-dev"]
+  }
+}

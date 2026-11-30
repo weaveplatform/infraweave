@@ -257,6 +257,7 @@ func (f *Fake) assumeRoleWithWebIdentity(w http.ResponseWriter, r *http.Request,
 	var refused *refusal
 	if errors.As(err, &refused) {
 		writeError(w, refused.status, refused.code, refused.message)
+		c.Message = refused.message
 		return refused.status, refused.code
 	}
 	f.mu.Lock()

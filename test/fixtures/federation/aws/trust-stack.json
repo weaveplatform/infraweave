@@ -1,0 +1,21 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "InfraweaveStackInLegacy",
+      "Effect": "Allow",
+      "Principal": {
+        "Federated": "arn:aws:iam::111111111111:oidc-provider/infraweave.test"
+      },
+      "Action": "sts:AssumeRoleWithWebIdentity",
+      "Condition": {
+        "StringEquals": {
+          "infraweave.test:aud": "infraweave.test/acme"
+        },
+        "StringLike": {
+          "infraweave.test:sub": "space:legacy:stack:infra:run_type:*:scope:*"
+        }
+      }
+    }
+  ]
+}

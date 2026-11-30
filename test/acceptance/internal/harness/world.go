@@ -86,6 +86,11 @@ type World struct {
 	// storeRelay's under stress.
 	storePort  string
 	storeRelay *StoreRelay
+	// HostPorts are further ports on the host's loopback that the
+	// scenario's run containers reach, such as the cloud token service
+	// fakes' a run exchanges its OIDC federation token at; a step adds
+	// them before the scenario's first launcher starts.
+	HostPorts []string
 	// env is what every process mode of the scenario runs with beyond
 	// the test binary's environment: the object store's keys and what
 	// Setenv adds.
@@ -95,12 +100,13 @@ type World struct {
 // Ports are the ports on the host's loopback that the scenario's
 // containers reach, which Launchers.Network forwards: the relay's, and an
 // @objectstore scenario's object store's, which a runner uploads its log
-// to through the URLs a server signs.
+// to through the URLs a server signs, and HostPorts.
 func (w *World) Ports(relay string) []string {
-	if w.storePort == "" {
-		return []string{relay}
+	out := []string{relay}
+	if w.storePort != "" {
+		out = append(out, w.storePort)
 	}
-	return []string{relay, w.storePort}
+	return append(out, w.HostPorts...)
 }
 
 var nonWord = regexp.MustCompile(`[^a-z0-9]+`)
