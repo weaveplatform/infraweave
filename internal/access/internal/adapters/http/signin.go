@@ -322,6 +322,11 @@ func refusalOf(err error) refusal {
 		}
 	case errors.Is(err, sso.ErrDeactivated):
 		return refusal{http.StatusForbidden, "member-deactivated", "This member is deactivated."}
+	case errors.Is(err, sso.ErrNotProvisioned):
+		return refusal{
+			http.StatusForbidden, "not-provisioned",
+			"The identity provider provisions this organization's members, and has not provisioned you.",
+		}
 	case errors.Is(err, sso.ErrOtherMember):
 		return refusal{
 			http.StatusForbidden, "other-member",

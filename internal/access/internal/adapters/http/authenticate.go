@@ -158,7 +158,7 @@ func (a Authenticator) Middleware(access func(*http.Request) accessapi.Access) f
 				next.ServeHTTP(w, r.WithContext(context.WithValue(base, requestKey{}, rec)))
 				return
 			}
-			if (acc == accessapi.Worker || acc == accessapi.Runner) != a.worker ||
+			if acc == accessapi.SCIM || (acc == accessapi.Worker || acc == accessapi.Runner) != a.worker ||
 				(acc == accessapi.State) != a.state {
 				a.unauthenticated(w)
 				return

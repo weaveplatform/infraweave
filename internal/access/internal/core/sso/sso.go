@@ -88,6 +88,19 @@ type ClaimMappingEntry struct {
 	Value string `json:"value"`
 }
 
+// SCIMSubject is the attribute of a SCIM user that is its identity's
+// subject at an OIDC or SAML provider: the subject the provider asserts
+// at sign-in must equal it.
+type SCIMSubject string
+
+// The SCIM subjects, SCIMUserName by default. An Entra ID provider, whose
+// subject claim is mapped to oid, takes SCIMExternalID, as Entra sends
+// the oid as the externalId.
+const (
+	SCIMUserName   SCIMSubject = "userName"
+	SCIMExternalID SCIMSubject = "externalId"
+)
+
 // GitHubURL is a GitHub OAuth provider's base URL when it names none.
 const GitHubURL = "https://github.com"
 
@@ -112,6 +125,18 @@ type Settings struct {
 	// ClaimMapping are an OIDC or SAML provider's entries, each replacing
 	// its target's default.
 	ClaimMapping []ClaimMappingEntry `json:"claimMapping,omitempty"`
+	// SCIMSubject is the SCIM user attribute an OIDC or SAML provider's
+	// subject equals; empty means SCIMUserName.
+	SCIMSubject SCIMSubject `json:"scimSubject,omitempty"`
+}
+
+// SubjectAttribute is the SCIM user attribute the provider's subject
+// equals: SCIMSubject, or SCIMUserName when it names none.
+func (s Settings) SubjectAttribute() SCIMSubject {
+	if s.SCIMSubject == "" {
+		return SCIMUserName
+	}
+	return s.SCIMSubject
 }
 
 // SettingsInput are the settings a request names, nil for one it leaves
@@ -125,6 +150,7 @@ type SettingsInput struct {
 	BaseURL              *string
 	Organization         *string
 	ClaimMapping         *[]ClaimMappingEntry
+	SCIMSubject          *string
 }
 
 // The settings' names, as the API and the settings column name them.
@@ -137,12 +163,13 @@ const (
 	fieldBaseURL      = "baseUrl"
 	fieldOrganization = "organization"
 	fieldClaimMapping = "claimMapping"
+	fieldSCIMSubject  = "scimSubject"
 )
 
 // fields are the settings each kind takes.
 var fields = map[Kind][]string{
-	OIDC:        {fieldHost, fieldClientID, fieldClaimMapping},
-	SAML:        {fieldMetadata, fieldMetadataURL, fieldNameID, fieldClaimMapping},
+	OIDC:        {fieldHost, fieldClientID, fieldClaimMapping, fieldSCIMSubject},
+	SAML:        {fieldMetadata, fieldMetadataURL, fieldNameID, fieldClaimMapping, fieldSCIMSubject},
 	GitHubOAuth: {fieldBaseURL, fieldClientID, fieldOrganization},
 }
 
@@ -160,6 +187,7 @@ func (in SettingsInput) named() map[string]any {
 		fieldHost: in.IdentityProviderHost, fieldClientID: in.ClientID,
 		fieldMetadata: in.IDPMetadata, fieldMetadataURL: in.IDPMetadataURL,
 		fieldNameID: in.NameIDFormat, fieldBaseURL: in.BaseURL, fieldOrganization: in.Organization,
+		fieldSCIMSubject: in.SCIMSubject,
 	} {
 		if v != nil {
 			out[name] = *v
@@ -226,6 +254,9 @@ func (s Settings) apply(in SettingsInput) Settings {
 	}
 	if in.ClaimMapping != nil {
 		s.ClaimMapping = slices.Clone(*in.ClaimMapping)
+	}
+	if in.SCIMSubject != nil {
+		s.SCIMSubject = SCIMSubject(*in.SCIMSubject)
 	}
 	return s
 }
@@ -304,7 +335,8 @@ var githubLogin = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9]|-[A-Za-z0-9]){0
 // FieldError naming each setting: an OIDC provider's https issuer and
 // client ID; a SAML provider's exactly one of metadata XML and an https
 // metadata URL, and its NameID format; a GitHub OAuth provider's https base
-// URL, client ID and organization login; and the claim mapping.
+// URL, client ID and organization login; the SCIM subject, userName or
+// externalId; and the claim mapping.
 func (s Settings) Check(k Kind) error {
 	var errs []error
 	field := func(name, reason string) {
@@ -348,6 +380,11 @@ func (s Settings) Check(k Kind) error {
 		if !githubLogin.MatchString(s.Organization) {
 			field(fieldOrganization, "is no GitHub organization login")
 		}
+	}
+	switch s.SCIMSubject {
+	case "", SCIMUserName, SCIMExternalID:
+	default:
+		field(fieldSCIMSubject, fmt.Sprintf("%q is neither userName nor externalId", s.SCIMSubject))
 	}
 	errs = append(errs, s.checkMapping(k)...)
 	return errors.Join(errs...)

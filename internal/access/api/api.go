@@ -48,6 +48,9 @@ const (
 	//
 	// ref: decision 0010 § "Who may call what"
 	State
+	// SCIM routes, the SCIM service provider's, admit a SCIM client's
+	// token alone, which every other route refuses.
+	SCIM
 )
 
 // Authenticator authenticates the API's requests.
@@ -178,6 +181,17 @@ const (
 	OAuthAuthorizePattern = "/oauth/authorize"
 	OAuthTokenPattern     = "/oauth/token" //nolint:gosec // a route, not a credential
 )
+
+// SCIMBaseURL is where the SCIM v2 service provider serves an identity
+// provider's provisioning, outside the API's base URL, and SCIMPatterns
+// the routes it is mounted at: its root and every path below it, whose
+// resources the service provider routes itself.
+//
+// ref: RFC 7644 § 3.2
+const SCIMBaseURL = "/scim/v2"
+
+// SCIMPatterns are the chi patterns SCIMBaseURL is mounted at.
+var SCIMPatterns = []string{SCIMBaseURL, SCIMBaseURL + "/*"}
 
 // The federation issuer's discovery routes, outside the API's base URL
 // where OIDC discovery looks for them: the discovery document, at the

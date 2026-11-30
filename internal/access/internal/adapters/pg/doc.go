@@ -109,7 +109,31 @@
 // sessions and its personal keys' are revoked, its feature preview
 // setting in each account that admits it removed through the features
 // domain, its row deleted, and each affected account's authorization
-// rebuilt, with the merge's trail entry.
+// rebuilt, with the merge's trail entry; the other member's SCIM users
+// and group memberships move too, unless the provider provisioned the
+// member already.
+// scim.ClientStore keeps a provider's SCIM client in scim_clients, at
+// most one per provider by a unique index, its secret as its SHA-256;
+// resetting or deleting it revokes the sessions of actor kind scim whose
+// actor is the old client. scim.Store keeps the users and groups each
+// provider's client provisions in scim_users, scim_groups and
+// scim_group_members, each write with its trail entry: provisioning a
+// user takes the organization's row lock, as a sign-in does, and adopts
+// the member holding the identity at the provider with the user's
+// subject, or creates a pending member with that identity; a user's
+// active false deactivates its member as an organization admin's
+// deactivation does, true restores it, pending until its first sign-in;
+// deleting a user deactivates its member and keeps its identity. A PUT
+// or PATCH locks the row FOR UPDATE and refuses another version with
+// scim.ErrConflict; a unique violation on a userName, a subject or a
+// group's displayName is scim.ErrUniqueness. A sign-in through a provider
+// with a SCIM client of an identity no member holds is
+// sso.ErrNotProvisioned, and a pending member no account admits takes its
+// seat at its first sign-in. Deleting a provider deletes its SCIM client,
+// users and groups and revokes the client's sessions. The managed user
+// and group reads project the SCIM users and groups: a managed user's
+// scimMetadata and scimGroupMemberships, and a managed user group's
+// scimMetadata from the organization's SCIM group of its name.
 // Unlinking locks the member's identities, deletes those of the kind but
 // the session's own, and revokes the sessions signed in through them, with
 // its trail entry. user.Store's writes record their account trail entry in the

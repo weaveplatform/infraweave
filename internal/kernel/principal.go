@@ -16,7 +16,8 @@ type PrincipalKind string
 // token, and a run a run's in-run token; organization is an organization
 // key's token, break_glass an organization's break-glass sign-in, operator
 // an operator key's token, worker a launcher's worker session token,
-// runner a claimed run's run token, and anonymous no credential.
+// runner a claimed run's run token, scim an organization's SCIM client's
+// token, and anonymous no credential.
 //
 // ref: decision 0006
 const (
@@ -28,6 +29,7 @@ const (
 	PrincipalOperator     PrincipalKind = "operator"
 	PrincipalWorker       PrincipalKind = "worker"
 	PrincipalRunner       PrincipalKind = "runner"
+	PrincipalSCIM         PrincipalKind = "scim"
 	PrincipalAnonymous    PrincipalKind = "anonymous"
 )
 
@@ -44,6 +46,7 @@ var PrincipalKinds = []PrincipalKind{
 	PrincipalOperator,
 	PrincipalWorker,
 	PrincipalRunner,
+	PrincipalSCIM,
 	PrincipalAnonymous,
 }
 

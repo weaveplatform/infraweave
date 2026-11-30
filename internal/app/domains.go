@@ -64,6 +64,9 @@ type Domains struct {
 	// StateAuth authenticates the state backend's requests, admitting run
 	// tokens as HTTP Basic passwords alone; nil refuses every credential.
 	StateAuth accessapi.Authenticator
+	// SCIMAuth authenticates the SCIM service provider's requests,
+	// admitting SCIM client tokens alone; nil refuses every credential.
+	SCIMAuth accessapi.Authenticator
 }
 
 // Objects are the objects the domains record in blob_objects: those runs'
@@ -341,6 +344,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		OperatorAuth:  access.OperatorAuthenticator(),
 		WorkerAuth:    access.WorkerAuthenticator(),
 		StateAuth:     access.StateAuthenticator(),
+		SCIMAuth:      access.SCIMAuthenticator(),
 	}
 	if err := subscribePurges(events, d); err != nil {
 		return Domains{}, err

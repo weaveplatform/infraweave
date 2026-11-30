@@ -387,6 +387,7 @@ func TestUnitRunIssuer(t *testing.T) {
 	// verified against its own.
 	for kind, want := range map[token.Kind]string{
 		token.KindRun: runIssuer, token.KindAPIKey: issuer, token.KindWorker: issuer, token.KindRunner: issuer,
+		token.KindSCIM: issuer,
 	} {
 		r := request()
 		r.Kind = kind

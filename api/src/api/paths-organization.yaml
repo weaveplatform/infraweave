@@ -411,6 +411,11 @@ components:
         organization:
           description: GitHub OAuth. The login of the GitHub organization whose members sign in.
           type: string
+        scimSubject:
+          description: >-
+            OIDC and SAML. The SCIM User attribute whose value is a provisioned member's subject at the
+            provider, userName or externalId.
+          type: string
       type: object
     OrganizationIdentityProviderSettingsInput:
       additionalProperties: false
@@ -447,6 +452,13 @@ components:
           type: string
         organization:
           description: GitHub OAuth. The login of the GitHub organization whose members sign in.
+          type: string
+        scimSubject:
+          description: >-
+            OIDC and SAML. The SCIM User attribute whose value is a provisioned member's subject at the
+            provider: userName when absent, or externalId. A SCIM client matches a user to a member who
+            signed in through the provider by that subject, so it must hold the value the provider's
+            subject claim or attribute does.
           type: string
       type: object
     OrganizationIdentityProviderList:

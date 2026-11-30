@@ -137,7 +137,20 @@
 // expired or unknown answers 404. OAuth serves the authorization server's
 // metadata, registration, authorization and token endpoints at
 // accessapi's OAuth patterns, which answer OAuth's JSON errors, 401 for
-// invalid_client and 400 otherwise, and never cache a token answer.
+// invalid_client and 400 otherwise, and never cache a token answer. The
+// token endpoint's client credentials grant reads a SCIM client's ID and
+// secret from HTTP Basic, form-encoded, or from the form, and refuses
+// both at once with invalid_request; an invalid_client after Basic
+// carries a Basic challenge. scimSettings, createOauthClientForSCIM,
+// resetOauthClientForSCIM and deleteOauthClientForSCIM, through
+// scim.Clients, manage the SCIM client of the organization's sign-in
+// provider: no enabled OIDC or SAML provider answers 422
+// validation-failed, a provider with a client 409 already-exists and one
+// without 404; the secret is answered by a create or reset alone. A
+// sign-in through a provider whose SCIM client has not provisioned the
+// identity is refused with 403 not-provisioned. The identity provider
+// settings answer and take scimSubject for OIDC and SAML, and managed
+// users and groups answer their SCIM projections.
 // SignIn serves the sign-in through an organization's identity providers
 // at accessapi's sign-in and OIDC patterns, through sso.SignIn: the
 // organization's choice, sent on when the installation has one; its

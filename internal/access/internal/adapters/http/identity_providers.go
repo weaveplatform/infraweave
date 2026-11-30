@@ -132,6 +132,7 @@ func settingsInput(in api.OrganizationIdentityProviderSettingsInput) sso.Setting
 		IdentityProviderHost: in.IdentityProviderHost, ClientID: in.ClientId,
 		IDPMetadata: in.IdpMetadata, IDPMetadataURL: in.IdpMetadataURL,
 		NameIDFormat: in.NameIDFormat, BaseURL: in.BaseUrl, Organization: in.Organization,
+		SCIMSubject: in.ScimSubject,
 	}
 	if in.ClaimMapping != nil {
 		entries := make([]sso.ClaimMappingEntry, 0, len(in.ClaimMapping.Entries))
@@ -175,14 +176,15 @@ func settingsView(k sso.Kind, s sso.Settings) api.OrganizationIdentityProviderSe
 		}
 		return &m
 	}
+	subject := string(s.SubjectAttribute())
 	switch k {
 	case sso.OIDC:
 		out.IdentityProviderHost, out.ClientId = &s.IdentityProviderHost, &s.ClientID
-		out.ClaimMapping = mapping()
+		out.ClaimMapping, out.ScimSubject = mapping(), &subject
 	case sso.SAML:
 		nameID := string(s.NameIDFormat)
 		out.IdpMetadata, out.IdpMetadataURL = optional(s.IDPMetadata), optional(s.IDPMetadataURL)
-		out.NameIDFormat, out.ClaimMapping = &nameID, mapping()
+		out.NameIDFormat, out.ClaimMapping, out.ScimSubject = &nameID, mapping(), &subject
 	case sso.GitHubOAuth:
 		out.BaseUrl, out.ClientId, out.Organization = &s.BaseURL, &s.ClientID, &s.Organization
 	}
