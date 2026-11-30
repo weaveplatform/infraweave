@@ -10,9 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -20,6 +22,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/weaveplatform/infraweave/internal/agent/client"
+	"github.com/weaveplatform/infraweave/internal/agent/cloudauth"
 	"github.com/weaveplatform/infraweave/internal/agent/config"
 	"github.com/weaveplatform/infraweave/internal/agent/executor"
 	"github.com/weaveplatform/infraweave/internal/agent/handoff"
@@ -41,8 +44,9 @@ import (
 // runs, the sources and tool binaries they mount, its log, a clock,
 // time.Now when nil, and what it registers as. Doer is a client trusting
 // the system's roots and launcher.ca_file's when nil, Sources a
-// source.Fetcher trusting the same, and Tools a tools.Fetcher on the
-// cache directory and the tool mirror.
+// source.Fetcher trusting the same, Tools a tools.Fetcher on the cache
+// directory and the tool mirror, and Cloud a cloudauth.Assumer over the
+// AWS SDK's default configuration.
 //
 // A worker controller's slot sets the rest. Endpoint, when set, is where
 // the launcher and its runners call the worker API instead of the pool
@@ -69,6 +73,15 @@ type Deps struct {
 	Retain   bool
 	Store    Store
 	Inputs   Inputs
+	Cloud    Cloud
+}
+
+// Cloud assumes the cloud roles a run's specification names on the
+// worker, with runToken, the phase's OIDC federation token, for those
+// that assume with it, and answers the variables the run receives the
+// credentials in, by name.
+type Cloud interface {
+	Assume(ctx context.Context, as []wire.RunSpecCloudAssumption, runToken string) (map[string]string, error)
 }
 
 // Sources writes a run's workspace directory, which must not exist: its
@@ -219,6 +232,9 @@ func NewContext(ctx context.Context, d Deps) (*Launcher, error) {
 		d.Tools = tools.New(tools.Config{
 			Dir: d.Config.CacheDir, Mirror: d.Config.ToolMirror, Doer: d.Doer,
 		})
+	}
+	if d.Cloud == nil {
+		d.Cloud = cloudauth.New()
 	}
 	key, err := d.Config.Key()
 	if err != nil {
@@ -731,8 +747,8 @@ func (l *Launcher) prepareBy(ctx context.Context, a wire.Assignment, out *lines)
 // keys, before it uses it, fetches a's specification, opens its sealed
 // part with the pool's private key, resolves and admits the run's image,
 // evaluates the initialization policy, whose exec calls run in helpers of
-// that image, fetches the run's source into its workspace, and starts the
-// run's container. The image is the specification's, else the launcher's
+// that image, assumes the cloud roles the specification names, fetches the
+// run's source into its workspace, and starts the run's container. The image is the specification's, else the launcher's
 // default when set, else the stack's vendor's built-in image. A container
 // that does not start takes its workspace with it.
 //
@@ -747,9 +763,6 @@ func (l *Launcher) prepare(ctx context.Context, a wire.Assignment, out *lines) (
 	cancel()
 	if err != nil {
 		return nil, err //nolint:wrapcheck // client names the call
-	}
-	if err := assumable(spec); err != nil {
-		return nil, err
 	}
 	plain, err := seal.OpenEnvelope(l.id.open, a.Run, a.StateVersion, spec.Sealed)
 	if err != nil {
@@ -786,6 +799,9 @@ func (l *Launcher) prepare(ctx context.Context, a wire.Assignment, out *lines) (
 		if err != nil {
 			return nil, err //nolint:wrapcheck // policy denies are masked before reporting
 		}
+	}
+	if err := l.assume(ctx, &spec, &secrets); err != nil {
+		return nil, err
 	}
 	ws, err := l.workspace(ctx, a, spec, secrets.SourceCredential)
 	if err != nil {
@@ -918,20 +934,44 @@ func (l *Launcher) dropWorkspace(ctx context.Context, run string, c executor.Con
 
 var errPublicRunnerImage = errors.New("runner image is not admitted by the installation public pool")
 
-// errCloudAssumption marks a specification whose cloud integration
-// assumes its role on the worker, which this launcher cannot do.
-var errCloudAssumption = errors.New("this launcher cannot assume a cloud integration's role on the worker")
-
-// assumable refuses spec when it asks the worker to assume a cloud
-// integration's role, naming the integration, so the run's tool never
+// assume assumes the cloud roles spec names, with the phase's OIDC
+// federation token for those that assume with it, and adds the
+// credentials to the run's environment as write-only variables, whose
+// values go into secrets and so into the run's masker. A variable spec's
+// environment already names keeps its value, as a stack, context or run
+// variable replaces a credential the server assumes. The credentials
+// live in the launcher's memory and the run's environment alone. An
+// assumption that fails fails the preparation, so the run's tool never
 // runs without the credentials its phase was promised.
-func assumable(spec wire.RunSpec) error {
+//
+// ref: decision 0013 § "Delivery to runs"
+func (l *Launcher) assume(ctx context.Context, spec *wire.RunSpec, secrets *wire.RunSpecSecrets) error {
 	if spec.CloudAssumptions == nil || len(*spec.CloudAssumptions) == 0 {
 		return nil
 	}
-	a := (*spec.CloudAssumptions)[0]
-	return fmt.Errorf("%w: AWS integration %s (%s) assumes role %s there", errCloudAssumption,
-		a.Integration, a.IntegrationId, a.RoleArn)
+	token := ""
+	if secrets.OidcToken != nil {
+		token = *secrets.OidcToken
+	}
+	vars, err := l.d.Cloud.Assume(ctx, *spec.CloudAssumptions, token)
+	if err != nil {
+		return err //nolint:wrapcheck // cloudauth names the integration, the role and what failed
+	}
+	set := map[string]bool{}
+	for _, v := range spec.Environment {
+		set[v.Name] = true
+	}
+	if secrets.Environment == nil {
+		secrets.Environment = map[string]string{}
+	}
+	for _, name := range slices.Sorted(maps.Keys(vars)) {
+		if set[name] {
+			continue
+		}
+		spec.Environment = append(spec.Environment, wire.RunSpecVariable{Name: name, WriteOnly: true})
+		secrets.Environment[name] = vars[name]
+	}
+	return nil
 }
 
 // container fetches the tool a's specification names, and the Terragrunt

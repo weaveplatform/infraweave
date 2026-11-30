@@ -3600,6 +3600,7 @@ paths:
         type: Mutation
       x-infraweave-cost: standard
       x-infraweave-divergence:
+        - DV-140
         - idempotency-key
         - rate-limit
       x-rest-style: create
@@ -3872,6 +3873,7 @@ paths:
         type: Mutation
       x-infraweave-cost: standard
       x-infraweave-divergence:
+        - DV-140
         - if-match
         - merge-patch
         - rate-limit
@@ -26669,6 +26671,8 @@ components:
         tagAssumeRole:
           description: Enable session tags when assuming the role
           type: boolean
+        workerAssumeWith:
+          $ref: '#/components/schemas/AwsIntegrationWorkerAssumeWith'
       required:
         - attachedScans
         - attachedStacks
@@ -26687,6 +26691,7 @@ components:
         - space
         - spaceDetails
         - tagAssumeRole
+        - workerAssumeWith
       type: object
       x-graphql-omitted:
         attachedStack: served by GET /aws-integrations/{awsIntegrationId}/attached-stack
@@ -26744,7 +26749,7 @@ components:
             - spacelift_aws_integration.duration_seconds
         externalID:
           description: >-
-            A custom external ID the private worker assumes the role with, accepted only with generateCredentialsInWorker. Without one, the generated external ID applies.
+            A custom external ID the private worker assumes the role with, accepted only with generateCredentialsInWorker and a workerAssumeWith of WORKER_CREDENTIALS. Without one, the generated external ID applies.
           nullable: true
           type: string
           x-terraform:
@@ -26789,6 +26794,8 @@ components:
           type: boolean
           x-terraform:
             - spacelift_aws_integration.tag_assume_role
+        workerAssumeWith:
+          $ref: '#/components/schemas/AwsIntegrationWorkerAssumeWith'
       required:
         - generateCredentialsInWorker
         - labels
@@ -26894,6 +26901,8 @@ components:
         tagAssumeRole:
           nullable: true
           type: boolean
+        workerAssumeWith:
+          $ref: '#/components/schemas/AwsIntegrationWorkerAssumeWith'
       required:
         - durationSeconds
         - externalID
@@ -26903,6 +26912,13 @@ components:
         - roleArn
       type: object
       x-graphql-args-of: awsIntegrationUpdate
+    AwsIntegrationWorkerAssumeWith:
+      description: >-
+        The credential a private worker assumes the role with when generateCredentialsInWorker is set. WORKER_CREDENTIALS calls sts:AssumeRole with the worker's own AWS identity, from the AWS SDK's default credential chain, and the external ID. RUN_TOKEN calls sts:AssumeRoleWithWebIdentity with the run's OIDC federation token, needs no worker credentials and takes no external ID, so it refuses a custom externalID, and applies only with generateCredentialsInWorker. Defaults to WORKER_CREDENTIALS; an update that omits it sets WORKER_CREDENTIALS.
+      enum:
+        - WORKER_CREDENTIALS
+        - RUN_TOKEN
+      type: string
     AzureDevOpsRepoIntegration:
       properties:
         accessibleProjects:

@@ -36,6 +36,7 @@ Feature: AWS integrations
     And the answer's space is '"{team}"'
     And the answer's labels is '["a","b"]'
     And the answer's durationSeconds is '3600'
+    And the answer's workerAssumeWith is '"WORKER_CREDENTIALS"'
     And the answer's attached stacks are ""
     When token "h" sends "GET /api/v1/aws-integrations/{prod}" through B
     Then it answers 200

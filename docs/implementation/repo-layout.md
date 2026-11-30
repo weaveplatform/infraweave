@@ -161,7 +161,9 @@ infraweave/
 │   │   ├── kubernetes/            the Kubernetes plan document from get and the dry run (P20)
 │   │   ├── initpolicy/            worker-side initialization policy over platform/rego (P14)
 │   │   ├── tools/                 tool binary download, verification and caching (P9)
-│   │   ├── cloudauth/             assumes a cloud integration's role on the worker with the run's OIDC token (P15)
+│   │   ├── cloudauth/             assumes an AWS integration's role on the worker, with the launcher's own AWS
+│   │   │                          identity (sts:AssumeRole and the external ID) or the run's OIDC token
+│   │   │                          (sts:AssumeRoleWithWebIdentity), as the integration's workerAssumeWith says (P15)
 │   │   ├── vcsagent/              long-polls /vcs-agent/v1 on serve (P19b)
 │   │   ├── flowsagent/            dials the Flows gateway on serve; docker, kubernetes and process executors (P18d)
 │   │   └── agenttest/             fake server over the generated worker spec
@@ -501,7 +503,8 @@ only refuses more.
 | `constructors` (rule 4) | everything except `**/internal/app/**` and `**/cmd/**` | deny | `$m/internal/<domain>/assembly` for each of the 19 domains |
 | `core-not-adapters` (rule 5) | `**/internal/*/internal/core/**` | deny | `$m/internal/<domain>/internal/adapters` for each of the 8 hexagon domains |
 | `shared-below-domains` (rule 6) | `**/internal/platform/**`, `**/internal/kernel/**`, `**/internal/iac/**` | deny | the 19 domain roots, `$m/internal/agent`, `$m/internal/app` |
-| `agent-isolation` (rule 7) | `**/internal/agent/**`, `**/cmd/infraweave/agent.go`, `**/cmd/infraweave-agent/**` | lax: deny, then allow | deny `$m/internal`, `$m/pkg` and `github.com/jackc/pgx`; allow `$m/pkg/flows/app/v1$`, `$m/internal/agent/`, `$m/internal/kernel$` and `/`, `$m/internal/iac$` and `/`, and `$m/internal/platform/{buildinfo,observe,rego,httpkit/client,httpkit/serve,seal,expr,mask}$` |
+| `agent-isolation` (rule 7) | `**/internal/agent/**`, `**/cmd/infraweave/agent.go`, `**/cmd/infraweave-agent/**`, except `**/internal/agent/cloudauth/*_test.go` | lax: deny, then allow | deny `$m/internal`, `$m/pkg` and `github.com/jackc/pgx`; allow `$m/pkg/flows/app/v1$`, `$m/internal/agent/`, `$m/internal/kernel$` and `/`, `$m/internal/iac$` and `/`, and `$m/internal/platform/{buildinfo,observe,rego,httpkit/client,httpkit/serve,seal,expr,mask}$` |
+| `agent-cloud-fakes` (rule 7a) | `**/internal/agent/cloudauth/*_test.go` | lax: deny, then allow | deny `$m/internal` and `$m/pkg`; allow `$m/internal/agent/` and `$m/internal/cloud/awsfake$`: `cloudauth`'s tests assume roles at the AWS STS fake, which links into the test binary alone |
 | `devtools` (rule 8) | everything except `**/tools/**`, `**/internal/devtools/**`, and the tests of `api/` and `test/acceptance/`, which check the committed documents with `specref` | deny | `$m/internal/devtools` |
 | `public-packages` (rule 9) | `**/pkg/**` | deny | `$m/internal` |
 | `ctl` (rule 10) | `**/internal/ctl/**`, `**/cmd/infraweavectl/**` | lax: deny, then allow | deny `$m/internal` and `$m/pkg/client`; allow `$m/internal/ctl$`, `$m/internal/platform/buildinfo$` and `$m/internal/platform/private$` |

@@ -66,6 +66,36 @@ pools:
           limits: {cpu: "2", memory: 4Gi, ephemeral-storage: 12Gi}
 ```
 
+## AWS roles assumed on the worker
+
+An AWS integration with `generateCredentialsInWorker` has the worker,
+not the server, assume its role. Each slot's launcher runs in the
+controller's process, so it assumes the role when a run is prepared and
+hands the run Pod the credentials as write-only variables, which the
+run's log masks. How it assumes follows the integration's
+`workerAssumeWith`:
+
+- `WORKER_CREDENTIALS`, the default, calls `sts:AssumeRole` as the
+  controller Pod's own AWS identity, from the AWS SDK's default chain,
+  with the integration's external ID. Bind an IAM role to the release's
+  service account, which is named after the release, in the release
+  namespace: an EKS Pod Identity association, or for IRSA the
+  `eks.amazonaws.com/role-arn` annotation on that service account. Grant
+  that IAM role `sts:AssumeRole` (and `sts:TagSession` when the
+  integration tags its sessions) on each integration's role, and name it
+  in each integration role's trust policy with the `sts:ExternalId`
+  condition the integration shows. Without an identity, a run fails in
+  preparation, naming the launcher's identity.
+- `RUN_TOKEN` calls `sts:AssumeRoleWithWebIdentity` with the run's OIDC
+  federation token and needs no binding: the integration role trusts the
+  installation's OIDC provider instead.
+
+Either way the controller reaches AWS STS over HTTPS, so with
+`networkPolicy.enabled` add the STS endpoints to
+`networkPolicy.controllerEgress`: the regional endpoint of each
+integration's region, or for one that names none the AWS SDK's region,
+`us-east-1` when the Pod has none.
+
 ## Several installations
 
 A release names its objects after itself, so several releases share a

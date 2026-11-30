@@ -8,7 +8,9 @@
 -- answers. role_arn and external_id are plain text: neither grants
 -- anything without the trust policy of the role. external_id is the
 -- custom external ID a private worker assumes the role with, empty when
--- the generated one applies. legacy marks an integration bound to one
+-- the generated one applies. worker_assume_with is the credential a
+-- private worker assumes the role with: its own AWS identity, or the
+-- run's OIDC federation token. legacy marks an integration bound to one
 -- stack, which the stack's legacy AWS role made.
 CREATE TABLE aws_integrations (
     account_id                     uuid        NOT NULL,
@@ -19,6 +21,8 @@ CREATE TABLE aws_integrations (
     region                         text,
     duration_seconds               integer     NOT NULL,
     generate_credentials_in_worker boolean     NOT NULL DEFAULT false,
+    worker_assume_with             text        NOT NULL DEFAULT 'WORKER_CREDENTIALS'
+        CHECK (worker_assume_with IN ('WORKER_CREDENTIALS', 'RUN_TOKEN')),
     external_id                    text        NOT NULL DEFAULT '',
     labels                         text[]      NOT NULL DEFAULT '{}',
     autoattach_enabled             boolean     NOT NULL DEFAULT false,

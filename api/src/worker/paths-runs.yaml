@@ -125,12 +125,14 @@ components:
           items:
             $ref: '#/components/schemas/RunSpecCloudAssumption'
           description: >-
-            The roles the run's worker assumes for this phase with its own
-            credentials, one for each cloud integration that assumes its
-            role on the worker and serves the phase. The worker hands the
-            run the credentials each assumption issues; a launcher that
-            cannot assume them fails the phase in preparation, naming the
-            integration. Absent when none applies.
+            The roles the run's worker assumes for this phase, one for each
+            cloud integration that assumes its role on the worker and serves
+            the phase. The worker hands the run the credentials each
+            assumption issues as AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY,
+            AWS_SECURITY_TOKEN and AWS_SESSION_TOKEN, except a name one of
+            environment sets, and masks them; an assumption that fails
+            fails the phase in preparation, naming the integration. Absent
+            when none applies.
         sealed:
           type: string
           format: byte
@@ -427,11 +429,10 @@ components:
           description: When the commit was made, in Unix seconds.
     RunSpecCloudAssumption:
       description: >-
-        A role the run's worker assumes with its own credentials. None of
-        its members is a secret.
+        A role the run's worker assumes. None of its members is a secret.
       type: object
       additionalProperties: false
-      required: [integrationId, integration, roleArn, externalId, sessionName, durationSeconds, tags]
+      required: [integrationId, integration, assumeWith, roleArn, externalId, sessionName, durationSeconds, tags]
       properties:
         integrationId:
           type: string
@@ -440,6 +441,17 @@ components:
         integration:
           type: string
           description: The AWS integration's name, which a failure names.
+        assumeWith:
+          type: string
+          enum: [WORKER_CREDENTIALS, RUN_TOKEN]
+          description: >-
+            The credential the worker assumes the role with.
+            WORKER_CREDENTIALS calls sts:AssumeRole as the worker's own AWS
+            identity, from the AWS SDK's default credential chain, with
+            externalId and the session tags. RUN_TOKEN calls
+            sts:AssumeRoleWithWebIdentity with the phase's OIDC federation
+            token, the sealed oidcToken, and passes neither externalId nor
+            tags, which that call does not take.
         roleArn:
           type: string
           description: The ARN of the IAM role to assume.

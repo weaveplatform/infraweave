@@ -16,8 +16,8 @@ import (
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 )
 
-// issued are the AssumeRole calls that issued credentials to the run kept
-// as run, in the order AWS STS answered them: those whose session name
+// issued are the AssumeRole and AssumeRoleWithWebIdentity calls that
+// issued credentials to the run kept as run, in the order AWS STS answered them: those whose session name
 // starts with the run's ID, which the session name of a run's phase does.
 func (s *stsSteps) issued(run string) ([]awsfake.Call, error) {
 	if s.fake == nil {
@@ -29,7 +29,8 @@ func (s *stsSteps) issued(run string) ([]awsfake.Call, error) {
 	}
 	var out []awsfake.Call
 	for _, c := range s.fake.Calls() {
-		if c.Action == "AssumeRole" && c.Issued.AccessKeyID != "" && strings.HasPrefix(c.SessionName, id+"@") {
+		assumed := c.Action == "AssumeRole" || c.Action == "AssumeRoleWithWebIdentity"
+		if assumed && c.Issued.AccessKeyID != "" && strings.HasPrefix(c.SessionName, id+"@") {
 			out = append(out, c)
 		}
 	}
@@ -99,7 +100,8 @@ func (s *stsSteps) call(run, id string) (awsfake.Call, error) {
 }
 
 // digests keeps as name the line a hook prints of the credentials AWS STS
-// issued to the run kept as run with the external ID id: "aws:" and the
+// issued to the run kept as run with the external ID id, or for its
+// federation token when id is empty: "aws:" and the
 // SHA-256 of AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SECURITY_TOKEN
 // and AWS_SESSION_TOKEN, in that order, so a log step finds them without
 // the scenario ever naming a credential.
@@ -120,7 +122,8 @@ func (s *stsSteps) digests(run, id, name string) error {
 // nowhere checks that no credential AWS STS issued in the scenario, its
 // access key, secret key or session token, is in any of at least n objects
 // of the scenario's bucket, which keeps the runs' logs, artifacts and
-// saved workspaces, in any answer of the scenario or in a server's log.
+// saved workspaces, in any answer of the scenario, in a server's log or in
+// a dump of the scenario's database.
 func (s *stsSteps) nowhere(ctx context.Context, n int) error {
 	if s.fake == nil {
 		return fmt.Errorf("%w: no AWS STS in this scenario", harness.ErrStep)
@@ -128,6 +131,14 @@ func (s *stsSteps) nowhere(ctx context.Context, n int) error {
 	store, err := s.w.Suite.Deps.ObjectStore(ctx)
 	if err != nil {
 		return err //nolint:wrapcheck // names @objectstore
+	}
+	db, err := s.w.Database(ctx)
+	if err != nil {
+		return err //nolint:wrapcheck // names @postgres
+	}
+	dump, err := db.Dump(ctx)
+	if err != nil {
+		return fmt.Errorf("dump the scenario's database: %w", err)
 	}
 	checked := 0
 	for _, c := range s.fake.Calls() {
@@ -154,6 +165,9 @@ func (s *stsSteps) nowhere(ctx context.Context, n int) error {
 				if strings.Contains(string(srv.Stdout()), v) {
 					return fmt.Errorf("%w: server %d logged an issued credential", harness.ErrStep, i+1)
 				}
+			}
+			if strings.Contains(dump, v) {
+				return fmt.Errorf("%w: the database holds an issued credential", harness.ErrStep)
 			}
 		}
 	}

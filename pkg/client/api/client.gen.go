@@ -630,6 +630,24 @@ func (e AwsIntegrationKind) Valid() bool {
 	}
 }
 
+// Defines values for AwsIntegrationWorkerAssumeWith.
+const (
+	RUNTOKEN          AwsIntegrationWorkerAssumeWith = "RUN_TOKEN"
+	WORKERCREDENTIALS AwsIntegrationWorkerAssumeWith = "WORKER_CREDENTIALS"
+)
+
+// Valid indicates whether the value is a known member of the AwsIntegrationWorkerAssumeWith enum.
+func (e AwsIntegrationWorkerAssumeWith) Valid() bool {
+	switch e {
+	case RUNTOKEN:
+		return true
+	case WORKERCREDENTIALS:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AzureDevOpsRepoIntegrationKind.
 const (
 	AzureDevOpsRepoIntegrationKindAzureDevOpsRepoIntegration AzureDevOpsRepoIntegrationKind = "AzureDevOpsRepoIntegration"
@@ -3579,6 +3597,9 @@ type AwsIntegration struct {
 
 	// TagAssumeRole Enable session tags when assuming the role
 	TagAssumeRole bool `json:"tagAssumeRole"`
+
+	// WorkerAssumeWith The credential a private worker assumes the role with when generateCredentialsInWorker is set. WORKER_CREDENTIALS calls sts:AssumeRole with the worker's own AWS identity, from the AWS SDK's default credential chain, and the external ID. RUN_TOKEN calls sts:AssumeRoleWithWebIdentity with the run's OIDC federation token, needs no worker credentials and takes no external ID, so it refuses a custom externalID, and applies only with generateCredentialsInWorker. Defaults to WORKER_CREDENTIALS; an update that omits it sets WORKER_CREDENTIALS.
+	WorkerAssumeWith AwsIntegrationWorkerAssumeWith `json:"workerAssumeWith"`
 }
 
 // AwsIntegrationKind The concrete type, for union and interface responses.
@@ -3607,7 +3628,7 @@ type AwsIntegrationCreateRequest struct {
 	// DurationSeconds How long the assumed role's credentials stay valid, in seconds: 900 to 3600 when the server assumes the role, 900 to 43200 with generateCredentialsInWorker. Defaults to 3600.
 	DurationSeconds *int32 `json:"durationSeconds,omitempty"`
 
-	// ExternalID A custom external ID the private worker assumes the role with, accepted only with generateCredentialsInWorker. Without one, the generated external ID applies.
+	// ExternalID A custom external ID the private worker assumes the role with, accepted only with generateCredentialsInWorker and a workerAssumeWith of WORKER_CREDENTIALS. Without one, the generated external ID applies.
 	ExternalID *string `json:"externalID,omitempty"`
 
 	// GenerateCredentialsInWorker Generate AWS credentials in the private worker. Defaults to `false`.
@@ -3630,6 +3651,9 @@ type AwsIntegrationCreateRequest struct {
 
 	// TagAssumeRole Whether role assumption tags the session with the run, the stack and the space. Defaults to `false`.
 	TagAssumeRole *bool `json:"tagAssumeRole,omitempty"`
+
+	// WorkerAssumeWith The credential a private worker assumes the role with when generateCredentialsInWorker is set. WORKER_CREDENTIALS calls sts:AssumeRole with the worker's own AWS identity, from the AWS SDK's default credential chain, and the external ID. RUN_TOKEN calls sts:AssumeRoleWithWebIdentity with the run's OIDC federation token, needs no worker credentials and takes no external ID, so it refuses a custom externalID, and applies only with generateCredentialsInWorker. Defaults to WORKER_CREDENTIALS; an update that omits it sets WORKER_CREDENTIALS.
+	WorkerAssumeWith *AwsIntegrationWorkerAssumeWith `json:"workerAssumeWith,omitempty"`
 }
 
 // AwsIntegrationPage One page of a cursor-paginated list.
@@ -3691,7 +3715,13 @@ type AwsIntegrationUpdateRequest struct {
 	RoleArn                     string   `json:"roleArn"`
 	Space                       *string  `json:"space,omitempty"`
 	TagAssumeRole               *bool    `json:"tagAssumeRole,omitempty"`
+
+	// WorkerAssumeWith The credential a private worker assumes the role with when generateCredentialsInWorker is set. WORKER_CREDENTIALS calls sts:AssumeRole with the worker's own AWS identity, from the AWS SDK's default credential chain, and the external ID. RUN_TOKEN calls sts:AssumeRoleWithWebIdentity with the run's OIDC federation token, needs no worker credentials and takes no external ID, so it refuses a custom externalID, and applies only with generateCredentialsInWorker. Defaults to WORKER_CREDENTIALS; an update that omits it sets WORKER_CREDENTIALS.
+	WorkerAssumeWith *AwsIntegrationWorkerAssumeWith `json:"workerAssumeWith,omitempty"`
 }
+
+// AwsIntegrationWorkerAssumeWith The credential a private worker assumes the role with when generateCredentialsInWorker is set. WORKER_CREDENTIALS calls sts:AssumeRole with the worker's own AWS identity, from the AWS SDK's default credential chain, and the external ID. RUN_TOKEN calls sts:AssumeRoleWithWebIdentity with the run's OIDC federation token, needs no worker credentials and takes no external ID, so it refuses a custom externalID, and applies only with generateCredentialsInWorker. Defaults to WORKER_CREDENTIALS; an update that omits it sets WORKER_CREDENTIALS.
+type AwsIntegrationWorkerAssumeWith string
 
 // AzureDevOpsRepoIntegration defines model for AzureDevOpsRepoIntegration.
 type AzureDevOpsRepoIntegration struct {
