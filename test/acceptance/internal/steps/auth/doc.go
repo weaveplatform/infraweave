@@ -2,9 +2,12 @@
 // exchange and API sessions, API keys and personal keys, browser sign-in
 // and its sessions, break-glass sign-in, the organization's identity
 // providers and the sign-in through its OIDC, SAML and GitHub OAuth
-// providers, the OAuth server, signing tokens with a KMS key, and the
+// providers, the OAuth server, signing tokens with a KMS key, the
 // federation issuer's discovery document and JWKS, read with no
-// credential and through go-oidc.
+// credential and through go-oidc, and the generic relying parties of a
+// run's federation token: Vault's jwt auth method and a Kubernetes API
+// server's JWT authenticator, each discovering the scenario's issuer
+// through an HTTPS front.
 //
 // # Input and output
 //
@@ -13,13 +16,18 @@
 // plays GitHub's authorization page against githubfake, creates Vault
 // Transit keys for KMS signing, and opens a signing key's
 // sealed private half under the scenario's keyring to sign a token a
-// relying party verifies.
+// relying party verifies. It configures a jwt auth method, its roles from
+// test/fixtures/federation/vault, a policy and a KV secret through Vault's
+// API, starts a Kubernetes control plane of the scenario's own and writes
+// its ConfigMaps and RBAC objects, and presents tokens to both.
 //
 // # Dependencies
 //
-// It builds on harness.World and harness.Jar, test/deps for Vault and the
-// waits on another replica, githubfake and harness.GitHubProxy for
-// GitHub, kernel for the IDs it seeds, platform/crypt for a sealed
-// column, go-jose to sign, go-oidc as a relying party, and crewjam/saml for
-// the NameID formats of the in-process SAML identity provider.
+// It builds on harness.World, harness.Jar, harness.IssuerFront and
+// harness.GitHubProxy, test/deps for Vault, the Kubernetes control plane
+// and the waits on another replica, githubfake for GitHub, kernel for the
+// IDs it seeds, platform/crypt for a sealed column, go-jose to sign,
+// go-oidc as a relying party, client-go as the Kubernetes administrator,
+// and crewjam/saml for the NameID formats of the in-process SAML identity
+// provider.
 package auth
