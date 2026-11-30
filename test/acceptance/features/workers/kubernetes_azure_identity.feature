@@ -44,6 +44,7 @@ Feature: A worker controller signs its runs in to Azure with its own identity
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"{team}","workerPool":"{build}","vendorConfig":{"opentofu":{}},"afterPlan":["echo \"oidc: $ARM_USE_OIDC $ARM_OIDC_TOKEN\""],"afterApply":["echo \"oidc: $ARM_USE_OIDC $ARM_OIDC_TOKEN\""]},"manageState":true}' through B
     And token "h" sends "POST /api/v1/azure-integrations" with '{"name":"Deploy","space":"{team}","tenantID":"9a9b9c9d-0000-1111-2222-333344445555","credentialType":"WORKER_IDENTITY","labels":[]}' through A
     And the answer's id names "deploy"
+    And the tenant "9a9b9c9d-0000-1111-2222-333344445555" consents to the application of the Azure integration "deploy"
     And token "h" sends "PUT /api/v1/stacks/infra/azure-integrations/{deploy}" with '{"read":true,"write":true}' through B
     And the application of the Azure integration "deploy" trusts the worker identities:
       | {identity.azure} | aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee |
