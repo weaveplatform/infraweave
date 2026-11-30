@@ -60,6 +60,12 @@
 // reference the namespace does not hold fails the run's preparation with
 // a note that names the reference, never a value.
 //
+// A slot's launcher assumes the AWS roles a run's integrations assume on
+// the worker in the controller's own process, so the launcher's AWS
+// identity is the controller Pod's, its service account's through EKS
+// Pod Identity or IRSA in the AWS SDK's default chain; the run Pod
+// receives the credentials in its handoff alone.
+//
 // A slot beyond the capacity, and every slot of a deleted pool, is
 // retired: its Worker is deleted; its launcher, once its run ends and
 // claiming none after it, is ended; its worker deregistered and then its

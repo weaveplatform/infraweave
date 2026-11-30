@@ -725,8 +725,17 @@ customer role:
 | External ID, module | `<account slug>@<integration ULID>@<module slug>@<read or write>` |
 | External ID, a stack's legacy AWS role | `<account slug>@<stack slug>`, for both sides |
 | Suffix | `read` for planning phases and proposed runs; `write` for applying, tasks, destroy runs and module test runs |
-| Assume role on worker | the integration's custom `externalId` when set |
+| Assume role on worker, `workerAssumeWith: WORKER_CREDENTIALS` (the default) | the integration's custom `externalId` when set, else the generated one; the worker calls `sts:AssumeRole` with its own ambient credentials (the AWS SDK's default chain: instance role, EKS Pod Identity, IRSA or environment) |
+| Assume role on worker, `workerAssumeWith: RUN_TOKEN` | none: the worker calls `sts:AssumeRoleWithWebIdentity` with the run's OIDC federation token, which takes no external ID or session tags, so a custom `externalId` is refused with `422` `validation-failed` |
 | `RoleSessionName` | `<run ULID>@<stack or module slug>@<account slug>`, cut to 64 characters |
+
+`workerAssumeWith` is infraweave's (DV-139). `WORKER_CREDENTIALS` keeps a
+role written for Spacelift's worker mode working unchanged; `RUN_TOKEN`
+serves a worker with no AWS identity of its own, whose role trusts the
+installation's OIDC provider instead. Either way the worker,
+`internal/agent/cloudauth` in the launcher's preparation, assumes the role
+for the integration's duration, up to 12 hours, and the server never holds
+the credentials.
 
 `installationAwsAccountId` answers the AWS account of the identity the
 server assumes roles with, read once through `sts:GetCallerIdentity`, so a
