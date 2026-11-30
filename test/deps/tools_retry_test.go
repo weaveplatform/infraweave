@@ -37,6 +37,9 @@ func (c *releaseWaitContext) Done() <-chan struct{} {
 // worker scenarios separately verify actual vendor archives and signatures.
 func releaseProbeServer(t *testing.T, serve func(http.ResponseWriter, *http.Request, int32, []byte)) *releaseProbe {
 	t.Helper()
+	backoff := downloadBackoff
+	downloadBackoff = func(int) time.Duration { return 0 }
+	t.Cleanup(func() { downloadBackoff = backoff })
 	p := &releaseProbe{}
 	body := []byte("verified pinned release")
 	r := chi.NewRouter()
@@ -63,13 +66,15 @@ func releaseProbeServer(t *testing.T, serve func(http.ResponseWriter, *http.Requ
 }
 
 func TestUnitReleaseRetriesTransientHTTPAndWireFailures(t *testing.T) {
-	for _, failure := range []string{"service unavailable", "connection closed", "partial body"} {
+	for _, failure := range []string{"service unavailable", "unclassed status", "connection closed", "partial body"} {
 		t.Run(failure, func(t *testing.T) {
 			p := releaseProbeServer(t, func(w http.ResponseWriter, r *http.Request, attempt int32, body []byte) {
 				if attempt == 1 {
 					switch failure {
 					case "service unavailable":
 						w.WriteHeader(http.StatusServiceUnavailable)
+					case "unclassed status":
+						w.WriteHeader(618)
 					case "connection closed":
 						conn, _, err := w.(http.Hijacker).Hijack()
 						if err != nil {
@@ -160,7 +165,7 @@ func TestUnitReleaseBoundsRetriesAndKeepsIntegrityFailuresTerminal(t *testing.T)
 			case "wrong checksum":
 				want = ErrToolChecksum
 			case "unavailable":
-				attempts = 3
+				attempts = downloadAttempts
 			case "wrong archive":
 				want = ErrToolArchive
 				p.tool.Bare = false
@@ -204,9 +209,10 @@ func TestUnitReleaseDoesNotCacheFailedPreparation(t *testing.T) {
 			ctx := t.Context()
 			want, attempts := ErrToolDownload, int32(1)
 			if failure == "retry exhausted" {
-				attempts = 3
+				attempts = downloadAttempts
 			}
 			if failure == "cancelled backoff" {
+				downloadBackoff = func(int) time.Duration { return time.Minute }
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithTimeout(ctx, 50*time.Millisecond)
 				defer cancel()
@@ -280,5 +286,35 @@ func TestUnitReleaseCancelledOwnerDoesNotCancelActiveWaiter(t *testing.T) {
 	entries, err := os.ReadDir(d.ToolCache)
 	if err != nil || len(entries) != 3 {
 		t.Fatalf("cancelled owner retained partial files: %v %v", entries, err)
+	}
+}
+
+func TestUnitDownloadStatusClasses(t *testing.T) {
+	for status, want := range map[int]bool{
+		http.StatusRequestTimeout: true, http.StatusTooManyRequests: true,
+		http.StatusInternalServerError: true, http.StatusServiceUnavailable: true,
+		http.StatusNetworkAuthenticationRequired: true, 520: true, 618: true, 99: true,
+		http.StatusForbidden: false, http.StatusNotFound: false, http.StatusGone: false,
+		http.StatusMovedPermanently: false,
+	} {
+		if got := transientStatus(status); got != want {
+			t.Errorf("transientStatus(%d) = %t, want %t", status, got, want)
+		}
+	}
+}
+
+func TestUnitDownloadBackoffDoublesWithJitter(t *testing.T) {
+	total := time.Duration(0)
+	for attempt := range downloadAttempts - 1 {
+		base := 250 * time.Millisecond << attempt
+		for range 50 {
+			if d := downloadBackoff(attempt); d < base || d >= 2*base {
+				t.Fatalf("attempt %d waits %v, want [%v, %v)", attempt, d, base, 2*base)
+			}
+		}
+		total += base
+	}
+	if total < 7*time.Second || total > 10*time.Second {
+		t.Errorf("the schedule's floor spans %v", total)
 	}
 }
