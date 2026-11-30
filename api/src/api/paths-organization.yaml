@@ -419,9 +419,11 @@ components:
         identityProviderHost and clientId; SAML exactly one of idpMetadata and idpMetadataURL, and
         nameIDFormat; GitHub OAuth clientId, organization and baseUrl. OIDC and SAML take claimMapping, whose
         entries map the targets subject, login, name, email and groups to the claim or attribute named in
-        value. Without an entry, login reads preferred_username, then email, then sub; name reads name, email
-        reads email and groups reads groups; an OIDC subject reads sub, while a SAML subject reads the NameID
-        under PERSISTENT and must be mapped under TRANSIENT and EMAIL_ADDRESS.
+        value. Without an entry, an OIDC login reads preferred_username, then email, then sub; name reads
+        name, email reads email, groups reads groups and the subject reads sub. A SAML subject reads the
+        NameID under PERSISTENT and must be mapped under TRANSIENT and EMAIL_ADDRESS; without an entry, its
+        login is the subject, its name the login, its email the NameID under EMAIL_ADDRESS, and its groups
+        read the Teams attribute.
       properties:
         baseUrl:
           description: GitHub OAuth. The GitHub server's https URL; https://github.com when absent.
