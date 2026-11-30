@@ -184,8 +184,9 @@ func (w *world) newSignIn(auth *authn.Service) *sso.SignIn {
 		}},
 	}
 	w.party = &relyingParty{st: w.sso}
+	w.gh = &gitHubServer{user: sso.GitHubUser{ID: 42, Login: "octo", Teams: []string{"ops"}, Role: sso.GitHubAdmin}}
 	return sso.NewSignIn(sso.SignInDeps{
-		Store: w.sso, Party: w.party, Admins: ssoAdmins{}, Drop: auth.Cache().Drop,
+		Store: w.sso, Party: w.party, GitHub: w.gh, Admins: ssoAdmins{}, Drop: auth.Cache().Drop,
 		PublicURL: publicURL, Idle: idle, MaxAge: maxAge, Now: func() time.Time { return t0 },
 	})
 }

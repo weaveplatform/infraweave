@@ -39,8 +39,9 @@ func (s *Store) RenameOrganization(ctx context.Context, org kernel.OrganizationI
 // IsOrganizationAdmin reports whether the member holds organization-admin
 // in org: through an organization_admins row, or because sess, its live
 // session, signed in through one of org's identity providers with that
-// provider's admin login, which holds the role without a row and only in
-// that session's line of account switches.
+// provider's admin login or with the organization admin role the provider
+// asserted, as a GitHub organization's admin, which holds the role without
+// a row and only in that session's line of account switches.
 //
 // ref: decision 0007 § "Tenancy"
 func (s *Store) IsOrganizationAdmin(ctx context.Context, org kernel.OrganizationID, member kernel.MemberID, sess kernel.ULID) (bool, error) {
@@ -50,7 +51,7 @@ func (s *Store) IsOrganizationAdmin(ctx context.Context, org kernel.Organization
 		OR EXISTS (SELECT 1 FROM sessions ss JOIN identity_providers p
 				ON p.organization_id = ss.organization_id AND p.id = ss.identity_provider_id
 			WHERE ss.id = $3 AND ss.organization_id = $1 AND ss.member_id = $2
-				AND p.admin_login = ss.login)`, org, member, sess).Scan(&ok); err != nil {
+				AND (p.admin_login = ss.login OR ss.idp_admin))`, org, member, sess).Scan(&ok); err != nil {
 		return false, fmt.Errorf("access: read organization admins: %w", sql.Unavailable(err))
 	}
 	return ok, nil

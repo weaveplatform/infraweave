@@ -80,7 +80,8 @@
 //
 // New reads auth.oidc_api_keys.ca_file. Otherwise none of its own: the
 // domain reaches PostgreSQL and the keyring through Deps, and OIDC issuers
-// over HTTPS through the oidc adapter.
+// over HTTPS through the oidc adapter and GitHub servers through the
+// githuboauth adapter, on the oidc adapter's client.
 //
 // # Dependencies
 //

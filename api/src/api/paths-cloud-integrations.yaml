@@ -618,7 +618,7 @@ paths:
         type: Mutation
       x-infraweave-cost: standard
       x-infraweave-divergence:
-        - DV-139
+        - DV-140
         - idempotency-key
         - rate-limit
       x-rest-style: create
@@ -895,7 +895,7 @@ paths:
         type: Mutation
       x-infraweave-cost: standard
       x-infraweave-divergence:
-        - DV-139
+        - DV-140
         - if-match
         - merge-patch
         - rate-limit

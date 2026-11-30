@@ -1399,6 +1399,15 @@
     {
       "id": "DV-139",
       "group": "Identity and access: decisions 0006 and 0007",
+      "spacelift": "`oauthRedirect`, `oauthToken` and `oauthUser` sign in to the one Spacelift account the host names, and `oauthToken` answers a GitHub token",
+      "infraweave": "Each takes an optional `organization` query parameter naming the organization to sign in to, which an installation with one organization does without. `oauthToken` answers the new browser session's ID, not a credential: the `__Host-infraweave_session` cookie it sets carries the credential. `oauthRedirect` also sets the `__Host-infraweave_sso` cookie to its `temporaryToken`, so GitHub's return to `/auth/github/callback` completes the sign-in in the same browser",
+      "why": "One installation serves many organizations, each with its own GitHub OAuth provider, and a browser session is an opaque cookie, never a token a script can read",
+      "impact": "A client on an installation with several organizations names one; a client that read `oauthToken`'s answer as a token holds a session ID that authenticates nothing",
+      "source": "[0006 Human login](../research/decisions/0006-authentication-and-tokens.md#human-login)"
+    },
+    {
+      "id": "DV-140",
+      "group": "Identity and access: decisions 0006 and 0007",
       "spacelift": "An AWS integration with `generateCredentialsInWorker` has the private worker call `sts:AssumeRole` with its own ambient credentials and the custom or generated external ID",
       "infraweave": "An AWS integration also carries `workerAssumeWith`: `WORKER_CREDENTIALS`, the default, assumes the role as Spacelift's worker does; `RUN_TOKEN` assumes it with the run's OIDC federation token through `sts:AssumeRoleWithWebIdentity`, needs no worker credentials, refuses a custom `externalID` with `422` `validation-failed` and applies only with `generateCredentialsInWorker`. An update that omits it sets `WORKER_CREDENTIALS`",
       "why": "A worker pool without an AWS identity of its own, such as one outside AWS, can still assume a role whose trust names the installation's OIDC provider, while a role written for Spacelift's worker mode keeps working unchanged",

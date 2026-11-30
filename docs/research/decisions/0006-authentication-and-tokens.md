@@ -729,7 +729,7 @@ customer role:
 | Assume role on worker, `workerAssumeWith: RUN_TOKEN` | none: the worker calls `sts:AssumeRoleWithWebIdentity` with the run's OIDC federation token, which takes no external ID or session tags, so a custom `externalId` is refused with `422` `validation-failed` |
 | `RoleSessionName` | `<run ULID>@<stack or module slug>@<account slug>`, cut to 64 characters |
 
-`workerAssumeWith` is infraweave's (DV-139). `WORKER_CREDENTIALS` keeps a
+`workerAssumeWith` is infraweave's (DV-140). `WORKER_CREDENTIALS` keeps a
 role written for Spacelift's worker mode working unchanged; `RUN_TOKEN`
 serves a worker with no AWS identity of its own, whose role trusts the
 installation's OIDC provider instead. Either way the worker,

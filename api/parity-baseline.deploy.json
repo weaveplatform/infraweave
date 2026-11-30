@@ -42,11 +42,6 @@
       "auditTrailWebhookSetHeaders",
       "searchAuditTrailEntries"
     ],
-    "Auth": [
-      "oauthRedirect",
-      "oauthToken",
-      "oauthUser"
-    ],
     "Billing": [
       "usage"
     ],

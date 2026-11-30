@@ -228,6 +228,9 @@ type Identity struct {
 	Groups []string
 	// SID is the provider's session, which a back-channel logout names.
 	SID string
+	// Admin reports that the provider asserted the organization admin
+	// role, as a GitHub organization's admins hold it.
+	Admin bool
 }
 
 // Identity reads an OIDC ID token's claims through the claim mapping: the

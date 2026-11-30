@@ -129,6 +129,7 @@ type Fake struct {
 	issued         int
 	logins         map[string]string
 	treeLimit      int
+	oauthState     *oauthState
 }
 
 // New returns a fake with no App, installation or repository, whose
@@ -303,6 +304,7 @@ func (f *Fake) TokenRequests() []TokenRequest {
 func (f *Fake) Handler() http.Handler {
 	r := chi.NewRouter()
 	r.Use(f.faults)
+	f.oauthRoutes(r)
 	r.Route("/api/v3", f.apiRoutes)
 	r.With(f.asInstallation).Post("/api/graphql", f.minimizeComment)
 	f.gitRoutes(r)
@@ -315,6 +317,7 @@ func (f *Fake) Handler() http.Handler {
 func (f *Fake) PublicHandler() http.Handler {
 	r := chi.NewRouter()
 	r.Use(f.faults)
+	f.oauthRoutes(r)
 	f.apiRoutes(r)
 	r.With(f.asInstallation).Post("/graphql", f.minimizeComment)
 	f.gitRoutes(r)
@@ -323,6 +326,7 @@ func (f *Fake) PublicHandler() http.Handler {
 
 func (f *Fake) apiRoutes(r chi.Router) {
 	r.Post("/app-manifests/{code}/conversions", f.convert)
+	f.userRoutes(r)
 	r.Group(func(r chi.Router) {
 		r.Use(f.asApp)
 		r.Get("/app", f.app)
@@ -370,10 +374,17 @@ func (f *Fake) faults(next http.Handler) http.Handler {
 		f.mu.Lock()
 		f.requests++
 		fault, until := f.fault, f.until
-		if !strings.HasPrefix(strings.TrimPrefix(r.URL.Path, "/api/v3"), f.scope) {
+		path := strings.TrimPrefix(r.URL.Path, "/api/v3")
+		if !strings.HasPrefix(path, f.scope) {
 			fault = None
 		}
+		if one, ok := f.takeOnce(path); ok {
+			fault, until = one, time.Now()
+		}
 		f.mu.Unlock()
+		if once(w, r, fault) {
+			return
+		}
 		switch fault {
 		case RateLimited:
 			w.Header().Set("X-RateLimit-Limit", "5000")

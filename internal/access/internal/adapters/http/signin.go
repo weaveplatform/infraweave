@@ -50,6 +50,7 @@ func (s SignIn) Routes(r chi.Router) {
 	r.Post(accessapi.OIDCBackchannelLogoutPattern, s.backchannel)
 	r.Get(accessapi.SAMLMetadataPattern, s.samlMetadata)
 	r.Post(accessapi.SAMLACSPattern, s.acs)
+	r.Get(accessapi.GitHubCallbackPattern, s.githubCallback)
 }
 
 // signInPage is what a sign-in page shows: an organization's form, its
@@ -313,6 +314,11 @@ func refusalOf(err error) refusal {
 		return refusal{
 			http.StatusUnauthorized, "unauthenticated",
 			"The identity provider's answer cannot be verified.",
+		}
+	case errors.Is(err, sso.ErrNotMember):
+		return refusal{
+			http.StatusForbidden, "forbidden",
+			"This GitHub user is not a member of the organization's GitHub organization.",
 		}
 	case errors.Is(err, sso.ErrDeactivated):
 		return refusal{http.StatusForbidden, "member-deactivated", "This member is deactivated."}

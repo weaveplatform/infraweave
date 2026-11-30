@@ -654,6 +654,9 @@ var apiOperations = sync.OnceValue(func() Operations {
 	ops[http.MethodPost+" "+accessapi.SAMLACSPattern] = Operation{
 		Public: true, Cost: ratelimit.Expensive,
 	}
+	ops[http.MethodGet+" "+accessapi.GitHubCallbackPattern] = Operation{
+		Public: true, Cost: ratelimit.Expensive,
+	}
 	// An identity link's page and its sign-ins are pages as a sign-in's
 	// are: the link's page takes no credential and names no feature, as
 	// the organization admin's link was gated already, and each start is

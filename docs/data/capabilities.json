@@ -134,8 +134,8 @@
         "lowestTier": "Free",
         "phase": "P3",
         "also": "P23 (`oauthRedirect`, `oauthToken`, `oauthUser`)",
-        "state": "partial",
-        "notes": "`apiKeyUser` and `logout` are served (P3); `cliConfirmationToken` and the OAuth operations arrive with their phases"
+        "state": "implemented",
+        "notes": "Every operation is served: `apiKeyUser`, `logout` and `cliConfirmationToken` (P3); `oauthRedirect`, `oauthToken` and `oauthUser` sign in through the organization's GitHub OAuth provider at github.com or GitHub Enterprise Server (P23), the organization the installation's sole one or named by an `organization` query parameter"
       }
     },
     {
@@ -215,7 +215,7 @@
         "phase": "P15",
         "also": "P25b (Intent project attachments)",
         "state": "partial",
-        "notes": "AWS integrations are stored in spaces, attached to stacks for read phases, write phases or both, and assumed for each run with an external ID fixed by the account, the integration, the stack and the side, by the server or, with `generateCredentialsInWorker`, by the worker with its own AWS identity or the run's federation token (P15, DV-139); Azure integrations are multi-tenant Entra applications the installation creates for a customer's tenant, attached to stacks with each stack's subscription (P15). `awsIntegrationExternalIdForScan` and the Intent project attachments are not served"
+        "notes": "AWS integrations are stored in spaces, attached to stacks for read phases, write phases or both, and assumed for each run with an external ID fixed by the account, the integration, the stack and the side, by the server or, with `generateCredentialsInWorker`, by the worker with its own AWS identity or the run's federation token (P15, DV-140); Azure integrations are multi-tenant Entra applications the installation creates for a customer's tenant, attached to stacks with each stack's subscription (P15). `awsIntegrationExternalIdForScan` and the Intent project attachments are not served"
       }
     },
     {
