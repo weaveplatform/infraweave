@@ -94,6 +94,8 @@ type gitHubWorld struct {
 	*signInWorld
 	gh       *gitHub
 	p, older sso.Provider
+	// others are the providers of other kinds signInWorld holds.
+	others int
 }
 
 func newGitHubWorld(t *testing.T) *gitHubWorld {
@@ -109,6 +111,7 @@ func newGitHubWorld(t *testing.T) *gitHubWorld {
 		OrganizationID: w.st.org.ID, ID: kernel.NewULID(), Kind: sso.GitHubOAuth, Name: "GitHub",
 		Settings: settings, EnabledAt: t0, Default: true,
 	}
+	w.others = len(w.st.ps)
 	w.st.ps = append(w.st.ps, w.older, w.p)
 	w.svc = sso.NewSignIn(sso.SignInDeps{
 		Store: w.st, Party: w.party, GitHub: w.gh, Admins: admins{admin: w.admin}, Features: &w.feat,
@@ -124,7 +127,8 @@ func TestUnitGitHubSignInThroughPages(t *testing.T) {
 	ctx := context.Background()
 	w := newGitHubWorld(t)
 	_, ps, err := w.svc.Organization(ctx, "acme")
-	if err != nil || len(ps) != 3 {
+	if err != nil || !slices.ContainsFunc(ps, func(p sso.Provider) bool { return p.ID == w.p.ID }) ||
+		!slices.ContainsFunc(ps, func(p sso.Provider) bool { return p.ID == w.older.ID }) {
 		t.Fatalf("the pages list %d providers: %v", len(ps), err)
 	}
 	st, err := w.svc.Start(ctx, sso.Start{Organization: "acme", Provider: w.p.ID.String(), ReturnTo: "/stacks"})
@@ -320,7 +324,7 @@ func TestUnitGitHubRedirectAndToken(t *testing.T) {
 		t.Errorf("a tier without the feature at the token: %v", err)
 	}
 	w.feat.refused = nil
-	w.st.ps = w.st.ps[:3]
+	w.st.ps = w.st.ps[:w.others]
 	if rd, err := w.svc.GitHubRedirect(ctx, "acme"); err != nil || rd.Enabled || rd.ProviderURL != "" {
 		t.Errorf("no GitHub OAuth provider: %+v, %v", rd, err)
 	}
@@ -348,7 +352,7 @@ func TestUnitGitHubUserSignIn(t *testing.T) {
 	if _, err := w.svc.GitHubUserSignIn(ctx, "nope", "t", ""); !errors.Is(err, port.ErrNotFound) {
 		t.Errorf("an unknown organization: %v", err)
 	}
-	w.st.ps = w.st.ps[:3]
+	w.st.ps = w.st.ps[:w.others]
 	if _, err := w.svc.GitHubUserSignIn(ctx, "acme", "t", ""); !errors.Is(err, sso.ErrNotOffered) {
 		t.Errorf("no GitHub OAuth provider: %v", err)
 	}

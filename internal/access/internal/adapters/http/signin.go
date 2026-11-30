@@ -48,6 +48,8 @@ func (s SignIn) Routes(r chi.Router) {
 	r.Get(accessapi.SignInProviderPattern, s.start)
 	r.Get(accessapi.OIDCCallbackPattern, s.callback)
 	r.Post(accessapi.OIDCBackchannelLogoutPattern, s.backchannel)
+	r.Get(accessapi.SAMLMetadataPattern, s.samlMetadata)
+	r.Post(accessapi.SAMLACSPattern, s.acs)
 	r.Get(accessapi.GitHubCallbackPattern, s.githubCallback)
 }
 
@@ -177,7 +179,7 @@ func (s SignIn) start(w http.ResponseWriter, r *http.Request) {
 		refuse(w, r, err)
 		return
 	}
-	w.Header().Add("Set-Cookie", requestCookie(st.Cookie, int(sso.RequestTTL.Seconds())))
+	w.Header().Add("Set-Cookie", requestCookie(st.Cookie, int(sso.RequestTTL.Seconds()), st.CrossSite))
 	redirect(w, r, st.Location)
 }
 
@@ -186,7 +188,7 @@ func (s SignIn) start(w http.ResponseWriter, r *http.Request) {
 // spent or was never this browser's.
 func (s SignIn) callback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	w.Header().Add("Set-Cookie", requestCookie("", -1))
+	w.Header().Add("Set-Cookie", requestCookie("", -1, false))
 	by, err := s.browser(r)
 	if err != nil {
 		refuse(w, r, err)
@@ -250,8 +252,16 @@ func (s SignIn) backchannel(w http.ResponseWriter, r *http.Request) {
 }
 
 // requestCookie is the Set-Cookie value of the cookie that binds a
-// started sign-in to its browser; a negative maxAge removes it.
-func requestCookie(value string, maxAge int) string {
+// started sign-in to its browser; a negative maxAge removes it. A
+// cross-site sign-in's cookie is SameSite=None: a SAML identity provider
+// posts its Response from its own site, and a browser sends a Lax cookie
+// with a cross-site navigation only when it is a GET.
+func requestCookie(value string, maxAge int, crossSite bool) string {
+	sameSite := http.SameSiteLaxMode
+	if crossSite {
+		sameSite = http.SameSiteNoneMode
+	}
+	//nolint:gosec // Secure and HttpOnly always; SameSite Lax, or None for a cross-site POST
 	return (&http.Cookie{
 		Name:     sso.RequestCookie,
 		Value:    value,
@@ -259,7 +269,7 @@ func requestCookie(value string, maxAge int) string {
 		MaxAge:   maxAge,
 		Secure:   true,
 		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
+		SameSite: sameSite,
 	}).String()
 }
 

@@ -120,7 +120,8 @@ func New(o Options) (*Verifier, error) {
 	}, nil
 }
 
-// Client is the verifier's outbound HTTPS client, which the GitHub adapter
+// Client is the verifier's outbound HTTPS client, which the SAML adapter
+// fetches identity provider metadata through and the GitHub adapter
 // reaches GitHub servers through, trusting the same roots.
 func (v *Verifier) Client() *http.Client { return v.client }
 

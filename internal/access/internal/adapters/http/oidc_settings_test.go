@@ -46,13 +46,14 @@ func TestUnitSSOError(t *testing.T) {
 		{"forbidden", orgadmin.ErrForbidden, http.StatusForbidden, problem.Forbidden.Slug, "ORGANIZATION_ADMIN"},
 		{"none", fmt.Errorf("%w: OIDC provider", port.ErrNotFound), http.StatusNotFound, problem.NotFound.Slug, ""},
 		{"a second", sso.ErrDefaultExists, http.StatusConflict, problem.AlreadyExists.Slug, ""},
+		{"unreachable", fmt.Errorf("%w: metadata", sso.ErrProvider), http.StatusBadGateway, problem.UpstreamError.Slug, ""},
 		{
 			"invalid", &organization.FieldError{Field: "identityProviderHost", Reason: "is not an https URL"},
 			http.StatusUnprocessableEntity, problem.ValidationFailed.Slug, "",
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			pe, ok := errors.AsType[*problem.Error](ssoError(c.err))
+			pe, ok := errors.AsType[*problem.Error](ssoError(c.err, sso.SAML))
 			if !ok {
 				t.Fatalf("ssoError(%v) is no problem", c.err)
 			}
@@ -61,7 +62,7 @@ func TestUnitSSOError(t *testing.T) {
 			}
 		})
 	}
-	if err := ssoError(down); !errors.Is(err, down) {
+	if err := ssoError(down, sso.OIDC); !errors.Is(err, down) {
 		t.Errorf("an unreachable store = %v", err)
 	}
 }

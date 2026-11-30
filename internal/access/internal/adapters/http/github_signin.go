@@ -20,7 +20,7 @@ import (
 // where it was going, signed in, as callback finishes an OIDC one.
 func (s SignIn) githubCallback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	w.Header().Add("Set-Cookie", requestCookie("", -1))
+	w.Header().Add("Set-Cookie", requestCookie("", -1, false))
 	by, err := s.browser(r)
 	if err != nil {
 		refuse(w, r, err)
@@ -67,7 +67,7 @@ func (s Server) OauthRedirect(ctx context.Context, req api.OauthRedirectRequestO
 		Enabled: rd.Enabled, ProviderUrl: rd.ProviderURL, TemporaryToken: rd.TemporaryToken,
 	}}
 	if rd.Enabled {
-		c := requestCookie(rd.TemporaryToken, int(sso.RequestTTL.Seconds()))
+		c := requestCookie(rd.TemporaryToken, int(sso.RequestTTL.Seconds()), false)
 		out.Headers.SetCookie = &c
 	}
 	return out, nil

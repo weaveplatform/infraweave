@@ -644,6 +644,16 @@ var apiOperations = sync.OnceValue(func() Operations {
 		Public: true, Cost: ratelimit.Expensive,
 	}
 	ops[http.MethodPost+" "+accessapi.OIDCBackchannelLogoutPattern] = Operation{Public: true}
+	// An organization's SAML service provider metadata is a document its
+	// identity provider reads unauthenticated. The assertion consumer
+	// service is a callback: a browser posts the identity provider's
+	// Response to it from the identity provider's site, so it takes no
+	// credential, and each post is an expensive draw, as it verifies
+	// signatures and may fetch the identity provider's metadata.
+	ops[http.MethodGet+" "+accessapi.SAMLMetadataPattern] = Operation{Public: true}
+	ops[http.MethodPost+" "+accessapi.SAMLACSPattern] = Operation{
+		Public: true, Cost: ratelimit.Expensive,
+	}
 	ops[http.MethodGet+" "+accessapi.GitHubCallbackPattern] = Operation{
 		Public: true, Cost: ratelimit.Expensive,
 	}

@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/crewjam/saml"
 	"github.com/cucumber/godog"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -32,8 +33,12 @@ type ssoSteps struct {
 	w *harness.World
 
 	local *deps.Issuer
-	mock  *deps.OAuth2Mock
-	ps    map[string]*ssoProvider
+	// idp is the scenario's SAML identity provider, in process.
+	idp *deps.SAMLIdP
+	// answer is the last Response the identity provider answered.
+	answer deps.SAMLAnswer
+	mock   *deps.OAuth2Mock
+	ps     map[string]*ssoProvider
 
 	// start is the last start's answer; callback the URL the provider
 	// sent the browser back to.
@@ -49,6 +54,10 @@ type ssoSteps struct {
 type ssoProvider struct {
 	id, client, issuer string
 	local              bool
+	// saml marks a SAML provider at the scenario's SAML identity
+	// provider, whose NameID format is format.
+	saml   bool
+	format saml.NameIDFormat
 	// next is the identity navikt's form signs in next.
 	next deps.Login
 }
@@ -88,9 +97,13 @@ func (s *ssoSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^replaying the logout token through ([AB]) answers 400$`, s.replay)
 	sc.Step(`^starting a sign-in through the provider "(\w+)" at ([AB]) eventually answers 403 with the code "([a-z-]+)"$`, s.eventuallyRefused)
 	s.registerLinking(sc)
+	s.registerSAML(sc)
 	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
 		if s.local != nil {
 			s.local.Close()
+		}
+		if s.idp != nil {
+			s.idp.Close()
 		}
 		return ctx, err
 	})
@@ -111,8 +124,16 @@ func (s *ssoSteps) servers(ctx context.Context, budget string) error {
 	if s.mock, err = w.Suite.Deps.OAuth2Mock(ctx); err != nil {
 		return err //nolint:wrapcheck // names itself
 	}
+	return s.serve(ctx, budget, append(iss.CertPEM(), s.mock.CertPEM()...))
+}
+
+// serve starts the scenario's two servers trusting the certificates in
+// pems through auth.oidc_api_keys.ca_file, with the operator key and the
+// expensive budget budget names, and seeds the home and sibling tenants.
+func (s *ssoSteps) serve(ctx context.Context, budget string, pems []byte) error {
+	w := s.w
 	ca := filepath.Join(w.Dir, "oidc-ca.pem")
-	if err := os.WriteFile(ca, append(iss.CertPEM(), s.mock.CertPEM()...), 0o600); err != nil {
+	if err := os.WriteFile(ca, pems, 0o600); err != nil {
 		return fmt.Errorf("oidc ca: %w", err)
 	}
 	auth := harness.OperatorAuth()
@@ -262,6 +283,9 @@ func (s *ssoSteps) signsIn(name, subject, raw string) error {
 	if err := json.Unmarshal([]byte(raw), &claims); err != nil {
 		return fmt.Errorf("%w: claims %s: %w", harness.ErrStep, raw, err)
 	}
+	if p.saml {
+		return s.samlSignsIn(p, subject, claims)
+	}
 	if p.local {
 		s.local.SignInNext(deps.Identity{Subject: subject, Claims: claims})
 	}
@@ -273,6 +297,9 @@ func (s *ssoSteps) signsInFaulty(name, subject, fault string) error {
 	p, err := s.named(name)
 	if err != nil {
 		return err
+	}
+	if p.saml {
+		return s.samlSignsInFaulty(p, subject, fault)
 	}
 	f, ok := deps.Faults[fault]
 	if !ok || !p.local {
@@ -332,6 +359,9 @@ func (s *ssoSteps) backTo(ctx context.Context, replica string) error {
 	}
 	if p == nil {
 		return fmt.Errorf("%w: the start sent the browser to %s", harness.ErrStep, loc)
+	}
+	if p.saml {
+		return s.samlBackTo(ctx, replica, loc)
 	}
 	client := s.mock.Client()
 	if p.local {

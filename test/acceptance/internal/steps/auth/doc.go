@@ -1,7 +1,8 @@
 // Package auth holds the acceptance steps of features/auth: the token
 // exchange and API sessions, API keys and personal keys, browser sign-in
-// and its sessions, sign-in through GitHub OAuth, break-glass sign-in,
-// the organization's identity providers, the OAuth server, signing tokens with a KMS key, and the
+// and its sessions, break-glass sign-in, the organization's identity
+// providers and the sign-in through its OIDC, SAML and GitHub OAuth
+// providers, the OAuth server, signing tokens with a KMS key, and the
 // federation issuer's discovery document and JWKS, read with no
 // credential and through go-oidc.
 //
@@ -18,6 +19,7 @@
 //
 // It builds on harness.World and harness.Jar, test/deps for Vault and the
 // waits on another replica, githubfake and harness.GitHubProxy for
-// GitHub, kernel for the IDs it seeds, platform/crypt
-// for a sealed column, go-jose to sign and go-oidc as a relying party.
+// GitHub, kernel for the IDs it seeds, platform/crypt for a sealed
+// column, go-jose to sign, go-oidc as a relying party, and crewjam/saml for
+// the NameID formats of the in-process SAML identity provider.
 package auth

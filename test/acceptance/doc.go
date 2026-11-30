@@ -10,7 +10,7 @@
 // scenario that needs a server its own infraweave all subprocess (or
 // scheduler, for a scenario about that mode), reading its listeners from
 // the JSON logs on its stdout, and starts the dependencies a selected
-// scenario's tags name (@postgres, @objectstore, @oidc, @vault, @vcs,
+// scenario's tags name (@postgres, @objectstore, @oidc, @saml, @vault, @vcs,
 // @docker, @terraform, @tofu, @terragrunt) once, on first use, from test/deps. Without a Docker daemon it skips the
 // scenarios that need one, unless INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1, which
 // fails the run instead. A failed scenario leaves its evidence in

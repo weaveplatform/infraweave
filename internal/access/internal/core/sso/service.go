@@ -69,6 +69,9 @@ type Deps struct {
 	// Discovery reads an OIDC provider's discovery document when the SSO
 	// tag creates one.
 	Discovery Discovery
+	// SAML reads a SAML provider's identity provider metadata when the SSO
+	// tag creates one.
+	SAML MetadataReader
 	// Drop drops a revoked session from this replica's cache at once.
 	Drop func(kernel.ULID)
 	Now  func() time.Time

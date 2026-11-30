@@ -101,6 +101,8 @@ type SignInRecord struct {
 type SignInDeps struct {
 	Store SignInStore
 	Party RelyingParty
+	// SAML is each organization's SAML service provider.
+	SAML SAMLParty
 	// GitHub speaks to the GitHub servers of GitHub OAuth providers.
 	GitHub GitHub
 	Admins Admins
@@ -142,10 +144,13 @@ type Start struct {
 
 // Started is where the browser goes, the authorization request, and the
 // value of the cookie that binds the request to it until Expires.
+// CrossSite is set when the provider answers with a cross-site POST, a
+// SAML Response, which a SameSite=Lax cookie does not reach.
 type Started struct {
-	Location string
-	Cookie   string
-	Expires  time.Time
+	Location  string
+	Cookie    string
+	Expires   time.Time
+	CrossSite bool
 }
 
 // Callback is the provider's answer as the browser brings it back.
@@ -167,8 +172,8 @@ type SignedIn struct {
 }
 
 // Organization reads the organization slug names and its providers a
-// browser may start a sign-in through: its enabled OIDC and GitHub OAuth
-// providers, oldest first. An unknown or malformed slug is port.ErrNotFound.
+// browser may start a sign-in through: its enabled OIDC, SAML and GitHub
+// OAuth providers, oldest first. An unknown or malformed slug is port.ErrNotFound.
 func (s *SignIn) Organization(ctx context.Context, slug string) (organization.Organization, []Provider, error) {
 	org, err := s.organization(ctx, slug)
 	if err != nil {
@@ -180,7 +185,7 @@ func (s *SignIn) Organization(ctx context.Context, slug string) (organization.Or
 	}
 	var out []Provider
 	for _, p := range all {
-		if (p.Kind == OIDC || p.Kind == GitHubOAuth) && p.Enabled() {
+		if (p.Kind == OIDC || p.Kind == SAML || p.Kind == GitHubOAuth) && p.Enabled() {
 			out = append(out, p)
 		}
 	}
@@ -238,6 +243,9 @@ func (s *SignIn) Start(ctx context.Context, in Start) (Started, error) {
 	if err != nil {
 		return Started{}, err
 	}
+	if p.Kind == SAML {
+		return s.startSAML(ctx, org, p, purpose, returnTo)
+	}
 	if p.Kind == GitHubOAuth {
 		return s.startGitHub(ctx, p, purpose, returnTo)
 	}
@@ -274,13 +282,13 @@ func (s *SignIn) Start(ctx context.Context, in Start) (Started, error) {
 
 // offered reports whether a sign-in for purpose starts through a provider
 // of kind k: any through an OIDC provider, and a sign-in or an enable
-// through a GitHub OAuth one, which asks GitHub for no fresh
-// authentication.
+// through a SAML or GitHub OAuth one, which asks its identity provider
+// for no fresh authentication.
 func offered(k Kind, purpose Purpose) bool {
 	switch k {
 	case OIDC:
 		return true
-	case GitHubOAuth:
+	case SAML, GitHubOAuth:
 		return purpose == PurposeSignIn || purpose == PurposeEnable
 	}
 	return false

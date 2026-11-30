@@ -342,7 +342,8 @@ func (s *Store) RevokeIdentitySessions(ctx context.Context, provider kernel.ULID
 }
 
 // ExpireSignIns deletes the sign-in requests that ended, consumed or
-// expired, before before, the logout tokens expired before it, and the
+// expired, before before, the logout tokens and SAML assertions expired
+// before it, and the
 // links that expired before it without completing.
 func (s *Store) ExpireSignIns(ctx context.Context, before time.Time) (int64, error) {
 	q := tx.Q(ctx, s.db)
@@ -360,5 +361,21 @@ func (s *Store) ExpireSignIns(ctx context.Context, before time.Time) (int64, err
 	if err != nil {
 		return 0, fmt.Errorf("access: expire links: %w", sql.Unavailable(err))
 	}
-	return reqs.RowsAffected() + toks.RowsAffected() + links.RowsAffected(), nil
+	assertions, err := q.Exec(ctx, `DELETE FROM saml_assertions WHERE expires_at < $1`, before)
+	if err != nil {
+		return 0, fmt.Errorf("access: expire SAML assertions: %w", sql.Unavailable(err))
+	}
+	return reqs.RowsAffected() + toks.RowsAffected() + links.RowsAffected() + assertions.RowsAffected(), nil
+}
+
+// AcceptSAMLAssertion records the hash of an assertion org accepted until
+// expires, and reports false when it is recorded already. The primary key
+// decides between two replicas given one assertion at once.
+func (s *Store) AcceptSAMLAssertion(ctx context.Context, org kernel.OrganizationID, hash []byte, expires time.Time) (bool, error) {
+	tag, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO saml_assertions (organization_id, assertion_hash, expires_at)
+		VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, org, hash, expires)
+	if err != nil {
+		return false, fmt.Errorf("access: record SAML assertion: %w", sql.Unavailable(err))
+	}
+	return tag.RowsAffected() == 1, nil
 }

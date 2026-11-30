@@ -1090,6 +1090,22 @@ func (UnimplementedStrict) RunStack(context.Context, RunStackRequestObject) (Run
 	return nil, &problem.NotImplementedError{OperationID: "runStack", Route: "GET /runs/{runId}/stack"}
 }
 
+func (UnimplementedStrict) SamlDelete(context.Context, SamlDeleteRequestObject) (SamlDeleteResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "samlDelete", Route: "DELETE /saml"}
+}
+
+func (UnimplementedStrict) SamlCreate(context.Context, SamlCreateRequestObject) (SamlCreateResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "samlCreate", Route: "POST /saml"}
+}
+
+func (UnimplementedStrict) SamlUpdate(context.Context, SamlUpdateRequestObject) (SamlUpdateResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "samlUpdate", Route: "PUT /saml"}
+}
+
+func (UnimplementedStrict) SamlSettings(context.Context, SamlSettingsRequestObject) (SamlSettingsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "samlSettings", Route: "GET /saml/settings"}
+}
+
 func (UnimplementedStrict) Seats(context.Context, SeatsRequestObject) (SeatsResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "seats", Route: "GET /seats"}
 }
