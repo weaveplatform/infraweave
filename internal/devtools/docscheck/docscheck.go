@@ -80,6 +80,9 @@ func Check(repo fs.FS) ([]Finding, error) {
 	if err := c.tags(); err != nil {
 		return nil, fmt.Errorf("docscheck: %w", err)
 	}
+	if err := c.ownTags(); err != nil {
+		return nil, fmt.Errorf("docscheck: %w", err)
+	}
 	if err := c.supersededOperations(); err != nil {
 		return nil, fmt.Errorf("docscheck: %w", err)
 	}

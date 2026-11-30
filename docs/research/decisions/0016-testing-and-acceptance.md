@@ -333,9 +333,10 @@ operations it calls are the reference's `terraform-operations.json`, or the
 record's `calls` where the provider calls a query another file declares. The
 register's states stay hand-maintained (report 30, PD-12);
 `specref parity --states --check` fails when a recorded state claims more
-than the computed one, so the register cannot claim more than the tests
-show. A recorded `superseded` is a scope decision, not a claim the tests
-could show, so it never claims more. The scope behind the states is
+or less than the computed one, so the register can neither claim more than
+the tests show nor leave a delivered capability recorded below its
+evidence. A recorded `superseded` is a scope decision, not a claim the
+tests could show, so it never claims more or less. The scope behind the states is
 [0021](0021-capability-scope-and-supersession.md)'s.
 
 ### The Terraform provider parity oracle

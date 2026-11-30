@@ -53,7 +53,8 @@
 // The missing list is checked against the accepted baseline.
 // ParityReport.States computes each capabilities record's state from the
 // outcomes and godog's cucumber report (ReadCucumber), by the three-scenario
-// evidence rule, and StateClaims lists the records that claim more.
+// evidence rule; StateClaims lists the records that claim more and
+// StateClaimsLess those that claim less.
 //
 // ref: decisions 0003, 0007, 0016 and 0022; report 02
 //

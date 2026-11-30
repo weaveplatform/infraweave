@@ -150,9 +150,17 @@ func TestUnitStateClaims(t *testing.T) {
 	if d := cmp.Diff(want, StateClaims(st)); d != "" {
 		t.Errorf("claims (-want +got):\n%s", d)
 	}
+	// A superseded record that the results show missing is a decision, not
+	// a claim, so only tag:Account claims less.
+	if d := cmp.Diff([]string{
+		"tag:Account claims partial, and the acceptance results show implemented over 1 operations",
+	}, StateClaimsLess(st)); d != "" {
+		t.Errorf("claims less (-want +got):\n%s", d)
+	}
 	text := StatesText(st)
 	for _, line := range []string{
 		"tag:Stacks: recorded implemented, computed partial  claims more\n",
+		"tag:Account: recorded partial, computed implemented  claims less\n",
 		"tag:Policies: recorded superseded, computed superseded\n",
 		"resource:spacelift_context: recorded superseded, computed missing\n",
 	} {
