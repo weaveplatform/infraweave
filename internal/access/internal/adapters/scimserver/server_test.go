@@ -527,6 +527,7 @@ func TestUnitRefusals(t *testing.T) {
 			core.ErrMutability: "mutability", core.ErrUniqueness: "uniqueness",
 		}[err])
 	}
+	p.fail = errors.New("boom")
 	want(t, call(t, h, http.MethodGet, "/Users", ""), http.StatusInternalServerError, "")
 	want(t, call(t, h, http.MethodGet, "/Groups", ""), http.StatusInternalServerError, "")
 	want(t, call(t, h, http.MethodPost, "/.search", `{"schemas":["urn:ietf:params:scim:api:messages:2.0:SearchRequest"]}`),
