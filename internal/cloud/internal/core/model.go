@@ -5,15 +5,16 @@ import (
 	"fmt"
 	"time"
 
+	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 )
 
 // Integration is an AWS integration: a role in a customer's AWS account
 // that runs of the stacks it attaches to assume. Worker is
 // generateCredentialsInWorker: a private worker assumes the role, with
-// ExternalID when it is set, and the server never does. A Legacy
-// integration is the one a stack's legacy AWS role made, bound to that
-// stack alone.
+// ExternalID when it is set, and the server never does. AssumeWith is
+// the credential that worker assumes it with. A Legacy integration is the
+// one a stack's legacy AWS role made, bound to that stack alone.
 type Integration struct {
 	Account    kernel.AccountID
 	ID         kernel.ULID
@@ -23,6 +24,7 @@ type Integration struct {
 	Region     *string
 	Duration   int32
 	Worker     bool
+	AssumeWith cloudapi.AssumeWith
 	ExternalID string
 	Labels     []string
 	Autoattach bool
@@ -70,7 +72,7 @@ func AutoID(integration, stack kernel.ULID) string {
 
 // Input is what a create or an update sets of an integration. Space is
 // the space's slug, the account's top space when empty; Duration nil is
-// DefaultDuration.
+// DefaultDuration, and AssumeWith empty is AssumeWithWorkerCredentials.
 type Input struct {
 	Name       string
 	Space      string
@@ -78,6 +80,7 @@ type Input struct {
 	Region     *string
 	Duration   *int32
 	Worker     bool
+	AssumeWith cloudapi.AssumeWith
 	ExternalID string
 	Labels     []string
 	Autoattach bool

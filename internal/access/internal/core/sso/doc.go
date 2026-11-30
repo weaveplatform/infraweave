@@ -12,7 +12,10 @@
 // claim mapping must name unless it is PERSISTENT; GitHub OAuth a base URL
 // (https://github.com by default), a client ID and the GitHub
 // organization's login. The claim mapping maps the targets subject, login,
-// name, email and groups to claims; Claims applies the defaults (an OIDC
+// name, email and groups to claims, and an OIDC or SAML provider's
+// scimSubject names the SCIM user attribute its subject equals
+// (SubjectAttribute: userName by default, or externalId); Claims applies
+// the defaults (an OIDC
 // subject from sub, login from preferred_username, then email, then sub,
 // groups from groups; a SAML provider's groups from Teams). The issuer, client ID, kind, NameID format, base URL
 // and GitHub organization never change: Settings.Change refuses another
@@ -61,7 +64,9 @@
 // mapping's subject claim, a verified email only, the groups as strings
 // unless _claim_names replaced them, and sid. ResolveMember decides the
 // member: the identity's, refused when deactivated; else the one pending
-// member invited under the login; else a new one. The store writes the
+// member invited under the login; else a new one. Through a provider a
+// SCIM client manages, an identity no member holds is ErrNotProvisioned,
+// so only provisioned members sign in. The store writes the
 // member and a WEB session of actor kind user in no account, replacing the
 // member's live one, with the groups as its original teams. A link's
 // sign-in carries the link and the member whose session the browser

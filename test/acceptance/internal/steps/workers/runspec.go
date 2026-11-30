@@ -264,8 +264,8 @@ func (w *workerSteps) open(csr string) (wire.RunSpecSecrets, error) {
 var awsVariables = []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SECURITY_TOKEN", "AWS_SESSION_TOKEN"}
 
 // assumes checks that the last answer, a run's specification, has its
-// worker assume role alone, for the integration kept as integration and
-// named name, with the external ID, session name, duration, region and
+// worker assume role alone, with its own AWS credentials, for the
+// integration kept as integration and named name, with the external ID, session name, duration, region and
 // session tags given, the tags as key=value, comma-separated and sorted by
 // key; and that its clear part names no AWS credential variable.
 func (w *workerSteps) assumes(role, integration, name, external, session string, seconds int, region, tags string) error {
@@ -290,7 +290,7 @@ func (w *workerSteps) assumes(role, integration, name, external, session string,
 	if a.RoleArn != role || a.IntegrationId != w.w.IDs[integration] || a.Integration != name ||
 		a.ExternalId != w.w.Resolve(external) || a.SessionName != w.w.Resolve(session) ||
 		int(a.DurationSeconds) != seconds || a.Region == nil || *a.Region != region ||
-		strings.Join(got, ",") != w.w.Resolve(tags) {
+		strings.Join(got, ",") != w.w.Resolve(tags) || string(a.AssumeWith) != "WORKER_CREDENTIALS" {
 		return fmt.Errorf("%w: the specification assumes %+v", harness.ErrStep, a)
 	}
 	return nil

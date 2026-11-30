@@ -53,8 +53,8 @@ CREATE INDEX api_keys_owner_member ON api_keys (owner_user_id) WHERE owner_user_
 
 -- Every token but the federation, worker and run tokens has a session row,
 -- whose ID is the token's jti, so revoking the session revokes the token.
--- account_id is null for an organization, break-glass or operator
--- principal and for a member no account admits; member_id is null for all
+-- account_id is null for an organization, break-glass, operator or SCIM
+-- client principal and for a member no account admits; member_id is null for all
 -- but a person's sessions. Only an operator's session belongs to no
 -- organization.
 CREATE TABLE sessions (
@@ -64,7 +64,7 @@ CREATE TABLE sessions (
     channel              text        NOT NULL
         CHECK (channel IN ('UNKNOWN', 'WEB', 'TERRAFORM_CLI', 'INFRAWEAVECTL')),
     actor_kind           text        NOT NULL
-        CHECK (actor_kind IN ('user', 'api_key', 'run', 'organization', 'break_glass', 'operator')),
+        CHECK (actor_kind IN ('user', 'api_key', 'run', 'organization', 'break_glass', 'operator', 'scim')),
     actor_id             uuid        NOT NULL,
     member_id            uuid,
     login                text        NOT NULL DEFAULT '',
@@ -112,7 +112,7 @@ CREATE TABLE sessions (
     FOREIGN KEY (organization_id, member_id)
         REFERENCES members (organization_id, id) ON DELETE RESTRICT,
     CHECK ((organization_id IS NULL) = (actor_kind = 'operator')),
-    CHECK (account_id IS NULL OR actor_kind NOT IN ('organization', 'break_glass', 'operator'))
+    CHECK (account_id IS NULL OR actor_kind NOT IN ('organization', 'break_glass', 'operator', 'scim'))
 );
 COMMENT ON TABLE sessions IS
     'global: a session may belong to an organization and no account';

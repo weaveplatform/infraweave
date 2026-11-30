@@ -31,7 +31,10 @@ import (
 // ref: decision 0006 § "OIDC federation token"
 // ref: report 12 section 7
 type federationSteps struct {
-	w     *harness.World
+	w *harness.World
+	// sts is the scenario's AWS STS for its servers and launchers, which
+	// verifies federation tokens too once it is served.
+	sts   *stsSteps
 	aws   *awsfake.Fake
 	gcp   *gcpfake.Fake
 	entra *entrafake.Fake
@@ -87,17 +90,26 @@ func (t toReplica) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // serve starts the three token services on the host's loopback, where the
 // scenario's run containers reach them, each discovering issuers through
-// replica, and keeps their URLs as aws.sts, gcp.url and entra.url.
+// replica, and keeps their URLs as aws.sts, gcp.url and entra.url. A
+// scenario that serves AWS STS for its servers and launchers keeps that
+// one fake as AWS's token service, so a worker's role assumed with the
+// run's token is verified where the launcher calls.
 func (f *federationSteps) serve(replica string) error {
 	if f.aws != nil {
 		return fmt.Errorf("%w: the token services are already served", harness.ErrStep)
 	}
 	client := &http.Client{Transport: toReplica{w: f.w, replica: replica}, Timeout: 30 * time.Second}
 	f.aws, f.gcp, f.entra = awsfake.New(), gcpfake.New(), entrafake.New()
+	served := map[string]http.Handler{"aws.sts": f.aws, "gcp.url": f.gcp, "entra.url": f.entra}
+	if f.sts.fake != nil {
+		f.aws = f.sts.fake
+		f.w.IDs["aws.sts"] = f.sts.srv.URL
+		delete(served, "aws.sts")
+	}
 	f.aws.SetIssuerClient(client)
 	f.gcp.SetIssuerClient(client)
 	f.entra.SetIssuerClient(client)
-	for name, h := range map[string]http.Handler{"aws.sts": f.aws, "gcp.url": f.gcp, "entra.url": f.entra} {
+	for name, h := range served {
 		srv := httptest.NewServer(h)
 		f.srvs = append(f.srvs, srv)
 		u, err := url.Parse(srv.URL)

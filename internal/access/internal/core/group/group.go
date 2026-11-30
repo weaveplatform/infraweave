@@ -36,6 +36,10 @@ type Group struct {
 	// Version is raised by every change of the group; a conditional
 	// change names the version it expects.
 	Version int64
+	// SCIMExternalID is the externalId of the organization's SCIM group of
+	// the group's name, its oldest when several providers' are; nil when
+	// none is.
+	SCIMExternalID *string
 }
 
 // Store keeps the account's groups. A group of another account is

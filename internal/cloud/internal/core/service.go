@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -102,6 +104,22 @@ func check(at string, in Input) (int32, error) {
 		add("externalID", kernel.ReasonRule,
 			"A custom external ID applies only with generateCredentialsInWorker.")
 	}
+	switch assumeWith(in) {
+	case cloudapi.AssumeWithWorkerCredentials:
+	case cloudapi.AssumeWithRunToken:
+		if !in.Worker {
+			add("workerAssumeWith", kernel.ReasonRule,
+				"RUN_TOKEN applies only with generateCredentialsInWorker.")
+		}
+		// sts:AssumeRoleWithWebIdentity takes no external ID, so a custom
+		// one would be stored and never checked by the role.
+		if in.ExternalID != "" && in.Worker {
+			add("externalID", kernel.ReasonRule,
+				"A custom external ID applies only when the worker assumes the role with its own credentials.")
+		}
+	default:
+		add("workerAssumeWith", kernel.ReasonFormat, "workerAssumeWith is WORKER_CREDENTIALS or RUN_TOKEN.")
+	}
 	if len(errs) > 0 {
 		return 0, &kernel.Invalid{Detail: invalidDetail, Errors: errs}
 	}
@@ -116,10 +134,16 @@ func labels(in []string) []string {
 	return slices.Compact(out)
 }
 
+// assumeWith is in's AssumeWith, AssumeWithWorkerCredentials when empty.
+func assumeWith(in Input) cloudapi.AssumeWith {
+	return cmp.Or(in.AssumeWith, cloudapi.AssumeWithWorkerCredentials)
+}
+
 // apply sets in's fields on i, in space.
 func apply(i *Integration, space kernel.ULID, duration int32, in Input) {
 	i.Space, i.Name, i.RoleARN, i.Region = space, strings.TrimSpace(in.Name), in.RoleARN, in.Region
 	i.Duration, i.Worker, i.ExternalID = duration, in.Worker, in.ExternalID
+	i.AssumeWith = assumeWith(in)
 	i.Labels, i.Autoattach, i.TagSession = labels(in.Labels), in.Autoattach, in.TagSession
 }
 

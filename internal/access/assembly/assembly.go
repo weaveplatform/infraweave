@@ -9,6 +9,7 @@ import (
 	"os"
 	"time"
 
+	scimerrors "github.com/elimity-com/scim/errors"
 	"github.com/go-chi/chi/v5"
 	jose "github.com/go-jose/go-jose/v4"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/adapters/oidc"
 	"github.com/weaveplatform/infraweave/internal/access/internal/adapters/pg"
 	"github.com/weaveplatform/infraweave/internal/access/internal/adapters/saml"
+	"github.com/weaveplatform/infraweave/internal/access/internal/adapters/scimserver"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/apikey"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/authn"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/authz"
@@ -31,6 +33,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/reviewmeta"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/role"
+	"github.com/weaveplatform/infraweave/internal/access/internal/core/scim"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/session"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/settings"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/space"
@@ -166,8 +169,11 @@ type Domain struct {
 	bindings       *binding.Service
 	holders        *holder.Service
 	oauth          *oauth.Service
-	spaces         *space.Service
-	manual         bool
+	scim           *scim.Clients
+	// scimServer is the SCIM v2 service provider at accessapi.SCIMBaseURL.
+	scimServer nethttp.Handler
+	spaces     *space.Service
+	manual     bool
 	// publicURL is server.public_url, whose origin a browser session's
 	// write must carry.
 	publicURL string
@@ -248,6 +254,7 @@ func New(d Deps) (*Domain, error) {
 		Audience:           d.Audience,
 		Operators:          d.Settings.Operator.operators(),
 		OperatorAudience:   d.OperatorAudience,
+		SCIMAudience:       scim.Audience(d.PublicURL),
 		TTL:                d.Settings.Tokens.API.TTL,
 		WorkerTTL:          d.Settings.Tokens.Worker.TTL,
 		RunTTL:             d.Settings.Tokens.Run.TTL,
@@ -275,18 +282,23 @@ func New(d Deps) (*Domain, error) {
 		Now:            now,
 	})
 	orgs := operator.NewService(operator.Deps{Store: store, Drop: auth.Cache().Drop, Now: now})
-	grants := oauth.NewService(oauth.Deps{
-		Store:      store,
-		Tokens:     tokens,
-		Drop:       auth.Cache().Drop,
-		PublicURL:  d.PublicURL,
-		AccessTTL:  d.Settings.Tokens.OAuthAccess.TTL,
-		RefreshTTL: d.Settings.Tokens.OAuthRefresh.TTL,
-		CodeTTL:    d.Settings.Tokens.OAuthCode.TTL,
-		Now:        now,
-	})
 	orgAdmin := orgadmin.NewService(orgadmin.Deps{
 		Store: store, Features: d.Features, Drop: auth.Cache().Drop, Now: now,
+	})
+	scimClients := scim.NewClients(scim.ClientDeps{
+		Store: store, Admins: orgAdmin, Tokens: tokens, Features: d.Features,
+		Drop: auth.Cache().Drop, PublicURL: d.PublicURL, Now: now,
+	})
+	grants := oauth.NewService(oauth.Deps{
+		Store:        store,
+		Tokens:       tokens,
+		Confidential: scimClients,
+		Drop:         auth.Cache().Drop,
+		PublicURL:    d.PublicURL,
+		AccessTTL:    d.Settings.Tokens.OAuthAccess.TTL,
+		RefreshTTL:   d.Settings.Tokens.OAuthRefresh.TTL,
+		CodeTTL:      d.Settings.Tokens.OAuthCode.TTL,
+		Now:          now,
 	})
 	// GitHub is reached through the verifier's client, so a GitHub
 	// Enterprise Server under a private CA is trusted by the same ca_file.
@@ -296,6 +308,12 @@ func New(d Deps) (*Domain, error) {
 		Drop: auth.Cache().Drop, PublicURL: d.PublicURL,
 		Idle: d.Settings.Session.IdleTimeout, MaxAge: d.Settings.Session.MaxAge, Now: now,
 	})
+	scimServer, err := scimserver.New(scim.NewProvisioner(scim.Deps{
+		Store: store, Features: d.Features, Drop: auth.Cache().Drop, Now: now,
+	}), scim.Audience(d.PublicURL), slog.Default())
+	if err != nil {
+		return nil, fmt.Errorf("access: SCIM service provider: %w", err)
+	}
 	links := linking.NewService(linking.Deps{
 		Store: store, Admins: orgAdmin, SignIn: signIn, Drop: auth.Cache().Drop,
 		PublicURL: d.PublicURL, Now: now,
@@ -339,8 +357,10 @@ func New(d Deps) (*Domain, error) {
 		bindings: binding.NewService(
 			binding.Deps{Store: store, Authz: decide},
 		),
-		holders: holder.NewService(store, decide),
-		oauth:   grants,
+		holders:    holder.NewService(store, decide),
+		oauth:      grants,
+		scim:       scimClients,
+		scimServer: scimServer,
 		spaces: space.NewService(
 			space.Deps{Store: store, Authz: decide, Now: now},
 		),
@@ -370,7 +390,7 @@ func (d *Domain) API() AccessAPI {
 		Auth: d.authn, Keys: d.keys, Authz: d.authz, Spaces: d.spaces, Accounts: d.store,
 		Settings: d.settings, Orgs: d.orgAdmin, Providers: d.providers, SignIn: d.signIn, Users: d.users,
 		Groups: d.groups, Roles: d.roles,
-		Bindings: d.bindings, Holders: d.holders, OAuth: d.oauth, Linking: d.linking,
+		Bindings: d.bindings, Holders: d.holders, OAuth: d.oauth, Linking: d.linking, SCIM: d.scim,
 		Atomic: d.store.Atomic,
 	})
 }
@@ -427,7 +447,17 @@ func (d *Domain) Routes(r chi.Router) {
 				problem.Write(w, problem.NotImplemented.New("No access domain serves this route."))
 			})
 		}
+		for _, p := range accessapi.SCIMPatterns {
+			r.HandleFunc(p, func(w nethttp.ResponseWriter, _ *nethttp.Request) {
+				scimserver.Write(w, scimerrors.ScimError{
+					Status: nethttp.StatusNotImplemented, Detail: "No access domain serves this route.",
+				})
+			})
+		}
 		return
+	}
+	for _, p := range accessapi.SCIMPatterns {
+		r.Handle(p, d.scimServer)
 	}
 	http.NewLogin(d.authn, d.publicURL).Routes(r)
 	http.NewSignIn(d.signIn, d.authn).Routes(r)
@@ -462,6 +492,18 @@ func (d *Domain) OperatorAuthenticator() accessapi.Authenticator {
 // API's requests, accepting worker session tokens alone.
 func (d *Domain) WorkerAuthenticator() accessapi.Authenticator {
 	return http.NewWorkerAuthenticator(d.authn)
+}
+
+// SCIMAuthenticator is the middleware that authenticates the SCIM service
+// provider's requests, accepting SCIM client tokens alone; a nil domain's
+// refuses every request.
+func (d *Domain) SCIMAuthenticator() accessapi.Authenticator {
+	if d == nil {
+		return scimserver.NewAuthenticator(func(context.Context, string) (kernel.Principal, token.Claims, error) {
+			return kernel.Principal{}, token.Claims{}, authn.ErrUnauthenticated
+		})
+	}
+	return scimserver.NewAuthenticator(d.authn.AuthenticateSCIM)
 }
 
 // StateAuthenticator is the middleware that authenticates the state

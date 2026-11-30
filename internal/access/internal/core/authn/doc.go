@@ -28,7 +28,8 @@
 // AuthenticateWorker for the worker API, admitting worker session tokens
 // alone as a principal of kind worker, and AuthenticateRunner for the
 // worker API's calls of a claimed run, admitting run tokens alone as a
-// principal of kind runner. Exchanges authenticates an API key sent with
+// principal of kind runner, and AuthenticateSCIM for /scim/v2, admitting
+// a SCIM client's token, of aud Deps.SCIMAudience, alone. Exchanges authenticates an API key sent with
 // every request, as the state backend's clients send one, through the
 // token Exchange trades it for, kept by the key's ID and the SHA-256 of
 // its secret until ExchangeMargin before it expires, and traded again

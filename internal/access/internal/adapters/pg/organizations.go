@@ -189,6 +189,9 @@ var deleteOrganization = []string{
 	`DELETE FROM space_closure
 		WHERE account_id IN (SELECT id FROM accounts WHERE organization_id = $1)`,
 	`DELETE FROM spaces WHERE account_id IN (SELECT id FROM accounts WHERE organization_id = $1)`,
+	`DELETE FROM scim_groups WHERE organization_id = $1`,
+	`DELETE FROM scim_users WHERE organization_id = $1`,
+	`DELETE FROM scim_clients WHERE organization_id = $1`,
 	`DELETE FROM member_identities WHERE organization_id = $1`,
 	`DELETE FROM identity_providers WHERE organization_id = $1`,
 	`DELETE FROM organization_keys WHERE organization_id = $1`,
@@ -199,8 +202,9 @@ var deleteOrganization = []string{
 }
 
 // DeleteOrganization deletes the organization id with its accounts,
-// members, their identities, identity providers, organization admins, API
-// keys, organization keys, sessions and break-glass credential, and
+// members, their identities, identity providers with their SCIM clients,
+// users and groups, organization admins, API keys, organization keys,
+// sessions and break-glass credential, and
 // records e, in one transaction. Each of its live sessions is revoked
 // first, so every replica drops it from its cache, and returned.
 func (s *Store) DeleteOrganization(ctx context.Context, id kernel.OrganizationID, e kernel.OrganizationAuditEntry) ([]kernel.ULID, error) {

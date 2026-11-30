@@ -2,7 +2,8 @@
 // exchange and API sessions, API keys and personal keys, browser sign-in
 // and its sessions, break-glass sign-in, the organization's identity
 // providers and the sign-in through its OIDC, SAML and GitHub OAuth
-// providers, the OAuth server, signing tokens with a KMS key, the
+// providers, provisioning through SCIM with a SCIM client's tokens, the
+// OAuth server, signing tokens with a KMS key, the
 // federation issuer's discovery document and JWKS, read with no
 // credential and through go-oidc, and the generic relying parties of a
 // run's federation token: Vault's jwt auth method and a Kubernetes API
@@ -12,7 +13,8 @@
 // # Input and output
 //
 // It sends requests to the scenario's servers through pkg/sdk and the
-// browser's cookie jar, seeds and reads their database through SQL,
+// browser's cookie jar, and a SCIM client's credentials to their token
+// endpoint, seeds and reads their database through SQL,
 // plays GitHub's authorization page against githubfake, creates Vault
 // Transit keys for KMS signing, and opens a signing key's
 // sealed private half under the scenario's keyring to sign a token a

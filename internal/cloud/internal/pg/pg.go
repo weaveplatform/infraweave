@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/core"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/audit"
@@ -74,14 +75,16 @@ var _ core.Store = (*Store)(nil)
 
 // columns are an integration's columns as scan reads them.
 const columns = `account_id, id, space_id, name, role_arn, region, duration_seconds,
-	generate_credentials_in_worker, external_id, labels, autoattach_enabled, tag_assume_role,
-	legacy, created_at, updated_at, version`
+	generate_credentials_in_worker, worker_assume_with, external_id, labels, autoattach_enabled,
+	tag_assume_role, legacy, created_at, updated_at, version`
 
 func scan(row pgx.Row) (core.Integration, error) {
 	var i core.Integration
+	var with string
 	err := row.Scan(&i.Account, &i.ID, &i.Space, &i.Name, &i.RoleARN, &i.Region, &i.Duration,
-		&i.Worker, &i.ExternalID, &i.Labels, &i.Autoattach, &i.TagSession, &i.Legacy,
+		&i.Worker, &with, &i.ExternalID, &i.Labels, &i.Autoattach, &i.TagSession, &i.Legacy,
 		&i.CreatedAt, &i.UpdatedAt, &i.Version)
+	i.AssumeWith = cloudapi.AssumeWith(with)
 	return i, err //nolint:wrapcheck // callers name the read
 }
 
@@ -104,9 +107,9 @@ func violated(err error) string {
 // Create writes a new integration.
 func (s *Store) Create(ctx context.Context, i core.Integration) error {
 	_, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO aws_integrations (`+columns+`)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
-		i.Account, i.ID, i.Space, i.Name, i.RoleARN, i.Region, i.Duration, i.Worker, i.ExternalID,
-		i.Labels, i.Autoattach, i.TagSession, i.Legacy, i.CreatedAt, i.UpdatedAt, i.Version)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+		i.Account, i.ID, i.Space, i.Name, i.RoleARN, i.Region, i.Duration, i.Worker, string(i.AssumeWith),
+		i.ExternalID, i.Labels, i.Autoattach, i.TagSession, i.Legacy, i.CreatedAt, i.UpdatedAt, i.Version)
 	return written(err, i)
 }
 
@@ -126,10 +129,10 @@ func (s *Store) Write(ctx context.Context, i core.Integration) error {
 	tag, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE aws_integrations SET space_id = $3, name = $4,
 			role_arn = $5, region = $6, duration_seconds = $7, generate_credentials_in_worker = $8,
 			external_id = $9, labels = $10, autoattach_enabled = $11, tag_assume_role = $12,
-			updated_at = $13, version = $14
+			updated_at = $13, version = $14, worker_assume_with = $15
 		WHERE account_id = $1 AND id = $2`,
 		i.Account, i.ID, i.Space, i.Name, i.RoleARN, i.Region, i.Duration, i.Worker, i.ExternalID,
-		i.Labels, i.Autoattach, i.TagSession, i.UpdatedAt, i.Version)
+		i.Labels, i.Autoattach, i.TagSession, i.UpdatedAt, i.Version, string(i.AssumeWith))
 	if err := written(err, i); err != nil {
 		return err
 	}

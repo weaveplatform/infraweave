@@ -1106,6 +1106,22 @@ func (UnimplementedStrict) SamlSettings(context.Context, SamlSettingsRequestObje
 	return nil, &problem.NotImplementedError{OperationID: "samlSettings", Route: "GET /saml/settings"}
 }
 
+func (UnimplementedStrict) DeleteOauthClientForSCIM(context.Context, DeleteOauthClientForSCIMRequestObject) (DeleteOauthClientForSCIMResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "deleteOauthClientForSCIM", Route: "DELETE /scim-settings"}
+}
+
+func (UnimplementedStrict) ScimSettings(context.Context, ScimSettingsRequestObject) (ScimSettingsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "scimSettings", Route: "GET /scim-settings"}
+}
+
+func (UnimplementedStrict) CreateOauthClientForSCIM(context.Context, CreateOauthClientForSCIMRequestObject) (CreateOauthClientForSCIMResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "createOauthClientForSCIM", Route: "POST /scim-settings"}
+}
+
+func (UnimplementedStrict) ResetOauthClientForSCIM(context.Context, ResetOauthClientForSCIMRequestObject) (ResetOauthClientForSCIMResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "resetOauthClientForSCIM", Route: "POST /scim-settings/reset"}
+}
+
 func (UnimplementedStrict) Seats(context.Context, SeatsRequestObject) (SeatsResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "seats", Route: "GET /seats"}
 }

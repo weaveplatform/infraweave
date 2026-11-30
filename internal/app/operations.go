@@ -73,6 +73,11 @@ type Operation struct {
 	//
 	// ref: decision 0003 § "API surfaces"
 	State bool
+	// SCIM marks a route of the SCIM service provider, which a SCIM
+	// client's token authenticates and which ignores Idempotency-Key.
+	//
+	// ref: RFC 7644
+	SCIM bool
 	// Public marks an operation that takes no credential, whose security
 	// is the empty list, such as POST /auth/token. Every other operation
 	// requires the API's global bearerAuth.
@@ -745,6 +750,31 @@ var apiOperations = sync.OnceValue(func() Operations {
 	// ref: decision 0003 § "API surfaces"; decision 0010
 	ops[http.MethodGet+" "+stateapi.DownloadPattern] = Operation{Public: true}
 	ops[http.MethodPut+" "+stateapi.UploadPattern] = Operation{Public: true, OwnBodyBound: true}
+	// The SCIM v2 service provider speaks the protocol identity providers
+	// provision with, and routes its resources below its base URL itself,
+	// so each shared control it departs from does so here:
+	//   - Authentication: a SCIM client's bearer token alone, whose
+	//     audience is the SCIM base URL, refused with a SCIM error; no other
+	//     token reaches SCIM, and a SCIM token reaches nothing else.
+	//   - Authorization: no account action decides; the client provisions
+	//     its own provider's members and groups, as its token names it.
+	//   - Feature gates: scim, which the service provider checks itself, so
+	//     a refusal is a SCIM error.
+	//   - Idempotency keys: ignored (SCIM); identity providers send none,
+	//     and a retried create meets the uniqueness of its userName or
+	//     displayName.
+	//   - Strict bodies: none; the service provider checks a body's
+	//     media, application/scim+json or application/json, and its schema,
+	//     answering SCIM errors.
+	// Each draws on the standard budget of its client.
+	// ref: RFC 7644 § 3.1; decision 0006 § "Human login"
+	for _, pattern := range accessapi.SCIMPatterns {
+		for _, method := range []string{
+			http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete,
+		} {
+			ops[method+" "+pattern] = Operation{SCIM: true}
+		}
+	}
 	return ops
 })
 
@@ -881,7 +911,7 @@ func Guarded(log *slog.Logger, c config.Server, ops Operations, g Guards, auth a
 		idempotency.Middleware(g.Keys, replayCaller,
 			func(req *http.Request) bool {
 				op, ok := resolve(req)
-				return ok && !op.Search && !op.Unkeyed && !op.Worker && !op.State
+				return ok && !op.Search && !op.Unkeyed && !op.Worker && !op.State && !op.SCIM
 			}, log),
 		strictPaths(func(req *http.Request) (openapi3.Parameters, map[string]string) {
 			pattern, rctx := find(req)
@@ -942,6 +972,8 @@ func (o Operation) access() accessapi.Access {
 		return accessapi.Runner
 	case o.State:
 		return accessapi.State
+	case o.SCIM:
+		return accessapi.SCIM
 	case o.Worker:
 		return accessapi.Worker
 	case o.Organization:

@@ -50,10 +50,10 @@ func (a *answerSteps) sized(ctx context.Context, name, method, path string, size
 	return nil
 }
 
-// typed sends body with the named token, declaring contentType in place of
-// the media the client would choose.
+// typed sends body, with each {name} resolved, with the named token,
+// declaring contentType in place of the media the client would choose.
 func (a *answerSteps) typed(ctx context.Context, name, method, path, body, contentType, replica string) error {
-	r, err := a.w.Do(ctx, replica, name, method, a.w.Resolve(path), json.RawMessage(body),
+	r, err := a.w.Do(ctx, replica, name, method, a.w.Resolve(path), json.RawMessage(a.w.Resolve(body)),
 		sdk.Header{Name: "Content-Type", Value: contentType})
 	if err != nil && r.Status == 0 {
 		return err

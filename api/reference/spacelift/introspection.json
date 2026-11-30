@@ -905,13 +905,43 @@
               "deprecationReason": ""
             },
             {
+              "name": "CONTEXT_ADD_PLAINTEXT_CONFIG",
+              "description": "",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "CONTEXT_ADD_SECRET_CONFIG",
+              "description": "",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
               "name": "CONTEXT_CREATE",
               "description": "",
               "isDeprecated": false,
               "deprecationReason": ""
             },
             {
+              "name": "CONTEXT_CREATE_PLAINTEXT",
+              "description": "",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
               "name": "CONTEXT_DELETE",
+              "description": "",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "CONTEXT_DELETE_PLAINTEXT_CONFIG",
+              "description": "",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "CONTEXT_DELETE_SECRET_CONFIG",
               "description": "",
               "isDeprecated": false,
               "deprecationReason": ""
@@ -1367,6 +1397,18 @@
               "deprecationReason": ""
             },
             {
+              "name": "STACK_ADD_PLAINTEXT_CONFIG",
+              "description": "",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "STACK_ADD_SECRET_CONFIG",
+              "description": "",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
               "name": "STACK_CREATE",
               "description": "",
               "isDeprecated": false,
@@ -1380,6 +1422,18 @@
             },
             {
               "name": "STACK_DELETE_CONFIG",
+              "description": "",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "STACK_DELETE_PLAINTEXT_CONFIG",
+              "description": "",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "STACK_DELETE_SECRET_CONFIG",
               "description": "",
               "isDeprecated": false,
               "deprecationReason": ""
@@ -8996,6 +9050,22 @@
               "deprecationReason": ""
             },
             {
+              "name": "ulid",
+              "description": "Unique identifier of the integration (ULID)",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "String",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
               "name": "name",
               "description": "",
               "args": [],
@@ -11021,6 +11091,22 @@
                 "ofType": {
                   "kind": "SCALAR",
                   "name": "ID",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "ulid",
+              "description": "Unique identifier of the integration (ULID)",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "String",
                   "ofType": null
                 }
               },
@@ -15784,6 +15870,22 @@
               "deprecationReason": ""
             },
             {
+              "name": "ulid",
+              "description": "Unique identifier of the context (ULID)",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "String",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
               "name": "space",
               "description": "ID of the space this Context belongs to.",
               "args": [],
@@ -18990,6 +19092,22 @@
               },
               "isDeprecated": false,
               "deprecationReason": ""
+            },
+            {
+              "name": "personalEnabled",
+              "description": "False while the current user has opted out of this preview on its own. Opting out of all\npreviews does not change it.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Boolean",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
             }
           ],
           "inputFields": null,
@@ -19047,7 +19165,7 @@
           "fields": [
             {
               "name": "enabled",
-              "description": "False while the current user has opted out of feature previews.",
+              "description": "False while the current user has opted out of all feature previews.",
               "args": [],
               "type": {
                 "kind": "NON_NULL",
@@ -20150,6 +20268,22 @@
               },
               "isDeprecated": false,
               "deprecationReason": ""
+            },
+            {
+              "name": "triggerRunPerCommit",
+              "description": "",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Boolean",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
             }
           ],
           "inputFields": null,
@@ -20274,6 +20408,22 @@
               "deprecationReason": ""
             },
             {
+              "name": "triggerRunPerCommit",
+              "description": "",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Boolean",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
               "name": "apiHost",
               "description": "",
               "args": [],
@@ -20326,6 +20476,22 @@
                 "ofType": {
                   "kind": "SCALAR",
                   "name": "ID",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "ulid",
+              "description": "Unique identifier of the integration (ULID)",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "String",
                   "ofType": null
                 }
               },
@@ -26880,6 +27046,22 @@
               "deprecationReason": ""
             },
             {
+              "name": "ulid",
+              "description": "Unique identifier of the module (ULID)",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "String",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
               "name": "space",
               "description": "ID of the space this Module belongs to.",
               "args": [],
@@ -33257,8 +33439,53 @@
             },
             {
               "name": "featurePreviewSetPersonalEnabled",
-              "description": "Opts the current user out of feature previews, or back in. Refused where personal is null.",
+              "description": "Opts the current user out of all feature previews, or back in. Refused where personal is null.",
               "args": [
+                {
+                  "name": "enabled",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "SCALAR",
+                      "name": "Boolean",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                }
+              ],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "FeaturePreview",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "featurePreviewSetPersonalFeatureEnabled",
+              "description": "Opts the current user out of one feature preview, or back in. Refused where personal is null.",
+              "args": [
+                {
+                  "name": "key",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                },
                 {
                   "name": "enabled",
                   "description": "",
@@ -43961,6 +44188,16 @@
                     "ofType": null
                   },
                   "defaultValue": null
+                },
+                {
+                  "name": "triggerRunPerCommit",
+                  "description": "",
+                  "type": {
+                    "kind": "SCALAR",
+                    "name": "Boolean",
+                    "ofType": null
+                  },
+                  "defaultValue": null
                 }
               ],
               "type": {
@@ -44078,6 +44315,16 @@
                   "type": {
                     "kind": "INPUT_OBJECT",
                     "name": "CustomVCSInput",
+                    "ofType": null
+                  },
+                  "defaultValue": null
+                },
+                {
+                  "name": "triggerRunPerCommit",
+                  "description": "",
+                  "type": {
+                    "kind": "SCALAR",
+                    "name": "Boolean",
                     "ofType": null
                   },
                   "defaultValue": null
@@ -44233,6 +44480,16 @@
                     "ofType": null
                   },
                   "defaultValue": null
+                },
+                {
+                  "name": "triggerRunPerCommit",
+                  "description": "",
+                  "type": {
+                    "kind": "SCALAR",
+                    "name": "Boolean",
+                    "ofType": null
+                  },
+                  "defaultValue": null
                 }
               ],
               "type": {
@@ -44249,7 +44506,7 @@
             },
             {
               "name": "githubIntegrationUpdate",
-              "description": "Updates the build-in GitHub integration",
+              "description": "Updates the build-in GitHub integration\ntriggerRunPerCommit makes a push with multiple commits trigger a run per commit. If not provided, the current setting is kept.",
               "args": [
                 {
                   "name": "vcsChecks",
@@ -44277,6 +44534,16 @@
                 },
                 {
                   "name": "useGitCheckout",
+                  "description": "",
+                  "type": {
+                    "kind": "SCALAR",
+                    "name": "Boolean",
+                    "ofType": null
+                  },
+                  "defaultValue": null
+                },
+                {
+                  "name": "triggerRunPerCommit",
                   "description": "",
                   "type": {
                     "kind": "SCALAR",
@@ -45918,6 +46185,22 @@
               "deprecationReason": ""
             },
             {
+              "name": "ulid",
+              "description": "Unique identifier of the named webhooks integration (ULID)",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "String",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
               "name": "space",
               "description": "Space to which this integration belongs.",
               "args": [],
@@ -46938,6 +47221,12 @@
             {
               "name": "UNAVAILABLE",
               "description": "UNAVAILABLE means the data should be there and we cannot find it. Usually\nthe processing window has passed, so something went wrong: the pipeline\nfailed somewhere, or the run never uploaded anything.",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "ARCHIVE_AVAILABLE",
+              "description": "ARCHIVE_AVAILABLE means the spans are past the span retention, so they\ncan no longer be queried, but the trace download still works. Only\ntraces report it.",
               "isDeprecated": false,
               "deprecationReason": ""
             }
@@ -48245,6 +48534,22 @@
               "deprecationReason": ""
             },
             {
+              "name": "ulid",
+              "description": "Unique identifier of the plugin (ULID)",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "String",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
               "name": "name",
               "description": "Human-readable name of the plugin.",
               "args": [],
@@ -48610,6 +48915,22 @@
                 "ofType": {
                   "kind": "SCALAR",
                   "name": "ID",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "ulid",
+              "description": "Unique identifier of the plugin template (ULID)",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "String",
                   "ofType": null
                 }
               },
@@ -49063,6 +49384,22 @@
                 "ofType": {
                   "kind": "SCALAR",
                   "name": "ID",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "ulid",
+              "description": "Unique identifier of the policy (ULID)",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "String",
                   "ofType": null
                 }
               },
@@ -51929,6 +52266,30 @@
             {
               "name": "outgoingIPAddresses",
               "description": "List of Spacelift's outgoing addresses.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "LIST",
+                  "name": "",
+                  "ofType": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  }
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "outgoingIPv6CIDRs",
+              "description": "List of IPv6 ranges (in CIDR notation) Spacelift's outgoing traffic originates from.",
               "args": [],
               "type": {
                 "kind": "NON_NULL",
@@ -59849,6 +60210,22 @@
               "deprecationReason": ""
             },
             {
+              "name": "ulid",
+              "description": "Unique identifier of the repo (ULID)",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "String",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
               "name": "name",
               "description": "",
               "args": [],
@@ -63092,7 +63469,7 @@
             },
             {
               "name": "traceSpans",
-              "description": "Paginated slice of the OTEL spans the run's workers and OpenTofu\ncaptured, oldest first. Without a filter the field returns every span,\nand most spans are OpenTofu internals. Start with\n`spanType: SPACELIFT_STATE` for one span per executed state. Drill into\na state with `parentSpanId`. Find failures with `errorsOnly` and slow\nspans with `minDurationSeconds`. `observabilityStatus.traces` says\nwhether the spans are complete. Null when the spans could not be read.",
+              "description": "Paginated slice of the OTEL spans the run's workers and OpenTofu\ncaptured, oldest first. Without a filter the field returns every span,\nand most spans are OpenTofu internals. Start with\n`spanType: SPACELIFT_STATE` for one span per executed state. Drill into\na state with `parentSpanId`. Find failures with `errorsOnly` and slow\nspans with `minDurationSeconds`. `observabilityStatus.traces` says\nwhether the spans are complete. With ARCHIVE_AVAILABLE this field returns\nno spans, because they expired; get the trace from\n`otelTraceForJaegerDownloadURL` instead. Null when the spans could not be\nread.",
               "args": [
                 {
                   "name": "input",
@@ -69552,15 +69929,23 @@
             },
             {
               "name": "stacks",
-              "description": "The stacks, largest gain first. Every filter is optional, and an empty list\nfilters nothing. In the version filters, an empty string matches stacks whose\nversion is unknown.",
+              "description": "The stacks, largest gain first. Every filter is optional, and an empty list\nfilters nothing. A tool is TOOL@VERSION, like OPEN_TOFU@1.6.0, or OPEN_TOFU@\nwhen the version is unknown. In providerVersions, an empty string matches\nstacks whose version is unknown.",
               "args": [
                 {
                   "name": "status",
                   "description": "",
                   "type": {
-                    "kind": "ENUM",
-                    "name": "ScanCoverageStackStatus",
-                    "ofType": null
+                    "kind": "LIST",
+                    "name": "",
+                    "ofType": {
+                      "kind": "NON_NULL",
+                      "name": "",
+                      "ofType": {
+                        "kind": "ENUM",
+                        "name": "ScanCoverageStackStatus",
+                        "ofType": null
+                      }
+                    }
                   },
                   "defaultValue": null
                 },
@@ -69568,24 +69953,22 @@
                   "name": "recommendation",
                   "description": "",
                   "type": {
-                    "kind": "SCALAR",
-                    "name": "ID",
-                    "ofType": null
+                    "kind": "LIST",
+                    "name": "",
+                    "ofType": {
+                      "kind": "NON_NULL",
+                      "name": "",
+                      "ofType": {
+                        "kind": "SCALAR",
+                        "name": "ID",
+                        "ofType": null
+                      }
+                    }
                   },
                   "defaultValue": null
                 },
                 {
-                  "name": "tool",
-                  "description": "",
-                  "type": {
-                    "kind": "ENUM",
-                    "name": "TerraformWorkflowTool",
-                    "ofType": null
-                  },
-                  "defaultValue": null
-                },
-                {
-                  "name": "toolVersions",
+                  "name": "tools",
                   "description": "",
                   "type": {
                     "kind": "LIST",
@@ -69631,11 +70014,11 @@
                   "defaultValue": null
                 },
                 {
-                  "name": "after",
+                  "name": "offset",
                   "description": "",
                   "type": {
                     "kind": "SCALAR",
-                    "name": "String",
+                    "name": "Int",
                     "ofType": null
                   },
                   "defaultValue": null
@@ -69847,49 +70230,6 @@
           "possibleTypes": null
         },
         {
-          "kind": "OBJECT",
-          "name": "ScanCoverageStackConnection",
-          "description": "",
-          "fields": [
-            {
-              "name": "cursor",
-              "description": "",
-              "args": [],
-              "type": {
-                "kind": "NON_NULL",
-                "name": "",
-                "ofType": {
-                  "kind": "SCALAR",
-                  "name": "String",
-                  "ofType": null
-                }
-              },
-              "isDeprecated": false,
-              "deprecationReason": ""
-            },
-            {
-              "name": "node",
-              "description": "",
-              "args": [],
-              "type": {
-                "kind": "NON_NULL",
-                "name": "",
-                "ofType": {
-                  "kind": "OBJECT",
-                  "name": "ScanCoverageStack",
-                  "ofType": null
-                }
-              },
-              "isDeprecated": false,
-              "deprecationReason": ""
-            }
-          ],
-          "inputFields": null,
-          "interfaces": [],
-          "enumValues": null,
-          "possibleTypes": null
-        },
-        {
           "kind": "ENUM",
           "name": "ScanCoverageStackStatus",
           "description": "",
@@ -69924,7 +70264,7 @@
           "description": "",
           "fields": [
             {
-              "name": "edges",
+              "name": "stacks",
               "description": "",
               "args": [],
               "type": {
@@ -69938,26 +70278,10 @@
                     "name": "",
                     "ofType": {
                       "kind": "OBJECT",
-                      "name": "ScanCoverageStackConnection",
+                      "name": "ScanCoverageStack",
                       "ofType": null
                     }
                   }
-                }
-              },
-              "isDeprecated": false,
-              "deprecationReason": ""
-            },
-            {
-              "name": "pageInfo",
-              "description": "",
-              "args": [],
-              "type": {
-                "kind": "NON_NULL",
-                "name": "",
-                "ofType": {
-                  "kind": "OBJECT",
-                  "name": "PageInfo",
-                  "ofType": null
                 }
               },
               "isDeprecated": false,
@@ -69973,6 +70297,22 @@
                 "ofType": {
                   "kind": "SCALAR",
                   "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "suggestions",
+              "description": "The values of the status, recommendation, tool and providerVersion filters.\nA filter's counts apply every other filter, but not its own.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "SearchSuggestionsOutput",
                   "ofType": null
                 }
               },
@@ -70341,6 +70681,12 @@
             },
             {
               "name": "PROVIDER_ERROR",
+              "description": "",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "WORKERS_OUTDATED",
               "description": "",
               "isDeprecated": false,
               "deprecationReason": ""
@@ -80176,6 +80522,22 @@
               "deprecationReason": ""
             },
             {
+              "name": "ulid",
+              "description": "Unique identifier of the stack (ULID)",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "String",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
               "name": "space",
               "description": "ID of the space this Stack belongs to.",
               "args": [],
@@ -82315,7 +82677,7 @@
             },
             {
               "name": "wasMigratedFromTerraform",
-              "description": "Indicates whether this stack was migrated from Terraform to native Terragrunt.",
+              "description": "Indicates whether the latest vendor migration of this Terragrunt stack took it from Terraform to native Terragrunt.",
               "args": [],
               "type": {
                 "kind": "NON_NULL",
@@ -88000,6 +88362,22 @@
                 "ofType": {
                   "kind": "SCALAR",
                   "name": "ID",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "ulid",
+              "description": "Unique identifier of the template deployment (ULID)",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "String",
                   "ofType": null
                 }
               },

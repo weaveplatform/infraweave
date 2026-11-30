@@ -95,6 +95,23 @@ type User struct {
 	// Version is raised by every change of the account's admission of
 	// the member; a conditional change names the version it expects.
 	Version int64
+	// SCIM is what an identity provider's SCIM client provisioned of the
+	// member, its latest provisioning when several did; nil for a member
+	// none provisioned. SCIMGroups are the names of the provisioned groups
+	// holding the member, in name order.
+	SCIM       *SCIMUser
+	SCIMGroups []string
+}
+
+// SCIMUser is what a SCIM client provisioned of a member.
+type SCIMUser struct {
+	ExternalID    string
+	GivenName     string
+	FamilyName    string
+	FormattedName string
+	DisplayName   string
+	Email         string
+	ProvisionedAt time.Time
 }
 
 // State derives the user's state at now: EXPIRED is a pending member's

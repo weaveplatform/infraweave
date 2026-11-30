@@ -20,6 +20,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/orgadmin"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/role"
+	"github.com/weaveplatform/infraweave/internal/access/internal/core/scim"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/session"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/settings"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/space"
@@ -53,6 +54,7 @@ type Server struct {
 	holders   *holder.Service
 	oauth     *oauth.Service
 	linking   *linking.Service
+	scim      *scim.Clients
 	atomic    func(context.Context, func(context.Context) error) error
 }
 
@@ -88,6 +90,7 @@ type Services struct {
 	Holders   *holder.Service
 	OAuth     *oauth.Service
 	Linking   *linking.Service
+	SCIM      *scim.Clients
 	Atomic    func(context.Context, func(context.Context) error) error
 }
 
@@ -97,7 +100,7 @@ func NewServer(sv Services) Server {
 		auth: sv.Auth, keys: sv.Keys, authz: sv.Authz, spaces: sv.Spaces, accounts: sv.Accounts,
 		settings: sv.Settings, orgs: sv.Orgs, providers: sv.Providers, signIn: sv.SignIn,
 		users: sv.Users, groups: sv.Groups, roles: sv.Roles, bindings: sv.Bindings, oauth: sv.OAuth,
-		holders: sv.Holders, linking: sv.Linking, atomic: sv.Atomic,
+		holders: sv.Holders, linking: sv.Linking, scim: sv.SCIM, atomic: sv.Atomic,
 	}
 }
 

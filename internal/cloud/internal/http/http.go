@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/core"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
@@ -202,7 +203,7 @@ func (s Server) AwsIntegrationCreate(ctx context.Context, req api.AwsIntegration
 		Name: b.Name, Space: deref(b.Space), RoleARN: b.RoleArn, Region: b.Region,
 		Duration: b.DurationSeconds, Worker: b.GenerateCredentialsInWorker,
 		ExternalID: deref(b.ExternalID), Labels: b.Labels, Autoattach: deref(b.AutoattachEnabled),
-		TagSession: deref(b.TagAssumeRole),
+		TagSession: deref(b.TagAssumeRole), AssumeWith: cloudapi.AssumeWith(deref(b.WorkerAssumeWith)),
 	}
 	i, err := s.svc.Create(ctx, p, in)
 	if err != nil {
@@ -221,7 +222,7 @@ func updateInput(b api.AwsIntegrationUpdateRequest) core.Input {
 		Name: b.Name, Space: deref(b.Space), RoleARN: b.RoleArn, Region: b.Region,
 		Duration: &b.DurationSeconds, Worker: b.GenerateCredentialsInWorker,
 		ExternalID: b.ExternalID, Labels: b.Labels, Autoattach: deref(b.AutoattachEnabled),
-		TagSession: deref(b.TagAssumeRole),
+		TagSession: deref(b.TagAssumeRole), AssumeWith: cloudapi.AssumeWith(deref(b.WorkerAssumeWith)),
 	}
 }
 

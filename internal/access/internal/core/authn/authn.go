@@ -82,6 +82,9 @@ type Deps struct {
 	// OperatorAudience is every operator token's aud,
 	// server.public_url/operator/v1, which no account route accepts.
 	OperatorAudience string
+	// SCIMAudience is every SCIM token's aud, server.public_url/scim/v2,
+	// which no other route accepts.
+	SCIMAudience string
 	// TTL is auth.tokens.api.ttl, an API token's longest life.
 	TTL time.Duration
 	// WorkerTTL, RunTTL and RunAPITTL are auth.tokens' worker, run and
@@ -398,6 +401,7 @@ var actors = map[token.Kind]kernel.PrincipalKind{
 	token.KindOrganizationKey: kernel.PrincipalOrganization,
 	token.KindOperator:        kernel.PrincipalOperator,
 	token.KindOAuth:           kernel.PrincipalUser,
+	token.KindSCIM:            kernel.PrincipalSCIM,
 }
 
 // Reach is which sessions a route admits (accessapi.Access).
@@ -466,6 +470,21 @@ func (s *Service) AuthenticateOperator(ctx context.Context, raw string) (kernel.
 	}
 	return s.authenticate(ctx, raw, s.d.OperatorAudience, func(ss session.Session) bool {
 		return ss.ActorKind == kernel.PrincipalOperator
+	})
+}
+
+// AuthenticateSCIM is the SCIM client principal a SCIM token acts as on
+// /scim/v2, and the token's claims: its aud must be Deps.SCIMAudience and
+// its session a SCIM client's in an organization, so any other token, an
+// API token among them, is ErrUnauthenticated, as Authenticate's are.
+//
+// ref: decision 0006 § "Token kinds"
+func (s *Service) AuthenticateSCIM(ctx context.Context, raw string) (kernel.Principal, token.Claims, error) {
+	if s.d.SCIMAudience == "" {
+		return kernel.Principal{}, token.Claims{}, ErrUnauthenticated
+	}
+	return s.authenticate(ctx, raw, s.d.SCIMAudience, func(ss session.Session) bool {
+		return ss.ActorKind == kernel.PrincipalSCIM && !ss.OrganizationID.IsZero()
 	})
 }
 

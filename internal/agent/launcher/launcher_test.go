@@ -12,9 +12,11 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -75,6 +77,8 @@ type world struct {
 	store launcher.Store
 	// inputs, when set, resolves each assignment's phase-scoped inputs.
 	inputs launcher.Inputs
+	// cloud assumes the runs' cloud roles.
+	cloud *fakeCloud
 }
 
 func newWorld(t *testing.T) *world {
@@ -85,7 +89,7 @@ func newWorld(t *testing.T) *world {
 	}
 	return &world{
 		pool: pool, srv: agenttest.NewServer(pool), exec: agenttest.NewExecutor(),
-		sources: &fakeSources{}, tools: &fakeTools{}, dir: t.TempDir(), log: &logs{},
+		sources: &fakeSources{}, tools: &fakeTools{}, dir: t.TempDir(), log: &logs{}, cloud: &fakeCloud{},
 	}
 }
 
@@ -106,7 +110,7 @@ func (w *world) launcher(t *testing.T) *launcher.Launcher {
 		Config: w.config(), Doer: w.srv.Client(), Executor: w.exec, Sources: w.sources,
 		Tools:   w.tools,
 		Log:     slog.New(slog.NewTextHandler(w.log, nil)),
-		Version: "1.2.3", OS: "linux", Arch: "arm64", Store: w.store, Inputs: w.inputs,
+		Version: "1.2.3", OS: "linux", Arch: "arm64", Store: w.store, Inputs: w.inputs, Cloud: w.cloud,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -563,29 +567,125 @@ func TestUnitPublicRunnerImageAdmission(t *testing.T) {
 	}
 }
 
-// TestUnitLauncherRefusesACloudAssumption checks that a run whose
-// specification asks the worker to assume a cloud integration's role fails
-// in its preparing state with a note naming the integration, before any
-// tool, source or container.
-func TestUnitLauncherRefusesACloudAssumption(t *testing.T) {
+// fakeCloud records what each assumption was asked, and answers vars or
+// err.
+type fakeCloud struct {
+	mu     sync.Mutex
+	asked  [][]wire.RunSpecCloudAssumption
+	tokens []string
+	vars   map[string]string
+	err    error
+}
+
+func (f *fakeCloud) Assume(_ context.Context, as []wire.RunSpecCloudAssumption, token string) (map[string]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked, f.tokens = append(f.asked, as), append(f.tokens, token)
+	return maps.Clone(f.vars), f.err
+}
+
+func deployRole() wire.RunSpecCloudAssumption {
+	return wire.RunSpecCloudAssumption{
+		IntegrationId: "01JC0000000000000000000000", Integration: "Deploy", AssumeWith: wire.RUNTOKEN,
+		RoleArn: "arn:aws:iam::222222222222:role/deploy", ExternalId: "ours", SessionName: "s",
+		DurationSeconds: 7200, Tags: map[string]string{},
+	}
+}
+
+// TestUnitLauncherAssumesTheRunsCloudRoles checks that the roles a run's
+// specification names are assumed with the phase's federation token, and
+// their credentials reach the run as write-only variables, whose values
+// the handoff's secrets carry, except one the run's environment names.
+func TestUnitLauncherAssumesTheRunsCloudRoles(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
+		w.cloud.vars = map[string]string{
+			"AWS_ACCESS_KEY_ID": "ASIAKEY", "AWS_SECRET_ACCESS_KEY": "secret",
+			"AWS_SECURITY_TOKEN": "session", "AWS_SESSION_TOKEN": "session",
+		}
 		r := w.start(t)
 		run := newRun("run-1", wire.AssignmentStatePREPARING, "")
-		run.Spec.CloudAssumptions = &[]wire.RunSpecCloudAssumption{{
-			IntegrationId: "01JC0000000000000000000000", Integration: "Deploy",
-			RoleArn: "arn:aws:iam::222222222222:role/deploy", ExternalId: "ours", SessionName: "s",
-			DurationSeconds: 900, Tags: map[string]string{},
-		}}
+		run.Spec.CloudAssumptions = &[]wire.RunSpecCloudAssumption{deployRole()}
+		mine := "mine"
+		run.Spec.Environment = []wire.RunSpecVariable{{Name: "AWS_ACCESS_KEY_ID", Value: &mine}}
+		token := "header.claims.signature"
+		run.Secrets.OidcToken = &token
+		w.queue(t, run)
+		jobs := w.exec.Jobs()
+		if len(jobs) != 1 {
+			t.Fatalf("jobs: %+v, reports %+v", jobs, w.srv.Reports())
+		}
+		h, err := handoff.Read(bytes.NewReader(jobs[0].Handoff))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []wire.RunSpecVariable{
+			{Name: "AWS_ACCESS_KEY_ID", Value: &mine},
+			{Name: "AWS_SECRET_ACCESS_KEY", WriteOnly: true},
+			{Name: "AWS_SECURITY_TOKEN", WriteOnly: true},
+			{Name: "AWS_SESSION_TOKEN", WriteOnly: true},
+		}
+		if !reflect.DeepEqual(h.Spec.Environment, want) {
+			t.Fatalf("environment = %+v", h.Spec.Environment)
+		}
+		if !maps.Equal(h.Secrets.Environment, map[string]string{
+			"TF_VAR_x": "1", "AWS_SECRET_ACCESS_KEY": "secret", "AWS_SECURITY_TOKEN": "session", "AWS_SESSION_TOKEN": "session",
+		}) {
+			t.Fatalf("secrets = %v", h.Secrets.Environment)
+		}
+		if len(w.cloud.asked) != 1 || !reflect.DeepEqual(w.cloud.asked[0], *run.Spec.CloudAssumptions) ||
+			w.cloud.tokens[0] != token {
+			t.Fatalf("asked %+v with %v", w.cloud.asked, w.cloud.tokens)
+		}
+
+		// A run that assumes no role asks nothing, and a phase with no
+		// federation token assumes with none.
+		w.exec.Container("worker-1").End(ended(0, wire.Exited))
+		synctest.Wait()
+		w.wantPoll(t, false, "run-1", &wire.ContainerExit{Code: 0, Reason: wire.Exited})
+		w.answer(wire.PollResult{})
+		w.wantPoll(t, false, "", nil)
+		w.assign(t, "run-2", wire.AssignmentStatePREPARING, "")
+		if len(w.cloud.asked) != 1 {
+			t.Fatalf("a run without assumptions asked %+v", w.cloud.asked)
+		}
+		w.exec.Container("worker-1").End(ended(0, wire.Exited))
+		synctest.Wait()
+		w.wantPoll(t, false, "run-2", &wire.ContainerExit{Code: 0, Reason: wire.Exited})
+		w.answer(wire.PollResult{})
+		w.wantPoll(t, false, "", nil)
+		run = newRun("run-3", wire.AssignmentStatePREPARING, "")
+		run.Spec.CloudAssumptions = &[]wire.RunSpecCloudAssumption{deployRole()}
+		run.Secrets.Environment = nil
+		w.queue(t, run)
+		h, err = handoff.Read(bytes.NewReader(w.exec.Jobs()[2].Handoff))
+		if err != nil || len(w.cloud.tokens) != 2 || w.cloud.tokens[1] != "" ||
+			h.Secrets.Environment["AWS_ACCESS_KEY_ID"] != "ASIAKEY" {
+			t.Fatalf("tokens %v, secrets %v, %v", w.cloud.tokens, h.Secrets.Environment, err)
+		}
+		r.stop(t)
+	})
+}
+
+// TestUnitLauncherFailsAnUnassumedRole checks that a role the worker
+// cannot assume fails the run in its preparing state with the assumption's
+// failure as its note, before any source or container.
+func TestUnitLauncherFailsAnUnassumedRole(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.cloud.err = errors.New("AWS integration Deploy could not assume role " +
+			"arn:aws:iam::222222222222:role/deploy: AccessDenied: you need to configure trust relationship")
+		r := w.start(t)
+		run := newRun("run-1", wire.AssignmentStatePREPARING, "")
+		run.Spec.CloudAssumptions = &[]wire.RunSpecCloudAssumption{deployRole()}
 		w.queue(t, run)
 		reports := w.srv.Reports()
 		if len(reports) != 1 || reports[0].Report.Event != wire.Failed || reports[0].Report.Details == nil ||
-			*reports[0].Report.Details != "this launcher cannot assume a cloud integration's role on the worker: "+
-				"AWS integration Deploy (01JC0000000000000000000000) assumes role arn:aws:iam::222222222222:role/deploy there" {
+			*reports[0].Report.Details != w.cloud.err.Error() {
 			t.Fatalf("reports: %+v", reports)
 		}
-		if len(w.exec.Jobs()) != 0 || len(w.tools.fetched()) != 0 {
-			t.Fatal("a refused assumption prepared the run")
+		if dirs, _ := w.sources.fetched(); len(w.exec.Jobs()) != 0 || len(dirs) != 0 {
+			t.Fatal("an unassumed role prepared the run")
 		}
 		r.stop(t)
 	})

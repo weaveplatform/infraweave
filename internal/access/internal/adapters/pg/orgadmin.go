@@ -274,29 +274,8 @@ func (s *Store) Member(ctx context.Context, org kernel.OrganizationID, id kernel
 func (s *Store) DeactivateMember(ctx context.Context, org kernel.OrganizationID, id kernel.MemberID, e kernel.OrganizationAuditEntry) ([]kernel.ULID, error) {
 	var ids []kernel.ULID
 	err := s.record(ctx, e, func(ctx context.Context, q tx.Querier) error {
-		tag, err := q.Exec(ctx, `UPDATE members SET status = 'deactivated'
-			WHERE organization_id = $1 AND id = $2`, org, id)
-		if err != nil {
-			return fmt.Errorf("access: deactivate member: %w", sql.Unavailable(err))
-		}
-		if tag.RowsAffected() == 0 {
-			return fmt.Errorf("%w: member %s", port.ErrNotFound, id)
-		}
-		rows, err := q.Query(ctx, `UPDATE api_keys SET disabled_at = coalesce(disabled_at, now()),
-				disabled_reason = coalesce(disabled_reason, 'DEPROVISIONED'), version = version + 1
-			WHERE owner_user_id = $1 AND deleted_at IS NULL RETURNING id`, id)
-		if err != nil {
-			return fmt.Errorf("access: disable personal keys: %w", sql.Unavailable(err))
-		}
-		keys, err := pgx.CollectRows(rows, pgx.RowTo[kernel.ULID])
-		if err != nil {
-			return fmt.Errorf("access: disable personal keys: %w", sql.Unavailable(err))
-		}
-		revoked, err := revoke(ctx, q, `organization_id = $1 AND (member_id = $2
-			OR (actor_kind = 'api_key' AND actor_id = ANY($3)))`, org, id, keys)
-		for _, ss := range revoked {
-			ids = append(ids, ss.ID)
-		}
+		var err error
+		ids, err = deactivate(ctx, q, org, id)
 		return err
 	})
 	if err != nil {

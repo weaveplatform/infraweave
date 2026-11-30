@@ -6,8 +6,13 @@ package api
 const (
 	ActionAzureIntegrationClearConsent             Action = "AZURE_INTEGRATION_CLEAR_CONSENT"
 	ActionAzureIntegrationConfirmConsent           Action = "AZURE_INTEGRATION_CONFIRM_CONSENT"
+	ActionContextAddPlaintextConfig                Action = "CONTEXT_ADD_PLAINTEXT_CONFIG"
+	ActionContextAddSecretConfig                   Action = "CONTEXT_ADD_SECRET_CONFIG"
 	ActionContextCreate                            Action = "CONTEXT_CREATE"
+	ActionContextCreatePlaintext                   Action = "CONTEXT_CREATE_PLAINTEXT"
 	ActionContextDelete                            Action = "CONTEXT_DELETE"
+	ActionContextDeletePlaintextConfig             Action = "CONTEXT_DELETE_PLAINTEXT_CONFIG"
+	ActionContextDeleteSecretConfig                Action = "CONTEXT_DELETE_SECRET_CONFIG"
 	ActionContextUpdate                            Action = "CONTEXT_UPDATE"
 	ActionDriftDetectionIntegrationCreate          Action = "DRIFT_DETECTION_INTEGRATION_CREATE"
 	ActionDriftDetectionIntegrationUpdate          Action = "DRIFT_DETECTION_INTEGRATION_UPDATE"
@@ -83,9 +88,13 @@ const (
 	ActionSpaceWrite                               Action = "SPACE_WRITE"
 	ActionSpaceShareModule                         Action = "SPACE_SHARE_MODULE"
 	ActionStackAddConfig                           Action = "STACK_ADD_CONFIG"
+	ActionStackAddPlaintextConfig                  Action = "STACK_ADD_PLAINTEXT_CONFIG"
+	ActionStackAddSecretConfig                     Action = "STACK_ADD_SECRET_CONFIG"
 	ActionStackCreate                              Action = "STACK_CREATE"
 	ActionStackDelete                              Action = "STACK_DELETE"
 	ActionStackDeleteConfig                        Action = "STACK_DELETE_CONFIG"
+	ActionStackDeletePlaintextConfig               Action = "STACK_DELETE_PLAINTEXT_CONFIG"
+	ActionStackDeleteSecretConfig                  Action = "STACK_DELETE_SECRET_CONFIG"
 	ActionStackDependenciesManage                  Action = "STACK_DEPENDENCIES_MANAGE"
 	ActionStackDependenciesReferencesManage        Action = "STACK_DEPENDENCIES_REFERENCES_MANAGE"
 	ActionStackDisable                             Action = "STACK_DISABLE"
@@ -181,8 +190,13 @@ const (
 var catalogue = []ActionInfo{
 	{Action: ActionAzureIntegrationClearConsent, Subject: "azure_integration", Fallback: FallbackAdmin, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
 	{Action: ActionAzureIntegrationConfirmConsent, Subject: "azure_integration", Fallback: FallbackAdmin, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
+	{Action: ActionContextAddPlaintextConfig, Subject: "context", Fallback: FallbackAdmin, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
+	{Action: ActionContextAddSecretConfig, Subject: "context", Fallback: FallbackAdmin, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
 	{Action: ActionContextCreate, Subject: "context", Fallback: FallbackAdmin, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
+	{Action: ActionContextCreatePlaintext, Subject: "context", Fallback: FallbackAdmin, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
 	{Action: ActionContextDelete, Subject: "context", Fallback: FallbackAdmin, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
+	{Action: ActionContextDeletePlaintextConfig, Subject: "context", Fallback: FallbackAdmin, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
+	{Action: ActionContextDeleteSecretConfig, Subject: "context", Fallback: FallbackAdmin, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
 	{Action: ActionContextUpdate, Subject: "context", Fallback: FallbackAdmin, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
 	{Action: ActionDriftDetectionIntegrationCreate, Subject: "drift_detection_integration", Fallback: FallbackAdmin, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
 	{Action: ActionDriftDetectionIntegrationUpdate, Subject: "drift_detection_integration", Fallback: FallbackAdmin, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
@@ -258,9 +272,13 @@ var catalogue = []ActionInfo{
 	{Action: ActionSpaceWrite, Subject: "space", Fallback: FallbackWriter, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
 	{Action: ActionSpaceShareModule, Subject: "space", Fallback: FallbackWriter, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
 	{Action: ActionStackAddConfig, Subject: "stack", Fallback: FallbackWriter, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
+	{Action: ActionStackAddPlaintextConfig, Subject: "stack", Fallback: FallbackWriter, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
+	{Action: ActionStackAddSecretConfig, Subject: "stack", Fallback: FallbackWriter, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
 	{Action: ActionStackCreate, Subject: "stack", Fallback: FallbackAdmin, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
 	{Action: ActionStackDelete, Subject: "stack", Fallback: FallbackAdmin, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
 	{Action: ActionStackDeleteConfig, Subject: "stack", Fallback: FallbackWriter, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
+	{Action: ActionStackDeletePlaintextConfig, Subject: "stack", Fallback: FallbackWriter, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
+	{Action: ActionStackDeleteSecretConfig, Subject: "stack", Fallback: FallbackWriter, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
 	{Action: ActionStackDependenciesManage, Subject: "stack", Fallback: FallbackAdmin, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
 	{Action: ActionStackDependenciesReferencesManage, Subject: "stack", Fallback: FallbackAdmin, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
 	{Action: ActionStackDisable, Subject: "stack", Fallback: FallbackAdmin, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},

@@ -3602,6 +3602,7 @@ paths:
         type: Mutation
       x-infraweave-cost: standard
       x-infraweave-divergence:
+        - DV-140
         - idempotency-key
         - rate-limit
       x-rest-style: create
@@ -3874,6 +3875,7 @@ paths:
         type: Mutation
       x-infraweave-cost: standard
       x-infraweave-divergence:
+        - DV-140
         - if-match
         - merge-patch
         - rate-limit
@@ -14340,6 +14342,215 @@ paths:
         - DV-110
         - rate-limit
       x-rest-style: singleton
+  /scim-settings:
+    delete:
+      description: |-
+        Delete the SCIM client of the organization's default SAML provider when it is enabled, else its default OIDC provider, ending its tokens; answers true. The members it
+        provisioned stay, and a sign-in through the provider creates members again.
+      operationId: deleteOauthClientForSCIM
+      x-infraweave-feature: scim
+      x-infraweave-action: ORGANIZATION_ADMIN
+      x-infraweave-subject: organization
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: boolean
+          description: The deleteOauthClientForSCIM result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "422":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Delete Oauth Client For SCIM
+      x-bruno: Danger Zone/Delete Oauth Client For SCIM.bru
+      x-graphql:
+        field: deleteOauthClientForSCIM
+        operation: mutation
+        type: Mutation
+      x-infraweave-access: organization-admin-person
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-110
+        - rate-limit
+      x-rest-style: override
+    get:
+      description: |-
+        The SCIM client of the organization's default SAML provider when it is enabled, else its default OIDC provider, without its secret; 404 when it has none, and 422
+        validation-failed when neither is enabled.
+      operationId: scimSettings
+      x-infraweave-feature: scim
+      x-infraweave-action: ORGANIZATION_ADMIN
+      x-infraweave-subject: organization
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScimOauthClient'
+          description: The scimSettings result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "422":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Scim Settings
+      tags:
+        - SSO
+      x-bruno: Advanced/SSO/Scim Settings.bru
+      x-graphql:
+        field: scimSettings
+        operation: query
+        type: Query
+      x-infraweave-access: organization-admin-person
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-110
+        - rate-limit
+      x-rest-style: read
+    post:
+      description: |-
+        Create the SCIM client of the organization's default SAML provider when it is enabled, else its default OIDC provider, answering its secret this once. From then on
+        a SCIM client provisions the provider's members: a sign-in through it of an identity the client
+        has not provisioned is refused. A provider that has a SCIM client answers 409 already-exists, and
+        422 validation-failed answers when neither provider is enabled.
+      operationId: createOauthClientForSCIM
+      x-infraweave-feature: scim
+      x-infraweave-action: ORGANIZATION_ADMIN
+      x-infraweave-subject: organization
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScimOauthClient'
+          description: Created.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Create Oauth Client For SCIM
+      tags:
+        - SSO
+      x-bruno: Advanced/SSO/Create Oauth Client For SCIM.bru
+      x-graphql:
+        field: createOauthClientForSCIM
+        operation: mutation
+        type: Mutation
+      x-infraweave-access: organization-admin-person
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-110
+        - idempotency-key
+        - rate-limit
+      x-rest-style: override
+  /scim-settings/reset:
+    post:
+      description: |-
+        Replace the SCIM client of the organization's default SAML provider when it is enabled, else its default OIDC provider with new credentials, answering its secret
+        this once; the old secret and every token it was traded for stop working. 404 when it has no
+        SCIM client.
+      operationId: resetOauthClientForSCIM
+      x-infraweave-feature: scim
+      x-infraweave-action: ORGANIZATION_ADMIN
+      x-infraweave-subject: organization
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScimOauthClient'
+          description: The resetOauthClientForSCIM result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Reset Oauth Client For SCIM
+      x-bruno: Danger Zone/Reset Oauth Client For SCIM.bru
+      x-graphql:
+        field: resetOauthClientForSCIM
+        operation: mutation
+        type: Mutation
+      x-infraweave-access: organization-admin-person
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-110
+        - idempotency-key
+        - rate-limit
+      x-rest-style: override
   /seats:
     get:
       description: >-
@@ -26671,6 +26882,8 @@ components:
         tagAssumeRole:
           description: Enable session tags when assuming the role
           type: boolean
+        workerAssumeWith:
+          $ref: '#/components/schemas/AwsIntegrationWorkerAssumeWith'
       required:
         - attachedScans
         - attachedStacks
@@ -26689,6 +26902,7 @@ components:
         - space
         - spaceDetails
         - tagAssumeRole
+        - workerAssumeWith
       type: object
       x-graphql-omitted:
         attachedStack: served by GET /aws-integrations/{awsIntegrationId}/attached-stack
@@ -26746,7 +26960,7 @@ components:
             - spacelift_aws_integration.duration_seconds
         externalID:
           description: >-
-            A custom external ID the private worker assumes the role with, accepted only with generateCredentialsInWorker. Without one, the generated external ID applies.
+            A custom external ID the private worker assumes the role with, accepted only with generateCredentialsInWorker and a workerAssumeWith of WORKER_CREDENTIALS. Without one, the generated external ID applies.
           nullable: true
           type: string
           x-terraform:
@@ -26791,6 +27005,8 @@ components:
           type: boolean
           x-terraform:
             - spacelift_aws_integration.tag_assume_role
+        workerAssumeWith:
+          $ref: '#/components/schemas/AwsIntegrationWorkerAssumeWith'
       required:
         - generateCredentialsInWorker
         - labels
@@ -26896,6 +27112,8 @@ components:
         tagAssumeRole:
           nullable: true
           type: boolean
+        workerAssumeWith:
+          $ref: '#/components/schemas/AwsIntegrationWorkerAssumeWith'
       required:
         - durationSeconds
         - externalID
@@ -26905,6 +27123,13 @@ components:
         - roleArn
       type: object
       x-graphql-args-of: awsIntegrationUpdate
+    AwsIntegrationWorkerAssumeWith:
+      description: >-
+        The credential a private worker assumes the role with when generateCredentialsInWorker is set. WORKER_CREDENTIALS calls sts:AssumeRole with the worker's own AWS identity, from the AWS SDK's default credential chain, and the external ID. RUN_TOKEN calls sts:AssumeRoleWithWebIdentity with the run's OIDC federation token, needs no worker credentials and takes no external ID, so it refuses a custom externalID, and applies only with generateCredentialsInWorker. Defaults to WORKER_CREDENTIALS; an update that omits it sets WORKER_CREDENTIALS.
+      enum:
+        - WORKER_CREDENTIALS
+        - RUN_TOKEN
+      type: string
     AzureDevOpsRepoIntegration:
       properties:
         accessibleProjects:
@@ -31560,6 +31785,10 @@ components:
         organization:
           description: GitHub OAuth. The login of the GitHub organization whose members sign in.
           type: string
+        scimSubject:
+          description: >-
+            OIDC and SAML. The SCIM User attribute whose value is a provisioned member's subject at the provider, userName or externalId.
+          type: string
       type: object
     OrganizationIdentityProviderSettingsInput:
       additionalProperties: false
@@ -31588,6 +31817,10 @@ components:
           type: string
         organization:
           description: GitHub OAuth. The login of the GitHub organization whose members sign in.
+          type: string
+        scimSubject:
+          description: >-
+            OIDC and SAML. The SCIM User attribute whose value is a provisioned member's subject at the provider: userName when absent, or externalId. A SCIM client matches a user to a member who signed in through the provider by that subject, so it must hold the value the provider's subject claim or attribute does.
           type: string
       type: object
     OrganizationIdentityProviderUpdateRequest:
@@ -34771,6 +35004,29 @@ components:
         - command
       type: object
       x-graphql-type: ScheduledTaskInput
+    ScimOauthClient:
+      description: >-
+        The SCIM client of the organization's sign-in provider: the credentials an identity provider's provisioning trades at accessTokenEndpoint, by the client credentials grant, for an hour's bearer token to the SCIM v2 service provider at connnectorBaseURL.
+      properties:
+        accessTokenEndpoint:
+          description: The OAuth2 token endpoint the client credentials grant is made at.
+          type: string
+        clientID:
+          description: The OAuth2 client ID.
+          type: string
+        clientSecret:
+          description: >-
+            The OAuth2 client secret, answered once, when the client is created or reset; null on every other answer, as only its SHA-256 is kept.
+          nullable: true
+          type: string
+        connnectorBaseURL:
+          description: The SCIM v2 service provider's base URL.
+          type: string
+      required:
+        - accessTokenEndpoint
+        - clientID
+        - connnectorBaseURL
+      type: object
     SearchContextsOutput:
       properties:
         edges:

@@ -28,9 +28,9 @@ func TestUnitActions(t *testing.T) {
 			t.Errorf("%s: Assignable = %t", a.Action, a.Assignable())
 		}
 	}
-	if len(all)-own != 156 || disabled != 18 || deprecated != 2 || own != 15 {
+	if len(all)-own != 165 || disabled != 18 || deprecated != 2 || own != 15 {
 		t.Errorf("catalogue holds %d enum values, %d disabled and %d deprecated, and %d "+
-			"of infraweave's; want 156, 18, 2 and 15", len(all)-own, disabled, deprecated, own)
+			"of infraweave's; want 165, 18, 2 and 15", len(all)-own, disabled, deprecated, own)
 	}
 	if a, ok := ActionOf(ActionApiKeyRead); !ok || !a.Infraweave || !a.Anywhere ||
 		a.Subject != "api_key" {
