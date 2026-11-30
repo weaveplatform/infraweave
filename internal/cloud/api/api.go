@@ -68,14 +68,42 @@ type Assumption struct {
 	Tags            map[string]string
 }
 
+// IdentityProvider is where a worker obtains its own platform identity's
+// token for an AzureExchange, as its pool declares: the managed identity
+// of its Azure host, or a Google Cloud host's service account.
+type IdentityProvider string
+
+const (
+	IdentityAzureManaged         IdentityProvider = "AZURE_MANAGED_IDENTITY"
+	IdentityGoogleServiceAccount IdentityProvider = "GOOGLE_SERVICE_ACCOUNT"
+)
+
+// AzureExchange is the Entra token exchange a private worker makes for a
+// phase, for an Azure integration that trusts the worker's own identity:
+// the integration's ID and name, the customer's tenant, the application
+// ID of the integration's Entra application, and where the worker obtains
+// its identity's token. The worker hands the run that token in
+// ARMOIDCToken once Entra accepts it. None of it is a secret.
+//
+// ref: decision 0006 § "Azure integration credentials"
+type AzureExchange struct {
+	Integration     kernel.ULID
+	IntegrationName string
+	TenantID        string
+	ClientID        string
+	Provider        IdentityProvider
+}
+
 // Phase is what a phase receives of the stack's cloud integrations: the
 // Environment its credentials are handed over in when the server assumes
 // the role, or the WorkerAssumptions its private worker makes when the
-// integration assumes its role there; both empty when no attachment
-// serves the phase's side.
+// integration assumes its role there, and the AzureExchange its private
+// worker makes for an Azure integration that trusts the worker's
+// identity; each empty when no attachment serves the phase's side.
 type Phase struct {
 	Environment       []Variable
 	WorkerAssumptions []Assumption
+	AzureExchange     *AzureExchange
 }
 
 // The computed environment variables a phase receives the AWS credentials
@@ -99,7 +127,9 @@ func AWSVariables() []string {
 // integration's credentials in, as the azurerm provider and the Azure CLI
 // read them. ARMClientSecret is a client secret integration's; ARMUseOIDC
 // and ARMOIDCTokenFilePath a federated credential integration's, whose
-// runs present their own OIDC federation token to Entra ID.
+// runs present their own OIDC federation token to Entra ID; ARMUseOIDC and
+// ARMOIDCToken a worker identity integration's, whose runs present the
+// token of their worker's identity, which the worker sets.
 //
 // ref: report 12 § "3.1 Behaviour"
 const (
@@ -109,6 +139,7 @@ const (
 	ARMSubscriptionID    = "ARM_SUBSCRIPTION_ID"
 	ARMUseOIDC           = "ARM_USE_OIDC"
 	ARMOIDCTokenFilePath = "ARM_OIDC_TOKEN_FILE_PATH" //nolint:gosec // an environment variable's name, not a credential
+	ARMOIDCToken         = "ARM_OIDC_TOKEN"           //nolint:gosec // as above
 )
 
 // OIDCTokenPath is where a run's container reads its OIDC federation

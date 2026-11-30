@@ -34,7 +34,7 @@
 // # Dependencies
 //
 // It imports the domain's aws, azure, core, http and pg packages, the
-// access, cloud, features and stacks api packages, internal/kernel,
+// access, cloud, features, stacks and workers api packages, internal/kernel,
 // platform/cron, platform/crypt, platform/gen/api, platform/queue, the
 // AWS SDK's STS client, OpenTelemetry's metric API and platform/sql's
 // integrity and migrate packages. Only

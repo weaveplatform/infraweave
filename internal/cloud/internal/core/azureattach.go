@@ -96,7 +96,7 @@ func (s *Service) AttachAzure(ctx context.Context, p kernel.Principal, slug, id 
 		if err := s.azure.Attach(ctx, a); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		if err := s.trustIfFederated(ctx, i); err != nil {
+		if err := s.trustIfPasswordless(ctx, i); err != nil {
 			return err
 		}
 		return s.auditAzure(ctx, p, AzureActionAttach, "CREATE", i, &st, attachmentBody(read, write, sub))
@@ -189,7 +189,7 @@ func (s *Service) UpdateAzureAttachment(ctx context.Context, p kernel.Principal,
 		if err := s.azure.SetAttachment(ctx, p.AccountID, a.ID, read, write, sub); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		if err := s.trustIfFederated(ctx, i); err != nil {
+		if err := s.trustIfPasswordless(ctx, i); err != nil {
 			return err
 		}
 		return s.auditAzure(ctx, p, AzureActionAttachment, "UPDATE", i, &st, attachmentBody(read, write, sub))
@@ -221,7 +221,7 @@ func (s *Service) DetachAzure(ctx context.Context, p kernel.Principal, id string
 		if err := s.azure.Detach(ctx, p.AccountID, a.ID); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		if err := s.trustIfFederated(ctx, i); err != nil {
+		if err := s.trustIfPasswordless(ctx, i); err != nil {
 			return err
 		}
 		return s.auditAzure(ctx, p, AzureActionDetach, "DELETE", i, &st, nil)

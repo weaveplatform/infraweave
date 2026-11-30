@@ -201,6 +201,7 @@ linters:
             - "**/cmd/infraweave/agent.go"
             - "**/cmd/infraweave-agent/**"
             - "!**/internal/agent/cloudauth/*_test.go"
+            - "!**/internal/agent/workeridentity/*_test.go"
           deny:
             - pkg: github.com/weaveplatform/infraweave/internal
               desc: the agent imports only its allow list
@@ -224,21 +225,25 @@ linters:
             - github.com/weaveplatform/infraweave/internal/platform/seal$
             - github.com/weaveplatform/infraweave/internal/platform/expr$
             - github.com/weaveplatform/infraweave/internal/platform/mask$
-        # cloudauth's tests assume roles at the cloud domain's AWS STS fake,
-        # which enforces trust policies as STS does; the fake links into the
-        # test binary alone, never into the agent.
+        # cloudauth's and workeridentity's tests assume roles and exchange
+        # identities at the cloud domain's AWS STS, Entra ID and platform
+        # identity fakes, which enforce trust as the clouds do; the fakes
+        # link into the test binaries alone, never into the agent.
         agent-cloud-fakes:
           list-mode: lax
           files:
             - "**/internal/agent/cloudauth/*_test.go"
+            - "**/internal/agent/workeridentity/*_test.go"
           deny:
             - pkg: github.com/weaveplatform/infraweave/internal
-              desc: cloudauth's tests import the agent and the AWS STS fake alone
+              desc: the agent's cloud tests import the agent and the cloud fakes alone
             - pkg: github.com/weaveplatform/infraweave/pkg
-              desc: cloudauth's tests import the agent and the AWS STS fake alone
+              desc: the agent's cloud tests import the agent and the cloud fakes alone
           allow:
             - github.com/weaveplatform/infraweave/internal/agent/
             - github.com/weaveplatform/infraweave/internal/cloud/awsfake$
+            - github.com/weaveplatform/infraweave/internal/cloud/entrafake$
+            - github.com/weaveplatform/infraweave/internal/cloud/identityfake$
         # The declared graph of which domain may import which, written only
         # here (repo-layout.md, "Declared graph"): one rule per domain, which
         # allows the shared packages, the domain's own tree and the api/ of
@@ -402,6 +407,7 @@ linters:
             - github.com/weaveplatform/infraweave/internal/features/api$
             - github.com/weaveplatform/infraweave/internal/access/api$
             - github.com/weaveplatform/infraweave/internal/stacks/api$
+            - github.com/weaveplatform/infraweave/internal/workers/api$
             - github.com/weaveplatform/infraweave/internal/kernel$
             - github.com/weaveplatform/infraweave/internal/kernel/
             - github.com/weaveplatform/infraweave/internal/platform/

@@ -28,6 +28,7 @@ import (
 	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/weaveplatform/infraweave/internal/agent/client"
+	"github.com/weaveplatform/infraweave/internal/agent/wire/management"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 )
 
@@ -884,6 +885,10 @@ func TestUnitSettingsDriftComparesEveryField(t *testing.T) {
 	wp := WorkerPool{Spec: PoolSpec{
 		Name: ptr("n"), Space: ptr("s"), Description: ptr("d"), Labels: &[]string{"a"},
 		PreparingTimeoutSeconds: ptr(int32(1)), DriftDetectionRunLimit: ptr(int32(2)),
+		Identity: &management.WorkerPoolIdentity{
+			Provider: management.AZUREMANAGEDIDENTITY, Issuer: "https://login.microsoftonline.com/t/v2.0",
+			Subject: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
+		},
 	}}
 	want := settings(wp)
 	same := view(&remotePool{settings: want})
@@ -891,11 +896,23 @@ func TestUnitSettingsDriftComparesEveryField(t *testing.T) {
 		t.Fatal("equal settings drifted")
 	}
 	for name, change := range map[string]func(*WorkerPool){
-		"name":    func(wp *WorkerPool) { wp.Spec.Name = ptr("m") },
-		"space":   func(wp *WorkerPool) { wp.Spec.Space = nil },
-		"labels":  func(wp *WorkerPool) { wp.Spec.Labels = &[]string{"b"} },
-		"timeout": func(wp *WorkerPool) { wp.Spec.PreparingTimeoutSeconds = ptr(int32(3)) },
-		"drift":   func(wp *WorkerPool) { wp.Spec.DriftDetectionRunLimit = ptr(int32(3)) },
+		"name":        func(wp *WorkerPool) { wp.Spec.Name = ptr("m") },
+		"space":       func(wp *WorkerPool) { wp.Spec.Space = nil },
+		"labels":      func(wp *WorkerPool) { wp.Spec.Labels = &[]string{"b"} },
+		"timeout":     func(wp *WorkerPool) { wp.Spec.PreparingTimeoutSeconds = ptr(int32(3)) },
+		"drift":       func(wp *WorkerPool) { wp.Spec.DriftDetectionRunLimit = ptr(int32(3)) },
+		"no identity": func(wp *WorkerPool) { wp.Spec.Identity = nil },
+		"subject": func(wp *WorkerPool) {
+			wp.Spec.Identity = &management.WorkerPoolIdentity{
+				Provider: management.AZUREMANAGEDIDENTITY, Issuer: wp.Spec.Identity.Issuer,
+				Subject: "aaaaaaaa-0000-0000-0000-000000000000",
+			}
+		},
+		"provider": func(wp *WorkerPool) {
+			wp.Spec.Identity = &management.WorkerPoolIdentity{
+				Provider: management.GOOGLESERVICEACCOUNT, Issuer: wp.Spec.Identity.Issuer, Subject: wp.Spec.Identity.Subject,
+			}
+		},
 	} {
 		changed := wp
 		change(&changed)

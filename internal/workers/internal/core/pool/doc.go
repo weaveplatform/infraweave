@@ -14,7 +14,11 @@
 // SpaceOf that BindStacks binds, or a space reaches. Token is a pool's
 // pool token and PreparingTimeout its effective preparing timeout.
 // SpaceOf finds a pool's space for the access domain's middleware, and
-// SpaceGuard refuses deleting a space a pool lives in.
+// SpaceGuard refuses deleting a space a pool lives in. A pool may declare
+// the platform identity its workers hold, a provider and the issuer and
+// subject of its tokens, which PoolIdentities answers, as
+// workersapi.PoolIdentities, to the cloud domain, whose Azure integrations
+// trust it.
 //
 // ref: decisions 0007 and 0008
 //

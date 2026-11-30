@@ -48,6 +48,10 @@ type Pool struct {
 	// Management is the resource that creates and maintains this private
 	// pool. Hosting an existing pool is a separate certificate-authorized binding.
 	Management *kernel.WorkerOwner
+	// Identity is the platform identity the pool declares its workers
+	// hold, which an Azure integration that trusts its workers' identity
+	// trusts; nil when it declares none.
+	Identity *workersapi.WorkerIdentity
 }
 
 // Authority is the pool CA as the store keeps it, with a serial it has
@@ -404,6 +408,7 @@ type Input struct {
 	PreparingTimeoutSeconds *int32
 	DriftDetectionRunLimit  *int32
 	Management              *kernel.WorkerOwner
+	Identity                *workersapi.WorkerIdentity
 }
 
 // invalidDetail is the detail of an input the checks refuse.
@@ -429,6 +434,9 @@ func check(in Input) error {
 	errs = append(errs, kernel.CheckLabels("/labels", in.Labels)...)
 	if in.Management != nil {
 		errs = append(errs, kernel.CheckWorkerOwner("/management", *in.Management)...)
+	}
+	if in.Identity != nil {
+		errs = append(errs, checkIdentity(*in.Identity)...)
 	}
 	if len(errs) == 0 {
 		return nil
@@ -503,6 +511,7 @@ func apply(out *Pool, space kernel.ULID, in Input, now time.Time) {
 		out.PreparingTimeout = time.Duration(*t) * time.Second
 	}
 	out.DriftDetectionRunLimit, out.UpdatedAt = in.DriftDetectionRunLimit, now
+	out.Identity = normalIdentity(in.Identity)
 }
 
 // sign has the pool CA, created on first use, sign out's certificate for

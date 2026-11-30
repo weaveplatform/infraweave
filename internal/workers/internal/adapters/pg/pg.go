@@ -19,6 +19,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
 	sqlsearch "github.com/weaveplatform/infraweave/internal/platform/sql/search"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 	"github.com/weaveplatform/infraweave/internal/workers/internal/core/images"
 	"github.com/weaveplatform/infraweave/internal/workers/internal/core/pool"
 	"github.com/weaveplatform/infraweave/internal/workers/internal/core/worker"
@@ -155,6 +156,7 @@ func (s *Store) mint(ctx context.Context, mint func() (pool.Authority, error)) e
 const columns = `p.account_id, p.organization_id, p.id, p.name, p.space_id, p.description, p.labels,
 	p.preparing_timeout_seconds, p.drift_detection_run_limit, p.certificate, p.serial,
 	p.created_at, p.updated_at, p.version,
+	p.identity_provider, p.identity_issuer, p.identity_subject,
 	(SELECT jsonb_build_object('clusterID', m.cluster_id, 'namespace', m.namespace,
 	'resourceUID', m.resource_uid) FROM worker_pool_management m
 	WHERE m.account_id = p.account_id AND m.pool_id = p.id AND NOT m.revoked)`
@@ -163,6 +165,7 @@ const columns = `p.account_id, p.organization_id, p.id, p.name, p.space_id, p.de
 func scan(row pgx.Row, extra ...any) (pool.Pool, error) {
 	var p pool.Pool
 	var preparing *int32
+	var provider, issuer, subject *string
 	err := row.Scan(append([]any{
 		&p.Account,
 		&p.Organization,
@@ -178,10 +181,18 @@ func scan(row pgx.Row, extra ...any) (pool.Pool, error) {
 		&p.CreatedAt,
 		&p.UpdatedAt,
 		&p.Version,
+		&provider,
+		&issuer,
+		&subject,
 		&p.Management,
 	}, extra...)...)
 	if preparing != nil {
 		p.PreparingTimeout = time.Duration(*preparing) * time.Second
+	}
+	if provider != nil && issuer != nil && subject != nil {
+		p.Identity = &workersapi.WorkerIdentity{
+			Provider: workersapi.IdentityProvider(*provider), Issuer: *issuer, Subject: *subject,
+		}
 	}
 	return p, err //nolint:wrapcheck // callers name the read
 }
@@ -195,6 +206,30 @@ func seconds(d time.Duration) *int32 {
 	return &s
 }
 
+// provider, issuer and subject are the identity_* columns of p's declared
+// identity, each NULL when it declares none.
+func provider(p pool.Pool) *string {
+	if p.Identity == nil {
+		return nil
+	}
+	v := string(p.Identity.Provider)
+	return &v
+}
+
+func issuer(p pool.Pool) *string {
+	if p.Identity == nil {
+		return nil
+	}
+	return &p.Identity.Issuer
+}
+
+func subject(p pool.Pool) *string {
+	if p.Identity == nil {
+		return nil
+	}
+	return &p.Identity.Subject
+}
+
 // Create writes a new pool.
 func (s *Store) Create(ctx context.Context, p pool.Pool) error {
 	if p.Management != nil && !tx.In(ctx) {
@@ -202,10 +237,12 @@ func (s *Store) Create(ctx context.Context, p pool.Pool) error {
 	}
 	_, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO worker_pools (account_id, organization_id, id,
 			name, space_id, description, labels, preparing_timeout_seconds,
-			drift_detection_run_limit, certificate, serial, created_at, updated_at, version)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+			drift_detection_run_limit, certificate, serial, created_at, updated_at, version,
+			identity_provider, identity_issuer, identity_subject)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
 		p.Account, p.Organization, p.ID, p.Name, p.Space, p.Description, p.Labels, seconds(p.PreparingTimeout),
-		p.DriftDetectionRunLimit, p.Certificate, p.Serial, p.CreatedAt, p.UpdatedAt, p.Version)
+		p.DriftDetectionRunLimit, p.Certificate, p.Serial, p.CreatedAt, p.UpdatedAt, p.Version,
+		provider(p), issuer(p), subject(p))
 	if err := writeError(p, err); err != nil {
 		return err
 	}
@@ -232,10 +269,11 @@ func (s *Store) Write(ctx context.Context, p pool.Pool) error {
 	tag, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE worker_pools SET name = $3, space_id = $4,
 			description = $5, labels = $6, preparing_timeout_seconds = $7,
 			drift_detection_run_limit = $8, certificate = $9, serial = $10, updated_at = $11,
-			version = $12
+			version = $12, identity_provider = $13, identity_issuer = $14, identity_subject = $15
 		WHERE account_id = $1 AND id = $2`,
 		p.Account, p.ID, p.Name, p.Space, p.Description, p.Labels, seconds(p.PreparingTimeout),
-		p.DriftDetectionRunLimit, p.Certificate, p.Serial, p.UpdatedAt, p.Version)
+		p.DriftDetectionRunLimit, p.Certificate, p.Serial, p.UpdatedAt, p.Version,
+		provider(p), issuer(p), subject(p))
 	switch {
 	case err != nil:
 		return writeError(p, err)

@@ -13,6 +13,7 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/weaveplatform/infraweave/internal/cloud/entrafake"
+	"github.com/weaveplatform/infraweave/internal/cloud/identityfake"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 )
 
@@ -39,6 +40,13 @@ type entraSteps struct {
 	srv  *entrafake.Server
 	// plain serves the fake to the scenario's run containers.
 	plain *httptest.Server
+	// replica is the server Entra ID discovers the federation issuer
+	// through, once serveRuns names one.
+	replica string
+	// identity is the launchers' cloud platform, serving the identities
+	// they hold from identitySrv, once a scenario gives them one.
+	identity    *identityfake.Fake
+	identitySrv *httptest.Server
 }
 
 func (e *entraSteps) register(sc *godog.ScenarioContext) {
@@ -49,9 +57,13 @@ func (e *entraSteps) register(sc *godog.ScenarioContext) {
 		if e.plain != nil {
 			e.plain.Close()
 		}
+		if e.identitySrv != nil {
+			e.identitySrv.Close()
+		}
 		return ctx, err
 	})
 	e.registerRuns(sc)
+	e.registerWorkerIdentity(sc)
 	sc.Step(`^the installation registers an Entra application for Azure integrations$`, e.registered)
 	sc.Step(`^Microsoft Graph throttles the next (\d+) requests$`, e.throttle)
 	sc.Step(`^Microsoft Graph is unavailable$`, e.unavailable)

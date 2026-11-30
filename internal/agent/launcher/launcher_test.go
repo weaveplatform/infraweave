@@ -79,6 +79,9 @@ type world struct {
 	inputs launcher.Inputs
 	// cloud assumes the runs' cloud roles.
 	cloud *fakeCloud
+	// azure exchanges the worker's identity for the runs' Azure
+	// integrations.
+	azure *fakeAzure
 }
 
 func newWorld(t *testing.T) *world {
@@ -90,6 +93,7 @@ func newWorld(t *testing.T) *world {
 	return &world{
 		pool: pool, srv: agenttest.NewServer(pool), exec: agenttest.NewExecutor(),
 		sources: &fakeSources{}, tools: &fakeTools{}, dir: t.TempDir(), log: &logs{}, cloud: &fakeCloud{},
+		azure: &fakeAzure{},
 	}
 }
 
@@ -111,6 +115,7 @@ func (w *world) launcher(t *testing.T) *launcher.Launcher {
 		Tools:   w.tools,
 		Log:     slog.New(slog.NewTextHandler(w.log, nil)),
 		Version: "1.2.3", OS: "linux", Arch: "arm64", Store: w.store, Inputs: w.inputs, Cloud: w.cloud,
+		Azure: w.azure,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -582,6 +587,107 @@ func (f *fakeCloud) Assume(_ context.Context, as []wire.RunSpecCloudAssumption, 
 	defer f.mu.Unlock()
 	f.asked, f.tokens = append(f.asked, as), append(f.tokens, token)
 	return maps.Clone(f.vars), f.err
+}
+
+// fakeAzure records each exchange it was asked, and answers vars or err.
+type fakeAzure struct {
+	mu    sync.Mutex
+	asked []wire.RunSpecAzureExchange
+	vars  map[string]string
+	err   error
+}
+
+func (f *fakeAzure) Exchange(_ context.Context, x wire.RunSpecAzureExchange) (map[string]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked = append(f.asked, x)
+	return maps.Clone(f.vars), f.err
+}
+
+func deployExchange() *wire.RunSpecAzureExchange {
+	return &wire.RunSpecAzureExchange{
+		IntegrationId: "01JC0000000000000000000001", Integration: "Deploy",
+		TenantId: "9a9b9c9d-0000-1111-2222-333344445555", ClientId: "5a5b5c5d-6666-7777-8888-999900001111",
+		IdentityProvider: wire.AZUREMANAGEDIDENTITY,
+	}
+}
+
+// TestUnitLauncherExchangesTheWorkersAzureIdentity checks that the Entra
+// exchange a run's specification names is made before the run starts,
+// beside its AWS roles, and its identity token reaches the run as a
+// write-only variable, whose value the handoff's secrets carry, unless
+// the run's environment names it; a refused exchange fails the run in
+// preparation with the exchange's failure as its note.
+func TestUnitLauncherExchangesTheWorkersAzureIdentity(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.azure.vars = map[string]string{"ARM_OIDC_TOKEN": "worker.identity.token"}
+		w.cloud.vars = map[string]string{"AWS_ACCESS_KEY_ID": "ASIAKEY"}
+		r := w.start(t)
+		run := newRun("run-1", wire.AssignmentStatePREPARING, "")
+		run.Spec.AzureExchange = deployExchange()
+		run.Spec.CloudAssumptions = &[]wire.RunSpecCloudAssumption{deployRole()}
+		yes := "true"
+		run.Spec.Environment = []wire.RunSpecVariable{{Name: "ARM_USE_OIDC", Value: &yes}}
+		w.queue(t, run)
+		jobs := w.exec.Jobs()
+		if len(jobs) != 1 {
+			t.Fatalf("jobs: %+v, reports %+v", jobs, w.srv.Reports())
+		}
+		h, err := handoff.Read(bytes.NewReader(jobs[0].Handoff))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []wire.RunSpecVariable{
+			{Name: "ARM_USE_OIDC", Value: &yes},
+			{Name: "AWS_ACCESS_KEY_ID", WriteOnly: true},
+			{Name: "ARM_OIDC_TOKEN", WriteOnly: true},
+		}
+		if !reflect.DeepEqual(h.Spec.Environment, want) || h.Secrets.Environment["ARM_OIDC_TOKEN"] != "worker.identity.token" ||
+			h.Secrets.Environment["AWS_ACCESS_KEY_ID"] != "ASIAKEY" {
+			t.Fatalf("environment = %+v, secrets %v", h.Spec.Environment, h.Secrets.Environment)
+		}
+		if len(w.azure.asked) != 1 || !reflect.DeepEqual(w.azure.asked[0], *deployExchange()) {
+			t.Fatalf("asked %+v", w.azure.asked)
+		}
+		w.exec.Container("worker-1").End(ended(0, wire.Exited))
+		synctest.Wait()
+		w.wantPoll(t, false, "run-1", &wire.ContainerExit{Code: 0, Reason: wire.Exited})
+		w.answer(wire.PollResult{})
+		w.wantPoll(t, false, "", nil)
+
+		// A run variable of the token's name keeps its value.
+		run = newRun("run-2", wire.AssignmentStatePREPARING, "")
+		run.Spec.AzureExchange = deployExchange()
+		mine := "mine"
+		run.Spec.Environment = []wire.RunSpecVariable{{Name: "ARM_OIDC_TOKEN", Value: &mine}}
+		w.queue(t, run)
+		h, err = handoff.Read(bytes.NewReader(w.exec.Jobs()[1].Handoff))
+		if err != nil || len(h.Spec.Environment) != 1 || *h.Spec.Environment[0].Value != "mine" ||
+			h.Secrets.Environment["ARM_OIDC_TOKEN"] != "" {
+			t.Fatalf("environment %+v, secrets %v, %v", h.Spec.Environment, h.Secrets.Environment, err)
+		}
+		w.exec.Container("worker-1").End(ended(0, wire.Exited))
+		synctest.Wait()
+		w.wantPoll(t, false, "run-2", &wire.ContainerExit{Code: 0, Reason: wire.Exited})
+		w.answer(wire.PollResult{})
+		w.wantPoll(t, false, "", nil)
+
+		w.azure.err = errors.New("Azure integration Deploy could not exchange the worker's identity: " +
+			"Entra ID refused it: AADSTS700213.")
+		run = newRun("run-3", wire.AssignmentStatePREPARING, "")
+		run.Spec.AzureExchange = deployExchange()
+		w.queue(t, run)
+		reports := w.srv.Reports()
+		last := reports[len(reports)-1]
+		if last.Report.Event != wire.Failed || last.Report.Details == nil || *last.Report.Details != w.azure.err.Error() {
+			t.Fatalf("reports: %+v", reports)
+		}
+		if len(w.exec.Jobs()) != 2 {
+			t.Fatal("a refused exchange started the run")
+		}
+		r.stop(t)
+	})
 }
 
 func deployRole() wire.RunSpecCloudAssumption {

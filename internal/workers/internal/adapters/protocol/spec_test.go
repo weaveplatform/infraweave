@@ -111,6 +111,10 @@ func TestUnitProtocolRunSpec(t *testing.T) {
 					ExternalID: "acme@x@infra@read", SessionName: "s", DurationSeconds: 900,
 				},
 			},
+			AzureExchange: &workersapi.AzureExchange{
+				Integration: integration, IntegrationName: "Azure", TenantID: "9a9b9c9d-0000-1111-2222-333344445555",
+				ClientID: "5a5b5c5d-6666-7777-8888-999900001111", Provider: workersapi.IdentityGoogleServiceAccount,
+			},
 		},
 	}})
 	code, body := f.get(t, "/runs/"+run.String()+"/spec", "run."+run.String())
@@ -201,6 +205,11 @@ func TestUnitProtocolRunSpec(t *testing.T) {
 				"roleArn": "arn:aws:iam::222222222222:role/plain", "externalId": "acme@x@infra@read",
 				"sessionName": "s", "durationSeconds": 900.0, "tags": map[string]any{},
 			},
+		},
+		"azureExchange": map[string]any{
+			"integrationId": integration.String(), "integration": "Azure",
+			"tenantId": "9a9b9c9d-0000-1111-2222-333344445555", "clientId": "5a5b5c5d-6666-7777-8888-999900001111",
+			"identityProvider": "GOOGLE_SERVICE_ACCOUNT",
 		},
 	}
 	if !reflect.DeepEqual(body, want) {

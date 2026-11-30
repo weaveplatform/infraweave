@@ -188,6 +188,10 @@ type Spec struct {
 	// phase with its own credentials, for the cloud integrations that
 	// assume their role there; none of them is a secret.
 	CloudAssumptions []CloudAssumption
+	// AzureExchange is the Entra token exchange the run's worker makes
+	// for the phase with its own identity, for an Azure integration that
+	// trusts it; nil when none serves the phase.
+	AzureExchange *AzureExchange
 }
 
 // PublicPoolPolicy constrains the resolved image on an installation worker.

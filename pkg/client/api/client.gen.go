@@ -667,6 +667,7 @@ func (e AzureDevOpsRepoIntegrationKind) Valid() bool {
 const (
 	CLIENTSECRET        AzureIntegrationCredentialType = "CLIENT_SECRET"
 	FEDERATEDCREDENTIAL AzureIntegrationCredentialType = "FEDERATED_CREDENTIAL"
+	WORKERIDENTITY      AzureIntegrationCredentialType = "WORKER_IDENTITY"
 )
 
 // Valid indicates whether the value is a known member of the AzureIntegrationCredentialType enum.
@@ -675,6 +676,8 @@ func (e AzureIntegrationCredentialType) Valid() bool {
 	case CLIENTSECRET:
 		return true
 	case FEDERATEDCREDENTIAL:
+		return true
+	case WORKERIDENTITY:
 		return true
 	default:
 		return false
@@ -2994,6 +2997,24 @@ func (e WorkerPoolKind) Valid() bool {
 	}
 }
 
+// Defines values for WorkerPoolIdentityProvider.
+const (
+	AZUREMANAGEDIDENTITY WorkerPoolIdentityProvider = "AZURE_MANAGED_IDENTITY"
+	GOOGLESERVICEACCOUNT WorkerPoolIdentityProvider = "GOOGLE_SERVICE_ACCOUNT"
+)
+
+// Valid indicates whether the value is a known member of the WorkerPoolIdentityProvider enum.
+func (e WorkerPoolIdentityProvider) Valid() bool {
+	switch e {
+	case AZUREMANAGEDIDENTITY:
+		return true
+	case GOOGLESERVICEACCOUNT:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WorkerStatus.
 const (
 	BUSY    WorkerStatus = "BUSY"
@@ -3817,7 +3838,7 @@ type AzureIntegration struct {
 	// CreatedAt Unix timestamp representing the integration creation.
 	CreatedAt int32 `json:"createdAt"`
 
-	// CredentialType How the integration's Entra application authenticates its runs. CLIENT_SECRET, the default, gives the application a password that infraweave stores encrypted, replaces about every 24 hours and keeps valid for 24 hours more after each replacement, and hands runs in ARM_CLIENT_SECRET. FEDERATED_CREDENTIAL gives the application no password: it holds federated identity credentials that trust the runs' own OIDC federation tokens, and runs get ARM_USE_OIDC=true and ARM_OIDC_TOKEN_FILE_PATH, the token's file, instead. Entra matches a token's subject exactly, so the application holds one credential per attached stack, run type and scope, five for a stack attached for read and write, and Entra lets an application hold 20; an attachment that would need more is refused with 409, as is a subject template that names each run's ID. Each credential trusts the installation's federation issuer, the token's subject and the account's audience, and follows the attachments within the hour. A switch to FEDERATED_CREDENTIAL removes the application's passwords; a switch back adds one. An update that omits it keeps the integration's type.
+	// CredentialType How the integration's Entra application authenticates its runs. CLIENT_SECRET, the default, gives the application a password that infraweave stores encrypted, replaces about every 24 hours and keeps valid for 24 hours more after each replacement, and hands runs in ARM_CLIENT_SECRET. FEDERATED_CREDENTIAL gives the application no password: it holds federated identity credentials that trust the runs' own OIDC federation tokens, and runs get ARM_USE_OIDC=true and ARM_OIDC_TOKEN_FILE_PATH, the token's file, instead. Entra matches a token's subject exactly, so the application holds one credential per attached stack, run type and scope, five for a stack attached for read and write, and Entra lets an application hold 20; an attachment that would need more is refused with 409, as is a subject template that names each run's ID. Each credential trusts the installation's federation issuer, the token's subject and the account's audience, and follows the attachments within the hour. A WORKER_IDENTITY gives the application no password either: it holds one federated identity credential for each identity of the worker pools its attached stacks run on, with the pool's issuer and subject and the audience api://AzureADTokenExchange, and Entra lets an application hold 20 of them, beyond which an attachment is refused with 409. Before each phase the worker exchanges its own identity's token at Entra ID for the customer's tenant, which fails the run in preparation with Entra's AADSTS code when the tenant refuses it, and hands the run ARM_USE_OIDC=true and the token in ARM_OIDC_TOKEN, masked; the server never holds a credential. A run whose stack runs on a pool that declares no identity, or on the public pool, fails in preparation naming the pool and the integration. A switch to FEDERATED_CREDENTIAL or WORKER_IDENTITY removes the application's passwords and the other type's credentials; a switch back to CLIENT_SECRET adds a password. An update that omits it keeps the integration's type.
 	CredentialType AzureIntegrationCredentialType `json:"credentialType"`
 
 	// DefaultSubscriptionId The default subscription ID to use, if one isn't specified at the stack level.
@@ -3890,7 +3911,7 @@ type AzureIntegrationCreateRequest struct {
 	// AutoattachEnabled Enables `autoattach:` labels functionality for this integration, which needs a defaultSubscriptionId.
 	AutoattachEnabled *bool `json:"autoattachEnabled,omitempty"`
 
-	// CredentialType How the integration's Entra application authenticates its runs. CLIENT_SECRET, the default, gives the application a password that infraweave stores encrypted, replaces about every 24 hours and keeps valid for 24 hours more after each replacement, and hands runs in ARM_CLIENT_SECRET. FEDERATED_CREDENTIAL gives the application no password: it holds federated identity credentials that trust the runs' own OIDC federation tokens, and runs get ARM_USE_OIDC=true and ARM_OIDC_TOKEN_FILE_PATH, the token's file, instead. Entra matches a token's subject exactly, so the application holds one credential per attached stack, run type and scope, five for a stack attached for read and write, and Entra lets an application hold 20; an attachment that would need more is refused with 409, as is a subject template that names each run's ID. Each credential trusts the installation's federation issuer, the token's subject and the account's audience, and follows the attachments within the hour. A switch to FEDERATED_CREDENTIAL removes the application's passwords; a switch back adds one. An update that omits it keeps the integration's type.
+	// CredentialType How the integration's Entra application authenticates its runs. CLIENT_SECRET, the default, gives the application a password that infraweave stores encrypted, replaces about every 24 hours and keeps valid for 24 hours more after each replacement, and hands runs in ARM_CLIENT_SECRET. FEDERATED_CREDENTIAL gives the application no password: it holds federated identity credentials that trust the runs' own OIDC federation tokens, and runs get ARM_USE_OIDC=true and ARM_OIDC_TOKEN_FILE_PATH, the token's file, instead. Entra matches a token's subject exactly, so the application holds one credential per attached stack, run type and scope, five for a stack attached for read and write, and Entra lets an application hold 20; an attachment that would need more is refused with 409, as is a subject template that names each run's ID. Each credential trusts the installation's federation issuer, the token's subject and the account's audience, and follows the attachments within the hour. A WORKER_IDENTITY gives the application no password either: it holds one federated identity credential for each identity of the worker pools its attached stacks run on, with the pool's issuer and subject and the audience api://AzureADTokenExchange, and Entra lets an application hold 20 of them, beyond which an attachment is refused with 409. Before each phase the worker exchanges its own identity's token at Entra ID for the customer's tenant, which fails the run in preparation with Entra's AADSTS code when the tenant refuses it, and hands the run ARM_USE_OIDC=true and the token in ARM_OIDC_TOKEN, masked; the server never holds a credential. A run whose stack runs on a pool that declares no identity, or on the public pool, fails in preparation naming the pool and the integration. A switch to FEDERATED_CREDENTIAL or WORKER_IDENTITY removes the application's passwords and the other type's credentials; a switch back to CLIENT_SECRET adds a password. An update that omits it keeps the integration's type.
 	CredentialType *AzureIntegrationCredentialType `json:"credentialType,omitempty"`
 
 	// DefaultSubscriptionId The default subscription ID to use, a GUID, if one isn't specified at the stack level.
@@ -3909,7 +3930,7 @@ type AzureIntegrationCreateRequest struct {
 	TenantID string `json:"tenantID"`
 }
 
-// AzureIntegrationCredentialType How the integration's Entra application authenticates its runs. CLIENT_SECRET, the default, gives the application a password that infraweave stores encrypted, replaces about every 24 hours and keeps valid for 24 hours more after each replacement, and hands runs in ARM_CLIENT_SECRET. FEDERATED_CREDENTIAL gives the application no password: it holds federated identity credentials that trust the runs' own OIDC federation tokens, and runs get ARM_USE_OIDC=true and ARM_OIDC_TOKEN_FILE_PATH, the token's file, instead. Entra matches a token's subject exactly, so the application holds one credential per attached stack, run type and scope, five for a stack attached for read and write, and Entra lets an application hold 20; an attachment that would need more is refused with 409, as is a subject template that names each run's ID. Each credential trusts the installation's federation issuer, the token's subject and the account's audience, and follows the attachments within the hour. A switch to FEDERATED_CREDENTIAL removes the application's passwords; a switch back adds one. An update that omits it keeps the integration's type.
+// AzureIntegrationCredentialType How the integration's Entra application authenticates its runs. CLIENT_SECRET, the default, gives the application a password that infraweave stores encrypted, replaces about every 24 hours and keeps valid for 24 hours more after each replacement, and hands runs in ARM_CLIENT_SECRET. FEDERATED_CREDENTIAL gives the application no password: it holds federated identity credentials that trust the runs' own OIDC federation tokens, and runs get ARM_USE_OIDC=true and ARM_OIDC_TOKEN_FILE_PATH, the token's file, instead. Entra matches a token's subject exactly, so the application holds one credential per attached stack, run type and scope, five for a stack attached for read and write, and Entra lets an application hold 20; an attachment that would need more is refused with 409, as is a subject template that names each run's ID. Each credential trusts the installation's federation issuer, the token's subject and the account's audience, and follows the attachments within the hour. A WORKER_IDENTITY gives the application no password either: it holds one federated identity credential for each identity of the worker pools its attached stacks run on, with the pool's issuer and subject and the audience api://AzureADTokenExchange, and Entra lets an application hold 20 of them, beyond which an attachment is refused with 409. Before each phase the worker exchanges its own identity's token at Entra ID for the customer's tenant, which fails the run in preparation with Entra's AADSTS code when the tenant refuses it, and hands the run ARM_USE_OIDC=true and the token in ARM_OIDC_TOKEN, masked; the server never holds a credential. A run whose stack runs on a pool that declares no identity, or on the public pool, fails in preparation naming the pool and the integration. A switch to FEDERATED_CREDENTIAL or WORKER_IDENTITY removes the application's passwords and the other type's credentials; a switch back to CLIENT_SECRET adds a password. An update that omits it keeps the integration's type.
 type AzureIntegrationCredentialType string
 
 // AzureIntegrationPage One page of a cursor-paginated list.
@@ -3955,7 +3976,7 @@ type AzureIntegrationStackAttachment struct {
 type AzureIntegrationUpdateRequest struct {
 	AutoattachEnabled *bool `json:"autoattachEnabled,omitempty"`
 
-	// CredentialType How the integration's Entra application authenticates its runs. CLIENT_SECRET, the default, gives the application a password that infraweave stores encrypted, replaces about every 24 hours and keeps valid for 24 hours more after each replacement, and hands runs in ARM_CLIENT_SECRET. FEDERATED_CREDENTIAL gives the application no password: it holds federated identity credentials that trust the runs' own OIDC federation tokens, and runs get ARM_USE_OIDC=true and ARM_OIDC_TOKEN_FILE_PATH, the token's file, instead. Entra matches a token's subject exactly, so the application holds one credential per attached stack, run type and scope, five for a stack attached for read and write, and Entra lets an application hold 20; an attachment that would need more is refused with 409, as is a subject template that names each run's ID. Each credential trusts the installation's federation issuer, the token's subject and the account's audience, and follows the attachments within the hour. A switch to FEDERATED_CREDENTIAL removes the application's passwords; a switch back adds one. An update that omits it keeps the integration's type.
+	// CredentialType How the integration's Entra application authenticates its runs. CLIENT_SECRET, the default, gives the application a password that infraweave stores encrypted, replaces about every 24 hours and keeps valid for 24 hours more after each replacement, and hands runs in ARM_CLIENT_SECRET. FEDERATED_CREDENTIAL gives the application no password: it holds federated identity credentials that trust the runs' own OIDC federation tokens, and runs get ARM_USE_OIDC=true and ARM_OIDC_TOKEN_FILE_PATH, the token's file, instead. Entra matches a token's subject exactly, so the application holds one credential per attached stack, run type and scope, five for a stack attached for read and write, and Entra lets an application hold 20; an attachment that would need more is refused with 409, as is a subject template that names each run's ID. Each credential trusts the installation's federation issuer, the token's subject and the account's audience, and follows the attachments within the hour. A WORKER_IDENTITY gives the application no password either: it holds one federated identity credential for each identity of the worker pools its attached stacks run on, with the pool's issuer and subject and the audience api://AzureADTokenExchange, and Entra lets an application hold 20 of them, beyond which an attachment is refused with 409. Before each phase the worker exchanges its own identity's token at Entra ID for the customer's tenant, which fails the run in preparation with Entra's AADSTS code when the tenant refuses it, and hands the run ARM_USE_OIDC=true and the token in ARM_OIDC_TOKEN, masked; the server never holds a credential. A run whose stack runs on a pool that declares no identity, or on the public pool, fails in preparation naming the pool and the integration. A switch to FEDERATED_CREDENTIAL or WORKER_IDENTITY removes the application's passwords and the other type's credentials; a switch back to CLIENT_SECRET adds a password. An update that omits it keeps the integration's type.
 	CredentialType        *AzureIntegrationCredentialType `json:"credentialType,omitempty"`
 	DefaultSubscriptionId *string                         `json:"defaultSubscriptionId,omitempty"`
 	Labels                []string                        `json:"labels"`
@@ -11194,6 +11215,9 @@ type WorkerPool struct {
 	// Id Globally unique, immutable ID of the WorkerPool.
 	Id string `json:"id"`
 
+	// Identity The platform identity the pool's workers hold, which an Azure integration whose credentialType is WORKER_IDENTITY trusts: its Entra application holds one federated identity credential for each identity of the pools its attached stacks run on, with this issuer, this subject and the audience api://AzureADTokenExchange. Before each phase the worker obtains a token of this identity for that audience, exchanges it at Entra ID for the customer's tenant, and hands the run the token in ARM_OIDC_TOKEN. A change reaches the integrations' applications when an integration or attachment is next written, or within the hour.
+	Identity *WorkerPoolIdentity `json:"identity,omitempty"`
+
 	// IntentProjects List of intent projects using this WorkerPool.
 	// It will return an empty result for the public worker pool.
 	IntentProjects []IntentProjectReference `json:"intentProjects"`
@@ -11288,8 +11312,11 @@ type WorkerPoolCreateRequest struct {
 	Description *string `json:"description,omitempty"`
 
 	// DriftDetectionRunLimit Limit of how many concurrent drift detection runs are allowed per worker pool
-	DriftDetectionRunLimit *int32    `json:"driftDetectionRunLimit,omitempty"`
-	Labels                 *[]string `json:"labels,omitempty"`
+	DriftDetectionRunLimit *int32 `json:"driftDetectionRunLimit,omitempty"`
+
+	// Identity The platform identity the pool's workers hold, which an Azure integration whose credentialType is WORKER_IDENTITY trusts: its Entra application holds one federated identity credential for each identity of the pools its attached stacks run on, with this issuer, this subject and the audience api://AzureADTokenExchange. Before each phase the worker obtains a token of this identity for that audience, exchanges it at Entra ID for the customer's tenant, and hands the run the token in ARM_OIDC_TOKEN. A change reaches the integrations' applications when an integration or attachment is next written, or within the hour.
+	Identity *WorkerPoolIdentity `json:"identity,omitempty"`
+	Labels   *[]string           `json:"labels,omitempty"`
 
 	// Management Immutable Kubernetes resource identity; carrying it grants no permission.
 	Management *WorkerPoolManagement `json:"management,omitempty"`
@@ -11301,6 +11328,21 @@ type WorkerPoolCreateRequest struct {
 	// Space ID (slug) of the space the worker pool is in
 	Space *string `json:"space,omitempty"`
 }
+
+// WorkerPoolIdentity The platform identity the pool's workers hold, which an Azure integration whose credentialType is WORKER_IDENTITY trusts: its Entra application holds one federated identity credential for each identity of the pools its attached stacks run on, with this issuer, this subject and the audience api://AzureADTokenExchange. Before each phase the worker obtains a token of this identity for that audience, exchanges it at Entra ID for the customer's tenant, and hands the run the token in ARM_OIDC_TOKEN. A change reaches the integrations' applications when an integration or attachment is next written, or within the hour.
+type WorkerPoolIdentity struct {
+	// Issuer The iss of the identity's tokens, an http or https URL.
+	Issuer string `json:"issuer"`
+
+	// Provider Where the workers obtain their identity token. AZURE_MANAGED_IDENTITY is the managed identity of the workers' Azure host, a virtual machine, Container Apps or AKS workload identity, whose issuer is https://login.microsoftonline.com/{tenant}/v2.0 of the identity's tenant and whose subject is its object ID. GOOGLE_SERVICE_ACCOUNT is the service account of the workers' Google Cloud host, from the metadata server, whose issuer is https://accounts.google.com and whose subject is the account's unique ID.
+	Provider WorkerPoolIdentityProvider `json:"provider"`
+
+	// Subject The sub of the identity's tokens: a managed identity's object ID, a GUID, or a service account's unique ID, its digits.
+	Subject string `json:"subject"`
+}
+
+// WorkerPoolIdentityProvider Where the workers obtain their identity token. AZURE_MANAGED_IDENTITY is the managed identity of the workers' Azure host, a virtual machine, Container Apps or AKS workload identity, whose issuer is https://login.microsoftonline.com/{tenant}/v2.0 of the identity's tenant and whose subject is its object ID. GOOGLE_SERVICE_ACCOUNT is the service account of the workers' Google Cloud host, from the metadata server, whose issuer is https://accounts.google.com and whose subject is the account's unique ID.
+type WorkerPoolIdentityProvider string
 
 // WorkerPoolManagement Immutable Kubernetes resource identity; carrying it grants no permission.
 type WorkerPoolManagement struct {
@@ -11344,9 +11386,12 @@ type WorkerPoolScanReference struct {
 
 // WorkerPoolUpdateRequest The arguments of workerPoolUpdate not carried in the path.
 type WorkerPoolUpdateRequest struct {
-	Description            *string   `json:"description,omitempty"`
-	DriftDetectionRunLimit *int32    `json:"driftDetectionRunLimit,omitempty"`
-	Labels                 *[]string `json:"labels,omitempty"`
+	Description            *string `json:"description,omitempty"`
+	DriftDetectionRunLimit *int32  `json:"driftDetectionRunLimit,omitempty"`
+
+	// Identity The platform identity the pool's workers hold, which an Azure integration whose credentialType is WORKER_IDENTITY trusts: its Entra application holds one federated identity credential for each identity of the pools its attached stacks run on, with this issuer, this subject and the audience api://AzureADTokenExchange. Before each phase the worker obtains a token of this identity for that audience, exchanges it at Entra ID for the customer's tenant, and hands the run the token in ARM_OIDC_TOKEN. A change reaches the integrations' applications when an integration or attachment is next written, or within the hour.
+	Identity *WorkerPoolIdentity `json:"identity,omitempty"`
+	Labels   *[]string           `json:"labels,omitempty"`
 
 	// Management Immutable Kubernetes resource identity; carrying it grants no permission.
 	Management              *WorkerPoolManagement `json:"management,omitempty"`

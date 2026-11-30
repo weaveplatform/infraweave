@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"k8s.io/apimachinery/pkg/api/equality"
@@ -208,6 +209,7 @@ func settings(wp WorkerPool) management.WorkerPoolUpdateRequest {
 	out := management.WorkerPoolUpdateRequest{
 		Space: s.Space, Description: s.Description, Labels: s.Labels,
 		PreparingTimeoutSeconds: s.PreparingTimeoutSeconds, DriftDetectionRunLimit: s.DriftDetectionRunLimit,
+		Identity: s.Identity,
 	}
 	if s.Name != nil {
 		out.Name = *s.Name
@@ -235,7 +237,18 @@ func drifted(remote management.WorkerPool, want management.WorkerPoolUpdateReque
 		text(remote.Description) != text(want.Description) ||
 		!slices.Equal(remote.Labels, labels(want.Labels)) && (len(remote.Labels) > 0 || len(labels(want.Labels)) > 0) ||
 		!same(want.PreparingTimeoutSeconds, remote.PreparingTimeoutSeconds) ||
-		!same(want.DriftDetectionRunLimit, remote.DriftDetectionRunLimit)
+		!same(want.DriftDetectionRunLimit, remote.DriftDetectionRunLimit) ||
+		!sameIdentity(want.Identity, remote.Identity)
+}
+
+// sameIdentity reports whether the remote pool declares the identity the
+// resource names, comparing a managed identity's object ID in any case,
+// since the server keeps it in lower case.
+func sameIdentity(want, got *management.WorkerPoolIdentity) bool {
+	if want == nil || got == nil {
+		return want == got
+	}
+	return want.Provider == got.Provider && want.Issuer == got.Issuer && strings.EqualFold(want.Subject, got.Subject)
 }
 
 // managedPool finds the remote pool of a Managed resource, creating it
@@ -284,6 +297,7 @@ func (c *Controller) createPool(ctx context.Context, wp WorkerPool, r *remote, j
 	created, err := r.create(ctx, jwt, owner, management.WorkerPoolCreateRequest{
 		CertificateSigningRequest: request, Name: s.Name, Space: s.Space, Description: s.Description,
 		Labels: s.Labels, PreparingTimeoutSeconds: s.PreparingTimeoutSeconds, DriftDetectionRunLimit: s.DriftDetectionRunLimit,
+		Identity: s.Identity,
 	})
 	if err != nil {
 		return created, remoteFault("create the managed pool", err)

@@ -564,7 +564,7 @@ it adds no import.
 | `policies` | features, access, stacks | |
 | `runs` | features, access, stacks, configuration, workers, vendors, policies | `runsapi.RunSources`, which `vcs` implements, so a run's end releases its source credentials and its handover reaches its source; `cloudapi.Credentials`, `stateapi.Versions` at handover |
 | `state` | features, access, stacks, runs | |
-| `cloud` | features, access, stacks | |
+| `cloud` | features, access, stacks, workers | |
 | `registry` | features, access, workers, configuration, policies, runs, cloud | |
 | `vcs` | features, access, stacks, configuration, workers, runs, registry, policies | |
 | `schedules` | features, access, stacks, runs | |

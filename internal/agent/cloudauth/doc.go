@@ -1,6 +1,7 @@
 // Package cloudauth assumes, on the worker, the AWS roles a run's
 // specification names in its cloudAssumptions, so the server never holds
-// the credentials and a session may last up to 12 hours.
+// the credentials and a session may last up to 12 hours, and makes the
+// Entra exchange its azureExchange names with the worker's own identity.
 //
 // Assumer.Assume takes each assumption in order. One that assumes with
 // WORKER_CREDENTIALS calls sts:AssumeRole as the launcher's own AWS
@@ -23,7 +24,21 @@
 // phase without a federation token. It never holds a credential, and
 // leaves out STS's message, which names principals.
 //
+// Exchanger.Exchange obtains a token of the worker's own identity for
+// api://AzureADTokenExchange from the workeridentity source of the
+// provider the worker's pool declares, and presents it with azidentity's
+// client assertion credential as the Azure integration's application in
+// the customer's tenant, at AZURE_AUTHORITY_HOST, as azidentity reads it,
+// with no instance discovery when that names one. Entra accepting it
+// proves a federated credential of the application trusts the identity;
+// the run receives the identity's token itself in ARM_OIDC_TOKEN, to
+// present as the azurerm provider does, and the token Entra issued is
+// dropped. A failure is an *AzureFailed naming the integration and
+// Entra's AADSTS code, from its error_codes or its error_description,
+// and never Entra's text, which echoes the token's claims, or the token.
+//
 // ref: decision 0006 § "AWS external ID and session name"
+// ref: decision 0006 § "Azure integration credentials"
 // ref: decision 0008 § "The launcher and the runner"
 // ref: report 12 § "2.4 Assume role on worker"
 //
@@ -34,11 +49,16 @@
 // AWS_SECRET_ACCESS_KEY, AWS_SECURITY_TOKEN and AWS_SESSION_TOKEN of the
 // last assumption, by name. It reads the AWS SDK's environment and shared
 // configuration files, and the credentials its default chain reaches.
+// Exchange takes the specification's azureExchange, calls the worker's
+// identity source and Entra ID's token endpoint over HTTPS, and answers
+// ARM_OIDC_TOKEN by name.
 //
 // # Dependencies
 //
 // It imports the AWS SDK for Go v2's config and STS client, smithy-go
-// for STS's error codes, and internal/agent/wire for the assumptions; no
-// server package. internal/agent/launcher calls it while it prepares a
+// for STS's error codes, azidentity and azcore for Entra ID,
+// internal/agent/wire for the assumptions and exchanges, and
+// internal/agent/workeridentity for the worker's identity; no server
+// package. internal/agent/launcher calls it while it prepares a
 // run, in the standalone launcher and in each worker controller slot.
 package cloudauth

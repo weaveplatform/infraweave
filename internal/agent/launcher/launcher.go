@@ -33,6 +33,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/agent/source"
 	"github.com/weaveplatform/infraweave/internal/agent/tools"
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
+	"github.com/weaveplatform/infraweave/internal/agent/workeridentity"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
 	"github.com/weaveplatform/infraweave/internal/platform/runnerimages"
@@ -45,8 +46,10 @@ import (
 // time.Now when nil, and what it registers as. Doer is a client trusting
 // the system's roots and launcher.ca_file's when nil, Sources a
 // source.Fetcher trusting the same, Tools a tools.Fetcher on the cache
-// directory and the tool mirror, and Cloud a cloudauth.Assumer over the
-// AWS SDK's default configuration.
+// directory and the tool mirror, Cloud a cloudauth.Assumer over the AWS
+// SDK's default configuration, and Azure a cloudauth.Exchanger over the
+// host's platform identities, calling Entra ID through a client that
+// trusts the same roots as Doer.
 //
 // A worker controller's slot sets the rest. Endpoint, when set, is where
 // the launcher and its runners call the worker API instead of the pool
@@ -74,6 +77,7 @@ type Deps struct {
 	Store    Store
 	Inputs   Inputs
 	Cloud    Cloud
+	Azure    Azure
 }
 
 // Cloud assumes the cloud roles a run's specification names on the
@@ -82,6 +86,13 @@ type Deps struct {
 // credentials in, by name.
 type Cloud interface {
 	Assume(ctx context.Context, as []wire.RunSpecCloudAssumption, runToken string) (map[string]string, error)
+}
+
+// Azure exchanges the worker's own identity for the Entra token of the
+// Azure integration a run's specification names, and answers the
+// variables the run receives the identity's token in, by name.
+type Azure interface {
+	Exchange(ctx context.Context, x wire.RunSpecAzureExchange) (map[string]string, error)
 }
 
 // Sources writes a run's workspace directory, which must not exist: its
@@ -235,6 +246,10 @@ func NewContext(ctx context.Context, d Deps) (*Launcher, error) {
 	}
 	if d.Cloud == nil {
 		d.Cloud = cloudauth.New()
+	}
+	if d.Azure == nil {
+		client := newClient(roots)
+		d.Azure = cloudauth.NewExchanger(workeridentity.New(client), client)
 	}
 	key, err := d.Config.Key()
 	if err != nil {
@@ -935,28 +950,42 @@ func (l *Launcher) dropWorkspace(ctx context.Context, run string, c executor.Con
 var errPublicRunnerImage = errors.New("runner image is not admitted by the installation public pool")
 
 // assume assumes the cloud roles spec names, with the phase's OIDC
-// federation token for those that assume with it, and adds the
+// federation token for those that assume with it, and makes the Entra
+// exchange it names with the worker's own identity, and adds the
 // credentials to the run's environment as write-only variables, whose
 // values go into secrets and so into the run's masker. A variable spec's
 // environment already names keeps its value, as a stack, context or run
 // variable replaces a credential the server assumes. The credentials
 // live in the launcher's memory and the run's environment alone. An
-// assumption that fails fails the preparation, so the run's tool never
-// runs without the credentials its phase was promised.
+// assumption or exchange that fails fails the preparation, so the run's
+// tool never runs without the credentials its phase was promised.
 //
 // ref: decision 0013 § "Delivery to runs"
 func (l *Launcher) assume(ctx context.Context, spec *wire.RunSpec, secrets *wire.RunSpecSecrets) error {
-	if spec.CloudAssumptions == nil || len(*spec.CloudAssumptions) == 0 {
-		return nil
+	if spec.CloudAssumptions != nil && len(*spec.CloudAssumptions) > 0 {
+		token := ""
+		if secrets.OidcToken != nil {
+			token = *secrets.OidcToken
+		}
+		vars, err := l.d.Cloud.Assume(ctx, *spec.CloudAssumptions, token)
+		if err != nil {
+			return err //nolint:wrapcheck // cloudauth names the integration, the role and what failed
+		}
+		handTo(spec, secrets, vars)
 	}
-	token := ""
-	if secrets.OidcToken != nil {
-		token = *secrets.OidcToken
+	if spec.AzureExchange != nil {
+		vars, err := l.d.Azure.Exchange(ctx, *spec.AzureExchange)
+		if err != nil {
+			return err //nolint:wrapcheck // cloudauth names the integration and Entra's code
+		}
+		handTo(spec, secrets, vars)
 	}
-	vars, err := l.d.Cloud.Assume(ctx, *spec.CloudAssumptions, token)
-	if err != nil {
-		return err //nolint:wrapcheck // cloudauth names the integration, the role and what failed
-	}
+	return nil
+}
+
+// handTo adds vars to spec's environment as write-only variables, their
+// values in secrets, except a name spec's environment already names.
+func handTo(spec *wire.RunSpec, secrets *wire.RunSpecSecrets, vars map[string]string) {
 	set := map[string]bool{}
 	for _, v := range spec.Environment {
 		set[v.Name] = true
@@ -971,7 +1000,6 @@ func (l *Launcher) assume(ctx context.Context, spec *wire.RunSpec, secrets *wire
 		spec.Environment = append(spec.Environment, wire.RunSpecVariable{Name: name, WriteOnly: true})
 		secrets.Environment[name] = vars[name]
 	}
-	return nil
 }
 
 // container fetches the tool a's specification names, and the Terragrunt
