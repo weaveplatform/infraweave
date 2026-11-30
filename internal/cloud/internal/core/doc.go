@@ -52,11 +52,29 @@
 // guards and PurgeAzure cover Azure integrations too, and every Azure
 // write records an AZURE_INTEGRATION audit entry.
 //
+// An Azure integration's application authenticates runs by its
+// CredentialType. A CredentialClientSecret integration gets a password
+// when it is created, sealed with its row, and ForPhase hands runs
+// ARM_CLIENT_ID, ARM_TENANT_ID, ARM_SUBSCRIPTION_ID from the attachment or
+// the default, and the secret in ARM_CLIENT_SECRET, reading the service
+// principal in the customer's tenant at the first handover. A
+// CredentialFederated integration's application has no password; it holds
+// one federated identity credential per attached stack, run type and
+// scope, trusting the subject accessapi.FederationTrusts renders, which
+// every write of its attachments brings in line in its transaction, and
+// runs get ARM_USE_OIDC and ARM_OIDC_TOKEN_FILE_PATH instead of a secret.
+// An update switches the type, removing the passwords or the federated
+// credentials of the one it leaves. MaintainAzure is the hourly pass that
+// rotates each password once it is RotateAfter old, removes the one it
+// replaced PreviousLifetime later, repairs federated credentials, and
+// answers the integrations whose maintenance has failed for
+// RotationAlarm.
+//
 // # Input and output
 //
 // None: the stores, the spaces, the accounts, the stacks, the authorizer,
-// the server's AWS identity and the Graph client are interfaces its
-// callers pass.
+// the federation trusts, the server's AWS identity and the Graph client
+// are interfaces its callers pass. A Secret prints as [redacted].
 //
 // # Dependencies
 //

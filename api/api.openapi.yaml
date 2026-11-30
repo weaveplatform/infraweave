@@ -4679,6 +4679,7 @@ paths:
         type: Mutation
       x-infraweave-cost: standard
       x-infraweave-divergence:
+        - DV-142
         - idempotency-key
         - rate-limit
       x-rest-style: create
@@ -4883,6 +4884,7 @@ paths:
         - Cloud Integrations
       x-infraweave-cost: standard
       x-infraweave-divergence:
+        - DV-142
         - idempotency-key
         - if-match
         - merge-patch
@@ -4949,6 +4951,7 @@ paths:
         type: Mutation
       x-infraweave-cost: standard
       x-infraweave-divergence:
+        - DV-142
         - if-match
         - merge-patch
         - rate-limit
@@ -27273,6 +27276,8 @@ components:
           description: Unix timestamp representing the integration creation.
           format: int32
           type: integer
+        credentialType:
+          $ref: '#/components/schemas/AzureIntegrationCredentialType'
         defaultSubscriptionId:
           description: The default subscription ID to use, if one isn't specified at the stack level.
           nullable: true
@@ -27325,6 +27330,7 @@ components:
         - attachedStacks
         - autoattachEnabled
         - createdAt
+        - credentialType
         - displayName
         - hasAttachedStacks
         - id
@@ -27402,6 +27408,8 @@ components:
           type: boolean
           x-terraform:
             - spacelift_azure_integration.autoattach_enabled
+        credentialType:
+          $ref: '#/components/schemas/AzureIntegrationCredentialType'
         defaultSubscriptionId:
           description: The default subscription ID to use, a GUID, if one isn't specified at the stack level.
           nullable: true
@@ -27437,6 +27445,13 @@ components:
         - tenantID
       type: object
       x-graphql-args-of: azureIntegrationCreate
+    AzureIntegrationCredentialType:
+      description: >-
+        How the integration's Entra application authenticates its runs. CLIENT_SECRET, the default, gives the application a password that infraweave stores encrypted, replaces about every 24 hours and keeps valid for 24 hours more after each replacement, and hands runs in ARM_CLIENT_SECRET. FEDERATED_CREDENTIAL gives the application no password: it holds federated identity credentials that trust the runs' own OIDC federation tokens, and runs get ARM_USE_OIDC=true and ARM_OIDC_TOKEN_FILE_PATH, the token's file, instead. Entra matches a token's subject exactly, so the application holds one credential per attached stack, run type and scope, five for a stack attached for read and write, and Entra lets an application hold 20; an attachment that would need more is refused with 409, as is a subject template that names each run's ID. Each credential trusts the installation's federation issuer, the token's subject and the account's audience, and follows the attachments within the hour. A switch to FEDERATED_CREDENTIAL removes the application's passwords; a switch back adds one. An update that omits it keeps the integration's type.
+      enum:
+        - CLIENT_SECRET
+        - FEDERATED_CREDENTIAL
+      type: string
     AzureIntegrationPage:
       description: One page of a cursor-paginated list.
       properties:
@@ -27500,6 +27515,8 @@ components:
         autoattachEnabled:
           nullable: true
           type: boolean
+        credentialType:
+          $ref: '#/components/schemas/AzureIntegrationCredentialType'
         defaultSubscriptionId:
           nullable: true
           type: string

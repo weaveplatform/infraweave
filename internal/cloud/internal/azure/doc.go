@@ -10,9 +10,16 @@
 // a way Graph may have answered after writing the application looks the
 // application up by its display name before it posts again, adopting
 // one, failing on more than one and deleting what it finds when it fails,
-// so a retry leaves no application behind. Applications is the
-// client as the service's core.Applications, its failures as
-// *core.GraphFailure.
+// so a retry leaves no application behind. AddPassword and
+// RemovePassword add and remove an application's passwords, Passwords
+// lists them, and FederatedCredentials, AddFederatedCredential and
+// DeleteFederatedCredential keep its federated identity credentials; a
+// removal of one gone, or an add Graph refuses because a retry made it
+// already, is checked against the listing and taken as done.
+// ServicePrincipal signs in to a customer's tenant as an integration's
+// application with its secret and reads its service principal there.
+// Applications is the client as the service's core.Applications, its
+// failures as *core.GraphFailure.
 //
 // ref: report 12 § "3.1 Behaviour"
 // ref: decision 0021 "Vendor-bound operations"

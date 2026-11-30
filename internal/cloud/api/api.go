@@ -95,12 +95,37 @@ func AWSVariables() []string {
 	return []string{AWSAccessKeyID, AWSSecretAccessKey, AWSSecurityToken, AWSSessionToken}
 }
 
+// The computed environment variables a phase receives an Azure
+// integration's credentials in, as the azurerm provider and the Azure CLI
+// read them. ARMClientSecret is a client secret integration's; ARMUseOIDC
+// and ARMOIDCTokenFilePath a federated credential integration's, whose
+// runs present their own OIDC federation token to Entra ID.
+//
+// ref: report 12 § "3.1 Behaviour"
+const (
+	ARMClientID          = "ARM_CLIENT_ID"
+	ARMTenantID          = "ARM_TENANT_ID"
+	ARMClientSecret      = "ARM_CLIENT_SECRET" //nolint:gosec // an environment variable's name, not a credential
+	ARMSubscriptionID    = "ARM_SUBSCRIPTION_ID"
+	ARMUseOIDC           = "ARM_USE_OIDC"
+	ARMOIDCTokenFilePath = "ARM_OIDC_TOKEN_FILE_PATH" //nolint:gosec // an environment variable's name, not a credential
+)
+
+// OIDCTokenPath is where a run's container reads its OIDC federation
+// token: the runner's workspace mount, /mnt/workspace, and the token
+// file's name there, infraweave.oidc, which the agent's workspace package
+// names too.
+//
+// ref: decision 0006 § "OIDC federation token"
+const OIDCTokenPath = "/mnt/workspace/infraweave.oidc" //nolint:gosec // a file's path, not a credential
+
 // Credentials is the port the runs domain reads a phase's cloud
 // credentials through. The cloud domain is constructed after runs, so
 // internal/app binds its implementation into runs after construction, a
 // back edge that adds no import. ForPhase answers a *kernel.Invalid
-// naming the integration when STS refuses or fails the assumption, which
-// fails the run in preparation.
+// naming the integration when STS refuses or fails the assumption, or an
+// Azure integration holds no client secret, which fails the run in
+// preparation.
 //
 // ref: decision 0004
 type Credentials interface {

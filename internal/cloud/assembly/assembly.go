@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"net/url"
 	"os"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/sts"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/metric"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
@@ -20,7 +23,10 @@ import (
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/pg"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/cron"
+	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
+	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -77,13 +83,18 @@ func (s Settings) Validate() error {
 }
 
 // Deps are what the cloud domain takes from the platform and the domains
-// below it: the database, the spaces an integration lives in and holds,
-// the accounts whose slugs external IDs start with, the stacks it
-// attaches to and holds, the authorizer, the feature switches with the
-// organization each account belongs to, its settings and, for a test,
-// the STS client's options.
+// below it: the database, the keys Azure integrations' client secrets
+// are sealed with, the spaces an integration lives in and holds, the
+// accounts whose slugs external IDs start with, the stacks it attaches
+// to and holds, the authorizer, the federation trusts federated
+// credentials are written from, the feature switches with the
+// organization each account belongs to, its settings, the meter the
+// maintenance's alarm is counted on, otel's global one when nil, and,
+// for a test, the STS client's options and the Graph client's.
 type Deps struct {
 	DB           pg.DB
+	Keys         pg.Sealer
+	Trusts       accessapi.FederationTrusts
 	Spaces       accessapi.Spaces
 	Accounts     accessapi.Accounts
 	Stacks       stacksapi.Stacks
@@ -92,30 +103,91 @@ type Deps struct {
 	Organization func(ctx context.Context, acct kernel.AccountID) (kernel.OrganizationID, error)
 	Settings     Settings
 	STS          []func(*sts.Options)
+	Graph        azure.Options
+	Meter        metric.Meter
 	Now          func() time.Time
 }
 
 // Domain is the cloud domain, constructed once per process.
 type Domain struct {
-	svc   *core.Service
-	store *pg.Store
-	api   http.Server
+	svc     *core.Service
+	store   *pg.Store
+	api     http.Server
+	failing metric.Int64Counter
 }
 
-// New constructs the domain on d.
-func New(d Deps) *Domain {
+// New constructs the domain on d. It fails only when the meter refuses
+// the maintenance's instrument.
+func New(d Deps) (*Domain, error) {
 	store := pg.New(d.DB)
 	var apps core.Applications
 	if d.Settings.Azure.Configured() {
-		apps = azure.Applications{C: azure.New(d.Settings.Azure, azure.Options{})}
+		apps = azure.Applications{C: azure.New(d.Settings.Azure, d.Graph)}
 	}
 	svc := core.New(core.Deps{
-		Store: store, Azure: pg.NewAzure(d.DB), Applications: apps, DB: d.DB, Spaces: d.Spaces,
-		Accounts: d.Accounts, Stacks: d.Stacks, Authz: d.Authz,
+		Store: store, Azure: pg.NewAzure(d.DB, d.Keys), Applications: apps, Trusts: d.Trusts, DB: d.DB,
+		Spaces: d.Spaces, Accounts: d.Accounts, Stacks: d.Stacks, Authz: d.Authz,
 		Roles:   roles{aws.New(d.Settings.AWS, d.STS...)},
 		Enabled: enabled(d.Features, d.Organization), Now: d.Now,
 	})
-	return &Domain{svc: svc, store: store, api: http.New(svc, d.Spaces, d.Stacks)}
+	meter := d.Meter
+	if meter == nil {
+		meter = otel.Meter("infraweave/cloud")
+	}
+	failing, err := meter.Int64Counter(FailingMetric,
+		metric.WithDescription("Azure integrations whose client secret maintenance has failed for 48 hours or longer, counted at each pass."),
+		metric.WithUnit("{integration}"))
+	if err != nil {
+		return nil, fmt.Errorf("cloud: %s: %w", FailingMetric, err)
+	}
+	return &Domain{svc: svc, store: store, api: http.New(svc, d.Spaces, d.Stacks), failing: failing}, nil
+}
+
+// SealedColumns are the cloud stream's sealed columns, which
+// secrets.reseal walks after a data key rotation.
+func SealedColumns() []crypt.Column { return pg.SealedColumns() }
+
+// Rotate is the periodic task that rotates Azure integrations' client
+// secrets and keeps federated ones' credentials in step with their
+// attachments. It runs hourly, so a secret is replaced within the hour
+// after it turns core.RotateAfter old, on the maintenance queue with
+// policy Ignore, so a slow pass never overlaps the next.
+//
+// ref: decision 0011 § "Scheduling and cron"
+var Rotate = queue.Kind{Name: "cloud.azure.secrets.rotate", Queue: queue.Maintenance, Policy: queue.Ignore}
+
+// RotateEvery is how often Rotate runs.
+const RotateEvery = time.Hour
+
+// FailingMetric counts, at each pass of Rotate, the Azure integrations
+// whose maintenance has failed for core.RotationAlarm or longer.
+const FailingMetric = "infraweave.cloud.azure.rotation.failing"
+
+// Cron is the domain's periodic task, Rotate. A pass's failures return
+// its error, which the queue retries on its backoff; each integration
+// failing for core.RotationAlarm or longer is logged at error level and
+// counted on FailingMetric, naming the integration and Graph's error,
+// never a secret.
+func (d *Domain) Cron(log *slog.Logger) []cron.Task {
+	return []cron.Task{{
+		Kind:  Rotate,
+		Every: RotateEvery,
+		Handler: func(ctx context.Context, _ queue.Job) error {
+			failing, err := d.svc.MaintainAzure(ctx)
+			d.report(ctx, log, failing)
+			return err //nolint:wrapcheck // the service names each integration
+		},
+	}}
+}
+
+// report logs and counts each integration in failing.
+func (d *Domain) report(ctx context.Context, log *slog.Logger, failing []core.Failing) {
+	for _, f := range failing {
+		d.failing.Add(ctx, 1)
+		log.ErrorContext(ctx, "Azure integration's client secret maintenance keeps failing",
+			"account", f.Integration.Account.String(), "integration", f.Integration.ID.String(),
+			"name", f.Integration.Name, "since", f.Since, "error", f.Err.Error())
+	}
 }
 
 // enabled reports whether an account may use AWS integrations: whether

@@ -183,6 +183,7 @@ func (s Server) azureViews(ctx context.Context, acct kernel.AccountID, all ...co
 			DefaultSubscriptionId:    i.DefaultSubscription, Labels: labelsOf(i.Labels),
 			AutoattachEnabled: i.Autoattach, CreatedAt: unix(i.CreatedAt), UpdatedAt: unix(i.UpdatedAt),
 			AttachedStacks: []api.AzureIntegrationStackAttachment{},
+			CredentialType: api.AzureIntegrationCredentialType(i.Credential),
 		}
 		for _, a := range attached[n] {
 			st, ok := stacks[a.Stack]
@@ -220,8 +221,9 @@ func (s Server) azureAttachmentOn(ctx context.Context, a core.Attachment, st sta
 // azureInputView is i as an update's body, which a merge patch applies
 // to.
 func azureInputView(i core.AzureIntegration, space string) api.AzureIntegrationUpdateRequest {
+	credential := api.AzureIntegrationCredentialType(i.Credential)
 	return api.AzureIntegrationUpdateRequest{
 		Name: i.Name, Space: &space, DefaultSubscriptionId: i.DefaultSubscription,
-		Labels: labelsOf(i.Labels), AutoattachEnabled: &i.Autoattach,
+		Labels: labelsOf(i.Labels), AutoattachEnabled: &i.Autoattach, CredentialType: &credential,
 	}
 }

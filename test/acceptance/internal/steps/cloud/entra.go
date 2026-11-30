@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -36,6 +37,8 @@ type entraSteps struct {
 	w    *harness.World
 	fake *entrafake.Fake
 	srv  *entrafake.Server
+	// plain serves the fake to the scenario's run containers.
+	plain *httptest.Server
 }
 
 func (e *entraSteps) register(sc *godog.ScenarioContext) {
@@ -43,8 +46,12 @@ func (e *entraSteps) register(sc *godog.ScenarioContext) {
 		if e.srv != nil {
 			e.srv.Close()
 		}
+		if e.plain != nil {
+			e.plain.Close()
+		}
 		return ctx, err
 	})
+	e.registerRuns(sc)
 	sc.Step(`^the installation registers an Entra application for Azure integrations$`, e.registered)
 	sc.Step(`^Microsoft Graph throttles the next (\d+) requests$`, e.throttle)
 	sc.Step(`^Microsoft Graph is unavailable$`, e.unavailable)

@@ -1,6 +1,7 @@
 package pg_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"maps"
@@ -18,6 +19,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/core"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/pg"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/crypt"
+	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/schema"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/sqltest"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -315,6 +318,50 @@ type fixture struct {
 	web, data             stacksapi.Stack
 	admin, writer, reader kernel.Principal
 	now                   time.Time
+	keys                  *crypt.Keyring
+	trusts                *trusts
+}
+
+// trusts renders a run's federation trust from its request, as the access
+// domain's default subject template does, failing with err when set.
+type trusts struct {
+	mu  sync.Mutex
+	err error
+}
+
+func (t *trusts) FederationTrust(_ context.Context, r accessapi.FederationTrustRequest) (accessapi.FederationTrust, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.err != nil {
+		return accessapi.FederationTrust{}, t.err
+	}
+	return accessapi.FederationTrust{
+		Issuer: "https://infraweave.example", Audience: "infraweave.example/acme",
+		Subject: "space:" + r.Space.String() + ":" + r.CallerType + ":" + r.Caller +
+			":run_type:" + string(r.RunType) + ":scope:" + r.Scope,
+	}, nil
+}
+
+// fail makes every rendering fail with err, nil to succeed again.
+func (t *trusts) fail(err error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.err = err
+}
+
+// keyring is the database's keyring under a local KEK, which seals the
+// Azure integrations' client secrets.
+func keyring(t *testing.T, db *pgxpool.Pool) *crypt.Keyring {
+	t.Helper()
+	p, err := kek.NewLocal(bytes.Repeat([]byte{7}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err := crypt.Load(t.Context(), db, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return keys
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -364,12 +411,12 @@ func newFixture(t *testing.T) *fixture {
 	f := &fixture{
 		db: db, store: store, spaces: tree, stacks: st, roles: r, apps: &apps{}, acct: acct, sp: sp,
 		web: web, data: data, admin: admin, writer: writer, reader: reader,
-		now: time.Unix(1_800_000_000, 0),
+		now: time.Unix(1_800_000_000, 0), keys: keyring(t, db), trusts: &trusts{},
 	}
 	f.svc = core.New(core.Deps{
-		Store: store, Azure: pg.NewAzure(db), Applications: f.apps, DB: db, Spaces: tree,
+		Store: store, Azure: pg.NewAzure(db, f.keys), Applications: f.apps, DB: db, Spaces: tree,
 		Accounts: accounts{}, Stacks: st, Authz: az, Roles: r, Enabled: func(context.Context, kernel.AccountID) (bool, error) { return true, nil },
-		Now: func() time.Time { return f.now },
+		Now: func() time.Time { return f.now }, Trusts: f.trusts,
 	})
 	return f
 }

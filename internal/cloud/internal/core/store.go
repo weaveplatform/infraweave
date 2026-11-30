@@ -88,12 +88,39 @@ type Store interface {
 // integrations and their attachments. Every method joins the transaction
 // its context carries.
 type AzureStore interface {
-	// Create writes a new integration; a *NameTaken when another Azure
+	// Create writes a new integration with its current client secret,
+	// none when secret is nil; a *NameTaken when another Azure
 	// integration of its account holds its name.
-	Create(ctx context.Context, in AzureIntegration) error
-	// Write replaces the integration's fields but its tenant and its
-	// application, and sets its version; a *NameTaken as Create.
+	Create(ctx context.Context, in AzureIntegration, secret *ClientSecret) error
+	// Write replaces the integration's fields but its tenant, its
+	// application, its credential and its secrets, and sets its version; a
+	// *NameTaken as Create.
 	Write(ctx context.Context, in AzureIntegration) error
+	// SetCredential sets the integration's credential type and its
+	// current client secret, none when secret is nil, forgetting the
+	// previous one and any failing maintenance.
+	SetCredential(ctx context.Context, in AzureIntegration, secret *ClientSecret) error
+	// Secret opens acct's integration id's current client secret;
+	// ErrNotFound when it has none.
+	Secret(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (Secret, error)
+	// Rotate makes next the integration's current client secret and the
+	// current one its previous, replaced at next.At.
+	Rotate(ctx context.Context, in AzureIntegration, next ClientSecret) error
+	// ForgetPrevious drops acct's integration id's previous client
+	// secret.
+	ForgetPrevious(ctx context.Context, acct kernel.AccountID, id kernel.ULID) error
+	// SetRotationFailing records since as the start of acct's
+	// integration id's failing maintenance, or clears it when nil.
+	SetRotationFailing(ctx context.Context, acct kernel.AccountID, id kernel.ULID, since *time.Time) error
+	// SetServicePrincipal records the object ID of acct's integration
+	// id's service principal in its customer's tenant, unless one is
+	// recorded already.
+	SetServicePrincipal(ctx context.Context, acct kernel.AccountID, id kernel.ULID, objectID string) error
+	// Maintainable reads up to n integrations of every account after
+	// after, by key: the federated credential ones, and the client secret
+	// ones whose secret is missing or was stored at or before rotate, or
+	// whose previous one was replaced at or before remove.
+	Maintainable(ctx context.Context, rotate, remove time.Time, after AzureKey, n int) ([]AzureIntegration, error)
 	// Get reads acct's integration id, locked as lock says; ErrNotFound
 	// when acct lacks it.
 	Get(ctx context.Context, acct kernel.AccountID, id kernel.ULID, lock Lock) (AzureIntegration, error)

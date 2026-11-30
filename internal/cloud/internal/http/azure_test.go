@@ -21,8 +21,38 @@ type azureStore struct {
 	err error
 }
 
-func (s *azureStore) Create(context.Context, core.AzureIntegration) error { return s.err }
-func (s *azureStore) Write(context.Context, core.AzureIntegration) error  { return s.err }
+func (s *azureStore) Create(context.Context, core.AzureIntegration, *core.ClientSecret) error {
+	return s.err
+}
+func (s *azureStore) Write(context.Context, core.AzureIntegration) error { return s.err }
+func (s *azureStore) SetCredential(context.Context, core.AzureIntegration, *core.ClientSecret) error {
+	return s.err
+}
+
+func (s *azureStore) Secret(context.Context, kernel.AccountID, kernel.ULID) (core.Secret, error) {
+	return "s3cret", s.err
+}
+
+func (s *azureStore) Rotate(context.Context, core.AzureIntegration, core.ClientSecret) error {
+	return s.err
+}
+
+func (s *azureStore) ForgetPrevious(context.Context, kernel.AccountID, kernel.ULID) error {
+	return s.err
+}
+
+func (s *azureStore) SetRotationFailing(context.Context, kernel.AccountID, kernel.ULID, *time.Time) error {
+	return s.err
+}
+
+func (s *azureStore) SetServicePrincipal(context.Context, kernel.AccountID, kernel.ULID, string) error {
+	return s.err
+}
+
+func (s *azureStore) Maintainable(context.Context, time.Time, time.Time, core.AzureKey, int) ([]core.AzureIntegration, error) {
+	return nil, s.err
+}
+
 func (s *azureStore) Get(context.Context, kernel.AccountID, kernel.ULID, core.Lock) (core.AzureIntegration, error) {
 	return s.i, s.err
 }
@@ -93,6 +123,28 @@ func (g graph) Create(context.Context, string) (core.Application, error) {
 }
 
 func (g graph) Delete(context.Context, string) error { return g.err }
+
+func (g graph) AddPassword(context.Context, string, time.Time) (core.ClientSecret, error) {
+	return core.ClientSecret{KeyID: "key", Value: "s3cret"}, g.err
+}
+
+func (g graph) RemovePassword(context.Context, string, string) error { return g.err }
+
+func (g graph) Passwords(context.Context, string) ([]string, error) { return nil, g.err }
+
+func (g graph) FederatedCredentials(context.Context, string) ([]core.FederatedCredential, error) {
+	return nil, g.err
+}
+
+func (g graph) AddFederatedCredential(context.Context, string, core.FederatedCredential) error {
+	return g.err
+}
+
+func (g graph) DeleteFederatedCredential(context.Context, string, string) error { return g.err }
+
+func (g graph) ServicePrincipal(context.Context, string, string, core.Secret) (string, error) {
+	return "sp", g.err
+}
 
 // azureFixture is a server over world's fakes with one Azure integration
 // in the top space attached to stack infra, and Graph answering apps;

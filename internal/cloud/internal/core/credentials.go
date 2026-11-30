@@ -31,7 +31,9 @@ var errScope = errors.New("cloud: a phase's scope is read or write")
 // stack's side r.Scope, assumed with the external ID of that side, or the
 // legacy external ID of a stack's legacy AWS role, and the run's session
 // name, for the integration's duration in its region, with the session
-// tags when it tags its sessions. An integration the server assumes is
+// tags when it tags its sessions, beside the variables of the Azure
+// attachment that serves the side, as azurePhase answers them. An
+// integration the server assumes is
 // assumed now, once per handover, and its credentials are answered as
 // the four computed AWS variables, each a secret, and kept nowhere. An
 // integration a private worker assumes is answered as the assumption the
@@ -60,6 +62,10 @@ func (s *Service) ForPhase(ctx context.Context, r cloudapi.PhaseRequest) (clouda
 		return cloudapi.Phase{}, err //nolint:wrapcheck // the access domain names the read
 	}
 	tree := index(nodes)
+	azure, err := s.azurePhase(ctx, r.Account, st, labels[st.ID], tree, side)
+	if err != nil {
+		return cloudapi.Phase{}, err
+	}
 	attached, err := s.Effective(ctx, r.Account, st, labels[st.ID], tree)
 	if err != nil {
 		return cloudapi.Phase{}, err
@@ -68,7 +74,7 @@ func (s *Service) ForPhase(ctx context.Context, r cloudapi.PhaseRequest) (clouda
 		return (side == Read && a.Read) || (side == Write && a.Write)
 	})
 	if n < 0 {
-		return cloudapi.Phase{}, nil
+		return cloudapi.Phase{Environment: azure}, nil
 	}
 	i, err := s.store.Get(ctx, r.Account, attached[n].Integration, NoLock)
 	if err != nil {
@@ -80,7 +86,7 @@ func (s *Service) ForPhase(ctx context.Context, r cloudapi.PhaseRequest) (clouda
 	}
 	a := PhaseAssumption(i, st, tree[st.Space].Slug, account, r.Run, side)
 	if i.Worker {
-		return cloudapi.Phase{WorkerAssumptions: []cloudapi.Assumption{{
+		return cloudapi.Phase{Environment: azure, WorkerAssumptions: []cloudapi.Assumption{{
 			Integration: i.ID, IntegrationName: i.Name, AssumeWith: i.AssumeWith, RoleARN: a.RoleARN,
 			ExternalID: a.ExternalID, SessionName: a.SessionName, DurationSeconds: i.Duration,
 			Region: a.Region, Tags: a.Tags,
@@ -90,12 +96,12 @@ func (s *Service) ForPhase(ctx context.Context, r cloudapi.PhaseRequest) (clouda
 	if err != nil {
 		return cloudapi.Phase{}, assumeFailed(i, err)
 	}
-	return cloudapi.Phase{Environment: []cloudapi.Variable{
-		{Name: cloudapi.AWSAccessKeyID, Value: session.AccessKeyID, Secret: true},
-		{Name: cloudapi.AWSSecretAccessKey, Value: session.SecretAccessKey, Secret: true},
-		{Name: cloudapi.AWSSecurityToken, Value: session.SessionToken, Secret: true},
-		{Name: cloudapi.AWSSessionToken, Value: session.SessionToken, Secret: true},
-	}}, nil
+	return cloudapi.Phase{Environment: append(azure,
+		cloudapi.Variable{Name: cloudapi.AWSAccessKeyID, Value: session.AccessKeyID, Secret: true},
+		cloudapi.Variable{Name: cloudapi.AWSSecretAccessKey, Value: session.SecretAccessKey, Secret: true},
+		cloudapi.Variable{Name: cloudapi.AWSSecurityToken, Value: session.SessionToken, Secret: true},
+		cloudapi.Variable{Name: cloudapi.AWSSessionToken, Value: session.SessionToken, Secret: true},
+	)}, nil
 }
 
 // PhaseAssumption is the assumption of i's role for run's phase on side
@@ -152,18 +158,23 @@ func assumeFailed(i Integration, err error) error {
 }
 
 // CredentialVariables are the computed variables the runs of each of
-// stacks receive their cloud credentials in, keyed by stack ID: the AWS
-// variables for a stack an attachment serves, stored or computed, on
-// either side; a stack none serves is absent.
+// stacks receive their cloud credentials in, keyed by stack ID and sorted:
+// the AWS variables for a stack an AWS attachment serves, stored or
+// computed, on either side, and the Azure ones azureVariables names; a
+// stack none serves is absent.
 func (s *Service) CredentialVariables(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID][]string, error) {
 	attached, err := s.Attached(ctx, acct, stacks)
 	if err != nil {
 		return nil, err
 	}
-	out := map[kernel.ULID][]string{}
+	out, err := s.azureVariables(ctx, acct, stacks)
+	if err != nil {
+		return nil, err
+	}
 	for id, as := range attached {
 		if len(as) > 0 {
-			out[id] = cloudapi.AWSVariables()
+			out[id] = append(out[id], cloudapi.AWSVariables()...)
+			slices.Sort(out[id])
 		}
 	}
 	return out, nil
