@@ -1,0 +1,40 @@
+// Package gcpfake is Google's Security Token Service and IAM Credentials
+// for tests: Fake holds workload identity pool providers, each with the
+// OIDC issuer and allowed audiences it trusts, an attribute mapping and an
+// attribute condition in CEL, and service accounts with the IAM policy
+// whose roles/iam.workloadIdentityUser bindings name the federated
+// principals that impersonate them. It answers STS's token exchange of a
+// run's OIDC federation token for a federated access token, and
+// generateAccessToken for that token, as Google does, so Google's own
+// external account credentials, a credential configuration file naming
+// the fake as token_url and service_account_impersonation_url, are what
+// call it. An exchange verifies the token as Google does: a provider the
+// audience parameter names, an iss that is its issuer, a signature, alg,
+// exp and nbf that verify against the issuer's discovery document and
+// JWKS, an aud among the allowed audiences, a mapping of google.subject of
+// at most 127 bytes, and a condition that holds over the mapped
+// attributes. It records every call with the token's claims, whether they
+// verified, the mapped subject and attributes and the answer, and FailNext
+// makes it answer with a server error, quota exhaustion, a body that is
+// not JSON or no answer at all.
+//
+// # Input and output
+//
+// It serves POST /v1/token with a form or JSON body, answering an
+// exchange it refuses 400 with STS's OAuth error: invalid_grant for the
+// token, its audience, its subject's size or the condition, and
+// invalid_target for an audience that names no provider; no answer holds
+// the token. It serves POST
+// /v1/projects/-/serviceAccounts/{email}:generateAccessToken with a
+// federated access token as its bearer, answering 401 UNAUTHENTICATED for
+// another token, 404 NOT_FOUND for an unknown account and 403
+// PERMISSION_DENIED where no binding names the principal. Issuers are
+// discovered through SetIssuerClient's client, and SetClock moves the
+// time tokens expire against.
+//
+// # Dependencies
+//
+// It imports chi, cel-go for the mapping and the condition, and the cloud
+// domain's federationtest for the token's verification. The acceptance
+// suite constructs it.
+package gcpfake
