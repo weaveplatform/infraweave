@@ -16,6 +16,164 @@ components:
         - items
       type: object
 paths:
+  /security-keys:
+    delete:
+      description: |-
+        Delete every security key of the caller's member and answer them. While the organization
+        enforces MFA the deletion is refused with 422 validation-failed, as it would leave the member
+        no key to sign in with; a caller that is no member, as the break-glass admin, answers 403.
+      operationId: userSecurityKeyDeleteAll
+      x-infraweave-feature: mfa
+      x-infraweave-action: AUTHENTICATED
+      x-infraweave-subject: organization
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/SecurityKey'
+                type: array
+          description: The userSecurityKeyDeleteAll result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "422":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: User Security Key Delete All
+      x-bruno: Danger Zone/User Security Key Delete All.bru
+      x-graphql:
+        field: userSecurityKeyDeleteAll
+        operation: mutation
+        type: Mutation
+      x-infraweave-access: organization
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-110
+        - rate-limit
+      x-rest-style: override
+    get:
+      description: |-
+        The security keys the caller may see, oldest first: every key of the organization to its
+        organization admins, the break-glass admin among them, and the member's own keys to any other
+        member. Keys belong to members, so every account of the organization lists the same keys.
+      operationId: securityKeys
+      x-infraweave-feature: mfa
+      x-infraweave-action: AUTHENTICATED
+      x-infraweave-subject: organization
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/SecurityKey'
+                type: array
+          description: The securityKeys result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Security Keys
+      tags:
+        - Sessions and Security Keys
+      x-bruno: Advanced/Sessions and Security Keys/Security Keys.bru
+      x-graphql:
+        field: securityKeys
+        operation: query
+        type: Query
+      x-infraweave-access: organization
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-110
+        - rate-limit
+      x-rest-style: read
+  /security-keys/{securityKeyId}:
+    delete:
+      description: |-
+        Delete a security key: a member's own, or any key of the organization for an organization
+        admin. Another member's key answers 404 to a member that is no organization admin. A member's
+        own last key, while the organization enforces MFA, answers 422 validation-failed.
+      operationId: securityKeyDelete
+      x-infraweave-feature: mfa
+      x-infraweave-action: AUTHENTICATED
+      x-infraweave-subject: organization
+      parameters:
+        - in: path
+          name: securityKeyId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityKey'
+          description: The securityKeyDelete result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "422":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Security Key Delete
+      tags:
+        - Sessions and Security Keys
+      x-bruno: Advanced/Sessions and Security Keys/Security Key Delete.bru
+      x-graphql:
+        field: securityKeyDelete
+        operation: mutation
+        type: Mutation
+      x-infraweave-access: organization
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-110
+        - rate-limit
+      x-rest-style: override
   /sessions:
     delete:
       description: Invalidate all account sessions except for the session making the request. Returns the deleted sessions.

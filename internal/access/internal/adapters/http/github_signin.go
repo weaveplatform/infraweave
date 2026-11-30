@@ -38,8 +38,7 @@ func (s SignIn) githubCallback(w http.ResponseWriter, r *http.Request) {
 		refuse(w, r, err)
 		return
 	}
-	w.Header().Add("Set-Cookie", sessionCookie(authn.Browser{Secret: in.Secret, Session: in.Session}))
-	redirect(w, r, in.ReturnTo)
+	signedIn(w, r, in, cookie)
 }
 
 // slug is the organization an operation's optional parameter names, empty
@@ -130,6 +129,9 @@ func githubProblem(err error) error {
 		return problem.Forbidden.Error("The GitHub user is not a member of the provider's GitHub organization.")
 	case errors.Is(err, sso.ErrDeactivated):
 		return problem.Forbidden.Error("This member is deactivated.") //nolint:wrapcheck // as above
+	case errors.Is(err, sso.ErrMFARequired):
+		//nolint:wrapcheck // as above
+		return problem.Forbidden.Error("The organization enforces MFA: sign in through a browser, which asserts with a security key.")
 	case errors.Is(err, sso.ErrNotOffered), errors.Is(err, port.ErrNotFound):
 		//nolint:wrapcheck // as above
 		return problem.NotFound.Error("The organization has no GitHub OAuth provider to sign in through.")

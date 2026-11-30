@@ -296,6 +296,19 @@ func TestUnitGitHubRedirectAndToken(t *testing.T) {
 	if _, err := w.svc.GitHubTokenSignIn(ctx, sso.GitHubToken{Code: "c", State: state, TemporaryToken: rd.TemporaryToken}); !errors.Is(err, sso.ErrRequest) {
 		t.Errorf("a replay: %v", err)
 	}
+	// No browser holds a token's sign-in for an assertion.
+	w.st.org.MFAEnforced = true
+	rd, err = w.svc.GitHubRedirect(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ = url.Parse(rd.ProviderURL)
+	if _, err := w.svc.GitHubTokenSignIn(ctx, sso.GitHubToken{
+		Organization: "acme", Code: "c", State: u.Query().Get("state"), TemporaryToken: rd.TemporaryToken,
+	}); !errors.Is(err, sso.ErrMFARequired) {
+		t.Errorf("a token's sign-in under MFA enforcement: %v", err)
+	}
+	w.st.org.MFAEnforced = false
 	// A browser's enabling request is no sign-in a client finishes.
 	st, err := w.svc.Start(ctx, sso.Start{
 		Organization: "acme", Provider: w.p.ID.String(), Purpose: "enable", By: w.principal(kernel.PrincipalUser, w.admin),

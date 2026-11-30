@@ -20,13 +20,16 @@ var (
 	_ port.APIKeys  = (*Store)(nil)
 )
 
-// sessionColumns are what scanSession reads, in its order.
+// sessionColumns are what scanSession reads, in its order: last, the
+// session's organization's idle limit in whole seconds, 0 for none.
 const sessionColumns = `organization_id, account_id, id, channel, actor_kind, actor_id,
 	member_id, login, name, email, admin, teams, scopes, coalesce(host(ip_address), ''),
 	created_at, expires_at, idle_expires_at, revoked_at, secret_hash, parent_session_id,
 	coalesce(oauth_client_id, ''), coalesce(oauth_resource, ''), original_member,
 	original_teams_known, original_teams, identity_provider_id, idp_subject, coalesce(idp_sid, ''),
-	idp_admin`
+	idp_admin, mfa_asserted_at, reauthenticated_at,
+	coalesce((SELECT extract(epoch FROM o.session_idle_timeout)::bigint
+		FROM organizations o WHERE o.id = organization_id), 0)`
 
 // Each write's transaction may fail to begin or commit with pgx's own
 // error, which the writes mark as kernel.ErrUnavailable when PostgreSQL is
@@ -60,28 +63,35 @@ func insertSession(ctx context.Context, q tx.Querier, ss session.Session) error 
 			return read(err, "account", ss.AccountID.ULID)
 		}
 	}
-	var idle, created *time.Time
+	var idle, created, asserted, reauthenticated *time.Time
 	if !ss.CreatedAt.IsZero() {
 		created = &ss.CreatedAt
 	}
 	if !ss.IdleExpiresAt.IsZero() {
 		idle = &ss.IdleExpiresAt
 	}
+	if !ss.MFAAssertedAt.IsZero() {
+		asserted = &ss.MFAAssertedAt
+	}
+	if !ss.ReauthenticatedAt.IsZero() {
+		reauthenticated = &ss.ReauthenticatedAt
+	}
 	if _, err := q.Exec(ctx, `
 		INSERT INTO sessions (organization_id, account_id, id, channel, actor_kind,
 			actor_id, member_id, login, name, email, admin, teams, scopes, ip_address,
 			expires_at, idle_expires_at, secret_hash, parent_session_id, oauth_client_id,
 			oauth_resource, created_at, original_member, original_teams_known,
-			original_teams, identity_provider_id, idp_subject, idp_sid, idp_admin)
+			original_teams, identity_provider_id, idp_subject, idp_sid, idp_admin,
+			mfa_asserted_at, reauthenticated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
 			NULLIF($14, '')::inet, $15, $16, $17, $18, NULLIF($19, ''), NULLIF($20, ''),
-			coalesce($21, now()), $22, $23, $24, $25, $26, NULLIF($27, ''), $28)`,
+			coalesce($21, now()), $22, $23, $24, $25, $26, NULLIF($27, ''), $28, $29, $30)`,
 		ss.OrganizationID, ss.AccountID, ss.ID, ss.Channel, ss.ActorKind, ss.ActorID,
 		ss.MemberID, ss.Login, ss.Name, ss.Email, ss.Admin, nonNil(ss.Teams),
 		nonNil(ss.Scopes), ss.IPAddress, ss.ExpiresAt, idle, ss.SecretHash,
 		ss.ParentID, ss.ClientID, ss.Resource, created, ss.OriginalMember,
 		ss.OriginalTeamsKnown, ss.OriginalTeams, ss.IdentityProviderID, ss.IDPSubject, ss.IDPSID,
-		ss.IDPAdmin); err != nil {
+		ss.IDPAdmin, asserted, reauthenticated); err != nil {
 		return fmt.Errorf("access: insert session: %w", sql.Unavailable(err))
 	}
 	return nil
@@ -237,18 +247,22 @@ func send(ctx context.Context, q tx.Querier, id kernel.ULID) error {
 // scanSession reads sessionColumns.
 func scanSession(r pgx.Row) (session.Session, error) {
 	var (
-		ss            session.Session
-		idle, revoked *time.Time
+		ss                                       session.Session
+		idle, revoked, asserted, reauthenticated *time.Time
+		orgIdle                                  int64
 	)
 	err := r.Scan(&ss.OrganizationID, &ss.AccountID, &ss.ID, &ss.Channel, &ss.ActorKind,
 		&ss.ActorID, &ss.MemberID, &ss.Login, &ss.Name, &ss.Email, &ss.Admin, &ss.Teams,
 		&ss.Scopes, &ss.IPAddress, &ss.CreatedAt, &ss.ExpiresAt, &idle, &revoked, &ss.SecretHash,
 		&ss.ParentID, &ss.ClientID, &ss.Resource, &ss.OriginalMember, &ss.OriginalTeamsKnown,
-		&ss.OriginalTeams, &ss.IdentityProviderID, &ss.IDPSubject, &ss.IDPSID, &ss.IDPAdmin)
+		&ss.OriginalTeams, &ss.IdentityProviderID, &ss.IDPSubject, &ss.IDPSID, &ss.IDPAdmin,
+		&asserted, &reauthenticated, &orgIdle)
 	if err != nil {
 		return session.Session{}, err //nolint:wrapcheck // the callers name the read
 	}
 	ss.IdleExpiresAt, ss.RevokedAt = deref(idle), deref(revoked)
+	ss.MFAAssertedAt, ss.ReauthenticatedAt = deref(asserted), deref(reauthenticated)
+	ss.OrganizationIdle = time.Duration(orgIdle) * time.Second
 	return ss, nil
 }
 

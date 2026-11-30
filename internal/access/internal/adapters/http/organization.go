@@ -125,13 +125,22 @@ func (s Server) Organization(ctx context.Context, _ api.OrganizationRequestObjec
 	return api.Organization200JSONResponse{Body: orgViewOf(o)}, nil
 }
 
-// OrganizationUpdate renames the caller's organization.
+// OrganizationUpdate merges the caller's patch into its organization: its
+// name and its session limits.
 func (s Server) OrganizationUpdate(ctx context.Context, req api.OrganizationUpdateRequestObject) (api.OrganizationUpdateResponseObject, error) {
 	by, err := orgActor(ctx)
 	if err != nil {
 		return nil, err
 	}
-	o, err := s.orgs.Rename(ctx, by, req.Body.Name)
+	var patch map[string]any
+	if req.Body != nil {
+		patch = *req.Body
+	}
+	u, err := organizationPatch(patch)
+	if err != nil {
+		return nil, orgAdminError(err, "organization")
+	}
+	o, err := s.orgs.Update(ctx, by, u)
 	if err != nil {
 		return nil, orgAdminError(err, "organization")
 	}
@@ -420,8 +429,17 @@ func (s Server) OrganizationUsage(ctx context.Context, req api.OrganizationUsage
 }
 
 func orgViewOf(o organization.Organization) api.OrganizationView {
+	seconds := func(d time.Duration) *int64 {
+		if d <= 0 {
+			return nil
+		}
+		v := int64(d / time.Second)
+		return &v
+	}
 	return api.OrganizationView{
 		Id: o.ID.String(), Slug: string(o.Slug), Name: o.Name, CreatedAt: o.CreatedAt.Unix(),
+		MfaEnforced: o.MFAEnforced, SessionMaxAge: seconds(o.SessionMaxAge),
+		SessionIdleTimeout: seconds(o.SessionIdleTimeout),
 	}
 }
 

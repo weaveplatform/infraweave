@@ -43,6 +43,15 @@ type ssoStore struct {
 	revoked  int
 	signErr  error
 	down     bool
+	keyed    bool
+	member   kernel.MemberID
+	held     []heldRow
+}
+
+// heldRow is a sign-in held for its browser.
+type heldRow struct {
+	browser []byte
+	h       sso.Held
 }
 
 func (s *ssoStore) err() error {
@@ -95,9 +104,53 @@ func (s *ssoStore) ConsumeSignInRequest(_ context.Context, state, browser []byte
 	return sso.Request{}, port.ErrNotFound
 }
 
+func (s *ssoStore) Organization(context.Context, kernel.OrganizationID) (organization.Organization, error) {
+	return s.org, s.err()
+}
+
+// HeldSignIn is the browser's held sign-in.
+func (s *ssoStore) HeldSignIn(_ context.Context, browser []byte) (sso.Held, error) {
+	if err := s.err(); err != nil {
+		return sso.Held{}, err
+	}
+	for _, h := range s.held {
+		if slices.Equal(h.browser, browser) {
+			return h.h, nil
+		}
+	}
+	return sso.Held{}, port.ErrNotFound
+}
+
+// CompleteHeldSignIn removes and answers the browser's held sign-in id.
+func (s *ssoStore) CompleteHeldSignIn(_ context.Context, id kernel.ULID, browser []byte) (sso.Held, error) {
+	if err := s.err(); err != nil {
+		return sso.Held{}, err
+	}
+	for i, h := range s.held {
+		if h.h.Request == id && slices.Equal(h.browser, browser) {
+			s.held = slices.Delete(s.held, i, i+1)
+			return h.h, nil
+		}
+	}
+	return sso.Held{}, port.ErrNotFound
+}
+
 func (s *ssoStore) SignInIdentity(_ context.Context, rec sso.SignInRecord) (session.Session, error) {
 	if s.signErr != nil {
 		return session.Session{}, s.signErr
+	}
+	if rec.Hold == sso.HoldAlways || (rec.Hold == sso.HoldIfKeyed && s.keyed) {
+		for _, r := range s.reqs {
+			if r.ID != rec.Request {
+				continue
+			}
+			s.held = append(s.held, heldRow{browser: r.BrowserHash, h: sso.Held{
+				Request: r.ID, OrganizationID: r.OrganizationID, ProviderID: r.ProviderID, Purpose: r.Purpose,
+				LinkID: r.LinkID, ReturnTo: r.ReturnTo, MemberID: s.member, IDToken: rec.IDToken,
+				Signed: sso.HeldRecord{Identity: rec.Identity, IP: rec.Session.IPAddress, Member: rec.Member},
+			}})
+		}
+		return session.Session{}, nil
 	}
 	ss := rec.Session
 	ss.MemberID = kernel.NewMemberID()

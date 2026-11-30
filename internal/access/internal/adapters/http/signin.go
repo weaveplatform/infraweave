@@ -184,8 +184,9 @@ func (s SignIn) start(w http.ResponseWriter, r *http.Request) {
 }
 
 // callback finishes the sign-in and sends the browser where it was going,
-// signed in; the request's cookie goes either way, as the request is
-// spent or was never this browser's.
+// signed in, or to the security key page when the sign-in is held for its
+// member's assertion, which keeps the request's cookie; otherwise the
+// cookie goes, as the request is spent or was never this browser's.
 func (s SignIn) callback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	w.Header().Add("Set-Cookie", requestCookie("", -1, false))
@@ -206,8 +207,7 @@ func (s SignIn) callback(w http.ResponseWriter, r *http.Request) {
 		refuse(w, r, err)
 		return
 	}
-	w.Header().Add("Set-Cookie", sessionCookie(authn.Browser{Secret: in.Secret, Session: in.Session}))
-	redirect(w, r, in.ReturnTo)
+	signedIn(w, r, in, cookie)
 }
 
 // browser is the principal of the browser's live session, nil for none,
@@ -322,6 +322,11 @@ func refusalOf(err error) refusal {
 		}
 	case errors.Is(err, sso.ErrDeactivated):
 		return refusal{http.StatusForbidden, "member-deactivated", "This member is deactivated."}
+	case errors.Is(err, sso.ErrMFARequired):
+		return refusal{
+			http.StatusForbidden, "mfa-required",
+			"The organization enforces MFA: sign in through a browser, which asserts with a security key.",
+		}
 	case errors.Is(err, sso.ErrNotProvisioned):
 		return refusal{
 			http.StatusForbidden, "not-provisioned",

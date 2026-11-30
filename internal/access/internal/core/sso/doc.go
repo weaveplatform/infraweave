@@ -80,7 +80,13 @@
 // code and reads the user; GitHubIdentity maps it: the numeric ID as the
 // subject, the groups <org>/<team slug>, refused with ErrNotMember without
 // an active membership, and Admin for an organization admin, which the
-// session records as IDPAdmin. LogoutURL is the provider's
+// session records as IDPAdmin. HoldOf decides whether a sign-in waits for
+// a security key: always while its organization enforces MFA, and for a
+// link or re-authentication when the member has a key. The store keeps a
+// held sign-in on its request instead of creating a session, Held
+// finds it for the browser, and Complete creates its session, recording
+// the assertion; a sign-in that cannot be held, a GitHub token's under
+// enforcement, is ErrMFARequired. LogoutURL is the provider's
 // end-session URL for a session, and BackchannelLogout ends the sessions
 // a verified logout token names, accepting each jti once.
 //

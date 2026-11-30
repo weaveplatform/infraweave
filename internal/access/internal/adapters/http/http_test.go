@@ -23,6 +23,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/group"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/holder"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/member"
+	"github.com/weaveplatform/infraweave/internal/access/internal/core/mfa"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/oauth"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/organization"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
@@ -311,6 +312,8 @@ type world struct {
 	// routes serve through.
 	auth *authn.Service
 	oidc *sso.SignIn
+	// keys are the security keys the ceremonies keep.
+	keys *keyBook
 }
 
 // public is the route class that takes no credential.
@@ -431,6 +434,15 @@ func newWorld(t *testing.T) *world {
 	r := chi.NewRouter()
 	NewLogin(auth, publicURL).Routes(r)
 	NewSignIn(signIn, auth).Routes(r)
+	w.keys = newKeyBook()
+	party, err := mfa.NewRelyingParty(publicURL, "infraweave")
+	if err != nil {
+		t.Fatal(err)
+	}
+	NewMFA(mfa.NewService(mfa.Deps{
+		Store: w.keys, Party: party, Sessions: st, Admins: ssoAdmins{},
+		Drop: auth.Cache().Drop, Now: func() time.Time { return t0 },
+	}), signIn, auth, publicURL).Routes(r)
 	NewOAuth(grants).Routes(r)
 	r.Mount("/", NewAuthenticator(auth, publicURL).Middleware(access)(api.Handler(strict)))
 	w.h = r

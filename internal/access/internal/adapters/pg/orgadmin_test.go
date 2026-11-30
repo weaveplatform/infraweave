@@ -13,6 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/apikey"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/member"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/orgadmin"
+	"github.com/weaveplatform/infraweave/internal/access/internal/core/organization"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/session"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
@@ -131,13 +132,24 @@ func TestAccOrganizationAdmins(t *testing.T) {
 		t.Errorf("after a revoke = %t, %v", ok, err)
 	}
 
-	o, err := s.RenameOrganization(ctx, x.org, "Initech Global", byAdmin(x, orgadmin.ActionUpdate))
-	if err != nil || o.Name != "Initech Global" || o.Slug != "initech" {
-		t.Errorf("rename = %+v, %v", o, err)
+	o, err := s.UpdateOrganization(ctx, organization.Organization{
+		ID: x.org, Name: "Initech Global", SessionMaxAge: 2 * time.Hour, SessionIdleTimeout: 90 * time.Second,
+	}, byAdmin(x, orgadmin.ActionUpdate))
+	if err != nil || o.Name != "Initech Global" || o.Slug != "initech" ||
+		o.SessionMaxAge != 2*time.Hour || o.SessionIdleTimeout != 90*time.Second {
+		t.Errorf("update = %+v, %v", o, err)
 	}
-	if _, err := s.RenameOrganization(ctx, kernel.NewOrganizationID(), "x",
+	if o, err = s.Organization(ctx, x.org); err != nil || o.SessionMaxAge != 2*time.Hour {
+		t.Errorf("read after update = %+v, %v", o, err)
+	}
+	o, err = s.UpdateOrganization(ctx, organization.Organization{ID: x.org, Name: "Initech"},
+		byAdmin(x, orgadmin.ActionUpdate))
+	if err != nil || o.SessionMaxAge != 0 || o.SessionIdleTimeout != 0 {
+		t.Errorf("limits reset = %+v, %v", o, err)
+	}
+	if _, err := s.UpdateOrganization(ctx, organization.Organization{ID: kernel.NewOrganizationID(), Name: "x"},
 		byAdmin(x, orgadmin.ActionUpdate)); !errors.Is(err, port.ErrNotFound) {
-		t.Errorf("rename no organization = %v", err)
+		t.Errorf("update no organization = %v", err)
 	}
 }
 
@@ -522,19 +534,22 @@ func TestAccOrganizationAdminUnavailable(t *testing.T) {
 	e := kernel.OrganizationAuditEntry{OrganizationID: org}
 	a := account.Account{OrganizationID: org, ID: acct, Slug: "closed", Name: "x"}
 	for name, call := range map[string]func() error{
-		"is admin":    func() error { _, err := s.IsOrganizationAdmin(ctx, org, m, kernel.ULID{}); return err },
-		"accounts":    func() error { _, err := s.OrganizationAccounts(ctx, org, acct, 1); return err },
-		"by slug":     func() error { _, err := s.AccountBySlug(ctx, org, "closed"); return err },
-		"create":      func() error { return s.CreateAccount(ctx, a, m, e) },
-		"members":     func() error { _, err := s.Members(ctx, org, m, 1); return err },
-		"member":      func() error { _, err := s.Member(ctx, org, m); return err },
-		"deactivate":  func() error { _, err := s.DeactivateMember(ctx, org, m, e); return err },
-		"set admin":   func() error { return s.SetOrganizationAdmin(ctx, org, m, true, "x", e) },
-		"keys":        func() error { _, err := s.OrganizationKeys(ctx, org, id, 1); return err },
-		"key":         func() error { _, err := s.OrganizationKey(ctx, id); return err },
-		"touch key":   func() error { return s.TouchOrganizationKey(ctx, id) },
-		"create key":  func() error { return s.CreateOrganizationKey(ctx, apikey.OrganizationKey{}, e) },
-		"rename":      func() error { _, err := s.RenameOrganization(ctx, org, "x", e); return err },
+		"is admin":   func() error { _, err := s.IsOrganizationAdmin(ctx, org, m, kernel.ULID{}); return err },
+		"accounts":   func() error { _, err := s.OrganizationAccounts(ctx, org, acct, 1); return err },
+		"by slug":    func() error { _, err := s.AccountBySlug(ctx, org, "closed"); return err },
+		"create":     func() error { return s.CreateAccount(ctx, a, m, e) },
+		"members":    func() error { _, err := s.Members(ctx, org, m, 1); return err },
+		"member":     func() error { _, err := s.Member(ctx, org, m); return err },
+		"deactivate": func() error { _, err := s.DeactivateMember(ctx, org, m, e); return err },
+		"set admin":  func() error { return s.SetOrganizationAdmin(ctx, org, m, true, "x", e) },
+		"keys":       func() error { _, err := s.OrganizationKeys(ctx, org, id, 1); return err },
+		"key":        func() error { _, err := s.OrganizationKey(ctx, id); return err },
+		"touch key":  func() error { return s.TouchOrganizationKey(ctx, id) },
+		"create key": func() error { return s.CreateOrganizationKey(ctx, apikey.OrganizationKey{}, e) },
+		"update": func() error {
+			_, err := s.UpdateOrganization(ctx, organization.Organization{ID: org, Name: "x"}, e)
+			return err
+		},
 		"remove":      func() error { _, err := s.RemoveAccount(ctx, org, acct, e); return err },
 		"claim":       func() error { _, err := s.ClaimAccount(ctx, org, acct, m, time.Now(), e); return err },
 		"rename acct": func() error { _, err := s.RenameAccount(ctx, org, acct, "x", e); return err },

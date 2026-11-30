@@ -78,6 +78,25 @@ type Session struct {
 	// session.
 	ClientID string
 	Resource string
+	// MFAAssertedAt is when a security key's assertion last proved the
+	// session's member at the browser, and ReauthenticatedAt when a fresh
+	// sign-in through an identity provider last did; zero for never. A
+	// session an account switch or a CLI token derives keeps both.
+	MFAAssertedAt     time.Time
+	ReauthenticatedAt time.Time
+	// OrganizationIdle is the session's organization's idle limit, which
+	// shortens the installation's when set; zero is the installation's. It
+	// is the organization's, read with the session, not the session's own.
+	OrganizationIdle time.Duration
+}
+
+// Idle is the idle limit of the session given the installation's idle:
+// the organization's when it is shorter.
+func (s Session) Idle(idle time.Duration) time.Duration {
+	if s.OrganizationIdle > 0 && s.OrganizationIdle < idle {
+		return s.OrganizationIdle
+	}
+	return idle
 }
 
 // Live reports whether the session authenticates at now: not revoked, and

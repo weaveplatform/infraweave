@@ -223,20 +223,20 @@ func seconds(v any) (time.Time, bool) {
 // provider's claim mapping.
 type Identity struct {
 	// Subject is the stable identifier member_identities keys on.
-	Subject string
-	Login   string
-	Name    string
+	Subject string `json:"subject"`
+	Login   string `json:"login"`
+	Name    string `json:"name"`
 	// Email is the address the token names, only when it says
 	// email_verified is true; it is shown, never matched.
-	Email string
+	Email string `json:"email"`
 	// Groups are the provider's groups, empty, never nil, when the token
 	// names none.
-	Groups []string
+	Groups []string `json:"groups"`
 	// SID is the provider's session, which a back-channel logout names.
-	SID string
+	SID string `json:"sid"`
 	// Admin reports that the provider asserted the organization admin
 	// role, as a GitHub organization's admins hold it.
-	Admin bool
+	Admin bool `json:"admin"`
 }
 
 // Identity reads an OIDC ID token's claims through the claim mapping: the

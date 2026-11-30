@@ -44,7 +44,7 @@ func Stream() migrate.Stream {
 // SealedColumns are the access stream's sealed columns, which Reseal walks
 // with the platform's.
 func SealedColumns() []crypt.Column {
-	return []crypt.Column{privateKey, providerSecret, requestVerifier, sessionIDToken}
+	return []crypt.Column{privateKey, providerSecret, requestVerifier, sessionIDToken, heldIDToken}
 }
 
 // Keys are how the access domain finds the rows other domains hold by ID:
@@ -157,10 +157,8 @@ func (s *Store) deleted(ctx context.Context, org kernel.OrganizationID, accts []
 
 // Organization reads the organization id.
 func (s *Store) Organization(ctx context.Context, id kernel.OrganizationID) (organization.Organization, error) {
-	var o organization.Organization
-	err := tx.Q(ctx, s.db).QueryRow(ctx,
-		`SELECT id, slug, name, created_at FROM organizations WHERE id = $1`, id).
-		Scan(&o.ID, &o.Slug, &o.Name, &o.CreatedAt)
+	o, err := scanOrgRow(tx.Q(ctx, s.db).QueryRow(ctx,
+		`SELECT `+organizationColumns+` FROM organizations o WHERE o.id = $1`, id))
 	return o, read(err, "organization", id.ULID)
 }
 

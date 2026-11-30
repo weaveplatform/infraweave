@@ -27,12 +27,13 @@ var (
 func (s *Store) BreakGlassCredential(ctx context.Context, slug kernel.Slug) (organization.Organization, *breakglass.Credential, error) {
 	var (
 		o           organization.Organization
+		row         orgRow
 		login, hash *string
 	)
-	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT o.id, o.slug, o.name, o.created_at,
-			bg.login, bg.password_hash
+	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+organizationColumns+`, bg.login, bg.password_hash
 		FROM organizations o LEFT JOIN organization_break_glass bg ON bg.organization_id = o.id
-		WHERE o.slug = $1`, slug).Scan(&o.ID, &o.Slug, &o.Name, &o.CreatedAt, &login, &hash)
+		WHERE o.slug = $1`, slug).Scan(append(row.fields(), &login, &hash)...)
+	o = row.value()
 	if err != nil {
 		return organization.Organization{}, nil, read(err, "organization", slug)
 	}

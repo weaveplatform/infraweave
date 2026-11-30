@@ -55,11 +55,11 @@ func (s *store) Organization(context.Context, kernel.OrganizationID) (organizati
 	return s.org, s.down("Organization")
 }
 
-func (s *store) RenameOrganization(_ context.Context, _ kernel.OrganizationID, name string, e kernel.OrganizationAuditEntry) (organization.Organization, error) {
-	if err := s.record("RenameOrganization", e); err != nil {
+func (s *store) UpdateOrganization(_ context.Context, u organization.Organization, e kernel.OrganizationAuditEntry) (organization.Organization, error) {
+	if err := s.record("UpdateOrganization", e); err != nil {
 		return organization.Organization{}, err
 	}
-	s.org.Name = name
+	s.org = u
 	return s.org, nil
 }
 
@@ -297,8 +297,9 @@ func newWorld(t *testing.T) *world {
 	}
 	w.s = orgadmin.NewService(orgadmin.Deps{
 		Store: w.st, Features: w.f,
-		Drop: func(id kernel.ULID) { w.dropped = append(w.dropped, id) },
-		Now:  func() time.Time { return t0 },
+		Drop:          func(id kernel.ULID) { w.dropped = append(w.dropped, id) },
+		SessionMaxAge: 12 * time.Hour, SessionIdle: time.Hour,
+		Now: func() time.Time { return t0 },
 	})
 	return w
 }
@@ -352,7 +353,8 @@ func TestUnitOrganization(t *testing.T) {
 	w := newWorld(t)
 	ctx := t.Context()
 	admin := w.as(kernel.PrincipalUser, w.alice)
-	o, err := w.s.Rename(ctx, admin, "Acme Global")
+	name := "Acme Global"
+	o, err := w.s.Update(ctx, admin, orgadmin.Update{Name: &name})
 	if err != nil || o.Name != "Acme Global" {
 		t.Fatalf("rename = %+v, %v", o, err)
 	}
@@ -362,21 +364,39 @@ func TestUnitOrganization(t *testing.T) {
 		e.AffectedResource.ID != "acme" || string(e.Body) != `{"name":"Acme Global"}` {
 		t.Errorf("entry = %+v", e)
 	}
-	if _, err := w.s.Rename(ctx, admin, " "); !errors.Is(err, organization.ErrInvalid) {
-		t.Errorf("a blank name = %v", err)
+	o, err = w.s.Update(ctx, admin, orgadmin.Update{
+		SessionMaxAge: orgadmin.SessionLimit{Set: true, Value: 2 * time.Hour},
+		SessionIdle:   orgadmin.SessionLimit{Set: true, Value: time.Hour},
+	})
+	if err != nil || o.Name != "Acme Global" || o.SessionMaxAge != 2*time.Hour || o.SessionIdleTimeout != time.Hour {
+		t.Fatalf("limits = %+v, %v", o, err)
 	}
-	if _, err := w.s.Rename(
-		ctx,
-		w.as(kernel.PrincipalUser, w.bob),
-		"x",
-	); !errors.Is(
-		err,
-		orgadmin.ErrForbidden,
-	) {
-		t.Errorf("rename by a member = %v", err)
+	if b := string(w.st.trail[1].Body); b != `{"sessionIdleTimeout":3600,"sessionMaxAge":7200}` {
+		t.Errorf("limits' entry = %s", b)
+	}
+	o, err = w.s.Update(ctx, admin, orgadmin.Update{SessionMaxAge: orgadmin.SessionLimit{Set: true}})
+	if err != nil || o.SessionMaxAge != 0 || o.SessionIdleTimeout != time.Hour {
+		t.Fatalf("a reset limit = %+v, %v", o, err)
+	}
+	if b := string(w.st.trail[2].Body); b != `{"sessionMaxAge":null}` {
+		t.Errorf("reset's entry = %s", b)
+	}
+	blank := " "
+	for what, u := range map[string]orgadmin.Update{
+		"a blank name":          {Name: &blank},
+		"a max age above":       {SessionMaxAge: orgadmin.SessionLimit{Set: true, Value: 13 * time.Hour}},
+		"an idle timeout above": {SessionIdle: orgadmin.SessionLimit{Set: true, Value: 2 * time.Hour}},
+		"a negative max age":    {SessionMaxAge: orgadmin.SessionLimit{Set: true, Value: -time.Second}},
+	} {
+		if _, err := w.s.Update(ctx, admin, u); !errors.Is(err, organization.ErrInvalid) {
+			t.Errorf("%s = %v", what, err)
+		}
+	}
+	if _, err := w.s.Update(ctx, w.as(kernel.PrincipalUser, w.bob), orgadmin.Update{Name: &name}); !errors.Is(err, orgadmin.ErrForbidden) {
+		t.Errorf("update by a member = %v", err)
 	}
 	w.st.fail = "Organization"
-	if _, err := w.s.Rename(ctx, admin, "x"); !errors.Is(err, errDown) {
+	if _, err := w.s.Update(ctx, admin, orgadmin.Update{Name: &name}); !errors.Is(err, errDown) {
 		t.Errorf("an unreadable organization = %v", err)
 	}
 }

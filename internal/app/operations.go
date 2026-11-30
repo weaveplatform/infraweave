@@ -672,6 +672,19 @@ var apiOperations = sync.OnceValue(func() Operations {
 	ops[http.MethodGet+" "+accessapi.LinkProviderPattern] = Operation{
 		Public: true, Cost: ratelimit.Expensive,
 	}
+	// A member's security key ceremonies are pages and WebAuthn as a
+	// sign-in's are: the browser of a sign-in held for its member's
+	// assertion holds no credential yet, so the handler, not the
+	// authenticator, finds the holder, its held sign-in's cookie or its
+	// session, and checks a POST's Origin. Each ceremony is an expensive
+	// draw on the client's address, as each verifies a signature; none
+	// names a feature, so no tier can lock out a member of an organization
+	// that enforces MFA.
+	// ref: decision 0006 § "Human login"
+	ops[http.MethodGet+" "+accessapi.MFAPattern] = Operation{Public: true}
+	for _, p := range accessapi.MFAPatterns[1:] {
+		ops[http.MethodPost+" "+p] = Operation{Public: true, Cost: ratelimit.Expensive}
+	}
 	// The authorization server for MCP clients takes no credential: a
 	// client registers, authorizes and redeems before it holds one. Each
 	// registration is an expensive draw on the client's address, because

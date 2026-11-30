@@ -309,6 +309,9 @@ func (s *SignIn) GitHubTokenSignIn(ctx context.Context, in GitHubToken) (SignedI
 	if r.OrganizationID != org.ID || r.Purpose != PurposeSignIn {
 		return SignedIn{}, fmt.Errorf("%w: the request is not a sign-in of %s", ErrRequest, org.Slug)
 	}
+	// No browser holds the request, so it cannot wait for a security
+	// key's assertion.
+	r.ID = kernel.ULID{}
 	return s.redeemGitHub(ctx, r, in.Code, "", nil, in.IP)
 }
 

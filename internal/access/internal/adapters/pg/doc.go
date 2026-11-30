@@ -45,7 +45,7 @@
 // featuresapi.Entitlements in the same transaction. Store implements port.Tenancy, port.Sessions,
 // port.FederationSubjects, reading an account's slug, subject template
 // and a space's ancestry in one statement, port.APIKeys, port.OrganizationKeys, apikey.Store, operator.Store,
-// orgadmin.Store, sso.Store, settings.Store, space.Store, user.Store, group.Store,
+// orgadmin.Store, sso.Store, mfa.Store, settings.Store, space.Store, user.Store, group.Store,
 // role.Store, binding.Store, holder.Store and authz.Store, with an
 // OIDC key's claim mapping as jsonb. operator.Store's writes record their
 // organization trail entry through platform/audit in the same
@@ -96,8 +96,19 @@
 // switch carries idp_admin to the session it creates. A back-channel
 // logout's jti is kept in oidc_logout_tokens until it expires, its primary
 // key accepting each once; so is the hash of each SAML assertion an
-// organization accepted, in saml_assertions. ExpireSignIns deletes the
-// ended requests, the expired logout tokens and assertions, and the links
+// organization accepted, in saml_assertions. A sign-in its organization's
+// MFA enforcement, or a re-authentication of a member with a security
+// key, holds is kept on its sso_requests row instead of creating a
+// session: the member, the sign-in and its ID token sealed into
+// held_id_token_sealed, until CompleteHeldSignIn deletes the row for the
+// assertion that completes it. mfa.Store keeps security keys and
+// security_key_challenges, consumed once by a DELETE, and SetEnforced
+// revokes the organization's other browser and CLI sessions with its
+// trail entry, refusing without an enabled OIDC or SAML provider. A
+// member merge moves the merged member's security keys. A sign-in's
+// session takes the organization's session limits where shorter.
+// ExpireSignIns deletes the
+// ended requests, the ended security key challenges, the expired logout tokens and assertions, and the links
 // that expired uncompleted.
 // linking.Store keeps an organization admin's links in member_links, one
 // open link per pair of members by a partial unique index, created under
