@@ -1,5 +1,6 @@
 // Package pg is the workers domain's PostgreSQL storage: Store, the
-// private worker pools, whose names are unique per account, searched by
+// private worker pools, whose names are unique per account, each with the
+// platform identity it declares or none, searched by
 // the pool package's Fields; the installation's one pool CA, created on
 // first use with its key sealed to its row, whose next serial each
 // signing takes under the CA row's lock; a pool's delete, which takes its

@@ -32,7 +32,8 @@ import (
 // password, whose Graph key ID is SecretKeyID and which was stored at
 // SecretAt, and, for PreviousLifetime after PreviousReplacedAt, the one
 // it replaced, PreviousKeyID; their values live sealed in the store
-// alone. A CredentialFederated integration holds none. RotationFailing
+// alone. A CredentialFederated or CredentialWorkerIdentity integration
+// holds none. RotationFailing
 // is when the current run of failed maintenance began, nil while it
 // succeeds.
 type AzureIntegration struct {
@@ -183,9 +184,10 @@ func checkAzure(in AzureInput, create bool) error {
 			"Auto-attachment needs a default subscription for the stacks its labels attach to.")
 	}
 	switch in.Credential {
-	case "", CredentialClientSecret, CredentialFederated:
+	case "", CredentialClientSecret, CredentialFederated, CredentialWorkerIdentity:
 	default:
-		add("credentialType", kernel.ReasonFormat, "credentialType is CLIENT_SECRET or FEDERATED_CREDENTIAL.")
+		add("credentialType", kernel.ReasonFormat,
+			"credentialType is CLIENT_SECRET, FEDERATED_CREDENTIAL or WORKER_IDENTITY.")
 	}
 	if len(errs) > 0 {
 		return &kernel.Invalid{Detail: azureInvalidDetail, Errors: errs}
@@ -365,7 +367,7 @@ func (s *Service) CreateAzure(ctx context.Context, p kernel.Principal, in AzureI
 		if err := s.azure.Create(ctx, i, secret); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		if err := s.trustIfFederated(ctx, i); err != nil {
+		if err := s.trustIfPasswordless(ctx, i); err != nil {
 			return err
 		}
 		return s.auditAzure(ctx, p, AzureActionCreate, "CREATE", i, nil, in)

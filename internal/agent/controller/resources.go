@@ -11,6 +11,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
+	"github.com/weaveplatform/infraweave/internal/agent/wire/management"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 )
 
@@ -50,9 +51,12 @@ type PoolSpec struct {
 	Labels                  *[]string                   `json:"labels,omitempty"`
 	PreparingTimeoutSeconds *int32                      `json:"preparingTimeoutSeconds,omitempty"`
 	DriftDetectionRunLimit  *int32                      `json:"driftDetectionRunLimit,omitempty"`
-	Pod                     PodSettings                 `json:"pod"`
-	Environment             []Environment               `json:"environment,omitempty"`
-	Mounts                  []Mount                     `json:"mounts,omitempty"`
+	// Identity is the platform identity the pool's workers hold, which
+	// the controller's pods run as, for Azure integrations that trust it.
+	Identity    *management.WorkerPoolIdentity `json:"identity,omitempty"`
+	Pod         PodSettings                    `json:"pod"`
+	Environment []Environment                  `json:"environment,omitempty"`
+	Mounts      []Mount                        `json:"mounts,omitempty"`
 }
 
 // PodSettings exposes only placement and bounded resource/storage choices.

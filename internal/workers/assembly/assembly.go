@@ -368,6 +368,10 @@ func (d *Domain) Pools() workersapi.Pools { return d.svc }
 // PoolMetadata supplies credential-free account-owned private-pool metadata.
 func (d *Domain) PoolMetadata() workersapi.PoolMetadataReader { return d.svc }
 
+// PoolIdentities reads the identity each private pool declares its
+// workers hold, which internal/app hands the cloud domain.
+func (d *Domain) PoolIdentities() workersapi.PoolIdentities { return d.svc }
+
 // GuardPools registers g, which every later delete and move of a pool
 // asks.
 func (d *Domain) GuardPools(g workersapi.PoolGuard) { d.svc.Guard(g) }

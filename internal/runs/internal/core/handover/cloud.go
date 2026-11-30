@@ -41,7 +41,8 @@ func Scope(t kernel.RunType, s kernel.RunState, autodeploy bool) cloudapi.Scope 
 // cloud adds the cloud credentials of r's phase on a stack that deploys
 // automatically when autodeploy is set: each computed variable that no
 // variable of spec's environment names, the secret ones by name in spec
-// and by value in sec, and the roles r's worker assumes. A stack, context
+// and by value in sec, the roles r's worker assumes, and the Entra
+// exchange it makes with its own identity. A stack, context
 // or run variable of the same name replaces a computed one, as it does
 // infraweave's own variables. The credentials are fetched once for the
 // handover and never refreshed.
@@ -83,6 +84,12 @@ func (s *Service) cloud(ctx context.Context, r lifecycle.Run, autodeploy bool, s
 			SessionName: a.SessionName, DurationSeconds: a.DurationSeconds, Region: a.Region,
 			Tags: maps.Clone(a.Tags),
 		})
+	}
+	if x := phase.AzureExchange; x != nil {
+		spec.AzureExchange = &workersapi.AzureExchange{
+			Integration: x.Integration, IntegrationName: x.IntegrationName, TenantID: x.TenantID,
+			ClientID: x.ClientID, Provider: workersapi.IdentityProvider(x.Provider),
+		}
 	}
 	return nil
 }

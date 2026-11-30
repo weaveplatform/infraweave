@@ -24,6 +24,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql/schema"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/sqltest"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
+	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
 
 // TestMain migrates the platform stream and the cloud stream alone: no
@@ -121,8 +122,78 @@ type stacks struct {
 	mu     sync.Mutex
 	all    map[string]stacksapi.Stack
 	labels map[string][]string
-	holds  []kernel.ULID
-	err    error
+	// pools are the worker pools the stacks run on by slug; a stack
+	// without one runs on the public pool.
+	pools map[string]kernel.ULID
+	holds []kernel.ULID
+	err   error
+}
+
+func (s *stacks) Settings(_ context.Context, _ kernel.AccountID, id kernel.ULID) (stacksapi.Settings, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return stacksapi.Settings{}, s.err
+	}
+	st, ok := s.byID(id)
+	if !ok {
+		return stacksapi.Settings{}, stacksapi.ErrNotFound
+	}
+	out := stacksapi.Settings{Stack: st}
+	if p, ok := s.pools[st.Slug]; ok {
+		out.WorkerPool = &p
+	}
+	return out, nil
+}
+
+// runOn makes stack slug run on pool, the public pool when zero.
+func (s *stacks) runOn(slug string, pool kernel.ULID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if pool.IsZero() {
+		delete(s.pools, slug)
+		return
+	}
+	s.pools[slug] = pool
+}
+
+// pools are an account's worker pools and the identities they declare,
+// failing with err when set.
+type pools struct {
+	mu  sync.Mutex
+	all map[kernel.ULID]workersapi.PoolIdentity
+	err error
+}
+
+func (p *pools) PoolIdentities(_ context.Context, _ kernel.AccountID, ids []kernel.ULID) (map[kernel.ULID]workersapi.PoolIdentity, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.err != nil {
+		return nil, p.err
+	}
+	out := map[kernel.ULID]workersapi.PoolIdentity{}
+	for _, id := range ids {
+		if pi, ok := p.all[id]; ok {
+			out[id] = pi
+		}
+	}
+	return out, nil
+}
+
+// declare adds or replaces pool name, declaring id when not nil, and
+// answers its ID.
+func (p *pools) declare(name string, id *workersapi.WorkerIdentity) kernel.ULID {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for k, pi := range p.all {
+		if pi.Name == name {
+			p.all[k] = workersapi.PoolIdentity{ID: k, Name: name, Identity: id}
+			return k
+		}
+	}
+	k := kernel.NewULID()
+	p.all[k] = workersapi.PoolIdentity{ID: k, Name: name, Identity: id}
+	return k
 }
 
 func (s *stacks) byID(id kernel.ULID) (stacksapi.Stack, bool) {
@@ -320,6 +391,7 @@ type fixture struct {
 	now                   time.Time
 	keys                  *crypt.Keyring
 	trusts                *trusts
+	pools                 *pools
 }
 
 // trusts renders a run's federation trust from its request, as the access
@@ -385,7 +457,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	st := &stacks{
 		all:    map[string]stacksapi.Stack{"web": web, "db": data},
-		labels: map[string][]string{},
+		labels: map[string][]string{}, pools: map[string]kernel.ULID{},
 	}
 	principal := func(login string) kernel.Principal {
 		return kernel.Principal{
@@ -412,11 +484,12 @@ func newFixture(t *testing.T) *fixture {
 		db: db, store: store, spaces: tree, stacks: st, roles: r, apps: &apps{}, acct: acct, sp: sp,
 		web: web, data: data, admin: admin, writer: writer, reader: reader,
 		now: time.Unix(1_800_000_000, 0), keys: keyring(t, db), trusts: &trusts{},
+		pools: &pools{all: map[kernel.ULID]workersapi.PoolIdentity{}},
 	}
 	f.svc = core.New(core.Deps{
 		Store: store, Azure: pg.NewAzure(db, f.keys), Applications: f.apps, DB: db, Spaces: tree,
 		Accounts: accounts{}, Stacks: st, Authz: az, Roles: r, Enabled: func(context.Context, kernel.AccountID) (bool, error) { return true, nil },
-		Now: func() time.Time { return f.now }, Trusts: f.trusts,
+		Now: func() time.Time { return f.now }, Trusts: f.trusts, Pools: f.pools,
 	})
 	return f
 }

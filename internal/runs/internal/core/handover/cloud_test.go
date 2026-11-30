@@ -154,11 +154,15 @@ func TestUnitHandoverCloudCredentials(t *testing.T) {
 
 	integration := kernel.NewULID()
 	tags := map[string]string{"run": w.run.ID.String()}
+	exchange := cloudapi.AzureExchange{
+		Integration: integration, IntegrationName: "Azure", TenantID: "9a9b9c9d-0000-1111-2222-333344445555",
+		ClientID: "5a5b5c5d-6666-7777-8888-999900001111", Provider: cloudapi.IdentityAzureManaged,
+	}
 	c.phase = cloudapi.Phase{WorkerAssumptions: []cloudapi.Assumption{{
 		Integration: integration, IntegrationName: "Deploy", AssumeWith: cloudapi.AssumeWithRunToken,
 		RoleARN: "arn:aws:iam::222222222222:role/deploy", ExternalID: "ours", SessionName: "s",
 		DurationSeconds: 7200, Region: "eu-west-1", Tags: tags,
-	}}}
+	}}, AzureExchange: &exchange}
 	h, err = w.firstHandover(t, w.run.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -172,6 +176,12 @@ func TestUnitHandoverCloudCredentials(t *testing.T) {
 		h.Spec.CloudAssumptions[0].ExternalID != "ours" || h.Spec.CloudAssumptions[0].DurationSeconds != 7200 ||
 		h.Spec.CloudAssumptions[0].AssumeWith != "RUN_TOKEN" {
 		t.Errorf("assumptions = %+v", h.Spec.CloudAssumptions)
+	}
+	if x := h.Spec.AzureExchange; x == nil || *x != (workersapi.AzureExchange{
+		Integration: integration, IntegrationName: "Azure", TenantID: exchange.TenantID, ClientID: exchange.ClientID,
+		Provider: workersapi.IdentityAzureManaged,
+	}) {
+		t.Errorf("exchange = %+v", h.Spec.AzureExchange)
 	}
 	var worker sealed
 	if err := json.Unmarshal(h.Secrets.Reveal(), &worker); err != nil {

@@ -234,12 +234,12 @@ func (s *AzureStore) SetServicePrincipal(ctx context.Context, acct kernel.Accoun
 }
 
 // Maintainable reads up to n integrations of every account after after,
-// by key: the federated credential ones, and the client secret ones whose
-// secret is missing or was stored at or before rotate, or whose previous
-// one was replaced at or before remove.
+// by key: the federated credential and worker identity ones, and the
+// client secret ones whose secret is missing or was stored at or before
+// rotate, or whose previous one was replaced at or before remove.
 func (s *AzureStore) Maintainable(ctx context.Context, rotate, remove time.Time, after core.AzureKey, n int) ([]core.AzureIntegration, error) {
 	return s.many(ctx, `SELECT `+azureColumns+` FROM azure_integrations
-		WHERE (account_id, id) > ($1, $2) AND (credential_type = 'FEDERATED_CREDENTIAL'
+		WHERE (account_id, id) > ($1, $2) AND (credential_type <> 'CLIENT_SECRET'
 			OR client_secret_created_at IS NULL OR client_secret_created_at <= $3
 			OR previous_client_secret_replaced_at <= $4)
 		ORDER BY account_id, id LIMIT $5`, after.Account.UUID(), after.ID.UUID(), rotate, remove, n)

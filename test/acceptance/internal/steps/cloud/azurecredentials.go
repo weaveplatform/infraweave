@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/cucumber/godog"
 
@@ -40,13 +39,14 @@ func (e *entraSteps) registerRuns(sc *godog.ScenarioContext) {
 
 // serveRuns serves the scenario's Entra ID over plain HTTP on the host's
 // loopback too, where the run containers reach it, keeping its URL as
-// entra.url, and has it discover the federation issuer through replica.
-// The servers keep reaching it over TLS.
+// entra.url, and has it discover the federation issuer through replica,
+// as issuerClient says. The servers keep reaching it over TLS.
 func (e *entraSteps) serveRuns(replica string) error {
 	if err := e.need(); err != nil {
 		return err
 	}
-	e.fake.SetIssuerClient(&http.Client{Transport: toReplica{w: e.w, replica: replica}, Timeout: 30 * time.Second})
+	e.replica = replica
+	e.fake.SetIssuerClient(e.issuerClient())
 	srv := httptest.NewServer(e.fake)
 	e.plain = srv
 	u, err := url.Parse(srv.URL)
@@ -213,6 +213,13 @@ func (e *entraSteps) nowhere(ctx context.Context, n int) error {
 	if len(secrets) == 0 {
 		return fmt.Errorf("%w: Graph holds no password", harness.ErrStep)
 	}
+	return e.absent(ctx, n, secrets, "a client secret")
+}
+
+// absent checks that no value of values, each what the failure names, is
+// in any of at least n objects of the scenario's bucket, in any answer of
+// the scenario, in a server's log or in a dump of its database.
+func (e *entraSteps) absent(ctx context.Context, n int, values []string, what string) error {
 	store, err := e.w.Suite.Deps.ObjectStore(ctx)
 	if err != nil {
 		return err //nolint:wrapcheck // names @objectstore
@@ -225,28 +232,28 @@ func (e *entraSteps) nowhere(ctx context.Context, n int) error {
 	if err != nil {
 		return fmt.Errorf("dump the scenario's database: %w", err)
 	}
-	for _, v := range secrets {
+	for _, v := range values {
 		keys, read, err := store.Containing(ctx, e.w.Bucket, []byte(v))
 		switch {
 		case err != nil:
 			return err //nolint:wrapcheck // names the bucket
 		case len(keys) > 0:
-			return fmt.Errorf("%w: the objects %q hold a client secret", harness.ErrStep, keys)
+			return fmt.Errorf("%w: the objects %q hold %s", harness.ErrStep, keys, what)
 		case read < n:
 			return fmt.Errorf("%w: the bucket holds %d objects, want at least %d", harness.ErrStep, read, n)
 		}
 		for i, r := range e.w.Sent {
 			if strings.Contains(string(r.Body), v) {
-				return fmt.Errorf("%w: answer %d holds a client secret", harness.ErrStep, i+1)
+				return fmt.Errorf("%w: answer %d holds %s", harness.ErrStep, i+1, what)
 			}
 		}
 		for i, srv := range e.w.Servers {
 			if strings.Contains(string(srv.Stdout()), v) {
-				return fmt.Errorf("%w: server %d logged a client secret", harness.ErrStep, i+1)
+				return fmt.Errorf("%w: server %d logged %s", harness.ErrStep, i+1, what)
 			}
 		}
 		if strings.Contains(dump, v) {
-			return fmt.Errorf("%w: the database holds a client secret", harness.ErrStep)
+			return fmt.Errorf("%w: the database holds %s", harness.ErrStep, what)
 		}
 	}
 	return nil

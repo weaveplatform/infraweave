@@ -102,6 +102,26 @@ spec:
                 format: int32
                 minimum: -2147483648
                 maximum: 2147483647
+              identity:
+                type: object
+                properties:
+                  provider:
+                    type: string
+                    enum:
+                    - AZURE_MANAGED_IDENTITY
+                    - GOOGLE_SERVICE_ACCOUNT
+                  issuer:
+                    type: string
+                    minLength: 1
+                    maxLength: 600
+                  subject:
+                    type: string
+                    minLength: 1
+                    maxLength: 600
+                required:
+                - provider
+                - issuer
+                - subject
               pod:
                 type: object
                 properties:
@@ -385,7 +405,8 @@ spec:
               message: Private modes require account and space; Public forbids them.
             - rule: 'self.mode == ''Managed'' ? (has(self.name) && !has(self.poolID))
                 : (has(self.poolID) && !has(self.name) && !has(self.description) &&
-                !has(self.labels) && !has(self.preparingTimeoutSeconds) && !has(self.driftDetectionRunLimit))'
+                !has(self.labels) && !has(self.preparingTimeoutSeconds) && !has(self.driftDetectionRunLimit) &&
+                !has(self.identity))'
               message: Only Managed configures private pool settings; Existing/Public
                 require poolID.
             - rule: "!has(self.mounts) || self.mounts.all(m, m.kind != 'Secret' ||

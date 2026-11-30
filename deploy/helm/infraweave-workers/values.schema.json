@@ -287,6 +287,34 @@
           "maxItems": 256,
           "type": "array"
         },
+        "identity": {
+          "additionalProperties": false,
+          "properties": {
+            "issuer": {
+              "maxLength": 600,
+              "minLength": 1,
+              "type": "string"
+            },
+            "provider": {
+              "enum": [
+                "AZURE_MANAGED_IDENTITY",
+                "GOOGLE_SERVICE_ACCOUNT"
+              ],
+              "type": "string"
+            },
+            "subject": {
+              "maxLength": 600,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "provider",
+            "issuer",
+            "subject"
+          ],
+          "type": "object"
+        },
         "labels": {
           "items": {
             "maxLength": 255,

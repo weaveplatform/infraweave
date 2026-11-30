@@ -32,7 +32,8 @@ var errScope = errors.New("cloud: a phase's scope is read or write")
 // legacy external ID of a stack's legacy AWS role, and the run's session
 // name, for the integration's duration in its region, with the session
 // tags when it tags its sessions, beside the variables of the Azure
-// attachment that serves the side, as azurePhase answers them. An
+// attachment that serves the side and the exchange its worker makes, as
+// azurePhase answers them. An
 // integration the server assumes is
 // assumed now, once per handover, and its credentials are answered as
 // the four computed AWS variables, each a secret, and kept nowhere. An
@@ -62,7 +63,7 @@ func (s *Service) ForPhase(ctx context.Context, r cloudapi.PhaseRequest) (clouda
 		return cloudapi.Phase{}, err //nolint:wrapcheck // the access domain names the read
 	}
 	tree := index(nodes)
-	azure, err := s.azurePhase(ctx, r.Account, st, labels[st.ID], tree, side)
+	azure, exchange, err := s.azurePhase(ctx, r.Account, st, labels[st.ID], tree, side)
 	if err != nil {
 		return cloudapi.Phase{}, err
 	}
@@ -74,7 +75,7 @@ func (s *Service) ForPhase(ctx context.Context, r cloudapi.PhaseRequest) (clouda
 		return (side == Read && a.Read) || (side == Write && a.Write)
 	})
 	if n < 0 {
-		return cloudapi.Phase{Environment: azure}, nil
+		return cloudapi.Phase{Environment: azure, AzureExchange: exchange}, nil
 	}
 	i, err := s.store.Get(ctx, r.Account, attached[n].Integration, NoLock)
 	if err != nil {
@@ -86,7 +87,7 @@ func (s *Service) ForPhase(ctx context.Context, r cloudapi.PhaseRequest) (clouda
 	}
 	a := PhaseAssumption(i, st, tree[st.Space].Slug, account, r.Run, side)
 	if i.Worker {
-		return cloudapi.Phase{Environment: azure, WorkerAssumptions: []cloudapi.Assumption{{
+		return cloudapi.Phase{Environment: azure, AzureExchange: exchange, WorkerAssumptions: []cloudapi.Assumption{{
 			Integration: i.ID, IntegrationName: i.Name, AssumeWith: i.AssumeWith, RoleARN: a.RoleARN,
 			ExternalID: a.ExternalID, SessionName: a.SessionName, DurationSeconds: i.Duration,
 			Region: a.Region, Tags: a.Tags,
@@ -96,7 +97,7 @@ func (s *Service) ForPhase(ctx context.Context, r cloudapi.PhaseRequest) (clouda
 	if err != nil {
 		return cloudapi.Phase{}, assumeFailed(i, err)
 	}
-	return cloudapi.Phase{Environment: append(azure,
+	return cloudapi.Phase{AzureExchange: exchange, Environment: append(azure,
 		cloudapi.Variable{Name: cloudapi.AWSAccessKeyID, Value: session.AccessKeyID, Secret: true},
 		cloudapi.Variable{Name: cloudapi.AWSSecretAccessKey, Value: session.SecretAccessKey, Secret: true},
 		cloudapi.Variable{Name: cloudapi.AWSSecurityToken, Value: session.SessionToken, Secret: true},

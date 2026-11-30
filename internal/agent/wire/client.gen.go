@@ -226,6 +226,24 @@ func (e RunReportEvent) Valid() bool {
 	}
 }
 
+// Defines values for RunSpecAzureExchangeIdentityProvider.
+const (
+	AZUREMANAGEDIDENTITY RunSpecAzureExchangeIdentityProvider = "AZURE_MANAGED_IDENTITY"
+	GOOGLESERVICEACCOUNT RunSpecAzureExchangeIdentityProvider = "GOOGLE_SERVICE_ACCOUNT"
+)
+
+// Valid indicates whether the value is a known member of the RunSpecAzureExchangeIdentityProvider enum.
+func (e RunSpecAzureExchangeIdentityProvider) Valid() bool {
+	switch e {
+	case AZUREMANAGEDIDENTITY:
+		return true
+	case GOOGLESERVICEACCOUNT:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RunSpecCloudAssumptionAssumeWith.
 const (
 	RUNTOKEN          RunSpecCloudAssumptionAssumeWith = "RUN_TOKEN"
@@ -760,6 +778,9 @@ type RunReportEvent string
 
 // RunSpec What a claimed run needs. Every value that is not a secret is here in clear; the write-only values, the in-run API token, the run's artifact key and the credential that reads the source are in sealed, which only the pool's private key opens.
 type RunSpec struct {
+	// AzureExchange The Entra token exchange the run's worker makes for this phase, for an Azure integration that trusts the worker's own identity. The worker obtains its identity's token for the audience api://AzureADTokenExchange from identityProvider, presents it to Entra ID as the client assertion of clientId in tenantId, and hands the run the token in ARM_OIDC_TOKEN, masked, unless environment sets that name; environment carries ARM_CLIENT_ID, ARM_TENANT_ID, ARM_USE_OIDC and any ARM_SUBSCRIPTION_ID. Entra refusing the exchange fails the phase in preparation, naming the integration and Entra's AADSTS code. None of its members is a secret. Absent when no such integration serves the phase.
+	AzureExchange *RunSpecAzureExchange `json:"azureExchange,omitempty"`
+
 	// CloudAssumptions The roles the run's worker assumes for this phase, one for each cloud integration that assumes its role on the worker and serves the phase. The worker hands the run the credentials each assumption issues as AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SECURITY_TOKEN and AWS_SESSION_TOKEN, except a name one of environment sets, and masks them; an assumption that fails fails the phase in preparation, naming the integration. Absent when none applies.
 	CloudAssumptions *[]RunSpecCloudAssumption `json:"cloudAssumptions,omitempty"`
 
@@ -820,6 +841,27 @@ type RunSpec struct {
 	// Tool The infrastructure tool the launcher mounts into the run. Absent for a vendor that mounts none. A Terragrunt stack's run mounts the tool its Terragrunt drives, tofu for OPEN_TOFU and terraform for TERRAFORM_FOSS, whose version constraint is the stack's terraformVersion, else its Terragrunt settings' terraformVersion.
 	Tool *RunSpecTool `json:"tool,omitempty"`
 }
+
+// RunSpecAzureExchange The Entra token exchange the run's worker makes for this phase, for an Azure integration that trusts the worker's own identity. The worker obtains its identity's token for the audience api://AzureADTokenExchange from identityProvider, presents it to Entra ID as the client assertion of clientId in tenantId, and hands the run the token in ARM_OIDC_TOKEN, masked, unless environment sets that name; environment carries ARM_CLIENT_ID, ARM_TENANT_ID, ARM_USE_OIDC and any ARM_SUBSCRIPTION_ID. Entra refusing the exchange fails the phase in preparation, naming the integration and Entra's AADSTS code. None of its members is a secret. Absent when no such integration serves the phase.
+type RunSpecAzureExchange struct {
+	// ClientId The application ID of the integration's Entra application.
+	ClientId string `json:"clientId"`
+
+	// IdentityProvider Where the worker obtains its identity's token, as its pool declares: AZURE_MANAGED_IDENTITY from the Azure host's managed identity, or its AKS workload identity; GOOGLE_SERVICE_ACCOUNT an ID token of the Google Cloud host's service account.
+	IdentityProvider RunSpecAzureExchangeIdentityProvider `json:"identityProvider"`
+
+	// Integration The Azure integration's name, which a failure names.
+	Integration string `json:"integration"`
+
+	// IntegrationId The Azure integration's ID.
+	IntegrationId string `json:"integrationId"`
+
+	// TenantId The customer's Entra tenant, a GUID.
+	TenantId string `json:"tenantId"`
+}
+
+// RunSpecAzureExchangeIdentityProvider Where the worker obtains its identity's token, as its pool declares: AZURE_MANAGED_IDENTITY from the Azure host's managed identity, or its AKS workload identity; GOOGLE_SERVICE_ACCOUNT an ID token of the Google Cloud host's service account.
+type RunSpecAzureExchangeIdentityProvider string
 
 // RunSpecCloudAssumption A role the run's worker assumes. None of its members is a secret.
 type RunSpecCloudAssumption struct {

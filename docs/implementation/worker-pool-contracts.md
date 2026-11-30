@@ -201,7 +201,11 @@ The supported spec fields are:
 - `capacity`: required integer 0..2147483647, desired registered logical slots;
   defaults are never inferred from queue length or another pool/cloud.
 - Managed-only `name`, `description`, `labels`, `preparingTimeoutSeconds`,
-  `driftDetectionRunLimit`: existing private-pool settings, same validations.
+  `driftDetectionRunLimit`, `identity`: existing private-pool settings, same
+  validations. `identity` declares the platform identity the controller's
+  workers hold (`provider`, `issuer`, `subject`), which Azure integrations of
+  credential type `WORKER_IDENTITY` trust; the server keeps a managed
+  identity's object ID in lower case, which is not drift.
   Existing/Public forbid these remote-setting inputs.
 - `pod`: required typed run resource requests/limits, storage size, node
   selectors/tolerations and same-namespace imagePullSecret references. Baseline

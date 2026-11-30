@@ -84,8 +84,8 @@ CREATE UNIQUE INDEX aws_integration_attachments_write
 -- time it was stored; a rotation moves it to previous_client_secret_sealed,
 -- resealed, and previous_client_secret_replaced_at is when its successor
 -- was stored, which bounds how long a run may still hold it. A
--- FEDERATED_CREDENTIAL integration's application has no password, and
--- every secret column is NULL. rotation_failing_since is when the first
+-- FEDERATED_CREDENTIAL or WORKER_IDENTITY integration's application has
+-- no password, and every secret column is NULL. rotation_failing_since is when the first
 -- of the current run of failed rotations began, NULL while they succeed.
 CREATE TABLE azure_integrations (
     account_id                         uuid        NOT NULL,
@@ -104,7 +104,7 @@ CREATE TABLE azure_integrations (
     consent_actor                      text,
     consent_at                         timestamptz,
     credential_type                    text        NOT NULL DEFAULT 'CLIENT_SECRET'
-        CHECK (credential_type IN ('CLIENT_SECRET', 'FEDERATED_CREDENTIAL')),
+        CHECK (credential_type IN ('CLIENT_SECRET', 'FEDERATED_CREDENTIAL', 'WORKER_IDENTITY')),
     client_secret_sealed               bytea,
     client_secret_key_id               text,
     client_secret_created_at           timestamptz,

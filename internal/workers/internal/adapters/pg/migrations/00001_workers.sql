@@ -53,13 +53,19 @@ CREATE TABLE worker_pools (
     labels                    text[]      NOT NULL DEFAULT '{}',
     preparing_timeout_seconds integer     CHECK (preparing_timeout_seconds > 0),
     drift_detection_run_limit integer,
+    identity_provider         text
+        CHECK (identity_provider IN ('AZURE_MANAGED_IDENTITY', 'GOOGLE_SERVICE_ACCOUNT')),
+    identity_issuer           text,
+    identity_subject          text,
     certificate               bytea       NOT NULL,
     serial                    bigint      NOT NULL,
     created_at                timestamptz NOT NULL DEFAULT now(),
     updated_at                timestamptz NOT NULL DEFAULT now(),
     version                   bigint      NOT NULL DEFAULT 1,
     PRIMARY KEY (account_id, id),
-    UNIQUE (account_id, name)
+    UNIQUE (account_id, name),
+    CHECK ((identity_provider IS NULL) = (identity_issuer IS NULL)
+        AND (identity_provider IS NULL) = (identity_subject IS NULL))
 );
 
 CREATE INDEX worker_pools_space ON worker_pools (account_id, space_id);

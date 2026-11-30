@@ -27447,10 +27447,11 @@ components:
       x-graphql-args-of: azureIntegrationCreate
     AzureIntegrationCredentialType:
       description: >-
-        How the integration's Entra application authenticates its runs. CLIENT_SECRET, the default, gives the application a password that infraweave stores encrypted, replaces about every 24 hours and keeps valid for 24 hours more after each replacement, and hands runs in ARM_CLIENT_SECRET. FEDERATED_CREDENTIAL gives the application no password: it holds federated identity credentials that trust the runs' own OIDC federation tokens, and runs get ARM_USE_OIDC=true and ARM_OIDC_TOKEN_FILE_PATH, the token's file, instead. Entra matches a token's subject exactly, so the application holds one credential per attached stack, run type and scope, five for a stack attached for read and write, and Entra lets an application hold 20; an attachment that would need more is refused with 409, as is a subject template that names each run's ID. Each credential trusts the installation's federation issuer, the token's subject and the account's audience, and follows the attachments within the hour. A switch to FEDERATED_CREDENTIAL removes the application's passwords; a switch back adds one. An update that omits it keeps the integration's type.
+        How the integration's Entra application authenticates its runs. CLIENT_SECRET, the default, gives the application a password that infraweave stores encrypted, replaces about every 24 hours and keeps valid for 24 hours more after each replacement, and hands runs in ARM_CLIENT_SECRET. FEDERATED_CREDENTIAL gives the application no password: it holds federated identity credentials that trust the runs' own OIDC federation tokens, and runs get ARM_USE_OIDC=true and ARM_OIDC_TOKEN_FILE_PATH, the token's file, instead. Entra matches a token's subject exactly, so the application holds one credential per attached stack, run type and scope, five for a stack attached for read and write, and Entra lets an application hold 20; an attachment that would need more is refused with 409, as is a subject template that names each run's ID. Each credential trusts the installation's federation issuer, the token's subject and the account's audience, and follows the attachments within the hour. A WORKER_IDENTITY gives the application no password either: it holds one federated identity credential for each identity of the worker pools its attached stacks run on, with the pool's issuer and subject and the audience api://AzureADTokenExchange, and Entra lets an application hold 20 of them, beyond which an attachment is refused with 409. Before each phase the worker exchanges its own identity's token at Entra ID for the customer's tenant, which fails the run in preparation with Entra's AADSTS code when the tenant refuses it, and hands the run ARM_USE_OIDC=true and the token in ARM_OIDC_TOKEN, masked; the server never holds a credential. A run whose stack runs on a pool that declares no identity, or on the public pool, fails in preparation naming the pool and the integration. A switch to FEDERATED_CREDENTIAL or WORKER_IDENTITY removes the application's passwords and the other type's credentials; a switch back to CLIENT_SECRET adds a password. An update that omits it keeps the integration's type.
       enum:
         - CLIENT_SECRET
         - FEDERATED_CREDENTIAL
+        - WORKER_IDENTITY
       type: string
     AzureIntegrationPage:
       description: One page of a cursor-paginated list.
@@ -39922,6 +39923,8 @@ components:
       properties:
         management:
           $ref: '#/components/schemas/WorkerPoolManagement'
+        identity:
+          $ref: '#/components/schemas/WorkerPoolIdentity'
         allowedActions:
           description: Actions that the user can perform on this WorkerPool.
           items:
@@ -40108,6 +40111,8 @@ components:
       properties:
         management:
           $ref: '#/components/schemas/WorkerPoolManagement'
+        identity:
+          $ref: '#/components/schemas/WorkerPoolIdentity'
         certificateSigningRequest:
           description: certificate signing request in base64. Changing this value will trigger a token reset.
           type: string
@@ -40153,6 +40158,29 @@ components:
         - name
       type: object
       x-graphql-args-of: workerPoolCreate
+    WorkerPoolIdentity:
+      additionalProperties: false
+      description: >-
+        The platform identity the pool's workers hold, which an Azure integration whose credentialType is WORKER_IDENTITY trusts: its Entra application holds one federated identity credential for each identity of the pools its attached stacks run on, with this issuer, this subject and the audience api://AzureADTokenExchange. Before each phase the worker obtains a token of this identity for that audience, exchanges it at Entra ID for the customer's tenant, and hands the run the token in ARM_OIDC_TOKEN. A change reaches the integrations' applications when an integration or attachment is next written, or within the hour.
+      type: object
+      required: [provider, issuer, subject]
+      properties:
+        provider:
+          description: >-
+            Where the workers obtain their identity token. AZURE_MANAGED_IDENTITY is the managed identity of the workers' Azure host, a virtual machine, Container Apps or AKS workload identity, whose issuer is https://login.microsoftonline.com/{tenant}/v2.0 of the identity's tenant and whose subject is its object ID. GOOGLE_SERVICE_ACCOUNT is the service account of the workers' Google Cloud host, from the metadata server, whose issuer is https://accounts.google.com and whose subject is the account's unique ID.
+          type: string
+          enum: [AZURE_MANAGED_IDENTITY, GOOGLE_SERVICE_ACCOUNT]
+        issuer:
+          description: The iss of the identity's tokens, an http or https URL.
+          type: string
+          minLength: 1
+          maxLength: 600
+        subject:
+          description: >-
+            The sub of the identity's tokens: a managed identity's object ID, a GUID, or a service account's unique ID, its digits.
+          type: string
+          minLength: 1
+          maxLength: 600
     WorkerPoolManagement:
       additionalProperties: false
       description: Immutable Kubernetes resource identity; carrying it grants no permission.
@@ -40232,6 +40260,8 @@ components:
       properties:
         management:
           $ref: '#/components/schemas/WorkerPoolManagement'
+        identity:
+          $ref: '#/components/schemas/WorkerPoolIdentity'
         description:
           nullable: true
           type: string

@@ -260,6 +260,14 @@ func view(p *remotePool) management.WorkerPool {
 		Id: p.id, Config: p.token, Name: s.Name, Description: s.Description,
 		PreparingTimeoutSeconds: s.PreparingTimeoutSeconds, DriftDetectionRunLimit: s.DriftDetectionRunLimit, Labels: []string{},
 	}
+	// The server keeps a managed identity's object ID in lower case.
+	if s.Identity != nil {
+		id := *s.Identity
+		if id.Provider == management.AZUREMANAGEDIDENTITY {
+			id.Subject = strings.ToLower(id.Subject)
+		}
+		out.Identity = &id
+	}
 	if s.Space != nil {
 		out.Space = *s.Space
 	}
