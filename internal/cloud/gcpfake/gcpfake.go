@@ -150,6 +150,11 @@ type Fake struct {
 	calls      []Call
 	next       Fault
 	nextN      int
+	// inflight counts the requests still being answered, whose calls are
+	// recorded after their answers are written; idle is signalled when it
+	// reaches zero, so Calls and Reset never see a call land after them.
+	inflight int
+	idle     *sync.Cond
 }
 
 // New returns a fake with no provider and no service account, which
@@ -159,11 +164,41 @@ func New() *Fake {
 		verifier: federationtest.NewVerifier(), providers: map[string]*provider{},
 		accounts: map[string]Policy{}, principals: map[string]principal{},
 	}
+	f.idle = sync.NewCond(&f.mu)
 	r := chi.NewRouter()
+	r.Use(f.track)
 	r.Post("/v1/token", f.token)
 	r.Post("/v1/projects/{project}/serviceAccounts/{account}:generateAccessToken", f.generateAccessToken)
 	f.router = r
 	return f
+}
+
+// track counts a request in flight until its handler, which records its
+// call last, returns.
+func (f *Fake) track(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.inflight++
+		f.mu.Unlock()
+		defer func() {
+			f.mu.Lock()
+			f.inflight--
+			if f.inflight == 0 {
+				f.idle.Broadcast()
+			}
+			f.mu.Unlock()
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// settle waits, holding f.mu, until no request is in flight. A client
+// can read an answer, or give up on a timed-out one, before its handler
+// records the call.
+func (f *Fake) settle() {
+	for f.inflight > 0 {
+		f.idle.Wait()
+	}
 }
 
 // ServeHTTP answers a request to STS or IAM Credentials.
@@ -265,6 +300,7 @@ func (f *Fake) FailNext(fault Fault, n int) {
 func (f *Fake) Calls() []Call {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.settle()
 	out := slices.Clone(f.calls)
 	for i := range out {
 		out[i].Claims = maps.Clone(out[i].Claims)
@@ -278,6 +314,7 @@ func (f *Fake) Calls() []Call {
 func (f *Fake) Reset() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.settle()
 	f.calls = nil
 	f.next, f.nextN = FaultNone, 0
 }
