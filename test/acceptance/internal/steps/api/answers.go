@@ -10,13 +10,14 @@ import (
 
 	"github.com/cucumber/godog"
 
+	"github.com/weaveplatform/infraweave/pkg/sdk"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 )
 
 // answerSteps are the steps every area's scenarios send requests and
 // check answers with: a request sent through either server by the
-// browser or with a named token, or with a body of a given size, and the
-// last answer's status, problem and members.
+// browser or with a named token, with a body of a given size or under a
+// declared Content-Type, and the last answer's status, problem and members.
 type answerSteps struct{ w *harness.World }
 
 func (a *answerSteps) register(sc *godog.ScenarioContext) {
@@ -26,6 +27,8 @@ func (a *answerSteps) register(sc *godog.ScenarioContext) {
 	)
 	sc.Step(`^token "(\w+)" sends "([A-Z]+) ([^"]+)" with a body of (\d+) bytes through ([AB])$`,
 		a.sized)
+	sc.Step(`^token "(\w+)" sends "([A-Z]+) ([^"]+)" with the body '([^']*)' as "([^"]+)" through ([AB])$`,
+		a.typed)
 	sc.Step(`^it answers (\d+)$`, a.answers)
 	sc.Step(`^it answers a (\d+) problem "([a-z-]+)"$`, a.answersProblem)
 	sc.Step(`^the answer's (\w+) is '([^']*)'$`, a.member)
@@ -41,6 +44,17 @@ func (a *answerSteps) sized(ctx context.Context, name, method, path string, size
 	}
 	body := json.RawMessage(`{"x":"` + strings.Repeat("x", size-frame) + `"}`)
 	r, err := a.w.Do(ctx, replica, name, method, a.w.Resolve(path), body)
+	if err != nil && r.Status == 0 {
+		return err
+	}
+	return nil
+}
+
+// typed sends body with the named token, declaring contentType in place of
+// the media the client would choose.
+func (a *answerSteps) typed(ctx context.Context, name, method, path, body, contentType, replica string) error {
+	r, err := a.w.Do(ctx, replica, name, method, a.w.Resolve(path), json.RawMessage(body),
+		sdk.Header{Name: "Content-Type", Value: contentType})
 	if err != nil && r.Status == 0 {
 		return err
 	}
