@@ -44,9 +44,9 @@ def batch(name):
         raise ValueError("invalid batch name")
     result = read_json(HERE / "batches" / (name + ".json"))
     selection = {"partition", "tags", "features"}
-    # Managed cloud batches add their clouds and reviewed bounds, which
-    # cloudlab.definition validates.
-    if set(result) not in (selection, selection | {"clouds", "bounds"}) or \
+    # Managed cloud batches add their clouds, reviewed bounds and optionally
+    # the platform cloud, which cloudlab.definition validates.
+    if set(result) not in (selection, selection | {"clouds", "bounds"}, selection | {"clouds", "bounds", "platform"}) or \
             not all(isinstance(result[key], str) for key in selection):
         raise ValueError("invalid batch definition")
     return result
@@ -85,15 +85,18 @@ def lifecycle(definition, args):
     return cloudlab.Lifecycle(args)
 
 
-def pins():
+def image(constant):
+    """The digest-pinned image test/deps/images.go names constant."""
     source = (REPO / "test/deps/images.go").read_text()
-    result = {}
-    for key, constant in (("postgres_image", "ImagePostgres"), ("objectstore_image", "ImageObjectStore"), ("gitea_image", "ImageGitea"), ("k3s_image", "ImageK3s")):
-        match = re.search(r"\b" + constant + r'\s*=\s*"([^\"]+@sha256:[0-9a-f]{64})"', source)
-        if not match:
-            raise ValueError("missing immutable service image: " + constant)
-        result[key] = match[1]
-    return result
+    match = re.search(r"\b" + constant + r'\s*=\s*"([^\"]+@sha256:[0-9a-f]{64})"', source)
+    if not match:
+        raise ValueError("missing immutable service image: " + constant)
+    return match[1]
+
+
+def pins():
+    return {key: image(constant) for key, constant in (("postgres_image", "ImagePostgres"), ("objectstore_image", "ImageObjectStore"),
+                                                        ("gitea_image", "ImageGitea"), ("k3s_image", "ImageK3s"))}
 
 
 def environment(directory):

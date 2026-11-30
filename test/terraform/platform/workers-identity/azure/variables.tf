@@ -32,3 +32,9 @@ variable "assignable_roles" {
     error_message = "assignable_roles must name at least one role and no role that can itself assign roles."
   }
 }
+
+variable "lab_dns_zone_id" {
+  description = "The resource ID of dns/azure's zone, where platform applies create their verification and CNAME records. Null grants no record changes, so the identity cannot apply platform/azure."
+  type        = string
+  default     = null
+}

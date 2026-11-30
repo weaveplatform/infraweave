@@ -19,15 +19,18 @@ it creates.
 | `landing-zone/aws` | every AWS root | the AWS Organization, with all features and no trusted services, which makes the applying account its management account and payer for the lab account; an organizational unit under the organization's root, or `parent_id`, holding one member account, `infraweave-lab`, whose `OrganizationAccountAccessRole` the management account assumes; a destroy closes the account only with `close_on_destroy` |
 | `landing-zone/azure` | every Azure root | a subscription, `infraweave-lab`, created through a subscription alias at `billing_scope_id`; a destroy cancels it only with `cancel_on_destroy` |
 | `landing-zone/google` | every Google root | a project linked to `billing_account`, in `org_id` or `folder_id`, with no default network and the APIs the other roots use enabled; a destroy deletes it only with `delete_on_destroy` |
+| `dns/aws` | every platform root | the public Route 53 zone `infraweave-lab.weaveplatform.run` in the lab account, which the organization's registrar delegates to once, and an NS delegation for each zone in `child_zones` (`azure.` and `gcp.`); platforms borrow it through `route53_zone_id` |
+| `dns/azure` | `azure` | the public zone `azure.infraweave-lab.weaveplatform.run`, in a resource group of its own; `dns/aws` delegates it through `child_zones`, and `azure` borrows it through `dns_zone` |
+| `dns/google` | `google` | the Cloud DNS managed zone `gcp.infraweave-lab.weaveplatform.run`; `dns/aws` delegates it through `child_zones`, and `google` borrows it through `dns_managed_zone` |
 | `aws` | `managed-cloud-workers`, the platform the AWS workers attach to | `infraweave all` as two ECS Fargate tasks behind an HTTPS load balancer on `domain_name`, RDS for PostgreSQL with IAM authentication, an S3 bucket and KMS keys for the KEK and signing, in a VPC with one NAT gateway |
 | `azure` | `managed-cloud-workers`, the platform the Azure workers attach to | `infraweave all` as two Container Apps replicas with managed HTTPS ingress on `domain_name`, PostgreSQL Flexible Server with Entra authentication, a storage account and Key Vault keys for the KEK and signing, in a VNet |
 | `google` | `managed-cloud-workers`, the platform the Google workers attach to | `infraweave all` as a Cloud Run service with two always-allocated instances behind an external HTTPS load balancer on `domain_name`, Cloud SQL with IAM authentication, a bucket and Cloud KMS keys for the KEK and signing, pulling GHCR through an Artifact Registry remote repository |
 | `objectstore/google` | `objectstore-cloud` | a bucket that deletes objects after a day; a workload identity pool and provider admitting only this repository's `objectstore-cloud.yml` on `main`; writer and deleter service accounts with decision 0020's custom roles |
 | `objectstore/aws` | `objectstore-cloud` | a bucket that deletes objects (and incomplete multipart uploads) after a day; the GitHub OIDC provider, unless the account has one; writer and deleter roles with decision 0020's grants, assumable only from the repository's `objectstore-cloud` environment |
 | `objectstore/azure` | `objectstore-cloud` | a resource group with a storage account that allows no shared keys and deletes blobs after a day; writer and deleter user-assigned identities with decision 0020's custom roles on the account, whose federated credentials admit only the repository's `objectstore-cloud` environment; nothing is registered in the tenant's directory |
-| `workers-identity/aws` | `managed-cloud-workers` | the GitHub OIDC provider, unless the account has one; a role assumable only from the repository's `workers-cloud` environment, for four-hour sessions, that builds EKS clusters, their VPC networking and log groups, and IAM roles under one path and name prefix that must carry the root's permissions boundary, in one region, and reads the quotas and owner tags preflight and cleanup check |
-| `workers-identity/azure` | `managed-cloud-workers` | a resource group for the worker stages; a user-assigned identity, in a resource group of its own, whose federated credential admits only the repository's `workers-cloud` environment, with Contributor on the worker group, the right to assign AKS's roles there to managed identities, and quota, inventory and cluster reads on the subscription; nothing is registered in the tenant's directory |
-| `workers-identity/google` | `managed-cloud-workers` | a workload identity pool and provider admitting only this repository's `managed-cloud-workers.yml` on `main` in the `workers-cloud` environment; a service account with GKE, network and asset inventory roles on the project that may act only as the node service account the root also creates |
+| `workers-identity/aws` | `managed-cloud-workers` | the GitHub OIDC provider, unless the account has one; a role assumable only from the repository's `workers-cloud` environment, for four-hour sessions, that builds EKS clusters, their VPC networking and log groups, and IAM roles under one path and name prefix that must carry the root's permissions boundary, in one region, and reads the quotas and owner tags preflight and cleanup check; a managed policy lets it apply `platform/aws`'s `iwlab-*` resources, owner-tagged where the service authorizes on tags, and change records in the lab zone |
+| `workers-identity/azure` | `managed-cloud-workers` | a resource group for the worker stages; a user-assigned identity, in a resource group of its own, whose federated credential admits only the repository's `workers-cloud` environment, with Contributor on the worker group, the right to assign AKS's roles there to managed identities, and quota, inventory and cluster reads on the subscription; a second group `platform/azure` builds in, where it is Contributor, defines roles and assigns any but the privileged ones, and DNS Zone Contributor on the lab zone; nothing is registered in the tenant's directory |
+| `workers-identity/google` | `managed-cloud-workers` | a workload identity pool and provider admitting only this repository's `managed-cloud-workers.yml` on `main` in the `workers-cloud` environment; a service account with GKE, network, asset inventory and `platform/google` roles on the project that may act only as the node service account and the two platform service accounts the root also creates, and DNS admin on the lab zone |
 | `kek/google` | the `gcpkms` KEK and signing live tests, run by a maintainer | a key ring, `infraweave-ci`, with a symmetric CryptoKey, `kek`, an `EC_SIGN_P256_SHA256` CryptoKey, `signing`, and `RSA_SIGN_PKCS1_3072_SHA256` and `RSA_SIGN_PSS_3072_SHA256` CryptoKeys, `federation-pkcs1` and `federation-pss`, whose versions are destroyed a day after the key is; Cloud KMS never deletes a key ring, so a later apply adopts it |
 | `kek/azure` | the `azurekv` KEK and signing live tests, run by a maintainer | a resource group with a vault that authorizes through Azure RBAC and is purged when destroyed, an RSA key, `kek`, an EC key on P-256, `signing`, an RSA 3072 signing key, `federation`, and Key Vault Crypto Officer on the vault for whoever applies the root |
 | `kek/aws` | the `awskms` signing live test, run by a maintainer | an `ECC_NIST_P256` and an `RSA_3072` KMS key for `SIGN_VERIFY`, each deleted seven days after it is destroyed |
@@ -46,6 +49,14 @@ resolves the same provider builds.
 | AWS roots | `landing_zone_role_arn`, `landing-zone/aws`'s `role_arn`, which the provider assumes from the management account's credentials; for `objectstore/aws` and `workers-identity/aws`, the ARN of an existing GitHub OIDC provider, if the account has one, including one the other root created |
 | Azure roots | `subscription_id`, `landing-zone/azure`'s `subscription_id` |
 | Google roots | `project_id`, `landing-zone/google`'s `project_id` |
+| `dns/aws` | also `child_zones`: `{ azure = <dns/azure's name_servers>, gcp = <dns/google's name_servers> }` |
+
+The lab zones are applied once and outlive every batch. `dns/azure` and
+`dns/google` go first, then `dns/aws` with their name servers in
+`child_zones`. The organization's registrar then delegates
+`infraweave-lab.weaveplatform.run` to `dns/aws`'s `name_servers`: one NS
+delegation, through which the Azure and Google zones resolve too. A
+platform creates and deletes only its own records in its zone.
 
 ```sh
 cd test/terraform/platform/landing-zone/aws   # then objectstore/aws and the rest
@@ -138,6 +149,16 @@ nodes as; the service account may act as no other, so a cluster that
 names none is refused. Setting `grantable_roles` lets a stage grant those
 project roles, and no others, to Kubernetes service accounts through
 Workload Identity Federation for GKE.
+
+The platform roots take the same bounds when the CI identity applies
+them: `platform/aws` takes `stage_scope` as its `role_scope`;
+`platform/azure` takes `platform_resource_group_name` as its
+`resource_group_name`, with `register_resource_providers` false;
+`platform/google` takes `platform_service_accounts` as its
+`service_accounts`. Each identity changes records only in the zone its
+`lab_zone_id`, `lab_dns_zone_id` or `lab_dns_managed_zone` names, so those
+are set once the `dns/` roots exist. A shared group or pair of accounts
+holds one batch's platform at a time.
 
 The `kek` roots' outputs are the live tests' variables:
 

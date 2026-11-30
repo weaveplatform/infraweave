@@ -54,3 +54,14 @@ variable "landing_zone_role_arn" {
     error_message = "landing_zone_role_arn must be an IAM role ARN."
   }
 }
+
+variable "lab_zone_id" {
+  description = "dns/aws's zone_id: the lab zone platform applies create their certificate validation and alias records in. Null grants no record changes, so the role cannot apply platform/aws."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.lab_zone_id == null || can(regex("^Z[A-Z0-9]{1,31}$", var.lab_zone_id))
+    error_message = "lab_zone_id must be a Route 53 hosted zone ID."
+  }
+}

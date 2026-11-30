@@ -132,3 +132,40 @@ variable "log_level" {
     error_message = "log_level must be debug, info, warn or error."
   }
 }
+variable "idp_image" {
+  description = "The Dex image the identity provider runs, pinned by digest: test/deps/images.go's ImageDex, which cloudlab.py passes, which Container Apps pulls anonymously."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[^@\\s]+@sha256:[0-9a-f]{64}$", var.idp_image))
+    error_message = "idp_image must be pinned by digest: <repository>@sha256:<64 hex digits>."
+  }
+}
+
+variable "idp" {
+  description = "The lab identity provider's one client and one user, which cloudlab.py generates per batch: the client the organization's OIDC provider signs in with, and the user its onboarding signs in as. user_password_bcrypt is the bcrypt hash infraweave-lab hash-password --scheme dex prints."
+  type = object({
+    client_id            = string
+    client_secret        = string
+    user_email           = string
+    user_password_bcrypt = string
+  })
+  sensitive = true
+
+  validation {
+    condition     = can(regex("^\\$2[aby]\\$[0-9]{2}\\$", var.idp.user_password_bcrypt)) && length(var.idp.client_secret) >= 32
+    error_message = "idp.user_password_bcrypt must be a bcrypt hash and idp.client_secret at least 32 characters."
+  }
+}
+
+variable "resource_group_name" {
+  description = "An existing resource group the platform lives in: workers-identity/azure's platform_resource_group_name, when that root's CI identity applies this one, since it may create nothing outside it. Null creates the group <owner>-platform. An existing group holds one batch's platform at a time, since the platform's resource names are fixed within it."
+  type        = string
+  default     = null
+}
+
+variable "register_resource_providers" {
+  description = "Whether the provider registers the resource providers the platform uses. False when workers-identity/azure's CI identity applies the root, since it may register none and that root registers them."
+  type        = bool
+  default     = true
+}

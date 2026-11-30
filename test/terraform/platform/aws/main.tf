@@ -7,8 +7,9 @@
 # credential.
 #
 # network.tf holds the VPC, ingress.tf the load balancer, its certificate
-# and DNS, database.tf RDS, storage.tf the bucket, keys.tf the KMS keys, and
-# server.tf the server's configuration, roles and ECS service.
+# and DNS, database.tf RDS, storage.tf the bucket, keys.tf the KMS keys,
+# server.tf the server's configuration, roles and ECS service, and idp.tf
+# the lab identity provider.
 
 data "aws_caller_identity" "current" {}
 
@@ -30,6 +31,11 @@ locals {
   # apart, and stays within the 32 characters a load balancer or target
   # group name allows for any owner.
   name = "iwlab-${substr(sha256(var.ownership.owner), 0, 10)}"
+
+  # A lab CI identity creates roles only inside its stage scope.
+  role_prefix   = var.role_scope == null ? "" : var.role_scope.name_prefix
+  role_path     = var.role_scope == null ? "/" : var.role_scope.iam_path
+  role_boundary = var.role_scope == null ? null : var.role_scope.permissions_boundary
 
   zones      = slice(data.aws_availability_zones.available.names, 0, 2)
   public_url = "https://${var.domain_name}"

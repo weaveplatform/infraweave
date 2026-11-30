@@ -1,11 +1,15 @@
-"""Managed cloud worker batches: owned per-cloud Terraform stages beside one lab control plane.
+"""Managed cloud worker batches: owned per-cloud Terraform stages around one cloud platform.
 
-Each selected cloud applies its committed `test/terraform/platform/workers/<cloud>`
-`cluster/` then `deployment/` root with an independent private state, provider
-directory, variables file and log. The local platform deployment of labctl.py
-supplies the single application control plane. Required clouds are never
-skipped: missing roots, inputs, credentials, quota or an inaccessible cluster
-fail preflight before any billable apply.
+The batch's platform cloud first applies `test/terraform/platform/<cloud>`, the
+infraweave server and its lab identity provider at a public HTTPS origin, and
+onboards the batch's organization, account and pool keys through that origin
+alone (onboard.py). Each selected cloud then applies its committed
+`test/terraform/platform/workers/<cloud>` `cluster/` then `deployment/` root,
+whose pools register with that server. Every stage has an independent private
+state, provider directory, variables file and log. The local platform
+deployment of labctl.py still supplies the acceptance runner's own services.
+Required clouds are never skipped: missing roots, inputs, credentials, quota
+or an inaccessible cluster fail preflight before any billable apply.
 """
 
 import base64
@@ -16,6 +20,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets as tokens
 import socket
 import ssl
 import subprocess
@@ -24,11 +29,20 @@ import time
 import urllib.parse
 
 import labctl as lab
+import onboard as onboarding
 
 CLOUDS = ("aws", "azure", "google")
 ROOTS = lab.REPO / "test/terraform/platform/workers"
+PLATFORM_ROOTS = lab.REPO / "test/terraform/platform"
 STAGES = ("cluster", "deployment")
-STAGE_OUTPUTS = {"cluster": "cluster", "deployment": "hosting"}
+STAGE_OUTPUTS = {"cluster": "cluster", "deployment": "hosting", "platform": "platform"}
+# Platform variables only the coordinator sets: the batch's ownership and
+# the credentials it generates.
+PLATFORM_RESERVED = ("ownership", "operator_keys", "idp", "idp_image")
+# The trust onboarding verifies the platform's origin with; None is the
+# system roots, which every cloud's public certificate chains to.
+TLS_CONTEXT = None
+LAB_USER = "lab-user@example.com"
 IDENTIFIERS = {
     "aws": {"account_id": r"[0-9]{12}", "region": r"[a-z]{2}(-[a-z]+)+-[0-9]"},
     "azure": {"tenant_id": r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}",
@@ -55,7 +69,7 @@ LABEL = re.compile(r"[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?")
 ULID = re.compile(r"[0-9A-HJKMNP-TV-Z]{26}")
 LIFECYCLES = ("cluster", "deployment", "setup", "external")
 POOL_MODES = ("Managed", "Existing", "Public")
-PRIVATE_FILES = ("deployment.tfplan", "terraform.tfstate.backup", "variables.tfvars.json")
+PRIVATE_FILES = ("deployment.tfplan", "terraform.tfstate.backup", "variables.tfvars.json", "secrets.json")
 # Clouds whose Kubernetes setup the coordinator performs: it needs the
 # cloud CLI's token command for the cluster's kubeconfig.
 SETUP_CLOUDS = ("aws",)
@@ -83,8 +97,13 @@ def definition(name):
             raise ValueError("cloud batch bound " + key + " is outside " + str(low) + ".." + str(high))
     if bounds["parallelism"] > len(clouds):
         raise ValueError("cloud batch parallelism exceeds its clouds")
+    # A single-cloud batch hosts its own platform; a batch of several names
+    # the one cloud whose server every cloud's pools register with.
+    platform = result.get("platform", clouds[0] if len(clouds) == 1 else None)
+    if platform not in clouds:
+        raise ValueError("a cloud batch's platform must be one of its clouds")
     digest = hashlib.sha256((lab.HERE / "batches" / (name + ".json")).read_bytes()).hexdigest()
-    return dict(result, digest=digest)
+    return dict(result, platform=platform, digest=digest)
 
 
 def parse_inputs(values):
@@ -110,8 +129,12 @@ def text(value, where, pattern=None):
     return value
 
 
-def read_inputs(cloud, path, bounds):
-    """Read one cloud's operator inputs, which name accounts but hold no secret."""
+def read_inputs(cloud, path, bounds, platform=False):
+    """Read one cloud's operator inputs, which name accounts but hold no secret.
+
+    The platform cloud's inputs add a platform section: its root's
+    variables, less those the coordinator sets.
+    """
     if path is None:
         raise ValueError("no private inputs file was supplied")
     try:
@@ -127,8 +150,9 @@ def read_inputs(cloud, path, bounds):
         inputs = json.loads(raw)
     except json.JSONDecodeError:
         raise ValueError("the inputs file is not JSON") from None
-    if not isinstance(inputs, dict) or set(inputs) - {"setup"} != {"cloud", "cluster", "deployment"}:
-        raise ValueError("inputs must have exactly cloud, cluster, deployment and optionally setup")
+    required = {"cloud", "cluster", "deployment"} | ({"platform"} if platform else set())
+    if not isinstance(inputs, dict) or set(inputs) - {"setup"} != required:
+        raise ValueError("inputs must have exactly " + ", ".join(sorted(required)) + " and optionally setup")
     provider = exact(inputs["cloud"], ("provider", "identifiers"), "inputs.cloud")
     if provider["provider"] != cloud:
         raise ValueError("inputs.cloud.provider names another cloud")
@@ -138,9 +162,16 @@ def read_inputs(cloud, path, bounds):
     for stage in STAGES:
         if not isinstance(inputs[stage], dict):
             raise ValueError("inputs." + stage + " must be an object of stage variables")
-        reserved = {"ownership", "cloud", "cluster_stage"} & set(inputs[stage])
+        reserved = {"ownership", "cloud", "cluster_stage"} | ({"server"} if stage == "deployment" else set())
+        reserved &= set(inputs[stage])
         if reserved:
             raise ValueError("inputs." + stage + " may not set coordinator variables " + ", ".join(sorted(reserved)))
+    if platform:
+        if not isinstance(inputs["platform"], dict):
+            raise ValueError("inputs.platform must be an object of platform variables")
+        reserved = set(PLATFORM_RESERVED) & set(inputs["platform"])
+        if reserved:
+            raise ValueError("inputs.platform may not set coordinator variables " + ", ".join(sorted(reserved)))
     deployment = inputs["deployment"]
     cluster = deployment.get("cluster")
     if not isinstance(cluster, dict) or cluster.get("mode") not in ("create", "existing"):
@@ -164,23 +195,21 @@ def read_setup(cloud, inputs):
     if cloud not in SETUP_CLOUDS:
         raise ValueError("inputs.setup: Kubernetes setup for " + cloud + " ships with its cloud delivery")
     setup = inputs["setup"]
-    if not isinstance(setup, dict) or set(setup) - {"management_credentials", "pool_credentials"}:
-        raise ValueError("inputs.setup takes only management_credentials and pool_credentials")
+    # The worker-pool-controller key is minted by onboarding, never supplied.
+    if not isinstance(setup, dict) or set(setup) - {"pool_credentials"}:
+        raise ValueError("inputs.setup takes only pool_credentials")
     deployment = inputs["deployment"]
     namespace = deployment.get("namespace")
     if not isinstance(namespace, dict) or type(namespace.get("setup_owned")) is not bool:
         raise ValueError("inputs.setup needs inputs.deployment.namespace with setup_owned")
     text(namespace.get("name"), "inputs.deployment.namespace.name", LABEL.pattern)
-    management = deployment.get("management_credentials_ref")
-    if (management is None) != (setup.get("management_credentials") is None):
-        raise ValueError("inputs.setup.management_credentials is required for, and only for, management_credentials_ref")
     files = dict(setup.get("pool_credentials") or {})
     for pool in deployment["pools"]:
         text(pool.get("credentials_ref"), "inputs.deployment.pools credentials_ref", LABEL.pattern)
         name = pool.get("resource_name")
         if (pool.get("mode") != "Managed") != (name in files):
             raise ValueError("inputs.setup.pool_credentials names exactly the Existing and Public pools")
-    for path in ([setup["management_credentials"]] if management else []) + list(files.values()):
+    for path in files.values():
         if not isinstance(path, str) or not os.path.isabs(path):
             raise ValueError("inputs.setup names private files by absolute path")
 
@@ -326,8 +355,13 @@ def preflight(name, inputs):
             finding["problems"].append("committed root stages with provider locks are missing: " + ", ".join(missing))
         else:
             finding["root"] = True
+        if cloud == batch["platform"]:
+            platform = PLATFORM_ROOTS / cloud
+            if not (platform / "versions.tf").is_file() or not (platform / ".terraform.lock.hcl").is_file():
+                finding["problems"].append("the committed platform root with its provider lock is missing")
+                finding["root"] = False
         try:
-            config = read_inputs(cloud, inputs.get(cloud), bounds)
+            config = read_inputs(cloud, inputs.get(cloud), bounds, platform=cloud == batch["platform"])
             finding["inputs"] = True
             ids = config["cloud"]["identifiers"]
             cluster = config["deployment"]["cluster"]
@@ -586,12 +620,25 @@ def validate_hosting(cloud, hosting, journal, config, cluster, bounds):
     return hosting
 
 
-def apply_stage(directory, cloud, stage, journal, config, executable, bounds, processes, extra=None):
-    """Initialize, plan, apply and read one stage's output from its private state."""
+def stage_root(journal, cloud, stage):
+    """The committed root a stage applies: the cloud's platform, or a worker stage."""
+    if stage == "platform":
+        return PLATFORM_ROOTS / cloud
+    return Path(journal["clouds"][cloud]["root"]) / stage
+
+
+def apply_stage(directory, cloud, stage, journal, config, executable, bounds, processes, extra=None, variables=None):
+    """Initialize, plan, apply and read one stage's output from its private state.
+
+    A worker stage takes its inputs, the ownership and the cloud; the
+    platform stage, whose root declares no cloud variable, takes variables.
+    """
     stage_directory = directory / "clouds" / cloud / stage
-    root = Path(journal.value["clouds"][cloud]["root"]) / stage
-    stage_directory.mkdir(mode=0o700, parents=True)
-    variables = dict(config[stage], ownership=ownership(journal.value), cloud=config["cloud"], **(extra or {}))
+    root = stage_root(journal.value, cloud, stage)
+    # The platform's directory already holds the secrets its variables carry.
+    stage_directory.mkdir(mode=0o700, parents=True, exist_ok=stage == "platform")
+    if variables is None:
+        variables = dict(config[stage], ownership=ownership(journal.value), cloud=config["cloud"], **(extra or {}))
     lab.write_json(stage_directory / "variables.tfvars.json", variables)
     step = lambda *args, **kwargs: terraform(stage_directory, root, executable, *args, processes=processes, **kwargs)
     step("init", "-input=false", "-no-color", "-lockfile=readonly",
@@ -603,6 +650,99 @@ def apply_stage(directory, cloud, stage, journal, config, executable, bounds, pr
     step("apply", "-input=false", "-no-color", str(stage_directory / "deployment.tfplan"), timeout=bounds["provision_seconds"])
     journal.stage(cloud, stage, "applied")
     return json.loads(step("output", "-no-color", "-json", STAGE_OUTPUTS[stage], capture=True, timeout=lab.TERRAFORM_TIMEOUT))
+
+
+def ulid():
+    """A new ULID: 48 bits of milliseconds, then 80 random bits, in Crockford base32."""
+    value = (int(time.time() * 1000) << 80) | tokens.randbits(80)
+    alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+    return "".join(alphabet[(value >> shift) & 31] for shift in range(125, -1, -5))
+
+
+def hash_password(helper, scheme, password):
+    """Hash password with infraweave-lab, which reads it on standard input."""
+    try:
+        completed = subprocess.run([helper, "hash-password", "--scheme", scheme], input=password + "\n",
+                                   capture_output=True, text=True, timeout=COMMAND_TIMEOUT)
+    except (FileNotFoundError, PermissionError, subprocess.TimeoutExpired):
+        raise RuntimeError("infraweave-lab could not hash a " + scheme + " password") from None
+    if completed.returncode or not completed.stdout.strip():
+        raise RuntimeError("infraweave-lab could not hash a " + scheme + " password")
+    return completed.stdout.strip()
+
+
+def generate_secrets(stage_directory, helper):
+    """Generate the batch's platform credentials into a private secrets.json.
+
+    The operator key, break-glass password, identity provider client secret
+    and test user's password exist only there and, hashed or as sensitive
+    Terraform variables, in the platform; none is journaled or published.
+    """
+    stage_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    glass, user = tokens.token_urlsafe(24), tokens.token_urlsafe(24)
+    value = {
+        "operator": {"id": ulid(), "secret": tokens.token_urlsafe(32)},
+        "break_glass": {"login": onboarding.BREAK_GLASS_LOGIN, "password": glass,
+                        "password_hash": hash_password(helper, "break-glass", glass)},
+        "idp": {"client_id": "infraweave-lab", "client_secret": tokens.token_urlsafe(32), "user_email": LAB_USER,
+                "user_password": user, "user_password_bcrypt": hash_password(helper, "dex", user)},
+    }
+    lab.write_json(stage_directory / "secrets.json", value)
+    (stage_directory / "secrets.json").chmod(0o600)
+    return value
+
+
+def platform_variables(config, journal, value):
+    operator = value["operator"]
+    idp = value["idp"]
+    return dict(config["platform"], ownership=ownership(journal),
+                operator_keys=[{"id": operator["id"], "secret_sha256": hashlib.sha256(operator["secret"].encode()).hexdigest()}],
+                idp={key: idp[key] for key in ("client_id", "client_secret", "user_email", "user_password_bcrypt")},
+                idp_image=lab.image("ImageDex"))
+
+
+def validate_platform(cloud, output, journal):
+    """The platform output must be this batch's, at bare HTTPS origins."""
+    if not isinstance(output, dict) or output.get("schema") != 1 or output.get("kind") != "platform" or \
+            output.get("provider") != cloud or output.get("owner") != journal["owner"] or \
+            output.get("batch") != journal["batch"]:
+        raise ValueError(cloud + " platform output belongs to another owner, batch or cloud")
+    origin = r"https://[a-z0-9.-]+(:[0-9]+)?"
+    text(output.get("public_url"), cloud + " platform public_url", origin)
+    text((output.get("idp") or {}).get("issuer"), cloud + " platform idp.issuer", origin)
+    return {"public_url": output["public_url"], "idp": {"issuer": output["idp"]["issuer"]}}
+
+
+def host_platform(directory, cloud, journal, config, executable, helper, bounds, processes):
+    """Apply the platform, wait for its public origins, and onboard the batch.
+
+    The platform's address and the onboarding record are journaled before
+    each step that could leave something behind, so cleanup offboards and
+    destroys a partial platform.
+    """
+    stage_directory = directory / "clouds" / cloud / "platform"
+    value = generate_secrets(stage_directory, helper)
+    output = apply_stage(directory, cloud, "platform", journal, config, executable, bounds, processes,
+                         variables=platform_variables(config, journal.value, value))
+    platform = validate_platform(cloud, output, journal.value)
+    inventory = json.loads(terraform(stage_directory, stage_root(journal.value, cloud, "platform"), executable, "output",
+                                     "-no-color", "-json", "inventory", processes=processes, capture=True,
+                                     timeout=lab.TERRAFORM_TIMEOUT))
+    check_inventory(inventory, journal.value["owner"], cloud + " platform")
+    journal.record(cloud, platform=platform, platformInventory=inventory)
+    onboarding.wait_ready(platform, time.monotonic() + bounds["readiness_seconds"], TLS_CONTEXT)
+    keys = directory / "onboarding"
+    keys.mkdir(mode=0o700)
+    onboarding.onboard(keys, platform, value, journal.value["owner"],
+                       journal=lambda record: journal.record(cloud, onboarding=dict(record)), context=TLS_CONTEXT)
+    return platform
+
+
+def attach(config, platform, directory):
+    """Point a cloud's deployment at the batch's platform and its minted key."""
+    config["deployment"]["server"] = {"endpoint": platform["public_url"], "tls": {"system_roots": True}}
+    if "setup" in config and config["deployment"].get("management_credentials_ref"):
+        config["setup"]["management_credentials"] = str(directory / "onboarding" / "controller.json")
 
 
 def read_private(path, where):
@@ -703,9 +843,9 @@ def setup(directory, cloud, journal, config, cluster):
     secrets = []
     management = deployment.get("management_credentials_ref")
     if management:
-        value = read_private(inputs["management_credentials"], "inputs.setup.management_credentials")
+        value = read_private(inputs["management_credentials"], "the onboarded controller key")
         if set(value) != {"id", "secret"}:
-            raise ValueError("inputs.setup.management_credentials must hold exactly id and secret")
+            raise ValueError("the onboarded controller key must hold exactly id and secret")
         secrets.append((management["name"], {management["id_key"]: value["id"], management["secret_key"]: value["secret"]}))
     for pool in deployment["pools"]:
         if pool["mode"] == "Managed":
@@ -805,7 +945,10 @@ def up(directory, name, executable, helper, owner, inputs, processes=None):
         "definitionSHA256": batch["digest"], "parallelism": batch["bounds"]["parallelism"],
         "cleanupSeconds": batch["bounds"]["cleanup_seconds"],
         "expiresAt": expires.replace(microsecond=0).isoformat().replace("+00:00", "Z"),
-        "clouds": {cloud: {"root": str(ROOTS / cloud), "stages": {stage: "pending" for stage in STAGES},
+        "platform": batch["platform"],
+        "clouds": {cloud: {"root": str(ROOTS / cloud),
+                           "stages": {stage: "pending" for stage in
+                                      (("platform",) if cloud == batch["platform"] else ()) + STAGES},
                            "identifiers": configs[cloud]["cloud"]["identifiers"] if cloud in configs else {},
                            "cluster": ({"name": configs[cloud]["deployment"]["cluster"]["name"],
                                         "owned": configs[cloud]["deployment"]["cluster"]["mode"] == "create"}
@@ -816,13 +959,21 @@ def up(directory, name, executable, helper, owner, inputs, processes=None):
     if not review["passed"]:
         raise preflight_error(review)
     lab.up(directory / "platform", name, executable, helper, owner)
+    host = batch["platform"]
+    platform = host_platform(directory, host, journal, configs[host], executable, helper, batch["bounds"], processes)
+    for cloud in batch["clouds"]:
+        attach(configs[cloud], platform, directory)
     hosting, errors = bounded(batch["clouds"], batch["bounds"]["parallelism"],
                               lambda cloud: provision(directory, cloud, journal, configs[cloud], executable, batch["bounds"],
                                                       processes), processes)
     if errors:
         raise RuntimeError("Managed cloud provisioning failed; every owned cloud enters cleanup. " +
                            "; ".join(cloud + ": " + error for cloud, error in sorted(errors.items())))
-    workers = {"schema": 1, "owner": owner, "batch": name, "hosting": [hosting[cloud] for cloud in batch["clouds"]]}
+    record = journal.value["clouds"][host]["onboarding"]
+    workers = {"schema": 1, "owner": owner, "batch": name, "hosting": [hosting[cloud] for cloud in batch["clouds"]],
+               "platform": {"provider": host, "public_url": platform["public_url"],
+                            "organization": record["organization"], "account": record["account"],
+                            "admin_key_file": str(directory / "onboarding" / "admin.json")}}
     lab.write_json(directory / "workers.json", workers)
     verify_workers(directory / "workers.json", journal.value)
     return workers
@@ -830,7 +981,9 @@ def up(directory, name, executable, helper, owner, inputs, processes=None):
 
 def verify_workers(path, journal):
     """The combined manifest carries each required cloud exactly once for this owner."""
-    workers = exact(lab.read_json(path), ("schema", "owner", "batch", "hosting"), "workers manifest")
+    workers = exact(lab.read_json(path), ("schema", "owner", "batch", "hosting", "platform"), "workers manifest")
+    if workers["platform"].get("provider") != journal["platform"]:
+        raise ValueError("workers manifest names another platform")
     if workers["schema"] != 1 or workers["owner"] != journal["owner"] or workers["batch"] != journal["batch"]:
         raise ValueError("workers manifest belongs to another owner or batch")
     providers = [entry.get("cloud", {}).get("provider") for entry in workers["hosting"]]
@@ -882,7 +1035,7 @@ def verify_state_owner(stage_directory, root, journal):
 
 def destroy_stage(directory, cloud, stage, journal):
     stage_directory = directory / "clouds" / cloud / stage
-    root = Path(journal["clouds"][cloud]["root"]) / stage
+    root = stage_root(journal, cloud, stage)
     if not (stage_directory / "terraform.tfstate").exists():
         return {"state": "never-applied", "emptyState": True}
     step = lambda *args, **kwargs: terraform(stage_directory, root, journal["terraform"], *args, **kwargs)
@@ -915,7 +1068,7 @@ def readback(cloud, journal, deadline):
                 result["checks"].append({"check": "cluster", "outcome": "absent" if state == "absent" else "present"})
             cluster_present = any(check["check"] == "cluster" and check["outcome"] == "present"
                                   for check in result["checks"])
-            for item in entry.get("inventory", []):
+            for item in entry.get("inventory", []) + entry.get("platformInventory", []):
                 if not item["owned"]:
                     outcome = "borrowed"
                 elif (item["kind"] == "cluster" and cluster_present) or any(
@@ -937,8 +1090,12 @@ def readback(cloud, journal, deadline):
         time.sleep(READBACK_INTERVAL)
 
 
-def cleanup_cloud(directory, cloud, journal):
-    """Destroy deployment before cluster, then read the cloud back."""
+def cleanup_cloud(directory, cloud, journal, read_back=True):
+    """Destroy deployment before cluster, then read the cloud back.
+
+    The platform cloud's readback waits for its platform's teardown, after
+    every cloud's pools have left the server.
+    """
     result = {"stages": {}, "passed": False}
     try:
         for stage in ("deployment", "cluster"):
@@ -952,6 +1109,13 @@ def cleanup_cloud(directory, cloud, journal):
     except Exception as error:
         result["error"] = type(error).__name__ + ": " + str(error)
         return result
+    if not read_back:
+        result["passed"] = True
+        return result
+    return read_cloud_back(cloud, journal, result)
+
+
+def read_cloud_back(cloud, journal, result):
     stages = journal["clouds"][cloud]["stages"]
     if all(status == "pending" for status in stages.values()):
         result["readback"] = {"checks": [], "inventory": [], "passed": True, "reason": "never applied"}
@@ -961,14 +1125,56 @@ def cleanup_cloud(directory, cloud, journal):
     return result
 
 
+def teardown_platform(directory, cloud, journal, outcome):
+    """Offboard the batch's organization, destroy the platform, read the cloud back.
+
+    A failed offboarding still destroys the platform, whose database the
+    organization lives in, and fails the batch.
+    """
+    entry = journal["clouds"][cloud]
+    record, platform = entry.get("onboarding"), entry.get("platform")
+    secrets_path = directory / "clouds" / cloud / "platform" / "secrets.json"
+    if record and record.get("status") == "offboarded":
+        outcome["offboarding"] = {"state": "offboarded"}
+    elif record and platform and secrets_path.exists():
+        try:
+            outcome["offboarding"] = onboarding.offboard(platform, lab.read_json(secrets_path), record, TLS_CONTEXT)
+            # A repeated teardown, after the secrets are removed, finds it done.
+            record["status"] = "offboarded"
+            with CLEANUP_JOURNAL:
+                lab.write_json(directory / "deployment.json", journal)
+        except Exception as error:
+            outcome["offboarding"] = {"passed": False, "error": type(error).__name__ + ": " + str(error)}
+    else:
+        outcome["offboarding"] = {"state": "never-onboarded" if not record else "unreachable"}
+    try:
+        outcome.setdefault("stages", {})["platform"] = destroy_stage(directory, cloud, "platform", journal)
+        if not outcome["stages"]["platform"]["emptyState"]:
+            raise RuntimeError(cloud + " platform state is not empty after destroy")
+    except Exception as error:
+        outcome["passed"] = False
+        outcome["error"] = type(error).__name__ + ": " + str(error)
+        return outcome
+    if outcome.get("error"):
+        return outcome
+    read_cloud_back(cloud, journal, outcome)
+    if outcome["offboarding"].get("passed") is False or outcome["offboarding"].get("state") == "unreachable":
+        outcome["passed"] = False
+    return outcome
+
+
 def down(directory):
     """Clean every owned cloud and the platform independently; verify absence."""
     journal = lab.read_json(directory / "deployment.json")
     clouds = list(journal["clouds"])
-    outcomes, errors = bounded(clouds, journal["parallelism"], lambda cloud: cleanup_cloud(directory, cloud, journal),
+    host = journal.get("platform")
+    outcomes, errors = bounded(clouds, journal["parallelism"],
+                               lambda cloud: cleanup_cloud(directory, cloud, journal, read_back=cloud != host),
                                Processes())
     for cloud, error in errors.items():
         outcomes[cloud] = {"passed": False, "error": error}
+    if host in outcomes:
+        outcomes[host] = teardown_platform(directory, host, journal, outcomes[host])
     result = {"owner": journal["owner"], "clouds": {cloud: outcomes[cloud] for cloud in clouds}}
     if (directory / "platform" / "deployment.json").exists():
         try:
@@ -979,12 +1185,14 @@ def down(directory):
         result.get("platform", {"passed": True})["passed"]
     if result["passed"]:
         for cloud in clouds:
-            for stage in STAGES:
+            for stage in journal["clouds"][cloud]["stages"]:
                 stage_directory = directory / "clouds" / cloud / stage
                 # The provider directory stays: a repeated teardown lists the
                 # empty state through it without re-initializing.
                 for relative in PRIVATE_FILES:
                     (stage_directory / relative).unlink(missing_ok=True)
+        for relative in ("controller.json", "admin.json"):
+            (directory / "onboarding" / relative).unlink(missing_ok=True)
         result["privateInputsRemoved"] = True
     lab.write_json(directory / "cleanup.json", result)
     publish(directory, "cleanup.json", result, journal)
@@ -996,8 +1204,8 @@ def down(directory):
 def retain_diagnostics(directory):
     """Publish each stage's Terraform log without private keys or account IDs."""
     journal = lab.read_json(directory / "deployment.json")
-    for cloud in journal["clouds"]:
-        for stage in STAGES:
+    for cloud, entry in journal["clouds"].items():
+        for stage in entry["stages"]:
             source = directory / "clouds" / cloud / stage / "terraform.log"
             if source.exists():
                 scrubbed = re.sub(r"-----BEGIN [^-]*PRIVATE KEY-----.*?-----END [^-]*PRIVATE KEY-----",

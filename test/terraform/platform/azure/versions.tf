@@ -25,11 +25,13 @@ provider "azurerm" {
   # through Entra ID like the server does.
   storage_use_azuread = true
   # The provider's default registrations leave out these services, which a
-  # subscription that has never held one has not registered.
-  resource_providers_to_register = [
+  # subscription that has never held one has not registered. A lab CI
+  # identity may register nothing; workers-identity/azure registers them.
+  resource_provider_registrations = var.register_resource_providers ? null : "none"
+  resource_providers_to_register = var.register_resource_providers ? [
     "Microsoft.App",
     "Microsoft.DBforPostgreSQL",
     "Microsoft.KeyVault",
     "Microsoft.OperationalInsights",
-  ]
+  ] : []
 }
