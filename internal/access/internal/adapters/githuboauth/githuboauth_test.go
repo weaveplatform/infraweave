@@ -38,7 +38,8 @@ func (s *server) handler(t *testing.T) http.Handler {
 				_, _ = w.Write([]byte(`{"message":"no"}`))
 				return
 			}
-			if !strings.HasPrefix(req.URL.Path, "/login/") && req.Header.Get("Authorization") != "Bearer gho_ok" {
+			if !strings.HasPrefix(req.URL.Path, "/login/") && !strings.Contains(req.URL.Path, "/applications/") &&
+				req.Header.Get("Authorization") != "Bearer gho_ok" {
 				w.WriteHeader(http.StatusUnauthorized)
 				_, _ = w.Write([]byte(`{"message":"Bad credentials"}`))
 				return
@@ -65,6 +66,29 @@ func (s *server) handler(t *testing.T) http.Handler {
 		}
 	})
 	r.Route("/api/v3", func(r chi.Router) {
+		// The check of a token knows gho_ok as the App client's for user
+		// 42, gho_anon as the App's naming no user, and no other.
+		r.Post("/applications/{client}/token", func(w http.ResponseWriter, req *http.Request) {
+			id, secret, ok := req.BasicAuth()
+			var in struct {
+				AccessToken string `json:"access_token"` //nolint:tagliatelle // GitHub's spelling
+			}
+			switch {
+			case !ok || id != chi.URLParam(req, "client") || id != "client" || secret != "s3cret":
+				w.WriteHeader(http.StatusUnauthorized)
+				_, _ = w.Write([]byte(`{"message":"Bad credentials"}`))
+			case json.NewDecoder(req.Body).Decode(&in) != nil || in.AccessToken == "":
+				w.WriteHeader(http.StatusUnprocessableEntity)
+				_, _ = w.Write([]byte(`{"message":"Validation Failed"}`))
+			case in.AccessToken == "gho_ok":
+				js(w, map[string]any{"token": in.AccessToken, "user": map[string]any{"id": 42, "login": "octo"}})
+			case in.AccessToken == "gho_anon":
+				js(w, map[string]any{"token": in.AccessToken})
+			default:
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(`{"message":"Not Found"}`))
+			}
+		})
 		r.Get("/user", func(w http.ResponseWriter, _ *http.Request) {
 			js(w, map[string]any{"id": 42, "login": "octo", "name": "Octo Cat"})
 		})
@@ -166,6 +190,68 @@ func TestUnitUser(t *testing.T) {
 	}
 }
 
+// TestUnitCheck checks tokens as the App: its own token answers its
+// user; another App's, a personal access token and one GitHub cannot
+// check are sso.ErrToken; the App's credentials refused, GitHub failing,
+// a body that is not JSON and an answer naming no user are
+// sso.ErrProvider.
+func TestUnitCheck(t *testing.T) {
+	g, ep := start(t, &server{})
+	ctx := t.Context()
+	app := sso.Client{ID: "client", Secret: "s3cret"}
+	if id, err := g.Check(ctx, ep, app, "gho_ok"); err != nil || id != 42 {
+		t.Errorf("Check = %d, %v", id, err)
+	}
+	for name, tok := range map[string]string{"another App's": "gho_other", "a personal access token": "ghp_pat", "none": ""} {
+		if _, err := g.Check(ctx, ep, app, tok); !errors.Is(err, sso.ErrToken) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := g.Check(ctx, ep, app, "gho_anon"); !errors.Is(err, sso.ErrProvider) {
+		t.Errorf("no user: %v", err)
+	}
+	if _, err := g.Check(ctx, ep, sso.Client{ID: "client", Secret: "wrong"}, "gho_ok"); !errors.Is(err, sso.ErrProvider) ||
+		errors.Is(err, sso.ErrToken) {
+		t.Errorf("the App's credentials refused: %v", err)
+	}
+	if _, err := g.Check(ctx, sso.GitHubEndpoints{API: "://bad/"}, app, "gho_ok"); !errors.Is(err, sso.ErrProvider) {
+		t.Errorf("an API URL that does not parse: %v", err)
+	}
+	for _, code := range []int{http.StatusInternalServerError, http.StatusBadGateway, 0} {
+		g, ep := start(t, &server{fail: map[string]int{"/api/v3/applications/client/token": code}})
+		if _, err := g.Check(ctx, ep, app, "gho_ok"); !errors.Is(err, sso.ErrProvider) {
+			t.Errorf("the check answering %d: %v", code, err)
+		}
+	}
+}
+
+// TestUnitCheckSendsCredentialsToTheAPIAlone checks that a redirect from
+// the check does not carry the App's credentials to another origin.
+func TestUnitCheckSendsCredentialsToTheAPIAlone(t *testing.T) {
+	var leaked bool
+	other := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		_, _, leaked = req.BasicAuth()
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer other.Close()
+	r := chi.NewRouter()
+	r.Post("/api/v3/applications/client/token", func(w http.ResponseWriter, req *http.Request) {
+		http.Redirect(w, req, other.URL+"/elsewhere", http.StatusTemporaryRedirect)
+	})
+	srv := httptest.NewTLSServer(r)
+	defer srv.Close()
+	c := srv.Client()
+	c.Timeout = 2 * time.Second
+	g := githuboauth.New(c)
+	app := sso.Client{ID: "client", Secret: "s3cret"}
+	if _, err := g.Check(t.Context(), sso.GitHubEndpointsOf(srv.URL), app, "gho_ok"); err == nil {
+		t.Error("a redirect elsewhere checked the token")
+	}
+	if leaked {
+		t.Error("the App's credentials reached another origin")
+	}
+}
+
 // TestUnitBounded checks that an answer past MaxBody fails its read, and
 // that an answer that never ends fails at the client's timeout.
 func TestUnitBounded(t *testing.T) {
@@ -173,11 +259,13 @@ func TestUnitBounded(t *testing.T) {
 	r.Get("/api/v3/user", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"login":"` + strings.Repeat("x", githuboauth.MaxBody) + `"}`))
 	})
-	r.Post("/login/oauth/access_token", func(w http.ResponseWriter, req *http.Request) {
+	hang := func(w http.ResponseWriter, req *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		w.(http.Flusher).Flush()
 		<-req.Context().Done()
-	})
+	}
+	r.Post("/login/oauth/access_token", hang)
+	r.Post("/api/v3/applications/c/token", hang)
 	srv := httptest.NewTLSServer(r)
 	defer srv.Close()
 	c := srv.Client()
@@ -188,6 +276,9 @@ func TestUnitBounded(t *testing.T) {
 	}
 	if _, err := g.Exchange(t.Context(), ep, sso.Client{ID: "c"}, "code", "v"); !errors.Is(err, sso.ErrProvider) {
 		t.Errorf("an answer that never ends: %v", err)
+	}
+	if _, err := g.Check(t.Context(), ep, sso.Client{ID: "c"}, "gho_ok"); !errors.Is(err, sso.ErrProvider) {
+		t.Errorf("a check that never answers: %v", err)
 	}
 	// A client without a transport sends through the default one.
 	if g := githuboauth.New(&http.Client{}); g == nil {

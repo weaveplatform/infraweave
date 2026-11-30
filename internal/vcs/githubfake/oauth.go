@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/json"
+	"io"
 	"maps"
 	"net/http"
 	"net/url"
@@ -25,7 +27,8 @@ const (
 )
 
 // oauthState is what the OAuth routes hold: OAuth Apps, users, their
-// organization memberships and teams, the codes and tokens issued.
+// organization memberships and teams, the codes and tokens issued, each
+// token with the App that issued it.
 type oauthState struct {
 	clients map[string]string
 	users   map[string]*oauthUser
@@ -33,8 +36,14 @@ type oauthState struct {
 	teams   map[string]map[string][]string
 	next    string
 	codes   map[string]oauthCode
-	tokens  map[string]string
+	tokens  map[string]oauthToken
 	once    []onceFault
+}
+
+// oauthToken is a token acting as login, which the OAuth App client
+// issued; an empty client is no App's, as a personal access token is.
+type oauthToken struct {
+	login, client string
 }
 
 // oauthUser is a user the OAuth routes sign in.
@@ -61,7 +70,7 @@ func (f *Fake) oauth() *oauthState {
 		f.oauthState = &oauthState{
 			clients: map[string]string{}, users: map[string]*oauthUser{},
 			members: map[string]map[string]string{}, teams: map[string]map[string][]string{},
-			codes: map[string]oauthCode{}, tokens: map[string]string{},
+			codes: map[string]oauthCode{}, tokens: map[string]oauthToken{},
 		}
 	}
 	return f.oauthState
@@ -120,13 +129,18 @@ func (f *Fake) SignInNext(login string) {
 	f.oauth().next = login
 }
 
-// UserToken mints an OAuth token acting as login, as a token a person
-// holds already.
-func (f *Fake) UserToken(login string) string {
+// UserToken mints a token acting as login, as a token a person holds
+// already, which the OAuth App clientID issued; an empty clientID mints
+// one no App issued, as a personal access token is. The App need not be
+// one AddOAuthApp registered, so a test mints another App's token.
+func (f *Fake) UserToken(login, clientID string) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	tok := "gho_" + secret()
-	f.oauth().tokens[tok] = login
+	if clientID == "" {
+		tok = "ghp_" + secret()
+	}
+	f.oauth().tokens[tok] = oauthToken{login: login, client: clientID}
 	return tok
 }
 
@@ -162,9 +176,11 @@ func (f *Fake) oauthRoutes(r chi.Router) {
 	r.Post("/login/oauth/access_token", f.redeem)
 }
 
-// userRoutes mounts the reads of the user an OAuth token acts for, under
-// /api/v3 on GitHub Enterprise Server and at api.github.com's root.
+// userRoutes mounts the reads of the user an OAuth token acts for, and
+// an OAuth App's check of a token, under /api/v3 on GitHub Enterprise
+// Server and at api.github.com's root.
 func (f *Fake) userRoutes(r chi.Router) {
+	r.Post("/applications/{client_id}/token", f.checkToken)
 	r.Group(func(r chi.Router) {
 		r.Use(f.asUser)
 		r.Get("/user", f.user)
@@ -234,7 +250,7 @@ func (f *Fake) redeem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tok := "gho_" + secret()
-	o.tokens[tok] = c.login
+	o.tokens[tok] = oauthToken{login: c.login, client: c.client}
 	oauthAnswer(w, r, url.Values{
 		"access_token": {tok}, "token_type": {"bearer"}, "scope": {"read:org,user:email"},
 	})
@@ -255,6 +271,44 @@ func oauthAnswer(w http.ResponseWriter, r *http.Request, v url.Values) {
 	_, _ = w.Write([]byte(v.Encode()))
 }
 
+// maxCheck bounds the body of a check of a token, an object naming one
+// token.
+const maxCheck = 1 << 16
+
+// checkToken answers the check of a token by the OAuth App the path
+// names, authenticated with the App's client ID and secret as basic
+// credentials, as GitHub does: the token and the user it acts for when
+// the App issued it, 404 when another App or none did or the token is
+// unknown, 422 to a body naming no token, and 401 to other credentials.
+func (f *Fake) checkToken(w http.ResponseWriter, r *http.Request) {
+	client := chi.URLParam(r, "client_id")
+	id, pass, basic := r.BasicAuth()
+	var in struct {
+		AccessToken string `json:"access_token"` //nolint:tagliatelle // GitHub's spelling
+	}
+	named := json.NewDecoder(io.LimitReader(r.Body, maxCheck)).Decode(&in) == nil && in.AccessToken != ""
+	f.mu.Lock()
+	o := f.oauth()
+	want, known := o.clients[client]
+	tok, issued := o.tokens[in.AccessToken]
+	u, ok := o.users[tok.login]
+	f.mu.Unlock()
+	switch {
+	case !basic || !known || id != client || subtle.ConstantTimeCompare([]byte(want), []byte(pass)) != 1:
+		answer(w, http.StatusUnauthorized, message("Bad credentials"))
+	case !named:
+		answer(w, http.StatusUnprocessableEntity, message("Validation Failed"))
+	case !issued || !ok || tok.client != client:
+		answer(w, http.StatusNotFound, message("Not Found"))
+	default:
+		answer(w, http.StatusOK, map[string]any{
+			"token": in.AccessToken, "scopes": []string{"read:org", "user:email"},
+			"app":  map[string]string{"client_id": client, "name": client},
+			"user": map[string]any{"id": u.id, "login": u.login, "type": "User"},
+		})
+	}
+}
+
 type userKey struct{}
 
 // asUser admits a request bearing an OAuth token of a known user.
@@ -267,7 +321,7 @@ func (f *Fake) asUser(next http.Handler) http.Handler {
 		}
 		f.mu.Lock()
 		o := f.oauth()
-		u, ok := o.users[o.tokens[tok]]
+		u, ok := o.users[o.tokens[tok].login]
 		f.mu.Unlock()
 		if !ok || tok == "" {
 			answer(w, http.StatusUnauthorized, message("Bad credentials"))

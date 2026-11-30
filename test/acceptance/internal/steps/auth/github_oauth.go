@@ -45,8 +45,12 @@ type gitHubSignInSteps struct {
 }
 
 // gitHubOrganization is the GitHub organization the provider admits the
-// members of.
-const gitHubOrganization = "acme-gh"
+// members of, and gitHubClientID the client ID of the provider's OAuth
+// App.
+const (
+	gitHubOrganization = "acme-gh"
+	gitHubClientID     = "infraweave-github"
+)
 
 func (g *gitHubSignInSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^two infraweave servers, A and B, on one database, signing in through GitHub at (github\.com|GitHub Enterprise Server)$`,
@@ -60,7 +64,7 @@ func (g *gitHubSignInSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^(the browser|a client) asks for GitHub's sign-in through ([AB])$`, g.redirect)
 	sc.Step(`^GitHub's sign-in is (offered|not offered)$`, g.offered)
 	sc.Step(`^GitHub signs "([\w-]+)" in at the provider URL$`, g.authorize)
-	sc.Step(`^the GitHub user "([\w-]+)" holds a token kept as "(\w+)"$`, g.token)
+	sc.Step(`^the GitHub user "([\w-]+)" holds a token(?: (another OAuth App|no OAuth App) issued)? kept as "(\w+)"$`, g.token)
 	sc.Step(`^GitHub answers its next "([^"]+)" with (a server error|a body that is not JSON)$`, g.fail)
 	sc.Step(`^the browser's session is "([\w-]+)"'s through GitHub with the teams "([^"]*)"(, as an organization admin)?$`,
 		g.sessionIs)
@@ -127,7 +131,7 @@ func (g *gitHubSignInSteps) servers(ctx context.Context, layout string) error {
 
 func (g *gitHubSignInSteps) provider(ctx context.Context, base string) error {
 	g.id = kernel.NewULID().String()
-	g.fake.AddOAuthApp("infraweave-github", "secret-github")
+	g.fake.AddOAuthApp(gitHubClientID, "secret-github")
 	keys, pool, err := g.w.Keyring(ctx)
 	if err != nil {
 		return err
@@ -140,7 +144,7 @@ func (g *gitHubSignInSteps) provider(ctx context.Context, base string) error {
 		return fmt.Errorf("seal: %w", err)
 	}
 	settings, err := json.Marshal(map[string]any{
-		"baseUrl": base, "clientId": "infraweave-github", "organization": gitHubOrganization,
+		"baseUrl": base, "clientId": gitHubClientID, "organization": gitHubOrganization,
 	})
 	if err != nil {
 		return fmt.Errorf("settings: %w", err)
@@ -304,7 +308,7 @@ func (g *gitHubSignInSteps) offered(state string) error {
 	u, err := url.Parse(fmt.Sprint(out["providerUrl"]))
 	q := u.Query()
 	if out["enabled"] != true || err != nil || u.Path != "/login/oauth/authorize" ||
-		q.Get("client_id") != "infraweave-github" || q.Get("scope") != "read:org user:email" ||
+		q.Get("client_id") != gitHubClientID || q.Get("scope") != "read:org user:email" ||
 		q.Get("code_challenge_method") != "S256" || q.Get("state") == "" || out["temporaryToken"] == "" {
 		return fmt.Errorf("%w: answered %s", harness.ErrStep, r.Body)
 	}
@@ -322,11 +326,21 @@ func (g *gitHubSignInSteps) authorize(ctx context.Context, login string) error {
 	return nil
 }
 
-func (g *gitHubSignInSteps) token(login, key string) error {
+// token mints a token acting as login and keeps it as {key}: one the
+// provider's OAuth App issued, unless issuer names another App or none,
+// as a personal access token is.
+func (g *gitHubSignInSteps) token(login, issuer, key string) error {
 	if g.fake == nil {
 		return fmt.Errorf("%w: no GitHub in this scenario", harness.ErrStep)
 	}
-	g.w.IDs[key] = g.fake.UserToken(login)
+	client := gitHubClientID
+	switch issuer {
+	case "another OAuth App":
+		client = "another-oauth-app"
+	case "no OAuth App":
+		client = ""
+	}
+	g.w.IDs[key] = g.fake.UserToken(login, client)
 	return nil
 }
 

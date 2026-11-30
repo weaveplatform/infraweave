@@ -32,6 +32,10 @@ func (g *gitHubServer) User(context.Context, sso.GitHubEndpoints, string, string
 	return g.user, g.err
 }
 
+func (g *gitHubServer) Check(context.Context, sso.GitHubEndpoints, sso.Client, string) (int64, error) {
+	return g.user.ID, g.err
+}
+
 // addGitHub gives the organization an enabled GitHub OAuth provider.
 func (w *world) addGitHub() sso.Provider {
 	p := sso.Provider{

@@ -92,6 +92,12 @@ type GitHub interface {
 	// User reads the token's user, its primary verified e-mail, its teams
 	// in the GitHub organization org and its membership of org.
 	User(ctx context.Context, ep GitHubEndpoints, org, token string) (GitHubUser, error)
+	// Check confirms that GitHub issued token to the OAuth App c names,
+	// authenticating as the App with its client ID and secret, and
+	// answers the numeric ID of the user the token acts for. A token of
+	// another App or of none, such as a personal access token, is
+	// ErrToken.
+	Check(ctx context.Context, ep GitHubEndpoints, c Client, token string) (int64, error)
 }
 
 // GitHubIdentity is the identity a GitHub user signs in as through a
@@ -237,15 +243,21 @@ func (s *SignIn) redeemGitHub(ctx context.Context, r Request, code, answered str
 	if err != nil {
 		return SignedIn{}, err //nolint:wrapcheck // the adapter marks ErrToken or ErrProvider
 	}
-	return s.signInGitHub(ctx, p, r, token, by, ip)
+	return s.signInGitHub(ctx, p, r, token, 0, by, ip)
 }
 
 // signInGitHub signs in the GitHub user token acts for through p, for the
-// request r. GitHub's access token is discarded once the user is read.
-func (s *SignIn) signInGitHub(ctx context.Context, p Provider, r Request, token string, by *kernel.Principal, ip string) (SignedIn, error) {
+// request r. owner, when not 0, is the user ID Check answered for the
+// token, which the user read must name too. GitHub's access token is
+// discarded once the user is read.
+func (s *SignIn) signInGitHub(ctx context.Context, p Provider, r Request, token string, owner int64, by *kernel.Principal, ip string) (SignedIn, error) {
 	u, err := s.d.GitHub.User(ctx, GitHubEndpointsOf(p.Settings.BaseURL), p.Settings.Organization, token)
 	if err != nil {
 		return SignedIn{}, err //nolint:wrapcheck // the adapter marks ErrToken or ErrProvider
+	}
+	if owner != 0 && u.ID != owner {
+		return SignedIn{}, fmt.Errorf("%w: GitHub checked the token as user %d's and read it as %d's",
+			ErrProvider, owner, u.ID)
 	}
 	id, err := GitHubIdentity(u, p.Settings.Organization)
 	if err != nil {
@@ -302,7 +314,11 @@ func (s *SignIn) GitHubTokenSignIn(ctx context.Context, in GitHubToken) (SignedI
 
 // GitHubUserSignIn signs in the GitHub user a GitHub token acts for
 // through the organization's enabled GitHub OAuth provider, as a code's
-// sign-in does once the code is redeemed. A token GitHub refuses is
+// sign-in does once the code is redeemed. The token must be one GitHub
+// issued to the provider's own OAuth App, which Check confirms before the
+// user is read: a token another App obtained, or a personal access token,
+// would otherwise sign its user in without the provider's authorization
+// flow. A token GitHub refuses, or issued to another App or to none, is
 // ErrToken; an organization without an enabled GitHub OAuth provider is
 // ErrNotOffered.
 func (s *SignIn) GitHubUserSignIn(ctx context.Context, slug, token, ip string) (SignedIn, error) {
@@ -316,7 +332,17 @@ func (s *SignIn) GitHubUserSignIn(ctx context.Context, slug, token, ip string) (
 	if token == "" {
 		return SignedIn{}, fmt.Errorf("%w: no GitHub token", ErrToken)
 	}
-	return s.signInGitHub(ctx, p, Request{Purpose: PurposeSignIn}, token, nil, ip)
+	secret, err := s.d.Store.ProviderSecret(ctx, p.OrganizationID, p.ID)
+	if err != nil {
+		return SignedIn{}, err //nolint:wrapcheck // the store names the read
+	}
+	owner, err := s.d.GitHub.Check(ctx, GitHubEndpointsOf(p.Settings.BaseURL), Client{
+		ID: p.Settings.ClientID, Secret: string(secret.Reveal()),
+	}, token)
+	if err != nil {
+		return SignedIn{}, err //nolint:wrapcheck // the adapter marks ErrToken or ErrProvider
+	}
+	return s.signInGitHub(ctx, p, Request{Purpose: PurposeSignIn}, token, owner, nil, ip)
 }
 
 // githubProvider is the enabled GitHub OAuth provider of the organization
