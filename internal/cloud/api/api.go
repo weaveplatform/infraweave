@@ -34,17 +34,32 @@ type Variable struct {
 	Secret      bool
 }
 
-// Assumption is a role a private worker assumes for a phase with its own
-// credentials: the integration's ID and name, the role, the external ID
-// and RoleSessionName it passes, the session's duration in seconds, the
-// region whose STS endpoint it calls, empty for the worker's default, and
-// the session tags, empty unless the integration tags its sessions. None
-// of it is a secret.
+// AssumeWith is the credential a private worker assumes an integration's
+// role with: AssumeWithWorkerCredentials, the worker's own AWS identity,
+// through sts:AssumeRole with the external ID, or AssumeWithRunToken, the
+// run's OIDC federation token, through sts:AssumeRoleWithWebIdentity,
+// which takes no external ID.
+//
+// ref: decision 0006 "AWS external ID and session name"
+type AssumeWith string
+
+const (
+	AssumeWithWorkerCredentials AssumeWith = "WORKER_CREDENTIALS"
+	AssumeWithRunToken          AssumeWith = "RUN_TOKEN"
+)
+
+// Assumption is a role a private worker assumes for a phase: the
+// integration's ID and name, the credential it assumes the role with, the
+// role, the external ID and RoleSessionName it passes, the session's
+// duration in seconds, the region whose STS endpoint it calls, empty for
+// the worker's default, and the session tags, empty unless the
+// integration tags its sessions. None of it is a secret.
 //
 // ref: decision 0013 § "Delivery to runs"
 type Assumption struct {
 	Integration     kernel.ULID
 	IntegrationName string
+	AssumeWith      AssumeWith
 	RoleARN         string
 	ExternalID      string
 	SessionName     string

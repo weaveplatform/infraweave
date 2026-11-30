@@ -226,6 +226,24 @@ func (e RunReportEvent) Valid() bool {
 	}
 }
 
+// Defines values for RunSpecCloudAssumptionAssumeWith.
+const (
+	RUNTOKEN          RunSpecCloudAssumptionAssumeWith = "RUN_TOKEN"
+	WORKERCREDENTIALS RunSpecCloudAssumptionAssumeWith = "WORKER_CREDENTIALS"
+)
+
+// Valid indicates whether the value is a known member of the RunSpecCloudAssumptionAssumeWith enum.
+func (e RunSpecCloudAssumptionAssumeWith) Valid() bool {
+	switch e {
+	case RUNTOKEN:
+		return true
+	case WORKERCREDENTIALS:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RunSpecRunPriority.
 const (
 	High   RunSpecRunPriority = "high"
@@ -742,7 +760,7 @@ type RunReportEvent string
 
 // RunSpec What a claimed run needs. Every value that is not a secret is here in clear; the write-only values, the in-run API token, the run's artifact key and the credential that reads the source are in sealed, which only the pool's private key opens.
 type RunSpec struct {
-	// CloudAssumptions The roles the run's worker assumes for this phase with its own credentials, one for each cloud integration that assumes its role on the worker and serves the phase. The worker hands the run the credentials each assumption issues; a launcher that cannot assume them fails the phase in preparation, naming the integration. Absent when none applies.
+	// CloudAssumptions The roles the run's worker assumes for this phase, one for each cloud integration that assumes its role on the worker and serves the phase. The worker hands the run the credentials each assumption issues as AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SECURITY_TOKEN and AWS_SESSION_TOKEN, except a name one of environment sets, and masks them; an assumption that fails fails the phase in preparation, naming the integration. Absent when none applies.
 	CloudAssumptions *[]RunSpecCloudAssumption `json:"cloudAssumptions,omitempty"`
 
 	// Commit The commit the run works on.
@@ -803,8 +821,11 @@ type RunSpec struct {
 	Tool *RunSpecTool `json:"tool,omitempty"`
 }
 
-// RunSpecCloudAssumption A role the run's worker assumes with its own credentials. None of its members is a secret.
+// RunSpecCloudAssumption A role the run's worker assumes. None of its members is a secret.
 type RunSpecCloudAssumption struct {
+	// AssumeWith The credential the worker assumes the role with. WORKER_CREDENTIALS calls sts:AssumeRole as the worker's own AWS identity, from the AWS SDK's default credential chain, with externalId and the session tags. RUN_TOKEN calls sts:AssumeRoleWithWebIdentity with the phase's OIDC federation token, the sealed oidcToken, and passes neither externalId nor tags, which that call does not take.
+	AssumeWith RunSpecCloudAssumptionAssumeWith `json:"assumeWith"`
+
 	// DurationSeconds How long the session's credentials stay valid, in seconds.
 	DurationSeconds int32 `json:"durationSeconds"`
 
@@ -829,6 +850,9 @@ type RunSpecCloudAssumption struct {
 	// Tags The session tags to pass, by key: run, stack and space when the integration tags its sessions, otherwise empty.
 	Tags map[string]string `json:"tags"`
 }
+
+// RunSpecCloudAssumptionAssumeWith The credential the worker assumes the role with. WORKER_CREDENTIALS calls sts:AssumeRole as the worker's own AWS identity, from the AWS SDK's default credential chain, with externalId and the session tags. RUN_TOKEN calls sts:AssumeRoleWithWebIdentity with the phase's OIDC federation token, the sealed oidcToken, and passes neither externalId nor tags, which that call does not take.
+type RunSpecCloudAssumptionAssumeWith string
 
 // RunSpecCommit The commit the run works on.
 type RunSpecCommit struct {

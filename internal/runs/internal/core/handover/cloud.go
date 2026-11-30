@@ -78,9 +78,10 @@ func (s *Service) cloud(ctx context.Context, r lifecycle.Run, autodeploy bool, s
 	})
 	for _, a := range phase.WorkerAssumptions {
 		spec.CloudAssumptions = append(spec.CloudAssumptions, workersapi.CloudAssumption{
-			Integration: a.Integration, IntegrationName: a.IntegrationName, RoleARN: a.RoleARN,
-			ExternalID: a.ExternalID, SessionName: a.SessionName, DurationSeconds: a.DurationSeconds,
-			Region: a.Region, Tags: maps.Clone(a.Tags),
+			Integration: a.Integration, IntegrationName: a.IntegrationName,
+			AssumeWith: string(a.AssumeWith), RoleARN: a.RoleARN, ExternalID: a.ExternalID,
+			SessionName: a.SessionName, DurationSeconds: a.DurationSeconds, Region: a.Region,
+			Tags: maps.Clone(a.Tags),
 		})
 	}
 	return nil

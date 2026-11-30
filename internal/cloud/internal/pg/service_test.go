@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/core"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/pg"
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -29,8 +30,30 @@ func TestAccCreateValidates(t *testing.T) {
 		Labels: []string{"b", "a", "b"}, Region: ptr("eu-west-1"),
 	})
 	if i.Duration != core.MaxWorkerDuration || i.ExternalID != "custom" ||
-		!slices.Equal(i.Labels, []string{"a", "b"}) || i.Space != f.sp["team"] || i.Version != 1 {
+		!slices.Equal(i.Labels, []string{"a", "b"}) || i.Space != f.sp["team"] || i.Version != 1 ||
+		i.AssumeWith != cloudapi.AssumeWithWorkerCredentials {
 		t.Fatalf("integration = %+v", i)
+	}
+	// The run's token takes no external ID, and applies on the worker
+	// alone; a mode the API does not name is refused.
+	for _, tc := range []struct {
+		in   core.Input
+		want []string
+	}{
+		{core.Input{Worker: true, AssumeWith: cloudapi.AssumeWithRunToken, ExternalID: "custom"}, []string{"/externalID"}},
+		{core.Input{AssumeWith: cloudapi.AssumeWithRunToken}, []string{"/workerAssumeWith"}},
+		{core.Input{Worker: true, AssumeWith: "AMBIENT"}, []string{"/workerAssumeWith"}},
+	} {
+		tc.in.Name, tc.in.RoleARN = "token", role("t")
+		_, err := f.svc.Create(t.Context(), f.admin, tc.in)
+		if got := pointers(t, err); !slices.Equal(got, tc.want) {
+			t.Fatalf("%+v: pointers = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+	token := f.create(t, "token", "team", core.Input{Worker: true, AssumeWith: cloudapi.AssumeWithRunToken})
+	if got, err := f.svc.Get(t.Context(), f.acct, token.ID.String()); err != nil ||
+		got.AssumeWith != cloudapi.AssumeWithRunToken {
+		t.Fatalf("read = %+v, %v", got, err)
 	}
 	_, err = f.svc.Create(t.Context(), f.admin, core.Input{
 		Name: "server", RoleARN: role("r"), Duration: ptr[int32](core.MaxWorkerDuration),
@@ -38,7 +61,7 @@ func TestAccCreateValidates(t *testing.T) {
 	if got := pointers(t, err); !slices.Equal(got, []string{"/durationSeconds"}) {
 		t.Fatalf("pointers = %v", got)
 	}
-	if got := f.audits(t); !slices.Equal(got, []string{core.ActionCreate}) {
+	if got := f.audits(t); !slices.Equal(got, []string{core.ActionCreate, core.ActionCreate}) {
 		t.Fatalf("audits = %v", got)
 	}
 }
