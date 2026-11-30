@@ -13914,6 +13914,245 @@ paths:
         - rate-limit
       x-infraweave-subject: path:runId:run
       x-rest-style: sub-read
+  /saml:
+    delete:
+      description: |-
+        Delete the organization's default SAML provider with the identities that sign in through it,
+        revoking every session signed in through it, and answer its settings as they were. The oldest
+        remaining SAML provider, if any, becomes the default.
+      operationId: samlDelete
+      x-infraweave-feature: saml-sso
+      x-infraweave-action: ORGANIZATION_ADMIN
+      x-infraweave-subject: organization
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SAMLSettings'
+          description: The samlDelete result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Saml Delete
+      tags:
+        - SSO
+      x-bruno: Danger Zone/Saml Delete.bru
+      x-graphql:
+        field: samlDelete
+        operation: mutation
+        type: Mutation
+      x-infraweave-access: organization-admin-person
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-110
+        - rate-limit
+      x-rest-style: singleton
+    post:
+      description: |-
+        Create the organization's default SAML provider, stored disabled, with a new RSA-2048 signing key
+        sealed and never answered. metadata is the identity provider's metadata XML or, with dynamic, the
+        https URL it is read from through the server's outbound client, once now and hourly after; a
+        refresh that fails keeps the metadata last read. It must name exactly one identity provider, and
+        one that signs only with SHA-1 is refused. The service provider's metadata, which the identity
+        provider is configured with, is served at /auth/saml/{organization}/metadata, whose URL is its
+        entity ID; it lists the assertion consumer service /auth/saml/{organization}/acs with the HTTP-POST
+        binding and the signing certificate, and no encryption key. nameIDFormat is TRANSIENT when absent;
+        under TRANSIENT and EMAIL_ADDRESS, claimMapping must map the subject to an attribute. A first
+        sign-in enables the provider: the saving admin's browser opens
+        /auth/login/{organization}/{provider ID}?purpose=enable, the ID being the one
+        organizationIdentityProviders lists, and until that sign-in succeeds no one signs in through the
+        provider and hasSSO stays false. An organization that has a default SAML provider answers 409
+        already-exists; a metadata URL that cannot be read answers 502 upstream-error.
+      operationId: samlCreate
+      x-infraweave-feature: saml-sso
+      x-infraweave-action: ORGANIZATION_ADMIN
+      x-infraweave-subject: organization
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              dynamic: true
+              metadata: https://idp.example.com/saml/metadata
+              nameIDFormat: PERSISTENT
+            schema:
+              $ref: '#/components/schemas/SamlCreateRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SAMLSettings'
+          description: The samlCreate result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "502":
+          $ref: '#/components/responses/Problem'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Saml Create
+      tags:
+        - SSO
+      x-bruno: Advanced/SSO/Saml Create.bru
+      x-graphql:
+        field: samlCreate
+        operation: mutation
+        type: Mutation
+      x-infraweave-access: organization-admin-person
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-110
+        - idempotency-key
+        - rate-limit
+      x-rest-style: singleton
+    put:
+      description: |-
+        Replace the claim mapping of the organization's default SAML provider; a body without
+        claimMapping restores every attribute's default, which under TRANSIENT and EMAIL_ADDRESS is
+        refused, as their NameID names no subject. The next sign-in through the provider reads its
+        attributes through the new mapping. Its metadata and NameID format never change: delete the
+        provider and create another.
+      operationId: samlUpdate
+      x-infraweave-feature: saml-sso
+      x-infraweave-action: ORGANIZATION_ADMIN
+      x-infraweave-subject: organization
+      requestBody:
+        content:
+          application/json:
+            example:
+              claimMapping:
+                entries:
+                  - name: groups
+                    value: memberOf
+            schema:
+              $ref: '#/components/schemas/SAMLUpdateInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SAMLSettings'
+          description: The samlUpdate result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "422":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Saml Update
+      tags:
+        - SSO
+      x-bruno: Danger Zone/Saml Update.bru
+      x-graphql:
+        field: samlUpdate
+        operation: mutation
+        type: Mutation
+      x-infraweave-access: organization-admin-person
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-110
+        - rate-limit
+      x-rest-style: singleton
+  /saml/settings:
+    get:
+      description: The settings of the organization's default SAML provider; 404 when it has none.
+      operationId: samlSettings
+      x-infraweave-feature: saml-sso
+      x-infraweave-action: ORGANIZATION_ADMIN
+      x-infraweave-subject: organization
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SAMLSettings'
+          description: The samlSettings result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Saml Settings
+      tags:
+        - SSO
+      x-bruno: Advanced/SSO/Saml Settings.bru
+      x-graphql:
+        field: samlSettings
+        operation: query
+        type: Query
+      x-infraweave-access: organization-admin-person
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-110
+        - rate-limit
+      x-rest-style: singleton
   /seats:
     get:
       description: >-
@@ -31084,7 +31323,7 @@ components:
     OrganizationIdentityProviderSettingsInput:
       additionalProperties: false
       description: >-
-        A provider's settings. Each kind takes its own, and a setting of another kind is refused. OIDC takes identityProviderHost and clientId; SAML exactly one of idpMetadata and idpMetadataURL, and nameIDFormat; GitHub OAuth clientId, organization and baseUrl. OIDC and SAML take claimMapping, whose entries map the targets subject, login, name, email and groups to the claim or attribute named in value. Without an entry, login reads preferred_username, then email, then sub; name reads name, email reads email and groups reads groups; an OIDC subject reads sub, while a SAML subject reads the NameID under PERSISTENT and must be mapped under TRANSIENT and EMAIL_ADDRESS.
+        A provider's settings. Each kind takes its own, and a setting of another kind is refused. OIDC takes identityProviderHost and clientId; SAML exactly one of idpMetadata and idpMetadataURL, and nameIDFormat; GitHub OAuth clientId, organization and baseUrl. OIDC and SAML take claimMapping, whose entries map the targets subject, login, name, email and groups to the claim or attribute named in value. Without an entry, an OIDC login reads preferred_username, then email, then sub; name reads name, email reads email, groups reads groups and the subject reads sub. A SAML subject reads the NameID under PERSISTENT and must be mapped under TRANSIENT and EMAIL_ADDRESS; without an entry, its login is the subject, its name the login, its email the NameID under EMAIL_ADDRESS, and its groups read the Teams attribute.
       properties:
         baseUrl:
           description: GitHub OAuth. The GitHub server's https URL; https://github.com when absent.
@@ -33942,6 +34181,56 @@ components:
           type: string
       type: object
       x-graphql-type: RuntimeConfigInput
+    SAMLNameIDFormat:
+      description: The format of the NameID the service provider asks the identity provider for.
+      enum:
+        - TRANSIENT
+        - EMAIL_ADDRESS
+        - PERSISTENT
+      type: string
+      x-enum-descriptions:
+        EMAIL_ADDRESS: An email address.
+        PERSISTENT: An opaque identifier that remains the same between sign-ins, which is the member's subject.
+        TRANSIENT: An opaque identifier that does not remain the same between sign-ins.
+      x-graphql-type: SAMLNameIDFormat
+    SAMLSettings:
+      description: The settings of the organization's default SAML provider, which never include its signing key.
+      properties:
+        adminLogin:
+          description: |-
+            The login of the first sign-in through the provider, which enabled it and always holds the
+            organization role, so settings that break sign-in cannot lock the organization out. Null until
+            that sign-in succeeds.
+          nullable: true
+          type: string
+        claimMapping:
+          $ref: '#/components/schemas/ClaimMapping'
+        idpMetadata:
+          description: The identity provider's metadata XML, when it was given in place of a URL.
+          nullable: true
+          type: string
+        idpMetadataURL:
+          description: The https URL the identity provider's metadata is read from, when it was given.
+          nullable: true
+          type: string
+        nameIDFormat:
+          $ref: '#/components/schemas/SAMLNameIDFormat'
+      required:
+        - adminLogin
+        - claimMapping
+        - idpMetadata
+        - idpMetadataURL
+        - nameIDFormat
+      type: object
+      x-graphql-type: SAMLSettings
+    SAMLUpdateInput:
+      additionalProperties: false
+      description: The claim mapping that replaces the provider's.
+      properties:
+        claimMapping:
+          $ref: '#/components/schemas/ClaimMappingInput'
+      type: object
+      x-graphql-type: SAMLUpdateInput
     SCIMGroupMetadata:
       properties:
         externalId:
@@ -33985,6 +34274,28 @@ components:
         - provisionedAt
       type: object
       x-graphql-type: SCIMUserMetadata
+    SamlCreateRequest:
+      additionalProperties: false
+      description: The new default SAML provider.
+      properties:
+        claimMapping:
+          $ref: '#/components/schemas/ClaimMappingInput'
+        dynamic:
+          description: |-
+            Whether metadata is the https URL the identity provider's metadata is read from, rather than the
+            metadata XML.
+          type: boolean
+        metadata:
+          description: |-
+            The identity provider's metadata XML, naming one identity provider, or with dynamic its https URL.
+          type: string
+        nameIDFormat:
+          $ref: '#/components/schemas/SAMLNameIDFormat'
+      required:
+        - dynamic
+        - metadata
+      type: object
+      x-graphql-args-of: samlCreate
     SampledPolicyLibrary:
       description: |-
         SampledPolicyLibrary represents a single policy library captured as part of a

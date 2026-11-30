@@ -155,6 +155,7 @@ type world struct {
 	st      *store
 	s       *sso.Service
 	disc    *discovery
+	saml    *samlFake
 	admin   orgadmin.Actor
 	member  orgadmin.Actor
 	dropped []kernel.ULID
@@ -163,7 +164,7 @@ type world struct {
 func newWorld(f featuresapi.Options) *world {
 	org := kernel.NewOrganizationID()
 	alice, bob := kernel.NewMemberID(), kernel.NewMemberID()
-	w := &world{st: &store{secrets: map[kernel.ULID][]byte{}}, disc: &discovery{refused: map[string]error{}}}
+	w := &world{st: &store{secrets: map[kernel.ULID][]byte{}}, disc: &discovery{refused: map[string]error{}}, saml: newSAMLFake()}
 	actor := func(m kernel.MemberID) orgadmin.Actor {
 		return orgadmin.Actor{Principal: kernel.Principal{
 			Kind: kernel.PrincipalUser, OrganizationID: org, MemberID: m, ActorID: m.ULID,
@@ -171,7 +172,7 @@ func newWorld(f featuresapi.Options) *world {
 	}
 	w.admin, w.member = actor(alice), actor(bob)
 	w.s = sso.NewService(sso.Deps{
-		Store: w.st, Admins: admins{admin: alice}, Features: f, Discovery: w.disc,
+		Store: w.st, Admins: admins{admin: alice}, Features: f, Discovery: w.disc, SAML: w.saml,
 		Drop: func(id kernel.ULID) { w.dropped = append(w.dropped, id) },
 		Now:  func() time.Time { return t0 },
 	})

@@ -271,8 +271,16 @@ func TestUnitPersistentFailures(t *testing.T) {
 	if err := c.DeleteApplication(t.Context(), "x"); !errors.As(err, &g) || g.Status != http.StatusTooManyRequests {
 		t.Fatalf("err = %v, want Graph's 429", err)
 	}
-	if n := len(f.graphCalls()); n != 1 {
-		t.Errorf("%d calls, want the one that named a wait past the deadline", n)
+	// The create's last request, cancelled at its deadline, may reach the
+	// fake after Reset, so only the delete's own requests are counted.
+	deletes := 0
+	for _, call := range f.graphCalls() {
+		if call.Method == http.MethodDelete {
+			deletes++
+		}
+	}
+	if deletes != 1 {
+		t.Errorf("%d deletes, want the one that named a wait past the deadline: %+v", deletes, f.graphCalls())
 	}
 	// A cancelled context stops the retries.
 	f.fake.Reset()

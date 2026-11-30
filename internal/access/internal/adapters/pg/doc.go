@@ -93,8 +93,10 @@
 // IsOrganizationAdmin also admits a session signed in through one of the
 // organization's providers as that provider's admin login. A back-channel
 // logout's jti is kept in oidc_logout_tokens until it expires, its primary
-// key accepting each once. ExpireSignIns deletes the ended requests, the
-// expired logout tokens and the links that expired uncompleted.
+// key accepting each once; so is the hash of each SAML assertion an
+// organization accepted, in saml_assertions. ExpireSignIns deletes the
+// ended requests, the expired logout tokens and assertions, and the links
+// that expired uncompleted.
 // linking.Store keeps an organization admin's links in member_links, one
 // open link per pair of members by a partial unique index, created under
 // the organization's row lock. A link's sign-in, in the sign-in's

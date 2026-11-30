@@ -80,6 +80,9 @@ func Check(repo fs.FS) ([]Finding, error) {
 	if err := c.tags(); err != nil {
 		return nil, fmt.Errorf("docscheck: %w", err)
 	}
+	if err := c.ownTags(); err != nil {
+		return nil, fmt.Errorf("docscheck: %w", err)
+	}
 	if err := c.supersededOperations(); err != nil {
 		return nil, fmt.Errorf("docscheck: %w", err)
 	}
@@ -351,8 +354,9 @@ func (c *checker) reg(p string) *register {
 }
 
 // tags checks, for each Spacelift product, that the capabilities register
-// holds a tag: record of that product for every tag of the product's
-// reference spec, and none for a tag the spec lacks, so a tag the weekly
+// holds a tag: record of that product, counting the operations the spec
+// files under it, for every tag of the product's reference spec, and none
+// for a tag the spec lacks, so a tag the weekly
 // reference update adds or renames cannot go unplaced. The products come
 // from specref, so a new product is checked without a change here. Without
 // the register there is no scope to check, and without a product's spec no
@@ -382,24 +386,43 @@ func (c *checker) productTags(reg *register, product, specPath string) error {
 		Tags []struct {
 			Name string `yaml:"name"`
 		} `yaml:"tags"`
+		Paths map[string]map[string]struct {
+			Tags []string `yaml:"tags"`
+		} `yaml:"paths"`
 	}
 	if err := yaml.Unmarshal(b, &spec); err != nil {
 		c.add(specPath, 1, "cannot read its tags: %v", err)
 		return nil
 	}
-	records := map[string]bool{}
+	ops := map[string]int{}
+	for _, item := range spec.Paths {
+		for _, op := range item {
+			for _, t := range op.Tags {
+				ops[t]++
+			}
+		}
+	}
+	records := map[string]map[string]any{}
 	for _, rec := range reg.records {
 		id, _ := rec["id"].(string)
 		if name, ok := strings.CutPrefix(id, tagPrefix); ok && rec["product"] == product {
-			records[name] = true
+			records[name] = rec
 		}
 	}
 	inSpec := map[string]bool{}
 	for _, t := range spec.Tags {
 		inSpec[t.Name] = true
-		if !records[t.Name] {
+		rec, ok := records[t.Name]
+		if !ok {
 			c.add(reg.path, 1, "has no %s record %s%s for tag %q of %s",
 				product, tagPrefix, t.Name, t.Name, specPath)
+			continue
+		}
+		// The schema requires ops, so a record without it has been reported;
+		// a spec read without paths counts nothing.
+		if n, ok := rec["ops"].(float64); ok && len(spec.Paths) > 0 && int(n) != ops[t.Name] {
+			c.add(reg.path, reg.line(tagPrefix+t.Name), "%s record %s%s counts %v ops, and %s files %d under it",
+				product, tagPrefix, t.Name, rec["ops"], specPath, ops[t.Name])
 		}
 	}
 	for _, rec := range reg.records {

@@ -15,7 +15,14 @@
 // queues, with the faults each chooses, serves RP-initiated logout and
 // sends back-channel logout tokens. SignIn plays the browser at either
 // provider, filling in navikt's sign-in form, and CodeFlow plays the
-// relying party, exchanging the code and verifying the ID token. images.go
+// relying party, exchanging the code and verifying the ID token. SAMLIdP
+// is the in-process SAML identity provider, on crewjam/saml's x/samlidp
+// under TLS: it answers each signed AuthnRequest of a service provider it
+// trusts with the identity a scenario queues, signed with RSA-SHA256, or
+// with the faults each chooses, a SHA-1 signature among them, which
+// ResignSHA1 computes without crypto/sha1 so that it runs in the
+// certified FIPS mode too; it also posts unsolicited Responses and serves
+// aggregate metadata. SAMLSignIn plays the browser at it. images.go
 // pins each image by digest, and Postgres picks the PostgreSQL major the
 // INFRAWEAVE_POSTGRES variable names. tools.go pins the Terraform,
 // OpenTofu and Terragrunt releases @terraform, @tofu and @terragrunt run,
@@ -36,7 +43,8 @@
 //
 // It starts and removes containers through the Docker daemon
 // testcontainers finds, writes the Gitea CA's files to a temporary
-// directory, calls Vault's, Gitea's and the OpenID Providers' APIs, trusts
+// directory, calls Vault's, Gitea's, the OpenID Providers' and the SAML
+// identity provider's APIs, trusts
 // the certificate navikt's server presents at start, and downloads the tools'
 // archives, SHA256SUMS and signatures over HTTPS into the user's cache
 // directory. It logs nothing.
@@ -52,7 +60,8 @@
 // # Dependencies
 //
 // testcontainers-go and the moby client run the containers, and the
-// in-process OIDC issuer serves on httptest with chi. It imports platform/sql for the pool
+// in-process OIDC issuer and SAML identity provider serve on httptest with
+// chi, the latter over crewjam/saml, goxmldsig and etree. It imports platform/sql for the pool
 // size each server opens, which sizes PostgreSQL's max_connections, and
 // nothing of the acceptance suite, which imports it.
 package deps

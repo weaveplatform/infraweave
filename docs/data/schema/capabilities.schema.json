@@ -89,7 +89,7 @@
           "$ref": "common.schema.json#/$defs/markdown"
         },
         "state": {
-          "description": "The availability state of decision 0021 that the record claims; at the research baseline, 2026-10-28, report 26's computed state.specref parity --states --check fails when it claims more than the passing scenarios show.",
+          "description": "The availability state of decision 0021 that the record claims; at the research baseline, 2026-10-28, report 26's computed state. specref parity --states --check fails when it claims more or less than the passing scenarios show.",
           "enum": ["implemented", "partial", "stub", "missing", "superseded"]
         },
         "delivers": {

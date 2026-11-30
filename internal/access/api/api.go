@@ -135,6 +135,17 @@ const (
 	OIDCBackchannelLogoutPattern = "/auth/oidc/backchannel-logout"
 )
 
+// The routes of an organization's SAML service provider, outside the API's
+// base URL: its metadata, whose URL is its entity ID, and its assertion
+// consumer service, which takes the HTTP-POST binding alone. Neither takes
+// a credential.
+//
+// ref: decision 0006 § "Human login"
+const (
+	SAMLMetadataPattern = "/auth/saml/{organization}/metadata"
+	SAMLACSPattern      = "/auth/saml/{organization}/acs"
+)
+
 // The routes of an identity link, outside the API's base URL, pages for a
 // browser rather than operations of the API: the link's page, which an
 // organization admin's link names, and the start of a sign-in through one

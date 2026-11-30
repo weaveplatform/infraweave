@@ -87,6 +87,18 @@ Feature: Organization accounts, members and keys
     Then it answers 200
     And no answer of the Organization tag names an account's stack, run, state or secret
 
+
+  @op:organizationKeyCreate @op:organizationKeys @case:failure
+  Scenario: An organization key without a name, or with a blank one, is refused and not created
+    When the browser sends "POST /api/v1/organization/keys" with '{}' through A
+    Then it answers a 400 problem "invalid-request"
+    And the problem refuses the field "/name" as "required"
+    When the browser sends "POST /api/v1/organization/keys" with '{"name":"  "}' through B
+    Then it answers a 422 problem "validation-failed"
+    When the browser sends "GET /api/v1/organization/keys" through A
+    Then it answers 200
+    And the answer's items is '[]'
+
   @op:organizationAccounts @op:organizationUsage @case:denial
   Scenario: An account API key's token is refused on the tag
     When the home key is exchanged through B for token "h"

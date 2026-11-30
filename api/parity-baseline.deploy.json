@@ -268,10 +268,6 @@
     ],
     "SSO": [
       "createOauthClientForSCIM",
-      "samlCreate",
-      "samlDelete",
-      "samlSettings",
-      "samlUpdate",
       "scimSettings"
     ],
     "Saved Filters": [

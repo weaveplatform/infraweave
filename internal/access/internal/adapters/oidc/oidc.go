@@ -120,6 +120,10 @@ func New(o Options) (*Verifier, error) {
 	}, nil
 }
 
+// Client is the verifier's outbound HTTPS client, which the SAML adapter
+// fetches identity provider metadata through, trusting the same roots.
+func (v *Verifier) Client() *http.Client { return v.client }
+
 // Verify implements port.OIDC.
 func (v *Verifier) Verify(ctx context.Context, iss, audience, raw string) (map[string]any, error) {
 	tok, err := jwt.ParseSigned(raw, algorithms)

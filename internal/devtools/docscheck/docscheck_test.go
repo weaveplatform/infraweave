@@ -935,3 +935,82 @@ func TestUnitCheckSupersededMembers(t *testing.T) {
 		})
 	}
 }
+
+// TestUnitCheckOwnTags proves every tag the served API's operations carry
+// that no reference has needs an infraweave record counting its
+// operations, that an infraweave record names such a tag, and that a marker
+// tag and a reference tag need none; without the served spec nothing is
+// checked.
+func TestUnitCheckOwnTags(t *testing.T) {
+	const served = "openapi: 3.0.3\ntags:\n  - name: handwritten\n    description: Marker tag. Built by hand.\n" +
+		"paths:\n  /stacks:\n    get:\n      tags: [Stacks]\n    post:\n      tags: [Stacks, handwritten]\n" +
+		"  /expressions/check:\n    post:\n      tags: [Expressions]\n  /expressions/evaluate:\n    post:\n      tags: [Expressions]\n"
+	const own = `{"id": "tag:Expressions", "product": "infraweave", "ops": 2, "infraweave": {"phase": "P0"}}`
+	with := func(m fstest.MapFS, spec string, records ...string) {
+		caps := documentFixture(t, "capabilities.json")
+		for _, r := range records {
+			caps = strings.Replace(caps, `"records": [`, `"records": [`+"\n  "+r+",", 1)
+		}
+		m[capsReg] = file(caps)
+		m[referenceAPI] = file(spec)
+		m[servedAPI] = file(served)
+	}
+	for _, tc := range []struct {
+		name string
+		edit func(m fstest.MapFS)
+		want []string
+	}{
+		{"own tag placed", func(m fstest.MapFS) { with(m, spec, own) }, nil},
+		{"no served spec", func(m fstest.MapFS) {
+			with(m, spec, own)
+			delete(m, servedAPI)
+		}, nil},
+		{"own tag with no record", func(m fstest.MapFS) { with(m, spec) }, []string{
+			`docs/data/capabilities.json:1: has no infraweave record tag:Expressions for tag "Expressions" of ` + servedAPI,
+		}},
+		{"own tag miscounted", func(m fstest.MapFS) {
+			with(m, spec, strings.Replace(own, `"ops": 2`, `"ops": 3`, 1))
+		}, []string{
+			"docs/data/capabilities.json:2: infraweave record tag:Expressions counts 3 ops, and " + servedAPI + " tags 2",
+		}},
+		{"record of a tag no operation carries", func(m fstest.MapFS) {
+			with(m, spec, own, `{"id": "tag:Organization", "product": "infraweave", "ops": 1, "infraweave": {"phase": "P0"}}`)
+		}, []string{
+			"docs/data/capabilities.json:2: infraweave record tag:Organization names a tag no operation of " + servedAPI + " carries",
+		}},
+		{"reference tag miscounted", func(m fstest.MapFS) {
+			with(m, spec+"  - name: Expressions\npaths:\n  /x:\n    get:\n      tags: [Expressions]\n    post:\n      tags: [Expressions]\n",
+				`{"id": "tag:Expressions", "product": "deploy", "ops": 3, "infraweave": {"phase": "P0"}}`)
+		}, []string{
+			"docs/data/capabilities.json:2: deploy record tag:Expressions counts 3 ops, and " + referenceAPI + " files 2 under it",
+		}},
+		{"reference tag needs no own record", func(m fstest.MapFS) {
+			with(m, spec+"  - name: Expressions\n", `{"id": "tag:Expressions", "product": "deploy", "infraweave": {"phase": "P0"}}`)
+		}, nil},
+		{"unreadable served spec", func(m fstest.MapFS) {
+			with(m, spec, own)
+			m[servedAPI] = file("paths: {")
+		}, []string{servedAPI + ":1: cannot read its tags"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := tree(t)
+			tc.edit(m)
+			found, err := Check(m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := make([]string, 0, len(found))
+			for _, f := range found {
+				got = append(got, f.String())
+			}
+			if len(got) != len(tc.want) {
+				t.Fatalf("findings = %q, want %q", got, tc.want)
+			}
+			for i := range got {
+				if !strings.HasPrefix(got[i], tc.want[i]) {
+					t.Errorf("finding %d = %q, want %q", i, got[i], tc.want[i])
+				}
+			}
+		})
+	}
+}

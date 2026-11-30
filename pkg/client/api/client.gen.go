@@ -2103,6 +2103,27 @@ func (e RunWorkerOutcomeCategory) Valid() bool {
 	}
 }
 
+// Defines values for SAMLNameIDFormat.
+const (
+	EMAILADDRESS SAMLNameIDFormat = "EMAIL_ADDRESS"
+	PERSISTENT   SAMLNameIDFormat = "PERSISTENT"
+	TRANSIENT    SAMLNameIDFormat = "TRANSIENT"
+)
+
+// Valid indicates whether the value is a known member of the SAMLNameIDFormat enum.
+func (e SAMLNameIDFormat) Valid() bool {
+	switch e {
+	case EMAILADDRESS:
+		return true
+	case PERSISTENT:
+		return true
+	case TRANSIENT:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SearchQueryFieldConstraintTimeInLast.
 const (
 	LAST14D SearchQueryFieldConstraintTimeInLast = "LAST14D"
@@ -6258,7 +6279,7 @@ type OrganizationIdentityProviderCreateRequest struct {
 	// Secret The OIDC or GitHub OAuth client secret, which is stored sealed and never answered.
 	Secret *string `json:"secret,omitempty"`
 
-	// Settings A provider's settings. Each kind takes its own, and a setting of another kind is refused. OIDC takes identityProviderHost and clientId; SAML exactly one of idpMetadata and idpMetadataURL, and nameIDFormat; GitHub OAuth clientId, organization and baseUrl. OIDC and SAML take claimMapping, whose entries map the targets subject, login, name, email and groups to the claim or attribute named in value. Without an entry, login reads preferred_username, then email, then sub; name reads name, email reads email and groups reads groups; an OIDC subject reads sub, while a SAML subject reads the NameID under PERSISTENT and must be mapped under TRANSIENT and EMAIL_ADDRESS.
+	// Settings A provider's settings. Each kind takes its own, and a setting of another kind is refused. OIDC takes identityProviderHost and clientId; SAML exactly one of idpMetadata and idpMetadataURL, and nameIDFormat; GitHub OAuth clientId, organization and baseUrl. OIDC and SAML take claimMapping, whose entries map the targets subject, login, name, email and groups to the claim or attribute named in value. Without an entry, an OIDC login reads preferred_username, then email, then sub; name reads name, email reads email, groups reads groups and the subject reads sub. A SAML subject reads the NameID under PERSISTENT and must be mapped under TRANSIENT and EMAIL_ADDRESS; without an entry, its login is the subject, its name the login, its email the NameID under EMAIL_ADDRESS, and its groups read the Teams attribute.
 	Settings OrganizationIdentityProviderSettingsInput `json:"settings"`
 }
 
@@ -6295,7 +6316,7 @@ type OrganizationIdentityProviderSettings struct {
 	Organization *string `json:"organization,omitempty"`
 }
 
-// OrganizationIdentityProviderSettingsInput A provider's settings. Each kind takes its own, and a setting of another kind is refused. OIDC takes identityProviderHost and clientId; SAML exactly one of idpMetadata and idpMetadataURL, and nameIDFormat; GitHub OAuth clientId, organization and baseUrl. OIDC and SAML take claimMapping, whose entries map the targets subject, login, name, email and groups to the claim or attribute named in value. Without an entry, login reads preferred_username, then email, then sub; name reads name, email reads email and groups reads groups; an OIDC subject reads sub, while a SAML subject reads the NameID under PERSISTENT and must be mapped under TRANSIENT and EMAIL_ADDRESS.
+// OrganizationIdentityProviderSettingsInput A provider's settings. Each kind takes its own, and a setting of another kind is refused. OIDC takes identityProviderHost and clientId; SAML exactly one of idpMetadata and idpMetadataURL, and nameIDFormat; GitHub OAuth clientId, organization and baseUrl. OIDC and SAML take claimMapping, whose entries map the targets subject, login, name, email and groups to the claim or attribute named in value. Without an entry, an OIDC login reads preferred_username, then email, then sub; name reads name, email reads email, groups reads groups and the subject reads sub. A SAML subject reads the NameID under PERSISTENT and must be mapped under TRANSIENT and EMAIL_ADDRESS; without an entry, its login is the subject, its name the login, its email the NameID under EMAIL_ADDRESS, and its groups read the Teams attribute.
 type OrganizationIdentityProviderSettingsInput struct {
 	// BaseUrl GitHub OAuth. The GitHub server's https URL; https://github.com when absent.
 	BaseUrl      *string            `json:"baseUrl,omitempty"`
@@ -6331,7 +6352,7 @@ type OrganizationIdentityProviderUpdateRequest struct {
 	// Secret A new OIDC or GitHub OAuth client secret.
 	Secret *string `json:"secret,omitempty"`
 
-	// Settings A provider's settings. Each kind takes its own, and a setting of another kind is refused. OIDC takes identityProviderHost and clientId; SAML exactly one of idpMetadata and idpMetadataURL, and nameIDFormat; GitHub OAuth clientId, organization and baseUrl. OIDC and SAML take claimMapping, whose entries map the targets subject, login, name, email and groups to the claim or attribute named in value. Without an entry, login reads preferred_username, then email, then sub; name reads name, email reads email and groups reads groups; an OIDC subject reads sub, while a SAML subject reads the NameID under PERSISTENT and must be mapped under TRANSIENT and EMAIL_ADDRESS.
+	// Settings A provider's settings. Each kind takes its own, and a setting of another kind is refused. OIDC takes identityProviderHost and clientId; SAML exactly one of idpMetadata and idpMetadataURL, and nameIDFormat; GitHub OAuth clientId, organization and baseUrl. OIDC and SAML take claimMapping, whose entries map the targets subject, login, name, email and groups to the claim or attribute named in value. Without an entry, an OIDC login reads preferred_username, then email, then sub; name reads name, email reads email, groups reads groups and the subject reads sub. A SAML subject reads the NameID under PERSISTENT and must be mapped under TRANSIENT and EMAIL_ADDRESS; without an entry, its login is the subject, its name the login, its email the NameID under EMAIL_ADDRESS, and its groups read the Teams attribute.
 	Settings *OrganizationIdentityProviderSettingsInput `json:"settings,omitempty"`
 }
 
@@ -7988,6 +8009,32 @@ type RuntimeConfigInput struct {
 	Yaml *string `json:"yaml,omitempty"`
 }
 
+// SAMLNameIDFormat The format of the NameID the service provider asks the identity provider for.
+type SAMLNameIDFormat string
+
+// SAMLSettings The settings of the organization's default SAML provider, which never include its signing key.
+type SAMLSettings struct {
+	// AdminLogin The login of the first sign-in through the provider, which enabled it and always holds the
+	// organization role, so settings that break sign-in cannot lock the organization out. Null until
+	// that sign-in succeeds.
+	AdminLogin   *string      `json:"adminLogin"`
+	ClaimMapping ClaimMapping `json:"claimMapping"`
+
+	// IdpMetadata The identity provider's metadata XML, when it was given in place of a URL.
+	IdpMetadata *string `json:"idpMetadata"`
+
+	// IdpMetadataURL The https URL the identity provider's metadata is read from, when it was given.
+	IdpMetadataURL *string `json:"idpMetadataURL"`
+
+	// NameIDFormat The format of the NameID the service provider asks the identity provider for.
+	NameIDFormat SAMLNameIDFormat `json:"nameIDFormat"`
+}
+
+// SAMLUpdateInput The claim mapping that replaces the provider's.
+type SAMLUpdateInput struct {
+	ClaimMapping *ClaimMappingInput `json:"claimMapping,omitempty"`
+}
+
 // SCIMGroupMetadata defines model for SCIMGroupMetadata.
 type SCIMGroupMetadata struct {
 	// ExternalId External ID assigned by the SCIM identity provider
@@ -8016,6 +8063,21 @@ type SCIMUserMetadata struct {
 
 	// ProvisionedAt Unix timestamp (seconds) at which the user was provisioned via SCIM
 	ProvisionedAt int32 `json:"provisionedAt"`
+}
+
+// SamlCreateRequest The new default SAML provider.
+type SamlCreateRequest struct {
+	ClaimMapping *ClaimMappingInput `json:"claimMapping,omitempty"`
+
+	// Dynamic Whether metadata is the https URL the identity provider's metadata is read from, rather than the
+	// metadata XML.
+	Dynamic bool `json:"dynamic"`
+
+	// Metadata The identity provider's metadata XML, naming one identity provider, or with dynamic its https URL.
+	Metadata string `json:"metadata"`
+
+	// NameIDFormat The format of the NameID the service provider asks the identity provider for.
+	NameIDFormat *SAMLNameIDFormat `json:"nameIDFormat,omitempty"`
 }
 
 // SampledPolicyLibrary SampledPolicyLibrary represents a single policy library captured as part of a
@@ -12516,6 +12578,12 @@ type RunPolicyReceiptSampleParams struct {
 	Id string `form:"id" json:"id"`
 }
 
+// SamlCreateParams defines parameters for SamlCreate.
+type SamlCreateParams struct {
+	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
 // SessionsParams defines parameters for Sessions.
 type SessionsParams struct {
 	// Cursor The nextCursor of the previous page. Leave it out for the first page. Cursors are opaque and never expire.
@@ -13760,6 +13828,12 @@ type SearchRunsJSONRequestBody = SearchRunsRequest
 
 // SearchRunsSuggestionsJSONRequestBody defines body for SearchRunsSuggestions for application/json ContentType.
 type SearchRunsSuggestionsJSONRequestBody = SearchSuggestionsInput
+
+// SamlCreateJSONRequestBody defines body for SamlCreate for application/json ContentType.
+type SamlCreateJSONRequestBody = SamlCreateRequest
+
+// SamlUpdateJSONRequestBody defines body for SamlUpdate for application/json ContentType.
+type SamlUpdateJSONRequestBody = SAMLUpdateInput
 
 // SearchSpaceContextsJSONRequestBody defines body for SearchSpaceContexts for application/json ContentType.
 type SearchSpaceContextsJSONRequestBody = SearchSpaceContextsRequest
@@ -18949,6 +19023,92 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /runs/{runId}/stack (the `RunStack` operationId).
 	RunStack(ctx context.Context, runId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SamlDelete Saml Delete
+	//
+	// Delete the organization's default SAML provider with the identities that sign in through it,
+	// revoking every session signed in through it, and answer its settings as they were. The oldest
+	// remaining SAML provider, if any, becomes the default.
+	//
+	// Corresponds with DELETE /saml (the `SamlDelete` operationId).
+	SamlDelete(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SamlCreateWithBody Saml Create
+	//
+	// Create the organization's default SAML provider, stored disabled, with a new RSA-2048 signing key
+	// sealed and never answered. metadata is the identity provider's metadata XML or, with dynamic, the
+	// https URL it is read from through the server's outbound client, once now and hourly after; a
+	// refresh that fails keeps the metadata last read. It must name exactly one identity provider, and
+	// one that signs only with SHA-1 is refused. The service provider's metadata, which the identity
+	// provider is configured with, is served at /auth/saml/{organization}/metadata, whose URL is its
+	// entity ID; it lists the assertion consumer service /auth/saml/{organization}/acs with the HTTP-POST
+	// binding and the signing certificate, and no encryption key. nameIDFormat is TRANSIENT when absent;
+	// under TRANSIENT and EMAIL_ADDRESS, claimMapping must map the subject to an attribute. A first
+	// sign-in enables the provider: the saving admin's browser opens
+	// /auth/login/{organization}/{provider ID}?purpose=enable, the ID being the one
+	// organizationIdentityProviders lists, and until that sign-in succeeds no one signs in through the
+	// provider and hasSSO stays false. An organization that has a default SAML provider answers 409
+	// already-exists; a metadata URL that cannot be read answers 502 upstream-error.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /saml (the `SamlCreate` operationId).
+	SamlCreateWithBody(ctx context.Context, params *SamlCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SamlCreate Saml Create
+	//
+	// Create the organization's default SAML provider, stored disabled, with a new RSA-2048 signing key
+	// sealed and never answered. metadata is the identity provider's metadata XML or, with dynamic, the
+	// https URL it is read from through the server's outbound client, once now and hourly after; a
+	// refresh that fails keeps the metadata last read. It must name exactly one identity provider, and
+	// one that signs only with SHA-1 is refused. The service provider's metadata, which the identity
+	// provider is configured with, is served at /auth/saml/{organization}/metadata, whose URL is its
+	// entity ID; it lists the assertion consumer service /auth/saml/{organization}/acs with the HTTP-POST
+	// binding and the signing certificate, and no encryption key. nameIDFormat is TRANSIENT when absent;
+	// under TRANSIENT and EMAIL_ADDRESS, claimMapping must map the subject to an attribute. A first
+	// sign-in enables the provider: the saving admin's browser opens
+	// /auth/login/{organization}/{provider ID}?purpose=enable, the ID being the one
+	// organizationIdentityProviders lists, and until that sign-in succeeds no one signs in through the
+	// provider and hasSSO stays false. An organization that has a default SAML provider answers 409
+	// already-exists; a metadata URL that cannot be read answers 502 upstream-error.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /saml (the `SamlCreate` operationId).
+	SamlCreate(ctx context.Context, params *SamlCreateParams, body SamlCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SamlUpdateWithBody Saml Update
+	//
+	// Replace the claim mapping of the organization's default SAML provider; a body without
+	// claimMapping restores every attribute's default, which under TRANSIENT and EMAIL_ADDRESS is
+	// refused, as their NameID names no subject. The next sign-in through the provider reads its
+	// attributes through the new mapping. Its metadata and NameID format never change: delete the
+	// provider and create another.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /saml (the `SamlUpdate` operationId).
+	SamlUpdateWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SamlUpdate Saml Update
+	//
+	// Replace the claim mapping of the organization's default SAML provider; a body without
+	// claimMapping restores every attribute's default, which under TRANSIENT and EMAIL_ADDRESS is
+	// refused, as their NameID names no subject. The next sign-in through the provider reads its
+	// attributes through the new mapping. Its metadata and NameID format never change: delete the
+	// provider and create another.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /saml (the `SamlUpdate` operationId).
+	SamlUpdate(ctx context.Context, body SamlUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SamlSettings Saml Settings
+	//
+	// The settings of the organization's default SAML provider; 404 when it has none.
+	//
+	// Corresponds with GET /saml/settings (the `SamlSettings` operationId).
+	SamlSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// Seats Seats
 	//
@@ -27927,6 +28087,152 @@ func (c *Client) RunPolicyReceiptSample(ctx context.Context, runId string, param
 // Corresponds with GET /runs/{runId}/stack (the `RunStack` operationId).
 func (c *Client) RunStack(ctx context.Context, runId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRunStackRequest(c.Server, runId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SamlDelete Saml Delete
+//
+// Delete the organization's default SAML provider with the identities that sign in through it,
+// revoking every session signed in through it, and answer its settings as they were. The oldest
+// remaining SAML provider, if any, becomes the default.
+//
+// Corresponds with DELETE /saml (the `SamlDelete` operationId).
+func (c *Client) SamlDelete(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSamlDeleteRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SamlCreateWithBody Saml Create
+//
+// Create the organization's default SAML provider, stored disabled, with a new RSA-2048 signing key
+// sealed and never answered. metadata is the identity provider's metadata XML or, with dynamic, the
+// https URL it is read from through the server's outbound client, once now and hourly after; a
+// refresh that fails keeps the metadata last read. It must name exactly one identity provider, and
+// one that signs only with SHA-1 is refused. The service provider's metadata, which the identity
+// provider is configured with, is served at /auth/saml/{organization}/metadata, whose URL is its
+// entity ID; it lists the assertion consumer service /auth/saml/{organization}/acs with the HTTP-POST
+// binding and the signing certificate, and no encryption key. nameIDFormat is TRANSIENT when absent;
+// under TRANSIENT and EMAIL_ADDRESS, claimMapping must map the subject to an attribute. A first
+// sign-in enables the provider: the saving admin's browser opens
+// /auth/login/{organization}/{provider ID}?purpose=enable, the ID being the one
+// organizationIdentityProviders lists, and until that sign-in succeeds no one signs in through the
+// provider and hasSSO stays false. An organization that has a default SAML provider answers 409
+// already-exists; a metadata URL that cannot be read answers 502 upstream-error.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /saml (the `SamlCreate` operationId).
+func (c *Client) SamlCreateWithBody(ctx context.Context, params *SamlCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSamlCreateRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SamlCreate Saml Create
+//
+// Create the organization's default SAML provider, stored disabled, with a new RSA-2048 signing key
+// sealed and never answered. metadata is the identity provider's metadata XML or, with dynamic, the
+// https URL it is read from through the server's outbound client, once now and hourly after; a
+// refresh that fails keeps the metadata last read. It must name exactly one identity provider, and
+// one that signs only with SHA-1 is refused. The service provider's metadata, which the identity
+// provider is configured with, is served at /auth/saml/{organization}/metadata, whose URL is its
+// entity ID; it lists the assertion consumer service /auth/saml/{organization}/acs with the HTTP-POST
+// binding and the signing certificate, and no encryption key. nameIDFormat is TRANSIENT when absent;
+// under TRANSIENT and EMAIL_ADDRESS, claimMapping must map the subject to an attribute. A first
+// sign-in enables the provider: the saving admin's browser opens
+// /auth/login/{organization}/{provider ID}?purpose=enable, the ID being the one
+// organizationIdentityProviders lists, and until that sign-in succeeds no one signs in through the
+// provider and hasSSO stays false. An organization that has a default SAML provider answers 409
+// already-exists; a metadata URL that cannot be read answers 502 upstream-error.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /saml (the `SamlCreate` operationId).
+func (c *Client) SamlCreate(ctx context.Context, params *SamlCreateParams, body SamlCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSamlCreateRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SamlUpdateWithBody Saml Update
+//
+// Replace the claim mapping of the organization's default SAML provider; a body without
+// claimMapping restores every attribute's default, which under TRANSIENT and EMAIL_ADDRESS is
+// refused, as their NameID names no subject. The next sign-in through the provider reads its
+// attributes through the new mapping. Its metadata and NameID format never change: delete the
+// provider and create another.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /saml (the `SamlUpdate` operationId).
+func (c *Client) SamlUpdateWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSamlUpdateRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SamlUpdate Saml Update
+//
+// Replace the claim mapping of the organization's default SAML provider; a body without
+// claimMapping restores every attribute's default, which under TRANSIENT and EMAIL_ADDRESS is
+// refused, as their NameID names no subject. The next sign-in through the provider reads its
+// attributes through the new mapping. Its metadata and NameID format never change: delete the
+// provider and create another.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /saml (the `SamlUpdate` operationId).
+func (c *Client) SamlUpdate(ctx context.Context, body SamlUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSamlUpdateRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SamlSettings Saml Settings
+//
+// The settings of the organization's default SAML provider; 404 when it has none.
+//
+// Corresponds with GET /saml/settings (the `SamlSettings` operationId).
+func (c *Client) SamlSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSamlSettingsRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -46336,6 +46642,155 @@ func NewRunStackRequest(server string, runId string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewSamlDeleteRequest constructs an http.Request for the SamlDelete method
+func NewSamlDeleteRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/saml")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSamlCreateRequest calls the generic SamlCreate builder with application/json body
+func NewSamlCreateRequest(server string, params *SamlCreateParams, body SamlCreateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSamlCreateRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewSamlCreateRequestWithBody constructs an http.Request for the SamlCreate method, with any body, and a specified content type
+func NewSamlCreateRequestWithBody(server string, params *SamlCreateParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/saml")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewSamlUpdateRequest calls the generic SamlUpdate builder with application/json body
+func NewSamlUpdateRequest(server string, body SamlUpdateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSamlUpdateRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewSamlUpdateRequestWithBody constructs an http.Request for the SamlUpdate method, with any body, and a specified content type
+func NewSamlUpdateRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/saml")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewSamlSettingsRequest constructs an http.Request for the SamlSettings method
+func NewSamlSettingsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/saml/settings")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewSeatsRequest constructs an http.Request for the Seats method
 func NewSeatsRequest(server string) (*http.Request, error) {
 	var err error
@@ -60466,6 +60921,96 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /runs/{runId}/stack (the `RunStack` operationId).
 	RunStackWithResponse(ctx context.Context, runId string, reqEditors ...RequestEditorFn) (*RunStackResponse, error)
+
+	// SamlDeleteWithResponse Saml Delete
+	//
+	// Delete the organization's default SAML provider with the identities that sign in through it,
+	// revoking every session signed in through it, and answer its settings as they were. The oldest
+	// remaining SAML provider, if any, becomes the default.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /saml (the `SamlDelete` operationId).
+	SamlDeleteWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SamlDeleteResponse, error)
+
+	// SamlCreateWithBodyWithResponse Saml Create
+	//
+	// Create the organization's default SAML provider, stored disabled, with a new RSA-2048 signing key
+	// sealed and never answered. metadata is the identity provider's metadata XML or, with dynamic, the
+	// https URL it is read from through the server's outbound client, once now and hourly after; a
+	// refresh that fails keeps the metadata last read. It must name exactly one identity provider, and
+	// one that signs only with SHA-1 is refused. The service provider's metadata, which the identity
+	// provider is configured with, is served at /auth/saml/{organization}/metadata, whose URL is its
+	// entity ID; it lists the assertion consumer service /auth/saml/{organization}/acs with the HTTP-POST
+	// binding and the signing certificate, and no encryption key. nameIDFormat is TRANSIENT when absent;
+	// under TRANSIENT and EMAIL_ADDRESS, claimMapping must map the subject to an attribute. A first
+	// sign-in enables the provider: the saving admin's browser opens
+	// /auth/login/{organization}/{provider ID}?purpose=enable, the ID being the one
+	// organizationIdentityProviders lists, and until that sign-in succeeds no one signs in through the
+	// provider and hasSSO stays false. An organization that has a default SAML provider answers 409
+	// already-exists; a metadata URL that cannot be read answers 502 upstream-error.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /saml (the `SamlCreate` operationId).
+	SamlCreateWithBodyWithResponse(ctx context.Context, params *SamlCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SamlCreateResponse, error)
+
+	// SamlCreateWithResponse Saml Create
+	//
+	// Create the organization's default SAML provider, stored disabled, with a new RSA-2048 signing key
+	// sealed and never answered. metadata is the identity provider's metadata XML or, with dynamic, the
+	// https URL it is read from through the server's outbound client, once now and hourly after; a
+	// refresh that fails keeps the metadata last read. It must name exactly one identity provider, and
+	// one that signs only with SHA-1 is refused. The service provider's metadata, which the identity
+	// provider is configured with, is served at /auth/saml/{organization}/metadata, whose URL is its
+	// entity ID; it lists the assertion consumer service /auth/saml/{organization}/acs with the HTTP-POST
+	// binding and the signing certificate, and no encryption key. nameIDFormat is TRANSIENT when absent;
+	// under TRANSIENT and EMAIL_ADDRESS, claimMapping must map the subject to an attribute. A first
+	// sign-in enables the provider: the saving admin's browser opens
+	// /auth/login/{organization}/{provider ID}?purpose=enable, the ID being the one
+	// organizationIdentityProviders lists, and until that sign-in succeeds no one signs in through the
+	// provider and hasSSO stays false. An organization that has a default SAML provider answers 409
+	// already-exists; a metadata URL that cannot be read answers 502 upstream-error.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /saml (the `SamlCreate` operationId).
+	SamlCreateWithResponse(ctx context.Context, params *SamlCreateParams, body SamlCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*SamlCreateResponse, error)
+
+	// SamlUpdateWithBodyWithResponse Saml Update
+	//
+	// Replace the claim mapping of the organization's default SAML provider; a body without
+	// claimMapping restores every attribute's default, which under TRANSIENT and EMAIL_ADDRESS is
+	// refused, as their NameID names no subject. The next sign-in through the provider reads its
+	// attributes through the new mapping. Its metadata and NameID format never change: delete the
+	// provider and create another.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /saml (the `SamlUpdate` operationId).
+	SamlUpdateWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SamlUpdateResponse, error)
+
+	// SamlUpdateWithResponse Saml Update
+	//
+	// Replace the claim mapping of the organization's default SAML provider; a body without
+	// claimMapping restores every attribute's default, which under TRANSIENT and EMAIL_ADDRESS is
+	// refused, as their NameID names no subject. The next sign-in through the provider reads its
+	// attributes through the new mapping. Its metadata and NameID format never change: delete the
+	// provider and create another.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /saml (the `SamlUpdate` operationId).
+	SamlUpdateWithResponse(ctx context.Context, body SamlUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*SamlUpdateResponse, error)
+
+	// SamlSettingsWithResponse Saml Settings
+	//
+	// The settings of the organization's default SAML provider; 404 when it has none.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /saml/settings (the `SamlSettings` operationId).
+	SamlSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SamlSettingsResponse, error)
 
 	// SeatsWithResponse Seats
 	//
@@ -89625,6 +90170,463 @@ func (r RunStackResponse) ContentType() string {
 	return ""
 }
 
+// SamlDeleteResponse200Headers the declared response headers of an HTTP 200 response for SamlDelete
+type SamlDeleteResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// SamlDeleteResponse429Headers the declared response headers of an HTTP 429 response for SamlDelete
+type SamlDeleteResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// SamlDeleteResponse503Headers the declared response headers of an HTTP 503 response for SamlDelete
+type SamlDeleteResponse503Headers struct {
+	RetryAfter *int
+}
+
+type SamlDeleteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SAMLSettings
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *SamlDeleteResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *SamlDeleteResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *SamlDeleteResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SamlDeleteResponse) GetJSON200() *SAMLSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SamlDeleteResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SamlDeleteResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SamlDeleteResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r SamlDeleteResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r SamlDeleteResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SamlDeleteResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SamlDeleteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SamlDeleteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SamlDeleteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SamlDeleteResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// SamlCreateResponse201Headers the declared response headers of an HTTP 201 response for SamlCreate
+type SamlCreateResponse201Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// SamlCreateResponse429Headers the declared response headers of an HTTP 429 response for SamlCreate
+type SamlCreateResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// SamlCreateResponse503Headers the declared response headers of an HTTP 503 response for SamlCreate
+type SamlCreateResponse503Headers struct {
+	RetryAfter *int
+}
+
+type SamlCreateResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *SAMLSettings
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *IdempotencyConflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *IdempotencyMismatch
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON502 the response for an HTTP 502 `application/problem+json` response
+	ApplicationproblemJSON502 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *SamlCreateResponse201Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *SamlCreateResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *SamlCreateResponse503Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r SamlCreateResponse) GetJSON201() *SAMLSettings {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SamlCreateResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SamlCreateResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SamlCreateResponse) GetApplicationproblemJSON409() *IdempotencyConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r SamlCreateResponse) GetApplicationproblemJSON422() *IdempotencyMismatch {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r SamlCreateResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON502 returns the response for an HTTP 502 `application/problem+json` response
+func (r SamlCreateResponse) GetApplicationproblemJSON502() *Problem {
+	return r.ApplicationproblemJSON502
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r SamlCreateResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SamlCreateResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SamlCreateResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SamlCreateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SamlCreateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SamlCreateResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// SamlUpdateResponse200Headers the declared response headers of an HTTP 200 response for SamlUpdate
+type SamlUpdateResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// SamlUpdateResponse429Headers the declared response headers of an HTTP 429 response for SamlUpdate
+type SamlUpdateResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// SamlUpdateResponse503Headers the declared response headers of an HTTP 503 response for SamlUpdate
+type SamlUpdateResponse503Headers struct {
+	RetryAfter *int
+}
+
+type SamlUpdateResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SAMLSettings
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *SamlUpdateResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *SamlUpdateResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *SamlUpdateResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SamlUpdateResponse) GetJSON200() *SAMLSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SamlUpdateResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SamlUpdateResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SamlUpdateResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r SamlUpdateResponse) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r SamlUpdateResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r SamlUpdateResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SamlUpdateResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SamlUpdateResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SamlUpdateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SamlUpdateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SamlUpdateResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// SamlSettingsResponse200Headers the declared response headers of an HTTP 200 response for SamlSettings
+type SamlSettingsResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// SamlSettingsResponse429Headers the declared response headers of an HTTP 429 response for SamlSettings
+type SamlSettingsResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// SamlSettingsResponse503Headers the declared response headers of an HTTP 503 response for SamlSettings
+type SamlSettingsResponse503Headers struct {
+	RetryAfter *int
+}
+
+type SamlSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SAMLSettings
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *SamlSettingsResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *SamlSettingsResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *SamlSettingsResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SamlSettingsResponse) GetJSON200() *SAMLSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SamlSettingsResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SamlSettingsResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SamlSettingsResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r SamlSettingsResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r SamlSettingsResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SamlSettingsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SamlSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SamlSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SamlSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SamlSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // SeatsResponse200Headers the declared response headers of an HTTP 200 response for Seats
 type SeatsResponse200Headers struct {
 	XRateLimitLimit     *int
@@ -114269,6 +115271,132 @@ func (c *ClientWithResponses) RunStackWithResponse(ctx context.Context, runId st
 		return nil, err
 	}
 	return ParseRunStackResponse(rsp)
+}
+
+// SamlDeleteWithResponse Saml Delete
+//
+// Delete the organization's default SAML provider with the identities that sign in through it,
+// revoking every session signed in through it, and answer its settings as they were. The oldest
+// remaining SAML provider, if any, becomes the default.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /saml (the `SamlDelete` operationId).
+func (c *ClientWithResponses) SamlDeleteWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SamlDeleteResponse, error) {
+	rsp, err := c.SamlDelete(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSamlDeleteResponse(rsp)
+}
+
+// SamlCreateWithBodyWithResponse Saml Create
+//
+// Create the organization's default SAML provider, stored disabled, with a new RSA-2048 signing key
+// sealed and never answered. metadata is the identity provider's metadata XML or, with dynamic, the
+// https URL it is read from through the server's outbound client, once now and hourly after; a
+// refresh that fails keeps the metadata last read. It must name exactly one identity provider, and
+// one that signs only with SHA-1 is refused. The service provider's metadata, which the identity
+// provider is configured with, is served at /auth/saml/{organization}/metadata, whose URL is its
+// entity ID; it lists the assertion consumer service /auth/saml/{organization}/acs with the HTTP-POST
+// binding and the signing certificate, and no encryption key. nameIDFormat is TRANSIENT when absent;
+// under TRANSIENT and EMAIL_ADDRESS, claimMapping must map the subject to an attribute. A first
+// sign-in enables the provider: the saving admin's browser opens
+// /auth/login/{organization}/{provider ID}?purpose=enable, the ID being the one
+// organizationIdentityProviders lists, and until that sign-in succeeds no one signs in through the
+// provider and hasSSO stays false. An organization that has a default SAML provider answers 409
+// already-exists; a metadata URL that cannot be read answers 502 upstream-error.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /saml (the `SamlCreate` operationId).
+func (c *ClientWithResponses) SamlCreateWithBodyWithResponse(ctx context.Context, params *SamlCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SamlCreateResponse, error) {
+	rsp, err := c.SamlCreateWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSamlCreateResponse(rsp)
+}
+
+// SamlCreateWithResponse Saml Create
+//
+// Create the organization's default SAML provider, stored disabled, with a new RSA-2048 signing key
+// sealed and never answered. metadata is the identity provider's metadata XML or, with dynamic, the
+// https URL it is read from through the server's outbound client, once now and hourly after; a
+// refresh that fails keeps the metadata last read. It must name exactly one identity provider, and
+// one that signs only with SHA-1 is refused. The service provider's metadata, which the identity
+// provider is configured with, is served at /auth/saml/{organization}/metadata, whose URL is its
+// entity ID; it lists the assertion consumer service /auth/saml/{organization}/acs with the HTTP-POST
+// binding and the signing certificate, and no encryption key. nameIDFormat is TRANSIENT when absent;
+// under TRANSIENT and EMAIL_ADDRESS, claimMapping must map the subject to an attribute. A first
+// sign-in enables the provider: the saving admin's browser opens
+// /auth/login/{organization}/{provider ID}?purpose=enable, the ID being the one
+// organizationIdentityProviders lists, and until that sign-in succeeds no one signs in through the
+// provider and hasSSO stays false. An organization that has a default SAML provider answers 409
+// already-exists; a metadata URL that cannot be read answers 502 upstream-error.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /saml (the `SamlCreate` operationId).
+func (c *ClientWithResponses) SamlCreateWithResponse(ctx context.Context, params *SamlCreateParams, body SamlCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*SamlCreateResponse, error) {
+	rsp, err := c.SamlCreate(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSamlCreateResponse(rsp)
+}
+
+// SamlUpdateWithBodyWithResponse Saml Update
+//
+// Replace the claim mapping of the organization's default SAML provider; a body without
+// claimMapping restores every attribute's default, which under TRANSIENT and EMAIL_ADDRESS is
+// refused, as their NameID names no subject. The next sign-in through the provider reads its
+// attributes through the new mapping. Its metadata and NameID format never change: delete the
+// provider and create another.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /saml (the `SamlUpdate` operationId).
+func (c *ClientWithResponses) SamlUpdateWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SamlUpdateResponse, error) {
+	rsp, err := c.SamlUpdateWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSamlUpdateResponse(rsp)
+}
+
+// SamlUpdateWithResponse Saml Update
+//
+// Replace the claim mapping of the organization's default SAML provider; a body without
+// claimMapping restores every attribute's default, which under TRANSIENT and EMAIL_ADDRESS is
+// refused, as their NameID names no subject. The next sign-in through the provider reads its
+// attributes through the new mapping. Its metadata and NameID format never change: delete the
+// provider and create another.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /saml (the `SamlUpdate` operationId).
+func (c *ClientWithResponses) SamlUpdateWithResponse(ctx context.Context, body SamlUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*SamlUpdateResponse, error) {
+	rsp, err := c.SamlUpdate(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSamlUpdateResponse(rsp)
+}
+
+// SamlSettingsWithResponse Saml Settings
+//
+// The settings of the organization's default SAML provider; 404 when it has none.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /saml/settings (the `SamlSettings` operationId).
+func (c *ClientWithResponses) SamlSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SamlSettingsResponse, error) {
+	rsp, err := c.SamlSettings(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSamlSettingsResponse(rsp)
 }
 
 // SeatsWithResponse Seats
@@ -152552,6 +153680,571 @@ func ParseRunStackResponse(rsp *http.Response) (*RunStackResponse, error) {
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers RunStackResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseSamlDeleteResponse parses an HTTP response from a SamlDeleteWithResponse call
+func ParseSamlDeleteResponse(rsp *http.Response) (*SamlDeleteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SamlDeleteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SAMLSettings
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers SamlDeleteResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers SamlDeleteResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers SamlDeleteResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseSamlCreateResponse parses an HTTP response from a SamlCreateWithResponse call
+func ParseSamlCreateResponse(rsp *http.Response) (*SamlCreateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SamlCreateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SAMLSettings
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdempotencyConflict
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest IdempotencyMismatch
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 502:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON502 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers SamlCreateResponse201Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers201 = &headers
+	case rsp.StatusCode == 429:
+		var headers SamlCreateResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers SamlCreateResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseSamlUpdateResponse parses an HTTP response from a SamlUpdateWithResponse call
+func ParseSamlUpdateResponse(rsp *http.Response) (*SamlUpdateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SamlUpdateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SAMLSettings
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers SamlUpdateResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers SamlUpdateResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers SamlUpdateResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseSamlSettingsResponse parses an HTTP response from a SamlSettingsWithResponse call
+func ParseSamlSettingsResponse(rsp *http.Response) (*SamlSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SamlSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SAMLSettings
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers SamlSettingsResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers SamlSettingsResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers SamlSettingsResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

@@ -41,7 +41,7 @@ func (s *Service) OIDCSettings(ctx context.Context, by orgadmin.Actor) (Provider
 	if err := s.d.Admins.Admit(ctx, by); err != nil {
 		return Provider{}, err //nolint:wrapcheck // orgadmin.ErrForbidden, answered as it is
 	}
-	return s.defaultOIDC(ctx, by)
+	return s.defaultOf(ctx, by, OIDC)
 }
 
 // CreateOIDC creates the caller's organization's default OIDC provider,
@@ -59,9 +59,9 @@ func (s *Service) CreateOIDC(ctx context.Context, by orgadmin.Actor, in OIDCInpu
 		IdentityProviderHost: &in.IdentityProviderHost, ClientID: &in.ClientID, ClaimMapping: &in.ClaimMapping,
 	})
 	if err := errors.Join(err, checkSecret(OIDC, &in.ClientCredentials, true)); err != nil {
-		return Provider{}, tagFields(err)
+		return Provider{}, tagFields(err, nil)
 	}
-	switch _, err := s.defaultOIDC(ctx, by); {
+	switch _, err := s.defaultOf(ctx, by, OIDC); {
 	case err == nil:
 		return Provider{}, fmt.Errorf("%w: an OIDC provider; delete it to create another", ErrDefaultExists)
 	case !errors.Is(err, port.ErrNotFound):
@@ -93,7 +93,7 @@ func (s *Service) UpdateOIDC(ctx context.Context, by orgadmin.Actor, mapping []C
 	}
 	settings, err := p.Settings.Change(OIDC, SettingsInput{ClaimMapping: &mapping})
 	if err != nil {
-		return Provider{}, tagFields(err)
+		return Provider{}, tagFields(err, nil)
 	}
 	now := s.d.Now()
 	p.Settings, p.UpdatedAt = settings, now
@@ -132,18 +132,18 @@ func (s *Service) HasSSO(ctx context.Context, by orgadmin.Actor) (bool, error) {
 	return false, nil
 }
 
-// defaultOIDC reads the default OIDC provider of by's organization.
-func (s *Service) defaultOIDC(ctx context.Context, by orgadmin.Actor) (Provider, error) {
+// defaultOf reads the default provider of kind k of by's organization.
+func (s *Service) defaultOf(ctx context.Context, by orgadmin.Actor, k Kind) (Provider, error) {
 	ps, err := s.d.Store.Providers(ctx, by.Principal.OrganizationID)
 	if err != nil {
 		return Provider{}, err //nolint:wrapcheck // the store names the read
 	}
 	for _, p := range ps {
-		if p.Kind == OIDC && p.Default {
+		if p.Kind == k && p.Default {
 			return p, nil
 		}
 	}
-	return Provider{}, fmt.Errorf("%w: OIDC provider", port.ErrNotFound)
+	return Provider{}, fmt.Errorf("%w: %s provider", port.ErrNotFound, k)
 }
 
 // hostName is the host of host, an https URL Check accepted, cut to a
@@ -155,9 +155,10 @@ func hostName(host string) string {
 }
 
 // tagFields is err with each FieldError naming the SSO tag's field: its
-// settings are members of the body itself, and the secret is
-// clientCredentials.
-func tagFields(err error) error {
+// settings are members of the body itself, the secret is
+// clientCredentials, and renamed names the body field of each other
+// setting the body names differently.
+func tagFields(err error, renamed map[string]string) error {
 	all := leaves(err)
 	for i, e := range all {
 		var fe *organization.FieldError
@@ -165,6 +166,9 @@ func tagFields(err error) error {
 			field := strings.TrimPrefix(fe.Field, "settings.")
 			if field == "secret" {
 				field = "clientCredentials"
+			}
+			if to, ok := renamed[field]; ok {
+				field = to
 			}
 			all[i] = &organization.FieldError{Field: field, Reason: fe.Reason}
 		}

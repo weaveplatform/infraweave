@@ -1,7 +1,8 @@
 // Package auth holds the acceptance steps of features/auth: the token
 // exchange and API sessions, API keys and personal keys, browser sign-in
 // and its sessions, break-glass sign-in, the organization's identity
-// providers, the OAuth server, signing tokens with a KMS key, the
+// providers and the sign-in through its OIDC and SAML providers, the
+// OAuth server, signing tokens with a KMS key, the
 // federation issuer's discovery document and JWKS, read with no
 // credential and through go-oidc, and the generic relying parties of a
 // run's federation token: Vault's jwt auth method and a Kubernetes API
@@ -24,6 +25,7 @@
 // It builds on harness.World, harness.Jar and harness.IssuerFront,
 // test/deps for Vault, the Kubernetes control plane and the waits on
 // another replica, kernel for the IDs it seeds, platform/crypt for a
-// sealed column, go-jose to sign, go-oidc as a relying party and
-// client-go as the Kubernetes administrator.
+// sealed column, go-jose to sign, go-oidc as a relying party, client-go as
+// the Kubernetes administrator, and crewjam/saml for the NameID formats of
+// the in-process SAML identity provider.
 package auth
