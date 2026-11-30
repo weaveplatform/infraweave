@@ -181,7 +181,7 @@ func TestUnitAPIOperations(t *testing.T) {
 			strings.Contains(key, " /auth/link/"), key == "GET "+accessapi.GitHubCallbackPattern,
 			strings.HasSuffix(key, " "+accessapi.FederationDiscoveryPattern),
 			strings.HasSuffix(key, " "+accessapi.FederationJWKSPattern),
-			op.Worker, op.State:
+			op.Worker, op.State, op.SCIM:
 			if op.Gate.Feature != "" {
 				t.Errorf("%s names %s; a route outside the API documents names none",
 					key, op.Gate.Feature)

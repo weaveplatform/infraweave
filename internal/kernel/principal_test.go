@@ -73,6 +73,7 @@ func TestUnitPrincipalKinds(t *testing.T) {
 		"operator",
 		"worker",
 		"runner",
+		"scim",
 		"anonymous",
 	}
 	if len(PrincipalKinds) != len(want) {

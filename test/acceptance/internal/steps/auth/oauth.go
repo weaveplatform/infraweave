@@ -57,7 +57,7 @@ var noRedirects = &http.Client{CheckRedirect: func(*http.Request, []*http.Reques
 func (s *oauthSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the client reads the authorization server metadata through ([AB])$`, s.metadata)
 	sc.Step(
-		`^the metadata names the endpoints, the code flow with S256, public clients and the scopes "([^"]+)"$`,
+		`^the metadata names the endpoints, the code flow with S256, public clients, SCIM clients' client credentials and the scopes "([^"]+)"$`,
 		s.metadataIs,
 	)
 	sc.Step(`^the client registers the redirect URIs? "([^"]+)" through ([AB])$`, s.registerClient)
@@ -143,9 +143,9 @@ func (s *oauthSteps) metadataIs(scopes string) error {
 		"token_endpoint":                        harness.PublicURL + "/oauth/token",
 		"registration_endpoint":                 harness.PublicURL + "/oauth/register",
 		"response_types_supported":              []any{"code"},
-		"grant_types_supported":                 []any{"authorization_code", "refresh_token"},
+		"grant_types_supported":                 []any{"authorization_code", "refresh_token", "client_credentials"},
 		"code_challenge_methods_supported":      []any{"S256"},
-		"token_endpoint_auth_methods_supported": []any{"none"},
+		"token_endpoint_auth_methods_supported": []any{"none", "client_secret_basic", "client_secret_post"},
 		"scopes_supported":                      words(scopes),
 	}
 	got, _ := json.Marshal(s.body)

@@ -98,12 +98,23 @@ func managedUser(u managed.User, acts []api.Action, held []binding.Listed) api.M
 		LatestGroups:         nonNil(u.LatestGroups),
 		LoginMethod:          signedInThrough(u.Member.LastSignInKind),
 		Role:                 api.UserRoleUSER,
-		ScimGroupMemberships: []string{},
+		ScimGroupMemberships: nonNil(u.SCIMGroups),
 		Status:               userStatuses[u.Member.Status],
 		Username:             u.Member.Login,
 	}
 	if u.SlackMemberID != "" {
 		out.SlackMemberID = &u.SlackMemberID
+	}
+	if sc := u.SCIM; sc != nil {
+		out.ScimMetadata = &api.SCIMUserMetadata{
+			DisplayName:   sc.DisplayName,
+			Email:         sc.Email,
+			ExternalId:    sc.ExternalID,
+			FamilyName:    sc.FamilyName,
+			FormattedName: sc.FormattedName,
+			GivenName:     sc.GivenName,
+			ProvisionedAt: unix(sc.ProvisionedAt),
+		}
 	}
 	if u.Member.LastSeenAt != nil {
 		t := unix(*u.Member.LastSeenAt)
@@ -125,7 +136,7 @@ func managedUser(u managed.User, acts []api.Action, held []binding.Listed) api.M
 // managedGroup is g as Spacelift's ManagedUserGroup, with the access
 // rules among held, its bindings.
 func managedGroup(g group.Group, held []binding.Listed) api.ManagedUserGroup {
-	return api.ManagedUserGroup{
+	out := api.ManagedUserGroup{
 		AccessRules:      rules(held),
 		Description:      g.Description,
 		GroupName:        g.Name,
@@ -135,6 +146,10 @@ func managedGroup(g group.Group, held []binding.Listed) api.ManagedUserGroup {
 		Members:          nonNil(g.Members),
 		Status:           api.UserGroupStatusACTIVE,
 	}
+	if g.SCIMExternalID != nil {
+		out.ScimMetadata = &api.SCIMGroupMetadata{ExternalId: *g.SCIMExternalID}
+	}
+	return out
 }
 
 // userViews are managedUser of each of us with the actions the caller

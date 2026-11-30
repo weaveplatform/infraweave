@@ -129,7 +129,10 @@ func API(log *slog.Logger, c config.Server, g Guards, d Domains, p Platform, b B
 	// only the access domain's settings know.
 	maps.Copy(ops, federationDiscoveryOperations(d.Access.FederationDiscoveryPatterns()))
 	r := Guarded(log, c, ops, g,
-		byPrefix{api: d.Auth, operator: d.OperatorAuth, worker: d.WorkerAuth, state: d.StateAuth},
+		byPrefix{
+			api: d.Auth, operator: d.OperatorAuth, worker: d.WorkerAuth, state: d.StateAuth,
+			scim: d.SCIMAuth,
+		},
 		require, gated)
 	if b.Routes != nil {
 		b.Routes(r)
@@ -223,18 +226,20 @@ func withPollHold(ops Operations, poll time.Duration) Operations {
 
 // byPrefix authenticates a request under OperatorBaseURL with operator,
 // one under WorkerBaseURL with worker, one under stateapi.BaseURL with
-// state and every other with api; a nil one refuses every credential.
+// state, one under accessapi.SCIMBaseURL with scim and every other with
+// api; a nil one refuses every credential.
 // Every request under stateapi.BaseURL is a state route's, so a method no
 // route serves answers 405 to a run token and 401 to anything else; a
 // public route there, a state URL's, passes with no credential, as a
 // public route of api does.
-type byPrefix struct{ api, operator, worker, state accessapi.Authenticator }
+type byPrefix struct{ api, operator, worker, state, scim accessapi.Authenticator }
 
 func (b byPrefix) Middleware(access func(*http.Request) accessapi.Access) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		api := orRefuse(b.api).Middleware(access)(next)
 		operator := orRefuse(b.operator).Middleware(access)(next)
 		worker := orRefuse(b.worker).Middleware(access)(next)
+		scim := orRefuse(b.scim).Middleware(func(*http.Request) accessapi.Access { return accessapi.SCIM })(next)
 		state := orRefuse(b.state).Middleware(func(r *http.Request) accessapi.Access {
 			if access(r) == accessapi.Public {
 				return accessapi.Public
@@ -251,6 +256,8 @@ func (b byPrefix) Middleware(access func(*http.Request) accessapi.Access) func(h
 				worker.ServeHTTP(w, r)
 			case under(p, stateapi.BaseURL):
 				state.ServeHTTP(w, r)
+			case under(p, accessapi.SCIMBaseURL):
+				scim.ServeHTTP(w, r)
 			default:
 				api.ServeHTTP(w, r)
 			}

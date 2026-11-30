@@ -261,10 +261,6 @@
       "runTraceSpans",
       "runWorkerMetrics"
     ],
-    "SSO": [
-      "createOauthClientForSCIM",
-      "scimSettings"
-    ],
     "Saved Filters": [
       "savedFilter",
       "savedFilterCreate",
@@ -425,10 +421,8 @@
       "searchNamedWebhooksIntegrations"
     ],
     "untagged": [
-      "deleteOauthClientForSCIM",
       "openTofuMigrate",
       "openTofuMigrationQueueClean",
-      "resetOauthClientForSCIM",
       "stackMigrateVendorAll",
       "userSecurityKeyDeleteAll"
     ]

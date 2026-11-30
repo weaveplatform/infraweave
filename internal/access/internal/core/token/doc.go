@@ -7,7 +7,8 @@
 // first key when there is none. The claims are exactly iss, aud as one
 // string, sub, jti (the session ULID), iat, nbf equal to iat, exp and
 // iw_kind (Kind: api_key, or operator for the operator API's token, worker
-// and runner for the worker protocol's, run for an in-run API token), and
+// and runner for the worker protocol's, run for an in-run API token, scim
+// for an organization's SCIM client's), and
 // for an OAuth access token scope, its scopes separated by spaces. An
 // in-run API token's iss is WithRunIssuer's.
 // Service.Verify accepts ES256 alone, so alg none and

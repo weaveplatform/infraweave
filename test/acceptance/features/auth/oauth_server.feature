@@ -19,7 +19,7 @@ Feature: The OAuth server for MCP clients
   @op:authOAuthRequest @op:authOAuthRequestApprove @case:success
   Scenario: A client registers, the member consents, and the client redeems and refreshes
     When the client reads the authorization server metadata through A
-    Then the metadata names the endpoints, the code flow with S256, public clients and the scopes "mcp:read mcp:write"
+    Then the metadata names the endpoints, the code flow with S256, public clients, SCIM clients' client credentials and the scopes "mcp:read mcp:write"
     When the client registers the redirect URI "http://127.0.0.1:33418/callback" through B
     And the client asks through A to authorize "mcp:write" for "/mcp" with an S256 challenge, redirecting to "http://127.0.0.1:41000/callback"
     Then it is sent to the console's consent page for the request
