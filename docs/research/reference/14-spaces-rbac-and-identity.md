@@ -355,11 +355,13 @@ published; `Role.actions` returns it at run time [G] *(unverified)* (C116).
 
 ### 3.3 The action catalogue
 
-`Action` has 156 values [G]. Five of them, the Azure integration consent
+`Action` has 165 values [G]. Five of them, the Azure integration consent
 actions, the stack dependency actions and `BLUEPRINT_DEPLOYMENT_TASK_CREATE`,
 are in the introspection fetched 2026-11-16 and were checked against
 [rbac] that day; `RUN_DESTROY_TRIGGER` is in the introspection fetched
-2026-11-23 and was checked against [rbac] that day. The table groups them by subject, gives the UI
+2026-11-23 and was checked against [rbac] that day; the plaintext and secret
+config actions and `CONTEXT_CREATE_PLAINTEXT` are in the introspection
+fetched 2026-11-30, and [rbac] did not list them that day. The table groups them by subject, gives the UI
 label and the legacy access level that grants the action when no role does
 [D] [rbac]. Labels marked "not documented" appear only in the schema.
 
@@ -395,9 +397,13 @@ label and the legacy access level that grants the action when no role does
 | `TASK_CREATE` | Create task | Writer | |
 | **Stacks** | | | |
 | `STACK_ADD_CONFIG` | Add stack config (environment variables, mounted files) | Writer | |
+| `STACK_ADD_PLAINTEXT_CONFIG` | not documented | *(unverified)* (C313) | |
+| `STACK_ADD_SECRET_CONFIG` | not documented | *(unverified)* (C313) | |
 | `STACK_CREATE` | Create stack | Admin | |
 | `STACK_DELETE` | Delete stack | Admin | |
 | `STACK_DELETE_CONFIG` | Delete stack config | Writer | |
+| `STACK_DELETE_PLAINTEXT_CONFIG` | not documented | *(unverified)* (C313) | |
+| `STACK_DELETE_SECRET_CONFIG` | not documented | *(unverified)* (C313) | |
 | `STACK_DEPENDENCIES_MANAGE` | Manage stack dependencies (create, update and delete dependencies between stacks) | Admin | |
 | `STACK_DEPENDENCIES_REFERENCES_MANAGE` | Manage stack dependency references (add, update and delete output references on a stack dependency) | Admin | |
 | `STACK_DISABLE` | Disable stack | Admin | |
@@ -420,8 +426,13 @@ label and the legacy access level that grants the action when no role does
 | `STACK_WORKSPACE_UNLOCK` | Unlock stack workspace | Admin | |
 | **Contexts** | | | |
 | `CONTEXT_CREATE` | Create context | Admin | |
+| `CONTEXT_CREATE_PLAINTEXT` | not documented | *(unverified)* (C313) | |
 | `CONTEXT_DELETE` | Delete context | Admin | |
 | `CONTEXT_UPDATE` | Update context | Admin | |
+| `CONTEXT_ADD_PLAINTEXT_CONFIG` | not documented | *(unverified)* (C313) | |
+| `CONTEXT_ADD_SECRET_CONFIG` | not documented | *(unverified)* (C313) | |
+| `CONTEXT_DELETE_PLAINTEXT_CONFIG` | not documented | *(unverified)* (C313) | |
+| `CONTEXT_DELETE_SECRET_CONFIG` | not documented | *(unverified)* (C313) | |
 | **Worker pools** | | | |
 | `WORKER_DRAIN_SET` | Drain worker | Admin | |
 | `WORKER_POOL_CREATE` | Create worker pool | Admin | |

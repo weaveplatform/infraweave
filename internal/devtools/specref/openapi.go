@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/getkin/kin-openapi/openapi3"
 )
@@ -504,11 +505,19 @@ func summary(r *Route, bru *BrunoOperation) string {
 	ws := words(r.OperationID)
 	ws[0] = upperFirst(ws[0])
 	for i := 1; i < len(ws); i++ {
-		if strings.ToUpper(ws[i]) != ws[i] {
+		if !acronym(ws[i]) {
 			ws[i] = strings.ToLower(ws[i])
 		}
 	}
 	return strings.Join(ws, " ")
+}
+
+// acronym reports whether a word of words is one a summary keeps as it
+// is: upper-case throughout, as VCS and V2 are, or starting with two
+// capitals, as CIDRs and IPv6 do.
+func acronym(w string) bool {
+	r := []rune(w)
+	return strings.ToUpper(w) == w || len(r) >= 2 && unicode.IsUpper(r[0]) && unicode.IsUpper(r[1])
 }
 
 func (b *builder) parameters(r *Route, op *openapi3.Operation) error {

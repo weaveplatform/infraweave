@@ -111,6 +111,12 @@ func TestUnitNames(t *testing.T) {
 		"repoID":                      {"repo", "ID"},
 		"stack":                       {"stack"},
 		"run2Fast":                    {"run2", "Fast"},
+		"outgoingIPv6CIDRs":           {"outgoing", "IPv6", "CIDRs"},
+		"stackIDs":                    {"stack", "IDs"},
+		"APIsList":                    {"APIs", "List"},
+		"HTTPServer":                  {"HTTP", "Server"},
+		"IPsec":                       {"I", "Psec"},
+		"VCSvalue":                    {"VC", "Svalue"},
 	}
 	for in, want := range words {
 		if diff := cmp.Diff(want, wordsOf(in)); diff != "" {
