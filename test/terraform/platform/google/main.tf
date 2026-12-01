@@ -72,6 +72,21 @@ resource "google_project_service" "apis" {
   disable_on_destroy = false
 }
 
+# IAM is eventually consistent. Enabling Cloud Run for the first time
+# creates its service agent, whose grant on the project's registries lags:
+# a service created at once fails its first revision with code 7 and an
+# "internal error". A new custom role lags too: a binding made at once is
+# refused because the role "does not exist in the resource's hierarchy".
+# Both are waited out once, at create.
+resource "time_sleep" "propagation" {
+  create_duration = "90s"
+
+  depends_on = [
+    google_project_service.apis,
+    google_project_iam_custom_role.objectstore,
+  ]
+}
+
 # Network: a subnet Cloud Run egresses into directly, and private services
 # access, the peering Cloud SQL's private IP lives behind.
 
@@ -184,6 +199,8 @@ resource "google_storage_bucket_iam_member" "objectstore" {
   bucket = google_storage_bucket.objectstore.name
   role   = google_project_iam_custom_role.objectstore.id
   member = local.platform_account.member
+
+  depends_on = [time_sleep.propagation]
 }
 
 # Cloud KMS: the KEK the keyring's data keys are wrapped under
