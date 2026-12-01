@@ -141,3 +141,20 @@ variable "service_accounts" {
   })
   default = null
 }
+
+variable "cloud_identity" {
+  description = "The clouds the server signs in to as its service account: aws_role_arn, workers-identity/aws's google_role_arns entry for the server, becomes cloud.aws with identity gcp; azure, the tenant and client ID of the Entra application workers-identity/azure gives a federated credential, becomes cloud.azure with identity gcp. Each null leaves that cloud unconfigured."
+  type = object({
+    aws_role_arn = optional(string)
+    azure = optional(object({
+      tenant_id = string
+      client_id = string
+    }))
+  })
+  default = {}
+
+  validation {
+    condition     = var.cloud_identity.aws_role_arn == null || can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:role/.+$", var.cloud_identity.aws_role_arn))
+    error_message = "cloud_identity.aws_role_arn must be an IAM role ARN."
+  }
+}

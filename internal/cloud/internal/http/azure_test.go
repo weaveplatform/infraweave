@@ -399,8 +399,11 @@ func TestUnitAzureFailures(t *testing.T) {
 func TestUnitGraphDetail(t *testing.T) {
 	for g, want := range map[*core.GraphFailure]string{
 		{Err: errBroken}: "Microsoft Graph could not be reached; retry later.",
-		{Status: 503, Code: "serviceNotAvailable", Err: errBroken}: "Microsoft Graph failed: 503 serviceNotAvailable; retry later.",
-		{Status: 502, Err: errBroken}:                              "Microsoft Graph failed: 502; retry later.",
+		{Status: 503, Code: "serviceNotAvailable", Err: errBroken}:                             "Microsoft Graph failed: 503 serviceNotAvailable; retry later.",
+		{Status: 502, Err: errBroken}:                                                          "Microsoft Graph failed: 502; retry later.",
+		{Status: 401, Code: "AADSTS700213", SignIn: true, Err: errBroken}:                      "Entra ID refused the installation's own sign-in: AADSTS700213.",
+		{Status: 400, SignIn: true, Err: errBroken}:                                            "Entra ID refused the installation's own sign-in: 400.",
+		{Status: 401, Code: "AADSTS700213", SignIn: true, Integration: "Prod", Err: errBroken}: "Azure integration Prod: Entra ID refused the installation's own sign-in: AADSTS700213.",
 	} {
 		if got := graphDetail(g); got != want {
 			t.Errorf("%v: %q", g, got)

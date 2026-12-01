@@ -27,3 +27,8 @@ output "location" {
 output "platform_resource_group_name" {
   value = azurerm_resource_group.platform.name
 }
+
+# The federated credentials Google-hosted servers sign in with, by name.
+output "google_federated_credentials" {
+  value = { for name, c in azuread_application_federated_identity_credential.google : name => c.credential_id }
+}

@@ -131,15 +131,17 @@ locals {
   # The resource and the data source differ in type, so each is read
   # into the same shape.
   platform_account = var.service_accounts == null ? {
-    email  = google_service_account.platform[0].email
-    member = google_service_account.platform[0].member
-    name   = google_service_account.platform[0].name
-    id     = google_service_account.platform[0].id
+    email     = google_service_account.platform[0].email
+    member    = google_service_account.platform[0].member
+    name      = google_service_account.platform[0].name
+    id        = google_service_account.platform[0].id
+    unique_id = google_service_account.platform[0].unique_id
     } : {
-    email  = data.google_service_account.platform[0].email
-    member = data.google_service_account.platform[0].member
-    name   = data.google_service_account.platform[0].name
-    id     = data.google_service_account.platform[0].id
+    email     = data.google_service_account.platform[0].email
+    member    = data.google_service_account.platform[0].member
+    name      = data.google_service_account.platform[0].name
+    id        = data.google_service_account.platform[0].id
+    unique_id = data.google_service_account.platform[0].unique_id
   }
 }
 
@@ -375,7 +377,7 @@ resource "google_artifact_registry_repository" "ghcr" {
 #
 # ref: internal/app/config/config.go Load
 locals {
-  config = {
+  config_base = {
     server = {
       listen       = ":${local.api_port}"
       admin_listen = ":${local.admin_port}"
@@ -419,6 +421,18 @@ locals {
       }
     }
   }
+
+  # With cloud_identity, the server signs in to AWS and Entra ID as its
+  # service account and holds no AWS key or client secret: each cloud
+  # trusts the account's unique ID, which identity.unique_id outputs.
+  # Each section is filtered in or out, since a conditional cannot join
+  # objects of different shapes.
+  # ref: decision 0020 § "Hosting on Google Cloud"
+  cloud = merge(
+    { for k, v in { aws = { identity = "gcp", role_arn = var.cloud_identity.aws_role_arn } } : k => v if var.cloud_identity.aws_role_arn != null },
+    { for k, v in { azure = merge({ identity = "gcp" }, coalesce(var.cloud_identity.azure, { tenant_id = "", client_id = "" })) } : k => v if var.cloud_identity.azure != null },
+  )
+  config = merge(local.config_base, { for k, v in { cloud = local.cloud } : k => v if length(local.cloud) > 0 })
 }
 
 resource "google_secret_manager_secret" "config" {

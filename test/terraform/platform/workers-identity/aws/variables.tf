@@ -65,3 +65,22 @@ variable "lab_zone_id" {
     error_message = "lab_zone_id must be a Route 53 hosted zone ID."
   }
 }
+
+variable "google_service_accounts" {
+  description = "The Google service accounts of infraweave processes hosted on Google Cloud, by the name of their role (infraweave-gcp-<name>), as unique IDs: platform/google's identity.unique_id for the server, and the launchers' account. Empty creates no role."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition = alltrue([
+      for name, id in var.google_service_accounts : can(regex("^[a-z][a-z0-9-]{0,40}$", name)) && can(regex("^[0-9]{21}$", id))
+    ])
+    error_message = "google_service_accounts maps lowercase role names to 21-digit service account unique IDs."
+  }
+}
+
+variable "google_assumable_roles" {
+  description = "The role ARNs, patterns allowed, that the Google-hosted roles may assume from their sessions: the AWS integrations' roles. Empty allows the lab account's iwlab-* roles."
+  type        = list(string)
+  default     = []
+}

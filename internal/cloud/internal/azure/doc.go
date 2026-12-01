@@ -3,7 +3,13 @@
 // for an integration, which asks Graph's delegated User.Read so a
 // customer's admin has a permission to consent to, and deletes it again.
 // It authenticates as the operator's registered application, cloud.azure
-// in Settings, through azidentity's default credential chain. Graph's
+// in Settings, through azidentity's default credential chain, or, with
+// cloud.azure.identity gcp, through its client assertion credential with
+// a Google ID token of the host's service account for
+// api://AzureADTokenExchange, from gcpidentity, which a federated
+// identity credential of the application trusts. Entra refusing that
+// sign-in is a *GraphError that wraps ErrSignIn with Entra's status and
+// AADSTS code, and Graph is not called. Graph's
 // throttling, its server errors and the 404s of an object it has not yet
 // replicated are retried with backoff, honouring Retry-After, within the
 // call's deadline; what is left is a *GraphError. A create that fails in
@@ -29,12 +35,14 @@
 // Each call is HTTPS requests to Graph, or Settings.GraphEndpoint, with a
 // token from Entra's authority, or Settings.AuthorityHost, which the
 // default chain obtains from the AZURE_* environment, a workload
-// identity's federated token file or a managed identity. Settings.CAFile
+// identity's federated token file or a managed identity, or that the
+// metadata server's ID token signs in for. Settings.CAFile
 // adds roots both are trusted with. Errors name the operation, Graph's
 // status and error code, never a credential, and nothing is logged.
 //
 // # Dependencies
 //
-// It imports azcore, azidentity and the domain's core package. The cloud
-// domain constructs it; its tests call the entrafake Entra and Graph.
+// It imports azcore, azidentity and the domain's core and gcpidentity
+// packages. The cloud domain constructs it; its tests call the entrafake
+// Entra and Graph and the identityfake metadata server.
 package azure

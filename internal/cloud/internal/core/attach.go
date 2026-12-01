@@ -114,7 +114,7 @@ func (s *Service) trust(ctx context.Context, i Integration, st stacksapi.Stack, 
 					i.RoleARN, sd.id, refused.Message),
 			})
 		case err != nil:
-			return err //nolint:wrapcheck // the adapter's errors are the answers
+			return named(err, i.Name)
 		}
 	}
 	if len(inv.Errors) == 0 {

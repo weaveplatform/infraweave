@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/viper"
 	"k8s.io/apimachinery/pkg/util/validation"
 
+	"github.com/weaveplatform/infraweave/internal/agent/config"
 	"github.com/weaveplatform/infraweave/internal/agent/initpolicy"
 	"github.com/weaveplatform/infraweave/internal/platform/observe"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
@@ -51,6 +52,9 @@ type Settings struct {
 	InitializationTimeout    time.Duration        `mapstructure:"initialization_timeout"`
 	CleanupTimeout           time.Duration        `mapstructure:"cleanup_timeout"`
 	Log                      observe.LogConfig    `mapstructure:"log"`
+	// Cloud is every slot's launcher.cloud: the identity its launcher
+	// signs in to its runs' clouds with.
+	Cloud config.Cloud `mapstructure:"cloud"`
 }
 
 func DefaultSettings() Settings {
@@ -116,6 +120,9 @@ func (s Settings) Validate() error {
 	if err := s.Log.Validate(); err != nil {
 		faults = append(faults, fmt.Errorf("%w: worker_controller.log: %w", ErrSettings, err))
 	}
+	if err := s.Cloud.AWS.Validate("worker_controller.cloud.aws"); err != nil {
+		faults = append(faults, fmt.Errorf("%w: %w", ErrSettings, err))
+	}
 	return errors.Join(faults...)
 }
 
@@ -155,6 +162,7 @@ func LoadSettings(flags *pflag.FlagSet) (Settings, error) {
 		"watch_namespaces", "cluster_id", "management_credentials_ref.name", "management_credentials_ref.id_key", "management_credentials_ref.secret_key",
 		"leader_election.enabled", "leader_election.name", "leader_election.namespace", "bootstrap_image", "cache_dir", "tool_mirror", "ca_file", "admin_listen",
 		"initialization_policy", "initialization_timeout", "cleanup_timeout", "log.level", "log.format",
+		"cloud.aws.identity", "cloud.aws.role_arn",
 	} {
 		_ = v.BindEnv("worker_controller." + key)
 	}

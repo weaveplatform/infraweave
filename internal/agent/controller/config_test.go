@@ -82,9 +82,14 @@ func TestUnitControllerConfigurationReadsRequiredEnvironmentWithoutAFile(t *test
 	t.Setenv("INFRAWEAVE_WORKER_CONTROLLER_WATCH_NAMESPACES", "workers")
 	t.Setenv("INFRAWEAVE_WORKER_CONTROLLER_LEADER_ELECTION_NAMESPACE", "workers")
 	t.Setenv("INFRAWEAVE_WORKER_CONTROLLER_BOOTSTRAP_IMAGE", bootstrapImage)
+	t.Setenv("INFRAWEAVE_WORKER_CONTROLLER_CLOUD_AWS_IDENTITY", "gcp")
+	t.Setenv("INFRAWEAVE_WORKER_CONTROLLER_CLOUD_AWS_ROLE_ARN", "arn:aws:iam::333333333333:role/gcp-workers")
 	c, err := controller.LoadSettings(controllerFlags(t))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if c.Cloud.AWS.Identity != "gcp" || c.Cloud.AWS.RoleARN != "arn:aws:iam::333333333333:role/gcp-workers" {
+		t.Fatalf("cloud.aws: %+v", c.Cloud.AWS)
 	}
 	if c.ManagementCredentialsRef != nil || c.InitializationTimeout != time.Minute || c.CleanupTimeout != 2*time.Minute || c.CacheDir != "/var/cache/infraweave" ||
 		c.AdminListen != ":9091" {
@@ -135,6 +140,7 @@ func TestUnitControllerConfigurationRequiresBoundedScopeAndLeadership(t *testing
 		{"invalid admin address", func(c *controller.Settings) { c.AdminListen = "invalid" }},
 		{"invalid admin port", func(c *controller.Settings) { c.AdminListen = ":70000" }},
 		{"invalid log level", func(c *controller.Settings) { c.Log.Level = "all" }},
+		{"Google identity without a role", func(c *controller.Settings) { c.Cloud.AWS.Identity = "gcp" }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			c := configuredSettings()

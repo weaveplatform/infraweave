@@ -43,6 +43,9 @@ const (
 	maxDuration     = 12 * time.Hour
 	defaultDuration = time.Hour
 	maxSessionName  = 64
+	// chainedDuration bounds the session of a role that a session of
+	// another role assumes, which STS calls role chaining.
+	chainedDuration = time.Hour
 )
 
 var sessionName = regexp.MustCompile(`^[\w+=,.@-]*$`)
@@ -104,8 +107,12 @@ type Issued struct {
 	SessionToken    string
 }
 
+// caller is an identity requests are signed as. role is the IAM role a
+// session of an assumed role is of, empty for an IAM user or a principal
+// AddCaller registers; a trust policy naming that role admits the
+// session, as IAM's does.
 type caller struct {
-	account, arn, userID string
+	account, arn, userID, role string
 }
 
 // Fake is AWS STS's AssumeRole and GetCallerIdentity over the awsQuery
@@ -121,6 +128,7 @@ type Fake struct {
 	nextN      int
 	roleFaults map[string]Fault
 	providers  map[string]OIDCProvider
+	google     string
 	web        map[string][]statement
 	verifier   *federationtest.Verifier
 	// inflight counts the requests still being answered, whose calls are
@@ -386,12 +394,19 @@ func (f *Fake) assumeRole(w http.ResponseWriter, c Call, durationSet bool) (int,
 		writeError(w, http.StatusBadRequest, "ValidationError", "The requested DurationSeconds exceeds the MaxSessionDuration set for this role.")
 		return http.StatusBadRequest, "ValidationError", Issued{}
 	}
+	if who.role != "" && duration > chainedDuration {
+		writeError(w, http.StatusBadRequest, "ValidationError",
+			"The requested DurationSeconds exceeds the 1 hour session limit for roles assumed by role chaining.")
+		return http.StatusBadRequest, "ValidationError", Issued{}
+	}
 	account, name := roleParts(role.ARN)
 	assumed := fmt.Sprintf("arn:aws:sts::%s:assumed-role/%s/%s", account, name, c.SessionName)
 	issued := Issued{AccessKeyID: "ASIA" + random(16), SecretAccessKey: random(40), SessionToken: random(120)}
 	roleID := "AROA" + random(17)
 	f.mu.Lock()
-	f.callers[issued.AccessKeyID] = caller{account: account, arn: assumed, userID: roleID + ":" + c.SessionName}
+	f.callers[issued.AccessKeyID] = caller{
+		account: account, arn: assumed, userID: roleID + ":" + c.SessionName, role: role.ARN,
+	}
 	f.mu.Unlock()
 	expires := time.Now().UTC().Add(duration).Format(time.RFC3339)
 	writeResult(w, "AssumeRole",
@@ -427,7 +442,7 @@ func validate(c Call, duration time.Duration) string {
 
 func trusts(r Role, who caller) bool {
 	for _, t := range r.Trusted {
-		if t == who.account || t == who.arn || t == "arn:aws:iam::"+who.account+":root" {
+		if t == who.account || t == who.arn || t == "arn:aws:iam::"+who.account+":root" || who.role != "" && t == who.role {
 			return true
 		}
 	}

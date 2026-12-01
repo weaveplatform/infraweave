@@ -344,6 +344,39 @@ func TestUnitWorkerChartConfiguresTheController(t *testing.T) {
 	if !strings.Contains(cm.Data["worker-controller.yaml"], `bootstrap_image: "registry.example/infraweave@`+digest+`"`) {
 		t.Fatalf("an explicit bootstrap image is not configured: %s", cm.Data["worker-controller.yaml"])
 	}
+	if s.Cloud.AWS.Identity != "default" || s.Cloud.AWS.RoleARN != "" {
+		t.Fatalf("the default AWS identity = %+v", s.Cloud.AWS)
+	}
+	// On GKE the launchers' AWS identity is a role their Google service
+	// account assumes, which the annotation binds.
+	google := values()
+	google["cloud"] = map[string]any{"aws": map[string]any{
+		"identity": "gcp", "roleArn": "arn:aws:iam::333333333333:role/gcp-workers",
+	}}
+	google["serviceAccount"] = map[string]any{"annotations": map[string]any{
+		"iam.gke.io/gcp-service-account": "workers@project.iam.gserviceaccount.com",
+	}}
+	rel, err = render(t, "alpha", releaseNamespace, google)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := objects(t, rel)
+	cm = decode[*corev1.ConfigMap](t, find(t, all, "ConfigMap", releaseNamespace, "alpha-worker-controller"))
+	if err := os.WriteFile(path, []byte(cm.Data["worker-controller.yaml"]), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if s, err = controller.LoadSettings(flags); err != nil || s.Cloud.AWS.Identity != "gcp" ||
+		s.Cloud.AWS.RoleARN != "arn:aws:iam::333333333333:role/gcp-workers" {
+		t.Fatalf("the Google identity = %+v, %v", s.Cloud.AWS, err)
+	}
+	sa := decode[*corev1.ServiceAccount](t, find(t, all, "ServiceAccount", releaseNamespace, "alpha-worker-controller"))
+	if sa.Annotations["iam.gke.io/gcp-service-account"] != "workers@project.iam.gserviceaccount.com" {
+		t.Fatalf("service account annotations = %v", sa.Annotations)
+	}
+	google["cloud"] = map[string]any{"aws": map[string]any{"identity": "aws", "roleArn": ""}}
+	if _, err := render(t, "alpha", releaseNamespace, google); err == nil {
+		t.Fatal("an unknown AWS identity rendered")
+	}
 }
 
 func TestUnitWorkerChartUninstallsThroughItsController(t *testing.T) {

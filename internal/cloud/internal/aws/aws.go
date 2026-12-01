@@ -7,15 +7,20 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"net/url"
+	"regexp"
 	"slices"
 	"sync"
 	"time"
 
 	awssdk "github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials/stscreds"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/aws/aws-sdk-go-v2/service/sts/types"
 	"github.com/aws/smithy-go"
+
+	"github.com/weaveplatform/infraweave/internal/cloud/internal/gcpidentity"
 )
 
 // DefaultRegion is the STS region a call goes to when neither its input
@@ -30,13 +35,89 @@ const accessDenied = "AccessDenied"
 // credentials for the server's own identity, so no STS call is made.
 var ErrNoCredentials = errors.New("aws: no credentials for the server's identity")
 
+// The sources of the server's own AWS identity that Settings.Identity
+// names: the SDK's default chain, also what empty means, and the Google
+// service account of the server's Google Cloud host, which assumes
+// Settings.RoleARN with its ID token.
+const (
+	IdentityDefault = "default"
+	IdentityGCP     = "gcp"
+)
+
 // Settings are the server's AWS settings.
 type Settings struct {
 	// STSEndpoint is the base URL every STS call goes to, such as a proxy,
 	// a VPC endpoint or a test's fake. Empty leaves it to the SDK, which
 	// picks the regional endpoint of the call's region.
 	STSEndpoint string `mapstructure:"sts_endpoint"`
+	// Identity is where the server's own AWS identity comes from:
+	// IdentityDefault, the SDK's default chain, or IdentityGCP, RoleARN
+	// assumed with the host's Google service account.
+	Identity string `mapstructure:"identity"`
+	// RoleARN is the installation's own role, which trusts
+	// accounts.google.com with the server's service account's unique ID,
+	// when Identity is IdentityGCP. Every role a customer's trust names is
+	// then assumed from its sessions, chained, so for an hour at most.
+	RoleARN string `mapstructure:"role_arn"`
 }
+
+// ErrSettings reports a cloud.aws setting the server cannot start with.
+var ErrSettings = errors.New("invalid cloud.aws setting")
+
+// roleARN is an IAM role's ARN in any partition.
+var roleARN = regexp.MustCompile(`^arn:aws[\w-]*:iam::\d{12}:role/[\w+=,.@/-]+$`)
+
+// Validate refuses an STSEndpoint that is not an absolute http or https
+// URL, an Identity it does not know, an IdentityGCP without a RoleARN
+// that is a role's ARN, and a RoleARN the default chain would ignore.
+func (s Settings) Validate() error {
+	var errs []error
+	if e := s.STSEndpoint; e != "" {
+		u, err := url.Parse(e)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			errs = append(errs, fmt.Errorf("%w: cloud.aws.sts_endpoint %q is not an http or https URL", ErrSettings, e))
+		}
+	}
+	switch s.Identity {
+	case "", IdentityDefault:
+		if s.RoleARN != "" {
+			errs = append(errs, fmt.Errorf("%w: cloud.aws.role_arn needs cloud.aws.identity %s", ErrSettings, IdentityGCP))
+		}
+	case IdentityGCP:
+		if !roleARN.MatchString(s.RoleARN) {
+			errs = append(errs, fmt.Errorf("%w: cloud.aws.identity %s needs cloud.aws.role_arn, an IAM role's ARN, not %q",
+				ErrSettings, IdentityGCP, s.RoleARN))
+		}
+	default:
+		errs = append(errs, fmt.Errorf("%w: cloud.aws.identity %q is neither %s nor %s",
+			ErrSettings, s.Identity, IdentityDefault, IdentityGCP))
+	}
+	return errors.Join(errs...)
+}
+
+// sessionName is the session the server's Google service account opens
+// of Settings.RoleARN, which CloudTrail names it by.
+const sessionName = "infraweave-server"
+
+// IdentityRefused is STS refusing the server's own identity before any
+// customer's role is reached: the installation's role does not trust
+// the token of the host's service account, or the metadata server
+// answered none. Code is STS's error code when it answered one. It never
+// holds the token.
+type IdentityRefused struct {
+	Role string
+	Code string
+	Err  error
+}
+
+func (e *IdentityRefused) Error() string {
+	if e.Code == "" {
+		return fmt.Sprintf("aws: the server's Google service account could not assume %s: %v", e.Role, e.Err)
+	}
+	return fmt.Sprintf("aws: the server's Google service account could not assume %s: %s", e.Role, e.Code)
+}
+
+func (e *IdentityRefused) Unwrap() error { return e.Err }
 
 // AssumeInput is a role to assume and the session to assume it as.
 type AssumeInput struct {
@@ -75,6 +156,7 @@ func (r *Refused) Error() string { return "sts refused: " + r.Code + ": " + r.Me
 type Client struct {
 	settings Settings
 	opts     []func(*sts.Options)
+	google   gcpidentity.Source
 
 	loadMu sync.Mutex
 	sts    *sts.Client
@@ -89,7 +171,7 @@ type Client struct {
 // use, so New neither fails nor blocks. opts change the STS client after
 // s does, as a test's HTTP client or retry limit does.
 func New(s Settings, opts ...func(*sts.Options)) *Client {
-	return &Client{settings: s, opts: opts}
+	return &Client{settings: s, opts: opts, google: gcpidentity.NewMetadata(nil)}
 }
 
 // load reads the SDK's default configuration once it succeeds; a failure
@@ -112,7 +194,18 @@ func (c *Client) load(ctx context.Context) (*sts.Client, awssdk.CredentialsProvi
 			o.BaseEndpoint = awssdk.String(c.settings.STSEndpoint)
 		}
 	})
-	c.sts = sts.NewFromConfig(cfg, append(opts, c.opts...)...)
+	opts = append(opts, c.opts...)
+	if c.settings.Identity == IdentityGCP {
+		// The web identity call is unsigned, so the client that makes it
+		// needs no credentials of its own; every other call is signed
+		// with the sessions it opens, which the cache renews before they
+		// expire.
+		web := sts.NewFromConfig(cfg, opts...)
+		cfg.Credentials = awssdk.NewCredentialsCache(stscreds.NewWebIdentityRoleProvider(
+			web, c.settings.RoleARN, gcpidentity.Retriever{Src: c.google},
+			func(o *stscreds.WebIdentityRoleOptions) { o.RoleSessionName = sessionName }))
+	}
+	c.sts = sts.NewFromConfig(cfg, opts...)
 	c.creds = cfg.Credentials
 	return c.sts, c.creds, nil
 }
@@ -129,6 +222,9 @@ func (c *Client) client(ctx context.Context) (*sts.Client, error) {
 		return nil, ErrNoCredentials
 	}
 	v, err := creds.Retrieve(ctx)
+	if err != nil && c.settings.Identity == IdentityGCP {
+		return nil, &IdentityRefused{Role: c.settings.RoleARN, Code: Code(err), Err: err}
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrNoCredentials, err)
 	}

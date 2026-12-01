@@ -6,7 +6,11 @@
 // Assumer.Assume takes each assumption in order. One that assumes with
 // WORKER_CREDENTIALS calls sts:AssumeRole as the launcher's own AWS
 // identity, from the AWS SDK's default chain (the environment, shared
-// files, EKS Pod Identity, IRSA or the instance role), with the role ARN,
+// files, EKS Pod Identity, IRSA or the instance role), or, from
+// NewGoogle, a session of the launcher's own role that the host's Google
+// service account opens with an ID token for sts.amazonaws.com from
+// workeridentity's Google source, which the integration's role is then
+// chained to and so held to an hour; with the role ARN,
 // the external ID, the RoleSessionName, DurationSeconds and, when the
 // integration tags its sessions, the session tags. One that assumes with
 // RUN_TOKEN calls sts:AssumeRoleWithWebIdentity, unsigned, with the
@@ -20,8 +24,10 @@
 // A failure names the integration, its role and what failed: STS's
 // AccessDenied with the trust text the server's own assumption gives,
 // another STS error code, STS giving no answer before the context ends, a
-// launcher identity with no credentials, or a RUN_TOKEN assumption for a
-// phase without a federation token. It never holds a credential, and
+// launcher identity with no credentials, the launcher's Google service
+// account refused its own role, with STS's code, or a RUN_TOKEN
+// assumption for a phase without a federation token. It never holds a
+// credential or a token, and
 // leaves out STS's message, which names principals.
 //
 // Exchanger.Exchange obtains a token of the worker's own identity for
@@ -40,6 +46,7 @@
 // ref: decision 0006 § "AWS external ID and session name"
 // ref: decision 0006 § "Azure integration credentials"
 // ref: decision 0008 § "The launcher and the runner"
+// ref: decision 0020 § "Hosting on Google Cloud"
 // ref: report 12 § "2.4 Assume role on worker"
 //
 // # Input and output
@@ -55,7 +62,7 @@
 //
 // # Dependencies
 //
-// It imports the AWS SDK for Go v2's config and STS client, smithy-go
+// It imports the AWS SDK for Go v2's config, stscreds and STS client, smithy-go
 // for STS's error codes, azidentity and azcore for Entra ID,
 // internal/agent/wire for the assumptions and exchanges, and
 // internal/agent/workeridentity for the worker's identity; no server

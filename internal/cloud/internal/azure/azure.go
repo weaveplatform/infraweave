@@ -1,6 +1,7 @@
 package azure
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -12,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,6 +26,7 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/internal/gcpidentity"
 )
 
 // The public cloud's endpoints, which Settings' empty fields mean.
@@ -69,24 +72,44 @@ type Settings struct {
 	// CAFile is a PEM bundle trusted beside the system's roots for the
 	// authority and Graph, such as a proxy's or a test's.
 	CAFile string `mapstructure:"ca_file"`
+	// Identity is how the server signs in as the application:
+	// IdentityDefault, azidentity's default chain, or IdentityGCP, a
+	// client assertion that is an ID token of the host's Google service
+	// account, which a federated identity credential of the application
+	// trusts.
+	Identity string `mapstructure:"identity"`
 }
 
+// The ways Settings.Identity names of signing in as the operator's
+// application: azidentity's default chain, also what empty means, and
+// the Google service account of the server's Google Cloud host.
+const (
+	IdentityDefault = "default"
+	IdentityGCP     = "gcp"
+)
+
 // Configured reports whether the installation has an application to
-// create Entra applications with.
-func (s Settings) Configured() bool { return s != Settings{} }
+// create Entra applications with; an identity alone names none.
+func (s Settings) Configured() bool { return s != Settings{Identity: s.Identity} }
 
 // ErrSettings reports a cloud.azure setting the server cannot start with.
 var ErrSettings = errors.New("invalid cloud.azure setting")
 
 // Validate refuses settings that name no application, an ID that is not
 // a GUID, an endpoint that is not an https URL, a CA file that does not
-// read as PEM, and an AZURE_CLIENT_ID that names another application than
-// ClientID; getenv reads the environment.
+// read as PEM, an identity it does not know, and an AZURE_CLIENT_ID that
+// names another application than ClientID; getenv reads the environment.
 func (s Settings) Validate(getenv func(string) string) error {
-	if !s.Configured() {
-		return nil
-	}
 	var errs []error
+	switch s.Identity {
+	case "", IdentityDefault, IdentityGCP:
+	default:
+		errs = append(errs, fmt.Errorf("%w: cloud.azure.identity %q is neither %s nor %s",
+			ErrSettings, s.Identity, IdentityDefault, IdentityGCP))
+	}
+	if !s.Configured() {
+		return errors.Join(errs...)
+	}
 	for name, v := range map[string]string{"tenant_id": s.TenantID, "client_id": s.ClientID} {
 		if !core.IsGUID(v) {
 			errs = append(errs, fmt.Errorf("%w: cloud.azure.%s %q is not a GUID", ErrSettings, name, v))
@@ -159,6 +182,34 @@ func (e *GraphError) Error() string {
 
 func (e *GraphError) Unwrap() error { return e.Err }
 
+// ErrSignIn is Entra ID refusing the operator's application's own
+// sign-in, before Graph is reached: a GraphError's Err wraps it, with
+// Entra's AADSTS code as the GraphError's Code and Entra's status as its
+// Status. Entra's description is left out, since it echoes the
+// assertion's claims.
+var ErrSignIn = errors.New("entra id refused the operator's sign-in")
+
+// aadsts is an AADSTS code at the start of an error description.
+var aadsts = regexp.MustCompile(`^AADSTS\d+`)
+
+// signInCode is the AADSTS code of Entra's refusal resp, from its
+// error_codes or the start of its error_description, or "" when it
+// answered none.
+func signInCode(resp *http.Response) string {
+	body, err := runtime.Payload(resp)
+	var answer struct {
+		Codes       []int  `json:"error_codes"`       //nolint:tagliatelle // Entra's spelling
+		Description string `json:"error_description"` //nolint:tagliatelle // as above
+	}
+	switch {
+	case err != nil || json.Unmarshal(body, &answer) != nil:
+		return ""
+	case len(answer.Codes) > 0:
+		return "AADSTS" + strconv.Itoa(answer.Codes[0])
+	}
+	return aadsts.FindString(answer.Description)
+}
+
 // Options change how a Client reaches Entra and Graph, for a test.
 type Options struct {
 	// Transport replaces the HTTP client both are reached through.
@@ -190,6 +241,7 @@ const replicationRetries = 4
 type Client struct {
 	settings Settings
 	opts     Options
+	google   gcpidentity.Source
 
 	mu       sync.Mutex
 	pipeline *runtime.Pipeline
@@ -204,7 +256,7 @@ func New(s Settings, o Options) *Client {
 	if o.Deadline <= 0 {
 		o.Deadline = DefaultDeadline
 	}
-	return &Client{settings: s, opts: o}
+	return &Client{settings: s, opts: o, google: gcpidentity.NewMetadata(nil)}
 }
 
 // graph is Graph's base URL.
@@ -227,12 +279,20 @@ func (c *Client) load() (*runtime.Pipeline, error) {
 	if err != nil {
 		return nil, err
 	}
-	cred, err := azidentity.NewDefaultAzureCredential(&azidentity.DefaultAzureCredentialOptions{
-		ClientOptions: o, TenantID: c.settings.TenantID,
-		// Instance discovery asks the public cloud whether an authority is
-		// valid, which a sovereign cloud's or a test's is not.
-		DisableInstanceDiscovery: c.settings.AuthorityHost != "",
-	})
+	// Instance discovery asks the public cloud whether an authority is
+	// valid, which a sovereign cloud's or a test's is not.
+	noDiscovery := c.settings.AuthorityHost != ""
+	var cred azcore.TokenCredential
+	if c.settings.Identity == IdentityGCP {
+		cred, err = azidentity.NewClientAssertionCredential(c.settings.TenantID, c.settings.ClientID,
+			gcpidentity.Assertion(c.google), &azidentity.ClientAssertionCredentialOptions{
+				ClientOptions: o, DisableInstanceDiscovery: noDiscovery,
+			})
+	} else {
+		cred, err = azidentity.NewDefaultAzureCredential(&azidentity.DefaultAzureCredentialOptions{
+			ClientOptions: o, TenantID: c.settings.TenantID, DisableInstanceDiscovery: noDiscovery,
+		})
+	}
 	if err != nil {
 		return nil, fmt.Errorf("azure: the operator's credential: %w", err)
 	}
@@ -496,6 +556,13 @@ func (c *Client) send(ctx context.Context, pl *runtime.Pipeline, op, method, pat
 		}
 	}
 	resp, err := pl.Do(req)
+	if auth, ok := errors.AsType[*azidentity.AuthenticationFailedError](err); ok && auth.RawResponse != nil &&
+		auth.RawResponse.StatusCode < http.StatusInternalServerError {
+		code := signInCode(auth.RawResponse)
+		return nil, &GraphError{
+			Op: op, Status: auth.RawResponse.StatusCode, Code: code, Err: fmt.Errorf("%w: %s", ErrSignIn, cmp.Or(code, "no code")),
+		}
+	}
 	if err != nil {
 		return nil, &GraphError{Op: op, Err: err}
 	}
@@ -581,7 +648,7 @@ func failure(err error) error {
 	}
 	f := &core.GraphFailure{Err: err}
 	if g, ok := errors.AsType[*GraphError](err); ok {
-		f.Status, f.Code = g.Status, g.Code
+		f.Status, f.Code, f.SignIn = g.Status, g.Code, errors.Is(g.Err, ErrSignIn)
 	}
 	return f
 }

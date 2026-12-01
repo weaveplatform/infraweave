@@ -109,11 +109,16 @@ type Applications interface {
 }
 
 // GraphFailure is Microsoft Graph failing a call beyond its retries: its
-// HTTP status, zero when no answer came, and Graph's error code.
+// HTTP status, zero when no answer came, and Graph's error code; with
+// SignIn, Entra ID refusing the operator's application's own sign-in
+// before Graph is reached, with Entra's status and AADSTS code. Integration
+// names the integration whose request met it, once named sets it.
 type GraphFailure struct {
-	Status int
-	Code   string
-	Err    error
+	Status      int
+	Code        string
+	SignIn      bool
+	Integration string
+	Err         error
 }
 
 func (e *GraphFailure) Error() string { return "cloud: microsoft graph: " + e.Err.Error() }
@@ -348,7 +353,7 @@ func (s *Service) CreateAzure(ctx context.Context, p kernel.Principal, in AzureI
 	applyAzure(&i, space, in)
 	app, err := s.apps.Create(ctx, i.DisplayName)
 	if err != nil {
-		return AzureIntegration{}, err //nolint:wrapcheck // the adapter's errors are the answers
+		return AzureIntegration{}, named(err, name)
 	}
 	i.ApplicationID, i.ObjectID = app.AppID, app.ObjectID
 	var secret *ClientSecret

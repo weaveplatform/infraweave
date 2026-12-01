@@ -80,7 +80,15 @@ run's log masks. How it assumes follows the integration's
   with the integration's external ID. Bind an IAM role to the release's
   service account, which is named after the release, in the release
   namespace: an EKS Pod Identity association, or for IRSA the
-  `eks.amazonaws.com/role-arn` annotation on that service account. Grant
+  `eks.amazonaws.com/role-arn` annotation, which
+  `serviceAccount.annotations` sets on that service account. On GKE, set
+  `cloud.aws.identity: gcp` and `cloud.aws.roleArn` to the launchers'
+  own AWS role, bind the service account to an IAM service account with
+  the `iam.gke.io/gcp-service-account` annotation, and have that role
+  trust `accounts.google.com` with the IAM service account's unique ID:
+  the controller assumes it with the account's ID token for
+  `sts.amazonaws.com`, and each integration's role from that session,
+  chained, so for an hour at most. Grant
   that IAM role `sts:AssumeRole` (and `sts:TagSession` when the
   integration tags its sessions) on each integration's role, and name it
   in each integration role's trust policy with the `sts:ExternalId`
@@ -94,7 +102,10 @@ Either way the controller reaches AWS STS over HTTPS, so with
 `networkPolicy.enabled` add the STS endpoints to
 `networkPolicy.controllerEgress`: the regional endpoint of each
 integration's region, or for one that names none the AWS SDK's region,
-`us-east-1` when the Pod has none.
+`us-east-1` when the Pod has none. With `cloud.aws.identity: gcp` it
+also reads the GKE metadata server, which serves the node's
+`169.254.169.254` on port 80, and calls the region's STS endpoint once
+an hour for its own session.
 
 ## Several installations
 

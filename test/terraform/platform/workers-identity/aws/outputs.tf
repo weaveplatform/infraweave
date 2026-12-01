@@ -18,3 +18,9 @@ output "stage_scope" {
     permissions_boundary = aws_iam_policy.boundary.arn
   }
 }
+
+# The roles Google-hosted processes assume, by name: the server's
+# cloud.aws.role_arn and the launchers' launcher.cloud.aws.role_arn.
+output "google_role_arns" {
+  value = { for name, r in aws_iam_role.google : name => r.arn }
+}

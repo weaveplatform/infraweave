@@ -430,6 +430,7 @@ func TestUnitCloudError(t *testing.T) {
 	for err, want := range map[error]problem.Type{
 		fmt.Errorf("x: %w", core.ErrUnsupported):           problem.InstallationUnsupported,
 		&core.Upstream{Code: "Throttling", Err: errBroken}: problem.UpstreamError,
+		&core.Upstream{Identity: true, Err: errBroken}:     problem.UpstreamError,
 		&core.Denied{Action: "SPACE_ADMIN"}:                problem.Forbidden,
 		&core.Missing{Kind: "stack", ID: "x"}:              problem.NotFound,
 		&core.NameTaken{Name: "x"}:                         problem.AlreadyExists,
@@ -439,6 +440,11 @@ func TestUnitCloudError(t *testing.T) {
 		if got := cloudError(err); !is(got, want) {
 			t.Errorf("%v answers %v, want %s", err, got, want.Slug)
 		}
+	}
+	var p *problem.Error
+	if err := cloudError(&core.Upstream{Code: "AccessDenied", Identity: true, Integration: "Prod", Err: errBroken}); !errors.As(err, &p) ||
+		p.Problem.Detail != "AWS integration Prod: AWS STS refused the installation's own identity: AccessDenied." {
+		t.Fatalf("a named identity refusal answers %v", err)
 	}
 	if err := cloudError(errBroken); !errors.Is(err, errBroken) {
 		t.Fatalf("an unknown error answers %v", err)

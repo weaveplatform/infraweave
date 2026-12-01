@@ -58,6 +58,22 @@ bootstrapImage:
 # the vendors' signing keys either way.
 toolMirror: ""
 
+# cloud is the identity each slot's launcher signs in to its runs' clouds
+# with. aws.identity default takes the AWS SDK's chain, such as EKS Pod
+# Identity; gcp assumes aws.roleArn with the controller's Google service
+# account, which on GKE needs serviceAccount.annotations to bind the
+# Kubernetes service account to an IAM service account, since only that
+# form of Workload Identity Federation answers ID tokens.
+cloud:
+  aws:
+    identity: default
+    roleArn: ""
+
+# serviceAccount.annotations are set on the controller's service account,
+# such as iam.gke.io/gcp-service-account or eks.amazonaws.com/role-arn.
+serviceAccount:
+  annotations: {}
+
 # managementCredentialsRef names, in each watch namespace, the Secret and
 # keys of the worker-pool-controller API key that Managed pools need. Null
 # when every pool is Existing or Public.

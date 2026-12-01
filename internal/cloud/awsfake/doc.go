@@ -17,7 +17,13 @@
 // StringLike matching any run of characters, colons among them. A token
 // whose https://aws.amazon.com/tags claim sets session tags needs a
 // statement that allows sts:TagSession too, and its aws:RequestTag/<key>
-// conditions match the tags' values. The call records the token's
+// conditions match the tags' values. A token of the issuer
+// SetGoogleIssuer names is Google's, which STS trusts without an OIDC
+// provider: a statement names accounts.google.com, and its conditions on
+// accounts.google.com:sub, :aud, the token's azp when it has one, and
+// :oaud, its aud, alone decide it. A role's trust that names a role
+// admits that role's sessions, and a session of a role that assumes
+// another, chaining them, is held to an hour. The call records the token's
 // claims, whether they verified, and its principal and transitive tags.
 // FailNext and FailRole make it answer with a server error, throttling, a
 // body that is not XML or no answer at all, so the client's handling of
