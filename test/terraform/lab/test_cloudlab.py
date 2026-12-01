@@ -203,7 +203,7 @@ def answers(overrides=()):
                                                                        "id": IDS["azure"]["subscription_id"]})},
         {"cli": "az", "match": ["vm list-usage"], "stdout": json.dumps([{"name": {"value": "cores"}, "limit": "100",
                                                                           "currentValue": "4"}])},
-        {"cli": "az", "match": ["aks show"], "exit": 3, "stderr": "(ResourceNotFound) The Resource was not found."},
+        {"cli": "az", "match": ["aks show --subscription", "--resource-group", "--name"], "exit": 3, "stderr": "(ResourceNotFound) The Resource was not found."},
         {"cli": "az", "match": ["resource list"], "stdout": "[]"},
         {"cli": "az", "match": ["group list"], "stdout": "[]"},
         {"cli": "gcloud", "match": ["projects describe"], "stdout": json.dumps({"projectNumber": IDS["google"]["project_number"],
@@ -1061,6 +1061,13 @@ class CloudBatchTests(unittest.TestCase):
             workspace.answer()
             self.assertTrue(cloud.down(directory)["passed"])
         self.assertFalse((directory / "clouds/azure/deployment/variables.tfvars.json").exists())
+
+    def test_aks_readback_names_the_cluster_by_subscription_group_and_name(self):
+        workspace = Lab(self.root)
+        with workspace.active():
+            self.assertEqual(cloud.cluster_state("azure", IDS["azure"], "lab-workers"), "absent")
+            with self.assertRaisesRegex(cloud.Unavailable, "not an AKS resource ID"):
+                cloud.cluster_state("azure", IDS["azure"], "lab-workers", "arn")
 
     def test_interruption_stops_owned_terraform_and_refuses_new_commands(self):
         processes = cloud.Processes()

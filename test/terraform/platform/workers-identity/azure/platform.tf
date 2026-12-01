@@ -86,3 +86,28 @@ resource "azurerm_role_assignment" "lab_zone" {
   principal_id         = azurerm_user_assigned_identity.ci.principal_id
   principal_type       = "ServicePrincipal"
 }
+
+# The platform's destroy purges its soft-deleted key vault, so no vault
+# name or key outlives a batch. Deleted vaults belong to the subscription's
+# location, not to any group, so this is the one subscription-wide write.
+resource "azurerm_role_definition" "platform_vault_purge" {
+  name        = "infraweave workers platform vault purger"
+  scope       = local.subscription
+  description = "Purges the soft-deleted key vaults of infraweave's platform scenario."
+
+  permissions {
+    actions = [
+      "Microsoft.KeyVault/locations/deletedVaults/read",
+      "Microsoft.KeyVault/locations/deletedVaults/purge/action",
+    ]
+  }
+
+  assignable_scopes = [local.subscription]
+}
+
+resource "azurerm_role_assignment" "platform_vault_purge" {
+  scope              = local.subscription
+  role_definition_id = azurerm_role_definition.platform_vault_purge.role_definition_resource_id
+  principal_id       = azurerm_user_assigned_identity.ci.principal_id
+  principal_type     = "ServicePrincipal"
+}

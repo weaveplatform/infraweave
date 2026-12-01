@@ -365,7 +365,15 @@ def cluster_state(cloud, ids, name, existing_id=None):
         completed = cloud_command("aws", "eks", "describe-cluster", "--name", name, "--region", ids["region"], "--output", "json")
         missing = ("ResourceNotFoundException",)
     elif cloud == "azure":
-        completed = cloud_command("az", "aks", "show", "--ids", existing_id or cluster_id(cloud, ids, name), "--output", "json")
+        # az aks show takes no --ids; it reads one cluster by subscription,
+        # group and name, each read out of the resource ID.
+        parts = re.fullmatch(r"/subscriptions/([^/]+)/resourceGroups/([^/]+)/providers/"
+                             r"Microsoft\.ContainerService/managedClusters/([^/]+)",
+                             existing_id or cluster_id(cloud, ids, name), re.IGNORECASE)
+        if parts is None:
+            raise Unavailable("azure cluster ID is not an AKS resource ID")
+        completed = cloud_command("az", "aks", "show", "--subscription", parts[1], "--resource-group", parts[2],
+                                  "--name", parts[3], "--output", "json")
         missing = ("ResourceNotFound", "ResourceGroupNotFound")
     else:
         completed = cloud_command("gcloud", "container", "clusters", "describe", name, "--location", ids["location"],
