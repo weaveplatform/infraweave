@@ -223,7 +223,10 @@ def onboard(directory, platform, secrets, owner, journal=None, context=None):
     # user's, the provider's admin login.
     sign_in(browser, public_url.rstrip("/") + "/auth/login/" + slug + "/" + urllib.parse.quote(matching[0]) +
             "?purpose=enable", idp["user_email"], idp["user_password"])
-    member = browser.api("viewer", "GET", "/viewer")["id"]
+    # The viewer's id is its login; a claim names the member's ULID, which
+    # only the organization's member list carries beside the login.
+    login = browser.api("viewer", "GET", "/viewer")["id"]
+    member = member_id(browser, login)
     browser.api("account claim", "POST", "/organization/accounts/" + ACCOUNT + "/claim", {"admin": member})
     accounts = [a["id"] for a in browser.api("account list", "GET", "/auth/accounts") if a.get("slug") == ACCOUNT]
     if len(accounts) != 1:
@@ -250,6 +253,21 @@ def onboard(directory, platform, secrets, owner, journal=None, context=None):
     record.update(status="onboarded", keys=keys, accountId=account_id, space=space)
     (journal or (lambda value: None))(record)
     return record
+
+
+def member_id(browser, login):
+    """Return the ULID of the one active organization member signed in as login."""
+    found, cursor = [], None
+    while True:
+        page = browser.api("member list", "GET", "/organization/members" +
+                           ("?cursor=" + urllib.parse.quote(cursor) if cursor else ""))
+        found += [m["id"] for m in page["items"] if m.get("login") == login and m.get("status") == "ACTIVE"]
+        cursor = page.get("nextCursor")
+        if not cursor:
+            break
+    if len(found) != 1 or not ULID.fullmatch(found[0]):
+        raise Refused("member list")
+    return found[0]
 
 
 def offboard(platform, secrets, record, context=None):

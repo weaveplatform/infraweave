@@ -16,6 +16,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 import urllib.parse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -154,7 +155,13 @@ def handler(world, role):
                 return self.answer(303, headers=(("Location", "/"),
                                                  ("Set-Cookie", "__Host-infraweave_session=user; Path=/; Secure")))
             if (method, url.path) == ("GET", "/api/v1/viewer") and self.session() in ("user", "account"):
-                return self.answer(200, {"id": "01JMEMBER00000000000000000"})
+                return self.answer(200, {"id": "oidc::lab-user"})
+            if (method, url.path) == ("GET", "/api/v1/organization/members") and self.session() == "user":
+                if url.query != "cursor=next":
+                    return self.answer(200, {"items": [{"id": "01JOTHER00000000000000000", "login": "oidc::other",
+                                                        "status": "ACTIVE"}], "nextCursor": "next"})
+                return self.answer(200, {"items": [{"id": "01JMEMBER00000000000000000", "login": "oidc::lab-user",
+                                                    "status": "ACTIVE"}]})
             if (method, url.path) == ("POST", "/api/v1/organization/accounts/lab/claim"):
                 if self.session() != "user" or not self.write_origin() or body != {"admin": "01JMEMBER00000000000000000"}:
                     return self.answer(403, {"code": "forbidden"})
@@ -286,6 +293,7 @@ class OnboardTests(unittest.TestCase):
             ("organization create", ("POST", "/operator/v1/organizations"), 409),
             ("break-glass sign-in", ("POST", "/admin-login/" + SLUG), 429),
             ("identity provider create", ("POST", "/api/v1/oidc"), 422),
+            ("member list", ("GET", "/api/v1/organization/members"), 403),
             ("account claim", ("POST", "/api/v1/organization/accounts/lab/claim"), 409),
             ("account ID", ("GET", "/api/v1/id"), 403),
             ("space list", ("GET", "/api/v1/spaces"), 503),
@@ -314,6 +322,16 @@ class OnboardTests(unittest.TestCase):
                 with self.assertRaisesRegex(onboard.Refused, "^account ID failed$"):
                     self.onboard()
                 self.assertEqual(self.world.keys, [])
+
+    def test_a_claim_names_the_member_the_viewer_signed_in_as(self):
+        browser = unittest.mock.Mock()
+        browser.api.return_value = {"items": [{"id": "01JMEMBER00000000000000000", "login": "oidc::lab-user",
+                                               "status": "DEACTIVATED"}]}
+        with self.assertRaisesRegex(onboard.Refused, "member list"):
+            onboard.member_id(browser, "oidc::lab-user")
+        browser.api.return_value = {"items": []}
+        with self.assertRaisesRegex(onboard.Refused, "member list"):
+            onboard.member_id(browser, "oidc::lab-user")
 
     def test_a_second_claim_is_refused(self):
         self.world.claims.add("lab")

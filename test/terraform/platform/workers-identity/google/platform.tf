@@ -72,3 +72,47 @@ resource "google_dns_managed_zone_iam_member" "lab_zone" {
   role         = "roles/dns.admin"
   member       = google_service_account.ci.member
 }
+
+# The platform's network outlives every batch. Cloud Run keeps a deleted
+# service's Direct VPC egress addresses reserved in its subnet for one to
+# two hours, so a subnet made and destroyed per batch fails that batch's
+# destroy with resourceInUseByAnotherResource. Each batch's Cloud SQL
+# instance takes a private IP from the one peering.
+# ref: https://cloud.google.com/run/docs/configuring/vpc-direct-vpc
+resource "google_project_service" "platform_network" {
+  for_each           = toset(["servicenetworking.googleapis.com"])
+  service            = each.value
+  disable_on_destroy = false
+}
+
+resource "google_compute_network" "platform" {
+  name                    = "infraweave-workers-platform"
+  auto_create_subnetworks = false
+
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_compute_subnetwork" "platform" {
+  name                     = "infraweave-workers-platform"
+  region                   = var.platform_region
+  network                  = google_compute_network.platform.id
+  ip_cidr_range            = var.platform_subnet_cidr
+  private_ip_google_access = true
+}
+
+resource "google_compute_global_address" "platform_services" {
+  name          = "infraweave-workers-platform-services"
+  network       = google_compute_network.platform.id
+  purpose       = "VPC_PEERING"
+  address_type  = "INTERNAL"
+  prefix_length = 20
+}
+
+resource "google_service_networking_connection" "platform" {
+  network                 = google_compute_network.platform.id
+  service                 = "servicenetworking.googleapis.com"
+  reserved_peering_ranges = [google_compute_global_address.platform_services.name]
+  deletion_policy         = "REMOVE_PEERING"
+
+  depends_on = [google_project_service.platform_network]
+}

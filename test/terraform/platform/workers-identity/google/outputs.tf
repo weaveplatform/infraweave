@@ -22,3 +22,12 @@ output "platform_service_accounts" {
     idp      = google_service_account.idp.email
   }
 }
+
+output "platform_network" {
+  description = "platform/google's network: the network and the subnet its Cloud Run services egress into, behind the private services peering its Cloud SQL instance uses."
+  value = {
+    network    = google_compute_network.platform.id
+    subnetwork = google_compute_subnetwork.platform.id
+  }
+  depends_on = [google_service_networking_connection.platform]
+}

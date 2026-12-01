@@ -88,9 +88,13 @@ resource "time_sleep" "propagation" {
 }
 
 # Network: a subnet Cloud Run egresses into directly, and private services
-# access, the peering Cloud SQL's private IP lives behind.
+# access, the peering Cloud SQL's private IP lives behind. Cloud Run keeps a
+# deleted service's egress addresses reserved in the subnet for one to two
+# hours, so destroying a subnet made here fails until then; a lab batch
+# passes workers-identity/google's lasting network in network instead.
 
 resource "google_compute_network" "platform" {
+  count                   = var.network == null ? 1 : 0
   name                    = local.name
   auto_create_subnetworks = false
 
@@ -98,15 +102,17 @@ resource "google_compute_network" "platform" {
 }
 
 resource "google_compute_subnetwork" "platform" {
+  count                    = var.network == null ? 1 : 0
   name                     = local.name
-  network                  = google_compute_network.platform.id
+  network                  = google_compute_network.platform[0].id
   ip_cidr_range            = var.subnet_cidr
   private_ip_google_access = true
 }
 
 resource "google_compute_global_address" "services" {
+  count         = var.network == null ? 1 : 0
   name          = "${local.name}-services"
-  network       = google_compute_network.platform.id
+  network       = google_compute_network.platform[0].id
   purpose       = "VPC_PEERING"
   address_type  = "INTERNAL"
   prefix_length = 20
@@ -114,13 +120,21 @@ resource "google_compute_global_address" "services" {
 }
 
 resource "google_service_networking_connection" "services" {
-  network                 = google_compute_network.platform.id
+  count                   = var.network == null ? 1 : 0
+  network                 = google_compute_network.platform[0].id
   service                 = "servicenetworking.googleapis.com"
-  reserved_peering_ranges = [google_compute_global_address.services.name]
+  reserved_peering_ranges = [google_compute_global_address.services[0].name]
   # Cloud SQL releases the connection some time after its instance is
   # deleted, so a plain delete fails the destroy; the instance is gone by
   # then, and removing the peering lets the network go.
   deletion_policy = "REMOVE_PEERING"
+}
+
+locals {
+  network = var.network != null ? var.network : {
+    network    = google_compute_network.platform[0].id
+    subnetwork = google_compute_subnetwork.platform[0].id
+  }
 }
 
 # The runtime identity of the Cloud Run service. Each grant below is the
@@ -311,7 +325,7 @@ resource "google_sql_database_instance" "platform" {
 
     ip_configuration {
       ipv4_enabled    = false
-      private_network = google_compute_network.platform.id
+      private_network = local.network.network
       ssl_mode        = "ENCRYPTED_ONLY"
     }
 
@@ -503,8 +517,8 @@ resource "google_cloud_run_v2_service" "platform" {
     vpc_access {
       egress = "PRIVATE_RANGES_ONLY"
       network_interfaces {
-        network    = google_compute_network.platform.id
-        subnetwork = google_compute_subnetwork.platform.id
+        network    = local.network.network
+        subnetwork = local.network.subnetwork
       }
     }
 
