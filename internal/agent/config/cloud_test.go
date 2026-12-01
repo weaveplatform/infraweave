@@ -48,7 +48,7 @@ func TestUnitCloudAWSValidate(t *testing.T) {
 		{config.CloudAWS{Identity: "GCP", RoleARN: gcpRole}, false},
 	} {
 		err := c.aws.Validate("x.cloud.aws")
-		if (err == nil) != c.ok || err != nil && !strings.HasPrefix(err.Error(), "x.cloud.aws.") {
+		if (err == nil) != c.ok || err != nil && (!errors.Is(err, config.ErrConfig) || !strings.Contains(err.Error(), ": x.cloud.aws.")) {
 			t.Errorf("%+v: %v", c.aws, err)
 		}
 	}

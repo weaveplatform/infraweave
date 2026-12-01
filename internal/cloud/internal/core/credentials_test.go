@@ -104,8 +104,10 @@ func TestUnitAssumeFailed(t *testing.T) {
 		{&Refused{Message: "User: x is not authorized"}, prefix + "AccessDenied: " + TrustDetail + "."},
 		{&Upstream{Code: "Throttling", Err: broken}, prefix + "AWS STS failed: Throttling."},
 		{&Upstream{Err: broken}, prefix + "AWS STS failed: no answer."},
-		{&Upstream{Code: "InvalidIdentityToken", Identity: true, Err: broken},
-			prefix + "AWS STS refused the installation's own identity: InvalidIdentityToken."},
+		{
+			&Upstream{Code: "InvalidIdentityToken", Identity: true, Err: broken},
+			prefix + "AWS STS refused the installation's own identity: InvalidIdentityToken.",
+		},
 		{&Upstream{Identity: true, Err: broken}, prefix + "AWS STS refused the installation's own identity: no answer."},
 		{ErrUnsupported, prefix + "the installation holds no AWS credentials."},
 	} {

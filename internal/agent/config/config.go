@@ -136,20 +136,22 @@ var roleARN = regexp.MustCompile(`^arn:aws[\w-]*:iam::\d{12}:role/[\w+=,.@/-]+$`
 
 // Validate refuses an Identity it does not know, AWSIdentityGCP without
 // a RoleARN that is a role's ARN, and a RoleARN the default chain would
-// ignore; prefix is the settings' key, such as launcher.cloud.aws.
+// ignore; prefix is the settings' key, such as launcher.cloud.aws. Each
+// refusal wraps ErrConfig.
 func (c CloudAWS) Validate(prefix string) error {
 	switch c.Identity {
 	case "", AWSIdentityDefault:
 		if c.RoleARN != "" {
-			return fmt.Errorf("%s.role_arn needs %s.identity %s", prefix, prefix, AWSIdentityGCP)
+			return fmt.Errorf("%w: %s.role_arn needs %s.identity %s", ErrConfig, prefix, prefix, AWSIdentityGCP)
 		}
 	case AWSIdentityGCP:
 		if !roleARN.MatchString(c.RoleARN) {
-			return fmt.Errorf("%s.identity %s needs %s.role_arn, an IAM role's ARN, not %q",
-				prefix, AWSIdentityGCP, prefix, c.RoleARN)
+			return fmt.Errorf("%w: %s.identity %s needs %s.role_arn, an IAM role's ARN, not %q",
+				ErrConfig, prefix, AWSIdentityGCP, prefix, c.RoleARN)
 		}
 	default:
-		return fmt.Errorf("%s.identity %q is neither %s nor %s", prefix, c.Identity, AWSIdentityDefault, AWSIdentityGCP)
+		return fmt.Errorf("%w: %s.identity %q is neither %s nor %s",
+			ErrConfig, prefix, c.Identity, AWSIdentityDefault, AWSIdentityGCP)
 	}
 	return nil
 }
@@ -384,9 +386,7 @@ func (c Launcher) Validate() error {
 	if err := c.Log.Validate(); err != nil {
 		errs = append(errs, fmt.Errorf("%w: launcher.log: %w", ErrConfig, err))
 	}
-	if err := c.Cloud.AWS.Validate("launcher.cloud.aws"); err != nil {
-		errs = append(errs, fmt.Errorf("%w: %w", ErrConfig, err))
-	}
+	errs = append(errs, c.Cloud.AWS.Validate("launcher.cloud.aws"))
 	return errors.Join(errs...)
 }
 
