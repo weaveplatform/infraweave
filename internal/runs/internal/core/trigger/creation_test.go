@@ -52,6 +52,35 @@ func TestUnitInternalCreationValidatesPolicyEvidenceAndPriority(t *testing.T) {
 		{"safe failure pair", func(r *runsapi.CreateRequest) {
 			r.Receipts[0].Failure = &runsapi.PolicyFailure{Code: "evaluation-failed", Message: "safe"}
 		}, true},
+		{"task", func(r *runsapi.CreateRequest) {
+			r.Type, r.Mode, r.Task = kernel.RunTypeTask, runsapi.None, &kernel.Task{Command: "make"}
+		}, true},
+		{"task once per commit", func(r *runsapi.CreateRequest) {
+			r.Type, r.Task = kernel.RunTypeTask, &kernel.Task{Command: "make"}
+		}, false},
+		{"task without a command", func(r *runsapi.CreateRequest) { r.Type, r.Mode = kernel.RunTypeTask, runsapi.None }, false},
+		{"task with a blank command", func(r *runsapi.CreateRequest) {
+			r.Type, r.Mode, r.Task = kernel.RunTypeTask, runsapi.None, &kernel.Task{Command: " "}
+		}, false},
+		{"command on a proposed run", func(r *runsapi.CreateRequest) { r.Task = &kernel.Task{Command: "make"} }, false},
+		{"tracked runtime config", func(r *runsapi.CreateRequest) {
+			r.Type, r.Mode = kernel.RunTypeTracked, runsapi.None
+			r.RuntimeConfig = json.RawMessage(`{"environment":[{"key":"A"}]}`)
+			r.Environment = []runsapi.Variable{{Name: "A", Value: "v"}}
+		}, true},
+		{"runtime config once per commit", func(r *runsapi.CreateRequest) {
+			r.Type, r.RuntimeConfig = kernel.RunTypeTracked, json.RawMessage(`{}`)
+		}, false},
+		{"proposed runtime config", func(r *runsapi.CreateRequest) {
+			r.Mode, r.RuntimeConfig = runsapi.None, json.RawMessage(`{}`)
+		}, false},
+		{"runtime config not an object", func(r *runsapi.CreateRequest) {
+			r.Type, r.Mode, r.RuntimeConfig = kernel.RunTypeTracked, runsapi.None, json.RawMessage(`[]`)
+		}, false},
+		{"environment without a runtime config", func(r *runsapi.CreateRequest) {
+			r.Type, r.Mode = kernel.RunTypeTracked, runsapi.None
+			r.Environment = []runsapi.Variable{{Name: "A", Value: "v"}}
+		}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			request := runsapi.CreateRequest{

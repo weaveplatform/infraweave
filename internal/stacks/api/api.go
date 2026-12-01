@@ -325,6 +325,27 @@ type StackDestroyer interface {
 	Destroy(ctx context.Context, p kernel.Principal, id kernel.ULID) error
 }
 
+// ErrDeleting refuses a delete without destroying resources of a stack
+// whose delete with destroyResources waits for its destroy run.
+var ErrDeleting = errors.New("stacks: the stack is being deleted")
+
+// StackDeletes is the stacks domain's delete of a stack that a domain
+// decided on rather than a caller asked for, such as a scheduled delete.
+// DeleteStack deletes acct's stack id in the transaction ctx carries, as
+// a stack's delete does: with destroy, it creates the stack's DESTROY
+// run, triggered by by, and marks the stack deleting until that run ends;
+// without, it deletes the stack and every guard's rows of it at once. A
+// stack protected from deletion is refused with a *kernel.Invalid, one
+// whose destroy run cannot be created with an *Undestroyable, and a
+// delete without destroy of a deleting stack with ErrDeleting; a delete
+// with destroy of a deleting stack does nothing. ErrNotFound when the
+// account lacks the stack.
+//
+// ref: decision 0008 § "Destroy on delete"
+type StackDeletes interface {
+	DeleteStack(ctx context.Context, acct kernel.AccountID, id kernel.ULID, destroy bool, by string) error
+}
+
 // Undestroyable is a destroy run the runs domain refuses, with Detail
 // saying why as the API answers it, and LockedBy naming the holder of the
 // stack's lock when another caller's lock refuses it.

@@ -21,14 +21,31 @@
 // stacksapi.StackGuard, which deletes a deleted stack's schedules and
 // lets a moved one keep them.
 //
+// Source is the schedules as the scheduler's cron.Source: each tick it
+// locks the due rows FOR UPDATE SKIP LOCKED, enqueues a FireKind job per
+// row keyed by the schedule and its fire time with policy Ignore, and
+// moves each row to its first fire time after now, so every replica may
+// tick and a schedule missed while none did fires once; a fired timestamp
+// fires no more. Handle is that job's handler, which the queue runs only
+// for an account entitled to Feature: in one transaction completed with
+// CompleteTx it creates a run schedule's TRACKED run or a task
+// schedule's TASK through runsapi.Creator, admitted only while the stack
+// selects a private worker pool, or deletes a delete schedule's stack
+// through stacksapi.StackDeletes, each triggered by TriggeredBy, and
+// records the fire time so a job that runs twice fires once. A fire the
+// stack refuses, on the public pool among them, creates nothing and is
+// logged; a one-shot schedule then moves Postpone on.
+//
 // # Input and output
 //
-// None: the store, the stacks, the authorizer and the runtime
-// configuration check are interfaces its callers pass.
+// None: the store, the stacks, the authorizer, the runtime configuration
+// check, the queue and the runs and stacks domains' ports are interfaces
+// its callers pass. Handle logs each fire that created nothing at info,
+// and Source a schedule whose stored timing no longer parses at warn.
 //
 // # Dependencies
 //
 // It imports the access, runs and stacks api packages, internal/kernel,
-// platform/cron and platform/tx. The schedules domain's assembly
-// constructs it over the pg store.
+// platform/cron, platform/queue and platform/tx, and log/slog. The
+// schedules domain's assembly constructs it over the pg store.
 package core

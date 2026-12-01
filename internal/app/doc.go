@@ -67,8 +67,10 @@
 // table because the token is their credential. In scheduler and all
 // it starts the scheduler role (startScheduler): the queue's workers with
 // the platform's handlers, the outbox's events.fanout and events.consume
-// and blob.delete over the full Store, and the cron ticker over
-// periodic_tasks, after registering each domain's tasks (Domains.cron),
+// and blob.delete over the full Store, each domain's jobs, among them the
+// schedules domain's schedules.fire, and the cron ticker over
+// periodic_tasks and the schedules domain's scheduled_jobs, after
+// registering each domain's tasks (Domains.cron),
 // integrity.orphans, which counts every domain's held IDs whose row is
 // gone against access' keys and logs each column with any at warn
 // (orphansTask), queue.prune, idempotency.purge,

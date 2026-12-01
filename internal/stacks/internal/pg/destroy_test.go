@@ -18,16 +18,75 @@ import (
 // destroyer is a StackDestroyer that records the stacks it is asked to
 // destroy and fails with err.
 type destroyer struct {
-	asked []kernel.ULID
-	err   error
+	asked  []kernel.ULID
+	logins []string
+	err    error
 }
 
-func (d *destroyer) Destroy(_ context.Context, _ kernel.Principal, id kernel.ULID) error {
+func (d *destroyer) Destroy(_ context.Context, p kernel.Principal, id kernel.ULID) error {
 	if d.err != nil {
 		return d.err
 	}
 	d.asked = append(d.asked, id)
+	d.logins = append(d.logins, p.Login)
 	return nil
+}
+
+// TestAccServiceDeleteStack checks the delete another domain decides on:
+// with destroy, the stack's destroy run is asked for as the deleter names
+// it and the stack stays, deleting, which a second such delete leaves as
+// it is and one without destroy refuses with ErrDeleting; without
+// destroy, the stack and each guard's rows go at once. A protected stack
+// and a missing one are refused.
+func TestAccServiceDeleteStack(t *testing.T) {
+	ctx := t.Context()
+	f := newFixture(t)
+	d := &destroyer{}
+	f.svc.BindDestroyer(d)
+	g := &guard{}
+	f.svc.Guard(g)
+	infra, err := f.svc.Create(ctx, f.admin, "", false, "", input("Infra"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.DeleteStack(ctx, f.acct, infra.ID, true, "schedule/one"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.svc.Stack(ctx, f.acct, "infra"); err != nil || !got.Deleting ||
+		!slices.Equal(d.logins, []string{"schedule/one"}) {
+		t.Errorf("a destroying delete: %+v, %v, logins %v", got.Deleting, err, d.logins)
+	}
+	if err := f.svc.DeleteStack(ctx, f.acct, infra.ID, true, "schedule/two"); err != nil || len(d.asked) != 1 {
+		t.Errorf("a second destroying delete = %v, asked %v", err, d.asked)
+	}
+	if err := f.svc.DeleteStack(ctx, f.acct, infra.ID, false, "schedule/three"); !errors.Is(err, stacksapi.ErrDeleting) {
+		t.Errorf("a delete of a deleting stack = %v", err)
+	}
+
+	web, err := f.svc.Create(ctx, f.admin, "", false, "", input("Web"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.DeleteStack(ctx, f.acct, web.ID, false, "schedule/four"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Stack(ctx, f.acct, "web"); !errors.Is(err, stacksapi.ErrNotFound) ||
+		len(g.deleted) != 1 || g.deleted[0].ID != web.ID {
+		t.Errorf("a deleted stack reads %v; guards asked %v", err, g.deleted)
+	}
+
+	in := input("Kept")
+	in.ProtectFromDeletion = new(true)
+	kept, err := f.svc.Create(ctx, f.admin, "", false, "", in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := errors.AsType[*kernel.Invalid](f.svc.DeleteStack(ctx, f.acct, kept.ID, false, "schedule/five")); !ok {
+		t.Error("a protected stack is deleted")
+	}
+	if err := f.svc.DeleteStack(ctx, f.acct, kernel.NewULID(), false, "schedule/six"); !errors.Is(err, stacksapi.ErrNotFound) {
+		t.Errorf("a missing stack's delete = %v", err)
+	}
 }
 
 // TestAccServiceDestroy checks a delete with destroy: refused while no

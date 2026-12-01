@@ -99,6 +99,10 @@ func RegisterEvents(kinds *outbox.Kinds) error {
 // Stacks is what other domains call of this one.
 func (d *Domain) Stacks() stacksapi.Stacks { return d.stacks }
 
+// Deletes is the stack delete a domain above this one decides on itself,
+// such as a scheduled delete.
+func (d *Domain) Deletes() stacksapi.StackDeletes { return d.stacks }
+
 // PoolUsers reads the stacks that select each pool as a caller may read
 // them, which internal/app binds into the workers domain's pool
 // projections.

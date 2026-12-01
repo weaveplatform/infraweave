@@ -913,7 +913,7 @@ func (s *Service) Unlock(ctx context.Context, p kernel.Principal, slug string) (
 
 // ErrDeleting reports a delete of a stack whose delete with
 // destroyResources waits for its destroy run.
-var ErrDeleting = errors.New("stacks: the stack is being deleted")
+var ErrDeleting = stacksapi.ErrDeleting
 
 // Delete deletes p's account's stack slug, when expect accepts its
 // version, and answers it as it was; a stack protected from deletion is
@@ -937,21 +937,47 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, slug string, e
 		if err := expect.Check(st.Version); err != nil {
 			return err //nolint:wrapcheck // kernel.ErrStale is the answer
 		}
-		if st.ProtectFromDeletion {
-			return &kernel.Invalid{Detail: "The stack is protected from deletion; " +
-				"turn protectFromDeletion off first."}
-		}
-		switch {
-		case destroy && st.Deleting:
-			return nil
-		case destroy:
-			return s.destroy(ctx, p, &st)
-		case st.Deleting:
-			return ErrDeleting
-		}
-		return s.remove(ctx, &st)
+		return s.deleteLocked(ctx, p, &st, destroy)
 	})
 	return st, err //nolint:wrapcheck // each step in the transaction names itself
+}
+
+var _ stacksapi.StackDeletes = (*Service)(nil)
+
+// DeleteStack deletes acct's stack id as Delete does, at no version, for
+// a domain that decided to, such as a scheduled delete. The destroy run,
+// when destroy asks for one, is triggered by by.
+//
+// ref: decision 0008 § "Destroy on delete"
+func (s *Service) DeleteStack(ctx context.Context, acct kernel.AccountID, id kernel.ULID, destroy bool, by string) error {
+	//nolint:wrapcheck // each step in the transaction names itself
+	return tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
+		st, err := s.store.Read(ctx, acct, id, true)
+		if err != nil {
+			return err //nolint:wrapcheck // the store names the read
+		}
+		return s.deleteLocked(ctx, kernel.Principal{AccountID: acct, Login: by}, &st, destroy)
+	})
+}
+
+// deleteLocked deletes st, whose row the transaction ctx carries holds
+// locked, as p: refused while it is protected from deletion; with destroy,
+// through its destroy run, which a deleting stack already has; without,
+// at once, unless its destroy run is under way.
+func (s *Service) deleteLocked(ctx context.Context, p kernel.Principal, st *Stack, destroy bool) error {
+	if st.ProtectFromDeletion {
+		return &kernel.Invalid{Detail: "The stack is protected from deletion; " +
+			"turn protectFromDeletion off first."}
+	}
+	switch {
+	case destroy && st.Deleting:
+		return nil
+	case destroy:
+		return s.destroy(ctx, p, st)
+	case st.Deleting:
+		return ErrDeleting
+	}
+	return s.remove(ctx, st)
 }
 
 // destroy creates p's destroy run on st through the bound destroyer and

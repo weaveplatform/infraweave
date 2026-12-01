@@ -114,22 +114,26 @@ Timed schedules fire on private pools only. The `schedules` domain serves the
 `stackScheduledRun*`, `stackScheduledTask*` and `stackScheduledDelete*` routes:
 a schedule on a stack that selects the public pool is accepted and stored like
 any other, as the plan's P16 rule says, and its configuration writes carry no
-private-only check. Its firings create no run while the stack stays on the
-public pool, so moving the stack to a private pool resumes them from the next
-occurrence. There is no timed run producer in this revision. Drift
-configuration is likewise a declared schema without an executing producer.
-Current lifecycle drift refusal and the claim exclusion prove those
-boundaries, not a working drift workflow.
+private-only check. Drift configuration is a declared schema without an
+executing producer; current lifecycle drift refusal and the claim exclusion
+prove those boundaries, not a working drift workflow.
 
-The firing integration uses the existing `runsapi.Creator.Create` transaction
-and `CreateRequest.BeforeCreate` callback. Under the owner/stack creation
-fence, admission checks that the locked stack still selects a private pool
-before inserting the timed run, and a firing on a public-pool stack creates
-none. Timed fires must use `Mode=None` with their job/fire deduplication
-committed in the same transaction: `OncePerCommit` intentionally skips
-admission callbacks for reused runs. Real public refusal and private timed
-firing acceptance remain required before the schedule criterion is complete;
-no unused scheduled provenance or producer execution is claimed here.
+Each scheduler replica's ticker locks the due `scheduled_jobs` rows and
+enqueues one `schedules.fire` job per row and fire time, whose
+`<schedule>@<fire time>` unique key with policy `Ignore` fires each time once
+across replicas. The fire job creates a scheduled run or task through
+`runsapi.Creator.Create` with `Mode=None`, in the transaction that records the
+fire time on the schedule and completes the job with `CompleteTx`; `OncePerCommit`
+is never used, since it skips admission callbacks for reused runs. Its
+`CreateRequest.BeforeCreate` callback runs under the owner and stack creation
+fence and refuses a stack that selects the public pool, so a firing on a
+public-pool stack creates no run. A scheduled delete reads the pool from the
+stack row the fire job holds locked and deletes nothing on the public pool.
+Either way the fire is logged: a cron schedule keeps its next occurrence, so
+moving the stack to a private pool resumes it from there, and a one-shot
+schedule moves 15 minutes on, as Spacelift postpones a public-pool stack's
+scheduled delete
+([capture](../../test/fixtures/captures/scheduled-delete-postponement/README.md)).
 
 ## Read projections
 

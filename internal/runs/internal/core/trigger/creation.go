@@ -22,13 +22,19 @@ var _ runsapi.Creator = (*Service)(nil)
 // Create is a trusted domain trigger, joining its caller's fenced transaction.
 // It preserves the source branch and requires an explicit deduplication mode;
 // the human Trigger operation keeps its existing authorization and reuse rules.
+// A task, and a tracked run with a custom runtime configuration, always
+// create a fresh run, so they take Mode None; the configuration's variables
+// join the run's sealed overrides as a trigger's do.
 func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi.CreatedRun, error) {
 	if !tx.In(ctx) {
 		return runsapi.CreatedRun{}, runsapi.ErrNoTransaction
 	}
 	if in.Account.IsZero() || in.Stack.IsZero() || in.Commit.Hash == "" || in.TriggeredBy == "" ||
-		(in.Type != kernel.RunTypeTracked && in.Type != kernel.RunTypeProposed) ||
+		(in.Type != kernel.RunTypeTracked && in.Type != kernel.RunTypeProposed && in.Type != kernel.RunTypeTask) ||
 		(in.Mode != runsapi.None && in.Mode != runsapi.OncePerCommit) {
+		return runsapi.CreatedRun{}, runsapi.ErrCreationInput
+	}
+	if !creationShape(in) {
 		return runsapi.CreatedRun{}, runsapi.ErrCreationInput
 	}
 	if in.Priority != "" && !in.Priority.Valid() || in.PolicyLockCaller != "" &&
@@ -49,10 +55,15 @@ func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi
 	if err := s.d.Spaces.Hold(ctx, in.Account, settings.Space); err != nil {
 		return runsapi.CreatedRun{}, err //nolint:wrapcheck // the access domain names the owner refusal
 	}
+	var overrides []lifecycle.Override
+	for _, v := range in.Environment {
+		overrides = append(overrides, lifecycle.Override{Name: v.Name, Value: v.Value})
+	}
 	run, created, err := s.d.Lifecycle.Create(ctx, lifecycle.NewRun{
 		Account: in.Account, Stack: in.Stack, Type: in.Type, Commit: stacksapi.Commit(in.Commit),
 		Actor:    lifecycle.Actor{Caller: in.PolicyLockCaller, Login: in.TriggeredBy},
-		Priority: in.Priority, Receipts: receipts,
+		Priority: in.Priority, Receipts: receipts, Task: in.Task, Note: in.Note,
+		RuntimeConfig: in.RuntimeConfig, Overrides: overrides,
 		AlwaysCreate: in.Mode == runsapi.None, OncePerCommit: in.Mode == runsapi.OncePerCommit,
 		BeforeCreate: in.BeforeCreate,
 	})
@@ -63,6 +74,26 @@ func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi
 		return runsapi.CreatedRun{}, err //nolint:wrapcheck // the lifecycle or admission check names the refusal
 	}
 	return runsapi.CreatedRun{ID: run.ID, Created: created}, nil
+}
+
+// creationShape reports whether in's task and runtime configuration fit its
+// type: a task exactly on a TASK run, with a command kernel.Task.Check
+// accepts; a runtime configuration, a JSON object, and its variables only
+// on a TRACKED run; and either only with Mode None, since both always
+// create a fresh run.
+func creationShape(in runsapi.CreateRequest) bool {
+	if (in.Type == kernel.RunTypeTask) != (in.Task != nil) {
+		return false
+	}
+	if in.Task != nil && (in.Task.Check("/command") != nil || in.Mode != runsapi.None) {
+		return false
+	}
+	if in.RuntimeConfig == nil {
+		return len(in.Environment) == 0
+	}
+	var object map[string]json.RawMessage
+	return in.Type == kernel.RunTypeTracked && in.Mode == runsapi.None &&
+		json.Unmarshal(in.RuntimeConfig, &object) == nil && object != nil
 }
 
 func creationReceipts(in []runsapi.PolicyReceipt) ([]policyapi.Receipt, error) {
