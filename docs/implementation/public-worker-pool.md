@@ -110,24 +110,26 @@ keeps its priority tiers, drift limits and pool selection.
 
 ### Schedule producer dependency
 
-The accepted contract also requires timed schedules to select a private pool.
-The declared `stackScheduledRun*`, `stackScheduledTask*` and
-`stackScheduledDelete*` routes still use generated unimplemented handlers, and
-there is no timed run producer in this revision. Drift configuration is likewise
-a declared schema without an executing producer. A uniform `501` is not proof
-of a public-specific restriction. Current lifecycle drift refusal and the claim
-exclusion prove those boundaries, not a working drift workflow.
+Timed schedules fire on private pools only. The `schedules` domain serves the
+`stackScheduledRun*`, `stackScheduledTask*` and `stackScheduledDelete*` routes:
+a schedule on a stack that selects the public pool is accepted and stored like
+any other, as the plan's P16 rule says, and its configuration writes carry no
+private-only check. Its firings create no run while the stack stays on the
+public pool, so moving the stack to a private pool resumes them from the next
+occurrence. There is no timed run producer in this revision. Drift
+configuration is likewise a declared schema without an executing producer.
+Current lifecycle drift refusal and the claim exclusion prove those
+boundaries, not a working drift workflow.
 
-The proposed integration for the future schedule owner uses the existing
-`runsapi.Creator.Create` transaction and `CreateRequest.BeforeCreate` callback.
-Under the owner/stack creation fence, admission must check that the locked stack
-still selects a private pool before inserting the timed run. Schedule
-configuration writes need the same private-only check under their owner fence.
-Timed fires must use `Mode=None` with their job/fire deduplication committed in
-the same transaction: `OncePerCommit` intentionally skips admission callbacks
-for reused runs. Real public refusal and private timed firing acceptance remain
-required before the schedule criterion is complete; no unused scheduled
-provenance or producer execution is claimed here.
+The firing integration uses the existing `runsapi.Creator.Create` transaction
+and `CreateRequest.BeforeCreate` callback. Under the owner/stack creation
+fence, admission checks that the locked stack still selects a private pool
+before inserting the timed run, and a firing on a public-pool stack creates
+none. Timed fires must use `Mode=None` with their job/fire deduplication
+committed in the same transaction: `OncePerCommit` intentionally skips
+admission callbacks for reused runs. Real public refusal and private timed
+firing acceptance remain required before the schedule criterion is complete;
+no unused scheduled provenance or producer execution is claimed here.
 
 ## Read projections
 

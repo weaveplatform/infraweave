@@ -17,6 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policiesassembly "github.com/weaveplatform/infraweave/internal/policies/assembly"
 	runsassembly "github.com/weaveplatform/infraweave/internal/runs/assembly"
+	schedulesassembly "github.com/weaveplatform/infraweave/internal/schedules/assembly"
 	stacksassembly "github.com/weaveplatform/infraweave/internal/stacks/assembly"
 	stateassembly "github.com/weaveplatform/infraweave/internal/state/assembly"
 	vcsassembly "github.com/weaveplatform/infraweave/internal/vcs/assembly"
@@ -48,6 +49,7 @@ func held() []integrity.Held {
 		stateassembly.Held(),
 		cloudassembly.Held(),
 		vcsassembly.Held(),
+		schedulesassembly.Held(),
 		eventsassembly.Held(),
 		workersassembly.Held(),
 	)

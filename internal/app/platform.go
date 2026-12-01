@@ -25,6 +25,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql/schema"
 	policiesassembly "github.com/weaveplatform/infraweave/internal/policies/assembly"
 	runsassembly "github.com/weaveplatform/infraweave/internal/runs/assembly"
+	schedulesassembly "github.com/weaveplatform/infraweave/internal/schedules/assembly"
 	stacksassembly "github.com/weaveplatform/infraweave/internal/stacks/assembly"
 	stateassembly "github.com/weaveplatform/infraweave/internal/state/assembly"
 	vcsassembly "github.com/weaveplatform/infraweave/internal/vcs/assembly"
@@ -51,6 +52,7 @@ func Streams() []migrate.Stream {
 		runsassembly.Stream(),
 		stateassembly.Stream(),
 		vcsassembly.Stream(),
+		schedulesassembly.Stream(),
 		eventsassembly.Stream(),
 	}
 }
@@ -61,7 +63,7 @@ func SealedColumns() []crypt.Column {
 	return slices.Concat(crypt.Registry(), accessassembly.SealedColumns(),
 		configurationassembly.SealedColumns(), vcsassembly.SealedColumns(),
 		workersassembly.SealedColumns(), runsassembly.SealedColumns(), policiesassembly.SealedColumns(),
-		cloudassembly.SealedColumns())
+		cloudassembly.SealedColumns(), schedulesassembly.SealedColumns())
 }
 
 // openDatabase opens PostgreSQL and brings its schema to this binary's:

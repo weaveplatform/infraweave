@@ -431,6 +431,22 @@ linters:
             - github.com/weaveplatform/infraweave/internal/kernel$
             - github.com/weaveplatform/infraweave/internal/kernel/
             - github.com/weaveplatform/infraweave/internal/platform/
+        graph-schedules:
+          list-mode: lax
+          files:
+            - "**/internal/schedules/**"
+          deny:
+            - pkg: github.com/weaveplatform/infraweave/internal
+              desc: schedules imports only the api/ packages its row of the declared graph names
+          allow:
+            - github.com/weaveplatform/infraweave/internal/schedules/
+            - github.com/weaveplatform/infraweave/internal/features/api$
+            - github.com/weaveplatform/infraweave/internal/access/api$
+            - github.com/weaveplatform/infraweave/internal/stacks/api$
+            - github.com/weaveplatform/infraweave/internal/runs/api$
+            - github.com/weaveplatform/infraweave/internal/kernel$
+            - github.com/weaveplatform/infraweave/internal/kernel/
+            - github.com/weaveplatform/infraweave/internal/platform/
         graph-events:
           list-mode: lax
           files:

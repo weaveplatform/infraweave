@@ -28,7 +28,10 @@
 // UNCONFIRMED, its outputs from the same StackStatus, each value the
 // JSON of the tool's output as a string and none for a sensitive output,
 // isStateRollback from the stacksapi.StateRollbacks BindStateRollbacks
-// binds, read once for a whole page and false until one is bound. Unbound
+// binds, read once for a whole page and false until one is bound, and its
+// scheduled runs, tasks and deletes from the stacksapi.StackSchedules
+// BindSchedules binds, read once for a whole page and empty until one is
+// bound. Unbound
 // domain projections retain their empty values. A Terragrunt
 // stack reads back as Terragrunt, its useStateManagement whether
 // infraweave keeps its state and its effectiveVersions the Terragrunt and

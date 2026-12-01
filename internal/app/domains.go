@@ -28,6 +28,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policiesassembly "github.com/weaveplatform/infraweave/internal/policies/assembly"
 	runsassembly "github.com/weaveplatform/infraweave/internal/runs/assembly"
+	schedulesassembly "github.com/weaveplatform/infraweave/internal/schedules/assembly"
 	stacksassembly "github.com/weaveplatform/infraweave/internal/stacks/assembly"
 	stateassembly "github.com/weaveplatform/infraweave/internal/state/assembly"
 	vcsassembly "github.com/weaveplatform/infraweave/internal/vcs/assembly"
@@ -51,6 +52,7 @@ type Domains struct {
 	State         *stateassembly.Domain
 	Cloud         *cloudassembly.Domain
 	VCS           *vcsassembly.Domain
+	Schedules     *schedulesassembly.Domain
 	Events        *eventsassembly.Domain
 	Expressions   *expressionsassembly.Domain
 	// Auth authenticates the API's requests; nil refuses every credential.
@@ -327,6 +329,15 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	runs.BindSources(vcs.RunSources(), vcs.StackSources())
 	stacks.BindIntegrations(vcs.StackIntegrations())
 	stacks.BindPullRequests(vcs.PullRequests())
+	schedules := schedulesassembly.New(schedulesassembly.Deps{
+		DB:      db.Primary(),
+		Keys:    keys,
+		Stacks:  stacks.Stacks(),
+		Authz:   access.Authorizer(),
+		Runtime: runs.RuntimeConfigs(),
+	})
+	stacks.GuardStacks(schedules.StackGuard())
+	stacks.BindSchedules(schedules.Schedules())
 	eventSinks, err := eventsassembly.New(eventsassembly.Deps{
 		DB: db.Primary(), Feedback: vcs.Feedback(), Settings: c.Events.Deliveries,
 	})
@@ -345,6 +356,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		State:         state,
 		Cloud:         cloud,
 		VCS:           vcs,
+		Schedules:     schedules,
 		Events:        eventSinks,
 		Expressions:   expressionsassembly.New(registry),
 		Auth:          access.Authenticator(),

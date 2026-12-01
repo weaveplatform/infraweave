@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	api "github.com/weaveplatform/infraweave/internal/platform/gen/api"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/runtimeconfig"
 )
 
@@ -60,4 +61,36 @@ func resolvedOf(record *runtimeconfig.Record) *api.RuntimeConfig {
 		}
 	}
 	return out
+}
+
+// RuntimeConfigs is runsapi.RuntimeConfigs: Check parses a custom runtime
+// configuration as a trigger's, and Public projects the stored form as a
+// run's customRuntimeConfig.
+type RuntimeConfigs struct{}
+
+var _ runsapi.RuntimeConfigs = RuntimeConfigs{}
+
+// Check parses raw for a stack of vendor; a refused setting is the
+// parser's *kernel.Invalid.
+func (RuntimeConfigs) Check(raw json.RawMessage, vendor string) (runsapi.CheckedRuntimeConfig, error) {
+	in, err := runtimeconfig.Parse(raw, vendor)
+	if err != nil {
+		return runsapi.CheckedRuntimeConfig{}, err //nolint:wrapcheck // the parser names each refused setting
+	}
+	out := runsapi.CheckedRuntimeConfig{Stored: in.Stored()}
+	for _, v := range in.Environment {
+		out.Environment = append(out.Environment, runsapi.Variable{Name: v.Key, Value: v.Value})
+	}
+	return out, nil
+}
+
+// Public is stored as the API's RuntimeConfig, as JSON; a stored form
+// Check did not write is an error.
+func (RuntimeConfigs) Public(stored json.RawMessage) (json.RawMessage, error) {
+	input, err := runtimeconfig.Read(stored)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the reader names the configuration
+	}
+	out, err := json.Marshal(resolvedOf(&runtimeconfig.Record{Configuration: input.Public()}))
+	return out, err //nolint:wrapcheck // the API's types always encode
 }

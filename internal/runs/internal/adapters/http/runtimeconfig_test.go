@@ -99,3 +99,27 @@ func mustYAML(t *testing.T, text string) json.RawMessage {
 	}
 	return raw
 }
+
+// TestUnitRuntimeConfigs checks the schedules domain's view of a custom
+// runtime configuration: Check keeps the variables' values apart from the
+// stored form, and Public projects that form without them.
+func TestUnitRuntimeConfigs(t *testing.T) {
+	var rc RuntimeConfigs
+	got, err := rc.Check(json.RawMessage(
+		`{"beforePlan":["echo hi"],"environment":[{"key":"TOKEN","value":"never-echo"}]}`), "terraform")
+	if err != nil || len(got.Environment) != 1 || got.Environment[0].Name != "TOKEN" ||
+		got.Environment[0].Value != "never-echo" || bytes.Contains(got.Stored, []byte("never-echo")) {
+		t.Fatalf("check = %+v, %v", got, err)
+	}
+	public, err := rc.Public(got.Stored)
+	if err != nil || !bytes.Contains(public, []byte(`"TOKEN"`)) || !bytes.Contains(public, []byte("echo hi")) ||
+		bytes.Contains(public, []byte("never-echo")) {
+		t.Fatalf("public = %s, %v", public, err)
+	}
+	if _, err := rc.Check(json.RawMessage(`{"nope":1}`), "terraform"); err == nil {
+		t.Error("an unknown setting was accepted")
+	}
+	if _, err := rc.Public(json.RawMessage(`broken`)); err == nil {
+		t.Error("a corrupt stored form was projected")
+	}
+}
