@@ -36,9 +36,19 @@ ROOTS = lab.REPO / "test/terraform/platform/workers"
 PLATFORM_ROOTS = lab.REPO / "test/terraform/platform"
 STAGES = ("cluster", "deployment")
 STAGE_OUTPUTS = {"cluster": "cluster", "deployment": "hosting", "platform": "platform"}
-# Platform variables only the coordinator sets: the batch's ownership and
-# the credentials it generates.
-PLATFORM_RESERVED = ("ownership", "operator_keys", "idp", "idp_image")
+# Platform variables only the coordinator sets: the batch's ownership, the
+# credentials it generates and the server image the run pins.
+PLATFORM_RESERVED = ("ownership", "operator_keys", "idp", "idp_image", "image")
+# Deployment variables only the coordinator sets: the batch's ownership and
+# cloud, the cluster stage's output, the platform's origin, and what changes
+# with each commit or publish, so a fixed inputs file never pins it.
+DEPLOYMENT_RESERVED = ("ownership", "cloud", "cluster_stage", "server", "module_revision", "artifacts")
+# Managed pool fields onboarding supplies: the account's ID, which the
+# controller compares with its management key's, and its top space.
+POOL_RESERVED = ("account", "space")
+# The worker-artifacts.json fields the deployment stage's artifacts variable
+# takes.
+ARTIFACT_KEYS = ("revision", "controller_image", "bootstrap_image", "runner_images", "chart")
 # The trust onboarding verifies the platform's origin with; None is the
 # system roots, which every cloud's public certificate chains to.
 TLS_CONTEXT = None
@@ -171,7 +181,7 @@ def read_inputs(cloud, path, bounds, platform=False):
     for stage in STAGES:
         if not isinstance(inputs[stage], dict):
             raise ValueError("inputs." + stage + " must be an object of stage variables")
-        reserved = {"ownership", "cloud", "cluster_stage"} | ({"server"} if stage == "deployment" else set())
+        reserved = set(DEPLOYMENT_RESERVED if stage == "deployment" else ("ownership", "cloud", "cluster_stage"))
         reserved &= set(inputs[stage])
         if reserved:
             raise ValueError("inputs." + stage + " may not set coordinator variables " + ", ".join(sorted(reserved)))
@@ -192,11 +202,55 @@ def read_inputs(cloud, path, bounds, platform=False):
     if not isinstance(pools, list) or not pools or any(not isinstance(p, dict) or type(p.get("capacity")) is not int or
                                                          p["capacity"] < 0 for p in pools):
         raise ValueError("inputs.deployment.pools must list pools with explicit capacity")
+    for pool in pools:
+        reserved = set(POOL_RESERVED) & set(pool) if pool.get("mode") == "Managed" else set()
+        if reserved:
+            raise ValueError("inputs.deployment.pools: a Managed pool may not set " + ", ".join(sorted(reserved)) +
+                             "; the coordinator sets them from onboarding")
     if sum(pool["capacity"] for pool in pools) > bounds["pool_capacity"]:
         raise ValueError("requested pool capacity exceeds the batch bound of " + str(bounds["pool_capacity"]))
     if "setup" in inputs:
         read_setup(cloud, inputs)
     return inputs
+
+
+def read_release(artifacts, server_image):
+    """Read what each run pins afresh: the checkout's commit, the published
+    worker-artifacts.json at path artifacts, and the server image reference.
+
+    The deployment stages take the first two as module_revision and
+    artifacts, the platform stage the image.
+    """
+    if artifacts is None:
+        raise ValueError("no --artifacts worker-artifacts.json was supplied")
+    try:
+        published = json.loads(Path(artifacts).read_text())
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        raise ValueError("--artifacts is not a readable worker-artifacts.json") from None
+    if not isinstance(published, dict) or published.get("schema") != 1 or published.get("kind") != "worker-artifacts":
+        raise ValueError("--artifacts is not a worker-artifacts.json of schema 1")
+    text(published.get("revision"), "worker-artifacts.json revision", r"[0-9a-f]{40}")
+    runners = published.get("runner_images")
+    if not isinstance(runners, dict) or not runners:
+        raise ValueError("worker-artifacts.json runner_images are missing")
+    images = [published.get("controller_image"), published.get("bootstrap_image"), *runners.values()]
+    if any(not isinstance(image, str) or not DIGEST.fullmatch(image) for image in images):
+        raise ValueError("worker-artifacts.json images must be immutable @sha256 references")
+    chart = exact(published.get("chart"), ("source", "version", "digest", "sha256"), "worker-artifacts.json chart")
+    text(chart["source"], "worker-artifacts.json chart source", r"oci://[^\s]+")
+    text(chart["version"], "worker-artifacts.json chart version")
+    text(chart["digest"], "worker-artifacts.json chart digest", r"sha256:[0-9a-f]{64}")
+    text(chart["sha256"], "worker-artifacts.json chart sha256", r"(sha256:)?[0-9a-f]{64}")
+    if server_image is None:
+        raise ValueError("no --server-image was supplied")
+    text(server_image, "--server-image, an @sha256 server image reference,", DIGEST.pattern)
+    try:
+        revision = lab.output("git", "-C", str(lab.REPO), "rev-parse", "HEAD")
+    except (OSError, subprocess.SubprocessError):
+        raise ValueError("the checkout's HEAD commit could not be read") from None
+    text(revision, "the checkout's HEAD commit", r"[0-9a-f]{40}")
+    return {"module_revision": revision, "artifacts": {key: published[key] for key in ARTIFACT_KEYS},
+            "image": server_image}
 
 
 def read_setup(cloud, inputs):
@@ -371,13 +425,24 @@ def google_present(ids, item):
     raise Unavailable("gcloud " + item["kind"] + " readback was refused")
 
 
-def preflight(name, inputs):
-    """Check every required cloud before any mutation and report all problems."""
+def preflight(name, inputs, artifacts=None, server_image=None):
+    """Check every required cloud and the run's pins before any mutation and report all problems.
+
+    Answers the review, each passing cloud's inputs, the batch definition and
+    the release read_release reads, None when it fails.
+    """
     batch = definition(name)
     bounds = batch["bounds"]
     review = {"schema": 1, "batch": name, "definitionSHA256": batch["digest"], "bounds": bounds,
-              "clouds": {}, "passed": False}
+              "release": {"problems": []}, "clouds": {}, "passed": False}
     configs = {}
+    release = None
+    try:
+        release = read_release(artifacts, server_image)
+        review["release"].update(moduleRevision=release["module_revision"],
+                                 artifactsRevision=release["artifacts"]["revision"], serverImage=release["image"])
+    except ValueError as error:
+        review["release"]["problems"].append(str(error))
     for cloud in batch["clouds"]:
         finding = {"root": False, "inputs": False, "credentials": False, "quota": False, "cluster": False, "problems": []}
         review["clouds"][cloud] = finding
@@ -415,12 +480,13 @@ def preflight(name, inputs):
             finding["problems"].append(str(error))
     for cloud in sorted(set(inputs) - set(batch["clouds"])):
         review["clouds"][cloud] = {"problems": ["inputs name a cloud this batch does not select"]}
-    review["passed"] = all(not finding["problems"] for finding in review["clouds"].values())
-    return review, configs, batch
+    review["passed"] = all(not finding["problems"] for finding in [review["release"], *review["clouds"].values()])
+    return review, configs, batch, release
 
 
 def preflight_error(review):
-    problems = [cloud + ": " + problem for cloud, finding in review["clouds"].items() for problem in finding["problems"]]
+    findings = [("release", review["release"]), *review["clouds"].items()]
+    problems = [where + ": " + problem for where, finding in findings for problem in finding["problems"]]
     return RuntimeError("Managed cloud preflight failed; no cloud was provisioned. " + "; ".join(problems))
 
 
@@ -618,6 +684,10 @@ def validate_hosting(cloud, hosting, journal, config, cluster, bounds):
     artifacts = exact(hosting["artifacts"], ("module_revision", "controller_image", "bootstrap_image", "runner_images"),
                       where + " artifacts")
     text(artifacts["module_revision"], where + " module revision", r"[0-9a-f]{40}")
+    pinned = config["deployment"]
+    if (artifacts["module_revision"] != pinned["module_revision"] or
+            artifacts["controller_image"] != pinned["artifacts"]["controller_image"]):
+        raise ValueError(where + " artifacts differ from the revision and worker artifacts this run pins")
     images = [artifacts["controller_image"], artifacts["bootstrap_image"]]
     if not isinstance(artifacts["runner_images"], dict) or not artifacts["runner_images"]:
         raise ValueError(where + " runner images are missing")
@@ -725,10 +795,10 @@ def generate_secrets(stage_directory, helper):
     return value
 
 
-def platform_variables(config, journal, value):
+def platform_variables(config, journal, value, image):
     operator = value["operator"]
     idp = value["idp"]
-    return dict(config["platform"], ownership=ownership(journal),
+    return dict(config["platform"], ownership=ownership(journal), image=image,
                 operator_keys=[{"id": operator["id"], "secret_sha256": hashlib.sha256(operator["secret"].encode()).hexdigest()}],
                 idp={key: idp[key] for key in ("client_id", "client_secret", "user_email", "user_password_bcrypt")},
                 idp_image=lab.image("ImageDex"))
@@ -746,7 +816,7 @@ def validate_platform(cloud, output, journal):
     return {"public_url": output["public_url"], "idp": {"issuer": output["idp"]["issuer"]}}
 
 
-def host_platform(directory, cloud, journal, config, executable, helper, bounds, processes):
+def host_platform(directory, cloud, journal, config, executable, helper, bounds, processes, image):
     """Apply the platform, wait for its public origins, and onboard the batch.
 
     The platform's address and the onboarding record are journaled before
@@ -756,7 +826,7 @@ def host_platform(directory, cloud, journal, config, executable, helper, bounds,
     stage_directory = directory / "clouds" / cloud / "platform"
     value = generate_secrets(stage_directory, helper)
     output = apply_stage(directory, cloud, "platform", journal, config, executable, bounds, processes,
-                         variables=platform_variables(config, journal.value, value))
+                         variables=platform_variables(config, journal.value, value, image))
     platform = validate_platform(cloud, output, journal.value)
     inventory = json.loads(terraform(stage_directory, stage_root(journal.value, cloud, "platform"), executable, "output",
                                      "-no-color", "-json", "inventory", processes=processes, capture=True,
@@ -771,9 +841,15 @@ def host_platform(directory, cloud, journal, config, executable, helper, bounds,
     return platform
 
 
-def attach(config, platform, directory):
-    """Point a cloud's deployment at the batch's platform and its minted key."""
-    config["deployment"]["server"] = {"endpoint": platform["public_url"], "tls": {"system_roots": True}}
+def attach(config, platform, directory, record, release):
+    """Point a cloud's deployment at the batch's platform, its onboarded
+    account and minted key, and the revision and artifacts this run pins."""
+    deployment = config["deployment"]
+    deployment.update(server={"endpoint": platform["public_url"], "tls": {"system_roots": True}},
+                      module_revision=release["module_revision"], artifacts=release["artifacts"])
+    for pool in deployment["pools"]:
+        if pool.get("mode") == "Managed":
+            pool.update(account=record["accountId"], space=record["space"])
     if "setup" in config and config["deployment"].get("management_credentials_ref"):
         config["setup"]["management_credentials"] = str(directory / "onboarding" / "controller.json")
 
@@ -973,11 +1049,15 @@ def bounded(clouds, parallelism, work, processes):
     return results, errors
 
 
-def up(directory, name, executable, helper, owner, inputs, processes=None):
-    """Provision the control plane and every selected cloud for one new owner."""
+def up(directory, name, executable, helper, owner, inputs, processes=None, artifacts=None, server_image=None):
+    """Provision the control plane and every selected cloud for one new owner.
+
+    artifacts and server_image are read_release's: the published
+    worker-artifacts.json path and the server image reference.
+    """
     processes = processes or Processes()
     directory.mkdir(mode=0o700, parents=True, exist_ok=False)
-    review, configs, batch = preflight(name, inputs)
+    review, configs, batch, release = preflight(name, inputs, artifacts, server_image)
     expires = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=batch["bounds"]["ttl_minutes"])
     journal = Journal(directory, {
         "schema": 1, "kind": "managed-cloud-workers", "owner": owner, "batch": name, "terraform": executable,
@@ -999,16 +1079,17 @@ def up(directory, name, executable, helper, owner, inputs, processes=None):
         raise preflight_error(review)
     lab.up(directory / "platform", name, executable, helper, owner)
     host = batch["platform"]
-    platform = host_platform(directory, host, journal, configs[host], executable, helper, batch["bounds"], processes)
+    platform = host_platform(directory, host, journal, configs[host], executable, helper, batch["bounds"], processes,
+                             release["image"])
+    record = journal.value["clouds"][host]["onboarding"]
     for cloud in batch["clouds"]:
-        attach(configs[cloud], platform, directory)
+        attach(configs[cloud], platform, directory, record, release)
     hosting, errors = bounded(batch["clouds"], batch["bounds"]["parallelism"],
                               lambda cloud: provision(directory, cloud, journal, configs[cloud], executable, batch["bounds"],
                                                       processes), processes)
     if errors:
         raise RuntimeError("Managed cloud provisioning failed; every owned cloud enters cleanup. " +
                            "; ".join(cloud + ": " + error for cloud, error in sorted(errors.items())))
-    record = journal.value["clouds"][host]["onboarding"]
     workers = {"schema": 1, "owner": owner, "batch": name, "hosting": [hosting[cloud] for cloud in batch["clouds"]],
                "platform": {"provider": host, "public_url": platform["public_url"],
                             "organization": record["organization"], "account": record["account"],
@@ -1271,7 +1352,8 @@ class Lifecycle:
         definition(args.batch)
 
     def up(self, directory, owner):
-        return up(directory, self.args.batch, self.args.terraform, self.args.helper, owner, self.inputs, self.processes)
+        return up(directory, self.args.batch, self.args.terraform, self.args.helper, owner, self.inputs, self.processes,
+                  getattr(self.args, "artifacts", None), getattr(self.args, "server_image", None))
 
     def down(self, directory):
         return down(directory)

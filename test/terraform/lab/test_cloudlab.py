@@ -38,6 +38,17 @@ IDS = {
     "google": {"project_id": "iw-lab-project", "project_number": "987654321", "location": "europe-west1"},
 }
 IMAGE = "ghcr.io/weaveplatform/fixture@sha256:" + "a" * 64
+SERVER_IMAGE = "ghcr.io/weaveplatform/infraweave@sha256:" + "b" * 64
+REVISION = "0123456789abcdef0123456789abcdef01234567"
+# worker-artifacts.json as worker-artifacts.yml publishes it; the fields
+# besides cloud.ARTIFACT_KEYS never reach a stage.
+ARTIFACTS = {"schema": 1, "kind": "worker-artifacts", "version": "0.0.0-main.0123456789ab", "revision": REVISION,
+             "controller_image": IMAGE, "bootstrap_image": IMAGE, "platforms": ["linux/amd64", "linux/arm64"],
+             "binaries": {}, "fips": {}, "runner_images": {"terraform": IMAGE},
+             "chart": {"source": "oci://ghcr.io/weaveplatform/charts/infraweave-workers", "version": "0.0.0-main.0123456789ab",
+                       "digest": "sha256:" + "c" * 64, "sha256": "sha256:" + "d" * 64},
+             "signature": {"identity": "worker-artifacts.yml", "issuer": "https://token.actions.githubusercontent.com"}}
+ACCOUNT_ID = "01JACC0VNTS000000000000000"
 
 CLUSTER_ROOT = """
 terraform {
@@ -93,8 +104,9 @@ variable "idp" {
   sensitive = true
 }
 variable "idp_image" { type = string }
+variable "image" { type = string }
 resource "terraform_data" "platform" {
-  input = { tags = { "io.infraweave.lab.owner" = var.ownership.owner }, image = var.idp_image }
+  input = { tags = { "io.infraweave.lab.owner" = var.ownership.owner }, image = var.image, idp_image = var.idp_image }
 }
 output "platform" {
   value = {
@@ -125,6 +137,8 @@ variable "server" {
   type = object({ endpoint = string, tls = object({ system_roots = bool }) })
 }
 variable "pools" { type = any }
+variable "module_revision" { type = string }
+variable "artifacts" { type = any }
 variable "reported_owner" {
   type    = string
   default = ""
@@ -143,9 +157,8 @@ output "hosting" {
     namespace = { name = "iw-workers", uid = terraform_data.installation.id, owned = true },
     installation = { release_name = "infraweave-workers", chart_version = "0.1.0", chart_sha256 = sha256("chart"),
                      controller_service_account = "controller", run_service_account = "run", crds_owned = true },
-    artifacts = { module_revision = "0123456789abcdef0123456789abcdef01234567",
-                  controller_image = "%(image)s", bootstrap_image = "%(image)s",
-                  runner_images = { terraform = "%(image)s" } },
+    artifacts = { module_revision = var.module_revision, controller_image = var.artifacts.controller_image,
+                  bootstrap_image = var.artifacts.bootstrap_image, runner_images = var.artifacts.runner_images },
     pools = [for pool in var.pools : { resource_name = pool.resource_name, resource_uid = "uid-${pool.resource_name}",
              mode = "Managed", requested_pool_id = null, capacity = pool.capacity, credentials_ref = "pool-credentials" }],
     resources = { controller = {} },
@@ -153,7 +166,7 @@ output "hosting" {
                    owner = var.ownership.owner, lifecycle = "setup" }]
   }
 }
-""" % {"image": IMAGE}
+"""
 
 FAKE_CLI = """#!%s
 import json, os, sys
@@ -282,6 +295,10 @@ class Lab:
         self.failing, self.reported_owner = set(failing), reported_owner or {}
         # onboarding, when given, is the exception onboarding raises.
         self.onboarding, self.onboarded, self.offboarded = onboarding, [], []
+        self.artifacts = root / "worker-artifacts.json"
+        self.artifacts.write_text(json.dumps(ARTIFACTS))
+        # read_release's arguments, as labctl passes them.
+        self.release = {"artifacts": str(self.artifacts), "server_image": SERVER_IMAGE}
 
     def onboard(self, directory, platform, secrets, owner, journal=None, context=None):
         record = {"organization": "iwlab-" + owner[-10:], "account": "lab", "status": "creating"}
@@ -292,7 +309,8 @@ class Lab:
         for name in ("controller", "admin"):
             with open(directory / (name + ".json"), "x", opener=lambda path, flags: os.open(path, flags, 0o600)) as output:
                 json.dump(CONTROLLER, output)
-        record.update(status="onboarded", keys={"controller": CONTROLLER["id"], "admin": CONTROLLER["id"]})
+        record.update(status="onboarded", keys={"controller": CONTROLLER["id"], "admin": CONTROLLER["id"]},
+                      accountId=ACCOUNT_ID, space="lab")
         journal(record)
         return record
 
@@ -344,9 +362,9 @@ def platform_up(directory, _name, _executable, _helper, owner):
     lab.write_json(directory / "acceptance.json", {"owner": owner})
 
 
-def arguments(directory, batch, inputs):
+def arguments(directory, batch, inputs, release):
     return argparse.Namespace(directory=str(directory), batch=batch, terraform=TERRAFORM, helper="infraweave-lab",
-                              features=None, tags=None, fips=False, inputs=inputs)
+                              features=None, tags=None, fips=False, inputs=inputs, **release)
 
 
 def passing_report(_command, **kwargs):
@@ -387,11 +405,11 @@ class CloudBatchTests(unittest.TestCase):
         directory = self.root / "batch"
         with workspace.active(), patch.object(lab, "up", side_effect=platform_up), \
                 patch.object(lab, "down", return_value={"passed": True}) as platform_down, \
-                patch.object(lab, "output", return_value="revision"), \
+                patch.object(lab, "output", return_value=REVISION), \
                 patch.object(lab, "terraform_version", return_value="1.17.2"), \
                 patch.object(lab, "stream_command", side_effect=report) as acceptance:
             try:
-                return directory, lab.run(arguments(directory, batch, inputs)), acceptance, platform_down
+                return directory, lab.run(arguments(directory, batch, inputs, workspace.release)), acceptance, platform_down
             except BaseException as error:  # noqa: BLE001 - the caller asserts on the failure
                 return directory, error, acceptance, platform_down
 
@@ -442,8 +460,16 @@ class CloudBatchTests(unittest.TestCase):
                 ("identifier", lambda d: d["cloud"]["identifiers"].update(account_id="12"), "account_id"),
                 ("discovery", lambda d: d["cloud"]["identifiers"].pop("region"), "exactly"),
                 ("reserved", lambda d: d["cluster"].update(ownership={}), "coordinator"),
-                ("server", lambda d: d["deployment"].update(server={}), "coordinator"),
+                ("server", lambda d: d["deployment"].update(server={}), "coordinator variables server"),
+                ("module-revision", lambda d: d["deployment"].update(module_revision=REVISION),
+                 "coordinator variables module_revision"),
+                ("artifacts", lambda d: d["deployment"].update(artifacts=ARTIFACTS), "coordinator variables artifacts"),
+                ("managed-account", lambda d: d["deployment"]["pools"][0].update(mode="Managed", account=ACCOUNT_ID),
+                 "Managed pool may not set account"),
+                ("managed-space", lambda d: d["deployment"]["pools"][0].update(mode="Managed", space="lab"),
+                 "Managed pool may not set space"),
                 ("platform-reserved", lambda d: d["platform"].update(idp={}), "coordinator"),
+                ("platform-image", lambda d: d["platform"].update(image=SERVER_IMAGE), "coordinator variables image"),
                 ("platform-shape", lambda d: d.update(platform=[]), "object"),
                 ("platform-missing", lambda d: d.pop("platform"), "exactly"),
                 ("mode", lambda d: d["deployment"]["cluster"].update(mode="adopt"), "create or existing"),
@@ -458,6 +484,11 @@ class CloudBatchTests(unittest.TestCase):
                 path.chmod(0o644 if mutate is None else 0o600)
                 with self.assertRaisesRegex(ValueError, message):
                     cloud.read_inputs("aws", path, bounds, platform=True)
+        # An Existing pool names its own account and space.
+        existing = json.loads(json.dumps(original))
+        existing["deployment"]["pools"][0].update(mode="Existing", account=ACCOUNT_ID, space="lab")
+        path.write_text(json.dumps(existing))
+        self.assertEqual(cloud.read_inputs("aws", path, bounds, platform=True)["deployment"]["pools"][0]["space"], "lab")
         # Only the platform cloud takes a platform section.
         path.write_text(json.dumps(original))
         with self.assertRaisesRegex(ValueError, "exactly"):
@@ -467,6 +498,43 @@ class CloudBatchTests(unittest.TestCase):
         for value in (["aws"], ["aws=relative.json"], ["other=/x"], ["aws=/a", "aws=/b"]):
             with self.assertRaises(ValueError):
                 cloud.parse_inputs(value)
+
+    def test_release_pins_the_checkout_and_the_published_artifacts(self):
+        workspace = Lab(self.root)
+        with patch.object(lab, "output", return_value=REVISION) as git:
+            release = cloud.read_release(**workspace.release)
+        git.assert_called_once_with("git", "-C", str(lab.REPO), "rev-parse", "HEAD")
+        self.assertEqual(release["module_revision"], REVISION)
+        self.assertEqual(release["image"], SERVER_IMAGE)
+        self.assertEqual(release["artifacts"], {key: ARTIFACTS[key] for key in cloud.ARTIFACT_KEYS})
+        for name, mutate, image, message in (
+                ("no artifacts", None, SERVER_IMAGE, "no --artifacts"),
+                ("unreadable", "missing", SERVER_IMAGE, "not a readable"),
+                ("kind", lambda d: d.update(kind="server-image"), SERVER_IMAGE, "schema 1"),
+                ("revision", lambda d: d.update(revision="main"), SERVER_IMAGE, "revision"),
+                ("runners", lambda d: d.update(runner_images={}), SERVER_IMAGE, "runner_images"),
+                ("tag", lambda d: d.update(controller_image="ghcr.io/weaveplatform/infraweave-worker:latest"),
+                 SERVER_IMAGE, "immutable"),
+                ("chart", lambda d: d["chart"].pop("digest"), SERVER_IMAGE, "chart must have exactly"),
+                ("chart source", lambda d: d["chart"].update(source="https://ghcr.io/charts"), SERVER_IMAGE, "chart source"),
+                ("no server image", lambda d: None, None, "no --server-image"),
+                ("server tag", lambda d: None, "ghcr.io/weaveplatform/infraweave:latest", "--server-image")):
+            with self.subTest(case=name):
+                path = None
+                if mutate == "missing":
+                    path = str(self.root / "missing.json")
+                elif mutate:
+                    candidate = json.loads(json.dumps(ARTIFACTS))
+                    mutate(candidate)
+                    path = str(self.root / "candidate.json")
+                    Path(path).write_text(json.dumps(candidate))
+                with patch.object(lab, "output", return_value=REVISION), self.assertRaisesRegex(ValueError, message):
+                    cloud.read_release(path, image)
+        with patch.object(lab, "output", return_value="dirty"), self.assertRaisesRegex(ValueError, "HEAD commit"):
+            cloud.read_release(**workspace.release)
+        with patch.object(lab, "output", side_effect=subprocess.CalledProcessError(128, "git")), \
+                self.assertRaisesRegex(ValueError, "HEAD commit could not be read"):
+            cloud.read_release(**workspace.release)
 
     def test_preflight_reports_every_required_cloud_and_never_skips(self):
         workspace = Lab(self.root)
@@ -479,7 +547,7 @@ class CloudBatchTests(unittest.TestCase):
         ])
         shutil.rmtree(workspace.roots / "google" / "deployment")
         with workspace.active():
-            review, configs, _definition = cloud.preflight("workers-multicloud", inputs)
+            review, configs, _definition, _release = cloud.preflight("workers-multicloud", inputs)
         self.assertFalse(review["passed"])
         self.assertEqual(configs, {})
         self.assertIn("different account", " ".join(review["clouds"]["aws"]["problems"]))
@@ -487,9 +555,10 @@ class CloudBatchTests(unittest.TestCase):
         google = " ".join(review["clouds"]["google"]["problems"])
         self.assertIn("deployment", google)
         self.assertIn("no private inputs", google)
+        self.assertEqual(review["release"]["problems"], ["no --artifacts worker-artifacts.json was supplied"])
         self.assertNotIn(IDS["aws"]["account_id"], json.dumps(review))
         message = str(cloud.preflight_error(review))
-        for name in ("aws", "azure", "google"):
+        for name in ("release", "aws", "azure", "google"):
             self.assertIn(name + ":", message)
         # Preflight reads identity and quota only; nothing can mutate.
         for call in workspace.calls.read_text().splitlines():
@@ -516,7 +585,7 @@ class CloudBatchTests(unittest.TestCase):
                 inputs = cloud.parse_inputs(workspace.inputs(["aws"], "https://127.0.0.1:1", **extra))
                 workspace.answer(overrides)
                 with workspace.active():
-                    review, _configs, _definition = cloud.preflight("workers-aws", inputs)
+                    review, _configs, _definition, _release = cloud.preflight("workers-aws", inputs, **workspace.release)
                 self.assertFalse(review["passed"])
                 self.assertIn(message, " ".join(review["clouds"]["aws"]["problems"]))
         workspace.answer([{"cli": "aws", "match": ["eks describe-cluster"],
@@ -524,8 +593,9 @@ class CloudBatchTests(unittest.TestCase):
         inputs = cloud.parse_inputs(workspace.inputs(["aws"], "https://127.0.0.1:1", cluster={
             "mode": "existing", "name": "lab-workers", "existing_id": "arn"}))
         with workspace.active():
-            self.assertTrue(cloud.preflight("workers-aws", inputs)[0]["passed"])
-            self.assertFalse(cloud.preflight("workers-aws", {})[0]["passed"])
+            self.assertTrue(cloud.preflight("workers-aws", inputs, **workspace.release)[0]["passed"])
+            self.assertFalse(cloud.preflight("workers-aws", {}, **workspace.release)[0]["passed"])
+            self.assertFalse(cloud.preflight("workers-aws", inputs)[0]["passed"])
 
     def test_multicloud_batch_applies_runs_and_verifies_absence_with_real_terraform(self):
         workspace = Lab(self.root)
@@ -607,6 +677,17 @@ class CloudBatchTests(unittest.TestCase):
         config = staged.call_args_list[2].args[4]
         self.assertEqual(config["deployment"]["server"], {"endpoint": "https://aws.lab.example.test",
                                                           "tls": {"system_roots": True}})
+        # Each Managed pool serves the onboarded account's top space, and the
+        # stages pin this checkout, its published worker artifacts and the
+        # server image.
+        self.assertEqual([(pool["account"], pool["space"]) for pool in config["deployment"]["pools"]],
+                         [(ACCOUNT_ID, "lab")])
+        self.assertEqual(config["deployment"]["module_revision"], REVISION)
+        self.assertEqual(config["deployment"]["artifacts"], {key: ARTIFACTS[key] for key in cloud.ARTIFACT_KEYS})
+        self.assertEqual(staged.call_args_list[0].kwargs["variables"]["image"], SERVER_IMAGE)
+        review = lab.read_json(directory / "evidence/review.json")
+        self.assertEqual(review["release"], {"problems": [], "moduleRevision": REVISION, "artifactsRevision": REVISION,
+                                             "serverImage": SERVER_IMAGE})
         self.assertEqual(config["setup"]["management_credentials"], str(directory / "onboarding/controller.json"))
         calls = workspace.calls.read_text()
         # The helper hashes both passwords from standard input alone.
@@ -619,7 +700,9 @@ class CloudBatchTests(unittest.TestCase):
                    "idp": {"client_id": "infraweave-lab", "client_secret": "c" * 43, "user_email": cloud.LAB_USER,
                            "user_password": "user-password", "user_password_bcrypt": "$2a$12$hash"}}
         journal = {"owner": "iw-lab-owner", "batch": "workers-aws", "expiresAt": "2026-01-01T00:00:00Z"}
-        variables = cloud.platform_variables({"platform": {"domain_name": "lab.example.test"}}, journal, secrets)
+        variables = cloud.platform_variables({"platform": {"domain_name": "lab.example.test"}}, journal, secrets,
+                                             SERVER_IMAGE)
+        self.assertEqual(variables["image"], SERVER_IMAGE)
         self.assertEqual(variables["operator_keys"], [{"id": "01JABCDEFGHJKMNPQRSTVWXYZ0",
                                                         "secret_sha256": __import__("hashlib").sha256(b"operator-secret").hexdigest()}])
         self.assertNotIn("user_password", variables["idp"])
@@ -662,7 +745,7 @@ class CloudBatchTests(unittest.TestCase):
         with cluster_api(workspace.cert, workspace.key) as endpoint, workspace.active(), \
                 patch.object(lab, "up", side_effect=platform_up), patch.object(lab, "down", return_value={"passed": True}):
             cloud.up(directory, "workers-aws", TERRAFORM, "infraweave-lab", "iw-lab-owned",
-                     cloud.parse_inputs(workspace.inputs(["aws"], endpoint)))
+                     cloud.parse_inputs(workspace.inputs(["aws"], endpoint)), **workspace.release)
             with patch.object(cloud.onboarding, "offboard", side_effect=RuntimeError("organization delete answered 503")):
                 with self.assertRaisesRegex(RuntimeError, "could not verify absence"):
                     cloud.down(directory)
@@ -933,9 +1016,9 @@ class CloudBatchTests(unittest.TestCase):
         with cluster_api(workspace.cert, workspace.key) as endpoint, workspace.active(), \
                 patch.object(lab, "up", side_effect=platform_up), patch.object(lab, "down", return_value={"passed": True}):
             inputs = cloud.parse_inputs(workspace.inputs(["aws"], endpoint))
-            cloud.up(directory, "workers-aws", TERRAFORM, "infraweave-lab", "iw-lab-owned", inputs)
+            cloud.up(directory, "workers-aws", TERRAFORM, "infraweave-lab", "iw-lab-owned", inputs, **workspace.release)
             with self.assertRaises(FileExistsError):
-                cloud.up(directory, "workers-aws", TERRAFORM, "infraweave-lab", "iw-lab-adopter", inputs)
+                cloud.up(directory, "workers-aws", TERRAFORM, "infraweave-lab", "iw-lab-adopter", inputs, **workspace.release)
             journal = lab.read_json(directory / "deployment.json")
             lab.write_json(directory / "deployment.json", dict(journal, owner="iw-lab-foreign"))
             with self.assertRaisesRegex(RuntimeError, "could not verify absence"):
@@ -954,7 +1037,7 @@ class CloudBatchTests(unittest.TestCase):
         with cluster_api(workspace.cert, workspace.key) as endpoint, workspace.active(), \
                 patch.object(lab, "up", side_effect=platform_up), patch.object(lab, "down", return_value={"passed": True}):
             inputs = cloud.parse_inputs(workspace.inputs(["azure"], endpoint))
-            cloud.up(directory, "workers-azure", TERRAFORM, "infraweave-lab", "iw-lab-owned", inputs)
+            cloud.up(directory, "workers-azure", TERRAFORM, "infraweave-lab", "iw-lab-owned", inputs, **workspace.release)
             workspace.answer([{"cli": "az", "match": ["resource list"], "exit": 1, "stderr": "AuthorizationFailed"}])
             with self.assertRaisesRegex(RuntimeError, "could not verify absence"):
                 cloud.down(directory)

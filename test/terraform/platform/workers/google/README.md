@@ -73,7 +73,8 @@ a cluster administrator.
 
 The coordinator's `--inputs google=/absolute/path` file is private (0600),
 names the project and holds no credential. The coordinator adds `ownership`,
-`cloud` and, for `deployment/`, `cluster_stage`:
+`cloud` and, for `deployment/`, `cluster_stage` and the values below, and
+refuses inputs that set them:
 
 ```json
 {
@@ -94,13 +95,11 @@ names the project and holds no credential. The coordinator adds `ownership`,
                 "node_pool": "workers"},
     "namespace": {"name": "iw-workers", "setup_owned": true},
     "installation": {"release_name": "workers", "crds": "owned"},
-    "artifacts": "<worker-artifacts.json's revision, controller_image, bootstrap_image, runner_images and chart>",
-    "module_revision": "<this checkout's full commit>",
     "management_credentials_ref": {"name": "management", "id_key": "id", "secret_key": "secret"},
     "pools": [
-      {"resource_name": "build", "mode": "Managed", "account": "<account ULID>", "space": "<space ULID>",
+      {"resource_name": "build", "mode": "Managed",
        "capacity": 2, "credentials_ref": "build-credentials", "settings": {"name": "GKE build"}},
-      {"resource_name": "deploy", "mode": "Managed", "account": "<account ULID>", "space": "<space ULID>",
+      {"resource_name": "deploy", "mode": "Managed",
        "capacity": 2, "credentials_ref": "deploy-credentials", "settings": {"name": "GKE deploy"}}
     ],
     "resources": {
@@ -115,19 +114,36 @@ names the project and holds no credential. The coordinator adds `ownership`,
 }
 ```
 
-The coordinator sets `server` to the platform's public origin. Three
-`e2-standard-4` nodes stay within the batch's 16 vCPU bound, and a 100 GB
-`pd-balanced` boot disk leaves each node room for several 12 GiB runs once
+The coordinator sets:
+
+- `server`: the platform's public origin, trusted through the system roots.
+- Each Managed pool's `account` and `space`: the ID of the account onboarding
+  creates, which the controller compares with its management key's account,
+  and that account's top space by slug.
+- `module_revision`: this checkout's `HEAD` commit.
+- `artifacts`: `revision`, `controller_image`, `bootstrap_image`,
+  `runner_images` and `chart` of the `worker-artifacts.json` that
+  `labctl.py --artifacts` names: a release's asset
+  (`gh release download v<version> --pattern worker-artifacts.json`), or the
+  `worker-artifacts` artifact of a `worker-artifacts.yml` run on `main`.
+  `managed-cloud-workers.yml` downloads the run of the checkout's commit, or
+  the latest successful one.
+
+So the file holds only what stays fixed across commits and publishes: the
+account, sizes and names. When this cloud hosts the batch's platform, the
+file adds the `platform` section the [lab README](../../../lab/README.md#inputs-and-stage-interface)
+shows.
+
+Three `e2-standard-4` nodes stay within the batch's 16 vCPU bound, and a
+100 GB `pd-balanced` boot disk leaves each node room for several 12 GiB runs once
 GKE's system and eviction reservations are taken; the deployment stage's
 check and `node_capacity` show the actual figure. The public endpoint must
 admit wherever Terraform and the coordinator run: a GitHub-hosted runner has
 no fixed address, so CI needs `0.0.0.0/0`, and IAM and Kubernetes RBAC still
 authorize every request. A local run can narrow it to the operator's
-address. `artifacts` is the release's `worker-artifacts.json`
-(`gh release download v<version> --pattern worker-artifacts.json`, or the
-`worker-artifacts` artifact of a dispatch on `main`); the GHCR packages must
-be public, because the stage resolves the chart's version to its digest
-anonymously and refuses a mismatch. Verify the signatures first, as the
+address. The GHCR packages `artifacts` names must be public, because the
+stage resolves the chart's version to its digest anonymously and refuses a
+mismatch. Verify the signatures first, as the
 [chart's README](../../../../../deploy/helm/infraweave-workers/README.md)
 shows.
 
@@ -163,6 +179,7 @@ The coordinator runs both stages under one owner:
 ```sh
 python3 test/terraform/lab/labctl.py run --batch workers-google --fips \
   --helper /private/tmp/infraweave-lab --directory /private/tmp/new-gke-batch \
+  --artifacts /private/tmp/worker-artifacts.json --server-image "$server_image" \
   --inputs google=/private/tmp/google.json
 ```
 

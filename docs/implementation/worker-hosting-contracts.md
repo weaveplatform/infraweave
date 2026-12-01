@@ -338,7 +338,11 @@ is its runnable reference. The cloud roots meet it as follows:
   `init -lockfile=readonly`.
 - The coordinator adds `ownership`, `cloud` and, for `deployment/`, the
   validated `cluster_stage` to the operator's stage variables, and refuses
-  inputs that set them or carry private key text.
+  inputs that set them or carry private key text. It also sets, and refuses,
+  what changes per run: `server`, the checkout's `module_revision`,
+  `artifacts` from the published `worker-artifacts.json`, each Managed
+  pool's `account` and `space` from onboarding, and the platform stage's
+  server `image`.
 - `cluster/` outputs `cluster = {schema: 1, kind: "worker-cluster", owner,
   batch, provider, id, name, endpoint, ca_certificate, owned, inventory}`. The
   coordinator requires the explicit cluster's provider ID from the mapping
@@ -349,8 +353,8 @@ is its runnable reference. The cloud roots meet it as follows:
   key as the label `io_infraweave_lab_owner`. Cleanup searches by that key and
   reads the exact owned cluster; a denied or failed readback is unknown.
 
-Preflight before the first apply verifies committed stages and locks, private
-inputs, credentials against the explicit IDs, regional vCPU and EKS cluster
+Preflight before the first apply verifies committed stages and locks, the
+run's published worker artifacts and server image, private inputs, credentials against the explicit IDs, regional vCPU and EKS cluster
 quota headroom, and any existing cluster's readiness. Every selected cloud is
 required; none is skipped.
 

@@ -12,7 +12,10 @@ name: go | infraweave managed cloud worker labs
 # workers-cloud environment's required reviewers approve the billable run,
 # and its branch rule admits only main. GitHub's OIDC token is federated to
 # each cloud; no key is stored. Each cloud's inputs file is an environment
-# secret because it names the cloud's account; it holds no credential.
+# secret because it names the cloud's account; it holds no credential, and
+# nothing that changes per run: the coordinator sets each pool's account
+# and space from onboarding, the module revision from this checkout, and
+# the worker artifacts and server image from their published contracts.
 # A selected cloud without its secrets fails preflight: no cloud is skipped.
 # ref: decisions 0016 and 0020
 on:
@@ -43,6 +46,7 @@ jobs:
     timeout-minutes: 240
     environment: workers-cloud
     permissions:
+      actions: read
       contents: read
       id-token: write
     env:
@@ -144,6 +148,38 @@ jobs:
         with:
           install_components: gke-gcloud-auth-plugin
 
+      # The inputs secrets hold only what stays fixed; the worker artifacts
+      # and the server image change with every publish. Each comes from
+      # its publishing workflow's run of this commit on main, or from the
+      # latest successful one when this commit has none.
+      - name: Download the published worker artifacts and server image
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/workers-release"
+          for published in worker-artifacts:worker-artifacts.yml server-image:server-image.yml; do
+            artifact="${published%%:*}"
+            workflow="${published#*:}"
+            run=""
+            for commit in "$REVISION" ""; do
+              run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$workflow" --branch main --status success \
+                ${commit:+--commit "$commit"} --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+              [ -n "$run" ] && break
+            done
+            if [ -z "$run" ]; then
+              echo "::error::no successful $workflow run on main publishes $artifact"
+              exit 1
+            fi
+            gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "$artifact" --dir "$release/$artifact"
+            echo "$artifact: run $run"
+          done
+          image=$(jq -er 'select(.kind == "server-image") | .image' "$release/server-image/server-image.json")
+          echo "artifacts=$release/worker-artifacts/worker-artifacts.json" >> "$GITHUB_OUTPUT"
+          echo "server_image=$image" >> "$GITHUB_OUTPUT"
+
       - name: Write the private cloud inputs
         env:
           CLOUDS: ${{ steps.clouds.outputs.clouds }}
@@ -170,11 +206,15 @@ jobs:
         run: go build -o "$RUNNER_TEMP/infraweave-lab" ./test/acceptance/cmd/infraweave-lab
 
       - name: Run the managed cloud worker batch
+        env:
+          ARTIFACTS: ${{ steps.release.outputs.artifacts }}
+          SERVER_IMAGE: ${{ steps.release.outputs.server_image }}
         run: |
           set -euo pipefail
           mapfile -t inputs < "$RUNNER_TEMP/workers-inputs/arguments"
           python3 test/terraform/lab/labctl.py run --batch "$BATCH" --fips \
-            --directory "$RUNNER_TEMP/infraweave-lab-workers" --helper "$RUNNER_TEMP/infraweave-lab" "${inputs[@]}"
+            --directory "$RUNNER_TEMP/infraweave-lab-workers" --helper "$RUNNER_TEMP/infraweave-lab" \
+            --artifacts "$ARTIFACTS" --server-image "$SERVER_IMAGE" "${inputs[@]}"
 
       # Cancellation or a failed run retries cleanup from the private journal.
       - name: Verify every owned cloud's cleanup
