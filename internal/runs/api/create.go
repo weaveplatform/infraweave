@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -45,7 +46,7 @@ type Commit struct {
 	Branch      string    `json:"branch,omitempty"`
 }
 
-// CreateRequest creates a tracked or proposed run on a resolved commit.
+// CreateRequest creates a tracked, proposed or task run on a resolved commit.
 // Commit.Branch remains the caller's source branch. TriggeredBy identifies the
 // trigger, for example vcs/commit or the user who pressed a provider action.
 // BeforeCreate is an optional transactional admission check: it runs only after
@@ -69,6 +70,17 @@ type CreateRequest struct {
 	ExternalDependencies []string
 	Mode                 DedupMode
 	BeforeCreate         func(context.Context) error
+	// Task is a TASK run's command, which kernel.Task.Check bounds; set
+	// exactly when Type is TASK.
+	Task *kernel.Task
+	// RuntimeConfig is a TRACKED run's custom runtime configuration as
+	// CheckedRuntimeConfig.Stored holds it, nil for none, and Environment
+	// its variables with their values, which the run keeps sealed as a
+	// trigger's runtime configuration does.
+	RuntimeConfig json.RawMessage
+	Environment   []Variable
+	// Note is the creation step's note, empty for none.
+	Note string
 }
 
 // CreatedRun identifies the new or existing run. Created is false only for a

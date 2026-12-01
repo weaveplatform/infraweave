@@ -17,4 +17,11 @@ func TestUnitAssembly(t *testing.T) {
 	if Stream().Name != "schedules" || len(Held()) == 0 || len(SealedColumns()) != 1 {
 		t.Error("the stream or its columns are missing")
 	}
+	if d.Source().Name() != "scheduled_jobs" {
+		t.Error("the ticker's source is misnamed")
+	}
+	if jobs := d.Jobs(); len(jobs) != 1 || jobs[0].Kind.Name != "schedules.fire" ||
+		jobs[0].Options.Feature != "scheduling" || jobs[0].Handler == nil {
+		t.Errorf("jobs %+v", jobs)
+	}
 }

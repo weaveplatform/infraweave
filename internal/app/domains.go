@@ -341,6 +341,10 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Stacks:  stacks.Stacks(),
 		Authz:   access.Authorizer(),
 		Runtime: runs.RuntimeConfigs(),
+		Jobs:    queue.New(db.Primary()),
+		Creator: runs.Creator(),
+		Deletes: stacks.Deletes(),
+		Log:     log,
 	})
 	stacks.GuardStacks(schedules.StackGuard())
 	stacks.BindSchedules(schedules.Schedules())

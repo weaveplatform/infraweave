@@ -7,8 +7,10 @@
 -- fires on cron_schedule, read in timezone, or once at timestamp_schedule;
 -- a delete fires once at timestamp_schedule. next_fire_at is the next time
 -- the ticker fires the row, computed on each write, and null once a
--- timestamp has fired. runtime_config is a run's custom runtime
--- configuration without its variables' values, which
+-- timestamp has fired. fired_at is the latest fire time a fire job acted
+-- on, so a fire job that runs again does nothing; a write clears it, since
+-- a rewritten schedule may name an earlier time. runtime_config is a
+-- run's custom runtime configuration without its variables' values, which
 -- runtime_environment_sealed holds sealed to the row's account_id and id.
 CREATE TABLE scheduled_jobs (
     account_id                 uuid        NOT NULL,
@@ -21,6 +23,7 @@ CREATE TABLE scheduled_jobs (
     timezone                   text,
     timestamp_schedule         timestamptz,
     next_fire_at               timestamptz,
+    fired_at                   timestamptz,
     should_delete_resources    boolean     NOT NULL DEFAULT false,
     runtime_config             jsonb,
     runtime_environment_sealed bytea,

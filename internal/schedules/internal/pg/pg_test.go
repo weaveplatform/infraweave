@@ -278,6 +278,10 @@ func (failing) SealColumn(context.Context, crypt.Column, []string, []byte) ([]by
 	return nil, errSeal
 }
 
+func (failing) OpenColumn(context.Context, crypt.Column, []string, []byte) (crypt.Value, error) {
+	return crypt.Value{}, errSeal
+}
+
 // TestAccSealFails checks that a run whose variables cannot be sealed is
 // not written, and that the stream and its columns are named for the
 // domain.

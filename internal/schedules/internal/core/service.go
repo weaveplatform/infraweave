@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -20,7 +21,9 @@ import (
 // database its writes run a transaction on, the stacks a schedule names
 // and holds, the authorizer that decides a custom runtime configuration's
 // extra action, the runs domain's check of that configuration, and the
-// clock a cron schedule's next time is computed from.
+// clock a cron schedule's next time is computed from; and, to fire, the
+// queue its fire jobs run on, the runs domain's creation of a run and the
+// stacks domain's delete of a stack, logging what a fire refused to Log.
 type Deps struct {
 	Store   Store
 	DB      tx.Beginner
@@ -28,6 +31,10 @@ type Deps struct {
 	Authz   accessapi.Authorizer
 	Runtime runsapi.RuntimeConfigs
 	Now     func() time.Time
+	Jobs    Jobs
+	Creator runsapi.Creator
+	Deletes stacksapi.StackDeletes
+	Log     *slog.Logger
 }
 
 // Service is the schedules domain's logic. Every write runs in one
@@ -40,6 +47,10 @@ type Service struct {
 	authz   accessapi.Authorizer
 	runtime runsapi.RuntimeConfigs
 	now     func() time.Time
+	jobs    Jobs
+	creator runsapi.Creator
+	deletes stacksapi.StackDeletes
+	log     *slog.Logger
 }
 
 // New returns the service over d.
@@ -48,8 +59,13 @@ func New(d Deps) *Service {
 	if now == nil {
 		now = time.Now
 	}
+	log := d.Log
+	if log == nil {
+		log = discard
+	}
 	return &Service{
 		store: d.Store, db: d.DB, stacks: d.Stacks, authz: d.Authz, runtime: d.Runtime, now: now,
+		jobs: d.Jobs, creator: d.Creator, deletes: d.Deletes, log: log,
 	}
 }
 

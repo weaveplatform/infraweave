@@ -111,6 +111,10 @@ func RegisterEvents(kinds *outbox.Kinds) error {
 // Stacks is what other domains call of this one.
 func (d *Domain) Stacks() stacksapi.Stacks { return d.stacks }
 
+// Deletes is the stack delete a domain above this one decides on itself,
+// such as a scheduled delete.
+func (d *Domain) Deletes() stacksapi.StackDeletes { return d.stacks }
+
 // Dependencies reads the account's stack dependency graph for the
 // domains above stacks: a stack's upstreams and dependants, and the
 // transitive closure either way, in the caller's transaction.

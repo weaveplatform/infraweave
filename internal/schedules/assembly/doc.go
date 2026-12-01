@@ -7,9 +7,11 @@
 // schedules in the delete's transaction; Schedules is the stack view's
 // reader, the back edge internal/app binds in the stacks domain; Purge
 // deletes a deleted account's schedules PurgeBatch rows at a time, which
-// internal/app runs for each accessapi.Deleted. Firing the schedules is
-// not the domain's yet: it computes and stores each schedule's next fire
-// time for the ticker that reads it.
+// internal/app runs for each accessapi.Deleted. Source is the
+// scheduled_jobs table as a cron.Source, which internal/app hands the
+// scheduler's ticker, and Jobs the fire job's registration, gated on the
+// scheduling feature, which fires each due time through the runs
+// domain's runsapi.Creator or the stacks domain's stacksapi.StackDeletes.
 //
 // # Input and output
 //
@@ -18,7 +20,7 @@
 // # Dependencies
 //
 // It imports the domain's core, http and pg packages, the access, runs
-// and stacks api packages, internal/kernel, platform/crypt and
-// platform/sql/integrity and migrate. Only internal/app and cmd/ import
-// it, as the constructors rule enforces.
+// and stacks api packages, internal/kernel, platform/cron, crypt and
+// queue, and platform/sql/integrity and migrate. Only internal/app and
+// cmd/ import it, as the constructors rule enforces.
 package assembly

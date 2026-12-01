@@ -20,7 +20,10 @@
 // AwsAttachment list of each stack its caller may read, and StackSchedules
 // what it reads of the schedules domain, each stack's Schedule list. StackDestroyer is what a delete with destroyResources creates its
 // destroy run through, another back edge the runs domain implements, with
-// Undestroyable for a stack that cannot run one. ManagedState is what a
+// Undestroyable for a stack that cannot run one. StackDeletes is the
+// stack's delete a domain decides on itself, such as a scheduled delete,
+// with or without its destroy run, and ErrDeleting its refusal of a
+// stack whose destroy run is under way. ManagedState is what a
 // stack's creation opens its default workspace through when infraweave
 // keeps its state, importing the state file the caller uploaded when the
 // creation names one, a back edge the state domain implements, and
@@ -47,7 +50,7 @@
 // It imports the standard library, internal/kernel and kernel/search. The
 // domains above
 // stacks in the declared graph import it; the stacks domain's assembly
-// implements Stacks and StackDependencies, those domains StackGuard, the configuration domain
+// implements Stacks, StackDeletes and StackDependencies, those domains StackGuard, the configuration domain
 // StackConfiguration, the runs domain StackStatus and StackDestroyer, the
 // state domain ManagedState and StateRollbacks, the cloud domain
 // StackAwsAttachments, the vcs domain StackSources and

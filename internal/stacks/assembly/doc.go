@@ -1,5 +1,6 @@
 // Package assembly constructs the stacks domain over its Deps. Stacks is
-// the stacksapi.Stacks that the domains above it call; SpaceGuard is the
+// the stacksapi.Stacks that the domains above it call, and Deletes the
+// stacksapi.StackDeletes a scheduled delete deletes a stack through; SpaceGuard is the
 // accessapi.SpaceGuard internal/app registers with the access domain, so
 // a space a stack lives in cannot be deleted; PoolGuard is the
 // workersapi.PoolGuard it registers with the workers domain, so a pool a
