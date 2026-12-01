@@ -15,6 +15,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	"github.com/weaveplatform/infraweave/internal/stacks/internal/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/internal/dependency"
 	"github.com/weaveplatform/infraweave/internal/stacks/internal/http"
 	"github.com/weaveplatform/infraweave/internal/stacks/internal/pg"
 )
@@ -311,3 +312,28 @@ func TestAccDependencyRoutes(t *testing.T) {
 
 // store is a fresh dependency store on the fixture's database.
 func (f fixture) store() *pg.Dependencies { return pg.NewDependencies(f.db) }
+
+// TestAccDependencyStoreKeys writes edges the table's keys refuse: one
+// whose upstream was deleted after the service read it answers
+// stacksapi.ErrNotFound, and a second edge between the same stacks an
+// *Exists, so the service names each to the caller.
+func TestAccDependencyStoreKeys(t *testing.T) {
+	f, st := graphFixture(t, "app", "net")
+	ctx := t.Context()
+	store := f.store()
+	edge := func(upstream stacksapi.Stack) dependency.Dependency {
+		d := dependency.Dependency{Account: f.acct, Version: 1}
+		d.ID, d.Stack, d.DependsOn = kernel.NewULID(), st["app"].Stack, upstream
+		return d
+	}
+	gone := stacksapi.Stack{ID: kernel.NewULID(), Account: f.acct, Slug: "gone"}
+	if err := store.Create(ctx, edge(gone)); !errors.Is(err, stacksapi.ErrNotFound) {
+		t.Errorf("an edge to a deleted stack = %v", err)
+	}
+	if err := store.Create(ctx, edge(st["net"].Stack)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Create(ctx, edge(st["net"].Stack)); !errors.As(err, new(*dependency.Exists)) {
+		t.Errorf("a second edge between the same stacks = %v", err)
+	}
+}
