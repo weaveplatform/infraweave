@@ -32,3 +32,12 @@ output "platform_resource_group_name" {
 output "google_federated_credentials" {
   value = { for name, c in azuread_application_federated_identity_credential.google : name => c.credential_id }
 }
+
+# The federated credentials AWS-hosted servers sign in with, by name, and
+# the one the server's own assertions match.
+output "aws_federated_credentials" {
+  value = merge(
+    { for name, c in azuread_application_federated_identity_credential.aws : name => c.credential_id },
+    { for c in azuread_application_federated_identity_credential.platform : "platform" => c.credential_id },
+  )
+}
