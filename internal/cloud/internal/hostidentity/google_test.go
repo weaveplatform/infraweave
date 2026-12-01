@@ -1,4 +1,4 @@
-package gcpidentity_test
+package hostidentity_test
 
 import (
 	"context"
@@ -15,7 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/weaveplatform/infraweave/internal/cloud/identityfake"
-	"github.com/weaveplatform/infraweave/internal/cloud/internal/gcpidentity"
+	"github.com/weaveplatform/infraweave/internal/cloud/internal/hostidentity"
 )
 
 const uniqueID = "104857600000000000001"
@@ -54,23 +54,23 @@ func claims(t *testing.T, tok string) (sub, aud string) {
 
 func TestUnitAudiences(t *testing.T) {
 	f := host(t)
-	src := gcpidentity.NewMetadata(nil)
-	b, err := gcpidentity.Retriever{Src: src}.GetIdentityToken()
+	src := hostidentity.NewMetadata(nil)
+	b, err := hostidentity.Retriever{Src: src, Audience: hostidentity.STSAudience}.GetIdentityToken()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sub, aud := claims(t, string(b)); sub != uniqueID || aud != gcpidentity.AWSAudience {
+	if sub, aud := claims(t, string(b)); sub != uniqueID || aud != hostidentity.STSAudience {
 		t.Fatalf("AWS's token names %s for %s", sub, aud)
 	}
-	tok, err := gcpidentity.Assertion(src)(t.Context())
+	tok, err := hostidentity.Assertion(src, hostidentity.EntraAudience)(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sub, aud := claims(t, tok); sub != uniqueID || aud != gcpidentity.EntraAudience {
+	if sub, aud := claims(t, tok); sub != uniqueID || aud != hostidentity.EntraAudience {
 		t.Fatalf("Entra's token names %s for %s", sub, aud)
 	}
 	calls := f.Calls()
-	if len(calls) != 2 || calls[0].Audience != gcpidentity.AWSAudience || calls[1].Audience != gcpidentity.EntraAudience {
+	if len(calls) != 2 || calls[0].Audience != hostidentity.STSAudience || calls[1].Audience != hostidentity.EntraAudience {
 		t.Fatalf("calls = %+v", calls)
 	}
 }
@@ -80,11 +80,11 @@ func TestUnitMetadataFails(t *testing.T) {
 	f.FailNext(identityfake.Google, 1<<20)
 	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 	defer cancel()
-	_, err := gcpidentity.NewMetadata(&http.Client{}).Token(ctx, gcpidentity.AWSAudience)
+	_, err := hostidentity.NewMetadata(&http.Client{}).Token(ctx, hostidentity.STSAudience)
 	if err == nil || !strings.HasPrefix(err.Error(), "the Google Cloud metadata server: ") {
 		t.Fatalf("Token = %v", err)
 	}
-	if _, err := (gcpidentity.Retriever{Src: stub{}}).GetIdentityToken(); !errors.Is(err, errStub) {
+	if _, err := (hostidentity.Retriever{Src: stub{}, Audience: "a"}).GetIdentityToken(); !errors.Is(err, errStub) {
 		t.Fatalf("GetIdentityToken = %v", err)
 	}
 }
@@ -98,7 +98,7 @@ func TestUnitMetadataEmpty(t *testing.T) {
 	srv := httptest.NewServer(r)
 	t.Cleanup(srv.Close)
 	t.Setenv("GCE_METADATA_HOST", strings.TrimPrefix(srv.URL, "http://"))
-	if _, err := gcpidentity.NewMetadata(nil).Token(t.Context(), gcpidentity.AWSAudience); !errors.Is(err, gcpidentity.ErrEmpty) {
+	if _, err := hostidentity.NewMetadata(nil).Token(t.Context(), hostidentity.STSAudience); !errors.Is(err, hostidentity.ErrEmpty) {
 		t.Fatalf("Token = %v", err)
 	}
 }

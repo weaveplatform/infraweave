@@ -25,6 +25,17 @@
 // admits that role's sessions, and a session of a role that assumes
 // another, chaining them, is held to an hour. The call records the token's
 // claims, whether they verified, and its principal and transitive tags.
+// An IAM OIDC provider of an Entra tenant's v2.0 issuer takes a managed
+// identity's tokens as any other provider's, its client IDs deciding
+// their aud. GetWebIdentityToken is AWS's outbound identity federation:
+// once EnableOutboundFederation turns it on for an account, a signed
+// caller of that account gets a JWT under the account's issuer, whose
+// sub is the ARN of its role, or its own ARN when it is no role's
+// session, with the audiences, algorithm, RS256 or ES384, and lifetime
+// it asks for, and the call records the audiences and the token.
+// AddSession registers a host's role session, as an instance profile,
+// task role or Pod Identity association holds one, and hands its
+// credentials out as the container credentials endpoint does.
 // FailNext and FailRole make it answer with a server error, throttling, a
 // body that is not XML or no answer at all, so the client's handling of
 // each is tested without the real service.
@@ -45,7 +56,15 @@
 // them) answers 400 InvalidIdentityToken, an expired one 400
 // ExpiredTokenException, an issuer it cannot discover 400
 // IDPCommunicationError, and a trust policy that admits none of it 403
-// AccessDenied; no answer holds the token. Issuers are discovered through
+// AccessDenied; no answer holds the token. GetWebIdentityToken needs a
+// known caller, answers 400 ValidationError to no audience or more than
+// ten, another algorithm or a lifetime outside a minute to an hour, and
+// 403 OutboundWebIdentityFederationDisabledException for an account
+// whose federation is off; GET /outbound/<account>/.well-known/openid-configuration
+// and /outbound/<account>/jwks serve an enabled account's issuer, and
+// 404 any other. GET /container-credentials/<access key ID> answers a
+// registered session's credentials as JSON, and 404 any other key.
+// Issuers are discovered through
 // SetIssuerClient's client, and SetClock moves the time tokens expire
 // against. Credentials it issues start ASIA and are callers in turn, as
 // the assumed role.

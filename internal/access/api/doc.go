@@ -52,7 +52,10 @@
 // FederationModule, ErrInvalidToken for any other token presented as one
 // of the first two. FederationTrusts renders the issuer, audience and
 // subject a relying party trusts a caller's runs by before they exist,
-// ErrRunSubject for a subject template that names each run. Runs is the back edge, which the runs domain
+// ErrRunSubject for a subject template that names each run.
+// PlatformAssertions signs the server's own client assertion for an
+// audience under the same issuer, with a subject no run's token holds.
+// Runs is the back edge, which the runs domain
 // implements, that an in-run API token's authentication reads its run's
 // RunAccess through.
 //

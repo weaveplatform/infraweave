@@ -18,6 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/aws"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/azure"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/internal/hostidentity"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/http"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/pg"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
@@ -80,7 +81,9 @@ func (s Settings) Validate() error {
 // are sealed with, the spaces an integration lives in and holds, the
 // accounts whose slugs external IDs start with, the stacks it attaches
 // to and holds, the authorizer, the federation trusts federated
-// credentials are written from, the feature switches with the
+// credentials are written from, the platform assertions the server signs
+// in to Entra ID with under cloud.azure.identity platform, the feature
+// switches with the
 // organization each account belongs to, its settings, the meter the
 // maintenance's alarm is counted on, otel's global one when nil, and,
 // for a test, the STS client's options and the Graph client's.
@@ -88,6 +91,7 @@ type Deps struct {
 	DB           pg.DB
 	Keys         pg.Sealer
 	Trusts       accessapi.FederationTrusts
+	Assertions   accessapi.PlatformAssertions
 	Pools        workersapi.PoolIdentities
 	Spaces       accessapi.Spaces
 	Accounts     accessapi.Accounts
@@ -116,7 +120,14 @@ func New(d Deps) (*Domain, error) {
 	store := pg.New(d.DB)
 	var apps core.Applications
 	if d.Settings.Azure.Configured() {
-		apps = azure.Applications{C: azure.New(d.Settings.Azure, d.Graph)}
+		graph := d.Graph
+		if graph.AWS == nil {
+			graph.AWS = hostidentity.NewAWS(d.Settings.AWS.STSEndpoint, d.STS...)
+		}
+		if graph.Platform == nil && d.Assertions != nil {
+			graph.Platform = platform{d.Assertions}
+		}
+		apps = azure.Applications{C: azure.New(d.Settings.Azure, graph)}
 	}
 	svc := core.New(core.Deps{
 		Store: store, Azure: pg.NewAzure(d.DB, d.Keys), Applications: apps, Trusts: d.Trusts, Pools: d.Pools, DB: d.DB,
@@ -199,6 +210,19 @@ func enabled(features featuresapi.Options, org func(context.Context, kernel.Acco
 		}
 		return err == nil, err //nolint:wrapcheck // the features domain names the read
 	}
+}
+
+// platform is the access domain's platform assertion as a
+// hostidentity.Source.
+type platform struct{ a accessapi.PlatformAssertions }
+
+// Token is the server's own assertion for audience.
+func (p platform) Token(ctx context.Context, audience string) (string, error) {
+	tok, err := p.a.PlatformAssertion(ctx, audience)
+	if err != nil {
+		return "", fmt.Errorf("the platform assertion: %w", err)
+	}
+	return tok.Raw, nil
 }
 
 // roles is the STS client as the service's core.Roles.
