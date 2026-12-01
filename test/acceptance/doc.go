@@ -17,7 +17,9 @@
 // out/<scenario>/. make accept PARTITION=core|terraform-plans|terraform-vcs|terraform|runs|integrations selects one
 // CI partition of Partitions; PARTITION=vcs-lab selects the @vcs-lab
 // scenarios, which reach the real VCS providers only the scheduled vcs-lab
-// job provisions, and which every other run excludes.
+// job provisions, and which every other run excludes; likewise
+// PARTITION=scim-compliance selects the @scim-compliance scenario, which
+// runs scim2-tester against /scim/v2 in the optional SCIM compliance job.
 // INFRAWEAVE_ACCEPT_TAGS narrows a run further, as the job does to one
 // provider's @lab: tag, with a Cucumber tag expression such as
 // "@op:a or (@op:b and not @quarantine)"; godog's ",", "&&" and "~" mean

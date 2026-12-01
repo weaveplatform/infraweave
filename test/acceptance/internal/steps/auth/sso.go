@@ -66,8 +66,11 @@ type ssoProvider struct {
 const ssoCallback = harness.PublicURL + "/auth/oidc/callback"
 
 func (s *ssoSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^two infraweave servers, A and B, on one database, trusting the scenario's OIDC issuers( and SAML identity provider)?(?:, with an expensive budget of (\d+))?$`,
-		s.servers)
+	sc.Step(
+		`^two infraweave servers, A and B, on one database, trusting the scenario's OIDC issuers`+
+			`( and SAML identity provider)?(?:, with an? (expensive|standard) budget of (\d+))?$`,
+		s.servers,
+	)
 	sc.Step(`^the home organization has the OIDC provider "(\w+)" at the (in-process|navikt) issuer, (enabled with the admin login "[^"]+"|disabled)$`, s.provider)
 	sc.Step(`^(the browser|token "\w+") creates the OIDC settings "(\w+)" at the (in-process|navikt) issuer through ([AB])$`,
 		s.createSettings)
@@ -112,10 +115,10 @@ func (s *ssoSteps) register(sc *godog.ScenarioContext) {
 // servers starts the in-process issuer and the shared navikt container,
 // with the scenario's SAML identity provider when withSAML names it, and the
 // scenario's two servers trusting each, with the operator key and, when
-// budget names one, an expensive budget of that many requests that
-// refills too slowly to matter in a scenario, for a scenario whose
-// sign-ins spend more than the default's.
-func (s *ssoSteps) servers(ctx context.Context, withSAML, budget string) error {
+// budget names one, a budget of that many requests of class, expensive or
+// standard, that refills too slowly to matter in a scenario, for a
+// scenario whose requests spend more than the default's.
+func (s *ssoSteps) servers(ctx context.Context, withSAML, class, budget string) error {
 	w := s.w
 	iss, err := deps.StartIssuer()
 	if err != nil {
@@ -133,13 +136,13 @@ func (s *ssoSteps) servers(ctx context.Context, withSAML, budget string) error {
 		w.IDs["saml metadata url"] = s.idp.MetadataURL()
 		pems = append(pems, s.idp.CertPEM()...)
 	}
-	return s.serve(ctx, budget, pems)
+	return s.serve(ctx, class, budget, pems)
 }
 
 // serve starts the scenario's two servers trusting the certificates in
 // pems through auth.oidc_api_keys.ca_file, with the operator key and the
-// expensive budget budget names, and seeds the home and sibling tenants.
-func (s *ssoSteps) serve(ctx context.Context, budget string, pems []byte) error {
+// budget of class budget names, and seeds the home and sibling tenants.
+func (s *ssoSteps) serve(ctx context.Context, class, budget string, pems []byte) error {
 	w := s.w
 	ca := filepath.Join(w.Dir, "oidc-ca.pem")
 	if err := os.WriteFile(ca, pems, 0o600); err != nil {
@@ -154,7 +157,7 @@ func (s *ssoSteps) serve(ctx context.Context, budget string, pems []byte) error 
 		if err != nil {
 			return fmt.Errorf("%w: budget %q: %w", harness.ErrStep, budget, err)
 		}
-		rateLimit = map[string]any{"expensive": map[string]any{"rate": 1e-6, "burst": burst}}
+		rateLimit = map[string]any{class: map[string]any{"rate": 1e-6, "burst": burst}}
 	}
 	for range 2 {
 		if err := w.Start(ctx, rateLimit); err != nil {

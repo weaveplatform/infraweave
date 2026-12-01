@@ -1,0 +1,3 @@
+# scim2-cli runs scim2-tester against /scim/v2; requirements.txt pins it and
+# every dependency with hashes (pip-compile --generate-hashes).
+scim2-cli==0.8.0

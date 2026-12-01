@@ -121,6 +121,7 @@ func TestUnitPlace(t *testing.T) {
 		{[]string{"@vcs-lab", "@kubernetes-lab"}, "vcs-lab"},
 		{[]string{"@postgres", "@managed-cloud-workers"}, "managed-cloud-workers"},
 		{[]string{"@kubernetes-lab", "@managed-cloud-workers"}, "kubernetes-lab"},
+		{[]string{"@oidc", "@postgres", "@scim-compliance"}, "scim-compliance"},
 	} {
 		got, err := harness.Place(tc.tags)
 		if err != nil || got != tc.want {
@@ -138,7 +139,7 @@ func TestUnitPlace(t *testing.T) {
 }
 
 func TestUnitTagExpression(t *testing.T) {
-	ordinary := "~@vcs-lab && ~@kubernetes-lab && ~@managed-cloud-workers"
+	ordinary := "~@vcs-lab && ~@kubernetes-lab && ~@managed-cloud-workers && ~@scim-compliance"
 	credentialPrefix := ordinary + " && ~@terraform-plans && ~@terraform-vcs && ~@terraform && "
 	runPrefix := credentialPrefix + "~@run-credentials && "
 	integrationPrefix := runPrefix + "~@docker && ~@tofu && ~@terragrunt && ~@kubernetes && ~@flows-agent && "
@@ -148,6 +149,7 @@ func TestUnitTagExpression(t *testing.T) {
 		"vcs-lab":               "@vcs-lab",
 		"kubernetes-lab":        "~@vcs-lab && @kubernetes-lab",
 		"managed-cloud-workers": "~@vcs-lab && ~@kubernetes-lab && @managed-cloud-workers",
+		"scim-compliance":       "~@vcs-lab && ~@kubernetes-lab && ~@managed-cloud-workers && @scim-compliance",
 		"terraform-plans":       ordinary + " && @terraform-plans",
 		"terraform-vcs":         ordinary + " && ~@terraform-plans && @terraform-vcs",
 		"terraform":             ordinary + " && ~@terraform-plans && ~@terraform-vcs && @terraform",
@@ -343,7 +345,7 @@ func TestUnitPartitionSelections(t *testing.T) {
 	for id, scenario := range all {
 		tags := pickleTags(scenario)
 		want := !slices.Contains(tags, "@vcs-lab") && !slices.Contains(tags, "@kubernetes-lab") &&
-			!slices.Contains(tags, "@managed-cloud-workers")
+			!slices.Contains(tags, "@managed-cloud-workers") && !slices.Contains(tags, "@scim-compliance")
 		if _, got := withoutLabs[id]; got != want {
 			t.Errorf("default selection of %s: %s = %t, want %t", scenario.Uri, scenario.Name, got, want)
 		}
@@ -353,7 +355,7 @@ func TestUnitPartitionSelections(t *testing.T) {
 // The split must preserve the actual parser's complete previous Terraform
 // selection, with no duplicated or misplaced scenario in any required job.
 func TestUnitTerraformSplitCoverage(t *testing.T) {
-	legacy := godogScenarios(t, "~@vcs-lab && ~@kubernetes-lab && ~@managed-cloud-workers && @terraform")
+	legacy := godogScenarios(t, "~@vcs-lab && ~@kubernetes-lab && ~@managed-cloud-workers && ~@scim-compliance && @terraform")
 	union := map[string]string{}
 	for _, name := range []string{"terraform", "terraform-plans", "terraform-vcs"} {
 		expr, err := harness.TagExpression(name)
@@ -421,7 +423,7 @@ func pickleTags(scenario *messages.Pickle) []string {
 func TestUnitCoreIdentitySplitCoverage(t *testing.T) {
 	legacy := godogScenarios(
 		t,
-		"~@vcs-lab && ~@managed-cloud-workers && ~@terraform-plans && ~@terraform-vcs && ~@terraform && ~@docker && ~@tofu && ~@terragrunt && ~@kubernetes && ~@flows-agent && ~@vcs && ~@github && ~@gitlab && ~@bitbucket-cloud && ~@bitbucket-dc && ~@azure-devops && ~@ai",
+		"~@vcs-lab && ~@managed-cloud-workers && ~@scim-compliance && ~@terraform-plans && ~@terraform-vcs && ~@terraform && ~@docker && ~@tofu && ~@terragrunt && ~@kubernetes && ~@flows-agent && ~@vcs && ~@github && ~@gitlab && ~@bitbucket-cloud && ~@bitbucket-dc && ~@azure-devops && ~@ai",
 	)
 	union := map[string]string{}
 	for _, name := range []string{"core", "identity"} {
@@ -463,7 +465,7 @@ func TestUnitCoreIdentitySplitCoverage(t *testing.T) {
 // runs unseen.
 func TestUnitRunCredentialsSplitCoverage(t *testing.T) {
 	legacy := godogScenarios(t, harness.And(
-		"~@vcs-lab && ~@kubernetes-lab && ~@managed-cloud-workers && ~@terraform-plans && ~@terraform-vcs && ~@terraform",
+		"~@vcs-lab && ~@kubernetes-lab && ~@managed-cloud-workers && ~@scim-compliance && ~@terraform-plans && ~@terraform-vcs && ~@terraform",
 		"@docker,@tofu,@terragrunt,@kubernetes,@flows-agent",
 	))
 	union := map[string]string{}
