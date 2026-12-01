@@ -414,6 +414,33 @@ failure, each stage's Terraform log, with private keys removed and account,
 tenant, subscription and project identifiers replaced by their names. The
 journal, `workers.json`, state, plans and inputs stay private.
 
+While a batch runs, the coordinator prints one timestamped line per step on
+standard error:
+- preflight;
+- the platform apply and its readiness;
+- each onboarding request, by step name;
+- each cloud's cluster, setup and deployment, with durations;
+- each cleanup stage, offboarding and the readback outcome.
+
+During a long Terraform run, it prints a heartbeat every five minutes naming the
+resource Terraform last reported. A failed Terraform command puts Terraform's
+error in the batch's error and prints the redacted log around it in a
+collapsible group.
+
+After a failed provision, and again after a failed cleanup, the coordinator
+reads each cluster whose setup ran. It publishes the result as
+`evidence/<cloud>-kubernetes-provision.log` or `-cleanup.log`:
+- nodes, workloads, WorkerPool and Worker resources, events and pod
+  descriptions;
+- each pod's current and previous logs;
+- Helm release records and Secret names, listed but never read;
+- the namespace's phase, finalizers and conditions, and everything it still
+  holds.
+
+The coordinator also prints a summary of the workloads and the latest events. A
+namespace that cannot be deleted names what blocks it, from its status
+conditions. No value, request body or account identifier reaches these lines.
+
 ### Credentials and CI
 
 Locally the provider CLIs' own sign-in supplies credentials: `aws sso login`

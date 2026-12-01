@@ -24,6 +24,7 @@ import secrets as tokens
 import socket
 import ssl
 import subprocess
+import sys
 import threading
 import time
 import urllib.parse
@@ -499,6 +500,63 @@ def preflight(name, inputs, artifacts=None, server_image=None):
     return review, configs, batch, release
 
 
+STARTED = time.monotonic()
+PROGRESS = threading.Lock()
+HEARTBEAT_SECONDS = 300
+# Replaced by the batch's redaction once its journal exists, so a progress
+# line never carries an account identifier.
+SCRUB = [lambda value: value]
+PRIVATE_KEY_BLOCK = re.compile(r"-----BEGIN [^-]*PRIVATE KEY-----.*?-----END [^-]*PRIVATE KEY-----", re.DOTALL)
+
+
+def scrub(value):
+    return SCRUB[0](PRIVATE_KEY_BLOCK.sub("[redacted private key]", value))
+
+
+def progress(where, message):
+    """Print one timestamped lifecycle line on standard error.
+
+    Lines name steps, stages, durations and counts; a value, a request body
+    or an account identifier never reaches them.
+    """
+    elapsed = int(time.monotonic() - STARTED)
+    with PROGRESS:
+        print("[+%02d:%02d:%02d] %-8s %s" % (elapsed // 3600, elapsed // 60 % 60, elapsed % 60, where, scrub(message)),
+              file=sys.stderr, flush=True)
+
+
+def group(title, lines):
+    """Print lines in a collapsible GitHub Actions group."""
+    with PROGRESS:
+        print("::group::" + scrub(title), file=sys.stderr)
+        for line in lines:
+            print(scrub(line.rstrip("\n")), file=sys.stderr)
+        print("::endgroup::", file=sys.stderr, flush=True)
+
+
+def duration(seconds):
+    seconds = int(seconds)
+    return "%dm%02ds" % (seconds // 60, seconds % 60) if seconds >= 60 else "%ds" % seconds
+
+
+def terraform_failure(log_path, start):
+    """The failing run's Terraform error summary and its log from offset start."""
+    try:
+        with open(log_path) as log:
+            log.seek(start)
+            lines = log.read().splitlines()
+    except OSError:
+        return "", []
+    errors = [i for i, line in enumerate(lines) if line.startswith("Error: ")]
+    if not errors:
+        return "", lines[-40:]
+    first = errors[0]
+    detail = [line.strip() for line in lines[first + 1:first + 30] if line.strip() and not line.startswith(("  with ", "  on "))
+              and not re.match(r"\s*\d+:", line)]
+    summary = lines[first][len("Error: "):] + (" (" + detail[-1] + ")" if detail else "")
+    return summary, lines[max(0, first - 10):first + 40]
+
+
 def preflight_error(review):
     findings = [("release", review["release"]), *review["clouds"].items()]
     problems = [where + ": " + problem for where, finding in findings for problem in finding["problems"]]
@@ -584,21 +642,60 @@ def terraform(stage_directory, root, executable, *args, timeout, processes=None,
         env.pop(key, None)
     command = [executable, "-chdir=" + str(root), *args]
     processes = processes or Processes()
-    with open(stage_directory / "terraform.log", "a", opener=lambda path, flags: os.open(path, flags, 0o600)) as log:
+    where, label = stage_directory.parent.name, stage_directory.name + " " + args[0]
+    log_path = stage_directory / "terraform.log"
+    started = time.monotonic()
+    with open(log_path, "a", opener=lambda path, flags: os.open(path, flags, 0o600)) as log:
+        start = log.tell()
         process = processes.start(command, env=env, text=True, stdout=subprocess.PIPE if capture else log, stderr=log)
         try:
             with process:
                 try:
-                    stdout, _stderr = process.communicate(timeout=timeout)
+                    stdout = heartbeat(process, timeout, started, where, label, log_path)
                 except BaseException:
                     lab.terminate_process_group(process)
                     raise
         finally:
             processes.finish(process)
     if process.returncode:
-        raise RuntimeError("Terraform " + args[0] + " failed in " + stage_directory.parent.name + " " +
-                           stage_directory.name + "; private diagnostics retained")
+        summary, excerpt = terraform_failure(log_path, start)
+        progress(where, label + " failed after " + duration(time.monotonic() - started) +
+                 (": " + summary if summary else ""))
+        if excerpt:
+            group(where + " " + label + ": Terraform log excerpt", excerpt)
+        raise RuntimeError("Terraform " + args[0] + " failed in " + where + " " + stage_directory.name +
+                           (": " + summary if summary else "") + "; its log is in the evidence")
     return stdout if capture else None
+
+
+def heartbeat(process, timeout, started, where, label, log_path):
+    """Wait for Terraform, printing how long it has run and what it is doing
+    every HEARTBEAT_SECONDS; the deadline is timeout seconds from started."""
+    deadline = started + timeout
+    while True:
+        try:
+            stdout, _stderr = process.communicate(timeout=max(0.0, min(HEARTBEAT_SECONDS, deadline - time.monotonic())))
+            return stdout
+        except subprocess.TimeoutExpired:
+            if time.monotonic() >= deadline:
+                raise
+            progress(where, label + " still running after " + duration(time.monotonic() - started) +
+                     last_activity(log_path))
+
+
+def last_activity(log_path):
+    """The resource Terraform last reported working on, from its log."""
+    try:
+        with open(log_path, "rb") as log:
+            log.seek(max(0, log.seek(0, os.SEEK_END) - 4096))
+            tail = log.read().decode(errors="replace").splitlines()
+    except OSError:
+        return ""
+    for line in reversed(tail):
+        match = re.match(r"^([\w.\[\]\"-]+): (Still \w+|Creating|Destroying|Modifying|Reading)", line)
+        if match:
+            return " (" + match.group(1) + ": " + match.group(2).lower() + ")"
+    return ""
 
 
 def ownership(journal):
@@ -759,14 +856,18 @@ def apply_stage(directory, cloud, stage, journal, config, executable, bounds, pr
         variables = dict(config[stage], ownership=ownership(journal.value), cloud=config["cloud"], **(extra or {}))
     lab.write_json(stage_directory / "variables.tfvars.json", variables)
     step = lambda *args, **kwargs: terraform(stage_directory, root, executable, *args, processes=processes, **kwargs)
+    started = time.monotonic()
+    progress(cloud, stage + ": init and plan")
     step("init", "-input=false", "-no-color", "-lockfile=readonly",
          "-backend-config=path=" + str(stage_directory / "terraform.tfstate"), timeout=lab.TERRAFORM_TIMEOUT)
     step("plan", "-input=false", "-no-color", "-var-file=" + str(stage_directory / "variables.tfvars.json"),
          "-out=" + str(stage_directory / "deployment.tfplan"), timeout=lab.TERRAFORM_TIMEOUT)
     # Written before apply so cleanup reads the cloud back after any partial apply.
     journal.stage(cloud, stage, "applying")
+    progress(cloud, stage + ": apply (bound " + duration(bounds["provision_seconds"]) + ")")
     step("apply", "-input=false", "-no-color", str(stage_directory / "deployment.tfplan"), timeout=bounds["provision_seconds"])
     journal.stage(cloud, stage, "applied")
+    progress(cloud, stage + ": applied in " + duration(time.monotonic() - started))
     return json.loads(step("output", "-no-color", "-json", STAGE_OUTPUTS[stage], capture=True, timeout=lab.TERRAFORM_TIMEOUT))
 
 
@@ -848,11 +949,17 @@ def host_platform(directory, cloud, journal, config, executable, helper, bounds,
                                      timeout=lab.TERRAFORM_TIMEOUT))
     check_inventory(inventory, journal.value["owner"], cloud + " platform")
     journal.record(cloud, platform=platform, platformInventory=inventory)
+    progress(cloud, "platform: waiting for its public origins (bound " + duration(bounds["readiness_seconds"]) + ")")
+    started = time.monotonic()
     onboarding.wait_ready(platform, time.monotonic() + bounds["readiness_seconds"], TLS_CONTEXT)
+    progress(cloud, "platform: ready after " + duration(time.monotonic() - started))
     keys = directory / "onboarding"
     keys.mkdir(mode=0o700)
+    started = time.monotonic()
     onboarding.onboard(keys, platform, value, journal.value["owner"],
-                       journal=lambda record: journal.record(cloud, onboarding=dict(record)), context=TLS_CONTEXT)
+                       journal=lambda record: journal.record(cloud, onboarding=dict(record)), context=TLS_CONTEXT,
+                       progress=lambda step: progress(cloud, "onboarding: " + step))
+    progress(cloud, "onboarding: organization, account and keys ready in " + duration(time.monotonic() - started))
     return platform
 
 
@@ -997,6 +1104,86 @@ def setup(directory, cloud, journal, config, cluster):
     journal.record(cloud, setup=record)
 
 
+KUBE_LOG_TAIL = 300
+KUBE_POD_LIMIT = 10
+# Listed by name only, never read.
+KUBE_UNREAD = {"secrets", "events", "events.events.k8s.io"}
+
+
+def kubernetes_diagnostics(directory, cloud, journal, phase):
+    """Read a cluster's state after a failed provision or cleanup, publish it
+    as evidence and print a summary.
+
+    Every command only reads. Secrets and Helm release records are listed by
+    name and label, never read, so no value reaches the evidence. A cluster
+    that cannot be read is recorded as such; nothing here raises.
+    """
+    record = journal["clouds"][cloud].get("setup")
+    config_path = directory / "clouds" / cloud / "setup" / "kubeconfig"
+    if not record or not config_path.exists():
+        return None
+    namespace = record["namespace"]
+    scope = ("--namespace", namespace)
+    sections = []
+
+    def read(title, *args, timeout=60):
+        try:
+            completed = kubectl(config_path, *args, timeout=timeout)
+        except Unavailable as error:
+            sections.append((title, "unavailable", str(error)))
+            return None
+        sections.append((title, completed.returncode, completed.stdout + (completed.stderr if completed.returncode else "")))
+        return completed if not completed.returncode else None
+
+    progress(cloud, "kubernetes: collecting " + phase + " diagnostics from namespace " + namespace)
+    read("nodes", "get", "nodes", "-o", "wide")
+    read("namespace " + namespace, "get", "namespace", namespace, "-o",
+         "jsonpath=phase: {.status.phase}{'\\n'}finalizers: {.spec.finalizers} {.metadata.finalizers}{'\\n'}"
+         "{range .status.conditions[*]}{.type}={.status}: {.message}{'\\n'}{end}")
+    workloads = read("workloads", "get", "deployments,replicasets,statefulsets,jobs,pods,services", *scope, "-o", "wide")
+    pools = read("worker pools and workers", "get", "workerpools.workers.infraweave.io,workers.workers.infraweave.io",
+                 *scope, "-o", "wide")
+    read("worker pool and worker resources", "get", "workerpools.workers.infraweave.io,workers.workers.infraweave.io",
+         *scope, "-o", "yaml")
+    read("Helm release records", "get", "secrets", *scope, "-l", "owner=helm", "-o",
+         "custom-columns=NAME:.metadata.name,STATUS:.metadata.labels.status,VERSION:.metadata.labels.version")
+    read("Secret names", "get", "secrets", *scope, "-o", "name")
+    events = read("events", "get", "events", *scope, "--sort-by=.lastTimestamp")
+    read("pod descriptions", "describe", "pods", *scope)
+    pods = read("pods", "get", "pods", *scope, "-o", "name")
+    for pod in (pods.stdout.split() if pods else [])[:KUBE_POD_LIMIT]:
+        read(pod + " logs", "logs", pod, *scope, "--all-containers", "--timestamps", "--tail=" + str(KUBE_LOG_TAIL))
+        read(pod + " previous logs", "logs", pod, *scope, "--all-containers", "--timestamps", "--previous",
+             "--tail=" + str(KUBE_LOG_TAIL))
+    kinds = read("namespaced kinds", "api-resources", "--verbs=list", "--namespaced", "-o", "name")
+    if kinds:
+        listable = [kind for kind in kinds.stdout.split() if kind not in KUBE_UNREAD]
+        read("everything the namespace still holds", "get", ",".join(listable), *scope, "-o", "name",
+             "--ignore-not-found", timeout=120)
+    name = cloud + "-kubernetes-" + phase + ".log"
+    publish(directory, name, "".join("==== %s (exit %s)\n%s\n" % section for section in sections), journal)
+    summary = []
+    for title, completed, limit in (("workloads", workloads, 40), ("worker pools and workers", pools, 20),
+                                    ("latest events", events, 25)):
+        lines = completed.stdout.splitlines() if completed else ["(could not be read)"]
+        summary += ["-- " + title] + (lines if title != "latest events" else lines[:1] + lines[1:][-limit:])[:limit + 1]
+    group(cloud + " Kubernetes " + phase + " diagnostics: namespace " + namespace + " (full detail in evidence/" + name + ")",
+          summary)
+    return name
+
+
+def namespace_blockers(config_path, namespace):
+    """What keeps a namespace from being deleted, from its status conditions."""
+    try:
+        completed = kubectl(config_path, "get", "namespace", namespace, "-o",
+                            "jsonpath={range .status.conditions[?(@.status==\"True\")]}{.message}{'; '}{end}")
+    except Unavailable as error:
+        return str(error)
+    if completed.returncode:
+        return "its status could not be read"
+    return completed.stdout.strip().rstrip(";").strip() or "no blocking condition is reported"
+
+
 def teardown_setup(directory, cloud, journal):
     """Remove what setup created, after the deployment and before the cluster.
 
@@ -1014,10 +1201,14 @@ def teardown_setup(directory, cloud, journal):
     else:
         targets = [("secret", name, ("--namespace", record["namespace"])) for name in record["secrets"]]
     for kind, name, scope in targets:
+        progress(cloud, "setup: deleting " + kind + " " + name)
         completed = kubectl(config_path, "delete", kind, name, *scope, "--ignore-not-found", "--wait=true",
                             "--timeout=" + str(journal["cleanupSeconds"]) + "s", timeout=journal["cleanupSeconds"] + 30)
         if completed.returncode:
-            raise RuntimeError(cloud + " setup " + kind + " " + name + " could not be deleted")
+            blockers = namespace_blockers(config_path, name) if kind == "namespace" else ""
+            progress(cloud, "setup: " + kind + " " + name + " could not be deleted" + (": " + blockers if blockers else ""))
+            raise RuntimeError(cloud + " setup " + kind + " " + name + " could not be deleted" +
+                               (": " + blockers if blockers else ""))
         found = kubectl(config_path, "get", kind, name, *scope, "--ignore-not-found", "-o", "name")
         if found.returncode or found.stdout.strip():
             raise RuntimeError(cloud + " setup " + kind + " " + name + " is not verified absent")
@@ -1034,13 +1225,17 @@ def provision(directory, cloud, journal, config, executable, bounds, processes):
     cluster = validate_cluster(cloud, output, journal.value, config)
     journal.stage(cloud, "cluster", "applied", cluster={"id": cluster["id"], "name": cluster["name"], "owned": cluster["owned"]},
                   inventory=cluster["inventory"])
+    progress(cloud, "cluster: waiting for the API server")
     reach(cloud, cluster["endpoint"], cluster["ca_certificate"], time.monotonic() + bounds["readiness_seconds"])
     if "setup" in config:
+        progress(cloud, "setup: namespace and Secrets")
         setup(directory, cloud, journal, config, cluster)
+        progress(cloud, "setup: applied")
     hosting = apply_stage(directory, cloud, "deployment", journal, config, executable, bounds, processes,
                           extra={"cluster_stage": cluster})
     hosting = validate_hosting(cloud, hosting, journal.value, config, cluster, bounds)
     journal.stage(cloud, "deployment", "applied", inventory=cluster["inventory"] + hosting["inventory"])
+    progress(cloud, "deployment: hosting validated; workers attached")
     return hosting
 
 
@@ -1056,6 +1251,7 @@ def bounded(clouds, parallelism, work, processes):
                     results[cloud] = future.result()
                 except Exception as error:
                     errors[cloud] = type(error).__name__ + ": " + str(error)
+                    progress(cloud, "failed: " + errors[cloud])
         except BaseException:
             # Interruption stops every owned Terraform process before cleanup
             # can run destroy against the same state.
@@ -1088,10 +1284,14 @@ def up(directory, name, executable, helper, owner, inputs, processes=None, artif
                                         "owned": configs[cloud]["deployment"]["cluster"]["mode"] == "create"}
                                        if cloud in configs else {}),
                            "inventory": []} for cloud in batch["clouds"]}})
+    SCRUB[0] = lambda value: redact(value, journal.value)
     lab.write_json(directory / "review.json", review)
     publish(directory, "review.json", review, journal.value)
     if not review["passed"]:
+        progress("batch", "preflight failed")
         raise preflight_error(review)
+    progress("batch", name + ": preflight passed; owner " + owner + ", clouds " + ", ".join(batch["clouds"]) +
+             ", platform on " + batch["platform"])
     lab.up(directory / "platform", name, executable, helper, owner)
     host = batch["platform"]
     platform = host_platform(directory, host, journal, configs[host], executable, helper, batch["bounds"], processes,
@@ -1181,9 +1381,13 @@ def destroy_stage(directory, cloud, stage, journal):
     variables = stage_directory / "variables.tfvars.json"
     if not variables.exists():
         raise RuntimeError(cloud + " " + stage + " state is not empty but its variables were removed")
+    progress(cloud, stage + ": destroy (" + str(len(listed.splitlines())) + " resources in state)")
+    started = time.monotonic()
     step("destroy", "-input=false", "-auto-approve", "-no-color", "-var-file=" + str(variables),
          timeout=journal["cleanupSeconds"])
     listed = step("state", "list", capture=True, timeout=lab.TERRAFORM_TIMEOUT).strip()
+    progress(cloud, stage + ": destroyed in " + duration(time.monotonic() - started) +
+             ("" if not listed else "; " + str(len(listed.splitlines())) + " resources remain in state"))
     return {"state": "destroyed", "emptyState": not listed}
 
 
@@ -1223,11 +1427,15 @@ def readback(cloud, journal, deadline):
         except Unavailable as error:
             # Permission denied, a missing CLI or a timeout is never absence.
             result["checks"].append({"check": "readback", "outcome": "unknown", "error": str(error)})
+            progress(cloud, "readback: unknown: " + str(error))
             return result
         if all(check["outcome"] == "absent" for check in result["checks"]):
             result["passed"] = True
+            progress(cloud, "readback: every owned resource is absent")
             return result
         if time.monotonic() >= deadline:
+            progress(cloud, "readback: still present at the deadline: " + ", ".join(
+                item["kind"] + " " + item["id"] for item in result["inventory"] if item["outcome"] == "present"))
             return result
         time.sleep(READBACK_INTERVAL)
 
@@ -1280,6 +1488,7 @@ def teardown_platform(directory, cloud, journal, outcome):
         outcome["offboarding"] = {"state": "offboarded"}
     elif record and platform and secrets_path.exists():
         try:
+            progress(cloud, "offboarding: keys and organization")
             outcome["offboarding"] = onboarding.offboard(platform, lab.read_json(secrets_path), record, TLS_CONTEXT)
             # A repeated teardown, after the secrets are removed, finds it done.
             record["status"] = "offboarded"
@@ -1308,8 +1517,10 @@ def teardown_platform(directory, cloud, journal, outcome):
 def down(directory):
     """Clean every owned cloud and the platform independently; verify absence."""
     journal = lab.read_json(directory / "deployment.json")
+    SCRUB[0] = lambda value: redact(value, journal)
     clouds = list(journal["clouds"])
     host = journal.get("platform")
+    progress("batch", "cleanup: " + ", ".join(clouds))
     outcomes, errors = bounded(clouds, journal["parallelism"],
                                lambda cloud: cleanup_cloud(directory, cloud, journal, read_back=cloud != host),
                                Processes())
@@ -1338,21 +1549,32 @@ def down(directory):
         result["privateInputsRemoved"] = True
     lab.write_json(directory / "cleanup.json", result)
     publish(directory, "cleanup.json", result, journal)
+    for cloud in clouds:
+        outcome = result["clouds"][cloud]
+        progress(cloud, "cleanup " + ("passed" if outcome["passed"] else "failed" +
+                                      (": " + outcome["error"] if outcome.get("error") else "")))
     if not result["passed"]:
         raise RuntimeError("Managed cloud cleanup could not verify absence; deployment journal retained")
     return result
 
 
 def retain_diagnostics(directory):
-    """Publish each stage's Terraform log without private keys or account IDs."""
+    """Publish each stage's Terraform log without private keys or account IDs,
+    and each reachable cluster's Kubernetes diagnostics.
+
+    Before cleanup they show why provisioning failed; after a failed cleanup,
+    what the cluster still holds.
+    """
     journal = lab.read_json(directory / "deployment.json")
+    SCRUB[0] = lambda value: redact(value, journal)
+    phase = "cleanup" if (directory / "cleanup.json").exists() else "provision"
     for cloud, entry in journal["clouds"].items():
         for stage in entry["stages"]:
             source = directory / "clouds" / cloud / stage / "terraform.log"
             if source.exists():
-                scrubbed = re.sub(r"-----BEGIN [^-]*PRIVATE KEY-----.*?-----END [^-]*PRIVATE KEY-----",
-                                  "[redacted private key]", source.read_text(), flags=re.DOTALL)
-                publish(directory, cloud + "-" + stage + "-terraform.log", scrubbed, journal)
+                publish(directory, cloud + "-" + stage + "-terraform.log", PRIVATE_KEY_BLOCK.sub("[redacted private key]",
+                                                                                          source.read_text()), journal)
+        kubernetes_diagnostics(directory, cloud, journal, phase)
     if (directory / "platform" / "deployment.json").exists():
         lab.retain_diagnostics(directory / "platform")
 

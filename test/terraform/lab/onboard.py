@@ -74,8 +74,9 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 class Browser:
     """One cookie jar against the platform and its identity provider."""
 
-    def __init__(self, public_url, context=None, unsent_seconds=UNSENT_SECONDS):
+    def __init__(self, public_url, context=None, unsent_seconds=UNSENT_SECONDS, progress=None):
         self.public_url = public_url.rstrip("/")
+        self.progress = progress
         self.unsent_seconds = unsent_seconds
         self.jar = http.cookiejar.CookieJar()
         self.opener = urllib.request.build_opener(
@@ -88,6 +89,8 @@ class Browser:
         A write carries the platform's Origin, which a cookie-authenticated
         write needs and a bearer one ignores.
         """
+        if self.progress:
+            self.progress(step)
         headers = {"Accept": "application/json"}
         data = None
         if body is not None:
@@ -218,17 +221,18 @@ def write_private(path, value):
         json.dump(value, output)
 
 
-def onboard(directory, platform, secrets, owner, journal=None, context=None):
+def onboard(directory, platform, secrets, owner, journal=None, context=None, progress=None):
     """Create the batch's organization and account and mint its pool keys.
 
     The returned record names the account's ID (accountId) and its top
     space's slug (space), which every Managed pool's spec carries.
     directory receives controller.json and admin.json, each 0600 with the
     key's id and secret. journal, when given, is called with the record as
-    it grows, so a failed onboarding is offboarded.
+    it grows, so a failed onboarding is offboarded. progress, when given, is
+    called with each request's step name before it is sent.
     """
     public_url, issuer = platform["public_url"], platform["idp"]["issuer"]
-    browser = Browser(public_url, context)
+    browser = Browser(public_url, context, progress=progress)
     slug = organization_slug(owner)
     record = {"organization": slug, "account": ACCOUNT, "status": "creating"}
     (journal or (lambda value: None))(record)

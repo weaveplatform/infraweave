@@ -10,7 +10,8 @@ test_onboard.py drives it against a real HTTPS platform and provider.
 
 import argparse
 import base64
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stderr
+import io
 import json
 import os
 from pathlib import Path
@@ -300,7 +301,8 @@ class Lab:
         # read_release's arguments, as labctl passes them.
         self.release = {"artifacts": str(self.artifacts), "server_image": SERVER_IMAGE}
 
-    def onboard(self, directory, platform, secrets, owner, journal=None, context=None):
+    def onboard(self, directory, platform, secrets, owner, journal=None, context=None, progress=None):
+        progress("operator token")
         record = {"organization": "iwlab-" + owner[-10:], "account": "lab", "status": "creating"}
         journal(record)
         self.onboarded.append({"platform": platform, "secrets": secrets, "owner": owner})
@@ -859,6 +861,78 @@ class CloudBatchTests(unittest.TestCase):
         self.assertTrue(again["passed"])
         self.assertEqual(again["clouds"]["aws"]["setup"]["state"], "removed")
         self.assertEqual(again["clouds"]["aws"]["stages"]["cluster"]["state"], "destroyed")
+
+    def test_a_failed_apply_names_terraforms_error_and_prints_its_progress(self):
+        workspace = Lab(self.root, failing=["google"])
+        printed = io.StringIO()
+        with cluster_api(workspace.cert, workspace.key) as endpoint, redirect_stderr(printed):
+            directory, error, _acceptance, _down = self.run_batch(workspace, "workers-google",
+                                                                 workspace.inputs(["google"], endpoint))
+        self.assertIsInstance(error, RuntimeError)
+        result = lab.read_json(directory / "result.json")
+        self.assertIn("Terraform apply failed in google cluster: local-exec provisioner error", result["error"])
+        output = printed.getvalue()
+        for line in ("google   cluster: apply (bound ", "google   cluster apply failed after ",
+                     "::group::google cluster apply: Terraform log excerpt", "google   failed: RuntimeError: Terraform apply",
+                     "batch    cleanup: google", "google   cleanup passed"):
+            self.assertIn(line, output)
+        self.assertRegex(output, r"\[\+\d\d:\d\d:\d\d\] batch    workers-google: preflight passed")
+        for value in IDS["google"].values():
+            self.assertNotIn(value, output)
+
+    def test_a_long_terraform_run_reports_what_it_is_doing(self):
+        log = self.root / "terraform.log"
+        log.write_text("module.workers.helm_release.workers: Still creating... [10s elapsed]\n")
+        printed = io.StringIO()
+        process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(0.6)"])
+        with patch.object(cloud, "HEARTBEAT_SECONDS", 0.2), redirect_stderr(printed):
+            cloud.heartbeat(process, 30, time.monotonic(), "azure", "deployment apply", log)
+        self.assertIn("azure    deployment apply still running after ", printed.getvalue())
+        self.assertIn("(module.workers.helm_release.workers: still creating)", printed.getvalue())
+        process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(5)"])
+        with patch.object(cloud, "HEARTBEAT_SECONDS", 0.1), redirect_stderr(io.StringIO()), \
+                self.assertRaises(subprocess.TimeoutExpired):
+            cloud.heartbeat(process, 0.3, time.monotonic(), "azure", "deployment apply", log)
+        process.kill()
+        process.wait()
+
+    def test_a_namespace_that_will_not_go_is_explained_and_the_cluster_is_read(self):
+        workspace = Lab(self.root)
+        account = IDS["aws"]["account_id"]
+        workspace.answer([
+            {"cli": "kubectl", "match": ["delete"], "exit": 1, "stderr": "timed out waiting for the condition"},
+            {"cli": "kubectl", "match": ["get namespace iw-workers -o jsonpath={range .status.conditions"],
+             "stdout": "Some content in the namespace has finalizers remaining: workers.infraweave.io/release in 1 "
+                       "resource instances; "},
+            {"cli": "kubectl", "match": ["get pods --namespace iw-workers -o name"], "stdout": "pod/controller-0\n"},
+            {"cli": "kubectl", "match": ["logs pod/controller-0", "--previous"], "exit": 1, "stderr": "no previous"},
+            {"cli": "kubectl", "match": ["logs pod/controller-0"],
+             "stdout": "level=error msg=\"pool bind refused\" account=" + account + "\n"},
+            {"cli": "kubectl", "match": ["get deployments,replicasets"],
+             "stdout": "NAME READY STATUS\npod/controller-0 0/1 CrashLoopBackOff\n"},
+            {"cli": "kubectl", "match": ["get events"], "stdout": "LAST SEEN TYPE REASON\n1m Warning BackOff\n"},
+        ])
+        printed = io.StringIO()
+        with cluster_api(workspace.cert, workspace.key) as endpoint, redirect_stderr(printed):
+            directory, error, _acceptance, _down = self.run_batch(workspace, "workers-aws",
+                                                                 self.setup_inputs(workspace, endpoint))
+        self.assertIsInstance(error, RuntimeError)
+        cleanup = lab.read_json(directory / "cleanup.json")
+        self.assertIn("finalizers remaining: workers.infraweave.io/release", cleanup["clouds"]["aws"]["error"])
+        evidence = (directory / "evidence/aws-kubernetes-cleanup.log").read_text()
+        self.assertIn("==== nodes", evidence)
+        self.assertIn("pool bind refused", evidence)
+        self.assertNotIn(account, evidence)
+        output = printed.getvalue()
+        self.assertIn("::group::aws Kubernetes cleanup diagnostics: namespace iw-workers", output)
+        self.assertIn("CrashLoopBackOff", output)
+        self.assertNotIn(account, output)
+        # Secrets are listed by name and label, never read.
+        calls = workspace.calls.read_text().splitlines()
+        for call in calls:
+            if call.startswith("kubectl") and " get secret" in call:
+                self.assertRegex(call, r"-o (name|custom-columns=)")
+        self.assertFalse([call for call in calls if " secrets," in call or ",secrets" in call])
 
     def test_gke_setup_authenticates_through_the_gke_plugin_without_a_stored_token(self):
         workspace = Lab(self.root)

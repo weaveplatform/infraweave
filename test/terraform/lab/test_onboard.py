@@ -252,8 +252,10 @@ class OnboardTests(unittest.TestCase):
         self.temporary.cleanup()
 
     def onboard(self):
+        self.steps = []
         return onboard.onboard(self.keys, self.platform, SECRETS, OWNER,
-                               journal=lambda record: self.journaled.append(dict(record)), context=self.context)
+                               journal=lambda record: self.journaled.append(dict(record)), context=self.context,
+                               progress=self.steps.append)
 
     def test_onboarding_creates_the_organization_and_mints_both_keys(self):
         onboard.wait_ready(self.platform, time.monotonic() + 5, self.context)
@@ -279,6 +281,12 @@ class OnboardTests(unittest.TestCase):
             if request["role"] == "platform" and request["method"] != "GET":
                 self.assertEqual(request["origin"], self.world.platform)
         self.assertNotIn("s3cret", json.dumps(self.journaled))
+        # Each request's step is reported before it is sent, and no step
+        # names a value.
+        self.assertEqual(self.steps[:2], ["operator token", "organization create"])
+        self.assertIn("account claim", self.steps)
+        self.assertEqual(self.steps[-2:], ["controller key", "admin key"])
+        self.assertNotIn("s3cret", json.dumps(self.steps))
         # The sign-in round-tripped the platform's PKCE request untouched.
         self.assertEqual(self.world.authorize["code_challenge"], ["challenge"])
 
