@@ -109,6 +109,37 @@ var parsed = map[string]struct {
 		doc:  `{"format_version":"1.99","checks":[],"future":{"x":1}}`,
 		want: plan.Plan{Changes: []plan.Change{}},
 	},
+	"drift beside the change that repairs it": {
+		doc: `{"format_version":"1.2","resource_changes":[{"address":"a.b","mode":"managed",
+			"change":{"actions":["update"]}}],"resource_drift":[{"address":"a.b","mode":"managed",
+			"type":"a","name":"b","provider_name":"registry.opentofu.org/x/a",
+			"change":{"actions":["update"],"before":{"v":1},"after":{"v":2}}},
+			{"address":"data.a.c","mode":"data","type":"a","name":"c","change":{"actions":["delete"]}}]}`,
+		want: plan.Plan{
+			Changes: []plan.Change{planned("a.b", plan.TypeChange)},
+			Delta:   plan.Delta{Change: 1},
+			Drift: []plan.Drifted{
+				{
+					Address: "a.b", Mode: "managed", Type: "a", Name: "b",
+					Provider: "registry.opentofu.org/x/a", Actions: []string{"update"},
+				},
+				{Address: "data.a.c", Mode: "data", Type: "a", Name: "c", Actions: []string{"delete"}},
+			},
+		},
+	},
+	"drift alone, as refresh-only plans it": {
+		doc: `{"format_version":"1.2","resource_drift":[{"address":"a.b","mode":"managed",
+			"change":{"actions":["delete"]}}]}`,
+		want: plan.Plan{
+			Changes:     []plan.Change{},
+			Drift:       []plan.Drifted{{Address: "a.b", Mode: "managed", Actions: []string{"delete"}}},
+			RefreshOnly: true,
+		},
+	},
+	"an empty drift list": {
+		doc:  `{"format_version":"1.2","resource_drift":[]}`,
+		want: plan.Plan{Changes: []plan.Change{}},
+	},
 	"a format version of one segment": {
 		doc:  `{"format_version":"1"}`,
 		want: plan.Plan{Changes: []plan.Change{}},
@@ -129,6 +160,13 @@ var refused = map[string]struct {
 	},
 	"a change without an address": {
 		changes(`{"mode":"managed","change":{"actions":["create"]}}`), plan.ErrMalformed,
+	},
+	"a drifted resource without an address": {
+		`{"format_version":"1.2","resource_drift":[{"mode":"managed","change":{"actions":["update"]}}]}`,
+		plan.ErrMalformed,
+	},
+	"a drift list of the wrong type": {
+		`{"format_version":"1.2","resource_drift":{}}`, plan.ErrMalformed,
 	},
 	"no format version":             {`{}`, plan.ErrFormat},
 	"null":                          {`null`, plan.ErrFormat},
@@ -157,6 +195,39 @@ func TestUnitPlanChanges(t *testing.T) {
 				t.Errorf("%s %s: Parse = %+v, %v, want %+v", tool, c.Name, got, err, c.Want)
 			}
 			roundTrip(t, c.Document)
+		}
+	}
+}
+
+// vendorDocuments is test/fixtures/vendor-documents, the documents each
+// vendor's tool recorded.
+var vendorDocuments = filepath.Join("..", "..", "..", "test", "fixtures", "vendor-documents")
+
+// TestUnitPlanDrift checks each tool's recorded drift plans against the
+// plans they must parse to, and that a recorded plan without
+// resource_drift reads as no drift.
+func TestUnitPlanDrift(t *testing.T) {
+	for dir, registry := range map[string]string{
+		"terraform": "registry.terraform.io", "opentofu": "registry.opentofu.org",
+	} {
+		cases, err := iactest.Drifted(filepath.Join(vendorDocuments, dir), registry)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range cases {
+			got, err := plan.Parse(bytes.NewReader(c.Document))
+			if err != nil || !reflect.DeepEqual(got, c.Want) || !got.DriftFound() {
+				t.Errorf("%s %s: Parse = %+v, %v, want %+v", dir, c.Name, got, err, c.Want)
+			}
+			roundTrip(t, c.Document)
+		}
+		doc, err := os.ReadFile(filepath.Join(vendorDocuments, dir, "plan-change.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := plan.Parse(bytes.NewReader(doc)); err != nil || got.DriftFound() ||
+			got.Drift != nil || got.RefreshOnly {
+			t.Errorf("%s plan-change: Parse = %+v, %v, want no drift", dir, got, err)
 		}
 	}
 }
@@ -267,7 +338,9 @@ func TestUnitRead(t *testing.T) {
 
 // roundTrip checks what every document must satisfy: Parse and Read each
 // answer it or refuse it with one of the package's errors, a plan Parse
-// answers counts no more imports or moves than it has changes, and its
+// answers counts no more imports or moves than it has changes, finds drift
+// exactly when it lists a drifted resource, is refresh-only only with
+// drift and no changes, and its
 // changes written as a changes document read back as themselves.
 func roundTrip(t *testing.T, doc []byte) {
 	t.Helper()
@@ -284,6 +357,11 @@ func roundTrip(t *testing.T, doc []byte) {
 	if d := p.Delta; d.Import > len(p.Changes) || d.Move > len(p.Changes) ||
 		min(d.Add, d.Change, d.Delete, d.Forget, d.Resources) < 0 {
 		t.Fatalf("Parse answered %d changes and the delta %+v", len(p.Changes), d)
+	}
+	if p.DriftFound() != (len(p.Drift) > 0) ||
+		p.RefreshOnly && (len(p.Changes) > 0 || !p.DriftFound()) {
+		t.Fatalf("Parse answered %d changes, the drift %+v and refresh-only %v", len(p.Changes),
+			p.Drift, p.RefreshOnly)
 	}
 	var b bytes.Buffer
 	if err := plan.Write(&b, p.Changes); err != nil {

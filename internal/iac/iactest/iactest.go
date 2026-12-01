@@ -108,6 +108,49 @@ func Recorded(dir string) ([]PlanCase, error) {
 	return cases, nil
 }
 
+// Drifted are the plan cases of a vendor's recorded drift plans in dir,
+// its directory of test/fixtures/vendor-documents, whose providers come
+// from registry, such as registry.terraform.io. The state before each held
+// eight resources, and local_file.rendered's file was deleted outside the
+// tool: plan-drift.json finds that drift beside the change that creates
+// the file again, and plan-refresh-only.json, of `plan -refresh-only`,
+// finds it with no resource_changes.
+func Drifted(dir, registry string) ([]PlanCase, error) {
+	drift := []plan.Drifted{{
+		Address: "local_file.rendered", Mode: "managed", Type: "local_file", Name: "rendered",
+		Provider: registry + "/hashicorp/local", Actions: []string{"delete"},
+	}}
+	repair := planned(
+		change("local_file.rendered", plan.TypeAdd),
+		change("local_sensitive_file.secret", plan.TypeNoop),
+		change("random_password.db", plan.TypeNoop),
+		change("random_pet.name", plan.TypeNoop),
+		change("terraform_data.config", plan.TypeNoop),
+		change("terraform_data.dropped", plan.TypeNoop),
+		change("terraform_data.forget", plan.TypeNoop),
+		change("terraform_data.old", plan.TypeNoop),
+		change("terraform_data.uses_ephemeral", plan.TypeNoop),
+	)
+	repair.Delta = plan.Delta{Add: 1, Resources: 8, Outputs: true}
+	repair.Drift = drift
+	refreshOnly := plan.Plan{
+		Changes: []plan.Change{}, Delta: plan.Delta{Resources: 8, Outputs: true},
+		Drift: drift, RefreshOnly: true,
+	}
+	var cases []PlanCase
+	for _, c := range []struct {
+		name string
+		want plan.Plan
+	}{{"plan-drift", repair}, {"plan-refresh-only", refreshOnly}} {
+		doc, err := os.ReadFile(filepath.Join(dir, c.name+".json"))
+		if err != nil {
+			return nil, fmt.Errorf("recorded plan %s: %w", c.name, err)
+		}
+		cases = append(cases, PlanCase{Name: "recorded " + c.name, Document: doc, Want: c.want})
+	}
+	return cases, nil
+}
+
 // planned is a plan of changes and a zero delta.
 func planned(changes ...plan.Change) plan.Plan {
 	return plan.Plan{Changes: slices.Clone(changes)}

@@ -16,6 +16,12 @@ func TestUnitContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	drifted, err := iactest.Drifted("../../../test/fixtures/vendor-documents/opentofu",
+		"registry.opentofu.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plans = append(plans, drifted...)
 	iactest.Run(t, v, []iactest.Case{
 		{Name: "every setting", Settings: `{"version": "1.8.3", "workflowTool": "OPENTOFU",
 			"workspace": "default", "externalStateAccessEnabled": false, "useSmartSanitization": true,

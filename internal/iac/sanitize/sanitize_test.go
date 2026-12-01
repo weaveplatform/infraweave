@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -205,6 +206,39 @@ func TestUnitRecordedPlans(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestUnitDriftStaysMasked checks that a sensitive value of a resource the
+// refresh found changed outside the tool stays masked in the sanitized
+// plan, and that the plan reader still finds the resource drifted there.
+func TestUnitDriftStaysMasked(t *testing.T) {
+	for _, mode := range []sanitize.Mode{sanitize.Default, sanitize.Smart} {
+		t.Run(string(mode), func(t *testing.T) {
+			var out bytes.Buffer
+			if err := sanitize.Plan(&out, strings.NewReader(document), mode); err != nil {
+				t.Fatal(err)
+			}
+			doc := decode(t, out.Bytes())
+			for _, path := range []string{"resource_drift/0/change/before", "resource_drift/0/change/after"} {
+				if got, want := at(t, doc, path), sanitize.Value("secret"); got != want {
+					t.Errorf("%s = %v, want %v", path, got, want)
+				}
+			}
+			before, err := plan.Parse(strings.NewReader(document))
+			if err != nil {
+				t.Fatal(err)
+			}
+			after, err := plan.Parse(bytes.NewReader(out.Bytes()))
+			if err != nil || !after.DriftFound() || !reflect.DeepEqual(after.Drift, before.Drift) ||
+				after.Drift[0].Address != "thing.a" {
+				t.Fatalf("Parse of the sanitized plan = %+v, %v, want the drift %+v", after, err,
+					before.Drift)
+			}
+			if strings.Contains(fmt.Sprintf("%+v", after.Drift), "secret") {
+				t.Errorf("the drift %+v holds the sensitive value", after.Drift)
+			}
+		})
 	}
 }
 

@@ -7,13 +7,17 @@
 // goroutines at once as it does alone; and ParsePlan answers each
 // PlanCase, the contract's and the vendor's recorded plans, with its plan
 // or its error, refuses a plan past plan.MaxSize, and answers the same
-// from many goroutines at once.
+// from many goroutines at once. Recorded and Drifted read a vendor's
+// recorded plans into PlanCases: Drifted's hold the resources a refresh
+// found changed outside the tool, beside the changes that repair them or,
+// for a refresh-only plan, with no changes.
 //
 // ref: decision 0016
 //
 // # Input and output
 //
-// None. It calls the vendor it is given in memory.
+// It calls the vendor it is given in memory. Recorded and Drifted read
+// the recorded plan files of the directory they are given.
 //
 // # Dependencies
 //

@@ -87,11 +87,43 @@ type Delta struct {
 	Outputs   bool `json:"outputs"`
 }
 
-// Plan is a plan's changes, in the order the plan lists them, and its
-// delta.
+// Plan is a plan's changes, in the order the plan lists them, its delta,
+// and the resources its refresh found changed outside the tool. Changes
+// and Delta come from resource_changes alone, so a drifted resource shows
+// in them only as the change that repairs it.
 type Plan struct {
 	Changes []Change
 	Delta   Delta
+	// Drift is resource_drift's resources in the order the plan lists
+	// them, nil when the refresh found none.
+	Drift []Drifted
+	// RefreshOnly is a plan of `plan -refresh-only`, recognised as drift
+	// with no resource_changes. Such a plan repairs nothing, so a drift
+	// detection run plans as a proposed run does and never reads one. A
+	// refresh-only plan that found no drift reads as an empty plan.
+	RefreshOnly bool
+}
+
+// DriftFound reports whether the plan's refresh found a resource changed
+// outside the tool, which is what a drift detection run reports.
+func (p Plan) DriftFound() bool { return len(p.Drift) > 0 }
+
+// Drifted is one resource the plan's refresh found changed outside the
+// tool, as resource_drift lists it. It holds no attribute values, so no
+// sensitive value reaches its readers.
+type Drifted struct {
+	Address string
+	// Mode is managed or data.
+	Mode string
+	// Type is the resource type, such as aws_instance.
+	Type string
+	Name string
+	// Provider is the provider's source address, such as
+	// registry.terraform.io/hashicorp/aws.
+	Provider string
+	// Actions are what the refresh found, as the tool names them: update
+	// for a resource changed in place, delete for one removed.
+	Actions []string
 }
 
 // document is what Parse reads of `show -json` of a saved plan. Unknown
@@ -101,6 +133,7 @@ type document struct {
 	FormatVersion   string                     `json:"format_version"`   //nolint:tagliatelle // Terraform's spelling
 	PriorState      *priorState                `json:"prior_state"`      //nolint:tagliatelle // Terraform's spelling
 	ResourceChanges []resourceChange           `json:"resource_changes"` //nolint:tagliatelle // Terraform's spelling
+	ResourceDrift   []resourceDrift            `json:"resource_drift"`   //nolint:tagliatelle // Terraform's spelling
 	OutputChanges   map[string]resourceActions `json:"output_changes"`   //nolint:tagliatelle // Terraform's spelling
 }
 
@@ -123,6 +156,19 @@ type resourceChange struct {
 	PreviousAddress string          `json:"previous_address"` //nolint:tagliatelle // Terraform's spelling
 	Mode            string          `json:"mode"`
 	Change          resourceActions `json:"change"`
+}
+
+// resourceDrift is a resource_drift entry, in resource_changes' form,
+// with the actions the refresh found.
+type resourceDrift struct {
+	Address  string `json:"address"`
+	Mode     string `json:"mode"`
+	Type     string `json:"type"`
+	Name     string `json:"name"`
+	Provider string `json:"provider_name"` //nolint:tagliatelle // Terraform's spelling
+	Change   struct {
+		Actions []string `json:"actions"`
+	} `json:"change"`
 }
 
 type resourceActions struct {
@@ -153,11 +199,14 @@ var actions = map[string]struct {
 }
 
 // Parse reads r, the JSON of `terraform show -json` or `tofu show -json`
-// of a saved plan, of format version 1.x, into its changes and delta. It
-// refuses a document past MaxSize as ErrTooLarge, one that is not JSON
-// of the format or has a change without an address as ErrMalformed, and
-// another major format version or an action it does not know as
-// ErrFormat.
+// of a saved plan, of format version 1.x, into its changes, delta and
+// drift; OpenTofu writes resource_drift as Terraform does, without the
+// applyable and complete members Parse does not read. It refuses a
+// document past MaxSize as ErrTooLarge, one that is not JSON of the
+// format or has a change or drifted resource without an address as
+// ErrMalformed, and another major format version or a change's action it
+// does not know as ErrFormat. A drifted resource's actions are kept as
+// written: they describe the refresh, and nothing counts them.
 func Parse(r io.Reader) (Plan, error) {
 	raw, err := readAll(r)
 	if err != nil {
@@ -205,6 +254,16 @@ func Parse(r io.Reader) (Plan, error) {
 			d.Move++
 		}
 	}
+	for i, rd := range doc.ResourceDrift {
+		if rd.Address == "" {
+			return Plan{}, fmt.Errorf("%w: drifted resource %d has no address", ErrMalformed, i)
+		}
+		p.Drift = append(p.Drift, Drifted{
+			Address: rd.Address, Mode: rd.Mode, Type: rd.Type, Name: rd.Name,
+			Provider: rd.Provider, Actions: rd.Change.Actions,
+		})
+	}
+	p.RefreshOnly = len(doc.ResourceChanges) == 0 && p.DriftFound()
 	if doc.PriorState != nil && doc.PriorState.Values != nil {
 		p.Delta.Resources = managed(doc.PriorState.Values.RootModule, imported)
 	}
