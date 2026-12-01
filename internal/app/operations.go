@@ -881,7 +881,8 @@ func Guarded(log *slog.Logger, c config.Server, ops Operations, g Guards, auth a
 		}
 	}
 	r = chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.Uncacheable, middleware.AccessLog(log), webhookAnswers, middleware.Recover(log))
+	r.Use(middleware.RequestID, middleware.Uncacheable, middleware.AccessLog(log), webhookAnswers, scimAnswers,
+		middleware.Recover(log))
 	r.NotFound(middleware.NotFound)
 	r.MethodNotAllowed(middleware.MethodNotAllowed)
 	r.Use(
