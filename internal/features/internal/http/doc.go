@@ -17,11 +17,13 @@
 // billedExternally answers true, billingSubscription and onTrialUntil
 // null, the add-on and plan lists and evaluateFeatureFlags nothing, and
 // the five subscription mutations 403 installation-unsupported. Its
-// featurePreview, accountSetFeaturePreviewsEnabled and
-// featurePreviewSetPersonalEnabled answer the caller's feature previews,
-// with canManage from the principal's admin and personal only for a
-// principal that names a member; the personal write answers 403 forbidden
-// to any other.
+// featurePreview, accountSetFeaturePreviewsEnabled,
+// featurePreviewSetPersonalEnabled and
+// featurePreviewSetPersonalFeatureEnabled answer the caller's feature
+// previews, with canManage from the principal's admin and personal only
+// for a principal that names a member; the personal writes answer 403
+// forbidden to any other, and the write for one preview answers 404
+// not-found to a key that names no feature in preview.
 //
 // # Input and output
 //

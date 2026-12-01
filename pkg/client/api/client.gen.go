@@ -5298,7 +5298,7 @@ type FeaturePreviewAccountSettings struct {
 
 // FeaturePreviewFeature One feature in preview.
 type FeaturePreviewFeature struct {
-	// Active Whether the feature is on for the caller: the organization's entitlement holds it, the account has opted in and, for a caller that is a member, the member has not opted out.
+	// Active Whether the feature is on for the caller: the organization's entitlement holds it, the account has opted in and, for a caller that is a member, the member has opted out neither of every preview nor of this one.
 	Active      bool   `json:"active"`
 	Description string `json:"description"`
 
@@ -5313,17 +5313,26 @@ type FeaturePreviewFeature struct {
 
 	// Name The feature's display name.
 	Name string `json:"name"`
+
+	// PersonalEnabled False while the member has opted out of this preview alone, which hides it in the member's own clients and refuses nothing. Opting out of every preview leaves it unchanged. It is true for a caller that is not a member.
+	PersonalEnabled bool `json:"personalEnabled"`
 }
 
 // FeaturePreviewPersonalSettings The caller's own setting, present only when the caller is a member, signed in or through a personal API key.
 type FeaturePreviewPersonalSettings struct {
-	// Enabled False while the member has opted out of feature previews, which hides them in the member's own clients and refuses nothing.
+	// Enabled False while the member has opted out of every feature preview, which hides them in the member's own clients and refuses nothing.
 	Enabled bool `json:"enabled"`
 }
 
 // FeaturePreviewSetPersonalEnabledRequest The arguments of featurePreviewSetPersonalEnabled not carried in the path.
 type FeaturePreviewSetPersonalEnabledRequest struct {
 	// Enabled Whether the member sees feature previews in their own clients.
+	Enabled bool `json:"enabled"`
+}
+
+// FeaturePreviewSetPersonalFeatureEnabledRequest The arguments of featurePreviewSetPersonalFeatureEnabled not carried in the path.
+type FeaturePreviewSetPersonalFeatureEnabledRequest struct {
+	// Enabled Whether the member sees this feature preview in their own clients.
 	Enabled bool `json:"enabled"`
 }
 
@@ -13919,6 +13928,9 @@ type ExpressionEvaluateJSONRequestBody = ExpressionEvaluateRequest
 // FeaturePreviewSetPersonalEnabledJSONRequestBody defines body for FeaturePreviewSetPersonalEnabled for application/json ContentType.
 type FeaturePreviewSetPersonalEnabledJSONRequestBody = FeaturePreviewSetPersonalEnabledRequest
 
+// FeaturePreviewSetPersonalFeatureEnabledJSONRequestBody defines body for FeaturePreviewSetPersonalFeatureEnabled for application/json ContentType.
+type FeaturePreviewSetPersonalFeatureEnabledJSONRequestBody = FeaturePreviewSetPersonalFeatureEnabledRequest
+
 // GithubAppGenerateManifestJSONRequestBody defines body for GithubAppGenerateManifest for application/json ContentType.
 type GithubAppGenerateManifestJSONRequestBody = GitHubAppManifestInput
 
@@ -17853,6 +17865,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /feature-preview/personal (the `FeaturePreviewSetPersonalEnabled` operationId).
 	FeaturePreviewSetPersonalEnabled(ctx context.Context, body FeaturePreviewSetPersonalEnabledJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FeaturePreviewSetPersonalFeatureEnabledWithBody Feature Preview Set Personal Feature Enabled
+	//
+	// Opt the calling member out of one feature preview, or back in, and answer the account's feature previews as featurePreview does. The setting hides that preview in the member's own clients and refuses no request; the member's setting for every preview is unchanged. A caller that is not a member, such as an API key that is not personal or a run, answers 403 forbidden; a personal API key sets its owner's setting. A key that names no feature in preview answers 404.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /feature-preview/personal/{key} (the `FeaturePreviewSetPersonalFeatureEnabled` operationId).
+	FeaturePreviewSetPersonalFeatureEnabledWithBody(ctx context.Context, key string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FeaturePreviewSetPersonalFeatureEnabled Feature Preview Set Personal Feature Enabled
+	//
+	// Opt the calling member out of one feature preview, or back in, and answer the account's feature previews as featurePreview does. The setting hides that preview in the member's own clients and refuses no request; the member's setting for every preview is unchanged. A caller that is not a member, such as an API key that is not personal or a run, answers 403 forbidden; a personal API key sets its owner's setting. A key that names no feature in preview answers 404.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /feature-preview/personal/{key} (the `FeaturePreviewSetPersonalFeatureEnabled` operationId).
+	FeaturePreviewSetPersonalFeatureEnabled(ctx context.Context, key string, body FeaturePreviewSetPersonalFeatureEnabledJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GithubAppGenerateManifestWithBody Github App Generate Manifest
 	//
@@ -25454,6 +25484,44 @@ func (c *Client) FeaturePreviewSetPersonalEnabledWithBody(ctx context.Context, c
 // Corresponds with PUT /feature-preview/personal (the `FeaturePreviewSetPersonalEnabled` operationId).
 func (c *Client) FeaturePreviewSetPersonalEnabled(ctx context.Context, body FeaturePreviewSetPersonalEnabledJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewFeaturePreviewSetPersonalEnabledRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FeaturePreviewSetPersonalFeatureEnabledWithBody Feature Preview Set Personal Feature Enabled
+//
+// Opt the calling member out of one feature preview, or back in, and answer the account's feature previews as featurePreview does. The setting hides that preview in the member's own clients and refuses no request; the member's setting for every preview is unchanged. A caller that is not a member, such as an API key that is not personal or a run, answers 403 forbidden; a personal API key sets its owner's setting. A key that names no feature in preview answers 404.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /feature-preview/personal/{key} (the `FeaturePreviewSetPersonalFeatureEnabled` operationId).
+func (c *Client) FeaturePreviewSetPersonalFeatureEnabledWithBody(ctx context.Context, key string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFeaturePreviewSetPersonalFeatureEnabledRequestWithBody(c.Server, key, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FeaturePreviewSetPersonalFeatureEnabled Feature Preview Set Personal Feature Enabled
+//
+// Opt the calling member out of one feature preview, or back in, and answer the account's feature previews as featurePreview does. The setting hides that preview in the member's own clients and refuses no request; the member's setting for every preview is unchanged. A caller that is not a member, such as an API key that is not personal or a run, answers 403 forbidden; a personal API key sets its owner's setting. A key that names no feature in preview answers 404.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /feature-preview/personal/{key} (the `FeaturePreviewSetPersonalFeatureEnabled` operationId).
+func (c *Client) FeaturePreviewSetPersonalFeatureEnabled(ctx context.Context, key string, body FeaturePreviewSetPersonalFeatureEnabledJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFeaturePreviewSetPersonalFeatureEnabledRequest(c.Server, key, body)
 	if err != nil {
 		return nil, err
 	}
@@ -41324,6 +41392,53 @@ func NewFeaturePreviewSetPersonalEnabledRequestWithBody(server string, contentTy
 	}
 
 	operationPath := fmt.Sprintf("/feature-preview/personal")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewFeaturePreviewSetPersonalFeatureEnabledRequest calls the generic FeaturePreviewSetPersonalFeatureEnabled builder with application/json body
+func NewFeaturePreviewSetPersonalFeatureEnabledRequest(server string, key string, body FeaturePreviewSetPersonalFeatureEnabledJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewFeaturePreviewSetPersonalFeatureEnabledRequestWithBody(server, key, "application/json", bodyReader)
+}
+
+// NewFeaturePreviewSetPersonalFeatureEnabledRequestWithBody constructs an http.Request for the FeaturePreviewSetPersonalFeatureEnabled method, with any body, and a specified content type
+func NewFeaturePreviewSetPersonalFeatureEnabledRequestWithBody(server string, key string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "key", key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/feature-preview/personal/%s", pathParam0)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -60525,6 +60640,24 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /feature-preview/personal (the `FeaturePreviewSetPersonalEnabled` operationId).
 	FeaturePreviewSetPersonalEnabledWithResponse(ctx context.Context, body FeaturePreviewSetPersonalEnabledJSONRequestBody, reqEditors ...RequestEditorFn) (*FeaturePreviewSetPersonalEnabledResponse, error)
 
+	// FeaturePreviewSetPersonalFeatureEnabledWithBodyWithResponse Feature Preview Set Personal Feature Enabled
+	//
+	// Opt the calling member out of one feature preview, or back in, and answer the account's feature previews as featurePreview does. The setting hides that preview in the member's own clients and refuses no request; the member's setting for every preview is unchanged. A caller that is not a member, such as an API key that is not personal or a run, answers 403 forbidden; a personal API key sets its owner's setting. A key that names no feature in preview answers 404.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /feature-preview/personal/{key} (the `FeaturePreviewSetPersonalFeatureEnabled` operationId).
+	FeaturePreviewSetPersonalFeatureEnabledWithBodyWithResponse(ctx context.Context, key string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FeaturePreviewSetPersonalFeatureEnabledResponse, error)
+
+	// FeaturePreviewSetPersonalFeatureEnabledWithResponse Feature Preview Set Personal Feature Enabled
+	//
+	// Opt the calling member out of one feature preview, or back in, and answer the account's feature previews as featurePreview does. The setting hides that preview in the member's own clients and refuses no request; the member's setting for every preview is unchanged. A caller that is not a member, such as an API key that is not personal or a run, answers 403 forbidden; a personal API key sets its owner's setting. A key that names no feature in preview answers 404.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /feature-preview/personal/{key} (the `FeaturePreviewSetPersonalFeatureEnabled` operationId).
+	FeaturePreviewSetPersonalFeatureEnabledWithResponse(ctx context.Context, key string, body FeaturePreviewSetPersonalFeatureEnabledJSONRequestBody, reqEditors ...RequestEditorFn) (*FeaturePreviewSetPersonalFeatureEnabledResponse, error)
+
 	// GithubAppGenerateManifestWithBodyWithResponse Github App Generate Manifest
 	//
 	// Opens a manifest form that creates a GitHub App on github.com or a GitHub Enterprise Server. The form stays open for an hour; the App's host redirects back with a code, which githubAppCreateFromManifest turns into a GitHub Enterprise integration.
@@ -79105,6 +79238,101 @@ func (r FeaturePreviewSetPersonalEnabledResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r FeaturePreviewSetPersonalEnabledResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// FeaturePreviewSetPersonalFeatureEnabledResponse200Headers the declared response headers of an HTTP 200 response for FeaturePreviewSetPersonalFeatureEnabled
+type FeaturePreviewSetPersonalFeatureEnabledResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// FeaturePreviewSetPersonalFeatureEnabledResponse429Headers the declared response headers of an HTTP 429 response for FeaturePreviewSetPersonalFeatureEnabled
+type FeaturePreviewSetPersonalFeatureEnabledResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// FeaturePreviewSetPersonalFeatureEnabledResponse503Headers the declared response headers of an HTTP 503 response for FeaturePreviewSetPersonalFeatureEnabled
+type FeaturePreviewSetPersonalFeatureEnabledResponse503Headers struct {
+	RetryAfter *int
+}
+
+type FeaturePreviewSetPersonalFeatureEnabledResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FeaturePreview
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *FeaturePreviewSetPersonalFeatureEnabledResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *FeaturePreviewSetPersonalFeatureEnabledResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *FeaturePreviewSetPersonalFeatureEnabledResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r FeaturePreviewSetPersonalFeatureEnabledResponse) GetJSON200() *FeaturePreview {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r FeaturePreviewSetPersonalFeatureEnabledResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r FeaturePreviewSetPersonalFeatureEnabledResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r FeaturePreviewSetPersonalFeatureEnabledResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r FeaturePreviewSetPersonalFeatureEnabledResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r FeaturePreviewSetPersonalFeatureEnabledResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FeaturePreviewSetPersonalFeatureEnabledResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FeaturePreviewSetPersonalFeatureEnabledResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FeaturePreviewSetPersonalFeatureEnabledResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -115385,6 +115613,36 @@ func (c *ClientWithResponses) FeaturePreviewSetPersonalEnabledWithResponse(ctx c
 	return ParseFeaturePreviewSetPersonalEnabledResponse(rsp)
 }
 
+// FeaturePreviewSetPersonalFeatureEnabledWithBodyWithResponse Feature Preview Set Personal Feature Enabled
+//
+// Opt the calling member out of one feature preview, or back in, and answer the account's feature previews as featurePreview does. The setting hides that preview in the member's own clients and refuses no request; the member's setting for every preview is unchanged. A caller that is not a member, such as an API key that is not personal or a run, answers 403 forbidden; a personal API key sets its owner's setting. A key that names no feature in preview answers 404.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /feature-preview/personal/{key} (the `FeaturePreviewSetPersonalFeatureEnabled` operationId).
+func (c *ClientWithResponses) FeaturePreviewSetPersonalFeatureEnabledWithBodyWithResponse(ctx context.Context, key string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FeaturePreviewSetPersonalFeatureEnabledResponse, error) {
+	rsp, err := c.FeaturePreviewSetPersonalFeatureEnabledWithBody(ctx, key, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFeaturePreviewSetPersonalFeatureEnabledResponse(rsp)
+}
+
+// FeaturePreviewSetPersonalFeatureEnabledWithResponse Feature Preview Set Personal Feature Enabled
+//
+// Opt the calling member out of one feature preview, or back in, and answer the account's feature previews as featurePreview does. The setting hides that preview in the member's own clients and refuses no request; the member's setting for every preview is unchanged. A caller that is not a member, such as an API key that is not personal or a run, answers 403 forbidden; a personal API key sets its owner's setting. A key that names no feature in preview answers 404.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /feature-preview/personal/{key} (the `FeaturePreviewSetPersonalFeatureEnabled` operationId).
+func (c *ClientWithResponses) FeaturePreviewSetPersonalFeatureEnabledWithResponse(ctx context.Context, key string, body FeaturePreviewSetPersonalFeatureEnabledJSONRequestBody, reqEditors ...RequestEditorFn) (*FeaturePreviewSetPersonalFeatureEnabledResponse, error) {
+	rsp, err := c.FeaturePreviewSetPersonalFeatureEnabled(ctx, key, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFeaturePreviewSetPersonalFeatureEnabledResponse(rsp)
+}
+
 // GithubAppGenerateManifestWithBodyWithResponse Github App Generate Manifest
 //
 // Opens a manifest form that creates a GitHub App on github.com or a GitHub Enterprise Server. The form stays open for an hour; the App's host redirects back with a code, which githubAppCreateFromManifest turns into a GitHub Enterprise integration.
@@ -140802,6 +141060,128 @@ func ParseFeaturePreviewSetPersonalEnabledResponse(rsp *http.Response) (*Feature
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers FeaturePreviewSetPersonalEnabledResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseFeaturePreviewSetPersonalFeatureEnabledResponse parses an HTTP response from a FeaturePreviewSetPersonalFeatureEnabledWithResponse call
+func ParseFeaturePreviewSetPersonalFeatureEnabledResponse(rsp *http.Response) (*FeaturePreviewSetPersonalFeatureEnabledResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FeaturePreviewSetPersonalFeatureEnabledResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FeaturePreview
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers FeaturePreviewSetPersonalFeatureEnabledResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers FeaturePreviewSetPersonalFeatureEnabledResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers FeaturePreviewSetPersonalFeatureEnabledResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

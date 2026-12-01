@@ -116,8 +116,8 @@ documentation URL and optional image URL that `featurePreview` lists.
 `option, preview`. A preview reaches an account only once an account admin
 opts the account in, and refuses it otherwise with
 `403 preview-not-enabled`, whether billing is on or off. A member's
-personal opt-out hides previews in that member's console and
-`infraweavectl` only. Removing the member makes the feature generally
+personal opt-out, of every preview or of one by its key, hides previews in
+that member's console and `infraweavectl` only. Removing the marker makes the feature generally
 available (decision
 [0021](../research/decisions/0021-capability-scope-and-supersession.md#feature-previews),
 P3c).

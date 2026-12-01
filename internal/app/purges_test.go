@@ -107,6 +107,8 @@ func TestAccPurges(t *testing.T) {
 			sql  string
 			args []any
 		}{
+			{`INSERT INTO member_preview_feature_opt_outs (account_id, member_id, feature)
+				VALUES ($1, $2, 'insights')`, []any{kernel.NewULID()}},
 			{`INSERT INTO policies (account_id,id,space_id,name,body,type,engine_type,created_at,updated_at)
 				VALUES ($1,$2,$3,'Guard','package infraweave','PLAN','REGO_V1',now(),now())`, []any{policy, x.acct.ULID}},
 			{`INSERT INTO policy_stack_attachments (account_id,id,policy_id,stack_id,created_at)
@@ -169,6 +171,7 @@ func TestAccPurges(t *testing.T) {
 			+ (SELECT count(*) FROM account_limits WHERE account_id = $2)
 			+ (SELECT count(*) FROM account_feature_previews WHERE account_id = $2)
 			+ (SELECT count(*) FROM member_feature_preview_opt_outs WHERE account_id = $2)
+			+ (SELECT count(*) FROM member_preview_feature_opt_outs WHERE account_id = $2)
 			+ (SELECT count(*) FROM organization_entitlements WHERE organization_id = $1)
 			+ (SELECT count(*) FROM contexts WHERE account_id = $2)
 			+ (SELECT count(*) FROM config_elements WHERE account_id = $2)
@@ -193,8 +196,8 @@ func TestAccPurges(t *testing.T) {
 	if n := count(`SELECT count(*) FROM accounts WHERE id = $1`, gone.acct); n != 0 {
 		t.Errorf("the deleted organization's account is still there")
 	}
-	if n := held(gone); n != 21 {
-		t.Fatalf("before the purges: %d rows of the deleted organization, want 21", n)
+	if n := held(gone); n != 22 {
+		t.Fatalf("before the purges: %d rows of the deleted organization, want 22", n)
 	}
 
 	reg := queue.NewRegistry()
@@ -221,8 +224,8 @@ func TestAccPurges(t *testing.T) {
 		case <-tick.C:
 		}
 	}
-	if n := held(kept); n != 21 {
-		t.Errorf("another organization keeps %d rows, want 21", n)
+	if n := held(kept); n != 22 {
+		t.Errorf("another organization keeps %d rows, want 22", n)
 	}
 
 	if err := d.Features.Purge(ctx, kept.org, kept.acct, false); err != nil {

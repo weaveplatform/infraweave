@@ -124,6 +124,101 @@ func TestAccPreviewStore(t *testing.T) {
 	}
 }
 
+// TestAccPreviewFeatureStore checks a member's settings for one preview
+// on PostgreSQL: none until the member opts out, read in name order and
+// independent of the setting for every preview, each member's and
+// account's apart; the member's removal deletes both settings, and the
+// account's deletion leaves none of its rows and no other account's.
+//
+// ref: decision 0021
+func TestAccPreviewFeatureStore(t *testing.T) {
+	ctx := t.Context()
+	db := pool(t)
+	s := pg.New(db)
+	heard := listen(t, db)
+	acct, other := kernel.NewAccountID(), kernel.NewAccountID()
+	alice, bob := kernel.NewMemberID(), kernel.NewMemberID()
+	optedOut := func(acct kernel.AccountID, m kernel.MemberID) []string {
+		t.Helper()
+		out, err := s.PersonalFeaturePreviewOptOuts(ctx, acct, m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	set := func(acct kernel.AccountID, m kernel.MemberID, feature string, enabled bool) {
+		t.Helper()
+		if err := s.SetPersonalFeaturePreview(ctx, acct, m, feature, enabled); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func(acct kernel.AccountID) int {
+		t.Helper()
+		var n int
+		if err := db.QueryRow(ctx,
+			`SELECT count(*) FROM member_preview_feature_opt_outs WHERE account_id = $1`, acct).
+			Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	if got := optedOut(acct, alice); got == nil || len(got) != 0 {
+		t.Errorf("a member who never opted out: %q", got)
+	}
+	set(acct, alice, "vendor-preview", false)
+	set(acct, alice, "insights", false)
+	set(acct, alice, "insights", false)
+	set(acct, bob, "insights", false)
+	set(other, alice, "insights", false)
+	if got := optedOut(acct, alice); !slices.Equal(got, []string{"insights", "vendor-preview"}) {
+		t.Errorf("alice opted out of %q", got)
+	}
+	if err := s.SetPersonalFeaturePreviews(ctx, acct, alice, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := optedOut(acct, alice); len(got) != 2 {
+		t.Errorf("opting in to every preview changed the opt-outs of one: %q", got)
+	}
+	set(acct, alice, "insights", true)
+	set(acct, alice, "insights", true)
+	if got := optedOut(acct, alice); !slices.Equal(got, []string{"vendor-preview"}) {
+		t.Errorf("after opting back in to insights: %q", got)
+	}
+	if on, err := s.PersonalFeaturePreviews(ctx, acct, alice); err != nil || !on {
+		t.Errorf("the setting for every preview: %t, %v", on, err)
+	}
+
+	if err := s.SetPersonalFeaturePreviews(ctx, acct, bob, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RemoveMember(ctx, acct, bob); err != nil {
+		t.Fatal(err)
+	}
+	if got := optedOut(acct, bob); len(got) != 0 {
+		t.Errorf("a removed member keeps %q", got)
+	}
+	if on, err := s.PersonalFeaturePreviews(ctx, acct, bob); err != nil || !on {
+		t.Errorf("a removed member's setting for every preview: %t, %v", on, err)
+	}
+	if got := optedOut(acct, alice); len(got) != 1 {
+		t.Errorf("another member's removal took alice's: %q", got)
+	}
+	if got := heard(); len(got) != 0 {
+		t.Errorf("a member's settings notified %q", got)
+	}
+
+	if err := s.DeleteAccount(ctx, acct); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(acct); n != 0 {
+		t.Errorf("a deleted account leaves %d opt-outs of one preview", n)
+	}
+	if n := count(other); n != 1 {
+		t.Errorf("another account keeps %d opt-outs of one preview, want 1", n)
+	}
+}
+
 // TestAccPreviewStoreUnavailable checks that every preview setting fails
 // on a closed pool.
 func TestAccPreviewStoreUnavailable(t *testing.T) {
@@ -142,8 +237,14 @@ func TestAccPreviewStoreUnavailable(t *testing.T) {
 			_, err := s.PersonalFeaturePreviews(ctx, acct, member)
 			return err
 		}(),
-		"opt out":    s.SetPersonalFeaturePreviews(ctx, acct, member, false),
-		"opt in":     s.SetPersonalFeaturePreviews(ctx, acct, member, true),
+		"opt out":        s.SetPersonalFeaturePreviews(ctx, acct, member, false),
+		"opt in":         s.SetPersonalFeaturePreviews(ctx, acct, member, true),
+		"opt out of one": s.SetPersonalFeaturePreview(ctx, acct, member, "insights", false),
+		"opt in to one":  s.SetPersonalFeaturePreview(ctx, acct, member, "insights", true),
+		"opted out of": func() error {
+			_, err := s.PersonalFeaturePreviewOptOuts(ctx, acct, member)
+			return err
+		}(),
 		"remove":     s.RemoveMember(ctx, acct, member),
 		"delete all": s.DeleteAccount(ctx, acct),
 	} {

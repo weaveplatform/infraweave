@@ -590,6 +590,10 @@ func (UnimplementedStrict) FeaturePreviewSetPersonalEnabled(context.Context, Fea
 	return nil, &problem.NotImplementedError{OperationID: "featurePreviewSetPersonalEnabled", Route: "PUT /feature-preview/personal"}
 }
 
+func (UnimplementedStrict) FeaturePreviewSetPersonalFeatureEnabled(context.Context, FeaturePreviewSetPersonalFeatureEnabledRequestObject) (FeaturePreviewSetPersonalFeatureEnabledResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "featurePreviewSetPersonalFeatureEnabled", Route: "PUT /feature-preview/personal/{key}"}
+}
+
 func (UnimplementedStrict) GithubAppGenerateManifest(context.Context, GithubAppGenerateManifestRequestObject) (GithubAppGenerateManifestResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "githubAppGenerateManifest", Route: "POST /github-app-manifests"}
 }

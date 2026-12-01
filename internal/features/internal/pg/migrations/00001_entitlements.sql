@@ -98,3 +98,15 @@ CREATE TABLE member_feature_preview_opt_outs (
     updated_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (account_id, member_id)
 );
+
+-- A member's personal opt-out of one feature preview in one account, by
+-- the feature's catalogue name; a member without a row for a preview has
+-- not opted out of it. It is independent of the opt-out of every preview
+-- and, like it, changes only what the member's clients show.
+CREATE TABLE member_preview_feature_opt_outs (
+    account_id uuid        NOT NULL,
+    member_id  uuid        NOT NULL,
+    feature    text        NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, member_id, feature)
+);

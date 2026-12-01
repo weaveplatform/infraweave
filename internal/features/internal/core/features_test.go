@@ -41,6 +41,10 @@ type store struct {
 	optedOut    map[[2]kernel.ULID]bool
 	previewErr  error
 	personalErr error
+	// featureOptOuts are each member's opt-outs of one preview, by
+	// account and member.
+	featureOptOuts map[[2]kernel.ULID][]string
+	featureErr     error
 }
 
 func (s *store) OnCommit(drop func(payload string)) { s.drop = drop }

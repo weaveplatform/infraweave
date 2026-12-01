@@ -23,6 +23,13 @@ type PreviewStore interface {
 	// member who has never opted out.
 	PersonalFeaturePreviews(ctx context.Context, acct kernel.AccountID, member kernel.MemberID) (bool, error)
 	SetPersonalFeaturePreviews(ctx context.Context, acct kernel.AccountID, member kernel.MemberID, enabled bool) error
+	// PersonalFeaturePreviewOptOuts reads the features in preview that
+	// member has opted out of one by one in acct, in name order.
+	PersonalFeaturePreviewOptOuts(ctx context.Context, acct kernel.AccountID, member kernel.MemberID) ([]string, error)
+	// SetPersonalFeaturePreview sets member's setting for feature in acct.
+	SetPersonalFeaturePreview(ctx context.Context, acct kernel.AccountID, member kernel.MemberID, feature string, enabled bool) error
+	// RemoveMember deletes member's settings in acct, for every preview
+	// and for each one.
 	RemoveMember(ctx context.Context, acct kernel.AccountID, member kernel.MemberID) error
 }
 
@@ -78,26 +85,31 @@ func (s *Service) SetPersonalFeaturePreviewsEnabled(ctx context.Context, acct ke
 	return s.store.SetPersonalFeaturePreviews(ctx, acct, member, enabled) //nolint:wrapcheck // as above
 }
 
-// RemoveMember deletes member's setting in acct.
+// RemoveMember deletes member's settings in acct, for every preview and
+// for each one.
 func (s *Service) RemoveMember(ctx context.Context, acct kernel.AccountID, member kernel.MemberID) error {
 	return s.store.RemoveMember(ctx, acct, member) //nolint:wrapcheck // as above
 }
 
 // Active reports whether a preview is active for a caller: held, the
 // account's entitlement holds it; optedIn, the account has opted in to
-// feature previews; and personal, the member's own setting, nil for a
-// principal that names no member.
+// feature previews; personal, the member's own setting for every preview,
+// nil for a principal that names no member; and feature, the member's own
+// setting for this preview, true for a principal that names no member.
 //
 // ref: decision 0021
-func Active(held, optedIn bool, personal *bool) bool {
-	return held && optedIn && (personal == nil || *personal)
+func Active(held, optedIn bool, personal *bool, feature bool) bool {
+	return held && optedIn && (personal == nil || *personal) && feature
 }
 
-// PreviewStatus is one feature in preview and whether it is active for
-// the caller.
+// PreviewStatus is one feature in preview, whether it is active for the
+// caller and the member's own setting for it.
 type PreviewStatus struct {
 	features.Feature
 	Active bool
+	// PersonalEnabled is false while the member has opted out of this
+	// preview alone; it is true for a principal that names no member.
+	PersonalEnabled bool
 }
 
 // Previews are the feature previews as one principal sees them.
@@ -116,6 +128,35 @@ type Previews struct {
 // member, such as an API key that is not personal or a run.
 var ErrNoMember = errors.New("features: the principal names no member")
 
+// ErrNoPreview refuses a personal setting for a key that names no feature
+// the catalogue marks in preview.
+var ErrNoPreview = errors.New("features: no such feature preview")
+
+// personal is the member's settings that p reads: for every preview, nil
+// for a principal that names no member, and the previews the member opted
+// out of one by one.
+type personal struct {
+	all      *bool
+	optedOut []string
+}
+
+// readPersonal reads p's member's settings; a principal that names no
+// member has none.
+func (s *Service) readPersonal(ctx context.Context, p kernel.Principal) (personal, error) {
+	if p.MemberID.IsZero() {
+		return personal{}, nil
+	}
+	on, err := s.PersonalFeaturePreviewsEnabled(ctx, p.AccountID, p.MemberID)
+	if err != nil {
+		return personal{}, err
+	}
+	out, err := s.store.PersonalFeaturePreviewOptOuts(ctx, p.AccountID, p.MemberID)
+	if err != nil {
+		return personal{}, err //nolint:wrapcheck // the store names itself
+	}
+	return personal{all: &on, optedOut: out}, nil
+}
+
 // FeaturePreviews reads the feature previews for p: each preview the
 // installation has not switched off, active when p's organization holds
 // it, p's account has opted in and, for a principal that names a member,
@@ -126,15 +167,11 @@ func (s *Service) FeaturePreviews(ctx context.Context, p kernel.Principal) (Prev
 	if err != nil {
 		return Previews{}, err
 	}
-	var personal *bool
-	if !p.MemberID.IsZero() {
-		on, err := s.PersonalFeaturePreviewsEnabled(ctx, p.AccountID, p.MemberID)
-		if err != nil {
-			return Previews{}, err
-		}
-		personal = &on
+	mine, err := s.readPersonal(ctx, p)
+	if err != nil {
+		return Previews{}, err
 	}
-	return s.featurePreviews(ctx, p, account, personal)
+	return s.featurePreviews(ctx, p, account, mine)
 }
 
 // SetAccountFeaturePreviews sets the opt-in of p's account and answers
@@ -146,15 +183,11 @@ func (s *Service) SetAccountFeaturePreviews(ctx context.Context, p kernel.Princi
 	if err := s.SetFeaturePreviewsEnabled(ctx, p.AccountID, enabled); err != nil {
 		return Previews{}, err
 	}
-	var personal *bool
-	if !p.MemberID.IsZero() {
-		on, err := s.PersonalFeaturePreviewsEnabled(ctx, p.AccountID, p.MemberID)
-		if err != nil {
-			return Previews{}, err
-		}
-		personal = &on
+	mine, err := s.readPersonal(ctx, p)
+	if err != nil {
+		return Previews{}, err
 	}
-	return s.featurePreviews(ctx, p, enabled, personal)
+	return s.featurePreviews(ctx, p, enabled, mine)
 }
 
 // SetPersonalFeaturePreviews sets the setting of p's member and answers
@@ -167,17 +200,48 @@ func (s *Service) SetPersonalFeaturePreviews(ctx context.Context, p kernel.Princ
 	if err := s.SetPersonalFeaturePreviewsEnabled(ctx, p.AccountID, p.MemberID, enabled); err != nil {
 		return Previews{}, err
 	}
+	return s.afterPersonalWrite(ctx, p)
+}
+
+// SetPersonalFeaturePreview sets the setting of p's member for the
+// preview feature and answers the feature previews as p sees them with
+// enabled applied; the member's setting for every preview is unchanged.
+// A principal that names no member is ErrNoMember, whatever feature
+// names, and a feature the catalogue does not mark in preview is
+// ErrNoPreview. A preview the installation switches off keeps the
+// setting, which applies once it is switched on again.
+func (s *Service) SetPersonalFeaturePreview(ctx context.Context, p kernel.Principal, feature string, enabled bool) (Previews, error) {
+	if p.MemberID.IsZero() {
+		return Previews{}, ErrNoMember
+	}
+	if !s.preview(feature) {
+		return Previews{}, ErrNoPreview
+	}
+	if err := s.store.SetPersonalFeaturePreview(ctx, p.AccountID, p.MemberID, feature, enabled); err != nil {
+		return Previews{}, err //nolint:wrapcheck // the store names itself
+	}
+	return s.afterPersonalWrite(ctx, p)
+}
+
+// afterPersonalWrite answers the feature previews as p sees them after a
+// write of p's member's settings, which the transaction ctx carries reads
+// back.
+func (s *Service) afterPersonalWrite(ctx context.Context, p kernel.Principal) (Previews, error) {
 	account, err := s.optedIn(ctx, p.AccountID)
 	if err != nil {
 		return Previews{}, err
 	}
-	return s.featurePreviews(ctx, p, account, &enabled)
+	mine, err := s.readPersonal(ctx, p)
+	if err != nil {
+		return Previews{}, err
+	}
+	return s.featurePreviews(ctx, p, account, mine)
 }
 
 // featurePreviews lists the previews for p given the account's opt-in and
-// the member's own setting.
-func (s *Service) featurePreviews(ctx context.Context, p kernel.Principal, account bool, personal *bool) (Previews, error) {
-	out := Previews{Account: account, Personal: personal, Features: []PreviewStatus{}}
+// the member's own settings.
+func (s *Service) featurePreviews(ctx context.Context, p kernel.Principal, account bool, mine personal) (Previews, error) {
+	out := Previews{Account: account, Personal: mine.all, Features: []PreviewStatus{}}
 	for _, f := range s.previews() {
 		if s.switchedOff(f.Name) {
 			continue
@@ -191,8 +255,9 @@ func (s *Service) featurePreviews(ctx context.Context, p kernel.Principal, accou
 				return Previews{}, err
 			}
 		}
+		on := !slices.Contains(mine.optedOut, f.Name)
 		out.Features = append(out.Features, PreviewStatus{
-			Feature: f, Active: Active(held, out.Account, out.Personal),
+			Feature: f, Active: Active(held, out.Account, out.Personal, on), PersonalEnabled: on,
 		})
 	}
 	return out, nil

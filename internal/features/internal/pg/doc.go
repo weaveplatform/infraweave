@@ -2,7 +2,7 @@
 // migration stream of tiers, tier features and limit values, organization
 // entitlements, the organization's feature and limit grants, account limits,
 // each account's opt-in to feature previews and each member's personal
-// opt-out, the seeded tiers' record and the billing switch with its default tier,
+// opt-outs, of every preview and of each one, the seeded tiers' record and the billing switch with its default tier,
 // NULL for Enterprise; the organization and account IDs carry no foreign
 // keys, since no key crosses domains. Store creates and deletes an
 // organization's and account's rows, reads an entitlement, under FOR UPDATE
@@ -15,8 +15,8 @@
 // bumps the entitlement version of every organization it touches. A tier an
 // organization holds or the default names cannot be deleted
 // (core.ErrInvalidState). It reads and sets an account's opt-in and a
-// member's personal setting, an opt-out being a row, and deletes a
-// member's row and, with the account, every row of the account. Every
+// member's personal settings, each opt-out being a row, and deletes a
+// member's rows and, with the account, every row of the account. Every
 // method joins the transaction its context carries. Held names the columns that hold the access domain's
 // organizations and accounts.
 //

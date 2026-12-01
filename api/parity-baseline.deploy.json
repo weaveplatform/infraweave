@@ -19,7 +19,6 @@
       "auditTrailRetentionDays",
       "availableAIModels",
       "availableAIProviders",
-      "featurePreviewSetPersonalFeatureEnabled",
       "hasAnsibleStacks",
       "infraAssistantBuildModeEnabled",
       "infraAssistantEnabled",

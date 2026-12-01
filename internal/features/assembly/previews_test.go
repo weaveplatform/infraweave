@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	nethttp "net/http"
 	"net/http/httptest"
+	"reflect"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/features"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/notify"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/sqltest"
@@ -236,6 +238,102 @@ func TestAccPreviewSettings(t *testing.T) {
 		count("member_feature_preview_opt_outs", gone); o+m+entitlements != 0 {
 		t.Errorf("the organization's purge leaves %d opt-ins, %d opt-outs, %d entitlements",
 			o, m, entitlements)
+	}
+}
+
+// TestAccPreviewFeatureSetting checks a member's setting for one preview
+// through the API on PostgreSQL across two replicas over a test
+// catalogue: written through one, the other reads it at once, it hides
+// only that preview for the member alone and refuses nothing, and the
+// member's removal and the account's purge leave none of its rows.
+//
+// ref: decision 0021
+func TestAccPreviewFeatureSetting(t *testing.T) {
+	ctx := t.Context()
+	db := sqltest.Open(t)
+	rs := replicas(t, db.Primary(), db.ConnConfig, 2)
+	a, b := rs[0], rs[1]
+	if err := a.Seed(ctx); err != nil {
+		t.Fatal(err)
+	}
+	org, acct := kernel.NewOrganizationID(), kernel.NewAccountID()
+	if err := a.Entitlements().CreateOrganization(ctx, org); err != nil {
+		t.Fatal(err)
+	}
+	alice := kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: kernel.NewMemberID()}
+	bob := kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: kernel.NewMemberID()}
+	if err := a.Entitlements().SetFeaturePreviewsEnabled(ctx, acct, true); err != nil {
+		t.Fatal(err)
+	}
+	// view is each preview's active and personalEnabled as d answers p.
+	view := func(d *Domain, p kernel.Principal) map[string][2]bool {
+		t.Helper()
+		r, err := d.API(nil).FeaturePreview(kernel.WithPrincipal(ctx, p), api.FeaturePreviewRequestObject{})
+		got, ok := r.(api.FeaturePreview200JSONResponse)
+		if err != nil || !ok {
+			t.Fatalf("featurePreview = %+v, %v", r, err)
+		}
+		out := map[string][2]bool{}
+		for _, f := range got.Body.Features {
+			out[f.Key] = [2]bool{f.Active, f.PersonalEnabled}
+		}
+		return out
+	}
+	set := func(d *Domain, p kernel.Principal, key string, enabled bool) {
+		t.Helper()
+		if _, err := d.API(nil).FeaturePreviewSetPersonalFeatureEnabled(kernel.WithPrincipal(ctx, p),
+			api.FeaturePreviewSetPersonalFeatureEnabledRequestObject{
+				Key: key, Body: &api.FeaturePreviewSetPersonalFeatureEnabledJSONRequestBody{Enabled: enabled},
+			}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	both := map[string][2]bool{previewCapability: {true, true}, previewOption: {true, true}}
+	eventually(t, "the opt-in on the other replica", func() bool {
+		return reflect.DeepEqual(view(b, alice), both)
+	})
+
+	set(a, alice, previewCapability, false)
+	hidden := map[string][2]bool{previewCapability: {false, false}, previewOption: {true, true}}
+	if got := view(b, alice); !reflect.DeepEqual(got, hidden) {
+		t.Errorf("alice through the other replica reads %v", got)
+	}
+	if got := view(a, bob); !reflect.DeepEqual(got, both) {
+		t.Errorf("bob reads %v", got)
+	}
+	if got := status(ctx, b, alice, previewCapability); got != nethttp.StatusNoContent {
+		t.Errorf("the opt-out refuses alice with %d", got)
+	}
+	set(b, alice, previewCapability, true)
+	if got := view(a, alice); !reflect.DeepEqual(got, both) {
+		t.Errorf("after opting back in through the other replica, alice reads %v", got)
+	}
+
+	count := func() int {
+		t.Helper()
+		var n int
+		if err := db.Primary().QueryRow(ctx,
+			`SELECT count(*) FROM member_preview_feature_opt_outs WHERE account_id = $1`, acct).
+			Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	set(a, alice, previewOption, false)
+	set(b, bob, previewOption, false)
+	if err := tx.Do(ctx, db.Primary(), tx.Options{}, func(ctx context.Context) error {
+		return b.Entitlements().RemoveMember(ctx, acct, bob.MemberID)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(); n != 1 {
+		t.Errorf("after bob's removal, %d opt-outs of one preview, want 1", n)
+	}
+	if err := a.Purge(ctx, org, acct, false); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(); n != 0 {
+		t.Errorf("a purged account leaves %d opt-outs of one preview", n)
 	}
 }
 
