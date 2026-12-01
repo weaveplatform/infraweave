@@ -337,9 +337,10 @@ be a private (0600) JSON file of at most 16 KiB.
 ```
 
 kubectl reaches the cluster through a private kubeconfig that trusts only
-the cluster stage's CA and asks for a token on each call: `aws eks get-token`
-on AWS, and on Azure kubelogin, which mints an Entra ID token from the Azure
-CLI's sign-in (AKS clusters have no local account). Secret documents go to `kubectl apply` on standard input,
+the cluster stage's CA and asks the cloud's token command for a token on
+each call: `aws eks get-token`, `gke-gcloud-auth-plugin` from the caller's
+gcloud credentials, or on Azure kubelogin, which mints an Entra ID token
+from the Azure CLI's sign-in (AKS clusters have no local account). Secret documents go to `kubectl apply` on standard input,
 so no value reaches a command line, the journal or the evidence. Cleanup
 removes them after the deployment stage and before the cluster stage: the
 whole setup-owned namespace, or only the Secrets it created in a delegated
@@ -369,7 +370,9 @@ refuses a state whose managed resource tags or recorded variables name another
 owner. Absence then needs both empty state and cloud readback: an owner tag or
 label search (`resourcegroupstaggingapi get-resources`, `az resource list` and
 `az group list`, `gcloud asset search-all-resources`) and the exact owned
-cluster lookup, retried within the cleanup bound. A denied, timed-out or
+cluster lookup, retried within the cleanup bound. Google networks,
+subnetworks, routers and node pools take no labels, so each owned one is
+described by its recorded resource ID until it is gone. A denied, timed-out or
 missing CLI is `unknown`, never absent. `cleanup.json` names every recorded
 inventory entry with its outcome; borrowed entries are listed as `borrowed`.
 Only verified absence removes plans, state backups and variables, so a
@@ -418,9 +421,8 @@ platform with redacted evidence and repeated cleanup; deployments pointed at
 the platform with the minted key; a failed onboarding or offboarding still
 destroying the platform; one cloud's failed apply still cleaning all three; a hosting
 manifest mismatch and an untrusted cluster API failing before any scenario;
-a foreign journal refused before destroy; unknown or remaining cloud resources
-never reported absent; interruption stopping owned Terraform; and an existing
+a foreign journal refused before destroy; unknown or remaining cloud resources,
+unlabelled Google ones included, never reported absent; interruption stopping owned Terraform; and an existing
 directory never adopted. They are controller evidence, not cloud evidence.
 Each `test/terraform/platform/workers/<cloud>` root ships with its cloud's
-delivery, `aws` and `azure` so far; a batch selecting a cloud without one
-fails preflight.
+delivery: `aws`, `azure` and `google`.

@@ -1,10 +1,10 @@
 # Managed Kubernetes worker hosting contract
 
 Status: specified; the lab coordinator for the cloud roots is implemented and
-controller-tested. The AWS and Azure modules and acceptance roots are committed
-(`deploy/terraform/modules/workers/{aws,azure}`, `test/terraform/platform/workers/{aws,azure}`)
-without live cloud evidence yet; the Google module and root remain
-undelivered. This is the shared interface required by [#754](https://github.com/weaveplatform/infraweave/issues/754),
+controller-tested. The AWS, Azure and Google modules and acceptance roots
+are committed (`deploy/terraform/modules/workers/{aws,azure,google}`,
+`test/terraform/platform/workers/{aws,azure,google}`) without live cloud
+evidence yet. This is the shared interface required by [#754](https://github.com/weaveplatform/infraweave/issues/754),
 under [ADR 0020](../research/decisions/0020-reference-deployments-and-packaging.md#worker-hosting-subset)
 and the [worker protocol/chart contract](worker-pool-contracts.md). The
 [requirement matrix](worker-pool-contracts.json) keeps specification separate
@@ -138,6 +138,15 @@ shrink the default budget, add accelerators, substitute Autopilot, introduce
 shared storage or relax source/tool bounds to fit a node. A budget
 or storage-design change requires explicit reconciliation here and in the
 worker contract. Controller staging receives the same admission/capacity check.
+
+The Google delivery's cluster stage creates the regional cluster without a
+default node pool (GKE 1.36 and later), so its one explicit pool is the only
+compute; its machine type, `pd-balanced` or `pd-ssd` boot disk of at least
+100 GB, zones and autoscaling bounds are explicit inputs. The deployment stage
+pins the controller and every run Pod to that pool, refuses to install when a
+node's allocatable ephemeral storage is below the run's Pod-local size, and
+outputs each node's zone, machine type and allocatable CPU, memory, ephemeral
+storage and Pods as `node_capacity`, the apply-time record of runs per node.
 
 Compatibility is checked at the selected release/location, including Kubernetes
 minor, API/CRD versions, policy enforcement, image architecture, registry pulls,

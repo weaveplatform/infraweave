@@ -191,9 +191,9 @@ includes both its module and its real acceptance root, with separate
 cluster/deployment state, reference-only Secrets, verified immutable artifacts,
 explicit cloud IDs, owner/TTL inventory and ordered destroy plus cloud absence
 readback. Existing shared infrastructure retains its external ownership.
-[`workers/aws`](workers/aws) builds EKS Auto Mode hosting and
-[`workers/azure`](workers/azure) AKS hosting with Entra ID authorization;
-the Google root ships with its own delivery.
+[`workers/aws`](workers/aws) builds EKS Auto Mode hosting,
+[`workers/azure`](workers/azure) AKS hosting with Entra ID authorization
+and [`workers/google`](workers/google) regional GKE Standard hosting.
 
 The general credential-discovery examples above do not apply to worker roots:
 worker inputs explicitly name the cloud account/subscription/project, tenant

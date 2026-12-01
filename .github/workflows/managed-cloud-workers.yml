@@ -135,6 +135,15 @@ jobs:
           workload_identity_provider: ${{ secrets.WORKERS_GOOGLE_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ secrets.WORKERS_GOOGLE_SERVICE_ACCOUNT }}
 
+      # The coordinator's kubeconfig and the GKE deployment stage's
+      # Kubernetes and Helm providers mint each cluster token with this
+      # plugin, from the credentials above.
+      - name: Set up the GKE credential plugin
+        if: ${{ contains(steps.clouds.outputs.clouds, 'google') }}
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          install_components: gke-gcloud-auth-plugin
+
       - name: Write the private cloud inputs
         env:
           CLOUDS: ${{ steps.clouds.outputs.clouds }}

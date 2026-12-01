@@ -771,6 +771,75 @@ class CloudBatchTests(unittest.TestCase):
         self.assertEqual(again["clouds"]["aws"]["setup"]["state"], "removed")
         self.assertEqual(again["clouds"]["aws"]["stages"]["cluster"]["state"], "destroyed")
 
+    def test_gke_setup_authenticates_through_the_gke_plugin_without_a_stored_token(self):
+        workspace = Lab(self.root)
+        with cluster_api(workspace.cert, workspace.key) as endpoint:
+            directory, result, acceptance, _down = self.run_batch(workspace, "workers-google",
+                                                                  self.setup_inputs(workspace, endpoint, "google"))
+        self.assertIsInstance(result, dict, result)
+        self.assertTrue(result["passed"])
+        acceptance.assert_called_once()
+        kubeconfig = json.loads((directory / "clouds/google/setup/kubeconfig").read_text())
+        self.assertEqual(kubeconfig["users"][0]["user"], {"exec": {
+            "apiVersion": "client.authentication.k8s.io/v1beta1", "command": "gke-gcloud-auth-plugin", "args": [],
+            "provideClusterInfo": True, "interactiveMode": "Never"}})
+        self.assertEqual(base64.b64decode(kubeconfig["clusters"][0]["cluster"]["certificate-authority-data"]).decode(),
+                         workspace.cert.read_text())
+        calls = workspace.calls.read_text()
+        self.assertNotIn("m4nagement", calls)
+        self.assertRegex(calls, r"kubectl .* delete namespace iw-workers")
+        cleanup = lab.read_json(directory / "cleanup.json")
+        self.assertEqual(cleanup["clouds"]["google"]["setup"]["state"], "removed")
+        self.assertEqual(cleanup["clouds"]["google"]["stages"]["cluster"]["state"], "destroyed")
+        published = "".join(path.read_text() for path in (directory / "evidence").iterdir())
+        self.assertNotIn("m4nagement", published)
+
+    def test_unlabelled_google_resources_are_described_until_absent(self):
+        workspace = Lab(self.root)
+        ids = IDS["google"]
+        project, region = "projects/" + ids["project_id"], ids["location"]
+        cluster = project + "/locations/" + region + "/clusters/lab-workers"
+        inventory = [
+            {"kind": "container:node-pool", "id": cluster + "/nodePools/workers", "owned": True, "lifecycle": "cluster"},
+            {"kind": "compute:network", "id": project + "/global/networks/lab-workers", "owned": True, "lifecycle": "cluster"},
+            {"kind": "compute:subnetwork", "id": project + "/regions/" + region + "/subnetworks/lab-workers", "owned": True,
+             "lifecycle": "cluster"},
+            {"kind": "compute:router", "id": project + "/regions/" + region + "/routers/lab-workers", "owned": True,
+             "lifecycle": "cluster"},
+            {"kind": "compute:network", "id": project + "/global/networks/shared", "owned": False, "lifecycle": "external"},
+        ]
+        journal = {"owner": "iw-lab-owned", "clouds": {"google": {
+            "identifiers": ids, "cluster": {"name": "lab-workers", "owned": True}, "inventory": inventory}}}
+        missing = {"exit": 1, "stderr": "ERROR: (gcloud.compute.networks.describe) Could not fetch resource:\n"
+                                        " - The resource 'x' was not found"}
+        with workspace.active():
+            workspace.answer([{"cli": "gcloud", "match": ["compute routers describe lab-workers", "--region " + region],
+                               "stdout": "{}"},
+                              dict(missing, cli="gcloud", match=["compute networks describe lab-workers"]),
+                              dict(missing, cli="gcloud", match=["compute networks subnets describe lab-workers"]),
+                              {"cli": "gcloud", "match": ["container node-pools describe workers", "--cluster lab-workers",
+                                                          "--location " + region], "exit": 1,
+                               "stderr": "ERROR: (gcloud.container.node-pools.describe) ResponseError: code=404, "
+                                         "message=Not found: node pool"}])
+            remaining = cloud.readback("google", journal, deadline=0)
+            self.assertFalse(remaining["passed"])
+            self.assertIn({"check": "unlabelled", "outcome": "present", "remaining": 1}, remaining["checks"])
+            self.assertEqual([item["outcome"] for item in remaining["inventory"]],
+                             ["absent", "absent", "absent", "present", "borrowed"])
+            # The shared network is borrowed, so it is never described.
+            self.assertNotIn("describe shared", workspace.calls.read_text())
+            workspace.answer([{"cli": "gcloud", "match": ["compute routers describe"], "exit": 1,
+                               "stderr": "ERROR: (gcloud.compute.routers.describe) PERMISSION_DENIED"}])
+            unknown = cloud.readback("google", journal, deadline=0)
+            self.assertFalse(unknown["passed"])
+            self.assertEqual(unknown["checks"][-1]["outcome"], "unknown")
+            workspace.answer([dict(missing, cli="gcloud", match=["compute", "describe lab-workers"]),
+                              dict(missing, cli="gcloud", match=["node-pools describe workers"])])
+            self.assertTrue(cloud.readback("google", journal, deadline=0)["passed"])
+            foreign = dict(inventory[1], id="projects/another-project/global/networks/lab-workers")
+            journal["clouds"]["google"]["inventory"] = [foreign]
+            self.assertEqual(cloud.readback("google", journal, deadline=0)["checks"][-1]["outcome"], "unknown")
+
     def test_setup_inputs_name_only_private_files_for_the_secrets_they_create(self):
         workspace = Lab(self.root)
         bounds = cloud.definition("workers-aws")["bounds"]
@@ -798,8 +867,9 @@ class CloudBatchTests(unittest.TestCase):
         self.assertIn("setup", cloud.read_inputs("azure", path, bounds, platform=True))
         candidate["cloud"] = {"provider": "google", "identifiers": IDS["google"]}
         path.write_text(json.dumps(candidate))
+        self.assertIn("setup", cloud.read_inputs("google", path, bounds, platform=True))
         with self.assertRaisesRegex(ValueError, "ships with its cloud delivery"):
-            cloud.read_inputs("google", path, bounds, platform=True)
+            cloud.read_setup("other", candidate)
         loose = self.root / "loose.json"
         loose.write_text(json.dumps({"id": "x", "secret": "y"}))
         loose.chmod(0o644)
