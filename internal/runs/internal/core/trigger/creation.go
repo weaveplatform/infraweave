@@ -13,6 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/external"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
@@ -35,6 +36,11 @@ func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi
 		(!strings.HasPrefix(in.PolicyLockCaller, stacksapi.PolicyLockPrefix) || in.PolicyLockCaller == stacksapi.PolicyLockPrefix) {
 		return runsapi.CreatedRun{}, runsapi.ErrCreationInput
 	}
+	for _, id := range in.ExternalDependencies {
+		if !external.ValidID(id) {
+			return runsapi.CreatedRun{}, runsapi.ErrCreationInput
+		}
+	}
 	receipts, err := creationReceipts(in.Receipts)
 	if err != nil {
 		return runsapi.CreatedRun{}, err
@@ -52,7 +58,7 @@ func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi
 	run, created, err := s.d.Lifecycle.Create(ctx, lifecycle.NewRun{
 		Account: in.Account, Stack: in.Stack, Type: in.Type, Commit: stacksapi.Commit(in.Commit),
 		Actor:    lifecycle.Actor{Caller: in.PolicyLockCaller, Login: in.TriggeredBy},
-		Priority: in.Priority, Receipts: receipts,
+		Priority: in.Priority, Receipts: receipts, ExternalDependencies: in.ExternalDependencies,
 		AlwaysCreate: in.Mode == runsapi.None, OncePerCommit: in.Mode == runsapi.OncePerCommit,
 		BeforeCreate: in.BeforeCreate,
 	})

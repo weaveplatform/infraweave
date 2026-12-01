@@ -7628,6 +7628,18 @@ type RunExternalDependency struct {
 	Status RunExternalDependencyStatus `json:"status"`
 }
 
+// RunExternalDependencyMarkAsCompletedRequest The arguments of runExternalDependencyMarkAsCompleted not carried in the path.
+type RunExternalDependencyMarkAsCompletedRequest struct {
+	Status RunExternalDependencyStatus `json:"status"`
+}
+
+// RunExternalDependencyMarkResult Experimental: Response to marking a dependency as complete.
+type RunExternalDependencyMarkResult struct {
+	// Phantom Whether no run of the account carries the dependency.
+	Phantom bool                        `json:"phantom"`
+	Status  RunExternalDependencyStatus `json:"status"`
+}
+
 // RunExternalDependencyStatus defines model for RunExternalDependencyStatus.
 type RunExternalDependencyStatus string
 
@@ -12754,6 +12766,12 @@ type RoleUpdateParams struct {
 	IfMatch *IfMatch `json:"If-Match,omitempty"`
 }
 
+// RunExternalDependencyMarkAsCompletedParams defines parameters for RunExternalDependencyMarkAsCompleted.
+type RunExternalDependencyMarkAsCompletedParams struct {
+	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
 // RunTriggerBatchParams defines parameters for RunTriggerBatch.
 type RunTriggerBatchParams struct {
 	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
@@ -14067,6 +14085,9 @@ type RolePatchApplicationMergePatchPlusJSONRequestBody = MergePatch
 
 // RoleUpdateJSONRequestBody defines body for RoleUpdate for application/json ContentType.
 type RoleUpdateJSONRequestBody = RoleUpdateInput
+
+// RunExternalDependencyMarkAsCompletedJSONRequestBody defines body for RunExternalDependencyMarkAsCompleted for application/json ContentType.
+type RunExternalDependencyMarkAsCompletedJSONRequestBody = RunExternalDependencyMarkAsCompletedRequest
 
 // RunTriggerBatchJSONRequestBody defines body for RunTriggerBatch for application/json ContentType.
 type RunTriggerBatchJSONRequestBody = RunTriggerBatchInput
@@ -19207,6 +19228,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /roles/{roleId} (the `RoleUpdate` operationId).
 	RoleUpdate(ctx context.Context, roleId string, params *RoleUpdateParams, body RoleUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RunExternalDependencyMarkAsCompletedWithBody Mark External Dependency Complete
+	//
+	// Experimental: mark an external dependency as completed. The mark applies to every run of the account that carries the dependency, and needs write access to the space of each such run's stack; without it the mark is refused and nothing changes. A run waits in QUEUED until each of its external dependencies is FINISHED or SKIPPED, and one FAILED dependency fails it. A dependency no run carries can be marked too, and the answer's phantom is true; a run created later with that dependency starts with the mark. PENDING leaves a dependency waiting; once a dependency is FINISHED, FAILED or SKIPPED, every later mark of it is refused.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /run-external-dependencies/{dependencyId}/complete (the `RunExternalDependencyMarkAsCompleted` operationId).
+	RunExternalDependencyMarkAsCompletedWithBody(ctx context.Context, dependencyId string, params *RunExternalDependencyMarkAsCompletedParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RunExternalDependencyMarkAsCompleted Mark External Dependency Complete
+	//
+	// Experimental: mark an external dependency as completed. The mark applies to every run of the account that carries the dependency, and needs write access to the space of each such run's stack; without it the mark is refused and nothing changes. A run waits in QUEUED until each of its external dependencies is FINISHED or SKIPPED, and one FAILED dependency fails it. A dependency no run carries can be marked too, and the answer's phantom is true; a run created later with that dependency starts with the mark. PENDING leaves a dependency waiting; once a dependency is FINISHED, FAILED or SKIPPED, every later mark of it is refused.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /run-external-dependencies/{dependencyId}/complete (the `RunExternalDependencyMarkAsCompleted` operationId).
+	RunExternalDependencyMarkAsCompleted(ctx context.Context, dependencyId string, params *RunExternalDependencyMarkAsCompletedParams, body RunExternalDependencyMarkAsCompletedJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RunLogRetentionDays Run Log Retention Days
 	//
@@ -28386,6 +28425,44 @@ func (c *Client) RoleUpdateWithBody(ctx context.Context, roleId string, params *
 // Corresponds with PUT /roles/{roleId} (the `RoleUpdate` operationId).
 func (c *Client) RoleUpdate(ctx context.Context, roleId string, params *RoleUpdateParams, body RoleUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRoleUpdateRequest(c.Server, roleId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RunExternalDependencyMarkAsCompletedWithBody Mark External Dependency Complete
+//
+// Experimental: mark an external dependency as completed. The mark applies to every run of the account that carries the dependency, and needs write access to the space of each such run's stack; without it the mark is refused and nothing changes. A run waits in QUEUED until each of its external dependencies is FINISHED or SKIPPED, and one FAILED dependency fails it. A dependency no run carries can be marked too, and the answer's phantom is true; a run created later with that dependency starts with the mark. PENDING leaves a dependency waiting; once a dependency is FINISHED, FAILED or SKIPPED, every later mark of it is refused.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /run-external-dependencies/{dependencyId}/complete (the `RunExternalDependencyMarkAsCompleted` operationId).
+func (c *Client) RunExternalDependencyMarkAsCompletedWithBody(ctx context.Context, dependencyId string, params *RunExternalDependencyMarkAsCompletedParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRunExternalDependencyMarkAsCompletedRequestWithBody(c.Server, dependencyId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RunExternalDependencyMarkAsCompleted Mark External Dependency Complete
+//
+// Experimental: mark an external dependency as completed. The mark applies to every run of the account that carries the dependency, and needs write access to the space of each such run's stack; without it the mark is refused and nothing changes. A run waits in QUEUED until each of its external dependencies is FINISHED or SKIPPED, and one FAILED dependency fails it. A dependency no run carries can be marked too, and the answer's phantom is true; a run created later with that dependency starts with the mark. PENDING leaves a dependency waiting; once a dependency is FINISHED, FAILED or SKIPPED, every later mark of it is refused.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /run-external-dependencies/{dependencyId}/complete (the `RunExternalDependencyMarkAsCompleted` operationId).
+func (c *Client) RunExternalDependencyMarkAsCompleted(ctx context.Context, dependencyId string, params *RunExternalDependencyMarkAsCompletedParams, body RunExternalDependencyMarkAsCompletedJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRunExternalDependencyMarkAsCompletedRequest(c.Server, dependencyId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -47088,6 +47165,68 @@ func NewRoleUpdateRequestWithBody(server string, roleId string, params *RoleUpda
 	return req, nil
 }
 
+// NewRunExternalDependencyMarkAsCompletedRequest calls the generic RunExternalDependencyMarkAsCompleted builder with application/json body
+func NewRunExternalDependencyMarkAsCompletedRequest(server string, dependencyId string, params *RunExternalDependencyMarkAsCompletedParams, body RunExternalDependencyMarkAsCompletedJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRunExternalDependencyMarkAsCompletedRequestWithBody(server, dependencyId, params, "application/json", bodyReader)
+}
+
+// NewRunExternalDependencyMarkAsCompletedRequestWithBody constructs an http.Request for the RunExternalDependencyMarkAsCompleted method, with any body, and a specified content type
+func NewRunExternalDependencyMarkAsCompletedRequestWithBody(server string, dependencyId string, params *RunExternalDependencyMarkAsCompletedParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "dependencyId", dependencyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/run-external-dependencies/%s/complete", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewRunLogRetentionDaysRequest constructs an http.Request for the RunLogRetentionDays method
 func NewRunLogRetentionDaysRequest(server string) (*http.Request, error) {
 	var err error
@@ -62133,6 +62272,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /roles/{roleId} (the `RoleUpdate` operationId).
 	RoleUpdateWithResponse(ctx context.Context, roleId string, params *RoleUpdateParams, body RoleUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*RoleUpdateResponse, error)
+
+	// RunExternalDependencyMarkAsCompletedWithBodyWithResponse Mark External Dependency Complete
+	//
+	// Experimental: mark an external dependency as completed. The mark applies to every run of the account that carries the dependency, and needs write access to the space of each such run's stack; without it the mark is refused and nothing changes. A run waits in QUEUED until each of its external dependencies is FINISHED or SKIPPED, and one FAILED dependency fails it. A dependency no run carries can be marked too, and the answer's phantom is true; a run created later with that dependency starts with the mark. PENDING leaves a dependency waiting; once a dependency is FINISHED, FAILED or SKIPPED, every later mark of it is refused.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /run-external-dependencies/{dependencyId}/complete (the `RunExternalDependencyMarkAsCompleted` operationId).
+	RunExternalDependencyMarkAsCompletedWithBodyWithResponse(ctx context.Context, dependencyId string, params *RunExternalDependencyMarkAsCompletedParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RunExternalDependencyMarkAsCompletedResponse, error)
+
+	// RunExternalDependencyMarkAsCompletedWithResponse Mark External Dependency Complete
+	//
+	// Experimental: mark an external dependency as completed. The mark applies to every run of the account that carries the dependency, and needs write access to the space of each such run's stack; without it the mark is refused and nothing changes. A run waits in QUEUED until each of its external dependencies is FINISHED or SKIPPED, and one FAILED dependency fails it. A dependency no run carries can be marked too, and the answer's phantom is true; a run created later with that dependency starts with the mark. PENDING leaves a dependency waiting; once a dependency is FINISHED, FAILED or SKIPPED, every later mark of it is refused.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /run-external-dependencies/{dependencyId}/complete (the `RunExternalDependencyMarkAsCompleted` operationId).
+	RunExternalDependencyMarkAsCompletedWithResponse(ctx context.Context, dependencyId string, params *RunExternalDependencyMarkAsCompletedParams, body RunExternalDependencyMarkAsCompletedJSONRequestBody, reqEditors ...RequestEditorFn) (*RunExternalDependencyMarkAsCompletedResponse, error)
 
 	// RunLogRetentionDaysWithResponse Run Log Retention Days
 	//
@@ -91114,6 +91271,108 @@ func (r RoleUpdateResponse) ContentType() string {
 	return ""
 }
 
+// RunExternalDependencyMarkAsCompletedResponse200Headers the declared response headers of an HTTP 200 response for RunExternalDependencyMarkAsCompleted
+type RunExternalDependencyMarkAsCompletedResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// RunExternalDependencyMarkAsCompletedResponse429Headers the declared response headers of an HTTP 429 response for RunExternalDependencyMarkAsCompleted
+type RunExternalDependencyMarkAsCompletedResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// RunExternalDependencyMarkAsCompletedResponse503Headers the declared response headers of an HTTP 503 response for RunExternalDependencyMarkAsCompleted
+type RunExternalDependencyMarkAsCompletedResponse503Headers struct {
+	RetryAfter *int
+}
+
+type RunExternalDependencyMarkAsCompletedResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RunExternalDependencyMarkResult
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *IdempotencyConflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *IdempotencyMismatch
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *RunExternalDependencyMarkAsCompletedResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *RunExternalDependencyMarkAsCompletedResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *RunExternalDependencyMarkAsCompletedResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RunExternalDependencyMarkAsCompletedResponse) GetJSON200() *RunExternalDependencyMarkResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RunExternalDependencyMarkAsCompletedResponse) GetApplicationproblemJSON409() *IdempotencyConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r RunExternalDependencyMarkAsCompletedResponse) GetApplicationproblemJSON422() *IdempotencyMismatch {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r RunExternalDependencyMarkAsCompletedResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r RunExternalDependencyMarkAsCompletedResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RunExternalDependencyMarkAsCompletedResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RunExternalDependencyMarkAsCompletedResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RunExternalDependencyMarkAsCompletedResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RunExternalDependencyMarkAsCompletedResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RunExternalDependencyMarkAsCompletedResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // RunLogRetentionDaysResponse200Headers the declared response headers of an HTTP 200 response for RunLogRetentionDays
 type RunLogRetentionDaysResponse200Headers struct {
 	XRateLimitLimit     *int
@@ -118041,6 +118300,36 @@ func (c *ClientWithResponses) RoleUpdateWithResponse(ctx context.Context, roleId
 		return nil, err
 	}
 	return ParseRoleUpdateResponse(rsp)
+}
+
+// RunExternalDependencyMarkAsCompletedWithBodyWithResponse Mark External Dependency Complete
+//
+// Experimental: mark an external dependency as completed. The mark applies to every run of the account that carries the dependency, and needs write access to the space of each such run's stack; without it the mark is refused and nothing changes. A run waits in QUEUED until each of its external dependencies is FINISHED or SKIPPED, and one FAILED dependency fails it. A dependency no run carries can be marked too, and the answer's phantom is true; a run created later with that dependency starts with the mark. PENDING leaves a dependency waiting; once a dependency is FINISHED, FAILED or SKIPPED, every later mark of it is refused.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /run-external-dependencies/{dependencyId}/complete (the `RunExternalDependencyMarkAsCompleted` operationId).
+func (c *ClientWithResponses) RunExternalDependencyMarkAsCompletedWithBodyWithResponse(ctx context.Context, dependencyId string, params *RunExternalDependencyMarkAsCompletedParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RunExternalDependencyMarkAsCompletedResponse, error) {
+	rsp, err := c.RunExternalDependencyMarkAsCompletedWithBody(ctx, dependencyId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRunExternalDependencyMarkAsCompletedResponse(rsp)
+}
+
+// RunExternalDependencyMarkAsCompletedWithResponse Mark External Dependency Complete
+//
+// Experimental: mark an external dependency as completed. The mark applies to every run of the account that carries the dependency, and needs write access to the space of each such run's stack; without it the mark is refused and nothing changes. A run waits in QUEUED until each of its external dependencies is FINISHED or SKIPPED, and one FAILED dependency fails it. A dependency no run carries can be marked too, and the answer's phantom is true; a run created later with that dependency starts with the mark. PENDING leaves a dependency waiting; once a dependency is FINISHED, FAILED or SKIPPED, every later mark of it is refused.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /run-external-dependencies/{dependencyId}/complete (the `RunExternalDependencyMarkAsCompleted` operationId).
+func (c *ClientWithResponses) RunExternalDependencyMarkAsCompletedWithResponse(ctx context.Context, dependencyId string, params *RunExternalDependencyMarkAsCompletedParams, body RunExternalDependencyMarkAsCompletedJSONRequestBody, reqEditors ...RequestEditorFn) (*RunExternalDependencyMarkAsCompletedResponse, error) {
+	rsp, err := c.RunExternalDependencyMarkAsCompleted(ctx, dependencyId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRunExternalDependencyMarkAsCompletedResponse(rsp)
 }
 
 // RunLogRetentionDaysWithResponse Run Log Retention Days
@@ -156170,6 +156459,135 @@ func ParseRoleUpdateResponse(rsp *http.Response) (*RoleUpdateResponse, error) {
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers RoleUpdateResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseRunExternalDependencyMarkAsCompletedResponse parses an HTTP response from a RunExternalDependencyMarkAsCompletedWithResponse call
+func ParseRunExternalDependencyMarkAsCompletedResponse(rsp *http.Response) (*RunExternalDependencyMarkAsCompletedResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RunExternalDependencyMarkAsCompletedResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RunExternalDependencyMarkResult
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdempotencyConflict
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest IdempotencyMismatch
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers RunExternalDependencyMarkAsCompletedResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers RunExternalDependencyMarkAsCompletedResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers RunExternalDependencyMarkAsCompletedResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

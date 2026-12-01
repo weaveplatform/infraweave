@@ -3,8 +3,10 @@
 // moves each to READY through the lifecycle with T2. A blocking run moves
 // only once it takes the stack's run lock, so blocking runs pass one at a
 // time; a proposed or test run never waits for the lock. A disabled stack
-// keeps its runs waiting. Approval and the dependency gates pass until
-// approval policies and stack dependencies exist. StackChanged enqueues a
+// keeps its runs waiting. A run with a FAILED external dependency fails
+// with a note naming it, and one with a PENDING external dependency waits,
+// a blocking one keeping later blocking runs behind it. The upstream gate
+// passes until stack dependencies hold runs. StackChanged enqueues a
 // stack's scheduling when the stack is unlocked or enabled. Store is its
 // storage port, and Queue the queue it completes its jobs on.
 //
@@ -46,7 +48,7 @@
 //
 // # Dependencies
 //
-// It imports stacksapi, workersapi, the domain's lifecycle and machine,
+// It imports stacksapi, workersapi, the domain's external, lifecycle and machine,
 // internal/kernel, platform/outbox, platform/queue and platform/tx. The
 // runs domain's assembly constructs it.
 package schedule

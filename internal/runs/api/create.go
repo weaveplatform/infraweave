@@ -63,8 +63,12 @@ type CreateRequest struct {
 	PolicyLockCaller string
 	Priority         kernel.RunPriority
 	Receipts         []PolicyReceipt
-	Mode             DedupMode
-	BeforeCreate     func(context.Context) error
+	// ExternalDependencies are the push decision's external dependency
+	// IDs, each of 1 to 255 characters; the run waits in QUEUED until each
+	// is marked FINISHED or SKIPPED, and fails once one is marked FAILED.
+	ExternalDependencies []string
+	Mode                 DedupMode
+	BeforeCreate         func(context.Context) error
 }
 
 // CreatedRun identifies the new or existing run. Created is false only for a

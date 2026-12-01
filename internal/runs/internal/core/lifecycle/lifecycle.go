@@ -258,6 +258,10 @@ type Store interface {
 	Move(ctx context.Context, run Run, step Step) error
 	// Insert writes run with step, its first transition.
 	Insert(ctx context.Context, run Run, step Step) error
+	// AttachExternal records that run carries each of the external
+	// dependency ids, with the status a mark gave the ID, PENDING when none
+	// did, locking each ID against a concurrent mark.
+	AttachExternal(ctx context.Context, run Run, ids []string) error
 	// Active reads acct's run of stack of type typ on commit hash and
 	// local workspace workspace, none when empty, that has not ended and
 	// has no environment overrides, the oldest when several have not.
@@ -460,6 +464,10 @@ type NewRun struct {
 	Note           string
 	// Receipts seed this run's policy-owned flags before QUEUED consequences.
 	Receipts []policiesapi.Receipt
+	// ExternalDependencies are the IDs of the external dependencies the
+	// push decision that creates the run names; the run waits in QUEUED
+	// until each is FINISHED or SKIPPED.
+	ExternalDependencies []string
 	// AlwaysCreate is an operation's explicit request for a fresh run.
 	// RuntimeConfig alone does not imply it: retries can reuse an active run.
 	AlwaysCreate bool
@@ -570,6 +578,13 @@ func (l *Lifecycle) Create(ctx context.Context, n NewRun) (Run, bool, error) {
 		}
 		if err := l.d.Evidence.RecordPolicyEvidence(ctx, run.Account, run.ID, run.Version, n.Receipts); err != nil {
 			return Run{}, false, err //nolint:wrapcheck // the evidence recorder names the fenced write
+		}
+	}
+	if len(n.ExternalDependencies) > 0 {
+		// Sorted, so two creations sharing IDs lock them in one order.
+		ids := slices.Sorted(slices.Values(n.ExternalDependencies))
+		if err := l.d.Store.AttachExternal(ctx, run, slices.Compact(ids)); err != nil {
+			return Run{}, false, err //nolint:wrapcheck // the store names the write
 		}
 	}
 	if len(n.Overrides) > 0 {

@@ -12,6 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/external"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/machine"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -25,6 +26,9 @@ type Store interface {
 	// TakeLock makes run hold its stack's run lock when no run holds it,
 	// and reports whether it does.
 	TakeLock(ctx context.Context, run lifecycle.Run) (bool, error)
+	// ExternalDependencies reads the external dependencies each of acct's
+	// runs carries.
+	ExternalDependencies(ctx context.Context, acct kernel.AccountID, runs []kernel.ULID) (map[kernel.ULID][]external.Dependency, error)
 }
 
 // Queue completes the scheduling job and enqueues another, each in the
@@ -56,8 +60,9 @@ func New(d Deps) *Scheduler { return &Scheduler{d: d} }
 // unlocked or enabled.
 const Consumer = "runs.schedule"
 
-// gates are the guards of T2 the scheduler checks. The dependency gates pass
-// until stack dependencies exist; approval is evaluated in the same transaction.
+// gates are the guards of T2 the scheduler checks. The upstream gate passes
+// until stack dependencies hold runs; approval is evaluated, and external
+// dependencies read, in the same transaction.
 var gates = []machine.Guard{
 	machine.GuardStackLockFree, machine.GuardApproved, machine.GuardUpstreamFinished,
 	machine.GuardExternalSettled, machine.GuardStackEnabled,
@@ -135,28 +140,41 @@ func (s *Scheduler) schedule(ctx context.Context, acct kernel.AccountID, stack k
 	if err != nil {
 		return err //nolint:wrapcheck // the store names the read
 	}
+	if len(runs) == 0 {
+		return nil
+	}
+	ids := make([]kernel.ULID, len(runs))
+	for i, run := range runs {
+		ids[i] = run.ID
+	}
+	externals, err := s.d.Store.ExternalDependencies(ctx, acct, ids)
+	if err != nil {
+		return err //nolint:wrapcheck // the store names the read
+	}
 	locked, held := false, false
 	for _, run := range runs {
-		var decision policyapi.Evaluation
-		if evaluated != nil && evaluated.ID == run.ID && evaluated.Version == run.Version && evaluated.State == run.State {
-			decision = *result
-		} else {
-			decision, err = s.d.Lifecycle.EvaluateApproval(ctx, run)
-			if err != nil {
-				return err //nolint:wrapcheck // the owner names the failing operation
+		failed, settled := external.Hold(externals[run.ID])
+		if failed != "" {
+			if _, err := s.d.Lifecycle.Transition(ctx, lifecycle.Request{
+				Account: acct, Run: run.ID, Version: run.Version, To: kernel.RunStateFailed,
+				Driver: machine.DriverScheduler,
+				Note:   fmt.Sprintf("external dependency %q failed", failed),
+			}); err != nil {
+				return err //nolint:wrapcheck // the lifecycle names the move
 			}
-		}
-		moved, err := s.d.Lifecycle.ApplyApproval(ctx, run, decision)
-		if err != nil {
-			return err //nolint:wrapcheck // the owner names the failing operation
-		}
-		if moved.Version != run.Version {
 			continue
 		}
-		if !lifecycle.Approved(decision) {
-			if err := s.d.Lifecycle.Refresh(ctx, run); err != nil {
-				return err //nolint:wrapcheck // the owner names the failing operation
-			}
+		approved, err := s.approved(ctx, run, evaluated, result)
+		if err != nil {
+			return err
+		}
+		if !approved {
+			continue
+		}
+		if !settled {
+			// A blocking run waiting on its external dependencies keeps
+			// its place: later blocking runs wait behind it.
+			held = held || run.Type.Blocking()
 			continue
 		}
 		if run.Type.Blocking() {
@@ -184,6 +202,35 @@ func (s *Scheduler) schedule(ctx context.Context, acct kernel.AccountID, stack k
 		return s.d.Lifecycle.Project(ctx, acct, stack) //nolint:wrapcheck // as above
 	}
 	return nil
+}
+
+// approved applies run's approval decision, the review's result when
+// evaluated is run as it is now, else a fresh evaluation, and reports
+// whether run stays QUEUED approved; a run the decision moved, or one not
+// yet approved, which it refreshes, waits.
+func (s *Scheduler) approved(ctx context.Context, run lifecycle.Run, evaluated *lifecycle.Run, result *policyapi.Evaluation) (bool, error) {
+	var decision policyapi.Evaluation
+	if evaluated != nil && evaluated.ID == run.ID && evaluated.Version == run.Version && evaluated.State == run.State {
+		decision = *result
+	} else {
+		var err error
+		decision, err = s.d.Lifecycle.EvaluateApproval(ctx, run)
+		if err != nil {
+			return false, err //nolint:wrapcheck // the owner names the failing operation
+		}
+	}
+	moved, err := s.d.Lifecycle.ApplyApproval(ctx, run, decision)
+	if err != nil {
+		return false, err //nolint:wrapcheck // the owner names the failing operation
+	}
+	if moved.Version != run.Version {
+		return false, nil
+	}
+	if !lifecycle.Approved(decision) {
+		//nolint:wrapcheck // the owner names the failing operation
+		return false, s.d.Lifecycle.Refresh(ctx, run)
+	}
+	return true, nil
 }
 
 // StackChanged is the outbox handler that enqueues a stack's scheduling
