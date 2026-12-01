@@ -39,6 +39,8 @@ type Tool struct {
 	Name         string `json:"name"`
 	Download     bool   `json:"download"`
 	CPUProfiling bool   `json:"cpuProfiling"`
+	ConcisePlan  bool   `json:"concisePlan"`
+	ConciseApply bool   `json:"conciseApply"`
 }
 
 // Configuration is the served RuntimeConfig shape, without execution metadata.
@@ -145,7 +147,10 @@ func New(spec workersapi.Spec, managesState bool) (*Record, error) {
 		if spec.Tool.Name == "tofu" {
 			c.TerraformWorkflowTool = "OPEN_TOFU"
 		}
-		e.Tool = &Tool{Name: spec.Tool.Name, Download: spec.Tool.Download, CPUProfiling: spec.Tool.CPUProfiling}
+		e.Tool = &Tool{
+			Name: spec.Tool.Name, Download: spec.Tool.Download, CPUProfiling: spec.Tool.CPUProfiling,
+			ConcisePlan: spec.Tool.ConcisePlan, ConciseApply: spec.Tool.ConciseApply,
+		}
 	}
 	var settings struct {
 		WorkflowTool                      string `json:"workflowTool"`
@@ -227,6 +232,7 @@ func (r *Record) Apply(spec *workersapi.Spec) {
 		spec.Tool = &workersapi.SpecTool{
 			Name: e.Tool.Name, Version: c.TerraformVersion,
 			Download: e.Tool.Download, CPUProfiling: e.Tool.CPUProfiling,
+			ConcisePlan: e.Tool.ConcisePlan, ConciseApply: e.Tool.ConciseApply,
 		}
 	}
 	if c.Terragrunt != nil {

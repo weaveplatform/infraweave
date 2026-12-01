@@ -123,3 +123,34 @@ func TestUnitAllows(t *testing.T) {
 		}
 	}
 }
+
+func TestUnitLowest(t *testing.T) {
+	for _, c := range []struct {
+		constraints, lowest string
+	}{
+		{"1.8.3", "1.8.3"},
+		{"<= 2.0", "0.0.0"},
+		{">= 1.7", "1.7.0"},
+		{"> 1.6", "1.6.1"},
+		{"~> 1.6.0", "1.6.0"},
+		{">= 1.7.0, != 1.7.0, != 1.7.1", "1.7.2"},
+		{"!= 0.0.0", "0.0.1"},
+		{"> 1.6.0-beta1", "1.6.0"},
+		{"1.6.0-rc1", "1.6.0-rc1"},
+		{">= 1.5, < 2.0", "1.5.0"},
+	} {
+		cs, err := version.ParseConstraints(c.constraints)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, ok := cs.Lowest(); !ok || got.String() != c.lowest {
+			t.Errorf("%q: Lowest = %s, %v, want %s", c.constraints, got, ok, c.lowest)
+		}
+	}
+	for _, none := range []string{">= 2.0, < 1.0", "> 1.6.0-beta1, < 1.6.0-rc1"} {
+		cs, _ := version.ParseConstraints(none)
+		if v, ok := cs.Lowest(); ok {
+			t.Errorf("%q: Lowest = %s, want none", none, v)
+		}
+	}
+}

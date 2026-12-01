@@ -41,6 +41,19 @@ func TestUnitContract(t *testing.T) {
 			Settings: `{"workspace": "a%b"}`,
 			Refused:  []string{"/workspace"},
 		},
+		{Name: "concise on a range from 1.7", Settings: `{"version": ">= 1.7, < 2.0", "concise": true}`},
+		{Name: "concise with no version", Settings: `{"concise": true}`},
+		{Name: "concise off on an old release", Settings: `{"version": "1.6.3", "concise": false}`},
+		{
+			Name:     "concise on a range that admits 1.6",
+			Settings: `{"version": "~> 1.6", "concise": true}`,
+			Refused:  []string{"/concise"},
+		},
+		{
+			Name:     "concise on an open range",
+			Settings: `{"version": "< 1.9", "concise": true}`,
+			Refused:  []string{"/concise"},
+		},
 		{
 			Name:     "switches that are strings",
 			Settings: `{"concise": "on", "enableCPUProfiling": "off"}`,

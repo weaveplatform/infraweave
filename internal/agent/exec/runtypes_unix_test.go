@@ -121,15 +121,17 @@ func TestUnitExecTaskSkipsInitialization(t *testing.T) {
 // TestUnitExecDestroys destroys a destroy run's resources after it plans
 // the destroy, and a test run's after it applies, between the destroy
 // hooks; a failed destroy or task fails its phase, naming its exit
-// status, and runs no after-hook of it.
+// status, and runs no after-hook of it. A concise run's plan, apply and
+// destroy pass -concise.
 func TestUnitExecDestroys(t *testing.T) {
 	for name, c := range map[string]struct {
-		typ    wire.RunSpecRunType
-		then   map[wire.WorkerState]string
-		task   *wire.RunSpecTask
-		env    []string
-		events []string
-		traced []string
+		typ     wire.RunSpecRunType
+		concise bool
+		then    map[wire.WorkerState]string
+		task    *wire.RunSpecTask
+		env     []string
+		events  []string
+		traced  []string
 	}{
 		"a destroy run": {
 			typ:  wire.DESTROY,
@@ -161,6 +163,28 @@ func TestUnitExecDestroys(t *testing.T) {
 				"before_destroy DESTROYING",
 				"destroy -auto-approve -input=false -lock-timeout=5m0s",
 				"after_run FAILED",
+			},
+		},
+		"a concise test run": {
+			typ:     wire.TESTING,
+			concise: true,
+			then: map[wire.WorkerState]string{
+				wire.WorkerStatePLANNING: "APPLYING", wire.WorkerStateAPPLYING: "DESTROYING",
+			},
+			events: []string{
+				"INITIALIZING started 3", "INITIALIZING succeeded 4", "PLANNING succeeded 5",
+				"APPLYING succeeded 6", "DESTROYING succeeded 7",
+			},
+			traced: []string{
+				"init -input=false -lock-timeout=5m0s",
+				"plan -input=false -lock-timeout=5m0s -lock=true -concise -out=infraweave.plan",
+				"show -json infraweave.plan",
+				"apply -input=false -lock-timeout=5m0s -concise infraweave.plan",
+				"output -json",
+				"before_destroy DESTROYING",
+				"destroy -auto-approve -input=false -lock-timeout=5m0s -concise",
+				"after_destroy",
+				"after_run FINISHED",
 			},
 		},
 		"a test run": {
@@ -209,6 +233,9 @@ func TestUnitExecDestroys(t *testing.T) {
 			w.w.then = c.then
 			w.environ = append(w.environ, c.env...)
 			w.h.Spec.Run.Type, w.h.Spec.Task = c.typ, c.task
+			if c.concise {
+				w.h.Spec.Tool.ConcisePlan, w.h.Spec.Tool.ConciseApply = &c.concise, &c.concise
+			}
 			w.h.Spec.Hooks = map[string][]string{
 				"before_destroy": {hook("before_destroy", "TF_VAR_infraweave_run_state")},
 				"after_destroy":  {hook("after_destroy")},

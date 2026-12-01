@@ -10,7 +10,7 @@
 //
 // # Dependencies
 //
-// It imports the standard library, internal/kernel for the field errors
-// and the settings checks it shares with terraform. internal/iac registers
-// it.
+// It imports the standard library, internal/kernel for the field errors,
+// internal/iac/version for the lowest release a constraint admits, and the
+// settings checks it shares with terraform. internal/iac registers it.
 package opentofu

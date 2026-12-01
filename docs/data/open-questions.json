@@ -603,13 +603,14 @@
       "id": "C31",
       "kind": "capture",
       "area": "Stacks, runs and policies (reports 07 to 09)",
-      "question": "Which commands does OpenTofu `concise` affect: plan, apply and destroy (docs) or plan, apply and refresh (schema)?",
+      "question": "Which commands does OpenTofu `concise` affect: plan, apply and destroy (docs) or plan, apply and refresh (schema)? Settled by infraweave's implementation: the built-in workflow passes `-concise` to plan on OpenTofu 1.7 or later and to apply and destroy on 1.10 or later, as the `concisePlan` and `conciseApply` template parameters, and never to refresh; a stack's write refuses `concise` with a constraint that admits a release below 1.7.0 (`internal/iac/workflow/workflow.go`, `internal/runs/internal/core/handover/handover.go`, `internal/iac/opentofu/opentofu.go`); parity with Spacelift is unverified",
       "howToCapture": "Run with `concise` on and read the logged commands",
       "blocks": "runner flags",
       "reports": [
         "docs/research/reference/07-stack-model.md",
         "docs/research/reference/20-vendors.md"
-      ]
+      ],
+      "status": "resolved"
     },
     {
       "id": "C32",

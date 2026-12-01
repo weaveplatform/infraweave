@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -185,6 +186,35 @@ func (cs Constraints) Allows(v Version) bool {
 		}
 	}
 	return true
+}
+
+// Lowest is the lowest release, or prerelease a constraint names, that cs
+// allows, with three segments, and false when it allows none. The lowest
+// release is 0.0.0, a constraint's version, or a release after one that
+// != steps past, so only those are tried: cs's != constraints exclude at
+// most len(cs) releases in a row. A prerelease no constraint names is not
+// tried, since prerelease names do not count up.
+func (cs Constraints) Lowest() (Version, bool) {
+	candidates := []Version{{Segments: []int64{0, 0, 0}}}
+	for _, c := range cs {
+		v := c.Version
+		release := Version{Segments: []int64{v.segment(0), v.segment(1), v.segment(2)}}
+		candidates = append(candidates, release)
+		if v.Prerelease != "" {
+			candidates = append(candidates, Version{Segments: release.Segments, Prerelease: v.Prerelease})
+		}
+		for i := range int64(len(cs)) + 1 {
+			candidates = append(candidates,
+				Version{Segments: []int64{release.Segments[0], release.Segments[1], release.Segments[2] + i + 1}})
+		}
+	}
+	slices.SortFunc(candidates, Version.Compare)
+	for _, v := range candidates {
+		if cs.Allows(v) {
+			return v, true
+		}
+	}
+	return Version{}, false
 }
 
 func (c Constraint) allows(v Version) bool {

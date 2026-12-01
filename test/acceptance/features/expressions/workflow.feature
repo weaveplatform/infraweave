@@ -54,3 +54,26 @@ Feature: Workflow command templates rendered by the runner
     Then token "h" eventually reads the run "run" in the state "FAILED" through A
     And the answer's history is the states "QUEUED, READY, PREPARING, INITIALIZING, FAILED"
     And the answer's last state transition's note is "The workflow file .infraweave/workflow.yml cannot be used: a template does not check: plan (line 4): 1:39: found no matching overload for '_+_' applied to '(bool, int)'."
+
+  @op:runTrigger @op:runConfirm @case:success
+  Scenario Outline: An OpenTofu stack's concise setting decides whether its built-in apply prints per-resource progress
+    With no workflow file the run renders the built-in templates. With
+    concise on, the newest OpenTofu the catalogue lists takes -concise on
+    plan and apply, so the apply prints its summary but no "Creating..."
+    or "Creation complete" line per resource.
+    Given a Gitea repository "infra" with the files:
+      | main.tf | resource "terraform_data" "this" {\n  input = "one"\n}\n |
+    And the head of "main" of "infra" is kept as "seed"
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"opentofu":{"concise":<concise>}}},"manageState":false}' through B
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through B
+    And the answer's id names "run"
+    Then token "h" eventually reads the run "run" in the state "UNCONFIRMED" through A
+    When token "h" sends "POST /api/v1/stacks/infra/runs/confirm" with '{"run":"{run}"}' through A
+    Then it answers 200
+    And token "h" eventually reads the run "run" in the state "FINISHED" through B
+    And token "h" reads the run "run"'s APPLYING log through A, which holds "<holds>" and not "<lacks>"
+
+    Examples:
+      | concise | holds                                        | lacks                      |
+      | true    | Apply complete!                              | terraform_data.this: Creat |
+      | false   | terraform_data.this: Creation complete after | Error                      |

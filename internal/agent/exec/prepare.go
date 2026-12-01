@@ -134,6 +134,11 @@ func (r *run) setUp(ctx context.Context) string {
 		PlanJSON:    filepath.Join(r.temp, "plan.json"),
 		OutputsJSON: filepath.Join(r.temp, "outputs.json"),
 	}
+	if t := r.h.Spec.Tool; t != nil {
+		// The server sets each only for a release whose command takes it.
+		r.options.Params.ConcisePlan = t.ConcisePlan != nil && *t.ConcisePlan
+		r.options.Params.ConciseApply = t.ConciseApply != nil && *t.ConciseApply
+	}
 	if r.terragrunt() {
 		r.options.Params.PlanFileName = workflow.TerragruntPlanFile
 		r.options.UnitPlans = filepath.Join(r.temp, "plans")

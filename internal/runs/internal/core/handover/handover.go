@@ -15,6 +15,7 @@ import (
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
+	"github.com/weaveplatform/infraweave/internal/iac/opentofu"
 	"github.com/weaveplatform/infraweave/internal/iac/terragrunt"
 	"github.com/weaveplatform/infraweave/internal/iac/version"
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -435,9 +436,11 @@ func (s *Service) tool(ctx context.Context, st stacksapi.Settings) (*workersapi.
 	if err != nil {
 		return nil, err
 	}
+	concisePlan, conciseApply := concise(st, t.vendor, version)
 	return &workersapi.SpecTool{
 		Name: t.binary, Version: version, Download: !st.SkipVendorBinaryDownload,
 		CPUProfiling: profiles(st, t.vendor, version),
+		ConcisePlan:  concisePlan, ConciseApply: conciseApply,
 	}, nil
 }
 
@@ -495,6 +498,29 @@ func profiles(st stacksapi.Settings, vendor vendorsapi.Vendor, release string) b
 	}
 	v, err := version.Parse(release)
 	return err == nil && v.Compare(cpuProfiling) >= 0
+}
+
+// concise reports whether st's runs pass -concise to plan, and to apply
+// and destroy, at release: an OpenTofu stack whose settings enable it, on
+// a release whose command takes the flag. The stack's write refused
+// concise on a constraint admitting a release whose plan does not take it.
+//
+// ref: report 20 section 4.3
+func concise(st stacksapi.Settings, vendor vendorsapi.Vendor, release string) (plan, apply bool) {
+	if vendor != vendorsapi.OpenTofu {
+		return false, false
+	}
+	var c struct {
+		Concise bool `json:"concise"`
+	}
+	if json.Unmarshal(st.VendorConfig, &c) != nil || !c.Concise {
+		return false, false
+	}
+	v, err := version.Parse(release)
+	if err != nil {
+		return false, false
+	}
+	return v.Compare(opentofu.ConciseRelease) >= 0, v.Compare(opentofu.ConciseApplyRelease) >= 0
 }
 
 // constraint is st's version constraint and the pointer of the setting

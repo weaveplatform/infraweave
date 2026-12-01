@@ -1516,6 +1516,14 @@ components:
           type: boolean
           description: >-
             Whether the runner profiles each tool command's CPU and uploads each state's merged profile. Only an OpenTofu stack that enables CPU profiling, on release 1.11 or later, sets it.
+        concisePlan:
+          type: boolean
+          description: >-
+            Whether the built-in plan command passes -concise, as the concisePlan workflow template parameter does. Only an OpenTofu stack that enables concise output, on release 1.7 or later, sets it.
+        conciseApply:
+          type: boolean
+          description: >-
+            Whether the built-in apply and destroy commands pass -concise, as the conciseApply workflow template parameter does. Only an OpenTofu stack that enables concise output, on release 1.10 or later, sets it.
     RunSpecVariable:
       description: >-
         An environment variable. A write-only variable's value is in sealed, as is that of a variable whose ${{ }} template reads one.
