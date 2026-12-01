@@ -37,6 +37,11 @@ behind them are in [31](31-review-log.md).
   fixture, change the report's *(unverified)* marker to **[C]** with the
   capture's date, and set the record's `status` to `resolved`, saying how
   in its question.
+- **Settling by implementation.** When infraweave's code or an Accepted
+  decision commits to one answer, the record's `status` becomes `resolved`
+  and its question says so, citing the files or the decision. The answer is
+  infraweave's rule: the report's *(unverified)* marker stays until a
+  capture shows whether Spacelift answers the same.
 - **Resolving a decision.** Record it in a decision record and link that
   record from the entry's `resolver`; once the record is Accepted, set the
   entry's `status` to `answered`.

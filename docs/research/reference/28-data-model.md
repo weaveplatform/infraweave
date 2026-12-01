@@ -462,7 +462,8 @@ erDiagram
 
 ## 12. Storage tables [I]
 
-Everything in this section is derived **[I]**. It is derived from:
+Sections 12.1 to 12.11 are derived **[I]**; sections 12.12 and 12.13 read
+infraweave's migrations instead. The derivation draws on:
 - the entities and cardinalities of sections 2 to 11;
 - the access patterns the cited reports describe, such as the run queue
   order, event routing by repository and branch, and paging by time;
@@ -645,6 +646,70 @@ actor kind Flows project (section 12.2).
 Flows test scenarios, their runs and their assertions (report 23 section
 10.1) have no table: whether infraweave builds them is product decision
 PD-16, which is open.
+
+### 12.12 Tables infraweave adds
+
+Sections 12.2 to 12.11 derive tables from Spacelift's entities. infraweave's
+migrations hold these further tables, which no Spacelift entity implies;
+each serves a mechanism of infraweave's own. The migration's comment on each
+table is its definition.
+
+| Domain | Table | Holds | Migration |
+|---|---|---|---|
+| access | `security_key_challenges` | A started security-key registration or assertion, used once within five minutes | [`00014_security_keys.sql`](../../../internal/access/internal/adapters/pg/migrations/00014_security_keys.sql) |
+| access | `member_links` | A pending or completed merge of two members of an organization | [`00011_member_links.sql`](../../../internal/access/internal/adapters/pg/migrations/00011_member_links.sql) |
+| access | `scim_users`, `scim_groups`, `scim_group_members` | The users and groups an identity provider's SCIM client provisions, and their membership | [`00013_scim.sql`](../../../internal/access/internal/adapters/pg/migrations/00013_scim.sql) |
+| access | `saml_assertions` | The hash of each accepted SAML assertion until it expires, so none is accepted twice | [`00012_saml_assertions.sql`](../../../internal/access/internal/adapters/pg/migrations/00012_saml_assertions.sql) |
+| access | `oidc_logout_tokens` | The ID of each back-channel logout token until it expires, so a replay ends nothing | [`00010_sso_requests.sql`](../../../internal/access/internal/adapters/pg/migrations/00010_sso_requests.sql) |
+| features | `tier_seeds` | The content each seeded tier was last given by a release, so an operator's edit survives later releases | [`00002_seeds_and_billing.sql`](../../../internal/features/internal/pg/migrations/00002_seeds_and_billing.sql) |
+| policies | `policy_input_capture_heads` | The current and pending sampled-input capture of a policy | [`00001_policies.sql`](../../../internal/policies/internal/pg/migrations/00001_policies.sql) |
+| runs | `run_approval_gates` | A run state's aggregate approval-policy outcome; the per-policy receipts stay as evidence | [`00001_runs.sql`](../../../internal/runs/internal/adapters/pg/migrations/00001_runs.sql) |
+| stacks | `stack_stars` | A caller's starred stacks, per session member or API key | [`00001_stacks.sql`](../../../internal/stacks/internal/pg/migrations/00001_stacks.sql) |
+| vcs | `vcs_repository_map` | A provider's native repository identity, which survives path changes | [`00001_vcs.sql`](../../../internal/vcs/internal/adapters/pg/migrations/00001_vcs.sql) |
+| vcs | `vcs_installations`, `vcs_installation_repositories` | A provider App's installations and the repositories each reached | [`00001_vcs.sql`](../../../internal/vcs/internal/adapters/pg/migrations/00001_vcs.sql) |
+| vcs | `vcs_prepared_events` | A delivery's diffs, shared by its per-stack jobs and expiring with the delivery | [`00001_vcs.sql`](../../../internal/vcs/internal/adapters/pg/migrations/00001_vcs.sql) |
+| vcs | `vcs_check_bindings`, `vcs_check_requests`, `vcs_check_resources`, `vcs_check_action_effects` | Commit-check feedback: a run's binding to its checks, the newest requested update, each native check or status, and the effects of check buttons | [`00001_vcs.sql`](../../../internal/vcs/internal/adapters/pg/migrations/00001_vcs.sql) |
+| vcs | `vcs_deployment_runs`, `vcs_deployment_states`, `vcs_deployment_resources` | Provider deployment feedback: a run's environment, each reported state, and each native deployment | [`00002_deployments.sql`](../../../internal/vcs/internal/adapters/pg/migrations/00002_deployments.sql) |
+| workers | `worker_public_pool` | The installation's public pool identity and certificate | [`00001_workers.sql`](../../../internal/workers/internal/adapters/pg/migrations/00001_workers.sql) |
+| workers | `worker_pool_bindings` | Which controller resource hosts a pool, apart from the account's management of it | [`00001_workers.sql`](../../../internal/workers/internal/adapters/pg/migrations/00001_workers.sql) |
+| workers | `worker_pool_management` | A Kubernetes-managed pool's resource ownership, kept as a tombstone after the pool's delete | [`00001_workers.sql`](../../../internal/workers/internal/adapters/pg/migrations/00001_workers.sql) |
+| workers | `worker_runner_images` | An account's default runner images for private and public pools | [`00001_workers.sql`](../../../internal/workers/internal/adapters/pg/migrations/00001_workers.sql) |
+
+### 12.13 How infraweave's schema settles the derivation
+
+Where this section derives a structure, the migrations settle it as
+follows. [0005](../decisions/0005-persistence-postgresql.md) states the
+rules; the tables are the evidence.
+
+- **Tier.** An organization's tier is the features domain's, in
+  `organization_entitlements.tier`, with grants on top; the access domain's
+  `organizations` table has no tier
+  ([`00001_entitlements.sql`](../../../internal/features/internal/pg/migrations/00001_entitlements.sql)).
+- **A stack's blocking run.** The runs domain's `stack_run_locks`, keyed by
+  account and stack with a unique run, holds it; `stacks` has no blocker
+  column ([`00001_runs.sql`](../../../internal/runs/internal/adapters/pg/migrations/00001_runs.sql)).
+- **State locks of an ended run.** The state domain deletes the run's
+  `state_locks` and `state_broken_locks` rows when the run's terminal
+  `run_updated` event arrives
+  ([`00001_state.sql`](../../../internal/state/internal/pg/migrations/00001_state.sql)).
+- **Run assignment.** There is no assignment table: a claim marks the worker
+  busy, and the run records the claiming worker in `runs.worker_id`, a held
+  ID ([`00001_workers.sql`](../../../internal/workers/internal/adapters/pg/migrations/00001_workers.sql)).
+- **Events and audit.** The platform schema owns `events`,
+  `event_consumptions`, `audit_trail_entries` and
+  `organization_audit_trail_entries`; the events domain owns
+  `event_deliveries` ([`00005_events.sql`](../../../internal/platform/sql/schema/00005_events.sql)).
+- **References across domains.** Every reference from one domain to another
+  is a held ID with no foreign key, such as `runs.stack_id`, and the schema
+  dependency acceptance test fails on any foreign key that crosses a domain.
+- **Tables outside an account.** A table not scoped to one account carries a
+  table comment beginning `global:`; 45 do. Some account-scoped tables,
+  such as `spaces` and `role_bindings`, key on `id` with a further unique
+  `(account_id, id)`.
+- **Migration names.** Each stream's migrations are named
+  `NNNNN_snake_case.sql`, and `run_log_chunks` is the runs domain's. Flows'
+  event table waits for the Flows domain
+  ([0018](../decisions/0018-flows-runtime.md)).
 
 ## 13. The generated inventory
 

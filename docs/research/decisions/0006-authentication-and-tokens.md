@@ -1083,11 +1083,13 @@ Departures from Spacelift, for the plan's deviations register:
 
 ## Constraints
 
-- **Unverified formats.** The in-run `sub`'s last segment (capture C17), the
-  external ID suffix for tasks, destroy runs and test runs (C81), the exact
-  `RoleSessionName` (C83), the federation algorithm (C91) and whether
-  `legacy`'s space ID has a ULID suffix (C94) are proposals here until those
-  captures land; each is one constant to change.
+- **Formats with parity unverified.** The in-run `sub`'s last segment
+  (capture C17), the external ID suffix for tasks, destroy runs and test
+  runs (C81), the exact `RoleSessionName` (C83), the federation algorithm
+  (C91) and whether `legacy`'s space ID has a ULID suffix (C94) are
+  infraweave's rule, implemented as this record states; whether Spacelift
+  answers the same is unverified, and each is one constant to change if a
+  capture shows otherwise.
 - **Issuer reachability.** AWS, GCP and Vault fetch the JWKS from the issuer,
   so the public URL must be reachable from them, or the operator uploads the
   JWKS and sets rotation to manual.

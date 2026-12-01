@@ -540,7 +540,9 @@ infraweave's own catalogue, not over Spacelift's list of previews.
   `member_feature_preview_opt_outs(account_id, member_id, updated_at)` and
   `member_preview_feature_opt_outs(account_id, member_id, feature,
   updated_at)`, with the IDs as plain columns (decision
-  [0004](0004-repository-architecture.md)). `features`' purge removes an
+  [0004](0004-repository-architecture.md)). The first is a member's opt-out
+  of every preview and the second of one preview; they are independent, so
+  changing the first leaves each opt-out of one preview as it was. `features`' purge removes an
   account's rows with the account; `access` removes a member's rows through
   `featuresapi` in the transaction that removes the member from the
   account. A write of the account's setting notifies
