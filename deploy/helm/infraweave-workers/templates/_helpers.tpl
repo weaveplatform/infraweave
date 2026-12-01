@@ -195,6 +195,12 @@ worker_controller:
   {{- end }}
   initialization_timeout: {{ printf "%ds" (int .Values.initializationTimeoutSeconds) | quote }}
   cleanup_timeout: {{ printf "%ds" (int .Values.controller.cleanupTimeoutSeconds) | quote }}
+  cloud:
+    aws:
+      identity: {{ .Values.cloud.aws.identity | quote }}
+      {{- with .Values.cloud.aws.roleArn }}
+      role_arn: {{ . | quote }}
+      {{- end }}
   log:
     level: {{ .Values.controller.log.level | quote }}
     format: {{ .Values.controller.log.format | quote }}

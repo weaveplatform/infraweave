@@ -47,7 +47,9 @@ import (
 // the system's roots and launcher.ca_file's when nil, Sources a
 // source.Fetcher trusting the same, Tools a tools.Fetcher on the cache
 // directory and the tool mirror, Cloud a cloudauth.Assumer over the AWS
-// SDK's default configuration, and Azure a cloudauth.Exchanger over the
+// SDK's default configuration, whose own identity is launcher.cloud.aws's
+// role assumed with the host's Google service account when its identity
+// is gcp, and Azure a cloudauth.Exchanger over the
 // host's platform identities, calling Entra ID through a client that
 // trusts the same roots as Doer.
 //
@@ -246,6 +248,9 @@ func NewContext(ctx context.Context, d Deps) (*Launcher, error) {
 	}
 	if d.Cloud == nil {
 		d.Cloud = cloudauth.New()
+		if aws := d.Config.Cloud.AWS; aws.Identity == config.AWSIdentityGCP {
+			d.Cloud = cloudauth.NewGoogle(aws.RoleARN, workeridentity.NewGoogle(nil))
+		}
 	}
 	if d.Azure == nil {
 		client := newClient(roots)

@@ -22,7 +22,9 @@
 // executor starts and removes, never on the launcher's host, assumes the
 // AWS roles the specification's cloudAssumptions name through its Cloud,
 // by default internal/agent/cloudauth, with the launcher's own AWS
-// identity or the phase's OIDC federation token, and adds their
+// identity, launcher.cloud.aws's role assumed with the Google Cloud
+// host's service account when its identity is gcp, or the phase's OIDC
+// federation token, and adds their
 // credentials to the run's environment as write-only variables, which the
 // runner masks, except a name the environment already sets; a role it
 // cannot assume fails the run, naming the integration. It makes the

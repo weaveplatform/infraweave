@@ -1681,6 +1681,13 @@ func TestUnitNewChecksTheIdentity(t *testing.T) {
 	if _, err := launcher.New(launcher.Deps{Config: cfg}); !errors.Is(err, launcher.ErrIdentity) {
 		t.Fatalf("New: %v", err)
 	}
+	// A launcher whose AWS identity is its Google Cloud host's service
+	// account starts as one on the default chain does.
+	cfg = w.config()
+	cfg.Cloud.AWS = config.CloudAWS{Identity: config.AWSIdentityGCP, RoleARN: "arn:aws:iam::333333333333:role/gcp-workers"}
+	if _, err := launcher.New(launcher.Deps{Config: cfg, Doer: w.srv.Client()}); err != nil {
+		t.Fatalf("New with a Google identity: %v", err)
+	}
 }
 
 func TestUnitLauncherPolicyStartupRefused(t *testing.T) {

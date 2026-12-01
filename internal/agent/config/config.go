@@ -101,6 +101,57 @@ type Launcher struct {
 	AdminListen string            `mapstructure:"admin_listen"`
 	Log         observe.LogConfig `mapstructure:"log"`
 	Docker      Docker            `mapstructure:"docker"`
+	Cloud       Cloud             `mapstructure:"cloud"`
+}
+
+// Cloud holds the cloud.* settings of the identities the launcher signs
+// in to its runs' clouds with.
+type Cloud struct {
+	AWS CloudAWS `mapstructure:"aws"`
+}
+
+// The sources of the launcher's own AWS identity that CloudAWS.Identity
+// names: the SDK's default chain, also what empty means, and the Google
+// service account of the launcher's Google Cloud host.
+const (
+	AWSIdentityDefault = "default"
+	AWSIdentityGCP     = "gcp"
+)
+
+// CloudAWS is the launcher's own AWS identity, which WORKER_CREDENTIALS
+// integrations' roles trust.
+type CloudAWS struct {
+	// Identity is AWSIdentityDefault, the SDK's default chain, or
+	// AWSIdentityGCP, RoleARN assumed with the host's Google service
+	// account's ID token.
+	Identity string `mapstructure:"identity"`
+	// RoleARN is the launcher's own role, which trusts accounts.google.com
+	// with the service account's unique ID, when Identity is
+	// AWSIdentityGCP.
+	RoleARN string `mapstructure:"role_arn"`
+}
+
+// roleARN is an IAM role's ARN in any partition.
+var roleARN = regexp.MustCompile(`^arn:aws[\w-]*:iam::\d{12}:role/[\w+=,.@/-]+$`)
+
+// Validate refuses an Identity it does not know, AWSIdentityGCP without
+// a RoleARN that is a role's ARN, and a RoleARN the default chain would
+// ignore; prefix is the settings' key, such as launcher.cloud.aws.
+func (c CloudAWS) Validate(prefix string) error {
+	switch c.Identity {
+	case "", AWSIdentityDefault:
+		if c.RoleARN != "" {
+			return fmt.Errorf("%s.role_arn needs %s.identity %s", prefix, prefix, AWSIdentityGCP)
+		}
+	case AWSIdentityGCP:
+		if !roleARN.MatchString(c.RoleARN) {
+			return fmt.Errorf("%s.identity %s needs %s.role_arn, an IAM role's ARN, not %q",
+				prefix, AWSIdentityGCP, prefix, c.RoleARN)
+		}
+	default:
+		return fmt.Errorf("%s.identity %q is neither %s nor %s", prefix, c.Identity, AWSIdentityDefault, AWSIdentityGCP)
+	}
+	return nil
 }
 
 // Docker holds the launcher.docker.* settings of the run containers.
@@ -332,6 +383,9 @@ func (c Launcher) Validate() error {
 	}
 	if err := c.Log.Validate(); err != nil {
 		errs = append(errs, fmt.Errorf("%w: launcher.log: %w", ErrConfig, err))
+	}
+	if err := c.Cloud.AWS.Validate("launcher.cloud.aws"); err != nil {
+		errs = append(errs, fmt.Errorf("%w: %w", ErrConfig, err))
 	}
 	return errors.Join(errs...)
 }

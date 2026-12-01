@@ -315,6 +315,7 @@ func (c *Controller) launcherConfig(h hosted, w Worker) config.Launcher {
 	lc.CAFile, lc.ToolMirror = c.settings.CAFile, c.settings.ToolMirror
 	lc.InitializationPolicy, lc.InitializationPolicyEngine = c.settings.InitializationPolicy, rego.V1
 	lc.InitializationTimeout = c.settings.InitializationTimeout
+	lc.Cloud = c.settings.Cloud
 	lc.Metadata = map[string]string{"kubernetes.namespace": w.Namespace, "kubernetes.worker": w.Name}
 	if c.pollTimeout > 0 {
 		lc.PollTimeout = c.pollTimeout

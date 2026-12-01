@@ -8,14 +8,17 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials/stscreds"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/aws/aws-sdk-go-v2/service/sts/types"
 	"github.com/aws/smithy-go"
 
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
+	"github.com/weaveplatform/infraweave/internal/agent/workeridentity"
 )
 
 // The variables a run receives an assumed role's credentials in, the same
@@ -88,11 +91,19 @@ var errMode = errors.New("the worker does not know how to assume the role with")
 // Assumer assumes a specification's roles. Its zero value is not usable;
 // New returns one.
 type Assumer struct {
-	load func(context.Context) (aws.Config, error)
-	opts []func(*sts.Options)
+	load   func(context.Context) (aws.Config, error)
+	opts   []func(*sts.Options)
+	google *googleRole
 
 	mu  sync.Mutex
 	cfg *aws.Config
+}
+
+// googleRole is the launcher's own AWS role, which its host's Google
+// service account assumes with the ID tokens src answers.
+type googleRole struct {
+	arn string
+	src workeridentity.Source
 }
 
 // New returns an Assumer over the AWS SDK's default configuration. opts
@@ -100,6 +111,59 @@ type Assumer struct {
 // HTTP client or endpoint does.
 func New(opts ...func(*sts.Options)) *Assumer {
 	return &Assumer{load: loadDefault, opts: opts}
+}
+
+// NewGoogle returns an Assumer whose own AWS identity, which
+// WORKER_CREDENTIALS assumptions are signed with, is a session of the
+// role roleARN that src's Google ID tokens for STSAudience assume, in
+// place of the default chain's credentials; opts are New's. A role
+// assumed from that session is chained to it, so STS holds it to an
+// hour.
+func NewGoogle(roleARN string, src workeridentity.Source, opts ...func(*sts.Options)) *Assumer {
+	a := New(opts...)
+	a.google = &googleRole{arn: roleARN, src: src}
+	return a
+}
+
+// STSAudience is the audience of the Google ID token the launcher's own
+// role is assumed with, the one its trust names as
+// accounts.google.com:oaud.
+const STSAudience = "sts.amazonaws.com"
+
+// googleSession is the session the launcher's Google service account
+// opens of its own role, which CloudTrail names it by.
+const googleSession = "infraweave-launcher"
+
+// tokenTimeout bounds the read of a Google ID token, which stscreds asks
+// for without a context.
+const tokenTimeout = 30 * time.Second
+
+// googleToken is src's token for STSAudience, as stscreds'
+// IdentityTokenRetriever takes it.
+type googleToken struct{ src workeridentity.Source }
+
+func (g googleToken) GetIdentityToken() ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), tokenTimeout)
+	defer cancel()
+	tok, err := g.src.Token(ctx, STSAudience)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the source names the metadata server
+	}
+	return []byte(tok), nil
+}
+
+// GoogleRefused is the launcher's Google service account failing to
+// assume the launcher's own role: STS refused its token, with Code, or
+// the metadata server answered none. It holds no token, and does not
+// unwrap to STS's error, which is not the integration's role refusing.
+type GoogleRefused struct {
+	Role string
+	Code string
+}
+
+func (g *GoogleRefused) Error() string {
+	return fmt.Sprintf("the launcher's Google service account could not assume its AWS role %s: %s",
+		g.Role, cmp.Or(g.Code, "no token or no answer"))
 }
 
 func loadDefault(ctx context.Context) (aws.Config, error) {
@@ -118,6 +182,16 @@ func (a *Assumer) config(ctx context.Context) (aws.Config, error) {
 	cfg, err := a.load(ctx)
 	if err != nil {
 		return aws.Config{}, fmt.Errorf("%w: %w", errConfig, err)
+	}
+	if a.google != nil {
+		// The web identity call is unsigned; the cache renews the session
+		// it opens before it expires.
+		web := sts.NewFromConfig(cfg, append([]func(*sts.Options){func(o *sts.Options) {
+			o.Region = cmp.Or(cfg.Region, defaultRegion)
+		}}, a.opts...)...)
+		cfg.Credentials = aws.NewCredentialsCache(stscreds.NewWebIdentityRoleProvider(
+			web, a.google.arn, googleToken{a.google.src},
+			func(o *stscreds.WebIdentityRoleOptions) { o.RoleSessionName = googleSession }))
 	}
 	a.cfg = &cfg
 	return cfg, nil
@@ -153,8 +227,8 @@ func (a *Assumer) assume(ctx context.Context, as wire.RunSpecCloudAssumption, ru
 	var out *types.Credentials
 	switch as.AssumeWith {
 	case wire.WORKERCREDENTIALS:
-		if !identity(ctx, cfg) {
-			return nil, ErrNoIdentity
+		if err := a.identity(ctx, cfg); err != nil {
+			return nil, err
 		}
 		req := &sts.AssumeRoleInput{
 			RoleArn: aws.String(as.RoleArn), RoleSessionName: aws.String(as.SessionName),
@@ -192,15 +266,26 @@ func (a *Assumer) assume(ctx context.Context, as wire.RunSpecCloudAssumption, ru
 	return out, nil
 }
 
-// identity reports whether the default chain yields credentials for the
-// launcher's own identity. The chain caches what it retrieves, so this
-// costs one retrieval per credential lifetime.
-func identity(ctx context.Context, cfg aws.Config) bool {
+// identity is nil when the launcher's own identity has credentials: the
+// default chain's, ErrNoIdentity without them, or the session its Google
+// service account opens, *GoogleRefused when STS refuses it. Both cache
+// what they retrieve, so this costs one retrieval per credential
+// lifetime.
+func (a *Assumer) identity(ctx context.Context, cfg aws.Config) error {
 	if cfg.Credentials == nil {
-		return false
+		return ErrNoIdentity
 	}
 	v, err := cfg.Credentials.Retrieve(ctx)
-	return err == nil && v.HasKeys()
+	var api smithy.APIError
+	switch {
+	case err != nil && a.google != nil && errors.As(err, &api):
+		return &GoogleRefused{Role: a.google.arn, Code: api.ErrorCode()}
+	case err != nil && a.google != nil:
+		return &GoogleRefused{Role: a.google.arn}
+	case err != nil || !v.HasKeys():
+		return ErrNoIdentity
+	}
+	return nil
 }
 
 // failed is err, the failure of assuming as, as a *Failed: STS's
@@ -209,7 +294,10 @@ func identity(ctx context.Context, cfg aws.Config) bool {
 func failed(as wire.RunSpecCloudAssumption, err error) *Failed {
 	f := &Failed{Integration: as.Integration, Role: as.RoleArn, Err: err}
 	var api smithy.APIError
+	var google *GoogleRefused
 	switch {
+	case errors.As(err, &google):
+		f.Code, f.Reason = google.Code, google.Error()+"."
 	case errors.As(err, &api) && api.ErrorCode() == accessDenied:
 		f.Code, f.Reason = accessDenied, accessDenied+": "+TrustDetail+"."
 	case errors.As(err, &api):

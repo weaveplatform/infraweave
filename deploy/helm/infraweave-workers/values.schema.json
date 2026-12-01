@@ -626,6 +626,36 @@
       ],
       "type": "object"
     },
+    "cloud": {
+      "additionalProperties": false,
+      "properties": {
+        "aws": {
+          "additionalProperties": false,
+          "properties": {
+            "identity": {
+              "enum": [
+                "default",
+                "gcp"
+              ]
+            },
+            "roleArn": {
+              "maxLength": 2048,
+              "pattern": "^$|^arn:aws[A-Za-z0-9-]*:iam::[0-9]{12}:role/[A-Za-z0-9_+=,.@/-]+$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "identity",
+            "roleArn"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "aws"
+      ],
+      "type": "object"
+    },
     "clusterID": {
       "$ref": "#/$defs/dnsLabel"
     },
@@ -868,6 +898,23 @@
       "maxItems": 256,
       "type": "array"
     },
+    "serviceAccount": {
+      "additionalProperties": false,
+      "properties": {
+        "annotations": {
+          "additionalProperties": {
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "maxProperties": 64,
+          "type": "object"
+        }
+      },
+      "required": [
+        "annotations"
+      ],
+      "type": "object"
+    },
     "toolMirror": {
       "maxLength": 2048,
       "pattern": "^$|^https?://[^/?#@ ]+(/[^?#@ ]*)?$",
@@ -913,16 +960,18 @@
     }
   },
   "required": [
-    "clusterID",
-    "watchNamespaces",
-    "controller",
     "bootstrapImage",
-    "toolMirror",
-    "trust",
+    "cloud",
+    "clusterID",
+    "controller",
     "initializationTimeoutSeconds",
     "networkPolicy",
     "pools",
-    "uninstall"
+    "serviceAccount",
+    "toolMirror",
+    "trust",
+    "uninstall",
+    "watchNamespaces"
   ],
   "type": "object"
 }
