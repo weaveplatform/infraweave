@@ -99,6 +99,9 @@ resource "azurerm_role_definition" "platform_vault_purge" {
     actions = [
       "Microsoft.KeyVault/locations/deletedVaults/read",
       "Microsoft.KeyVault/locations/deletedVaults/purge/action",
+      # The provider polls the purge to completion; without this read the
+      # purge succeeds but the destroy fails with AuthorizationFailed.
+      "Microsoft.KeyVault/locations/operationResults/read",
     ]
   }
 
