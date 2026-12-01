@@ -8,6 +8,10 @@ Each diagram is a draw.io source (`.drawio`) with its SVG export (`.drawio.svg`)
   - [System context](integration-context.drawio.svg) ([source](integration-context.drawio)): infraweave as one system with clients, identity providers, version control, worker pools, cloud accounts, upstreams and the cloud platform it runs on; planned integrations are dashed
   - [Containers](integration-containers.drawio.svg) ([source](integration-containers.drawio)): the serve and scheduler roles, the listener's surfaces, the scheduler's jobs, PostgreSQL, the platform stores and the worker side
   - [Both pages](integration-architecture-2-page.drawio.svg)
+- [domain-architecture](domain-architecture.drawio): the domains under `internal/` and the data each one owns; two pages, each also on its own:
+  - [Domain map](domain-map.drawio.svg) ([source](domain-map.drawio)): each domain's responsibility, tables, the domains it reads, the ports app binds between domains and the domain events they exchange through the outbox
+  - [Data model](domain-data-model.drawio.svg) ([source](domain-data-model.drawio)): the tenancy chain and each domain's tables with their key fields and references
+  - [Both pages](domain-architecture-2-page.drawio.svg)
 - [account-deletion](account-deletion.drawio.svg): account and organization deletion: the event each domain consumes to purge its rows, and the nightly check.
 - [api-surfaces](api-surfaces.drawio.svg): the four surfaces one listener serves, each with its own credentials and contract.
 - [run-reports](run-reports.drawio.svg): a claimed run's phase reports and uploads, with bytes going to the object store through signed URLs.
