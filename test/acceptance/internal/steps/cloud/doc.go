@@ -13,6 +13,11 @@
 // and Entra ID, each configured from the relying-party fixtures of
 // test/fixtures/federation and verifying the token against the
 // scenario's served discovery document and JWKS.
+// Servers or launchers hosted on Google Cloud reach a metadata server
+// that issues their service account's ID tokens, which AWS STS takes as
+// Google's and the operator's Entra application trusts through a
+// federated credential, and steps check that every call they signed
+// came from a session their service account opened.
 //
 // # Input and output
 //
@@ -28,10 +33,13 @@
 // listener; a step creates the context that mounts a cloud's client
 // configuration from the fixtures, and the checks attribute each
 // exchange to its run by the token's runId claim.
+// The Google hosts serve their metadata on the host's loopback too,
+// and the steps set the servers' GCE_METADATA_HOST and cloud identity
+// settings and the launchers' INFRAWEAVE_LAUNCHER_CLOUD_AWS_* environment.
 //
 // # Dependencies
 //
 // It builds on harness.World, test/deps' object store,
-// internal/cloud/awsfake, internal/cloud/entrafake and
-// internal/cloud/gcpfake.
+// internal/cloud/awsfake, internal/cloud/entrafake,
+// internal/cloud/identityfake and internal/cloud/gcpfake.
 package cloud

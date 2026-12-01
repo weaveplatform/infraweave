@@ -148,11 +148,13 @@ var ErrUnsupported = errors.New("cloud: the installation has no AWS credentials"
 // installation: an outage, a throttle, an answer that does not parse,
 // or, with Identity, STS refusing the installation's own identity before
 // any customer's role is reached. Code is STS's error code when it gave
-// one.
+// one, and Integration names the integration whose request met it, once
+// named sets it.
 type Upstream struct {
-	Code     string
-	Identity bool
-	Err      error
+	Code        string
+	Identity    bool
+	Integration string
+	Err         error
 }
 
 func (e *Upstream) Error() string { return "cloud: AWS STS: " + e.Err.Error() }
@@ -164,3 +166,16 @@ func IdentityDetail(code string) string {
 }
 
 func (e *Upstream) Unwrap() error { return e.Err }
+
+// named is err with name set as the integration of the *Upstream or
+// *GraphFailure it holds, so the answer names the integration whose
+// request met the failure.
+func named(err error, name string) error {
+	if u, ok := errors.AsType[*Upstream](err); ok {
+		u.Integration = name
+	}
+	if g, ok := errors.AsType[*GraphFailure](err); ok {
+		g.Integration = name
+	}
+	return err
+}

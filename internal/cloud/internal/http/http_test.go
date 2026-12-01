@@ -441,6 +441,11 @@ func TestUnitCloudError(t *testing.T) {
 			t.Errorf("%v answers %v, want %s", err, got, want.Slug)
 		}
 	}
+	var p *problem.Error
+	if err := cloudError(&core.Upstream{Code: "AccessDenied", Identity: true, Integration: "Prod", Err: errBroken}); !errors.As(err, &p) ||
+		p.Problem.Detail != "AWS integration Prod: AWS STS refused the installation's own identity: AccessDenied." {
+		t.Fatalf("a named identity refusal answers %v", err)
+	}
 	if err := cloudError(errBroken); !errors.Is(err, errBroken) {
 		t.Fatalf("an unknown error answers %v", err)
 	}

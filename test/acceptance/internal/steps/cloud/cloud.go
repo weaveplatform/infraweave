@@ -21,8 +21,10 @@ import (
 func Register(sc *godog.ScenarioContext, w *harness.World) {
 	s := &stsSteps{w: w}
 	s.register(sc)
-	(&entraSteps{w: w}).register(sc)
+	e := &entraSteps{w: w}
+	e.register(sc)
 	(&federationSteps{w: w, sts: s}).register(sc)
+	(&googleSteps{w: w, sts: s, entra: e}).register(sc)
 }
 
 // The servers' AWS identity: the installation's account and the access

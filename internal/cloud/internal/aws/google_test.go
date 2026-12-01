@@ -22,9 +22,10 @@ const (
 	otherSA      = "100000000000000000002"
 )
 
-// trust is the role trust decision 0020 documents for the server's
+// trust is the documented trust policy of the server's own role for its
 // service account: Google's provider, its sub, its azp as aud and its
 // aud as oaud.
+// ref: decision 0020 § "Hosting on Google Cloud"
 func trust(sa string) []byte {
 	return []byte(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow",
 	  "Principal":{"Federated":"accounts.google.com"},"Action":"sts:AssumeRoleWithWebIdentity",

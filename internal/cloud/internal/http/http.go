@@ -497,7 +497,7 @@ func cloudError(err error) error {
 			"The installation holds no AWS credentials, so it assumes no AWS role.")
 	case errors.As(err, &upstream) && upstream.Identity:
 		//nolint:wrapcheck // as above
-		return problem.UpstreamError.Error(core.IdentityDetail(upstream.Code) + ".")
+		return problem.UpstreamError.Error(integration("AWS", upstream.Integration) + core.IdentityDetail(upstream.Code) + ".")
 	case errors.As(err, &upstream):
 		//nolint:wrapcheck // as above
 		return problem.UpstreamError.Error(fmt.Sprintf("AWS STS failed: %s.", upstream.Code))
@@ -532,13 +532,23 @@ func cloudError(err error) error {
 func graphDetail(g *core.GraphFailure) string {
 	switch {
 	case g.SignIn:
-		return fmt.Sprintf("Entra ID refused the installation's own sign-in: %s.", cmp.Or(g.Code, strconv.Itoa(g.Status)))
+		return fmt.Sprintf("%sEntra ID refused the installation's own sign-in: %s.",
+			integration("Azure", g.Integration), cmp.Or(g.Code, strconv.Itoa(g.Status)))
 	case g.Status == 0:
 		return "Microsoft Graph could not be reached; retry later."
 	case g.Code != "":
 		return fmt.Sprintf("Microsoft Graph failed: %d %s; retry later.", g.Status, g.Code)
 	}
 	return fmt.Sprintf("Microsoft Graph failed: %d; retry later.", g.Status)
+}
+
+// integration is the prefix naming the cloud's integration name in a
+// refusal's detail, empty when no integration is named.
+func integration(cloud, name string) string {
+	if name == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s integration %s: ", cloud, name)
 }
 
 // upper is s with its first letter in upper case.
