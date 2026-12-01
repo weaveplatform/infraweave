@@ -71,8 +71,12 @@ LIFECYCLES = ("cluster", "deployment", "setup", "external")
 POOL_MODES = ("Managed", "Existing", "Public")
 PRIVATE_FILES = ("deployment.tfplan", "terraform.tfstate.backup", "variables.tfvars.json", "secrets.json")
 # Clouds whose Kubernetes setup the coordinator performs: it needs the
-# cloud CLI's token command for the cluster's kubeconfig.
-SETUP_CLOUDS = ("aws", "google")
+# cloud's token command for the cluster's kubeconfig.
+SETUP_CLOUDS = ("aws", "azure", "google")
+# The AKS Entra ID server application: the audience of every token an AKS
+# API server with Entra ID authentication accepts.
+# ref: https://learn.microsoft.com/en-us/azure/aks/kubelogin-authentication
+AKS_SERVER_ID = "6dae42f8-4368-4678-94ff-3960e28e3630"
 # Google networks, subnetworks, routers and node pools take no labels, so
 # the owner search cannot find them; readback describes each owned one by
 # its recorded resource ID instead. Each maps to its gcloud describe command.
@@ -796,10 +800,13 @@ def kubeconfig(stage_directory, cloud, config, cluster):
     """Write a private kubeconfig trusting only the cluster stage's CA."""
     ids = config["cloud"]["identifiers"]
     # The token command reads the caller's cloud credentials for each
-    # connection; no token is written to disk.
+    # connection; no token is written to disk. AKS takes an Entra ID token
+    # that kubelogin mints from the Azure CLI's sign-in.
     if cloud == "aws":
         command = {"command": "aws", "args": ["eks", "get-token", "--cluster-name", cluster["name"], "--region",
                                               ids["region"], "--output", "json"]}
+    elif cloud == "azure":
+        command = {"command": "kubelogin", "args": ["get-token", "--login", "azurecli", "--server-id", AKS_SERVER_ID]}
     else:
         command = {"command": "gke-gcloud-auth-plugin", "args": [], "provideClusterInfo": True}
     user = {"exec": dict(command, apiVersion="client.authentication.k8s.io/v1beta1", interactiveMode="Never")}

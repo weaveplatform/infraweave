@@ -716,6 +716,41 @@ class CloudBatchTests(unittest.TestCase):
         published = "".join(path.read_text() for path in (directory / "evidence").iterdir())
         self.assertNotIn("m4nagement", published)
 
+    def test_aks_setup_reaches_the_cluster_through_an_entra_id_token(self):
+        workspace = Lab(self.root)
+        with cluster_api(workspace.cert, workspace.key) as endpoint:
+            directory, result, acceptance, _down = self.run_batch(workspace, "workers-azure",
+                                                                  self.setup_inputs(workspace, endpoint, "azure"))
+        self.assertIsInstance(result, dict, result)
+        self.assertTrue(result["passed"])
+        acceptance.assert_called_once()
+        calls = workspace.calls.read_text()
+        documents = Path(str(workspace.calls) + ".stdin").read_text()
+        applies = [line for line in calls.splitlines() if line.startswith("kubectl") and " apply " in line]
+        self.assertEqual(len(applies), 3)
+        self.assertTrue(all(line.endswith("-f -") for line in applies))
+        self.assertNotIn("m4nagement", calls)
+        self.assertIn(base64.b64encode(b"iwk_m4nagement-s3cr3t").decode(), documents)
+        # The cluster has no local account: kubectl authenticates with a
+        # token for the AKS server application, minted per call from the
+        # Azure CLI's sign-in, and trusts only the cluster stage's CA.
+        kubeconfig = json.loads((directory / "clouds/azure/setup/kubeconfig").read_text())
+        user = kubeconfig["users"][0]["user"]["exec"]
+        self.assertEqual(user["command"], "kubelogin")
+        self.assertEqual(user["args"], ["get-token", "--login", "azurecli", "--server-id", cloud.AKS_SERVER_ID])
+        self.assertEqual(user["interactiveMode"], "Never")
+        self.assertNotIn("token", kubeconfig["users"][0]["user"])
+        self.assertEqual(base64.b64decode(kubeconfig["clusters"][0]["cluster"]["certificate-authority-data"]).decode(),
+                         workspace.cert.read_text())
+        self.assertNotIn(IDS["azure"]["subscription_id"], json.dumps(kubeconfig))
+        cleanup = lab.read_json(directory / "cleanup.json")
+        self.assertEqual(cleanup["clouds"]["azure"]["setup"], {"state": "removed", "namespace": "iw-workers",
+                                                               "namespaceOwned": True, "secrets": 2})
+        self.assertEqual(cleanup["clouds"]["azure"]["stages"]["cluster"]["state"], "destroyed")
+        published = "".join(path.read_text() for path in (directory / "evidence").iterdir())
+        self.assertNotIn("m4nagement", published)
+        self.assertNotIn(IDS["azure"]["subscription_id"], published)
+
     def test_unverified_setup_removal_keeps_the_cluster_for_a_retry(self):
         workspace = Lab(self.root)
         workspace.answer([{"cli": "kubectl", "match": ["delete"], "exit": 1, "stderr": "Unable to connect"}])
@@ -829,8 +864,12 @@ class CloudBatchTests(unittest.TestCase):
         candidate = json.loads(json.dumps(original))
         candidate["cloud"] = {"provider": "azure", "identifiers": IDS["azure"]}
         path.write_text(json.dumps(candidate))
+        self.assertIn("setup", cloud.read_inputs("azure", path, bounds, platform=True))
+        candidate["cloud"] = {"provider": "google", "identifiers": IDS["google"]}
+        path.write_text(json.dumps(candidate))
+        self.assertIn("setup", cloud.read_inputs("google", path, bounds, platform=True))
         with self.assertRaisesRegex(ValueError, "ships with its cloud delivery"):
-            cloud.read_inputs("azure", path, bounds, platform=True)
+            cloud.read_setup("other", candidate)
         loose = self.root / "loose.json"
         loose.write_text(json.dumps({"id": "x", "secret": "y"}))
         loose.chmod(0o644)
