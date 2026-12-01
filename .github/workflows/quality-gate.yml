@@ -824,6 +824,16 @@ jobs:
         with:
           terraform_wrapper: false
 
+      # The providers every lab root locks, so a run whose lock files are
+      # unchanged downloads none from GitHub's release host.
+      - name: Cache Terraform providers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .terraform.d/plugin-cache
+          key: terraform-providers-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('test/terraform/**/.terraform.lock.hcl') }}
+          restore-keys: |
+            terraform-providers-v1-${{ runner.os }}-${{ runner.arch }}-
+
       # Every lab root the scheduled cloud and VCS jobs apply, against its
       # committed lock file.
       - name: Validate the lab roots

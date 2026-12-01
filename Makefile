@@ -236,7 +236,10 @@ parity-baseline:
 # Each root initializes without its backend and against its committed lock
 # file, which init must not change, so a provider bump missing from a lock
 # fails here. The roots share one plugin cache. Managed cloud worker roots
-# nest a cluster/ and a deployment/ stage under each cloud.
+# nest a cluster/ and a deployment/ stage under each cloud. GitHub's release
+# host refuses a provider download for a moment now and then, so init tries
+# three times, 5 s then 15 s apart; validate does not retry, so a
+# configuration error fails at once.
 LAB_ROOTS_CLOUD = $(sort $(dir $(wildcard test/terraform/platform/*/versions.tf test/terraform/platform/*/*/versions.tf test/terraform/platform/workers/*/*/versions.tf)))
 LAB_ROOTS_VCS = $(sort $(dir $(wildcard test/terraform/vcs/*/versions.tf)))
 TF_PLUGIN_CACHE_DIR ?= $(CURDIR)/.terraform.d/plugin-cache
@@ -245,7 +248,11 @@ define validate-labs
 	@mkdir -p $(TF_PLUGIN_CACHE_DIR)
 	@for r in $(1); do \
 		echo "terraform validate $$r"; \
-		terraform -chdir=$$r init -backend=false -input=false -lockfile=readonly > /dev/null && \
+		for wait in 5 15 0; do \
+			terraform -chdir=$$r init -backend=false -input=false -lockfile=readonly > /dev/null && break; \
+			[ $$wait -gt 0 ] || exit 1; \
+			echo "terraform init $$r failed; retrying in $$wait s"; sleep $$wait; \
+		done; \
 		terraform -chdir=$$r validate -no-color > /dev/null || exit 1; \
 	done
 endef
