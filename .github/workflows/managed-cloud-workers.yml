@@ -117,11 +117,20 @@ jobs:
           subscription-id: ${{ secrets.WORKERS_AZURE_SUBSCRIPTION_ID }}
 
       # AKS clusters have no local account: Terraform and kubectl reach
-      # them with Entra ID tokens kubelogin mints from the Azure CLI's
-      # sign-in. The archive must match the SHA-256 pinned beside its
-      # version in .github/kubelogin-version, which deps-refresh.yml moves.
+      # them with Entra ID tokens kubelogin mints. The Azure CLI's sign-in
+      # rests on one GitHub OIDC token that expires minutes after it is
+      # issued, so the CLI cannot mint a token for a new audience, such as
+      # the AKS server's, later in the batch. AAD_LOGIN_METHOD overrides
+      # the kubeconfigs' azurecli login with workloadidentity, in which
+      # kubelogin requests a fresh GitHub OIDC token for every Entra ID
+      # token; ARM_USE_OIDC does the same for the azurerm provider.
+      # The archive must match the SHA-256 pinned beside its version in
+      # .github/kubelogin-version, which deps-refresh.yml moves.
+      # ref: https://azure.github.io/kubelogin/concepts/login-modes/workloadidentity.html
       - name: Install kubelogin
         if: ${{ contains(steps.clouds.outputs.clouds, 'azure') }}
+        env:
+          AZURE_TENANT: ${{ secrets.WORKERS_AZURE_TENANT_ID }}
         run: |
           set -euo pipefail
           read -r version sum < .github/kubelogin-version
@@ -131,6 +140,14 @@ jobs:
           echo "$sum  $archive" | sha256sum -c -
           unzip -q -j -d "$RUNNER_TEMP/kubelogin" "$archive" bin/linux_amd64/kubelogin
           echo "$RUNNER_TEMP/kubelogin" >> "$GITHUB_PATH"
+          {
+            echo "AAD_LOGIN_METHOD=workloadidentity"
+            echo "AZURE_CLIENT_ID=$AZURE_CLIENT"
+            echo "AZURE_TENANT_ID=$AZURE_TENANT"
+            echo "ARM_USE_OIDC=true"
+            echo "ARM_CLIENT_ID=$AZURE_CLIENT"
+            echo "ARM_TENANT_ID=$AZURE_TENANT"
+          } >> "$GITHUB_ENV"
 
       - name: Google credentials
         if: ${{ contains(steps.clouds.outputs.clouds, 'google') && env.GOOGLE_PROVIDER != '' }}
