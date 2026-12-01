@@ -3652,6 +3652,13 @@
       ]
     },
     {
+      "id": "RV-29",
+      "kind": "re-verify",
+      "trigger": "The first real-cloud apply of a server or launcher hosted on Google Cloud that assumes an AWS role with its service account's ID token",
+      "recheck": "[0020](../research/decisions/0020-reference-deployments-and-packaging.md#hosting-on-google-cloud)",
+      "lookFor": "Which of accounts.google.com:sub, :aud (the token's azp) and :oaud (its aud) STS evaluates for a service account's ID token for sts.amazonaws.com, and whether the trust template's three conditions admit it; amend the template, test/terraform/platform/workers-identity/aws/google.tf and awsfake's Google provider to match"
+    },
+    {
       "id": "C273",
       "kind": "capture",
       "area": "Console survey (report 32)",

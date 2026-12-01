@@ -181,13 +181,13 @@ The worker chart runs `infraweave worker-controller`, never a Docker daemon.
 Every reference deployment lives under `deploy/` and runs the same
 subcommands:
 
-| Reference | Compute | PostgreSQL | Object storage | Key root (decision 0013) | Identity for storage and keys |
-|---|---|---|---|---|---|
-| `deploy/compose` | one `infraweave all` plus one `infraweave launcher` on Docker | `postgres` container, volume | local disk volume (decision 0005) | local key file | none |
-| `deploy/helm` on any Kubernetes | chart Deployments | operator-supplied | any driver of decision 0005: S3-compatible, Cloud Storage, Blob Storage or a local persistent volume | local key in a Secret | none |
-| `deploy/terraform/modules/aws` | EKS, Auto Mode | RDS for PostgreSQL, Multi-AZ, IAM authentication | S3, one bucket with store prefixes | AWS KMS | EKS Pod Identity |
-| `deploy/terraform/modules/azure` | AKS | Azure Database for PostgreSQL Flexible Server, private access, Entra authentication | Blob Storage, one account | Azure Key Vault key | Microsoft Entra Workload ID |
-| `deploy/terraform/modules/google` | GKE Autopilot, private nodes | Cloud SQL for PostgreSQL, private IP, IAM authentication | Cloud Storage | Cloud KMS | GKE Workload Identity Federation |
+| Reference | Compute | PostgreSQL | Object storage | Key root (decision 0013) | Identity for storage and keys | Server identity to AWS and Entra ID (`cloud.aws.identity`, `cloud.azure.identity`) |
+|---|---|---|---|---|---|---|
+| `deploy/compose` | one `infraweave all` plus one `infraweave launcher` on Docker | `postgres` container, volume | local disk volume (decision 0005) | local key file | none | `default`: the AWS SDK's chain and the Azure SDK's environment |
+| `deploy/helm` on any Kubernetes | chart Deployments | operator-supplied | any driver of decision 0005: S3-compatible, Cloud Storage, Blob Storage or a local persistent volume | local key in a Secret | none | `default`, or `gcp` on GKE (see [Hosting on Google Cloud](#hosting-on-google-cloud)) |
+| `deploy/terraform/modules/aws` | EKS, Auto Mode | RDS for PostgreSQL, Multi-AZ, IAM authentication | S3, one bucket with store prefixes | AWS KMS | EKS Pod Identity | `default`: EKS Pod Identity, and the Azure SDK's chain for Entra ID |
+| `deploy/terraform/modules/azure` | AKS | Azure Database for PostgreSQL Flexible Server, private access, Entra authentication | Blob Storage, one account | Azure Key Vault key | Microsoft Entra Workload ID | `default`: the AWS SDK's chain, and Microsoft Entra Workload ID |
+| `deploy/terraform/modules/google` | GKE Autopilot, private nodes | Cloud SQL for PostgreSQL, private IP, IAM authentication | Cloud Storage | Cloud KMS | GKE Workload Identity Federation | `gcp`: the service account's ID token, with no AWS key or client secret ([Hosting on Google Cloud](#hosting-on-google-cloud)) |
 
 Rules every cloud module follows:
 
@@ -242,6 +242,84 @@ because they scale on different signals:
 | `podDisruptionBudget.maxUnavailable` | `1` per process mode |
 | `terminationGracePeriodSeconds` | `serve` 45, `scheduler` 120; both exceed 0017's ready delay, request drain and flush caps combined |
 | `migrations.mode` | `hook`: a `pre-install,pre-upgrade` Job runs `infraweave migrate up`, and the process modes run with `database.migrate: check`; `startup` leaves decision 0005's default, `database.migrate: auto` |
+
+### Hosting on Google Cloud
+
+A server or launcher on Google Cloud holds no AWS key and no Entra client
+secret: it reaches AWS and Entra ID with its Google service account's ID
+token, which the metadata server issues for an audience it names, so the
+organization can enforce `iam.disableServiceAccountKeyCreation` and hold
+no static cloud credential at all.
+
+| Setting | Effect |
+|---|---|
+| `cloud.aws.identity: gcp`, `cloud.aws.role_arn` | The server assumes `role_arn` with `sts:AssumeRoleWithWebIdentity` and a token for `sts.amazonaws.com`, session `infraweave-server`, and assumes each AWS integration's role from that session. |
+| `cloud.azure.identity: gcp` | The server signs in as the operator's Entra application, `cloud.azure.client_id`, with a client assertion: a token for `api://AzureADTokenExchange`. |
+| `launcher.cloud.aws.identity: gcp`, `launcher.cloud.aws.role_arn` (`worker_controller.cloud.aws.*`, chart `cloud.aws.*`) | The launcher assumes `role_arn` the same way, session `infraweave-launcher`, and each `WORKER_CREDENTIALS` integration's role from it. |
+
+`default` keeps each SDK's own chain. Both settings are strict: `gcp`
+needs `role_arn` for AWS, and `role_arn` without `gcp` is refused. A
+`WORKER_IDENTITY` Azure integration needs no launcher setting: its
+application trusts the pool's declared `GOOGLE_SERVICE_ACCOUNT`.
+
+Use one service account per process role, the server's and the
+launchers', so each AWS role and federated credential admits exactly one.
+Each trusts the account's numeric unique ID, never its email, because a
+deleted account's email can be reused by a new account with a new ID.
+
+The AWS role of each service account trusts Google's built-in provider,
+with no OIDC provider in the account:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": {"Federated": "accounts.google.com"},
+    "Action": "sts:AssumeRoleWithWebIdentity",
+    "Condition": {"StringEquals": {
+      "accounts.google.com:sub": "<unique ID>",
+      "accounts.google.com:aud": "<unique ID>",
+      "accounts.google.com:oaud": "sts.amazonaws.com"
+    }}
+  }]
+}
+```
+
+AWS documents `accounts.google.com:aud` as the token's `azp`, which a
+service account's token sets to its unique ID, and `oaud` as its `aud`.
+Which keys STS evaluates for a service account's token is to be confirmed
+by the real-cloud proof (RV-29); until then the template conditions on
+all three.
+That role may only `sts:AssumeRole` (and `sts:TagSession`) the AWS
+integrations' roles, which name it in their trust policy with the
+integration's external ID. A role assumed from another role's session is
+role chaining, which AWS caps at one hour, so an integration's
+`durationSeconds` above 3600 fails on a Google-hosted server or launcher.
+
+The operator's Entra application holds one federated identity credential
+per server service account:
+
+```json
+{
+  "name": "infraweave-server",
+  "issuer": "https://accounts.google.com",
+  "subject": "<unique ID>",
+  "audiences": ["api://AzureADTokenExchange"]
+}
+```
+
+On Cloud Run and Compute Engine the metadata server answers ID tokens of
+the attached service account. On GKE, Workload Identity Federation for
+GKE answers ID tokens only when the Kubernetes service account is bound
+to an IAM service account (`iam.gke.io/gcp-service-account`), so
+`deploy/terraform/modules/google` binds one and the workers chart sets
+the annotation through `serviceAccount.annotations`; a
+principal identifier alone gets access tokens but no ID token. Each
+process reads the metadata server at `169.254.169.254:80`, which a
+network policy must admit, and refreshes its AWS session hourly.
+`test/terraform/platform/google`, `workers-identity/aws` and
+`workers-identity/azure` create this trust for the lab.
 
 ### Worker hosting subset
 
