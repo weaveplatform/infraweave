@@ -41,6 +41,15 @@ the original API feature under certified FIPS: 7 scenarios / 99 steps, all
 passed (including the new scenario's 11 steps). The companion matrix records
 the results.
 
+`featurePreviewSetPersonalFeatureEnabled` passes the complete
+[quality gate](https://github.com/weaveplatform/infraweave/actions/runs/46564360752)
+at revision `2d4ab0f75c272f39f5de28a226802b06519a5eae`: every OS, certified
+FIPS, coverage and parity. Its denial and failure scenarios run against a real
+`infraweave all`. Its success and two-replica round trip run in
+`TestAccPreviewFeatureSetting`, because no catalogue preview exists for a real
+server to accept. A success acceptance scenario follows the first real preview
+([#961](https://github.com/weaveplatform/infraweave/issues/961)).
+
 ## Scope and gates
 
 No catalogue feature currently carries a `preview` marker. The real API reads
@@ -51,7 +60,7 @@ A first real preview must add its own acceptance scenario. A personal opt-out
 changes client visibility and refuses no server operation. No live Spacelift
 capture is claimed.
 
-`tag:Account Settings` stays `partial`: these three operations do not finish the
+`tag:Account Settings` stays `partial`: these four operations do not finish the
 other settings owned by later phases. None of these operations is in the parity
 baseline's missing list. `specref parity --states --check` passes locally when
 supplied the complete baseline's merged Cucumber results; a focused report alone

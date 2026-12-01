@@ -205,5 +205,18 @@
     "scenarios": 7,
     "steps": 99,
     "passed": true
+  },
+  "perPreviewSetting": {
+    "issue": 959,
+    "operation": "featurePreviewSetPersonalFeatureEnabled",
+    "revision": "2d4ab0f75c272f39f5de28a226802b06519a5eae",
+    "ciRun": 46564360752,
+    "qualityGatePassed": true,
+    "success": "TestAccPreviewFeatureSetting over a test catalogue on PostgreSQL, two replicas",
+    "acceptanceCases": [
+      "denial",
+      "failure"
+    ],
+    "successAcceptancePending": 961
   }
 }
