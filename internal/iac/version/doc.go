@@ -5,7 +5,9 @@
 // that says which part. Version.Compare orders versions, a prerelease
 // before its release, and Constraints.Allows decides whether a version
 // meets every constraint as Terraform decides its required_version, ~>
-// letting only the last segment it names grow. Which release a constraint
+// letting only the last segment it names grow. Constraints.Lowest is the
+// lowest release a constraint admits, which a setting that needs a
+// minimum release is checked against. Which release a constraint
 // resolves to is the Version Catalog's answer, not this package's.
 //
 // # Input and output

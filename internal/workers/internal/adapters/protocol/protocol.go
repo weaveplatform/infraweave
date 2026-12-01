@@ -337,6 +337,12 @@ func runSpec(spec worker.RunSpec) gen.RunSpec {
 		if t.CPUProfiling {
 			out.Tool.EnableCPUProfiling = &t.CPUProfiling
 		}
+		if t.ConcisePlan {
+			out.Tool.ConcisePlan = &t.ConcisePlan
+		}
+		if t.ConciseApply {
+			out.Tool.ConciseApply = &t.ConciseApply
+		}
 	}
 	if t := spec.Terragrunt; t != nil {
 		out.Terragrunt = &gen.RunSpecTerragrunt{Version: t.Version, Download: t.Download, RunAll: t.RunAll}

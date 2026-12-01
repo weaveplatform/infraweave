@@ -75,7 +75,8 @@
 // # Dependencies
 //
 // It imports the access, cloud, configuration, features, runs, stacks,
-// vendors and workers api packages, iac/terragrunt, iac/version, internal/kernel,
+// vendors and workers api packages, iac/opentofu, iac/terragrunt, iac/version,
+// internal/kernel,
 // platform/crypt, platform/expr,
 // platform/tx and the domain's lifecycle and surface packages. The
 // domain's assembly constructs it over the pg adapter.

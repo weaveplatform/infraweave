@@ -30,7 +30,10 @@ func TestUnitRecord(t *testing.T) {
 					Vendor: tc.vendor, VendorConfig: json.RawMessage(tc.settings), ProjectRoot: &root,
 					EnableWellKnownSecretMasking: true, EnableSensitiveOutputUpload: true,
 				},
-				RunnerImage: &image, Tool: &workersapi.SpecTool{Name: tc.tool, Version: "1.13.9", Download: true, CPUProfiling: true},
+				RunnerImage: &image, Tool: &workersapi.SpecTool{
+					Name: tc.tool, Version: "1.13.9", Download: true, CPUProfiling: true,
+					ConcisePlan: true, ConciseApply: true,
+				},
 				Hooks:         map[string][]string{},
 				Environment:   []workersapi.Variable{{Name: "SECRET", WriteOnly: true}},
 				Files:         []workersapi.File{{Path: "private.txt", WriteOnly: true}},

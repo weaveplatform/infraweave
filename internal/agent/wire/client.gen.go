@@ -1102,6 +1102,12 @@ type RunSpecTerragrunt struct {
 
 // RunSpecTool The infrastructure tool the launcher mounts into the run. Absent for a vendor that mounts none. A Terragrunt stack's run mounts the tool its Terragrunt drives, tofu for OPEN_TOFU and terraform for TERRAFORM_FOSS, whose version constraint is the stack's terraformVersion, else its Terragrunt settings' terraformVersion.
 type RunSpecTool struct {
+	// ConciseApply Whether the built-in apply and destroy commands pass -concise, as the conciseApply workflow template parameter does. Only an OpenTofu stack that enables concise output, on release 1.10 or later, sets it.
+	ConciseApply *bool `json:"conciseApply,omitempty"`
+
+	// ConcisePlan Whether the built-in plan command passes -concise, as the concisePlan workflow template parameter does. Only an OpenTofu stack that enables concise output, on release 1.7 or later, sets it.
+	ConcisePlan *bool `json:"concisePlan,omitempty"`
+
 	// Download Whether the launcher mounts the release; false when the stack runs the runner image's own binary instead.
 	Download bool `json:"download"`
 

@@ -78,6 +78,8 @@ var Variables = []Variable{
 	{Name: "workspaceName", Schema: json.RawMessage(`{"type":"string"}`)},
 	{Name: "lockTimeout", Schema: json.RawMessage(`{"type":"string"}`)},
 	{Name: "destroy", Schema: json.RawMessage(`{"type":"boolean"}`)},
+	{Name: "concisePlan", Schema: json.RawMessage(`{"type":"boolean"}`)},
+	{Name: "conciseApply", Schema: json.RawMessage(`{"type":"boolean"}`)},
 }
 
 // Params are the values of Variables for one rendering.
@@ -97,6 +99,12 @@ type Params struct {
 	// Destroy is whether planning plans a destroy, as a destroy run's
 	// does: the plan removes every resource and output the state holds.
 	Destroy bool
+	// ConcisePlan is whether planning passes -concise, and ConciseApply
+	// whether applying and destroying do: an OpenTofu stack's concise
+	// setting, on a release whose command takes the flag. Terraform has
+	// no such flag, so a Terraform run holds both false.
+	ConcisePlan  bool
+	ConciseApply bool
 }
 
 // Values are p as the variables' values.
@@ -113,6 +121,8 @@ func (p Params) Values() map[string]any {
 		"workspaceName": p.WorkspaceName,
 		"lockTimeout":   p.LockTimeout.String(),
 		"destroy":       p.Destroy,
+		"concisePlan":   p.ConcisePlan,
+		"conciseApply":  p.ConciseApply,
 	}
 }
 
@@ -125,6 +135,8 @@ type Templates map[Key]string
 // arguments. Each command that can lock the state waits lockTimeout, and
 // planning skips the lock only when lock is false and plans a destroy
 // when destroy is true; apply, which writes the state, always locks.
+// Planning passes -concise when concisePlan is true, and applying and
+// destroying when conciseApply is.
 //
 // ref: decision 0010 § "How a run reaches it"
 // ref: report 20 section 3.2
@@ -134,13 +146,16 @@ func Defaults(bin string) Templates {
 		WorkspaceSelect: bin + " workspace select ${{ workspaceName }}",
 		WorkspaceNew:    bin + " workspace new -lock-timeout=${{ lockTimeout }} ${{ workspaceName }}",
 		Plan: bin + " plan -input=false -lock-timeout=${{ lockTimeout }} -lock=${{ lock }} " +
-			`${{ (refresh ? [] : ["-refresh=false"]) + (destroy ? ["-destroy"] : []) }} ` +
+			`${{ (refresh ? [] : ["-refresh=false"]) + (destroy ? ["-destroy"] : []) + ` +
+			`(concisePlan ? ["-concise"] : []) }} ` +
 			`-out=${{ planFileName }} ${{ targets.map(t, "-target=" + t) }}`,
 		ShowState:  bin + " show -json",
 		ShowPlan:   bin + " show -json ${{ planFileName }}",
 		GetOutputs: bin + " output -json",
-		Apply:      bin + " apply -input=false -lock-timeout=${{ lockTimeout }} ${{ planFileName }}",
-		Destroy:    bin + " destroy -auto-approve -input=false -lock-timeout=${{ lockTimeout }}",
+		Apply: bin + " apply -input=false -lock-timeout=${{ lockTimeout }} " +
+			`${{ conciseApply ? ["-concise"] : [] }} ${{ planFileName }}`,
+		Destroy: bin + " destroy -auto-approve -input=false -lock-timeout=${{ lockTimeout }} " +
+			`${{ conciseApply ? ["-concise"] : [] }}`,
 	}
 }
 

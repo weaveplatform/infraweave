@@ -26,7 +26,8 @@ func params() workflow.Params {
 // to the plan file, then apply of PlanFile, and destroy with no prompt,
 // each that locks waiting the lock timeout; planning without the lock,
 // without refreshing and against targets adds their flags, and a
-// destroy's planning adds -destroy. PERFORMING,
+// destroy's planning adds -destroy. A concise run's plan, apply and
+// destroy add -concise. PERFORMING,
 // whose command is the task's, has no workflow phase.
 func TestUnitVendorsCommands(t *testing.T) {
 	for _, tool := range []wire.RunSpecToolName{wire.Terraform, wire.Tofu} {
@@ -40,6 +41,8 @@ func TestUnitVendorsCommands(t *testing.T) {
 		replan.LockTimeout = 90 * time.Second
 		destroy := params()
 		destroy.Refresh, destroy.Destroy = false, true
+		concise := params()
+		concise.ConcisePlan, concise.ConciseApply = true, true
 		for _, c := range []struct {
 			state wire.WorkerState
 			p     workflow.Params
@@ -64,14 +67,28 @@ func TestUnitVendorsCommands(t *testing.T) {
 					"-lock='true' '-refresh=false' '-destroy' -out='infraweave.plan' "},
 				{Key: workflow.ShowPlan, Line: bin + " show -json 'infraweave.plan'", Stdout: "/p"},
 			}},
+			{state: wire.WorkerStatePLANNING, p: concise, want: []vendors.Command{
+				{Key: workflow.Plan, Line: bin + " plan -input=false -lock-timeout='5m0s' " +
+					"-lock='true' '-concise' -out='infraweave.plan' "},
+				{Key: workflow.ShowPlan, Line: bin + " show -json 'infraweave.plan'", Stdout: "/p"},
+			}},
 			{state: wire.WorkerStateAPPLYING, p: params(), want: []vendors.Command{
-				{Key: workflow.Apply, Line: bin + " apply -input=false -lock-timeout='5m0s' " +
+				{Key: workflow.Apply, Line: bin + " apply -input=false -lock-timeout='5m0s'  " +
+					"'infraweave.plan'"},
+				{Key: workflow.GetOutputs, Line: bin + " output -json", Stdout: "/o"},
+			}},
+			{state: wire.WorkerStateAPPLYING, p: concise, want: []vendors.Command{
+				{Key: workflow.Apply, Line: bin + " apply -input=false -lock-timeout='5m0s' '-concise' " +
 					"'infraweave.plan'"},
 				{Key: workflow.GetOutputs, Line: bin + " output -json", Stdout: "/o"},
 			}},
 			{state: wire.WorkerStateDESTROYING, p: params(), want: []vendors.Command{
 				{Key: workflow.Destroy, Line: bin + " destroy -auto-approve -input=false " +
-					"-lock-timeout='5m0s'"},
+					"-lock-timeout='5m0s' "},
+			}},
+			{state: wire.WorkerStateDESTROYING, p: concise, want: []vendors.Command{
+				{Key: workflow.Destroy, Line: bin + " destroy -auto-approve -input=false " +
+					"-lock-timeout='5m0s' '-concise'"},
 			}},
 		} {
 			got, err := w.Commands(

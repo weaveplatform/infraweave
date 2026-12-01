@@ -1012,6 +1012,39 @@ func TestUnitHandoverCPUProfiling(t *testing.T) {
 	}
 }
 
+// TestUnitHandoverConcise checks that a run's plan passes -concise only
+// on an OpenTofu stack whose settings enable it, at 1.7 or later, and its
+// apply and destroy at 1.10 or later.
+func TestUnitHandoverConcise(t *testing.T) {
+	w := newWorld(t)
+	w.sources.src = runsapi.Source{URL: "https://example.com/infra.git"}
+	constraint := ">= 1.7"
+	w.stacks.settings.TerraformVersion = &constraint
+	for _, c := range []struct {
+		vendor, settings, release string
+		plan, apply               bool
+	}{
+		{"opentofu", `{"concise":true}`, "1.13.9", true, true},
+		{"opentofu", `{"concise":true}`, "1.10.0", true, true},
+		{"opentofu", `{"concise":true}`, "1.9.4", true, false},
+		{"opentofu", `{"concise":true}`, "1.7.0", true, false},
+		{"opentofu", `{"concise":true}`, "1.6.3", false, false},
+		{"opentofu", `{"concise":true}`, "not a release", false, false},
+		{"opentofu", `{"concise":false}`, "1.13.9", false, false},
+		{"opentofu", `{}`, "1.13.9", false, false},
+		{"terraform", `{}`, "1.14.2", false, false},
+	} {
+		w.stacks.settings.Vendor = c.vendor
+		w.stacks.settings.VendorConfig = json.RawMessage(c.settings)
+		w.catalog.effective = c.release
+		h, err := w.firstHandover(t, w.run.ID)
+		if err != nil || h.Spec.Tool == nil || h.Spec.Tool.ConcisePlan != c.plan ||
+			h.Spec.Tool.ConciseApply != c.apply {
+			t.Errorf("%s %s at %s: %+v, %v", c.vendor, c.settings, c.release, h.Spec.Tool, err)
+		}
+	}
+}
+
 // TestUnitHandoverSourceAndTool checks a raw Git source, with no
 // credential and not narrowed; an OpenTofu stack's tofu at the release
 // its terraformVersion resolves to, over its settings' version, run from

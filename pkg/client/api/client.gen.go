@@ -6267,9 +6267,8 @@ type OpenTofuFeatureCheck struct {
 
 // OpenTofuRuntimeConfig defines model for OpenTofuRuntimeConfig.
 type OpenTofuRuntimeConfig struct {
-	// Concise When enabled, infraweave passes -concise to tofu plan/apply/refresh to suppress "Refreshing state..." progress output.
-	// Requires OpenTofu 1.7+ at runtime; the flag is silently omitted on older versions.
-	// If you're running OpenTofu 1.10+, concise flag will be also used in apply.
+	// Concise When enabled, the built-in workflow passes -concise to tofu plan on OpenTofu 1.7 or later, and to tofu apply and tofu destroy on 1.10 or later, which drops the "Refreshing state..." and per-resource progress lines. An older release runs without the flag.
+	// A custom workflow reads the same choice as the concisePlan and conciseApply template parameters.
 	Concise bool `json:"concise"`
 
 	// EnableCPUProfiling When enabled, infraweave captures CPU profiles from the OpenTofu init, plan, apply, destroy and show commands.
@@ -9515,9 +9514,9 @@ type StackConfigVendorKubernetesInput struct {
 
 // StackConfigVendorOpenTofu Configuration specific to OpenTofu stacks.
 type StackConfigVendorOpenTofu struct {
-	// Concise When enabled, infraweave passes -concise to tofu plan/apply/refresh to suppress "Refreshing state..." progress output.
-	// Requires OpenTofu 1.7+. A stack on an older version cannot enable it.
-	// If you're running OpenTofu 1.10+, concise flag will be also used in apply.
+	// Concise When enabled, the built-in workflow passes -concise to tofu plan on OpenTofu 1.7 or later, and to tofu apply and tofu destroy on 1.10 or later, which drops the "Refreshing state..." and per-resource progress lines.
+	// A version constraint that admits a release below 1.7.0 cannot enable it.
+	// A custom workflow reads the same choice as the concisePlan and conciseApply template parameters.
 	Concise bool `json:"concise"`
 
 	// EffectiveVersion When the version is a version range, this is the highest supported
@@ -9555,10 +9554,10 @@ type StackConfigVendorOpenTofuKind string
 
 // StackConfigVendorOpenTofuInput Configuration specific to OpenTofu stacks.
 type StackConfigVendorOpenTofuInput struct {
-	// Concise When enabled, infraweave passes -concise to tofu plan/apply/refresh to suppress "Refreshing state..." progress output.
-	// Requires OpenTofu 1.7+. A stack on an older version cannot enable it.
-	// If you're running OpenTofu 1.10+, concise flag will be also used in apply.
-	// When unset on create, defaults to true on OpenTofu 1.7+ and to false on older versions.
+	// Concise When enabled, the built-in workflow passes -concise to tofu plan on OpenTofu 1.7 or later, and to tofu apply and tofu destroy on 1.10 or later, which drops the "Refreshing state..." and per-resource progress lines.
+	// A version constraint that admits a release below 1.7.0 cannot enable it.
+	// A custom workflow reads the same choice as the concisePlan and conciseApply template parameters.
+	// When unset, it is off.
 	Concise *bool `json:"concise,omitempty"`
 
 	// EnableCPUProfiling When enabled, infraweave captures CPU profiles from the OpenTofu init, plan, apply, destroy and show commands.
