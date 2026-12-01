@@ -17,6 +17,7 @@ import http.cookiejar
 import json
 import os
 import re
+import socket
 import ssl
 import time
 import urllib.error
@@ -33,6 +34,15 @@ BODY_LIMIT = 1 << 20
 # A read that never reaches the platform is sent again; the load balancer
 # in front of a cloud platform drops an occasional connection.
 READ_ATTEMPTS = 3
+# A request that was never sent, because its host did not resolve or
+# refused the connection, is sent again whatever its method, for as long
+# as a resolver may cache the platform's hostname as absent: readiness
+# passes on the first resolver that answers, and others keep the negative
+# answer they cached before the record existed for up to the zone's
+# negative TTL: the lesser of its SOA record's TTL and minimum, 300
+# seconds on the Azure and Google zones and 900 on the Route 53 one.
+UNSENT_SECONDS = 930
+UNSENT_INTERVAL = 10
 # The account the batch's pools register in.
 ACCOUNT = "lab"
 BREAK_GLASS_LOGIN = "lab-break-glass"
@@ -42,8 +52,11 @@ ULID = re.compile(r"[0-7][0-9A-HJKMNP-TV-Z]{25}")
 class Refused(RuntimeError):
     """A step the platform or identity provider did not complete."""
 
-    def __init__(self, step, status=None):
-        super().__init__(step + (" answered " + str(status) if status is not None else " failed"))
+    def __init__(self, step, status=None, cause=None):
+        # A transport failure names only its exception class, which says
+        # why without quoting a host, URL or body.
+        super().__init__(step + (" answered " + str(status) if status is not None else " failed") +
+                         (" (" + type(cause).__name__ + ")" if cause is not None else ""))
         self.step, self.status = step, status
 
 
@@ -61,8 +74,9 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 class Browser:
     """One cookie jar against the platform and its identity provider."""
 
-    def __init__(self, public_url, context=None):
+    def __init__(self, public_url, context=None, unsent_seconds=UNSENT_SECONDS):
         self.public_url = public_url.rstrip("/")
+        self.unsent_seconds = unsent_seconds
         self.jar = http.cookiejar.CookieJar()
         self.opener = urllib.request.build_opener(
             _NoRedirect, urllib.request.HTTPCookieProcessor(self.jar),
@@ -87,19 +101,27 @@ class Browser:
         if token:
             headers["Authorization"] = "Bearer " + token
         request = urllib.request.Request(url, data=data, method=method, headers=headers)
-        for attempt in range(1, READ_ATTEMPTS + 1):
+        attempt, unsent_until = 0, time.monotonic() + self.unsent_seconds
+        while True:
             try:
                 response = self.opener.open(request, timeout=TIMEOUT)
             except urllib.error.HTTPError as error:
                 response = error
-            except OSError:
+            except OSError as error:
+                cause = getattr(error, "reason", error)
+                if isinstance(cause, (socket.gaierror, ConnectionRefusedError)):
+                    if time.monotonic() >= unsent_until:
+                        raise Refused(step, cause=cause) from None
+                    time.sleep(UNSENT_INTERVAL)
+                    continue
                 # Only a read is sent twice: a write may have landed.
+                attempt += 1
                 if method != "GET" or attempt == READ_ATTEMPTS:
-                    raise Refused(step) from None
+                    raise Refused(step, cause=cause) from None
                 time.sleep(attempt)
                 continue
-            except ValueError:
-                raise Refused(step) from None
+            except ValueError as error:
+                raise Refused(step, cause=error) from None
             break
         with response:
             status, answered = response.status, response.headers
@@ -182,7 +204,8 @@ def wait_ready(platform, deadline, context=None):
                 platform["idp"]["issuer"].rstrip("/") + "/.well-known/openid-configuration"):
         while True:
             try:
-                Browser(public_url, context).send("platform readiness", "GET", url)
+                # Readiness waits out an unresolved hostname to its own deadline.
+                Browser(public_url, context, unsent_seconds=0).send("platform readiness", "GET", url)
                 break
             except Refused:
                 if time.monotonic() >= deadline:
