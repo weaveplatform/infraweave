@@ -10,6 +10,12 @@ evidence that delivers each one. The [reference observations](worker-pool-refere
 separate: nine read-only exchanges establish an empty public-pool account view;
 C21, C66, C67, C68, C69 and private-priority C292 remain open.
 
+[![Choosing a worker configuration](../diagrams/worker-configurations-choose.drawio.svg)](../diagrams/README.md)
+
+The [worker configuration diagrams](../diagrams/worker-configurations.drawio)
+show each configuration's topology: a private pool on a Docker host, a managed
+or existing pool on Kubernetes, the public pool, and how a run reaches a cloud.
+
 ## Baseline and reconciliation
 
 Source inspected at `41ab59b5b417ff3d0f9767642b2db0620706640e`:
