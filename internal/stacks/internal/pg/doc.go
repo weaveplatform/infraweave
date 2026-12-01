@@ -25,7 +25,13 @@
 // hold the access domain's accounts and spaces, and Keys declares the
 // stacks' key, which other domains' held columns name. Every
 // method joins the transaction its context carries, and a write of a taken
-// slug is a *stacks.SlugTaken.
+// slug is a *stacks.SlugTaken. Dependencies is the dependency package's
+// Store and the stacksapi.StackDependencies over stack_dependencies, one
+// row per edge unique per pair of stacks, and
+// stack_dependency_references, one row per input name of a dependency,
+// both deleted with either stack by their foreign keys; Lock takes the
+// account's advisory lock on the graph, and Downstream and Upstream read
+// the transitive closure through a recursive query.
 //
 // # Input and output
 //
@@ -33,8 +39,8 @@
 //
 // # Dependencies
 //
-// It imports stacksapi, workersapi, the domain's core package for its port,
-// internal/kernel, kernel/search, platform/sql, platform/sql/integrity,
+// It imports stacksapi, workersapi, the domain's core and dependency
+// packages for their ports, internal/kernel, platform/audit, kernel/search, platform/sql, platform/sql/integrity,
 // platform/sql/migrate,
 // platform/sql/search, platform/tx and pgx. The stacks domain's assembly
 // constructs it.

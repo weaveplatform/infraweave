@@ -1,5 +1,5 @@
 -- Stacks: each account's stacks with the settings their runs read, their
--- hooks, labels and stars.
+-- hooks, labels and stars, and the dependencies between them.
 -- ref: decisions 0004, 0005 and 0007
 
 -- Other tables hold a stack by its ULID, so a reslug changes one column.
@@ -115,4 +115,52 @@ CREATE TABLE stack_stars (
     actor_id   uuid NOT NULL,
     PRIMARY KEY (account_id, stack_id, actor_kind, actor_id),
     FOREIGN KEY (account_id, stack_id) REFERENCES stacks (account_id, id) ON DELETE CASCADE
+);
+
+-- The account's stack dependency graph: stack_id depends on
+-- depends_on_stack_id. Both ends are stacks of this stream, so deleting
+-- either takes the edge with it; the service refuses deleting a stack that
+-- has dependants before it gets that far, and an account's purge deletes
+-- its stacks and their edges together. The graph's acyclicity holds across
+-- rows, which no constraint states: the service checks it under the
+-- account's advisory lock. version is what an If-Match names; a
+-- reference's change moves on its dependency's.
+CREATE TABLE stack_dependencies (
+    account_id          uuid        NOT NULL,
+    id                  uuid        NOT NULL,
+    stack_id            uuid        NOT NULL,
+    depends_on_stack_id uuid        NOT NULL,
+    trigger_always      boolean     NOT NULL DEFAULT false,
+    created_at          timestamptz NOT NULL DEFAULT now(),
+    updated_at          timestamptz NOT NULL DEFAULT now(),
+    version             bigint      NOT NULL DEFAULT 1,
+    PRIMARY KEY (account_id, id),
+    UNIQUE (account_id, stack_id, depends_on_stack_id),
+    CHECK (stack_id <> depends_on_stack_id),
+    FOREIGN KEY (account_id, stack_id) REFERENCES stacks (account_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (account_id, depends_on_stack_id) REFERENCES stacks (account_id, id) ON DELETE CASCADE
+);
+
+-- A stack's dependants, which refuse its delete and which its runs reach.
+CREATE INDEX stack_dependencies_depends_on ON stack_dependencies (account_id, depends_on_stack_id);
+
+-- An upstream output mapped to an input of the dependant's runs. type is
+-- ENVIRONMENT_VARIABLE or FILE_MOUNT, and both reach the run as an
+-- environment variable. expression is CEL source over value and outputs,
+-- checked when it is saved.
+CREATE TABLE stack_dependency_references (
+    account_id     uuid        NOT NULL,
+    id             uuid        NOT NULL,
+    dependency_id  uuid        NOT NULL,
+    output_name    text        NOT NULL,
+    input_name     text        NOT NULL,
+    type           text        NOT NULL DEFAULT 'ENVIRONMENT_VARIABLE',
+    trigger_always boolean     NOT NULL DEFAULT false,
+    expression     text,
+    created_at     timestamptz NOT NULL DEFAULT now(),
+    updated_at     timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, id),
+    UNIQUE (account_id, dependency_id, input_name),
+    CHECK (type IN ('ENVIRONMENT_VARIABLE', 'FILE_MOUNT')),
+    FOREIGN KEY (account_id, dependency_id) REFERENCES stack_dependencies (account_id, id) ON DELETE CASCADE
 );

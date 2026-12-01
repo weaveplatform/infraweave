@@ -45,6 +45,16 @@
 // that is not Unix seconds at most eight days wide as 422, and a run by
 // ID answers 404, until the runs domain serves them. It searches and
 // suggests the stacks that select a private pool or the public pool.
+// It serves the stack dependency operations through the dependency
+// package's Service: a dependency and its references are created,
+// read, changed and deleted one at a time or in batches, each batch
+// refusal pointing into its list; a change or patch of a dependency
+// answers its ETag and passes its If-Match; a cycle answers 422 naming
+// it, a taken edge or input name 409 already-exists, a stack being
+// deleted 409 invalid-state, and a delete of a stack others depend on
+// 409 invalid-state naming them. The stack view's dependsOn,
+// isDependedOnBy and dependenciesFullGraph come from the same Service,
+// empty when none is given.
 //
 // # Input and output
 //
@@ -52,7 +62,8 @@
 //
 // # Dependencies
 //
-// It imports accessapi, stacksapi, vendorsapi, the domain's core package,
+// It imports accessapi, stacksapi, vendorsapi, the domain's core and
+// dependency packages,
 // internal/iac, iac/terragrunt, internal/kernel, kernel/search,
 // platform/gen/api,
 // platform/httpkit/apidelta, platform/httpkit/apisearch,

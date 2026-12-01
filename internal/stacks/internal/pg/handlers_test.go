@@ -29,7 +29,7 @@ func problemOf(t *testing.T, err error) problem.Problem {
 // request it has authorized, and checks the view and each refusal.
 func TestAccHandlers(t *testing.T) {
 	f := newFixture(t)
-	s := http.New(f.svc, f.authz, f.spaces, f.catalog)
+	s := http.New(f.svc, f.graph, f.authz, f.spaces, f.catalog)
 	admin := kernel.WithPrincipal(t.Context(), f.admin)
 	writer := kernel.WithPrincipal(t.Context(), f.writer)
 	reader := kernel.WithPrincipal(t.Context(), f.reader)
@@ -337,7 +337,7 @@ func TestAccHandlers(t *testing.T) {
 // as a missing stack, once the database is gone.
 func TestAccHandlersUnavailable(t *testing.T) {
 	f := newFixture(t)
-	s := http.New(f.svc, f.authz, f.spaces, f.catalog)
+	s := http.New(f.svc, f.graph, f.authz, f.spaces, f.catalog)
 	ctx := kernel.WithPrincipal(t.Context(), f.admin)
 	in := api.StackInput{Name: "Infra", Repository: "infra", Branch: "main", Space: new("team"), Provider: new(api.VCSProviderGIT)}
 	if _, err := s.StackCreate(ctx, api.StackCreateRequestObject{
@@ -401,7 +401,7 @@ func TestAccHandlersUnavailable(t *testing.T) {
 // from the catalogue once a page and null where none is listed.
 func TestAccHandlersTerragrunt(t *testing.T) {
 	f := newFixture(t)
-	s := http.New(f.svc, f.authz, f.spaces, f.catalog)
+	s := http.New(f.svc, f.graph, f.authz, f.spaces, f.catalog)
 	admin := kernel.WithPrincipal(t.Context(), f.admin)
 	create := func(name string, top *string, tg api.StackConfigVendorTerragruntInput) api.Stack {
 		t.Helper()

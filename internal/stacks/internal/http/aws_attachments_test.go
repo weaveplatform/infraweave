@@ -38,7 +38,7 @@ func (r *awsReader) AwsAttachments(_ context.Context, p kernel.Principal, stacks
 // list, and that a failed read fails the view.
 func TestUnitAwsAttachmentViews(t *testing.T) {
 	t.Parallel()
-	server := New(core.New(core.Deps{Store: requestViewStore{}}), requestViewAuth{}, requestViewSpaces{}, nil)
+	server := New(core.New(core.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
 	handed := server
 	account := kernel.NewAccountID()
 	p := kernel.Principal{AccountID: account, Login: "reader"}
