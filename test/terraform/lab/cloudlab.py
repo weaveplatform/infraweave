@@ -72,7 +72,12 @@ POOL_MODES = ("Managed", "Existing", "Public")
 PRIVATE_FILES = ("deployment.tfplan", "terraform.tfstate.backup", "variables.tfvars.json", "secrets.json")
 # Clouds whose Kubernetes setup the coordinator performs: it needs the
 # cloud CLI's token command for the cluster's kubeconfig.
-SETUP_CLOUDS = ("aws",)
+SETUP_CLOUDS = ("aws", "google")
+# Google networks, subnetworks, routers and node pools take no labels, so
+# the owner search cannot find them; readback describes each owned one by
+# its recorded resource ID instead. Each maps to its gcloud describe command.
+GOOGLE_UNLABELLED = {"compute:network": ("compute", "networks"), "compute:subnetwork": ("compute", "networks", "subnets"),
+                     "compute:router": ("compute", "routers"), "container:node-pool": ("container", "node-pools")}
 SETUP_FILE_LIMIT = 16384
 # Cleanup's per-cloud threads share one journal file.
 CLEANUP_JOURNAL = threading.Lock()
@@ -336,6 +341,30 @@ def owner_search(cloud, ids, owner):
     found = cloud_json("gcloud", "asset", "search-all-resources", "--scope=projects/" + ids["project_id"],
                        "--query=labels." + OWNER_KEYS[1] + "=" + owner, "--format=json")
     return [entry["name"] for entry in found]
+
+
+def google_present(ids, item):
+    """Describe one owned Google resource the owner search cannot see by its
+    recorded ID: projects/P/global/networks/N, projects/P/regions/R/<kind>/N
+    or projects/P/locations/L/clusters/C/nodePools/N."""
+    parts = item["id"].split("/")
+    shape = {"compute:network": ["global", "networks"], "compute:subnetwork": ["regions", None, "subnetworks"],
+             "compute:router": ["regions", None, "routers"],
+             "container:node-pool": ["locations", None, "clusters", None, "nodePools"]}[item["kind"]]
+    if (len(parts) != len(shape) + 3 or parts[:2] != ["projects", ids["project_id"]] or not all(parts) or
+            any(fixed and fixed != part for fixed, part in zip(shape, parts[2:]))):
+        raise Unavailable("a Google inventory ID is malformed or names another project")
+    command = ["gcloud", *GOOGLE_UNLABELLED[item["kind"]], "describe", parts[-1], "--project", ids["project_id"]]
+    if item["kind"] == "container:node-pool":
+        command += ["--cluster", parts[5], "--location", parts[3]]
+    elif parts[2] == "regions":
+        command += ["--region", parts[3]]
+    completed = cloud_command(*command, "--format=json")
+    if not completed.returncode:
+        return True
+    if any(marker in completed.stderr for marker in ("was not found", "NOT_FOUND", "Not found")):
+        return False
+    raise Unavailable("gcloud " + item["kind"] + " readback was refused")
 
 
 def preflight(name, inputs):
@@ -768,9 +797,12 @@ def kubeconfig(stage_directory, cloud, config, cluster):
     ids = config["cloud"]["identifiers"]
     # The token command reads the caller's cloud credentials for each
     # connection; no token is written to disk.
-    user = {"exec": {"apiVersion": "client.authentication.k8s.io/v1beta1", "command": "aws", "interactiveMode": "Never",
-                     "args": ["eks", "get-token", "--cluster-name", cluster["name"], "--region", ids["region"],
-                              "--output", "json"]}}
+    if cloud == "aws":
+        command = {"command": "aws", "args": ["eks", "get-token", "--cluster-name", cluster["name"], "--region",
+                                              ids["region"], "--output", "json"]}
+    else:
+        command = {"command": "gke-gcloud-auth-plugin", "args": [], "provideClusterInfo": True}
+    user = {"exec": dict(command, apiVersion="client.authentication.k8s.io/v1beta1", interactiveMode="Never")}
     authority = base64.b64encode(cluster["ca_certificate"].encode()).decode()
     path = stage_directory / "kubeconfig"
     lab.write_json(path, {"apiVersion": "v1", "kind": "Config", "current-context": "lab",
@@ -1068,9 +1100,13 @@ def readback(cloud, journal, deadline):
                 result["checks"].append({"check": "cluster", "outcome": "absent" if state == "absent" else "present"})
             cluster_present = any(check["check"] == "cluster" and check["outcome"] == "present"
                                   for check in result["checks"])
+            unlabelled = []
             for item in entry.get("inventory", []) + entry.get("platformInventory", []):
                 if not item["owned"]:
                     outcome = "borrowed"
+                elif cloud == "google" and item["kind"] in GOOGLE_UNLABELLED:
+                    outcome = "present" if google_present(ids, item) else "absent"
+                    unlabelled.append(outcome)
                 elif (item["kind"] == "cluster" and cluster_present) or any(
                         found.lower().endswith(item["id"].lower()) for found in remaining):
                     outcome = "present"
@@ -1078,6 +1114,9 @@ def readback(cloud, journal, deadline):
                     outcome = "absent"
                 result["inventory"].append({"kind": item["kind"], "id": item["id"], "owned": item["owned"],
                                             "lifecycle": item["lifecycle"], "outcome": outcome})
+            if unlabelled:
+                result["checks"].append({"check": "unlabelled", "outcome": "present" if "present" in unlabelled else "absent",
+                                         "remaining": unlabelled.count("present")})
         except Unavailable as error:
             # Permission denied, a missing CLI or a timeout is never absence.
             result["checks"].append({"check": "readback", "outcome": "unknown", "error": str(error)})
