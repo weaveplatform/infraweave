@@ -13,7 +13,10 @@ name: deps | Refresh
 #     by digest in test/deps/images.go;
 #   - the Terraform, OpenTofu and Terragrunt releases the acceptance suite
 #     pins by SHA-256 in test/deps/tools.go, and with them the recorded
-#     release indexes, whose newest releases the suite's runs take.
+#     release indexes, whose newest releases the suite's runs take;
+#   - the kubelogin release and its archive's SHA-256 in
+#     .github/kubelogin-version, which the managed cloud worker batches
+#     install for AKS.
 #
 # The result goes up as one PR from the org App, so the quality gate runs on
 # it like any other change, and auto-merge.yml merges it when the gate
@@ -201,6 +204,13 @@ jobs:
             sed -i -E "/^var Cloudflared = /,/^}/ s#(\"cloudflared-linux-$arch\": +\")[0-9a-f]{64}\"#\1$sum\"#" test/deps/tools.go
           done
           git diff --stat test/deps/tools.go
+          # The managed cloud worker batches install kubelogin's Linux
+          # build, checked against the .sha256 file its release publishes.
+          kubelogin=$(gh api repos/Azure/kubelogin/releases/latest -q .tag_name)
+          sum=$(curl -fsSL "https://github.com/Azure/kubelogin/releases/download/$kubelogin/kubelogin-linux-amd64.zip.sha256" | awk '{ print $1 }')
+          [[ "$sum" =~ ^[0-9a-f]{64}$ ]] || { echo 'missing kubelogin checksum' >&2; exit 1; }
+          echo "$kubelogin $sum" > .github/kubelogin-version
+          git diff --stat .github/kubelogin-version
           # A run whose stack sets no version takes the recorded index's
           # newest release, which TestUnitToolPins holds to the pin. The
           # indexes are recorded only when a pin moves, since each

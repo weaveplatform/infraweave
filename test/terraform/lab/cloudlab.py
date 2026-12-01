@@ -71,8 +71,12 @@ LIFECYCLES = ("cluster", "deployment", "setup", "external")
 POOL_MODES = ("Managed", "Existing", "Public")
 PRIVATE_FILES = ("deployment.tfplan", "terraform.tfstate.backup", "variables.tfvars.json", "secrets.json")
 # Clouds whose Kubernetes setup the coordinator performs: it needs the
-# cloud CLI's token command for the cluster's kubeconfig.
-SETUP_CLOUDS = ("aws",)
+# cloud's token command for the cluster's kubeconfig.
+SETUP_CLOUDS = ("aws", "azure")
+# The AKS Entra ID server application: the audience of every token an AKS
+# API server with Entra ID authentication accepts.
+# ref: https://learn.microsoft.com/en-us/azure/aks/kubelogin-authentication
+AKS_SERVER_ID = "6dae42f8-4368-4678-94ff-3960e28e3630"
 SETUP_FILE_LIMIT = 16384
 # Cleanup's per-cloud threads share one journal file.
 CLEANUP_JOURNAL = threading.Lock()
@@ -767,10 +771,15 @@ def kubeconfig(stage_directory, cloud, config, cluster):
     """Write a private kubeconfig trusting only the cluster stage's CA."""
     ids = config["cloud"]["identifiers"]
     # The token command reads the caller's cloud credentials for each
-    # connection; no token is written to disk.
-    user = {"exec": {"apiVersion": "client.authentication.k8s.io/v1beta1", "command": "aws", "interactiveMode": "Never",
-                     "args": ["eks", "get-token", "--cluster-name", cluster["name"], "--region", ids["region"],
-                              "--output", "json"]}}
+    # connection; no token is written to disk. AKS takes an Entra ID token
+    # that kubelogin mints from the Azure CLI's sign-in.
+    if cloud == "azure":
+        command, args = "kubelogin", ["get-token", "--login", "azurecli", "--server-id", AKS_SERVER_ID]
+    else:
+        command, args = "aws", ["eks", "get-token", "--cluster-name", cluster["name"], "--region", ids["region"],
+                                "--output", "json"]
+    user = {"exec": {"apiVersion": "client.authentication.k8s.io/v1beta1", "command": command, "interactiveMode": "Never",
+                     "args": args}}
     authority = base64.b64encode(cluster["ca_certificate"].encode()).decode()
     path = stage_directory / "kubeconfig"
     lab.write_json(path, {"apiVersion": "v1", "kind": "Config", "current-context": "lab",

@@ -337,8 +337,9 @@ be a private (0600) JSON file of at most 16 KiB.
 ```
 
 kubectl reaches the cluster through a private kubeconfig that trusts only
-the cluster stage's CA and asks the cloud CLI for a token on each call
-(only AWS so far). Secret documents go to `kubectl apply` on standard input,
+the cluster stage's CA and asks for a token on each call: `aws eks get-token`
+on AWS, and on Azure kubelogin, which mints an Entra ID token from the Azure
+CLI's sign-in (AKS clusters have no local account). Secret documents go to `kubectl apply` on standard input,
 so no value reaches a command line, the journal or the evidence. Cleanup
 removes them after the deployment stage and before the cluster stage: the
 whole setup-owned namespace, or only the Secrets it created in a delegated
@@ -386,7 +387,9 @@ Locally the provider CLIs' own sign-in supplies credentials: `aws sso login`
 or a short-lived profile, `az login`, `gcloud auth login` with
 `gcloud auth application-default login` for Terraform. The identity must be
 allowed to read quotas, the tagging/resource/asset search and the cluster
-APIs, and to apply the roots.
+APIs, and to apply the roots. Azure batches also need kubelogin on `PATH`;
+the workflow installs the release and checksum `.github/kubelogin-version`
+pins.
 
 `.github/workflows/managed-cloud-workers.yml` runs one batch on main when a
 maintainer dispatches it, in the `workers-cloud` environment, whose required
@@ -419,4 +422,5 @@ a foreign journal refused before destroy; unknown or remaining cloud resources
 never reported absent; interruption stopping owned Terraform; and an existing
 directory never adopted. They are controller evidence, not cloud evidence.
 Each `test/terraform/platform/workers/<cloud>` root ships with its cloud's
-delivery, `aws` first; a batch selecting a cloud without one fails preflight.
+delivery, `aws` and `azure` so far; a batch selecting a cloud without one
+fails preflight.
