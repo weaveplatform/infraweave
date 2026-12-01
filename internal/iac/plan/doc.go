@@ -5,7 +5,11 @@
 // type from its actions, IMPORT for one that imports, and moved for one
 // with a previous address; the Delta counts the managed resources' changes
 // as the tool's own summary does, the managed resources of prior_state,
-// and whether an output changes. Both vendors register Parse, since
+// and whether an output changes. Each resource_drift entry, a resource
+// the plan's refresh found changed outside the tool, becomes a Drifted
+// beside the changes, which DriftFound reports for a drift detection run,
+// and a plan with drift and no resource_changes reads as RefreshOnly.
+// Both vendors register Parse, since
 // OpenTofu writes Terraform's format. EntityOf splits a change's address
 // into its module, resource type and name. ReadOutputs reads the JSON
 // that `output -json` writes into the root module's outputs, a sensitive

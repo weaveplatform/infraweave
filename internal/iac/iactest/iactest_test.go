@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"path/filepath"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -97,6 +98,41 @@ func TestUnitRecorded(t *testing.T) {
 	}
 }
 
+// TestUnitDrifted checks that each vendor's recorded drift plans parse to
+// the drifted address beside the changes that repair it, and the
+// refresh-only plan to drift with no changes, and that Drifted refuses a
+// directory without them.
+func TestUnitDrifted(t *testing.T) {
+	for dir, registry := range map[string]string{
+		"terraform": "registry.terraform.io", "opentofu": "registry.opentofu.org",
+	} {
+		plans, err := Drifted(
+			filepath.Join("..", "..", "..", "test", "fixtures", "vendor-documents", dir), registry,
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v := fake{kind: iac.Terraform, validate: asObject}
+		if got := Problems(v, nil, plans...); len(got) != 0 {
+			t.Errorf("%s: Problems = %q, want none", dir, got)
+		}
+		for _, c := range plans {
+			drifted := make([]string, 0, len(c.Want.Drift))
+			for _, d := range c.Want.Drift {
+				drifted = append(drifted, d.Address)
+			}
+			refreshOnly := c.Name == "recorded plan-refresh-only"
+			if !slices.Equal(drifted, []string{"local_file.rendered"}) || !c.Want.DriftFound() ||
+				c.Want.RefreshOnly != refreshOnly || (len(c.Want.Changes) == 0) != refreshOnly {
+				t.Errorf("%s %s: want %+v", dir, c.Name, c.Want)
+			}
+		}
+	}
+	if _, err := Drifted(t.TempDir(), "registry.terraform.io"); err == nil {
+		t.Error("Drifted of an empty directory = nil error")
+	}
+}
+
 // TestUnitProblemsPlanFindings checks one vendor breaking each clause of
 // ParsePlan's contract.
 func TestUnitProblemsPlanFindings(t *testing.T) {
@@ -122,8 +158,8 @@ func TestUnitProblemsPlanFindings(t *testing.T) {
 			}},
 			want: []string{
 				"c: ParsePlan = {Changes:[] Delta:{Add:0 Change:0 Delete:0 Import:0 Move:0 " +
-					"Forget:0 Resources:0 Outputs:false}}, <nil>, want {Changes:[] Delta:{Add:0 " +
-					"Change:0 Delete:0 Import:0 Move:0 Forget:0 Resources:0 Outputs:true}}",
+					"Forget:0 Resources:0 Outputs:false} Drift:[] RefreshOnly:false}, <nil>, want {Changes:[] Delta:{Add:0 " +
+					"Change:0 Delete:0 Import:0 Move:0 Forget:0 Resources:0 Outputs:true} Drift:[] RefreshOnly:false}",
 			},
 		},
 		"keeps state between plans": {
@@ -151,9 +187,9 @@ func TestUnitProblemsPlanFindings(t *testing.T) {
 				"a plan past MaxSize: ParsePlan = other, want " + plan.ErrTooLarge.Error(),
 				"a plan that is not JSON: ParsePlan = other, want " + plan.ErrMalformed.Error(),
 				"an empty plan: ParsePlan = {Changes:[] Delta:{Add:0 Change:0 Delete:0 " +
-					"Import:0 Move:0 Forget:0 Resources:0 Outputs:false}}, other, want " +
+					"Import:0 Move:0 Forget:0 Resources:0 Outputs:false} Drift:[] RefreshOnly:false}, other, want " +
 					"{Changes:[] Delta:{Add:0 Change:0 Delete:0 Import:0 Move:0 Forget:0 " +
-					"Resources:0 Outputs:false}}",
+					"Resources:0 Outputs:false} Drift:[] RefreshOnly:false}",
 				"c: ParsePlan = other, want " + plan.ErrMalformed.Error(),
 			},
 		},

@@ -16,6 +16,12 @@ func TestUnitContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	drifted, err := iactest.Drifted("../../../test/fixtures/vendor-documents/terraform",
+		"registry.terraform.io")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plans = append(plans, drifted...)
 	iactest.Run(t, v, []iactest.Case{
 		{Name: "every setting", Settings: `{"version": "~> 1.5.0", "workflowTool": "TERRAFORM_FOSS",
 			"workspace": "prod-eu", "externalStateAccessEnabled": true, "useSmartSanitization": false}`},
