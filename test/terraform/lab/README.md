@@ -367,7 +367,10 @@ kubectl reaches the cluster through a private kubeconfig that trusts only
 the cluster stage's CA and asks the cloud's token command for a token on
 each call: `aws eks get-token`, `gke-gcloud-auth-plugin` from the caller's
 gcloud credentials, or on Azure kubelogin, which mints an Entra ID token
-from the Azure CLI's sign-in (AKS clusters have no local account). Secret documents go to `kubectl apply` on standard input,
+from the Azure CLI's sign-in (AKS clusters have no local account). In the
+workflow, `AAD_LOGIN_METHOD=workloadidentity` makes kubelogin mint each
+token from a fresh GitHub OIDC token instead, since the CLI's sign-in
+cannot reach a new audience minutes after it is made. Secret documents go to `kubectl apply` on standard input,
 so no value reaches a command line, the journal or the evidence. Cleanup
 removes them after the deployment stage and before the cluster stage: the
 whole setup-owned namespace, or only the Secrets it created in a delegated
