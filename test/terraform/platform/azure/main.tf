@@ -583,6 +583,15 @@ resource "azurerm_dns_cname_record" "origin" {
   tags                = local.tags
 }
 
+# Container Apps validates a hostname by resolving its TXT and CNAME
+# records the moment the hostname is added. Records the zone answers within
+# seconds still fail validation when it runs at once, as InvalidCustomHostNameValidation.
+resource "time_sleep" "dns" {
+  create_duration = "60s"
+
+  depends_on = [azurerm_dns_txt_record.verification, azurerm_dns_cname_record.origin]
+}
+
 # The hostname joins the app unbound; the managed certificate validates
 # through it and the CNAME, and terraform_data.certificate_binding binds
 # them, outside what this resource tracks.
@@ -596,7 +605,7 @@ resource "azurerm_container_app_custom_domain" "origin" {
     ignore_changes = [certificate_binding_type, container_app_environment_certificate_id]
   }
 
-  depends_on = [azurerm_dns_txt_record.verification, azurerm_dns_cname_record.origin]
+  depends_on = [time_sleep.dns]
 }
 
 resource "azurerm_container_app_environment_managed_certificate" "origin" {
