@@ -64,7 +64,7 @@ func awsHost(t *testing.T) (*awsfake.Fake, hostidentity.Source, string) {
 	issuer := f.EnableOutboundFederation("444444444444", srv.URL)
 	boot := sts.New(sts.Options{
 		Region: "us-east-1", BaseEndpoint: awssdk.String(srv.URL), RetryMaxAttempts: 1,
-		Credentials: credentials.NewStaticCredentialsProvider("AKIDSERVER", "secret", ""),
+		Credentials: credentials.NewStaticCredentialsProvider("AKIDSERVER", "test0secret0key0long0enough0for0fips0hmac", ""),
 	})
 	session, err := boot.AssumeRole(t.Context(), &sts.AssumeRoleInput{
 		RoleArn: awssdk.String(serverRole), RoleSessionName: awssdk.String("infraweave-server"),

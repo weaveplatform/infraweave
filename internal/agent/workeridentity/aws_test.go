@@ -30,7 +30,7 @@ func awsHost(t *testing.T) (*awsfake.Fake, *httptest.Server) {
 	t.Setenv("AWS_CONFIG_FILE", filepath.Join(dir, "config"))
 	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", filepath.Join(dir, "credentials"))
 	t.Setenv("AWS_ACCESS_KEY_ID", "AKIDWORKER")
-	t.Setenv("AWS_SECRET_ACCESS_KEY", "secret")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "test0secret0key0long0enough0for0fips0hmac")
 	f := awsfake.New()
 	f.AddCaller("AKIDWORKER", "444444444444", workerRole)
 	srv := httptest.NewServer(f)

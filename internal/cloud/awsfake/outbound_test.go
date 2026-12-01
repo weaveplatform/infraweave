@@ -44,7 +44,7 @@ func outbound(t *testing.T) (*awsfake.Fake, *httptest.Server) {
 func signed(srv *httptest.Server, key string) *sts.Client {
 	return sts.New(sts.Options{
 		Region: "eu-west-1", BaseEndpoint: aws.String(srv.URL), RetryMaxAttempts: 1,
-		Credentials: credentials.NewStaticCredentialsProvider(key, "secret", ""),
+		Credentials: credentials.NewStaticCredentialsProvider(key, "test0secret0key0long0enough0for0fips0hmac", ""),
 	})
 }
 
