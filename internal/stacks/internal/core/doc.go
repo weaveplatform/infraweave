@@ -62,7 +62,9 @@
 // decided by the route for an operation on one binding, and a binding on
 // the top space needs the stack to live there; each holds the stack, so
 // a delete, which removes the stack's bindings in its transaction, waits
-// for it. A binding stays where it is when its stack moves.
+// for it. A binding stays where it is when its stack moves. A delete
+// refuses a stack that other stacks depend on, as a *HasDependants naming
+// them, read through Deps' Dependants.
 // BindingSpaceOf is the accessapi.SpaceOf of the entity
 // "stack_role_binding", its stack's space. Holding and SuggestHolding
 // search the stacks a space's access view lists: those that live in the

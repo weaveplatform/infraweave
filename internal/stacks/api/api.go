@@ -335,7 +335,8 @@ var ErrDeleting = errors.New("stacks: the stack is being deleted")
 // a stack's delete does: with destroy, it creates the stack's DESTROY
 // run, triggered by by, and marks the stack deleting until that run ends;
 // without, it deletes the stack and every guard's rows of it at once. A
-// stack protected from deletion is refused with a *kernel.Invalid, one
+// stack protected from deletion or depended on by other stacks is refused
+// with a *kernel.Invalid, one
 // whose destroy run cannot be created with an *Undestroyable, and a
 // delete without destroy of a deleting stack with ErrDeleting; a delete
 // with destroy of a deleting stack does nothing. ErrNotFound when the

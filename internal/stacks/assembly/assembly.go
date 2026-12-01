@@ -6,11 +6,13 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/expr"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	"github.com/weaveplatform/infraweave/internal/stacks/internal/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/internal/dependency"
 	"github.com/weaveplatform/infraweave/internal/stacks/internal/http"
 	"github.com/weaveplatform/infraweave/internal/stacks/internal/pg"
 	vendorsapi "github.com/weaveplatform/infraweave/internal/vendors/api"
@@ -31,9 +33,13 @@ func Keys() []integrity.Key { return pg.Keys() }
 // Entity is the kind of entity the access domain's middleware finds a
 // stack's space for, as the API's x-infraweave-subject names it, and
 // BindingEntity the kind it finds a stack binding's stack's space for.
+// DependencyEntity and ReferenceEntity are a stack dependency and one of
+// its references, each found in its dependant's space.
 const (
-	Entity        = "stack"
-	BindingEntity = "stack_role_binding"
+	Entity           = "stack"
+	BindingEntity    = "stack_role_binding"
+	DependencyEntity = "stack_dependency"
+	ReferenceEntity  = "stack_dependency_reference"
 )
 
 // Deps are what the stacks domain takes from the platform and the access,
@@ -58,18 +64,24 @@ type Deps struct {
 // Domain is the stacks domain, constructed once per process.
 type Domain struct {
 	stacks *core.Service
+	graph  *dependency.Service
 	store  *pg.Store
+	deps   *pg.Dependencies
 	api    http.Server
 }
 
 // New constructs the domain on d.
 func New(d Deps) *Domain {
-	store := pg.New(d.DB)
+	store, deps := pg.New(d.DB), pg.NewDependencies(d.DB)
 	svc := core.New(core.Deps{
 		Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz, Bindings: d.Bindings,
-		Grants: d.Grants, Pools: d.Pools, Users: store, Events: d.Events, Now: d.Now,
+		Grants: d.Grants, Pools: d.Pools, Users: store, Dependants: deps, Events: d.Events, Now: d.Now,
 	})
-	return &Domain{stacks: svc, store: store, api: http.New(svc, d.Authz, d.Spaces, d.Catalog)}
+	graph := dependency.New(dependency.Deps{Store: deps, DB: d.DB, Stacks: svc, Authz: d.Authz})
+	return &Domain{
+		stacks: svc, graph: graph, store: store, deps: deps,
+		api: http.New(svc, graph, d.Authz, d.Spaces, d.Catalog),
+	}
 }
 
 // PurgeBatch is how many stacks one statement of Purge deletes, so no
@@ -77,7 +89,7 @@ func New(d Deps) *Domain {
 const PurgeBatch = 500
 
 // Purge deletes the deleted account acct's stacks, with their hooks,
-// labels and stars, PurgeBatch at a time. internal/app runs it for each
+// labels, stars and dependencies, PurgeBatch at a time. internal/app runs it for each
 // accessapi.Deleted; a purge stopped part way keeps what it deleted, and
 // running it again finishes.
 func (d *Domain) Purge(ctx context.Context, acct kernel.AccountID) error {
@@ -102,6 +114,34 @@ func (d *Domain) Stacks() stacksapi.Stacks { return d.stacks }
 // Deletes is the stack delete a domain above this one decides on itself,
 // such as a scheduled delete.
 func (d *Domain) Deletes() stacksapi.StackDeletes { return d.stacks }
+
+// Dependencies reads the account's stack dependency graph for the
+// domains above stacks: a stack's upstreams and dependants, and the
+// transitive closure either way, in the caller's transaction.
+func (d *Domain) Dependencies() stacksapi.StackDependencies { return d.deps }
+
+// Surfaces are the expression surfaces the domain owns: the
+// output-reference surface, whose expressions reshape the upstream output
+// a dependency reference hands its dependant.
+//
+// ref: decision 0024 § "Who declares a surface"
+func (d *Domain) Surfaces() []expr.Surface { return []expr.Surface{d.graph.Surface()} }
+
+// BindExpressions binds the registry a dependency reference's expression
+// is checked with when it is saved, which internal/app builds from every
+// domain's surfaces, this domain's among them; until then a reference
+// with an expression is refused.
+func (d *Domain) BindExpressions(r *expr.Registry) { d.graph.BindExpressions(r) }
+
+// DependencySpaceOf finds a stack dependency's dependant's space by the
+// dependency's ID, which internal/app registers with the access domain
+// for DependencyEntity.
+func (d *Domain) DependencySpaceOf() accessapi.SpaceOf { return d.graph.SpaceOf }
+
+// ReferenceSpaceOf finds a dependency reference's dependant's space by
+// the reference's ID, which internal/app registers with the access domain
+// for ReferenceEntity.
+func (d *Domain) ReferenceSpaceOf() accessapi.SpaceOf { return d.graph.ReferenceSpaceOf }
 
 // PoolUsers reads the stacks that select each pool as a caller may read
 // them, which internal/app binds into the workers domain's pool

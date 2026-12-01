@@ -19,11 +19,13 @@ import (
 	"github.com/weaveplatform/infraweave/internal/iac/version"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
+	"github.com/weaveplatform/infraweave/internal/platform/expr"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	"github.com/weaveplatform/infraweave/internal/stacks/internal/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/internal/dependency"
 	"github.com/weaveplatform/infraweave/internal/stacks/internal/pg"
 	vendorsapi "github.com/weaveplatform/infraweave/internal/vendors/api"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
@@ -123,6 +125,7 @@ func (a authz) Actions(_ context.Context, p kernel.Principal, space kernel.ULID)
 type fixture struct {
 	db                    *pgxpool.Pool
 	svc                   *core.Service
+	graph                 *dependency.Service
 	spaces                *spaces
 	authz                 authz
 	ledger                *ledger
@@ -163,19 +166,25 @@ func newFixture(t *testing.T) fixture {
 	}
 	l := &ledger{spaces: sp, authz: az, rows: map[kernel.ULID]accessapi.RoleBinding{}}
 	wp := &pools{reach: map[kernel.ULID]kernel.ULID{}}
-	store := pg.New(db)
+	store, deps := pg.New(db), pg.NewDependencies(db)
 	svc := core.New(core.Deps{
 		Store: store, DB: db, Spaces: sp, Authz: az, Bindings: l, Grants: l, Pools: wp, Users: store,
-		Events: outbox.New(db, queue.New(db), kinds),
-		Now:    func() time.Time { return time.Unix(1_800_000_000, 0) },
+		Dependants: deps, Events: outbox.New(db, queue.New(db), kinds),
+		Now: func() time.Time { return time.Unix(1_800_000_000, 0) },
 	})
+	graph := dependency.New(dependency.Deps{Store: deps, DB: db, Stacks: svc, Authz: az})
+	registry, err := expr.NewRegistry(expr.Defaults(), graph.Surface())
+	if err != nil {
+		t.Fatal(err)
+	}
+	graph.BindExpressions(registry)
 	cat := &catalog{listed: map[vendorsapi.Vendor][]string{
 		vendorsapi.Terragrunt: {"0.93.3", "0.93.2", "0.92.1"},
 		vendorsapi.OpenTofu:   {"1.11.2", "1.10.7"},
 		vendorsapi.Terraform:  {"1.14.0", "1.13.4"},
 	}}
 	return fixture{
-		db: db, svc: svc, spaces: sp, authz: az, ledger: l, pools: wp, catalog: cat, acct: acct,
+		db: db, svc: svc, graph: graph, spaces: sp, authz: az, ledger: l, pools: wp, catalog: cat, acct: acct,
 		team: team, hidden: hidden, admin: admin, writer: writer, reader: reader,
 	}
 }

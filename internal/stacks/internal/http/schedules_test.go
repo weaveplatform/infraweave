@@ -32,7 +32,7 @@ func (r scheduleReader) Schedules(_ context.Context, _ kernel.AccountID, stacks 
 // decode fails the view.
 func TestUnitScheduleViews(t *testing.T) {
 	t.Parallel()
-	server := New(core.New(core.Deps{Store: requestViewStore{}}), requestViewAuth{}, requestViewSpaces{}, nil)
+	server := New(core.New(core.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
 	account := kernel.NewAccountID()
 	stacks := []core.Stack{{Settings: stacksapi.Settings{
 		Stack: stacksapi.Stack{ID: kernel.NewULID(), Slug: "web", Space: account.ULID}, VendorConfig: []byte(`{}`),

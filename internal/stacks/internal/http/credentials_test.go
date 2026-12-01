@@ -42,7 +42,7 @@ func (storedConfig) RuntimeConfig(_ context.Context, _ kernel.AccountID, stacks 
 // replaces it, and that a failed read fails the view.
 func TestUnitRuntimeConfigCredentials(t *testing.T) {
 	t.Parallel()
-	server := New(core.New(core.Deps{Store: requestViewStore{}}), requestViewAuth{}, requestViewSpaces{}, nil)
+	server := New(core.New(core.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
 	server.BindConfiguration(storedConfig{})
 	account := kernel.NewAccountID()
 	attached, bare := kernel.NewULID(), kernel.NewULID()

@@ -1106,6 +1106,11 @@ def setup(directory, cloud, journal, config, cluster):
 
 KUBE_LOG_TAIL = 300
 KUBE_POD_LIMIT = 10
+# The job log carries the tail of each controller Pod's log and every
+# pool's conditions, so a run cancelled before its evidence uploads still
+# shows why a pool never became ready.
+KUBE_SUMMARY_LOG_LINES = 40
+KUBE_SUMMARY_POD_LIMIT = 4
 # Listed by name only, never read.
 KUBE_UNREAD = {"secrets", "events", "events.events.k8s.io"}
 
@@ -1145,14 +1150,19 @@ def kubernetes_diagnostics(directory, cloud, journal, phase):
                  *scope, "-o", "wide")
     read("worker pool and worker resources", "get", "workerpools.workers.infraweave.io,workers.workers.infraweave.io",
          *scope, "-o", "yaml")
+    conditions = read("worker pool conditions", "get", "workerpools.workers.infraweave.io", *scope, "-o",
+                      "jsonpath={range .items[*]}{.metadata.name}{'\\n'}{range .status.conditions[*]}"
+                      "  {.type}={.status} {.reason}: {.message}{'\\n'}{end}{end}")
     read("Helm release records", "get", "secrets", *scope, "-l", "owner=helm", "-o",
          "custom-columns=NAME:.metadata.name,STATUS:.metadata.labels.status,VERSION:.metadata.labels.version")
     read("Secret names", "get", "secrets", *scope, "-o", "name")
     events = read("events", "get", "events", *scope, "--sort-by=.lastTimestamp")
     read("pod descriptions", "describe", "pods", *scope)
     pods = read("pods", "get", "pods", *scope, "-o", "name")
+    logs = []
     for pod in (pods.stdout.split() if pods else [])[:KUBE_POD_LIMIT]:
-        read(pod + " logs", "logs", pod, *scope, "--all-containers", "--timestamps", "--tail=" + str(KUBE_LOG_TAIL))
+        logs.append((pod, read(pod + " logs", "logs", pod, *scope, "--all-containers", "--timestamps",
+                               "--tail=" + str(KUBE_LOG_TAIL))))
         read(pod + " previous logs", "logs", pod, *scope, "--all-containers", "--timestamps", "--previous",
              "--tail=" + str(KUBE_LOG_TAIL))
     kinds = read("namespaced kinds", "api-resources", "--verbs=list", "--namespaced", "-o", "name")
@@ -1167,9 +1177,51 @@ def kubernetes_diagnostics(directory, cloud, journal, phase):
                                     ("latest events", events, 25)):
         lines = completed.stdout.splitlines() if completed else ["(could not be read)"]
         summary += ["-- " + title] + (lines if title != "latest events" else lines[:1] + lines[1:][-limit:])[:limit + 1]
+    summary += ["-- worker pool conditions"] + (conditions.stdout.splitlines() if conditions else ["(could not be read)"])
+    for pod, completed in logs[:KUBE_SUMMARY_POD_LIMIT]:
+        lines = completed.stdout.splitlines() if completed else ["(could not be read)"]
+        summary += ["-- " + pod + " log, last " + str(KUBE_SUMMARY_LOG_LINES) + " lines"] + lines[-KUBE_SUMMARY_LOG_LINES:]
     group(cloud + " Kubernetes " + phase + " diagnostics: namespace " + namespace + " (full detail in evidence/" + name + ")",
           summary)
     return name
+
+
+NAMESPACE_POLL_SECONDS = 5
+NAMESPACE_REPORT_SECONDS = 60
+
+
+def await_namespace_deletion(config_path, cloud, namespace, bound):
+    """Delete a namespace and wait up to bound seconds for it to be gone,
+    reporting what still holds it once a minute.
+
+    A namespace stays Terminating while any resource in it keeps a
+    finalizer, such as a WorkerPool whose controller is already gone, so a
+    silent wait would hide the one fact cleanup needs.
+    """
+    completed = kubectl(config_path, "delete", "namespace", namespace, "--ignore-not-found", "--wait=false")
+    if completed.returncode:
+        blockers = namespace_blockers(config_path, namespace)
+        raise RuntimeError(cloud + " setup namespace " + namespace + " could not be deleted" +
+                           (": " + blockers if blockers else ""))
+    started = time.monotonic()
+    reported = started
+    while True:
+        found = kubectl(config_path, "get", "namespace", namespace, "--ignore-not-found", "-o", "name")
+        if not found.returncode and not found.stdout.strip():
+            progress(cloud, "setup: namespace " + namespace + " deleted in " + duration(time.monotonic() - started))
+            return
+        now = time.monotonic()
+        if now - started >= bound:
+            blockers = namespace_blockers(config_path, namespace)
+            progress(cloud, "setup: namespace " + namespace + " could not be deleted" + (": " + blockers if blockers else ""))
+            raise RuntimeError(cloud + " setup namespace " + namespace + " could not be deleted within " + duration(bound) +
+                               (": " + blockers if blockers else ""))
+        if now - reported >= NAMESPACE_REPORT_SECONDS:
+            reported = now
+            blockers = namespace_blockers(config_path, namespace)
+            progress(cloud, "setup: namespace " + namespace + " still terminating after " + duration(now - started) +
+                     (": " + blockers if blockers else ""))
+        time.sleep(NAMESPACE_POLL_SECONDS)
 
 
 def namespace_blockers(config_path, namespace):
@@ -1202,6 +1254,9 @@ def teardown_setup(directory, cloud, journal):
         targets = [("secret", name, ("--namespace", record["namespace"])) for name in record["secrets"]]
     for kind, name, scope in targets:
         progress(cloud, "setup: deleting " + kind + " " + name)
+        if kind == "namespace":
+            await_namespace_deletion(config_path, cloud, name, journal["cleanupSeconds"])
+            continue
         completed = kubectl(config_path, "delete", kind, name, *scope, "--ignore-not-found", "--wait=true",
                             "--timeout=" + str(journal["cleanupSeconds"]) + "s", timeout=journal["cleanupSeconds"] + 30)
         if completed.returncode:

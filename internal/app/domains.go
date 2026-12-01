@@ -143,6 +143,8 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	access.GuardSpaces(stacks.SpaceGuard())
 	access.ResolveSubjects(stacksassembly.Entity, stacks.SpaceOf())
 	access.ResolveSubjects(stacksassembly.BindingEntity, stacks.BindingSpaceOf())
+	access.ResolveSubjects(stacksassembly.DependencyEntity, stacks.DependencySpaceOf())
+	access.ResolveSubjects(stacksassembly.ReferenceEntity, stacks.ReferenceSpaceOf())
 	configuration := configurationassembly.New(configurationassembly.Deps{
 		DB:           db.Primary(),
 		Keys:         keys,
@@ -236,12 +238,16 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	workers.BindProjections(runs.Queues(), stacks.PoolUsers())
 	registry, err := expr.NewRegistry(
 		c.Expressions,
-		slices.Concat(configuration.Surfaces(), runs.Surfaces(), vendors.Surfaces(), policies.Surfaces())...,
+		slices.Concat(
+			configuration.Surfaces(), runs.Surfaces(), vendors.Surfaces(), policies.Surfaces(),
+			stacks.Surfaces(),
+		)...,
 	)
 	if err != nil {
 		return Domains{}, err //nolint:wrapcheck // names the surface or the setting
 	}
 	configuration.BindExpressions(registry)
+	stacks.BindExpressions(registry)
 	runs.BindExpressions(registry)
 	state := stateassembly.New(stateassembly.Deps{
 		DB:        db.Primary(),

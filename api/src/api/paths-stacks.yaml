@@ -5313,6 +5313,13 @@ components:
       x-graphql-type: StackDependencyInput
     StackDependencyReference:
       properties:
+        expression:
+          description: |-
+            A CEL expression whose result the dependant receives in place of the
+            output. It reads value, the referenced output, and outputs, the upstream
+            stack's outputs by name. Absent, the output is passed as it is.
+          nullable: true
+          type: string
         id:
           description: ID of the stack dependency reference
           type: string
@@ -5341,6 +5348,14 @@ components:
     StackDependencyReferenceInput:
       additionalProperties: false
       properties:
+        expression:
+          description: |-
+            A CEL expression whose result the dependant receives in place of the
+            output, reading value, the referenced output, and outputs, the upstream
+            stack's outputs by name. It is type-checked when saved. Absent or null,
+            the output is passed as it is.
+          nullable: true
+          type: string
         inputName:
           description: Name of the input of the stack dependency reference
           type: string
@@ -5367,6 +5382,14 @@ components:
     StackDependencyReferenceUpdateInput:
       additionalProperties: false
       properties:
+        expression:
+          description: |-
+            A CEL expression whose result the dependant receives in place of the
+            output, reading value, the referenced output, and outputs, the upstream
+            stack's outputs by name. It is type-checked when saved. Absent or null,
+            the output is passed as it is.
+          nullable: true
+          type: string
         id:
           type: string
         inputName:
@@ -5387,6 +5410,14 @@ components:
     StackDependencyReferenceUpdateInputBody:
       additionalProperties: false
       properties:
+        expression:
+          description: |-
+            A CEL expression whose result the dependant receives in place of the
+            output, reading value, the referenced output, and outputs, the upstream
+            stack's outputs by name. It is type-checked when saved. Absent or null,
+            the output is passed as it is.
+          nullable: true
+          type: string
         inputName:
           type: string
         outputName:

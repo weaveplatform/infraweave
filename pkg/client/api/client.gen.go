@@ -9853,6 +9853,11 @@ type StackDependencyInput struct {
 
 // StackDependencyReference defines model for StackDependencyReference.
 type StackDependencyReference struct {
+	// Expression A CEL expression whose result the dependant receives in place of the
+	// output. It reads value, the referenced output, and outputs, the upstream
+	// stack's outputs by name. Absent, the output is passed as it is.
+	Expression *string `json:"expression,omitempty"`
+
 	// Id ID of the stack dependency reference
 	Id string `json:"id"`
 
@@ -9873,6 +9878,12 @@ type StackDependencyReference struct {
 
 // StackDependencyReferenceInput defines model for StackDependencyReferenceInput.
 type StackDependencyReferenceInput struct {
+	// Expression A CEL expression whose result the dependant receives in place of the
+	// output, reading value, the referenced output, and outputs, the upstream
+	// stack's outputs by name. It is type-checked when saved. Absent or null,
+	// the output is passed as it is.
+	Expression *string `json:"expression,omitempty"`
+
 	// InputName Name of the input of the stack dependency reference
 	InputName string `json:"inputName"`
 
@@ -9888,10 +9899,15 @@ type StackDependencyReferenceInput struct {
 
 // StackDependencyReferenceUpdateInput defines model for StackDependencyReferenceUpdateInput.
 type StackDependencyReferenceUpdateInput struct {
-	Id            string `json:"id"`
-	InputName     string `json:"inputName"`
-	OutputName    string `json:"outputName"`
-	TriggerAlways *bool  `json:"triggerAlways,omitempty"`
+	// Expression A CEL expression whose result the dependant receives in place of the
+	// output, reading value, the referenced output, and outputs, the upstream
+	// stack's outputs by name. It is type-checked when saved. Absent or null,
+	// the output is passed as it is.
+	Expression    *string `json:"expression,omitempty"`
+	Id            string  `json:"id"`
+	InputName     string  `json:"inputName"`
+	OutputName    string  `json:"outputName"`
+	TriggerAlways *bool   `json:"triggerAlways,omitempty"`
 
 	// Type ConfigType is the type of the configuration element.
 	Type *ConfigType `json:"type,omitempty"`
@@ -9899,9 +9915,14 @@ type StackDependencyReferenceUpdateInput struct {
 
 // StackDependencyReferenceUpdateInputBody defines model for StackDependencyReferenceUpdateInputBody.
 type StackDependencyReferenceUpdateInputBody struct {
-	InputName     string `json:"inputName"`
-	OutputName    string `json:"outputName"`
-	TriggerAlways *bool  `json:"triggerAlways,omitempty"`
+	// Expression A CEL expression whose result the dependant receives in place of the
+	// output, reading value, the referenced output, and outputs, the upstream
+	// stack's outputs by name. It is type-checked when saved. Absent or null,
+	// the output is passed as it is.
+	Expression    *string `json:"expression,omitempty"`
+	InputName     string  `json:"inputName"`
+	OutputName    string  `json:"outputName"`
+	TriggerAlways *bool   `json:"triggerAlways,omitempty"`
 
 	// Type ConfigType is the type of the configuration element.
 	Type *ConfigType `json:"type,omitempty"`

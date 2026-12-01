@@ -17,6 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/strict"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	"github.com/weaveplatform/infraweave/internal/stacks/internal/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/internal/dependency"
 	vendorsapi "github.com/weaveplatform/infraweave/internal/vendors/api"
 )
 
@@ -26,22 +27,23 @@ import (
 // 404 for a stack the caller cannot read.
 type Server struct {
 	stacks  *core.Service
+	graph   *dependency.Service
 	authz   accessapi.Authorizer
 	spaces  accessapi.Spaces
 	catalog vendorsapi.Catalog
 	edges   *edges
 }
 
-// New returns the partial over the service, deciding allowedActions with
-// authz, naming spaces through spaces and resolving a Terragrunt stack's
-// effective versions in catalog. Its stacks have no configuration until
+// New returns the partial over the service and the dependency graph's,
+// deciding allowedActions with authz, naming spaces through spaces and
+// resolving a Terragrunt stack's effective versions in catalog. Its stacks have no configuration until
 // BindConfiguration binds a reader, no blocker until SetStackStatus binds
 // one, no rollback until BindStateRollbacks binds one, no AWS
 // integration attachment until BindAwsAttachments binds a reader, and no
 // schedule until BindSchedules binds one.
-func New(svc *core.Service, authz accessapi.Authorizer, spaces accessapi.Spaces, catalog vendorsapi.Catalog) Server {
+func New(svc *core.Service, graph *dependency.Service, authz accessapi.Authorizer, spaces accessapi.Spaces, catalog vendorsapi.Catalog) Server {
 	return Server{
-		stacks: svc, authz: authz, spaces: spaces, catalog: catalog,
+		stacks: svc, graph: graph, authz: authz, spaces: spaces, catalog: catalog,
 		edges: &edges{
 			config: unbound{}, status: unbound{}, rollbacks: unbound{}, requests: unbound{}, policies: unbound{},
 			aws: unbound{}, credentials: unbound{}, schedules: unbound{},
@@ -376,9 +378,10 @@ func (s Server) view(ctx context.Context, p kernel.Principal, st core.Stack) (ap
 
 // views are all as p sees them: the actions p holds in each one's space,
 // whether p has starred it, its space by slug, its attached contexts and
-// own and resolved config elements, the run blocking it, its outputs and
-// whether its state is rolled back, read for all at once, and a Terragrunt stack's
-// effective versions, each vendor and constraint resolved once.
+// own and resolved config elements, the run blocking it, its outputs,
+// whether its state is rolled back and its dependencies whose both stacks
+// p may read, read for all at once, and a Terragrunt stack's effective
+// versions, each vendor and constraint resolved once.
 func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack) ([]api.Stack, error) {
 	out := make([]api.Stack, 0, len(all))
 	if len(all) == 0 {
@@ -439,6 +442,10 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the state domain names the read
 	}
+	graph, err := s.dependencies(ctx, p, ids)
+	if err != nil {
+		return nil, err
+	}
 	schedules, err := s.edges.schedules.Schedules(ctx, p.AccountID, ids)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the schedules domain names the read
@@ -477,6 +484,11 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 		v.Outputs = outputViews(outputs[st.ID])
 		v.IsStateRollback = rolledBack[st.ID]
 		v.PullRequests = requestViews(requests[st.ID])
+		if g, ok := graph[st.ID]; ok {
+			v.DependsOn = dependencyViewsOf(g.DependsOn, slugs)
+			v.IsDependedOnBy = dependencyViewsOf(g.DependedOnBy, slugs)
+			v.DependenciesFullGraph = dependencyViewsOf(g.FullGraph, slugs)
+		}
 		if err := scheduleViews(&v, st.Slug, schedules[st.ID]); err != nil {
 			return nil, err
 		}
@@ -487,6 +499,15 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 		out = append(out, v)
 	}
 	return out, nil
+}
+
+// dependencies are the graph's views of the stacks ids, none when the
+// server has no graph.
+func (s Server) dependencies(ctx context.Context, p kernel.Principal, ids []kernel.ULID) (map[kernel.ULID]dependency.View, error) {
+	if s.graph == nil {
+		return map[kernel.ULID]dependency.View{}, nil
+	}
+	return s.graph.Views(ctx, p, ids) //nolint:wrapcheck // the store names the read
 }
 
 func principal(ctx context.Context) (kernel.Principal, error) {
@@ -524,6 +545,9 @@ func stackError(err error, slug string) error {
 		p := problem.ResourceLocked.New(u.Detail)
 		p.LockedBy = u.LockedBy
 		return &problem.Error{Problem: p}
+	}
+	if d, ok := errors.AsType[*core.HasDependants](err); ok {
+		return problem.InvalidState.Error(d.Detail()) //nolint:wrapcheck // as above
 	}
 	if errors.Is(err, core.ErrDeleting) {
 		//nolint:wrapcheck // as above
