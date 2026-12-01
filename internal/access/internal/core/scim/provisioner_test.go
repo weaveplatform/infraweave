@@ -294,7 +294,7 @@ func TestUnitProvisionGroups(t *testing.T) {
 	if _, err := p.ReplaceGroup(ctx, sc, id, map[string]any{}); !errors.Is(err, scim.ErrInvalidValue) {
 		t.Errorf("replace without displayName = %v", err)
 	}
-	if _, err := p.PatchGroup(ctx, sc, id, []scim.Operation{{Op: scim.OpRemove, Path: scim.Path{Attr: "displayName"}}}); !errors.Is(err, scim.ErrInvalidValue) {
+	if _, err := p.PatchGroup(ctx, sc, id, []scim.Operation{{Op: scim.OpRemove, Path: scim.Path{Attr: "displayName"}}}); !errors.Is(err, scim.ErrMutability) {
 		t.Errorf("removing displayName = %v", err)
 	}
 	for name, err := range map[string]error{

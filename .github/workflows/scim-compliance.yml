@@ -1,0 +1,128 @@
+name: go | SCIM compliance
+
+# scim2-tester, through scim2-cli, checks the SCIM v2 service provider as a
+# generic SCIM client: discovery, then create, read, replace, PATCH and
+# delete of users and groups. The scim-compliance acceptance partition
+# starts two infraweave all replicas on PostgreSQL, enables the home
+# organization's OIDC provider, creates its SCIM client, trades the
+# client's credentials for a bearer token and runs the tester against
+# /scim/v2. The job is informational: the quality gate does not need it,
+# so a failing check shows on the pull request without blocking its merge.
+# The tester's report is uploaded whatever the outcome.
+# ref: decision 0016
+on:
+  pull_request:
+    paths:
+      - 'internal/access/internal/adapters/scimserver/**'
+      - 'internal/access/internal/core/scim/**'
+      - 'internal/access/internal/adapters/pg/scim*.go'
+      - 'internal/access/internal/adapters/pg/migrations/*scim*.sql'
+      - 'test/acceptance/features/auth/scim_compliance.feature'
+      - 'test/acceptance/internal/steps/auth/scim*.go'
+      - 'test/scim-compliance/**'
+      - '.github/workflows/scim-compliance.yml'
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scim-compliance-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOWORK: 'off'
+  # The partition's one go test invocation removes its own containers, and
+  # a runner's containers end with the runner.
+  TESTCONTAINERS_RYUK_DISABLED: 'true'
+
+jobs:
+  scim-compliance:
+    name: 'SCIM compliance (scim2-tester)'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.x'
+
+      # requirements.txt pins scim2-cli, scim2-tester and every dependency
+      # by hash, so a changed or substituted package fails the install.
+      - name: Install scim2-cli
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/scim2"
+          "$RUNNER_TEMP/scim2/bin/pip" install --quiet --require-hashes --no-deps \
+            -r test/scim-compliance/requirements.txt
+          echo "INFRAWEAVE_ACCEPT_SCIM_TESTER=$RUNNER_TEMP/scim2/bin/scim2" >> "$GITHUB_ENV"
+
+      - name: scim2-tester against /scim/v2
+        env:
+          INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
+          INFRAWEAVE_ACCEPT_PROGRESS: '1'
+        run: make accept PARTITION=scim-compliance
+
+      # Each check is one JSON line of report.jsonl; the summary counts
+      # them by outcome and lists the failed ones.
+      - name: Summarize the tester's report
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          report=test/acceptance/out/scim-compliance/report.jsonl
+          if [ ! -s "$report" ]; then
+            echo 'scim2-tester wrote no report: the run failed before the tester ran.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo '### scim2-tester'
+            echo
+            cat test/acceptance/out/scim-compliance/summary.txt
+            echo
+            echo '| Outcome | Checks |'
+            echo '| --- | --- |'
+            jq -rs 'group_by(.outcome)[] | "| \(.[0].outcome) | \(length) |"' "$report"
+            failed=$(jq -rs '.[] | select(.outcome == "FAILED") | "- \(.title) \(.resource_type // "") \(.attribute // ""): \(.reason // "")"' "$report")
+            if [ -n "$failed" ]; then
+              echo
+              echo '#### Failed checks'
+              echo "$failed"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the tester's report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scim-compliance-report
+          path: test/acceptance/out/scim-compliance
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload failed-scenario evidence
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scim-compliance-evidence
+          path: test/acceptance/out
+          retention-days: 7

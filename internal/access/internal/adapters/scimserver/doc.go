@@ -7,9 +7,13 @@
 // /ResourceTypes. Its ServiceProviderConfig serves PATCH and filtering, at
 // most MaxResults resources a page by startIndex and count, and no bulk,
 // sort or ETags; its one authentication scheme is the OAuth bearer token
-// the token endpoint's client credentials grant issues. A User is the core
+// the token endpoint's client credentials grant issues, and it carries no
+// documentationUri the library would write as "". The discovery endpoints
+// answer GET alone and refuse any other method with 405. A User is the core
 // schema with the enterprise extension, whose attributes are accepted and
-// not kept.
+// not kept. Every answer's resources are narrowed to the attributes a
+// request's attributes or excludedAttributes name, in the query or a
+// search's body, always keeping id and schemas.
 //
 // Before the library reads a request, New resolves the principal's SCIM
 // client to its scope, checks a body is application/scim+json or
@@ -22,7 +26,9 @@
 // organization whose tier lacks SCIM, 404 for an unknown resource, 409
 // uniqueness for a userName, subject or displayName in use, 409 for a
 // resource that kept changing, 400 invalidValue, mutability or
-// invalidSyntax for a body the core or the library refuses, 413 for a
+// invalidSyntax for a body the core or the library refuses, including the
+// removal of a required attribute (mutability) and both attributes and
+// excludedAttributes on one request (invalidSyntax), 413 for a
 // body past the server's bound, 415 for other media, and 500, logged, for
 // anything else. Authenticator admits a SCIM client's token alone, and
 // answers 503 when the sessions cannot be read.

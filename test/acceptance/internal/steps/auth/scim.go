@@ -52,6 +52,7 @@ func (s *scimSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^it answers (\d+) as SCIM$`, s.scimAnswer)
 	sc.Step(`^no member "([^"]+)" exists$`, s.noMember)
 	sc.Step(`^the identity provider "(\w+)"'s ID is "(\w+)"$`, s.nameProvider)
+	sc.Step(`^scim2-tester's compliance checks of /scim/v2 pass through ([AB]) with token "(\w+)"$`, s.compliance)
 }
 
 // keyed sends a POST with no body under an Idempotency-Key, leaving its

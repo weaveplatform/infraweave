@@ -6,9 +6,11 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -437,8 +439,16 @@ func TestUnitDiscovery(t *testing.T) {
 			t.Errorf("%s = %v", k, spc.body[k])
 		}
 	}
-	if schemes := spc.body["authenticationSchemes"].([]any); schemes[0].(map[string]any)["type"] != "oauthbearertoken" {
+	schemes := spc.body["authenticationSchemes"].([]any)
+	if scheme := schemes[0].(map[string]any); scheme["type"] != "oauthbearertoken" {
 		t.Errorf("schemes = %v", schemes)
+	}
+	// An unset documentationUri is absent: "" is no URI.
+	if _, ok := spc.body["documentationUri"]; ok {
+		t.Errorf("documentationUri = %q", spc.body["documentationUri"])
+	}
+	if _, ok := schemes[0].(map[string]any)["documentationUri"]; ok {
+		t.Errorf("the scheme's documentationUri = %q", schemes[0].(map[string]any)["documentationUri"])
 	}
 	want(t, call(t, h, http.MethodGet, "/Schemas", ""), http.StatusOK, "")
 	want(t, call(t, h, http.MethodGet, "/ResourceTypes", ""), http.StatusOK, "")
@@ -563,3 +573,83 @@ func TestUnitRefusals(t *testing.T) {
 type errReader struct{}
 
 func (errReader) Read([]byte) (int, error) { return 0, errors.New("reset") }
+
+// TestUnitDiscoveryMethods checks the discovery endpoints are read with
+// GET alone, refusing any other method with 405 as a SCIM error.
+func TestUnitDiscoveryMethods(t *testing.T) {
+	h := server(t, &provisioner{})
+	for _, c := range []struct{ method, path string }{
+		{http.MethodPost, "/ServiceProviderConfig"},
+		{http.MethodPut, "/Schemas"},
+		{http.MethodDelete, "/Schemas/urn:ietf:params:scim:schemas:core:2.0:User"},
+		{http.MethodPatch, "/ResourceTypes/User"},
+	} {
+		want(t, call(t, h, c.method, c.path, ""), http.StatusMethodNotAllowed, "")
+	}
+	want(t, call(t, h, http.MethodGet, "/ResourceTypes/User", ""), http.StatusOK, "")
+}
+
+// TestUnitProjection checks attributes and excludedAttributes narrow the
+// resources of every answer, in the query and in a search's body, by
+// attribute, sub-attribute and schema URI, always keeping id and
+// schemas, and that naming both is invalidSyntax.
+func TestUnitProjection(t *testing.T) {
+	p := &provisioner{}
+	h := server(t, p)
+	u := call(t, h, http.MethodPost, "/Users", `{"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],
+		"userName":"kim","externalId":"e-kim","displayName":"Kim",
+		"name":{"givenName":"Kim","familyName":"Lee","formatted":"Kim Lee"},
+		"emails":[{"value":"kim@x","primary":true}]}`)
+	want(t, u, http.StatusCreated, "")
+	id := u.body["id"].(string)
+	call(t, h, http.MethodPost, "/Groups", `{"schemas":["urn:ietf:params:scim:schemas:core:2.0:Group"],
+		"displayName":"ops","members":[{"value":"`+id+`"}]}`)
+	keys := func(m map[string]any) string {
+		out := slices.Sorted(maps.Keys(m))
+		return strings.Join(out, ",")
+	}
+	first := func(a answer) map[string]any {
+		t.Helper()
+		rs, _ := a.body["Resources"].([]any)
+		if len(rs) == 0 {
+			t.Fatalf("no resources: %v", a.body)
+		}
+		return rs[0].(map[string]any)
+	}
+
+	got := call(t, h, http.MethodGet, "/Users/"+id+"?attributes=userName", "")
+	if want := "id,schemas,userName"; keys(got.body) != want {
+		t.Errorf("attributes=userName: %v", got.body)
+	}
+	got = call(t, h, http.MethodGet, "/Users/"+id+"?attributes="+
+		url.QueryEscape("urn:ietf:params:scim:schemas:core:2.0:User:name.givenName,NAME.familyName,userName.x,nickName,"+
+			"urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:costCenter"), "")
+	if name, _ := got.body["name"].(map[string]any); keys(got.body) != "id,name,schemas" || keys(name) != "familyName,givenName" {
+		t.Errorf("attributes by sub-attribute: %v", got.body)
+	}
+	got = call(t, h, http.MethodGet, "/Users?attributes=emails.value,emails.primary,emails.display", "")
+	if e := first(got)["emails"].([]any)[0].(map[string]any); keys(e) != "primary,value" {
+		t.Errorf("attributes of a multi-valued attribute: %v", e)
+	}
+	got = call(t, h, http.MethodGet, "/Users?excludedAttributes="+
+		url.QueryEscape("emails.type,name.formatted,id,meta,userName.x,nickName"), "")
+	res := first(got)
+	if res["id"] != id || res["meta"] != nil || keys(res["name"].(map[string]any)) != "familyName,givenName" ||
+		keys(res["emails"].([]any)[0].(map[string]any)) != "primary,value" || res["userName"] != "kim" {
+		t.Errorf("excludedAttributes: %v", res)
+	}
+	got = call(t, h, http.MethodPost, "/.search",
+		`{"schemas":["urn:ietf:params:scim:api:messages:2.0:SearchRequest"],"attributes":["displayName"]}`)
+	if r := first(got); keys(r) != "displayName,id,schemas" {
+		t.Errorf("a root search's attributes: %v", r)
+	}
+	got = call(t, h, http.MethodPost, "/Groups/.search",
+		`{"schemas":["urn:ietf:params:scim:api:messages:2.0:SearchRequest"],"excludedAttributes":["members"]}`)
+	if r := first(got); r["members"] != nil || r["displayName"] != "ops" {
+		t.Errorf("a search's excludedAttributes: %v", r)
+	}
+	want(t, call(t, h, http.MethodGet, "/Users?attributes=userName&excludedAttributes=name", ""),
+		http.StatusBadRequest, "invalidSyntax")
+	want(t, call(t, h, http.MethodGet, "/Users/"+kernel.NewULID().String()+"?attributes=userName", ""),
+		http.StatusNotFound, "")
+}
