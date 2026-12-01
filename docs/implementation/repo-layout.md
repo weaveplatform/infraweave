@@ -163,7 +163,10 @@ infraweave/
 │   │   ├── tools/                 tool binary download, verification and caching (P9)
 │   │   ├── cloudauth/             assumes an AWS integration's role on the worker, with the launcher's own AWS
 │   │   │                          identity (sts:AssumeRole and the external ID) or the run's OIDC token
-│   │   │                          (sts:AssumeRoleWithWebIdentity), as the integration's workerAssumeWith says (P15)
+│   │   │                          (sts:AssumeRoleWithWebIdentity), as the integration's workerAssumeWith says,
+│   │   │                          and exchanges the worker's own identity token for an Azure integration's (P15)
+│   │   ├── workeridentity/        the worker's own platform identity token: an Azure managed identity's or a
+│   │   │                          Google service account's, from its metadata endpoint (P15)
 │   │   ├── vcsagent/              long-polls /vcs-agent/v1 on serve (P19b)
 │   │   ├── flowsagent/            dials the Flows gateway on serve; docker, kubernetes and process executors (P18d)
 │   │   └── agenttest/             fake server over the generated worker spec
@@ -209,7 +212,7 @@ infraweave/
 │   ├── policies/                  flat: policies, attachments, inputs, combination, samples, simulation (P13, P13b)
 │   │   └── api/ assembly/ internal/{core,inputs,combine,sample,http,pg}/
 │   ├── cloud/                     flat: AWS, Azure, GCP integrations, attachments, which present the OIDC run tokens access issues (P15)
-│   │   └── api/ assembly/ awsfake/ entrafake/ internal/{core,oidc,aws,azure,gcp,http,pg}/
+│   │   └── api/ assembly/ awsfake/ entrafake/ gcpfake/ identityfake/ internal/{aws,azure,core,federationtest,gcpidentity,http,pg}/
 │   ├── schedules/                 flat: scheduled runs, tasks, deletes, drift detection (P16)
 │   │   └── api/ assembly/ internal/{core,http,pg}/
 │   ├── registry/                  hexagon: modules, versions, test cases, providers, GPG keys (P17, P17b)
