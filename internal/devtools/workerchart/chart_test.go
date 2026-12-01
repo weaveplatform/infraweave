@@ -268,6 +268,47 @@ func TestUnitWorkerChartScopesTheControllerToItsNamespaces(t *testing.T) {
 	}
 }
 
+// The controller resolves its pools' endpoints and the run Pods their
+// tools' hosts through the cluster's DNS Pods. A dataplane that never
+// matches a CIDR against a Pod it manages, as Cilium does, drops every
+// lookup unless a rule selects those Pods.
+func TestUnitWorkerChartReachesTheClusterDNSBySelector(t *testing.T) {
+	rel, err := render(t, "alpha", releaseNamespace, values())
+	if err != nil {
+		t.Fatal(err)
+	}
+	objs := objects(t, rel)
+	policies := map[string]*networkingv1.NetworkPolicy{
+		"controller": decode[*networkingv1.NetworkPolicy](t, find(t, objs, "NetworkPolicy", releaseNamespace, "alpha-worker-controller")),
+		"runs":       decode[*networkingv1.NetworkPolicy](t, find(t, objs, "NetworkPolicy", "pools-a", "infraweave-worker-runs")),
+	}
+	for name, policy := range policies {
+		found := false
+		for _, rule := range policy.Spec.Egress {
+			for _, peer := range rule.To {
+				if peer.IPBlock != nil || peer.NamespaceSelector == nil || peer.PodSelector == nil {
+					continue
+				}
+				if peer.NamespaceSelector.MatchLabels["kubernetes.io/metadata.name"] != "kube-system" ||
+					peer.PodSelector.MatchLabels["k8s-app"] != "kube-dns" {
+					t.Fatalf("the %s policy selects %+v", name, peer)
+				}
+				ports := map[string]bool{}
+				for _, p := range rule.Ports {
+					ports[string(*p.Protocol)+"/"+p.Port.String()] = true
+				}
+				if !ports["UDP/53"] || !ports["TCP/53"] || len(ports) != 2 {
+					t.Fatalf("the %s policy opens %v to the cluster DNS", name, ports)
+				}
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("the %s policy reaches the cluster DNS by CIDR alone: %+v", name, policy.Spec.Egress)
+		}
+	}
+}
+
 func TestUnitWorkerChartHardensTheController(t *testing.T) {
 	rel, err := render(t, "alpha", releaseNamespace, values())
 	if err != nil {
@@ -483,6 +524,19 @@ func TestUnitWorkerChartRefusesInvalidValues(t *testing.T) {
 		"an egress CIDR": {func(v map[string]any) {
 			v["networkPolicy"] = map[string]any{"runEgress": []any{map[string]any{"cidr": "everywhere"}}}
 		}, "cidr"},
+		"an egress rule with no peer": {func(v map[string]any) {
+			v["networkPolicy"] = map[string]any{"runEgress": []any{map[string]any{"ports": []any{}}}}
+		}, "runEgress"},
+		"an egress rule with a CIDR and a selector": {func(v map[string]any) {
+			v["networkPolicy"] = map[string]any{"runEgress": []any{map[string]any{
+				"cidr": "10.0.0.0/8", "podSelector": map[string]any{"matchLabels": map[string]any{"app": "dns"}},
+			}}}
+		}, "runEgress"},
+		"an exception to a selector": {func(v map[string]any) {
+			v["networkPolicy"] = map[string]any{"runEgress": []any{map[string]any{
+				"namespaceSelector": map[string]any{"matchLabels": map[string]any{"name": "dns"}}, "except": []any{"10.0.0.0/8"},
+			}}}
+		}, "runEgress"},
 		"a long initialization":    {func(v map[string]any) { v["initializationTimeoutSeconds"] = 61 }, "initializationTimeoutSeconds"},
 		"a bootstrap digest alone": {func(v map[string]any) { v["bootstrapImage"] = map[string]any{"digest": digest} }, "bootstrapImage"},
 		"an unwatched pool":        {func(v map[string]any) { pool(v)["namespace"] = "elsewhere" }, "watchNamespaces does not name"},
