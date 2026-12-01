@@ -9,6 +9,13 @@ Each diagram is a draw.io source (`.drawio`) with its SVG export (`.drawio.svg`)
 - [run-reports](run-reports.drawio.svg): a claimed run's phase reports and uploads, with bytes going to the object store through signed URLs.
 - [run-specification](run-specification.drawio.svg): a run's specification at handover, with its secrets sealed to the pool's key.
 - [stack-worker-pools](stack-worker-pools.drawio.svg): which private worker pools a stack can name, and where default runner images live.
+- [worker-configurations](worker-configurations.drawio): the four worker configurations, chosen by who runs the workers, where the launcher runs and who creates the pool; one page each:
+  - [Choosing a worker configuration](worker-configurations-choose.drawio.svg): the three questions, the cluster and namespace choice, and cloud access
+  - [Private pool on a Docker host](worker-configurations-docker.drawio.svg): the pool token, the launcher and its runner containers
+  - [Managed pool on Kubernetes](worker-configurations-managed.drawio.svg): the chart's controller creates the pool with a worker-pool-controller API key
+  - [Existing pool on Kubernetes](worker-configurations-existing.drawio.svg): an admin creates the pool; the controller only binds it
+  - [Public pool](worker-configurations-public.drawio.svg): the operator's installation-wide pool and the limits it enforces
+  - [How a run reaches a cloud](worker-configurations-cloud.drawio.svg): no integration, server-assumed, worker-assumed and run OIDC federation
 
 ## Test infrastructure
 
