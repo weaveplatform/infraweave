@@ -6,8 +6,16 @@ terraform {
       source  = "hashicorp/azurerm"
       version = "5.15.0"
     }
+    azuread = {
+      source  = "hashicorp/azuread"
+      version = "3.10.0"
+    }
   }
 }
+
+# The tenant of the signed-in principal, which google.tf changes only
+# when entra_application_object_id is set.
+provider "azuread" {}
 
 provider "azurerm" {
   features {}

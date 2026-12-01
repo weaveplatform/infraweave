@@ -31,8 +31,15 @@ output "platform" {
 
     service         = google_cloud_run_v2_service.platform.id
     service_account = local.platform_account.email
-    image           = local.image
-    bucket          = google_storage_bucket.objectstore.name
+    # What an AWS role's trust and an Entra federated credential name to
+    # admit the server's ID tokens: workers-identity/aws's and
+    # workers-identity/azure's google_service_accounts.
+    identity = {
+      issuer    = "https://accounts.google.com"
+      unique_id = local.platform_account.unique_id
+    }
+    image  = local.image
+    bucket = google_storage_bucket.objectstore.name
     kms = {
       key_ring       = google_kms_key_ring.platform.id
       kek            = google_kms_crypto_key.kek.id

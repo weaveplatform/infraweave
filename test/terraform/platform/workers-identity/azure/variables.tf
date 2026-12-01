@@ -38,3 +38,27 @@ variable "lab_dns_zone_id" {
   type        = string
   default     = null
 }
+
+variable "entra_application_object_id" {
+  description = "The object ID of the lab's existing Entra application that an infraweave server creates Azure integrations' applications with, its cloud.azure.client_id's application. Null adds no federated credential."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.entra_application_object_id == null || can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", var.entra_application_object_id))
+    error_message = "entra_application_object_id must be a lowercase GUID."
+  }
+}
+
+variable "google_service_accounts" {
+  description = "The Google service accounts of infraweave servers hosted on Google Cloud that sign in as entra_application_object_id, by name, as unique IDs: platform/google's identity.unique_id."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition = alltrue([
+      for name, id in var.google_service_accounts : can(regex("^[a-z][a-z0-9-]{0,40}$", name)) && can(regex("^[0-9]{21}$", id))
+    ])
+    error_message = "google_service_accounts maps lowercase names to 21-digit service account unique IDs."
+  }
+}
