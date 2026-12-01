@@ -66,7 +66,7 @@ type ssoProvider struct {
 const ssoCallback = harness.PublicURL + "/auth/oidc/callback"
 
 func (s *ssoSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^two infraweave servers, A and B, on one database, trusting the scenario's OIDC issuers(?:, with an expensive budget of (\d+))?$`,
+	sc.Step(`^two infraweave servers, A and B, on one database, trusting the scenario's OIDC issuers( and SAML identity provider)?(?:, with an expensive budget of (\d+))?$`,
 		s.servers)
 	sc.Step(`^the home organization has the OIDC provider "(\w+)" at the (in-process|navikt) issuer, (enabled with the admin login "[^"]+"|disabled)$`, s.provider)
 	sc.Step(`^(the browser|token "\w+") creates the OIDC settings "(\w+)" at the (in-process|navikt) issuer through ([AB])$`,
@@ -110,11 +110,12 @@ func (s *ssoSteps) register(sc *godog.ScenarioContext) {
 }
 
 // servers starts the in-process issuer and the shared navikt container,
-// and the scenario's two servers trusting both, with the operator key and,
-// when budget names one, an expensive budget of that many requests that
+// with the scenario's SAML identity provider when withSAML names it, and the
+// scenario's two servers trusting each, with the operator key and, when
+// budget names one, an expensive budget of that many requests that
 // refills too slowly to matter in a scenario, for a scenario whose
 // sign-ins spend more than the default's.
-func (s *ssoSteps) servers(ctx context.Context, budget string) error {
+func (s *ssoSteps) servers(ctx context.Context, withSAML, budget string) error {
 	w := s.w
 	iss, err := deps.StartIssuer()
 	if err != nil {
@@ -124,7 +125,15 @@ func (s *ssoSteps) servers(ctx context.Context, budget string) error {
 	if s.mock, err = w.Suite.Deps.OAuth2Mock(ctx); err != nil {
 		return err //nolint:wrapcheck // names itself
 	}
-	return s.serve(ctx, budget, append(iss.CertPEM(), s.mock.CertPEM()...))
+	pems := append(iss.CertPEM(), s.mock.CertPEM()...)
+	if withSAML != "" {
+		if s.idp, err = deps.StartSAMLIdP(); err != nil {
+			return err //nolint:wrapcheck // names itself
+		}
+		w.IDs["saml metadata url"] = s.idp.MetadataURL()
+		pems = append(pems, s.idp.CertPEM()...)
+	}
+	return s.serve(ctx, budget, pems)
 }
 
 // serve starts the scenario's two servers trusting the certificates in
