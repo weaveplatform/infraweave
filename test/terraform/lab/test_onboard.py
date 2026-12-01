@@ -29,6 +29,7 @@ SECRETS = {
             "user_password": "user-s3cret-value", "user_password_bcrypt": "$2a$12$hash"},
 }
 OWNER = "iw-lab-owner"
+ACCOUNT_ID = "01JACC0VNTS000000000000000"
 SLUG = onboard.organization_slug(OWNER)
 
 
@@ -47,6 +48,7 @@ class World:
         self.platform = self.issuer = None
         self.organizations, self.claims, self.keys, self.requests = set(), set(), [], []
         self.fail = {}
+        self.account_id = ACCOUNT_ID
         self.form = True
         self.callback = None
         self.lock = threading.Lock()
@@ -161,12 +163,17 @@ def handler(world, role):
                 world.claims.add("lab")
                 return self.answer(200, {"slug": "lab"})
             if (method, url.path) == ("GET", "/api/v1/auth/accounts") and self.session() == "user":
-                return self.answer(200, [{"id": "01JACCOUNT0000000000000000", "slug": "lab", "name": "lab"}])
+                return self.answer(200, [{"id": ACCOUNT_ID, "slug": "lab", "name": "lab"}])
             if (method, url.path) == ("POST", "/api/v1/auth/session/account"):
-                if self.session() != "user" or not self.write_origin() or body != {"account": "01JACCOUNT0000000000000000"}:
+                if self.session() != "user" or not self.write_origin() or body != {"account": ACCOUNT_ID}:
                     return self.answer(403, {"code": "forbidden"})
                 return self.answer(200, {"id": "01JMEMBER00000000000000000"},
                                    headers=(("Set-Cookie", "__Host-infraweave_session=account; Path=/; Secure"),))
+            if (method, url.path) == ("GET", "/api/v1/id") and self.session() == "account":
+                return self.answer(200, world.account_id)
+            if (method, url.path) == ("GET", "/api/v1/spaces") and self.session() == "account":
+                return self.answer(200, {"items": [{"id": "lab", "parentSpace": None},
+                                                   {"id": "lab-child", "parentSpace": "lab"}]})
             if (method, url.path) == ("POST", "/api/v1/api-keys"):
                 if self.session() != "account" or not self.write_origin() or not self.headers.get("Idempotency-Key"):
                     return self.answer(403, {"code": "forbidden"})
@@ -245,6 +252,10 @@ class OnboardTests(unittest.TestCase):
         record = self.onboard()
         self.assertEqual(record["organization"], SLUG)
         self.assertEqual(record["status"], "onboarded")
+        # The record names the account's ID and its top space, which each
+        # Managed pool's spec carries.
+        self.assertEqual((record["accountId"], record["space"]), (ACCOUNT_ID, "lab"))
+        self.assertEqual((self.journaled[-1]["accountId"], self.journaled[-1]["space"]), (ACCOUNT_ID, "lab"))
         self.assertEqual([entry["status"] for entry in self.journaled], ["creating", "created", "onboarded"])
         self.assertEqual(self.world.organizations, {SLUG})
         self.assertEqual([key["roleBindings"] for key in self.world.keys],
@@ -276,6 +287,8 @@ class OnboardTests(unittest.TestCase):
             ("break-glass sign-in", ("POST", "/admin-login/" + SLUG), 429),
             ("identity provider create", ("POST", "/api/v1/oidc"), 422),
             ("account claim", ("POST", "/api/v1/organization/accounts/lab/claim"), 409),
+            ("account ID", ("GET", "/api/v1/id"), 403),
+            ("space list", ("GET", "/api/v1/spaces"), 503),
             ("controller key", ("POST", "/api/v1/api-keys"), 403),
         )
         for name, step, status in cases:
@@ -289,6 +302,18 @@ class OnboardTests(unittest.TestCase):
                     self.onboard()
                 self.assertEqual(str(raised.exception), name + " answered " + str(status))
                 self.assertNotIn("s3cret", str(raised.exception))
+
+    def test_an_account_id_other_than_the_switched_accounts_is_refused(self):
+        for answered in ("01JACC0VNTS000000000000001", "not-a-ulid"):
+            with self.subTest(answered=answered):
+                self.world.organizations.clear()
+                self.world.claims.clear()
+                self.world.account_id = answered
+                for path in self.keys.iterdir():
+                    path.unlink()
+                with self.assertRaisesRegex(onboard.Refused, "^account ID failed$"):
+                    self.onboard()
+                self.assertEqual(self.world.keys, [])
 
     def test_a_second_claim_is_refused(self):
         self.world.claims.add("lab")

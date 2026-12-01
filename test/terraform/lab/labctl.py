@@ -462,8 +462,11 @@ def main():
     for verb in ("up", "run", "preflight"):
         cmd = commands.add_parser(verb)
         cmd.add_argument("--batch", required=True)
-        # Managed cloud batches read one private operator inputs file per cloud.
+        # Managed cloud batches read one private operator inputs file per cloud,
+        # and the worker artifacts and server image this run pins.
         cmd.add_argument("--inputs", action="append", metavar="CLOUD=PATH")
+        cmd.add_argument("--artifacts", metavar="WORKER_ARTIFACTS_JSON")
+        cmd.add_argument("--server-image", metavar="REPOSITORY@SHA256:DIGEST")
         if verb == "preflight":
             continue
         cmd.add_argument("--directory", required=True)
@@ -480,7 +483,8 @@ def main():
         result = run(args)
     elif args.command == "preflight":
         import cloudlab
-        result, _configs, _definition = cloudlab.preflight(args.batch, cloudlab.parse_inputs(args.inputs))
+        result, _configs, _definition, _release = cloudlab.preflight(args.batch, cloudlab.parse_inputs(args.inputs),
+                                                                     args.artifacts, args.server_image)
         print(json.dumps(result))
         if not result["passed"]:
             raise cloudlab.preflight_error(result)

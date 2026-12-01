@@ -16,6 +16,7 @@ import html.parser
 import http.cookiejar
 import json
 import os
+import re
 import ssl
 import time
 import urllib.error
@@ -29,10 +30,10 @@ MAX_HOPS = 10
 READY_INTERVAL = 5
 TIMEOUT = 30
 BODY_LIMIT = 1 << 20
-# The account the batch's pools register in, and the root space its keys
-# are bound to, which shares its slug.
+# The account the batch's pools register in.
 ACCOUNT = "lab"
 BREAK_GLASS_LOGIN = "lab-break-glass"
+ULID = re.compile(r"[0-7][0-9A-HJKMNP-TV-Z]{25}")
 
 
 class Refused(RuntimeError):
@@ -186,6 +187,8 @@ def write_private(path, value):
 def onboard(directory, platform, secrets, owner, journal=None, context=None):
     """Create the batch's organization and account and mint its pool keys.
 
+    The returned record names the account's ID (accountId) and its top
+    space's slug (space), which every Managed pool's spec carries.
     directory receives controller.json and admin.json, each 0600 with the
     key's id and secret. journal, when given, is called with the record as
     it grows, so a failed onboarding is offboarded.
@@ -226,16 +229,25 @@ def onboard(directory, platform, secrets, owner, journal=None, context=None):
     if len(accounts) != 1:
         raise Refused("account list")
     browser.api("account session", "POST", "/auth/session/account", {"account": accounts[0]})
+    # A Managed pool's spec.account must equal what /id answers for the
+    # controller's key, and its spec.space names a space by slug.
+    account_id = browser.api("account ID", "GET", "/id")
+    if account_id != accounts[0] or not isinstance(account_id, str) or not ULID.fullmatch(account_id):
+        raise Refused("account ID")
+    roots = [s.get("id") for s in browser.api("space list", "GET", "/spaces")["items"] if s.get("parentSpace") is None]
+    if len(roots) != 1 or not isinstance(roots[0], str) or not roots[0]:
+        raise Refused("space list")
+    space = roots[0]
 
     keys = {}
     for name, role in (("controller", "worker-pool-controller"), ("admin", "space-admin")):
         key = browser.api(name + " key", "POST", "/api-keys", {
-            "name": "lab " + name, "teams": [], "roleBindings": [{"roleID": role, "spaceID": ACCOUNT}]})
+            "name": "lab " + name, "teams": [], "roleBindings": [{"roleID": role, "spaceID": space}]})
         if not key.get("id") or not key.get("secret"):
             raise Refused(name + " key")
         write_private(directory / (name + ".json"), {"id": key["id"], "secret": key["secret"]})
         keys[name] = key["id"]
-    record.update(status="onboarded", keys=keys)
+    record.update(status="onboarded", keys=keys, accountId=account_id, space=space)
     (journal or (lambda value: None))(record)
     return record
 

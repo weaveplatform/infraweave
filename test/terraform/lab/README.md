@@ -224,13 +224,24 @@ journal and review.
 
 ```sh
 python3 test/terraform/lab/labctl.py preflight --batch workers-multicloud \
+  --artifacts /private/tmp/worker-artifacts.json --server-image "$server_image" \
   --inputs aws=/private/tmp/aws.json --inputs azure=/private/tmp/azure.json \
   --inputs google=/private/tmp/google.json
 python3 test/terraform/lab/labctl.py run --batch workers-multicloud --fips \
   --helper /private/tmp/infraweave-lab --directory /private/tmp/new-cloud-batch \
+  --artifacts /private/tmp/worker-artifacts.json --server-image "$server_image" \
   --inputs aws=/private/tmp/aws.json --inputs azure=/private/tmp/azure.json \
   --inputs google=/private/tmp/google.json
 ```
+
+`--artifacts` names the `worker-artifacts.json` that `worker-artifacts.yml`
+publishes, and `--server-image` the `image` of the `server-image.json` that
+`server-image.yml` publishes: a release's assets
+(`gh release download v<version> --pattern '*.json'`), or the
+`worker-artifacts` and `server-image` artifacts of a run on `main`
+(`gh run download <run> --name worker-artifacts`). The batch pins them with
+the checkout's `HEAD` commit, so the inputs files never change with a commit
+or a publish.
 
 `preflight` mutates nothing and prints the review. `run` and `up` repeat it in
 the new deployment directory and stop before the platform or any cloud is
@@ -239,6 +250,7 @@ provisioned unless every selected cloud passes:
 | Check | Fails when |
 |---|---|
 | Root | `test/terraform/platform/workers/<cloud>/{cluster,deployment}`, or the platform cloud's `test/terraform/platform/<cloud>`, lacks `versions.tf` or a committed `.terraform.lock.hcl` |
+| Release | No `--artifacts` file, one that is not a schema 1 `worker-artifacts.json` with a 40-hex revision, `@sha256` images and a chart with its `oci://` source and digests, no `--server-image` pinned by `@sha256`, or a checkout whose `HEAD` cannot be read |
 | Inputs | No `--inputs` file, a file readable by group or others, over 64 KiB, carrying private key text, naming another cloud, missing or malformed explicit identifiers, setting a coordinator variable, or requesting pool capacity above the bound |
 | Credentials | The provider CLI's current identity is absent or resolves to another AWS account, Azure tenant/subscription or Google project number |
 | Quota | Regional vCPU headroom (`ec2` quota `L-1216C47A`, `az vm list-usage` cores, the region's `CPUS` quota) is below the bound, or the EKS cluster quota is full in create mode |
@@ -254,8 +266,8 @@ accounts but holds no credential:
 
 ```json
 {"cloud": {"provider": "aws", "identifiers": {"account_id": "...", "region": "..."}},
- "platform": {"image": "ghcr.io/weaveplatform/infraweave@sha256:...", "domain_name": "aws.infraweave-lab.weaveplatform.run",
-              "route53_zone_id": "Z...", "...": "platform/<cloud> variables"},
+ "platform": {"domain_name": "aws.infraweave-lab.weaveplatform.run", "route53_zone_id": "Z...",
+              "...": "platform/<cloud> variables"},
  "cluster": {"...": "cluster/ stage variables"},
  "deployment": {"cluster": {"mode": "create", "name": "..."}, "pools": [{"capacity": 2}], "...": "deployment/ stage variables"}}
 ```
@@ -269,9 +281,16 @@ Google `project_id`/`project_number`/`location`. The controller adds three
 variables to every stage and refuses inputs that set them: `ownership`
 (`owner`, `batch`, an RFC 3339 `expires_at` from the TTL bound, and the
 `io.infraweave.lab.*` labels), `cloud`, and for `deployment/` the validated
-`cluster_stage` output, and `server`, the platform's origin. It sets the
-platform stage's `ownership`, `operator_keys`, `idp` and `idp_image` and
-refuses inputs that set them. Each stage root declares `backend "local" {}`;
+`cluster_stage` output, `server`, the platform's origin, `module_revision`,
+the checkout's `HEAD` commit, and `artifacts`, the `--artifacts` file's
+`revision`, `controller_image`, `bootstrap_image`, `runner_images` and
+`chart`. It sets each Managed pool's `account` and `space` to the ID of the
+account onboarding creates and that account's top space, and refuses a
+Managed pool that sets either; Existing and Public pools keep their own. It
+sets the platform stage's `ownership`, `operator_keys`, `idp`, `idp_image`
+and `image`, the `--server-image`, and refuses inputs that set them. An
+inputs file thus holds only what stays fixed: account identifiers, sizes and
+names. Each stage root declares `backend "local" {}`;
 the controller supplies an owner-private state path.
 
 The `cluster/` stage outputs `cluster = {schema: 1, kind: "worker-cluster",
@@ -283,7 +302,8 @@ completes a verified TLS handshake with that endpoint within the readiness
 bound before the deployment stage runs. The `deployment/` stage outputs the
 contract's `hosting` object; the controller requires its exact field set,
 ownership and TTL, the inputs' cloud identifiers, the cluster stage's ID,
-DNS-label names, `@sha256` artifacts, ULIDs on Existing/Public pools only,
+DNS-label names, `@sha256` artifacts with the pinned revision and controller
+image, ULIDs on Existing/Public pools only,
 capacity within the bound, owner-matching inventory and no private key text.
 It then writes `workers.json` with each selected cloud exactly once and
 validates it before any scenario. The Go harness reads it through
@@ -312,8 +332,12 @@ break-glass credential. The break-glass session configures the provider as
 the organization's OIDC provider and starts its enabling sign-in. Dex's
 password form signs in the test user, whose session becomes the provider's
 admin login and claims the account, and in the account mints a
-`worker-pool-controller` key and a `space-admin` key into the private
-`onboarding/controller.json` and `onboarding/admin.json`. Each step is
+`worker-pool-controller` key and a `space-admin` key, bound to the
+account's top space, into the private `onboarding/controller.json` and
+`onboarding/admin.json`. Before the keys, it reads the account's ID from
+`GET /id`, the read the worker controller makes with its key and compares
+with each Managed pool's `spec.account`, and the top space's slug from
+`GET /spaces`, and records both in the journal's onboarding record. Each step is
 journaled before it can leave something behind. Every deployment's `server`
 is the platform's origin, and setup puts the controller key in the
 `management_credentials_ref` Secret. `workers.json`'s `platform` names the
@@ -399,7 +423,11 @@ GitHub's OIDC token is federated to each cloud. The environment's secrets are
 `WORKERS_AZURE_TENANT_ID`, `WORKERS_AZURE_SUBSCRIPTION_ID`,
 `WORKERS_GOOGLE_WORKLOAD_IDENTITY_PROVIDER`, `WORKERS_GOOGLE_SERVICE_ACCOUNT`
 and one `WORKERS_<CLOUD>_INPUTS` inputs file per cloud, the platform cloud's
-with its `platform` section. The AWS role must
+with its `platform` section. No secret changes with a commit or a publish:
+the workflow downloads the `worker-artifacts` and `server-image` artifacts
+of the `worker-artifacts.yml` and `server-image.yml` runs of the dispatched
+commit, or of their latest successful runs on `main` when it has none, and
+passes them as `--artifacts` and `--server-image`. The AWS role must
 allow four-hour sessions. The `workers-identity` roots of
 [the cloud labs](../platform/README.md) provision these identities and map
 their outputs to the secrets. A selected cloud without its secrets fails
@@ -415,7 +443,8 @@ A fixture platform root and a recorded onboarding stand in for the cloud
 platform; `test_onboard.py` drives `onboard.py` against real HTTPS listeners
 playing the server and Dex. They prove a passing three-cloud batch on one
 platform with redacted evidence and repeated cleanup; deployments pointed at
-the platform with the minted key; a failed onboarding or offboarding still
+the platform with the minted key, the onboarded account and space, and this
+run's revision, worker artifacts and server image; a failed onboarding or offboarding still
 destroying the platform; one cloud's failed apply still cleaning all three; a hosting
 manifest mismatch and an untrusted cluster API failing before any scenario;
 a foreign journal refused before destroy; unknown or remaining cloud resources,
