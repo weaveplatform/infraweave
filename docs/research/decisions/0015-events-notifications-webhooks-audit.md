@@ -411,21 +411,29 @@ flows while the account's organization lacks it ([0018](0018-flows-runtime.md)).
 
 ### Storage
 
-Report 28's `webhooks` (kind `named`, `stack` or `audit`),
-`webhook_secret_headers`, `webhook_deliveries`, `audit_trail_entries`
-(account entries only), `notifications`, `slack_integrations` and
+The tables that exist hold the outbox, its fan-out and the audit trails:
+
+| Table | Key | Purpose |
+|---|---|---|
+| `events` | `(account, id)` | The outbox, and the replay source for streams |
+| `event_consumptions` | `(account, event, consumer)` | The consumers an event was fanned out to, so a fan-out that runs twice enqueues none twice |
+| `event_deliveries` | `(account, event, sink, target, rule_index)` | Fan-out idempotency and delivery state |
+| `audit_trail_entries` | `(account, id)` | The account's trail |
+| `organization_audit_trail_entries` | `(organization, id)` | The organization's trail: entries with an organization and no account |
+| `vcs_pr_comments` | `(integration, repository, pull request, deduplication key)` | Comment ID to edit; decision [0012](0012-vcs-integration-model.md) owns it |
+
+The sinks' tables are planned with the sinks, in P18 and P18b of the
+[implementation plan](../../implementation/plan.md): report 28's
+`webhooks` (kind `named`, `stack` or `audit`), `webhook_secret_headers`,
+`webhook_deliveries`, `notifications`, `slack_integrations` and
 `stack_slack_subscriptions`
 ([28 section 12.9](../reference/28-data-model.md#129-events)), plus:
 
 | Table | Key | Purpose |
 |---|---|---|
-| `events` | `(account, id)` | The outbox, and the replay source for streams |
-| `organization_audit_trail_entries` | `(organization, id)` | The organization's trail: entries with an organization and no account |
-| `event_deliveries` | `(event, sink, target, rule_index)` | Fan-out idempotency and delivery state |
 | `webhook_failure_counts` | `webhook` | Consecutive failures for auto-disable |
 | `slack_app_config` | `account` | The account's Slack workspace installation; the app's own credentials are configuration (`slack.*`, above) |
 | `slack_messages` | `(channel, run or thread key)` | `ts` and `last_state_version` |
-| `vcs_pr_comments` | `(integration, repository, pull request, deduplication key)` | Comment ID to edit; decision [0012](0012-vcs-integration-model.md) owns it |
 | `audit_ship_cursors` | `account` | The audit shipper's position |
 
 A per-stack webhook's endpoint is unique per owner. A duplicate answers 409

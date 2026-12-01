@@ -8,7 +8,11 @@ These records set out infraweave's intended design. Each one gives:
 - the evidence that verifies it.
 
 A decision's status records its design approval, not whether everything it
-describes is implemented.
+describes is implemented. Where an Accepted record and the code disagree,
+the record governs a deliberate design choice, and the code is fixed under a
+bug; where the code holds a choice the record never made, or a detail the
+record left loose, the code governs, and the record is amended in place to
+match it.
 
 Use the [template](TEMPLATE.md) for new decisions and leave out sections that
 would be empty. Integrate amendments into the relevant record, keeping its
