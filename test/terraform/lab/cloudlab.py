@@ -152,7 +152,10 @@ def read_inputs(cloud, path, bounds, platform=False):
     """Read one cloud's operator inputs, which name accounts but hold no secret.
 
     The platform cloud's inputs add a platform section: its root's
-    variables, less those the coordinator sets.
+    variables, less those the coordinator sets. Another cloud's inputs may
+    carry one too, so one file per cloud serves both the batches where that
+    cloud hosts the platform and those where it does not; it is dropped
+    unread there.
     """
     if path is None:
         raise ValueError("no private inputs file was supplied")
@@ -170,8 +173,12 @@ def read_inputs(cloud, path, bounds, platform=False):
     except json.JSONDecodeError:
         raise ValueError("the inputs file is not JSON") from None
     required = {"cloud", "cluster", "deployment"} | ({"platform"} if platform else set())
-    if not isinstance(inputs, dict) or set(inputs) - {"setup"} != required:
-        raise ValueError("inputs must have exactly " + ", ".join(sorted(required)) + " and optionally setup")
+    optional = {"setup"} | (set() if platform else {"platform"})
+    if not isinstance(inputs, dict) or set(inputs) - optional != required:
+        raise ValueError("inputs must have exactly " + ", ".join(sorted(required)) + " and optionally " +
+                         " and ".join(sorted(optional)))
+    if not platform:
+        inputs.pop("platform", None)
     provider = exact(inputs["cloud"], ("provider", "identifiers"), "inputs.cloud")
     if provider["provider"] != cloud:
         raise ValueError("inputs.cloud.provider names another cloud")

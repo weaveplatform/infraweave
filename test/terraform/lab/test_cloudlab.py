@@ -489,10 +489,16 @@ class CloudBatchTests(unittest.TestCase):
         existing["deployment"]["pools"][0].update(mode="Existing", account=ACCOUNT_ID, space="lab")
         path.write_text(json.dumps(existing))
         self.assertEqual(cloud.read_inputs("aws", path, bounds, platform=True)["deployment"]["pools"][0]["space"], "lab")
-        # Only the platform cloud takes a platform section.
+        # Another cloud's platform section is dropped unread, with or without one.
         path.write_text(json.dumps(original))
-        with self.assertRaisesRegex(ValueError, "exactly"):
-            cloud.read_inputs("aws", path, bounds)
+        self.assertNotIn("platform", cloud.read_inputs("aws", path, bounds))
+        without = json.loads(json.dumps(original))
+        without.pop("platform")
+        path.write_text(json.dumps(without))
+        self.assertNotIn("platform", cloud.read_inputs("aws", path, bounds))
+        without["platform"] = {"idp": {}}
+        path.write_text(json.dumps(without))
+        self.assertNotIn("platform", cloud.read_inputs("aws", path, bounds))
         with self.assertRaisesRegex(ValueError, "no private inputs"):
             cloud.read_inputs("aws", None, bounds)
         for value in (["aws"], ["aws=relative.json"], ["other=/x"], ["aws=/a", "aws=/b"]):

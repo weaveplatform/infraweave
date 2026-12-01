@@ -272,7 +272,10 @@ accounts but holds no credential:
  "deployment": {"cluster": {"mode": "create", "name": "..."}, "pools": [{"capacity": 2}], "...": "deployment/ stage variables"}}
 ```
 
-Only the platform cloud's file has `platform`, and it must.
+The platform cloud's file must have `platform`. Another cloud's file may
+have one too, which the coordinator drops unread, so one file per cloud
+serves both its single-cloud batch, where it hosts the platform, and
+`workers-multicloud`, where it does not.
 
 The identifiers name the landing zone's account, subscription or project.
 They follow the [hosting contract's three-cloud mapping](../../../docs/implementation/worker-hosting-contracts.md#three-cloud-mapping-and-compatibility):
@@ -425,8 +428,8 @@ GitHub's OIDC token is federated to each cloud. The environment's secrets are
 `WORKERS_AWS_ROLE`, `WORKERS_AWS_REGION`, `WORKERS_AZURE_CLIENT_ID`,
 `WORKERS_AZURE_TENANT_ID`, `WORKERS_AZURE_SUBSCRIPTION_ID`,
 `WORKERS_GOOGLE_WORKLOAD_IDENTITY_PROVIDER`, `WORKERS_GOOGLE_SERVICE_ACCOUNT`
-and one `WORKERS_<CLOUD>_INPUTS` inputs file per cloud, the platform cloud's
-with its `platform` section. No secret changes with a commit or a publish:
+and one `WORKERS_<CLOUD>_INPUTS` inputs file per cloud, each with its
+`platform` section. No secret changes with a commit or a publish:
 the workflow downloads the `worker-artifacts` and `server-image` artifacts
 of the `worker-artifacts.yml` and `server-image.yml` runs of the dispatched
 commit, or of their latest successful runs on `main` when it has none, and
