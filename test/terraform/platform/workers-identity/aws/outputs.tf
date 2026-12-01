@@ -24,3 +24,16 @@ output "stage_scope" {
 output "google_role_arns" {
   value = { for name, r in aws_iam_role.google : name => r.arn }
 }
+
+# The roles Azure-hosted processes assume, by name: the server's
+# cloud.aws.role_arn and the launchers' launcher.cloud.aws.role_arn.
+output "azure_role_arns" {
+  value = { for name, r in aws_iam_role.azure : name => r.arn }
+}
+
+# The account's outbound identity federation issuer: the issuer of the
+# Entra federated credentials and AWS_IAM_ROLE pools that trust the
+# AWS-hosted roles, null while the federation is off.
+output "web_identity_issuer" {
+  value = one(aws_iam_outbound_web_identity_federation.this[*].issuer_identifier)
+}

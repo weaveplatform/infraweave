@@ -47,6 +47,9 @@ type entraSteps struct {
 	// they hold from identitySrv, once a scenario gives them one.
 	identity    *identityfake.Fake
 	identitySrv *httptest.Server
+	// direct are the URLs of the other fakes whose issuers Entra ID
+	// discovers directly rather than through the replica.
+	direct []string
 }
 
 func (e *entraSteps) register(sc *godog.ScenarioContext) {

@@ -88,7 +88,14 @@ run's log masks. How it assumes follows the integration's
   trust `accounts.google.com` with the IAM service account's unique ID:
   the controller assumes it with the account's ID token for
   `sts.amazonaws.com`, and each integration's role from that session,
-  chained, so for an hour at most. Grant
+  chained, so for an hour at most. On AKS, set `cloud.aws.identity:
+  azure`, `cloud.aws.roleArn` and `cloud.aws.audience`, the client ID of
+  an Entra application that accepts v2.0 tokens, give the service account
+  a workload identity with the `azure.workload.identity/client-id`
+  annotation (the chart labels the Pod for the webhook), and have
+  the role trust an IAM OIDC provider of
+  `https://login.microsoftonline.com/{tenant}/v2.0`, whose client ID is
+  that application's, with the identity's object ID as `sub`. Grant
   that IAM role `sts:AssumeRole` (and `sts:TagSession` when the
   integration tags its sessions) on each integration's role, and name it
   in each integration role's trust policy with the `sts:ExternalId`
@@ -104,8 +111,11 @@ Either way the controller reaches AWS STS over HTTPS, so with
 integration's region, or for one that names none the AWS SDK's region,
 `us-east-1` when the Pod has none. With `cloud.aws.identity: gcp` it
 also reads the GKE metadata server, which serves the node's
-`169.254.169.254` on port 80, and calls the region's STS endpoint once
-an hour for its own session.
+`169.254.169.254` on port 80, and with `azure` it reaches Entra ID's
+authority; either way it calls the region's STS endpoint once an hour
+for its own session. A `WORKER_IDENTITY` Azure integration on a pool
+that declares `AWS_IAM_ROLE` calls the region's STS endpoint for
+`sts:GetWebIdentityToken` before each phase.
 
 ## Several installations
 

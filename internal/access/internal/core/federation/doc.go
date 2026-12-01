@@ -16,9 +16,12 @@
 // followed by "/" and the account's slug, whose spacePath is SpacePath's
 // of the space's ancestry, and whose scope is Scope's for the run's type,
 // the phase its handover starts and its stack's autodeploy; a parse run
-// gets none, ErrNoToken.
+// gets none, ErrNoToken. NewAssertion builds the server's own
+// assertion for an audience, an Assertion: the issuer, PlatformSubject,
+// which holds a "." no run's subject can, a jti and PlatformTTL.
 //
 // ref: decision 0006 § "OIDC federation token"
+// ref: decision 0006 § "The server's identity across clouds"
 // ref: report 12 sections 6.3, 6.4 and 6.5
 //
 // # Input and output

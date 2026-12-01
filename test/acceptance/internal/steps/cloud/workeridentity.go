@@ -91,7 +91,8 @@ func (e *entraSteps) workerIdentity(oid, uid string) error {
 }
 
 // issuerClient is the client Entra ID discovers issuers with: the
-// launchers' identities' directly, and the rest through the replica
+// launchers' identities' and those under a URL in e.direct directly, and
+// the rest through the replica
 // serveRuns names, or directly before it names one.
 func (e *entraSteps) issuerClient() *http.Client {
 	return &http.Client{Transport: issuers{e: e}, Timeout: 30 * time.Second}
@@ -100,7 +101,11 @@ func (e *entraSteps) issuerClient() *http.Client {
 type issuers struct{ e *entraSteps }
 
 func (i issuers) RoundTrip(r *http.Request) (*http.Response, error) {
-	if i.e.replica == "" || (i.e.identitySrv != nil && strings.HasPrefix(r.URL.String(), i.e.identitySrv.URL+"/")) {
+	direct := i.e.replica == "" || (i.e.identitySrv != nil && strings.HasPrefix(r.URL.String(), i.e.identitySrv.URL+"/"))
+	for _, base := range i.e.direct {
+		direct = direct || strings.HasPrefix(r.URL.String(), base+"/")
+	}
+	if direct {
 		return http.DefaultTransport.RoundTrip(r) //nolint:wrapcheck // the transport's own error
 	}
 	return toReplica{w: i.e.w, replica: i.e.replica}.RoundTrip(r)

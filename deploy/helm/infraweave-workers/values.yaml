@@ -63,11 +63,15 @@ toolMirror: ""
 # Identity; gcp assumes aws.roleArn with the controller's Google service
 # account, which on GKE needs serviceAccount.annotations to bind the
 # Kubernetes service account to an IAM service account, since only that
-# form of Workload Identity Federation answers ID tokens.
+# form of Workload Identity Federation answers ID tokens; azure assumes
+# aws.roleArn with the controller's AKS workload identity's token for the
+# Entra application aws.audience names, whose v2.0 issuer an IAM OIDC
+# provider trusts.
 cloud:
   aws:
     identity: default
     roleArn: ""
+    audience: ""
 
 # serviceAccount.annotations are set on the controller's service account,
 # such as iam.gke.io/gcp-service-account or eks.amazonaws.com/role-arn.

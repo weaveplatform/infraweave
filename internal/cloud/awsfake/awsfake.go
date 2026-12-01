@@ -98,13 +98,17 @@ type Call struct {
 	// refused before it verified.
 	Claims   federationtest.Claims
 	Verified bool
+	// Audiences are a GetWebIdentityToken's audiences, in order.
+	Audiences []string
 }
 
-// Issued are the temporary credentials an AssumeRole answered.
+// Issued are the temporary credentials an AssumeRole answered, or the
+// token a GetWebIdentityToken did.
 type Issued struct {
-	AccessKeyID     string
-	SecretAccessKey string
-	SessionToken    string
+	AccessKeyID      string
+	SecretAccessKey  string
+	SessionToken     string
+	WebIdentityToken string
 }
 
 // caller is an identity requests are signed as. role is the IAM role a
@@ -131,6 +135,13 @@ type Fake struct {
 	google     string
 	web        map[string][]statement
 	verifier   *federationtest.Verifier
+	// outbound is each account's outbound issuer once its federation is
+	// on, and outboundKeys what those issuers sign with.
+	outbound     map[string]string
+	outboundKeys outboundKeys
+	// sessions are the access key IDs of the host sessions AddSession
+	// registered, whose credentials the fake hands out.
+	sessions map[string]bool
 	// inflight counts the requests still being answered, whose calls are
 	// recorded after their answers are written; idle is signalled when it
 	// reaches zero, so Calls and Reset never see a call land after them.
@@ -144,12 +155,15 @@ func New() *Fake {
 	f := &Fake{
 		callers: map[string]caller{}, roles: map[string]Role{}, roleFaults: map[string]Fault{},
 		providers: map[string]OIDCProvider{}, web: map[string][]statement{}, verifier: federationtest.NewVerifier(),
+		outbound: map[string]string{}, sessions: map[string]bool{},
 	}
 	f.idle = sync.NewCond(&f.mu)
 	r := chi.NewRouter()
 	r.Use(f.track)
 	r.Post("/", f.serve)
 	r.Get("/", f.serve)
+	f.outboundRoutes(r)
+	f.sessionRoutes(r)
 	f.router = r
 	return f
 }
@@ -234,6 +248,7 @@ func (f *Fake) Calls() []Call {
 		out[i].Tags = maps.Clone(out[i].Tags)
 		out[i].TransitiveTagKeys = slices.Clone(out[i].TransitiveTagKeys)
 		out[i].Claims = maps.Clone(out[i].Claims)
+		out[i].Audiences = slices.Clone(out[i].Audiences)
 	}
 	return out
 }
@@ -269,6 +284,8 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 		status, code, c.Issued = f.assumeRole(w, c, r.Form.Has("DurationSeconds"))
 	case "AssumeRoleWithWebIdentity":
 		status, code = f.assumeRoleWithWebIdentity(w, r, &c)
+	case "GetWebIdentityToken":
+		status, code = f.getWebIdentityToken(w, r, &c)
 	default:
 		status, code = http.StatusBadRequest, "InvalidAction"
 		writeError(w, status, code, fmt.Sprintf("Could not find operation %s for version 2011-06-15", c.Action))

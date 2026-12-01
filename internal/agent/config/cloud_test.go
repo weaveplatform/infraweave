@@ -28,7 +28,7 @@ func TestUnitLoadCloud(t *testing.T) {
 		!strings.Contains(err.Error(), "invalid keys") {
 		t.Fatalf("an unknown key: %v", err)
 	}
-	t.Setenv("INFRAWEAVE_LAUNCHER_CLOUD_AWS_IDENTITY", "azure")
+	t.Setenv("INFRAWEAVE_LAUNCHER_CLOUD_AWS_IDENTITY", "aws")
 	if _, err := load(t); !errors.Is(err, config.ErrConfig) || !strings.Contains(err.Error(), "launcher.cloud.aws.identity") {
 		t.Fatalf("an unknown identity: %v", err)
 	}
@@ -46,6 +46,10 @@ func TestUnitCloudAWSValidate(t *testing.T) {
 		{config.CloudAWS{Identity: config.AWSIdentityGCP, RoleARN: "arn:aws:iam::333333333333:user/x"}, false},
 		{config.CloudAWS{RoleARN: gcpRole}, false},
 		{config.CloudAWS{Identity: "GCP", RoleARN: gcpRole}, false},
+		{config.CloudAWS{Identity: config.AWSIdentityAzure, RoleARN: gcpRole, Audience: "api://infraweave-aws"}, true},
+		{config.CloudAWS{Identity: config.AWSIdentityAzure, RoleARN: gcpRole}, false},
+		{config.CloudAWS{Identity: config.AWSIdentityAzure, Audience: "api://infraweave-aws"}, false},
+		{config.CloudAWS{Identity: config.AWSIdentityGCP, RoleARN: gcpRole, Audience: "api://infraweave-aws"}, false},
 	} {
 		err := c.aws.Validate("x.cloud.aws")
 		if (err == nil) != c.ok || err != nil && (!errors.Is(err, config.ErrConfig) || !strings.Contains(err.Error(), ": x.cloud.aws.")) {

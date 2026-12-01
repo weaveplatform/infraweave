@@ -19,11 +19,13 @@ var _ workersapi.PoolIdentities = (*Service)(nil)
 const maxIdentityClaim = 600
 
 // The subjects each provider's tokens carry: a managed identity's object
-// ID, a GUID, and a Google service account's unique ID, a run of decimal
-// numerals.
+// ID, a GUID, a Google service account's unique ID, a run of decimal
+// numerals, and an IAM role's ARN in any partition, which STS's outbound
+// identity federation names a role's session by.
 var (
 	objectID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	uniqueID = regexp.MustCompile(`^[0-9]{1,64}$`)
+	roleARN  = regexp.MustCompile(`^arn:aws[\w-]*:iam::\d{12}:role/[\w+=,.@/-]+$`)
 )
 
 // checkIdentity refuses each part of id, the identity a pool declares, a
@@ -46,8 +48,12 @@ func checkIdentity(id workersapi.WorkerIdentity) []kernel.FieldError {
 		if !uniqueID.MatchString(id.Subject) {
 			add("subject", kernel.ReasonFormat, "A service account's subject is its unique ID, a run of decimal numerals.")
 		}
+	case workersapi.IdentityAWSRole:
+		if !roleARN.MatchString(id.Subject) {
+			add("subject", kernel.ReasonFormat, "An IAM role's subject is its ARN, arn:aws:iam::<account>:role/<name>.")
+		}
 	default:
-		add("provider", kernel.ReasonFormat, "The provider is AZURE_MANAGED_IDENTITY or GOOGLE_SERVICE_ACCOUNT.")
+		add("provider", kernel.ReasonFormat, "The provider is AZURE_MANAGED_IDENTITY, GOOGLE_SERVICE_ACCOUNT or AWS_IAM_ROLE.")
 	}
 	return errs
 }

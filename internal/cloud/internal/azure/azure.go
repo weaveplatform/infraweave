@@ -26,7 +26,7 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/core"
-	"github.com/weaveplatform/infraweave/internal/cloud/internal/gcpidentity"
+	"github.com/weaveplatform/infraweave/internal/cloud/internal/hostidentity"
 )
 
 // The public cloud's endpoints, which Settings' empty fields mean.
@@ -73,19 +73,25 @@ type Settings struct {
 	// authority and Graph, such as a proxy's or a test's.
 	CAFile string `mapstructure:"ca_file"`
 	// Identity is how the server signs in as the application:
-	// IdentityDefault, azidentity's default chain, or IdentityGCP, a
-	// client assertion that is an ID token of the host's Google service
-	// account, which a federated identity credential of the application
-	// trusts.
+	// IdentityDefault, azidentity's default chain, or a client assertion
+	// that a federated identity credential of the application trusts:
+	// IdentityGCP, an ID token of the host's Google service account;
+	// IdentityAWS, a JWT of the host's IAM role that AWS's outbound
+	// identity federation issues; or IdentityPlatform, the server's own
+	// assertion, signed with its federation key under the platform's
+	// issuer.
 	Identity string `mapstructure:"identity"`
 }
 
 // The ways Settings.Identity names of signing in as the operator's
-// application: azidentity's default chain, also what empty means, and
-// the Google service account of the server's Google Cloud host.
+// application: azidentity's default chain, also what empty means, the
+// Google service account of the server's Google Cloud host, the IAM
+// role of its AWS host, and the server's own federation key.
 const (
-	IdentityDefault = "default"
-	IdentityGCP     = "gcp"
+	IdentityDefault  = "default"
+	IdentityGCP      = "gcp"
+	IdentityAWS      = "aws"
+	IdentityPlatform = "platform"
 )
 
 // Configured reports whether the installation has an application to
@@ -102,10 +108,10 @@ var ErrSettings = errors.New("invalid cloud.azure setting")
 func (s Settings) Validate(getenv func(string) string) error {
 	var errs []error
 	switch s.Identity {
-	case "", IdentityDefault, IdentityGCP:
+	case "", IdentityDefault, IdentityGCP, IdentityAWS, IdentityPlatform:
 	default:
-		errs = append(errs, fmt.Errorf("%w: cloud.azure.identity %q is neither %s nor %s",
-			ErrSettings, s.Identity, IdentityDefault, IdentityGCP))
+		errs = append(errs, fmt.Errorf("%w: cloud.azure.identity %q is none of %s, %s, %s and %s",
+			ErrSettings, s.Identity, IdentityDefault, IdentityGCP, IdentityAWS, IdentityPlatform))
 	}
 	if !s.Configured() {
 		return errors.Join(errs...)
@@ -220,7 +226,17 @@ type Options struct {
 	// Deadline bounds a call whose context has no deadline;
 	// DefaultDeadline when zero.
 	Deadline time.Duration
+	// AWS is the host's IAM role that IdentityAWS signs in with,
+	// hostidentity.NewAWS's at the SDK's STS endpoint when nil.
+	AWS hostidentity.Source
+	// Platform is the server's own assertion that IdentityPlatform signs
+	// in with; without it every such sign-in fails with ErrNoPlatform.
+	Platform hostidentity.Source
 }
+
+// ErrNoPlatform is IdentityPlatform on a client given no platform
+// assertion.
+var ErrNoPlatform = errors.New("azure: no platform assertion to sign in with")
 
 // The retry delays and the bound of a call without a deadline. Graph
 // asks a throttled client to wait seconds, and an object it has just
@@ -241,7 +257,7 @@ const replicationRetries = 4
 type Client struct {
 	settings Settings
 	opts     Options
-	google   gcpidentity.Source
+	host     hostidentity.Source
 
 	mu       sync.Mutex
 	pipeline *runtime.Pipeline
@@ -256,7 +272,22 @@ func New(s Settings, o Options) *Client {
 	if o.Deadline <= 0 {
 		o.Deadline = DefaultDeadline
 	}
-	return &Client{settings: s, opts: o, google: gcpidentity.NewMetadata(nil)}
+	c := &Client{settings: s, opts: o}
+	switch s.Identity {
+	case IdentityGCP:
+		c.host = hostidentity.NewMetadata(nil)
+	case IdentityAWS:
+		c.host = o.AWS
+		if c.host == nil {
+			c.host = hostidentity.NewAWS("")
+		}
+	case IdentityPlatform:
+		c.host = o.Platform
+		if c.host == nil {
+			c.host = hostidentity.Func(func(context.Context, string) (string, error) { return "", ErrNoPlatform })
+		}
+	}
+	return c
 }
 
 // graph is Graph's base URL.
@@ -283,9 +314,9 @@ func (c *Client) load() (*runtime.Pipeline, error) {
 	// valid, which a sovereign cloud's or a test's is not.
 	noDiscovery := c.settings.AuthorityHost != ""
 	var cred azcore.TokenCredential
-	if c.settings.Identity == IdentityGCP {
+	if c.host != nil {
 		cred, err = azidentity.NewClientAssertionCredential(c.settings.TenantID, c.settings.ClientID,
-			gcpidentity.Assertion(c.google), &azidentity.ClientAssertionCredentialOptions{
+			hostidentity.Assertion(c.host, hostidentity.EntraAudience), &azidentity.ClientAssertionCredentialOptions{
 				ClientOptions: o, DisableInstanceDiscovery: noDiscovery,
 			})
 	} else {

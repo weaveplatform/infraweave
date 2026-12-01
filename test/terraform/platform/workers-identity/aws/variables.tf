@@ -84,3 +84,50 @@ variable "google_assumable_roles" {
   type        = list(string)
   default     = []
 }
+
+variable "azure_tenant_id" {
+  description = "The Entra tenant of the managed identities of infraweave processes hosted on Azure, whose v2.0 issuer the IAM OIDC provider trusts. Null creates no provider or role."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.azure_tenant_id == null || can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", var.azure_tenant_id))
+    error_message = "azure_tenant_id must be a lowercase GUID."
+  }
+}
+
+variable "azure_application_client_id" {
+  description = "The client ID of the Entra application the managed identities' tokens are for: the IAM OIDC provider's one client ID and the processes' cloud.aws.audience. Its manifest asks for v2.0 access tokens."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.azure_application_client_id == null || can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", var.azure_application_client_id))
+    error_message = "azure_application_client_id must be a lowercase GUID."
+  }
+}
+
+variable "azure_managed_identities" {
+  description = "The managed identities of infraweave processes hosted on Azure, by the name of their role (infraweave-azure-<name>), as object IDs: the server's and the launchers'. Empty, or a null azure_tenant_id, creates no role."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition = alltrue([
+      for name, id in var.azure_managed_identities : can(regex("^[a-z][a-z0-9-]{0,40}$", name)) && can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", id))
+    ])
+    error_message = "azure_managed_identities maps lowercase role names to lowercase object ID GUIDs."
+  }
+}
+
+variable "azure_assumable_roles" {
+  description = "The role ARNs, patterns allowed, that the Azure-hosted roles may assume from their sessions: the AWS integrations' roles. Empty allows the lab account's iwlab-* roles."
+  type        = list(string)
+  default     = []
+}
+
+variable "entra_web_identity_roles" {
+  description = "The names of the roles of infraweave processes hosted on AWS that sign in to Entra ID with their web identity tokens: the server's and the launchers'. Non-empty turns on the account's outbound identity federation."
+  type        = list(string)
+  default     = []
+}

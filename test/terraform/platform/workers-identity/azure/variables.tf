@@ -62,3 +62,38 @@ variable "google_service_accounts" {
     error_message = "google_service_accounts maps lowercase names to 21-digit service account unique IDs."
   }
 }
+
+variable "aws_web_identity_issuer" {
+  description = "The AWS account's outbound identity federation issuer, https://<id>.tokens.sts.global.api.aws: workers-identity/aws's web_identity_issuer. Null adds no credential for AWS-hosted servers."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.aws_web_identity_issuer == null || can(regex("^https://[a-z0-9-]+\\.tokens\\.sts\\.global\\.api\\.aws$", var.aws_web_identity_issuer))
+    error_message = "aws_web_identity_issuer must be an AWS outbound identity federation issuer."
+  }
+}
+
+variable "aws_roles" {
+  description = "The roles of infraweave servers hosted on AWS that sign in as entra_application_object_id with their web identity tokens, by name, as role ARNs."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition = alltrue([
+      for name, arn in var.aws_roles : can(regex("^[a-z][a-z0-9-]{0,40}$", name)) && can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:role/.+$", arn))
+    ])
+    error_message = "aws_roles maps lowercase names to IAM role ARNs."
+  }
+}
+
+variable "platform_federation_issuer" {
+  description = "The federation issuer of an infraweave server that signs in with its own assertions, cloud.azure.identity platform: its auth.federation.issuer or server.public_url. Null adds no such credential."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.platform_federation_issuer == null || can(regex("^https://[^/?#]+(/[^?#]*)?$", var.platform_federation_issuer))
+    error_message = "platform_federation_issuer must be an https URL."
+  }
+}
