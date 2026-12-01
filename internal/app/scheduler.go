@@ -96,8 +96,9 @@ var errNotListening = errors.New("the queue's listening connection is down")
 // startScheduler starts the scheduler role: the queue's workers with the
 // platform's handlers, the domains' jobs, the outbox's fan-out and
 // consumption and blob.delete over store, the one full objectstore.Store
-// of the process, and the ticker over periodic_tasks, after registering
-// the periodic tasks in the database. ent decides whether a job's account
+// of the process, and the ticker over periodic_tasks and the domains'
+// sources, such as the schedules domain's scheduled_jobs, after
+// registering the periodic tasks in the database. ent decides whether a job's account
 // may run its kind's feature, so a downgraded organization's jobs
 // complete as skipped. Their wake-ups come through l, which the caller
 // runs. A registration that fails fails startup. The returned stop ends
@@ -117,6 +118,7 @@ func startScheduler(
 	events *outbox.Outbox,
 	store objectstore.Store,
 	domainTasks []cron.Task,
+	domainSources []cron.Source,
 	domainJobs []queue.Registration,
 	ent queue.Entitlements,
 	log *slog.Logger,
@@ -159,7 +161,8 @@ func startScheduler(
 		return nil
 	})
 	workers := queue.NewWorkers(q, reg, c.Queue, ent, wake.C, log, owner())
-	ticker := cron.NewTicker(db.Primary(), c.Queue.SchedulerTick, log, tasks)
+	ticker := cron.NewTicker(db.Primary(), c.Queue.SchedulerTick, log,
+		append([]cron.Source{tasks}, domainSources...)...)
 
 	// The roles run on contexts of their own: ctx ends when the shutdown
 	// begins, and they must keep working until the HTTP drain is over.

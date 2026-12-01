@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -57,9 +58,10 @@ var environment = crypt.Column{
 // SealedColumns are the schedules stream's sealed columns.
 func SealedColumns() []crypt.Column { return []crypt.Column{environment} }
 
-// Sealer seals a column's values; crypt.Keyring is one.
+// Sealer seals a column's values and opens them; crypt.Keyring is one.
 type Sealer interface {
 	SealColumn(ctx context.Context, c crypt.Column, pk []string, plaintext []byte) ([]byte, error)
+	OpenColumn(ctx context.Context, c crypt.Column, pk []string, sealed []byte) (crypt.Value, error)
 }
 
 // DB is the pool the store queries, and begins a transaction on for a
@@ -83,15 +85,18 @@ var _ core.Store = (*Store)(nil)
 
 // columns are a schedule's columns as scan reads them.
 const columns = `account_id, id, stack_id, kind, coalesce(name, ''), coalesce(command, ''),
-	cron_schedule, coalesce(timezone, ''), timestamp_schedule, next_fire_at,
+	cron_schedule, coalesce(timezone, ''), timestamp_schedule, next_fire_at, fired_at,
 	should_delete_resources, runtime_config, created_at, updated_at, version`
 
-func scan(row pgx.Row) (core.Schedule, error) {
+// scan reads a row of columns, and then into more.
+func scan(row pgx.Row, more ...any) (core.Schedule, error) {
 	var s core.Schedule
 	var runtime []byte
-	err := row.Scan(&s.Account, &s.ID, &s.Stack, &s.Kind, &s.Name, &s.Command, &s.Cron,
-		&s.Timezone, &s.Timestamp, &s.NextFire, &s.DeleteResources, &runtime, &s.CreatedAt,
-		&s.UpdatedAt, &s.Version)
+	err := row.Scan(append([]any{
+		&s.Account, &s.ID, &s.Stack, &s.Kind, &s.Name, &s.Command,
+		&s.Cron, &s.Timezone, &s.Timestamp, &s.NextFire, &s.FiredAt, &s.DeleteResources, &runtime,
+		&s.CreatedAt, &s.UpdatedAt, &s.Version,
+	}, more...)...)
 	if runtime != nil {
 		s.RuntimeConfig = runtime
 	}
@@ -163,8 +168,8 @@ func (st *Store) Create(ctx context.Context, s core.Schedule) error {
 	return nil
 }
 
-// Write replaces the schedule's fields and sets its version, keeping its
-// sealed environment when keepEnvironment is set.
+// Write replaces the schedule's fields, sets its version and clears its
+// fired_at, keeping its sealed environment when keepEnvironment is set.
 func (st *Store) Write(ctx context.Context, s core.Schedule, keepEnvironment bool) error {
 	sealed, err := st.sealed(ctx, s)
 	if err != nil {
@@ -174,7 +179,7 @@ func (st *Store) Write(ctx context.Context, s core.Schedule, keepEnvironment boo
 			cron_schedule = $5, timezone = $6, timestamp_schedule = $7, next_fire_at = $8,
 			should_delete_resources = $9, runtime_config = $10,
 			runtime_environment_sealed = CASE WHEN $11 THEN runtime_environment_sealed ELSE $12 END,
-			updated_at = $13, version = $14
+			updated_at = $13, version = $14, fired_at = NULL
 		WHERE account_id = $1 AND id = $2`,
 		s.Account, s.ID, nullable(s.Name), nullable(s.Command), s.Cron, nullable(s.Timezone),
 		s.Timestamp, s.NextFire, s.DeleteResources, jsonb(s.RuntimeConfig), keepEnvironment,
@@ -256,4 +261,78 @@ func (st *Store) Purge(ctx context.Context, acct kernel.AccountID, batch int) (b
 func (st *Store) Audit(ctx context.Context, e kernel.AuditEntry) error {
 	_, err := audit.Record(ctx, e)
 	return err //nolint:wrapcheck // the trail names the write
+}
+
+// Due locks up to limit schedules due at now, earliest first, passing
+// over rows another transaction holds.
+func (st *Store) Due(ctx context.Context, now time.Time, limit int) ([]core.Schedule, error) {
+	rows, err := tx.Q(ctx, st.db).Query(ctx, `SELECT `+columns+` FROM scheduled_jobs
+		WHERE next_fire_at <= $1 ORDER BY next_fire_at, account_id, id LIMIT $2
+		FOR UPDATE SKIP LOCKED`, now, limit)
+	if err != nil {
+		return nil, fmt.Errorf("schedules: read due schedules: %w", sql.Unavailable(err))
+	}
+	due, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (core.Schedule, error) {
+		return scan(r)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("schedules: read due schedules: %w", sql.Unavailable(err))
+	}
+	return due, nil
+}
+
+// Advance sets each schedule's next fire time in one statement.
+func (st *Store) Advance(ctx context.Context, next []core.Next) error {
+	accounts := make([]kernel.AccountID, len(next))
+	ids := make([]kernel.ULID, len(next))
+	ats := make([]*time.Time, len(next))
+	for i, n := range next {
+		accounts[i], ids[i], ats[i] = n.Account, n.ID, n.At
+	}
+	if _, err := tx.Q(ctx, st.db).Exec(ctx, `UPDATE scheduled_jobs s SET next_fire_at = n.at
+		FROM unnest($1::uuid[], $2::uuid[], $3::timestamptz[]) AS n(account_id, id, at)
+		WHERE s.account_id = n.account_id AND s.id = n.id`, accounts, ids, ats); err != nil {
+		return fmt.Errorf("schedules: advance schedules: %w", sql.Unavailable(err))
+	}
+	return nil
+}
+
+// Firing reads acct's schedule id locked FOR UPDATE, with its environment
+// opened.
+func (st *Store) Firing(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (core.Schedule, error) {
+	var sealed []byte
+	s, err := scan(tx.Q(ctx, st.db).QueryRow(ctx, `SELECT `+columns+`, runtime_environment_sealed
+		FROM scheduled_jobs WHERE account_id = $1 AND id = $2 FOR UPDATE`, acct, id), &sealed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return core.Schedule{}, core.ErrNotFound
+	}
+	if err != nil {
+		return core.Schedule{}, fmt.Errorf("schedules: read schedule %s: %w", id, sql.Unavailable(err))
+	}
+	if sealed == nil {
+		return s, nil
+	}
+	plain, err := st.seal.OpenColumn(ctx, environment, []string{acct.UUID(), id.UUID()}, sealed)
+	if err != nil {
+		return core.Schedule{}, fmt.Errorf("schedules: open the environment of %s: %w", id, err)
+	}
+	var vs []variable
+	if err := json.Unmarshal(plain.Reveal(), &vs); err != nil {
+		return core.Schedule{}, fmt.Errorf("schedules: decode the environment of %s: %w", id, err)
+	}
+	for _, v := range vs {
+		s.Environment = append(s.Environment, runsapi.Variable{Name: v.Key, Value: v.Value})
+	}
+	return s, nil
+}
+
+// Fired records at as the schedule's fired_at and, when next is set,
+// moves its next fire time there.
+func (st *Store) Fired(ctx context.Context, acct kernel.AccountID, id kernel.ULID, at time.Time, next *time.Time) error {
+	if _, err := tx.Q(ctx, st.db).Exec(ctx, `UPDATE scheduled_jobs
+		SET fired_at = $3, next_fire_at = coalesce($4, next_fire_at)
+		WHERE account_id = $1 AND id = $2`, acct, id, at, next); err != nil {
+		return fmt.Errorf("schedules: record schedule %s's fire: %w", id, sql.Unavailable(err))
+	}
+	return nil
 }

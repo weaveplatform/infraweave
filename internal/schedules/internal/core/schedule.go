@@ -36,7 +36,9 @@ const UTC = "UTC"
 // stores it, nil when it sets none, with its variables' values in
 // Environment, which the store seals; and DeleteResources whether a delete
 // destroys the stack's resources first. NextFire is the next time it
-// fires, nil once a timestamp has fired. Version counts its writes.
+// fires, nil once a timestamp has fired, and FiredAt the latest fire time
+// a fire job acted on, nil until one did and again after each write.
+// Version counts its writes.
 type Schedule struct {
 	Account         kernel.AccountID
 	ID              kernel.ULID
@@ -48,6 +50,7 @@ type Schedule struct {
 	Timezone        string
 	Timestamp       *time.Time
 	NextFire        *time.Time
+	FiredAt         *time.Time
 	DeleteResources bool
 	RuntimeConfig   json.RawMessage
 	Environment     []runsapi.Variable

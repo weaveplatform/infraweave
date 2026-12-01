@@ -273,6 +273,10 @@ func TestAccDependencyRoutes(t *testing.T) {
 		if p := answered(t, err); p.Status != 409 || !strings.Contains(p.Detail, ": a;") {
 			t.Errorf("deleting b with destroyResources %t = %+v", destroy, p)
 		}
+		err = f.svc.DeleteStack(ctx, f.acct, stacks["b"].ID, destroy, "schedule/b")
+		if inv, ok := errors.AsType[*kernel.Invalid](err); !ok || !strings.Contains(inv.Detail, ": a;") {
+			t.Errorf("a decided delete of b with destroy %t = %v", destroy, err)
+		}
 	}
 	if _, err = s.StackDelete(admin, api.StackDeleteRequestObject{StackId: "a"}); err != nil {
 		t.Fatal(err)

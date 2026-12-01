@@ -30,8 +30,9 @@ type db struct{}
 
 func (db) BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error) { return noTx{}, nil }
 
-// memory is a core.Store over a map.
+// memory is a core.Store over a map; firing is not the handlers'.
 type memory struct {
+	core.Store
 	mu   sync.Mutex
 	rows map[kernel.ULID]core.Schedule
 }

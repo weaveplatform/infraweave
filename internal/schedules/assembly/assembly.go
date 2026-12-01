@@ -2,11 +2,14 @@ package assembly
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/cron"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
+	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
@@ -31,7 +34,10 @@ func SealedColumns() []crypt.Column { return pg.SealedColumns() }
 // variables are sealed under, the stacks a schedule names and holds, the
 // authorizer that decides a custom runtime configuration's extra action,
 // the runs domain's check of that configuration, and the clock a cron
-// schedule's next time is computed from, time.Now when nil.
+// schedule's next time is computed from, time.Now when nil. Firing takes
+// the queue its fire jobs run on, the runs domain's creation of a
+// scheduled run or task, the stacks domain's delete of a stack, and the
+// logger a fire that created nothing is logged to.
 type Deps struct {
 	DB      pg.DB
 	Keys    pg.Sealer
@@ -39,6 +45,10 @@ type Deps struct {
 	Authz   accessapi.Authorizer
 	Runtime runsapi.RuntimeConfigs
 	Now     func() time.Time
+	Jobs    core.Jobs
+	Creator runsapi.Creator
+	Deletes stacksapi.StackDeletes
+	Log     *slog.Logger
 }
 
 // Domain is the schedules domain, constructed once per process.
@@ -53,6 +63,7 @@ func New(d Deps) *Domain {
 	store := pg.New(d.DB, d.Keys)
 	svc := core.New(core.Deps{
 		Store: store, DB: d.DB, Stacks: d.Stacks, Authz: d.Authz, Runtime: d.Runtime, Now: d.Now,
+		Jobs: d.Jobs, Creator: d.Creator, Deletes: d.Deletes, Log: d.Log,
 	})
 	return &Domain{svc: svc, store: store, api: http.New(svc)}
 }
@@ -71,6 +82,19 @@ func (d *Domain) Purge(ctx context.Context, acct kernel.AccountID) error {
 			return err //nolint:wrapcheck // the store names the purge
 		}
 	}
+}
+
+// Source is the scheduled_jobs table as the scheduler's ticker fires it:
+// each due schedule enqueues one fire job however many replicas tick.
+func (d *Domain) Source() cron.Source { return d.svc.Source() }
+
+// Jobs are the fire job's registration, which the scheduler runs only for
+// an account whose entitlement includes scheduling.
+func (d *Domain) Jobs() []queue.Registration {
+	return []queue.Registration{{
+		Kind: core.FireKind, Handler: d.svc.Handle,
+		Options: queue.HandlerOptions{Feature: core.Feature},
+	}}
 }
 
 // StackGuard is the domain's say in the stacks domain's stack deletes and
