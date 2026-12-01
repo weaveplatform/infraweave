@@ -149,6 +149,9 @@ func assumeFailed(i Integration, err error) error {
 	if errors.Is(err, ErrUnsupported) {
 		return &kernel.Invalid{Detail: prefix + ": the installation holds no AWS credentials."}
 	}
+	if upstream, ok := errors.AsType[*Upstream](err); ok && upstream.Identity {
+		return &kernel.Invalid{Detail: fmt.Sprintf("%s: %s.", prefix, IdentityDetail(upstream.Code))}
+	}
 	if upstream, ok := errors.AsType[*Upstream](err); ok {
 		return &kernel.Invalid{Detail: fmt.Sprintf("%s: AWS STS failed: %s.", prefix, cmp.Or(upstream.Code, "no answer"))}
 	}

@@ -109,10 +109,13 @@ type Applications interface {
 }
 
 // GraphFailure is Microsoft Graph failing a call beyond its retries: its
-// HTTP status, zero when no answer came, and Graph's error code.
+// HTTP status, zero when no answer came, and Graph's error code; with
+// SignIn, Entra ID refusing the operator's application's own sign-in
+// before Graph is reached, with Entra's status and AADSTS code.
 type GraphFailure struct {
 	Status int
 	Code   string
+	SignIn bool
 	Err    error
 }
 

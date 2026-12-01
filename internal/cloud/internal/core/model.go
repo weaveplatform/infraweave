@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"time"
@@ -143,14 +144,23 @@ func (d *Denied) Error() string { return fmt.Sprintf("you may not perform %s her
 // the server holds no AWS credentials.
 var ErrUnsupported = errors.New("cloud: the installation has no AWS credentials")
 
-// Upstream is an STS failure other than a refusal: an outage, a
-// throttle or an answer that does not parse. Code is STS's error code
-// when it gave one.
+// Upstream is an STS failure other than a customer's role refusing the
+// installation: an outage, a throttle, an answer that does not parse,
+// or, with Identity, STS refusing the installation's own identity before
+// any customer's role is reached. Code is STS's error code when it gave
+// one.
 type Upstream struct {
-	Code string
-	Err  error
+	Code     string
+	Identity bool
+	Err      error
 }
 
 func (e *Upstream) Error() string { return "cloud: AWS STS: " + e.Err.Error() }
+
+// IdentityDetail says that STS refused the installation's own identity,
+// with its error code, or that it gave no answer.
+func IdentityDetail(code string) string {
+	return "AWS STS refused the installation's own identity: " + cmp.Or(code, "no answer")
+}
 
 func (e *Upstream) Unwrap() error { return e.Err }

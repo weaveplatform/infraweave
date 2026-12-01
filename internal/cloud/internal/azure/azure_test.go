@@ -297,7 +297,7 @@ func TestUnitAuthenticationFailure(t *testing.T) {
 	t.Setenv("AZURE_CLIENT_SECRET", "wrong")
 	_, err := f.client().CreateApplication(t.Context(), "refused")
 	var g *GraphError
-	if !errors.As(err, &g) || g.Status != 0 || g.Err == nil {
+	if !errors.As(err, &g) || g.Status != http.StatusUnauthorized || g.Code != "AADSTS7000215" || !errors.Is(err, ErrSignIn) {
 		t.Fatalf("err = %v, want the credential's failure", err)
 	}
 	if !strings.Contains(err.Error(), "create application refused") {

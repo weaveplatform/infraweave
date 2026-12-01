@@ -49,8 +49,45 @@ func TestUnitMapped(t *testing.T) {
 		r.Message != "no" {
 		t.Fatalf("refused = %v", r)
 	}
-	if u, ok := errors.AsType[*core.Upstream](mapped(broken)); !ok || !errors.Is(u, broken) {
+	if u, ok := errors.AsType[*core.Upstream](mapped(broken)); !ok || !errors.Is(u, broken) || u.Identity {
 		t.Fatalf("upstream = %v", u)
+	}
+	identity := &aws.IdentityRefused{Role: "arn:aws:iam::111111111111:role/platform", Code: "AccessDenied", Err: broken}
+	if u, ok := errors.AsType[*core.Upstream](mapped(identity)); !ok || !u.Identity || u.Code != "AccessDenied" {
+		t.Fatalf("the installation's identity refused = %v", u)
+	}
+}
+
+func TestUnitValidateIdentity(t *testing.T) {
+	t.Setenv("AZURE_CLIENT_ID", "")
+	const role = "arn:aws:iam::111111111111:role/infraweave-server"
+	azureOK := azure.Settings{
+		TenantID: "11111111-2222-3333-4444-555555555555", ClientID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+	}
+	for _, c := range []struct {
+		name string
+		s    Settings
+		ok   bool
+	}{
+		{"the default chains", Settings{AWS: aws.Settings{Identity: "default"}, Azure: azureOK}, true},
+		{"Google for both", Settings{AWS: aws.Settings{Identity: "gcp", RoleARN: role}, Azure: func() azure.Settings {
+			s := azureOK
+			s.Identity = "gcp"
+			return s
+		}()}, true},
+		{"Google without a role", Settings{AWS: aws.Settings{Identity: "gcp"}}, false},
+		{"a role that is no role's ARN", Settings{AWS: aws.Settings{Identity: "gcp", RoleARN: "arn:aws:iam::1:user/x"}}, false},
+		{"a role without Google", Settings{AWS: aws.Settings{RoleARN: role}}, false},
+		{"an unknown AWS identity", Settings{AWS: aws.Settings{Identity: "aws"}}, false},
+		{"an unknown Azure identity", Settings{Azure: func() azure.Settings {
+			s := azureOK
+			s.Identity = "azure"
+			return s
+		}()}, false},
+	} {
+		if err := c.s.Validate(); (err == nil) != c.ok || err != nil && !errors.Is(err, ErrConfig) {
+			t.Errorf("%s: %v", c.name, err)
+		}
 	}
 }
 

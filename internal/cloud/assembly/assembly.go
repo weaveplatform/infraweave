@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
-	"net/url"
 	"os"
 	"time"
 
@@ -65,20 +64,13 @@ type Settings struct {
 // ErrConfig reports a cloud setting the server could not start with.
 var ErrConfig = errors.New("invalid cloud configuration")
 
-// Validate refuses a cloud.aws.sts_endpoint that is not an absolute http
-// or https URL, which every STS call would fail on, and a cloud.azure the
-// operator's application cannot be reached with.
+// Validate refuses a cloud.aws the server's identity cannot reach STS
+// with, such as an sts_endpoint that is not an absolute http or https
+// URL or an identity it does not know, and a cloud.azure the operator's
+// application cannot be reached with.
 func (s Settings) Validate() error {
-	if err := s.Azure.Validate(os.Getenv); err != nil {
+	if err := errors.Join(s.AWS.Validate(), s.Azure.Validate(os.Getenv)); err != nil {
 		return fmt.Errorf("%w: %w", ErrConfig, err)
-	}
-	e := s.AWS.STSEndpoint
-	if e == "" {
-		return nil
-	}
-	u, err := url.Parse(e)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return fmt.Errorf("%w: cloud.aws.sts_endpoint %q is not an http or https URL", ErrConfig, e)
 	}
 	return nil
 }
@@ -234,11 +226,14 @@ func (r roles) Assume(ctx context.Context, a core.Assumption) (core.Session, err
 // mapped is the client's err as the service's refusals.
 func mapped(err error) error {
 	var refused *aws.Refused
+	var identity *aws.IdentityRefused
 	switch {
 	case err == nil:
 		return nil
 	case errors.Is(err, aws.ErrNoCredentials):
 		return fmt.Errorf("%w: %w", core.ErrUnsupported, err)
+	case errors.As(err, &identity):
+		return &core.Upstream{Code: identity.Code, Identity: true, Err: err}
 	case errors.As(err, &refused):
 		return &core.Refused{Message: refused.Message}
 	}

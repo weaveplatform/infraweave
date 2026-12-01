@@ -401,6 +401,8 @@ func TestUnitGraphDetail(t *testing.T) {
 		{Err: errBroken}: "Microsoft Graph could not be reached; retry later.",
 		{Status: 503, Code: "serviceNotAvailable", Err: errBroken}: "Microsoft Graph failed: 503 serviceNotAvailable; retry later.",
 		{Status: 502, Err: errBroken}:                              "Microsoft Graph failed: 502; retry later.",
+		{Status: 401, Code: "AADSTS700213", SignIn: true, Err: errBroken}: "Entra ID refused the installation's own sign-in: AADSTS700213.",
+		{Status: 400, SignIn: true, Err: errBroken}:                        "Entra ID refused the installation's own sign-in: 400.",
 	} {
 		if got := graphDetail(g); got != want {
 			t.Errorf("%v: %q", g, got)

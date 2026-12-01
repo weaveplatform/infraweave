@@ -1,10 +1,12 @@
 package http
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"strconv"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
@@ -493,6 +495,9 @@ func cloudError(err error) error {
 		//nolint:wrapcheck // a problem, answered as it is
 		return problem.InstallationUnsupported.Error(
 			"The installation holds no AWS credentials, so it assumes no AWS role.")
+	case errors.As(err, &upstream) && upstream.Identity:
+		//nolint:wrapcheck // as above
+		return problem.UpstreamError.Error(core.IdentityDetail(upstream.Code) + ".")
 	case errors.As(err, &upstream):
 		//nolint:wrapcheck // as above
 		return problem.UpstreamError.Error(fmt.Sprintf("AWS STS failed: %s.", upstream.Code))
@@ -526,6 +531,8 @@ func cloudError(err error) error {
 // when Graph answered.
 func graphDetail(g *core.GraphFailure) string {
 	switch {
+	case g.SignIn:
+		return fmt.Sprintf("Entra ID refused the installation's own sign-in: %s.", cmp.Or(g.Code, strconv.Itoa(g.Status)))
 	case g.Status == 0:
 		return "Microsoft Graph could not be reached; retry later."
 	case g.Code != "":

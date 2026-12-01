@@ -430,6 +430,7 @@ func TestUnitCloudError(t *testing.T) {
 	for err, want := range map[error]problem.Type{
 		fmt.Errorf("x: %w", core.ErrUnsupported):           problem.InstallationUnsupported,
 		&core.Upstream{Code: "Throttling", Err: errBroken}: problem.UpstreamError,
+		&core.Upstream{Identity: true, Err: errBroken}:     problem.UpstreamError,
 		&core.Denied{Action: "SPACE_ADMIN"}:                problem.Forbidden,
 		&core.Missing{Kind: "stack", ID: "x"}:              problem.NotFound,
 		&core.NameTaken{Name: "x"}:                         problem.AlreadyExists,

@@ -25,7 +25,11 @@
 // Settings are cloud.aws, where the server reaches
 // AWS STS with the credentials of the SDK's default chain, and cloud.azure,
 // the operator's Entra application, whose credential azidentity's default
-// chain finds, that creates Azure integrations' applications.
+// chain finds, that creates Azure integrations' applications; each one's
+// identity gcp signs the server in with its Google Cloud host's service
+// account instead, so a server on Google Cloud holds no AWS or Azure
+// secret. STS refusing that identity answers as an upstream failure
+// that names the installation's own identity, never a token.
 //
 // # Input and output
 //
