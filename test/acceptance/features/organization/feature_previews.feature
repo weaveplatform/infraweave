@@ -9,9 +9,11 @@ Feature: Feature previews
   opt-in is off until an account admin turns it on, and every replica reads
   the change once its notification arrives. A member's own setting is on
   until the member opts out; it changes only what the member's clients
-  show, and a personal API key reads and sets its owner's. A principal that
-  names no member, such as an API key that is not personal, reads no
-  personal setting and may not set one. The home key and the home
+  show, and a personal API key reads and sets its owner's. A member may
+  also opt out of one preview by its key, which the catalogue must mark in
+  preview; with none marked, every key answers 404. A principal that names
+  no member, such as an API key that is not personal, reads no personal
+  setting and may set neither, whatever key it names. The home key and the home
   account's member are account admins; the member key,
   01KACME000000000000000000A, holds only the bindings a scenario gives it.
   ref: decision 0021
@@ -104,7 +106,7 @@ Feature: Feature previews
     Then it answers a 422 problem "idempotency-key-reuse"
     And "GET /api/v1/feature-preview" through B with token "admin" eventually answers '{"features":[],"account":{"enabled":true,"canManage":true},"visible":false}'
 
-  @op:featurePreview @op:accountSetFeaturePreviewsEnabled @op:featurePreviewSetPersonalEnabled @case:failure
+  @op:featurePreview @op:accountSetFeaturePreviewsEnabled @op:featurePreviewSetPersonalEnabled @op:featurePreviewSetPersonalFeatureEnabled @case:failure
   Scenario: A member's session that no account admits reads and sets no feature preview setting
     Given a member no account admits has a browser session
     When the browser sends "GET /api/v1/feature-preview" through A
@@ -113,3 +115,36 @@ Feature: Feature previews
     Then it answers a 401 problem "unauthenticated"
     When the browser sends "PUT /api/v1/feature-preview/personal" with '{"enabled":false}' through A
     Then it answers a 401 problem "unauthenticated"
+    When the browser sends "PUT /api/v1/feature-preview/personal/stacks" with '{"enabled":false}' through B
+    Then it answers a 401 problem "unauthenticated"
+
+  @op:featurePreview @op:featurePreviewSetPersonalFeatureEnabled @case:denial
+  Scenario: An API key that is not personal sets no personal setting for one preview, whatever key it names
+    Given the member key is exchanged through A for token "m"
+    And token "admin" sends "POST /api/v1/api-key-role-bindings" with '{"apiKeyID":"01KACME000000000000000000A","roleID":"space-writer","spaceID":"acme"}' through A
+    When token "m" sends "PUT /api/v1/feature-preview/personal/stacks" with '{"enabled":false}' through B
+    Then it answers a 403 problem "forbidden"
+    When token "admin" sends "PUT /api/v1/feature-preview/personal/stacks" with '{"enabled":false}' through A
+    Then it answers a 403 problem "forbidden"
+    When token "admin" sends "PUT /api/v1/feature-preview/personal/no-such-preview" with '{"enabled":true}' through B
+    Then it answers a 403 problem "forbidden"
+    And "GET /api/v1/feature-preview" through A with token "m" answers '{"features":[],"account":{"enabled":false,"canManage":false},"visible":false}'
+    And "GET /api/v1/feature-preview" through B with token "admin" answers '{"features":[],"account":{"enabled":false,"canManage":true},"visible":false}'
+
+  @op:featurePreview @op:featurePreviewSetPersonalFeatureEnabled @case:failure
+  Scenario: A member's setting for one preview refuses a key the catalogue does not mark in preview and a malformed body, and changes nothing
+    Given the home account's member has a browser session, admitted to home alone
+    When the browser sends "PUT /api/v1/feature-preview/personal/stacks" with '{"enabled":false}' through A
+    Then it answers a 404 problem "not-found"
+    When the browser sends "PUT /api/v1/feature-preview/personal/no-such-preview" with '{"enabled":true}' through B
+    Then it answers a 404 problem "not-found"
+    When the browser sends "PUT /api/v1/feature-preview/personal/stacks" with '{"enabled":"no"}' through A
+    Then it answers a 400 problem "invalid-request"
+    When the browser sends "PUT /api/v1/feature-preview/personal/stacks" with '{"enabled":false,"key":"stacks"}' through B
+    Then it answers a 400 problem "invalid-request"
+    When the browser sends "PUT /api/v1/feature-preview/personal/stacks" with '{}' through A
+    Then it answers a 400 problem "invalid-request"
+    When token "admin" sends "PUT /api/v1/feature-preview/personal/stacks" with the body '{"enabled":false}' as "text/plain" through B
+    Then it answers a 415 problem "unsupported-media-type"
+    And "GET /api/v1/feature-preview" through A in the browser answers '{"features":[],"account":{"enabled":false,"canManage":true},"personal":{"enabled":true},"visible":false}'
+    And "GET /api/v1/feature-preview" through B in the browser answers '{"features":[],"account":{"enabled":false,"canManage":true},"personal":{"enabled":true},"visible":false}'

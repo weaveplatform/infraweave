@@ -42,8 +42,30 @@ func (s *store) SetPersonalFeaturePreviews(_ context.Context, acct kernel.Accoun
 	return s.personalErr
 }
 
+func (s *store) PersonalFeaturePreviewOptOuts(_ context.Context, acct kernel.AccountID, member kernel.MemberID) ([]string, error) {
+	out := slices.Clone(s.featureOptOuts[[2]kernel.ULID{acct.ULID, member.ULID}])
+	slices.Sort(out)
+	return out, s.featureErr
+}
+
+func (s *store) SetPersonalFeaturePreview(_ context.Context, acct kernel.AccountID, member kernel.MemberID, feature string, enabled bool) error {
+	if s.featureErr != nil {
+		return s.featureErr
+	}
+	if s.featureOptOuts == nil {
+		s.featureOptOuts = map[[2]kernel.ULID][]string{}
+	}
+	k := [2]kernel.ULID{acct.ULID, member.ULID}
+	s.featureOptOuts[k] = slices.DeleteFunc(s.featureOptOuts[k], func(f string) bool { return f == feature })
+	if !enabled {
+		s.featureOptOuts[k] = append(s.featureOptOuts[k], feature)
+	}
+	return nil
+}
+
 func (s *store) RemoveMember(_ context.Context, acct kernel.AccountID, member kernel.MemberID) error {
 	delete(s.optedOut, [2]kernel.ULID{acct.ULID, member.ULID})
+	delete(s.featureOptOuts, [2]kernel.ULID{acct.ULID, member.ULID})
 	return s.personalErr
 }
 
@@ -310,16 +332,18 @@ func TestUnitPreviewGate(t *testing.T) {
 		for _, c := range []struct {
 			held, optedIn bool
 			personal      *bool
+			feature       bool
 			want          bool
 		}{
-			{true, true, nil, true},
-			{true, true, &yes, true},
-			{true, true, &no, false},
-			{false, true, nil, false},
-			{true, false, &yes, false},
+			{true, true, nil, true, true},
+			{true, true, &yes, true, true},
+			{true, true, &no, true, false},
+			{true, true, &yes, false, false},
+			{false, true, nil, true, false},
+			{true, false, &yes, true, false},
 		} {
-			if got := core.Active(c.held, c.optedIn, c.personal); got != c.want {
-				t.Errorf("Active(%t, %t, %v) = %t", c.held, c.optedIn, c.personal, got)
+			if got := core.Active(c.held, c.optedIn, c.personal, c.feature); got != c.want {
+				t.Errorf("Active(%t, %t, %v, %t) = %t", c.held, c.optedIn, c.personal, c.feature, got)
 			}
 		}
 	})
@@ -356,6 +380,7 @@ func TestUnitPreviewSettingsFailures(t *testing.T) {
 	for name, s := range map[string]*store{
 		"opt-in":   {previewErr: errStore},
 		"personal": {personalErr: errStore},
+		"one":      {featureErr: errStore},
 		"tier":     {err: errStore},
 	} {
 		var n int
@@ -482,6 +507,105 @@ func TestUnitPreviewSettingWrites(t *testing.T) {
 	} {
 		var n int
 		if err := c.write(core.New(c.s, inTx(&n), nil).WithPreviews(testPreviews)); !errors.Is(err, errStore) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// TestUnitPreviewFeatureSetting checks a member's setting for one
+// preview over a test catalogue: the opt-out hides only that preview,
+// independently of the opt-out of every preview, and refuses nothing; a
+// principal that names no member is refused before its key is read; a
+// key the catalogue does not mark in preview is refused; a switched-off
+// preview keeps the setting; and the member's removal deletes it.
+//
+// ref: decision 0021
+func TestUnitPreviewFeatureSetting(t *testing.T) {
+	ctx := t.Context()
+	org, acct := kernel.NewOrganizationID(), kernel.NewAccountID()
+	member := kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: kernel.NewMemberID()}
+	key := kernel.Principal{OrganizationID: org, AccountID: acct}
+	type status struct{ active, personal bool }
+	view := func(v core.Previews) map[string]status {
+		out := map[string]status{}
+		for _, f := range v.Features {
+			out[f.Name] = status{f.Active, f.PersonalEnabled}
+		}
+		return out
+	}
+	s := &store{billingOff: true}
+	var n int
+	svc := core.New(s, inTx(&n), nil).WithPreviews(testPreviews)
+	if _, err := svc.SetAccountFeaturePreviews(ctx, member, true); err != nil {
+		t.Fatal(err)
+	}
+
+	v, err := svc.SetPersonalFeaturePreview(ctx, member, "insights", false)
+	want := map[string]status{"insights": {false, false}, "vendor-preview": {true, true}}
+	if err != nil || !reflect.DeepEqual(view(v), want) || v.Personal == nil || !*v.Personal {
+		t.Errorf("opting out of insights = %+v, %v", v, err)
+	}
+	if err := svc.Allow(kernel.WithPrincipal(ctx, member), "insights"); err != nil {
+		t.Errorf("the opt-out refuses %v", err)
+	}
+	if v, err := svc.FeaturePreviews(ctx, key); err != nil ||
+		!reflect.DeepEqual(view(v), map[string]status{"insights": {true, true}, "vendor-preview": {true, true}}) {
+		t.Errorf("an API key reads %+v, %v", v, err)
+	}
+
+	// The opt-out of every preview leaves the setting for one unchanged.
+	v, err = svc.SetPersonalFeaturePreviews(ctx, member, false)
+	want = map[string]status{"insights": {false, false}, "vendor-preview": {false, true}}
+	if err != nil || !reflect.DeepEqual(view(v), want) {
+		t.Errorf("opting out of every preview = %+v, %v", v, err)
+	}
+	v, err = svc.SetPersonalFeaturePreviews(ctx, member, true)
+	want = map[string]status{"insights": {false, false}, "vendor-preview": {true, true}}
+	if err != nil || !reflect.DeepEqual(view(v), want) {
+		t.Errorf("opting back in to every preview = %+v, %v", v, err)
+	}
+
+	// Setting the same value twice answers the same.
+	for range 2 {
+		v, err = svc.SetPersonalFeaturePreview(ctx, member, "insights", true)
+		want = map[string]status{"insights": {true, true}, "vendor-preview": {true, true}}
+		if err != nil || !reflect.DeepEqual(view(v), want) {
+			t.Errorf("opting back in to insights = %+v, %v", v, err)
+		}
+	}
+
+	if _, err := svc.SetPersonalFeaturePreview(ctx, key, "no-such-preview", false); !errors.Is(err, core.ErrNoMember) {
+		t.Errorf("an API key = %v", err)
+	}
+	for _, f := range []string{"no-such-preview", "stacks", ""} {
+		if _, err := svc.SetPersonalFeaturePreview(ctx, member, f, false); !errors.Is(err, core.ErrNoPreview) {
+			t.Errorf("%q = %v", f, err)
+		}
+	}
+
+	off := core.New(s, inTx(&n), []string{"vendor-preview"}).WithPreviews(testPreviews)
+	v, err = off.SetPersonalFeaturePreview(ctx, member, "vendor-preview", false)
+	if err != nil || !reflect.DeepEqual(view(v), map[string]status{"insights": {true, true}}) {
+		t.Errorf("a switched-off preview = %+v, %v", v, err)
+	}
+	if v, err := svc.FeaturePreviews(ctx, member); err != nil || view(v)["vendor-preview"] != (status{}) {
+		t.Errorf("once switched on again = %+v, %v", v, err)
+	}
+
+	if err := svc.RemoveMember(ctx, acct, member.MemberID); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := svc.FeaturePreviews(ctx, member); err != nil || view(v)["vendor-preview"] != (status{true, true}) {
+		t.Errorf("after the member's removal = %+v, %v", v, err)
+	}
+
+	for name, c := range map[string]*store{
+		"unwritable":                        {featureErr: errStore},
+		"opt-in unreadable after the write": {previewErr: errStore},
+	} {
+		var n int
+		svc := core.New(c, inTx(&n), nil).WithPreviews(testPreviews)
+		if _, err := svc.SetPersonalFeaturePreview(ctx, member, "insights", false); !errors.Is(err, errStore) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

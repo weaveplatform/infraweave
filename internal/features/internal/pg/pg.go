@@ -64,6 +64,11 @@ func Held() []integrity.Held {
 			Table:   "member_feature_preview_opt_outs",
 			Columns: []string{"account_id"},
 		},
+		{
+			Entity:  "account",
+			Table:   "member_preview_feature_opt_outs",
+			Columns: []string{"account_id"},
+		},
 	}
 }
 
@@ -187,6 +192,7 @@ var deleteAccount = []string{
 	`DELETE FROM account_limits WHERE account_id = $1`,
 	`DELETE FROM account_feature_previews WHERE account_id = $1`,
 	`DELETE FROM member_feature_preview_opt_outs WHERE account_id = $1`,
+	`DELETE FROM member_preview_feature_opt_outs WHERE account_id = $1`,
 }
 
 // DeleteAccount deletes acct's limits and its feature preview settings,

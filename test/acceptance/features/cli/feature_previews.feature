@@ -2,7 +2,8 @@
 Feature: infraweavectl preview
   infraweavectl preview reads the account's feature previews and sets the
   account's opt-in, as an account admin, or the caller's own setting,
-  printing each answer as JSON and, for a refusal, its problem. The
+  printing each answer as JSON and, for a refusal, its problem; given a
+  preview's key, the caller's own setting is for that preview alone. The
   catalogue marks no feature in preview yet, so the list is empty and not
   visible, and both settings are still stored and read back. The home key
   administers the account and names no member; a personal API key of the
@@ -35,6 +36,17 @@ Feature: infraweavectl preview
     And infraweavectl "preview show" prints '{"features":[],"account":{"enabled":false,"canManage":true},"visible":false}'
     And infraweavectl "--profile alice preview personal enable" prints '{"features":[],"account":{"enabled":false,"canManage":true},"personal":{"enabled":true},"visible":false}'
 
+  @op:featurePreview @op:featurePreviewSetPersonalFeatureEnabled @case:failure
+  Scenario: A member's setting for one preview with infraweavectl prints the problem of a key the catalogue does not mark in preview
+    Given the home account's member has a browser session, admitted to home alone
+    When the browser sends "POST /api/v1/personal-api-keys" with '{"name":"laptop"}' through A
+    Then the answer's key is the key "laptop"
+    And the key "laptop" exchanges through B for token "p"
+    And infraweavectl's profile "alice" holds B's endpoint and token "p"
+    Then infraweavectl "--profile alice preview personal disable stacks" fails with a 404 problem "not-found"
+    And infraweavectl "--profile alice preview personal enable no-such-preview" fails with a 404 problem "not-found"
+    And infraweavectl "--profile alice preview show" prints '{"features":[],"account":{"enabled":false,"canManage":true},"personal":{"enabled":true},"visible":false}'
+
   @op:featurePreview @op:accountSetFeaturePreviewsEnabled @op:featurePreviewSetPersonalEnabled @case:denial @case:success
   Scenario: A member who is no account admin may not opt the account in with infraweavectl, and sets their own setting
     Given the home key is exchanged through A for token "admin"
@@ -53,7 +65,7 @@ Feature: infraweavectl preview
     And infraweavectl "--profile alice preview personal disable" prints '{"features":[],"account":{"enabled":false,"canManage":false},"personal":{"enabled":false},"visible":false}'
     And infraweavectl "preview show" prints '{"features":[],"account":{"enabled":false,"canManage":true},"visible":false}'
 
-  @op:featurePreview @op:accountSetFeaturePreviewsEnabled @op:featurePreviewSetPersonalEnabled @case:denial
+  @op:featurePreview @op:accountSetFeaturePreviewsEnabled @op:featurePreviewSetPersonalEnabled @op:featurePreviewSetPersonalFeatureEnabled @case:denial
   Scenario: An API key that is not personal sets no personal setting with infraweavectl, and one that does not administer the account changes nothing
     Given the home key is exchanged through A for token "admin"
     And the member key is exchanged through A for token "m"
@@ -63,6 +75,8 @@ Feature: infraweavectl preview
     And infraweavectl "--profile member preview account enable" fails with a 403 problem "forbidden" naming the action "ACCOUNT_ADMIN"
     And infraweavectl "--profile member preview personal disable" fails with a 403 problem "forbidden"
     And infraweavectl "preview personal disable" fails with a 403 problem "forbidden"
+    And infraweavectl "preview personal disable stacks" fails with a 403 problem "forbidden"
+    And infraweavectl "--profile member preview personal enable stacks" fails with a 403 problem "forbidden"
     And infraweavectl "preview show" prints '{"features":[],"account":{"enabled":false,"canManage":true},"visible":false}'
 
   @op:featurePreview @op:accountSetFeaturePreviewsEnabled @op:featurePreviewSetPersonalEnabled @case:failure

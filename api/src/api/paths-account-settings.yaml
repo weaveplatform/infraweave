@@ -176,7 +176,8 @@ components:
           description: >-
             Whether the feature is on for the caller: the organization's
             entitlement holds it, the account has opted in and, for a
-            caller that is a member, the member has not opted out.
+            caller that is a member, the member has opted out neither of
+            every preview nor of this one.
           type: boolean
         description:
           type: string
@@ -193,12 +194,20 @@ components:
         name:
           description: The feature's display name.
           type: string
+        personalEnabled:
+          description: >-
+            False while the member has opted out of this preview alone,
+            which hides it in the member's own clients and refuses nothing.
+            Opting out of every preview leaves it unchanged. It is true for
+            a caller that is not a member.
+          type: boolean
       required:
         - active
         - description
         - docsUrl
         - key
         - name
+        - personalEnabled
       type: object
       x-graphql-type: FeaturePreviewFeature
     FeaturePreviewPersonalSettings:
@@ -208,8 +217,9 @@ components:
       properties:
         enabled:
           description: >-
-            False while the member has opted out of feature previews, which
-            hides them in the member's own clients and refuses nothing.
+            False while the member has opted out of every feature preview,
+            which hides them in the member's own clients and refuses
+            nothing.
           type: boolean
       required:
         - enabled
@@ -226,6 +236,17 @@ components:
         - enabled
       type: object
       x-graphql-args-of: featurePreviewSetPersonalEnabled
+    FeaturePreviewSetPersonalFeatureEnabledRequest:
+      additionalProperties: false
+      description: The arguments of featurePreviewSetPersonalFeatureEnabled not carried in the path.
+      properties:
+        enabled:
+          description: Whether the member sees this feature preview in their own clients.
+          type: boolean
+      required:
+        - enabled
+      type: object
+      x-graphql-args-of: featurePreviewSetPersonalFeatureEnabled
     AwarenessSourceSurvey:
       properties:
         completed:
@@ -1260,6 +1281,71 @@ paths:
         - Account Settings
       x-graphql:
         field: featurePreviewSetPersonalEnabled
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-137
+        - rate-limit
+      x-rest-style: override
+  /feature-preview/personal/{key}:
+    put:
+      description: >-
+        Opt the calling member out of one feature preview, or back in, and
+        answer the account's feature previews as featurePreview does. The
+        setting hides that preview in the member's own clients and refuses
+        no request; the member's setting for every preview is unchanged. A
+        caller that is not a member, such as an API key that is not
+        personal or a run, answers 403 forbidden; a personal API key sets
+        its owner's setting. A key that names no feature in preview answers
+        404.
+      operationId: featurePreviewSetPersonalFeatureEnabled
+      x-infraweave-feature: account-settings
+      x-infraweave-action: AUTHENTICATED
+      x-infraweave-subject: account
+      parameters:
+        - in: path
+          name: key
+          description: The feature's name in the feature catalogue.
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: key
+      requestBody:
+        content:
+          application/json:
+            example:
+              enabled: false
+            schema:
+              $ref: '#/components/schemas/FeaturePreviewSetPersonalFeatureEnabledRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeaturePreview'
+          description: The featurePreviewSetPersonalFeatureEnabled result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Feature Preview Set Personal Feature Enabled
+      tags:
+        - Account Settings
+      x-graphql:
+        field: featurePreviewSetPersonalFeatureEnabled
         operation: mutation
         type: Mutation
       x-infraweave-cost: standard

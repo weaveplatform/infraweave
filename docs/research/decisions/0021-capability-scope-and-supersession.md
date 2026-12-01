@@ -463,7 +463,7 @@ in one account, moves to Starter:
 ### Feature previews
 
 A feature that infraweave ships before it is generally available is a
-preview. Spacelift's three feature-preview operations are served over
+preview. Spacelift's four feature-preview operations are served over
 infraweave's own catalogue, not over Spacelift's list of previews.
 
 - **The marker.** A preview's catalogue record carries a `preview` member:
@@ -502,34 +502,51 @@ infraweave's own catalogue, not over Spacelift's list of previews.
   `personal`, and its `PUT` answers `403 forbidden`. A personal API key acts
   as its owner (decision [0006](0006-authentication-and-tokens.md)), so it
   reads and sets its owner's setting.
+- **A member's opt-out of one preview.** A member may also opt out of a
+  single preview, or back in, through
+  `featurePreviewSetPersonalFeatureEnabled`, `PUT
+  /feature-preview/personal/{key}`, which takes `AUTHENTICATED` on the
+  `account` subject and answers the same object as the read. The setting is
+  kept apart from the opt-out of every preview: changing one leaves the
+  other as it was, and a preview is active for the member only while
+  neither hides it. It too only changes what the member's clients show. A
+  principal that names no member answers `403 forbidden` whatever key it
+  names; otherwise a key that names no feature the catalogue marks in
+  preview answers `404 not-found`. A preview that `features.disabled`
+  switches off keeps the member's setting, which applies again once the
+  operator switches it back on.
 - **The read.** `featurePreview`, `GET /feature-preview`, takes
   `AUTHENTICATED` on the `account` subject. It answers every preview that
   `features.disabled` does not switch off, in catalogue order. Each one
   carries `key` (its feature name), `name`, `description`, `docsUrl`,
-  `imageUrl` and `active`. The object also holds the account's setting
+  `imageUrl`, `active` and `personalEnabled`, the member's setting for that
+  preview, which is true for a principal that names no member. The object also holds the account's setting
   with `canManage`, true for an account admin; the caller's own setting as
   `personal`; and `visible`, true while the list is not empty. `active` is
   true when the account's entitlement holds the feature, the account has
-  opted in and, for a member, the member has not opted out. Both writes
-  answer the same object. The reference's `organization` member and
+  opted in and, for a member, the member has opted out neither of every
+  preview nor of this one. Every write answers the same object. The reference's `organization` member and
   `FeaturePreviewOrganizationSettings` schema name Spacelift's account, so
   they are served as `account` and `FeaturePreviewAccountSettings`
   (decision [0001](0001-rest-first-spacelift-surface.md#names), RN-47 and
   RN-48).
 - **No previews yet.** The operations and both settings are served while
   no catalogue record carries the marker: the read then answers an empty
-  list and `visible: false`, and the settings are stored and read back.
+  list and `visible: false`, the account's opt-in and the member's opt-out
+  of every preview are stored and read back, and every key of the opt-out
+  of one preview answers `404`.
 - **Storage.** The `features` domain owns
-  `account_feature_previews(account_id, enabled, updated_at)` and
-  `member_feature_preview_opt_outs(account_id, member_id, updated_at)`,
-  with the IDs as plain columns (decision
+  `account_feature_previews(account_id, enabled, updated_at)`,
+  `member_feature_preview_opt_outs(account_id, member_id, updated_at)` and
+  `member_preview_feature_opt_outs(account_id, member_id, feature,
+  updated_at)`, with the IDs as plain columns (decision
   [0004](0004-repository-architecture.md)). `features`' purge removes an
-  account's rows with the account; `access` removes a member's row through
+  account's rows with the account; `access` removes a member's rows through
   `featuresapi` in the transaction that removes the member from the
   account. A write of the account's setting notifies
   `infraweave_invalidate`, so every replica's lookup applies it at the next
   request, as for an entitlement change.
-- **Capability.** The three operations belong to `account-settings`.
+- **Capability.** The four operations belong to `account-settings`.
   Spacelift gates no part of them, and an operator who wants no previews
   switches off the preview features themselves.
 

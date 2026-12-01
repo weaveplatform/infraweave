@@ -53,10 +53,11 @@ func TestAccFeaturePreviewRoutes(t *testing.T) {
 				{
 					Key: "insights", Name: "Insights", Description: "Stack insights.",
 					DocsUrl: "https://docs.example/insights", ImageUrl: &image, Active: active,
+					PersonalEnabled: true,
 				},
 				{
 					Key: "vendor-preview", Name: "Preview vendor", Description: "A vendor.",
-					DocsUrl: "https://docs.example/vendor", Active: active,
+					DocsUrl: "https://docs.example/vendor", Active: active, PersonalEnabled: true,
 				},
 			},
 			Visible: true,
@@ -112,14 +113,42 @@ func TestAccFeaturePreviewRoutes(t *testing.T) {
 			Body: &api.FeaturePreviewSetPersonalEnabledJSONRequestBody{Enabled: false},
 		})
 		wantType(t, name+"'s personal write", err, problem.Forbidden)
+		_, err = s.FeaturePreviewSetPersonalFeatureEnabled(ctx, api.FeaturePreviewSetPersonalFeatureEnabledRequestObject{
+			Key: "no-such-preview", Body: &api.FeaturePreviewSetPersonalFeatureEnabledJSONRequestBody{},
+		})
+		wantType(t, name+"'s personal write for one preview", err, problem.Forbidden)
 	}
+
+	// The member opts back in to every preview, then out of one.
+	if _, err := s.FeaturePreviewSetPersonalEnabled(member, api.FeaturePreviewSetPersonalEnabledRequestObject{
+		Body: &api.FeaturePreviewSetPersonalEnabledJSONRequestBody{Enabled: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	one, err := s.FeaturePreviewSetPersonalFeatureEnabled(member, api.FeaturePreviewSetPersonalFeatureEnabledRequestObject{
+		Key: "insights", Body: &api.FeaturePreviewSetPersonalFeatureEnabledJSONRequestBody{Enabled: false},
+	})
+	optedOut := want(true, false, &on, true)
+	optedOut.Features[0].Active, optedOut.Features[0].PersonalEnabled = false, false
+	if got, ok := one.(api.FeaturePreviewSetPersonalFeatureEnabled200JSONResponse); err != nil || !ok {
+		t.Fatalf("featurePreviewSetPersonalFeatureEnabled = %+v, %v", one, err)
+	} else {
+		check("the opt-out of one preview's answer", got.Body, optedOut)
+	}
+	check("the member's read after the opt-out of one", read(member), optedOut)
+	check("the admin's read after the opt-out of one", read(admin), want(true, true, nil, true))
+	_, err = s.FeaturePreviewSetPersonalFeatureEnabled(member, api.FeaturePreviewSetPersonalFeatureEnabledRequestObject{
+		Key: "stacks", Body: &api.FeaturePreviewSetPersonalFeatureEnabledJSONRequestBody{},
+	})
+	wantType(t, "a feature not in preview", err, problem.NotFound)
+	check("the member's read after the refusal", read(member), optedOut)
 }
 
 // TestAccFeaturePreviewRoutesRefused checks that each route answers 401
 // without a principal and fails with the database.
 func TestAccFeaturePreviewRoutesRefused(t *testing.T) {
 	svc, _, acme := seeded(t)
-	s := NewServer(svc, nil)
+	s := NewServer(svc.WithPreviews(previewed), nil)
 	p := kernel.Principal{
 		Kind: kernel.PrincipalUser, OrganizationID: acme, AccountID: kernel.NewAccountID(),
 		MemberID: kernel.NewMemberID(),
@@ -141,6 +170,13 @@ func TestAccFeaturePreviewRoutesRefused(t *testing.T) {
 			_, err := s.FeaturePreviewSetPersonalEnabled(ctx, api.FeaturePreviewSetPersonalEnabledRequestObject{
 				Body: &api.FeaturePreviewSetPersonalEnabledJSONRequestBody{Enabled: true},
 			})
+			return err
+		},
+		"featurePreviewSetPersonalFeatureEnabled": func(ctx context.Context) error {
+			_, err := s.FeaturePreviewSetPersonalFeatureEnabled(ctx,
+				api.FeaturePreviewSetPersonalFeatureEnabledRequestObject{
+					Key: "insights", Body: &api.FeaturePreviewSetPersonalFeatureEnabledJSONRequestBody{},
+				})
 			return err
 		},
 	}

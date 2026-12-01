@@ -10,13 +10,16 @@
 // and, billing on or off, a feature in preview the account has not opted
 // in to. The features in preview are the compiled catalogue's unless
 // WithPreviews names others. Each account's opt-in to feature previews,
-// off by default, and each member's personal setting, on by default, are
-// read and set through the Service; the personal setting refuses nothing,
-// and FeaturePreviews lists the previews the installation has not
-// switched off with whether each is Active for a principal.
-// SetAccountFeaturePreviews and SetPersonalFeaturePreviews write a setting
-// and answer that list with the write applied; the personal one refuses a
-// principal that names no member with ErrNoMember. CheckLimit locks the organization's entitlement, counts the
+// off by default, and each member's personal settings, for every preview
+// and for each one, on by default, are read and set through the Service;
+// the personal settings refuse nothing, and FeaturePreviews lists the
+// previews the installation has not switched off with whether each is
+// Active for a principal and the member's setting for it.
+// SetAccountFeaturePreviews, SetPersonalFeaturePreviews and
+// SetPersonalFeaturePreview write a setting and answer that list with the
+// write applied; the personal ones refuse a principal that names no member
+// with ErrNoMember, and the one for a single preview refuses a feature the
+// catalogue does not mark in preview with ErrNoPreview. CheckLimit locks the organization's entitlement, counts the
 // limit's use through the caller, and refuses one more beyond the
 // organization's pool or the account's limit, pool first; Quota reads the
 // value of a limit it applies to an account. The replica

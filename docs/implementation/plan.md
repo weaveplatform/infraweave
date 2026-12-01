@@ -1228,10 +1228,11 @@ Decisions: [0021](../research/decisions/0021-capability-scope-and-supersession.m
 
 Feature previews over infraweave's own catalogue: a `preview` member on a
 catalogue record, an account's opt-in that its account admins set, a
-member's personal opt-out that changes only that member's view, and a gate
-in the feature lookup that keeps a preview from every account that has not
-opted in. The three operations of the Account Settings tag are served, and
-both settings are stored, while no catalogue record carries the marker.
+member's personal opt-out, of every preview or of one, that changes only
+that member's view, and a gate in the feature lookup that keeps a preview
+from every account that has not opted in. The four operations of the
+Account Settings tag are served, and the settings are stored, while no
+catalogue record carries the marker.
 
 **Tasks**
 1. The marker: an optional `preview` member in
@@ -1273,21 +1274,36 @@ both settings are stored, while no catalogue record carries the marker.
    reference's `organization`, RN-47) with `enabled` and `canManage`;
    `personal` for a principal that names a member; and `visible`. A
    principal that names no member gets `403 forbidden` from the personal
-   write. Served descriptions say infraweave, the three operations leave
+   write. Served descriptions say infraweave, the operations leave
    `api/parity-baseline.deploy.json`, and each carries its
    `x-infraweave-divergence`. Feature:
    `organization/feature_previews.feature`. Records DV-137.
+   `featurePreviewSetPersonalFeatureEnabled`
+   (`PUT /feature-preview/personal/{key}`, `AUTHENTICATED` on `account`)
+   sets the member's setting for one preview, stored in
+   `member_preview_feature_opt_outs(account_id, member_id, feature,
+   updated_at)` apart from the setting for every preview and removed with
+   the member or the account; each listed preview carries it as
+   `personalEnabled`, and `active` takes it into account. A principal that
+   names no member answers `403 forbidden`, and a key the catalogue does not
+   mark in preview `404 not-found`.
 4. `infraweavectl preview` over `pkg/sdk`: `show`, `account enable` and
-   `account disable`, `personal enable` and `personal disable`, each
-   printing the answer; and the command tree hiding a command that a
+   `account disable`, `personal enable [key]` and `personal disable [key]`,
+   each printing the answer; and the command tree hiding a command that a
    preview gates while `featurePreview` reports it inactive for the
    caller. Feature: `cli/feature_previews.feature`.
 
 **Exit criteria**
-- The three operations meet decision 0016's evidence rule: each has a
-  `@case:success`, a `@case:denial` and a `@case:failure` scenario.
+- The operations meet decision 0016's evidence rule: each has a
+  `@case:success`, a `@case:denial` and a `@case:failure` scenario. With no
+  preview in the catalogue, every key of
+  `featurePreviewSetPersonalFeatureEnabled` answers `404`, so its success
+  and its round-trip across replicas are shown on PostgreSQL over a test
+  catalogue (`TestAccPreviewFeatureSetting`) until the first real preview
+  adds its own scenario.
 - With no preview in the catalogue, `featurePreview` answers an empty
-  list and `visible: false`, and both settings round-trip across replicas.
+  list and `visible: false`, and the account's opt-in and the member's
+  opt-out of every preview round-trip across replicas.
 - `TestUnitPreviewGate` shows a preview refused with `preview-not-enabled`
   to an account that has not opted in, with billing off and on, and a
   member's opt-out refusing nothing.

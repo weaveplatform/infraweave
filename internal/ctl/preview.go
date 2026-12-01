@@ -64,13 +64,31 @@ func previewCmd() *cobra.Command {
 	)
 	personal := &cobra.Command{
 		Use:   "personal",
-		Short: "Show feature previews in your own clients or hide them",
+		Short: "Show feature previews in your own clients or hide them, every one or one by its key",
+	}
+	// own sets the caller's setting for every preview or, given a key, for
+	// that preview alone; the two settings are independent.
+	own := func(use string, enabled bool, every, one string) *cobra.Command {
+		return &cobra.Command{
+			Use:   use + " [key]",
+			Short: every + ", or only the one whose key is given",
+			Long: every + " (featurePreviewSetPersonalEnabled), or, given a preview's key, " +
+				one + " (featurePreviewSetPersonalFeatureEnabled), and print the account's " +
+				"feature previews. The setting for one preview is kept apart from the " +
+				"setting for every preview; a preview is shown only while both allow it.",
+			Args: cobra.MaximumNArgs(1),
+			RunE: func(cmd *cobra.Command, args []string) error {
+				path := previewPersonalPath
+				if len(args) == 1 {
+					path += "/" + seg(args[0])
+				}
+				return call(cmd, http.MethodPut, path, map[string]bool{"enabled": enabled})
+			},
+		}
 	}
 	personal.AddCommand(
-		setting(http.MethodPut, previewPersonalPath, "enable", true,
-			"Show feature previews in your own clients", "featurePreviewSetPersonalEnabled"),
-		setting(http.MethodPut, previewPersonalPath, "disable", false,
-			"Hide feature previews in your own clients", "featurePreviewSetPersonalEnabled"),
+		own("enable", true, "Show feature previews in your own clients", "show that preview"),
+		own("disable", false, "Hide feature previews in your own clients", "hide that preview"),
 	)
 	cmd.AddCommand(&cobra.Command{
 		Use:   "show",

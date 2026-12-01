@@ -32,6 +32,8 @@ func TestUnitPreview(t *testing.T) {
 		{[]string{"account", "disable"}, "POST", previewAccountPath, `{"enabled":false}`},
 		{[]string{"personal", "enable"}, "PUT", previewPersonalPath, `{"enabled":true}`},
 		{[]string{"personal", "disable"}, "PUT", previewPersonalPath, `{"enabled":false}`},
+		{[]string{"personal", "disable", "insights"}, "PUT", previewPersonalPath + "/insights", `{"enabled":false}`},
+		{[]string{"personal", "enable", "a b"}, "PUT", previewPersonalPath + "/a%20b", `{"enabled":true}`},
 	} {
 		out := c.must("", append([]string{"preview"}, tc.args...)...)
 		r := s.last(t)
@@ -45,10 +47,10 @@ func TestUnitPreview(t *testing.T) {
 		}
 	}
 	for _, args := range [][]string{
-		{"show", "all"}, {"account", "enable", "now"}, {"personal", "disable", "me"},
+		{"show", "all"}, {"account", "enable", "now"}, {"personal", "disable", "a", "b"},
 	} {
 		if _, err := c.run("", append([]string{"preview"}, args...)...); err == nil {
-			t.Errorf("preview %v with an argument ran", args)
+			t.Errorf("preview %v with an argument too many ran", args)
 		}
 	}
 

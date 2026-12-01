@@ -1,12 +1,14 @@
 // Package ctl is infraweavectl's command tree: profile, whoami, version,
 // api, operator with tier, organization, grant and billing, and preview
-// with show and the account's and the member's own opt-in. Root builds
+// with show, the account's opt-in and the member's own, for every
+// preview or for one by its key. Root builds
 // it; cmd/infraweavectl runs it.
 //
 // A command whose annotation names a feature preview, or whose ancestor's
 // does, is hidden from help and refused with ErrPreviewInactive unless
 // featurePreview answers that preview active for the caller: the account
-// has opted in and, for a member, the member has not opted out. Help and
+// has opted in and, for a member, the member has opted out neither of
+// every preview nor of that one. Help and
 // every other command call nothing for it while no command carries the
 // annotation.
 //
