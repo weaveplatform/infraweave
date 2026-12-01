@@ -70,6 +70,10 @@ belongs to `azure_pg_admin` and is not a superuser.
   and role assignments in the subscription, such as Owner. The same
   shell runs `az containerapp hostname bind`, because the azurerm
   provider can't bind a managed certificate to a hostname.
+  The `origin` module adds each hostname, its managed certificate and
+  that binding. The identity provider's origin starts only after the
+  server's is bound, because the app environment refuses a second change
+  while one is in progress.
 
 ## Variables
 

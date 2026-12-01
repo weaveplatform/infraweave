@@ -592,76 +592,31 @@ resource "time_sleep" "dns" {
   depends_on = [azurerm_dns_txt_record.verification, azurerm_dns_cname_record.origin]
 }
 
-# The hostname joins the app unbound; the managed certificate validates
-# through it and the CNAME, and terraform_data.certificate_binding binds
-# them, outside what this resource tracks.
-resource "azurerm_container_app_custom_domain" "origin" {
-  for_each = local.origins
+# Each origin's hostname, managed certificate and binding change the app
+# environment, which refuses a second change while one is in progress, so
+# the identity provider's origin starts once the server's is bound.
+module "origin_platform" {
+  source = "./origin"
 
-  name             = each.value.domain
-  container_app_id = each.value.app.id
-
-  lifecycle {
-    ignore_changes = [certificate_binding_type, container_app_environment_certificate_id]
-  }
+  domain          = local.origins.platform.domain
+  app             = { id = local.origins.platform.app.id, name = local.origins.platform.app.name }
+  environment_id  = azurerm_container_app_environment.platform.id
+  subscription_id = var.subscription_id
+  resource_group  = local.resource_group.name
+  tags            = local.tags
 
   depends_on = [time_sleep.dns]
 }
 
-resource "azurerm_container_app_environment_managed_certificate" "origin" {
-  for_each = local.origins
+module "origin_idp" {
+  source = "./origin"
 
-  name                         = each.value.app.name
-  container_app_environment_id = azurerm_container_app_environment.platform.id
-  subject_name                 = each.value.domain
-  domain_control_validation    = "CNAME"
-  tags                         = local.tags
+  domain          = local.origins.idp.domain
+  app             = { id = local.origins.idp.app.id, name = local.origins.idp.app.name }
+  environment_id  = azurerm_container_app_environment.platform.id
+  subscription_id = var.subscription_id
+  resource_group  = local.resource_group.name
+  tags            = local.tags
 
-  depends_on = [azurerm_container_app_custom_domain.origin]
-}
-
-# azurerm_container_app_custom_domain binds only certificates uploaded to
-# the environment, never a managed one, so the Azure CLI binds it; the
-# applying shell must be signed in with az. Destroy unbinds it first,
-# since Container Apps refuses to delete a certificate a hostname uses;
-# the hostname's own resource then finds nothing to remove.
-resource "terraform_data" "certificate_binding" {
-  for_each = local.origins
-
-  triggers_replace = [
-    azurerm_container_app_custom_domain.origin[each.key].id,
-    azurerm_container_app_environment_managed_certificate.origin[each.key].id,
-  ]
-
-  input = {
-    subscription   = var.subscription_id
-    resource_group = local.resource_group.name
-    app            = each.value.app.name
-    domain         = azurerm_container_app_custom_domain.origin[each.key].name
-    certificate    = azurerm_container_app_environment_managed_certificate.origin[each.key].id
-  }
-  provisioner "local-exec" {
-    command = "az containerapp hostname bind --subscription \"$SUBSCRIPTION\" --resource-group \"$RESOURCE_GROUP\" --name \"$APP\" --hostname \"$DOMAIN\" --certificate \"$CERTIFICATE\" --output none"
-    environment = {
-      SUBSCRIPTION   = self.input.subscription
-      RESOURCE_GROUP = self.input.resource_group
-      APP            = self.input.app
-      DOMAIN         = self.input.domain
-      CERTIFICATE    = self.input.certificate
-    }
-  }
-
-  # A hostname the app no longer lists, or an app already gone, leaves
-  # nothing to unbind; a failed sign-in surfaces as the certificate's
-  # failed delete.
-  provisioner "local-exec" {
-    when    = destroy
-    command = "if az containerapp hostname list --subscription \"$SUBSCRIPTION\" --resource-group \"$RESOURCE_GROUP\" --name \"$APP\" --query \"[?name=='$DOMAIN'].name\" --output tsv | grep -qx \"$DOMAIN\"; then az containerapp hostname delete --subscription \"$SUBSCRIPTION\" --resource-group \"$RESOURCE_GROUP\" --name \"$APP\" --hostname \"$DOMAIN\" --yes --output none; fi"
-    environment = {
-      SUBSCRIPTION   = self.input.subscription
-      RESOURCE_GROUP = self.input.resource_group
-      APP            = self.input.app
-      DOMAIN         = self.input.domain
-    }
-  }
+  depends_on = [time_sleep.dns, module.origin_platform]
 }

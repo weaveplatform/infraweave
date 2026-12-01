@@ -58,7 +58,7 @@ output "platform" {
   }
 
   # Each origin serves HTTPS only once its certificate is bound.
-  depends_on = [terraform_data.certificate_binding]
+  depends_on = [module.origin_platform, module.origin_idp]
 }
 
 # Every resource this root creates, and the zone it borrows, for cleanup's
@@ -83,7 +83,7 @@ locals {
     { kind = "Microsoft.App/containerApps", id = azurerm_container_app.idp.id },
   ]
   origin_entries = flatten([for k in keys(local.origins) : [
-    { kind = "Microsoft.App/managedEnvironments/managedCertificates", id = azurerm_container_app_environment_managed_certificate.origin[k].id },
+    { kind = "Microsoft.App/managedEnvironments/managedCertificates", id = { platform = module.origin_platform.certificate_id, idp = module.origin_idp.certificate_id }[k] },
     { kind = "Microsoft.Network/dnsZones/TXT", id = azurerm_dns_txt_record.verification[k].id },
     { kind = "Microsoft.Network/dnsZones/CNAME", id = azurerm_dns_cname_record.origin[k].id },
   ]])
