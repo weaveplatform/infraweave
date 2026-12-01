@@ -1,5 +1,5 @@
 # Marking needs no run that carries the ID, and an ID marks once.
-replayAfter: "P16 (docs/implementation/plan.md#p16-scheduling-drift-detection-and-stack-dependencies); implementation issue not yet filed"
+replayAfter: "https://github.com/weaveplatform/infraweave/issues/971"
 observed:
   "/exchanges/0/response/data/runExternalDependencyMarkAsCompleted/phantom": true
   "/exchanges/0/response/data/runExternalDependencyMarkAsCompleted/status": "FINISHED"

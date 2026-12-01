@@ -78,11 +78,11 @@ no call to remove one.
 
 | Capture | Observed | Missing evidence | REST replay |
 |---|---|---|---|
-| `scheduled-delete-postponement` | Public-pool scheduled deletes are kept and postponed 15 minutes per scheduler pass; direct delete with a dependant is refused | Scheduled delete with a dependant or failing destroy on a private pool; template deployment retry | P16, issue not yet filed |
-| `worker-pool-drift-run-limit` | Pool form's switch, bounds and default; console sends 0 to disable and -1 with the switch off | `workerPool` readback of a created pool | P16, issue not yet filed |
-| `stack-drift-ignore-state` | ignoreState accepted on an UNCONFIRMED public-pool stack; no detection run; nextSchedule moves three hours | Detection on a private pool for non-finished states | P16, issue not yet filed |
-| `stack-dependency-reference-types` | Default type ENVIRONMENT_VARIABLE; FILE_MOUNT stored but injected as an environment variable | None | P16, issue not yet filed |
-| `external-dependency-marking` | Marking an uncarried ID succeeds; FINISHED and FAILED marks are final; PENDING is not | A run created with a pre-marked ID | P16, issue not yet filed |
+| `scheduled-delete-postponement` | Public-pool scheduled deletes are kept and postponed 15 minutes per scheduler pass; direct delete with a dependant is refused | Scheduled delete with a dependant or failing destroy on a private pool; template deployment retry | [#972](https://github.com/weaveplatform/infraweave/issues/972) |
+| `worker-pool-drift-run-limit` | Pool form's switch, bounds and default; console sends 0 to disable and -1 with the switch off | `workerPool` readback of a created pool | [#974](https://github.com/weaveplatform/infraweave/issues/974) |
+| `stack-drift-ignore-state` | ignoreState accepted on an UNCONFIRMED public-pool stack; no detection run; nextSchedule moves three hours | Detection on a private pool for non-finished states | [#974](https://github.com/weaveplatform/infraweave/issues/974) |
+| `stack-dependency-reference-types` | Default type ENVIRONMENT_VARIABLE; FILE_MOUNT stored but injected as an environment variable | None | [#975](https://github.com/weaveplatform/infraweave/issues/975) |
+| `external-dependency-marking` | Marking an uncarried ID succeeds; FINISHED and FAILED marks are final; PENDING is not | A run created with a pre-marked ID | [#971](https://github.com/weaveplatform/infraweave/issues/971) |
 
 `stack-dependency-reference-types`, `external-dependency-marking` and
 `worker-pool-drift-run-limit` resolve C165, C168 and C274. C161, C151, C163

@@ -1,6 +1,6 @@
 # A reference without type is ENVIRONMENT_VARIABLE; FILE_MOUNT is stored but
 # the run receives it as an environment variable (ui-dependant-run-log.txt).
-replayAfter: "P16 (docs/implementation/plan.md#p16-scheduling-drift-detection-and-stack-dependencies); implementation issue not yet filed"
+replayAfter: "https://github.com/weaveplatform/infraweave/issues/975"
 observed:
   "/exchanges/4/response/data/stackDependenciesAddReference/type": "ENVIRONMENT_VARIABLE"
   "/exchanges/4/response/data/stackDependenciesAddReference/triggerAlways": false
