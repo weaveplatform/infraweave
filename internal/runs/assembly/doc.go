@@ -18,7 +18,9 @@
 // the back edge the stack view reads each stack's blocker through, and
 // StackDestroyer the stacksapi.StackDestroyer it binds there, the back
 // edge a stack's delete with destroyResources creates its destroy run
-// through;
+// through; RuntimeConfigs is the runsapi.RuntimeConfigs internal/app hands
+// the schedules domain, a forward edge a scheduled run's custom runtime
+// configuration is checked and shown through;
 // Scheduler is the workersapi.Scheduler internal/app binds in the workers
 // domain, the back edge a worker's poll claims its pool's next run
 // through and a run token's bearer reads its run's handover through;

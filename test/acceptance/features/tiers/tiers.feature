@@ -84,3 +84,25 @@ Feature: Tiers, organization tiers, grants and billing through the operator API
     Then the viewer through B with token "other" answers 401 within a second
     When every session but token "h"'s is deleted through A
     Then the sessions listed through B with token "h" are its own alone
+
+  @op:stackScheduledRunCreate @op:stackScheduledRun @op:stackScheduledRunUpdate @op:stackScheduledRunPatch @op:stackScheduledRunDelete @op:stackScheduledTaskCreate @op:stackScheduledTask @op:stackScheduledTaskUpdate @op:stackScheduledTaskPatch @op:stackScheduledTaskDelete @op:stackScheduledDeleteCreate @op:stackScheduledDelete @op:stackScheduledDeleteUpdate @op:stackScheduledDeletePatch @op:stackScheduledDeleteDelete @case:denial
+  Scenario: Starter refuses scheduled runs, tasks and deletes
+    Given two infraweave servers, A and B, on one database, with an operator key
+    And the operator key is exchanged through A for token "op"
+    And the home key is exchanged through B for token "h"
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
+    When token "op" gives the home organization the tier "Starter" through A
+    And token "op" turns billing on through A
+    Then "GET /api/v1/stacks/infra/scheduled-run?id=01JBQ6Q4V2ZK5Y3W8N7M6P5R4T" through B with token "h" eventually answers a 403 problem "feature-not-in-tier"
+    And the problem names the feature "scheduling"
+    And the answer's tiers is '["Business","Enterprise"]'
+    When token "h" sends "POST /api/v1/stacks/infra/scheduled-runs" with '{"name":"Nightly","cronSchedule":["0 2 * * *"]}' through A
+    Then it answers a 403 problem "feature-not-in-tier"
+    And the problem names the feature "scheduling"
+    When token "h" sends "PUT /api/v1/stacks/infra/scheduled-tasks/01JBQ6Q4V2ZK5Y3W8N7M6P5R4T" with '{"command":"make","cronSchedule":["0 2 * * *"]}' through B
+    Then it answers a 403 problem "feature-not-in-tier"
+    When token "h" sends "PATCH /api/v1/stacks/infra/scheduled-deletes/01JBQ6Q4V2ZK5Y3W8N7M6P5R4T" with '{"shouldDeleteResources":true}' through A
+    Then it answers a 403 problem "feature-not-in-tier"
+    When token "h" sends "DELETE /api/v1/stacks/infra/scheduled-runs/01JBQ6Q4V2ZK5Y3W8N7M6P5R4T" through B
+    Then it answers a 403 problem "feature-not-in-tier"
+    And the problem names the feature "scheduling"

@@ -25,7 +25,9 @@
 // stacksapi.ManagedState, which a stack's creation opens its default
 // workspace through when infraweave keeps its state; BindStateRollbacks
 // binds its stacksapi.StateRollbacks, which the stack view reads
-// isStateRollback through; SpaceOf is the accessapi.SpaceOf internal/app
+// isStateRollback through; BindSchedules binds the schedules domain's
+// stacksapi.StackSchedules, which the stack view reads its scheduled
+// runs, tasks and deletes through; SpaceOf is the accessapi.SpaceOf internal/app
 // registers
 // for the entity "stack", so the
 // access domain decides a stack's operations in the stack's space, and

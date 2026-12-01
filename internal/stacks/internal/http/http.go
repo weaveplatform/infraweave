@@ -38,14 +38,15 @@ type Server struct {
 // deciding allowedActions with authz, naming spaces through spaces and
 // resolving a Terragrunt stack's effective versions in catalog. Its stacks have no configuration until
 // BindConfiguration binds a reader, no blocker until SetStackStatus binds
-// one, no rollback until BindStateRollbacks binds one, and no AWS
-// integration attachment until BindAwsAttachments binds a reader.
+// one, no rollback until BindStateRollbacks binds one, no AWS
+// integration attachment until BindAwsAttachments binds a reader, and no
+// schedule until BindSchedules binds one.
 func New(svc *core.Service, graph *dependency.Service, authz accessapi.Authorizer, spaces accessapi.Spaces, catalog vendorsapi.Catalog) Server {
 	return Server{
 		stacks: svc, graph: graph, authz: authz, spaces: spaces, catalog: catalog,
 		edges: &edges{
 			config: unbound{}, status: unbound{}, rollbacks: unbound{}, requests: unbound{}, policies: unbound{},
-			aws: unbound{}, credentials: unbound{},
+			aws: unbound{}, credentials: unbound{}, schedules: unbound{},
 		},
 	}
 }
@@ -445,6 +446,10 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 	if err != nil {
 		return nil, err
 	}
+	schedules, err := s.edges.schedules.Schedules(ctx, p.AccountID, ids)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the schedules domain names the read
+	}
 	settings := make([]stacksapi.Settings, 0, len(all))
 	for _, st := range all {
 		settings = append(settings, st.Settings)
@@ -483,6 +488,9 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 			v.DependsOn = dependencyViewsOf(g.DependsOn, slugs)
 			v.IsDependedOnBy = dependencyViewsOf(g.DependedOnBy, slugs)
 			v.DependenciesFullGraph = dependencyViewsOf(g.FullGraph, slugs)
+		}
+		if err := scheduleViews(&v, st.Slug, schedules[st.ID]); err != nil {
+			return nil, err
 		}
 		if b, ok := blockers[st.ID]; ok {
 			v.Blocker = &api.RunRef{Id: b.Run.String()}

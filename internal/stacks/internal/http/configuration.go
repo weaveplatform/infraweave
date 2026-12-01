@@ -2,6 +2,8 @@ package http
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -10,11 +12,11 @@ import (
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
-// unbound is the configuration, run status, state and cloud integrations
-// of a server whose configuration, runs, state and cloud domains are not
-// bound: no stack has a context, a config element, an output or an AWS
-// integration attachment, no run blocks one, no run exists, and no stack
-// is rolled back.
+// unbound is the configuration, run status, state, cloud integrations
+// and schedules of a server whose configuration, runs, state, cloud and
+// schedules domains are not bound: no stack has a context, a config
+// element, an output, an AWS integration attachment or a schedule, no run
+// blocks one, no run exists, and no stack is rolled back.
 type unbound struct{}
 
 func (unbound) AttachedPolicies(context.Context, kernel.Principal, []kernel.ULID) (map[kernel.ULID][]stacksapi.AttachedPolicy, error) {
@@ -61,6 +63,10 @@ func (unbound) CredentialVariables(context.Context, kernel.AccountID, []kernel.U
 	return map[kernel.ULID][]string{}, nil
 }
 
+func (unbound) Schedules(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID][]stacksapi.Schedule, error) {
+	return map[kernel.ULID][]stacksapi.Schedule{}, nil
+}
+
 // edges holds the server's back edges. Every copy of a Server shares
 // one, so a binding made after the server was handed out reaches it.
 type edges struct {
@@ -71,6 +77,7 @@ type edges struct {
 	config      stacksapi.StackConfiguration
 	status      stacksapi.StackStatus
 	rollbacks   stacksapi.StateRollbacks
+	schedules   stacksapi.StackSchedules
 }
 
 // BindPolicies binds the policy projections without a stacks-to-policies import.
@@ -133,6 +140,57 @@ func (s Server) SetStackStatus(st stacksapi.StackStatus) { s.edges.status = st }
 // through. It runs during construction, before the server serves a
 // request.
 func (s Server) BindStateRollbacks(r stacksapi.StateRollbacks) { s.edges.rollbacks = r }
+
+// BindSchedules makes sc what every copy of s reads a stack's scheduled
+// runs, tasks and deletes through. It runs during construction, before
+// the server serves a request.
+func (s Server) BindSchedules(sc stacksapi.StackSchedules) { s.edges.schedules = sc }
+
+// scheduleViews fills v's scheduledRuns, scheduledTasks and
+// scheduledDeletes with ss, in the stack slug. A run's runtimeConfig is
+// the API's RuntimeConfig as JSON, which the schedules domain writes, so
+// one that does not decode is a fault of the server's.
+func scheduleViews(v *api.Stack, slug string, ss []stacksapi.Schedule) error {
+	for _, sc := range ss {
+		var cron *[]string
+		if sc.Cron != nil {
+			cron = new(slices.Clone(sc.Cron))
+		}
+		var at *float32
+		if sc.Timestamp != nil {
+			at = new(float32(sc.Timestamp.Unix()))
+		}
+		var next *int32
+		if sc.NextFire != nil {
+			next = new(unix(sc.NextFire.Unix()))
+		}
+		switch sc.Kind {
+		case stacksapi.ScheduleRun:
+			r := api.ScheduledRun{
+				Id: sc.ID.String(), Name: sc.Name, CronSchedule: cron, Timezone: sc.Timezone,
+				TimestampSchedule: at, NextSchedule: next,
+			}
+			if sc.RuntimeConfig != nil {
+				r.CustomRuntimeConfig = &api.RuntimeConfig{}
+				if err := json.Unmarshal(sc.RuntimeConfig, r.CustomRuntimeConfig); err != nil {
+					return fmt.Errorf("stacks: runtime configuration of schedule %s: %w", sc.ID, err)
+				}
+			}
+			v.ScheduledRuns = append(v.ScheduledRuns, r)
+		case stacksapi.ScheduleTask:
+			v.ScheduledTasks = append(v.ScheduledTasks, api.ScheduledTask{
+				Id: sc.ID.String(), Stack: slug, Command: sc.Command, CronSchedule: cron,
+				Timezone: sc.Timezone, TimestampSchedule: at, NextSchedule: next,
+			})
+		case stacksapi.ScheduleDelete:
+			v.ScheduledDeletes = append(v.ScheduledDeletes, api.ScheduledDelete{
+				Id: sc.ID.String(), Stack: slug, ShouldDeleteResources: sc.DeleteResources,
+				TimestampSchedule: at, NextSchedule: next,
+			})
+		}
+	}
+	return nil
+}
 
 // contextView is a context attachment as the API answers it.
 func contextView(c stacksapi.AttachedContext) api.StackContextAttachment {

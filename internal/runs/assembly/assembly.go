@@ -441,6 +441,10 @@ func (d *Domain) BindCredentials(c cloudapi.Credentials) { d.handover.BindCreden
 // domain.
 func (d *Domain) StackDestroyer() stacksapi.StackDestroyer { return d.trigger }
 
+// RuntimeConfigs checks and shows a custom runtime configuration as a run
+// trigger does, for the schedules domain's scheduled runs.
+func (*Domain) RuntimeConfigs() runsapi.RuntimeConfigs { return http.RuntimeConfigs{} }
+
 // StackStatus is the domain's answer to the stack view's read of the run
 // blocking each stack and to runStack's read of a run's stack, a back
 // edge internal/app binds in the stacks domain.
