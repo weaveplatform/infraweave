@@ -49,7 +49,7 @@ func (r *requestReader) PullRequests(_ context.Context, account kernel.AccountID
 func TestUnitRequestViewBatchAndLateBinding(t *testing.T) {
 	t.Parallel()
 	service := core.New(core.Deps{Store: requestViewStore{}})
-	server := New(service, requestViewAuth{}, requestViewSpaces{}, nil)
+	server := New(service, nil, requestViewAuth{}, requestViewSpaces{}, nil)
 	copy := server
 	account := kernel.NewAccountID()
 	principal := kernel.Principal{AccountID: account}

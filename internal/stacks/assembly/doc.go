@@ -47,7 +47,12 @@
 // Keys the stacks' key that
 // other domains' columns hold, for the nightly orphan count;
 // Stream is its migration stream, which internal/app registers after
-// access'.
+// access'. Dependencies is the stacksapi.StackDependencies the domains
+// that gate and feed runs read the graph through; Surfaces lists the
+// expression surface of a dependency reference, and BindExpressions binds
+// the registry that checks a reference's expression; DependencySpaceOf
+// and ReferenceSpaceOf are the accessapi.SpaceOf internal/app registers
+// for the entities "stack_dependency" and "stack_dependency_reference".
 //
 // # Input and output
 //
@@ -57,7 +62,8 @@
 // # Dependencies
 //
 // It imports accessapi, stacksapi, vendorsapi, workersapi, the domain's
-// core, http and pg packages, internal/kernel, platform/outbox,
+// core, dependency, http and pg packages, internal/kernel, platform/expr,
+// platform/outbox,
 // platform/sql/integrity and platform/sql/migrate. Only internal/app and
 // cmd/ import it, as the constructors rule enforces.
 package assembly

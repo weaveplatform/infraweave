@@ -280,7 +280,7 @@ func (s *observeSteps) inFlight(ctx context.Context, path string) error {
 	// The connection outlives the step; the deadline bounds a server that
 	// never answers.
 	_ = conn.SetDeadline(time.Now().Add(deps.WaitLimit))
-	body := `{"dependencies":[]}`
+	body := probeBody
 	half := body[:len(body)/2]
 	if _, err := fmt.Fprintf(
 		conn,
@@ -369,13 +369,19 @@ func (s *observeSteps) exits(ctx context.Context, want string) error {
 func (s *observeSteps) stopPostgres(ctx context.Context) error  { return s.w.OwnPG.Stop(ctx) }
 func (s *observeSteps) startPostgres(ctx context.Context) error { return s.w.OwnPG.Start(ctx) }
 
+// probeBody is the body of every POST these scenarios send: a valid
+// webhooks integration, whose operation answers 501 once its stack is
+// found, so a request that reaches its handler is told apart from one
+// refused earlier.
+const probeBody = `{"enabled":true,"endpoint":"https://hooks.example.com/infraweave"}`
+
 // unavailableKey is the Idempotency-Key of every POST of the unavailability
 // scenarios: a 503 stores nothing, so the same request can succeed later.
 const unavailableKey = "while-postgres-is-down"
 
 // post sends an idempotent POST through c.
 func post(ctx context.Context, c *sdk.Client, path string) harness.Response {
-	resp, err := c.Do(ctx, http.MethodPost, path, map[string]any{"dependencies": []any{}},
+	resp, err := c.Do(ctx, http.MethodPost, path, json.RawMessage(probeBody),
 		sdk.Header{Name: "Idempotency-Key", Value: unavailableKey})
 	if resp == nil {
 		return harness.Response{Err: err}

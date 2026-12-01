@@ -43,6 +43,7 @@ func (s *servedSteps) registerReplicas(sc *godog.ScenarioContext) {
 		`^a (\d+) response to "POST ([^"]+)" with body '([^']*)' is stored under key "([^"]+)"$`,
 		s.stored,
 	)
+	sc.Step(`^the home tenant holds the stack "([a-z0-9-]+)"$`, s.holdsStack)
 	sc.Step(`^"POST ([^"]+)" with body '([^']*)' under key "([^"]+)" is in flight$`, s.inFlight)
 	sc.Step(
 		`^"POST ([^"]+)" with body '([^']*)' and key "([^"]+)" through (A|B) replays the stored (\d+)$`,
@@ -161,6 +162,28 @@ VALUES (%s, %s, %s, 'done', now(), %d, 'application/json', %s, decode(%s, 'hex')
 		harness.Literal(hex.EncodeToString(sealed)),
 	))
 	return err
+}
+
+// holdsStack creates the stack slug in the home tenant's top space through
+// the first server. The operations still answering 501 act on a stack, and
+// the route table answers 404 for a stack the account lacks before an
+// operation's handler runs.
+func (s *servedSteps) holdsStack(ctx context.Context, slug string) error {
+	body := map[string]any{
+		"input": map[string]any{
+			"provider": "GIT", "name": slug, "repository": slug, "branch": "main",
+		},
+		"manageState": false,
+	}
+	resp, err := s.w.SendThrough(ctx, "A", http.MethodPost, "/api/v1/stacks", body)
+	if err != nil {
+		return err
+	}
+	if resp.Status != http.StatusCreated {
+		return fmt.Errorf("%w: creating the stack %s answered %d: %s",
+			harness.ErrStep, slug, resp.Status, resp.Body)
+	}
+	return nil
 }
 
 func (s *servedSteps) inFlight(ctx context.Context, path, body, key string) error {

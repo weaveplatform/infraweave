@@ -33,6 +33,10 @@
 // domain appends to the outbox whenever a stack is created, changed,
 // locked, unlocked or deleted, marking a change that
 // gives or changes its source, with ChangedSchema its document's schema.
+// StackDependencies reads the dependency graph for the domains that gate
+// and feed runs by it: each Dependency of a stack on another, with its
+// References, the direct upstreams and dependants of some stacks, and the
+// transitive closure downstream or upstream of them.
 //
 // # Input and output
 //
@@ -43,7 +47,7 @@
 // It imports the standard library, internal/kernel and kernel/search. The
 // domains above
 // stacks in the declared graph import it; the stacks domain's assembly
-// implements Stacks, those domains StackGuard, the configuration domain
+// implements Stacks and StackDependencies, those domains StackGuard, the configuration domain
 // StackConfiguration, the runs domain StackStatus and StackDestroyer, the
 // state domain ManagedState and StateRollbacks, the cloud domain
 // StackAwsAttachments, the vcs domain StackSources and

@@ -210,7 +210,7 @@ func (c *configuration) RuntimeConfig(_ context.Context, _ kernel.AccountID, sta
 // configuration domain does.
 func TestAccHandlersConfiguration(t *testing.T) {
 	f := newFixture(t)
-	s := http.New(f.svc, f.authz, f.spaces, f.catalog)
+	s := http.New(f.svc, f.graph, f.authz, f.spaces, f.catalog)
 	// handed is a copy made before the binding, as internal/app hands the
 	// server to the router, which still reads what is bound later.
 	handed := s

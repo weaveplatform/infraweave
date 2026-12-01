@@ -178,34 +178,38 @@ type Events interface {
 // Deps are what the service is constructed over. Bindings are the
 // stacks' role bindings, which the access domain keeps, Grants explains
 // which stacks a space's grants reach, and Pools holds the worker pool a
-// stack names; with no Pools, every pool is refused.
+// stack names; with no Pools, every pool is refused. Dependants reads
+// the stacks that depend on one, which refuse its delete; with none, no
+// delete is refused for them.
 type Deps struct {
-	Store    Store
-	DB       tx.Beginner
-	Spaces   accessapi.Spaces
-	Authz    accessapi.Authorizer
-	Bindings accessapi.Bindings
-	Grants   accessapi.Grants
-	Pools    workersapi.Pools
-	Users    UserStore
-	Events   Events
-	Now      func() time.Time
+	Store      Store
+	DB         tx.Beginner
+	Spaces     accessapi.Spaces
+	Authz      accessapi.Authorizer
+	Bindings   accessapi.Bindings
+	Grants     accessapi.Grants
+	Pools      workersapi.Pools
+	Users      UserStore
+	Dependants Dependants
+	Events     Events
+	Now        func() time.Time
 }
 
 // Service is the stacks domain's logic. Every write runs in one
 // transaction with its outbox event, holding the stack's space so no
 // delete or move removes it first.
 type Service struct {
-	store    Store
-	db       tx.Beginner
-	spaces   accessapi.Spaces
-	authz    accessapi.Authorizer
-	bindings accessapi.Bindings
-	grants   accessapi.Grants
-	pools    workersapi.Pools
-	users    UserStore
-	events   Events
-	now      func() time.Time
+	store      Store
+	db         tx.Beginner
+	spaces     accessapi.Spaces
+	authz      accessapi.Authorizer
+	bindings   accessapi.Bindings
+	grants     accessapi.Grants
+	pools      workersapi.Pools
+	users      UserStore
+	dependants Dependants
+	events     Events
+	now        func() time.Time
 
 	mu           sync.RWMutex
 	guards       []stacksapi.StackGuard
@@ -223,7 +227,8 @@ func New(d Deps) *Service {
 	}
 	return &Service{
 		store: d.Store, db: d.DB, spaces: d.Spaces, authz: d.Authz, bindings: d.Bindings,
-		grants: d.Grants, pools: d.Pools, users: d.Users, events: d.Events, now: now,
+		grants: d.Grants, pools: d.Pools, users: d.Users, dependants: d.Dependants,
+		events: d.Events, now: now,
 	}
 }
 
@@ -917,8 +922,10 @@ var ErrDeleting = errors.New("stacks: the stack is being deleted")
 
 // Delete deletes p's account's stack slug, when expect accepts its
 // version, and answers it as it was; a stack protected from deletion is
-// refused. Each registered guard deletes its rows of the stack first, and
-// the access domain its role bindings, in the same transaction.
+// refused, as is one other stacks depend on, with or without destroy, as
+// a *HasDependants; its own dependencies go with it. Each registered
+// guard deletes its rows of the stack first, and the access domain its
+// role bindings, in the same transaction.
 //
 // With destroy, the stack stays, deleting, and the runs domain creates
 // its DESTROY run in the same transaction; Destroyed deletes it once that
@@ -940,6 +947,9 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, slug string, e
 		if st.ProtectFromDeletion {
 			return &kernel.Invalid{Detail: "The stack is protected from deletion; " +
 				"turn protectFromDeletion off first."}
+		}
+		if err := s.refuseDependants(ctx, st); err != nil {
+			return err
 		}
 		switch {
 		case destroy && st.Deleting:
