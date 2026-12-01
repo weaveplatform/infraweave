@@ -17,7 +17,13 @@
 // that issues their service account's ID tokens, which AWS STS takes as
 // Google's and the operator's Entra application trusts through a
 // federated credential, and steps check that every call they signed
-// came from a session their service account opened.
+// came from a session their service account opened. Those hosted on
+// Azure hold only a managed identity, whose v2.0 tokens for an Entra
+// application an IAM OIDC provider of the fake STS trusts; those hosted
+// on AWS hold only a role's session from the fake's container
+// credentials endpoint, and sign in to Entra ID with the role's outbound
+// web identity tokens, or, for the servers, with their own federation
+// issuer's assertions.
 //
 // # Input and output
 //
@@ -33,9 +39,11 @@
 // listener; a step creates the context that mounts a cloud's client
 // configuration from the fixtures, and the checks attribute each
 // exchange to its run by the token's runId claim.
-// The Google hosts serve their metadata on the host's loopback too,
-// and the steps set the servers' GCE_METADATA_HOST and cloud identity
-// settings and the launchers' INFRAWEAVE_LAUNCHER_CLOUD_AWS_* environment.
+// The Google and Azure hosts serve their metadata and managed identity
+// endpoints on the host's loopback too, and the steps set the servers'
+// GCE_METADATA_HOST, IDENTITY_ENDPOINT, AWS_CONTAINER_CREDENTIALS_FULL_URI
+// and cloud identity settings and the launchers'
+// INFRAWEAVE_LAUNCHER_CLOUD_AWS_* environment.
 //
 // # Dependencies
 //
