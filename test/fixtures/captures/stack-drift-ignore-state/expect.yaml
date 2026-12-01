@@ -1,6 +1,6 @@
 # Partial: the account's public pool never runs drift detection, so no state
 # was admitted or refused by ignoreState.
-replayAfter: "P16 (docs/implementation/plan.md#p16-scheduling-drift-detection-and-stack-dependencies); implementation issue not yet filed"
+replayAfter: "https://github.com/weaveplatform/infraweave/issues/974"
 observed:
   "/exchanges/0/response/data/stackIntegrationDriftDetectionCreate/ignoreState": true
   "/exchanges/0/response/data/stackIntegrationDriftDetectionCreate/nextSchedule": 1796109000

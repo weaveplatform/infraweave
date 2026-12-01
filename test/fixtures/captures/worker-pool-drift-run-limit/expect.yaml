@@ -1,5 +1,5 @@
 # The console's pool form encodes its three drift-limit choices as 0, n and -1.
-replayAfter: "P16 (docs/implementation/plan.md#p16-scheduling-drift-detection-and-stack-dependencies); implementation issue not yet filed"
+replayAfter: "https://github.com/weaveplatform/infraweave/issues/974"
 observed:
   "/exchanges/0/request/variables/driftDetectionRunLimit": 0
   "/exchanges/1/request/variables/driftDetectionRunLimit": 10000
