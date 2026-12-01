@@ -9,6 +9,7 @@ password form and the state that returns through the callback.
 import http.server
 import json
 from pathlib import Path
+import socket
 import ssl
 import subprocess
 import sys
@@ -348,9 +349,29 @@ class OnboardTests(unittest.TestCase):
                     browser.api("identity provider list", "GET", "/organization/identity-providers")
                 self.assertEqual(sent.call_count, onboard.READ_ATTEMPTS)
             with unittest.mock.patch.object(browser.opener, "open", side_effect=ConnectionResetError()) as sent:
-                with self.assertRaisesRegex(onboard.Refused, "account claim failed"):
+                with self.assertRaisesRegex(onboard.Refused, r"account claim failed \(ConnectionResetError\)"):
                     browser.api("account claim", "POST", "/organization/accounts/lab/claim", {"admin": "x"})
                 self.assertEqual(sent.call_count, 1)
+
+    def test_a_request_that_was_never_sent_is_sent_again_until_the_hostname_settles(self):
+        browser = onboard.Browser("https://platform.test")
+        answer = unittest.mock.MagicMock(status=201, headers={"Content-Type": "application/json"})
+        answer.__enter__.return_value = answer
+        answer.read.return_value = b'{}'
+        unresolved = urllib.error.URLError(socket.gaierror(-2, "Name or service not known"))
+        with unittest.mock.patch.object(onboard.time, "sleep"):
+            with unittest.mock.patch.object(browser.opener, "open",
+                                            side_effect=[unresolved, ConnectionRefusedError(), answer]) as sent:
+                self.assertEqual(browser.api("identity provider create", "POST", "/oidc", {}), {})
+                self.assertEqual(sent.call_count, 3)
+            clock = iter(range(0, 10_000, 100))
+            with unittest.mock.patch.object(onboard.time, "monotonic", side_effect=lambda: next(clock)), \
+                    unittest.mock.patch.object(browser.opener, "open", side_effect=unresolved) as sent:
+                with self.assertRaisesRegex(onboard.Refused, r"identity provider create failed \(gaierror\)"):
+                    browser.api("identity provider create", "POST", "/oidc", {})
+                # The clock advances 100 seconds per reading, so the window
+                # admits one send per 100 seconds of it and no more.
+                self.assertEqual(sent.call_count, onboard.UNSENT_SECONDS // 100 + 1)
 
     def test_a_second_claim_is_refused(self):
         self.world.claims.add("lab")
