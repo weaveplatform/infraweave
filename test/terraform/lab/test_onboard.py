@@ -333,6 +333,25 @@ class OnboardTests(unittest.TestCase):
         with self.assertRaisesRegex(onboard.Refused, "member list"):
             onboard.member_id(browser, "oidc::lab-user")
 
+    def test_a_dropped_read_is_sent_again_and_a_dropped_write_is_not(self):
+        browser = onboard.Browser("https://platform.test")
+        answer = unittest.mock.MagicMock(status=200, headers={"Content-Type": "application/json"})
+        answer.__enter__.return_value = answer
+        answer.read.return_value = b'{"items": []}'
+        with unittest.mock.patch.object(onboard.time, "sleep"):
+            with unittest.mock.patch.object(browser.opener, "open", side_effect=[ConnectionResetError(), answer]) as sent:
+                self.assertEqual(browser.api("identity provider list", "GET", "/organization/identity-providers"),
+                                 {"items": []})
+                self.assertEqual(sent.call_count, 2)
+            with unittest.mock.patch.object(browser.opener, "open", side_effect=ConnectionResetError()) as sent:
+                with self.assertRaisesRegex(onboard.Refused, "identity provider list failed"):
+                    browser.api("identity provider list", "GET", "/organization/identity-providers")
+                self.assertEqual(sent.call_count, onboard.READ_ATTEMPTS)
+            with unittest.mock.patch.object(browser.opener, "open", side_effect=ConnectionResetError()) as sent:
+                with self.assertRaisesRegex(onboard.Refused, "account claim failed"):
+                    browser.api("account claim", "POST", "/organization/accounts/lab/claim", {"admin": "x"})
+                self.assertEqual(sent.call_count, 1)
+
     def test_a_second_claim_is_refused(self):
         self.world.claims.add("lab")
         with self.assertRaisesRegex(onboard.Refused, "account claim answered 409"):

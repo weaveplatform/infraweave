@@ -30,6 +30,9 @@ MAX_HOPS = 10
 READY_INTERVAL = 5
 TIMEOUT = 30
 BODY_LIMIT = 1 << 20
+# A read that never reaches the platform is sent again; the load balancer
+# in front of a cloud platform drops an occasional connection.
+READ_ATTEMPTS = 3
 # The account the batch's pools register in.
 ACCOUNT = "lab"
 BREAK_GLASS_LOGIN = "lab-break-glass"
@@ -84,12 +87,20 @@ class Browser:
         if token:
             headers["Authorization"] = "Bearer " + token
         request = urllib.request.Request(url, data=data, method=method, headers=headers)
-        try:
-            response = self.opener.open(request, timeout=TIMEOUT)
-        except urllib.error.HTTPError as error:
-            response = error
-        except (OSError, ValueError):
-            raise Refused(step) from None
+        for attempt in range(1, READ_ATTEMPTS + 1):
+            try:
+                response = self.opener.open(request, timeout=TIMEOUT)
+            except urllib.error.HTTPError as error:
+                response = error
+            except OSError:
+                # Only a read is sent twice: a write may have landed.
+                if method != "GET" or attempt == READ_ATTEMPTS:
+                    raise Refused(step) from None
+                time.sleep(attempt)
+                continue
+            except ValueError:
+                raise Refused(step) from None
+            break
         with response:
             status, answered = response.status, response.headers
             raw = response.read(BODY_LIMIT)
