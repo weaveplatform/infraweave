@@ -150,6 +150,8 @@ through `scim2-cli` 0.8.0, pinned by hash in
 `test/scim-compliance/requirements.txt`, against `/scim/v2`: discovery,
 then create, read, replace, `PATCH` and delete of users and groups. The
 job uploads the tester's JSON Lines report as `scim-compliance-report`.
+The [first passing run](https://github.com/weaveplatform/infraweave/actions/runs/46548720526)
+ran on the pull request that adds the job.
 
 Five checks failed against the service provider #850 delivered; each is
 fixed, with unit tests and, but the rate limit's, a scenario of
