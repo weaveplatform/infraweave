@@ -73,7 +73,7 @@ func (s *ssoSteps) samlServers(ctx context.Context) error {
 	}
 	s.idp = idp
 	s.w.IDs["saml metadata url"] = idp.MetadataURL()
-	return s.serve(ctx, "", idp.CertPEM())
+	return s.serve(ctx, "", "", idp.CertPEM())
 }
 
 // newSAMLProvider is a SAML provider named name at the scenario's

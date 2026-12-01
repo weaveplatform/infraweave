@@ -93,7 +93,6 @@ func TestUnitUserPatch(t *testing.T) {
 		t.Errorf("replace emails = %+v, %v", got, err)
 	}
 	for name, op := range map[string]scim.Operation{
-		"remove userName":    {Op: scim.OpRemove, Path: scim.Path{Attr: "userName"}},
 		"remove active":      {Op: scim.OpRemove, Path: scim.Path{Attr: "active"}},
 		"an unknown op":      {Op: "move", Path: scim.Path{Attr: "title"}},
 		"no path, no object": {Op: scim.OpReplace, Value: "x"},
@@ -102,6 +101,10 @@ func TestUnitUserPatch(t *testing.T) {
 		if _, err := u.Patch([]scim.Operation{op}); !errors.Is(err, scim.ErrInvalidValue) {
 			t.Errorf("%s = %v", name, err)
 		}
+	}
+	// Removing a required attribute is mutability, RFC 7644 § 3.5.2.2.
+	if _, err := u.Patch([]scim.Operation{{Op: scim.OpRemove, Path: scim.Path{Attr: "userName"}}}); !errors.Is(err, scim.ErrMutability) {
+		t.Errorf("remove userName = %v", err)
 	}
 }
 
@@ -140,7 +143,7 @@ func TestUnitGroupPatch(t *testing.T) {
 		op   scim.Operation
 		want error
 	}{
-		"remove displayName":  {scim.Operation{Op: scim.OpRemove, Path: scim.Path{Attr: "displayName"}}, scim.ErrInvalidValue},
+		"remove displayName":  {scim.Operation{Op: scim.OpRemove, Path: scim.Path{Attr: "displayName"}}, scim.ErrMutability},
 		"members by display":  {scim.Operation{Op: scim.OpRemove, Path: scim.Path{Attr: "members", Where: &scim.Filter{Attr: "display", Value: "x"}}}, scim.ErrInvalidFilter},
 		"a member without id": {scim.Operation{Op: scim.OpAdd, Path: scim.Path{Attr: "members"}, Value: []any{map[string]any{"display": "x"}}}, scim.ErrInvalidValue},
 		"a member not object": {scim.Operation{Op: scim.OpAdd, Path: scim.Path{Attr: "members"}, Value: []any{"u1"}}, scim.ErrInvalidValue},

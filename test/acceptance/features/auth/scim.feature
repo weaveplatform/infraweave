@@ -187,6 +187,36 @@ Feature: Provisioning members and groups through SCIM
     And the provider sends the browser back to A
     Then the sign-in answers 403 with the code "member-deactivated"
 
+  Scenario: A SCIM client narrows answers to the attributes it names, and is refused writes to discovery and the removal of a required attribute
+    Given the home account's member holds organization-admin
+    And the browser asks through A for a CLI token sealed to a new RSA key, as token "adm"
+    And token "adm" sends "POST /api/v1/scim-settings" under the idempotency key "create-1" through A
+    And the answer is the SCIM client "c", with its secret
+    And the SCIM client "c" is granted token "scim" through B
+    When token "scim" sends "POST /scim/v2/Users" with the body '{"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],"userName":"ida","displayName":"Ida","name":{"givenName":"Ida","familyName":"Berg"}}' as "application/scim+json" through A
+    Then it answers 201 as SCIM
+    And the answer's id names "idascim"
+    When token "scim" sends "GET /scim/v2/Users/{idascim}?attributes=name.givenName" through B
+    Then it answers 200 as SCIM
+    And the answer's name is '{"givenName":"Ida"}'
+    And the answer leaves out "displayName"
+    When token "scim" sends "GET /scim/v2/Users?filter=userName%20eq%20%22ida%22&excludedAttributes=name" through A
+    Then it answers 200 as SCIM
+    And the answer's totalResults is '1'
+    And the answer leaves out "Berg"
+    When token "scim" sends "POST /scim/v2/.search" with the body '{"schemas":["urn:ietf:params:scim:api:messages:2.0:SearchRequest"],"filter":"userName eq \"ida\"","attributes":["userName"]}' as "application/scim+json" through B
+    Then it answers 200 as SCIM
+    And the answer leaves out "Berg"
+    When token "scim" sends "GET /scim/v2/Users?attributes=userName&excludedAttributes=name" through A
+    Then it answers a 400 SCIM error "invalidSyntax"
+    When token "scim" sends "PATCH /scim/v2/Users/{idascim}" with the body '{"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"],"Operations":[{"op":"remove","path":"userName"}]}' as "application/scim+json" through B
+    Then it answers a 400 SCIM error "mutability"
+    When token "scim" sends "POST /scim/v2/ServiceProviderConfig" with the body '{}' as "application/scim+json" through A
+    Then it answers a 405 SCIM error
+    When token "scim" sends "GET /scim/v2/ServiceProviderConfig" through B
+    Then it answers 200 as SCIM
+    And the answer leaves out "documentationUri"
+
   Scenario: A provisioned member signs in, and deactivating it ends its sessions on every replica and disables its personal keys
     Given the home account's member holds organization-admin
     And the browser asks through A for a CLI token sealed to a new RSA key, as token "adm"

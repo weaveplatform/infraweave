@@ -90,8 +90,75 @@ func New(p Provisioner, baseURL string, log *slog.Logger) (http.Handler, error) 
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the arguments are constant
 	}
-	return http.StripPrefix(strings.TrimSuffix(core.BasePath, "/v2"), guard(p, log, srv)), nil
+	return http.StripPrefix(strings.TrimSuffix(core.BasePath, "/v2"), guard(p, log, projected(configured(srv)))), nil
 }
+
+// configured serves next, refusing any method but GET at the discovery
+// endpoints, which are read-only, with 405 as a SCIM error, and
+// answering GET /ServiceProviderConfig without the documentationUri
+// members the library writes as "" when they are unset. RFC 7643 § 5
+// makes each an optional URI, and "" is no URI, so a client that
+// validates the configuration refuses it and with it the server.
+//
+// ref: RFC 7643 § 5; RFC 7644 § 4
+func configured(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		discovery := r.URL.Path == "/v2/ServiceProviderConfig" ||
+			under(r.URL.Path, "/v2/Schemas") || under(r.URL.Path, "/v2/ResourceTypes")
+		if discovery && r.Method != http.MethodGet {
+			w.Header().Set("Allow", http.MethodGet)
+			Write(w, scimerrors.ScimError{
+				Status: http.StatusMethodNotAllowed, Detail: "The discovery endpoints are read with GET alone.",
+			})
+			return
+		}
+		if r.Method != http.MethodGet || r.URL.Path != "/v2/ServiceProviderConfig" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		rec := &buffered{header: w.Header(), code: http.StatusOK}
+		next.ServeHTTP(rec, r)
+		body := rec.body.Bytes()
+		var config map[string]any
+		if json.Unmarshal(body, &config) == nil {
+			withoutEmptyURI(config)
+			schemes, _ := config["authenticationSchemes"].([]any)
+			for _, s := range schemes {
+				if scheme, ok := s.(map[string]any); ok {
+					withoutEmptyURI(scheme)
+				}
+			}
+			body, _ = json.Marshal(config) //nolint:errchkjson // decoded JSON always marshals
+		}
+		w.Header().Del("Content-Length")
+		w.WriteHeader(rec.code)
+		_, _ = w.Write(body)
+	})
+}
+
+// under reports whether path is base or below it.
+func under(path, base string) bool {
+	return path == base || strings.HasPrefix(path, base+"/")
+}
+
+// withoutEmptyURI removes m's documentationUri when it is "".
+func withoutEmptyURI(m map[string]any) {
+	if m["documentationUri"] == "" {
+		delete(m, "documentationUri")
+	}
+}
+
+// buffered keeps an answer's status and body for configured to rewrite;
+// its headers are the real writer's.
+type buffered struct {
+	header http.Header
+	code   int
+	body   bytes.Buffer
+}
+
+func (b *buffered) Header() http.Header         { return b.header }
+func (b *buffered) WriteHeader(code int)        { b.code = code }
+func (b *buffered) Write(p []byte) (int, error) { return b.body.Write(p) } //nolint:wrapcheck // a bytes.Buffer never fails
 
 func resourceType(name, endpoint, description string, s schema.Schema, h scim.ResourceHandler) scim.ResourceType {
 	return scim.ResourceType{

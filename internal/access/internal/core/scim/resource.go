@@ -281,8 +281,10 @@ func (u *User) setEmail(p Path, v any) error {
 // Patch applies ops to u in order. add and replace set their path's
 // attribute, or with no path each attribute of their value, an object; a
 // key of that object may name a sub-attribute after a dot, as Entra ID
-// sends name.givenName. remove clears its path's attribute; userName
-// cannot be removed. An attribute the user does not keep is ignored.
+// sends name.givenName. remove clears its path's attribute; removing
+// userName, which is required, is ErrMutability, as RFC 7644 § 3.5.2.2
+// has it, and removing active is ErrInvalidValue. An attribute the user
+// does not keep is ignored.
 //
 // ref: RFC 7644 § 3.5.2
 func (u User) Patch(ops []Operation) (User, error) {
@@ -315,8 +317,11 @@ func (u *User) apply(op Operation) error {
 		}
 		return nil
 	case OpRemove:
-		if key(op.Path.Attr) == "active" {
+		switch {
+		case key(op.Path.Attr) == "active":
 			return fmt.Errorf("%w: active cannot be removed", ErrInvalidValue)
+		case key(op.Path.Attr) == "username" && op.Path.Sub == "":
+			return fmt.Errorf("%w: userName is required and cannot be removed", ErrMutability)
 		}
 		return u.set(op.Path, nil)
 	}
@@ -408,7 +413,8 @@ func members(v any) ([]GroupMember, error) {
 // Patch applies ops to g in order: add and replace set displayName or
 // externalId; add adds members, and replace replaces them; remove removes
 // the members its value lists or its path's filter names, or every member
-// with neither, and clears externalId. displayName cannot be removed.
+// with neither, and clears externalId. Removing displayName, which is
+// required, is ErrMutability, as RFC 7644 § 3.5.2.2 has it.
 //
 // ref: RFC 7644 § 3.5.2
 func (g Group) Patch(ops []Operation) (Group, error) {
@@ -441,6 +447,9 @@ func (g *Group) apply(op Operation) error {
 		case OpAdd, OpReplace:
 			return g.set(op.Path, op.Value)
 		case OpRemove:
+			if key(op.Path.Attr) == "displayname" {
+				return fmt.Errorf("%w: displayName is required and cannot be removed", ErrMutability)
+			}
 			return g.set(op.Path, nil)
 		}
 		return fmt.Errorf("%w: no PATCH operation %q", ErrInvalidValue, op.Op)

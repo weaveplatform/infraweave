@@ -107,7 +107,7 @@ DV-110, and the untagged P23 operations are served.
 | `/auth/github/callback` | `auth/github_oauth.feature`: *A browser signs in through the sign-in pages and the GitHub callback at* both layouts | *A user outside the GitHub organization is refused* (403) | *A replayed or foreign state, a wrong temporary token, an unknown field and GitHub failing are refused* |
 | `/auth/link/{id}` | `auth/identity_linking.feature`, the link success scenario | The link denial scenario (403 `not-linked`, `other-browser`) | The link failure scenario (410 `link-ended`) |
 | `/auth/mfa/…` | `auth/mfa.feature`, the MFA success scenario and *Under enforcement a member with no key registers one before its sign-in completes, and the break-glass admin is never asked* | The MFA denial scenario | The MFA failure scenario: a cloned key, a missing Origin and a body that is not JSON |
-| `/scim/v2` | `auth/scim.feature`: Entra ID's and Okta's request sequences, provisioning and deactivation | A SCIM token works at `/scim/v2` alone, which accepts no other credential (401); a tier without `scim` (403) | SCIM's own errors: 400 `invalidFilter` and `invalidValue`, 404, 409 `uniqueness`, 415 |
+| `/scim/v2` | `auth/scim.feature`: Entra ID's and Okta's request sequences, provisioning and deactivation | A SCIM token works at `/scim/v2` alone, which accepts no other credential (401); a tier without `scim` (403) | SCIM's own errors: 400 `invalidFilter`, `invalidValue`, `invalidSyntax` and `mutability`, 404, 405 at discovery, 409 `uniqueness`, 415; *A SCIM client narrows answers to the attributes it names, and is refused writes to discovery and the removal of a required attribute* |
 
 ## Integrated proof
 
@@ -139,9 +139,54 @@ acceptance partition against the certified-FIPS build.
 
 ## `scim2-tester`
 
-Decision 0016 names a `scim2-tester` compliance run as an optional job. No
-workflow runs it yet, so there is no result to record;
-[#951](https://github.com/weaveplatform/infraweave/issues/951) adds the job.
+Decision 0016 names a `scim2-tester` compliance run as an optional job.
+`go | SCIM compliance` (`.github/workflows/scim-compliance.yml`) runs it on
+pull requests that touch the SCIM service provider, each night and on
+demand; the quality gate does not need it. Its `scim-compliance` acceptance
+partition starts two `infraweave all` replicas on PostgreSQL, enables the
+home organization's OIDC provider, creates its SCIM client, trades the
+client's credentials for a bearer token and runs `scim2-tester` 0.6.6
+through `scim2-cli` 0.8.0, pinned by hash in
+`test/scim-compliance/requirements.txt`, against `/scim/v2`: discovery,
+then create, read, replace, `PATCH` and delete of users and groups. The
+job uploads the tester's JSON Lines report as `scim-compliance-report`.
+The [first passing run](https://github.com/weaveplatform/infraweave/actions/runs/46548720526)
+ran on the pull request that adds the job.
+
+Five checks failed against the service provider #850 delivered; each is
+fixed, with unit tests and, but the rate limit's, a scenario of
+`auth/scim.feature`:
+
+| Check | Fix |
+| --- | --- |
+| Discovery: the `ServiceProviderConfig` did not validate | The library writes an unset `documentationUri` as `""`, which is no URI; the service provider leaves it out |
+| `*_endpoint_methods`: a write to a discovery endpoint answered 200 or 404 | `/ServiceProviderConfig`, `/Schemas` and `/ResourceTypes` refuse every method but `GET` with 405 |
+| `crud:read:attributes`: `attributes` and `excludedAttributes` were ignored | Every answer's resources are narrowed to the attributes named in the query or a search's body, always keeping `id` and `schemas`; naming both is 400 `invalidSyntax` |
+| A refusal of the shared controls, such as the rate limit's 429, was a problem, not a SCIM error | Under `/scim/v2` a control's problem is answered as a SCIM error with its status, detail and headers, `Retry-After` among them |
+| `check_remove_required_attribute`: removing `userName` or a group's `displayName` answered `invalidValue` | 400 `mutability`, as RFC 7644 § 3.5.2.2 has it |
+
+Every other check passes but 72, in three deliberate departures that
+`test/scim-compliance/departures.json` records with their reasons; the
+step fails on a failed check none of them covers. They depart from what
+RFC 7643 and RFC 7644 let a service provider leave out, not from observed
+Spacelift behavior: no capture of Spacelift's SCIM service provider
+exists, so `docs/data/deviations.json` records none of them.
+
+- **Unkept user attributes** (69 checks): a member keeps `userName`,
+  `externalId`, `displayName`, `name`'s `formatted`, `givenName` and
+  `familyName`, one primary e-mail address as a work address, and
+  `active`. The core User schema's other attributes and the enterprise
+  extension's are accepted and answered without, as RFC 7644 § 3.3 lets a
+  service provider ignore what it does not keep, so infraweave holds no
+  personal data it never reads. A `PATCH` path naming the extension's URI
+  alone is 400 `invalidPath`.
+- **Group members by value** (3 checks): a group keeps each member as its
+  user's id and answers it with the user's own display name; the `$ref`,
+  `type` and `display` a client sends are not kept.
+- **`active` cannot be removed** (1 check): removing `active` is 400
+  `invalidValue`, since it decides whether a member signs in; identity
+  providers deactivate with `replace` `active` `false`.
+
 `auth/scim.feature` carries Entra ID's and Okta's request sequences, which pass.
 
 ## Registers
@@ -163,7 +208,6 @@ as a live capture or resolved.
 
 ## Remaining boundaries
 
-- The `scim2-tester` job ([#951](https://github.com/weaveplatform/infraweave/issues/951)).
 - The console's SSO, SCIM and security-key pages (P24c) and the provider's
   identity resources (P24).
 - The epic stays open until the maintainer closes it; child closure and this

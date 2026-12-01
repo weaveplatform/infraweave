@@ -61,3 +61,18 @@ updates:
     commit-message:
       prefix: "chore"
       include: "scope"
+
+  # scim2-cli and scim2-tester for the SCIM compliance job, pinned with
+  # their dependencies by hash in requirements.txt, which pip-compile
+  # writes from requirements.in.
+  - package-ecosystem: "pip"
+    directory: "/test/scim-compliance"
+    schedule:
+      interval: "daily"
+    groups:
+      scim-compliance:
+        patterns: ["*"]
+        update-types: ["major", "minor", "patch"]
+    commit-message:
+      prefix: "chore"
+      include: "scope"

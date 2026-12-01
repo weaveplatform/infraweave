@@ -43,7 +43,8 @@
 // domain names, under the issuer's path too, with the controls' state in
 // Guards and
 // the principal's <kind>:<actor ID> as their caller; the access log runs
-// before them. Run runs a mode: in serve and all it requires
+// before them, and a control's problem under the SCIM base URL is answered
+// as a SCIM error with its status, detail and headers (scimAnswers). Run runs a mode: in serve and all it requires
 // server.public_url; it opens PostgreSQL from
 // database.url, which it requires, applies or checks the migration streams
 // Streams registers, in the declared graph's order, with each domain's

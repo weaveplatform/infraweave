@@ -21,7 +21,10 @@
 // relying party verifies. It configures a jwt auth method, its roles from
 // test/fixtures/federation/vault, a policy and a KV secret through Vault's
 // API, starts a Kubernetes control plane of the scenario's own and writes
-// its ConfigMaps and RBAC objects, and presents tokens to both.
+// its ConfigMaps and RBAC objects, and presents tokens to both. It runs
+// scim2-cli, which INFRAWEAVE_ACCEPT_SCIM_TESTER names, against /scim/v2,
+// writes its report to scim-compliance/ under the suite's output, and
+// reads the departures test/scim-compliance/departures.json records.
 //
 // # Dependencies
 //

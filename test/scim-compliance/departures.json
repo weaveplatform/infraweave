@@ -1,0 +1,49 @@
+{
+  "departures": [
+    {
+      "name": "Unkept user attributes",
+      "reason": "A member keeps the identity infraweave uses: userName, externalId, displayName, name's formatted, givenName and familyName, one primary e-mail address as a work address, and active. The other attributes of the core User schema and the enterprise extension's are accepted and answered without, as RFC 7644 § 3.3 lets a service provider ignore what it does not keep, so the provider holds no personal data the product never reads. A PATCH path naming the enterprise extension's URI alone is refused 400 invalidPath: RFC 7644 § 3.5.2's path names an attribute.",
+      "resourceType": "User",
+      "checks": ["object_replacement", "check_add_attribute", "check_replace_attribute"],
+      "attributes": [
+        "name",
+        "nickName",
+        "profileUrl",
+        "title",
+        "userType",
+        "preferredLanguage",
+        "locale",
+        "timezone",
+        "emails",
+        "phoneNumbers",
+        "ims",
+        "photos",
+        "addresses",
+        "entitlements",
+        "roles",
+        "x509Certificates",
+        "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User",
+        "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:employeeNumber",
+        "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:costCenter",
+        "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:organization",
+        "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:division",
+        "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:department",
+        "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:manager"
+      ]
+    },
+    {
+      "name": "Group members by value",
+      "reason": "A group keeps each member as its user's id, value, and answers it with the user's own display name; the $ref, type and display a client sends are not kept. Group assignment reads membership alone.",
+      "resourceType": "Group",
+      "checks": ["object_replacement", "check_add_attribute", "check_replace_attribute"],
+      "attributes": ["members"]
+    },
+    {
+      "name": "active cannot be removed",
+      "reason": "Removing active is refused 400 invalidValue: active decides whether a member signs in, and an unassigned active would leave that to a default the identity provider never chose. Identity providers deactivate with replace active false.",
+      "resourceType": "User",
+      "checks": ["check_remove_attribute"],
+      "attributes": ["active"]
+    }
+  ]
+}
