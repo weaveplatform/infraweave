@@ -1,6 +1,6 @@
 # Partial: on public workers a due scheduled delete is postponed, never run, so
 # the dependant and failed-destroy paths were not reached.
-replayAfter: "P16 (docs/implementation/plan.md#p16-scheduling-drift-detection-and-stack-dependencies); implementation issue not yet filed"
+replayAfter: "https://github.com/weaveplatform/infraweave/issues/972"
 observed:
   "/exchanges/6/response/data/stackScheduledDeleteCreate/timestampSchedule": 1796108841
   "/exchanges/6/response/data/stackScheduledDeleteCreate/nextSchedule": 1796108841
