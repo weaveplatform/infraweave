@@ -1688,6 +1688,13 @@ func TestUnitNewChecksTheIdentity(t *testing.T) {
 	if _, err := launcher.New(launcher.Deps{Config: cfg, Doer: w.srv.Client()}); err != nil {
 		t.Fatalf("New with a Google identity: %v", err)
 	}
+	cfg = w.config()
+	cfg.Cloud.AWS = config.CloudAWS{
+		Identity: config.AWSIdentityAzure, RoleARN: "arn:aws:iam::333333333333:role/azure-workers", Audience: "api://infraweave-aws",
+	}
+	if _, err := launcher.New(launcher.Deps{Config: cfg, Doer: w.srv.Client()}); err != nil {
+		t.Fatalf("New with an Azure identity: %v", err)
+	}
 }
 
 func TestUnitLauncherPolicyStartupRefused(t *testing.T) {

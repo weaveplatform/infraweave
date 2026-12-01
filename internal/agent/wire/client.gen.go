@@ -228,6 +228,7 @@ func (e RunReportEvent) Valid() bool {
 
 // Defines values for RunSpecAzureExchangeIdentityProvider.
 const (
+	AWSIAMROLE           RunSpecAzureExchangeIdentityProvider = "AWS_IAM_ROLE"
 	AZUREMANAGEDIDENTITY RunSpecAzureExchangeIdentityProvider = "AZURE_MANAGED_IDENTITY"
 	GOOGLESERVICEACCOUNT RunSpecAzureExchangeIdentityProvider = "GOOGLE_SERVICE_ACCOUNT"
 )
@@ -235,6 +236,8 @@ const (
 // Valid indicates whether the value is a known member of the RunSpecAzureExchangeIdentityProvider enum.
 func (e RunSpecAzureExchangeIdentityProvider) Valid() bool {
 	switch e {
+	case AWSIAMROLE:
+		return true
 	case AZUREMANAGEDIDENTITY:
 		return true
 	case GOOGLESERVICEACCOUNT:
@@ -847,7 +850,7 @@ type RunSpecAzureExchange struct {
 	// ClientId The application ID of the integration's Entra application.
 	ClientId string `json:"clientId"`
 
-	// IdentityProvider Where the worker obtains its identity's token, as its pool declares: AZURE_MANAGED_IDENTITY from the Azure host's managed identity, or its AKS workload identity; GOOGLE_SERVICE_ACCOUNT an ID token of the Google Cloud host's service account.
+	// IdentityProvider Where the worker obtains its identity's token, as its pool declares: AZURE_MANAGED_IDENTITY from the Azure host's managed identity, or its AKS workload identity; GOOGLE_SERVICE_ACCOUNT an ID token of the Google Cloud host's service account; AWS_IAM_ROLE a token of the AWS host's IAM role from sts:GetWebIdentityToken.
 	IdentityProvider RunSpecAzureExchangeIdentityProvider `json:"identityProvider"`
 
 	// Integration The Azure integration's name, which a failure names.
@@ -860,7 +863,7 @@ type RunSpecAzureExchange struct {
 	TenantId string `json:"tenantId"`
 }
 
-// RunSpecAzureExchangeIdentityProvider Where the worker obtains its identity's token, as its pool declares: AZURE_MANAGED_IDENTITY from the Azure host's managed identity, or its AKS workload identity; GOOGLE_SERVICE_ACCOUNT an ID token of the Google Cloud host's service account.
+// RunSpecAzureExchangeIdentityProvider Where the worker obtains its identity's token, as its pool declares: AZURE_MANAGED_IDENTITY from the Azure host's managed identity, or its AKS workload identity; GOOGLE_SERVICE_ACCOUNT an ID token of the Google Cloud host's service account; AWS_IAM_ROLE a token of the AWS host's IAM role from sts:GetWebIdentityToken.
 type RunSpecAzureExchangeIdentityProvider string
 
 // RunSpecCloudAssumption A role the run's worker assumes. None of its members is a secret.

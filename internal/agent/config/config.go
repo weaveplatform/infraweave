@@ -111,47 +111,64 @@ type Cloud struct {
 }
 
 // The sources of the launcher's own AWS identity that CloudAWS.Identity
-// names: the SDK's default chain, also what empty means, and the Google
-// service account of the launcher's Google Cloud host.
+// names: the SDK's default chain, also what empty means, the Google
+// service account of the launcher's Google Cloud host, and the managed
+// identity of its Azure host.
 const (
 	AWSIdentityDefault = "default"
 	AWSIdentityGCP     = "gcp"
+	AWSIdentityAzure   = "azure"
 )
 
 // CloudAWS is the launcher's own AWS identity, which WORKER_CREDENTIALS
 // integrations' roles trust.
 type CloudAWS struct {
 	// Identity is AWSIdentityDefault, the SDK's default chain, or
-	// AWSIdentityGCP, RoleARN assumed with the host's Google service
-	// account's ID token.
+	// AWSIdentityGCP or AWSIdentityAzure, RoleARN assumed with a token of
+	// the host's Google service account or Azure managed identity.
 	Identity string `mapstructure:"identity"`
-	// RoleARN is the launcher's own role, which trusts accounts.google.com
-	// with the service account's unique ID, when Identity is
-	// AWSIdentityGCP.
+	// RoleARN is the launcher's own role when Identity names a host: it
+	// trusts accounts.google.com with the service account's unique ID, or
+	// an IAM OIDC provider of the managed identity's tenant's v2.0 issuer
+	// with its object ID.
 	RoleARN string `mapstructure:"role_arn"`
+	// Audience is the Entra application, its client ID or an identifier
+	// URI, that the managed identity's tokens are issued for when
+	// Identity is AWSIdentityAzure; the IAM OIDC provider's client IDs
+	// name that application's client ID.
+	Audience string `mapstructure:"audience"`
 }
 
 // roleARN is an IAM role's ARN in any partition.
 var roleARN = regexp.MustCompile(`^arn:aws[\w-]*:iam::\d{12}:role/[\w+=,.@/-]+$`)
 
-// Validate refuses an Identity it does not know, AWSIdentityGCP without
-// a RoleARN that is a role's ARN, and a RoleARN the default chain would
-// ignore; prefix is the settings' key, such as launcher.cloud.aws. Each
-// refusal wraps ErrConfig.
+// Validate refuses an Identity it does not know, a host's identity
+// without a RoleARN that is a role's ARN, AWSIdentityAzure without an
+// Audience, and a RoleARN or an Audience its identity would ignore;
+// prefix is the settings' key, such as launcher.cloud.aws. Each refusal
+// wraps ErrConfig.
 func (c CloudAWS) Validate(prefix string) error {
 	switch c.Identity {
 	case "", AWSIdentityDefault:
 		if c.RoleARN != "" {
-			return fmt.Errorf("%w: %s.role_arn needs %s.identity %s", ErrConfig, prefix, prefix, AWSIdentityGCP)
+			return fmt.Errorf("%w: %s.role_arn needs %s.identity %s or %s",
+				ErrConfig, prefix, prefix, AWSIdentityGCP, AWSIdentityAzure)
 		}
-	case AWSIdentityGCP:
+	case AWSIdentityGCP, AWSIdentityAzure:
 		if !roleARN.MatchString(c.RoleARN) {
 			return fmt.Errorf("%w: %s.identity %s needs %s.role_arn, an IAM role's ARN, not %q",
-				ErrConfig, prefix, AWSIdentityGCP, prefix, c.RoleARN)
+				ErrConfig, prefix, c.Identity, prefix, c.RoleARN)
 		}
 	default:
-		return fmt.Errorf("%w: %s.identity %q is neither %s nor %s",
-			ErrConfig, prefix, c.Identity, AWSIdentityDefault, AWSIdentityGCP)
+		return fmt.Errorf("%w: %s.identity %q is none of %s, %s and %s",
+			ErrConfig, prefix, c.Identity, AWSIdentityDefault, AWSIdentityGCP, AWSIdentityAzure)
+	}
+	switch {
+	case c.Identity == AWSIdentityAzure && c.Audience == "":
+		return fmt.Errorf("%w: %s.identity %s needs %s.audience, the Entra application the managed identity's "+
+			"tokens are issued for", ErrConfig, prefix, AWSIdentityAzure, prefix)
+	case c.Identity != AWSIdentityAzure && c.Audience != "":
+		return fmt.Errorf("%w: %s.audience needs %s.identity %s", ErrConfig, prefix, prefix, AWSIdentityAzure)
 	}
 	return nil
 }

@@ -25,6 +25,10 @@ spec:
       labels:
         {{- include "workers.labels" . | nindent 8 }}
         app.kubernetes.io/component: worker-controller
+        {{- if eq .Values.cloud.aws.identity "azure" }}
+        {{- /* AKS's workload identity webhook projects the service account's token and names the identity only into Pods with this label. */}}
+        azure.workload.identity/use: "true"
+        {{- end }}
       annotations:
         infraweave.io/config-sha256: {{ include "workers.config" . | sha256sum }}
     spec:

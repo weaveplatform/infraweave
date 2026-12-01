@@ -298,7 +298,8 @@
             "provider": {
               "enum": [
                 "AZURE_MANAGED_IDENTITY",
-                "GOOGLE_SERVICE_ACCOUNT"
+                "GOOGLE_SERVICE_ACCOUNT",
+                "AWS_IAM_ROLE"
               ],
               "type": "string"
             },
@@ -632,10 +633,15 @@
         "aws": {
           "additionalProperties": false,
           "properties": {
+            "audience": {
+              "maxLength": 2048,
+              "type": "string"
+            },
             "identity": {
               "enum": [
                 "default",
-                "gcp"
+                "gcp",
+                "azure"
               ]
             },
             "roleArn": {

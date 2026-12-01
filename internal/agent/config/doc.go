@@ -16,9 +16,11 @@
 // ro_extra_mounts and wo_extra_mounts, host files the read or the write
 // phases alone see, each <host path>:<container path>, optionally with
 // :ro, which ParseMount reads and Docker.Mounts answers;
-// launcher.cloud.aws.identity, default for the AWS SDK's chain or gcp for
+// launcher.cloud.aws.identity, default for the AWS SDK's chain, gcp for
 // launcher.cloud.aws.role_arn assumed with the Google Cloud host's
-// service account, which CloudAWS.Validate checks for the worker
+// service account, or azure for it assumed with the Azure host's managed
+// identity's token for launcher.cloud.aws.audience, which
+// CloudAWS.Validate checks for the worker
 // controller too. Validate refuses
 // a whitelisted name that is not a variable's, that the runner sets
 // itself, or that one phase would see twice, an extra mount that does not
