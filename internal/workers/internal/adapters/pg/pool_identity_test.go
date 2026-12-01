@@ -50,6 +50,14 @@ func TestAccPoolIdentity(t *testing.T) {
 	if err != nil || up.Identity == nil || *up.Identity != google {
 		t.Fatalf("updated %+v, %v", up.Identity, err)
 	}
+	role := workersapi.WorkerIdentity{
+		Provider: workersapi.IdentityAWSRole, Issuer: "https://0f1e2d3c.tokens.sts.global.api.aws",
+		Subject: "arn:aws:iam::444444444444:role/workers",
+	}
+	up, err = f.svc.Update(ctx, f.admin, p.ID.String(), kernel.Expect{}, pool.Input{Name: "Azure", Identity: &role})
+	if err != nil || up.Identity == nil || *up.Identity != role {
+		t.Fatalf("updated %+v, %v", up.Identity, err)
+	}
 	if up, err = f.svc.Update(ctx, f.admin, p.ID.String(), kernel.Expect{}, pool.Input{Name: "Azure"}); err != nil ||
 		up.Identity != nil {
 		t.Fatalf("dropped %+v, %v", up.Identity, err)
@@ -82,6 +90,10 @@ func TestAccPoolIdentityRefusals(t *testing.T) {
 		},
 		{"not numerals", workersapi.WorkerIdentity{
 			Provider: workersapi.IdentityGoogleServiceAccount, Issuer: "https://accounts.google.com", Subject: "sa@x.iam",
+		}, []string{"/identity/subject"}},
+		{"not a role's ARN", workersapi.WorkerIdentity{
+			Provider: workersapi.IdentityAWSRole, Issuer: "https://0f1e2d3c.tokens.sts.global.api.aws",
+			Subject: "arn:aws:sts::444444444444:assumed-role/workers/session",
 		}, []string{"/identity/subject"}},
 		{"not a URL", workersapi.WorkerIdentity{
 			Provider: workersapi.IdentityGoogleServiceAccount, Issuer: "accounts.google.com",

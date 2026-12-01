@@ -201,6 +201,9 @@ worker_controller:
       {{- with .Values.cloud.aws.roleArn }}
       role_arn: {{ . | quote }}
       {{- end }}
+      {{- with .Values.cloud.aws.audience }}
+      audience: {{ . | quote }}
+      {{- end }}
   log:
     level: {{ .Values.controller.log.level | quote }}
     format: {{ .Values.controller.log.format | quote }}

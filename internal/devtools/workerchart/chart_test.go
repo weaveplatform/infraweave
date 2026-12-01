@@ -373,6 +373,30 @@ func TestUnitWorkerChartConfiguresTheController(t *testing.T) {
 	if sa.Annotations["iam.gke.io/gcp-service-account"] != "workers@project.iam.gserviceaccount.com" {
 		t.Fatalf("service account annotations = %v", sa.Annotations)
 	}
+	// On AKS the role is one the controller's workload identity assumes,
+	// for the application the audience names, and the Pod carries the
+	// webhook's label.
+	azure := values()
+	azure["cloud"] = map[string]any{"aws": map[string]any{
+		"identity": "azure", "roleArn": "arn:aws:iam::333333333333:role/azure-workers", "audience": "api://infraweave-aws",
+	}}
+	rel, err = render(t, "alpha", releaseNamespace, azure)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all = objects(t, rel)
+	cm = decode[*corev1.ConfigMap](t, find(t, all, "ConfigMap", releaseNamespace, "alpha-worker-controller"))
+	if err := os.WriteFile(path, []byte(cm.Data["worker-controller.yaml"]), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if s, err = controller.LoadSettings(flags); err != nil || s.Cloud.AWS.Identity != "azure" ||
+		s.Cloud.AWS.Audience != "api://infraweave-aws" {
+		t.Fatalf("the Azure identity = %+v, %v", s.Cloud.AWS, err)
+	}
+	dep := decode[*appsv1.Deployment](t, find(t, all, "Deployment", releaseNamespace, "alpha-worker-controller"))
+	if dep.Spec.Template.Labels["azure.workload.identity/use"] != "true" {
+		t.Fatalf("pod labels = %v", dep.Spec.Template.Labels)
+	}
 	google["cloud"] = map[string]any{"aws": map[string]any{"identity": "aws", "roleArn": ""}}
 	if _, err := render(t, "alpha", releaseNamespace, google); err == nil {
 		t.Fatal("an unknown AWS identity rendered")

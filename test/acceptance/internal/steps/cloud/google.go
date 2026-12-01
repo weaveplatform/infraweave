@@ -4,11 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -130,25 +127,7 @@ func (g *googleSteps) serversApplication() error {
 	if g.servers == nil {
 		return fmt.Errorf("%w: the servers do not run on Google Cloud", harness.ErrStep)
 	}
-	e := g.entra
-	e.fake = entrafake.New()
-	e.fake.AddFederatedCredentials(operatorTenant, operatorClient)
-	e.srv = e.fake.Start()
-	ca := filepath.Join(e.w.Dir, "entra-ca.pem")
-	if err := os.WriteFile(ca, e.srv.CA, 0o600); err != nil {
-		return fmt.Errorf("%w: write Entra's certificate: %w", harness.ErrStep, err)
-	}
-	cloudSettings(e.w)["azure"] = map[string]any{
-		"tenant_id": operatorTenant, "client_id": operatorClient, "identity": "gcp",
-		"authority_host": e.srv.URL + "/", "graph_endpoint": e.srv.URL, "ca_file": ca,
-	}
-	for _, k := range []string{
-		"AZURE_TOKEN_CREDENTIALS", "AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET",
-		"AZURE_FEDERATED_TOKEN_FILE", "AZURE_CLIENT_CERTIFICATE_PATH", "AZURE_USERNAME", "AZURE_PASSWORD",
-	} {
-		e.w.Setenv(k, "")
-	}
-	return nil
+	return g.entra.operatorApplication("gcp")
 }
 
 // trustServers makes the installation's AWS role trust the service
@@ -173,28 +152,10 @@ func (g *googleSteps) trustServers(sa, awsAudience, entraAud string) error {
 // call the servers signed was signed by such a session: none with a key
 // of their own.
 func (g *googleSteps) signedByServers() error {
-	sessions := map[string]bool{}
-	signed := 0
-	for _, c := range g.sts.fake.Calls() {
-		switch {
-		case c.Action == "AssumeRoleWithWebIdentity" && c.RoleARN == g.serverRole:
-			if c.AccessKeyID != "" || !c.Verified || c.Claims.String("sub") != g.servers.Subject(identityfake.Google) ||
-				c.SessionName != "infraweave-server" {
-				return fmt.Errorf("%w: the servers' web identity call %+v", harness.ErrStep, c)
-			}
-			sessions[c.Issued.AccessKeyID] = c.Issued.AccessKeyID != ""
-		case c.AccessKeyID != "":
-			if !sessions[c.AccessKeyID] {
-				return fmt.Errorf("%w: %s of %s was signed by %q, no session of the servers' service account",
-					harness.ErrStep, c.Action, c.RoleARN, c.AccessKeyID)
-			}
-			signed++
-		}
+	if g.servers == nil {
+		return fmt.Errorf("%w: the servers do not run on Google Cloud", harness.ErrStep)
 	}
-	if signed == 0 {
-		return fmt.Errorf("%w: the servers signed no AWS STS call", harness.ErrStep)
-	}
-	return nil
+	return signedBySessions(g.sts.fake, g.serverRole, g.servers.Subject(identityfake.Google))
 }
 
 // signedInAsServers checks that every sign-in as the operator's
@@ -202,24 +163,10 @@ func (g *googleSteps) signedByServers() error {
 // the application's federated credential matched, and that there was
 // one.
 func (g *googleSteps) signedInAsServers() error {
-	if err := g.entra.need(); err != nil {
-		return err
+	if g.servers == nil {
+		return fmt.Errorf("%w: the servers do not run on Google Cloud", harness.ErrStep)
 	}
-	n := 0
-	for _, c := range g.entra.fake.Calls() {
-		if c.Client != operatorClient && c.Tenant != operatorTenant || c.Grant == "" {
-			continue
-		}
-		if c.Grant != entrafake.GrantAssertion || c.Status != http.StatusOK || !c.Verified ||
-			c.Credential != "infraweave-servers" || c.Claims.String("sub") != g.servers.Subject(identityfake.Google) {
-			return fmt.Errorf("%w: a sign-in as the operator's application: %+v", harness.ErrStep, c)
-		}
-		n++
-	}
-	if n == 0 {
-		return fmt.Errorf("%w: the installation never signed in to Entra ID", harness.ErrStep)
-	}
-	return nil
+	return g.entra.signedInAs(g.servers.Subject(identityfake.Google))
 }
 
 // noSecrets checks the servers' environment and cloud settings for an
@@ -254,39 +201,7 @@ func (g *googleSteps) serverTokensNowhere(ctx context.Context) error {
 	if g.servers == nil {
 		return fmt.Errorf("%w: the servers do not run on Google Cloud", harness.ErrStep)
 	}
-	var tokens []string
-	for _, c := range g.servers.Calls() {
-		if c.Token != "" {
-			tokens = append(tokens, c.Token)
-		}
-	}
-	if len(tokens) == 0 {
-		return fmt.Errorf("%w: the servers' service account issued no token", harness.ErrStep)
-	}
-	db, err := g.w.Database(ctx)
-	if err != nil {
-		return err //nolint:wrapcheck // names @postgres
-	}
-	dump, err := db.Dump(ctx)
-	if err != nil {
-		return fmt.Errorf("dump the scenario's database: %w", err)
-	}
-	for _, tok := range tokens {
-		for i, r := range g.w.Sent {
-			if strings.Contains(string(r.Body), tok) {
-				return fmt.Errorf("%w: answer %d holds a token", harness.ErrStep, i+1)
-			}
-		}
-		for i, srv := range g.w.Servers {
-			if strings.Contains(string(srv.Stdout()), tok) {
-				return fmt.Errorf("%w: server %d logged a token", harness.ErrStep, i+1)
-			}
-		}
-		if strings.Contains(dump, tok) {
-			return fmt.Errorf("%w: the database holds a token", harness.ErrStep)
-		}
-	}
-	return nil
+	return serverTokensNowhere(ctx, g.w, hostTokens(g.servers), "the servers' service account")
 }
 
 // launchersHost gives the launchers a Google Cloud host whose metadata
@@ -335,26 +250,8 @@ func (g *googleSteps) trustLaunchers(sa, audience string) error {
 // launchers' role that their service account opened with a verified
 // token for sts.amazonaws.com.
 func (g *googleSteps) signedByLaunchers(run string) error {
-	sessions := map[string]bool{}
-	for _, c := range g.sts.fake.Calls() {
-		if c.Action == "AssumeRoleWithWebIdentity" && c.RoleARN == g.launcherRole && c.Verified &&
-			c.Claims.String("sub") == g.entra.identity.Subject(identityfake.Google) &&
-			slices.Equal(c.Claims.Audiences(), []string{stsAudience}) && c.Issued.AccessKeyID != "" {
-			sessions[c.Issued.AccessKeyID] = true
-		}
+	if g.entra.identity == nil {
+		return fmt.Errorf("%w: the launchers hold no Google service account", harness.ErrStep)
 	}
-	calls, err := g.sts.issued(run)
-	if err != nil {
-		return err
-	}
-	if len(calls) == 0 {
-		return fmt.Errorf("%w: AWS STS issued the run %s no credentials", harness.ErrStep, run)
-	}
-	for _, c := range calls {
-		if c.Action != "AssumeRole" || !sessions[c.AccessKeyID] {
-			return fmt.Errorf("%w: %s of %s was signed by %q, no session of the launchers' service account",
-				harness.ErrStep, c.Action, c.RoleARN, c.AccessKeyID)
-		}
-	}
-	return nil
+	return g.sts.signedByLauncherSessions(run, g.launcherRole, g.entra.identity.Subject(identityfake.Google), stsAudience)
 }

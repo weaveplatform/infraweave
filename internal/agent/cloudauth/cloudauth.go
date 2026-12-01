@@ -91,20 +91,29 @@ var errMode = errors.New("the worker does not know how to assume the role with")
 // Assumer assumes a specification's roles. Its zero value is not usable;
 // New returns one.
 type Assumer struct {
-	load   func(context.Context) (aws.Config, error)
-	opts   []func(*sts.Options)
-	google *googleRole
+	load func(context.Context) (aws.Config, error)
+	opts []func(*sts.Options)
+	host *HostRole
 
 	mu  sync.Mutex
 	cfg *aws.Config
 }
 
-// googleRole is the launcher's own AWS role, which its host's Google
-// service account assumes with the ID tokens src answers.
-type googleRole struct {
-	arn string
-	src workeridentity.Source
+// HostRole is the launcher's own AWS role, RoleARN, which its host's
+// identity, Holder, such as "Google service account", assumes with the
+// tokens Src answers for Audience.
+type HostRole struct {
+	RoleARN  string
+	Audience string
+	Holder   string
+	Src      workeridentity.Source
 }
+
+// The names the launcher's host identities go by in a HostRefused.
+const (
+	GoogleHolder = "Google service account"
+	AzureHolder  = "Azure managed identity"
+)
 
 // New returns an Assumer over the AWS SDK's default configuration. opts
 // change each STS client after the assumption's region does, as a test's
@@ -113,15 +122,14 @@ func New(opts ...func(*sts.Options)) *Assumer {
 	return &Assumer{load: loadDefault, opts: opts}
 }
 
-// NewGoogle returns an Assumer whose own AWS identity, which
-// WORKER_CREDENTIALS assumptions are signed with, is a session of the
-// role roleARN that src's Google ID tokens for STSAudience assume, in
-// place of the default chain's credentials; opts are New's. A role
-// assumed from that session is chained to it, so STS holds it to an
-// hour.
-func NewGoogle(roleARN string, src workeridentity.Source, opts ...func(*sts.Options)) *Assumer {
+// NewHosted returns an Assumer whose own AWS identity, which
+// WORKER_CREDENTIALS assumptions are signed with, is a session of
+// h.RoleARN that the host's tokens for h.Audience assume, in place of
+// the default chain's credentials; opts are New's. A role assumed from
+// that session is chained to it, so STS holds it to an hour.
+func NewHosted(h HostRole, opts ...func(*sts.Options)) *Assumer {
 	a := New(opts...)
-	a.google = &googleRole{arn: roleARN, src: src}
+	a.host = &h
 	return a
 }
 
@@ -130,40 +138,44 @@ func NewGoogle(roleARN string, src workeridentity.Source, opts ...func(*sts.Opti
 // accounts.google.com:oaud.
 const STSAudience = "sts.amazonaws.com"
 
-// googleSession is the session the launcher's Google service account
-// opens of its own role, which CloudTrail names it by.
-const googleSession = "infraweave-launcher"
+// hostSession is the session the launcher's host identity opens of its
+// own role, which CloudTrail names it by.
+const hostSession = "infraweave-launcher"
 
-// tokenTimeout bounds the read of a Google ID token, which stscreds asks
-// for without a context.
+// tokenTimeout bounds the read of a host's token, which stscreds asks for
+// without a context.
 const tokenTimeout = 30 * time.Second
 
-// googleToken is src's token for STSAudience, as stscreds'
+// hostToken is the host's token for its role's audience, as stscreds'
 // IdentityTokenRetriever takes it.
-type googleToken struct{ src workeridentity.Source }
+type hostToken struct{ h *HostRole }
 
-func (g googleToken) GetIdentityToken() ([]byte, error) {
+func (g hostToken) GetIdentityToken() ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), tokenTimeout)
 	defer cancel()
-	tok, err := g.src.Token(ctx, STSAudience)
+	tok, err := g.h.Src.Token(ctx, g.h.Audience)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the source names the metadata server
+		return nil, err //nolint:wrapcheck // the source names its platform
+	}
+	if tok == "" {
+		return nil, workeridentity.ErrEmpty
 	}
 	return []byte(tok), nil
 }
 
-// GoogleRefused is the launcher's Google service account failing to
-// assume the launcher's own role: STS refused its token, with Code, or
-// the metadata server answered none. It holds no token, and does not
-// unwrap to STS's error, which is not the integration's role refusing.
-type GoogleRefused struct {
-	Role string
-	Code string
+// HostRefused is the launcher's host identity, Holder, failing to assume
+// the launcher's own role: STS refused its token, with Code, or the host
+// answered none. It holds no token, and does not unwrap to STS's error,
+// which is not the integration's role refusing.
+type HostRefused struct {
+	Holder string
+	Role   string
+	Code   string
 }
 
-func (g *GoogleRefused) Error() string {
-	return fmt.Sprintf("the launcher's Google service account could not assume its AWS role %s: %s",
-		g.Role, cmp.Or(g.Code, "no token or no answer"))
+func (g *HostRefused) Error() string {
+	return fmt.Sprintf("the launcher's %s could not assume its AWS role %s: %s",
+		g.Holder, g.Role, cmp.Or(g.Code, "no token or no answer"))
 }
 
 func loadDefault(ctx context.Context) (aws.Config, error) {
@@ -183,15 +195,15 @@ func (a *Assumer) config(ctx context.Context) (aws.Config, error) {
 	if err != nil {
 		return aws.Config{}, fmt.Errorf("%w: %w", errConfig, err)
 	}
-	if a.google != nil {
+	if a.host != nil {
 		// The web identity call is unsigned; the cache renews the session
 		// it opens before it expires.
 		web := sts.NewFromConfig(cfg, append([]func(*sts.Options){func(o *sts.Options) {
 			o.Region = cmp.Or(cfg.Region, defaultRegion)
 		}}, a.opts...)...)
 		cfg.Credentials = aws.NewCredentialsCache(stscreds.NewWebIdentityRoleProvider(
-			web, a.google.arn, googleToken{a.google.src},
-			func(o *stscreds.WebIdentityRoleOptions) { o.RoleSessionName = googleSession }))
+			web, a.host.RoleARN, hostToken{a.host},
+			func(o *stscreds.WebIdentityRoleOptions) { o.RoleSessionName = hostSession }))
 	}
 	a.cfg = &cfg
 	return cfg, nil
@@ -267,8 +279,8 @@ func (a *Assumer) assume(ctx context.Context, as wire.RunSpecCloudAssumption, ru
 }
 
 // identity is nil when the launcher's own identity has credentials: the
-// default chain's, ErrNoIdentity without them, or the session its Google
-// service account opens, *GoogleRefused when STS refuses it. Both cache
+// default chain's, ErrNoIdentity without them, or the session its host
+// identity opens, *HostRefused when STS refuses it. Both cache
 // what they retrieve, so this costs one retrieval per credential
 // lifetime.
 func (a *Assumer) identity(ctx context.Context, cfg aws.Config) error {
@@ -278,10 +290,10 @@ func (a *Assumer) identity(ctx context.Context, cfg aws.Config) error {
 	v, err := cfg.Credentials.Retrieve(ctx)
 	var api smithy.APIError
 	switch {
-	case err != nil && a.google != nil && errors.As(err, &api):
-		return &GoogleRefused{Role: a.google.arn, Code: api.ErrorCode()}
-	case err != nil && a.google != nil:
-		return &GoogleRefused{Role: a.google.arn}
+	case err != nil && a.host != nil && errors.As(err, &api):
+		return &HostRefused{Holder: a.host.Holder, Role: a.host.RoleARN, Code: api.ErrorCode()}
+	case err != nil && a.host != nil:
+		return &HostRefused{Holder: a.host.Holder, Role: a.host.RoleARN}
 	case err != nil || !v.HasKeys():
 		return ErrNoIdentity
 	}
@@ -294,10 +306,10 @@ func (a *Assumer) identity(ctx context.Context, cfg aws.Config) error {
 func failed(as wire.RunSpecCloudAssumption, err error) *Failed {
 	f := &Failed{Integration: as.Integration, Role: as.RoleArn, Err: err}
 	var api smithy.APIError
-	var google *GoogleRefused
+	var host *HostRefused
 	switch {
-	case errors.As(err, &google):
-		f.Code, f.Reason = google.Code, google.Error()+"."
+	case errors.As(err, &host):
+		f.Code, f.Reason = host.Code, host.Error()+"."
 	case errors.As(err, &api) && api.ErrorCode() == accessDenied:
 		f.Code, f.Reason = accessDenied, accessDenied+": "+TrustDetail+"."
 	case errors.As(err, &api):

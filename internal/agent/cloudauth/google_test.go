@@ -52,10 +52,18 @@ func googleFixture(t *testing.T, sa string) (*fixture, *identityfake.Fake) {
 	return f, host
 }
 
-// googleAssumer is NewGoogle's Assumer over the host's metadata server,
+// googleAssumer is NewHosted's Assumer over the host's metadata server,
 // with a configuration that holds no credentials, reaching the fake.
 func (f *fixture) googleAssumer() *Assumer {
-	a := NewGoogle(googleRoleARN, workeridentity.NewGoogle(nil), func(o *sts.Options) {
+	return f.hostedAssumer(HostRole{
+		RoleARN: googleRoleARN, Audience: STSAudience, Holder: GoogleHolder, Src: workeridentity.NewGoogle(nil),
+	})
+}
+
+// hostedAssumer is NewHosted's Assumer of h, with a configuration that
+// holds no credentials, reaching the fake.
+func (f *fixture) hostedAssumer(h HostRole) *Assumer {
+	a := NewHosted(h, func(o *sts.Options) {
 		o.BaseEndpoint = aws.String(f.srv.URL)
 		o.RetryMaxAttempts = 1
 	})

@@ -123,6 +123,18 @@ type FederationTrusts interface {
 	FederationTrust(ctx context.Context, r FederationTrustRequest) (FederationTrust, error)
 }
 
+// PlatformAssertions signs the server's own client assertion for an
+// audience a foreign cloud's relying party names: the platform's
+// federation issuer, a subject no run's token holds, and a lifetime of
+// minutes, signed by the active federation key. A server with no
+// foreign identity of its own signs in with it where that party trusts
+// the platform's issuer.
+//
+// ref: decision 0006 § "The server's identity across clouds"
+type PlatformAssertions interface {
+	PlatformAssertion(ctx context.Context, audience string) (Token, error)
+}
+
 // Tokens mints and verifies the tokens the worker protocol hands out. A
 // worker session token names a worker and positive certificate serial, and lives
 // auth.tokens.worker.ttl; a

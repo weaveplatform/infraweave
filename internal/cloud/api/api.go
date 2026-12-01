@@ -70,12 +70,14 @@ type Assumption struct {
 
 // IdentityProvider is where a worker obtains its own platform identity's
 // token for an AzureExchange, as its pool declares: the managed identity
-// of its Azure host, or a Google Cloud host's service account.
+// of its Azure host, a Google Cloud host's service account, or an AWS
+// host's IAM role.
 type IdentityProvider string
 
 const (
 	IdentityAzureManaged         IdentityProvider = "AZURE_MANAGED_IDENTITY"
 	IdentityGoogleServiceAccount IdentityProvider = "GOOGLE_SERVICE_ACCOUNT"
+	IdentityAWSRole              IdentityProvider = "AWS_IAM_ROLE"
 )
 
 // AzureExchange is the Entra token exchange a private worker makes for a

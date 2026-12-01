@@ -23,6 +23,7 @@ type Provider string
 const (
 	AzureManaged         Provider = "AZURE_MANAGED_IDENTITY"
 	GoogleServiceAccount Provider = "GOOGLE_SERVICE_ACCOUNT"
+	AWSRole              Provider = "AWS_IAM_ROLE"
 )
 
 // Source answers a token of the worker's own identity whose aud is
@@ -41,11 +42,11 @@ var ErrProvider = errors.New("the worker has no source of its identity's token f
 var ErrEmpty = errors.New("the worker's identity answered an empty token")
 
 // New answers Azure, which calls its platform through client, the azcore
-// default when nil, and Google, through the metadata package's own client,
+// default when nil; Google, through the metadata package's own client,
 // which reaches the metadata server directly, past any proxy the
-// environment names.
+// environment names; and AWS, through the AWS SDK's own client.
 func New(client *http.Client) Sources {
-	return Sources{AzureManaged: NewAzure(client), GoogleServiceAccount: NewGoogle(nil)}
+	return Sources{AzureManaged: NewAzure(client), GoogleServiceAccount: NewGoogle(nil), AWSRole: NewAWS()}
 }
 
 // Token answers a token of p's source for audience.

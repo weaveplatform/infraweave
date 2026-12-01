@@ -795,11 +795,13 @@ its WorkerPool's `spec.identity`:
 |---|---|---|
 | `AZURE_MANAGED_IDENTITY` | `https://login.microsoftonline.com/<tenant>/v2.0` | the managed identity's object ID, kept in lower case |
 | `GOOGLE_SERVICE_ACCOUNT` | `https://accounts.google.com` | the service account's unique ID |
+| `AWS_IAM_ROLE` | the account's outbound identity federation issuer, `https://<id>.tokens.sts.global.api.aws` | the role's ARN, `arn:aws:iam::<account>:role/<name>` |
 
 An administrator of the pool's space declares it; the worker does not
 report it, so a compromised worker cannot widen what an application
 trusts. The issuer is an http or https URL of at most 600 characters, and
-the subject a GUID or a run of decimal numerals by provider. Attachment
+the subject a GUID, a run of decimal numerals or a role's ARN by
+provider. Attachment
 and integration writes bring a `WORKER_IDENTITY` application's credentials
 in line with the pools' identities, and the hourly maintenance pass does
 so after a pool's identity changes. Pools that declare the same identity
@@ -812,7 +814,9 @@ pool's provider. Before the phase starts, the worker,
 of its own identity for `api://AzureADTokenExchange` from
 `internal/agent/workeridentity`: on Azure, azidentity's managed identity
 or workload identity credential; on Google Cloud, an ID token from the
-metadata server. It presents that token through azidentity's client
+metadata server; on AWS, `sts:GetWebIdentityToken` with the host's role
+session, RS256 and five minutes, which needs the account's outbound
+identity federation on. It presents that token through azidentity's client
 assertion credential as the application, and Entra issuing an ARM token
 proves the trust before the run's tool depends on it. The run receives
 the identity's token itself in `ARM_OIDC_TOKEN`, which the azurerm
@@ -824,6 +828,53 @@ description, which echoes the token's claims. A stack on the public pool,
 or on a pool that declares no identity, fails its handover with `Azure
 integration <name> trusts the identity of the worker pool its stack runs
 on, and worker pool <pool> declares no identity.`
+
+### The server's identity across clouds
+
+The server signs in to the cloud it is not hosted on with its host's own
+identity, never a foreign key or client secret
+([0020](0020-reference-deployments-and-packaging.md#hosting-across-aws-and-azure)).
+Its tokens come from one seam, `internal/cloud/internal/hostidentity`, whose
+sources answer a token for an audience: the Google metadata server, the
+Azure managed identity or workload identity, and AWS's
+`sts:GetWebIdentityToken`. An AWS role is assumed with
+`sts:AssumeRoleWithWebIdentity` from the source's token, and Entra ID is
+signed in to with it as a client assertion.
+
+From AWS, two paths reach Entra ID, and `cloud.azure.identity` chooses:
+
+- `aws`: AWS's outbound identity federation issues the assertion. Its
+  issuer is the account's, its subject the host role's ARN, and Entra
+  trusts it through a federated identity credential like any other
+  issuer. It needs the account to enable the feature, and a regional STS
+  endpoint.
+- `platform`: the server signs its own assertion with the federation key
+  ring ([Signing keys](#signing-keys)): `iss` the public federation
+  issuer, `sub` `infraweave.server`, `aud` `api://AzureADTokenExchange`,
+  `jti` a fresh ULID, five minutes. A run's federation subject is rendered
+  from template segments that admit no `.`, and slugs and ULIDs carry
+  none, so no run token can ever carry that subject, and a credential that
+  trusts it admits only the server. It needs no AWS feature, but Entra
+  must reach the issuer's discovery document and JWKS.
+
+Both ship until the real-cloud proof settles which the AWS reference
+deployment documents (RV-30). A worker on AWS uses only the first:
+its pool declares `AWS_IAM_ROLE`. The second's worker form, an assertion
+of the pool's subject that the server signs for its workers, is not
+built; a worker holds no federation key, and the server signing on a
+worker's behalf would let a compromised worker obtain Entra tokens for
+any application its pool's subject is trusted by.
+
+From Azure, the managed identity's token for an Entra application the
+operator registers is a v2.0 token, whose issuer the IAM OIDC provider of
+the AWS role's account pins in its
+`https://login.microsoftonline.com/<tenant>/v2.0` form, with the
+application's client ID its only client ID (RV-31).
+
+A refusal names the server's identity and the cloud's code, never a
+token: `AWS STS refused the installation's own identity: <code>.` and
+`Entra ID refused the installation's own sign-in: AADSTS<code>.`, in an
+answer naming the integration.
 
 ### Signing keys
 

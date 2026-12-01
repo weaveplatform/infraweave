@@ -83,5 +83,8 @@ Feature: A private worker pool declares the platform identity of its workers
     When token "h" sends "PATCH /api/v1/worker-pools/{pool}" with '{"identity":{"provider":"GOOGLE_SERVICE_ACCOUNT","issuer":"https://accounts.google.com"}}' through A
     Then it answers a 422 problem "validation-failed"
     And the problem refuses the field "/identity/subject" as "format"
+    When token "h" sends "PATCH /api/v1/worker-pools/{pool}" with '{"identity":{"provider":"AWS_IAM_ROLE","issuer":"https://0f1e2d3c.tokens.sts.global.api.aws","subject":"arn:aws:sts::444444444444:assumed-role/workers/session"}}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/identity/subject" as "format"
     When token "h" sends "GET /api/v1/worker-pools/{pool}" through B
     Then the answer leaves out "identity"

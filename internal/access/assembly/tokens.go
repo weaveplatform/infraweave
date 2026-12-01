@@ -13,3 +13,7 @@ func (d *Domain) BindRuns(runs accessapi.Runs) { d.authn.BindRuns(runs) }
 // FederationTrusts renders the claims a relying party trusts a caller's
 // runs' OIDC federation tokens by, before those runs exist.
 func (d *Domain) FederationTrusts() accessapi.FederationTrusts { return d.authn }
+
+// PlatformAssertions signs the server's own client assertions, which a
+// foreign cloud that trusts the platform's issuer accepts.
+func (d *Domain) PlatformAssertions() accessapi.PlatformAssertions { return d.authn }

@@ -23,6 +23,20 @@ const (
 	Google = "google"
 )
 
+// AzureTenant is the tenant of the managed identity, whose v2.0 issuer,
+// https://login.microsoftonline.com/{tenant}/v2.0 in Entra ID, the
+// fake's Azure issuer mirrors under its own URL.
+const AzureTenant = "72f988bf-0000-4000-8000-2d7cd011db47"
+
+// issuerPath is platform's issuer under the fake's URL: Entra ID's v2.0
+// form for Azure, and the platform's name for Google.
+func issuerPath(platform string) string {
+	if platform == Azure {
+		return "/azure/" + AzureTenant + "/v2.0"
+	}
+	return "/" + platform
+}
+
 // tokenLifetime is how long an issued token is valid.
 const tokenLifetime = time.Hour
 
@@ -66,8 +80,8 @@ func New(azure, header, google string) *Fake {
 	r := chi.NewRouter()
 	r.Use(f.track)
 	for _, p := range []string{Azure, Google} {
-		r.Get("/"+p+"/.well-known/openid-configuration", f.discovery(p))
-		r.Get("/"+p+"/jwks", f.jwks)
+		r.Get(issuerPath(p)+"/.well-known/openid-configuration", f.discovery(p))
+		r.Get(issuerPath(p)+"/jwks", f.jwks)
 	}
 	r.Get("/azure/msi/token", f.managed)
 	r.Get("/computeMetadata/v1/instance/service-accounts/default/identity", f.metadata)
@@ -92,7 +106,7 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) { f.router.Serv
 func (f *Fake) Issuer(platform string) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.url + "/" + platform
+	return f.url + issuerPath(platform)
 }
 
 // Subject is platform's identity, the sub of its tokens.
@@ -192,7 +206,7 @@ func (f *Fake) managed(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 	sub := f.Subject(Azure)
-	c.Token = f.sign(Azure, now, c.Audience, map[string]any{"oid": sub, "tid": "managed-identity-tenant"})
+	c.Token = f.sign(Azure, now, c.Audience, map[string]any{"oid": sub, "tid": AzureTenant})
 	c.Status = writeJSON(w, http.StatusOK, map[string]any{
 		"access_token": c.Token, "expires_on": strconv.FormatInt(now.Add(tokenLifetime).Unix(), 10),
 		"resource": c.Audience, "token_type": "Bearer", "client_id": r.URL.Query().Get("client_id"),

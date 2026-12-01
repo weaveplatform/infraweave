@@ -184,9 +184,9 @@ subcommands:
 | Reference | Compute | PostgreSQL | Object storage | Key root (decision 0013) | Identity for storage and keys | Server identity to AWS and Entra ID (`cloud.aws.identity`, `cloud.azure.identity`) |
 |---|---|---|---|---|---|---|
 | `deploy/compose` | one `infraweave all` plus one `infraweave launcher` on Docker | `postgres` container, volume | local disk volume (decision 0005) | local key file | none | `default`: the AWS SDK's chain and the Azure SDK's environment |
-| `deploy/helm` on any Kubernetes | chart Deployments | operator-supplied | any driver of decision 0005: S3-compatible, Cloud Storage, Blob Storage or a local persistent volume | local key in a Secret | none | `default`, or `gcp` on GKE (see [Hosting on Google Cloud](#hosting-on-google-cloud)) |
-| `deploy/terraform/modules/aws` | EKS, Auto Mode | RDS for PostgreSQL, Multi-AZ, IAM authentication | S3, one bucket with store prefixes | AWS KMS | EKS Pod Identity | `default`: EKS Pod Identity, and the Azure SDK's chain for Entra ID |
-| `deploy/terraform/modules/azure` | AKS | Azure Database for PostgreSQL Flexible Server, private access, Entra authentication | Blob Storage, one account | Azure Key Vault key | Microsoft Entra Workload ID | `default`: the AWS SDK's chain, and Microsoft Entra Workload ID |
+| `deploy/helm` on any Kubernetes | chart Deployments | operator-supplied | any driver of decision 0005: S3-compatible, Cloud Storage, Blob Storage or a local persistent volume | local key in a Secret | none | `default`; `gcp` on GKE (see [Hosting on Google Cloud](#hosting-on-google-cloud)); `azure` for AWS on AKS, `aws` or `platform` for Entra ID on EKS (see [Hosting across AWS and Azure](#hosting-across-aws-and-azure)) |
+| `deploy/terraform/modules/aws` | EKS, Auto Mode | RDS for PostgreSQL, Multi-AZ, IAM authentication | S3, one bucket with store prefixes | AWS KMS | EKS Pod Identity | `default`: EKS Pod Identity for AWS; `aws`: the Pod's role's web identity token for Entra ID, with no client secret ([Hosting across AWS and Azure](#hosting-across-aws-and-azure)) |
+| `deploy/terraform/modules/azure` | AKS | Azure Database for PostgreSQL Flexible Server, private access, Entra authentication | Blob Storage, one account | Azure Key Vault key | Microsoft Entra Workload ID | `azure`: the workload identity's token for AWS, with no AWS key ([Hosting across AWS and Azure](#hosting-across-aws-and-azure)); `default`: Microsoft Entra Workload ID for Entra ID |
 | `deploy/terraform/modules/google` | GKE Autopilot, private nodes | Cloud SQL for PostgreSQL, private IP, IAM authentication | Cloud Storage | Cloud KMS | GKE Workload Identity Federation | `gcp`: the service account's ID token, with no AWS key or client secret ([Hosting on Google Cloud](#hosting-on-google-cloud)) |
 
 Rules every cloud module follows:
@@ -320,6 +320,81 @@ process reads the metadata server at `169.254.169.254:80`, which a
 network policy must admit, and refreshes its AWS session hourly.
 `test/terraform/platform/google`, `workers-identity/aws` and
 `workers-identity/azure` create this trust for the lab.
+
+### Hosting across AWS and Azure
+
+A server or launcher on Azure holds no AWS key, and one on AWS holds no
+Entra client secret: each reaches the other cloud with its own host's
+identity, through the same token seam as on Google Cloud.
+
+| Setting | Effect |
+|---|---|
+| `cloud.aws.identity: azure`, `cloud.aws.role_arn`, `cloud.aws.audience` | The server assumes `role_arn` with `sts:AssumeRoleWithWebIdentity` and its managed identity's token for the Entra application `audience` names, session `infraweave-server`, and assumes each AWS integration's role from that session. |
+| `launcher.cloud.aws.identity: azure`, `launcher.cloud.aws.role_arn`, `launcher.cloud.aws.audience` (`worker_controller.cloud.aws.*`, chart `cloud.aws.*`) | The launcher assumes `role_arn` the same way, session `infraweave-launcher`, and each `WORKER_CREDENTIALS` integration's role from it. |
+| `cloud.azure.identity: aws` | The server signs in as the operator's Entra application with a client assertion that AWS's outbound identity federation issues: `sts:GetWebIdentityToken` for `api://AzureADTokenExchange`, RS256, five minutes, called with the host's role session at `cloud.aws.sts_endpoint` or the SDK's regional endpoint. |
+| `cloud.azure.identity: platform` | The server signs in with an assertion its own federation key ring signs: `iss` the installation's federation issuer, `sub` `infraweave.server`, `aud` `api://AzureADTokenExchange`, five minutes. |
+| Pool identity `AWS_IAM_ROLE` | A `WORKER_IDENTITY` Azure integration's application trusts the pool's account issuer and role ARN, and the launcher exchanges `sts:GetWebIdentityToken`'s token for its role at Entra ID before each phase. |
+
+`azure` needs both `role_arn` and `audience`, and `audience` without
+`azure` is refused. A managed identity's token for an application is a
+v2.0 token when the application's manifest sets
+`requestedAccessTokenVersion: 2`: its `iss` is
+`https://login.microsoftonline.com/<tenant>/v2.0`, its `aud` the
+application's client ID and its `sub` the identity's object ID. The IAM
+OIDC provider pins that v2.0 issuer, never the v1
+`https://sts.windows.net/<tenant>/` form (RV-31), and lists the application's
+client ID:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": {"Federated": "arn:aws:iam::<account>:oidc-provider/login.microsoftonline.com/<tenant>/v2.0"},
+    "Action": "sts:AssumeRoleWithWebIdentity",
+    "Condition": {"StringEquals": {
+      "login.microsoftonline.com/<tenant>/v2.0:sub": "<object ID>",
+      "login.microsoftonline.com/<tenant>/v2.0:aud": "<application client ID>"
+    }}
+  }]
+}
+```
+
+The role is chained to each integration's role as on Google Cloud, so
+an integration's `durationSeconds` above 3600 fails on an Azure-hosted
+server or launcher. On AKS the workers chart labels the controller's Pod
+`azure.workload.identity/use` when `cloud.aws.identity` is `azure`, and
+the service account carries the `azure.workload.identity/client-id`
+annotation through `serviceAccount.annotations`.
+
+On AWS, `aws` needs the account to enable outbound identity federation
+(`iam:EnableOutboundWebIdentityFederation`), which gives the account
+its issuer, `https://<id>.tokens.sts.global.api.aws`, and the host's
+role `sts:GetWebIdentityToken`, which only regional endpoints answer.
+The token's `sub` is the role's ARN. The operator's application holds a
+federated identity credential for it:
+
+```json
+{
+  "name": "infraweave-server",
+  "issuer": "https://<id>.tokens.sts.global.api.aws",
+  "subject": "arn:aws:iam::<account>:role/<server role>",
+  "audiences": ["api://AzureADTokenExchange"]
+}
+```
+
+`platform` needs no AWS feature: the credential trusts the
+installation's public federation issuer with the subject
+`infraweave.server`. A run's subject is rendered from its template's
+segments, which admit no `.`, and slugs and ULIDs carry none, so no run's
+federation token can match that credential, and runs' credentials name
+run subjects, never `infraweave.server`. It needs the federation issuer
+reachable from Entra ID, which a run's federation already needs. Which
+of `aws` and `platform` the AWS reference deployment uses is settled by
+the real-cloud proof (RV-30); both ship, and `aws` is the default the
+module documents.
+`test/terraform/platform/workers-identity/aws` and
+`workers-identity/azure` create the cross-cloud trust for the lab.
 
 ### Worker hosting subset
 

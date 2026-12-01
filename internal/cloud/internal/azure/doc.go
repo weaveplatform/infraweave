@@ -3,11 +3,15 @@
 // for an integration, which asks Graph's delegated User.Read so a
 // customer's admin has a permission to consent to, and deletes it again.
 // It authenticates as the operator's registered application, cloud.azure
-// in Settings, through azidentity's default credential chain, or, with
-// cloud.azure.identity gcp, through its client assertion credential with
-// a Google ID token of the host's service account for
-// api://AzureADTokenExchange, from gcpidentity, which a federated
-// identity credential of the application trusts. Entra refusing that
+// in Settings, through azidentity's default credential chain, or through
+// its client assertion credential with a token for
+// api://AzureADTokenExchange from hostidentity, which a federated
+// identity credential of the application trusts: with
+// cloud.azure.identity gcp a Google ID token of the host's service
+// account, with aws a JWT of the host's IAM role from
+// sts:GetWebIdentityToken, at Options.AWS's STS, and with platform the
+// server's own assertion, Options.Platform, which the access domain
+// signs with the federation key. Entra refusing that
 // sign-in is a *GraphError that wraps ErrSignIn with Entra's status and
 // AADSTS code, and Graph is not called. Graph's
 // throttling, its server errors and the 404s of an object it has not yet
@@ -29,6 +33,7 @@
 //
 // ref: report 12 § "3.1 Behaviour"
 // ref: decision 0021 "Vendor-bound operations"
+// ref: decision 0020 § "Hosting across AWS and Azure"
 //
 // # Input and output
 //
@@ -36,13 +41,13 @@
 // token from Entra's authority, or Settings.AuthorityHost, which the
 // default chain obtains from the AZURE_* environment, a workload
 // identity's federated token file or a managed identity, or that the
-// metadata server's ID token signs in for. Settings.CAFile
+// host's or the platform's assertion signs in for. Settings.CAFile
 // adds roots both are trusted with. Errors name the operation, Graph's
 // status and error code, never a credential, and nothing is logged.
 //
 // # Dependencies
 //
-// It imports azcore, azidentity and the domain's core and gcpidentity
+// It imports azcore, azidentity and the domain's core and hostidentity
 // packages. The cloud domain constructs it; its tests call the entrafake
-// Entra and Graph and the identityfake metadata server.
+// Entra and Graph, the identityfake metadata server and the awsfake STS.
 package azure

@@ -72,3 +72,28 @@ func (s *Service) FederationToken(ctx context.Context, r accessapi.FederationReq
 	}
 	return accessapi.Token{Raw: raw, Expires: claims.Expires()}, nil
 }
+
+// PlatformAssertion is the server's own client assertion for audience:
+// iss the platform's federation issuer, sub federation.PlatformSubject,
+// which no run's subject equals, a fresh ULID as its jti, and
+// federation.PlatformTTL to live, signed by the active federation key,
+// which the issuer's JWKS publishes. A relying party such as an Entra
+// application's federated identity credential trusts it in place of a
+// stored secret. It has no session row and nothing records it. An empty
+// audience is token.ErrRequest.
+//
+// ref: decision 0006 § "The server's identity across clouds"
+func (s *Service) PlatformAssertion(ctx context.Context, audience string) (accessapi.Token, error) {
+	if s.d.Federation == nil {
+		return accessapi.Token{}, errNoFederation
+	}
+	claims, err := federation.NewAssertion(s.d.FederationIssuer, audience, kernel.NewULID().String(), s.d.Now())
+	if err != nil {
+		return accessapi.Token{}, fmt.Errorf("%w: %w", token.ErrRequest, err)
+	}
+	raw, err := s.d.Federation.Sign(ctx, claims)
+	if err != nil {
+		return accessapi.Token{}, fmt.Errorf("sign the platform assertion: %w", err)
+	}
+	return accessapi.Token{Raw: raw, Expires: claims.Expires()}, nil
+}

@@ -78,7 +78,10 @@
 // a fresh jti and no session row, signed through Deps.Federation, the
 // active federation key. FederationTrust renders the same iss, aud and
 // sub for a caller's runs of a type and scope without minting a token,
-// refusing a template that names {runId}.
+// refusing a template that names {runId}. PlatformAssertion signs the
+// server's own client assertion for an audience through Deps.Federation:
+// the same iss, sub federation.PlatformSubject, which no run's subject
+// equals, a fresh jti and five minutes to live.
 //
 // Authenticate and AuthenticateBrowser read sessions through the
 // replica's session.Cache, which the assembly's watcher drops a session

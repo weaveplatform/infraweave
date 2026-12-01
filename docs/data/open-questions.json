@@ -3659,6 +3659,20 @@
       "lookFor": "Which of accounts.google.com:sub, :aud (the token's azp) and :oaud (its aud) STS evaluates for a service account's ID token for sts.amazonaws.com, and whether the trust template's three conditions admit it; amend the template, test/terraform/platform/workers-identity/aws/google.tf and awsfake's Google provider to match"
     },
     {
+      "id": "RV-30",
+      "kind": "re-verify",
+      "trigger": "The first real-cloud apply of a server or launcher hosted on AWS that signs in to Entra ID with cloud.azure.identity aws, or with platform",
+      "recheck": "[0020](../research/decisions/0020-reference-deployments-and-packaging.md#hosting-across-aws-and-azure)",
+      "lookFor": "Whether Entra ID accepts sts:GetWebIdentityToken's RS256 token for api://AzureADTokenExchange from the account's https://<id>.tokens.sts.global.api.aws issuer with the role's ARN as subject, and whether it accepts the platform's own assertion with the subject infraweave.server; choose which the AWS reference deployment documents, and amend awsfake's outbound federation, 0006's server identity across clouds and test/terraform/platform/workers-identity/azure/aws.tf to match"
+    },
+    {
+      "id": "RV-31",
+      "kind": "re-verify",
+      "trigger": "The first real-cloud apply of a server or launcher hosted on Azure that assumes an AWS role with its managed identity's token",
+      "recheck": "[0020](../research/decisions/0020-reference-deployments-and-packaging.md#hosting-across-aws-and-azure)",
+      "lookFor": "Whether the managed identity's token for the Entra application is a v2.0 token whose iss is https://login.microsoftonline.com/<tenant>/v2.0, aud the application's client ID and sub the identity's object ID, and whether STS admits it through an IAM OIDC provider of that issuer listing the client ID; amend the trust template, identityfake's Azure issuer and test/terraform/platform/workers-identity/aws/azure.tf to match"
+    },
+    {
       "id": "C273",
       "kind": "capture",
       "area": "Console survey (report 32)",
