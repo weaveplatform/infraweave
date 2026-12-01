@@ -1,0 +1,27 @@
+# Create a new worker pool drawer, read from the console on 2026-12-01.
+# Requests from the form were intercepted in the browser; no pool was created.
+Worker pools page banner:
+  Private workers are not supported by your plan
+  You may manage them, but jobs will not be scheduled on private workers until you upgrade to a plan that supports them.
+
+Switch (off by default):
+  Configure drift detection run limits
+  Control how many drift detection runs can execute simultaneously on this worker pool.
+
+Revealed when on (two radio cards; "Limit concurrent runs" selected first):
+  Disable drift detection
+    Drift detection will not run on this worker pool.
+  Limit concurrent runs
+    Set a maximum number of drift detection runs that can execute simultaneously on this worker pool.
+  Maximum drift detection runs   [100]
+    Enter a value between 1 and 10000
+
+Field behaviour:
+  typing 0 then leaving the field shows 1
+  typing 10001 then leaving the field shows 10000
+  re-selecting "Limit concurrent runs" after "Disable drift detection" shows 100 again
+
+driftDetectionRunLimit sent by workerPoolCreate (variables of operation CreateWorkerPool):
+  switch on, Disable drift detection        -> 0
+  switch on, Limit concurrent runs, 10000   -> 10000
+  switch off                                -> -1

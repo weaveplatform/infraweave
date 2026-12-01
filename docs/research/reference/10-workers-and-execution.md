@@ -184,7 +184,10 @@ documented *(unverified)* (C59).
 
 How the API expresses "drift detection disabled" is not documented; the
 Kubernetes CRD has a separate `disabled` flag and `maxRuns` (section 7.2),
-and `driftDetectionRunLimit: 0` may be the API encoding *(unverified)* (C60).
+and the console's pool form sends `driftDetectionRunLimit: 0` for "Disable drift
+detection" and `-1` with its limit switch off **[C]** 2026-12-01
+([C274 capture](../../../test/fixtures/captures/worker-pool-drift-run-limit/README.md)).
+Whether the service stores and returns `0` as sent is *(unverified)* (C60).
 
 ## 3. Workers, status, drain and recycle
 
@@ -867,7 +870,7 @@ budget [D] [worker-usage][wu]. `workerUsage` exposes `cycle`,
 - `WorkerStatus` when a worker is both drained and busy (section 3.1; C61).
 - The platform default preparing timeout and the
   `SPACELIFT_LAUNCHER_WORKSPACE_INIT_TIMEOUT` default (section 2.1; C58).
-- How the API encodes "drift detection disabled" (section 2.4; C60).
+- Whether a pool stores the console's `0` for "drift detection disabled" as sent (section 2.4; C60).
 - Whether the `SPACELIFT_WHITELIST_ENVS` prefixes and the RO/WO extra mounts
   follow the environment page's read-stage and applying-stage split
   (section 5.1; C66).

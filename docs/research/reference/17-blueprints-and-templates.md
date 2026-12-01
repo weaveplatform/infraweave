@@ -793,7 +793,8 @@ Source: [D] tconfig. When the time arrives [D] tconfig:
 - with `delete_stacks: true`, the deployment and its stacks are destroyed; while
   any stack still has a non-terminal run the deletion waits, a
   notification is sent, and Spacelift retries periodically (the retry
-  interval is *(unverified)* (C151));
+  interval is *(unverified)* (C151); a single stack's scheduled delete that cannot run on
+  the public pool moves 15 minutes on at each pass **[C]** 2026-12-01);
 - with `delete_stacks: false`, the stacks are detached and kept, and only the
   deployment is removed.
 

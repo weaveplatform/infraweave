@@ -1,0 +1,148 @@
+{
+  "capturedAt": "2026-12-01",
+  "account": "example",
+  "introspection": "sha256:4bfcef9f1673dba8c3212939587e17a044a890616b53c7aab4616c6e4450db57",
+  "tier": "V5_FREE",
+  "exchanges": [
+    {
+      "stage": "form-disable-drift-detection",
+      "request": {
+        "operationName": "CreateWorkerPool",
+        "query": "mutation CreateWorkerPool($name: String!, $description: String, $certificateSigningRequest: String!, $labels: [String!], $space: ID, $driftDetectionRunLimit: Int) {\n  workerPoolCreate(\n    name: $name\n    description: $description\n    certificateSigningRequest: $certificateSigningRequest\n    labels: $labels\n    space: $space\n    driftDetectionRunLimit: $driftDetectionRunLimit\n  ) {\n    config\n    workerPool {\n      id\n      name\n      __typename\n    }\n    __typename\n  }\n}",
+        "variables": {
+          "name": "capture-drift-limit",
+          "description": "",
+          "certificateSigningRequest": "<placeholder CSR; the request was held in the browser>",
+          "labels": [],
+          "space": "root",
+          "driftDetectionRunLimit": 0
+        }
+      },
+      "status": 200,
+      "response": {
+        "errors": [
+          {
+            "message": "blocked locally by capture harness"
+          }
+        ],
+        "data": null
+      }
+    },
+    {
+      "stage": "form-limit-concurrent-runs-10000",
+      "request": {
+        "operationName": "CreateWorkerPool",
+        "query": "mutation CreateWorkerPool($name: String!, $description: String, $certificateSigningRequest: String!, $labels: [String!], $space: ID, $driftDetectionRunLimit: Int) {\n  workerPoolCreate(\n    name: $name\n    description: $description\n    certificateSigningRequest: $certificateSigningRequest\n    labels: $labels\n    space: $space\n    driftDetectionRunLimit: $driftDetectionRunLimit\n  ) {\n    config\n    workerPool {\n      id\n      name\n      __typename\n    }\n    __typename\n  }\n}",
+        "variables": {
+          "name": "capture-drift-limit",
+          "description": "",
+          "certificateSigningRequest": "<placeholder CSR; the request was held in the browser>",
+          "labels": [],
+          "space": "root",
+          "driftDetectionRunLimit": 10000
+        }
+      },
+      "status": 200,
+      "response": {
+        "errors": [
+          {
+            "message": "blocked locally by capture harness"
+          }
+        ],
+        "data": null
+      }
+    },
+    {
+      "stage": "form-switch-off",
+      "request": {
+        "operationName": "CreateWorkerPool",
+        "query": "mutation CreateWorkerPool($name: String!, $description: String, $certificateSigningRequest: String!, $labels: [String!], $space: ID, $driftDetectionRunLimit: Int) {\n  workerPoolCreate(\n    name: $name\n    description: $description\n    certificateSigningRequest: $certificateSigningRequest\n    labels: $labels\n    space: $space\n    driftDetectionRunLimit: $driftDetectionRunLimit\n  ) {\n    config\n    workerPool {\n      id\n      name\n      __typename\n    }\n    __typename\n  }\n}",
+        "variables": {
+          "name": "capture-drift-limit",
+          "description": "",
+          "certificateSigningRequest": "<placeholder CSR; the request was held in the browser>",
+          "labels": [],
+          "space": "root",
+          "driftDetectionRunLimit": -1
+        }
+      },
+      "status": 200,
+      "response": {
+        "errors": [
+          {
+            "message": "blocked locally by capture harness"
+          }
+        ],
+        "data": null
+      }
+    },
+    {
+      "stage": "api-limit-0-invalid-csr",
+      "request": {
+        "operationName": "CaptureDriftLimitRefusal",
+        "query": "mutation CaptureDriftLimitRefusal($csr:String!,$limit:Int){ workerPoolCreate(name:\"capture-drift-limit-refusal\", certificateSigningRequest:$csr, space:\"root\", driftDetectionRunLimit:$limit){ workerPool { id name driftDetectionRunLimit } } }",
+        "variables": {
+          "csr": "bm90LWEtY3Ny",
+          "limit": 0
+        }
+      },
+      "status": 200,
+      "response": {
+        "errors": [
+          {
+            "message": "could not create worker pool certificate: CSR violates constraints",
+            "path": [
+              "workerPoolCreate"
+            ]
+          }
+        ],
+        "data": null
+      }
+    },
+    {
+      "stage": "api-limit-20000-invalid-csr",
+      "request": {
+        "operationName": "CaptureDriftLimitRefusal",
+        "query": "mutation CaptureDriftLimitRefusal($csr:String!,$limit:Int){ workerPoolCreate(name:\"capture-drift-limit-refusal\", certificateSigningRequest:$csr, space:\"root\", driftDetectionRunLimit:$limit){ workerPool { id name driftDetectionRunLimit } } }",
+        "variables": {
+          "csr": "bm90LWEtY3Ny",
+          "limit": 20000
+        }
+      },
+      "status": 200,
+      "response": {
+        "errors": [
+          {
+            "message": "could not create worker pool certificate: CSR violates constraints",
+            "path": [
+              "workerPoolCreate"
+            ]
+          }
+        ],
+        "data": null
+      }
+    },
+    {
+      "stage": "cleanup-readback",
+      "request": {
+        "operationName": "CaptureP16Cleanup",
+        "query": "query CaptureP16Cleanup { stacks { id } workerPools { id } policies { id } spaces { id } contexts { id } }",
+        "variables": {}
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stacks": [],
+          "workerPools": [],
+          "policies": [],
+          "spaces": [
+            {
+              "id": "root"
+            }
+          ],
+          "contexts": []
+        }
+      }
+    }
+  ]
+}

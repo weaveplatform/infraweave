@@ -1,0 +1,35 @@
+# exchange 0: mark-unknown-finished
+# variables: {"id": "infraweave-p16-unknown-dependency", "status": "FINISHED"}
+mutation CaptureP16MarkExternal($id:ID!,$status:RunExternalDependencyStatus!){ runExternalDependencyMarkAsCompleted(dependency:$id, status:$status){ phantom status } }
+
+# exchange 1: mark-same-finished-again
+# variables: {"id": "infraweave-p16-unknown-dependency", "status": "FINISHED"}
+mutation CaptureP16MarkExternal($id:ID!,$status:RunExternalDependencyStatus!){ runExternalDependencyMarkAsCompleted(dependency:$id, status:$status){ phantom status } }
+
+# exchange 2: mark-same-failed
+# variables: {"id": "infraweave-p16-unknown-dependency", "status": "FAILED"}
+mutation CaptureP16MarkExternal($id:ID!,$status:RunExternalDependencyStatus!){ runExternalDependencyMarkAsCompleted(dependency:$id, status:$status){ phantom status } }
+
+# exchange 3: mark-same-pending
+# variables: {"id": "infraweave-p16-unknown-dependency", "status": "PENDING"}
+mutation CaptureP16MarkExternal($id:ID!,$status:RunExternalDependencyStatus!){ runExternalDependencyMarkAsCompleted(dependency:$id, status:$status){ phantom status } }
+
+# exchange 4: mark-fresh-pending
+# variables: {"id": "infraweave-p16-unknown-pending", "status": "PENDING"}
+mutation CaptureP16MarkExternal($id:ID!,$status:RunExternalDependencyStatus!){ runExternalDependencyMarkAsCompleted(dependency:$id, status:$status){ phantom status } }
+
+# exchange 5: mark-fresh-failed
+# variables: {"id": "infraweave-p16-unknown-failed", "status": "FAILED"}
+mutation CaptureP16MarkExternal($id:ID!,$status:RunExternalDependencyStatus!){ runExternalDependencyMarkAsCompleted(dependency:$id, status:$status){ phantom status } }
+
+# exchange 6: mark-failed-then-finished
+# variables: {"id": "infraweave-p16-unknown-failed", "status": "FINISHED"}
+mutation CaptureP16MarkExternal($id:ID!,$status:RunExternalDependencyStatus!){ runExternalDependencyMarkAsCompleted(dependency:$id, status:$status){ phantom status } }
+
+# exchange 7: mark-pending-then-finished
+# variables: {"id": "infraweave-p16-unknown-pending", "status": "FINISHED"}
+mutation CaptureP16MarkExternal($id:ID!,$status:RunExternalDependencyStatus!){ runExternalDependencyMarkAsCompleted(dependency:$id, status:$status){ phantom status } }
+
+# exchange 8: cleanup-readback
+# variables: {}
+query CaptureP16Cleanup { stacks { id } workerPools { id } policies { id } spaces { id } contexts { id } }

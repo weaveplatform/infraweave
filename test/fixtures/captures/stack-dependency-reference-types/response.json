@@ -1,0 +1,392 @@
+{
+  "capturedAt": "2026-12-01",
+  "account": "example",
+  "introspection": "sha256:4bfcef9f1673dba8c3212939587e17a044a890616b53c7aab4616c6e4450db57",
+  "tier": "V5_FREE",
+  "exchanges": [
+    {
+      "stage": "create-upstream",
+      "request": {
+        "operationName": "CaptureP16Stack",
+        "query": "mutation CaptureP16Stack($input:StackInput!){ stackCreate(input:$input, manageState:true){ id name state branch repositoryURL projectRoot beforeDestroy workerPool { id } } }",
+        "variables": {
+          "input": {
+            "branch": "main",
+            "namespace": "weaveplatform",
+            "repository": "weaveplatform-docs",
+            "repositoryURL": "https://github.com/weaveplatform/weaveplatform-docs.git",
+            "provider": "GIT",
+            "space": "root",
+            "autodeploy": false,
+            "vendorConfig": {
+              "terraform": {
+                "version": "1.5.7"
+              }
+            },
+            "description": "Temporary provider-free P16 capture; delete after capture.",
+            "labels": [
+              "infraweave-capture:p16"
+            ],
+            "name": "p16-output"
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackCreate": {
+            "id": "p16-output",
+            "name": "p16-output",
+            "state": "NONE",
+            "branch": "main",
+            "repositoryURL": "https://github.com/weaveplatform/weaveplatform-docs.git",
+            "projectRoot": null,
+            "beforeDestroy": [],
+            "workerPool": null
+          }
+        }
+      }
+    },
+    {
+      "stage": "create-downstream",
+      "request": {
+        "operationName": "CaptureP16Stack",
+        "query": "mutation CaptureP16Stack($input:StackInput!){ stackCreate(input:$input, manageState:true){ id name state branch repositoryURL projectRoot beforeDestroy workerPool { id } } }",
+        "variables": {
+          "input": {
+            "branch": "main",
+            "namespace": "weaveplatform",
+            "repository": "weaveplatform-docs",
+            "repositoryURL": "https://github.com/weaveplatform/weaveplatform-docs.git",
+            "provider": "GIT",
+            "space": "root",
+            "autodeploy": false,
+            "vendorConfig": {
+              "terraform": {
+                "version": "1.5.7"
+              }
+            },
+            "description": "Temporary provider-free P16 capture; delete after capture.",
+            "labels": [
+              "infraweave-capture:p16"
+            ],
+            "name": "p16-downstream"
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackCreate": {
+            "id": "p16-downstream",
+            "name": "p16-downstream",
+            "state": "NONE",
+            "branch": "main",
+            "repositoryURL": "https://github.com/weaveplatform/weaveplatform-docs.git",
+            "projectRoot": null,
+            "beforeDestroy": [],
+            "workerPool": null
+          }
+        }
+      }
+    },
+    {
+      "stage": "mount-output-outside-project-root",
+      "request": {
+        "operationName": "CaptureP16OutputFile",
+        "query": "mutation CaptureP16OutputFile($stack:ID!,$config:ConfigInput!){ stackConfigAdd(stack:$stack, config:$config){ id type writeOnly } }",
+        "variables": {
+          "stack": "p16-output",
+          "config": {
+            "id": "capture.tf",
+            "type": "FILE_MOUNT",
+            "writeOnly": false,
+            "value": "b3V0cHV0ICJjYXB0dXJlIiB7CiAgdmFsdWUgPSAiaW5mcmF3ZWF2ZS1wMTYtY2FwdHVyZSIKfQo="
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackConfigAdd": {
+            "id": "capture.tf",
+            "type": "FILE_MOUNT",
+            "writeOnly": false
+          }
+        }
+      }
+    },
+    {
+      "stage": "create-dependency",
+      "request": {
+        "operationName": "CaptureP16Dependency",
+        "query": "mutation CaptureP16Dependency($input:StackDependencyInput!){ stackDependencyCreate(input:$input){ id stackId dependsOnStackId triggerAlways } }",
+        "variables": {
+          "input": {
+            "stackId": "p16-downstream",
+            "dependsOnStackId": "p16-output"
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackDependencyCreate": {
+            "id": "01M8R703JNERYNMA06SBH2KQN3",
+            "stackId": "p16-downstream",
+            "dependsOnStackId": "p16-output",
+            "triggerAlways": false
+          }
+        }
+      }
+    },
+    {
+      "stage": "add-reference-without-type",
+      "request": {
+        "operationName": "CaptureP16Reference",
+        "query": "mutation CaptureP16Reference($dep:ID!,$ref:StackDependencyReferenceInput!){ stackDependenciesAddReference(stackDependencyID:$dep, reference:$ref){ id outputName inputName type triggerAlways } }",
+        "variables": {
+          "dep": "01M8R703JNERYNMA06SBH2KQN3",
+          "ref": {
+            "outputName": "capture",
+            "inputName": "CAPTURE_ENV"
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackDependenciesAddReference": {
+            "id": "01M8R703QA8FR1YBP6DXKQAC71",
+            "outputName": "capture",
+            "inputName": "CAPTURE_ENV",
+            "type": "ENVIRONMENT_VARIABLE",
+            "triggerAlways": false
+          }
+        }
+      }
+    },
+    {
+      "stage": "add-reference-file-mount",
+      "request": {
+        "operationName": "CaptureP16Reference",
+        "query": "mutation CaptureP16Reference($dep:ID!,$ref:StackDependencyReferenceInput!){ stackDependenciesAddReference(stackDependencyID:$dep, reference:$ref){ id outputName inputName type triggerAlways } }",
+        "variables": {
+          "dep": "01M8R703JNERYNMA06SBH2KQN3",
+          "ref": {
+            "outputName": "capture",
+            "inputName": "capture-ref.txt",
+            "type": "FILE_MOUNT"
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackDependenciesAddReference": {
+            "id": "01M8R703V80151XH77J36DN7TH",
+            "outputName": "capture",
+            "inputName": "capture-ref.txt",
+            "type": "FILE_MOUNT",
+            "triggerAlways": false
+          }
+        }
+      }
+    },
+    {
+      "stage": "dependant-run-before-outputs",
+      "request": {
+        "operationName": "CaptureP16DownstreamRun",
+        "query": "query CaptureP16DownstreamRun { stack(id:\"p16-downstream\"){ run(id:\"01M8R70A0MDPM8JQMV9R85TYGR\"){ id state triggeredBy history { state note timestamp } } } }",
+        "variables": {}
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stack": {
+            "run": {
+              "id": "01M8R70A0MDPM8JQMV9R85TYGR",
+              "state": "FAILED",
+              "triggeredBy": "dependencies/p16-output",
+              "history": [
+                {
+                  "state": "FAILED",
+                  "note": "job assignment failed: the following inputs are missing:\n\tp16-output.capture => CAPTURE_ENV\n\tp16-output.capture => capture-ref.txt\nPlease ensure an apply has been executed on the parent stack to update outputs after any state imports.\nThis step is necessary for the inputs to be properly saved to Spacelift after a state import.",
+                  "timestamp": 1796108994
+                },
+                {
+                  "state": "READY",
+                  "note": null,
+                  "timestamp": 1796108992
+                },
+                {
+                  "state": "QUEUED",
+                  "note": null,
+                  "timestamp": 1796108986
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "stage": "force-apply-zero-change-run",
+      "request": {
+        "operationName": "CaptureP16ForceApplyRuns",
+        "query": "query CaptureP16ForceApplyRuns { stack(id:\"p16-output\"){ autodeploy a: run(id:\"01M8R71DJBMKJAX6J15D5N54ET\"){ forceApplyMode state delta { addCount changeCount deleteCount } history { state timestamp } } } }",
+        "variables": {}
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stack": {
+            "autodeploy": false,
+            "a": {
+              "forceApplyMode": "SINGLE",
+              "state": "FINISHED",
+              "delta": {
+                "addCount": 0,
+                "changeCount": 0,
+                "deleteCount": 0
+              },
+              "history": [
+                {
+                  "state": "FINISHED",
+                  "timestamp": 1796109116
+                },
+                {
+                  "state": "APPLYING",
+                  "timestamp": 1796109115
+                },
+                {
+                  "state": "PREPARING_APPLY",
+                  "timestamp": 1796109112
+                },
+                {
+                  "state": "CONFIRMED",
+                  "timestamp": 1796109112
+                },
+                {
+                  "state": "UNCONFIRMED",
+                  "timestamp": 1796109029
+                },
+                {
+                  "state": "PLANNING",
+                  "timestamp": 1796109027
+                },
+                {
+                  "state": "INITIALIZING",
+                  "timestamp": 1796109026
+                },
+                {
+                  "state": "PREPARING",
+                  "timestamp": 1796109023
+                },
+                {
+                  "state": "READY",
+                  "timestamp": 1796109023
+                },
+                {
+                  "state": "QUEUED",
+                  "timestamp": 1796109022
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "stage": "mount-output-in-project-root",
+      "request": {
+        "operationName": "CaptureP16OutputFile",
+        "query": "mutation CaptureP16OutputFile($stack:ID!,$config:ConfigInput!){ stackConfigAdd(stack:$stack, config:$config){ id type writeOnly } }",
+        "variables": {
+          "stack": "p16-output",
+          "config": {
+            "id": "source/capture.tf",
+            "type": "FILE_MOUNT",
+            "writeOnly": false,
+            "value": "b3V0cHV0ICJjYXB0dXJlIiB7CiAgdmFsdWUgPSAiaW5mcmF3ZWF2ZS1wMTYtY2FwdHVyZSIKfQo="
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackConfigAdd": {
+            "id": "source/capture.tf",
+            "type": "FILE_MOUNT",
+            "writeOnly": false
+          }
+        }
+      }
+    },
+    {
+      "stage": "upstream-applied-outputs",
+      "request": {
+        "operationName": "CaptureP16AfterApply2",
+        "query": "query CaptureP16AfterApply2 { o: stack(id:\"p16-output\"){ state outputs { id value sensitive } } d: stack(id:\"p16-downstream\"){ state runs { id state triggeredBy } } }",
+        "variables": {}
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "o": {
+            "state": "FINISHED",
+            "outputs": [
+              {
+                "id": "capture",
+                "value": "\"infraweave-p16-capture\"",
+                "sensitive": false
+              }
+            ]
+          },
+          "d": {
+            "state": "FINISHED",
+            "runs": [
+              {
+                "id": "01M8R74YKAS07ARS03MHRTM15C",
+                "state": "FINISHED",
+                "triggeredBy": "dependencies/p16-output"
+              },
+              {
+                "id": "01M8R71DKHBZEHVA9GVA8XWX9R",
+                "state": "FAILED",
+                "triggeredBy": "dependencies/p16-output"
+              },
+              {
+                "id": "01M8R70A0MDPM8JQMV9R85TYGR",
+                "state": "FAILED",
+                "triggeredBy": "dependencies/p16-output"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "stage": "cleanup-readback",
+      "request": {
+        "operationName": "CaptureP16Cleanup",
+        "query": "query CaptureP16Cleanup { stacks { id } workerPools { id } policies { id } spaces { id } contexts { id } }",
+        "variables": {}
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stacks": [],
+          "workerPools": [],
+          "policies": [],
+          "spaces": [
+            {
+              "id": "root"
+            }
+          ],
+          "contexts": []
+        }
+      }
+    }
+  ]
+}

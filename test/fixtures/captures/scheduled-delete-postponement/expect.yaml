@@ -1,0 +1,17 @@
+# Partial: on public workers a due scheduled delete is postponed, never run, so
+# the dependant and failed-destroy paths were not reached.
+replayAfter: "P16 (docs/implementation/plan.md#p16-scheduling-drift-detection-and-stack-dependencies); implementation issue not yet filed"
+observed:
+  "/exchanges/6/response/data/stackScheduledDeleteCreate/timestampSchedule": 1796108841
+  "/exchanges/6/response/data/stackScheduledDeleteCreate/nextSchedule": 1796108841
+  "/exchanges/7/response/data/stackScheduledDeleteCreate/stack": "p16-upstream"
+  "/exchanges/10/response/data/stacks/3/id": "p16-upstream"
+  "/exchanges/10/response/data/stacks/3/scheduledDeletes/0/nextSchedule": 1796109846
+  "/exchanges/10/response/data/stacks/0/scheduledDeletes/0/nextSchedule": 1796109846
+  "/exchanges/10/response/data/stacks/4/scheduledDeletes/0/nextSchedule": 1796109846
+  "/exchanges/11/response/data/stacks/0/state": "NONE"
+  "/exchanges/11/response/data/stacks/0/scheduledDeletes/0/nextSchedule": 1796110804
+  "/exchanges/11/response/data/stacks/3/scheduledDeletes/1/nextSchedule": 1796110804
+  "/exchanges/11/response/data/stacks/4/scheduledDeletes/0/nextSchedule": 1796110804
+  "/exchanges/12/response/errors/0/message": "can't delete stack when there are stacks depending on it; please delete them first"
+  "/exchanges/18/response/data/stacks": []

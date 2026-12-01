@@ -1,0 +1,11 @@
+entry: C161
+captured: 2026-12-01
+tier: V5_FREE
+introspection: sha256:4bfcef9f1673dba8c3212939587e17a044a890616b53c7aab4616c6e4450db57
+capturedBy: Claude via Claude in Chrome
+redacted:
+  - the account subdomain is replaced by example
+  - browser cookies and session headers are omitted; requests were sent from the signed-in console page
+  - the two readbacks keep only stack ID, state and scheduled deletes; the queries sent also selected runs and dependencies, which held no runs on the four scheduled stacks
+  - schema fingerprint is the sha256 of the account's response to internal/devtools/specref/introspection.graphql
+  - stack names, ULIDs, timestamps, states, error messages and nulls are preserved

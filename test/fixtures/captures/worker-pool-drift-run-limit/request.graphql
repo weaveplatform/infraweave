@@ -1,0 +1,74 @@
+# exchange 0: form-disable-drift-detection
+# variables: {"name": "capture-drift-limit", "description": "", "certificateSigningRequest": "<placeholder CSR; the request was held in the browser>", "labels": [], "space": "root", "driftDetectionRunLimit": 0}
+mutation CreateWorkerPool($name: String!, $description: String, $certificateSigningRequest: String!, $labels: [String!], $space: ID, $driftDetectionRunLimit: Int) {
+  workerPoolCreate(
+    name: $name
+    description: $description
+    certificateSigningRequest: $certificateSigningRequest
+    labels: $labels
+    space: $space
+    driftDetectionRunLimit: $driftDetectionRunLimit
+  ) {
+    config
+    workerPool {
+      id
+      name
+      __typename
+    }
+    __typename
+  }
+}
+
+# exchange 1: form-limit-concurrent-runs-10000
+# variables: {"name": "capture-drift-limit", "description": "", "certificateSigningRequest": "<placeholder CSR; the request was held in the browser>", "labels": [], "space": "root", "driftDetectionRunLimit": 10000}
+mutation CreateWorkerPool($name: String!, $description: String, $certificateSigningRequest: String!, $labels: [String!], $space: ID, $driftDetectionRunLimit: Int) {
+  workerPoolCreate(
+    name: $name
+    description: $description
+    certificateSigningRequest: $certificateSigningRequest
+    labels: $labels
+    space: $space
+    driftDetectionRunLimit: $driftDetectionRunLimit
+  ) {
+    config
+    workerPool {
+      id
+      name
+      __typename
+    }
+    __typename
+  }
+}
+
+# exchange 2: form-switch-off
+# variables: {"name": "capture-drift-limit", "description": "", "certificateSigningRequest": "<placeholder CSR; the request was held in the browser>", "labels": [], "space": "root", "driftDetectionRunLimit": -1}
+mutation CreateWorkerPool($name: String!, $description: String, $certificateSigningRequest: String!, $labels: [String!], $space: ID, $driftDetectionRunLimit: Int) {
+  workerPoolCreate(
+    name: $name
+    description: $description
+    certificateSigningRequest: $certificateSigningRequest
+    labels: $labels
+    space: $space
+    driftDetectionRunLimit: $driftDetectionRunLimit
+  ) {
+    config
+    workerPool {
+      id
+      name
+      __typename
+    }
+    __typename
+  }
+}
+
+# exchange 3: api-limit-0-invalid-csr
+# variables: {"csr": "bm90LWEtY3Ny", "limit": 0}
+mutation CaptureDriftLimitRefusal($csr:String!,$limit:Int){ workerPoolCreate(name:"capture-drift-limit-refusal", certificateSigningRequest:$csr, space:"root", driftDetectionRunLimit:$limit){ workerPool { id name driftDetectionRunLimit } } }
+
+# exchange 4: api-limit-20000-invalid-csr
+# variables: {"csr": "bm90LWEtY3Ny", "limit": 20000}
+mutation CaptureDriftLimitRefusal($csr:String!,$limit:Int){ workerPoolCreate(name:"capture-drift-limit-refusal", certificateSigningRequest:$csr, space:"root", driftDetectionRunLimit:$limit){ workerPool { id name driftDetectionRunLimit } } }
+
+# exchange 5: cleanup-readback
+# variables: {}
+query CaptureP16Cleanup { stacks { id } workerPools { id } policies { id } spaces { id } contexts { id } }

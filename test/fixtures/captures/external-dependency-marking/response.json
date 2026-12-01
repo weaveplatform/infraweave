@@ -1,0 +1,202 @@
+{
+  "capturedAt": "2026-12-01",
+  "account": "example",
+  "introspection": "sha256:4bfcef9f1673dba8c3212939587e17a044a890616b53c7aab4616c6e4450db57",
+  "tier": "V5_FREE",
+  "exchanges": [
+    {
+      "stage": "mark-unknown-finished",
+      "request": {
+        "operationName": "CaptureP16MarkExternal",
+        "query": "mutation CaptureP16MarkExternal($id:ID!,$status:RunExternalDependencyStatus!){ runExternalDependencyMarkAsCompleted(dependency:$id, status:$status){ phantom status } }",
+        "variables": {
+          "id": "infraweave-p16-unknown-dependency",
+          "status": "FINISHED"
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "runExternalDependencyMarkAsCompleted": {
+            "phantom": true,
+            "status": "FINISHED"
+          }
+        }
+      }
+    },
+    {
+      "stage": "mark-same-finished-again",
+      "request": {
+        "operationName": "CaptureP16MarkExternal",
+        "query": "mutation CaptureP16MarkExternal($id:ID!,$status:RunExternalDependencyStatus!){ runExternalDependencyMarkAsCompleted(dependency:$id, status:$status){ phantom status } }",
+        "variables": {
+          "id": "infraweave-p16-unknown-dependency",
+          "status": "FINISHED"
+        }
+      },
+      "status": 200,
+      "response": {
+        "errors": [
+          {
+            "message": "external dependency is already completed",
+            "path": [
+              "runExternalDependencyMarkAsCompleted"
+            ]
+          }
+        ],
+        "data": null
+      }
+    },
+    {
+      "stage": "mark-same-failed",
+      "request": {
+        "operationName": "CaptureP16MarkExternal",
+        "query": "mutation CaptureP16MarkExternal($id:ID!,$status:RunExternalDependencyStatus!){ runExternalDependencyMarkAsCompleted(dependency:$id, status:$status){ phantom status } }",
+        "variables": {
+          "id": "infraweave-p16-unknown-dependency",
+          "status": "FAILED"
+        }
+      },
+      "status": 200,
+      "response": {
+        "errors": [
+          {
+            "message": "external dependency is already completed",
+            "path": [
+              "runExternalDependencyMarkAsCompleted"
+            ]
+          }
+        ],
+        "data": null
+      }
+    },
+    {
+      "stage": "mark-same-pending",
+      "request": {
+        "operationName": "CaptureP16MarkExternal",
+        "query": "mutation CaptureP16MarkExternal($id:ID!,$status:RunExternalDependencyStatus!){ runExternalDependencyMarkAsCompleted(dependency:$id, status:$status){ phantom status } }",
+        "variables": {
+          "id": "infraweave-p16-unknown-dependency",
+          "status": "PENDING"
+        }
+      },
+      "status": 200,
+      "response": {
+        "errors": [
+          {
+            "message": "external dependency is already completed",
+            "path": [
+              "runExternalDependencyMarkAsCompleted"
+            ]
+          }
+        ],
+        "data": null
+      }
+    },
+    {
+      "stage": "mark-fresh-pending",
+      "request": {
+        "operationName": "CaptureP16MarkExternal",
+        "query": "mutation CaptureP16MarkExternal($id:ID!,$status:RunExternalDependencyStatus!){ runExternalDependencyMarkAsCompleted(dependency:$id, status:$status){ phantom status } }",
+        "variables": {
+          "id": "infraweave-p16-unknown-pending",
+          "status": "PENDING"
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "runExternalDependencyMarkAsCompleted": {
+            "phantom": true,
+            "status": "PENDING"
+          }
+        }
+      }
+    },
+    {
+      "stage": "mark-fresh-failed",
+      "request": {
+        "operationName": "CaptureP16MarkExternal",
+        "query": "mutation CaptureP16MarkExternal($id:ID!,$status:RunExternalDependencyStatus!){ runExternalDependencyMarkAsCompleted(dependency:$id, status:$status){ phantom status } }",
+        "variables": {
+          "id": "infraweave-p16-unknown-failed",
+          "status": "FAILED"
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "runExternalDependencyMarkAsCompleted": {
+            "phantom": true,
+            "status": "FAILED"
+          }
+        }
+      }
+    },
+    {
+      "stage": "mark-failed-then-finished",
+      "request": {
+        "operationName": "CaptureP16MarkExternal",
+        "query": "mutation CaptureP16MarkExternal($id:ID!,$status:RunExternalDependencyStatus!){ runExternalDependencyMarkAsCompleted(dependency:$id, status:$status){ phantom status } }",
+        "variables": {
+          "id": "infraweave-p16-unknown-failed",
+          "status": "FINISHED"
+        }
+      },
+      "status": 200,
+      "response": {
+        "errors": [
+          {
+            "message": "external dependency is already completed",
+            "path": [
+              "runExternalDependencyMarkAsCompleted"
+            ]
+          }
+        ],
+        "data": null
+      }
+    },
+    {
+      "stage": "mark-pending-then-finished",
+      "request": {
+        "operationName": "CaptureP16MarkExternal",
+        "query": "mutation CaptureP16MarkExternal($id:ID!,$status:RunExternalDependencyStatus!){ runExternalDependencyMarkAsCompleted(dependency:$id, status:$status){ phantom status } }",
+        "variables": {
+          "id": "infraweave-p16-unknown-pending",
+          "status": "FINISHED"
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "runExternalDependencyMarkAsCompleted": {
+            "phantom": true,
+            "status": "FINISHED"
+          }
+        }
+      }
+    },
+    {
+      "stage": "cleanup-readback",
+      "request": {
+        "operationName": "CaptureP16Cleanup",
+        "query": "query CaptureP16Cleanup { stacks { id } workerPools { id } policies { id } spaces { id } contexts { id } }",
+        "variables": {}
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stacks": [],
+          "workerPools": [],
+          "policies": [],
+          "spaces": [
+            {
+              "id": "root"
+            }
+          ],
+          "contexts": []
+        }
+      }
+    }
+  ]
+}
