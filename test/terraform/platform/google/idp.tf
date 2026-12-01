@@ -150,7 +150,10 @@ resource "google_cloud_run_v2_service" "idp" {
     }
   }
 
-  depends_on = [google_secret_manager_secret_iam_member.idp]
+  depends_on = [
+    google_secret_manager_secret_iam_member.idp,
+    time_sleep.propagation,
+  ]
 }
 
 resource "google_compute_region_network_endpoint_group" "idp" {
