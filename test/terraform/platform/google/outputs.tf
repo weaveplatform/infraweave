@@ -53,10 +53,7 @@ output "platform" {
       name            = google_sql_database.infraweave.name
       user            = google_sql_user.platform.name
     }
-    network = {
-      network    = google_compute_network.platform.id
-      subnetwork = google_compute_subnetwork.platform.id
-    }
+    network = local.network
   }
 }
 
@@ -68,10 +65,6 @@ output "platform" {
 output "inventory" {
   value = concat(
     [for r in [
-      { kind = "network", id = google_compute_network.platform.id },
-      { kind = "subnetwork", id = google_compute_subnetwork.platform.id },
-      { kind = "global-address", id = google_compute_global_address.services.id },
-      { kind = "service-networking-connection", id = google_service_networking_connection.services.id },
       { kind = "bucket", id = google_storage_bucket.objectstore.name },
       { kind = "custom-role", id = google_project_iam_custom_role.objectstore.id },
       { kind = "kms-crypto-key", id = google_kms_crypto_key.kek.id },
@@ -98,6 +91,28 @@ output "inventory" {
         owner     = var.ownership.owner
         lifecycle = "deployment"
     })],
+    [for r in concat(
+      [for n in google_compute_network.platform : { kind = "network", id = n.id }],
+      [for n in google_compute_subnetwork.platform : { kind = "subnetwork", id = n.id }],
+      [for a in google_compute_global_address.services : { kind = "global-address", id = a.id }],
+      [for c in google_service_networking_connection.services : { kind = "service-networking-connection", id = c.id }],
+      ) : merge(r, {
+        scope     = "projects/${var.project_id}"
+        owned     = true
+        owner     = var.ownership.owner
+        lifecycle = "deployment"
+    })],
+    [for r in var.network == null ? [] : [
+      { kind = "network", id = var.network.network },
+      { kind = "subnetwork", id = var.network.subnetwork },
+      ] : {
+      kind      = r.kind
+      id        = r.id
+      scope     = "projects/${var.project_id}"
+      owned     = false
+      owner     = var.ownership.owner
+      lifecycle = "external"
+    }],
     [for a in concat(google_service_account.platform, google_service_account.idp) : {
       kind      = "service-account"
       id        = a.id

@@ -54,3 +54,20 @@ variable "lab_dns_managed_zone" {
   type        = string
   default     = null
 }
+
+variable "platform_region" {
+  description = "The region of the platform network's subnet: platform/google's region, where its Cloud Run services egress."
+  type        = string
+  default     = "europe-north1"
+}
+
+variable "platform_subnet_cidr" {
+  description = "The subnet Cloud Run's Direct VPC egress takes its addresses from. Each instance uses addresses from it, and Google recommends at least a /26."
+  type        = string
+  default     = "10.20.0.0/24"
+
+  validation {
+    condition     = can(cidrnetmask(var.platform_subnet_cidr)) && tonumber(split("/", var.platform_subnet_cidr)[1]) <= 26
+    error_message = "platform_subnet_cidr must be an IPv4 CIDR block of /26 or larger."
+  }
+}

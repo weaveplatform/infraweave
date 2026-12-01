@@ -155,7 +155,9 @@ them: `platform/aws` takes `stage_scope` as its `role_scope`;
 `platform/azure` takes `platform_resource_group_name` as its
 `resource_group_name`, with `register_resource_providers` false;
 `platform/google` takes `platform_service_accounts` as its
-`service_accounts`. Each identity changes records only in the zone its
+`service_accounts` and `platform_network` as its `network`, a network
+that outlives every batch because Cloud Run keeps a deleted service's
+egress addresses reserved in its subnet for one to two hours. Each identity changes records only in the zone its
 `lab_zone_id`, `lab_dns_zone_id` or `lab_dns_managed_zone` names, so those
 are set once the `dns/` roots exist. A shared group or pair of accounts
 holds one batch's platform at a time.

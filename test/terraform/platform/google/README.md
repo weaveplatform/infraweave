@@ -75,7 +75,8 @@ head. In a managed cloud worker batch the lab coordinator sets `image` from
 | `idp` | | `{client_id, client_secret, user_email, user_password_bcrypt}`, sensitive, which `cloudlab.py` generates per batch: Dex's one client, whose redirect URI is `<public_url>/auth/oidc/callback`, and its one static user |
 | `operator_keys` | `[]` | `auth.operator.keys`: `{id, secret_sha256}` |
 | `service_accounts` | `null` | `{platform, idp}` emails, `workers-identity/google`'s `platform_service_accounts`, when its CI service account applies the root; they hold one batch's platform at a time. Null makes both accounts here |
-| `subnet_cidr` | `10.20.0.0/24` | the Direct VPC egress subnet, `/26` or larger |
+| `network` | `null` | `{network, subnetwork}`, `workers-identity/google`'s `platform_network`: a network that outlives the root, behind a private services peering. Cloud Run keeps a deleted service's egress addresses reserved in its subnet for one to two hours, so a lab batch passes it for its cleanup to finish. Null makes a network here |
+| `subnet_cidr` | `10.20.0.0/24` | the Direct VPC egress subnet, `/26` or larger, when `network` is null |
 | `database_tier` | `db-custom-1-3840` | the Cloud SQL machine type |
 
 Every resource that takes labels carries `ownership.labels` with each key
