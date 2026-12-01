@@ -437,8 +437,12 @@ reads each cluster whose setup ran. It publishes the result as
 - the namespace's phase, finalizers and conditions, and everything it still
   holds.
 
-The coordinator also prints a summary of the workloads and the latest events. A
-namespace that cannot be deleted names what blocks it, from its status
+The coordinator also prints a summary: the workloads, the pools'
+conditions, the latest events and each controller Pod's last 40 log lines.
+That way the job log explains a pool that never became ready, even if the run
+is cancelled before its evidence uploads. While a namespace is being deleted,
+the coordinator reports what still holds it once a minute. A namespace that
+cannot be deleted within the cleanup bound names its blockers, from its status
 conditions. No value, request body or account identifier reaches these lines.
 
 ### Credentials and CI

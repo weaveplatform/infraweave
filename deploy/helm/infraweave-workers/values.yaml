@@ -97,8 +97,24 @@ initializationTimeoutSeconds: 60
 
 networkPolicy:
   enabled: true
-  # dnsEgress is added to the controller's and the run Pods' egress.
+  # dnsEgress is added to the controller's and the run Pods' egress. The
+  # cluster's DNS Pods need a selector rule: Cilium, the dataplane of AKS
+  # and GKE Dataplane V2, never matches a CIDR against a Pod it manages,
+  # so the CIDR rule alone drops every lookup there, and the controller
+  # cannot resolve its pools' endpoints. The CIDR rule keeps resolvers
+  # outside the cluster, such as a node-local cache, reachable.
   dnsEgress:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
     - cidr: 0.0.0.0/0
       ports:
         - port: 53

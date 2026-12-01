@@ -117,6 +117,15 @@ for its own session. A `WORKER_IDENTITY` Azure integration on a pool
 that declares `AWS_IAM_ROLE` calls the region's STS endpoint for
 `sts:GetWebIdentityToken` before each phase.
 
+With `networkPolicy.enabled`, each egress rule names either a `cidr`
+(with optional `except`) or a `namespaceSelector` with an optional
+`podSelector`. The default `networkPolicy.dnsEgress` selects the
+cluster's DNS Pods (`k8s-app: kube-dns` in `kube-system`) as well as
+allowing port 53 to any address. Cilium, the dataplane of AKS and of
+GKE Dataplane V2, never matches a CIDR against a Pod it manages, so a
+cluster whose DNS Pods carry other labels needs its own selector rule
+in `dnsEgress`.
+
 ## Several installations
 
 A release names its objects after itself, so several releases share a

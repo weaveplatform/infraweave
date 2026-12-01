@@ -143,12 +143,23 @@ answers nothing and those checks are skipped.
 {{- define "workers.egress" -}}
 {{- range . }}
 - to:
+    {{- if .cidr }}
     - ipBlock:
         cidr: {{ .cidr | quote }}
         {{- with .except }}
         except:
           {{- toYaml . | nindent 10 }}
         {{- end }}
+    {{- else }}
+    - namespaceSelector:
+        matchLabels:
+          {{- toYaml .namespaceSelector.matchLabels | nindent 10 }}
+      {{- with .podSelector }}
+      podSelector:
+        matchLabels:
+          {{- toYaml .matchLabels | nindent 10 }}
+      {{- end }}
+    {{- end }}
   {{- with .ports }}
   ports:
     {{- range . }}

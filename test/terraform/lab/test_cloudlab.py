@@ -926,6 +926,12 @@ class CloudBatchTests(unittest.TestCase):
         output = printed.getvalue()
         self.assertIn("::group::aws Kubernetes cleanup diagnostics: namespace iw-workers", output)
         self.assertIn("CrashLoopBackOff", output)
+        # The job log itself carries each controller's last log lines and
+        # every pool's conditions, so a run cancelled before its evidence
+        # uploads still shows why a pool never became ready.
+        self.assertIn("-- pod/controller-0 log, last 40 lines", output)
+        self.assertIn("pool bind refused", output)
+        self.assertIn("-- worker pool conditions", output)
         self.assertNotIn(account, output)
         # Secrets are listed by name and label, never read.
         calls = workspace.calls.read_text().splitlines()
@@ -933,6 +939,35 @@ class CloudBatchTests(unittest.TestCase):
             if call.startswith("kubectl") and " get secret" in call:
                 self.assertRegex(call, r"-o (name|custom-columns=)")
         self.assertFalse([call for call in calls if " secrets," in call or ",secrets" in call])
+
+    def test_a_terminating_namespace_reports_what_holds_it_until_it_goes(self):
+        calls = iter([
+            subprocess.CompletedProcess([], 0, "", ""),
+            subprocess.CompletedProcess([], 0, "namespace/iw-workers\n", ""),
+            subprocess.CompletedProcess([], 0, "namespace/iw-workers\n", ""),
+            subprocess.CompletedProcess([], 0, "", ""),
+        ])
+        clock = (31 * n for n in range(100))
+        printed = io.StringIO()
+        with patch.object(cloud, "kubectl", side_effect=lambda *a, **k: next(calls)), \
+                patch.object(cloud, "namespace_blockers", return_value="finalizers remaining: workers.infraweave.io/pool"), \
+                patch.object(cloud.time, "monotonic", side_effect=lambda: next(clock)), \
+                patch.object(cloud.time, "sleep"), redirect_stderr(printed):
+            cloud.await_namespace_deletion(Path("kubeconfig"), "azure", "iw-workers", 600)
+        output = printed.getvalue()
+        self.assertIn("azure    setup: namespace iw-workers still terminating after 1m02s: finalizers remaining", output)
+        self.assertIn("azure    setup: namespace iw-workers deleted in", output)
+
+    def test_a_namespace_held_past_the_bound_names_its_blockers(self):
+        held = subprocess.CompletedProcess([], 0, "namespace/iw-workers\n", "")
+        calls = iter([subprocess.CompletedProcess([], 0, "", "")] + [held] * 5)
+        clock = (400 * n for n in range(100))
+        with patch.object(cloud, "kubectl", side_effect=lambda *a, **k: next(calls)), \
+                patch.object(cloud, "namespace_blockers", return_value="finalizers remaining: workers.infraweave.io/pool"), \
+                patch.object(cloud.time, "monotonic", side_effect=lambda: next(clock)), \
+                patch.object(cloud.time, "sleep"), redirect_stderr(io.StringIO()), \
+                self.assertRaisesRegex(RuntimeError, "could not be deleted within 10m00s: finalizers remaining"):
+            cloud.await_namespace_deletion(Path("kubeconfig"), "azure", "iw-workers", 600)
 
     def test_gke_setup_authenticates_through_the_gke_plugin_without_a_stored_token(self):
         workspace = Lab(self.root)
