@@ -18,6 +18,10 @@
 // separately from HistoryAt's exact historical transition cutoff.
 // PlanningLogs reads a bounded raw masked log tail of an exact PLANNING
 // transition without execution configuration or signed object URLs.
+// RuntimeConfigs checks a custom runtime configuration as a run trigger
+// does, answering it as a CheckedRuntimeConfig whose Variable values its
+// caller keeps sealed, and shows a stored one as the API does, for a
+// domain that keeps one for the runs it creates later.
 //
 // # Input and output
 //
@@ -28,5 +32,5 @@
 // It imports the standard library and internal/kernel. The domains above
 // runs in the declared graph import it, the vcs domain implements
 // RunSources, and the runs domain implements StateAccess, StackRuns and
-// RunEnds, CommitRuns, CheckFacts and PlanningLogs.
+// RunEnds, CommitRuns, CheckFacts, PlanningLogs and RuntimeConfigs.
 package api

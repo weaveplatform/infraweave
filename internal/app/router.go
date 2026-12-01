@@ -25,6 +25,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/blobs"
 	policiesassembly "github.com/weaveplatform/infraweave/internal/policies/assembly"
 	runsassembly "github.com/weaveplatform/infraweave/internal/runs/assembly"
+	schedulesassembly "github.com/weaveplatform/infraweave/internal/schedules/assembly"
 	stacksassembly "github.com/weaveplatform/infraweave/internal/stacks/assembly"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
 	stateassembly "github.com/weaveplatform/infraweave/internal/state/assembly"
@@ -64,6 +65,7 @@ type apiServer struct {
 	stateassembly.StateAPI
 	cloudassembly.CloudAPI
 	vcsassembly.VCSAPI
+	schedulesassembly.SchedulesAPI
 	expressionsassembly.ExpressionsAPI
 	policiesassembly.PoliciesAPI
 	unimplemented
@@ -153,6 +155,7 @@ func API(log *slog.Logger, c config.Server, g Guards, d Domains, p Platform, b B
 			StateAPI:         d.State.API(),
 			CloudAPI:         d.Cloud.API(),
 			VCSAPI:           d.VCS.API(),
+			SchedulesAPI:     d.Schedules.API(),
 			ExpressionsAPI:   d.Expressions.API(),
 			PoliciesAPI:      d.Policies.API(),
 			queues:           p.Queues,

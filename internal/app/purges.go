@@ -31,6 +31,7 @@ const (
 	workersPurge       = "workers.purge"
 	statePurge         = "state.purge"
 	cloudPurge         = "cloud.purge"
+	schedulesPurge     = "schedules.purge"
 )
 
 // subscribePurges subscribes each domain's purge to accessapi.Deleted on
@@ -67,6 +68,9 @@ func subscribePurges(events *outbox.Outbox, d Domains) error {
 		},
 		cloudPurge: func(ctx context.Context, del accessapi.Deleted) error {
 			return d.Cloud.Purge(ctx, kernel.AccountID{ULID: del.Account})
+		},
+		schedulesPurge: func(ctx context.Context, del accessapi.Deleted) error {
+			return d.Schedules.Purge(ctx, kernel.AccountID{ULID: del.Account})
 		},
 	} {
 		if err := events.Subscribe(accessapi.DeletedKind, consumer, purge(run)); err != nil {

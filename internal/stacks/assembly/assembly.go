@@ -169,6 +169,11 @@ func (d *Domain) SetStackStatus(s stacksapi.StackStatus) { d.api.SetStackStatus(
 // domain; until then no stack answers isStateRollback.
 func (d *Domain) BindStateRollbacks(r stacksapi.StateRollbacks) { d.api.BindStateRollbacks(r) }
 
+// BindSchedules binds the schedules domain's reader of each stack's
+// scheduled runs, tasks and deletes, a back edge internal/app binds after
+// it constructs that domain; until then a stack lists none.
+func (d *Domain) BindSchedules(s stacksapi.StackSchedules) { d.api.BindSchedules(s) }
+
 // BindPullRequests binds the VCS request history reader after construction.
 func (d *Domain) BindPullRequests(r stacksapi.PullRequestReader) { d.api.BindPullRequests(r) }
 

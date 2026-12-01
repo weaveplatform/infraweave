@@ -411,6 +411,45 @@ type StackConfiguration interface {
 	RuntimeConfig(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID][]ConfigElementWithSource, error)
 }
 
+// The kinds of a stack's schedule, as Schedule.Kind names them.
+const (
+	ScheduleRun    = "run"
+	ScheduleTask   = "task"
+	ScheduleDelete = "delete"
+)
+
+// Schedule is one of a stack's scheduled runs, tasks and deletes as the
+// stack view shows it: its ID and Kind; a run's Name, empty when it has
+// none, and RuntimeConfig, the API's RuntimeConfig as JSON with every
+// variable's value left out, nil when it sets none; a task's Command; Cron,
+// its cron expressions in Timezone, or Timestamp, the one time it fires;
+// NextFire, the next time it fires, nil once a timestamp has fired; and a
+// delete's DeleteResources, whether it destroys the stack's resources
+// first.
+type Schedule struct {
+	ID              kernel.ULID
+	Kind            string
+	Name            string
+	Command         string
+	Cron            []string
+	Timezone        *string
+	Timestamp       *time.Time
+	NextFire        *time.Time
+	DeleteResources bool
+	RuntimeConfig   json.RawMessage
+}
+
+// StackSchedules is what the stack view reads of the schedules domain,
+// which is constructed after stacks and implements it: each of the
+// account's stacks' schedules, keyed by stack ID, each kind's by creation,
+// with a stack that has none absent. The stacks domain declares it, so the
+// back edge internal/app binds after construction adds no import.
+//
+// ref: decision 0004
+type StackSchedules interface {
+	Schedules(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID][]Schedule, error)
+}
+
 // AwsAttachment is an AWS integration attachment as the stack view reads
 // it: the attachment's ID, the integration it attaches with that
 // integration's name, role, session duration in seconds, labels and
