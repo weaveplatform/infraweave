@@ -4,6 +4,10 @@ Each diagram is a draw.io source (`.drawio`) with its SVG export (`.drawio.svg`)
 
 ## Product
 
+- [domain-architecture](domain-architecture.drawio): the domains under `internal/` and the data each one owns; two pages, each also on its own:
+  - [Domain map](domain-map.drawio.svg) ([source](domain-map.drawio)): each domain's responsibility, tables, the domains it reads, the ports app binds between domains and the domain events they exchange through the outbox
+  - [Data model](domain-data-model.drawio.svg) ([source](domain-data-model.drawio)): the tenancy chain and each domain's tables with their key fields and references
+  - [Both pages](domain-architecture-2-page.drawio.svg)
 - [account-deletion](account-deletion.drawio.svg): account and organization deletion: the event each domain consumes to purge its rows, and the nightly check.
 - [api-surfaces](api-surfaces.drawio.svg): the four surfaces one listener serves, each with its own credentials and contract.
 - [run-reports](run-reports.drawio.svg): a claimed run's phase reports and uploads, with bytes going to the object store through signed URLs.
