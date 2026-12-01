@@ -1,0 +1,40 @@
+# Stack p16-upstream, Scheduling tab, read from the console on 2026-12-01 after
+# the scheduler had first passed the two scheduled deletes' timestamps.
+Scheduling
+Create schedule
+
+Drift detection and advanced scheduling are not supported by your plan.
+
+You can still create schedules, but to use them please upgrade your plan.
+Upgrade
+Delete stack
+
+Scheduled Delete Stack jobs for a given stack are not scheduling:
+
+The stack uses an unsupported public worker pool.
+
+View documentation
+
+Scheduled date
+
+Dec 1st, 7:07:21 AM GMT
+
+Dec 1st, 7:07:21 AM UTC
+
+Delete resources
+
+Delete stack
+
+Scheduled Delete Stack jobs for a given stack are not scheduling:
+
+The stack uses an unsupported public worker pool.
+
+View documentation
+
+Scheduled date
+
+Dec 1st, 7:08:21 AM GMT
+
+Dec 1st, 7:08:21 AM UTC
+
+Delete resources

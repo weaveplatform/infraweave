@@ -1,0 +1,27 @@
+# exchange 0: create-on-new-stack
+# variables: {"stack": "p16-downstream", "input": {"reconcile": false, "ignoreState": true, "schedule": ["*/1 * * * *"]}}
+mutation CaptureP16DriftDetection($stack:ID!,$input:DriftDetectionIntegrationInput!){ stackIntegrationDriftDetectionCreate(stack:$stack,input:$input){ reconcile ignoreState timezone schedule nextSchedule } }
+
+# exchange 1: stack-update-refused
+# variables: {"id": "p16-downstream", "input": {"branch": "main", "namespace": "weaveplatform", "repository": "weaveplatform-docs", "repositoryURL": "https://github.com/weaveplatform/weaveplatform-docs.git", "provider": "GIT", "space": "root", "autodeploy": false, "vendorConfig": {"terraform": {"version": "1.5.7"}}, "description": "Temporary provider-free P16 capture; delete after capture.", "labels": ["infraweave-capture:p16"], "name": "p16-downstream", "beforePlan": ["find /mnt/workspace -name capture-ref.txt -exec sh -c 'echo \"file $1: $(cat \"$1\")\"' _ {} \\; || true", "echo \"CAPTURE_ENV=${CAPTURE_ENV:-unset}\""]}}
+mutation CaptureP16DownstreamHook($id:ID!,$input:StackInput!){ stackUpdate(id:$id,input:$input){ id beforePlan } }
+
+# exchange 2: delete-on-new-stack
+# variables: {"stack": "p16-downstream"}
+mutation CaptureP16DriftDelete($stack:ID!){ stackIntegrationDriftDetectionDelete(stack:$stack){ deleted ignoreState } }
+
+# exchange 3: create-on-unconfirmed-stack
+# variables: {"stack": "p16-output", "input": {"reconcile": false, "ignoreState": true, "schedule": ["*/1 * * * *"]}}
+mutation CaptureP16DriftDetection($stack:ID!,$input:DriftDetectionIntegrationInput!){ stackIntegrationDriftDetectionCreate(stack:$stack,input:$input){ reconcile ignoreState timezone schedule nextSchedule } }
+
+# exchange 4: readback-after-first-firing
+# variables: {}
+query CaptureP16DriftReadback { stack(id:"p16-output"){ state integrations { driftDetection { ignoreState schedule nextSchedule } } runs { id state driftDetection type } } }
+
+# exchange 5: delete-on-unconfirmed-stack
+# variables: {"stack": "p16-output"}
+mutation CaptureP16DriftDeleteOutput($stack:ID!){ stackIntegrationDriftDetectionDelete(stack:$stack){ deleted ignoreState nextSchedule } }
+
+# exchange 6: cleanup-readback
+# variables: {}
+query CaptureP16Cleanup { stacks { id } workerPools { id } policies { id } spaces { id } contexts { id } }

@@ -1,0 +1,16 @@
+# A reference without type is ENVIRONMENT_VARIABLE; FILE_MOUNT is stored but
+# the run receives it as an environment variable (ui-dependant-run-log.txt).
+replayAfter: "P16 (docs/implementation/plan.md#p16-scheduling-drift-detection-and-stack-dependencies); implementation issue not yet filed"
+observed:
+  "/exchanges/4/response/data/stackDependenciesAddReference/type": "ENVIRONMENT_VARIABLE"
+  "/exchanges/4/response/data/stackDependenciesAddReference/triggerAlways": false
+  "/exchanges/5/response/data/stackDependenciesAddReference/type": "FILE_MOUNT"
+  "/exchanges/5/response/data/stackDependenciesAddReference/inputName": "capture-ref.txt"
+  "/exchanges/6/response/data/stack/run/state": "FAILED"
+  "/exchanges/6/response/data/stack/run/triggeredBy": "dependencies/p16-output"
+  "/exchanges/7/response/data/stack/a/forceApplyMode": "SINGLE"
+  "/exchanges/7/response/data/stack/a/delta/addCount": 0
+  "/exchanges/7/response/data/stack/a/history/4/state": "UNCONFIRMED"
+  "/exchanges/9/response/data/o/outputs/0/value": "\"infraweave-p16-capture\""
+  "/exchanges/9/response/data/d/runs/0/state": "FINISHED"
+  "/exchanges/10/response/data/stacks": []

@@ -196,7 +196,10 @@ editor gained these permissions in July 2026 [RN] (2026-07-10).
   destroy run and deletes the stack only once that run succeeds [D] scheduling. The UI
   takes the time in the browser's timezone or UTC [D] scheduling; the API takes Unix
   seconds [G]. What happens when the destroy run fails, or when the stack has downstream
-  dependants (which block deletion, section 4.9), is *(unverified)* (C161).
+  dependants (which block deletion, section 4.9), is *(unverified)* (C161). On a public-pool
+stack a due scheduled delete is kept, creates no run and moves `nextSchedule` 15 minutes on
+at each scheduler pass, whatever its dependants or destroy hooks **[C]** 2026-12-01
+([capture](../../../test/fixtures/captures/scheduled-delete-postponement/README.md)).
 - **One-shot completion.** `nextSchedule` is null once a timestamp schedule has fired
   [G]. Whether the fired schedule object is then removed or kept is *(unverified)* (C160).
 - **Run trigger attribution.** `TF_VAR_spacelift_run_trigger` lists a schedule
@@ -277,7 +280,7 @@ One drift detection configuration per stack, held under `Stack.integrations.drif
 |---|---|---|
 | `schedule` | `[String!]!` | required |
 | `reconcile` | `Boolean!` | required; the provider sends `false` when unset [I: provider attribute is optional with no default, [`resource_drift_detection.go#L30-L40`](https://github.com/spacelift-io/terraform-provider-spacelift/blob/c72b9bd2f3c3/spacelift/resource_drift_detection.go#L30-L40)] |
-| `ignoreState` | `Boolean` | `false` [I: schema description says detection then runs only on finished stacks]. The provider's description narrows "ignore state" to any final state rather than only `FINISHED` [S] ([`resource_drift_detection.go#L36-L40`](https://github.com/spacelift-io/terraform-provider-spacelift/blob/c72b9bd2f3c3/spacelift/resource_drift_detection.go#L36-L40)); the schema says the stack state is ignored [G]. Which states qualify is *(unverified)* (C163) |
+| `ignoreState` | `Boolean` | `false` [I: schema description says detection then runs only on finished stacks]. The provider's description narrows "ignore state" to any final state rather than only `FINISHED` [S] ([`resource_drift_detection.go#L36-L40`](https://github.com/spacelift-io/terraform-provider-spacelift/blob/c72b9bd2f3c3/spacelift/resource_drift_detection.go#L36-L40)); the schema says the stack state is ignored [G]. Which states qualify is *(unverified)* (C163); on a public-pool stack the integration is accepted but never runs, and `nextSchedule` moves three hours on **[C]** 2026-12-01 |
 | `timezone` | `String` | `UTC` [G] |
 
 | GraphQL | Arguments | REST projection | Action |
@@ -307,7 +310,7 @@ A data source of the same name reads it [S].
 | Queue order | Normal and low drift detection runs take positions 6 and 7 of the seven-step pool order, behind even low-priority tracked and proposed runs. A drift detection run raised to high priority joins position 1, with every other high-priority run, oldest first | [D] run (run prioritization); `RunPriorityPreset.low` [G]; report 10 |
 | Pool limit | `WorkerPool.driftDetectionRunLimit` caps concurrent drift detection runs; null or negative means no limit | [G]; set by `workerPoolCreate` and `workerPoolUpdate` [G] |
 | Over the limit | Further drift detection runs are skipped until running ones complete; no queue builds up | [D] drift. Whether they end `SKIPPED` or are never created is *(unverified)* (C43) |
-| Disabled on the pool | Drift detection runs are not executed; failed runs with an explanatory note are created as a record; new schedules cannot be created for stacks on that pool | [D] drift. How "disabled" maps onto `driftDetectionRunLimit` (for example `0`) is *(unverified)* (C60). Whether such a run is created directly in `FAILED` is *(unverified)* (C43) |
+| Disabled on the pool | Drift detection runs are not executed; failed runs with an explanatory note are created as a record; new schedules cannot be created for stacks on that pool | [D] drift. The console sends "disabled" as `driftDetectionRunLimit: 0` and no limit as `-1` **[C]** 2026-12-01; whether the service stores `0` as sent is *(unverified)* (C60). Whether such a run is created directly in `FAILED` is *(unverified)* (C43) |
 | No drift | The proposed run finishes; nothing else happens; it is visible in the account runs list filtered by drift detection | [D] drift |
 | Drift, `reconcile = false` | Drifted resources are marked in the stack and account resources views; whether from the plan's `resource_drift`, its `resource_changes` or both is *(unverified)* (C307) | [D] drift; `ManagedEntity.drifted` (Unix time) [G]; report 21 |
 | Drift, `reconcile = true` | A tracked reconciliation run is triggered, unless the stack's head commit changed during detection | [D] drift |
@@ -370,8 +373,12 @@ have its dependencies edited from stack settings [G] (report 17).
 | `type` | `ConfigType!` | `ENVIRONMENT_VARIABLE` or `FILE_MOUNT` |
 | `triggerAlways` | `Boolean!` | Trigger downstream even when this output's value has not changed |
 
-On inputs, `type` and `triggerAlways` are optional [G]. The default `type` is
-*(unverified)* (C165); the docs describe only environment variables [D] deps, and the provider
+On inputs, `type` and `triggerAlways` are optional [G]. A reference created without `type`
+reads back `ENVIRONMENT_VARIABLE`, and a `FILE_MOUNT` reference is accepted and stored but
+reaches the dependant's run as an environment variable named by `inputName`, with no file
+mounted **[C]** 2026-12-01 (C165,
+[capture](../../../test/fixtures/captures/stack-dependency-reference-types/README.md)).
+The docs describe only environment variables [D] deps, and the provider
 does not expose `type` [S] ([`terraform-schema.json`](../../../api/reference/spacelift/terraform-schema.json)).
 
 Graph fields: `Stack.dependsOn`, `Stack.isDependedOnBy`, `Stack.dependenciesFullGraph`
@@ -483,8 +490,10 @@ the bottom of the graph up [D] deps. The destructor resource is report 05.
 
 ### 4.9 Stack deletion
 
-Deleting an upstream stack fails while downstream dependencies exist [D] deps. The
-interaction with a scheduled delete on such a stack is *(unverified)* (C161; section 2.5).
+Deleting an upstream stack fails while downstream dependencies exist [D] deps. A
+direct `stackDelete` is refused with `can't delete stack when there are stacks depending on
+it; please delete them first` **[C]** 2026-12-01. The interaction with a scheduled delete on
+such a stack is *(unverified)* (C161; section 2.5).
 
 ### 4.10 Permissions
 
@@ -540,8 +549,12 @@ runs holding the ID]. spacectl's `--status` help text names only `finished` and
 `failed`, but the code also accepts `skipped` [S]
 ([`flags.go#L11-L15`](https://github.com/spacelift-io/spacectl/blob/6bf167cb62a6/internal/cmd/run_external_dependency/flags.go#L11-L15)).
 A run held by an unresolved dependency is subject to the 30-day unfinished-run
-termination [I: the rule applies to every non-terminal run, [RN] 2026-09-17]. Marking
-an ID before any run carries it, and re-marking a completed ID, are *(unverified)* (C168).
+termination [I: the rule applies to every non-terminal run, [RN] 2026-09-17]. An ID that
+no run carries can be marked: the call answers `phantom: true` and keeps the mark. A
+`FINISHED` or `FAILED` mark is final, and any later mark fails with `external dependency is
+already completed`; a first `PENDING` mark is accepted and can be followed by `FINISHED`
+**[C]** 2026-12-01 (C168,
+[capture](../../../test/fixtures/captures/external-dependency-marking/README.md)).
 
 ## 7. Trigger policies beside these features
 

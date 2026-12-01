@@ -1,0 +1,14 @@
+# Marking needs no run that carries the ID, and an ID marks once.
+replayAfter: "P16 (docs/implementation/plan.md#p16-scheduling-drift-detection-and-stack-dependencies); implementation issue not yet filed"
+observed:
+  "/exchanges/0/response/data/runExternalDependencyMarkAsCompleted/phantom": true
+  "/exchanges/0/response/data/runExternalDependencyMarkAsCompleted/status": "FINISHED"
+  "/exchanges/1/response/errors/0/message": "external dependency is already completed"
+  "/exchanges/1/response/data": null
+  "/exchanges/2/response/errors/0/message": "external dependency is already completed"
+  "/exchanges/3/response/errors/0/message": "external dependency is already completed"
+  "/exchanges/4/response/data/runExternalDependencyMarkAsCompleted/status": "PENDING"
+  "/exchanges/5/response/data/runExternalDependencyMarkAsCompleted/status": "FAILED"
+  "/exchanges/6/response/errors/0/message": "external dependency is already completed"
+  "/exchanges/7/response/data/runExternalDependencyMarkAsCompleted/status": "FINISHED"
+  "/exchanges/8/response/data/stacks": []

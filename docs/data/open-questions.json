@@ -924,7 +924,7 @@
       "kind": "capture",
       "area": "Workers (report 10)",
       "question": "How does the API encode \"drift detection disabled\" for a pool: `driftDetectionRunLimit: 0` or something else?",
-      "howToCapture": "Toggle the setting in the UI and read the field back",
+      "howToCapture": "Toggle the setting in the UI and read the field back. Partial 2026-12-01 capture in test/fixtures/captures/worker-pool-drift-run-limit: the console sends 0 for disabled and -1 with the limit switch off; creating a pool needs a real CSR and issues a pool credential, so the stored value was not read back",
       "blocks": "one REST encoding for the setting",
       "reports": [
         "docs/research/reference/10-workers-and-execution.md",
@@ -1949,7 +1949,7 @@
       "kind": "capture",
       "area": "Blueprints and templates (report 17)",
       "question": "How often does Spacelift retry a postponed scheduled deletion?",
-      "howToCapture": "Ask Spacelift, or observe one",
+      "howToCapture": "Ask Spacelift, or observe one. Partial 2026-12-01 capture in test/fixtures/captures/scheduled-delete-postponement: a stack's scheduled delete that cannot run on the public pool moves nextSchedule 15 minutes on at each scheduler pass; a template deployment's postponed deletion was not observed",
       "blocks": "scheduler design",
       "reports": [
         "docs/research/reference/17-blueprints-and-templates.md"
@@ -2061,7 +2061,7 @@
       "kind": "capture",
       "area": "Scheduling, drift and dependencies (report 18)",
       "question": "What happens when a scheduled delete's destroy run fails, or when the stack has downstream dependants that block deletion?",
-      "howToCapture": "Test both",
+      "howToCapture": "Test both. Partial 2026-12-01 capture in test/fixtures/captures/scheduled-delete-postponement: on a V5_FREE account the stacks are on the public pool, so due scheduled deletes, including one on a stack with a dependant and one whose destroy hook fails, are kept and postponed 15 minutes at a time without a run; a direct stackDelete with a dependant is refused. A private worker pool is needed",
       "blocks": "the delete job's failure path",
       "reports": [
         "docs/research/reference/18-scheduling-drift-dependencies.md"
@@ -2083,7 +2083,7 @@
       "kind": "capture",
       "area": "Scheduling, drift and dependencies (report 18)",
       "question": "Which stack states does `ignoreState` admit: every state (schema) or any final state (provider)?",
-      "howToCapture": "Enable it on a stack left `UNCONFIRMED` and watch for detection runs",
+      "howToCapture": "Enable it on a stack left `UNCONFIRMED` and watch for detection runs. Partial 2026-12-01 capture in test/fixtures/captures/stack-drift-ignore-state: on a V5_FREE account with public workers only, ignoreState is accepted on an UNCONFIRMED stack but no detection run is created and nextSchedule moves three hours on; a private worker pool is needed",
       "blocks": "when drift detection fires",
       "reports": [
         "docs/research/reference/18-scheduling-drift-dependencies.md"
@@ -2104,19 +2104,20 @@
       "id": "C165",
       "kind": "capture",
       "area": "Scheduling, drift and dependencies (report 18)",
-      "question": "What is the default `ConfigType` of a stack dependency reference, and does `FILE_MOUNT` work?",
+      "question": "Resolved by the 2026-12-01 capture in test/fixtures/captures/stack-dependency-reference-types: a reference added without `type` reads back ENVIRONMENT_VARIABLE. FILE_MOUNT is accepted and stored, but the dependant's run mounts no file; it receives the output as an environment variable named by `inputName`. Cleanup verified.",
       "howToCapture": "Create a reference without `type`; try `FILE_MOUNT`",
       "blocks": "reference injection",
       "reports": [
         "docs/research/reference/18-scheduling-drift-dependencies.md"
-      ]
+      ],
+      "status": "resolved"
     },
     {
       "id": "C166",
       "kind": "capture",
       "area": "Scheduling, drift and dependencies (report 18)",
       "question": "Which side of a dependency needs admin and which reader?",
-      "howToCapture": "Test with limited roles on each side",
+      "howToCapture": "Test with limited roles on each side. Not observed on 2026-12-01: the lab account has a single administrator identity, and making a second user or API key with a narrower role was out of scope",
       "blocks": "the RBAC check",
       "reports": [
         "docs/research/reference/18-scheduling-drift-dependencies.md"
@@ -2137,12 +2138,13 @@
       "id": "C168",
       "kind": "capture",
       "area": "Scheduling, drift and dependencies (report 18)",
-      "question": "Can an external dependency be marked before any run carries it, and can it be marked again?",
+      "question": "Resolved by the 2026-12-01 capture in test/fixtures/captures/external-dependency-marking: `runExternalDependencyMarkAsCompleted` accepts an ID no run carries, answering `phantom: true` and the sent status. A FINISHED or FAILED mark is kept, and every later mark of the ID fails with `external dependency is already completed`; a first PENDING mark is accepted and the ID then takes FINISHED. Whether a run created later with a pre-marked ID starts with that status was not observed.",
       "howToCapture": "Call `runExternalDependencyMarkAsCompleted` in each order",
       "blocks": "completion semantics",
       "reports": [
         "docs/research/reference/18-scheduling-drift-dependencies.md"
-      ]
+      ],
+      "status": "resolved"
     },
     {
       "id": "C169",
@@ -3688,12 +3690,13 @@
       "id": "C274",
       "kind": "capture",
       "area": "Console survey (report 32)",
-      "question": "What field does the worker pool form's drift detection run limit reveal, with which bounds and default?",
+      "question": "Resolved by the 2026-12-01 capture in test/fixtures/captures/worker-pool-drift-run-limit: the switch, off by default, offers \"Disable drift detection\" or \"Limit concurrent runs\" with \"Maximum drift detection runs\", default 100 and bounds 1 to 10000. The form sends `driftDetectionRunLimit` 0 to disable, the number to limit and -1 with the switch off. No pool was created, so `workerPool` was not read back (C60).",
       "howToCapture": "Turn the switch on in the worker pool form and read the field and its validation, then read `workerPool` on a pool created with a limit",
       "blocks": "P16's drift run limits per pool",
       "reports": [
         "docs/research/reference/32-spacelift-console-survey.md"
-      ]
+      ],
+      "status": "resolved"
     },
     {
       "id": "C275",

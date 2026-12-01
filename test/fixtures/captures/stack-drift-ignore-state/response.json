@@ -1,0 +1,215 @@
+{
+  "capturedAt": "2026-12-01",
+  "account": "example",
+  "introspection": "sha256:4bfcef9f1673dba8c3212939587e17a044a890616b53c7aab4616c6e4450db57",
+  "tier": "V5_FREE",
+  "exchanges": [
+    {
+      "stage": "create-on-new-stack",
+      "request": {
+        "operationName": "CaptureP16DriftDetection",
+        "query": "mutation CaptureP16DriftDetection($stack:ID!,$input:DriftDetectionIntegrationInput!){ stackIntegrationDriftDetectionCreate(stack:$stack,input:$input){ reconcile ignoreState timezone schedule nextSchedule } }",
+        "variables": {
+          "stack": "p16-downstream",
+          "input": {
+            "reconcile": false,
+            "ignoreState": true,
+            "schedule": [
+              "*/1 * * * *"
+            ]
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackIntegrationDriftDetectionCreate": {
+            "reconcile": false,
+            "ignoreState": true,
+            "timezone": "UTC",
+            "schedule": [
+              "*/1 * * * *"
+            ],
+            "nextSchedule": 1796109000
+          }
+        }
+      }
+    },
+    {
+      "stage": "stack-update-refused",
+      "request": {
+        "operationName": "CaptureP16DownstreamHook",
+        "query": "mutation CaptureP16DownstreamHook($id:ID!,$input:StackInput!){ stackUpdate(id:$id,input:$input){ id beforePlan } }",
+        "variables": {
+          "id": "p16-downstream",
+          "input": {
+            "branch": "main",
+            "namespace": "weaveplatform",
+            "repository": "weaveplatform-docs",
+            "repositoryURL": "https://github.com/weaveplatform/weaveplatform-docs.git",
+            "provider": "GIT",
+            "space": "root",
+            "autodeploy": false,
+            "vendorConfig": {
+              "terraform": {
+                "version": "1.5.7"
+              }
+            },
+            "description": "Temporary provider-free P16 capture; delete after capture.",
+            "labels": [
+              "infraweave-capture:p16"
+            ],
+            "name": "p16-downstream",
+            "beforePlan": [
+              "find /mnt/workspace -name capture-ref.txt -exec sh -c 'echo \"file $1: $(cat \"$1\")\"' _ {} \\; || true",
+              "echo \"CAPTURE_ENV=${CAPTURE_ENV:-unset}\""
+            ]
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "errors": [
+          {
+            "message": "no worker pool was specified, which would move this stack to the default (public) worker pool - drift detection is enabled and cannot run there, so either specify a private worker pool or disable drift detection",
+            "path": [
+              "stackUpdate"
+            ]
+          }
+        ],
+        "data": null
+      }
+    },
+    {
+      "stage": "delete-on-new-stack",
+      "request": {
+        "operationName": "CaptureP16DriftDelete",
+        "query": "mutation CaptureP16DriftDelete($stack:ID!){ stackIntegrationDriftDetectionDelete(stack:$stack){ deleted ignoreState } }",
+        "variables": {
+          "stack": "p16-downstream"
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackIntegrationDriftDetectionDelete": {
+            "deleted": true,
+            "ignoreState": true
+          }
+        }
+      }
+    },
+    {
+      "stage": "create-on-unconfirmed-stack",
+      "request": {
+        "operationName": "CaptureP16DriftDetection",
+        "query": "mutation CaptureP16DriftDetection($stack:ID!,$input:DriftDetectionIntegrationInput!){ stackIntegrationDriftDetectionCreate(stack:$stack,input:$input){ reconcile ignoreState timezone schedule nextSchedule } }",
+        "variables": {
+          "stack": "p16-output",
+          "input": {
+            "reconcile": false,
+            "ignoreState": true,
+            "schedule": [
+              "*/1 * * * *"
+            ]
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackIntegrationDriftDetectionCreate": {
+            "reconcile": false,
+            "ignoreState": true,
+            "timezone": "UTC",
+            "schedule": [
+              "*/1 * * * *"
+            ],
+            "nextSchedule": 1796109060
+          }
+        }
+      }
+    },
+    {
+      "stage": "readback-after-first-firing",
+      "request": {
+        "operationName": "CaptureP16DriftReadback",
+        "query": "query CaptureP16DriftReadback { stack(id:\"p16-output\"){ state integrations { driftDetection { ignoreState schedule nextSchedule } } runs { id state driftDetection type } } }",
+        "variables": {}
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stack": {
+            "state": "UNCONFIRMED",
+            "integrations": {
+              "driftDetection": {
+                "ignoreState": true,
+                "schedule": [
+                  "*/1 * * * *"
+                ],
+                "nextSchedule": 1796119865
+              }
+            },
+            "runs": [
+              {
+                "id": "01M8R71DJBMKJAX6J15D5N54ET",
+                "state": "UNCONFIRMED",
+                "driftDetection": false,
+                "type": "TRACKED"
+              },
+              {
+                "id": "01M8R709Z1CHE7WQMWG83TXPZG",
+                "state": "FINISHED",
+                "driftDetection": false,
+                "type": "TRACKED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "stage": "delete-on-unconfirmed-stack",
+      "request": {
+        "operationName": "CaptureP16DriftDeleteOutput",
+        "query": "mutation CaptureP16DriftDeleteOutput($stack:ID!){ stackIntegrationDriftDetectionDelete(stack:$stack){ deleted ignoreState nextSchedule } }",
+        "variables": {
+          "stack": "p16-output"
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackIntegrationDriftDetectionDelete": {
+            "deleted": true,
+            "ignoreState": true,
+            "nextSchedule": 1796119865
+          }
+        }
+      }
+    },
+    {
+      "stage": "cleanup-readback",
+      "request": {
+        "operationName": "CaptureP16Cleanup",
+        "query": "query CaptureP16Cleanup { stacks { id } workerPools { id } policies { id } spaces { id } contexts { id } }",
+        "variables": {}
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stacks": [],
+          "workerPools": [],
+          "policies": [],
+          "spaces": [
+            {
+              "id": "root"
+            }
+          ],
+          "contexts": []
+        }
+      }
+    }
+  ]
+}

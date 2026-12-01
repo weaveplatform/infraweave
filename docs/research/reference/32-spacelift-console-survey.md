@@ -110,7 +110,7 @@ different source; C54 stays open with that narrowed.
 |---|---|---|
 | The pool list shows workers, busy workers and queue length per pool; the public worker pool shows its worker count as a ceiling ("up to 2" on the trial) | P14 | *new* |
 | A pool's page has two tabs: its queue, sorted by position, with filters for commit, drift detection, prioritized, stack name, status and type; and the stacks and modules that use it | P14 (`workerPoolSearchSchedulableRuns`, `workerPoolSearchUsers`) | *consistent* |
-| The create drawer takes a name, a certificate signing request file, a space, a description, labels and a switch that reveals a limit on concurrent drift detection runs | P8, P16 | *consistent*; the limit's field is *open* (C274) |
+| The create drawer takes a name, a certificate signing request file, a space, a description, labels and a switch that reveals a limit on concurrent drift detection runs | P8, P16 | *consistent*; the switch reveals "Disable drift detection" (sent as 0) or "Limit concurrent runs" with "Maximum drift detection runs", default 100, bounds 1 to 10000, and sends -1 when off; *settles* C274 |
 | No form, page or setting concerns Kubernetes; the controller's pool is an ordinary pool, and the system role Worker pool controller exists for the controller's API key | P14 | *consistent* |
 | `/settings/runtime-security` sets two default runner images, one for public and one for private workers; blank means the vendor's default | P14, P20 | *consistent* with `accountUpdateDefaultWorkerPoolRunnerImages` |
 | A private pool's page, its workers, drain, reset, cycle and configuration download need a pool, which the account lacked | P8, P14 | *open* (C275) |
@@ -700,7 +700,6 @@ and `azureIntegrationConsentClear` (P15), `isGovSlackAvailable` (P18),
 | Not shown | Why | Capture |
 |---|---|---|
 | The operations a policy's page calls | The driven sessions read samples and simulation but not their requests | C273 |
-| The drift run limit a worker pool takes | Behind a switch the survey did not turn on | C274 |
 | A private pool's page, workers and actions | No private pool existed | C275 |
 | An API key's access step and expiry field | Needs a valid first step and a switch | C276 |
 | The usage windows | Only the exports show them | C280 |

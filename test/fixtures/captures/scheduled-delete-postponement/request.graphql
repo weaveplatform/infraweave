@@ -1,0 +1,75 @@
+# exchange 0: create-upstream
+# variables: {"input": {"branch": "main", "namespace": "weaveplatform", "repository": "weaveplatform-docs", "repositoryURL": "https://github.com/weaveplatform/weaveplatform-docs.git", "provider": "GIT", "space": "root", "autodeploy": false, "vendorConfig": {"terraform": {"version": "1.5.7"}}, "description": "Temporary provider-free P16 capture; delete after capture.", "labels": ["infraweave-capture:p16"], "name": "p16-upstream"}}
+mutation CaptureP16Stack($input:StackInput!){ stackCreate(input:$input, manageState:true){ id name state branch repositoryURL projectRoot beforeDestroy workerPool { id } } }
+
+# exchange 1: create-destroy-fails
+# variables: {"input": {"branch": "main", "namespace": "weaveplatform", "repository": "weaveplatform-docs", "repositoryURL": "https://github.com/weaveplatform/weaveplatform-docs.git", "provider": "GIT", "space": "root", "autodeploy": false, "vendorConfig": {"terraform": {"version": "1.5.7"}}, "description": "Temporary provider-free P16 capture; delete after capture.", "labels": ["infraweave-capture:p16"], "name": "p16-destroy-fails", "beforeDestroy": ["echo capture refuses destroy; exit 1"]}}
+mutation CaptureP16Stack($input:StackInput!){ stackCreate(input:$input, manageState:true){ id name state branch repositoryURL projectRoot beforeDestroy workerPool { id } } }
+
+# exchange 2: create-upstream-destroy
+# variables: {"input": {"branch": "main", "namespace": "weaveplatform", "repository": "weaveplatform-docs", "repositoryURL": "https://github.com/weaveplatform/weaveplatform-docs.git", "provider": "GIT", "space": "root", "autodeploy": false, "vendorConfig": {"terraform": {"version": "1.5.7"}}, "description": "Temporary provider-free P16 capture; delete after capture.", "labels": ["infraweave-capture:p16"], "name": "p16-upstream-destroy"}}
+mutation CaptureP16Stack($input:StackInput!){ stackCreate(input:$input, manageState:true){ id name state branch repositoryURL projectRoot beforeDestroy workerPool { id } } }
+
+# exchange 3: create-downstream
+# variables: {"input": {"branch": "main", "namespace": "weaveplatform", "repository": "weaveplatform-docs", "repositoryURL": "https://github.com/weaveplatform/weaveplatform-docs.git", "provider": "GIT", "space": "root", "autodeploy": false, "vendorConfig": {"terraform": {"version": "1.5.7"}}, "description": "Temporary provider-free P16 capture; delete after capture.", "labels": ["infraweave-capture:p16"], "name": "p16-downstream"}}
+mutation CaptureP16Stack($input:StackInput!){ stackCreate(input:$input, manageState:true){ id name state branch repositoryURL projectRoot beforeDestroy workerPool { id } } }
+
+# exchange 4: depend-on-upstream
+# variables: {"input": {"stackId": "p16-downstream", "dependsOnStackId": "p16-upstream"}}
+mutation CaptureP16Dependency($input:StackDependencyInput!){ stackDependencyCreate(input:$input){ id stackId dependsOnStackId triggerAlways referenceCount references { id } } }
+
+# exchange 5: depend-on-upstream-destroy
+# variables: {"input": {"stackId": "p16-downstream", "dependsOnStackId": "p16-upstream-destroy"}}
+mutation CaptureP16Dependency($input:StackDependencyInput!){ stackDependencyCreate(input:$input){ id stackId dependsOnStackId triggerAlways referenceCount references { id } } }
+
+# exchange 6: schedule-past-timestamp
+# variables: {"stack": "p16-upstream", "input": {"timestampSchedule": 1796108841, "shouldDeleteResources": false}}
+mutation CaptureP16ScheduledDelete($stack:ID!,$input:ScheduledDeleteInput!){ stackScheduledDeleteCreate(stack:$stack,input:$input){ id stack shouldDeleteResources timestampSchedule cronSchedule timezone nextSchedule } }
+
+# exchange 7: schedule-current-timestamp
+# variables: {"stack": "p16-upstream", "input": {"timestampSchedule": 1796108901, "shouldDeleteResources": false}}
+mutation CaptureP16ScheduledDelete($stack:ID!,$input:ScheduledDeleteInput!){ stackScheduledDeleteCreate(stack:$stack,input:$input){ id stack shouldDeleteResources timestampSchedule cronSchedule timezone nextSchedule } }
+
+# exchange 8: schedule-failing-destroy
+# variables: {"stack": "p16-destroy-fails", "input": {"timestampSchedule": 1796108936, "shouldDeleteResources": true}}
+mutation CaptureP16ScheduledDelete($stack:ID!,$input:ScheduledDeleteInput!){ stackScheduledDeleteCreate(stack:$stack,input:$input){ id stack shouldDeleteResources timestampSchedule cronSchedule timezone nextSchedule } }
+
+# exchange 9: schedule-destroy-with-dependant
+# variables: {"stack": "p16-upstream-destroy", "input": {"timestampSchedule": 1796108936, "shouldDeleteResources": true}}
+mutation CaptureP16ScheduledDelete($stack:ID!,$input:ScheduledDeleteInput!){ stackScheduledDeleteCreate(stack:$stack,input:$input){ id stack shouldDeleteResources timestampSchedule cronSchedule timezone nextSchedule } }
+
+# exchange 10: readback-after-first-pass
+# variables: {}
+query CaptureP16ScheduledDeleteReadback { stacks { id state scheduledDeletes { id shouldDeleteResources timestampSchedule nextSchedule } } }
+
+# exchange 11: readback-after-second-pass
+# variables: {}
+query CaptureP16ScheduledDeleteReadback { stacks { id state scheduledDeletes { id shouldDeleteResources timestampSchedule nextSchedule } } }
+
+# exchange 12: delete-upstream-with-dependant
+# variables: {"id": "p16-upstream"}
+mutation CaptureP16StackDelete($id:ID!){ stackDelete(id:$id){ id deleted } }
+
+# exchange 13: cleanup-delete-p16-downstream
+# variables: {"id": "p16-downstream"}
+mutation CaptureP16StackDelete($id:ID!){ stackDelete(id:$id){ id deleted } }
+
+# exchange 14: cleanup-delete-p16-upstream
+# variables: {"id": "p16-upstream"}
+mutation CaptureP16StackDelete($id:ID!){ stackDelete(id:$id){ id deleted } }
+
+# exchange 15: cleanup-delete-p16-upstream-destroy
+# variables: {"id": "p16-upstream-destroy"}
+mutation CaptureP16StackDelete($id:ID!){ stackDelete(id:$id){ id deleted } }
+
+# exchange 16: cleanup-delete-p16-destroy-fails
+# variables: {"id": "p16-destroy-fails"}
+mutation CaptureP16StackDelete($id:ID!){ stackDelete(id:$id){ id deleted } }
+
+# exchange 17: cleanup-delete-p16-output
+# variables: {"id": "p16-output"}
+mutation CaptureP16StackDelete($id:ID!){ stackDelete(id:$id){ id deleted } }
+
+# exchange 18: cleanup-readback
+# variables: {}
+query CaptureP16Cleanup { stacks { id } workerPools { id } policies { id } spaces { id } contexts { id } }

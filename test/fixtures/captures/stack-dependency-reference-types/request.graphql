@@ -1,0 +1,43 @@
+# exchange 0: create-upstream
+# variables: {"input": {"branch": "main", "namespace": "weaveplatform", "repository": "weaveplatform-docs", "repositoryURL": "https://github.com/weaveplatform/weaveplatform-docs.git", "provider": "GIT", "space": "root", "autodeploy": false, "vendorConfig": {"terraform": {"version": "1.5.7"}}, "description": "Temporary provider-free P16 capture; delete after capture.", "labels": ["infraweave-capture:p16"], "name": "p16-output"}}
+mutation CaptureP16Stack($input:StackInput!){ stackCreate(input:$input, manageState:true){ id name state branch repositoryURL projectRoot beforeDestroy workerPool { id } } }
+
+# exchange 1: create-downstream
+# variables: {"input": {"branch": "main", "namespace": "weaveplatform", "repository": "weaveplatform-docs", "repositoryURL": "https://github.com/weaveplatform/weaveplatform-docs.git", "provider": "GIT", "space": "root", "autodeploy": false, "vendorConfig": {"terraform": {"version": "1.5.7"}}, "description": "Temporary provider-free P16 capture; delete after capture.", "labels": ["infraweave-capture:p16"], "name": "p16-downstream"}}
+mutation CaptureP16Stack($input:StackInput!){ stackCreate(input:$input, manageState:true){ id name state branch repositoryURL projectRoot beforeDestroy workerPool { id } } }
+
+# exchange 2: mount-output-outside-project-root
+# variables: {"stack": "p16-output", "config": {"id": "capture.tf", "type": "FILE_MOUNT", "writeOnly": false, "value": "b3V0cHV0ICJjYXB0dXJlIiB7CiAgdmFsdWUgPSAiaW5mcmF3ZWF2ZS1wMTYtY2FwdHVyZSIKfQo="}}
+mutation CaptureP16OutputFile($stack:ID!,$config:ConfigInput!){ stackConfigAdd(stack:$stack, config:$config){ id type writeOnly } }
+
+# exchange 3: create-dependency
+# variables: {"input": {"stackId": "p16-downstream", "dependsOnStackId": "p16-output"}}
+mutation CaptureP16Dependency($input:StackDependencyInput!){ stackDependencyCreate(input:$input){ id stackId dependsOnStackId triggerAlways } }
+
+# exchange 4: add-reference-without-type
+# variables: {"dep": "01M8R703JNERYNMA06SBH2KQN3", "ref": {"outputName": "capture", "inputName": "CAPTURE_ENV"}}
+mutation CaptureP16Reference($dep:ID!,$ref:StackDependencyReferenceInput!){ stackDependenciesAddReference(stackDependencyID:$dep, reference:$ref){ id outputName inputName type triggerAlways } }
+
+# exchange 5: add-reference-file-mount
+# variables: {"dep": "01M8R703JNERYNMA06SBH2KQN3", "ref": {"outputName": "capture", "inputName": "capture-ref.txt", "type": "FILE_MOUNT"}}
+mutation CaptureP16Reference($dep:ID!,$ref:StackDependencyReferenceInput!){ stackDependenciesAddReference(stackDependencyID:$dep, reference:$ref){ id outputName inputName type triggerAlways } }
+
+# exchange 6: dependant-run-before-outputs
+# variables: {}
+query CaptureP16DownstreamRun { stack(id:"p16-downstream"){ run(id:"01M8R70A0MDPM8JQMV9R85TYGR"){ id state triggeredBy history { state note timestamp } } } }
+
+# exchange 7: force-apply-zero-change-run
+# variables: {}
+query CaptureP16ForceApplyRuns { stack(id:"p16-output"){ autodeploy a: run(id:"01M8R71DJBMKJAX6J15D5N54ET"){ forceApplyMode state delta { addCount changeCount deleteCount } history { state timestamp } } } }
+
+# exchange 8: mount-output-in-project-root
+# variables: {"stack": "p16-output", "config": {"id": "source/capture.tf", "type": "FILE_MOUNT", "writeOnly": false, "value": "b3V0cHV0ICJjYXB0dXJlIiB7CiAgdmFsdWUgPSAiaW5mcmF3ZWF2ZS1wMTYtY2FwdHVyZSIKfQo="}}
+mutation CaptureP16OutputFile($stack:ID!,$config:ConfigInput!){ stackConfigAdd(stack:$stack, config:$config){ id type writeOnly } }
+
+# exchange 9: upstream-applied-outputs
+# variables: {}
+query CaptureP16AfterApply2 { o: stack(id:"p16-output"){ state outputs { id value sensitive } } d: stack(id:"p16-downstream"){ state runs { id state triggeredBy } } }
+
+# exchange 10: cleanup-readback
+# variables: {}
+query CaptureP16Cleanup { stacks { id } workerPools { id } policies { id } spaces { id } contexts { id } }

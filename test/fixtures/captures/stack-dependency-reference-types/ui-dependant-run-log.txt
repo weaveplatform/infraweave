@@ -1,0 +1,16 @@
+# Planning phase log of the downstream run, read from the console run page
+# (stack p16-downstream, run 01M8R78J2K2Q3ZNG9M26QV42XJ, 2026-12-01). The
+# before-plan hooks were: pwd; ls -la /mnt/workspace /mnt/workspace/source |
+# grep -i capture || echo no-capture-file-listed; cat /mnt/workspace/capture-ref.txt
+# || true; cat /mnt/workspace/source/capture-ref.txt || true; env | grep -i capture || true
+[01M8QG55AX6FRSHDHNVCJ8C8EB] Planning changes with 5 custom hooks...
+/mnt/workspace/source
+no-capture-file-listed
+cat: can't open '/mnt/workspace/capture-ref.txt': No such file or directory
+cat: can't open '/mnt/workspace/source/capture-ref.txt': No such file or directory
+TF_VAR_spacelift_stack_labels_list=["infraweave-capture:p16"]
+TF_VAR_spacelift_stack_labels=infraweave-capture:p16
+capture-ref.txt=infraweave-p16-capture
+CAPTURE_ENV=infraweave-p16-capture
+
+No changes. Your infrastructure matches the configuration.

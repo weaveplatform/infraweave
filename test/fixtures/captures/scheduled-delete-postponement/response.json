@@ -1,0 +1,624 @@
+{
+  "capturedAt": "2026-12-01",
+  "account": "example",
+  "introspection": "sha256:4bfcef9f1673dba8c3212939587e17a044a890616b53c7aab4616c6e4450db57",
+  "tier": "V5_FREE",
+  "exchanges": [
+    {
+      "stage": "create-upstream",
+      "request": {
+        "operationName": "CaptureP16Stack",
+        "query": "mutation CaptureP16Stack($input:StackInput!){ stackCreate(input:$input, manageState:true){ id name state branch repositoryURL projectRoot beforeDestroy workerPool { id } } }",
+        "variables": {
+          "input": {
+            "branch": "main",
+            "namespace": "weaveplatform",
+            "repository": "weaveplatform-docs",
+            "repositoryURL": "https://github.com/weaveplatform/weaveplatform-docs.git",
+            "provider": "GIT",
+            "space": "root",
+            "autodeploy": false,
+            "vendorConfig": {
+              "terraform": {
+                "version": "1.5.7"
+              }
+            },
+            "description": "Temporary provider-free P16 capture; delete after capture.",
+            "labels": [
+              "infraweave-capture:p16"
+            ],
+            "name": "p16-upstream"
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackCreate": {
+            "id": "p16-upstream",
+            "name": "p16-upstream",
+            "state": "NONE",
+            "branch": "main",
+            "repositoryURL": "https://github.com/weaveplatform/weaveplatform-docs.git",
+            "projectRoot": null,
+            "beforeDestroy": [],
+            "workerPool": null
+          }
+        }
+      }
+    },
+    {
+      "stage": "create-destroy-fails",
+      "request": {
+        "operationName": "CaptureP16Stack",
+        "query": "mutation CaptureP16Stack($input:StackInput!){ stackCreate(input:$input, manageState:true){ id name state branch repositoryURL projectRoot beforeDestroy workerPool { id } } }",
+        "variables": {
+          "input": {
+            "branch": "main",
+            "namespace": "weaveplatform",
+            "repository": "weaveplatform-docs",
+            "repositoryURL": "https://github.com/weaveplatform/weaveplatform-docs.git",
+            "provider": "GIT",
+            "space": "root",
+            "autodeploy": false,
+            "vendorConfig": {
+              "terraform": {
+                "version": "1.5.7"
+              }
+            },
+            "description": "Temporary provider-free P16 capture; delete after capture.",
+            "labels": [
+              "infraweave-capture:p16"
+            ],
+            "name": "p16-destroy-fails",
+            "beforeDestroy": [
+              "echo capture refuses destroy; exit 1"
+            ]
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackCreate": {
+            "id": "p16-destroy-fails",
+            "name": "p16-destroy-fails",
+            "state": "NONE",
+            "branch": "main",
+            "repositoryURL": "https://github.com/weaveplatform/weaveplatform-docs.git",
+            "projectRoot": null,
+            "beforeDestroy": [
+              "echo capture refuses destroy; exit 1"
+            ],
+            "workerPool": null
+          }
+        }
+      }
+    },
+    {
+      "stage": "create-upstream-destroy",
+      "request": {
+        "operationName": "CaptureP16Stack",
+        "query": "mutation CaptureP16Stack($input:StackInput!){ stackCreate(input:$input, manageState:true){ id name state branch repositoryURL projectRoot beforeDestroy workerPool { id } } }",
+        "variables": {
+          "input": {
+            "branch": "main",
+            "namespace": "weaveplatform",
+            "repository": "weaveplatform-docs",
+            "repositoryURL": "https://github.com/weaveplatform/weaveplatform-docs.git",
+            "provider": "GIT",
+            "space": "root",
+            "autodeploy": false,
+            "vendorConfig": {
+              "terraform": {
+                "version": "1.5.7"
+              }
+            },
+            "description": "Temporary provider-free P16 capture; delete after capture.",
+            "labels": [
+              "infraweave-capture:p16"
+            ],
+            "name": "p16-upstream-destroy"
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackCreate": {
+            "id": "p16-upstream-destroy",
+            "name": "p16-upstream-destroy",
+            "state": "NONE",
+            "branch": "main",
+            "repositoryURL": "https://github.com/weaveplatform/weaveplatform-docs.git",
+            "projectRoot": null,
+            "beforeDestroy": [],
+            "workerPool": null
+          }
+        }
+      }
+    },
+    {
+      "stage": "create-downstream",
+      "request": {
+        "operationName": "CaptureP16Stack",
+        "query": "mutation CaptureP16Stack($input:StackInput!){ stackCreate(input:$input, manageState:true){ id name state branch repositoryURL projectRoot beforeDestroy workerPool { id } } }",
+        "variables": {
+          "input": {
+            "branch": "main",
+            "namespace": "weaveplatform",
+            "repository": "weaveplatform-docs",
+            "repositoryURL": "https://github.com/weaveplatform/weaveplatform-docs.git",
+            "provider": "GIT",
+            "space": "root",
+            "autodeploy": false,
+            "vendorConfig": {
+              "terraform": {
+                "version": "1.5.7"
+              }
+            },
+            "description": "Temporary provider-free P16 capture; delete after capture.",
+            "labels": [
+              "infraweave-capture:p16"
+            ],
+            "name": "p16-downstream"
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackCreate": {
+            "id": "p16-downstream",
+            "name": "p16-downstream",
+            "state": "NONE",
+            "branch": "main",
+            "repositoryURL": "https://github.com/weaveplatform/weaveplatform-docs.git",
+            "projectRoot": null,
+            "beforeDestroy": [],
+            "workerPool": null
+          }
+        }
+      }
+    },
+    {
+      "stage": "depend-on-upstream",
+      "request": {
+        "operationName": "CaptureP16Dependency",
+        "query": "mutation CaptureP16Dependency($input:StackDependencyInput!){ stackDependencyCreate(input:$input){ id stackId dependsOnStackId triggerAlways referenceCount references { id } } }",
+        "variables": {
+          "input": {
+            "stackId": "p16-downstream",
+            "dependsOnStackId": "p16-upstream"
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackDependencyCreate": {
+            "id": "01M8R6XDWC4XYP0RANV9QB7DBC",
+            "stackId": "p16-downstream",
+            "dependsOnStackId": "p16-upstream",
+            "triggerAlways": false,
+            "referenceCount": 0,
+            "references": []
+          }
+        }
+      }
+    },
+    {
+      "stage": "depend-on-upstream-destroy",
+      "request": {
+        "operationName": "CaptureP16Dependency",
+        "query": "mutation CaptureP16Dependency($input:StackDependencyInput!){ stackDependencyCreate(input:$input){ id stackId dependsOnStackId triggerAlways referenceCount references { id } } }",
+        "variables": {
+          "input": {
+            "stackId": "p16-downstream",
+            "dependsOnStackId": "p16-upstream-destroy"
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackDependencyCreate": {
+            "id": "01M8R6XE1MJ7P2RPZZAM56CHNP",
+            "stackId": "p16-downstream",
+            "dependsOnStackId": "p16-upstream-destroy",
+            "triggerAlways": false,
+            "referenceCount": 0,
+            "references": []
+          }
+        }
+      }
+    },
+    {
+      "stage": "schedule-past-timestamp",
+      "request": {
+        "operationName": "CaptureP16ScheduledDelete",
+        "query": "mutation CaptureP16ScheduledDelete($stack:ID!,$input:ScheduledDeleteInput!){ stackScheduledDeleteCreate(stack:$stack,input:$input){ id stack shouldDeleteResources timestampSchedule cronSchedule timezone nextSchedule } }",
+        "variables": {
+          "stack": "p16-upstream",
+          "input": {
+            "timestampSchedule": 1796108841,
+            "shouldDeleteResources": false
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackScheduledDeleteCreate": {
+            "id": "01M8R6XQG37826ECBD87MRFWV9",
+            "stack": "p16-upstream",
+            "shouldDeleteResources": false,
+            "timestampSchedule": 1796108841,
+            "cronSchedule": null,
+            "timezone": null,
+            "nextSchedule": 1796108841
+          }
+        }
+      }
+    },
+    {
+      "stage": "schedule-current-timestamp",
+      "request": {
+        "operationName": "CaptureP16ScheduledDelete",
+        "query": "mutation CaptureP16ScheduledDelete($stack:ID!,$input:ScheduledDeleteInput!){ stackScheduledDeleteCreate(stack:$stack,input:$input){ id stack shouldDeleteResources timestampSchedule cronSchedule timezone nextSchedule } }",
+        "variables": {
+          "stack": "p16-upstream",
+          "input": {
+            "timestampSchedule": 1796108901,
+            "shouldDeleteResources": false
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackScheduledDeleteCreate": {
+            "id": "01M8R6XQMYTZZ3CTHT6592VTFK",
+            "stack": "p16-upstream",
+            "shouldDeleteResources": false,
+            "timestampSchedule": 1796108901,
+            "cronSchedule": null,
+            "timezone": null,
+            "nextSchedule": 1796108901
+          }
+        }
+      }
+    },
+    {
+      "stage": "schedule-failing-destroy",
+      "request": {
+        "operationName": "CaptureP16ScheduledDelete",
+        "query": "mutation CaptureP16ScheduledDelete($stack:ID!,$input:ScheduledDeleteInput!){ stackScheduledDeleteCreate(stack:$stack,input:$input){ id stack shouldDeleteResources timestampSchedule cronSchedule timezone nextSchedule } }",
+        "variables": {
+          "stack": "p16-destroy-fails",
+          "input": {
+            "timestampSchedule": 1796108936,
+            "shouldDeleteResources": true
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackScheduledDeleteCreate": {
+            "id": "01M8R6XWD1JGA7MXXFJJHY23RB",
+            "stack": "p16-destroy-fails",
+            "shouldDeleteResources": true,
+            "timestampSchedule": 1796108936,
+            "cronSchedule": null,
+            "timezone": null,
+            "nextSchedule": 1796108936
+          }
+        }
+      }
+    },
+    {
+      "stage": "schedule-destroy-with-dependant",
+      "request": {
+        "operationName": "CaptureP16ScheduledDelete",
+        "query": "mutation CaptureP16ScheduledDelete($stack:ID!,$input:ScheduledDeleteInput!){ stackScheduledDeleteCreate(stack:$stack,input:$input){ id stack shouldDeleteResources timestampSchedule cronSchedule timezone nextSchedule } }",
+        "variables": {
+          "stack": "p16-upstream-destroy",
+          "input": {
+            "timestampSchedule": 1796108936,
+            "shouldDeleteResources": true
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackScheduledDeleteCreate": {
+            "id": "01M8R6XWHZHBHF4VBR2BQE1HAN",
+            "stack": "p16-upstream-destroy",
+            "shouldDeleteResources": true,
+            "timestampSchedule": 1796108936,
+            "cronSchedule": null,
+            "timezone": null,
+            "nextSchedule": 1796108936
+          }
+        }
+      }
+    },
+    {
+      "stage": "readback-after-first-pass",
+      "request": {
+        "operationName": "CaptureP16ScheduledDeleteReadback",
+        "query": "query CaptureP16ScheduledDeleteReadback { stacks { id state scheduledDeletes { id shouldDeleteResources timestampSchedule nextSchedule } } }",
+        "variables": {}
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stacks": [
+            {
+              "id": "p16-destroy-fails",
+              "state": "NONE",
+              "scheduledDeletes": [
+                {
+                  "id": "01M8R6XWD1JGA7MXXFJJHY23RB",
+                  "shouldDeleteResources": true,
+                  "timestampSchedule": 1796108936,
+                  "nextSchedule": 1796109846
+                }
+              ]
+            },
+            {
+              "id": "p16-downstream",
+              "state": "NONE",
+              "scheduledDeletes": []
+            },
+            {
+              "id": "p16-output",
+              "state": "NONE",
+              "scheduledDeletes": []
+            },
+            {
+              "id": "p16-upstream",
+              "state": "NONE",
+              "scheduledDeletes": [
+                {
+                  "id": "01M8R6XQG37826ECBD87MRFWV9",
+                  "shouldDeleteResources": false,
+                  "timestampSchedule": 1796108841,
+                  "nextSchedule": 1796109846
+                },
+                {
+                  "id": "01M8R6XQMYTZZ3CTHT6592VTFK",
+                  "shouldDeleteResources": false,
+                  "timestampSchedule": 1796108901,
+                  "nextSchedule": 1796109846
+                }
+              ]
+            },
+            {
+              "id": "p16-upstream-destroy",
+              "state": "NONE",
+              "scheduledDeletes": [
+                {
+                  "id": "01M8R6XWHZHBHF4VBR2BQE1HAN",
+                  "shouldDeleteResources": true,
+                  "timestampSchedule": 1796108936,
+                  "nextSchedule": 1796109846
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "stage": "readback-after-second-pass",
+      "request": {
+        "operationName": "CaptureP16ScheduledDeleteReadback",
+        "query": "query CaptureP16ScheduledDeleteReadback { stacks { id state scheduledDeletes { id shouldDeleteResources timestampSchedule nextSchedule } } }",
+        "variables": {}
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stacks": [
+            {
+              "id": "p16-destroy-fails",
+              "state": "NONE",
+              "scheduledDeletes": [
+                {
+                  "id": "01M8R6XWD1JGA7MXXFJJHY23RB",
+                  "shouldDeleteResources": true,
+                  "timestampSchedule": 1796108936,
+                  "nextSchedule": 1796110804
+                }
+              ]
+            },
+            {
+              "id": "p16-downstream",
+              "state": "FINISHED",
+              "scheduledDeletes": []
+            },
+            {
+              "id": "p16-output",
+              "state": "FINISHED",
+              "scheduledDeletes": []
+            },
+            {
+              "id": "p16-upstream",
+              "state": "NONE",
+              "scheduledDeletes": [
+                {
+                  "id": "01M8R6XQG37826ECBD87MRFWV9",
+                  "shouldDeleteResources": false,
+                  "timestampSchedule": 1796108841,
+                  "nextSchedule": 1796110804
+                },
+                {
+                  "id": "01M8R6XQMYTZZ3CTHT6592VTFK",
+                  "shouldDeleteResources": false,
+                  "timestampSchedule": 1796108901,
+                  "nextSchedule": 1796110804
+                }
+              ]
+            },
+            {
+              "id": "p16-upstream-destroy",
+              "state": "NONE",
+              "scheduledDeletes": [
+                {
+                  "id": "01M8R6XWHZHBHF4VBR2BQE1HAN",
+                  "shouldDeleteResources": true,
+                  "timestampSchedule": 1796108936,
+                  "nextSchedule": 1796110804
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "stage": "delete-upstream-with-dependant",
+      "request": {
+        "operationName": "CaptureP16StackDelete",
+        "query": "mutation CaptureP16StackDelete($id:ID!){ stackDelete(id:$id){ id deleted } }",
+        "variables": {
+          "id": "p16-upstream"
+        }
+      },
+      "status": 200,
+      "response": {
+        "errors": [
+          {
+            "message": "can't delete stack when there are stacks depending on it; please delete them first",
+            "path": [
+              "stackDelete"
+            ]
+          }
+        ],
+        "data": {
+          "stackDelete": null
+        }
+      }
+    },
+    {
+      "stage": "cleanup-delete-p16-downstream",
+      "request": {
+        "operationName": "CaptureP16StackDelete",
+        "query": "mutation CaptureP16StackDelete($id:ID!){ stackDelete(id:$id){ id deleted } }",
+        "variables": {
+          "id": "p16-downstream"
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackDelete": {
+            "id": "p16-downstream",
+            "deleted": false
+          }
+        }
+      }
+    },
+    {
+      "stage": "cleanup-delete-p16-upstream",
+      "request": {
+        "operationName": "CaptureP16StackDelete",
+        "query": "mutation CaptureP16StackDelete($id:ID!){ stackDelete(id:$id){ id deleted } }",
+        "variables": {
+          "id": "p16-upstream"
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackDelete": {
+            "id": "p16-upstream",
+            "deleted": false
+          }
+        }
+      }
+    },
+    {
+      "stage": "cleanup-delete-p16-upstream-destroy",
+      "request": {
+        "operationName": "CaptureP16StackDelete",
+        "query": "mutation CaptureP16StackDelete($id:ID!){ stackDelete(id:$id){ id deleted } }",
+        "variables": {
+          "id": "p16-upstream-destroy"
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackDelete": {
+            "id": "p16-upstream-destroy",
+            "deleted": false
+          }
+        }
+      }
+    },
+    {
+      "stage": "cleanup-delete-p16-destroy-fails",
+      "request": {
+        "operationName": "CaptureP16StackDelete",
+        "query": "mutation CaptureP16StackDelete($id:ID!){ stackDelete(id:$id){ id deleted } }",
+        "variables": {
+          "id": "p16-destroy-fails"
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackDelete": {
+            "id": "p16-destroy-fails",
+            "deleted": false
+          }
+        }
+      }
+    },
+    {
+      "stage": "cleanup-delete-p16-output",
+      "request": {
+        "operationName": "CaptureP16StackDelete",
+        "query": "mutation CaptureP16StackDelete($id:ID!){ stackDelete(id:$id){ id deleted } }",
+        "variables": {
+          "id": "p16-output"
+        }
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stackDelete": {
+            "id": "p16-output",
+            "deleted": false
+          }
+        }
+      }
+    },
+    {
+      "stage": "cleanup-readback",
+      "request": {
+        "operationName": "CaptureP16Cleanup",
+        "query": "query CaptureP16Cleanup { stacks { id } workerPools { id } policies { id } spaces { id } contexts { id } }",
+        "variables": {}
+      },
+      "status": 200,
+      "response": {
+        "data": {
+          "stacks": [],
+          "workerPools": [],
+          "policies": [],
+          "spaces": [
+            {
+              "id": "root"
+            }
+          ],
+          "contexts": []
+        }
+      }
+    }
+  ]
+}
