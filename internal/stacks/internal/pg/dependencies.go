@@ -149,12 +149,12 @@ func (s *Dependencies) list(ctx context.Context, acct kernel.AccountID, q string
 }
 
 const referenceColumns = `r.id, r.dependency_id, r.output_name, r.input_name, r.type,
-	r.trigger_always, r.expression`
+	r.trigger_always, r.expression, r.created_at`
 
 func scanReference(row pgx.CollectableRow) (dependency.Owned, error) {
 	var r dependency.Owned
 	err := row.Scan(&r.ID, &r.Dependency, &r.OutputName, &r.InputName, &r.Type,
-		&r.TriggerAlways, &r.Expression)
+		&r.TriggerAlways, &r.Expression, &r.AddedAt)
 	return r, err //nolint:wrapcheck // callers name the read
 }
 

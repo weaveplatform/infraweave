@@ -30,6 +30,12 @@ func Facts(snapshot Snapshot, environment policyapi.Fact[map[string]string], cha
 		Flags: known(append([]string{}, snapshot.Flags...)), BasedOnLocalWorkspace: known(r.LocalPreview()),
 		DriftDetection: known(r.DriftDetection), ForceApplyMode: known(force), Command: command, Changes: changes,
 	}
+	if snapshot.Trigger != nil {
+		out.Trigger = policyapi.Fact[[]policyapi.TriggerFacts]{Known: true}
+		if len(*snapshot.Trigger) > 0 {
+			out.Trigger = known(slices.Clone(*snapshot.Trigger))
+		}
+	}
 	if r.ResolvedConfig != nil {
 		c := r.ResolvedConfig.Configuration
 		if !environment.Known && environment.Value == nil {

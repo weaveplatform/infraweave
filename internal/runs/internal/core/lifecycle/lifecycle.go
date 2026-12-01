@@ -190,8 +190,20 @@ type Run struct {
 	Stop             *Signal
 	Kill             *Signal
 	LogsDeletedAt    *time.Time
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	// Workflow is the first run of the dependency chain an upstream run
+	// created this run in, nil for a run that starts its own chain.
+	Workflow  *kernel.ULID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// WorkflowID is the ID of the first run of r's dependency chain, r's own
+// when r starts its chain.
+func (r Run) WorkflowID() kernel.ULID {
+	if r.Workflow != nil {
+		return *r.Workflow
+	}
+	return r.ID
 }
 
 // Signal is a caller's request to stop or to kill a run: when it was
@@ -301,10 +313,22 @@ type Deps struct {
 	Events              Events
 	Jobs                Jobs
 	Sources             runsapi.RunSources
+	Chain               Chain
 	Now                 func() time.Time
 	Evidence            evidence.Store
 	Plans               evidence.PlanStore
 	Approvals           Approvals
+}
+
+// Chain creates the runs of a tracked run's dependants and finds the runs
+// that wait for one, in the transaction its context carries.
+type Chain interface {
+	// Follow creates the TRACKED run of each stack that depends on the
+	// stack of one of roots, directly or through others, waiting for the
+	// runs of its upstreams in the chain.
+	Follow(ctx context.Context, roots []Run) error
+	// Waiting lists the stacks of the runs that wait in QUEUED for run.
+	Waiting(ctx context.Context, run Run) ([]kernel.ULID, error)
 }
 
 // Approvals evaluates and records a decision under the run's current fence.
@@ -328,6 +352,20 @@ func New(d Deps) *Lifecycle {
 // BindSources binds the vcs domain's revocation of a run's source
 // credentials, which every run's end calls.
 func (l *Lifecycle) BindSources(s runsapi.RunSources) { l.d.Sources = s }
+
+// BindChain binds the dependency chain, which a tracked run's creation
+// follows to its dependants and whose waiting runs its end schedules.
+func (l *Lifecycle) BindChain(c Chain) { l.d.Chain = c }
+
+// Follow creates the runs of roots' dependants through the bound chain,
+// none when no chain is bound. A batch creates its runs with Unchained and
+// follows them together, so a stack several of them reach gets one run.
+func (l *Lifecycle) Follow(ctx context.Context, roots []Run) error {
+	if l.d.Chain == nil || len(roots) == 0 {
+		return nil
+	}
+	return l.d.Chain.Follow(ctx, roots) //nolint:wrapcheck // the chain names the creation
+}
 
 // Request is one transition: acct's run, the state_version its caller
 // read, the state it enters, the driver taking it, the guards the driver
@@ -460,6 +498,13 @@ type NewRun struct {
 	Note           string
 	// Receipts seed this run's policy-owned flags before QUEUED consequences.
 	Receipts []policiesapi.Receipt
+	// Workflow is the first run of the dependency chain that creates the
+	// run, nil for a run that starts its own.
+	Workflow *kernel.ULID
+	// Unchained creates no runs for the stack's dependants: a retry
+	// repeats a run without its chain, a dependant's run is created by the
+	// chain itself, and a batch follows all its runs together.
+	Unchained bool
 	// AlwaysCreate is an operation's explicit request for a fresh run.
 	// RuntimeConfig alone does not imply it: retries can reuse an active run.
 	AlwaysCreate bool
@@ -555,7 +600,7 @@ func (l *Lifecycle) Create(ctx context.Context, n NewRun) (Run, bool, error) {
 		TriggeredBy: n.Actor.Login, Priority: priority, DriftDetection: n.DriftDetection,
 		RuntimeConfig: n.RuntimeConfig, ResolvedConfig: n.Resolved,
 		ForceApply: n.ForceApply, LocalWorkspace: n.LocalWorkspace,
-		WorkerPool: st.WorkerPool, Task: n.Task, CreatedAt: now, UpdatedAt: now,
+		WorkerPool: st.WorkerPool, Task: n.Task, Workflow: n.Workflow, CreatedAt: now, UpdatedAt: now,
 	}
 	step := Step{
 		Sequence: 1, State: kernel.RunStateQueued, At: now,
@@ -579,6 +624,12 @@ func (l *Lifecycle) Create(ctx context.Context, n NewRun) (Run, bool, error) {
 	}
 	if err := l.consequences(ctx, run, step, ""); err != nil {
 		return Run{}, false, err
+	}
+	// A proposed run or a task never follows an edge.
+	if n.Type == kernel.RunTypeTracked && !n.Unchained {
+		if err := l.Follow(ctx, []Run{run}); err != nil {
+			return Run{}, false, err
+		}
 	}
 	return run, true, nil
 }
@@ -630,13 +681,39 @@ func (l *Lifecycle) consequences(ctx context.Context, run Run, step Step, timer 
 		}
 	}
 	if step.Sequence == 1 || run.State.Terminal() || run.State == kernel.RunStateUnconfirmed {
-		_, err := l.d.Jobs.EnqueueTx(ctx, ScheduleKind, Schedule{Stack: run.Stack},
-			queue.Account(run.Account.ULID), queue.UniqueKey("stack:"+run.Stack.String()))
-		if err != nil {
-			return err //nolint:wrapcheck // the queue names the kind
+		if err := l.schedule(ctx, run.Account, run.Stack); err != nil {
+			return err
+		}
+	}
+	if run.State.Terminal() && run.Type == kernel.RunTypeTracked {
+		return l.release(ctx, run)
+	}
+	return nil
+}
+
+// release enqueues the walks of the stacks whose runs wait for run, which
+// ended: a dependant moves on, or ends, only after its upstreams' ends.
+func (l *Lifecycle) release(ctx context.Context, run Run) error {
+	if l.d.Chain == nil {
+		return nil
+	}
+	stacks, err := l.d.Chain.Waiting(ctx, run)
+	if err != nil {
+		return err //nolint:wrapcheck // the chain names the read
+	}
+	for _, stack := range stacks {
+		if err := l.schedule(ctx, run.Account, stack); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// schedule enqueues the run.schedule walk of acct's stack.
+func (l *Lifecycle) schedule(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) error {
+	_, err := l.d.Jobs.EnqueueTx(ctx, ScheduleKind, Schedule{Stack: stack},
+		queue.Account(acct.ULID), queue.UniqueKey("stack:"+stack.String()))
+	return err //nolint:wrapcheck // the queue names the kind
 }
 
 // Project writes acct's stack's state and blocked into the stacks domain,
