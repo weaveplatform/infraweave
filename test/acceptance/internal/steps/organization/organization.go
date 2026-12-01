@@ -44,7 +44,7 @@ func (o *orgSteps) register(sc *godog.ScenarioContext) {
 		o.namesNoAccountData,
 	)
 	sc.Step(
-		`^the usage read through ([AB]) in the browser counts (\d+) seats? in "([a-z-]+)" and (\d+) in "([a-z-]+)"$`,
+		`^the usage read through ([AB]) (in the browser|with token "\w+") counts (\d+) seats? in "([a-z-]+)" and (\d+) in "([a-z-]+)"$`,
 		o.usage,
 	)
 }
@@ -247,10 +247,14 @@ func (o *orgSteps) namesNoAccountData() error {
 	return nil
 }
 
-// usage reads the organization's usage in the browser and checks two
-// accounts' seats in use.
-func (o *orgSteps) usage(ctx context.Context, replica string, n1 int64, a1 string, n2 int64, a2 string) error {
-	if err := o.w.SendAs(ctx, "the browser", http.MethodGet, "/api/v1/organization/usage", "",
+// usage reads the organization's usage in the browser or with a token
+// and checks two accounts' seats in use.
+func (o *orgSteps) usage(ctx context.Context, replica, as string, n1 int64, a1 string, n2 int64, a2 string) error {
+	who := strings.TrimPrefix(as, "with ")
+	if as == "in the browser" {
+		who = "the browser"
+	}
+	if err := o.w.SendAs(ctx, who, http.MethodGet, "/api/v1/organization/usage", "",
 		replica); err != nil {
 		return err
 	}
