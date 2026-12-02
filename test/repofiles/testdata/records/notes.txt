@@ -1,0 +1,1 @@
+Merge reads only the .jsonl files of a recording directory.

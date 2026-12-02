@@ -1,0 +1,317 @@
+package repofiles
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+// module writes a module to a temporary directory: the package a/b, with
+// testdata, a data directory and the package a/b/c below it, the package
+// docs/gen beside it, and a nested module a/b/m.
+func module(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	for name, body := range map[string]string{
+		"go.mod":                 "module example.com/m\n",
+		"README.md":              "readme",
+		"docs/guide.md":          "guide",
+		"docs/gen/gen.go":        "package gen",
+		"docs/gen/table.txt":     "table",
+		"a/b/b.go":               "package b",
+		"a/b/testdata/in.txt":    "in",
+		"a/b/testdata/x/x.go":    "package x",
+		"a/b/data/d.txt":         "d",
+		"a/b/_skip/s.go":         "package s",
+		"a/b/c/c.go":             "package c",
+		"a/b/c/golden.txt":       "golden",
+		"a/b/m/go.mod":           "module example.com/n\n",
+		"a/b/m/readme.txt":       "nested",
+		"a/b/data/deep/more.txt": "more",
+	} {
+		p := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+// recorded returns the lines s recorded, as "kind path".
+func recorded(t *testing.T, s *session) []string {
+	t.Helper()
+	if s.out == nil {
+		return nil
+	}
+	raw, err := Read(t, s.out.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		var r Record
+		if err := json.Unmarshal([]byte(line), &r); err != nil || r.Package != s.pkg {
+			t.Fatalf("line %s is not a record of package %s: %v", line, s.pkg, err)
+		}
+		out = append(out, string(r.Kind)+" "+r.Path)
+	}
+	return out
+}
+
+func newRecording(t *testing.T) (*session, string) {
+	t.Helper()
+	root := module(t)
+	s, err := newSession(filepath.Join(root, "a", "b"), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, root
+}
+
+func TestUnitReadRecordsOutsideThePackage(t *testing.T) {
+	s, root := newRecording(t)
+	if s.root != root || s.pkg != "a/b" {
+		t.Fatalf("session root %s package %s; want %s and a/b", s.root, s.pkg, root)
+	}
+	computed := path.Join("docs", strings.ToLower("GUIDE")+".md")
+	for _, p := range []string{
+		"README.md", computed, computed,
+		filepath.Join(root, "docs", "gen", "table.txt"),
+		"a/b/c/golden.txt", "a/b/m/readme.txt",
+		"a/b/b.go", "a/b/testdata/in.txt", "a/b/testdata/x/x.go", "a/b/data/d.txt", "a/b/_skip/s.go",
+		"docs/missing.md",
+	} {
+		_, _ = s.read(t, p)
+	}
+	outside := filepath.Join(t.TempDir(), "temp.txt")
+	if err := os.WriteFile(outside, []byte("temp"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := s.read(t, outside); err != nil || string(b) != "temp" {
+		t.Fatalf("read of %s = %q, %v", outside, b, err)
+	}
+	if b, err := s.read(t, "../outside.txt"); err == nil {
+		t.Fatalf("read above the module = %q; want an error", b)
+	}
+	f, err := s.open(t, "docs/gen/gen.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+	got := recorded(t, s)
+	want := []string{
+		"file README.md", "file docs/guide.md", "file docs/gen/table.txt",
+		"file a/b/c/golden.txt", "file a/b/m/readme.txt", "file docs/missing.md", "file docs/gen/gen.go",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("recorded\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestUnitReadWithoutRecording(t *testing.T) {
+	root := module(t)
+	s, err := newSession(filepath.Join(root, "a", "b"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err := s.read(t, "docs/guide.md"); err != nil || string(b) != "guide" {
+		t.Fatalf("read = %q, %v", b, err)
+	}
+	if err := s.walk(t, "docs", func(string, fs.DirEntry, error) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if s.out != nil {
+		t.Error("an unrecorded session opened a recording")
+	}
+	if entries, err := os.ReadDir(root); err != nil || len(entries) != 4 {
+		t.Errorf("module root holds %d entries, %v; want the 4 written", len(entries), err)
+	}
+}
+
+func TestUnitFSRecordsFilesAndListings(t *testing.T) {
+	s, root := newRecording(t)
+	repo := s.fs(t, ".")
+	if err := fstest.TestFS(s.fs(t, "docs"), "guide.md", "gen/gen.go", "gen/table.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fs.ReadFile(repo, "README.md"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fs.Stat(repo, "docs/gen"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fs.Stat(repo, "docs/absent.md"); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("stat of a missing file = %v; want fs.ErrNotExist", err)
+	}
+	if _, err := repo.Open("../escape"); err == nil {
+		t.Fatal("opening ../escape succeeded")
+	}
+	if _, err := fs.ReadFile(repo, "/abs"); err == nil {
+		t.Fatal("reading /abs succeeded")
+	}
+	if _, err := fs.ReadDir(repo, "/abs"); err == nil {
+		t.Fatal("listing /abs succeeded")
+	}
+	if _, err := fs.Stat(repo, "/abs"); err == nil {
+		t.Fatal("stat of /abs succeeded")
+	}
+	if _, err := fs.ReadDir(repo, "a/b/testdata"); err != nil {
+		t.Fatal(err)
+	}
+	f, err := repo.Open("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+	got := recorded(t, s)
+	for _, want := range []string{
+		"dir docs", "file docs/guide.md", "dir docs/gen", "file docs/gen/table.txt",
+		"file README.md", "file docs/absent.md", "dir a",
+	} {
+		if !slices.Contains(got, want) {
+			t.Errorf("recorded %v; want %s among them", got, want)
+		}
+	}
+	for _, unwanted := range []string{"dir .", "file docs/gen", "dir a/b/testdata", `file docs/gen\gen.go`} {
+		if slices.Contains(got, unwanted) {
+			t.Errorf("recorded %s", unwanted)
+		}
+	}
+	if s.fs(t, filepath.Dir(root)) == nil {
+		t.Fatal("no FS outside the module")
+	}
+	if outside := s.fs(t, t.TempDir()); fmt.Sprintf("%T", outside) == "*repofiles.recordingFS" {
+		t.Error("a directory outside the module records")
+	}
+}
+
+func TestUnitWalkRecordsTheDirectory(t *testing.T) {
+	s, root := newRecording(t)
+	var seen []string
+	err := s.walk(t, "docs", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() {
+			if _, err := s.read(t, p); err != nil {
+				return err
+			}
+		}
+		seen = append(seen, p)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"docs", "docs/gen", "docs/gen/gen.go", "docs/gen/table.txt", "docs/guide.md"}; !slices.Equal(seen, want) {
+		t.Errorf("walk saw %v; want %v", seen, want)
+	}
+	var abs []string
+	if err := s.walk(t, filepath.Join(root, "docs", "gen"), func(p string, _ fs.DirEntry, _ error) error {
+		abs = append(abs, p)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(abs) != 3 || abs[0] != filepath.Join(root, "docs", "gen") {
+		t.Errorf("walk of an absolute directory saw %v", abs)
+	}
+	got := recorded(t, s)
+	if got[0] != "dir docs" || !slices.Contains(got, "dir docs/gen") || !slices.Contains(got, "file docs/guide.md") {
+		t.Errorf("recorded %v", got)
+	}
+}
+
+func TestUnitSessionNeedsAModuleAndAnAbsoluteRecording(t *testing.T) {
+	if _, err := newSession(t.TempDir(), ""); !errors.Is(err, errNoModule) {
+		t.Errorf("session outside a module: %v; want errNoModule", err)
+	}
+	if _, err := newSession(module(t), "relative"); err == nil || !strings.Contains(err.Error(), EnvVar) {
+		t.Errorf("relative recording directory: %v; want an error naming %s", err, EnvVar)
+	}
+	root := module(t)
+	s, err := newSession(root, "")
+	if err != nil || s.pkg != "." {
+		t.Fatalf("session at the module root: package %q, %v", s.pkg, err)
+	}
+	if !s.own("README.md", KindFile) || !s.own("docs/guide.md", KindFile) {
+		t.Error("the root package does not own its own directory's files")
+	}
+	if s.own("docs/gen/table.txt", KindFile) || s.own("a/b/data/d.txt", KindFile) {
+		t.Error("the root package owns another package's file")
+	}
+}
+
+// failing records the errors a test reports.
+type failing struct {
+	testing.TB
+	errs []string
+}
+
+func (f *failing) Helper()                        {}
+func (f *failing) Errorf(format string, a ...any) { f.errs = append(f.errs, fmt.Sprintf(format, a...)) }
+
+func TestUnitRecordingFailureFailsTheTest(t *testing.T) {
+	root := module(t)
+	s, err := newSession(filepath.Join(root, "a", "b"), filepath.Join(t.TempDir(), "missing"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tb := &failing{TB: t}
+	if b, err := s.read(tb, "README.md"); err != nil || string(b) != "readme" {
+		t.Fatalf("read = %q, %v", b, err)
+	}
+	if len(tb.errs) != 1 || !strings.Contains(tb.errs[0], "recording reads") {
+		t.Errorf("errors %v; want one about recording", tb.errs)
+	}
+
+	s, _ = newRecording(t)
+	_, _ = s.read(t, "README.md")
+	_ = s.out.Close()
+	tb = &failing{TB: t}
+	_, _ = s.read(tb, "docs/guide.md")
+	if len(tb.errs) != 1 {
+		t.Errorf("errors %v; want one about the closed recording", tb.errs)
+	}
+}
+
+func TestUnitPublicReaders(t *testing.T) {
+	root := Root(t)
+	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
+		t.Fatalf("Root %s holds no go.mod: %v", root, err)
+	}
+	want, err := Read(t, "test/repofiles/testdata/reads.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := Open(t, filepath.Join(root, "test", "repofiles", "testdata", "reads.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || info.Size() != int64(len(want)) {
+		t.Fatalf("Open's file is %v bytes, %v; want %d", info, err, len(want))
+	}
+	if got, err := fs.ReadFile(FS(t, "test/repofiles"), "testdata/reads.json"); err != nil || string(got) != string(want) {
+		t.Fatalf("FS read %d bytes, %v", len(got), err)
+	}
+	var walked int
+	if err := Walk(t, "test/repofiles/testdata", func(string, fs.DirEntry, error) error {
+		walked++
+		return nil
+	}); err != nil || walked < 2 {
+		t.Fatalf("Walk saw %d entries, %v", walked, err)
+	}
+}

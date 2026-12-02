@@ -1,0 +1,4 @@
+{"package":"internal/devtools/docscheck","path":"docs","kind":"dir"}
+{"package":"internal/devtools/docscheck","path":"docs/diagrams","kind":"dir"}
+{"package":"internal/devtools/docscheck","path":"README.md","kind":"file"}
+{"package":"internal/devtools/docscheck","path":"docs/data/features.json","kind":"file"}
