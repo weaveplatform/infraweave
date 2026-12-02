@@ -269,6 +269,42 @@ func withComputed(es []stacksapi.ConfigElementWithSource, names []string) []stac
 	return out
 }
 
+// withReferences is es with a computed element for each input that a
+// reference of deps, the stack's dependencies, maps and no element of es
+// names, its source the dependency: the upstream's output reaches the run
+// under that name, an environment variable whatever the reference's type,
+// and its value is known only in the run. A stored or computed element of
+// the same name replaces a reference in the run's environment, so it
+// replaces it here too.
+//
+// ref: report 18 § "4.1 Model"
+// ref: report 18 § "4.5 Output references"
+func withReferences(es []api.ConfigElementWithSource, deps []api.StackDependency) []api.ConfigElementWithSource {
+	named := make(map[string]bool, len(es))
+	for _, e := range es {
+		named[e.Element.Id] = true
+	}
+	out := es
+	for _, d := range deps {
+		for _, r := range d.References {
+			if named[r.InputName] {
+				continue
+			}
+			named[r.InputName] = true
+			out = append(out, api.ConfigElementWithSource{
+				Element:         api.ConfigElement{Id: r.InputName, Type: api.ENVIRONMENTVARIABLE, Runtime: true},
+				StackDependency: new(d),
+			})
+		}
+	}
+	if len(out) > len(es) {
+		slices.SortStableFunc(out, func(a, b api.ConfigElementWithSource) int {
+			return strings.Compare(a.Element.Id, b.Element.Id)
+		})
+	}
+	return out
+}
+
 func runtimeViews(es []stacksapi.ConfigElementWithSource) []api.ConfigElementWithSource {
 	out := make([]api.ConfigElementWithSource, 0, len(es))
 	for _, e := range es {

@@ -374,6 +374,7 @@ linters:
             - github.com/weaveplatform/infraweave/internal/policies/api$
             - github.com/weaveplatform/infraweave/internal/workers/api$
             - github.com/weaveplatform/infraweave/internal/vendors/api$
+            - github.com/weaveplatform/infraweave/internal/state/api$
             - github.com/weaveplatform/infraweave/internal/kernel$
             - github.com/weaveplatform/infraweave/internal/kernel/
             - github.com/weaveplatform/infraweave/internal/platform/

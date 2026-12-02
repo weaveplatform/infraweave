@@ -35,12 +35,14 @@ import (
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/policyinput"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/policytrigger"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/read"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/references"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/report"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/schedule"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/surface"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/timers"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/trigger"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
+	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
 	vendorsapi "github.com/weaveplatform/infraweave/internal/vendors/api"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
@@ -175,6 +177,7 @@ type Domain struct {
 	liveness           *schedule.Liveness
 	signals            *schedule.Signals
 	handover           *handover.Service
+	references         *references.Resolver
 	reports            *report.Service
 	logs               *logs.Service
 	changes            *changes.Service
@@ -229,13 +232,18 @@ func New(d Deps) *Domain {
 			PublicPoolEnabled: d.PublicPoolEnabled,
 		},
 	)
-	var upstreams schedule.Upstreams
+	var (
+		upstreams schedule.Upstreams
+		inputs    handover.Inputs
+	)
+	resolver := references.New(store)
 	if d.StackDependencies != nil {
 		chain := dependencies.New(dependencies.Deps{
 			Store: store, Graph: d.StackDependencies, Stacks: d.Stacks, Spaces: d.Spaces, Creator: lc,
+			References: resolver,
 		})
 		lc.BindChain(chain)
-		upstreams = chain
+		upstreams, inputs = chain, chain
 	}
 	scheduler := schedule.New(schedule.Deps{
 		DB: d.DB, Store: store, Stacks: d.Stacks, Lifecycle: lc, Queue: d.Jobs, Spaces: d.Spaces,
@@ -261,10 +269,11 @@ func New(d Deps) *Domain {
 				SpaceFacts: d.PolicySpaces, Contexts: d.PolicyContexts,
 			},
 		}),
-		store:     store,
-		runs:      core.New(store),
-		lifecycle: lc,
-		scheduler: scheduler,
+		store:      store,
+		references: resolver,
+		runs:       core.New(store),
+		lifecycle:  lc,
+		scheduler:  scheduler,
 		claims: schedule.NewClaims(store, lc, schedule.OwnerFence{Spaces: d.ClaimSpaces, Stacks: d.ClaimStacks}).
 			WithInitialization(initializations).
 			WithPublic(store, d.PublicLimits),
@@ -274,7 +283,7 @@ func New(d Deps) *Domain {
 			Store: store, Stacks: d.Stacks, Spaces: d.Spaces, Accounts: d.Accounts,
 			Environment: d.Environment, Tokens: d.Tokens, Catalog: d.Catalog, Objects: d.Objects,
 			UnknownKeys: d.RuntimeSettings.RuntimeConfig.UnknownKeys,
-			Features:    d.Features, Organization: d.AccountOrganization,
+			Features:    d.Features, Organization: d.AccountOrganization, Inputs: inputs,
 		}),
 		reports: report.New(report.Deps{
 			Policies:     d.PolicyEvaluator,
@@ -492,8 +501,20 @@ func (d *Domain) Signals() workersapi.Signals { return d.signals }
 
 // BindExpressions binds the expression registry, which internal/app
 // builds from the domains' Surfaces after constructing them, and which a
-// handover renders the environment's templates with.
-func (d *Domain) BindExpressions(r *expr.Registry) { d.handover.BindExpressions(r) }
+// handover renders the environment's templates and evaluates output
+// references' expressions with.
+func (d *Domain) BindExpressions(r *expr.Registry) {
+	d.handover.BindExpressions(r)
+	d.references.BindExpressions(r)
+}
+
+// SetVersions binds the state domain's versions, a back edge, which a
+// dependant's handover reads its upstream's state outputs through for an
+// output reference's expression.
+func (d *Domain) SetVersions(v stateapi.Versions) { d.references.SetVersions(v) }
+
+// Versions is what SetVersions bound, nil before.
+func (d *Domain) Versions() stateapi.Versions { return d.references.Versions() }
 
 // StackGuard is the domain's say in the stacks domain's moves and
 // deletes, which internal/app registers there, so a deleted stack's runs

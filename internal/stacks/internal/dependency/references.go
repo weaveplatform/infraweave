@@ -331,14 +331,14 @@ func (s *Service) checkExpression(source, pointer string) ([]kernel.FieldError, 
 }
 
 // Surface is the output-reference expression surface's name.
-const Surface = "output-reference"
+const Surface = stacksapi.ReferenceSurface
 
 // The output-reference surface's variables: value, the referenced output
 // as the tool wrote it, of any JSON type, and outputs, every output of the
 // upstream stack by name.
 const (
-	valueVariable   = "value"
-	outputsVariable = "outputs"
+	valueVariable   = stacksapi.ReferenceValue
+	outputsVariable = stacksapi.ReferenceOutputs
 )
 
 var outputsSchema = json.RawMessage(`{"type": "object", "additionalProperties": true}`)

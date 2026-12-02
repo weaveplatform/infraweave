@@ -39,7 +39,9 @@
 // StackDependencies reads the dependency graph for the domains that gate
 // and feed runs by it: each Dependency of a stack on another, with its
 // References, the direct upstreams and dependants of some stacks, and the
-// transitive closure downstream or upstream of them.
+// transitive closure downstream or upstream of them. ReferenceSurface
+// names the expression surface a reference's expression is written on,
+// with its variables ReferenceValue and ReferenceOutputs.
 //
 // # Input and output
 //

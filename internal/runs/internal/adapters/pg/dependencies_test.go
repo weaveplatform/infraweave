@@ -18,6 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/machine"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/read"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/references"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/schedule"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
@@ -76,7 +77,11 @@ func newChained(t *testing.T, slugs ...string) *chained {
 			Branch: "main", TrackedCommit: &stacksapi.Commit{Hash: slug + "-head", Timestamp: w.now},
 		}
 	}
-	c.chain = dependencies.New(dependencies.Deps{Store: w.store, Graph: c.graph, Stacks: w.stacks, Creator: w.lc})
+	resolver := references.New(w.store)
+	resolver.BindExpressions(referenceRegistry(t))
+	c.chain = dependencies.New(dependencies.Deps{
+		Store: w.store, Graph: c.graph, Stacks: w.stacks, Creator: w.lc, References: resolver,
+	})
 	w.lc.BindChain(c.chain)
 	c.sched = schedule.New(schedule.Deps{
 		DB: w.db, Store: w.store, Stacks: w.stacks, Lifecycle: w.lc, Queue: w.jobs, Upstreams: c.chain,

@@ -1093,7 +1093,7 @@
       "id": "DV-107",
       "group": "Expressions: decision 0024",
       "spacelift": "A stack dependency output reference copies an output as it is",
-      "infraweave": "An output reference may carry an expression that shapes the value",
+      "infraweave": "An output reference may carry a CEL `expression` over `value`, the referenced output, and `outputs`, the upstream's state outputs. The server evaluates it when it hands the dependant's run its specification and injects the result under the reference's input name. The result, not the raw output, decides whether an upstream run triggers the dependant, and a result that reads a sensitive output is sensitive",
       "why": "Simple reshaping needs no extra stack",
       "impact": "None; references without an expression behave as on Spacelift",
       "source": "[0024 Rationale](../research/decisions/0024-expression-language.md#rationale)"
