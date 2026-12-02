@@ -1,4 +1,345 @@
 <mxfile host="localhost">
+  <diagram id="test-architecture-matrix" name="Test architecture">
+    <mxGraphModel dx="2598" dy="1370" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1760" pageHeight="1140" background="#161823" math="0" shadow="0" adaptiveColors="none">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=25;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=1;" value="infraweave test architecture · target state" vertex="1">
+          <mxGeometry height="40" width="1300" x="40" y="30" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#9aa0b4;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="Two entry points: &lt;b&gt;make test&lt;/b&gt; for unit tests, and &lt;b&gt;infraweave-lab&lt;/b&gt; for every acceptance run (the Makefile and every workflow call it). Each acceptance suite deploys a platform, hands it to the godog suite in one typed deployment manifest, and runs gherkin scenarios against a process or a deployed target." vertex="1">
+          <mxGeometry height="40" width="1680" x="40" y="72" as="geometry" />
+        </mxCell>
+        <mxCell id="head0" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=1;" value="TRIGGER · WHERE IT RUNS" vertex="1">
+          <mxGeometry height="24" width="240" x="240" y="125" as="geometry" />
+        </mxCell>
+        <mxCell id="head1" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=1;" value="ENTRY POINT" vertex="1">
+          <mxGeometry height="24" width="240" x="550" y="125" as="geometry" />
+        </mxCell>
+        <mxCell id="head2" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=1;" value="DEPLOYS (PLATFORM)" vertex="1">
+          <mxGeometry height="24" width="240" x="860" y="125" as="geometry" />
+        </mxCell>
+        <mxCell id="head3" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=1;" value="TESTS (WHAT KIND)" vertex="1">
+          <mxGeometry height="24" width="240" x="1170" y="125" as="geometry" />
+        </mxCell>
+        <mxCell id="head4" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=1;" value="SYSTEM UNDER TEST" vertex="1">
+          <mxGeometry height="24" width="240" x="1480" y="125" as="geometry" />
+        </mxCell>
+        <mxCell id="band0" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#191d2b;strokeColor=#3a3f55;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="136" width="1700" x="30" y="160" as="geometry" />
+        </mxCell>
+        <mxCell id="rowh0" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=14;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="&lt;b&gt;Unit tests&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#9aa0b4&quot; style=&quot;font-size:12px&quot;&gt;make test&lt;/font&gt;" vertex="1">
+          <mxGeometry height="116" width="180" x="46" y="170" as="geometry" />
+        </mxCell>
+        <mxCell id="t00" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#252a35;strokeColor=#94a3b8;spacingLeft=44;" value="&lt;b&gt;Local dev · CI&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;Any OS on a laptop&lt;br&gt;Pull request: ubuntu, macOS, Windows&lt;br&gt;Push to main and schedule: everything&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="240" y="172" as="geometry" />
+        </mxCell>
+        <mxCell id="t00i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLXVzZXItcm91bmQiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzk0YTNiOCIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxjaXJjbGUgY3g9IjEyIiBjeT0iOCIgcj0iNSIgLz4KICA8cGF0aCBkPSJNMjAgMjFhOCA4IDAgMCAwLTE2IDAiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="252" y="184" as="geometry" />
+        </mxCell>
+        <mxCell id="t01" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#1d263b;strokeColor=#60a5fa;spacingLeft=44;" value="&lt;b&gt;make test&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;Pull request: PACKAGES from tools/affected&lt;br&gt;make cover merges coverage&lt;br&gt;make gate: lint + test + partitions&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="550" y="172" as="geometry" />
+        </mxCell>
+        <mxCell id="t01i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLXRlcm1pbmFsIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiM2MGE1ZmEiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cG9seWxpbmUgcG9pbnRzPSI0IDE3IDEwIDExIDQgNSIgLz4KICA8bGluZSB4MT0iMTIiIHgyPSIyMCIgeTE9IjE5IiB5Mj0iMTkiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="562" y="184" as="geometry" />
+        </mxCell>
+        <mxCell id="t02" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#191d2b;strokeColor=#475569;dashed=1;spacingLeft=44;" value="&lt;b&gt;Nothing deployed&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;Fakes, in-memory stores&lt;br&gt;and httptest servers&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="860" y="172" as="geometry" />
+        </mxCell>
+        <mxCell id="t02i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLWJveCIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjOTRhM2I4IgogIHN0cm9rZS13aWR0aD0iMS42IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHBhdGggZD0iTTIxIDhhMiAyIDAgMCAwLTEtMS43M2wtNy00YTIgMiAwIDAgMC0yIDBsLTcgNEEyIDIgMCAwIDAgMyA4djhhMiAyIDAgMCAwIDEgMS43M2w3IDRhMiAyIDAgMCAwIDIgMGw3LTRBMiAyIDAgMCAwIDIxIDE2WiIgLz4KICA8cGF0aCBkPSJtMy4zIDcgOC43IDUgOC43LTUiIC8+CiAgPHBhdGggZD0iTTEyIDIyVjEyIiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="872" y="184" as="geometry" />
+        </mxCell>
+        <mxCell id="t03" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#17332b;strokeColor=#34d399;spacingLeft=44;" value="&lt;b&gt;TestUnit* per package&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;-race -shuffle&lt;br&gt;Affected packages and their importers;&lt;br&gt;any doubt runs everything&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="1170" y="172" as="geometry" />
+        </mxCell>
+        <mxCell id="t03i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLWZsYXNrLWNvbmljYWwiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzM0ZDM5OSIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxwYXRoIGQ9Ik0xMCAydjcuNTI3YTIgMiAwIDAgMS0uMjExLjg5Nkw0LjcyIDIwLjU1YTEgMSAwIDAgMCAuOSAxLjQ1aDEyLjc2YTEgMSAwIDAgMCAuOS0xLjQ1bC01LjA2OS0xMC4xMjdBMiAyIDAgMCAxIDE0IDkuNTI3VjIiIC8+CiAgPHBhdGggZD0iTTguNSAyaDciIC8+CiAgPHBhdGggZD0iTTcgMTZoMTAiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="1182" y="184" as="geometry" />
+        </mxCell>
+        <mxCell id="t04" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#251f38;strokeColor=#a78bfa;spacingLeft=44;" value="&lt;b&gt;Go packages&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;Coverage with main&#39;s baseline for&lt;br&gt;unaffected packages: 95% total,&lt;br&gt;90% per package&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="1480" y="172" as="geometry" />
+        </mxCell>
+        <mxCell id="t04i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLXBhY2thZ2UiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iI2E3OGJmYSIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxwYXRoIGQ9Ik0xMSAyMS43M2EyIDIgMCAwIDAgMiAwbDctNEEyIDIgMCAwIDAgMjEgMTZWOGEyIDIgMCAwIDAtMS0xLjczbC03LTRhMiAyIDAgMCAwLTIgMGwtNyA0QTIgMiAwIDAgMCAzIDh2OGEyIDIgMCAwIDAgMSAxLjczeiIgLz4KICA8cGF0aCBkPSJNMTIgMjJWMTIiIC8+CiAgPHBhdGggZD0ibTMuMyA3IDcuNzAzIDQuNzM0YTIgMiAwIDAgMCAxLjk5NCAwTDIwLjcgNyIgLz4KICA8cGF0aCBkPSJtNy41IDQuMjcgOSA1LjE1IiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="1492" y="184" as="geometry" />
+        </mxCell>
+        <mxCell id="e00" edge="1" parent="1" source="t00" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="t01" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e01" edge="1" parent="1" source="t01" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="t02" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e02" edge="1" parent="1" source="t02" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="t03" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e03" edge="1" parent="1" source="t03" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="t04" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="band1" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#191d2b;strokeColor=#3a3f55;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="136" width="1700" x="30" y="310" as="geometry" />
+        </mxCell>
+        <mxCell id="rowh1" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=14;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="&lt;b&gt;Acceptance · process target&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#9aa0b4&quot; style=&quot;font-size:12px&quot;&gt;pull-request partitions&lt;/font&gt;" vertex="1">
+          <mxGeometry height="116" width="180" x="46" y="320" as="geometry" />
+        </mxCell>
+        <mxCell id="t10" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#252a35;strokeColor=#94a3b8;spacingLeft=44;" value="&lt;b&gt;Local dev with Docker · CI&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;Pull request and push to main:&lt;br&gt;one quality gate job per partition&lt;br&gt;and accept-native&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="240" y="322" as="geometry" />
+        </mxCell>
+        <mxCell id="t10i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLXVzZXItcm91bmQiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzk0YTNiOCIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxjaXJjbGUgY3g9IjEyIiBjeT0iOCIgcj0iNSIgLz4KICA8cGF0aCBkPSJNMjAgMjFhOCA4IDAgMCAwLTE2IDAiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="252" y="334" as="geometry" />
+        </mxCell>
+        <mxCell id="t11" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#1d263b;strokeColor=#60a5fa;spacingLeft=44;" value="&lt;b&gt;make accept PARTITION=core&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;→ infraweave-lab run core&lt;br&gt;make accept-native&lt;br&gt;→ infraweave-lab native&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="550" y="322" as="geometry" />
+        </mxCell>
+        <mxCell id="t11i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLXRlcm1pbmFsIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiM2MGE1ZmEiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cG9seWxpbmUgcG9pbnRzPSI0IDE3IDEwIDExIDQgNSIgLz4KICA8bGluZSB4MT0iMTIiIHgyPSIyMCIgeTE9IjE5IiB5Mj0iMTkiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="562" y="334" as="geometry" />
+        </mxCell>
+        <mxCell id="t12" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#352b1b;strokeColor=#fbbf24;spacingLeft=44;" value="&lt;b&gt;containers&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;testcontainers on the runner:&lt;br&gt;PostgreSQL, object store, Gitea,&lt;br&gt;OIDC and SAML fakes&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="860" y="322" as="geometry" />
+        </mxCell>
+        <mxCell id="t12i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLWNvbnRhaW5lciIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjZmJiZjI0IgogIHN0cm9rZS13aWR0aD0iMS42IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHBhdGggZD0iTTIyIDcuN2MwLS42LS40LTEuMi0uOC0xLjVsLTYuMy0zLjlhMS43MiAxLjcyIDAgMCAwLTEuNyAwbC0xMC4zIDZjLS41LjItLjkuOC0uOSAxLjR2Ni42YzAgLjUuNCAxLjIuOCAxLjVsNi4zIDMuOWExLjcyIDEuNzIgMCAwIDAgMS43IDBsMTAuMy02Yy41LS4zLjktMSAuOS0xLjVaIiAvPgogIDxwYXRoIGQ9Ik0xMCAyMS45VjE0TDIuMSA5LjEiIC8+CiAgPHBhdGggZD0ibTEwIDE0IDExLjktNi45IiAvPgogIDxwYXRoIGQ9Ik0xNCAxOS44di04LjEiIC8+CiAgPHBhdGggZD0iTTE4IDE3LjVWOS40IiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="872" y="334" as="geometry" />
+        </mxCell>
+        <mxCell id="t13" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#17332b;strokeColor=#34d399;spacingLeft=44;" value="&lt;b&gt;godog features of the partition&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;cucumber · gherkin; scenarios&lt;br&gt;isolated, several at once;&lt;br&gt;TestAcc native tests&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="1170" y="322" as="geometry" />
+        </mxCell>
+        <mxCell id="t13i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLWZsYXNrLWNvbmljYWwiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzM0ZDM5OSIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxwYXRoIGQ9Ik0xMCAydjcuNTI3YTIgMiAwIDAgMS0uMjExLjg5Nkw0LjcyIDIwLjU1YTEgMSAwIDAgMCAuOSAxLjQ1aDEyLjc2YTEgMSAwIDAgMCAuOS0xLjQ1bC01LjA2OS0xMC4xMjdBMiAyIDAgMCAxIDE0IDkuNTI3VjIiIC8+CiAgPHBhdGggZD0iTTguNSAyaDciIC8+CiAgPHBhdGggZD0iTTcgMTZoMTAiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="1182" y="334" as="geometry" />
+        </mxCell>
+        <mxCell id="t14" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#251f38;strokeColor=#a78bfa;spacingLeft=44;" value="&lt;b&gt;Servers A and B from the build&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;Started per scenario on a&lt;br&gt;database it owns; tenants&lt;br&gt;seeded through SQL&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="1480" y="322" as="geometry" />
+        </mxCell>
+        <mxCell id="t14i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLXNlcnZlciIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjYTc4YmZhIgogIHN0cm9rZS13aWR0aD0iMS42IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHJlY3Qgd2lkdGg9IjIwIiBoZWlnaHQ9IjgiIHg9IjIiIHk9IjIiIHJ4PSIyIiByeT0iMiIgLz4KICA8cmVjdCB3aWR0aD0iMjAiIGhlaWdodD0iOCIgeD0iMiIgeT0iMTQiIHJ4PSIyIiByeT0iMiIgLz4KICA8bGluZSB4MT0iNiIgeDI9IjYuMDEiIHkxPSI2IiB5Mj0iNiIgLz4KICA8bGluZSB4MT0iNiIgeDI9IjYuMDEiIHkxPSIxOCIgeTI9IjE4IiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="1492" y="334" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" edge="1" parent="1" source="t10" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="t11" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" edge="1" parent="1" source="t11" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="t12" value="up">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e12" edge="1" parent="1" source="t12" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="t13" value="manifest">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e13" edge="1" parent="1" source="t13" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="t14" value="public API">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="band2" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#191d2b;strokeColor=#3a3f55;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="136" width="1700" x="30" y="460" as="geometry" />
+        </mxCell>
+        <mxCell id="rowh2" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=14;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="&lt;b&gt;Acceptance · local platforms&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#9aa0b4&quot; style=&quot;font-size:12px&quot;&gt;Terraform-owned services&lt;/font&gt;" vertex="1">
+          <mxGeometry height="116" width="180" x="46" y="470" as="geometry" />
+        </mxCell>
+        <mxCell id="t20" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#252a35;strokeColor=#94a3b8;spacingLeft=44;" value="&lt;b&gt;Local dev with Docker · CI&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;Pull request: quality gate&lt;br&gt;lab suites (kubernetes, policies,&lt;br&gt;runs, deployed …)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="240" y="472" as="geometry" />
+        </mxCell>
+        <mxCell id="t20i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLXVzZXItcm91bmQiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzk0YTNiOCIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxjaXJjbGUgY3g9IjEyIiBjeT0iOCIgcj0iNSIgLz4KICA8cGF0aCBkPSJNMjAgMjFhOCA4IDAgMCAwLTE2IDAiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="252" y="484" as="geometry" />
+        </mxCell>
+        <mxCell id="t21" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#1d263b;strokeColor=#60a5fa;spacingLeft=44;" value="&lt;b&gt;infraweave-lab run kubernetes&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;infraweave-lab run deployed&lt;br&gt;infraweave-lab run &amp;lt;suite&amp;gt;&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="550" y="472" as="geometry" />
+        </mxCell>
+        <mxCell id="t21i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLXRlcm1pbmFsIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiM2MGE1ZmEiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cG9seWxpbmUgcG9pbnRzPSI0IDE3IDEwIDExIDQgNSIgLz4KICA8bGluZSB4MT0iMTIiIHgyPSIyMCIgeTE9IjE5IiB5Mj0iMTkiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="562" y="484" as="geometry" />
+        </mxCell>
+        <mxCell id="t22" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#352b1b;strokeColor=#fbbf24;spacingLeft=44;" value="&lt;b&gt;dockerservices · kubecluster&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;Terraform: PostgreSQL, object store,&lt;br&gt;Gitea, k3s; deployed suite adds&lt;br&gt;the PR&#39;s server image container&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="860" y="472" as="geometry" />
+        </mxCell>
+        <mxCell id="t22i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLWJveGVzIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiNmYmJmMjQiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNMi45NyAxMi45MkEyIDIgMCAwIDAgMiAxNC42M3YzLjI0YTIgMiAwIDAgMCAuOTcgMS43MWwzIDEuOGEyIDIgMCAwIDAgMi4wNiAwTDEyIDE5di01LjVsLTUtMy00LjAzIDIuNDJaIiAvPgogIDxwYXRoIGQ9Im03IDE2LjUtNC43NC0yLjg1IiAvPgogIDxwYXRoIGQ9Im03IDE2LjUgNS0zIiAvPgogIDxwYXRoIGQ9Ik03IDE2LjV2NS4xNyIgLz4KICA8cGF0aCBkPSJNMTIgMTMuNVYxOWwzLjk3IDIuMzhhMiAyIDAgMCAwIDIuMDYgMGwzLTEuOGEyIDIgMCAwIDAgLjk3LTEuNzF2LTMuMjRhMiAyIDAgMCAwLS45Ny0xLjcxTDE3IDEwLjVsLTUgM1oiIC8+CiAgPHBhdGggZD0ibTE3IDE2LjUtNS0zIiAvPgogIDxwYXRoIGQ9Im0xNyAxNi41IDQuNzQtMi44NSIgLz4KICA8cGF0aCBkPSJNMTcgMTYuNXY1LjE3IiAvPgogIDxwYXRoIGQ9Ik03Ljk3IDQuNDJBMiAyIDAgMCAwIDcgNi4xM3Y0LjM3bDUgMyA1LTNWNi4xM2EyIDIgMCAwIDAtLjk3LTEuNzFsLTMtMS44YTIgMiAwIDAgMC0yLjA2IDBsLTMgMS44WiIgLz4KICA8cGF0aCBkPSJNMTIgOCA3LjI2IDUuMTUiIC8+CiAgPHBhdGggZD0ibTEyIDggNC43NC0yLjg1IiAvPgogIDxwYXRoIGQ9Ik0xMiAxMy41VjgiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="872" y="484" as="geometry" />
+        </mxCell>
+        <mxCell id="t23" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#17332b;strokeColor=#34d399;spacingLeft=44;" value="&lt;b&gt;Lab suites&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;Kubernetes execution and failover;&lt;br&gt;@target:deployed features on&lt;br&gt;the deployed suite&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="1170" y="472" as="geometry" />
+        </mxCell>
+        <mxCell id="t23i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLWZsYXNrLWNvbmljYWwiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzM0ZDM5OSIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxwYXRoIGQ9Ik0xMCAydjcuNTI3YTIgMiAwIDAgMS0uMjExLjg5Nkw0LjcyIDIwLjU1YTEgMSAwIDAgMCAuOSAxLjQ1aDEyLjc2YTEgMSAwIDAgMCAuOS0xLjQ1bC01LjA2OS0xMC4xMjdBMiAyIDAgMCAxIDE0IDkuNTI3VjIiIC8+CiAgPHBhdGggZD0iTTguNSAyaDciIC8+CiAgPHBhdGggZD0iTTcgMTZoMTAiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="1182" y="484" as="geometry" />
+        </mxCell>
+        <mxCell id="t24" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#251f38;strokeColor=#a78bfa;spacingLeft=44;" value="&lt;b&gt;process: servers A and B on the&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;borrowed services&lt;br&gt;deployed: the PR&#39;s server image,&lt;br&gt;tenants onboarded via public API&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="1480" y="472" as="geometry" />
+        </mxCell>
+        <mxCell id="t24i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLXNlcnZlciIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjYTc4YmZhIgogIHN0cm9rZS13aWR0aD0iMS42IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHJlY3Qgd2lkdGg9IjIwIiBoZWlnaHQ9IjgiIHg9IjIiIHk9IjIiIHJ4PSIyIiByeT0iMiIgLz4KICA8cmVjdCB3aWR0aD0iMjAiIGhlaWdodD0iOCIgeD0iMiIgeT0iMTQiIHJ4PSIyIiByeT0iMiIgLz4KICA8bGluZSB4MT0iNiIgeDI9IjYuMDEiIHkxPSI2IiB5Mj0iNiIgLz4KICA8bGluZSB4MT0iNiIgeDI9IjYuMDEiIHkxPSIxOCIgeTI9IjE4IiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="1492" y="484" as="geometry" />
+        </mxCell>
+        <mxCell id="e20" edge="1" parent="1" source="t20" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="t21" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e21" edge="1" parent="1" source="t21" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="t22" value="up">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e22" edge="1" parent="1" source="t22" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="t23" value="manifest">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e23" edge="1" parent="1" source="t23" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="t24" value="public API">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="band3" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#191d2b;strokeColor=#3a3f55;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="136" width="1700" x="30" y="610" as="geometry" />
+        </mxCell>
+        <mxCell id="rowh3" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=14;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="&lt;b&gt;Acceptance · live VCS providers&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#9aa0b4&quot; style=&quot;font-size:12px&quot;&gt;real SaaS and self-hosted VCS&lt;/font&gt;" vertex="1">
+          <mxGeometry height="116" width="180" x="46" y="620" as="geometry" />
+        </mxCell>
+        <mxCell id="t30" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#252a35;strokeColor=#94a3b8;spacingLeft=44;" value="&lt;b&gt;CI only&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;Workflow dispatch and schedule&lt;br&gt;(infraweave-lab.yml)&lt;br&gt;provider secrets in CI&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="240" y="622" as="geometry" />
+        </mxCell>
+        <mxCell id="t30i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLXdvcmtmbG93IgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiM5NGEzYjgiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cmVjdCB3aWR0aD0iOCIgaGVpZ2h0PSI4IiB4PSIzIiB5PSIzIiByeD0iMiIgLz4KICA8cGF0aCBkPSJNNyAxMXY0YTIgMiAwIDAgMCAyIDJoNCIgLz4KICA8cmVjdCB3aWR0aD0iOCIgaGVpZ2h0PSI4IiB4PSIxMyIgeT0iMTMiIHJ4PSIyIiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="252" y="634" as="geometry" />
+        </mxCell>
+        <mxCell id="t31" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#1d263b;strokeColor=#60a5fa;spacingLeft=44;" value="&lt;b&gt;infraweave-lab run vcs&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;--provider github | gitlab |&lt;br&gt;bitbucketcloud | bitbucketdc |&lt;br&gt;azuredevops&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="550" y="622" as="geometry" />
+        </mxCell>
+        <mxCell id="t31i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLXRlcm1pbmFsIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiM2MGE1ZmEiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cG9seWxpbmUgcG9pbnRzPSI0IDE3IDEwIDExIDQgNSIgLz4KICA8bGluZSB4MT0iMTIiIHgyPSIyMCIgeTE9IjE5IiB5Mj0iMTkiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="562" y="634" as="geometry" />
+        </mxCell>
+        <mxCell id="t32" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#352b1b;strokeColor=#fbbf24;spacingLeft=44;" value="&lt;b&gt;vcsplatform + provider&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;Terraform: repositories, seeded&lt;br&gt;content, hooks; webhook tunnel;&lt;br&gt;GitHub App restore&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="860" y="622" as="geometry" />
+        </mxCell>
+        <mxCell id="t32i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLWdpdC1icmFuY2giCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iI2ZiYmYyNCIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxsaW5lIHgxPSI2IiB4Mj0iNiIgeTE9IjMiIHkyPSIxNSIgLz4KICA8Y2lyY2xlIGN4PSIxOCIgY3k9IjYiIHI9IjMiIC8+CiAgPGNpcmNsZSBjeD0iNiIgY3k9IjE4IiByPSIzIiAvPgogIDxwYXRoIGQ9Ik0xOCA5YTkgOSAwIDAgMS05IDkiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="872" y="634" as="geometry" />
+        </mxCell>
+        <mxCell id="t33" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#17332b;strokeColor=#34d399;spacingLeft=44;" value="&lt;b&gt;@lab:&amp;lt;provider&amp;gt; features&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;Webhooks, checks, comments,&lt;br&gt;native feedback and&lt;br&gt;Terraform runs from VCS&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="1170" y="622" as="geometry" />
+        </mxCell>
+        <mxCell id="t33i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLWZsYXNrLWNvbmljYWwiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzM0ZDM5OSIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxwYXRoIGQ9Ik0xMCAydjcuNTI3YTIgMiAwIDAgMS0uMjExLjg5Nkw0LjcyIDIwLjU1YTEgMSAwIDAgMCAuOSAxLjQ1aDEyLjc2YTEgMSAwIDAgMCAuOS0xLjQ1bC01LjA2OS0xMC4xMjdBMiAyIDAgMCAxIDE0IDkuNTI3VjIiIC8+CiAgPHBhdGggZD0iTTguNSAyaDciIC8+CiAgPHBhdGggZD0iTTcgMTZoMTAiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="1182" y="634" as="geometry" />
+        </mxCell>
+        <mxCell id="t34" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#251f38;strokeColor=#a78bfa;spacingLeft=44;" value="&lt;b&gt;Servers A and B from the build&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;Against the real provider&lt;br&gt;through the webhook tunnel&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="1480" y="622" as="geometry" />
+        </mxCell>
+        <mxCell id="t34i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLXNlcnZlciIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjYTc4YmZhIgogIHN0cm9rZS13aWR0aD0iMS42IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHJlY3Qgd2lkdGg9IjIwIiBoZWlnaHQ9IjgiIHg9IjIiIHk9IjIiIHJ4PSIyIiByeT0iMiIgLz4KICA8cmVjdCB3aWR0aD0iMjAiIGhlaWdodD0iOCIgeD0iMiIgeT0iMTQiIHJ4PSIyIiByeT0iMiIgLz4KICA8bGluZSB4MT0iNiIgeDI9IjYuMDEiIHkxPSI2IiB5Mj0iNiIgLz4KICA8bGluZSB4MT0iNiIgeDI9IjYuMDEiIHkxPSIxOCIgeTI9IjE4IiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="1492" y="634" as="geometry" />
+        </mxCell>
+        <mxCell id="e30" edge="1" parent="1" source="t30" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="t31" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e31" edge="1" parent="1" source="t31" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="t32" value="up">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e32" edge="1" parent="1" source="t32" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="t33" value="manifest">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e33" edge="1" parent="1" source="t33" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="t34" value="public API">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="band4" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#191d2b;strokeColor=#3a3f55;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="136" width="1700" x="30" y="760" as="geometry" />
+        </mxCell>
+        <mxCell id="rowh4" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=14;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="&lt;b&gt;Acceptance · managed clouds&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#9aa0b4&quot; style=&quot;font-size:12px&quot;&gt;real servers on cloud infrastructure&lt;/font&gt;" vertex="1">
+          <mxGeometry height="116" width="180" x="46" y="770" as="geometry" />
+        </mxCell>
+        <mxCell id="t40" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#252a35;strokeColor=#94a3b8;spacingLeft=44;" value="&lt;b&gt;CI only&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;Workflow dispatch; a maintainer&lt;br&gt;approves the workers-cloud gate;&lt;br&gt;OIDC into AWS, Azure, Google&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="240" y="772" as="geometry" />
+        </mxCell>
+        <mxCell id="t40i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLXdvcmtmbG93IgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiM5NGEzYjgiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cmVjdCB3aWR0aD0iOCIgaGVpZ2h0PSI4IiB4PSIzIiB5PSIzIiByeD0iMiIgLz4KICA8cGF0aCBkPSJNNyAxMXY0YTIgMiAwIDAgMCAyIDJoNCIgLz4KICA8cmVjdCB3aWR0aD0iOCIgaGVpZ2h0PSI4IiB4PSIxMyIgeT0iMTMiIHJ4PSIyIiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="252" y="784" as="geometry" />
+        </mxCell>
+        <mxCell id="t41" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#1d263b;strokeColor=#60a5fa;spacingLeft=44;" value="&lt;b&gt;infraweave-lab run workers-aws&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;workers-azure | workers-google |&lt;br&gt;workers-multicloud&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="550" y="772" as="geometry" />
+        </mxCell>
+        <mxCell id="t41i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLXRlcm1pbmFsIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiM2MGE1ZmEiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cG9seWxpbmUgcG9pbnRzPSI0IDE3IDEwIDExIDQgNSIgLz4KICA8bGluZSB4MT0iMTIiIHgyPSIyMCIgeTE9IjE5IiB5Mj0iMTkiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="562" y="784" as="geometry" />
+        </mxCell>
+        <mxCell id="t42" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#352b1b;strokeColor=#fbbf24;spacingLeft=44;" value="&lt;b&gt;cloudplatform aws · azure · google&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;Terraform: platform → cluster →&lt;br&gt;deployment; onboarding creates the&lt;br&gt;organization, account and tenants&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="860" y="772" as="geometry" />
+        </mxCell>
+        <mxCell id="t42i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLWNsb3VkIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiNmYmJmMjQiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNMTcuNSAxOUg5YTcgNyAwIDEgMSA2LjcxLTloMS43OWE0LjUgNC41IDAgMSAxIDAgOVoiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="872" y="784" as="geometry" />
+        </mxCell>
+        <mxCell id="t43" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#17332b;strokeColor=#34d399;spacingLeft=44;" value="&lt;b&gt;@target:deployed features&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;Real runs claimed by cloud workers&lt;br&gt;and executed in runner Pods;&lt;br&gt;pools, isolation, recovery&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="1170" y="772" as="geometry" />
+        </mxCell>
+        <mxCell id="t43i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLWZsYXNrLWNvbmljYWwiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzM0ZDM5OSIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxwYXRoIGQ9Ik0xMCAydjcuNTI3YTIgMiAwIDAgMS0uMjExLjg5Nkw0LjcyIDIwLjU1YTEgMSAwIDAgMCAuOSAxLjQ1aDEyLjc2YTEgMSAwIDAgMCAuOS0xLjQ1bC01LjA2OS0xMC4xMjdBMiAyIDAgMCAxIDE0IDkuNTI3VjIiIC8+CiAgPHBhdGggZD0iTTguNSAyaDciIC8+CiAgPHBhdGggZD0iTTcgMTZoMTAiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="1182" y="784" as="geometry" />
+        </mxCell>
+        <mxCell id="t44" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#251f38;strokeColor=#a78bfa;spacingLeft=44;" value="&lt;b&gt;Deployed control plane&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;Reached at its public URL&lt;br&gt;EKS · AKS · GKE worker pools&lt;br&gt;attached to its PostgreSQL&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="240" x="1480" y="772" as="geometry" />
+        </mxCell>
+        <mxCell id="t44i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLXNlcnZlci1jb2ciCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iI2E3OGJmYSIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxjaXJjbGUgY3g9IjEyIiBjeT0iMTIiIHI9IjMiIC8+CiAgPHBhdGggZD0iTTQuNSAxMEg0YTIgMiAwIDAgMS0yLTJWNGEyIDIgMCAwIDEgMi0yaDE2YTIgMiAwIDAgMSAyIDJ2NGEyIDIgMCAwIDEtMiAyaC0uNSIgLz4KICA8cGF0aCBkPSJNNC41IDE0SDRhMiAyIDAgMCAwLTIgMnY0YTIgMiAwIDAgMCAyIDJoMTZhMiAyIDAgMCAwIDItMnYtNGEyIDIgMCAwIDAtMi0yaC0uNSIgLz4KICA8cGF0aCBkPSJNNiA2aC4wMSIgLz4KICA8cGF0aCBkPSJNNiAxOGguMDEiIC8+CiAgPHBhdGggZD0ibTE1LjcgMTMuNC0uOS0uMyIgLz4KICA8cGF0aCBkPSJtOS4yIDEwLjktLjktLjMiIC8+CiAgPHBhdGggZD0ibTEwLjYgMTUuNy4zLS45IiAvPgogIDxwYXRoIGQ9Im0xMy42IDE1LjctLjQtMSIgLz4KICA8cGF0aCBkPSJtMTAuOCA5LjMtLjQtMSIgLz4KICA8cGF0aCBkPSJtOC4zIDEzLjYgMS0uNCIgLz4KICA8cGF0aCBkPSJtMTQuNyAxMC44IDEtLjQiIC8+CiAgPHBhdGggZD0ibTEzLjQgOC4zLS4zLjkiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="1492" y="784" as="geometry" />
+        </mxCell>
+        <mxCell id="e40" edge="1" parent="1" source="t40" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="t41" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e41" edge="1" parent="1" source="t41" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="t42" value="up">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e42" edge="1" parent="1" source="t42" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="t43" value="manifest">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e43" edge="1" parent="1" source="t43" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="t44" value="public API">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="lifeband" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#191d2b;strokeColor=#3a3f55;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="110" width="1700" x="30" y="916" as="geometry" />
+        </mxCell>
+        <mxCell id="lifeh" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=14;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="&lt;b&gt;Every infraweave-lab run&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#9aa0b4&quot; style=&quot;font-size:12px&quot;&gt;one owner per run; cleanup in every exit path&lt;/font&gt;" vertex="1">
+          <mxGeometry height="90" width="180" x="46" y="926" as="geometry" />
+        </mxCell>
+        <mxCell id="life0" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=middle;fillColor=#252a35;strokeColor=#94a3b8;spacingLeft=40;" value="&lt;b&gt;preflight&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;inputs, bounds, quota&lt;/font&gt;" vertex="1">
+          <mxGeometry height="62" width="176" x="240" y="940" as="geometry" />
+        </mxCell>
+        <mxCell id="life0i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLXNoaWVsZC1jaGVjayIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjOTRhM2I4IgogIHN0cm9rZS13aWR0aD0iMS42IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHBhdGggZD0iTTIwIDEzYzAgNS0zLjUgNy41LTcuNjYgOC45NWExIDEgMCAwIDEtLjY3LS4wMUM3LjUgMjAuNSA0IDE4IDQgMTNWNmExIDEgMCAwIDEgMS0xYzIgMCA0LjUtMS4yIDYuMjQtMi43MmExLjE3IDEuMTcgMCAwIDEgMS41MiAwQzE0LjUxIDMuODEgMTcgNSAxOSA1YTEgMSAwIDAgMSAxIDF6IiAvPgogIDxwYXRoIGQ9Im05IDEyIDIgMiA0LTQiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="24" width="24" x="252" y="959" as="geometry" />
+        </mxCell>
+        <mxCell id="life1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=middle;fillColor=#352b1b;strokeColor=#fbbf24;spacingLeft=40;" value="&lt;b&gt;up&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;owned Terraform stages&lt;/font&gt;" vertex="1">
+          <mxGeometry height="62" width="176" x="453" y="940" as="geometry" />
+        </mxCell>
+        <mxCell id="life1i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLWZpbGUtY29kZSIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjZmJiZjI0IgogIHN0cm9rZS13aWR0aD0iMS42IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHBhdGggZD0iTTEwIDEyLjUgOCAxNWwyIDIuNSIgLz4KICA8cGF0aCBkPSJtMTQgMTIuNSAyIDIuNS0yIDIuNSIgLz4KICA8cGF0aCBkPSJNMTQgMnY0YTIgMiAwIDAgMCAyIDJoNCIgLz4KICA8cGF0aCBkPSJNMTUgMkg2YTIgMiAwIDAgMC0yIDJ2MTZhMiAyIDAgMCAwIDIgMmgxMmEyIDIgMCAwIDAgMi0yVjd6IiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="24" width="24" x="465" y="959" as="geometry" />
+        </mxCell>
+        <mxCell id="le1" edge="1" parent="1" source="life0" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="life1" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="life2" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=middle;fillColor=#1d263b;strokeColor=#60a5fa;spacingLeft=40;" value="&lt;b&gt;deployment manifest&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;typed, written by the lab&lt;/font&gt;" vertex="1">
+          <mxGeometry height="62" width="176" x="666" y="940" as="geometry" />
+        </mxCell>
+        <mxCell id="life2i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLWZpbGUtY29kZSIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjNjBhNWZhIgogIHN0cm9rZS13aWR0aD0iMS42IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHBhdGggZD0iTTEwIDEyLjUgOCAxNWwyIDIuNSIgLz4KICA8cGF0aCBkPSJtMTQgMTIuNSAyIDIuNS0yIDIuNSIgLz4KICA8cGF0aCBkPSJNMTQgMnY0YTIgMiAwIDAgMCAyIDJoNCIgLz4KICA8cGF0aCBkPSJNMTUgMkg2YTIgMiAwIDAgMC0yIDJ2MTZhMiAyIDAgMCAwIDIgMmgxMmEyIDIgMCAwIDAgMi0yVjd6IiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="24" width="24" x="678" y="959" as="geometry" />
+        </mxCell>
+        <mxCell id="le2" edge="1" parent="1" source="life1" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="life2" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="life3" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=middle;fillColor=#17332b;strokeColor=#34d399;spacingLeft=40;" value="&lt;b&gt;scenarios&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;go test → godog&lt;/font&gt;" vertex="1">
+          <mxGeometry height="62" width="176" x="879" y="940" as="geometry" />
+        </mxCell>
+        <mxCell id="life3i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLWZsYXNrLWNvbmljYWwiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzM0ZDM5OSIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxwYXRoIGQ9Ik0xMCAydjcuNTI3YTIgMiAwIDAgMS0uMjExLjg5Nkw0LjcyIDIwLjU1YTEgMSAwIDAgMCAuOSAxLjQ1aDEyLjc2YTEgMSAwIDAgMCAuOS0xLjQ1bC01LjA2OS0xMC4xMjdBMiAyIDAgMCAxIDE0IDkuNTI3VjIiIC8+CiAgPHBhdGggZD0iTTguNSAyaDciIC8+CiAgPHBhdGggZD0iTTcgMTZoMTAiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="24" width="24" x="891" y="959" as="geometry" />
+        </mxCell>
+        <mxCell id="le3" edge="1" parent="1" source="life2" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="life3" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="life4" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=middle;fillColor=#252a35;strokeColor=#94a3b8;spacingLeft=40;" value="&lt;b&gt;evidence&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;redacted, retained&lt;/font&gt;" vertex="1">
+          <mxGeometry height="62" width="176" x="1092" y="940" as="geometry" />
+        </mxCell>
+        <mxCell id="life4i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLWFyY2hpdmUiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzk0YTNiOCIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxyZWN0IHdpZHRoPSIyMCIgaGVpZ2h0PSI1IiB4PSIyIiB5PSIzIiByeD0iMSIgLz4KICA8cGF0aCBkPSJNNCA4djExYTIgMiAwIDAgMCAyIDJoMTJhMiAyIDAgMCAwIDItMlY4IiAvPgogIDxwYXRoIGQ9Ik0xMCAxMmg0IiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="24" width="24" x="1104" y="959" as="geometry" />
+        </mxCell>
+        <mxCell id="le4" edge="1" parent="1" source="life3" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="life4" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="life5" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=middle;fillColor=#352b1b;strokeColor=#fbbf24;spacingLeft=40;" value="&lt;b&gt;down&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;destroy every stage&lt;/font&gt;" vertex="1">
+          <mxGeometry height="62" width="176" x="1305" y="940" as="geometry" />
+        </mxCell>
+        <mxCell id="life5i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLWZpbGUtY29kZSIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjZmJiZjI0IgogIHN0cm9rZS13aWR0aD0iMS42IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHBhdGggZD0iTTEwIDEyLjUgOCAxNWwyIDIuNSIgLz4KICA8cGF0aCBkPSJtMTQgMTIuNSAyIDIuNS0yIDIuNSIgLz4KICA8cGF0aCBkPSJNMTQgMnY0YTIgMiAwIDAgMCAyIDJoNCIgLz4KICA8cGF0aCBkPSJNMTUgMkg2YTIgMiAwIDAgMC0yIDJ2MTZhMiAyIDAgMCAwIDIgMmgxMmEyIDIgMCAwIDAgMi0yVjd6IiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="24" width="24" x="1317" y="959" as="geometry" />
+        </mxCell>
+        <mxCell id="le5" edge="1" parent="1" source="life4" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="life5" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="life6" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=middle;fillColor=#17332b;strokeColor=#34d399;spacingLeft=40;" value="&lt;b&gt;readback&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;nothing owned remains&lt;/font&gt;" vertex="1">
+          <mxGeometry height="62" width="176" x="1518" y="940" as="geometry" />
+        </mxCell>
+        <mxCell id="life6i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLWZpbmdlcnByaW50IgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiMzNGQzOTkiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNMTIgMTBhMiAyIDAgMCAwLTIgMmMwIDEuMDItLjEgMi41MS0uMjYgNCIgLz4KICA8cGF0aCBkPSJNMTQgMTMuMTJjMCAyLjM4IDAgNi4zOC0xIDguODgiIC8+CiAgPHBhdGggZD0iTTE3LjI5IDIxLjAyYy4xMi0uNi40My0yLjMuNS0zLjAyIiAvPgogIDxwYXRoIGQ9Ik0yIDEyYTEwIDEwIDAgMCAxIDE4LTYiIC8+CiAgPHBhdGggZD0iTTIgMTZoLjAxIiAvPgogIDxwYXRoIGQ9Ik0yMS44IDE2Yy4yLTIgLjEzMS01LjM1NCAwLTYiIC8+CiAgPHBhdGggZD0iTTUgMTkuNUM1LjUgMTggNiAxNSA2IDEyYTYgNiAwIDAgMSAuMzQtMiIgLz4KICA8cGF0aCBkPSJNOC42NSAyMmMuMjEtLjY2LjQ1LTEuMzIuNTctMiIgLz4KICA8cGF0aCBkPSJNOSA2LjhhNiA2IDAgMCAxIDkgNS4ydjIiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="24" width="24" x="1530" y="959" as="geometry" />
+        </mxCell>
+        <mxCell id="le6" edge="1" parent="1" source="life5" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="life6" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="legend" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="&lt;b&gt;Colours&lt;/b&gt;  ·  &lt;font color=&quot;#94a3b8&quot;&gt;slate&lt;/font&gt; trigger and where it runs  ·  &lt;font color=&quot;#60a5fa&quot;&gt;blue&lt;/font&gt; entry point  ·  &lt;font color=&quot;#fbbf24&quot;&gt;amber&lt;/font&gt; what the run deploys  ·  &lt;font color=&quot;#34d399&quot;&gt;green&lt;/font&gt; tests  ·  &lt;font color=&quot;#a78bfa&quot;&gt;purple&lt;/font&gt; the infraweave under test" vertex="1">
+          <mxGeometry height="24" width="1680" x="40" y="1044" as="geometry" />
+        </mxCell>
+        <mxCell id="foot" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#9aa0b4;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="Partitions split the pull-request acceptance scenarios across CI jobs; a suite is a named, runnable selection (a partition is a suite of the same name). Targets: &lt;b&gt;process&lt;/b&gt; starts servers from the build; &lt;b&gt;deployed&lt;/b&gt; is a platform&#39;s own server, reached only through public paths. Features tagged @target:deployed run on both; steps that need the operator key, SQL, restarts or a fake clock are process-only." vertex="1">
+          <mxGeometry height="40" width="1680" x="40" y="1074" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
   <diagram id="test-architecture-components" name="Test architecture components">
     <mxGraphModel dx="1732" dy="913" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1740" pageHeight="1620" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>

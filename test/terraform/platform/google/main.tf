@@ -7,7 +7,7 @@
 # with Cloud KMS. Worker clusters on every cloud call the load balancer's
 # origin, server.public_url.
 #
-# ref: docs/diagrams/cloud-platform.drawio, page "Platform on GCP"
+# ref: docs/diagrams/test/cloudplatform/platform.drawio, page "Platform on GCP"
 
 locals {
   # Every name carries a short digest of the owner, so two batches in the
