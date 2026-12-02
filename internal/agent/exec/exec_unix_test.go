@@ -26,6 +26,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/agent/handoff"
 	"github.com/weaveplatform/infraweave/internal/agent/source"
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // fakeTool is a terraform that appends its arguments to $TRACE, prints
@@ -64,6 +65,7 @@ const planJSON = `{"format_version":"1.2","resource_changes":[` +
 // declaration with uploads, a declaration of an upload of kind refuseKind
 // with 422, and signs other names than declared with rename.
 type worker struct {
+	t          testing.TB
 	mu         sync.Mutex
 	version    int64
 	autodeploy bool
@@ -113,7 +115,7 @@ func (w *worker) Put(_ context.Context, u wire.SignedUpload, body []byte) error 
 }
 
 func (w *worker) PutFile(ctx context.Context, u wire.SignedUpload, path string) error {
-	b, err := os.ReadFile(path)
+	b, err := repofiles.Read(w.t, path)
 	if err != nil {
 		return err //nolint:wrapcheck // a test double
 	}
@@ -269,7 +271,7 @@ func newWorld(t *testing.T) *world {
 	}
 	return &world{
 		t: t, workspace: ws, checkout: filepath.Join(ws, source.Checkout), trace: trace, plan: plan, pool: pool,
-		w: &worker{version: 3},
+		w: &worker{t: t, version: 3},
 		environ: []string{
 			"PATH=" + bin + ":/usr/bin:/bin", "TRACE=" + trace, "PLAN=" + plan,
 			"OUTPUTS=" + outputs,
@@ -333,7 +335,7 @@ func (w *world) run() error {
 // traced is what the tool and the hooks wrote to $TRACE, by line.
 func (w *world) traced() []string {
 	w.t.Helper()
-	b, err := os.ReadFile(w.trace)
+	b, err := repofiles.Read(w.t, w.trace)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -449,7 +451,7 @@ func TestUnitExecAutodeploy(t *testing.T) {
 			t.Errorf("%s: %v, %v", name, info, err)
 		}
 	}
-	if b, err := os.ReadFile(filepath.Join(w.workspace, "secret.txt")); string(b) != "hidden" ||
+	if b, err := repofiles.Read(t, filepath.Join(w.workspace, "secret.txt")); string(b) != "hidden" ||
 		err != nil {
 		t.Errorf("secret.txt: %q, %v", b, err)
 	}

@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -21,6 +20,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/read"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // planned is one run whose changes document is doc, nil for a run that
@@ -61,8 +61,7 @@ func (p *planned) Settings(context.Context, kernel.AccountID, kernel.ULID) (stac
 // Terraform plan of one change of every type.
 func changesOf(t *testing.T) (*planned, Server, context.Context) {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "iac", "plan", "testdata",
-		"terraform", "all.json"))
+	b, err := repofiles.Read(t, filepath.Join("internal/iac/plan/testdata/terraform", "all.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

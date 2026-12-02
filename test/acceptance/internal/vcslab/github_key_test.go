@@ -9,9 +9,10 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func appKeyFixture(t *testing.T) ([]byte, []byte) {
@@ -90,7 +91,7 @@ func TestUnitAppHookKeyRefusesInvalidInputPrivately(t *testing.T) {
 // This permanently public synthetic key is never a provider credential. Its
 // independently computed HKDF vector pins the operator setup across releases.
 func TestUnitAppHookSetupVersionOneVector(t *testing.T) {
-	encoded, err := os.ReadFile("testdata/synthetic-app-key.pem")
+	encoded, err := repofiles.Read(t, "test/acceptance/internal/vcslab/testdata/synthetic-app-key.pem")
 	if err != nil {
 		t.Fatal(err)
 	}

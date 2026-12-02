@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
-	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -12,14 +12,15 @@ import (
 	"testing/fstest"
 
 	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // onDisk is test/lab/suites as the checkout holds it, without the Go files
 // that embed it.
 func onDisk(t *testing.T) fstest.MapFS {
 	t.Helper()
-	dir := filepath.Join("..", "suites")
-	entries, err := os.ReadDir(dir)
+	dir := "test/lab/suites"
+	entries, err := fs.ReadDir(repofiles.FS(t, "."), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +29,7 @@ func onDisk(t *testing.T) fstest.MapFS {
 		if strings.HasSuffix(e.Name(), ".go") {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		raw, err := repofiles.Read(t, filepath.Join(dir, e.Name()))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -58,14 +59,14 @@ func TestUnitEverySuiteFileLoads(t *testing.T) {
 		t.Error("the embedded suite files differ from test/lab/suites")
 	}
 	for _, s := range embedded.Suites() {
-		if _, err := os.Stat(filepath.Join("..", "..", "acceptance", filepath.FromSlash(s.Features))); err != nil {
+		if _, err := fs.Stat(repofiles.FS(t, "."), path.Join("test/acceptance", s.Features)); err != nil {
 			t.Errorf("%s: features %s: %v", s.Name, s.Features, err)
 		}
 		if s.Target != suite.TargetProcess {
 			t.Errorf("%s: target %s; every suite runs the process target until a deployed suite exists", s.Name, s.Target)
 		}
 		for _, r := range s.Roots {
-			if fi, err := os.Stat(filepath.Join("..", "..", "..", filepath.FromSlash(r))); err != nil || !fi.IsDir() {
+			if fi, err := fs.Stat(repofiles.FS(t, "."), r); err != nil || !fi.IsDir() {
 				t.Errorf("%s: root %s is no directory: %v", s.Name, r, err)
 			}
 		}
@@ -87,7 +88,7 @@ type batch struct {
 // partition has a suite that runs it.
 func TestUnitSuitesCoverEveryBatchAndPartition(t *testing.T) {
 	c := catalog(t)
-	paths, err := filepath.Glob(filepath.Join("..", "..", "terraform", "lab", "batches", "*.json"))
+	paths, err := fs.Glob(repofiles.FS(t, "."), "test/terraform/lab/batches/*.json")
 	if err != nil || len(paths) == 0 {
 		t.Fatalf("no batches: %v", err)
 	}
@@ -97,7 +98,7 @@ func TestUnitSuitesCoverEveryBatchAndPartition(t *testing.T) {
 	}
 	for _, p := range paths {
 		name := strings.TrimSuffix(filepath.Base(p), ".json")
-		raw, err := os.ReadFile(p)
+		raw, err := repofiles.Read(t, p)
 		if err != nil {
 			t.Fatal(err)
 		}

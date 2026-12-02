@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -17,17 +16,18 @@ import (
 
 	"github.com/weaveplatform/infraweave/api"
 	"github.com/weaveplatform/infraweave/internal/devtools/openapibundle"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // problems is the register of problem types, the one complete list of
 // slugs, each with the status and title its responses carry.
-const problems = "../docs/data/problems.json"
+const problems = "docs/data/problems.json"
 
 // renames is the register of reference names infraweave serves under
 // another name.
 //
 // ref: decision 0001
-const renames = "../docs/data/renames.json"
+const renames = "docs/data/renames.json"
 
 const problemPrefix = "urn:infraweave:problem:"
 
@@ -136,7 +136,7 @@ func problemTypes(t *testing.T) map[string]problem {
 
 func readRegister(t *testing.T, file string, v any) {
 	t.Helper()
-	b, err := os.ReadFile(file)
+	b, err := repofiles.Read(t, file)
 	if err != nil {
 		t.Fatal(err)
 	}

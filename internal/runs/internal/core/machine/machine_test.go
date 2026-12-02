@@ -3,16 +3,16 @@ package machine_test
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"slices"
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/machine"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // register is docs/data/run-transitions.json.
-const register = "../../../../../docs/data/run-transitions.json"
+const register = "docs/data/run-transitions.json"
 
 // record is one of the register's edges; runTypes is "all" or a list.
 type record struct {
@@ -30,7 +30,7 @@ var created = []kernel.RunType{
 
 func readRegister(t *testing.T) []record {
 	t.Helper()
-	b, err := os.ReadFile(register)
+	b, err := repofiles.Read(t, register)
 	if err != nil {
 		t.Fatal(err)
 	}

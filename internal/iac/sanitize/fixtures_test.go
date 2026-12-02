@@ -5,17 +5,18 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"os"
+	"io/fs"
 	"path/filepath"
 	"reflect"
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/iac/sanitize"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func TestUnitModernPlanFixtures(t *testing.T) {
-	const root = "../../../test/fixtures/plan-payloads"
-	data, err := os.ReadFile(filepath.Join(root, "manifest.json"))
+	const root = "test/fixtures/plan-payloads"
+	data, err := repofiles.Read(t, filepath.Join(root, "manifest.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,14 +28,14 @@ func TestUnitModernPlanFixtures(t *testing.T) {
 	if err := json.Unmarshal(data, &manifest); err != nil {
 		t.Fatal(err)
 	}
-	files, err := filepath.Glob(filepath.Join(root, "*", "plan.json"))
+	files, err := fs.Glob(repofiles.FS(t, "."), root+"/*/plan.json")
 	if err != nil || len(files) != 5 || len(manifest.Plans) != len(files) {
 		t.Fatalf("modern fixture inventory: %d, %v", len(files), err)
 	}
 	for _, file := range files {
 		name := filepath.Base(filepath.Dir(file))
 		t.Run(name, func(t *testing.T) {
-			raw, err := os.ReadFile(file)
+			raw, err := repofiles.Read(t, file)
 			if err != nil {
 				t.Fatal(err)
 			}

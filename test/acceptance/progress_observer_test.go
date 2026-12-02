@@ -17,6 +17,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 type progressTestWriter struct {
@@ -252,7 +253,7 @@ func TestUnitProgressTraceFileLifecycle(t *testing.T) {
 	if err := finish(result.status); err != nil {
 		t.Fatal(err)
 	}
-	body, err := os.ReadFile(filepath.Join(out, "progress.jsonl"))
+	body, err := repofiles.Read(t, filepath.Join(out, "progress.jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}

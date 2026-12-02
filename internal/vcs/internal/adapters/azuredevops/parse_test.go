@@ -3,13 +3,13 @@ package azuredevops_test
 import (
 	"encoding/json"
 	"net/http"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
 
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/azuredevops"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 const (
@@ -22,7 +22,7 @@ const (
 
 func azureFixture(t *testing.T, name string, edit func(map[string]any)) []byte {
 	t.Helper()
-	body, err := os.ReadFile("testdata/webhooks/" + name + ".json")
+	body, err := repofiles.Read(t, "internal/vcs/internal/adapters/azuredevops/testdata/webhooks/"+name+".json")
 	if err != nil {
 		t.Fatal(err)
 	}

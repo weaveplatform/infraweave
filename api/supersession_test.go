@@ -3,20 +3,21 @@ package api_test
 import (
 	"bufio"
 	"bytes"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // supersessions is the register of supersessions: what is not served, and
 // what is served although upstream deprecates it.
 //
 // ref: decision 0021
-const supersessions = "../docs/data/supersessions.json"
+const supersessions = "docs/data/supersessions.json"
 
 // excludedFields are the root fields the Deploy reference excludes, from
 // the Excluded table of its coverage.md. Every field the schema deprecates
@@ -24,7 +25,7 @@ const supersessions = "../docs/data/supersessions.json"
 // routing it.
 func excludedFields(t *testing.T) map[string]string {
 	t.Helper()
-	b, err := os.ReadFile("reference/spacelift/coverage.md")
+	b, err := repofiles.Read(t, "api/reference/spacelift/coverage.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +143,7 @@ func deprecatedEnumValues(t *testing.T) map[string][]string {
 			} `json:"__schema"` //nolint:tagliatelle // fixed by the GraphQL specification
 		}
 	}
-	readRegister(t, "reference/spacelift/introspection.json", &snap)
+	readRegister(t, "api/reference/spacelift/introspection.json", &snap)
 	out := map[string][]string{}
 	for _, ty := range snap.Data.Schema.Types {
 		for _, v := range ty.EnumValues {
@@ -308,7 +309,7 @@ func deprecatedFields(t *testing.T) map[string][]string {
 			} `json:"__schema"` //nolint:tagliatelle // fixed by the GraphQL specification
 		}
 	}
-	readRegister(t, "reference/spacelift/introspection.json", &snap)
+	readRegister(t, "api/reference/spacelift/introspection.json", &snap)
 	out := map[string][]string{}
 	for _, ty := range snap.Data.Schema.Types {
 		for _, f := range ty.Fields {

@@ -30,6 +30,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/agent/bootstrap"
 	"github.com/weaveplatform/infraweave/internal/agent/executor"
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 const (
@@ -369,11 +370,11 @@ func TestUnitRunPodReceivesItsStreamAndHandoffAndEnds(t *testing.T) {
 	k.mu.Lock()
 	paths, handoff := k.volumes[name], k.handoffs[name]
 	k.mu.Unlock()
-	main, err := os.ReadFile(filepath.Join(paths.Workspace, "source", "main.tf"))
+	main, err := repofiles.Read(t, filepath.Join(paths.Workspace, "source", "main.tf"))
 	if err != nil || string(main) != "# main\n" {
 		t.Fatalf("workspace %q %v", main, err)
 	}
-	if tool, err := os.ReadFile(filepath.Join(paths.Tools, "terraform")); err != nil || !bytes.Equal(tool, elf()) {
+	if tool, err := repofiles.Read(t, filepath.Join(paths.Tools, "terraform")); err != nil || !bytes.Equal(tool, elf()) {
 		t.Fatalf("tool %v", err)
 	}
 	if string(handoff) != `{"secret":"opened"}` {

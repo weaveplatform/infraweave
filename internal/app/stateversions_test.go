@@ -12,7 +12,6 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -28,6 +27,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
 	stateassembly "github.com/weaveplatform/infraweave/internal/state/assembly"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // statePublic is the public URL of the state tests' servers, which the
@@ -394,7 +394,7 @@ func TestAccStateSealed(t *testing.T) {
 			return err
 		}
 		files++
-		b, err := os.ReadFile(path)
+		b, err := repofiles.Read(t, path)
 		if err == nil && bytes.Contains(b, []byte(secret)) {
 			t.Errorf("%s holds the secret", path)
 		}
@@ -427,8 +427,7 @@ func TestAccStateSealed(t *testing.T) {
 
 func encryptedStateFixture(t *testing.T) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "test", "fixtures", "vendor-documents",
-		"opentofu", "state-encrypted.json"))
+	b, err := repofiles.Read(t, filepath.Join("test/fixtures/vendor-documents/opentofu", "state-encrypted.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

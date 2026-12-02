@@ -3,7 +3,6 @@ package suite_test
 import (
 	"errors"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -12,6 +11,7 @@ import (
 	messages "github.com/cucumber/messages/go/v34"
 
 	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func partitions(t *testing.T) *suite.Partitions {
@@ -28,7 +28,7 @@ func partitions(t *testing.T) *suite.Partitions {
 func scenarioTags(t *testing.T, dir string) map[string][]string {
 	t.Helper()
 	var paths []string
-	err := filepath.WalkDir(dir, func(p string, _ fs.DirEntry, err error) error {
+	err := repofiles.Walk(t, dir, func(p string, _ fs.DirEntry, err error) error {
 		if strings.HasSuffix(p, ".feature") {
 			paths = append(paths, p)
 		}
@@ -39,7 +39,7 @@ func scenarioTags(t *testing.T, dir string) map[string][]string {
 	}
 	out := map[string][]string{}
 	for _, p := range paths {
-		f, err := os.Open(p)
+		f, err := repofiles.Open(t, p)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -67,13 +67,13 @@ func scenarioTags(t *testing.T, dir string) map[string][]string {
 // ref: decision 0016
 func TestUnitFeaturePartitions(t *testing.T) {
 	p := partitions(t)
-	for name, tags := range scenarioTags(t, filepath.Join("..", "..", "acceptance", "features")) {
+	for name, tags := range scenarioTags(t, "test/acceptance/features") {
 		if _, err := p.Place(tags); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	unlisted := 0
-	for name, tags := range scenarioTags(t, filepath.Join("testdata", "partitions")) {
+	for name, tags := range scenarioTags(t, "test/lab/suite/testdata/partitions") {
 		if _, err := p.Place(tags); errors.Is(err, suite.ErrUnlistedTag) {
 			unlisted++
 		} else if err != nil || name != "unlisted.feature: A listed scenario" {

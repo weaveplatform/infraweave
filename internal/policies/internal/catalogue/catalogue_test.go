@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
-	"os"
 	"path"
 	"path/filepath"
 	"reflect"
@@ -19,6 +18,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func TestUnitCatalogueRefusesIncompleteOrCorruptEmbeddedPin(t *testing.T) {
@@ -61,7 +61,7 @@ func TestUnitCatalogueMatchesEveryCapturedMetadataAndProductionCompiler(t *testi
 			} `json:"response"`
 		} `json:"pages"`
 	}
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "test", "fixtures", "captures", "policy-catalogue", "response.json"))
+	raw, err := repofiles.Read(t, filepath.Join("test/fixtures/captures/policy-catalogue", "response.json"))
 	if err != nil || json.Unmarshal(raw, &capture) != nil {
 		t.Fatal("read recorded catalogue", err)
 	}

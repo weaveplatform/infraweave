@@ -13,6 +13,7 @@ import (
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/repo"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 type suiteCatalog = suite.Catalog
@@ -41,7 +42,7 @@ func git(t *testing.T, dir string, args ...string) string {
 func fixtureRepo(t *testing.T) (string, string) {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS(filepath.Join("testdata", "module"))); err != nil {
+	if err := os.CopyFS(dir, repofiles.FS(t, "internal/devtools/lab/plan/testdata/module")); err != nil {
 		t.Fatal(err)
 	}
 	git(t, dir, "init", "-q")
@@ -65,7 +66,7 @@ func write(t *testing.T, dir, name, content string) {
 func edit(t *testing.T, dir, name string) {
 	t.Helper()
 	p := filepath.Join(dir, filepath.FromSlash(name))
-	raw, err := os.ReadFile(p)
+	raw, err := repofiles.Read(t, p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,8 +77,9 @@ func edit(t *testing.T, dir, name string) {
 	write(t, dir, name, string(raw)+line)
 }
 
-func catalog() (*suite.Catalog, error) {
-	return suite.Parse(os.DirFS(filepath.Join("testdata", "suites")))
+func catalog(t *testing.T) (*suite.Catalog, error) {
+	t.Helper()
+	return suite.Parse(repofiles.FS(t, "internal/devtools/lab/plan/testdata/suites"))
 }
 
 // noGH fails every gh call, as gh does without a login.
@@ -85,8 +87,8 @@ func noGH(string) selection.GH {
 	return func(context.Context, ...string) ([]byte, error) { return nil, errors.New("gh: not logged in") }
 }
 
-func planner(dir string) Planner {
-	return Planner{Git: repo.Command, Go: graph.Go, GH: noGH, Catalog: catalog, Dir: dir}
+func planner(t *testing.T, dir string) Planner {
+	return Planner{Git: repo.Command, Go: graph.Go, GH: noGH, Catalog: func() (*suite.Catalog, error) { return catalog(t) }, Dir: dir}
 }
 
 func fixtureMaps(t *testing.T) string {

@@ -14,7 +14,7 @@ import (
 func registerInitializationToolingReplay(parent *testing.T, subsets map[string]func(*testing.T, *sdk.Client) []string, workers **harness.FeatureReplay) {
 	subsets["policy-initialization-tooling"] = func(t *testing.T, _ *sdk.Client) []string {
 		if *workers == nil {
-			*workers = harness.NewFeatureReplay(parent, append(slices.Clone(areas), registerCaptureWorkflow))
+			*workers = harness.NewFeatureReplay(parent, append(slices.Clone(areas), captureWorkflow(parent)))
 		}
 		contents, names := initializationToolingFeature(t)
 		(*workers).Run(t, "policy-initialization-tooling", contents, names)

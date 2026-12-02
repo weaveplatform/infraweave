@@ -5,18 +5,18 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/specref"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // TestUnitDocs is the check make docs-check runs over this repository.
 func TestUnitDocs(t *testing.T) {
-	found, err := Check(os.DirFS("../../.."))
+	found, err := Check(repofiles.FS(t, "."))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -713,11 +713,11 @@ func TestUnitCheckProductTags(t *testing.T) {
 // requires product and accepts only the products specref knows, and
 // infraweave for a tag of infraweave's own, which no reference has.
 func TestUnitCapabilitiesSchemaProduct(t *testing.T) {
-	schema, err := os.ReadFile("../../../docs/data/schema/capabilities.schema.json")
+	schema, err := repofiles.Read(t, "docs/data/schema/capabilities.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	common, err := os.ReadFile("../../../docs/data/schema/common.schema.json")
+	common, err := repofiles.Read(t, "docs/data/schema/common.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -767,11 +767,11 @@ func TestUnitCapabilitiesSchemaProduct(t *testing.T) {
 // description and https documentation URL, and an https image URL when it
 // has one.
 func TestUnitFeaturesSchemaPreview(t *testing.T) {
-	schema, err := os.ReadFile("../../../docs/data/schema/features.schema.json")
+	schema, err := repofiles.Read(t, "docs/data/schema/features.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	common, err := os.ReadFile("../../../docs/data/schema/common.schema.json")
+	common, err := repofiles.Read(t, "docs/data/schema/common.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}

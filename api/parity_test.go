@@ -2,7 +2,6 @@ package api_test
 
 import (
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/api"
 	"github.com/weaveplatform/infraweave/internal/devtools/specref"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // parityProduct is one product's parity inputs: its reference, embedded,
@@ -28,7 +28,7 @@ var (
 
 func (p parityProduct) baseline(t *testing.T) *specref.ParityBaseline {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Base(p.product.Baseline))
+	data, err := repofiles.Read(t, filepath.Join("api", filepath.Base(p.product.Baseline)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,11 +46,11 @@ func (p parityProduct) baseline(t *testing.T) *specref.ParityBaseline {
 // ref: decision 0001
 func (p parityProduct) registers(t *testing.T) *specref.ParityRegisters {
 	t.Helper()
-	renames, err := os.ReadFile(filepath.Join("..", "docs", "data", "renames.json"))
+	renames, err := repofiles.Read(t, filepath.Join("docs/data", "renames.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	sups, err := os.ReadFile(filepath.Join("..", "docs", "data", "supersessions.json"))
+	sups, err := repofiles.Read(t, filepath.Join("docs/data", "supersessions.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

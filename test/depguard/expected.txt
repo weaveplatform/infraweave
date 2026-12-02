@@ -20,6 +20,9 @@ internal/stacks/api/api.go api-packages github.com/weaveplatform/infraweave/inte
 internal/stacks/docs/docs.go devtools github.com/weaveplatform/infraweave/internal/devtools/specref
 internal/stacks/docs/docs.go graph-stacks github.com/weaveplatform/infraweave/internal/devtools/specref
 internal/stacks/leak/leak.go compiler github.com/weaveplatform/infraweave/internal/runs/internal/adapters
+internal/stacks/stacks_test.go forbidigo os.DirFS
+internal/stacks/stacks_test.go forbidigo os.Open
+internal/stacks/stacks_test.go forbidigo os.ReadFile
 internal/stacks/stacks_test.go forbidigo time.Sleep
 internal/stacks/wire/wire.go constructors github.com/weaveplatform/infraweave/internal/runs/assembly
 internal/stacks/wire/wire.go graph-stacks github.com/weaveplatform/infraweave/internal/runs/assembly
@@ -34,3 +37,5 @@ test/acceptance/internal/steps/api/api.go forbidigo time.Sleep
 test/deps/deps.go test-deps github.com/weaveplatform/infraweave/test/acceptance
 test/lab/suite/suite.go lab-suites github.com/weaveplatform/infraweave/internal/kernel
 test/lab/suite/suite.go lab-suites github.com/weaveplatform/infraweave/test/acceptance
+test/repofiles/repofiles.go test-repofiles github.com/weaveplatform/infraweave/internal/kernel
+test/repofiles/repofiles.go test-repofiles github.com/weaveplatform/infraweave/test/acceptance

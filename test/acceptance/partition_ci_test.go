@@ -9,6 +9,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 type partitionWorkflow struct {
@@ -56,7 +57,7 @@ type partitionStep struct {
 
 func partitionWorkflowAt(t *testing.T, name string) partitionWorkflow {
 	t.Helper()
-	raw, err := os.ReadFile("../../.github/workflows/" + name)
+	raw, err := repofiles.Read(t, ".github/workflows/"+name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +163,7 @@ func TestUnitCINativeAcceptanceIsRequired(t *testing.T) {
 			t.Errorf("native coverage and capture reports are not retained via %s=%s", required.key, required.value)
 		}
 	}
-	raw, err := os.ReadFile("../../Makefile")
+	raw, err := repofiles.Read(t, "Makefile")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +262,7 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 			t.Errorf("%s can omit its unique bounded execution receipt", name)
 		}
 	}
-	raw, err := os.ReadFile("../../Makefile")
+	raw, err := repofiles.Read(t, "Makefile")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +278,7 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 // waiting until the check timeout, and a diff gate that sees no change in
 // the queue would let the merge commit skip a job pull requests can skip.
 func TestUnitCIMergeQueueRunsTheFullGate(t *testing.T) {
-	raw, err := os.ReadFile("../../.github/workflows/quality-gate.yml")
+	raw, err := repofiles.Read(t, ".github/workflows/quality-gate.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +290,7 @@ func TestUnitCIMergeQueueRunsTheFullGate(t *testing.T) {
 	if err := yaml.Unmarshal(raw, &triggers); err != nil {
 		t.Fatal(err)
 	}
-	title, err := os.ReadFile("../../.github/workflows/pr-title-validation.yml")
+	title, err := repofiles.Read(t, ".github/workflows/pr-title-validation.yml")
 	if err != nil {
 		t.Fatal(err)
 	}

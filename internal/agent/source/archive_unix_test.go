@@ -24,6 +24,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/agent/client"
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // signature is the pre-signed URL's signature, which no error may name.
@@ -163,7 +164,7 @@ func TestUnitFetchArchive(t *testing.T) {
 		"main.tf": "one\n", "infra/main.tf": "one\n", "copy.tf": "one\n",
 		"deep/er/file.tf": "deep\n", "infra/run.sh": "#!/bin/sh\n",
 	} {
-		if b, err := os.ReadFile(filepath.Join(ws, Checkout, name)); err != nil || string(b) != want {
+		if b, err := repofiles.Read(t, filepath.Join(ws, Checkout, name)); err != nil || string(b) != want {
 			t.Errorf("%s: %q, %v", name, b, err)
 		}
 	}

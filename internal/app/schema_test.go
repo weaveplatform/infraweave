@@ -335,7 +335,7 @@ func schemaConventionProblems(t *testing.T, url string) []string {
 //
 // ref: decision 0004
 func TestAccSchemaDependencies(t *testing.T) {
-	graph := declaredGraph(readDepguardRules(t, "../../.golangci.yml"))
+	graph := declaredGraph(readDepguardRules(t, ".golangci.yml"))
 	if got := schemaDependencyProblems(t, sqltest.Empty, Streams(), graph); len(got) != 0 {
 		t.Errorf("schema dependencies:\n%s", strings.Join(got, "\n"))
 	}

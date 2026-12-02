@@ -1,7 +1,6 @@
 package api_test
 
 import (
-	"os"
 	"regexp"
 	"slices"
 	"testing"
@@ -9,6 +8,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/weaveplatform/infraweave/api"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // projectReference matches what only a reader of the repository can
@@ -77,7 +77,7 @@ func TestUnitServedProse(t *testing.T) {
 		t.Error(v)
 	}
 	for _, file := range []string{"operator.openapi.yaml", "worker.openapi.yaml"} {
-		b, err := os.ReadFile(file)
+		b, err := repofiles.Read(t, "api/"+file)
 		if err != nil {
 			t.Fatal(err)
 		}

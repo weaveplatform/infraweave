@@ -11,6 +11,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/agent/bootstrap"
 	"github.com/weaveplatform/infraweave/internal/agent/cli"
 	"github.com/weaveplatform/infraweave/internal/agent/initcommand"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func TestUnitRunnerBootstrapReceivesItsStream(t *testing.T) {
@@ -58,7 +59,7 @@ func TestUnitRunnerBootstrapReceivesItsStream(t *testing.T) {
 	if !strings.Contains(out, "received run 01KRUN at state version 2") || strings.Contains(out, "# main") {
 		t.Fatalf("output %q", out)
 	}
-	if b, err := os.ReadFile(filepath.Join(paths.Workspace, "main.tf")); err != nil || string(b) != "# main\n" {
+	if b, err := repofiles.Read(t, filepath.Join(paths.Workspace, "main.tf")); err != nil || string(b) != "# main\n" {
 		t.Fatalf("workspace %q %v", b, err)
 	}
 	if _, err := os.Stat(paths.Binary); err != nil {

@@ -10,6 +10,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port/sourcetest"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // TestAccSourceGitea checks that Source keeps the contract over a Gitea
@@ -53,7 +54,7 @@ func TestAccSourceGitea(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ca, err := os.ReadFile(g.CAFile)
+	ca, err := repofiles.Read(t, g.CAFile)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,6 +15,8 @@ import (
 	"testing"
 
 	"github.com/klauspost/compress/zstd"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 const (
@@ -120,7 +122,7 @@ func TestUnitStreamDeliversWorkspaceToolsAndRunner(t *testing.T) {
 	if got.Run != run || len(got.Tools) != 2 || got.Workspace.SHA256 != f.desc.SHA256 {
 		t.Fatalf("manifest %+v", got)
 	}
-	main, err := os.ReadFile(filepath.Join(f.paths.Workspace, "source", "main.tf"))
+	main, err := repofiles.Read(t, filepath.Join(f.paths.Workspace, "source", "main.tf"))
 	must(t, err)
 	if !strings.Contains(string(main), "terraform_data") {
 		t.Fatalf("main.tf %q", main)
@@ -129,13 +131,13 @@ func TestUnitStreamDeliversWorkspaceToolsAndRunner(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, body := range map[string][]byte{"terraform": terraform, "terragrunt": terragrunt} {
-		b, err := os.ReadFile(filepath.Join(f.paths.Tools, name))
+		b, err := repofiles.Read(t, filepath.Join(f.paths.Tools, name))
 		must(t, err)
 		if !bytes.Equal(b, body) {
 			t.Fatalf("%s differs", name)
 		}
 	}
-	bin, err := os.ReadFile(f.paths.Binary)
+	bin, err := repofiles.Read(t, f.paths.Binary)
 	must(t, err)
 	if string(bin) != "runner binary" {
 		t.Fatalf("binary %q", bin)

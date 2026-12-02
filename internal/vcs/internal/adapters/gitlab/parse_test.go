@@ -3,7 +3,6 @@ package gitlab_test
 import (
 	"encoding/json"
 	"net/http"
-	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -11,6 +10,7 @@ import (
 
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/gitlab"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 const noteTypeField = "noteable_type" //nolint:misspell // GitLab's documented field name.
@@ -19,7 +19,7 @@ const gitlabHead = "2222222222222222222222222222222222222222"
 
 func webhookFixture(t *testing.T, name string, edit func(map[string]any)) []byte {
 	t.Helper()
-	body, err := os.ReadFile("testdata/webhooks/" + name + ".json")
+	body, err := repofiles.Read(t, "internal/vcs/internal/adapters/gitlab/testdata/webhooks/"+name+".json")
 	if err != nil {
 		t.Fatal(err)
 	}

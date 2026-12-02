@@ -4,17 +4,17 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/iac/sanitize"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func actionFixture(t *testing.T) []byte {
 	t.Helper()
-	raw, err := os.ReadFile("../../../test/fixtures/plan-payloads/terraform-actions/plan.json")
+	raw, err := repofiles.Read(t, "test/fixtures/plan-payloads/terraform-actions/plan.json")
 	if err != nil {
 		t.Fatal(err)
 	}

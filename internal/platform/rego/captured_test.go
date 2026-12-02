@@ -2,11 +2,12 @@ package rego
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 type capturedExchange struct {
@@ -30,7 +31,7 @@ type capturedExchange struct {
 
 func captured(t *testing.T, path string) []capturedExchange {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("../../../test/fixtures", path))
+	raw, err := repofiles.Read(t, filepath.Join("test/fixtures", path))
 	if err != nil {
 		t.Fatal(err)
 	}

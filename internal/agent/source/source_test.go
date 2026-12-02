@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -27,6 +26,7 @@ import (
 	"github.com/go-git/go-git/v5/storage/memory"
 
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // The credential the test server takes.
@@ -209,7 +209,7 @@ func holdsNo(t *testing.T, dir, secret string) {
 		if err != nil || d.IsDir() || d.Type()&fs.ModeSymlink != 0 {
 			return err
 		}
-		b, err := os.ReadFile(path)
+		b, err := repofiles.Read(t, path)
 		if err == nil && strings.Contains(string(b), secret) {
 			t.Errorf("%s holds the credential", path)
 		}
@@ -239,11 +239,11 @@ func TestUnitFetchGit(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{"main.tf": "one\n", "infra/net.tf": "net\n"} {
-		if b, err := os.ReadFile(filepath.Join(dir, Checkout, name)); err != nil || string(b) != want {
+		if b, err := repofiles.Read(t, filepath.Join(dir, Checkout, name)); err != nil || string(b) != want {
 			t.Errorf("%s: %q, %v", name, b, err)
 		}
 	}
-	head, err := os.ReadFile(filepath.Join(dir, Checkout, ".git", "HEAD"))
+	head, err := repofiles.Read(t, filepath.Join(dir, Checkout, ".git", "HEAD"))
 	if err != nil || strings.TrimSpace(string(head)) != r.first {
 		t.Errorf("HEAD: %q, %v", head, err)
 	}
@@ -331,7 +331,7 @@ func TestUnitFetchBranches(t *testing.T) {
 	if err := fetcher().Fetch(t.Context(), dir, gitSpec(url, r.first, nil), nil); err != nil {
 		t.Fatal(err)
 	}
-	if b, err := os.ReadFile(filepath.Join(dir, Checkout, "main.tf")); err != nil || string(b) != "one\n" {
+	if b, err := repofiles.Read(t, filepath.Join(dir, Checkout, "main.tf")); err != nil || string(b) != "one\n" {
 		t.Fatalf("main.tf: %q, %v", b, err)
 	}
 	err := fetcher().Fetch(t.Context(), filepath.Join(t.TempDir(), "ws"),

@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
+	"io/fs"
 	"path/filepath"
 	"reflect"
 	"strconv"
@@ -15,6 +15,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/iac/plan"
 	"github.com/weaveplatform/infraweave/internal/iac/sanitize"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 const document = `{
@@ -162,10 +163,10 @@ func TestUnitPlanModes(t *testing.T) {
 }
 
 func TestUnitRecordedPlans(t *testing.T) {
-	root := filepath.Join("..", "..", "..", "test", "fixtures", "vendor-documents")
+	const root = "test/fixtures/vendor-documents"
 	files := []string{}
 	for _, pattern := range []string{"terraform/plan-*.json", "opentofu/plan-*.json", "terragrunt/json-out/*/tfplan.json"} {
-		found, err := filepath.Glob(filepath.Join(root, filepath.FromSlash(pattern)))
+		found, err := fs.Glob(repofiles.FS(t, "."), root+"/"+pattern)
 		if err != nil || len(found) == 0 {
 			t.Fatalf("fixture pattern %s: %v", pattern, err)
 		}
@@ -177,7 +178,7 @@ func TestUnitRecordedPlans(t *testing.T) {
 	for _, file := range files {
 		for _, mode := range []sanitize.Mode{sanitize.Default, sanitize.Smart, sanitize.None} {
 			t.Run(filepath.ToSlash(file)+"/"+string(mode), func(t *testing.T) {
-				data, err := os.ReadFile(file)
+				data, err := repofiles.Read(t, file)
 				if err != nil {
 					t.Fatal(err)
 				}

@@ -6,19 +6,19 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/iac/sanitize"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-const developmentActions = "../../../test/fixtures/plan-payloads/terraform-deferred-actions-development/"
+const developmentActions = "test/fixtures/plan-payloads/terraform-deferred-actions-development/"
 
 func TestUnitActualDevelopmentDeferredActions(t *testing.T) {
 	for _, name := range []string{"plan.json", "count-unknown/plan.json"} {
-		raw, err := os.ReadFile(developmentActions + name)
+		raw, err := repofiles.Read(t, developmentActions+name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -107,7 +107,7 @@ func TestUnitDeferredActionWrapperRefusals(t *testing.T) {
 }
 
 func TestUnitDevelopmentProducerProvenance(t *testing.T) {
-	data, err := os.ReadFile(developmentActions + "provenance.json")
+	data, err := repofiles.Read(t, developmentActions+"provenance.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestUnitDevelopmentProducerProvenance(t *testing.T) {
 	}
 	for name, want := range record.Files {
 		t.Run(name, func(t *testing.T) {
-			raw, err := os.ReadFile(developmentActions + name)
+			raw, err := repofiles.Read(t, developmentActions+name)
 			if err != nil {
 				t.Fatal(err)
 			}

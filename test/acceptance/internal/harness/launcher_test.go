@@ -13,6 +13,7 @@ import (
 	"github.com/moby/moby/client"
 
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // TestAccSharedImageLifecycle keeps both owners' real containers alive,
@@ -30,7 +31,7 @@ func TestAccSharedImageLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	previousBody, err := os.ReadFile(filepath.Join(root, "test/fixtures/runner-images/previous.json"))
+	previousBody, err := repofiles.Read(t, filepath.Join(root, "test/fixtures/runner-images/previous.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,7 +7,6 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -18,6 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/pkg/sdk"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func TestUnitPolicyApprovalRejectionsHasExecutableRESTReplay(t *testing.T) {
@@ -43,7 +43,7 @@ func captureReplayRegistry(parent *testing.T) (map[string]func(*testing.T, *sdk.
 	var workers *harness.FeatureReplay
 	full["policy-approval-rejections"] = func(t *testing.T, _ *sdk.Client) {
 		if workers == nil {
-			registered := append(slices.Clone(areas), registerCaptureWorkflow)
+			registered := append(slices.Clone(areas), captureWorkflow(parent))
 			workers = harness.NewFeatureReplay(parent, registered)
 		}
 		contents, names := approvalCaptureFeature(t)
@@ -54,7 +54,7 @@ func captureReplayRegistry(parent *testing.T) (map[string]func(*testing.T, *sdk.
 		executed := management(t, client)
 		verifyApprovalCapturePrograms(t)
 		if workers == nil {
-			workers = harness.NewFeatureReplay(parent, append(slices.Clone(areas), registerCaptureWorkflow))
+			workers = harness.NewFeatureReplay(parent, append(slices.Clone(areas), captureWorkflow(parent)))
 		}
 		contents, names := approvalCaptureFeature(t)
 		workers.Run(t, "policy-free-tier-management", contents, names)
@@ -65,7 +65,7 @@ func captureReplayRegistry(parent *testing.T) (map[string]func(*testing.T, *sdk.
 	registerPolicyToolingCaptureReplays(parent, full, subsets, &workers)
 	full["policy-simulation"] = func(t *testing.T, _ *sdk.Client) {
 		if workers == nil {
-			workers = harness.NewFeatureReplay(parent, append(slices.Clone(areas), registerCaptureWorkflow))
+			workers = harness.NewFeatureReplay(parent, append(slices.Clone(areas), captureWorkflow(parent)))
 		}
 		name := "policy simulation hashes the recorded values through the public simulator"
 		contents := []byte(`@postgres @objectstore
@@ -168,8 +168,13 @@ func approvalCaptureFeature(t *testing.T) ([]byte, []string) {
 	return []byte(background), names
 }
 
-func registerCaptureWorkflow(sc *godog.ScenarioContext, w *harness.World) {
-	s := &captureWorkflowSteps{w: w}
+func captureWorkflow(tb testing.TB) func(*godog.ScenarioContext, *harness.World) {
+	return func(sc *godog.ScenarioContext, w *harness.World) {
+		registerCaptureWorkflow(sc, &captureWorkflowSteps{tb: tb, w: w})
+	}
+}
+
+func registerCaptureWorkflow(sc *godog.ScenarioContext, s *captureWorkflowSteps) {
 	sc.Step(`^the capture's stack and policy inventories are kept$`, s.keep)
 	sc.Step(`^the capture's stack and policy inventories are restored$`, s.restored)
 	sc.Step(`^the approval rejections captured rejection reviews run "(\w+)" in "(UNCONFIRMED|PENDING_REVIEW)"$`, s.reject)
@@ -181,6 +186,7 @@ func registerCaptureWorkflow(sc *godog.ScenarioContext, w *harness.World) {
 }
 
 type captureWorkflowSteps struct {
+	tb     testing.TB
 	w      *harness.World
 	before map[string][]string
 }
@@ -244,7 +250,7 @@ func (s *captureWorkflowSteps) restored(ctx context.Context) error {
 	return nil
 }
 
-func recordedWorkflow(id string) (workflowCapture, map[string]string, error) {
+func recordedWorkflow(tb testing.TB, id string) (workflowCapture, map[string]string, error) {
 	var capture workflowCapture
 	var reviews struct {
 		Exchanges []struct {
@@ -258,7 +264,7 @@ func recordedWorkflow(id string) (workflowCapture, map[string]string, error) {
 			} `json:"response"`
 		} `json:"exchanges"`
 	}
-	data, err := os.ReadFile(filepath.Join(capturesRoot, id, harness.ResponseFile))
+	data, err := repofiles.Read(tb, filepath.Join(capturesRoot, id, harness.ResponseFile))
 	if err != nil {
 		return capture, nil, fmt.Errorf("read the approval rejections capture: %w", err)
 	}
@@ -282,7 +288,7 @@ func (s *captureWorkflowSteps) reject(ctx context.Context, name, state string) e
 }
 
 func (s *captureWorkflowSteps) reviewRecorded(ctx context.Context, captureID, name, state string) error {
-	_, notes, err := recordedWorkflow(captureID)
+	_, notes, err := recordedWorkflow(s.tb, captureID)
 	if err != nil {
 		return err
 	}
@@ -305,7 +311,7 @@ func (s *captureWorkflowSteps) reviewRecorded(ctx context.Context, captureID, na
 }
 
 func (s *captureWorkflowSteps) rejection(_ context.Context, name, state string) error {
-	capture, _, err := recordedWorkflow("policy-approval-rejections")
+	capture, _, err := recordedWorkflow(s.tb, "policy-approval-rejections")
 	if err != nil {
 		return err
 	}

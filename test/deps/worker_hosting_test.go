@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func workersFixture(owner, batch string, providers ...string) map[string]any {
@@ -28,7 +30,7 @@ func workersFixture(owner, batch string, providers ...string) map[string]any {
 // batch; test_cloudlab.py asserts its own output has the same shape, so a
 // change on either side fails one of the two suites.
 func TestUnitWorkersManifestReadsTheCoordinatorsFile(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("testdata", "workers.json"))
+	raw, err := repofiles.Read(t, filepath.Join("test/deps/testdata", "workers.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,23 +5,25 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"os"
+	"io/fs"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // Every recorded full TF/Tofu plan must keep every change key and type through
 // the narrowed policy block, while unrelated sections stay in the artifact.
 func TestUnitProjectRecordedPlans(t *testing.T) {
-	files, err := filepath.Glob("../../../iac/plan/testdata/*/*.json")
+	files, err := fs.Glob(repofiles.FS(t, "."), "internal/iac/plan/testdata/*/*.json")
 	if err != nil || len(files) != 6 {
 		t.Fatalf("recorded plan inventory: %d, %v", len(files), err)
 	}
 	for _, file := range files {
 		t.Run(file, func(t *testing.T) {
-			raw, err := os.ReadFile(file)
+			raw, err := repofiles.Read(t, file)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -186,13 +188,13 @@ func TestUnitProjectTerragruntPlans(t *testing.T) {
 // Modern full-artifact families deliberately have no policy-visible member.
 // Every recorded plan still retains all three published sections and JSON types.
 func TestUnitProjectPayloadFixtures(t *testing.T) {
-	files, err := filepath.Glob("../../../../test/fixtures/plan-payloads/*/plan.json")
+	files, err := fs.Glob(repofiles.FS(t, "."), "test/fixtures/plan-payloads/*/plan.json")
 	if err != nil || len(files) != 5 {
 		t.Fatalf("modern plan fixture inventory: %d, %v", len(files), err)
 	}
 	for _, file := range files {
 		t.Run(filepath.Base(filepath.Dir(file)), func(t *testing.T) {
-			raw, err := os.ReadFile(file)
+			raw, err := repofiles.Read(t, file)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/agent/phaseinputs"
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // probe appends name, the values of the variables, and whether each of
@@ -88,7 +89,7 @@ func TestUnitExecPhaseInputsFollowThePhases(t *testing.T) {
 		strings.Contains(out, "write-t0ken-secret") || strings.Contains(out, "writer-c0ntent") {
 		t.Errorf("output:\n%s", out)
 	}
-	if b, err := os.ReadFile(write); string(b) != "writer-c0ntent" || err != nil {
+	if b, err := repofiles.Read(t, write); string(b) != "writer-c0ntent" || err != nil {
 		t.Errorf("write.json: %q, %v", b, err)
 	}
 	if info, err := os.Stat(write); err != nil || info.Mode().Perm() != 0o400 {

@@ -24,6 +24,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/signer"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/signer/azurekv"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/signer/signertest"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 const (
@@ -154,7 +155,7 @@ func TestUnitAzureKV(t *testing.T) {
 // answers, once the live test has recorded them, with the key version
 // they name.
 func TestUnitAzureKVRecorded(t *testing.T) {
-	raw, err := os.ReadFile(fixture)
+	raw, err := repofiles.Read(t, "internal/platform/crypt/signer/azurekv/"+fixture)
 	if errors.Is(err, os.ErrNotExist) {
 		t.Skipf("%s is not recorded yet: run TestAccAzureKVLive with %s=1", fixture, RecordEnv)
 	}

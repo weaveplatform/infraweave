@@ -15,7 +15,7 @@ const ignoredCaptureCleanup = "ignored history cleanup cleans its local stack an
 func registerIgnoredCaptureReplay(parent *testing.T, subsets map[string]func(*testing.T, *sdk.Client) []string, workers **harness.FeatureReplay) {
 	subsets["policy-ignored-history-cleanup"] = func(t *testing.T, _ *sdk.Client) []string {
 		if *workers == nil {
-			*workers = harness.NewFeatureReplay(parent, append(slices.Clone(areas), registerCaptureWorkflow))
+			*workers = harness.NewFeatureReplay(parent, append(slices.Clone(areas), captureWorkflow(parent)))
 		}
 		body, err := json.Marshal(capturedWorkflowPolicy(t, "policy-ignored-history-cleanup"))
 		if err != nil {

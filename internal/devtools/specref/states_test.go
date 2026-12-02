@@ -1,13 +1,14 @@
 package specref
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // statesCapabilities is a capabilities register over parityReference. Five
@@ -39,7 +40,7 @@ const statesTerraform = `{
 
 func readStates(t *testing.T) []CapabilityState {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("testdata", "states", "cucumber.json"))
+	data, err := repofiles.Read(t, filepath.Join("internal/devtools/specref/testdata/states", "cucumber.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +60,7 @@ func readStates(t *testing.T) []CapabilityState {
 }
 
 func TestUnitReadCucumber(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("testdata", "states", "cucumber.json"))
+	data, err := repofiles.Read(t, filepath.Join("internal/devtools/specref/testdata/states", "cucumber.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

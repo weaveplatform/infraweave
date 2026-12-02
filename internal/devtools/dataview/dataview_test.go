@@ -12,6 +12,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	catalogue "github.com/weaveplatform/infraweave/internal/features"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func TestUnitRender(t *testing.T) {
@@ -110,7 +111,7 @@ func TestUnitWrite(t *testing.T) {
 	if err := Write(dir, out); err != nil {
 		t.Fatal(err)
 	}
-	b, err := os.ReadFile(out)
+	b, err := repofiles.Read(t, out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,12 +124,12 @@ func TestUnitWrite(t *testing.T) {
 // committed registers render, so go test catches a register edit made
 // without make generate.
 func TestUnitCommittedView(t *testing.T) {
-	root := filepath.Join("..", "..", "..")
-	f, err := os.ReadFile(filepath.Join(root, "docs", "data", FeaturesFile))
+	root := "."
+	f, err := repofiles.Read(t, filepath.Join(root, "docs", "data", FeaturesFile))
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := os.ReadFile(filepath.Join(root, "docs", "data", CapabilitiesFile))
+	c, err := repofiles.Read(t, filepath.Join(root, "docs", "data", CapabilitiesFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +137,7 @@ func TestUnitCommittedView(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	committed, err := os.ReadFile(filepath.Join(root, "docs", "implementation", "tiers.md"))
+	committed, err := repofiles.Read(t, filepath.Join(root, "docs", "implementation", "tiers.md"))
 	if err != nil {
 		t.Fatal(err)
 	}

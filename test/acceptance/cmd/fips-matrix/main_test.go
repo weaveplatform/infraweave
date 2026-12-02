@@ -2,12 +2,12 @@ package main
 
 import (
 	"bytes"
-	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func TestUnitMatrixIncludesNativeAndEveryCataloguePartitionExactlyOnce(t *testing.T) {
@@ -47,7 +47,7 @@ func TestUnitMatrixMatchesTheLabGolden(t *testing.T) {
 	if err := write(&out); err != nil {
 		t.Fatal(err)
 	}
-	golden, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "internal", "devtools", "lab", "testdata", "matrix.json"))
+	golden, err := repofiles.Read(t, filepath.Join("internal/devtools/lab/testdata", "matrix.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

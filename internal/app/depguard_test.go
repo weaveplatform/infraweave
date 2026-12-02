@@ -3,13 +3,14 @@ package app
 import (
 	"io/fs"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 const module = "github.com/weaveplatform/infraweave"
@@ -45,7 +46,7 @@ func (r depguardRule) denies(pkg string) bool {
 
 func readDepguardRules(t *testing.T, path string) map[string]depguardRule {
 	t.Helper()
-	data, err := os.ReadFile(path)
+	data, err := repofiles.Read(t, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,8 +121,8 @@ func depguardProblems(rules map[string]depguardRule, internal fs.FS) ([]string, 
 }
 
 func TestUnitDepguardFixtures(t *testing.T) {
-	rules := readDepguardRules(t, "../../.golangci.yml")
-	got, err := depguardProblems(rules, os.DirFS(".."))
+	rules := readDepguardRules(t, ".golangci.yml")
+	got, err := depguardProblems(rules, repofiles.FS(t, "internal"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +217,7 @@ func TestUnitDepguardFixtures(t *testing.T) {
 		})
 	}
 
-	if _, err := depguardProblems(rules, os.DirFS(t.TempDir()+"/missing")); err == nil {
+	if _, err := depguardProblems(rules, repofiles.FS(t, t.TempDir()+"/missing")); err == nil {
 		t.Error("an unreadable internal/ must fail")
 	}
 }

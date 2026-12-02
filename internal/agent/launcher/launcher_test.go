@@ -41,6 +41,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
 	"github.com/weaveplatform/infraweave/internal/agent/workspace"
 	"github.com/weaveplatform/infraweave/internal/platform/observe"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // logs is the launcher's log, which its goroutines write together.
@@ -444,7 +445,7 @@ func TestUnitLauncherExecutesARun(t *testing.T) {
 			t.Fatalf("handoff: %+v", h)
 		}
 		w.wantPoll(t, true, "run-1", nil)
-		state, err := os.ReadFile(filepath.Join(w.dir, "worker.json"))
+		state, err := repofiles.Read(t, filepath.Join(w.dir, "worker.json"))
 		if err != nil || !strings.Contains(string(state), `"run":"run-1"`) {
 			t.Fatalf("worker.json: %s, %v", state, err)
 		}
@@ -469,7 +470,7 @@ func TestUnitLauncherExecutesARun(t *testing.T) {
 		}
 		w.answer(wire.PollResult{})
 		w.wantPoll(t, false, "", nil)
-		state, err = os.ReadFile(filepath.Join(w.dir, "worker.json"))
+		state, err = repofiles.Read(t, filepath.Join(w.dir, "worker.json"))
 		if err != nil || strings.Contains(string(state), `"run":`) {
 			t.Fatalf("worker.json once the exit is reported: %s, %v", state, err)
 		}

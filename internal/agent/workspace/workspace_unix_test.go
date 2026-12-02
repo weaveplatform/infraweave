@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/agent/workspace"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // tree writes files, by slash path, under a new directory and answers it.
@@ -55,7 +56,7 @@ func contents(t *testing.T, dir string) map[string]string {
 			out[rel] = "/"
 			return nil
 		}
-		b, err := os.ReadFile(p)
+		b, err := repofiles.Read(t, p)
 		out[rel] = string(b)
 		return err
 	})

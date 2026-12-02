@@ -1,15 +1,16 @@
 package dataview
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func documentFixture(t *testing.T, name string) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "implementation", "testdata", "dataview", name))
+	data, err := repofiles.Read(t, filepath.Join("docs/implementation/testdata/dataview", name))
 	if err != nil {
 		t.Fatal(err)
 	}

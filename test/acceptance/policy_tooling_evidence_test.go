@@ -4,12 +4,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 var policyToolingCaptures = []string{"policy-access-retirement", "policy-login-session-contract", "policy-initialization-tooling", "policy-sampling-tooling", "policy-page-tooling"}
@@ -267,7 +268,7 @@ func checkToolingPage(t *testing.T, exchanges []toolingExchange) {
 	if !reflect.DeepEqual(counts, map[string]int{"PLAN": 1, "NOTIFICATION": 0}) {
 		t.Fatalf("browser detail attachment counts = %v", counts)
 	}
-	notification, err := os.ReadFile(filepath.Join(capturesRoot, "policy-page-tooling", "ui-notification.txt"))
+	notification, err := repofiles.Read(t, filepath.Join(capturesRoot, "policy-page-tooling", "ui-notification.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -17,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/vendorsfixtures"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // releases are 25 releases newest first, as HashiCorp's API lists them:
@@ -124,7 +124,7 @@ func TestUnitRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	read := func(name string, body any) vendorsfixtures.Fixture {
-		raw, err := os.ReadFile(filepath.Join(dir, name+".json"))
+		raw, err := repofiles.Read(t, filepath.Join(dir, name+".json"))
 		if err != nil {
 			t.Fatal(err)
 		}

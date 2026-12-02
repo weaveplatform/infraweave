@@ -12,6 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/agent/backend"
 	"github.com/weaveplatform/infraweave/internal/agent/handoff"
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // tree writes files, each path with / separators to its content, under a
@@ -54,7 +55,7 @@ func written(t *testing.T, root string) map[string]string {
 		if err != nil || d.Name() != backend.File {
 			return err
 		}
-		b, err := os.ReadFile(p)
+		b, err := repofiles.Read(t, p)
 		rel, _ := filepath.Rel(root, p)
 		out[filepath.ToSlash(rel)] = string(b)
 		return err
@@ -115,16 +116,17 @@ func TestUnitBackendUnits(t *testing.T) {
 		}))
 	}
 	for _, name := range []string{backend.File, "a/b/" + backend.File} {
-		golden := filepath.Join("testdata", "units", filepath.FromSlash(name))
+		golden := filepath.Join("internal/agent/backend/testdata/units", filepath.FromSlash(name))
 		if *update {
-			if err := os.MkdirAll(filepath.Dir(golden), 0o750); err != nil {
+			out := filepath.Join(repofiles.Root(t), golden)
+			if err := os.MkdirAll(filepath.Dir(out), 0o750); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(golden, []byte(got[name]), 0o600); err != nil {
+			if err := os.WriteFile(out, []byte(got[name]), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}
-		want, err := os.ReadFile(golden)
+		want, err := repofiles.Read(t, golden)
 		if err != nil {
 			t.Fatalf("%v (run go test -update)", err)
 		}

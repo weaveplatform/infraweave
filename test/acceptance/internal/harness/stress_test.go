@@ -7,12 +7,13 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // TestUnitParseStress checks each stress EnvStress names, a value out of
@@ -200,7 +201,7 @@ func TestUnitWriteRefusals(t *testing.T) {
 	if err != nil || total != want {
 		t.Fatalf("writeRefusals = %+v, %v", total, err)
 	}
-	data, err := os.ReadFile(filepath.Join(out, RefusalsFile))
+	data, err := repofiles.Read(t, filepath.Join(out, RefusalsFile))
 	if err != nil {
 		t.Fatal(err)
 	}

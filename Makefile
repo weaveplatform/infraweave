@@ -64,7 +64,7 @@ FIXTURE_LINT = $(GOLANGCI_LINT) run --config $(CURDIR)/.golangci.yml --fix=false
 	--show-stats=false --output.text.path=stdout --output.text.colors=false \
 	--output.text.print-issued-lines=false --output.sarif.path=/dev/null
 
-## lint-fixtures: prove each depguard rule and the time.Sleep ban fire, on the test/depguard module
+## lint-fixtures: prove each depguard rule, the time.Sleep ban and the read ban fire, on the test/depguard module
 lint-fixtures:
 	@cd $(DEPGUARD_FIXTURES) && { \
 		$(FIXTURE_LINT) $$($(GO) list -e ./... | grep -v '/leak$$' | sed 's|^$(MODULE)|.|'); \

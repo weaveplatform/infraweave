@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 var update = flag.Bool("update", false, "rewrite the journal-*.json golden files")
@@ -84,7 +85,7 @@ func localJournal(t *testing.T, dir string) {
 // mean regardless of key order.
 func decoded(t *testing.T, path string) any {
 	t.Helper()
-	b, err := os.ReadFile(path)
+	b, err := repofiles.Read(t, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,24 +104,24 @@ func TestUnitGoJournalsMatchTheirGoldenAndPythonsMeaning(t *testing.T) {
 		dir := t.TempDir()
 		build(t, dir)
 		written := filepath.Join(dir, journal.File)
-		got, err := os.ReadFile(written)
+		got, err := repofiles.Read(t, written)
 		if err != nil {
 			t.Fatal(err)
 		}
-		golden := filepath.Join("testdata", "journal-"+kind+".json")
+		golden := filepath.Join("internal/devtools/lab/journal/testdata", "journal-"+kind+".json")
 		if *update {
-			if err := os.WriteFile(golden, got, 0o600); err != nil {
+			if err := os.WriteFile(filepath.Join(repofiles.Root(t), golden), got, 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}
-		want, err := os.ReadFile(golden)
+		want, err := repofiles.Read(t, golden)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if !bytes.Equal(got, want) {
 			t.Errorf("%s journal:\n%s\ngolden:\n%s", kind, got, want)
 		}
-		if python := filepath.Join("testdata", "labctl-"+kind+".json"); !reflect.DeepEqual(decoded(t, written), decoded(t, python)) {
+		if python := filepath.Join("internal/devtools/lab/journal/testdata", "labctl-"+kind+".json"); !reflect.DeepEqual(decoded(t, written), decoded(t, python)) {
 			t.Errorf("the %s journal means something other than %s", kind, python)
 		}
 		if info, err := os.Stat(written); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
@@ -133,9 +134,9 @@ func TestUnitGoJournalsMatchTheirGoldenAndPythonsMeaning(t *testing.T) {
 // lost.
 func TestUnitPythonJournalsRoundTrip(t *testing.T) {
 	for _, kind := range []string{"local", "cloud"} {
-		src := filepath.Join("testdata", "labctl-"+kind+".json")
+		src := filepath.Join("internal/devtools/lab/journal/testdata", "labctl-"+kind+".json")
 		dir := t.TempDir()
-		b, err := os.ReadFile(src)
+		b, err := repofiles.Read(t, src)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -170,7 +171,7 @@ func TestUnitPythonJournalsRoundTrip(t *testing.T) {
 func readFixture(t *testing.T, name string) *journal.Deployment {
 	t.Helper()
 	dir := t.TempDir()
-	b, err := os.ReadFile(filepath.Join("testdata", name))
+	b, err := repofiles.Read(t, filepath.Join("internal/devtools/lab/journal/testdata", name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,7 +319,7 @@ func TestUnitRecords(t *testing.T) {
 }
 `,
 	} {
-		got, err := os.ReadFile(filepath.Join(dir, name))
+		got, err := repofiles.Read(t, filepath.Join(dir, name))
 		if err != nil || string(got) != want {
 			t.Errorf("%s =\n%s, %v; want\n%s", name, got, err, want)
 		}

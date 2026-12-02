@@ -3,7 +3,7 @@ package combine
 import (
 	"bytes"
 	"encoding/json"
-	"os"
+	"io/fs"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -12,11 +12,12 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func fixtureDocument(t *testing.T, path string) []byte {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("../../../../test/fixtures", path))
+	b, err := repofiles.Read(t, filepath.Join("test/fixtures", path))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +61,7 @@ func TestUnitRecordedDecisions(t *testing.T) {
 		t.Fatal(err)
 	}
 	const root = "vendor-documents/opa/"
-	paths, err := filepath.Glob("../../../../test/fixtures/" + root + "eval/*.json")
+	paths, err := fs.Glob(repofiles.FS(t, "."), "test/fixtures/"+root+"eval/*.json")
 	if err != nil {
 		t.Fatal(err)
 	}

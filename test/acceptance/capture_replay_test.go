@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -18,16 +19,25 @@ import (
 	"github.com/weaveplatform/infraweave/pkg/sdk"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-var capturesRoot = filepath.Join(harness.RepoRoot, "test", "fixtures", "captures")
+// capturesRoot is absolute so that it names one directory for readers
+// that resolve relative paths against different roots.
+var capturesRoot = func() string {
+	abs, err := filepath.Abs(filepath.Join(harness.RepoRoot, "test", "fixtures", "captures"))
+	if err != nil {
+		panic(err)
+	}
+	return abs
+}()
 
 // captureEntries reads the capture records of the open-questions register.
 //
 // ref: report 30
 func captureEntries(t *testing.T) map[string]bool {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(harness.RepoRoot, "docs", "data", "open-questions.json"))
+	data, err := repofiles.Read(t, "docs/data/open-questions.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +265,7 @@ func TestUnitAwaitedCaptures(t *testing.T) {
 		}
 		for _, feature := range features {
 			path, scenario, _ := strings.Cut(feature, "#")
-			data, err := os.ReadFile(filepath.Join("features", path))
+			data, err := repofiles.Read(t, filepath.Join("test/acceptance/features", path))
 			if err != nil {
 				t.Errorf("%s awaits with %s: %v", id, feature, err)
 				continue
@@ -339,12 +349,12 @@ func TestUnitLoadCaptures(t *testing.T) {
 	if err != nil || len(captures) == 0 || captures[0].Name != harness.ExampleCapture {
 		t.Fatalf("LoadCaptures = %v, %v", captures, err)
 	}
-	example, err := os.ReadDir(filepath.Join(capturesRoot, harness.ExampleCapture))
+	example, err := fs.ReadDir(repofiles.FS(t, filepath.Join(capturesRoot, harness.ExampleCapture)), ".")
 	if err != nil {
 		t.Fatal(err)
 	}
 	read := func(name string) string {
-		b, err := os.ReadFile(filepath.Join(capturesRoot, harness.ExampleCapture, name))
+		b, err := repofiles.Read(t, filepath.Join(capturesRoot, harness.ExampleCapture, name))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -423,7 +433,7 @@ func TestUnitLoadCaptures(t *testing.T) {
 // record, so a renamed copy of a capture cannot count it twice.
 func TestUnitLoadCapturesRefusesSharedEntry(t *testing.T) {
 	root := t.TempDir()
-	example, err := os.ReadDir(filepath.Join(capturesRoot, harness.ExampleCapture))
+	example, err := fs.ReadDir(repofiles.FS(t, filepath.Join(capturesRoot, harness.ExampleCapture)), ".")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -432,7 +442,7 @@ func TestUnitLoadCapturesRefusesSharedEntry(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, e := range example {
-			b, err := os.ReadFile(filepath.Join(capturesRoot, harness.ExampleCapture, e.Name()))
+			b, err := repofiles.Read(t, filepath.Join(capturesRoot, harness.ExampleCapture, e.Name()))
 			if err != nil {
 				t.Fatal(err)
 			}

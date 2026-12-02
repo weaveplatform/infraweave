@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
-	"os"
+	"io/fs"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -12,6 +12,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/iac/iactest"
 	"github.com/weaveplatform/infraweave/internal/iac/plan"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // planned is a planned change of address's resource of type t.
@@ -235,7 +236,7 @@ func TestUnitPlanDrift(t *testing.T) {
 			}
 			roundTrip(t, c.Document)
 		}
-		doc, err := os.ReadFile(filepath.Join(vendorDocuments, dir, "plan-change.json"))
+		doc, err := repofiles.Read(t, filepath.Join("test/fixtures/vendor-documents", dir, "plan-change.json"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -396,12 +397,12 @@ func refusal(err error) bool {
 // FuzzPlan holds Parse and Read to roundTrip on any document. Its seeds are
 // the recorded plans and every document the tests above name.
 func FuzzPlan(f *testing.F) {
-	recorded, err := filepath.Glob(filepath.Join("testdata", "*", "*.json"))
+	recorded, err := fs.Glob(repofiles.FS(f, "."), "internal/iac/plan/testdata/*/*.json")
 	if err != nil || len(recorded) == 0 {
 		f.Fatalf("the recorded plans: %v, %d of them", err, len(recorded))
 	}
 	for _, path := range recorded {
-		doc, err := os.ReadFile(path)
+		doc, err := repofiles.Read(f, path)
 		if err != nil {
 			f.Fatal(err)
 		}

@@ -24,7 +24,7 @@ func flags(cmd *cobra.Command) (Settings, error) {
 
 func runPlan(t *testing.T, dir string, args ...string) (string, error) {
 	t.Helper()
-	cmd := NewCommand(flags, planner(dir))
+	cmd := NewCommand(flags, planner(t, dir))
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
@@ -83,7 +83,7 @@ func TestUnitPlanCommand(t *testing.T) {
 	if _, err := runPlan(t, t.TempDir(), "--base", base); err == nil {
 		t.Error("a plan outside a repository passed")
 	}
-	cmd := NewCommand(func(*cobra.Command) (Settings, error) { return Settings{}, errors.New("settings") }, planner(dir))
+	cmd := NewCommand(func(*cobra.Command) (Settings, error) { return Settings{}, errors.New("settings") }, planner(t, dir))
 	cmd.SetArgs(nil)
 	cmd.SetOut(&bytes.Buffer{})
 	if err := cmd.Execute(); err == nil || err.Error() != "settings" {

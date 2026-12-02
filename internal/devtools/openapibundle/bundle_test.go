@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 var update = flag.Bool("update", false, "rewrite golden files")
@@ -21,13 +23,13 @@ func TestUnitBundleGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join("testdata", "golden", "ok.openapi.yaml")
+	path := filepath.Join("internal/devtools/openapibundle/testdata/golden", "ok.openapi.yaml")
 	if *update {
-		if err := os.WriteFile(path, got, filePerm); err != nil {
+		if err := os.WriteFile(filepath.Join(repofiles.Root(t), path), got, filePerm); err != nil {
 			t.Fatal(err)
 		}
 	}
-	want, err := os.ReadFile(path)
+	want, err := repofiles.Read(t, path)
 	if err != nil {
 		t.Fatalf("%v (run go test -update)", err)
 	}
@@ -90,7 +92,7 @@ func TestUnitBundleDeterministic(t *testing.T) {
 func copyFixture(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "svc")
-	if err := os.CopyFS(dir, os.DirFS(fixture)); err != nil {
+	if err := os.CopyFS(dir, repofiles.FS(t, "internal/devtools/openapibundle/"+fixture)); err != nil {
 		t.Fatal(err)
 	}
 	for name, body := range files {
@@ -238,10 +240,10 @@ func TestUnitBundleUnreadable(t *testing.T) {
 
 func TestUnitBundleAll(t *testing.T) {
 	root := t.TempDir()
-	if err := os.CopyFS(filepath.Join(root, "beta"), os.DirFS(fixture)); err != nil {
+	if err := os.CopyFS(filepath.Join(root, "beta"), repofiles.FS(t, "internal/devtools/openapibundle/"+fixture)); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.CopyFS(filepath.Join(root, "alpha"), os.DirFS(fixture)); err != nil {
+	if err := os.CopyFS(filepath.Join(root, "alpha"), repofiles.FS(t, "internal/devtools/openapibundle/"+fixture)); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("x"), filePerm); err != nil {
@@ -255,7 +257,7 @@ func TestUnitBundleAll(t *testing.T) {
 	if strings.Join(done, ",") != "alpha,beta" {
 		t.Errorf("services = %v", done)
 	}
-	data, err := os.ReadFile(filepath.Join(out, "beta.openapi.yaml"))
+	data, err := repofiles.Read(t, filepath.Join(out, "beta.openapi.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}

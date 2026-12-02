@@ -19,6 +19,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/agent/exec"
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
 	"github.com/weaveplatform/infraweave/internal/agent/workspace"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // oidcToken is a federation token's stand-in, long enough that masking
@@ -57,7 +58,7 @@ func TestUnitExecOIDCToken(t *testing.T) {
 	if strings.Contains(out, oidcToken) {
 		t.Errorf("the log holds the token: %s", out)
 	}
-	if b, err := os.ReadFile(filepath.Join(w.workspace, workspace.OIDCTokenFile)); err != nil || string(b) != oidcToken {
+	if b, err := repofiles.Read(t, filepath.Join(w.workspace, workspace.OIDCTokenFile)); err != nil || string(b) != oidcToken {
 		t.Errorf("the token's file = %q, %v", b, err)
 	}
 	saved := w.w.recorded[exec.WorkspaceName]
@@ -238,7 +239,7 @@ func TestUnitExecOIDCTokenRefresh(t *testing.T) {
 		!strings.Contains(logs, `msg="federation token refreshed"`) {
 		t.Errorf("the runner's log: %s", logs)
 	}
-	b, err := os.ReadFile(filepath.Join(w.workspace, workspace.OIDCTokenFile))
+	b, err := repofiles.Read(t, filepath.Join(w.workspace, workspace.OIDCTokenFile))
 	if err != nil || !slices.Contains(issued, string(b)) {
 		t.Errorf("the token's file = %q, %v; issued %v", b, err, issued)
 	}
@@ -306,7 +307,7 @@ func TestUnitExecOIDCTokenNoRefresh(t *testing.T) {
 	if err := w.run(); err != nil {
 		t.Fatal(err)
 	}
-	if b, err := os.ReadFile(filepath.Join(w.workspace, workspace.OIDCTokenFile)); err != nil ||
+	if b, err := repofiles.Read(t, filepath.Join(w.workspace, workspace.OIDCTokenFile)); err != nil ||
 		string(b) != oidcToken || f.calls != 0 {
 		t.Errorf("without a Federation the file is %q, %v, after %d calls", b, err, f.calls)
 	}

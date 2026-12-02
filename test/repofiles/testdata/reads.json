@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "commit": "0123456789abcdef0123456789abcdef01234567",
+  "reads": {
+    "internal/devtools/docscheck": {
+      "files": [
+        "README.md",
+        "docs/data/features.json"
+      ],
+      "dirs": [
+        "api",
+        "docs"
+      ]
+    },
+    "internal/platform/httpkit/problem": {
+      "files": [
+        "docs/data/problems.json"
+      ],
+      "dirs": []
+    }
+  }
+}

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func decode(t *testing.T, rec *httptest.ResponseRecorder) Problem {
@@ -184,7 +184,7 @@ func registryDiff(types, records []Type) []string {
 //
 // ref: decision 0022
 func TestUnitProblemRegistry(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "docs", "data", "problems.json"))
+	b, err := repofiles.Read(t, filepath.Join("docs/data", "problems.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
