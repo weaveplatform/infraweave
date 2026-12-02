@@ -1,18 +1,29 @@
 package main
 
 import (
+	"bytes"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
-	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
 func TestUnitMatrixIncludesNativeAndEveryCataloguePartitionExactlyOnce(t *testing.T) {
-	jobs := matrix()["include"]
+	m, err := matrix()
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := suite.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs := m["include"]
 	actual := make([]string, 0, len(jobs))
-	expected := make([]string, 0, 1+len(harness.Partitions))
+	expected := make([]string, 0, 1+len(catalog.Partitions().PullRequest))
 	expected = append(expected, "native")
-	for _, partition := range harness.Partitions {
+	for _, partition := range catalog.Partitions().PullRequest {
 		expected = append(expected, partition.Name)
 	}
 	for _, job := range jobs {
@@ -26,5 +37,21 @@ func TestUnitMatrixIncludesNativeAndEveryCataloguePartitionExactlyOnce(t *testin
 	}
 	if !slices.Equal(actual, expected) {
 		t.Fatalf("matrix jobs=%v; need native plus complete catalogue=%v", actual, expected)
+	}
+}
+
+// The matrix is byte for byte the one infraweave-lab matrix prints, which
+// holds itself to the same golden file.
+func TestUnitMatrixMatchesTheLabGolden(t *testing.T) {
+	var out bytes.Buffer
+	if err := write(&out); err != nil {
+		t.Fatal(err)
+	}
+	golden, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "internal", "devtools", "lab", "testdata", "matrix.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(out.Bytes(), golden) {
+		t.Errorf("fips-matrix printed\n%s\nthe lab's golden matrix is\n%s", out.Bytes(), golden)
 	}
 }

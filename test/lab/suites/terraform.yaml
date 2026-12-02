@@ -1,0 +1,4 @@
+# The terraform partition's pull request job.
+target: process
+partition: terraform
+features: features

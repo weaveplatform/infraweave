@@ -1,0 +1,8 @@
+# The @vcs-lab scenarios against repositories on each hosted VCS provider.
+# Bitbucket Data Center runs only with a licence, so its provider alone is
+# optional: a run without one reports it skipped, never passed.
+target: process
+partition: vcs-lab
+features: features
+optional:
+  - bitbucketdc

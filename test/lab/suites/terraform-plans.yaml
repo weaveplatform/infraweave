@@ -1,0 +1,4 @@
+# The terraform-plans partition's pull request job.
+target: process
+partition: terraform-plans
+features: features

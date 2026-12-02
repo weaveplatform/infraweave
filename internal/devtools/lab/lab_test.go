@@ -1,0 +1,154 @@
+package lab
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/spf13/cobra"
+
+	"github.com/weaveplatform/infraweave/test/lab/suite"
+)
+
+func run(t *testing.T, args ...string) (string, string, int) {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	code := Run(context.Background(), args, &out, &errOut)
+	return out.String(), errOut.String(), code
+}
+
+// matrix and matrix --fips print, byte for byte, what
+// test/acceptance/cmd/fips-matrix prints, which its own test holds to the
+// same golden file.
+func TestUnitMatrixMatchesFIPSMatrixGolden(t *testing.T) {
+	golden, err := os.ReadFile(filepath.Join("testdata", "matrix.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"matrix"}, {"matrix", "--fips"}} {
+		out, errOut, code := run(t, args...)
+		if code != 0 || out != string(golden) {
+			t.Errorf("%v printed %q (%d, %s); want %q", args, out, code, errOut, golden)
+		}
+	}
+}
+
+func TestUnitSuiteListCoversEverySuite(t *testing.T) {
+	c, err := suite.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _, code := run(t, "suite", "list")
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if code != 0 || len(lines) != 1+len(c.Suites()) || !strings.HasPrefix(lines[0], "SUITE") {
+		t.Fatalf("suite list (%d):\n%s", code, out)
+	}
+	for i, s := range c.Suites() {
+		if fields := strings.Fields(lines[i+1]); fields[0] != s.Name || fields[1] != string(s.Target) {
+			t.Errorf("line %q; want suite %s, target %s", lines[i+1], s.Name, s.Target)
+		}
+	}
+	if !strings.Contains(out, "policies            process  -                      @policies  -") {
+		t.Errorf("an empty column is not a dash:\n%s", out)
+	}
+}
+
+func TestUnitSuiteShowPrintsTheTarget(t *testing.T) {
+	out, _, code := run(t, "suite", "show", "workers-aws")
+	for _, want := range []string{
+		"name: workers-aws\n", "target: process\n", "partition: managed-cloud-workers\n", "partitionTags:\n  - '@managed-cloud-workers'\n",
+		"platform: aws\n", "  ttlMinutes: 240\n", "digest: ",
+	} {
+		if code != 0 || !strings.Contains(out, want) {
+			t.Errorf("suite show lacks %q (%d):\n%s", want, code, out)
+		}
+	}
+	out, _, _ = run(t, "suite", "show", "vcs")
+	if !strings.Contains(out, "optional:\n  - bitbucketdc\n") || strings.Contains(out, "bounds") {
+		t.Errorf("suite show vcs:\n%s", out)
+	}
+	_, errOut, code := run(t, "suite", "show", "nothing")
+	if code != 1 || !strings.Contains(errOut, `infraweave-lab: show: unknown suite "nothing"`) {
+		t.Errorf("an unknown suite: %d %s", code, errOut)
+	}
+	if _, errOut, code := run(t, "suite", "show"); code != 1 || !strings.Contains(errOut, "accepts 1 arg") {
+		t.Errorf("show without a suite: %d %s", code, errOut)
+	}
+}
+
+func TestUnitHelpAndVersion(t *testing.T) {
+	for _, args := range [][]string{nil, {"suite"}, {"--help"}} {
+		if out, _, code := run(t, args...); code != 0 || !strings.Contains(out, "Usage:") {
+			t.Errorf("%v: %d\n%s", args, code, out)
+		}
+	}
+	if _, errOut, code := run(t, "nothing"); code != 1 || !strings.HasPrefix(errOut, "infraweave-lab: ") {
+		t.Errorf("an unknown command: %d %s", code, errOut)
+	}
+	saved := os.Args
+	t.Cleanup(func() { os.Args = saved })
+	os.Args = []string{"infraweave-lab", "matrix", "--config", filepath.Join(t.TempDir(), "missing.yaml")}
+	if code := Execute(); code != 1 {
+		t.Errorf("Execute with a missing config = %d", code)
+	}
+}
+
+// settings runs load on a matrix command parsed from args.
+func settings(t *testing.T, args ...string) (*Config, error) {
+	t.Helper()
+	root := NewRoot()
+	var got *Config
+	var loadErr error
+	for _, c := range root.Commands() {
+		if c.Name() == "matrix" {
+			c.RunE = func(cmd *cobra.Command, _ []string) error {
+				got, loadErr = load(cmd)
+				return nil
+			}
+		}
+	}
+	root.SetArgs(append([]string{"matrix"}, args...))
+	root.SetOut(&bytes.Buffer{})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	return got, loadErr
+}
+
+// Settings take flag > INFRAWEAVE_LAB_* environment > file, and the file
+// is decoded strictly.
+func TestUnitSettingsPrecedenceAndStrictFile(t *testing.T) {
+	dir := t.TempDir()
+	file := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	on := file("on.yaml", "fips: true\n")
+	if c, err := settings(t); err != nil || c.FIPS {
+		t.Errorf("default = %+v, %v", c, err)
+	}
+	if c, err := settings(t, "--config", on); err != nil || !c.FIPS {
+		t.Errorf("file = %+v, %v", c, err)
+	}
+	t.Setenv("INFRAWEAVE_LAB_FIPS", "false")
+	if c, err := settings(t, "--config", on); err != nil || c.FIPS {
+		t.Errorf("environment over file = %+v, %v", c, err)
+	}
+	if c, err := settings(t, "--config", on, "--fips=true"); err != nil || !c.FIPS {
+		t.Errorf("flag over environment = %+v, %v", c, err)
+	}
+	for name, body := range map[string]string{"unknown.yaml": "fips: true\nsuites: test/lab/suites\n", "broken.yaml": "fips: [\n"} {
+		if _, err := settings(t, "--config", file(name, body)); err == nil {
+			t.Errorf("%s loaded", name)
+		}
+	}
+	if _, errOut, code := run(t, "suite", "list", "--config", file("bad.yaml", "nothing: 1\n")); code != 1 || !strings.Contains(errOut, "config") {
+		t.Errorf("suite list with an unknown key: %d %s", code, errOut)
+	}
+}

@@ -1,0 +1,4 @@
+# The identity partition's pull request job.
+target: process
+partition: identity
+features: features

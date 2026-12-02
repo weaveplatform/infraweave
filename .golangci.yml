@@ -502,6 +502,28 @@ linters:
           deny:
             - pkg: github.com/weaveplatform/infraweave/test/acceptance
               desc: test/deps serves the acceptance suite and the tests beside the code, and imports neither
+        # infraweave-lab reads the suites and partitions through the public
+        # test/lab/suite, which the acceptance harness reads too, and hands
+        # the acceptance suite its deployment through test/deps.
+        # ref: decision 0016
+        lab:
+          list-mode: lax
+          files:
+            - "**/internal/devtools/lab/**"
+          deny:
+            - pkg: github.com/weaveplatform/infraweave/test
+              desc: infraweave-lab imports only test/deps and test/lab/suite from test/
+          allow:
+            - github.com/weaveplatform/infraweave/test/deps$
+            - github.com/weaveplatform/infraweave/test/lab/suite$
+        lab-suites:
+          files:
+            - "**/test/lab/**"
+          deny:
+            - pkg: github.com/weaveplatform/infraweave/test/acceptance
+              desc: test/lab/suite is the harness's and the lab's shared definition and imports neither
+            - pkg: github.com/weaveplatform/infraweave/internal
+              desc: test/lab/suite is the harness's and the lab's shared definition and imports neither
         public-packages:
           files:
             - "**/pkg/**"

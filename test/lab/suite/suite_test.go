@@ -1,0 +1,252 @@
+package suite_test
+
+import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/weaveplatform/infraweave/test/lab/suite"
+)
+
+// onDisk is test/lab/suites as the checkout holds it, without the Go files
+// that embed it.
+func onDisk(t *testing.T) fstest.MapFS {
+	t.Helper()
+	dir := filepath.Join("..", "suites")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := fstest.MapFS{}
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".go") {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[e.Name()] = &fstest.MapFile{Data: raw}
+	}
+	return files
+}
+
+func catalog(t *testing.T) *suite.Catalog {
+	t.Helper()
+	c, err := suite.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// Every file of test/lab/suites loads, and the embedded catalog is the
+// checkout's.
+func TestUnitEverySuiteFileLoads(t *testing.T) {
+	disk, err := suite.Parse(onDisk(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	embedded := catalog(t)
+	if !slices.EqualFunc(disk.Suites(), embedded.Suites(), func(a, b suite.Suite) bool { return a.Digest == b.Digest && a.Name == b.Name }) {
+		t.Error("the embedded suite files differ from test/lab/suites")
+	}
+	for _, s := range embedded.Suites() {
+		if _, err := os.Stat(filepath.Join("..", "..", "acceptance", filepath.FromSlash(s.Features))); err != nil {
+			t.Errorf("%s: features %s: %v", s.Name, s.Features, err)
+		}
+		if s.Target != suite.TargetProcess {
+			t.Errorf("%s: target %s; every suite runs the process target until a deployed suite exists", s.Name, s.Target)
+		}
+	}
+}
+
+// batch is a test/terraform/lab/batches file, which labctl.py reads.
+type batch struct {
+	Partition string          `json:"partition"`
+	Tags      string          `json:"tags"`
+	Features  string          `json:"features"`
+	Clouds    []string        `json:"clouds"`
+	Platform  string          `json:"platform"`
+	Bounds    *map[string]int `json:"bounds"`
+}
+
+// Each batch of test/terraform/lab/batches has a suite of the same name
+// selecting the same scenarios with the same clouds and bounds, and every
+// partition has a suite that runs it.
+func TestUnitSuitesCoverEveryBatchAndPartition(t *testing.T) {
+	c := catalog(t)
+	paths, err := filepath.Glob(filepath.Join("..", "..", "terraform", "lab", "batches", "*.json"))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no batches: %v", err)
+	}
+	keys := map[string]string{
+		"parallelism": "Parallelism", "ttl_minutes": "TTLMinutes", "vcpus": "VCPUs", "pool_capacity": "PoolCapacity",
+		"provision_seconds": "ProvisionSeconds", "readiness_seconds": "ReadinessSeconds", "cleanup_seconds": "CleanupSeconds",
+	}
+	for _, p := range paths {
+		name := strings.TrimSuffix(filepath.Base(p), ".json")
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b batch
+		if err := json.Unmarshal(raw, &b); err != nil {
+			t.Fatalf("%s: %v", p, err)
+		}
+		s, err := c.Suite(name)
+		if err != nil {
+			t.Errorf("batch %s: %v", name, err)
+			continue
+		}
+		if s.Partition != b.Partition || s.Tags != b.Tags || s.Features != b.Features ||
+			!slices.Equal(s.Clouds, b.Clouds) || s.Platform != b.Platform || (s.Bounds == nil) != (b.Bounds == nil) {
+			t.Errorf("suite %s = %+v; batch %+v", name, s, b)
+		}
+		if b.Bounds != nil {
+			got := map[string]int{
+				"Parallelism": s.Bounds.Parallelism, "TTLMinutes": s.Bounds.TTLMinutes, "VCPUs": s.Bounds.VCPUs,
+				"PoolCapacity": s.Bounds.PoolCapacity, "ProvisionSeconds": s.Bounds.ProvisionSeconds,
+				"ReadinessSeconds": s.Bounds.ReadinessSeconds, "CleanupSeconds": s.Bounds.CleanupSeconds,
+			}
+			for k, v := range *b.Bounds {
+				if got[keys[k]] != v {
+					t.Errorf("suite %s bound %s = %d; batch %d", name, k, got[keys[k]], v)
+				}
+			}
+		}
+	}
+	for _, p := range c.Partitions().Placing() {
+		if !slices.ContainsFunc(c.Suites(), func(s suite.Suite) bool { return s.Partition == p.Name }) {
+			t.Errorf("no suite runs partition %s", p.Name)
+		}
+	}
+	vcs, err := c.Suite("vcs")
+	if err != nil || !slices.Equal(vcs.Optional, []string{"bitbucketdc"}) {
+		t.Errorf("vcs optional providers = %v, %v; want bitbucketdc alone", vcs.Optional, err)
+	}
+	for _, s := range c.Suites() {
+		if s.Name != "vcs" && len(s.Optional) > 0 {
+			t.Errorf("%s declares optional providers %v; only vcs does", s.Name, s.Optional)
+		}
+	}
+	if _, err := c.Suite("nothing"); !errors.Is(err, suite.ErrUnknownSuite) {
+		t.Errorf("an unknown suite: %v", err)
+	}
+	if got := c.Suites()[0].Name; got != "core" {
+		t.Errorf("first suite %s; suites are ordered by name", got)
+	}
+}
+
+func TestUnitPlatformCloud(t *testing.T) {
+	c := catalog(t)
+	for name, want := range map[string]string{"workers-aws": "aws", "workers-google": "google", "workers-multicloud": "aws", "core": ""} {
+		s, err := c.Suite(name)
+		if err != nil || s.PlatformCloud() != want {
+			t.Errorf("%s platform cloud = %q, %v; want %q", name, s.PlatformCloud(), err, want)
+		}
+	}
+}
+
+const cloudSuite = `target: process
+partition: managed-cloud-workers
+features: features/workers/managed_cloud_workers.feature
+clouds: [aws]
+bounds:
+  parallelism: 1
+  ttlMinutes: 240
+  vcpus: 16
+  poolCapacity: 4
+  provisionSeconds: 3600
+  readinessSeconds: 900
+  cleanupSeconds: 3600
+`
+
+// A suite file that breaks the schema is refused, naming the file; the
+// cases follow test_cloudlab.py's test_definitions_are_immutable_and_bounded.
+func TestUnitInvalidSuitesAreRefused(t *testing.T) {
+	disk := onDisk(t)
+	valid := func(name, data string) fstest.MapFS {
+		fsys := fstest.MapFS{suite.PartitionsFile: disk[suite.PartitionsFile]}
+		fsys[name] = &fstest.MapFile{Data: []byte(data)}
+		return fsys
+	}
+	if _, err := suite.Parse(valid("workers-x.yaml", cloudSuite)); err != nil {
+		t.Fatalf("the valid fixture: %v", err)
+	}
+	for name, data := range map[string]string{
+		"unknown-key":       cloudSuite + "region: eu-west-1\n",
+		"unknown-bound":     strings.Replace(cloudSuite, "  vcpus: 16", "  vcpus: 16\n  gpus: 1", 1),
+		"unbounded":         strings.Replace(cloudSuite, "vcpus: 16", "vcpus: 1000", 1),
+		"missing-bound":     strings.Replace(cloudSuite, "  ttlMinutes: 240\n", "", 1),
+		"no-bounds":         strings.SplitN(cloudSuite, "bounds:", 2)[0],
+		"unknown-cloud":     strings.Replace(cloudSuite, "[aws]", "[other]", 1),
+		"duplicate-cloud":   strings.Replace(cloudSuite, "[aws]", "[aws, aws]", 1),
+		"parallelism":       strings.Replace(cloudSuite, "parallelism: 1", "parallelism: 2", 1),
+		"boolean-bound":     strings.Replace(cloudSuite, "parallelism: 1", "parallelism: true", 1),
+		"foreign-platform":  cloudSuite + "platform: google\n",
+		"unnamed-platform":  strings.Replace(cloudSuite, "[aws]", "[aws, azure]", 1),
+		"bounds-no-clouds":  strings.Replace(cloudSuite, "clouds: [aws]\n", "", 1),
+		"platform-alone":    "target: process\nfeatures: features\nplatform: aws\n",
+		"unknown-target":    "target: cloud\nfeatures: features\n",
+		"no-target":         "features: features\n",
+		"unknown-kind":      "kind: packages\ntarget: process\nfeatures: features\n",
+		"unknown-partition": "target: process\npartition: everything\nfeatures: features\n",
+		"outside-features":  "target: process\nfeatures: ../features\n",
+		"unclean-features":  "target: process\nfeatures: features/./core\n",
+		"optional-twice":    "target: process\nfeatures: features\noptional: [gitlab, gitlab]\n",
+		"optional-shape":    "target: process\nfeatures: features\noptional: [Bitbucket DC]\n",
+		"two-documents":     "target: process\nfeatures: features\n---\ntarget: process\n",
+		"empty":             "",
+		"not-yaml":          "target: [process\n",
+	} {
+		if _, err := suite.Parse(valid(name+".yaml", data)); !errors.Is(err, suite.ErrInvalidSuite) || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s: %v; want a refusal naming the file", name, err)
+		}
+	}
+	for name, fsys := range map[string]fstest.MapFS{
+		"misnamed":  valid("Core.yaml", "target: process\nfeatures: features\n"),
+		"extension": valid("core.yml", "target: process\nfeatures: features\n"),
+		"directory": {suite.PartitionsFile: disk[suite.PartitionsFile], "core.yaml/x": {}},
+	} {
+		if _, err := suite.Parse(fsys); !errors.Is(err, suite.ErrInvalidSuite) {
+			t.Errorf("%s: %v; want a refusal", name, err)
+		}
+	}
+}
+
+func TestUnitInvalidPartitionsAreRefused(t *testing.T) {
+	good := string(onDisk(t)[suite.PartitionsFile].Data)
+	for name, data := range map[string]string{
+		"unknown-key":       good + "extra: true\n",
+		"repeated-name":     strings.Replace(good, "name: identity", "name: core", 1),
+		"repeated-tag":      strings.Replace(good, `tags: ["@identity"]`, `tags: ["@postgres"]`, 1),
+		"untagged":          strings.Replace(good, `tags: ["@identity"]`, `tags: []`, 1),
+		"exempt-tag":        strings.Replace(good, `tags: ["@identity"]`, `tags: ["@quarantine"]`, 1),
+		"no-at":             strings.Replace(good, `tags: ["@identity"]`, `tags: ["identity"]`, 1),
+		"lab-fallback":      strings.Replace(good, "fallback: core", "fallback: vcs-lab", 1),
+		"no-pull-request":   strings.SplitN(good, "pullRequest:", 2)[0] + "fallback: core\n",
+		"missing-partition": "",
+	} {
+		fsys := fstest.MapFS{}
+		if data != "" {
+			fsys[suite.PartitionsFile] = &fstest.MapFile{Data: []byte(data)}
+		}
+		if _, err := suite.Parse(fsys); !errors.Is(err, suite.ErrInvalidSuite) {
+			t.Errorf("%s: %v; want a refusal", name, err)
+		}
+	}
+	if _, err := suite.Parse(failingFS{}); err == nil {
+		t.Error("an unreadable directory parsed")
+	}
+}
+
+type failingFS struct{}
+
+func (failingFS) Open(string) (fs.File, error) { return nil, fs.ErrPermission }
