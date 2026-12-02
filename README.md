@@ -484,7 +484,7 @@ skipped, and the run's summary names what it lacks.
 |---|---|---|
 | `deps-refresh.yml` | The `go` directive (latest stable Go), every module and every `go.mod` tool, and `.github/golangci-lint-version` | Daily and on demand |
 | Dependabot | Go modules and GitHub Actions pins, one grouped PR per ecosystem | Daily |
-| Merge queue | Merges either kind of PR once the quality gate passes on the merge commit; `deps-refresh.yml`, the runner image PRs and `dependabot-auto-merge.yml` turn on auto-merge, which queues the PR | When the PR's own checks pass |
+| Merge queue | Merges either kind of PR once the quality gate passes on the merge commit | When a maintainer adds the PR to the queue |
 
 ## Licence notices
 

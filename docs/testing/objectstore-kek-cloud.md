@@ -40,8 +40,10 @@ The one-time roots in each cloud's dedicated account, applied through
 objects after a day, and the writer and deleter identities) and
 `kek/<cloud>` (the KEK and signing keys). Their outputs are the
 `OBJECTSTORE_*` secrets of the `objectstore-cloud` environment and the
-`INFRAWEAVE_TEST_*` variables of the KEK tests. Credentials come from
-GitHub's OIDC token federated to each cloud; no key is stored. No cloud
+`INFRAWEAVE_TEST_*` variables of the KEK tests. The `cloudplatform`
+platform supplies cloud identity through GitHub's OIDC token, federated
+to each cloud from the `objectstore-cloud` or `kek-cloud` environment;
+no key is stored. No cloud
 is optional.
 
 ## Entry point

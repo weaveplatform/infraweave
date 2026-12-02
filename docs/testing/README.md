@@ -18,7 +18,7 @@ prefixes (LAB-04 #1023).
 | Kind | Needs | Selected on a pull request | Runs |
 |---|---|---|---|
 | `TestUnit` | nothing outside the test process | through the import graph | on Linux, macOS and Windows |
-| `TestAcc` | only Docker on the runner: testcontainers, the binary built from the checkout, and emulators | native packages through the import graph, into the plan's `acc` section; `TestAccFeatures` per feature file | native packages as `infraweave-lab run native [--plan plan.json]`, a suite of kind `packages`; `TestAccFeatures` against the process target, in its partitions |
+| `TestAcc` | only Docker on the runner: testcontainers, the binary built from the checkout, and emulators | native packages through the import graph, into the plan's `acc` section; `TestAccFeatures` per feature file | native packages as `infraweave-lab run native [--plan plan.json]`, a suite of kind `packages`; `TestAccFeatures` against the process target, in its partitions, for suites on platform `containers` only |
 | `TestE2E` | infrastructure `infraweave-lab` provisions, or a live service | only a suite whose platform runs entirely on the runner, when the plan selects it | see below |
 
 A `TestE2E` test fails, and never skips, when a prerequisite is missing.
@@ -37,10 +37,18 @@ passed.
   [`kek-cloud`](objectstore-kek-cloud.md) and the cloud platforms weekly,
   approved once per run, and before each release.
 
+Each suite file declares its platform and Terraform roots (`platform:`,
+`roots:`; UNIT-01 #1034). Suites on platform `containers` run the feature
+files through `TestAccFeatures`. Every suite on any other platform
+(`dockerservices`, `kubecluster`, `vcs` and the clouds) runs the same
+feature files through `TestE2EFeatures`, whether its server is a process
+from the build or a deployed image, and a missing lab prerequisite fails
+it. LAB-04 #1023 adds the process-target entry point and ACC-02 #1045 the
+deployed one.
+
 The VCS providers' source contracts are `TestE2E<Provider>Lab` (LAB-08
 #1027). The real-cloud object store, KEK and signer tests are `TestE2E`
-tests that LAB-16 #1059 names. The deployed target runs the feature files
-through `TestE2EFeatures` (ACC-02 #1045).
+tests that LAB-16 #1059 names.
 
 ## Scenarios
 
@@ -73,18 +81,29 @@ image diff in `quality-gate.yml`.
 - **Base.** The plan diffs the PR head against its merge-base with `main`.
   It reads the maps recorded at that merge-base, or the newest older ones.
 - **Unit and native `TestAcc`.** A changed Go file selects its package and
-  every package that imports it. Build-tagged and OS-suffixed files count
-  as their package. Native `TestAcc` packages go into the plan's `acc`
-  section.
+  every package whose test binary links it, through the import graph of
+  `linux`, `darwin` and `windows` joined. Build-tagged and OS-suffixed files
+  count as their package. A `_test.go` file, testdata or another file in a
+  package's directory that it neither compiles nor embeds selects that
+  package alone. Packages with `TestUnit` tests go into the plan's `unit`
+  section, packages with a `TestAcc` test other than `TestAccFeatures` into
+  its `acc` section.
 - **Features.** Main's runs record each feature's coverage, with one
   `GOCOVERDIR` per feature. A changed package selects every feature that
   covers it. A changed feature file or step package selects its features.
   Selected features run in their partitions' jobs; a partition with
   nothing selected does not start.
-- **End-to-end suites.** A `TestE2E` suite whose platform runs on the
-  runner is selected when it covers a changed package or its own suite
-  file, Terraform root or features change. A suite that needs outside
-  infrastructure is never selected.
+- **Suites.** Each suite file declares its `platform` (`containers`,
+  `dockerservices`, `kubecluster`, `vcs`, `aws`, `azure`, `google` or
+  `multicloud`) and the Terraform `roots` it applies. A suite whose platform
+  runs on the runner (`containers`, `dockerservices` or `kubecluster`) is
+  selected when it runs a selected feature or a listed root changes, and
+  when its platform package changes once those exist. A suite that needs
+  outside infrastructure is never selected.
+- **Images.** `runner-images` is selected by a change under
+  `deploy/images/` other than its lock, upstream and notes files;
+  `server-image` by a change under `deploy/infraweave-image/` or to a
+  package `cmd/infraweave` links.
 - **Non-Go files.** A file selects the packages whose tests read it, as
   main's runs record. Tests read repository files only through one helper,
   which records each read (see [unit.md](unit.md#repository-reads)). A
@@ -92,11 +111,35 @@ image diff in `quality-gate.yml`.
 - **Everything.** The plan selects everything when any of these change or
   are missing: `go.mod` or `go.sum`, the `Makefile`, `.github/workflows/`,
   `.golangci.yml`, `.testcoverage.yml`, the suite files in
-  `test/lab/suites`, the selector itself, or the coverage and read maps.
-  Anything the plan cannot attribute also selects everything.
+  `test/lab/suites`, the selector itself (`internal/devtools/lab/plan`,
+  `tools/infraweave-lab`), or the coverage and read maps. Anything the plan
+  cannot attribute also selects everything: a base or head that does not
+  resolve, a `go list` failure, a feature it cannot parse or place. Every
+  section then lists all its entries, the runner-local suites only, each
+  with the rule as its reason. None of these is an error exit.
 
-The file format of the maps and the plan's JSON schema are decided in
-#1034.
+The plan is JSON, `schema: 1`:
+
+```json
+{
+  "schema": 1,
+  "base": "<merge-base commit>",
+  "head": "worktree",
+  "maps": "<commit the maps were recorded at, or null>",
+  "everything": null,
+  "unit": {"entries": [{"name": "<import path>", "reasons": ["changed internal/x/y.go"]}]},
+  "acc": {"entries": [], "reason": "<why nothing is selected>"},
+  "features": {"partitions": [{"name": "core", "entries": [{"name": "features/<area>/<topic>.feature", "reasons": ["..."]}]}]},
+  "suites": {"entries": [{"name": "policies", "reasons": ["runs selected feature features/..."]}]},
+  "images": {"entries": [{"name": "server-image", "reasons": ["the server binary links ..."]}]}
+}
+```
+
+`everything` is `null` or `{"rule": "<base|head|path|go-list|features|maps>",
+"detail": "..."}`. `--format text` prints the same, and `--explain
+<package|feature|suite|image|path>` prints the chain of reasons behind an
+entry. The maps' formats are in [unit.md](unit.md#repository-reads) and
+[acceptance-process.md](acceptance-process.md#selection).
 
 ## Merge queue and coverage gate
 
@@ -105,8 +148,8 @@ requests, runs the full suite on the merge commit and splits the group
 when it fails. The queue's run is the only one that enforces the coverage
 gate: 95% in total and 90% per package, merged across unit runs on three
 operating systems and every acceptance run, as `.testcoverage.yml` sets.
-It also runs every FIPS shard. The queue's auto-merge replaces
-`auto-merge.yml`.
+It also runs every FIPS shard. A maintainer adds each pull request to
+the queue by hand, dependency updates included; nothing merges on its own.
 
 `quality-gate.yml` runs on `merge_group` with the same jobs as on a pull
 request, each in full: the runner images build whatever the diff, every
@@ -115,38 +158,34 @@ FIPS shard in the catalogue runs and `fips-only` requires all of them, and
 on, a pull request still runs the full gate too, and the coverage gate
 with it.
 
-Dependency pull requests enter the queue through GitHub's auto-merge,
-turned on by what opens them: `deps-refresh.yml` for `deps/refresh`,
-`tools/runnerimages/pr.sh` for `deps/runner-image-inputs` and
-`deps/runner-image-pins`, and `dependabot-auto-merge.yml` for
-`dependabot/*`, which reads only the pull request's metadata and never
-checks out its code. The queue makes the merge, so push workflows on
-`main` run after it.
+Dependency pull requests, from Dependabot, `deps-refresh.yml` and
+`tools/runnerimages/pr.sh`, open and wait for a maintainer like any
+other. The queue makes the merge, so push workflows on `main` run after
+it.
 
 ### Repository settings
 
 A maintainer sets these by hand; no workflow changes repository settings.
 
-- **General.** "Allow auto-merge" on. Squash merging is the only merge
-  method the ruleset allows.
 - **Ruleset** on the default branch, enforcement active, no bypass:
-  - *Require merge queue*: merge method squash; build concurrency 5;
+  - *Require merge queue*: merge method squash; build concurrency 2;
     minimum group size 1; maximum group size 3; wait 5 minutes to meet
     the minimum group size; "Require all queue entries to pass required
     checks" on, so a failing entry leaves the group and the entries
     behind it are rebuilt without it; status check timeout 120 minutes,
     above the longest chain of job budgets in the gate (`fips-unit` 20,
     a FIPS shard 75 and `fips-only` 5).
-  - *Require status checks to pass*: `Quality gate` from GitHub Actions.
-    "Require branches to be up to date" off: the queue tests the merge
-    commit with the branch already on top of `main`.
-  - *Require a pull request before merging*: no approvals required;
-    allowed merge methods squash.
+  - *Require status checks to pass*: `Quality gate` and
+    `✅ Validate PR Title`, both from GitHub Actions. "Require branches to
+    be up to date" off: the queue tests the merge commit with the branch
+    already on top of `main`.
 
-`Quality gate` is the only required check, on both `pull_request` and
-`merge_group`. It fails when any job it needs failed or was cancelled,
-and passes a skipped `images` job only when the diff left the image
+Both required checks report on `pull_request` and `merge_group`.
+`Quality gate` fails when any job it needs failed or was cancelled, and
+passes a skipped `images` job only when the diff left the image
 definitions alone, which never happens in the queue.
+`✅ Validate PR Title` checks the title on the pull request and passes in
+the queue, since the squash commit takes the title already checked.
 
 A pull request runs only its plan, FIPS shards included. The queue reports
 each test that failed outside the PR's selection, and each one is a

@@ -1,4 +1,5 @@
 # The integrations partition's pull request job.
 target: process
+platform: containers
 partition: integrations
 features: features

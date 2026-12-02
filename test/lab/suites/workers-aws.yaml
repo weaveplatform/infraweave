@@ -2,6 +2,10 @@
 # cloud. The bounds cap what a reviewer approves before billable
 # provisioning.
 target: process
+platform: aws
+roots:
+  - test/terraform/platform/aws
+  - test/terraform/platform/workers/aws
 partition: managed-cloud-workers
 features: features/workers/managed_cloud_workers.feature
 clouds:

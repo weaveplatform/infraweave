@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "commit": "0123456789abcdef0123456789abcdef01234567",
+  "features": {
+    "features/stacks/create.feature": {
+      "packages": [
+        "example.com/fixture/internal/top",
+        "example.com/fixture/internal/mid"
+      ],
+      "steps": [
+        "example.com/fixture/test/acceptance/steps/stacks"
+      ]
+    },
+    "features/policies/check.feature": {
+      "packages": [
+        "example.com/fixture/internal/store"
+      ],
+      "steps": [
+        "example.com/fixture/test/acceptance/steps/policies"
+      ]
+    },
+    "features/kube/pods.feature": {
+      "packages": [
+        "example.com/fixture/internal/web"
+      ],
+      "steps": [
+        "example.com/fixture/test/acceptance/steps/stacks"
+      ]
+    },
+    "features/vcs/lab.feature": {
+      "packages": [
+        "example.com/fixture/internal/lonely"
+      ],
+      "steps": []
+    }
+  }
+}

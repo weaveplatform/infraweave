@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
 )
 
@@ -26,6 +27,8 @@ const EnvPrefix = "INFRAWEAVE_LAB"
 type Config struct {
 	// FIPS selects the certified FIPS form of what a command prints or runs.
 	FIPS bool `mapstructure:"fips"`
+	// Plan holds plan's settings: INFRAWEAVE_LAB_PLAN_BASE sets plan.base.
+	Plan plan.Settings `mapstructure:"plan"`
 }
 
 // Execute runs infraweave-lab with the process's arguments, cancelling the
@@ -39,7 +42,7 @@ func Execute() int {
 // Run runs infraweave-lab with args, writing to stdout and stderr, and
 // returns its exit code: 0, or 1 after printing the error.
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	root := NewRoot()
+	root := NewRoot() //nolint:contextcheck // RunE takes ctx from cmd.Context(), which ExecuteContext sets
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
@@ -64,7 +67,13 @@ func NewRoot() *cobra.Command {
 		RunE:          func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	root.PersistentFlags().String("config", "", "YAML config file (unknown keys are rejected)")
-	root.AddCommand(newSuite(), newMatrix())
+	root.AddCommand(newSuite(), newMatrix(), plan.NewCommand(func(cmd *cobra.Command) (plan.Settings, error) {
+		c, err := load(cmd)
+		if err != nil {
+			return plan.Settings{}, err
+		}
+		return c.Plan, nil
+	}, plan.Default()))
 	return root
 }
 
@@ -72,22 +81,26 @@ func NewRoot() *cobra.Command {
 var ErrConfig = errors.New("config")
 
 // load reads the settings of cmd. Only setting flags bind: --config,
-// --help and --version are not settings, and UnmarshalExact would reject
-// them as unknown keys.
+// --help, --version and plan's --explain are not settings, and
+// UnmarshalExact would reject them as unknown keys. A flag annotated with
+// plan.SettingKey binds the key it names, so plan's --base is plan.base.
 func load(cmd *cobra.Command) (*Config, error) {
 	v := viper.New()
 	var bindErr error
 	cmd.Flags().VisitAll(func(fl *pflag.Flag) {
-		if fl.Name == "config" || fl.Name == "help" || fl.Name == "version" {
+		key := fl.Name
+		if keys := fl.Annotations[plan.SettingKey]; len(keys) == 1 {
+			key = keys[0]
+		} else if fl.Name == "config" || fl.Name == "help" || fl.Name == "version" || fl.Name == "explain" {
 			return
 		}
-		bindErr = errors.Join(bindErr, v.BindPFlag(fl.Name, fl))
+		bindErr = errors.Join(bindErr, v.BindPFlag(key, fl))
 	})
 	if bindErr != nil {
 		return nil, fmt.Errorf("%w: bind flags: %w", ErrConfig, bindErr)
 	}
 	v.SetEnvPrefix(EnvPrefix)
-	v.SetEnvKeyReplacer(strings.NewReplacer("-", "_"))
+	v.SetEnvKeyReplacer(strings.NewReplacer("-", "_", ".", "_"))
 	v.AutomaticEnv()
 	if file, _ := cmd.Flags().GetString("config"); file != "" {
 		v.SetConfigFile(file)

@@ -16,7 +16,8 @@ testcontainers, and that Kubernetes workers run real runs in Pods:
 
 **Kind.** `TestE2E`, on the runner: `infraweave-lab` provisions each
 platform on the runner's Docker, and nothing outside the runner is
-needed.
+needed. `TestE2EFeatures` runs the suites' feature files against servers
+started from the build; a missing lab prerequisite fails it.
 
 ## Trigger and cadence
 

@@ -11,7 +11,8 @@ request's or the merge commit's server image, on the `dockerservices`
 platform, at no cloud cost.
 
 **Kind.** `TestE2E`, on the runner: `TestE2EFeatures` runs the feature
-files against the deployed target on Docker services.
+files against the deployed target on Docker services, the entry point
+ACC-02 #1045 adds.
 
 ## Trigger and cadence
 

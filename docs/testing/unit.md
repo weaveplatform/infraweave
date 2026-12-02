@@ -75,6 +75,25 @@ never recorded. `repofiles.Merge` turns the lines into `reads.json`, and
 main publishes it as the read map. Without the variable the helper only
 reads.
 
+The read map is `reads.json`, strict JSON that the plan refuses, and so
+runs everything, when its `schema` differs or a key is unknown:
+
+```json
+{
+  "schema": 1,
+  "commit": "<the 40-hex commit the run tested>",
+  "reads": {
+    "internal/devtools/docscheck": {"files": ["README.md"], "dirs": ["docs"]}
+  }
+}
+```
+
+Each key is a package directory relative to the repository; `files` are
+the files its tests read and `dirs` the directories they walked, so a file
+added under one selects the package too. It travels with `features.json`
+in the `selection-maps-<commit>` artifact, and both must name the same
+commit.
+
 ## Evidence
 
 The `go test` log and `cover/unit` per OS, uploaded as

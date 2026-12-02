@@ -49,9 +49,10 @@ func listSuites(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "SUITE\tTARGET\tPARTITION\tTAGS\tCLOUDS")
+	_, _ = fmt.Fprintln(w, "SUITE\tTARGET\tPLATFORM\tPARTITION\tTAGS\tCLOUDS")
 	for _, s := range c.Suites() {
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", s.Name, s.Target, dash(s.Partition), dash(s.Tags), dash(strings.Join(s.Clouds, ",")))
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n",
+			s.Name, s.Target, s.Platform, dash(s.Partition), dash(s.Tags), dash(strings.Join(s.Clouds, ",")))
 	}
 	if err := w.Flush(); err != nil {
 		return fmt.Errorf("print the suites: %w", err)
@@ -61,6 +62,7 @@ func listSuites(cmd *cobra.Command, _ []string) error {
 
 // shown is what suite show prints: the suite's file as decoded, with the
 // name, the resolved platform cloud and the partition's selecting tags.
+// hostCloud prints resolved, as platformCloud.
 type shown struct {
 	Name          string        `yaml:"name"`
 	Target        string        `yaml:"target"`
@@ -68,8 +70,10 @@ type shown struct {
 	PartitionTags []string      `yaml:"partitionTags,omitempty"`
 	Tags          string        `yaml:"tags"`
 	Features      string        `yaml:"features"`
+	Platform      string        `yaml:"platform"`
+	Roots         []string      `yaml:"roots,omitempty"`
 	Clouds        []string      `yaml:"clouds,omitempty"`
-	Platform      string        `yaml:"platform,omitempty"`
+	PlatformCloud string        `yaml:"platformCloud,omitempty"`
 	Bounds        *suite.Bounds `yaml:"bounds,omitempty"`
 	Optional      []string      `yaml:"optional,omitempty"`
 	Digest        string        `yaml:"digest"`
@@ -86,7 +90,7 @@ func showSuite(cmd *cobra.Command, args []string) error {
 	}
 	out := shown{
 		Name: s.Name, Target: string(s.Target), Partition: s.Partition, Tags: s.Tags, Features: s.Features,
-		Clouds: s.Clouds, Platform: s.PlatformCloud(), Bounds: s.Bounds, Optional: s.Optional, Digest: s.Digest,
+		Platform: string(s.Platform), Roots: s.Roots, Clouds: s.Clouds, PlatformCloud: s.PlatformCloud(), Bounds: s.Bounds, Optional: s.Optional, Digest: s.Digest,
 	}
 	for _, p := range c.Partitions().Placing() {
 		if p.Name == s.Partition {

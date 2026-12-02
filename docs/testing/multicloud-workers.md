@@ -52,7 +52,8 @@ infraweave-lab run workers-multicloud --fips
 ## System under test
 
 The deployed platform scenario at its public URL, with the EKS, AKS and
-GKE pools attached concurrently under one owner.
+GKE pools attached concurrently under one owner. Sign-in goes through
+the lab's Dex, and each run gets one run space under the root space.
 
 ## Evidence
 

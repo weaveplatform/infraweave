@@ -290,6 +290,13 @@ func TestUnitCIMergeQueueRunsTheFullGate(t *testing.T) {
 	if err := yaml.Unmarshal(raw, &triggers); err != nil {
 		t.Fatal(err)
 	}
+	title, err := os.ReadFile("../../.github/workflows/pr-title-validation.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(title), "merge_group:") {
+		t.Error("the required title check never reports in the merge queue")
+	}
 	if _, ok := triggers.On["pull_request"]; !ok {
 		t.Error("pull requests no longer run the quality gate")
 	}
@@ -319,6 +326,6 @@ func TestUnitCIMergeQueueRunsTheFullGate(t *testing.T) {
 		t.Error("the runner image diff gate can skip the images in the merge queue")
 	}
 	if _, err := os.Stat("../../.github/workflows/auto-merge.yml"); !os.IsNotExist(err) {
-		t.Error("auto-merge.yml merges around the merge queue; the queue's auto-merge replaces it")
+		t.Error("auto-merge.yml merges around the merge queue, which a maintainer feeds by hand")
 	}
 }
