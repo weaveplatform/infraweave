@@ -103,7 +103,10 @@ func TestAccStageDestroysOnlyTheStateItsOwnerApplied(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var cluster struct{ Owner, Name string }
+	var cluster struct {
+		Owner string `json:"owner"`
+		Name  string `json:"name"`
+	}
 	if err := json.Unmarshal(out, &cluster); err != nil || cluster.Owner != owner || cluster.Name != "iw-lab" {
 		t.Fatalf("output = %s, %v", out, err)
 	}
