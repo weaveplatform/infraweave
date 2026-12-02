@@ -405,10 +405,13 @@ func (s *Suite) initScenario(sc *godog.ScenarioContext) {
 	}
 	// Godog runs After hooks in registration order. Stop area-owned workers
 	// while their API, database and workspace still exist.
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	// Each hook returns only its own failure: godog already carries the
+	// scenario's error and appends whatever a hook returns to it.
+	sc.After(func(ctx context.Context, _ *godog.Scenario, failed error) (context.Context, error) {
 		ctx = context.WithoutCancel(ctx)
-		if err != nil && w.Dir != "" {
-			err = errors.Join(err, w.evidence(ctx))
+		var err error
+		if failed != nil && w.Dir != "" {
+			err = w.evidence(ctx)
 		}
 		for _, srv := range w.Servers {
 			err = errors.Join(err, srv.Stop(ctx))

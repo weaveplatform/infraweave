@@ -58,11 +58,11 @@ func (s *issuerSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the ID token's nonce is the request's$`, s.nonceIsTheRequests)
 	sc.Step(`^the ID token's header "([a-z]+)" is "([^"]*)"$`, s.headerIs)
 	sc.Step(`^the token endpoint answers (\d+) with the error "([a-z_]+)"$`, s.tokenError)
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if s.local != nil {
 			s.local.Close()
 		}
-		return ctx, err
+		return ctx, nil
 	})
 }
 

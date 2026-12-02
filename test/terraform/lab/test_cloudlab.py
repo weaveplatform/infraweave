@@ -41,6 +41,7 @@ IDS = {
 IMAGE = "ghcr.io/weaveplatform/fixture@sha256:" + "a" * 64
 SERVER_IMAGE = "ghcr.io/weaveplatform/infraweave@sha256:" + "b" * 64
 REVISION = "0123456789abcdef0123456789abcdef01234567"
+WORKERS_FIXTURE = Path(__file__).resolve().parents[2] / "deps" / "testdata" / "workers.json"
 # worker-artifacts.json as worker-artifacts.yml publishes it; the fields
 # besides cloud.ARTIFACT_KEYS never reach a stage.
 ARTIFACTS = {"schema": 1, "kind": "worker-artifacts", "version": "0.0.0-main.0123456789ab", "revision": REVISION,
@@ -188,6 +189,15 @@ with open(os.environ["FAKE_CLOUD"]) as rules:
 sys.stderr.write("unexpected command")
 sys.exit(2)
 """ % sys.executable
+
+
+def shape(value):
+    """The keys of every object in a JSON value, without the values."""
+    if isinstance(value, dict):
+        return {key: shape(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [shape(item) for item in value]
+    return None
 
 
 def answers(overrides=()):
@@ -619,6 +629,9 @@ class CloudBatchTests(unittest.TestCase):
         self.assertEqual(journal["definitionSHA256"], cloud.definition("workers-multicloud")["digest"])
         workers = lab.read_json(directory / "workers.json")
         self.assertEqual([entry["cloud"]["provider"] for entry in workers["hosting"]], list(cloud.CLOUDS))
+        # The acceptance suite's reader is tested against this fixture; a
+        # manifest of another shape would fail its first scenario.
+        self.assertEqual(shape(workers), shape(lab.read_json(WORKERS_FIXTURE)))
         cleanup = lab.read_json(directory / "cleanup.json")
         self.assertTrue(cleanup["passed"] and cleanup["privateInputsRemoved"])
         for name in cloud.CLOUDS:

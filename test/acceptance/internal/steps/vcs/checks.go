@@ -65,11 +65,11 @@ func (s *checkSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the check integration requests "(POST|PUT|PATCH)" with mode "(AGGREGATED|ALL)"$`, s.requestMode)
 	sc.Step(`^the refused check mode leaves the integration unchanged$`, s.unchangedIntegration)
 
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if s.repo != nil {
 			s.repo.ReleaseUploadPacks()
 		}
-		return ctx, err
+		return ctx, nil
 	})
 
 	sc.Step(

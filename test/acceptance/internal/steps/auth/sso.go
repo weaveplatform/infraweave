@@ -101,14 +101,14 @@ func (s *ssoSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^starting a sign-in through the provider "(\w+)" at ([AB]) eventually answers 403 with the code "([a-z-]+)"$`, s.eventuallyRefused)
 	s.registerLinking(sc)
 	s.registerSAML(sc)
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if s.local != nil {
 			s.local.Close()
 		}
 		if s.idp != nil {
 			s.idp.Close()
 		}
-		return ctx, err
+		return ctx, nil
 	})
 }
 

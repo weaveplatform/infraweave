@@ -49,11 +49,11 @@ type catalogSteps struct {
 }
 
 func (c *catalogSteps) register(sc *godog.ScenarioContext) {
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if c.srv != nil {
 			c.srv.Close()
 		}
-		return ctx, err
+		return ctx, nil
 	})
 	sc.Step(
 		`^the release indexes serve the recorded fixtures(, Terraform's without its newest release)?$`,

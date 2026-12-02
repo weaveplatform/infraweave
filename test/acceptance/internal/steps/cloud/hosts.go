@@ -52,11 +52,11 @@ type hostSteps struct {
 }
 
 func (h *hostSteps) register(sc *godog.ScenarioContext) {
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if h.serversSrv != nil {
 			h.serversSrv.Close()
 		}
-		return ctx, err
+		return ctx, nil
 	})
 	sc.Step(`^the servers run on Azure as the managed identity "([^"]+)"$`, h.serversAzure)
 	sc.Step(`^the servers' AWS identity is the role "(arn:aws:iam::(\d{12}):role/[^"]+)", which their managed identity `+
