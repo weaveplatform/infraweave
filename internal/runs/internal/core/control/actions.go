@@ -152,6 +152,7 @@ func (s *Service) Retry(ctx context.Context, p kernel.Principal, slug, raw strin
 			Account: p.AccountID, Stack: st.ID, Type: r.Type, Commit: r.Commit,
 			Actor: lifecycle.ActorOf(p), RuntimeConfig: r.RuntimeConfig, Resolved: r.ResolvedConfig,
 			ForceApply: r.ForceApply, Overrides: ovs, Note: "retry of " + r.ID.String(),
+			Unchained: true,
 		})
 		return run, err //nolint:wrapcheck // the lifecycle names the refusal
 	})

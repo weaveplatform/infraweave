@@ -438,14 +438,14 @@ func runOf(v read.View) api.Run {
 		Commits:              []string{r.Commit.Hash},
 		CreatedAt:            unix(r.CreatedAt.Unix()),
 		Delta:                apidelta.Of(r.Delta),
-		DependsOn:            []api.RunDependency{},
+		DependsOn:            linksOf(v.Chain.DependsOn),
 		DriftDetection:       r.DriftDetection,
 		ExternalDependencies: []api.RunExternalDependency{},
 		Finished:             r.State.Terminal(),
 		ForceApplyMode:       force,
 		History:              history,
 		Id:                   r.ID.String(),
-		IsDependedOnBy:       []api.RunDependency{},
+		IsDependedOnBy:       linksOf(v.Chain.DependedOnBy),
 		PlanPoliciesOutcomes: planOutcomesOf(v.PlanOutcomes),
 		PluginLogs:           []api.PluginLogsResponse{},
 		PolicyReceipts:       receiptsOf(v.PolicyReceipts),
@@ -460,11 +460,24 @@ func runOf(v read.View) api.Run {
 		State:                api.RunState(r.State),
 		Title:                r.Commit.Message,
 		TriggeredBy:          triggeredBy,
-		TriggeredRuns:        []api.RunDependency{},
+		TriggeredRuns:        linksOf(v.Chain.Triggered),
 		Type:                 api.RunType(r.Type),
 		UpdatedAt:            unix(r.UpdatedAt.Unix()),
-		WorkflowId:           r.ID.String(),
+		WorkflowId:           r.WorkflowID().String(),
 	}
+}
+
+// linksOf is the runs at the other ends of a run's dependency edges as
+// the API answers them.
+func linksOf(links []read.Linked) []api.RunDependency {
+	out := make([]api.RunDependency, len(links))
+	for i, l := range links {
+		out[i] = api.RunDependency{
+			Id: l.ID.String(), RunId: l.Run.String(), State: api.RunState(l.State),
+			StackId: l.Stack.Slug, StackName: l.Stack.Name, RunUpdatedAt: unix(l.UpdatedAt.Unix()),
+		}
+	}
+	return out
 }
 
 func reviewsOf(records []review.Record) []api.RunReview {

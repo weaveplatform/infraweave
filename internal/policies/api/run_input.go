@@ -122,6 +122,22 @@ type RunFacts struct {
 	RuntimeConfig         Fact[RuntimeConfigFacts]
 	Changes               Fact[[]ChangeFacts]
 	UserProvidedMetadata  Fact[[]string]
+	// Trigger is the chain of upstream runs whose creation created the
+	// run, its direct upstream first, at most MaxTriggerDepth of them;
+	// known and nil when no stack dependency caused the run.
+	Trigger Fact[[]TriggerFacts]
+}
+
+// MaxTriggerDepth bounds the levels of a run's trigger chain.
+//
+// ref: report 18 § "4.6 Trigger chain in policy input"
+const MaxTriggerDepth = 20
+
+// TriggerFacts is one level of a trigger chain: the upstream run and its
+// stack's slug.
+type TriggerFacts struct {
+	Run   kernel.ULID
+	Stack string
 }
 
 // CommitFacts retains timestamps as time.Time until the contract owner emits

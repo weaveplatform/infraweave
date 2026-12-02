@@ -78,6 +78,8 @@ func (s *Service) Batch(ctx context.Context, p kernel.Principal, stacks []BatchS
 			return &kernel.Invalid{Detail: "The batch is refused.", Errors: errs}
 		}
 		views = make([]read.View, len(entries))
+		runs := make([]lifecycle.Run, len(entries))
+		var created []lifecycle.Run
 		for i, e := range entries {
 			if stacks[i].CommitSHA != "" {
 				if err := s.d.Stacks.SetTracked(ctx, p.AccountID, e.stack.ID, nil, &e.commit,
@@ -87,13 +89,25 @@ func (s *Service) Batch(ctx context.Context, p kernel.Principal, stacks []BatchS
 			}
 			commit := e.commit
 			commit.Branch = e.settings.Branch
-			run, _, err := s.d.Lifecycle.Create(ctx, lifecycle.NewRun{
+			run, fresh, err := s.d.Lifecycle.Create(ctx, lifecycle.NewRun{
 				Account: p.AccountID, Stack: e.stack.ID, Type: kernel.RunTypeTracked,
-				Commit: commit, Actor: lifecycle.ActorOf(p), ForceApply: forceApply,
+				Commit: commit, Actor: lifecycle.ActorOf(p), ForceApply: forceApply, Unchained: true,
 			})
 			if err != nil {
 				return err //nolint:wrapcheck // the lifecycle names the refusal
 			}
+			runs[i] = run
+			if fresh {
+				created = append(created, run)
+			}
+		}
+		// The batch's runs follow their edges together, so a stack that
+		// several of them reach gets one run waiting for them all.
+		if err := s.d.Lifecycle.Follow(ctx, created); err != nil {
+			return err //nolint:wrapcheck // the chain names the creation
+		}
+		for i, run := range runs {
+			var err error
 			if views[i], err = s.d.Views.One(ctx, p, run); err != nil {
 				return err //nolint:wrapcheck // the read names itself
 			}
