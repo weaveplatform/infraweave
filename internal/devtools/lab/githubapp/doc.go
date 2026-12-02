@@ -21,7 +21,7 @@
 // app restore read the App ID and private key from
 // INFRAWEAVE_TEST_VCS_USER and INFRAWEAVE_TEST_VCS_TOKEN, and app check
 // reads LAB_GITHUB_APP_ID, LAB_GITHUB_APP_PRIVATE_KEY,
-// INFRAWEAVE_LAB_GITHUB_READY and INFRAWEAVE_LAB_GITHUB_PARKED_URL. The
+// LAB_GITHUB_HOOK_READY and LAB_GITHUB_HOOK_PARKED_URL. The
 // secret file and the cleanup journals are created new and readable by
 // their owner alone. Only the hook clients reach the network: the App's
 // hook configuration on the GitHub API, with the App's JWT. Errors name

@@ -41,7 +41,7 @@ IDS = {
 IMAGE = "ghcr.io/weaveplatform/fixture@sha256:" + "a" * 64
 SERVER_IMAGE = "ghcr.io/weaveplatform/infraweave@sha256:" + "b" * 64
 REVISION = "0123456789abcdef0123456789abcdef01234567"
-WORKERS_FIXTURE = Path(__file__).resolve().parents[2] / "deps" / "testdata" / "workers.json"
+DEPLOYMENT_FIXTURE = Path(__file__).resolve().parents[2] / "deps" / "testdata" / "deployment-multicloud.json"
 # worker-artifacts.json as worker-artifacts.yml publishes it; the fields
 # besides cloud.ARTIFACT_KEYS never reach a stage.
 ARTIFACTS = {"schema": 1, "kind": "worker-artifacts", "version": "0.0.0-main.0123456789ab", "revision": REVISION,
@@ -368,10 +368,15 @@ class Lab:
             yield
 
 
-def platform_up(directory, _name, _executable, _helper, owner):
+def platform_up(directory, name, _executable, _helper, owner, manifest=True):
+    assert not manifest
     directory.mkdir(mode=0o700)
     lab.write_json(directory / "deployment.json", {"owner": owner})
-    lab.write_json(directory / "acceptance.json", {"owner": owner})
+    pki = directory / "pki"
+    return {"schema": 1, "owner": owner, "batch": name,
+            "postgres": {"container": "a" * 64, "dsn": "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable"},
+            "objectstore": {"container": "b" * 64, "endpoint": "http://127.0.0.1:9000"},
+            "gitea": {"container": "c" * 64, "url": "https://127.0.0.1:3000", "caFile": str(pki / "gitea-ca.pem")}}
 
 
 def arguments(directory, batch, inputs, release):
@@ -381,10 +386,10 @@ def arguments(directory, batch, inputs, release):
 
 def passing_report(_command, **kwargs):
     environment = kwargs["env"]
-    workers = lab.read_json(Path(environment["INFRAWEAVE_LAB_WORKERS"]))
-    assert Path(environment["INFRAWEAVE_LAB_MANIFEST"]).name == "acceptance.json"
+    manifest = lab.read_json(Path(environment["INFRAWEAVE_LAB_MANIFEST"]))
+    assert not any(key.startswith("INFRAWEAVE_LAB_") and key != "INFRAWEAVE_LAB_MANIFEST" for key in environment)
     assert environment["INFRAWEAVE_ACCEPT_PARTITION"] == "managed-cloud-workers"
-    assert all(entry["owner"] == workers["owner"] for entry in workers["hosting"])
+    assert all(entry["owner"] == manifest["owner"] for entry in manifest["workers"])
     lab.write_json(Path(environment["INFRAWEAVE_ACCEPT_CUCUMBER"]),
                    [{"elements": [{"type": "scenario", "steps": [{"result": {"status": "passed"}}]}]}])
     return 0
@@ -627,11 +632,14 @@ class CloudBatchTests(unittest.TestCase):
         journal = lab.read_json(directory / "deployment.json")
         self.assertEqual(journal["kind"], "managed-cloud-workers")
         self.assertEqual(journal["definitionSHA256"], cloud.definition("workers-multicloud")["digest"])
-        workers = lab.read_json(directory / "workers.json")
-        self.assertEqual([entry["cloud"]["provider"] for entry in workers["hosting"]], list(cloud.CLOUDS))
-        # The acceptance suite's reader is tested against this fixture; a
-        # manifest of another shape would fail its first scenario.
-        self.assertEqual(shape(workers), shape(lab.read_json(WORKERS_FIXTURE)))
+        manifest = lab.read_json(directory / lab.MANIFEST)
+        self.assertEqual(oct((directory / lab.MANIFEST).stat().st_mode & 0o777), oct(0o600))
+        self.assertEqual([entry["provider"] for entry in manifest["workers"]], list(cloud.CLOUDS))
+        self.assertEqual(manifest["platform"]["keyFiles"], {"admin": str(directory / "onboarding" / "admin.json")})
+        self.assertFalse((directory / "platform" / lab.MANIFEST).exists())
+        # test/deps decodes this fixture; a manifest of another shape would
+        # fail the acceptance suite's first scenario.
+        self.assertEqual(shape(manifest), shape(lab.read_json(DEPLOYMENT_FIXTURE)))
         cleanup = lab.read_json(directory / "cleanup.json")
         self.assertTrue(cleanup["passed"] and cleanup["privateInputsRemoved"])
         for name in cloud.CLOUDS:
@@ -658,8 +666,8 @@ class CloudBatchTests(unittest.TestCase):
         # offboarded once; its stage is destroyed after every deployment.
         self.assertEqual([call["platform"]["public_url"] for call in workspace.onboarded], ["https://aws.lab.example.test"])
         self.assertEqual(len(workspace.offboarded), 1)
-        self.assertEqual(workers["platform"]["provider"], "aws")
-        self.assertEqual(workers["platform"]["public_url"], "https://aws.lab.example.test")
+        self.assertEqual(manifest["platform"]["provider"], "aws")
+        self.assertEqual(manifest["platform"]["publicUrl"], "https://aws.lab.example.test")
         self.assertEqual(cleanup["clouds"]["aws"]["stages"]["platform"]["state"], "destroyed")
         self.assertEqual(cleanup["clouds"]["aws"]["offboarding"], {"organization": "absent"})
         self.assertNotIn("platform", cleanup["clouds"]["azure"]["stages"])
@@ -1114,7 +1122,7 @@ class CloudBatchTests(unittest.TestCase):
         self.assertIsInstance(error, RuntimeError)
         self.assertIn("ownership differs", str(error))
         acceptance.assert_not_called()
-        self.assertFalse((directory / "workers.json").exists())
+        self.assertFalse((directory / lab.MANIFEST).exists())
         self.assertTrue(lab.read_json(directory / "cleanup.json")["passed"])
         self.assertEqual(set(states(directory, ["aws"]).values()), {0})
 

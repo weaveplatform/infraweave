@@ -120,17 +120,17 @@ func TestUnitAppReadinessAndAppCheckAgree(t *testing.T) {
 	}
 	ready := map[string]string{
 		"LAB_GITHUB_APP_ID": "42", "LAB_GITHUB_APP_PRIVATE_KEY": key,
-		"INFRAWEAVE_LAB_GITHUB_READY": derived.Readiness, "INFRAWEAVE_LAB_GITHUB_PARKED_URL": "https://parked.example.com/hook",
+		"LAB_GITHUB_HOOK_READY": derived.Readiness, "LAB_GITHUB_HOOK_PARKED_URL": "https://parked.example.com/hook",
 	}
 	for name, change := range map[string]func(map[string]string){
 		"ready":       func(map[string]string) {},
 		"no App ID":   func(e map[string]string) { e["LAB_GITHUB_APP_ID"] = "" },
 		"no key":      func(e map[string]string) { e["LAB_GITHUB_APP_PRIVATE_KEY"] = "" },
 		"bad key":     func(e map[string]string) { e["LAB_GITHUB_APP_PRIVATE_KEY"] = "not a key" },
-		"no ready":    func(e map[string]string) { e["INFRAWEAVE_LAB_GITHUB_READY"] = "" },
-		"stale ready": func(e map[string]string) { e["INFRAWEAVE_LAB_GITHUB_READY"] = "v1:stale" },
-		"no parked":   func(e map[string]string) { e["INFRAWEAVE_LAB_GITHUB_PARKED_URL"] = "" },
-		"bad parked":  func(e map[string]string) { e["INFRAWEAVE_LAB_GITHUB_PARKED_URL"] = "http://parked.example.com" },
+		"no ready":    func(e map[string]string) { e["LAB_GITHUB_HOOK_READY"] = "" },
+		"stale ready": func(e map[string]string) { e["LAB_GITHUB_HOOK_READY"] = "v1:stale" },
+		"no parked":   func(e map[string]string) { e["LAB_GITHUB_HOOK_PARKED_URL"] = "" },
+		"bad parked":  func(e map[string]string) { e["LAB_GITHUB_HOOK_PARKED_URL"] = "http://parked.example.com" },
 	} {
 		env := map[string]string{}
 		for k, v := range ready {

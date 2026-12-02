@@ -1,6 +1,6 @@
 <mxfile host="localhost">
   <diagram id="multicloud-worker-batch" name="Concurrent three-cloud worker batch">
-    <mxGraphModel dx="4156" dy="2192" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1590" pageHeight="900" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="1732" dy="913" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1590" pageHeight="900" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -34,7 +34,7 @@
         <mxCell id="s2-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">
           <mxGeometry height="8" width="8" x="50" y="317" as="geometry" />
         </mxCell>
-        <mxCell id="s3" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="4 · workers.json names each cloud once; the harness checks its owner and batch" vertex="1">
+        <mxCell id="s3" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="4 · The deployment manifest names each cloud once; the harness checks its owner and suite" vertex="1">
           <mxGeometry height="50" width="330" x="66" y="360" as="geometry" />
         </mxCell>
         <mxCell id="s3-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">

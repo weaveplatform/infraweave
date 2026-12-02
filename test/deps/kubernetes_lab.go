@@ -15,13 +15,6 @@ import (
 	"time"
 )
 
-type labKubernetes struct {
-	Container  string `json:"container"`
-	Endpoint   string `json:"endpoint"`
-	Namespace  string `json:"namespace"`
-	Kubeconfig string `json:"kubeconfig"`
-}
-
 func labKubernetesNamespace(owner string) string {
 	sum := sha256.Sum256([]byte(owner))
 	return "iw-" + hex.EncodeToString(sum[:16])
@@ -53,7 +46,7 @@ func (k *Kubernetes) HTTPClient() *http.Client {
 // acceptance never creates an untracked replacement for a missing lab.
 func (d *Dependencies) Kubernetes(ctx context.Context) (*Kubernetes, error) {
 	if d.lab == nil || d.lab.Kubernetes == nil {
-		return nil, fmt.Errorf("%w: this batch has no Kubernetes cluster", ErrLab)
+		return nil, sectionError(sectionKubernetes, "this run deployed no Kubernetes cluster")
 	}
 	cluster, err := labKubernetesClient(d.lab)
 	if err != nil {
@@ -65,7 +58,7 @@ func (d *Dependencies) Kubernetes(ctx context.Context) (*Kubernetes, error) {
 	return cluster, nil
 }
 
-func labKubernetesClient(m *labManifest) (*Kubernetes, error) {
+func labKubernetesClient(m *Deployment) (*Kubernetes, error) {
 	f, err := os.Open(m.Kubernetes.Kubeconfig)
 	if err != nil {
 		return nil, fmt.Errorf("%w: read private Kubernetes configuration", ErrLab)

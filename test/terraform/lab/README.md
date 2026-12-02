@@ -87,6 +87,30 @@ The private deployment directory contains `acceptance.json`, `readiness.json`,
 reports/diagnostics under `evidence`. CI uploads reports, sanitized Terraform failure diagnostics and coverage;
 it excludes Terraform state, plans, private variables and TLS keys.
 
+## Deployment manifest
+
+`acceptance.json` is the run's one deployment manifest, written owner-only
+(0600) and named to the acceptance suite by `INFRAWEAVE_LAB_MANIFEST`, the only
+lab variable the suite reads. `test/deps` reads it with `ReadDeployment` and
+writes it with `WriteDeployment`; its schema is 2:
+
+| Key | Content | Written for |
+|---|---|---|
+| `schema`, `owner`, `suite` | the schema, the run's owner and its suite | every run |
+| `services` | `postgres`, `objectStore` and `gitea`: container, loopback endpoint, Gitea's CA file | every run |
+| `kubernetes` | the k3s container, endpoint, owned namespace and private kubeconfig file | `kubecluster` suites |
+| `vcs` | `publicUrl`, `webhookListen`, `hookJournals`, `terraformRoot`, and for GitHub `github.ready` and `github.parkedUrl` | `vcs` suites, from the private file `--vcs` names |
+| `workers` | per cloud: provider, owner, suite, cluster ID, namespace and its UID, pool names | managed cloud suites |
+| `platform` | provider, public URL, organization, account, and `keyFiles`, each tenant's private API key file | managed cloud suites |
+
+Decoding is strict: an unknown key in any section, another schema, an owner
+outside `iw-lab-*`, a suite the catalog in `test/lab/suites` does not define,
+or a section missing from or added to what the suite's platform deploys fails
+the first scenario with a message naming the section. Secrets appear only as
+paths to owner-only files. The shared fixtures in `test/deps/testdata/` are
+the shape these writers' tests produce for a services, Kubernetes, VCS and
+multicloud run, and the Go tests decode them, so neither side changes alone.
+
 The renamed `.github/workflows/infraweave-lab.yml` applies each real provider's
 existing Terraform repository/hook root, then uses a fresh platform deployment
 for each source, webhook and feedback batch. The protected `vcs-lab` environment,
@@ -309,10 +333,9 @@ ownership and TTL, the inputs' cloud identifiers, the cluster stage's ID,
 DNS-label names, `@sha256` artifacts with the pinned revision and controller
 image, ULIDs on Existing/Public pools only,
 capacity within the bound, owner-matching inventory and no private key text.
-It then writes `workers.json` with each selected cloud exactly once and
-validates it before any scenario. The Go harness reads it through
-`INFRAWEAVE_LAB_WORKERS` and checks its owner and batch against the platform
-manifest. Owned cloud resources carry `io.infraweave.lab.owner`; Google labels,
+It then writes the deployment manifest's `workers` section with each selected
+cloud exactly once and validates it before any scenario; the Go harness
+checks each entry's owner and suite against the manifest's. Owned cloud resources carry `io.infraweave.lab.owner`; Google labels,
 which admit no dots, carry `io_infraweave_lab_owner`.
 
 ### Platform and onboarding
@@ -344,9 +367,9 @@ with each Managed pool's `spec.account`, and the top space's slug from
 `GET /spaces`, and records both in the journal's onboarding record. Each step is
 journaled before it can leave something behind. Every deployment's `server`
 is the platform's origin, and setup puts the controller key in the
-`management_credentials_ref` Secret. `workers.json`'s `platform` names the
-origin, organization, account and the admin key file the runner signs in
-with.
+`management_credentials_ref` Secret. The manifest's `platform` section names
+the origin, organization, account and, under `keyFiles`, the admin key file
+the runner signs in with.
 
 ### Setup between the stages
 
@@ -413,7 +436,7 @@ cleanup keeps the journal for a retry from the same directory.
 `evidence/` receives `review.json`, `cleanup.json`, `result.json` and, after a
 failure, each stage's Terraform log, with private keys removed and account,
 tenant, subscription and project identifiers replaced by their names. The
-journal, `workers.json`, state, plans and inputs stay private.
+journal, `acceptance.json`, state, plans and inputs stay private.
 
 While a batch runs, the coordinator prints one timestamped line per step on
 standard error:

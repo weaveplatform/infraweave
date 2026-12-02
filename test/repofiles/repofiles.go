@@ -77,7 +77,8 @@ func FS(tb testing.TB, dir string) fs.FS {
 }
 
 // Walk walks the tree rooted at dir, as filepath.WalkDir does, and records
-// dir. fn receives dir joined with each path below it: slash-separated
+// dir. As the module root records its listing alone, a walk of the root
+// also records each top-level directory it enters. fn receives dir joined with each path below it: slash-separated
 // and relative to the module root when dir is relative, so that it can
 // hand the path back to Read.
 func Walk(tb testing.TB, dir string, fn fs.WalkDirFunc) error {
@@ -183,18 +184,22 @@ func (s *session) walk(tb testing.TB, dir string, fn fs.WalkDirFunc) error {
 		return path.Join(filepath.ToSlash(dir), filepath.ToSlash(below))
 	}
 	return filepath.WalkDir(abs, func(p string, d fs.DirEntry, err error) error {
+		if in && rel == "." && d != nil && d.IsDir() && filepath.Dir(p) == abs {
+			s.record(tb, filepath.ToSlash(d.Name()), KindDir)
+		}
 		return fn(shown(p), d, err)
 	})
 }
 
 // record appends rel to the binary's recording unless recording is off,
 // the read is the package's own, or it was recorded already. The module
-// root, which the read map cannot name, and a name holding a backslash,
-// which no repository path does, are not recorded. A failed
-// write fails the test with Errorf, which any goroutine may call.
+// root is recorded as ".", and only as a listing: the read map holds it
+// for the names directly at the root, not for the tree below. A name
+// holding a backslash, which no repository path does, is not recorded. A
+// failed write fails the test with Errorf, which any goroutine may call.
 func (s *session) record(tb testing.TB, rel string, kind Kind) {
 	tb.Helper()
-	if s.dir == "" || rel == "." || strings.Contains(rel, `\`) {
+	if s.dir == "" || (rel == "." && kind != KindDir) || strings.Contains(rel, `\`) {
 		return
 	}
 	s.mu.Lock()

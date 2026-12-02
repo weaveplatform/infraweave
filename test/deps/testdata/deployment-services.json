@@ -1,0 +1,20 @@
+{
+  "schema": 2,
+  "owner": "iw-lab-00000000000000000000000000000000",
+  "suite": "policies",
+  "services": {
+    "postgres": {
+      "container": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "dsn": "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable"
+    },
+    "objectStore": {
+      "container": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "endpoint": "http://127.0.0.1:9000"
+    },
+    "gitea": {
+      "container": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "url": "https://127.0.0.1:3000",
+      "caFile": "/lab/run/pki/gitea-ca.pem"
+    }
+  }
+}

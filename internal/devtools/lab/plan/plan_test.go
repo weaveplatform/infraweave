@@ -98,6 +98,34 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 			func(t *testing.T, dir string) { write(t, dir, "docs/diagrams/new/sequence.drawio.svg", "<svg/>") },
 			want{unit: []string{"internal/docscheck"}},
 		},
+		"added at the root": {
+			func(t *testing.T, dir string) { write(t, dir, "NOTES.md", "notes\n") },
+			want{unit: []string{"internal/docscheck"}},
+		},
+		"deleted at the root": {
+			func(t *testing.T, dir string) {
+				if err := os.Remove(filepath.Join(dir, "README.md")); err != nil {
+					t.Fatal(err)
+				}
+			},
+			want{unit: []string{"internal/docscheck"}},
+		},
+		"renamed at the root": {
+			func(t *testing.T, dir string) { git(t, dir, "mv", "README.md", "README.txt") },
+			want{unit: []string{"internal/docscheck"}},
+		},
+		"moved from the root into a subdirectory": {
+			func(t *testing.T, dir string) { git(t, dir, "mv", "README.md", "docs/README.md") },
+			want{unit: []string{"internal/docscheck"}},
+		},
+		"edited at the root": {
+			func(t *testing.T, dir string) { edit(t, dir, "README.md") },
+			want{},
+		},
+		"added below a subdirectory": {
+			func(t *testing.T, dir string) { write(t, dir, "docs/notes.md", "notes\n") },
+			want{},
+		},
 		"OS-suffixed file": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/osfile/osfile_windows.go") },
 			want{unit: []string{"internal/osfile"}},

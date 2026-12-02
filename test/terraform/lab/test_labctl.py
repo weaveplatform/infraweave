@@ -21,6 +21,33 @@ spec = importlib.util.spec_from_file_location("labctl", Path(__file__).with_name
 lab = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lab)
 
+FIXTURES = lab.REPO / "test/deps/testdata"
+VCS = {"publicUrl": "https://lab.trycloudflare.com", "webhookListen": "127.0.0.1:8765",
+       "hookJournals": "/lab/vcs-lab-hooks", "terraformRoot": "/lab/test/terraform/vcs/github",
+       "github": {"ready": "readiness", "parkedUrl": "https://parked.example.test/hook"}}
+
+
+def services_output(owner, batch, pki, kubernetes=False):
+    """The services root's acceptance output, as test/terraform/lab/services/main.tf declares it."""
+    output = {"schema": 1, "owner": owner, "batch": batch,
+              "postgres": {"container": "a" * 64,
+                           "dsn": "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable"},
+              "objectstore": {"container": "b" * 64, "endpoint": "http://127.0.0.1:9000"},
+              "gitea": {"container": "c" * 64, "url": "https://127.0.0.1:3000", "caFile": str(pki / "gitea-ca.pem")}}
+    if kubernetes:
+        output["kubernetes"] = {"container": "d" * 64, "endpoint": "https://127.0.0.1:6443",
+                                "namespace": "iw-" + "0" * 32, "kubeconfig": str(pki / "kubernetes.json")}
+    return output
+
+
+def shape(value):
+    """The keys of every object in a JSON value, without the values."""
+    if isinstance(value, dict):
+        return {key: shape(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [shape(item) for item in value]
+    return None
+
 
 @contextmanager
 def startup_service(responses):
@@ -230,13 +257,55 @@ class BatchTests(unittest.TestCase):
                 lab.owned_resources("unrelated-container")
             command.assert_not_called()
 
+    def test_up_writes_the_deployment_manifest_test_deps_decodes(self):
+        for batch, fixture, vcs in (("policies", "services", None), ("kubernetes", "kubernetes", None), ("vcs", "vcs", VCS)):
+            with self.subTest(batch=batch), tempfile.TemporaryDirectory() as root:
+                directory = Path(root) / "run"
+                owner = "iw-lab-" + "0" * 32
+                output = services_output(owner, batch, directory / "pki", kubernetes=batch == "kubernetes")
+                vcs_file = Path(root) / "vcs.json"
+                lab.write_json(vcs_file, VCS)
+                args = argparse.Namespace(batch=batch, terraform="terraform", helper="infraweave-lab",
+                                          vcs=str(vcs_file) if vcs else None)
+                with patch.object(lab.subprocess, "run"), \
+                     patch.object(lab, "terraform", side_effect=[None, None, None, json.dumps(output)]), \
+                     patch.object(lab, "ready"), patch.object(lab, "kubernetes_ready") as cluster, \
+                     patch.object(lab, "owned_resources", return_value={}):
+                    self.assertEqual(lab.Platform(args).up(directory, owner), output)
+                self.assertEqual(cluster.call_count, int(batch == "kubernetes"))
+                path = Path(lab.Platform(args).environment(directory)["INFRAWEAVE_LAB_MANIFEST"])
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+                manifest = lab.read_json(path)
+                self.assertEqual((manifest["schema"], manifest["owner"], manifest["suite"]), (2, owner, batch))
+                self.assertEqual(manifest["services"]["gitea"], output["gitea"])
+                self.assertEqual(manifest.get("kubernetes"), output.get("kubernetes"))
+                self.assertEqual(manifest.get("vcs"), vcs)
+                # test/deps decodes this fixture; a manifest of another
+                # shape would fail the acceptance suite's first scenario.
+                self.assertEqual(shape(manifest), shape(lab.read_json(FIXTURES / ("deployment-" + fixture + ".json"))))
+
+    def test_vcs_lab_file_names_exactly_the_vcs_section(self):
+        refused = (["not", "an", "object"], {k: v for k, v in VCS.items() if k != "terraformRoot"},
+                   dict(VCS, extra="x"), dict(VCS, publicUrl=""), dict(VCS, github={"ready": "r"}),
+                   dict(VCS, github={"ready": "", "parkedUrl": "u"}), dict(VCS, github="r"))
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "vcs.json"
+            for value in refused:
+                with self.subTest(value=value):
+                    lab.write_json(path, value)
+                    with self.assertRaises(ValueError):
+                        lab.read_vcs(path)
+            without = {k: v for k, v in VCS.items() if k != "github"}
+            lab.write_json(path, without)
+            self.assertEqual(lab.read_vcs(path), without)
+
     def test_failed_and_successful_commands_always_cleanup(self):
         for status in (0, 1):
             with self.subTest(status=status), tempfile.TemporaryDirectory() as root:
                 directory = Path(root) / "new-batch"
                 args = argparse.Namespace(directory=str(directory), batch="policies", terraform="terraform",
                                           helper="infraweave-lab", features=None, tags=None, fips=True)
-                def provision(directory, name, executable, helper, owner):
+                def provision(directory, name, executable, helper, owner, vcs=None):
                     directory.mkdir()
                     lab.write_json(directory / "deployment.json", {"owner": owner})
                 def execute(_command, **kwargs):
@@ -264,7 +333,7 @@ class BatchTests(unittest.TestCase):
             directory = Path(root) / "new-batch"
             args = argparse.Namespace(directory=str(directory), batch="policies", terraform="terraform",
                                       helper="infraweave-lab", features=None, tags=None, fips=False)
-            def provision(directory, name, executable, helper, owner):
+            def provision(directory, name, executable, helper, owner, vcs=None):
                 directory.mkdir()
                 lab.write_json(directory / "deployment.json", {"owner": owner})
             with patch.object(lab, "up", side_effect=provision), patch.object(lab, "output", return_value="revision"), patch.object(lab, "terraform_version", return_value="1.17.2"), \

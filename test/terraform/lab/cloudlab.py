@@ -1347,7 +1347,7 @@ def up(directory, name, executable, helper, owner, inputs, processes=None, artif
         raise preflight_error(review)
     progress("batch", name + ": preflight passed; owner " + owner + ", clouds " + ", ".join(batch["clouds"]) +
              ", platform on " + batch["platform"])
-    lab.up(directory / "platform", name, executable, helper, owner)
+    services = lab.up(directory / "platform", name, executable, helper, owner, manifest=False)
     host = batch["platform"]
     platform = host_platform(directory, host, journal, configs[host], executable, helper, batch["bounds"], processes,
                              release["image"])
@@ -1360,29 +1360,37 @@ def up(directory, name, executable, helper, owner, inputs, processes=None, artif
     if errors:
         raise RuntimeError("Managed cloud provisioning failed; every owned cloud enters cleanup. " +
                            "; ".join(cloud + ": " + error for cloud, error in sorted(errors.items())))
-    workers = {"schema": 1, "owner": owner, "batch": name, "hosting": [hosting[cloud] for cloud in batch["clouds"]],
-               "platform": {"provider": host, "public_url": platform["public_url"],
-                            "organization": record["organization"], "account": record["account"],
-                            "admin_key_file": str(directory / "onboarding" / "admin.json")}}
-    lab.write_json(directory / "workers.json", workers)
-    verify_workers(directory / "workers.json", journal.value)
-    return workers
+    manifest = dict(lab.deployment(services), workers=[worker_hosting(hosting[cloud]) for cloud in batch["clouds"]],
+                    platform={"provider": host, "publicUrl": platform["public_url"],
+                              "organization": record["organization"], "account": record["account"],
+                              "keyFiles": {"admin": str(directory / "onboarding" / "admin.json")}})
+    lab.write_json(directory / lab.MANIFEST, manifest)
+    verify_manifest(directory / lab.MANIFEST, journal.value)
+    return manifest
 
 
-def verify_workers(path, journal):
-    """The combined manifest carries each required cloud exactly once for this owner."""
-    workers = exact(lab.read_json(path), ("schema", "owner", "batch", "hosting", "platform"), "workers manifest")
-    if workers["platform"].get("provider") != journal["platform"]:
-        raise ValueError("workers manifest names another platform")
-    if workers["schema"] != 1 or workers["owner"] != journal["owner"] or workers["batch"] != journal["batch"]:
-        raise ValueError("workers manifest belongs to another owner or batch")
-    providers = [entry.get("cloud", {}).get("provider") for entry in workers["hosting"]]
-    if sorted(providers) != sorted(journal["clouds"]):
-        raise ValueError("workers manifest does not attach exactly the required clouds")
-    for entry in workers["hosting"]:
-        if entry.get("owner") != journal["owner"] or entry.get("batch") != journal["batch"]:
-            raise ValueError("workers manifest attaches hosting of another owner")
-    return workers
+def worker_hosting(entry):
+    """A deployment stage's hosting output as the manifest's workers entry."""
+    return {"provider": entry["cloud"]["provider"], "owner": entry["owner"], "suite": entry["batch"],
+            "clusterId": entry["cluster"]["id"], "namespace": entry["namespace"]["name"],
+            "namespaceUid": entry["namespace"]["uid"], "pools": [pool["resource_name"] for pool in entry["pools"]]}
+
+
+def verify_manifest(path, journal):
+    """The deployment manifest carries each required cloud exactly once for this owner."""
+    manifest = exact(lab.read_json(path), ("schema", "owner", "suite", "services", "workers", "platform"),
+                     "deployment manifest")
+    if manifest["platform"].get("provider") != journal["platform"]:
+        raise ValueError("deployment manifest names another platform")
+    if manifest["schema"] != lab.MANIFEST_SCHEMA or manifest["owner"] != journal["owner"] or \
+            manifest["suite"] != journal["batch"]:
+        raise ValueError("deployment manifest belongs to another owner or suite")
+    if [entry.get("provider") for entry in manifest["workers"]] != list(journal["clouds"]):
+        raise ValueError("deployment manifest does not attach exactly the required clouds")
+    for entry in manifest["workers"]:
+        if entry.get("owner") != journal["owner"] or entry.get("suite") != journal["batch"]:
+            raise ValueError("deployment manifest attaches hosting of another owner")
+    return manifest
 
 
 def state_owners(value):
@@ -1651,8 +1659,7 @@ class Lifecycle:
         return down(directory)
 
     def environment(self, directory):
-        return {"INFRAWEAVE_LAB_MANIFEST": str(directory / "platform" / "acceptance.json"),
-                "INFRAWEAVE_LAB_WORKERS": str(directory / "workers.json")}
+        return {"INFRAWEAVE_LAB_MANIFEST": str(directory / lab.MANIFEST)}
 
     def diagnostics(self, directory):
         retain_diagnostics(directory)

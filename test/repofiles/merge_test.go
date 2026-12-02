@@ -51,12 +51,13 @@ func TestUnitMergeRefusesBadRecordings(t *testing.T) {
 		t.Errorf("missing directory: %v", err)
 	}
 	for name, line := range map[string]string{
-		"syntax":  `{"package":`,
-		"unknown": `{"package":"a","path":"b","kind":"file","os":"linux"}`,
-		"kind":    `{"package":"a","path":"b","kind":"link"}`,
-		"root":    `{"package":".","path":"b","kind":"file"}`,
-		"above":   `{"package":"a","path":"../b","kind":"file"}`,
-		"long":    `{"package":"a","path":"` + strings.Repeat("x", 2<<20) + `","kind":"file"}`,
+		"syntax":   `{"package":`,
+		"unknown":  `{"package":"a","path":"b","kind":"file","os":"linux"}`,
+		"kind":     `{"package":"a","path":"b","kind":"link"}`,
+		"root":     `{"package":".","path":"b","kind":"file"}`,
+		"rootRead": `{"package":"a","path":".","kind":"file"}`,
+		"above":    `{"package":"a","path":"../b","kind":"file"}`,
+		"long":     `{"package":"a","path":"` + strings.Repeat("x", 2<<20) + `","kind":"file"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()

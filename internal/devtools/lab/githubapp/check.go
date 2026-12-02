@@ -11,8 +11,8 @@ import (
 const (
 	EnvAppID     = "LAB_GITHUB_APP_ID"
 	EnvAppKey    = "LAB_GITHUB_APP_PRIVATE_KEY" //nolint:gosec // a variable's name
-	EnvReady     = "INFRAWEAVE_LAB_GITHUB_READY"
-	EnvParkedURL = "INFRAWEAVE_LAB_GITHUB_PARKED_URL"
+	EnvReady     = "LAB_GITHUB_HOOK_READY"
+	EnvParkedURL = "LAB_GITHUB_HOOK_PARKED_URL"
 )
 
 // ErrNotReady is returned when the dedicated App cannot serve a lab run;

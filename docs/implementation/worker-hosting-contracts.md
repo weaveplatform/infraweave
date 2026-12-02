@@ -221,13 +221,12 @@ missing status, skipped cloud, absent credential or zero executed scenarios fail
 acceptance. Managed `pool_id` is known only after this reconciliation; Existing
 and Public must match their requested ULID.
 
-Keep the existing local `acceptance.json` schema 1, containing
-`owner`/`batch` and PostgreSQL/objectstore/Gitea endpoints (plus the optional
-owned local Kubernetes fixture supplied by its extension), valid for its current
-consumer. The lab extension writes a separate `workers.json` envelope
-`{schema:1, owner, batch, hosting:[hosting]}` and validates it before any remote
-execution. This avoids pretending cloud clusters are Docker container IDs or
-adding fields rejected by an existing strict consumer. The application harness
+The run's one deployment manifest, `acceptance.json` schema 2, carries
+`owner`/`suite`, a `services` section of the PostgreSQL/object store/Gitea
+endpoints, and for a managed cloud suite a `workers` section, one typed entry
+per cloud projected from its `hosting` output, and a `platform` section. The
+lab validates it before any remote execution, and `test/deps` decodes it
+strictly, so cloud clusters never pose as Docker container IDs. The application harness
 still owns its source-built server/acceptance processes and real dependencies.
 The server HTTPS endpoint, store and source must actually be reachable from
 remote Pods, with declared TLS/egress; loopback endpoints from the local
@@ -264,7 +263,7 @@ Publishing this contract grants no provisioning or account-mutation authority.
    delegated namespace, then installs/reconciles explicitly referenced Secrets
    and policy/CA inputs. The deployment module must not recreate or adopt it. Initialize/plan/apply `deployment/`, using the observed
    cluster ID and caller Kubernetes/Helm providers. Save its `hosting` output
-   privately, validate `workers.json`, and wait for actual binding/readiness.
+   privately, validate the deployment manifest, and wait for actual binding/readiness.
 4. The cloud test owner runs its documented normal API/SDK acceptance command
    against the same real application lab and selected cloud pool, retaining
    revision, exact executable/image/chart/provider versions, nonzero executed
@@ -348,7 +347,7 @@ is its runnable reference. The cloud roots meet it as follows:
   coordinator requires the explicit cluster's provider ID from the mapping
   above and a verified TLS handshake with `endpoint` before `deployment/`.
 - `deployment/` outputs `hosting` exactly as specified above; its owner, TTL,
-  cloud identifiers and cluster ID must match before `workers.json` exists.
+  cloud identifiers and cluster ID must match before the deployment manifest exists.
 - Owned resources carry `io.infraweave.lab.owner` as a tag; Google encodes the
   key as the label `io_infraweave_lab_owner`. Cleanup searches by that key and
   reads the exact owned cluster; a denied or failed readback is unknown.

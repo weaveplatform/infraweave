@@ -1,122 +1,54 @@
 package deps
 
 import (
-	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
+	"strings"
 	"testing"
-
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-func workersFixture(owner, batch string, providers ...string) map[string]any {
-	hosting := make([]any, 0, len(providers))
-	for _, provider := range providers {
-		hosting = append(hosting, map[string]any{
-			"owner": owner, "batch": batch, "cloud": map[string]any{"provider": provider, "identifiers": map[string]any{}},
-			"cluster":   map[string]any{"id": provider + "-cluster", "cluster_id": "lab"},
-			"namespace": map[string]any{"name": "iw-workers", "uid": "uid-" + provider, "owned": true},
-			"pools":     []any{map[string]any{"resource_name": "stable", "capacity": 1}},
-		})
-	}
-	return map[string]any{"schema": 1, "owner": owner, "batch": batch, "hosting": hosting, "platform": map[string]any{
-		"provider": providers[0], "public_url": "https://" + providers[0] + ".lab.example.test", "organization": "iwlab",
-		"account": "lab", "admin_key_file": "/lab/onboarding/admin.json",
-	}}
-}
-
-// The fixture is the manifest test/terraform/lab writes for a multicloud
-// batch; test_cloudlab.py asserts its own output has the same shape, so a
-// change on either side fails one of the two suites.
-func TestUnitWorkersManifestReadsTheCoordinatorsFile(t *testing.T) {
-	raw, err := repofiles.Read(t, filepath.Join("test/deps/testdata", "workers.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	owner := "iw-lab-00000000000000000000000000000000"
-	hosting, err := readWorkers(raw, owner, "workers-multicloud")
-	if err != nil || len(hosting) != 3 || hosting[0].Provider != "aws" || hosting[1].Provider != "azure" || hosting[2].Provider != "google" {
-		t.Fatalf("readWorkers = %+v, %v", hosting, err)
-	}
-}
-
-func TestUnitWorkersManifestBoundary(t *testing.T) {
-	encode := func(v any) []byte {
-		raw, err := json.Marshal(v)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return raw
-	}
-	hosting, err := readWorkers(encode(workersFixture("iw-lab-a", "workers-multicloud", "aws", "azure", "google")), "iw-lab-a", "workers-multicloud")
-	if err != nil || len(hosting) != 3 || hosting[2] != (WorkerHosting{Provider: "google", ClusterID: "google-cluster", Namespace: "iw-workers", Pools: 1}) {
-		t.Fatalf("readWorkers = %+v, %v", hosting, err)
-	}
-	for name, mutate := range map[string]func(map[string]any){
-		"schema":        func(m map[string]any) { m["schema"] = 2 },
-		"owner":         func(m map[string]any) { m["owner"] = "iw-lab-b" },
-		"batch":         func(m map[string]any) { m["batch"] = "workers-google" },
-		"extra":         func(m map[string]any) { m["kubeconfig"] = "secret" },
-		"missing":       func(m map[string]any) { delete(m, "hosting"); m["other"] = 1 },
-		"empty":         func(m map[string]any) { m["hosting"] = []any{} },
-		"foreign entry": func(m map[string]any) { m["hosting"].([]any)[0].(map[string]any)["owner"] = "iw-lab-b" },
-		"unknown cloud": func(m map[string]any) {
-			m["hosting"].([]any)[0].(map[string]any)["cloud"] = map[string]any{"provider": "other"}
-		},
-		"duplicate":  func(m map[string]any) { m["hosting"] = append(m["hosting"].([]any), m["hosting"].([]any)[0]) },
-		"no pools":   func(m map[string]any) { m["hosting"].([]any)[0].(map[string]any)["pools"] = []any{} },
-		"no cluster": func(m map[string]any) { m["hosting"].([]any)[0].(map[string]any)["cluster"] = map[string]any{} },
-		"no namespace": func(m map[string]any) {
-			m["hosting"].([]any)[0].(map[string]any)["namespace"] = map[string]any{"name": "x"}
-		},
-		"wrong hosting":  func(m map[string]any) { m["hosting"] = "aws" },
-		"wrong envelope": func(m map[string]any) { m["schema"] = "1" },
-		"no platform":    func(m map[string]any) { delete(m, "platform"); m["other"] = 1 },
-		"platform cloud": func(m map[string]any) { m["platform"].(map[string]any)["provider"] = "other" },
-		"platform url":   func(m map[string]any) { m["platform"].(map[string]any)["public_url"] = "" },
-	} {
+func TestUnitSectionAccessorsFailWithoutTheirSection(t *testing.T) {
+	for name, d := range map[string]*Dependencies{"no lab": {}, "services only": {lab: fixtureLab(t)}} {
 		t.Run(name, func(t *testing.T) {
-			m := workersFixture("iw-lab-a", "workers-aws", "aws")
-			mutate(m)
-			if _, err := readWorkers(encode(m), "iw-lab-a", "workers-aws"); !errors.Is(err, ErrLab) {
-				t.Fatalf("accepted %s: %v", name, err)
+			if _, err := d.WorkerHosting(); !errors.Is(err, ErrLab) || !strings.Contains(err.Error(), "manifest workers:") {
+				t.Fatalf("WorkerHosting: %v", err)
+			}
+			if _, err := d.Platform(); !errors.Is(err, ErrLab) || !strings.Contains(err.Error(), "manifest platform:") {
+				t.Fatalf("Platform: %v", err)
+			}
+			if _, err := d.VCS(); !errors.Is(err, ErrLab) || !strings.Contains(err.Error(), "manifest vcs:") {
+				t.Fatalf("VCS: %v", err)
+			}
+			if _, err := d.Kubernetes(t.Context()); !errors.Is(err, ErrLab) || !strings.Contains(err.Error(), "manifest kubernetes:") {
+				t.Fatalf("Kubernetes: %v", err)
 			}
 		})
 	}
-	for _, raw := range []string{"", "[]", `{"schema":1,"owner":"iw-lab-a","batch":"workers-aws","hosting":[]} {}`} {
-		if _, err := readWorkers([]byte(raw), "iw-lab-a", "workers-aws"); !errors.Is(err, ErrLab) {
-			t.Fatalf("accepted %q: %v", raw, err)
-		}
-	}
 }
 
-func TestUnitWorkersManifestBelongsToTheBorrowedLab(t *testing.T) {
-	d := &Dependencies{}
-	t.Setenv(EnvLabWorkers, "")
-	if _, err := d.WorkerHosting(); !errors.Is(err, ErrLab) {
-		t.Fatalf("no lab: %v", err)
-	}
-	d.lab = fixtureLab(t)
-	d.lab.Batch = "workers-aws"
-	file := filepath.Join(t.TempDir(), "workers.json")
-	t.Setenv(EnvLabWorkers, file)
-	if _, err := d.WorkerHosting(); !errors.Is(err, ErrLab) {
-		t.Fatalf("missing file: %v", err)
-	}
-	raw, err := json.Marshal(workersFixture(d.lab.Owner, "workers-aws", "aws"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(file, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
+func TestUnitSectionAccessorsReturnCopies(t *testing.T) {
+	m := fixtureDeployment(t, "deployment-multicloud.json")
+	m.VCS = &VCSLab{PublicURL: "https://lab.example.test", GitHub: &GitHubApp{Ready: "ready", ParkedURL: "https://parked.example.test"}}
+	d := &Dependencies{lab: m}
 	hosting, err := d.WorkerHosting()
-	if err != nil || len(hosting) != 1 || hosting[0].Provider != "aws" {
+	if err != nil || len(hosting) != 3 || hosting[2].Provider != "google" || hosting[2].Pools[0] != "stable" {
 		t.Fatalf("WorkerHosting = %+v, %v", hosting, err)
 	}
-	d.lab.Owner = "iw-lab-other"
-	if _, err := d.WorkerHosting(); !errors.Is(err, ErrLab) {
-		t.Fatalf("foreign owner: %v", err)
+	hosting[0].Provider = "changed"
+	platform, err := d.Platform()
+	if err != nil || platform.Provider != "aws" || platform.KeyFiles["admin"] != "/lab/run/onboarding/admin.json" {
+		t.Fatalf("Platform = %+v, %v", platform, err)
+	}
+	platform.KeyFiles["admin"] = "changed"
+	vcs, err := d.VCS()
+	if err != nil || vcs.GitHub.Ready != "ready" {
+		t.Fatalf("VCS = %+v, %v", vcs, err)
+	}
+	vcs.GitHub.Ready = "changed"
+	if m.Workers[0].Provider != "aws" || m.Platform.KeyFiles["admin"] == "changed" || m.VCS.GitHub.Ready != "ready" {
+		t.Fatal("a caller changed the borrowed deployment")
+	}
+	m.VCS.GitHub = nil
+	if vcs, err := d.VCS(); err != nil || vcs.GitHub != nil {
+		t.Fatalf("VCS without github = %+v, %v", vcs, err)
 	}
 }

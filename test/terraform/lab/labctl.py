@@ -22,6 +22,11 @@ ROOT = HERE / "services"
 OWNER_LABEL = "io.infraweave.lab.owner"
 OWNER_PATTERN = re.compile(r"iw-lab-[a-z0-9-]{1,60}\Z")
 TERRAFORM_TIMEOUT = 600
+# The deployment manifest's schema; test/deps.DeploymentSchema is the same.
+MANIFEST_SCHEMA = 2
+MANIFEST = "acceptance.json"
+VCS_KEYS = {"publicUrl", "webhookListen", "hookJournals", "terraformRoot"}
+GITHUB_KEYS = {"ready", "parkedUrl"}
 
 
 def write_json(path, value):
@@ -63,13 +68,14 @@ class Platform:
         self.args = args
 
     def up(self, directory, owner):
-        return up(directory, self.args.batch, self.args.terraform, self.args.helper, owner)
+        vcs = read_vcs(self.args.vcs) if getattr(self.args, "vcs", None) else None
+        return up(directory, self.args.batch, self.args.terraform, self.args.helper, owner, vcs=vcs)
 
     def down(self, directory):
         return down(directory)
 
     def environment(self, directory):
-        return {"INFRAWEAVE_LAB_MANIFEST": str(directory / "acceptance.json")}
+        return {"INFRAWEAVE_LAB_MANIFEST": str(directory / MANIFEST)}
 
     def diagnostics(self, directory):
         retain_diagnostics(directory)
@@ -278,7 +284,42 @@ def kubernetes_ready(directory, manifest):
             time.sleep(0.5)
 
 
-def up(directory, name, executable, helper, owner):
+def read_vcs(path):
+    """The vcs section from the run's private VCS lab file: where the
+    provider delivers webhooks, the hook journals' directory, the provider's
+    Terraform root and, for GitHub alone, the App's hook parking."""
+    value = read_json(Path(path))
+    keys = set(value) if isinstance(value, dict) else set()
+    if keys not in (VCS_KEYS, VCS_KEYS | {"github"}) or \
+            not all(isinstance(value[key], str) and value[key] for key in VCS_KEYS):
+        raise ValueError("the VCS lab file must name exactly " + ", ".join(sorted(VCS_KEYS)) + " and optionally github")
+    github = value.get("github")
+    if github is not None and (not isinstance(github, dict) or set(github) != GITHUB_KEYS or
+                               not all(isinstance(item, str) and item for item in github.values())):
+        raise ValueError("the VCS lab file's github must name exactly ready and parkedUrl")
+    return value
+
+
+def deployment(services, vcs=None):
+    """The deployment manifest test/deps reads, from the services root's
+    acceptance output: its services and cluster as sections, and the vcs
+    section a vcs run adds."""
+    manifest = {"schema": MANIFEST_SCHEMA, "owner": services["owner"], "suite": services["batch"],
+                "services": {"postgres": services["postgres"], "objectStore": services["objectstore"],
+                             "gitea": services["gitea"]}}
+    if "kubernetes" in services:
+        manifest["kubernetes"] = services["kubernetes"]
+    if vcs is not None:
+        manifest["vcs"] = vcs
+    return manifest
+
+
+def up(directory, name, executable, helper, owner, vcs=None, manifest=True):
+    """Apply the services root for owner and return its acceptance output.
+
+    With manifest, the run's deployment manifest is written beside the
+    journal; a managed cloud run writes its own once its clouds are up.
+    """
     batch(name)
     directory.mkdir(mode=0o700, parents=True, exist_ok=False)
     config = {"schema": 1, "owner": owner, "batch": name, "terraform": executable}
@@ -292,13 +333,14 @@ def up(directory, name, executable, helper, owner):
     terraform(directory, executable, "plan", "-input=false", "-no-color", "-var-file=" + str(directory / "variables.tfvars.json"),
               "-out=" + str(directory / "deployment.tfplan"))
     terraform(directory, executable, "apply", "-input=false", "-no-color", str(directory / "deployment.tfplan"))
-    manifest = json.loads(terraform(directory, executable, "output", "-json", "acceptance", capture=True))
-    write_json(directory / "acceptance.json", manifest)
-    ready(directory, manifest)
-    if "kubernetes" in manifest:
-        kubernetes_ready(directory, manifest)
+    services = json.loads(terraform(directory, executable, "output", "-json", "acceptance", capture=True))
+    ready(directory, services)
+    if "kubernetes" in services:
+        kubernetes_ready(directory, services)
     write_json(directory / "readiness.json", {"passed": True, "resources": owned_resources(owner)})
-    return manifest
+    if manifest:
+        write_json(directory / MANIFEST, deployment(services, vcs))
+    return services
 
 
 def down(directory):
@@ -467,6 +509,9 @@ def main():
         cmd.add_argument("--inputs", action="append", metavar="CLOUD=PATH")
         cmd.add_argument("--artifacts", metavar="WORKER_ARTIFACTS_JSON")
         cmd.add_argument("--server-image", metavar="REPOSITORY@SHA256:DIGEST")
+        # A vcs run's private file of its webhook delivery path and hook
+        # parking, which becomes the manifest's vcs section.
+        cmd.add_argument("--vcs", metavar="VCS_LAB_JSON")
         if verb == "preflight":
             continue
         cmd.add_argument("--directory", required=True)

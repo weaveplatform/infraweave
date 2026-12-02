@@ -39,6 +39,7 @@ func TestUnitPlanExplain(t *testing.T) {
 	dir, base := fixtureRepo(t)
 	edit(t, dir, "internal/base/base.go")
 	edit(t, dir, "docs/diagrams/flow.drawio.svg")
+	write(t, dir, "NOTES.md", "notes\n")
 	maps := fixtureMaps(t)
 	for target, want := range map[string]string{
 		"example.com/fixture/internal/top": "package example.com/fixture/internal/top\n" +
@@ -47,7 +48,10 @@ func TestUnitPlanExplain(t *testing.T) {
 			"    example.com/fixture/internal/mid imports example.com/fixture/internal/leaf\n" +
 			"    example.com/fixture/internal/leaf imports example.com/fixture/internal/base\n" +
 			"    changed internal/base/base.go\n",
-		"internal/docscheck": "package example.com/fixture/internal/docscheck\n  reads docs/diagrams/flow.drawio.svg (recorded)\n",
+		"internal/docscheck": "package example.com/fixture/internal/docscheck\n" +
+			"  lists the root, where NOTES.md is added or deleted (recorded)\n" +
+			"  reads docs/diagrams/flow.drawio.svg (recorded)\n",
+		"NOTES.md": "package example.com/fixture/internal/docscheck\n  lists the root",
 		"test/acceptance/features/policies/check.feature": "feature features/policies/check.feature\n" +
 			"  uses step package example.com/fixture/test/acceptance/steps/policies, which links example.com/fixture/internal/base\n",
 		"policies": "suite policies\n  runs selected feature features/policies/check.feature\n" +

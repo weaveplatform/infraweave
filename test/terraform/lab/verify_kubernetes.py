@@ -24,11 +24,12 @@ def run(args):
     result = {"passed": False, "revision": lab.output("git", "-C", str(lab.REPO), "rev-parse", "HEAD"),
               "dirty": bool(lab.output("git", "-C", str(lab.REPO), "status", "--porcelain")), "controls": []}
     try:
+        services = []
         for name in ("a", "b"):
             path = directory / name
             owner = "iw-lab-" + uuid.uuid4().hex
             invocations.append((path, owner))
-            lab.up(path, "kubernetes", args.terraform, args.helper, owner)
+            services.append(lab.up(path, "kubernetes", args.terraform, args.helper, owner))
         a, b = (path for path, _owner in invocations)
         am, bm = (lab.read_json(path / "acceptance.json") for path in (a, b))
         verify(args.helper, a / "acceptance.json")
@@ -63,7 +64,7 @@ def run(args):
             result["controls"].append("paused real cluster fails attachment")
         finally:
             subprocess.run(["docker", "unpause", cluster], check=True, capture_output=True, timeout=30)
-            lab.kubernetes_ready(a, am)
+            lab.kubernetes_ready(a, services[0])
         verify(args.helper, a / "acceptance.json")
         result["controls"].append("same owned cluster recovers without replacement")
 

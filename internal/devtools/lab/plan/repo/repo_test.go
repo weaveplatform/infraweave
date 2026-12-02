@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -61,6 +62,8 @@ func TestUnitChangedInTheWorkingTree(t *testing.T) {
 	ctx := context.Background()
 	r, base := repository(t)
 	write(t, r.Root, "edit.txt", "a2\n")
+	write(t, r.Root, "sub/keep.txt", "d2\n")
+	write(t, r.Root, "untracked.txt", "u\n")
 	if err := os.Remove(filepath.Join(r.Root, "delete.txt")); err != nil {
 		t.Fatal(err)
 	}
@@ -71,9 +74,12 @@ func TestUnitChangedInTheWorkingTree(t *testing.T) {
 	write(t, r.Root, "ignored.txt", "i\n")
 	write(t, r.Root, "build/out.bin", "o\n")
 	got, err := r.Changed(ctx, base, "")
-	want := []string{"delete.txt", "edit.txt", "rename.txt", "renamed.txt", "staged.txt", "untracked dir/new file.txt"}
-	if err != nil || !slices.Equal(got, want) {
-		t.Errorf("Changed = %q, %v; want %q", got, err, want)
+	want := &Change{
+		Paths: []string{"delete.txt", "edit.txt", "rename.txt", "renamed.txt", "staged.txt", "sub/keep.txt", "untracked dir/new file.txt", "untracked.txt"},
+		Root:  []string{"delete.txt", "rename.txt", "renamed.txt", "staged.txt", "untracked.txt"},
+	}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("Changed = %+v, %v; want %+v", got, err, want)
 	}
 	git(t, r.Root, "add", "-A")
 	git(t, r.Root, "commit", "-q", "-m", "next")
@@ -81,11 +87,11 @@ func TestUnitChangedInTheWorkingTree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := r.Changed(ctx, base, head); err != nil || !slices.Equal(got, want) {
-		t.Errorf("Changed to the commit = %q, %v; want %q", got, err, want)
+	if got, err := r.Changed(ctx, base, head); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("Changed to the commit = %+v, %v; want %+v", got, err, want)
 	}
-	if got, err := r.Changed(ctx, head, ""); err != nil || len(got) != 0 {
-		t.Errorf("a clean working tree changed %q, %v", got, err)
+	if got, err := r.Changed(ctx, head, ""); err != nil || len(got.Paths) != 0 || len(got.Root) != 0 {
+		t.Errorf("a clean working tree changed %+v, %v", got, err)
 	}
 	if parents, err := r.FirstParents(ctx, head, 50); err != nil || !slices.Equal(parents, []string{head, base}) {
 		t.Errorf("FirstParents = %v, %v", parents, err)
@@ -134,9 +140,18 @@ func TestUnitChangedFailsWithoutUntrackedFiles(t *testing.T) {
 		if slices.Contains(args, "ls-files") {
 			return nil, errors.New("ls-files")
 		}
-		return []byte("a\x00"), nil
+		return []byte("M\x00a\x00"), nil
 	}}
 	if _, err := r.Changed(context.Background(), "base", ""); err == nil {
 		t.Error("a failed ls-files passed")
+	}
+}
+
+func TestUnitChangedRefusesAStatusWithoutAPath(t *testing.T) {
+	r := &Repo{Root: ".", git: func(context.Context, string, ...string) ([]byte, error) {
+		return []byte("M\x00a\x00D\x00"), nil
+	}}
+	if _, err := r.Changed(context.Background(), "base", "head"); err == nil {
+		t.Error("a status without a path passed")
 	}
 }
