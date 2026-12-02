@@ -1,0 +1,146 @@
+{
+  "rules": [
+    {
+      "match": [
+        "get nodes -o wide"
+      ],
+      "stdout": "NAME     STATUS   ROLES    AGE   VERSION\nnode-1   Ready    <none>   1h    v1.31.4\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "match": [
+        "get namespace iw-workers -o jsonpath=phase:"
+      ],
+      "stdout": "phase: Terminating\nfinalizers: [kubernetes] \nNamespaceContentRemaining=True: Some resources are remaining: workerpools.workers.infraweave.io has 1 resource instances\nNamespaceFinalizersRemaining=True: Some content in the namespace has finalizers remaining: workers.infraweave.io/release in 1 resource instances\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "match": [
+        "get deployments,replicasets,statefulsets,jobs,pods,services"
+      ],
+      "stdout": "NAME                                READY   STATUS             RESTARTS   AGE\npod/runner-00                       0/1     Pending            0          0m\npod/runner-01                       0/1     Pending            0          1m\npod/runner-02                       0/1     Pending            0          2m\npod/runner-03                       0/1     Pending            0          3m\npod/runner-04                       0/1     Pending            0          4m\npod/runner-05                       0/1     Pending            0          5m\npod/runner-06                       0/1     Pending            0          6m\npod/runner-07                       0/1     Pending            0          7m\npod/runner-08                       0/1     Pending            0          8m\npod/runner-09                       0/1     Pending            0          9m\npod/runner-10                       0/1     Pending            0          10m\npod/runner-11                       0/1     Pending            0          11m\npod/runner-12                       0/1     Pending            0          12m\npod/runner-13                       0/1     Pending            0          13m\npod/runner-14                       0/1     Pending            0          14m\npod/runner-15                       0/1     Pending            0          15m\npod/runner-16                       0/1     Pending            0          16m\npod/runner-17                       0/1     Pending            0          17m\npod/runner-18                       0/1     Pending            0          18m\npod/runner-19                       0/1     Pending            0          19m\npod/runner-20                       0/1     Pending            0          20m\npod/runner-21                       0/1     Pending            0          21m\npod/runner-22                       0/1     Pending            0          22m\npod/runner-23                       0/1     Pending            0          23m\npod/runner-24                       0/1     Pending            0          24m\npod/runner-25                       0/1     Pending            0          25m\npod/runner-26                       0/1     Pending            0          26m\npod/runner-27                       0/1     Pending            0          27m\npod/runner-28                       0/1     Pending            0          28m\npod/runner-29                       0/1     Pending            0          29m\npod/runner-30                       0/1     Pending            0          30m\npod/runner-31                       0/1     Pending            0          31m\npod/runner-32                       0/1     Pending            0          32m\npod/runner-33                       0/1     Pending            0          33m\npod/runner-34                       0/1     Pending            0          34m\npod/runner-35                       0/1     Pending            0          35m\npod/runner-36                       0/1     Pending            0          36m\npod/runner-37                       0/1     Pending            0          37m\npod/runner-38                       0/1     Pending            0          38m\npod/runner-39                       0/1     Pending            0          39m\npod/runner-40                       0/1     Pending            0          40m\npod/runner-41                       0/1     Pending            0          41m\npod/runner-42                       0/1     Pending            0          42m\npod/runner-43                       0/1     Pending            0          43m\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "match": [
+        "-o wide",
+        "workerpools.workers.infraweave.io,workers.workers.infraweave.io"
+      ],
+      "stdout": "NAME                                  READY   AGE\nworkerpool.workers.infraweave.io/stable   False   12m\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "match": [
+        "-o yaml",
+        "workerpools.workers.infraweave.io,workers.workers.infraweave.io"
+      ],
+      "stdout": "apiVersion: v1\nitems:\n- kind: WorkerPool\n  spec:\n    account: \"123456789012\"\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "match": [
+        "get workerpools.workers.infraweave.io --namespace iw-workers -o jsonpath="
+      ],
+      "stdout": "stable\n  Ready=False BindRefused: account 123456789012 refused the pool\n  Bound=False Pending: waiting\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "match": [
+        "get secrets",
+        "-l owner=helm"
+      ],
+      "stdout": "",
+      "stderr": "Error from server (Forbidden): secrets is forbidden\n",
+      "exit": 1
+    },
+    {
+      "match": [
+        "get secrets --namespace iw-workers -o name"
+      ],
+      "stdout": "secret/management\nsecret/stable-credentials\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "match": [
+        "get events"
+      ],
+      "stdout": "LAST SEEN   TYPE      REASON    OBJECT                  MESSAGE\n30m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 0\n29m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 1\n28m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 2\n27m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 3\n26m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 4\n25m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 5\n24m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 6\n23m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 7\n22m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 8\n21m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 9\n20m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 10\n19m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 11\n18m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 12\n17m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 13\n16m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 14\n15m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 15\n14m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 16\n13m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 17\n12m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 18\n11m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 19\n10m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 20\n9m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 21\n8m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 22\n7m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 23\n6m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 24\n5m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 25\n4m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 26\n3m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 27\n2m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 28\n1m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 29\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "match": [
+        "describe pods"
+      ],
+      "stdout": "",
+      "stderr": "",
+      "exit": 0,
+      "unavailable": "missing"
+    },
+    {
+      "match": [
+        "get pods --namespace iw-workers -o name"
+      ],
+      "stdout": "pod/controller-0\npod/controller-1\npod/runner-00\npod/runner-01\npod/runner-02\npod/runner-03\npod/runner-04\npod/runner-05\npod/runner-06\npod/runner-07\npod/runner-08\npod/runner-09\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "match": [
+        "logs",
+        "--previous"
+      ],
+      "stdout": "",
+      "stderr": "Error from server (BadRequest): previous terminated container not found\n",
+      "exit": 1
+    },
+    {
+      "match": [
+        "logs pod/controller-0 "
+      ],
+      "stdout": "2026-12-02T10:00:00Z level=info msg=\"reconcile\" step=0\n2026-12-02T10:01:00Z level=info msg=\"reconcile\" step=1\n2026-12-02T10:02:00Z level=info msg=\"reconcile\" step=2\n2026-12-02T10:03:00Z level=info msg=\"reconcile\" step=3\n2026-12-02T10:04:00Z level=info msg=\"reconcile\" step=4\n2026-12-02T10:05:00Z level=info msg=\"reconcile\" step=5\n2026-12-02T10:06:00Z level=info msg=\"reconcile\" step=6\n2026-12-02T10:07:00Z level=info msg=\"reconcile\" step=7\n2026-12-02T10:08:00Z level=info msg=\"reconcile\" step=8\n2026-12-02T10:09:00Z level=info msg=\"reconcile\" step=9\n2026-12-02T10:10:00Z level=info msg=\"reconcile\" step=10\n2026-12-02T10:11:00Z level=info msg=\"reconcile\" step=11\n2026-12-02T10:12:00Z level=info msg=\"reconcile\" step=12\n2026-12-02T10:13:00Z level=info msg=\"reconcile\" step=13\n2026-12-02T10:14:00Z level=info msg=\"reconcile\" step=14\n2026-12-02T10:15:00Z level=info msg=\"reconcile\" step=15\n2026-12-02T10:16:00Z level=info msg=\"reconcile\" step=16\n2026-12-02T10:17:00Z level=info msg=\"reconcile\" step=17\n2026-12-02T10:18:00Z level=info msg=\"reconcile\" step=18\n2026-12-02T10:19:00Z level=info msg=\"reconcile\" step=19\n2026-12-02T10:20:00Z level=info msg=\"reconcile\" step=20\n2026-12-02T10:21:00Z level=info msg=\"reconcile\" step=21\n2026-12-02T10:22:00Z level=info msg=\"reconcile\" step=22\n2026-12-02T10:23:00Z level=info msg=\"reconcile\" step=23\n2026-12-02T10:24:00Z level=info msg=\"reconcile\" step=24\n2026-12-02T10:25:00Z level=info msg=\"reconcile\" step=25\n2026-12-02T10:26:00Z level=info msg=\"reconcile\" step=26\n2026-12-02T10:27:00Z level=info msg=\"reconcile\" step=27\n2026-12-02T10:28:00Z level=info msg=\"reconcile\" step=28\n2026-12-02T10:29:00Z level=info msg=\"reconcile\" step=29\n2026-12-02T10:30:00Z level=info msg=\"reconcile\" step=30\n2026-12-02T10:31:00Z level=info msg=\"reconcile\" step=31\n2026-12-02T10:32:00Z level=info msg=\"reconcile\" step=32\n2026-12-02T10:33:00Z level=info msg=\"reconcile\" step=33\n2026-12-02T10:34:00Z level=info msg=\"reconcile\" step=34\n2026-12-02T10:35:00Z level=info msg=\"reconcile\" step=35\n2026-12-02T10:36:00Z level=info msg=\"reconcile\" step=36\n2026-12-02T10:37:00Z level=info msg=\"reconcile\" step=37\n2026-12-02T10:38:00Z level=info msg=\"reconcile\" step=38\n2026-12-02T10:39:00Z level=info msg=\"reconcile\" step=39\n2026-12-02T10:40:00Z level=info msg=\"reconcile\" step=40\n2026-12-02T10:41:00Z level=info msg=\"reconcile\" step=41\n2026-12-02T10:42:00Z level=info msg=\"reconcile\" step=42\n2026-12-02T10:43:00Z level=info msg=\"reconcile\" step=43\n2026-12-02T10:44:00Z level=info msg=\"reconcile\" step=44\n2026-12-02T10:45:00Z level=info msg=\"reconcile\" step=45\n2026-12-02T10:46:00Z level=info msg=\"reconcile\" step=46\n2026-12-02T10:47:00Z level=info msg=\"reconcile\" step=47\n2026-12-02T11:00:00Z level=error msg=\"pool bind refused\" account=123456789012\n2026-12-02T11:00:01Z level=info msg=\"retrying\"\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "match": [
+        "logs pod/controller-1 "
+      ],
+      "stdout": "",
+      "stderr": "Error from server (BadRequest): container \"controller\" is waiting to start\n",
+      "exit": 1
+    },
+    {
+      "match": [
+        "logs pod/runner-"
+      ],
+      "stdout": "2026-12-02T11:00:00Z started\n2026-12-02T11:00:02Z waiting for the server\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "match": [
+        "api-resources --verbs=list --namespaced -o name"
+      ],
+      "stdout": "configmaps\nevents\nevents.events.k8s.io\npods\nsecrets\nworkerpools.workers.infraweave.io\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "match": [
+        "get configmaps,pods,workerpools.workers.infraweave.io"
+      ],
+      "stdout": "",
+      "stderr": "",
+      "exit": 0,
+      "unavailable": "timeout"
+    }
+  ]
+}

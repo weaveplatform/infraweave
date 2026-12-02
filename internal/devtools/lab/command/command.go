@@ -50,6 +50,8 @@ type Spec struct {
 	Dir string
 	// Env is the environment; nil is the caller's.
 	Env []string
+	// Stdin is the command's standard input; nil is the null device.
+	Stdin io.Reader
 	// Stdout and Stderr receive the command's output; nil discards it.
 	// One writer given as both receives the two streams interleaved, in
 	// the order the command writes them.
