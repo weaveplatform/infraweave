@@ -242,6 +242,7 @@ func (s *Service) apply(ctx context.Context, input Evaluation, stack stacksapi.S
 	if evaluation.HasPolicies {
 		request.Receipts = receiptFacts(evaluation.Receipts)
 		request.PolicyLockCaller = policyLockCaller(stack, *evaluation.Push)
+		request.ExternalDependencies = evaluation.Push.ExternalDependencies
 		if stack.WorkerPool != nil {
 			request.Priority = kernel.RunPriority(evaluation.Push.Priority)
 		}

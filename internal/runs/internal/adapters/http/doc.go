@@ -11,7 +11,11 @@
 // *control.Blocked 403 forbidden with the blocking variant the caller
 // lacks; reads a run's changes through the changes service; and reads,
 // downloads and deletes a run's logs through the logs service, whose
-// retention in days runLogRetentionDays answers. The domain's other
+// retention in days runLogRetentionDays answers. It marks an external
+// dependency through the external service WithExternal binds, answering
+// an *external.Denied 403 forbidden naming SPACE_WRITE and a completed
+// dependency 409 invalid-state, and a run's externalDependencies from its
+// view. The domain's other
 // operations answer 501, or answer from the stacks domain's partial
 // where it serves them empty. Its tests hold internal/kernel's run
 // states, run types, stack states and run priorities to the API's enums,
@@ -28,6 +32,6 @@
 //
 // It imports the generated API, accessapi, iac/plan, internal/kernel and
 // kernel/search, platform/httpkit's apidelta, apisearch, page and
-// problem, stacksapi, and the domain's changes, control, lifecycle, logs,
-// read and trigger. The runs domain's assembly constructs it.
+// problem, stacksapi, and the domain's changes, control, external,
+// lifecycle, logs, read and trigger. The runs domain's assembly constructs it.
 package http

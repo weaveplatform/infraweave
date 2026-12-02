@@ -28,6 +28,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/changes"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/control"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/dependencies"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/external"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/handover"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/initialization"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
@@ -184,6 +185,7 @@ type Domain struct {
 	trigger            *trigger.Service
 	read               *read.Service
 	control            *control.Service
+	external           *external.Service
 	approvalReconciler *approval.Reconciler
 	timers             *timers.Service
 
@@ -318,6 +320,9 @@ func New(d Deps) *Domain {
 			DB: d.DB, Store: store, Stacks: d.Stacks, Spaces: d.Spaces, Authz: d.Authz, Lifecycle: lc,
 			Views: views, Now: d.Now,
 			Reviews: store, ReviewMetadata: d.ReviewMetadata, Scheduler: scheduler,
+		}),
+		external: external.New(external.Deps{
+			DB: d.DB, Store: store, Stacks: d.Stacks, Authz: d.Authz, Jobs: d.Jobs, Now: d.Now,
 		}),
 		approvalReconciler: approval.NewReconciler(approval.ReconcileDeps{
 			DB: d.DB, Store: store, Stacks: d.Stacks, Spaces: d.Spaces,
@@ -546,5 +551,5 @@ func (d *Domain) API() RunsAPI {
 	if d == nil {
 		return RunsAPI{}
 	}
-	return http.New(d.trigger, d.read, d.control, d.logs, d.changes)
+	return http.New(d.trigger, d.read, d.control, d.logs, d.changes).WithExternal(d.external)
 }
