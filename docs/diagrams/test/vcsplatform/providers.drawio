@@ -1,5 +1,5 @@
 <mxfile host="app.diagrams.net"><diagram id="vcs-labs" name="VCS labs">
-    <mxGraphModel dx="2598" dy="1370" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1480" pageHeight="830" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="1732" dy="913" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1480" pageHeight="830" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0"/>
         <mxCell id="1" parent="0"/>
@@ -57,7 +57,7 @@
         <mxCell id="s4-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">
           <mxGeometry height="8" width="8" x="50" y="534" as="geometry"/>
         </mxCell>
-        <mxCell id="s5" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="6 · @lab:&amp;lt;provider&amp;gt; features on three fresh dockerservices runs: sources, webhooks, feedback" vertex="1">
+        <mxCell id="s5" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="6 · TestE2EFeatures: @lab:&amp;lt;provider&amp;gt; features on three fresh dockerservices runs: sources, webhooks, feedback" vertex="1">
           <mxGeometry height="40" width="266" x="66" y="568" as="geometry"/>
         </mxCell>
         <mxCell id="s5-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">

@@ -1,12 +1,12 @@
 <mxfile host="app.diagrams.net"><diagram id="cloud-objectstore-kek" name="Object store and KEK clouds">
-    <mxGraphModel dx="2598" dy="1370" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1510" pageHeight="870" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="4156" dy="2192" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1510" pageHeight="870" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0"/>
         <mxCell id="1" parent="0"/>
         <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="Object store and KEK scenarios in the three clouds" vertex="1">
           <mxGeometry height="24" width="1450" x="30" y="24" as="geometry"/>
         </mxCell>
-        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="Both run in the dedicated AWS account, Azure subscription and Google project that platform/landing-zone creates. A maintainer applies each root once, after the landing zone, through infraweave-lab bootstrap. The nightly object store job reaches its bucket only through GitHub OIDC; the kek-cloud suite, weekly, approved once per run and before each release, runs the TestE2E KEK and signer tests." vertex="1">
+        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="Both run in the dedicated AWS account, Azure subscription and Google project that platform/landing-zone creates. A maintainer applies each root once, after the landing zone, through infraweave-lab bootstrap. Each suite reaches its cloud only through GitHub's OIDC token from its environment: objectstore-cloud nightly, and kek-cloud weekly, approved once per run and before each release, running the TestE2E KEK and signer tests." vertex="1">
           <mxGeometry height="32" width="1450" x="30" y="52" as="geometry"/>
         </mxCell>
         <mxCell id="gh" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#64748b;strokeWidth=1.2;dashed=1;" value="" vertex="1">
@@ -137,10 +137,13 @@
         <mxCell id="aws-e2" edge="1" parent="1" source="aws-1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="aws-2" value="write, then delete">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="aws-e3" edge="1" parent="1" source="mtn" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="aws-k" value="own credentials">
+        <mxCell id="kgh" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#64748b;strokeWidth=1.2;dashed=1;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="230" width="200" x="1290" y="470" as="geometry"/>
+        </mxCell>
+        <mxCell id="aws-e3" edge="1" parent="1" source="kenv" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="aws-k" value="GitHub OIDC">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="1268" y="198"/>
+              <mxPoint x="1268" y="538"/>
               <mxPoint x="1268" y="220"/>
             </Array>
           </mxGeometry>
@@ -225,10 +228,10 @@
         <mxCell id="azure-e2" edge="1" parent="1" source="azure-1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="azure-2" value="">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="azure-e3" edge="1" parent="1" source="mtn" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="azure-k" value="">
+        <mxCell id="azure-e3" edge="1" parent="1" source="kenv" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="azure-k" value="">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="1268" y="198"/>
+              <mxPoint x="1268" y="538"/>
               <mxPoint x="1268" y="450"/>
             </Array>
           </mxGeometry>
@@ -313,10 +316,10 @@
         <mxCell id="google-e2" edge="1" parent="1" source="google-1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="google-2" value="">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="google-e3" edge="1" parent="1" source="mtn" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="google-k" value="">
+        <mxCell id="google-e3" edge="1" parent="1" source="kenv" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="google-k" value="">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="1268" y="198"/>
+              <mxPoint x="1268" y="538"/>
               <mxPoint x="1268" y="680"/>
             </Array>
           </mxGeometry>
@@ -359,6 +362,21 @@
         </mxCell>
         <mxCell id="lg4t" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="Internal traffic" vertex="1">
           <mxGeometry height="16" width="108" x="762" y="835" as="geometry"/>
+        </mxCell>
+        <mxCell id="kgh-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#64748b;align=center;verticalAlign=middle;spacing=2;" value="GitHub" vertex="1">
+          <mxGeometry height="22" width="56" x="1362" y="459" as="geometry"/>
+        </mxCell>
+        <mxCell id="kenv" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="56" width="56" x="1362" y="510" as="geometry"/>
+        </mxCell>
+        <mxCell id="kenv-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtc2hpZWxkLWNoZWNrIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiM2NDc0OGIiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNMjAgMTNjMCA1LTMuNSA3LjUtNy42NiA4Ljk1YTEgMSAwIDAgMS0uNjctLjAxQzcuNSAyMC41IDQgMTggNCAxM1Y2YTEgMSAwIDAgMSAxLTFjMiAwIDQuNS0xLjIgNi4yNC0yLjcyYTEuMTcgMS4xNyAwIDAgMSAxLjUyIDBDMTQuNTEgMy44MSAxNyA1IDE5IDVhMSAxIDAgMCAxIDEgMXoiIC8+CiAgPHBhdGggZD0ibTkgMTIgMiAyIDQtNCIgLz4KPC9zdmc+Cg==;imageAspect=1;html=1;" value="" vertex="1">
+          <mxGeometry height="28" width="28" x="1376" y="524" as="geometry"/>
+        </mxCell>
+        <mxCell id="kenv-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="kek-cloud" vertex="1">
+          <mxGeometry height="22" width="76" x="1352" y="574" as="geometry"/>
+        </mxCell>
+        <mxCell id="kenv-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="environment · weekly, approved, and before each release · id-token: write · the cloudplatform platform supplies cloud identity" vertex="1">
+          <mxGeometry height="84" width="170" x="1305" y="602" as="geometry"/>
         </mxCell>
       </root>
     </mxGraphModel>

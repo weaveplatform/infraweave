@@ -18,7 +18,7 @@ prefixes (LAB-04 #1023).
 | Kind | Needs | Selected on a pull request | Runs |
 |---|---|---|---|
 | `TestUnit` | nothing outside the test process | through the import graph | on Linux, macOS and Windows |
-| `TestAcc` | only Docker on the runner: testcontainers, the binary built from the checkout, and emulators | native packages through the import graph, into the plan's `acc` section; `TestAccFeatures` per feature file | native packages as `infraweave-lab run native [--plan plan.json]`, a suite of kind `packages`; `TestAccFeatures` against the process target, in its partitions |
+| `TestAcc` | only Docker on the runner: testcontainers, the binary built from the checkout, and emulators | native packages through the import graph, into the plan's `acc` section; `TestAccFeatures` per feature file | native packages as `infraweave-lab run native [--plan plan.json]`, a suite of kind `packages`; `TestAccFeatures` against the process target, in its partitions, for suites on platform `containers` only |
 | `TestE2E` | infrastructure `infraweave-lab` provisions, or a live service | only a suite whose platform runs entirely on the runner, when the plan selects it | see below |
 
 A `TestE2E` test fails, and never skips, when a prerequisite is missing.
@@ -37,10 +37,18 @@ passed.
   [`kek-cloud`](objectstore-kek-cloud.md) and the cloud platforms weekly,
   approved once per run, and before each release.
 
+Each suite file declares its platform and Terraform roots (`platform:`,
+`roots:`; UNIT-01 #1034). Suites on platform `containers` run the feature
+files through `TestAccFeatures`. Every suite on any other platform
+(`dockerservices`, `kubecluster`, `vcs` and the clouds) runs the same
+feature files through `TestE2EFeatures`, whether its server is a process
+from the build or a deployed image, and a missing lab prerequisite fails
+it. LAB-04 #1023 adds the process-target entry point and ACC-02 #1045 the
+deployed one.
+
 The VCS providers' source contracts are `TestE2E<Provider>Lab` (LAB-08
 #1027). The real-cloud object store, KEK and signer tests are `TestE2E`
-tests that LAB-16 #1059 names. The deployed target runs the feature files
-through `TestE2EFeatures` (ACC-02 #1045).
+tests that LAB-16 #1059 names.
 
 ## Scenarios
 

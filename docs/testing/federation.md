@@ -56,6 +56,8 @@ infraweave-lab run federation-google
 The deployed platform scenario on the cloud, reached at its public URL,
 and a real OpenTofu run on the cloud's pool with the cloud's provider
 from the registry, in `features/integrations/cloud_federation_<cloud>.feature`.
+Sign-in goes through the lab's Dex, and each run gets one run space under
+the root space.
 
 ## Evidence
 
