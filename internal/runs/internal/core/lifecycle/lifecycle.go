@@ -617,25 +617,8 @@ func (l *Lifecycle) Create(ctx context.Context, n NewRun) (Run, bool, error) {
 	if err := l.d.Store.Insert(ctx, run, step); err != nil {
 		return Run{}, false, err //nolint:wrapcheck // the store names the write
 	}
-	if len(n.Receipts) != 0 {
-		if l.d.Evidence == nil {
-			return Run{}, false, fmt.Errorf("%w: initial policy evidence recorder", kernel.ErrUnavailable)
-		}
-		if err := l.d.Evidence.RecordPolicyEvidence(ctx, run.Account, run.ID, run.Version, n.Receipts); err != nil {
-			return Run{}, false, err //nolint:wrapcheck // the evidence recorder names the fenced write
-		}
-	}
-	if len(n.ExternalDependencies) > 0 {
-		// Sorted, so two creations sharing IDs lock them in one order.
-		ids := slices.Sorted(slices.Values(n.ExternalDependencies))
-		if err := l.d.Store.AttachExternal(ctx, run, slices.Compact(ids)); err != nil {
-			return Run{}, false, err //nolint:wrapcheck // the store names the write
-		}
-	}
-	if len(n.Overrides) > 0 {
-		if err := l.d.Store.SetOverrides(ctx, run, n.Overrides); err != nil {
-			return Run{}, false, err //nolint:wrapcheck // the store names the write
-		}
+	if err := l.seed(ctx, run, n); err != nil {
+		return Run{}, false, err
 	}
 	if err := l.consequences(ctx, run, step, ""); err != nil {
 		return Run{}, false, err
@@ -647,6 +630,31 @@ func (l *Lifecycle) Create(ctx context.Context, n NewRun) (Run, bool, error) {
 		}
 	}
 	return run, true, nil
+}
+
+// seed records what n gives the inserted run before its QUEUED
+// consequences: its policy receipts, its external dependencies and its
+// sealed overrides.
+func (l *Lifecycle) seed(ctx context.Context, run Run, n NewRun) error {
+	if len(n.Receipts) != 0 {
+		if l.d.Evidence == nil {
+			return fmt.Errorf("%w: initial policy evidence recorder", kernel.ErrUnavailable)
+		}
+		if err := l.d.Evidence.RecordPolicyEvidence(ctx, run.Account, run.ID, run.Version, n.Receipts); err != nil {
+			return err //nolint:wrapcheck // the evidence recorder names the fenced write
+		}
+	}
+	if len(n.ExternalDependencies) > 0 {
+		// Sorted, so two creations sharing IDs lock them in one order.
+		ids := slices.Sorted(slices.Values(n.ExternalDependencies))
+		if err := l.d.Store.AttachExternal(ctx, run, slices.Compact(ids)); err != nil {
+			return err //nolint:wrapcheck // the store names the write
+		}
+	}
+	if len(n.Overrides) > 0 {
+		return l.d.Store.SetOverrides(ctx, run, n.Overrides) //nolint:wrapcheck // the store names the write
+	}
+	return nil
 }
 
 // consequences are what run's entering step.State causes in its
