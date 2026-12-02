@@ -4829,6 +4829,22 @@ type DriftDetectionIntegration struct {
 	Timezone string `json:"timezone"`
 }
 
+// DriftDetectionIntegrationInput Arguments used to create and update an individual DriftDetectionIntegration configuration.
+type DriftDetectionIntegrationInput struct {
+	// IgnoreState Whether to ignore stack state when running drift detection.
+	// If False, drift detection only runs on green finished stacks.
+	IgnoreState *bool `json:"ignoreState,omitempty"`
+
+	// Reconcile Whether to schedule a reconciliation run when drift has been detected.
+	Reconcile bool `json:"reconcile"`
+
+	// Schedule Drift detection will be scheduled according to this cron schedule expression.
+	Schedule []string `json:"schedule"`
+
+	// Timezone Cron schedule expressions will apply for this timezone. Defaults to UTC.
+	Timezone *string `json:"timezone,omitempty"`
+}
+
 // DriftDetectionIntegrationTile defines model for DriftDetectionIntegrationTile.
 type DriftDetectionIntegrationTile struct {
 	// DriftDetetionIntegration DriftDetectionIntegration describes a Stack's drift detection configuration.
@@ -13089,6 +13105,33 @@ type StackDisableParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// StackIntegrationDriftDetectionDeleteParams defines parameters for StackIntegrationDriftDetectionDelete.
+type StackIntegrationDriftDetectionDeleteParams struct {
+	// IfMatch The ETag of the version the change was made against, or *. When the entity has changed since, the request answers 412 precondition-failed and changes nothing. Without it, the last write wins.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
+// StackIntegrationDriftDetectionPatchParams defines parameters for StackIntegrationDriftDetectionPatch.
+type StackIntegrationDriftDetectionPatchParams struct {
+	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+
+	// IfMatch The ETag of the version the change was made against, or *. When the entity has changed since, the request answers 412 precondition-failed and changes nothing. Without it, the last write wins.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
+// StackIntegrationDriftDetectionCreateParams defines parameters for StackIntegrationDriftDetectionCreate.
+type StackIntegrationDriftDetectionCreateParams struct {
+	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// StackIntegrationDriftDetectionUpdateParams defines parameters for StackIntegrationDriftDetectionUpdate.
+type StackIntegrationDriftDetectionUpdateParams struct {
+	// IfMatch The ETag of the version the change was made against, or *. When the entity has changed since, the request answers 412 precondition-failed and changes nothing. Without it, the last write wins.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
 // StackEnableParams defines parameters for StackEnable.
 type StackEnableParams struct {
 	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
@@ -14183,6 +14226,15 @@ type StackConfigSetJSONRequestBody = ConfigElementInput
 
 // ContextAttachJSONRequestBody defines body for ContextAttach for application/json ContentType.
 type ContextAttachJSONRequestBody = ContextAttachRequest
+
+// StackIntegrationDriftDetectionPatchApplicationMergePatchPlusJSONRequestBody defines body for StackIntegrationDriftDetectionPatch for application/merge-patch+json ContentType.
+type StackIntegrationDriftDetectionPatchApplicationMergePatchPlusJSONRequestBody = MergePatch
+
+// StackIntegrationDriftDetectionCreateJSONRequestBody defines body for StackIntegrationDriftDetectionCreate for application/json ContentType.
+type StackIntegrationDriftDetectionCreateJSONRequestBody = DriftDetectionIntegrationInput
+
+// StackIntegrationDriftDetectionUpdateJSONRequestBody defines body for StackIntegrationDriftDetectionUpdate for application/json ContentType.
+type StackIntegrationDriftDetectionUpdateJSONRequestBody = DriftDetectionIntegrationInput
 
 // UploadLocalWorkspaceJSONRequestBody defines body for UploadLocalWorkspace for application/json ContentType.
 type UploadLocalWorkspaceJSONRequestBody = LocalWorkspaceUploadRequest
@@ -20346,6 +20398,67 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /stacks/{stackId}/disable (the `StackDisable` operationId).
 	StackDisable(ctx context.Context, stackId string, params *StackDisableParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StackIntegrationDriftDetectionDelete Delete Drift Detection
+	//
+	// Delete the stack's drift detection configuration and answer it as it was, marked deleted. No further drift detection run is created; a run already created goes on.
+	//
+	// Corresponds with DELETE /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionDelete` operationId).
+	StackIntegrationDriftDetectionDelete(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StackIntegrationDriftDetectionPatchWithBody Patch Drift Detection
+	//
+	// Change the members of DriftDetectionIntegrationInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through stackIntegrationDriftDetectionUpdate, so it validates and persists as the PUT does.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionPatch` operationId).
+	StackIntegrationDriftDetectionPatchWithBody(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StackIntegrationDriftDetectionPatchWithApplicationMergePatchPlusJSONBody Patch Drift Detection
+	//
+	// Change the members of DriftDetectionIntegrationInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through stackIntegrationDriftDetectionUpdate, so it validates and persists as the PUT does.
+	//
+	// Takes a body of the `application/merge-patch+json` content type.
+	//
+	// Corresponds with PATCH /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionPatch` operationId).
+	StackIntegrationDriftDetectionPatchWithApplicationMergePatchPlusJSONBody(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionPatchParams, body StackIntegrationDriftDetectionPatchApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StackIntegrationDriftDetectionCreateWithBody Create Drift Detection
+	//
+	// Create the stack's drift detection configuration. At each time of its cron expressions, read in its timezone, UTC when it names none, a proposed run that detects drift is created on the stack's tracked commit while the stack is FINISHED, or in any state with ignoreState, unless an earlier detection or its reconciliation is still in progress. Such a run is taken only by a private worker pool, behind every other run of its normal or low priority; on a pool that disables drift detection it is created failed, with a note saying why. A run that finds drift raises drift_detected, and with reconcile creates a tracked run that repairs it, unless the stack's tracked commit changed since the detection began. A stack has one configuration, so a second create answers 409 already-exists. A stack on the public worker pool keeps its configuration, which creates no run while the stack selects that pool.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionCreate` operationId).
+	StackIntegrationDriftDetectionCreateWithBody(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StackIntegrationDriftDetectionCreate Create Drift Detection
+	//
+	// Create the stack's drift detection configuration. At each time of its cron expressions, read in its timezone, UTC when it names none, a proposed run that detects drift is created on the stack's tracked commit while the stack is FINISHED, or in any state with ignoreState, unless an earlier detection or its reconciliation is still in progress. Such a run is taken only by a private worker pool, behind every other run of its normal or low priority; on a pool that disables drift detection it is created failed, with a note saying why. A run that finds drift raises drift_detected, and with reconcile creates a tracked run that repairs it, unless the stack's tracked commit changed since the detection began. A stack has one configuration, so a second create answers 409 already-exists. A stack on the public worker pool keeps its configuration, which creates no run while the stack selects that pool.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionCreate` operationId).
+	StackIntegrationDriftDetectionCreate(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionCreateParams, body StackIntegrationDriftDetectionCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StackIntegrationDriftDetectionUpdateWithBody Update Drift Detection
+	//
+	// Replace the stack's drift detection configuration with the body, checked as its create checks it.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionUpdate` operationId).
+	StackIntegrationDriftDetectionUpdateWithBody(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionUpdateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StackIntegrationDriftDetectionUpdate Update Drift Detection
+	//
+	// Replace the stack's drift detection configuration with the body, checked as its create checks it.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionUpdate` operationId).
+	StackIntegrationDriftDetectionUpdate(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionUpdateParams, body StackIntegrationDriftDetectionUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// StackEnable Enable Stack
 	//
@@ -30752,6 +30865,137 @@ func (c *Client) RunDestroyTrigger(ctx context.Context, stackId string, params *
 // Corresponds with POST /stacks/{stackId}/disable (the `StackDisable` operationId).
 func (c *Client) StackDisable(ctx context.Context, stackId string, params *StackDisableParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewStackDisableRequest(c.Server, stackId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StackIntegrationDriftDetectionDelete Delete Drift Detection
+//
+// Delete the stack's drift detection configuration and answer it as it was, marked deleted. No further drift detection run is created; a run already created goes on.
+//
+// Corresponds with DELETE /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionDelete` operationId).
+func (c *Client) StackIntegrationDriftDetectionDelete(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStackIntegrationDriftDetectionDeleteRequest(c.Server, stackId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StackIntegrationDriftDetectionPatchWithBody Patch Drift Detection
+//
+// Change the members of DriftDetectionIntegrationInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through stackIntegrationDriftDetectionUpdate, so it validates and persists as the PUT does.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionPatch` operationId).
+func (c *Client) StackIntegrationDriftDetectionPatchWithBody(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStackIntegrationDriftDetectionPatchRequestWithBody(c.Server, stackId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StackIntegrationDriftDetectionPatchWithApplicationMergePatchPlusJSONBody Patch Drift Detection
+//
+// Change the members of DriftDetectionIntegrationInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through stackIntegrationDriftDetectionUpdate, so it validates and persists as the PUT does.
+//
+// Takes a body of the `application/merge-patch+json` content type.
+//
+// Corresponds with PATCH /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionPatch` operationId).
+func (c *Client) StackIntegrationDriftDetectionPatchWithApplicationMergePatchPlusJSONBody(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionPatchParams, body StackIntegrationDriftDetectionPatchApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStackIntegrationDriftDetectionPatchRequestWithApplicationMergePatchPlusJSONBody(c.Server, stackId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StackIntegrationDriftDetectionCreateWithBody Create Drift Detection
+//
+// Create the stack's drift detection configuration. At each time of its cron expressions, read in its timezone, UTC when it names none, a proposed run that detects drift is created on the stack's tracked commit while the stack is FINISHED, or in any state with ignoreState, unless an earlier detection or its reconciliation is still in progress. Such a run is taken only by a private worker pool, behind every other run of its normal or low priority; on a pool that disables drift detection it is created failed, with a note saying why. A run that finds drift raises drift_detected, and with reconcile creates a tracked run that repairs it, unless the stack's tracked commit changed since the detection began. A stack has one configuration, so a second create answers 409 already-exists. A stack on the public worker pool keeps its configuration, which creates no run while the stack selects that pool.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionCreate` operationId).
+func (c *Client) StackIntegrationDriftDetectionCreateWithBody(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStackIntegrationDriftDetectionCreateRequestWithBody(c.Server, stackId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StackIntegrationDriftDetectionCreate Create Drift Detection
+//
+// Create the stack's drift detection configuration. At each time of its cron expressions, read in its timezone, UTC when it names none, a proposed run that detects drift is created on the stack's tracked commit while the stack is FINISHED, or in any state with ignoreState, unless an earlier detection or its reconciliation is still in progress. Such a run is taken only by a private worker pool, behind every other run of its normal or low priority; on a pool that disables drift detection it is created failed, with a note saying why. A run that finds drift raises drift_detected, and with reconcile creates a tracked run that repairs it, unless the stack's tracked commit changed since the detection began. A stack has one configuration, so a second create answers 409 already-exists. A stack on the public worker pool keeps its configuration, which creates no run while the stack selects that pool.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionCreate` operationId).
+func (c *Client) StackIntegrationDriftDetectionCreate(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionCreateParams, body StackIntegrationDriftDetectionCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStackIntegrationDriftDetectionCreateRequest(c.Server, stackId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StackIntegrationDriftDetectionUpdateWithBody Update Drift Detection
+//
+// Replace the stack's drift detection configuration with the body, checked as its create checks it.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionUpdate` operationId).
+func (c *Client) StackIntegrationDriftDetectionUpdateWithBody(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionUpdateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStackIntegrationDriftDetectionUpdateRequestWithBody(c.Server, stackId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StackIntegrationDriftDetectionUpdate Update Drift Detection
+//
+// Replace the stack's drift detection configuration with the body, checked as its create checks it.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionUpdate` operationId).
+func (c *Client) StackIntegrationDriftDetectionUpdate(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionUpdateParams, body StackIntegrationDriftDetectionUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStackIntegrationDriftDetectionUpdateRequest(c.Server, stackId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -51407,6 +51651,252 @@ func NewStackDisableRequest(server string, stackId string, params *StackDisableP
 	return req, nil
 }
 
+// NewStackIntegrationDriftDetectionDeleteRequest constructs an http.Request for the StackIntegrationDriftDetectionDelete method
+func NewStackIntegrationDriftDetectionDeleteRequest(server string, stackId string, params *StackIntegrationDriftDetectionDeleteParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "stackId", stackId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/stacks/%s/drift-detection", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewStackIntegrationDriftDetectionPatchRequestWithApplicationMergePatchPlusJSONBody calls the generic StackIntegrationDriftDetectionPatch builder with application/merge-patch+json body
+func NewStackIntegrationDriftDetectionPatchRequestWithApplicationMergePatchPlusJSONBody(server string, stackId string, params *StackIntegrationDriftDetectionPatchParams, body StackIntegrationDriftDetectionPatchApplicationMergePatchPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewStackIntegrationDriftDetectionPatchRequestWithBody(server, stackId, params, "application/merge-patch+json", bodyReader)
+}
+
+// NewStackIntegrationDriftDetectionPatchRequestWithBody constructs an http.Request for the StackIntegrationDriftDetectionPatch method, with any body, and a specified content type
+func NewStackIntegrationDriftDetectionPatchRequestWithBody(server string, stackId string, params *StackIntegrationDriftDetectionPatchParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "stackId", stackId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/stacks/%s/drift-detection", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+		if params.IfMatch != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewStackIntegrationDriftDetectionCreateRequest calls the generic StackIntegrationDriftDetectionCreate builder with application/json body
+func NewStackIntegrationDriftDetectionCreateRequest(server string, stackId string, params *StackIntegrationDriftDetectionCreateParams, body StackIntegrationDriftDetectionCreateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewStackIntegrationDriftDetectionCreateRequestWithBody(server, stackId, params, "application/json", bodyReader)
+}
+
+// NewStackIntegrationDriftDetectionCreateRequestWithBody constructs an http.Request for the StackIntegrationDriftDetectionCreate method, with any body, and a specified content type
+func NewStackIntegrationDriftDetectionCreateRequestWithBody(server string, stackId string, params *StackIntegrationDriftDetectionCreateParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "stackId", stackId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/stacks/%s/drift-detection", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewStackIntegrationDriftDetectionUpdateRequest calls the generic StackIntegrationDriftDetectionUpdate builder with application/json body
+func NewStackIntegrationDriftDetectionUpdateRequest(server string, stackId string, params *StackIntegrationDriftDetectionUpdateParams, body StackIntegrationDriftDetectionUpdateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewStackIntegrationDriftDetectionUpdateRequestWithBody(server, stackId, params, "application/json", bodyReader)
+}
+
+// NewStackIntegrationDriftDetectionUpdateRequestWithBody constructs an http.Request for the StackIntegrationDriftDetectionUpdate method, with any body, and a specified content type
+func NewStackIntegrationDriftDetectionUpdateRequestWithBody(server string, stackId string, params *StackIntegrationDriftDetectionUpdateParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "stackId", stackId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/stacks/%s/drift-detection", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IfMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewStackEnableRequest constructs an http.Request for the StackEnable method
 func NewStackEnableRequest(server string, stackId string, params *StackEnableParams) (*http.Request, error) {
 	var err error
@@ -63366,6 +63856,69 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /stacks/{stackId}/disable (the `StackDisable` operationId).
 	StackDisableWithResponse(ctx context.Context, stackId string, params *StackDisableParams, reqEditors ...RequestEditorFn) (*StackDisableResponse, error)
+
+	// StackIntegrationDriftDetectionDeleteWithResponse Delete Drift Detection
+	//
+	// Delete the stack's drift detection configuration and answer it as it was, marked deleted. No further drift detection run is created; a run already created goes on.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionDelete` operationId).
+	StackIntegrationDriftDetectionDeleteWithResponse(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionDeleteParams, reqEditors ...RequestEditorFn) (*StackIntegrationDriftDetectionDeleteResponse, error)
+
+	// StackIntegrationDriftDetectionPatchWithBodyWithResponse Patch Drift Detection
+	//
+	// Change the members of DriftDetectionIntegrationInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through stackIntegrationDriftDetectionUpdate, so it validates and persists as the PUT does.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionPatch` operationId).
+	StackIntegrationDriftDetectionPatchWithBodyWithResponse(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StackIntegrationDriftDetectionPatchResponse, error)
+
+	// StackIntegrationDriftDetectionPatchWithApplicationMergePatchPlusJSONBodyWithResponse Patch Drift Detection
+	//
+	// Change the members of DriftDetectionIntegrationInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through stackIntegrationDriftDetectionUpdate, so it validates and persists as the PUT does.
+	//
+	// Takes a body of the `application/merge-patch+json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionPatch` operationId).
+	StackIntegrationDriftDetectionPatchWithApplicationMergePatchPlusJSONBodyWithResponse(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionPatchParams, body StackIntegrationDriftDetectionPatchApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*StackIntegrationDriftDetectionPatchResponse, error)
+
+	// StackIntegrationDriftDetectionCreateWithBodyWithResponse Create Drift Detection
+	//
+	// Create the stack's drift detection configuration. At each time of its cron expressions, read in its timezone, UTC when it names none, a proposed run that detects drift is created on the stack's tracked commit while the stack is FINISHED, or in any state with ignoreState, unless an earlier detection or its reconciliation is still in progress. Such a run is taken only by a private worker pool, behind every other run of its normal or low priority; on a pool that disables drift detection it is created failed, with a note saying why. A run that finds drift raises drift_detected, and with reconcile creates a tracked run that repairs it, unless the stack's tracked commit changed since the detection began. A stack has one configuration, so a second create answers 409 already-exists. A stack on the public worker pool keeps its configuration, which creates no run while the stack selects that pool.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionCreate` operationId).
+	StackIntegrationDriftDetectionCreateWithBodyWithResponse(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StackIntegrationDriftDetectionCreateResponse, error)
+
+	// StackIntegrationDriftDetectionCreateWithResponse Create Drift Detection
+	//
+	// Create the stack's drift detection configuration. At each time of its cron expressions, read in its timezone, UTC when it names none, a proposed run that detects drift is created on the stack's tracked commit while the stack is FINISHED, or in any state with ignoreState, unless an earlier detection or its reconciliation is still in progress. Such a run is taken only by a private worker pool, behind every other run of its normal or low priority; on a pool that disables drift detection it is created failed, with a note saying why. A run that finds drift raises drift_detected, and with reconcile creates a tracked run that repairs it, unless the stack's tracked commit changed since the detection began. A stack has one configuration, so a second create answers 409 already-exists. A stack on the public worker pool keeps its configuration, which creates no run while the stack selects that pool.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionCreate` operationId).
+	StackIntegrationDriftDetectionCreateWithResponse(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionCreateParams, body StackIntegrationDriftDetectionCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*StackIntegrationDriftDetectionCreateResponse, error)
+
+	// StackIntegrationDriftDetectionUpdateWithBodyWithResponse Update Drift Detection
+	//
+	// Replace the stack's drift detection configuration with the body, checked as its create checks it.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionUpdate` operationId).
+	StackIntegrationDriftDetectionUpdateWithBodyWithResponse(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionUpdateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StackIntegrationDriftDetectionUpdateResponse, error)
+
+	// StackIntegrationDriftDetectionUpdateWithResponse Update Drift Detection
+	//
+	// Replace the stack's drift detection configuration with the body, checked as its create checks it.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionUpdate` operationId).
+	StackIntegrationDriftDetectionUpdateWithResponse(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionUpdateParams, body StackIntegrationDriftDetectionUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*StackIntegrationDriftDetectionUpdateResponse, error)
 
 	// StackEnableWithResponse Enable Stack
 	//
@@ -99638,6 +100191,437 @@ func (r StackDisableResponse) ContentType() string {
 	return ""
 }
 
+// StackIntegrationDriftDetectionDeleteResponse200Headers the declared response headers of an HTTP 200 response for StackIntegrationDriftDetectionDelete
+type StackIntegrationDriftDetectionDeleteResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// StackIntegrationDriftDetectionDeleteResponse429Headers the declared response headers of an HTTP 429 response for StackIntegrationDriftDetectionDelete
+type StackIntegrationDriftDetectionDeleteResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// StackIntegrationDriftDetectionDeleteResponse503Headers the declared response headers of an HTTP 503 response for StackIntegrationDriftDetectionDelete
+type StackIntegrationDriftDetectionDeleteResponse503Headers struct {
+	RetryAfter *int
+}
+
+type StackIntegrationDriftDetectionDeleteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DriftDetectionIntegration
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *PreconditionFailed
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *StackIntegrationDriftDetectionDeleteResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *StackIntegrationDriftDetectionDeleteResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *StackIntegrationDriftDetectionDeleteResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r StackIntegrationDriftDetectionDeleteResponse) GetJSON200() *DriftDetectionIntegration {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StackIntegrationDriftDetectionDeleteResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r StackIntegrationDriftDetectionDeleteResponse) GetApplicationproblemJSON412() *PreconditionFailed {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r StackIntegrationDriftDetectionDeleteResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r StackIntegrationDriftDetectionDeleteResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StackIntegrationDriftDetectionDeleteResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StackIntegrationDriftDetectionDeleteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StackIntegrationDriftDetectionDeleteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StackIntegrationDriftDetectionDeleteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StackIntegrationDriftDetectionDeleteResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// StackIntegrationDriftDetectionPatchResponse200Headers the declared response headers of an HTTP 200 response for StackIntegrationDriftDetectionPatch
+type StackIntegrationDriftDetectionPatchResponse200Headers struct {
+	ETag                *string
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// StackIntegrationDriftDetectionPatchResponse429Headers the declared response headers of an HTTP 429 response for StackIntegrationDriftDetectionPatch
+type StackIntegrationDriftDetectionPatchResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// StackIntegrationDriftDetectionPatchResponse503Headers the declared response headers of an HTTP 503 response for StackIntegrationDriftDetectionPatch
+type StackIntegrationDriftDetectionPatchResponse503Headers struct {
+	RetryAfter *int
+}
+
+type StackIntegrationDriftDetectionPatchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DriftDetectionIntegration
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *IdempotencyConflict
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *PreconditionFailed
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *IdempotencyMismatch
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *StackIntegrationDriftDetectionPatchResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *StackIntegrationDriftDetectionPatchResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *StackIntegrationDriftDetectionPatchResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r StackIntegrationDriftDetectionPatchResponse) GetJSON200() *DriftDetectionIntegration {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StackIntegrationDriftDetectionPatchResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r StackIntegrationDriftDetectionPatchResponse) GetApplicationproblemJSON409() *IdempotencyConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r StackIntegrationDriftDetectionPatchResponse) GetApplicationproblemJSON412() *PreconditionFailed {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r StackIntegrationDriftDetectionPatchResponse) GetApplicationproblemJSON422() *IdempotencyMismatch {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r StackIntegrationDriftDetectionPatchResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r StackIntegrationDriftDetectionPatchResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StackIntegrationDriftDetectionPatchResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StackIntegrationDriftDetectionPatchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StackIntegrationDriftDetectionPatchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StackIntegrationDriftDetectionPatchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StackIntegrationDriftDetectionPatchResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// StackIntegrationDriftDetectionCreateResponse200Headers the declared response headers of an HTTP 200 response for StackIntegrationDriftDetectionCreate
+type StackIntegrationDriftDetectionCreateResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// StackIntegrationDriftDetectionCreateResponse429Headers the declared response headers of an HTTP 429 response for StackIntegrationDriftDetectionCreate
+type StackIntegrationDriftDetectionCreateResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// StackIntegrationDriftDetectionCreateResponse503Headers the declared response headers of an HTTP 503 response for StackIntegrationDriftDetectionCreate
+type StackIntegrationDriftDetectionCreateResponse503Headers struct {
+	RetryAfter *int
+}
+
+type StackIntegrationDriftDetectionCreateResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DriftDetectionIntegration
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *IdempotencyConflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *IdempotencyMismatch
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *StackIntegrationDriftDetectionCreateResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *StackIntegrationDriftDetectionCreateResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *StackIntegrationDriftDetectionCreateResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r StackIntegrationDriftDetectionCreateResponse) GetJSON200() *DriftDetectionIntegration {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StackIntegrationDriftDetectionCreateResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r StackIntegrationDriftDetectionCreateResponse) GetApplicationproblemJSON409() *IdempotencyConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r StackIntegrationDriftDetectionCreateResponse) GetApplicationproblemJSON422() *IdempotencyMismatch {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r StackIntegrationDriftDetectionCreateResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r StackIntegrationDriftDetectionCreateResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StackIntegrationDriftDetectionCreateResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StackIntegrationDriftDetectionCreateResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StackIntegrationDriftDetectionCreateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StackIntegrationDriftDetectionCreateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StackIntegrationDriftDetectionCreateResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// StackIntegrationDriftDetectionUpdateResponse200Headers the declared response headers of an HTTP 200 response for StackIntegrationDriftDetectionUpdate
+type StackIntegrationDriftDetectionUpdateResponse200Headers struct {
+	ETag                *string
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// StackIntegrationDriftDetectionUpdateResponse429Headers the declared response headers of an HTTP 429 response for StackIntegrationDriftDetectionUpdate
+type StackIntegrationDriftDetectionUpdateResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// StackIntegrationDriftDetectionUpdateResponse503Headers the declared response headers of an HTTP 503 response for StackIntegrationDriftDetectionUpdate
+type StackIntegrationDriftDetectionUpdateResponse503Headers struct {
+	RetryAfter *int
+}
+
+type StackIntegrationDriftDetectionUpdateResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DriftDetectionIntegration
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *PreconditionFailed
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *StackIntegrationDriftDetectionUpdateResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *StackIntegrationDriftDetectionUpdateResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *StackIntegrationDriftDetectionUpdateResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r StackIntegrationDriftDetectionUpdateResponse) GetJSON200() *DriftDetectionIntegration {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StackIntegrationDriftDetectionUpdateResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r StackIntegrationDriftDetectionUpdateResponse) GetApplicationproblemJSON412() *PreconditionFailed {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r StackIntegrationDriftDetectionUpdateResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r StackIntegrationDriftDetectionUpdateResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StackIntegrationDriftDetectionUpdateResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StackIntegrationDriftDetectionUpdateResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StackIntegrationDriftDetectionUpdateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StackIntegrationDriftDetectionUpdateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StackIntegrationDriftDetectionUpdateResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // StackEnableResponse200Headers the declared response headers of an HTTP 200 response for StackEnable
 type StackEnableResponse200Headers struct {
 	XRateLimitLimit     *int
@@ -120011,6 +120995,111 @@ func (c *ClientWithResponses) StackDisableWithResponse(ctx context.Context, stac
 		return nil, err
 	}
 	return ParseStackDisableResponse(rsp)
+}
+
+// StackIntegrationDriftDetectionDeleteWithResponse Delete Drift Detection
+//
+// Delete the stack's drift detection configuration and answer it as it was, marked deleted. No further drift detection run is created; a run already created goes on.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionDelete` operationId).
+func (c *ClientWithResponses) StackIntegrationDriftDetectionDeleteWithResponse(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionDeleteParams, reqEditors ...RequestEditorFn) (*StackIntegrationDriftDetectionDeleteResponse, error) {
+	rsp, err := c.StackIntegrationDriftDetectionDelete(ctx, stackId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStackIntegrationDriftDetectionDeleteResponse(rsp)
+}
+
+// StackIntegrationDriftDetectionPatchWithBodyWithResponse Patch Drift Detection
+//
+// Change the members of DriftDetectionIntegrationInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through stackIntegrationDriftDetectionUpdate, so it validates and persists as the PUT does.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionPatch` operationId).
+func (c *ClientWithResponses) StackIntegrationDriftDetectionPatchWithBodyWithResponse(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StackIntegrationDriftDetectionPatchResponse, error) {
+	rsp, err := c.StackIntegrationDriftDetectionPatchWithBody(ctx, stackId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStackIntegrationDriftDetectionPatchResponse(rsp)
+}
+
+// StackIntegrationDriftDetectionPatchWithApplicationMergePatchPlusJSONBodyWithResponse Patch Drift Detection
+//
+// Change the members of DriftDetectionIntegrationInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through stackIntegrationDriftDetectionUpdate, so it validates and persists as the PUT does.
+//
+// Takes a body of the `application/merge-patch+json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionPatch` operationId).
+func (c *ClientWithResponses) StackIntegrationDriftDetectionPatchWithApplicationMergePatchPlusJSONBodyWithResponse(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionPatchParams, body StackIntegrationDriftDetectionPatchApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*StackIntegrationDriftDetectionPatchResponse, error) {
+	rsp, err := c.StackIntegrationDriftDetectionPatchWithApplicationMergePatchPlusJSONBody(ctx, stackId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStackIntegrationDriftDetectionPatchResponse(rsp)
+}
+
+// StackIntegrationDriftDetectionCreateWithBodyWithResponse Create Drift Detection
+//
+// Create the stack's drift detection configuration. At each time of its cron expressions, read in its timezone, UTC when it names none, a proposed run that detects drift is created on the stack's tracked commit while the stack is FINISHED, or in any state with ignoreState, unless an earlier detection or its reconciliation is still in progress. Such a run is taken only by a private worker pool, behind every other run of its normal or low priority; on a pool that disables drift detection it is created failed, with a note saying why. A run that finds drift raises drift_detected, and with reconcile creates a tracked run that repairs it, unless the stack's tracked commit changed since the detection began. A stack has one configuration, so a second create answers 409 already-exists. A stack on the public worker pool keeps its configuration, which creates no run while the stack selects that pool.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionCreate` operationId).
+func (c *ClientWithResponses) StackIntegrationDriftDetectionCreateWithBodyWithResponse(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StackIntegrationDriftDetectionCreateResponse, error) {
+	rsp, err := c.StackIntegrationDriftDetectionCreateWithBody(ctx, stackId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStackIntegrationDriftDetectionCreateResponse(rsp)
+}
+
+// StackIntegrationDriftDetectionCreateWithResponse Create Drift Detection
+//
+// Create the stack's drift detection configuration. At each time of its cron expressions, read in its timezone, UTC when it names none, a proposed run that detects drift is created on the stack's tracked commit while the stack is FINISHED, or in any state with ignoreState, unless an earlier detection or its reconciliation is still in progress. Such a run is taken only by a private worker pool, behind every other run of its normal or low priority; on a pool that disables drift detection it is created failed, with a note saying why. A run that finds drift raises drift_detected, and with reconcile creates a tracked run that repairs it, unless the stack's tracked commit changed since the detection began. A stack has one configuration, so a second create answers 409 already-exists. A stack on the public worker pool keeps its configuration, which creates no run while the stack selects that pool.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionCreate` operationId).
+func (c *ClientWithResponses) StackIntegrationDriftDetectionCreateWithResponse(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionCreateParams, body StackIntegrationDriftDetectionCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*StackIntegrationDriftDetectionCreateResponse, error) {
+	rsp, err := c.StackIntegrationDriftDetectionCreate(ctx, stackId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStackIntegrationDriftDetectionCreateResponse(rsp)
+}
+
+// StackIntegrationDriftDetectionUpdateWithBodyWithResponse Update Drift Detection
+//
+// Replace the stack's drift detection configuration with the body, checked as its create checks it.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionUpdate` operationId).
+func (c *ClientWithResponses) StackIntegrationDriftDetectionUpdateWithBodyWithResponse(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionUpdateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StackIntegrationDriftDetectionUpdateResponse, error) {
+	rsp, err := c.StackIntegrationDriftDetectionUpdateWithBody(ctx, stackId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStackIntegrationDriftDetectionUpdateResponse(rsp)
+}
+
+// StackIntegrationDriftDetectionUpdateWithResponse Update Drift Detection
+//
+// Replace the stack's drift detection configuration with the body, checked as its create checks it.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /stacks/{stackId}/drift-detection (the `StackIntegrationDriftDetectionUpdate` operationId).
+func (c *ClientWithResponses) StackIntegrationDriftDetectionUpdateWithResponse(ctx context.Context, stackId string, params *StackIntegrationDriftDetectionUpdateParams, body StackIntegrationDriftDetectionUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*StackIntegrationDriftDetectionUpdateResponse, error) {
+	rsp, err := c.StackIntegrationDriftDetectionUpdate(ctx, stackId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStackIntegrationDriftDetectionUpdateResponse(rsp)
 }
 
 // StackEnableWithResponse Enable Stack
@@ -167085,6 +168174,557 @@ func ParseStackDisableResponse(rsp *http.Response) (*StackDisableResponse, error
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers StackDisableResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseStackIntegrationDriftDetectionDeleteResponse parses an HTTP response from a StackIntegrationDriftDetectionDeleteWithResponse call
+func ParseStackIntegrationDriftDetectionDeleteResponse(rsp *http.Response) (*StackIntegrationDriftDetectionDeleteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StackIntegrationDriftDetectionDeleteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DriftDetectionIntegration
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest PreconditionFailed
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers StackIntegrationDriftDetectionDeleteResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers StackIntegrationDriftDetectionDeleteResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers StackIntegrationDriftDetectionDeleteResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseStackIntegrationDriftDetectionPatchResponse parses an HTTP response from a StackIntegrationDriftDetectionPatchWithResponse call
+func ParseStackIntegrationDriftDetectionPatchResponse(rsp *http.Response) (*StackIntegrationDriftDetectionPatchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StackIntegrationDriftDetectionPatchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DriftDetectionIntegration
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdempotencyConflict
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest PreconditionFailed
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest IdempotencyMismatch
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers StackIntegrationDriftDetectionPatchResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers StackIntegrationDriftDetectionPatchResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers StackIntegrationDriftDetectionPatchResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseStackIntegrationDriftDetectionCreateResponse parses an HTTP response from a StackIntegrationDriftDetectionCreateWithResponse call
+func ParseStackIntegrationDriftDetectionCreateResponse(rsp *http.Response) (*StackIntegrationDriftDetectionCreateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StackIntegrationDriftDetectionCreateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DriftDetectionIntegration
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdempotencyConflict
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest IdempotencyMismatch
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers StackIntegrationDriftDetectionCreateResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers StackIntegrationDriftDetectionCreateResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers StackIntegrationDriftDetectionCreateResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseStackIntegrationDriftDetectionUpdateResponse parses an HTTP response from a StackIntegrationDriftDetectionUpdateWithResponse call
+func ParseStackIntegrationDriftDetectionUpdateResponse(rsp *http.Response) (*StackIntegrationDriftDetectionUpdateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StackIntegrationDriftDetectionUpdateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DriftDetectionIntegration
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest PreconditionFailed
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers StackIntegrationDriftDetectionUpdateResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers StackIntegrationDriftDetectionUpdateResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers StackIntegrationDriftDetectionUpdateResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

@@ -123,6 +123,8 @@ type fixture struct {
 	ctx   context.Context
 	authz *authz
 	rt    *runtime
+	dets  *detections
+	ends  *ends
 }
 
 func newFixture(t *testing.T) fixture {
@@ -130,14 +132,15 @@ func newFixture(t *testing.T) fixture {
 	acct := kernel.NewAccountID()
 	web := stacksapi.Stack{ID: kernel.NewULID(), Account: acct, Slug: "web"}
 	a, rt := &authz{}, &runtime{}
+	dets, e := &detections{rows: map[kernel.ULID]core.Detection{}}, &ends{}
 	svc := core.New(core.Deps{
-		Store: &memory{rows: map[kernel.ULID]core.Schedule{}}, DB: db{}, Stacks: stacks{web: web},
-		Authz: a, Runtime: rt,
+		Store: &memory{rows: map[kernel.ULID]core.Schedule{}}, Detections: dets, DB: db{}, Stacks: stacks{web: web},
+		Authz: a, Runtime: rt, Ends: e,
 	})
 	ctx := kernel.WithPrincipal(t.Context(), kernel.Principal{
 		Kind: kernel.PrincipalUser, AccountID: acct, Login: "alice",
 	})
-	return fixture{s: New(svc), ctx: accessapi.WithClientAddr(ctx, "10.0.0.1"), authz: a, rt: rt}
+	return fixture{s: New(svc), ctx: accessapi.WithClientAddr(ctx, "10.0.0.1"), authz: a, rt: rt, dets: dets, ends: e}
 }
 
 // status is err as the problem layer answers it.

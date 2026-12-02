@@ -143,34 +143,46 @@ func timing(kind Kind, in Input, now time.Time) (Schedule, error) {
 		out.Timestamp, out.NextFire = &at, &at
 		return out, nil
 	}
-	schedules := make([]cron.Schedule, 0, len(in.Cron))
-	for i, expr := range in.Cron {
+	zone, next, errs := cronTiming(in.Cron, in.Timezone, now, "/cronSchedule")
+	if len(errs) > 0 {
+		return Schedule{}, &kernel.Invalid{Detail: invalidDetail, Errors: errs}
+	}
+	out.Cron, out.Timezone, out.NextFire = in.Cron, zone, &next
+	return out, nil
+}
+
+// cronTiming checks exprs, cron expressions at the input's pointer, and
+// zone, an IANA timezone that is UTC when nil, and answers the zone and
+// the expressions' next instant after now in it, or the field errors that
+// refuse them.
+func cronTiming(exprs []string, zone *string, now time.Time, pointer string) (string, time.Time, []kernel.FieldError) {
+	var errs []kernel.FieldError
+	schedules := make([]cron.Schedule, 0, len(exprs))
+	for i, expr := range exprs {
 		s, err := cron.Parse(expr)
 		if err != nil {
 			errs = append(errs, kernel.FieldError{
-				Pointer: "/cronSchedule/" + strconv.Itoa(i), Reason: kernel.ReasonFormat,
+				Pointer: pointer + "/" + strconv.Itoa(i), Reason: kernel.ReasonFormat,
 				Message: cronMessage(err),
 			})
 			continue
 		}
 		schedules = append(schedules, s)
 	}
-	zone := UTC
-	if in.Timezone != nil {
-		zone = *in.Timezone
+	name := UTC
+	if zone != nil {
+		name = *zone
 	}
-	loc, err := Location(zone)
+	loc, err := Location(name)
 	if err != nil {
 		errs = append(errs, kernel.FieldError{
 			Pointer: "/timezone", Reason: kernel.ReasonFormat, Message: err.Error(),
 		})
 	}
 	if len(errs) > 0 {
-		return Schedule{}, &kernel.Invalid{Detail: invalidDetail, Errors: errs}
+		return "", time.Time{}, errs
 	}
-	next := cron.NextOf(schedules, now, loc)
-	out.Cron, out.Timezone, out.NextFire = in.Cron, zone, &next
-	return out, nil
+	return name, cron.NextOf(schedules, now, loc), nil
 }
 
 // cronMessage is err's reason as the API answers it, without the

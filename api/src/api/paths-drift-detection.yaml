@@ -1,0 +1,312 @@
+# Scaffolded by `specref scaffold --tag Drift Detection` from the Spacelift reference (schema-9795c7cf85ad).
+# This fragment is infraweave's own: curate it freely. Scaffolding again with --force overwrites it.
+components:
+  schemas:
+    DriftDetectionIntegrationInput:
+      additionalProperties: false
+      description: Arguments used to create and update an individual DriftDetectionIntegration configuration.
+      properties:
+        ignoreState:
+          description: |-
+            Whether to ignore stack state when running drift detection.
+            If False, drift detection only runs on green finished stacks.
+          nullable: true
+          type: boolean
+          x-terraform:
+            - spacelift_drift_detection.ignore_state
+        reconcile:
+          description: Whether to schedule a reconciliation run when drift has been detected.
+          type: boolean
+          x-terraform:
+            - spacelift_drift_detection.reconcile
+        schedule:
+          description: Drift detection will be scheduled according to this cron schedule expression.
+          items:
+            type: string
+          type: array
+          x-terraform:
+            - spacelift_drift_detection.schedule
+        timezone:
+          description: Cron schedule expressions will apply for this timezone. Defaults to UTC.
+          nullable: true
+          type: string
+          x-terraform:
+            - spacelift_drift_detection.timezone
+      required:
+        - reconcile
+        - schedule
+      type: object
+      x-graphql-type: DriftDetectionIntegrationInput
+paths:
+  /stacks/{stackId}/drift-detection:
+    delete:
+      description: >-
+        Delete the stack's drift detection configuration and answer it as it
+        was, marked deleted. No further drift detection run is created; a run
+        already created goes on.
+      operationId: stackIntegrationDriftDetectionDelete
+      x-infraweave-feature: drift-detection
+      x-infraweave-action: DRIFT_DETECTION_INTEGRATION_DELETE
+      x-infraweave-subject: path:stackId:stack
+      parameters:
+        - in: path
+          name: stackId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: stack
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriftDetectionIntegration'
+          description: The stackIntegrationDriftDetectionDelete result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Delete Drift Detection
+      tags:
+        - Drift Detection
+      x-bruno: Drift Detection/Delete Drift Detection.bru
+      x-graphql:
+        field: stackIntegrationDriftDetectionDelete
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - if-match
+        - rate-limit
+      x-rest-style: override
+    patch:
+      description: >-
+        Change the members of DriftDetectionIntegrationInput that a JSON Merge
+        Patch (RFC 7396) names and keep the rest; null resets a member to its
+        default. It runs through stackIntegrationDriftDetectionUpdate, so it
+        validates and persists as the PUT does.
+      operationId: stackIntegrationDriftDetectionPatch
+      x-infraweave-feature: drift-detection
+      x-infraweave-action: DRIFT_DETECTION_INTEGRATION_UPDATE
+      x-infraweave-subject: path:stackId:stack
+      parameters:
+        - in: path
+          name: stackId
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/MergePatch'
+        description: A JSON Merge Patch of DriftDetectionIntegrationInput.
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriftDetectionIntegration'
+          description: The stackIntegrationDriftDetectionPatch result.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Patch Drift Detection
+      tags:
+        - Drift Detection
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - if-match
+        - merge-patch
+        - rate-limit
+      x-upstream: none
+    post:
+      description: >-
+        Create the stack's drift detection configuration. At each time of its
+        cron expressions, read in its timezone, UTC when it names none, a
+        proposed run that detects drift is created on the stack's tracked
+        commit while the stack is FINISHED, or in any state with ignoreState,
+        unless an earlier detection or its reconciliation is still in progress.
+        Such a run is taken only by a private worker pool, behind every other
+        run of its normal or low priority; on a pool that disables drift
+        detection it is created failed, with a note saying why. A run that
+        finds drift raises drift_detected, and with reconcile creates a
+        tracked run that repairs it, unless the stack's tracked commit changed
+        since the detection began. A stack has one configuration, so a second
+        create answers 409 already-exists. A stack on the public worker pool
+        keeps its configuration, which creates no run while the stack selects
+        that pool.
+      operationId: stackIntegrationDriftDetectionCreate
+      x-infraweave-feature: drift-detection
+      x-infraweave-action: DRIFT_DETECTION_INTEGRATION_CREATE
+      x-infraweave-subject: path:stackId:stack
+      parameters:
+        - description: ID of the stack for which to set up drift detection
+          in: path
+          name: stackId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: stack
+          x-terraform:
+            - spacelift_drift_detection.stack_id
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              ignoreState: false
+              reconcile: false
+              schedule:
+                - 0 * * * *
+              timezone: UTC
+            schema:
+              $ref: '#/components/schemas/DriftDetectionIntegrationInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriftDetectionIntegration'
+          description: The stackIntegrationDriftDetectionCreate result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Create Drift Detection
+      tags:
+        - Drift Detection
+      x-bruno: Drift Detection/Create Drift Detection.bru
+      x-graphql:
+        field: stackIntegrationDriftDetectionCreate
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: override
+    put:
+      description: >-
+        Replace the stack's drift detection configuration with the body,
+        checked as its create checks it.
+      operationId: stackIntegrationDriftDetectionUpdate
+      x-infraweave-feature: drift-detection
+      x-infraweave-action: DRIFT_DETECTION_INTEGRATION_UPDATE
+      x-infraweave-subject: path:stackId:stack
+      parameters:
+        - in: path
+          name: stackId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: stack
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        content:
+          application/json:
+            example:
+              ignoreState: false
+              reconcile: true
+              schedule:
+                - 0 */6 * * *
+              timezone: UTC
+            schema:
+              $ref: '#/components/schemas/DriftDetectionIntegrationInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriftDetectionIntegration'
+          description: The stackIntegrationDriftDetectionUpdate result.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Update Drift Detection
+      tags:
+        - Drift Detection
+      x-bruno: Drift Detection/Update Drift Detection.bru
+      x-graphql:
+        field: stackIntegrationDriftDetectionUpdate
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - if-match
+        - merge-patch
+        - rate-limit
+      x-rest-style: override

@@ -272,7 +272,7 @@
         "feature": "`drift-detection`",
         "lowestTier": "Business",
         "phase": "P16",
-        "state": "missing"
+        "state": "implemented"
       }
     },
     {

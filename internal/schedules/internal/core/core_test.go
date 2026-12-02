@@ -127,14 +127,16 @@ func TestUnitTimingRefusals(t *testing.T) {
 
 // world is a service over fakes, with one stack, "web", and its admin.
 type world struct {
-	svc   *Service
-	store *memory
-	st    *stacks
-	authz *authz
-	rt    *runtime
-	p     kernel.Principal
-	web   stacksapi.Stack
-	now   time.Time
+	svc    *Service
+	store  *memory
+	st     *stacks
+	authz  *authz
+	rt     *runtime
+	states *states
+	ends   *ends
+	p      kernel.Principal
+	web    stacksapi.Stack
+	now    time.Time
 }
 
 func newWorld() *world {
@@ -143,12 +145,13 @@ func newWorld() *world {
 	w := &world{
 		store: newMemory(), st: &stacks{all: map[string]stacksapi.Stack{"web": web}, vendor: "terraform"},
 		authz: &authz{}, rt: &runtime{}, web: web,
+		states: &states{state: finished}, ends: &ends{busy: map[kernel.ULID]bool{}},
 		p:   kernel.Principal{Kind: kernel.PrincipalUser, AccountID: acct, Login: "alice"},
 		now: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC),
 	}
 	w.svc = New(Deps{
-		Store: w.store, DB: db{}, Stacks: w.st, Authz: w.authz, Runtime: w.rt,
-		Now: func() time.Time { return w.now },
+		Store: w.store, Detections: w.store, DB: db{}, Stacks: w.st, States: w.states, Authz: w.authz,
+		Runtime: w.rt, Ends: w.ends, Now: func() time.Time { return w.now },
 	})
 	return w
 }

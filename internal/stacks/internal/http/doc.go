@@ -29,9 +29,11 @@
 // JSON of the tool's output as a string and none for a sensitive output,
 // isStateRollback from the stacksapi.StateRollbacks BindStateRollbacks
 // binds, read once for a whole page and false until one is bound, and its
-// scheduled runs, tasks and deletes from the stacksapi.StackSchedules
-// BindSchedules binds, read once for a whole page and empty until one is
-// bound. Unbound
+// scheduled runs, tasks and deletes and its integrations' driftDetection
+// from the stacksapi.StackSchedules BindSchedules binds, read once for a
+// whole page and empty until one is bound; integrations is answered only
+// for a stack with a drift detection configuration, its awsV2 the stack's
+// AWS attachments and its other integrations empty. Unbound
 // domain projections retain their empty values. A Terragrunt
 // stack reads back as Terragrunt, its useStateManagement whether
 // infraweave keeps its state and its effectiveVersions the Terragrunt and

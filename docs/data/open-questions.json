@@ -2211,12 +2211,13 @@
       "id": "C163",
       "kind": "capture",
       "area": "Scheduling, drift and dependencies (report 18)",
-      "question": "Which stack states does `ignoreState` admit: every state (schema) or any final state (provider)?",
+      "question": "Which stack states does `ignoreState` admit: every state (schema) or any final state (provider)? Settled by infraweave's implementation (`internal/schedules/internal/core/detection_fire.go`), as infraweave's rule with Spacelift parity unverified: ignoreState admits every stack state, as the schema says. Without it, drift detection fires on a FINISHED stack alone",
       "howToCapture": "Enable it on a stack left `UNCONFIRMED` and watch for detection runs. Partial 2026-12-01 capture in test/fixtures/captures/stack-drift-ignore-state: on a V5_FREE account with public workers only, ignoreState is accepted on an UNCONFIRMED stack but no detection run is created and nextSchedule moves three hours on; a private worker pool is needed",
       "blocks": "when drift detection fires",
       "reports": [
         "docs/research/reference/18-scheduling-drift-dependencies.md"
-      ]
+      ],
+      "status": "resolved"
     },
     {
       "id": "C164",

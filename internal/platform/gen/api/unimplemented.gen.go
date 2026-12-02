@@ -1394,6 +1394,22 @@ func (UnimplementedStrict) StackDisable(context.Context, StackDisableRequestObje
 	return nil, &problem.NotImplementedError{OperationID: "stackDisable", Route: "POST /stacks/{stackId}/disable"}
 }
 
+func (UnimplementedStrict) StackIntegrationDriftDetectionDelete(context.Context, StackIntegrationDriftDetectionDeleteRequestObject) (StackIntegrationDriftDetectionDeleteResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "stackIntegrationDriftDetectionDelete", Route: "DELETE /stacks/{stackId}/drift-detection"}
+}
+
+func (UnimplementedStrict) StackIntegrationDriftDetectionPatch(context.Context, StackIntegrationDriftDetectionPatchRequestObject) (StackIntegrationDriftDetectionPatchResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "stackIntegrationDriftDetectionPatch", Route: "PATCH /stacks/{stackId}/drift-detection"}
+}
+
+func (UnimplementedStrict) StackIntegrationDriftDetectionCreate(context.Context, StackIntegrationDriftDetectionCreateRequestObject) (StackIntegrationDriftDetectionCreateResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "stackIntegrationDriftDetectionCreate", Route: "POST /stacks/{stackId}/drift-detection"}
+}
+
+func (UnimplementedStrict) StackIntegrationDriftDetectionUpdate(context.Context, StackIntegrationDriftDetectionUpdateRequestObject) (StackIntegrationDriftDetectionUpdateResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "stackIntegrationDriftDetectionUpdate", Route: "PUT /stacks/{stackId}/drift-detection"}
+}
+
 func (UnimplementedStrict) StackEnable(context.Context, StackEnableRequestObject) (StackEnableResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "stackEnable", Route: "POST /stacks/{stackId}/enable"}
 }

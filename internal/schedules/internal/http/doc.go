@@ -15,6 +15,14 @@
 // missing stack or schedule 404, a refused input 422 validation-failed
 // pointing at the field, and a stale If-Match 412.
 //
+// It serves the Drift Detection operations too, which create, replace,
+// patch and delete a stack's drift detection configuration, one per
+// stack, the patch as a schedule's is. Each answers the configuration as
+// a DriftDetectionIntegration, its nextSchedule null while a detection or
+// its reconciliation is in progress, and a delete answers it marked
+// deleted with no nextSchedule. A second create answers 409
+// already-exists, and a stack with no configuration 404.
+//
 // # Input and output
 //
 // None of its own: it serves the requests the route table hands it.

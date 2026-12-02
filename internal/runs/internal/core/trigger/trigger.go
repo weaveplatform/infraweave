@@ -18,6 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/read"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/runtimeconfig"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
+	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
 
 // ErrNoCommit reports a trigger with no commit named on a stack that
@@ -50,6 +51,9 @@ type Deps struct {
 	Metadata   policyinput.Metadata
 	Destroys   Destroys
 	Now        func() time.Time
+	// Pools reads a drift detection run's pool, whose drift detection run
+	// limit decides whether the run is failed as it is created.
+	Pools workersapi.PoolMetadataReader
 }
 
 // Service triggers runs on a stack.
