@@ -28,9 +28,9 @@ Each diagram is a draw.io source (`.drawio`) with its SVG export (`.drawio.svg`)
 ## Test infrastructure
 
 - [test-infrastructure-overview](test-infrastructure-overview.drawio.svg) ([source](test-infrastructure-overview.drawio)): the test architecture's components. It shows the triggers, the two entry points (the Makefile and `infraweave-lab`), the test code and `infraweave-lab`'s packages, the Terraform roots, and where tests run against the infraweave under test. It complements infraweave-lab-test-architecture, which walks each kind of test from trigger to target.
-- [test-terraform-layout](test-terraform-layout.drawio.svg): the `test/terraform` tree: the local lab and its `lab/services` root, the VCS labs and the per-cloud roots under `platform/`, with the landing zone every other cloud root applies into.
+- [test-terraform-layout](test-terraform-layout.drawio.svg): the `test/terraform` tree in its target state: the `dockerservices` root, the VCS labs and the per-cloud roots under `platform/`, with the landing zone every other cloud root applies into. `infraweave-lab` applies every per-run root, and its suites are defined in `test/lab/suites`.
 - [lab-platform-kubernetes](lab-platform-kubernetes.drawio.svg): the local platform lab and the k3s lab on a runner, with the batch lifecycle.
-- [vcs-labs](vcs-labs.drawio.svg): the five VCS providers, their roots and the webhook paths through the tunnel or the Docker bridge gateway.
+- [vcs-labs](vcs-labs.drawio.svg): the five VCS providers, their roots and the webhook paths through the tunnel or the Docker bridge gateway, as `infraweave-lab run vcs` runs them in the target state.
 - [cloud-objectstore-kek](cloud-objectstore-kek.drawio.svg): the object store and KEK scenarios in the dedicated AWS account, Azure subscription and Google project that the landing zone creates.
 - [cloud-platform](cloud-platform.drawio): the platform scenario, one infraweave platform behind public HTTPS in a cloud's dedicated account, with worker clusters on all three clouds attached; one page per cloud:
   - [AWS: ALB, ECS Fargate, RDS for PostgreSQL, S3](cloud-platform-aws.drawio.svg)
