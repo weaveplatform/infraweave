@@ -1,0 +1,35 @@
+// Package terraform runs one owned Terraform stage: a committed root
+// applied from a private directory that holds the stage's provider data,
+// variables, saved plan, log and, on the local backend, its state. Init
+// initializes the root against the local backend or a remote backend's
+// configuration without changing its lock file; Plan writes the variables
+// and a saved plan; Apply applies exactly that plan, refusing one that
+// changed since; PlanSummary names what the plan changes, redacted, and no
+// value; Output reads an output; Up runs them in order with the stage's
+// progress lines. Destroy destroys a stage only once VerifyStateOwner
+// shows that every owner its state and variables name is the journal's.
+// Version reads Terraform's version and refuses one that is not a stable
+// release.
+//
+// Every command runs within a bound, 600 seconds unless the suite bounds an
+// apply or a destroy, with Terraform's verbose logs off, and appends its
+// output to the stage's log. A command that fails returns a Failure: the
+// first error Terraform printed, with its last line of detail, and the log
+// excerpt around it, redacted, which the stage also prints as a progress
+// line and a log group.
+//
+// # Input and output
+//
+// A stage runs its Terraform executable through a command.Runner in its
+// root, and reads and writes the files of its directory: the variables
+// file and the saved plan readable by their owner alone. Its progress
+// lines go to the evidence.Progress it is given. Terraform reaches its
+// backend and providers; the package itself touches no network.
+//
+// # Dependencies
+//
+// internal/devtools/lab/command to run Terraform within its bounds,
+// internal/devtools/lab/evidence for the redaction and progress lines, and
+// internal/devtools/lab/journal for the owner label keys and the private
+// JSON files.
+package terraform
