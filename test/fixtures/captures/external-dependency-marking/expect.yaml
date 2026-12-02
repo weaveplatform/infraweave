@@ -1,5 +1,65 @@
 # Marking needs no run that carries the ID, and an ID marks once.
-replayAfter: "https://github.com/weaveplatform/infraweave/issues/971"
+# The REST calls replay exchanges 0 to 7 in order on a fresh account, where
+# no run carries the IDs: a mark answers phantom with the status it was
+# sent, and the GraphQL error "external dependency is already completed"
+# is infraweave's 409 invalid-state.
+calls:
+  - method: POST
+    path: /api/v1/run-external-dependencies/infraweave-p16-unknown-dependency/complete
+    body: {status: FINISHED}
+    expect:
+      status: 200
+      body:
+        /phantom: true
+        /status: FINISHED
+  - method: POST
+    path: /api/v1/run-external-dependencies/infraweave-p16-unknown-dependency/complete
+    body: {status: FINISHED}
+    expect:
+      status: 409
+      problem: invalid-state
+  - method: POST
+    path: /api/v1/run-external-dependencies/infraweave-p16-unknown-dependency/complete
+    body: {status: FAILED}
+    expect:
+      status: 409
+      problem: invalid-state
+  - method: POST
+    path: /api/v1/run-external-dependencies/infraweave-p16-unknown-dependency/complete
+    body: {status: PENDING}
+    expect:
+      status: 409
+      problem: invalid-state
+  - method: POST
+    path: /api/v1/run-external-dependencies/infraweave-p16-unknown-pending/complete
+    body: {status: PENDING}
+    expect:
+      status: 200
+      body:
+        /phantom: true
+        /status: PENDING
+  - method: POST
+    path: /api/v1/run-external-dependencies/infraweave-p16-unknown-failed/complete
+    body: {status: FAILED}
+    expect:
+      status: 200
+      body:
+        /phantom: true
+        /status: FAILED
+  - method: POST
+    path: /api/v1/run-external-dependencies/infraweave-p16-unknown-failed/complete
+    body: {status: FINISHED}
+    expect:
+      status: 409
+      problem: invalid-state
+  - method: POST
+    path: /api/v1/run-external-dependencies/infraweave-p16-unknown-pending/complete
+    body: {status: FINISHED}
+    expect:
+      status: 200
+      body:
+        /phantom: true
+        /status: FINISHED
 observed:
   "/exchanges/0/response/data/runExternalDependencyMarkAsCompleted/phantom": true
   "/exchanges/0/response/data/runExternalDependencyMarkAsCompleted/status": "FINISHED"

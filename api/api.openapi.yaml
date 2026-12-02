@@ -13573,6 +13573,69 @@ paths:
         - merge-patch
         - rate-limit
       x-rest-style: update
+  /run-external-dependencies/{dependencyId}/complete:
+    post:
+      description: >-
+        Experimental: mark an external dependency as completed. The mark applies to every run of the account that carries the dependency, and needs write access to the space of each such run's stack; without it the mark is refused and nothing changes. A run waits in QUEUED until each of its external dependencies is FINISHED or SKIPPED, and one FAILED dependency fails it. A dependency no run carries can be marked too, and the answer's phantom is true; a run created later with that dependency starts with the mark. PENDING leaves a dependency waiting; once a dependency is FINISHED, FAILED or SKIPPED, every later mark of it is refused.
+      operationId: runExternalDependencyMarkAsCompleted
+      x-infraweave-feature: runs
+      x-infraweave-action: SPACE_WRITE
+      x-infraweave-subject: any
+      parameters:
+        - in: path
+          name: dependencyId
+          required: true
+          schema:
+            maxLength: 255
+            minLength: 1
+            type: string
+          x-graphql-arg: dependency
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              status: FINISHED
+            schema:
+              $ref: '#/components/schemas/RunExternalDependencyMarkAsCompletedRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunExternalDependencyMarkAsCompletedResponse'
+          description: The runExternalDependencyMarkAsCompleted result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Mark External Dependency Complete
+      tags:
+        - Runs
+      x-bruno: Runs/Mark External Dependency Complete.bru
+      x-graphql:
+        field: runExternalDependencyMarkAsCompleted
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: override
   /run-log-retention-days:
     get:
       description: >-
@@ -34074,6 +34137,30 @@ components:
         - status
       type: object
       x-graphql-type: RunExternalDependency
+    RunExternalDependencyMarkAsCompletedRequest:
+      additionalProperties: false
+      description: The arguments of runExternalDependencyMarkAsCompleted not carried in the path.
+      properties:
+        status:
+          $ref: '#/components/schemas/RunExternalDependencyStatus'
+      required:
+        - status
+      type: object
+      x-graphql-args-of: runExternalDependencyMarkAsCompleted
+    RunExternalDependencyMarkAsCompletedResponse:
+      description: 'Experimental: Response to marking a dependency as complete.'
+      properties:
+        phantom:
+          description: Whether no run of the account carries the dependency.
+          type: boolean
+        status:
+          $ref: '#/components/schemas/RunExternalDependencyStatus'
+      required:
+        - phantom
+        - status
+      type: object
+      x-go-name: RunExternalDependencyMarkResult
+      x-graphql-type: RunExternalDependencyMarkAsCompletedResponse
     RunExternalDependencyStatus:
       enum:
         - PENDING

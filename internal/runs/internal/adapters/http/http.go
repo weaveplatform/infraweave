@@ -18,6 +18,7 @@ import (
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/changes"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/control"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/external"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/logs"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/read"
@@ -28,11 +29,12 @@ import (
 
 // Server is the runs domain's partial of the API's strict server.
 type Server struct {
-	trigger *trigger.Service
-	read    *read.Service
-	control *control.Service
-	logs    *logs.Service
-	changes *changes.Service
+	trigger  *trigger.Service
+	read     *read.Service
+	control  *control.Service
+	logs     *logs.Service
+	changes  *changes.Service
+	external *external.Service
 }
 
 // New returns the partial over the trigger, read, control, logs and
@@ -440,7 +442,7 @@ func runOf(v read.View) api.Run {
 		Delta:                apidelta.Of(r.Delta),
 		DependsOn:            linksOf(v.Chain.DependsOn),
 		DriftDetection:       r.DriftDetection,
-		ExternalDependencies: []api.RunExternalDependency{},
+		ExternalDependencies: externalOf(v.External),
 		Finished:             r.State.Terminal(),
 		ForceApplyMode:       force,
 		History:              history,

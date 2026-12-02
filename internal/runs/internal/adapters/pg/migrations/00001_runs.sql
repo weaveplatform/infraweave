@@ -1,7 +1,9 @@
 -- Runs: each account's runs, the state transitions of each, the comments
--- on each, the runs each waits for, the run that holds each stack's run
--- lock, each stack's tracked run, the outputs of its last applied run, and
--- the log chunks and other objects each run's worker uploaded.
+-- Runs: each account's runs, the state transitions of each, the comments
+-- on each, the runs each waits for, the external dependencies each
+-- carries, the run that holds each stack's run lock, each stack's tracked
+-- run, the outputs of its last applied run, and the log chunks and other
+-- objects each run's worker uploaded.
 -- ref: decisions 0004, 0005 and 0008; report 08
 
 -- stack_id has no foreign key because stacks belong to the stacks domain:
@@ -259,6 +261,46 @@ CREATE TABLE run_dependencies (
 
 -- An upstream run's end reads the runs waiting for it.
 CREATE INDEX run_dependencies_upstream ON run_dependencies (account_id, depends_on_run_id);
+
+-- Each external dependency an account's runs carry or a caller marked:
+-- PENDING until a mark completes it as FINISHED, FAILED or SKIPPED, when
+-- completed_at is set, after which no mark changes it. The mark of an ID
+-- no run carries is kept, so a run created later with the ID starts with
+-- its status. A creation and a mark of one ID both lock its row, so a mark
+-- reaches every run whose creation committed before it.
+CREATE TABLE external_dependencies (
+    account_id    uuid        NOT NULL,
+    dependency_id text        NOT NULL,
+    status        text        NOT NULL,
+    created_at    timestamptz NOT NULL,
+    completed_at  timestamptz,
+    PRIMARY KEY (account_id, dependency_id),
+    CHECK (char_length(dependency_id) BETWEEN 1 AND 255),
+    CHECK (status IN ('PENDING', 'FINISHED', 'FAILED', 'SKIPPED')),
+    CHECK ((status = 'PENDING') = (completed_at IS NULL))
+);
+
+-- The external dependencies each run carries, from the push decision that
+-- created it, with the dependency's status as the run sees it: the
+-- run.schedule walk keeps a QUEUED run waiting while one is PENDING, and
+-- fails it once one is FAILED. created_at is the run's creation.
+CREATE TABLE run_external_dependencies (
+    account_id    uuid        NOT NULL,
+    run_id        uuid        NOT NULL,
+    dependency_id text        NOT NULL,
+    status        text        NOT NULL,
+    created_at    timestamptz NOT NULL,
+    completed_at  timestamptz,
+    PRIMARY KEY (account_id, run_id, dependency_id),
+    FOREIGN KEY (account_id, run_id) REFERENCES runs (account_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (account_id, dependency_id) REFERENCES external_dependencies (account_id, dependency_id),
+    CHECK (status IN ('PENDING', 'FINISHED', 'FAILED', 'SKIPPED')),
+    CHECK ((status = 'PENDING') = (completed_at IS NULL))
+);
+
+-- A mark reads and resolves every run that carries its ID.
+CREATE INDEX run_external_dependencies_dependency
+    ON run_external_dependencies (account_id, dependency_id);
 
 -- The run that holds each stack's run lock, which one blocking run at a
 -- time takes; a stack without a row is unlocked. stack_id has no foreign
