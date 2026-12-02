@@ -5,10 +5,14 @@ name: go | Quality gate
 # coverage gate (>=95% total, >=90% per package), the acceptance partitions
 # against real dependencies in Docker, the unit tests and every partition
 # again in FIPS 140-only mode, the parity check over their results, and the
-# runner images when their definitions change. The `gate` job is the single
-# required status check: make it required in branch protection. Every
-# required job is in its `needs` and, when it produces coverage, in the
-# coverage job's.
+# runner images when their definitions change. The merge queue runs the same
+# jobs on the merge commit of each group, every one in full: the runner
+# images always, every FIPS shard and the coverage gate. The `gate` job is
+# the single required status check of the merge queue ruleset on main, and
+# it reports under the same name on pull_request and merge_group, so a
+# renamed job or a merge_group run that skips it leaves the queue waiting
+# until its check timeout. Every required job is in its `needs` and, when it
+# produces coverage, in the coverage job's.
 # ref: decision 0016
 
 on:
@@ -16,6 +20,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
@@ -72,7 +78,7 @@ jobs:
         shell: bash
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha || '' }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
         run: |
           mkdir -p "$RUNNER_TEMP/validation"
           jq -n --arg head "$PR_HEAD" --arg base "$PR_BASE" \
@@ -184,7 +190,7 @@ jobs:
         shell: bash
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha || '' }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
         run: |
           mkdir -p "$RUNNER_TEMP/validation"
           jq -n --arg head "$PR_HEAD" --arg base "$PR_BASE" \
@@ -251,7 +257,7 @@ jobs:
         shell: bash
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha || '' }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
         run: |
           mkdir -p "$RUNNER_TEMP/validation"
           jq -n --arg head "$PR_HEAD" --arg base "$PR_BASE" \
@@ -433,7 +439,7 @@ jobs:
         shell: bash
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha || '' }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
           SUITE_STATUS: ${{ steps.suite.outcome }}
         run: |
           python3 .github/fips_gate.py record --shard "unit" --status "$SUITE_STATUS" \
@@ -529,7 +535,7 @@ jobs:
         shell: bash
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha || '' }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
           SUITE_STATUS: ${{ steps.suite.outcome }}
         run: |
           python3 .github/fips_gate.py record --shard "${{ matrix.shard }}" --status "$SUITE_STATUS" \
@@ -582,7 +588,7 @@ jobs:
           FIPS_CHILDREN: ${{ toJSON(needs) }}
           FIPS_MATRIX: ${{ needs.fips-unit.outputs.matrix }}
           PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha || '' }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
         run: |
           python3 .github/fips_gate.py check --directory "$RUNNER_TEMP/fips-results" --matrix "$FIPS_MATRIX" \
             | tee -a "$GITHUB_STEP_SUMMARY"
@@ -646,7 +652,7 @@ jobs:
         shell: bash
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha || '' }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
         run: |
           mkdir -p "$RUNNER_TEMP/validation"
           jq -n --arg head "$PR_HEAD" --arg base "$PR_BASE" \
@@ -923,8 +929,11 @@ jobs:
         run: make cover
 
   # Which of the path-dependent jobs the change needs: images when it
-  # touches deploy/images/ or this workflow. A run with no base commit to
-  # compare against, a dispatch or a branch's first push, needs them all.
+  # touches deploy/images/ or this workflow. A merge queue run needs them
+  # all, since it is the full gate on the merge commit, and so does a run with
+  # no base commit to compare against, a dispatch or a branch's first push.
+  # The queue's base still checks that a changed recipe advances the image
+  # revision.
   changes:
     name: changes
     runs-on: ubuntu-latest
@@ -946,10 +955,11 @@ jobs:
       - name: Diff against the base
         id: diff
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          EVENT: ${{ github.event_name }}
         run: |
           images=true
-          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null &&
+          if [ "$EVENT" != merge_group ] && [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null &&
             git diff --quiet "$BASE" HEAD -- deploy/images .github/workflows/quality-gate.yml \
               ':(exclude)deploy/images/images.lock.json' \
               ':(exclude)deploy/images/upstream.json' \
