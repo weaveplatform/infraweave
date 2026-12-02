@@ -6,7 +6,8 @@ Feature: A stack deleted with its resources stays until its destroy run finishes
   nothing else, and a delete without destroyResources is refused; another
   delete with it answers the stack as it is. The stack is deleted when
   its destroy run finishes; a destroy run that ends any other way leaves
-  it, no longer deleting. A protected stack, a disabled one and a caller
+  it, no longer deleting. A protected stack, a disabled one, one other
+  stacks depend on, with or without destroyResources, and a caller
   without STACK_DELETE are refused. Here the scenario is the worker: it
   registers with the pool's key, claims the destroy run and reports its
   phases through the worker API. The release indexes serve the recorded
@@ -124,3 +125,26 @@ Feature: A stack deleted with its resources stays until its destroy run finishes
     Then the answer's items are the runs ""
     When token "h" sends "GET /api/v1/stacks/infra/runs" through A
     Then the answer's items are the runs "destroy"
+
+  @op:stackDelete @op:stackDependencyDelete @case:failure
+  Scenario: A stack other stacks depend on is refused, naming them, with or without its resources, until its dependency is deleted
+    Given token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"App","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}"},"manageState":false}' through B
+    And token "h" sends "POST /api/v1/stack-dependencies" with '{"stackId":"app","dependsOnStackId":"infra"}' through A
+    And it answers 201
+    And the answer's id names "dep"
+    When token "h" sends "DELETE /api/v1/stacks/infra?destroyResources=true" through B
+    Then it answers a 409 problem "invalid-state"
+    And the problem's detail names "Stacks depend on infra: app"
+    When token "h" sends "DELETE /api/v1/stacks/infra" through A
+    Then it answers a 409 problem "invalid-state"
+    And the problem's detail names "Stacks depend on infra: app"
+    When token "h" sends "GET /api/v1/stacks/infra" through B
+    Then it answers 200
+    And the answer's deleting is 'false'
+    When token "h" sends "GET /api/v1/stacks/infra/runs" through A
+    Then the answer's items are the runs ""
+    When token "h" sends "DELETE /api/v1/stack-dependencies/{dep}" through B
+    Then it answers 200
+    When token "h" sends "DELETE /api/v1/stacks/infra?destroyResources=true" through A
+    Then it answers 200
+    And the answer's deleting is 'true'

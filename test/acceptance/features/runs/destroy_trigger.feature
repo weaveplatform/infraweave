@@ -7,8 +7,9 @@ Feature: A destroy run destroys a stack's resources and leaves it disabled
   from the workspace its planning saved; otherwise it destroys in the
   container that planned. Once it finishes, the stack is disabled and has
   no outputs. A stack that is being deleted, is protected from deletion,
-  has a destroy run that has not ended, manages no resources, is disabled
-  or is locked by another caller is refused, as is a caller without
+  other stacks depend on, has a destroy run that has not ended, manages no
+  resources, is disabled or is locked by another caller is refused, as is
+  a caller without
   RUN_DESTROY_TRIGGER, and an unknown stack is not found. Each run
   executes on a real launcher of a private pool, in a container of
   {runner.terraform} with the newest Terraform the version catalogue
@@ -143,6 +144,29 @@ Feature: A destroy run destroys a stack's resources and leaves it disabled
     Then it answers a 404 problem "not-found"
     When token "h" sends "GET /api/v1/stacks/kept/runs" through B
     Then the answer's items are the runs ""
+
+  @op:runDestroyTrigger @case:failure
+  Scenario: A stack other stacks depend on is refused, naming them, and creates no run until its dependency is deleted
+    Given token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","autodeploy":true,"vendorConfig":{"terraform":{}}},"manageState":true}' through B
+    And token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through A
+    And the answer's id names "run"
+    And token "h" eventually reads the run "run" in the state "FINISHED" through B
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"App","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"terraform":{}}},"manageState":true}' through A
+    And token "h" sends "POST /api/v1/stack-dependencies" with '{"stackId":"app","dependsOnStackId":"infra"}' through B
+    And it answers 201
+    And the answer's id names "dep"
+    When token "h" sends "POST /api/v1/stacks/infra/destroy-runs" through A
+    Then it answers a 409 problem "invalid-state"
+    And the problem's detail names "Stacks depend on infra: app"
+    When token "h" sends "GET /api/v1/stacks/infra/runs" through B
+    Then the answer's items are the runs "run"
+    When token "h" sends "DELETE /api/v1/stack-dependencies/{dep}" through A
+    Then it answers 200
+    When token "h" sends "POST /api/v1/stacks/infra/destroy-runs" through B
+    Then it answers 201
+    And the answer's type is '"DESTROY"'
+    And the answer's id names "destroy"
+    And token "h" eventually reads the run "destroy" in the state "FINISHED" through A
 
   @op:runDestroyTrigger @case:denial
   Scenario: A caller without RUN_DESTROY_TRIGGER is refused, and the stack runs nothing

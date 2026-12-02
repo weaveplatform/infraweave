@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
@@ -43,13 +44,15 @@ func (s *Service) Destroy(ctx context.Context, p kernel.Principal, id kernel.ULI
 // destroyResources takes, and answers it as a read. The run plans the
 // destroy before it destroys, queues behind the stack's other runs, and
 // leaves the stack disabled once it finishes. Before creating it, a stack
-// that is being deleted, has a destroy run that has not ended, or manages
-// no resources, as no tracked run entered APPLYING since it was created
-// or its last destroy run finished, is refused with a
-// *stacksapi.Undestroyable, and one protected from deletion with a
-// *kernel.Invalid, as its delete is; destroyRun's refusals follow.
+// that is being deleted, that other stacks depend on, has a destroy run
+// that has not ended, or manages no resources, as no tracked run entered
+// APPLYING since it was created or its last destroy run finished, is
+// refused with a *stacksapi.Undestroyable, and one protected from
+// deletion with a *kernel.Invalid, as its delete is; destroyRun's
+// refusals follow.
 //
 // ref: decision 0008 § "The destroy trigger"
+// ref: report 18 § "4.9 Stack deletion"
 func (s *Service) DestroyTrigger(ctx context.Context, p kernel.Principal, slug string) (read.View, error) {
 	var v read.View
 	err := tx.Do(ctx, s.d.DB, tx.Options{}, func(ctx context.Context) error {
@@ -77,8 +80,8 @@ func (s *Service) DestroyTrigger(ctx context.Context, p kernel.Principal, slug s
 }
 
 // destroyable refuses a destroy trigger on st: one being deleted, one
-// protected from deletion, one with a destroy run that has not ended, and
-// one that manages no resources.
+// protected from deletion, one other stacks depend on, one with a destroy
+// run that has not ended, and one that manages no resources.
 func (s *Service) destroyable(ctx context.Context, st stacksapi.Settings) error {
 	switch {
 	case st.Deleting:
@@ -88,6 +91,9 @@ func (s *Service) destroyable(ctx context.Context, st stacksapi.Settings) error 
 	case st.ProtectFromDeletion:
 		return &kernel.Invalid{Detail: "The stack is protected from deletion; " +
 			"turn protectFromDeletion off first."}
+	}
+	if err := s.refuseDependants(ctx, st); err != nil {
+		return err
 	}
 	unended, err := s.d.Destroys.Unended(ctx, st.Account, st.ID)
 	if err != nil {
@@ -145,4 +151,29 @@ func (s *Service) destroyRun(ctx context.Context, p kernel.Principal, st stacksa
 		}
 	}
 	return run, err //nolint:wrapcheck // the lifecycle names the refusal
+}
+
+// refuseDependants refuses destroying st while other stacks depend on it,
+// naming them as a delete of st does: a dependant's references would
+// read outputs the destroy removes. The caller holds st's row, which a
+// dependency created concurrently waits on, so none appears after this
+// read and before the run.
+func (s *Service) refuseDependants(ctx context.Context, st stacksapi.Settings) error {
+	if s.d.Dependants == nil {
+		return nil
+	}
+	by, err := s.d.Dependants.DependedOnBy(ctx, st.Account, []kernel.ULID{st.ID})
+	if err != nil {
+		return err //nolint:wrapcheck // the stacks domain names the read
+	}
+	deps := by[st.ID]
+	if len(deps) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(deps))
+	for _, d := range deps {
+		names = append(names, d.Stack.Slug)
+	}
+	return &stacksapi.Undestroyable{Detail: fmt.Sprintf(
+		"Stacks depend on %s: %s; delete their dependencies first.", st.Slug, strings.Join(names, ", "))}
 }
