@@ -13,6 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/dependencies"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/external"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/machine"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -26,6 +27,9 @@ type Store interface {
 	// TakeLock makes run hold its stack's run lock when no run holds it,
 	// and reports whether it does.
 	TakeLock(ctx context.Context, run lifecycle.Run) (bool, error)
+	// ExternalDependencies reads the external dependencies each of acct's
+	// runs carries.
+	ExternalDependencies(ctx context.Context, acct kernel.AccountID, runs []kernel.ULID) (map[kernel.ULID][]external.Dependency, error)
 }
 
 // Queue completes the scheduling job and enqueues another, each in the
@@ -66,9 +70,9 @@ func New(d Deps) *Scheduler { return &Scheduler{d: d} }
 // unlocked or enabled.
 const Consumer = "runs.schedule"
 
-// gates are the guards of T2 the scheduler checks. The upstream gate is
-// read and approval evaluated in the same transaction; the external gate
-// passes until runs carry external dependencies.
+// gates are the guards of T2 the scheduler checks. The upstream gate and
+// external dependencies are read, and approval evaluated, in the same
+// transaction.
 var gates = []machine.Guard{
 	machine.GuardStackLockFree, machine.GuardApproved, machine.GuardUpstreamFinished,
 	machine.GuardExternalSettled, machine.GuardStackEnabled,
@@ -120,11 +124,22 @@ func (s *Scheduler) schedule(ctx context.Context, acct kernel.AccountID, stack k
 	if err != nil {
 		return err //nolint:wrapcheck // the store names the read
 	}
+	if len(runs) == 0 {
+		return nil
+	}
 	upstream := map[kernel.ULID]dependencies.Gate{}
-	if s.d.Upstreams != nil && len(runs) > 0 {
+	if s.d.Upstreams != nil {
 		if upstream, err = s.d.Upstreams.Gates(ctx, acct, runs); err != nil {
 			return err //nolint:wrapcheck // the chain names the read
 		}
+	}
+	ids := make([]kernel.ULID, len(runs))
+	for i, run := range runs {
+		ids[i] = run.ID
+	}
+	externals, err := s.d.Store.ExternalDependencies(ctx, acct, ids)
+	if err != nil {
+		return err //nolint:wrapcheck // the store names the read
 	}
 	locked, held := false, false
 	for _, run := range runs {
@@ -137,21 +152,28 @@ func (s *Scheduler) schedule(ctx context.Context, acct kernel.AccountID, stack k
 			}
 			continue
 		}
-		decision, err := s.decide(ctx, run, evaluated, result)
+		failed, settled := external.Hold(externals[run.ID])
+		if failed != "" {
+			if _, err := s.d.Lifecycle.Transition(ctx, lifecycle.Request{
+				Account: acct, Run: run.ID, Version: run.Version, To: kernel.RunStateFailed,
+				Driver: machine.DriverScheduler,
+				Note:   fmt.Sprintf("external dependency %q failed", failed),
+			}); err != nil {
+				return err //nolint:wrapcheck // the lifecycle names the move
+			}
+			continue
+		}
+		approved, err := s.approved(ctx, run, evaluated, result)
 		if err != nil {
 			return err
 		}
-		moved, err := s.d.Lifecycle.ApplyApproval(ctx, run, decision)
-		if err != nil {
-			return err //nolint:wrapcheck // the owner names the failing operation
-		}
-		if moved.Version != run.Version {
+		if !approved {
 			continue
 		}
-		if !lifecycle.Approved(decision) {
-			if err := s.d.Lifecycle.Refresh(ctx, run); err != nil {
-				return err //nolint:wrapcheck // the owner names the failing operation
-			}
+		if !settled {
+			// A blocking run waiting on its external dependencies keeps
+			// its place: later blocking runs wait behind it.
+			held = held || run.Type.Blocking()
 			continue
 		}
 		if run.Type.Blocking() {
@@ -225,6 +247,28 @@ func (s *Scheduler) decide(ctx context.Context, run lifecycle.Run, evaluated *li
 		return *result, nil
 	}
 	return s.d.Lifecycle.EvaluateApproval(ctx, run) //nolint:wrapcheck // the owner names the failing operation
+}
+
+// approved applies run's approval decision and reports whether run stays
+// QUEUED approved; a run the decision moved, or one not yet approved,
+// which it refreshes, waits.
+func (s *Scheduler) approved(ctx context.Context, run lifecycle.Run, evaluated *lifecycle.Run, result *policyapi.Evaluation) (bool, error) {
+	decision, err := s.decide(ctx, run, evaluated, result)
+	if err != nil {
+		return false, err
+	}
+	moved, err := s.d.Lifecycle.ApplyApproval(ctx, run, decision)
+	if err != nil {
+		return false, err //nolint:wrapcheck // the owner names the failing operation
+	}
+	if moved.Version != run.Version {
+		return false, nil
+	}
+	if !lifecycle.Approved(decision) {
+		//nolint:wrapcheck // the owner names the failing operation
+		return false, s.d.Lifecycle.Refresh(ctx, run)
+	}
+	return true, nil
 }
 
 // skip ends run SKIPPED, T6, with the note of gate, which skips it; a

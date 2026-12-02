@@ -253,7 +253,6 @@
       "searchManagedEntitiesGroupByTypes"
     ],
     "Runs": [
-      "runExternalDependencyMarkAsCompleted",
       "runMinutesUsage",
       "runPluginLogsDownloadURL",
       "runResourceCreate",
