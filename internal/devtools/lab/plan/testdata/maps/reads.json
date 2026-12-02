@@ -5,6 +5,7 @@
     "internal/docscheck": {
       "files": [],
       "dirs": [
+        ".",
         "docs/diagrams"
       ]
     },

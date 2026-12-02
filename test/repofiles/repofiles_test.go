@@ -185,6 +185,15 @@ func TestUnitFSRecordsFilesAndListings(t *testing.T) {
 	if _, err := fs.Stat(repo, "/abs"); err == nil {
 		t.Fatal("stat of /abs succeeded")
 	}
+	if _, err := fs.ReadDir(repo, "."); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fs.ReadFile(repo, "."); err == nil {
+		t.Fatal("reading the root as a file succeeded")
+	}
+	if _, err := s.read(t, "."); err == nil {
+		t.Fatal("reading the root as a file succeeded")
+	}
 	if _, err := fs.ReadDir(repo, "a/b/testdata"); err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +211,10 @@ func TestUnitFSRecordsFilesAndListings(t *testing.T) {
 			t.Errorf("recorded %v; want %s among them", got, want)
 		}
 	}
-	for _, unwanted := range []string{"dir .", "file docs/gen", "dir a/b/testdata", `file docs/gen\gen.go`} {
+	if !slices.Contains(got, "dir .") {
+		t.Errorf("recorded %v; want the root's listing, dir .", got)
+	}
+	for _, unwanted := range []string{"file .", "file docs/gen", "dir a/b/testdata", `file docs/gen\gen.go`} {
 		if slices.Contains(got, unwanted) {
 			t.Errorf("recorded %s", unwanted)
 		}
@@ -252,6 +264,25 @@ func TestUnitWalkRecordsTheDirectory(t *testing.T) {
 	}
 }
 
+func TestUnitWalkOfTheRootRecordsItsListingAndTopLevelDirectories(t *testing.T) {
+	s, _ := newRecording(t)
+	if err := s.walk(t, ".", func(_ string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && d.Name() == "a" {
+			return fs.SkipDir
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got := recorded(t, s)
+	if want := []string{"dir .", "dir a", "dir docs"}; !slices.Equal(got, want) {
+		t.Errorf("recorded %v; want %v", got, want)
+	}
+}
+
 func TestUnitSessionNeedsAModuleAndAnAbsoluteRecording(t *testing.T) {
 	if _, err := newSession(t.TempDir(), ""); !errors.Is(err, errNoModule) {
 		t.Errorf("session outside a module: %v; want errNoModule", err)
@@ -269,6 +300,9 @@ func TestUnitSessionNeedsAModuleAndAnAbsoluteRecording(t *testing.T) {
 	}
 	if s.own("docs/gen/table.txt", KindFile) || s.own("a/b/data/d.txt", KindFile) {
 		t.Error("the root package owns another package's file")
+	}
+	if !s.own(".", KindDir) {
+		t.Error("the root package does not own the root's listing")
 	}
 }
 

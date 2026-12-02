@@ -41,7 +41,7 @@ func TestUnitParseDecodesTheRepofilesReadsFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := m.Reads["internal/devtools/docscheck"]; !slices.Equal(got.Files, []string{"README.md", "docs/data/features.json"}) ||
-		!slices.Equal(got.Dirs, []string{"api", "docs"}) ||
+		!slices.Equal(got.Dirs, []string{RootListing, "api", "docs"}) ||
 		!slices.Equal(m.Reads["internal/platform/httpkit/problem"].Files, []string{"docs/data/problems.json"}) {
 		t.Errorf("reads = %+v", m.Reads)
 	}
@@ -52,7 +52,7 @@ func TestUnitLoadDecodesTheFixtureMaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Commit != commit || !slices.Equal(m.Reads["internal/docscheck"].Dirs, []string{"docs/diagrams"}) ||
+	if m.Commit != commit || !slices.Equal(m.Reads["internal/docscheck"].Dirs, []string{RootListing, "docs/diagrams"}) ||
 		!slices.Equal(m.Features["features/policies/check.feature"].Steps, []string{"example.com/fixture/test/acceptance/steps/policies"}) {
 		t.Errorf("maps = %+v", m)
 	}
@@ -80,6 +80,9 @@ func TestUnitInvalidMapsAreRefused(t *testing.T) {
 		"escaping read":      {strings.Replace(r, `"docs/diagrams"`, `"../docs"`, 1), f},
 		"unclean read":       {strings.Replace(r, `"docs/diagrams"`, `"docs//diagrams"`, 1), f},
 		"backslash read":     {strings.Replace(r, `"docs/diagrams"`, `"docs\\\\diagrams"`, 1), f},
+		"root read as file":  {strings.Replace(r, `"docs/data.json"`, `"."`, 1), f},
+		"root package":       {strings.Replace(r, `"internal/top"`, `"."`, 1), f},
+		"parent listing":     {strings.Replace(r, `"docs/diagrams"`, `".."`, 1), f},
 		"not a feature path": {r, strings.Replace(f, `"features/vcs/lab.feature"`, `"features/vcs/lab.txt"`, 1)},
 	} {
 		if _, err := Parse([]byte(c[0]), []byte(c[1])); !errors.Is(err, ErrMaps) {

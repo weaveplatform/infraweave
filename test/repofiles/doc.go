@@ -10,8 +10,10 @@
 // testdata included, is not recorded, nor is a read outside the module,
 // such as of t.TempDir(). A subdirectory that holds a package or module of
 // its own is outside the calling package. Walk, and a directory listed
-// through FS, record the directory. The module root is never recorded, as
-// the read map cannot name it.
+// through FS, record the directory. A listing of the module root records
+// ".", which stands for the names directly at the root and not the tree
+// below; a walk of the root therefore also records each top-level
+// directory it enters. A file read never records the root.
 //
 // Merge turns the recorded lines into the read map, reads.json: schema 1,
 // the commit, and for each package directory the files its tests read and

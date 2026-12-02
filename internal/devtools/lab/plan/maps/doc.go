@@ -10,7 +10,8 @@
 //	 "features": {"features/<area>/<topic>.feature":
 //	   {"packages": ["<import path>"], "steps": ["<import path>"]}}}
 //
-// Paths are relative to the repository, features to test/acceptance. A map
+// Paths are relative to the repository, features to test/acceptance. The
+// directory "." is the root's listing: the names directly at the root. A map
 // of another schema, with an unknown key, that does not decode, or whose
 // commit differs from the other's is refused with ErrMaps.
 //

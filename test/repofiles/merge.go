@@ -42,7 +42,8 @@ var commitPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // Merge reads every .jsonl recording in dir and returns the read map for
 // commit. A directory under another one the same package walked is left
-// out, as the outer one covers it.
+// out, as the outer one covers it; "." is the root's listing and covers
+// no directory.
 func Merge(dir, commit string) (*Map, error) {
 	if !commitPattern.MatchString(commit) {
 		return nil, fmt.Errorf("%w: commit %q is not a full commit hash", ErrRecording, commit)
@@ -86,7 +87,8 @@ func decodeLines(name string, raw []byte, files, dirs map[string]map[string]bool
 		if err := dec.Decode(&r); err != nil {
 			return fmt.Errorf("%w: %s:%d: %w", ErrRecording, name, n, err)
 		}
-		if !clean(r.Package) || !clean(r.Path) {
+		rootListing := r.Path == "." && r.Kind == KindDir
+		if !clean(r.Package) || (!clean(r.Path) && !rootListing) {
 			return fmt.Errorf("%w: %s:%d: package %q or path %q is not clean and relative", ErrRecording, name, n, r.Package, r.Path)
 		}
 		var into map[string]map[string]bool
@@ -130,7 +132,7 @@ func sortedKeys(set map[string]bool) []string {
 
 // clean reports whether p is a clean, relative, slash-separated path
 // inside the module other than its root; the read map's reader accepts
-// no other.
+// no other, but for the root's listing.
 func clean(p string) bool {
 	return p != "" && p != "." && p != ".." && path.Clean(p) == p && !path.IsAbs(p) &&
 		!strings.HasPrefix(p, "../") && !strings.Contains(p, `\`)

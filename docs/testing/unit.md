@@ -70,8 +70,10 @@ starting directory relative to the module root. A package's own
 directory, testdata included, and its embeds count without a record; a
 subdirectory that holds a package of its own does not. Reads outside the
 module, such as of `t.TempDir()`, are not recorded. `Walk` and a
-directory listed through `FS` record the directory; the module root is
-never recorded. `repofiles.Merge` turns the lines into `reads.json`, and
+directory listed through `FS` record the directory. A listing of the
+module root records `.` with kind `dir`, which stands for the names
+directly at the root and not the tree below, so a `Walk` of the root
+also records each top-level directory it enters. `repofiles.Merge` turns the lines into `reads.json`, and
 main publishes it as the read map. Without the variable the helper only
 reads.
 
@@ -83,14 +85,18 @@ runs everything, when its `schema` differs or a key is unknown:
   "schema": 1,
   "commit": "<the 40-hex commit the run tested>",
   "reads": {
-    "internal/devtools/docscheck": {"files": ["README.md"], "dirs": ["docs"]}
+    "internal/devtools/docscheck": {"files": ["README.md"], "dirs": [".", "docs"]}
   }
 }
 ```
 
 Each key is a package directory relative to the repository; `files` are
 the files its tests read and `dirs` the directories they walked, so a file
-added under one selects the package too. It travels with `features.json`
+added under one selects the package too. The directory `.` is the root's
+listing: it selects the package when the change adds, deletes or renames
+a path directly at the root, either side of a rename included. An edit of
+an existing top-level file, or any change below a subdirectory, does not
+match `.`; those match the package's other recorded paths. It travels with `features.json`
 in the `selection-maps-<commit>` artifact, and both must name the same
 commit.
 
@@ -127,3 +133,4 @@ Free GitHub-hosted runners. No approval.
   existing readers.
 - UNIT-06 #1056: pull requests run the plan on three operating systems.
 - UNIT-07 #1057: `make test` runs the plan, with `ALL=1`.
+- UNIT-08 #1076: the root's listing, `.`, in the read map and the plan.

@@ -56,12 +56,24 @@ func (r *Repo) MergeBase(ctx context.Context, a, b string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-// Changed returns every path, relative to Root, that differs between base
-// and head; an empty head compares base with the working tree, including
-// staged, unstaged and untracked files that git does not ignore. A rename
-// lists both of its paths, so the old location's readers are selected too.
-func (r *Repo) Changed(ctx context.Context, base, head string) ([]string, error) {
-	args := []string{"-c", "core.quotePath=false", "diff", "--name-only", "--no-renames", "--no-relative", "-z", base}
+var errUnpaired = errors.New("diff output is not status and path pairs")
+
+// Change is what differs between two trees.
+type Change struct {
+	// Paths are every changed path, relative to Root.
+	Paths []string
+	// Root are the changed paths directly at Root that one side lacks:
+	// those a listing of the root sees appear or disappear. An edit of a
+	// file both sides hold is not among them.
+	Root []string
+}
+
+// Changed returns what differs between base and head; an empty head
+// compares base with the working tree, including staged, unstaged and
+// untracked files that git does not ignore. A rename lists both of its
+// paths, so the old location's readers are selected too.
+func (r *Repo) Changed(ctx context.Context, base, head string) (*Change, error) {
+	args := []string{"-c", "core.quotePath=false", "diff", "--name-status", "--no-renames", "--no-relative", "-z", base}
 	if head != "" {
 		args = append(args, head)
 	}
@@ -69,16 +81,34 @@ func (r *Repo) Changed(ctx context.Context, base, head string) ([]string, error)
 	if err != nil {
 		return nil, fmt.Errorf("diff %s: %w", base, err)
 	}
-	paths := split(out)
+	fields := split(out)
+	if len(fields)%2 != 0 {
+		return nil, fmt.Errorf("%w: diff %s printed %d fields", errUnpaired, base, len(fields))
+	}
+	c := &Change{}
+	for i := 0; i < len(fields); i += 2 {
+		status, p := fields[i], fields[i+1]
+		c.Paths = append(c.Paths, p)
+		if !strings.Contains(p, "/") && status != "M" {
+			c.Root = append(c.Root, p)
+		}
+	}
 	if head == "" {
 		untracked, err := r.run(ctx, "ls-files", "-z", "--others", "--exclude-standard", "--full-name")
 		if err != nil {
 			return nil, fmt.Errorf("list untracked files: %w", err)
 		}
-		paths = append(paths, split(untracked)...)
+		for _, p := range split(untracked) {
+			c.Paths = append(c.Paths, p)
+			if !strings.Contains(p, "/") {
+				c.Root = append(c.Root, p)
+			}
+		}
 	}
-	slices.Sort(paths)
-	return slices.Compact(paths), nil
+	slices.Sort(c.Paths)
+	slices.Sort(c.Root)
+	c.Paths, c.Root = slices.Compact(c.Paths), slices.Compact(c.Root)
+	return c, nil
 }
 
 // FirstParents returns rev and up to n of its first-parent ancestors,

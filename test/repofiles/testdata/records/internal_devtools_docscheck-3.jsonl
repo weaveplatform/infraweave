@@ -1,2 +1,3 @@
 {"package":"internal/devtools/docscheck","path":"docs/data/features.json","kind":"file"}
 {"package":"internal/devtools/docscheck","path":"api","kind":"dir"}
+{"package":"internal/devtools/docscheck","path":".","kind":"dir"}

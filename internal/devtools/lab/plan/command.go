@@ -125,8 +125,9 @@ func (pl Planner) Plan(ctx context.Context, s Settings) (*Plan, error) {
 		changed, err := r.Changed(ctx, in.base, head)
 		if err != nil {
 			in.revision = &Everything{Rule: RuleBase, Detail: err.Error()}
+		} else {
+			in.changed, in.rootChanged = changed.Paths, changed.Root
 		}
-		in.changed = changed
 	}
 	if g, err := graph.Load(ctx, pl.Go, r.Root); err != nil {
 		in.goList = &Everything{Rule: RuleGoList, Detail: err.Error()}
