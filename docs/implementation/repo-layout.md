@@ -80,7 +80,9 @@ infraweave/
 │   │   ├── openapibundle/         fragment bundler                                         ← internal/openapibundle
 │   │   ├── stubgen/               501 UnimplementedStrict generator                        ← internal/stubgen
 │   │   ├── dataview/              tiers.md from the docs/data registers                    ← internal/dataview
-│   │   └── docscheck/             links, report headers, decision statuses, plan structure ← internal/docscheck
+│   │   ├── docscheck/             links, report headers, decision statuses, plan structure ← internal/docscheck
+│   │   └── affected/              the packages whose unit tests a change affects, from the import graph and
+│   │                              .affected.yml
 │   ├── kernel/                    value types shared by domain APIs; parsing only, no I/O
 │   │   ├── ids.go                 ULID, Slug, UUID (Flows)
 │   │   ├── organization.go        OrganizationID; root, the installation's top node, is no value here
@@ -263,7 +265,8 @@ infraweave/
 │   ├── specref/                   fetch, generate, check, scaffold, inventory, parity, provider-parity
 │   ├── openapi-bundle/
 │   ├── stubgen/
-│   └── dataview/
+│   ├── dataview/
+│   └── affected/                  make affected; the unit jobs' report of what a change selects
 ├── deploy/                        decision 0020's packaging and reference deployments (P27)
 │   ├── images/                    image definitions: runner-terraform and runner-opentofu (P9), runner-pulumi
 │   │                              (P20), runner-ansible with its callback plugin (P20b)

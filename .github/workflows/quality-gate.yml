@@ -47,10 +47,14 @@ jobs:
         with:
           egress-policy: audit
 
+      # A pull request is checked out as its merge commit. Two commits deep
+      # reaches that commit's parents, and the first is the base the report
+      # below measures the change from.
       - name: Check Out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -63,9 +67,34 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      # The output is kept for the report below, which reads the failed
+      # packages from it; pipefail keeps make's exit status the step's.
       - name: Unit tests (race, shuffle, coverage)
+        id: tests
         shell: bash
-        run: make test
+        run: |
+          set -o pipefail
+          make test 2>&1 | tee "$RUNNER_TEMP/unit-tests.log"
+
+      # Report only: every package ran above. The summary says which
+      # packages a run selected by the change would have run, and the step
+      # fails, without failing the job, when a package failed that the
+      # selection leaves out. Without the merge commit of this pull request
+      # checked out there is no base, which selects every package.
+      - name: Report the packages the change affects
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        continue-on-error: true
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          OUTCOME: ${{ steps.tests.outcome }}
+        run: |
+          base=
+          if [ "$(git rev-parse --verify --quiet 'HEAD^2')" = "$PR_HEAD" ]; then
+            base=$(git rev-parse 'HEAD^1')
+          fi
+          go run ./tools/affected -base "$base" -outcome "$OUTCOME" \
+            -results "$RUNNER_TEMP/unit-tests.log" -summary "$GITHUB_STEP_SUMMARY"
 
       - name: Record tested revision
         if: always()
