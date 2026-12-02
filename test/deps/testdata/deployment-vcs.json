@@ -1,0 +1,30 @@
+{
+  "schema": 2,
+  "owner": "iw-lab-00000000000000000000000000000000",
+  "suite": "vcs",
+  "services": {
+    "postgres": {
+      "container": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "dsn": "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable"
+    },
+    "objectStore": {
+      "container": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "endpoint": "http://127.0.0.1:9000"
+    },
+    "gitea": {
+      "container": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "url": "https://127.0.0.1:3000",
+      "caFile": "/lab/run/pki/gitea-ca.pem"
+    }
+  },
+  "vcs": {
+    "publicUrl": "https://lab.trycloudflare.com",
+    "webhookListen": "127.0.0.1:8765",
+    "hookJournals": "/lab/vcs-lab-hooks",
+    "terraformRoot": "/lab/test/terraform/vcs/github",
+    "github": {
+      "ready": "readiness",
+      "parkedUrl": "https://parked.example.test/hook"
+    }
+  }
+}

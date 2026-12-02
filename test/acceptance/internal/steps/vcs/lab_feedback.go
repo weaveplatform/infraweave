@@ -32,6 +32,7 @@ type liveLabSteps struct {
 	native                                                *lab.Native
 	lease                                                 *lab.HookLease
 	hooks                                                 *lab.TerraformHooks
+	vcs                                                   *deps.VCSLab
 	secret                                                crypt.Value
 	provider, integration, stack, branch, tracked, public string
 	request                                               int
@@ -59,15 +60,12 @@ func (s *liveLabSteps) before(ctx context.Context, _ *godog.Scenario) (context.C
 	if !slices.Contains(s.w.Tags, "@vcs-lab") {
 		return ctx, nil
 	}
-	s.public = os.Getenv("INFRAWEAVE_LAB_PUBLIC_URL")
-	if s.public == "" {
-		return ctx, nil
+	vcs, err := s.w.Suite.Deps.VCS()
+	if err != nil {
+		return ctx, err //nolint:wrapcheck // names the manifest's section
 	}
-	address := os.Getenv("INFRAWEAVE_LAB_WEBHOOK_LISTEN")
-	if address == "" {
-		return ctx, fmt.Errorf("%w: lab ingress is not configured", harness.ErrStep)
-	}
-	in, err := lab.StartIngress(ctx, address)
+	s.vcs, s.public = vcs, vcs.PublicURL
+	in, err := lab.StartIngress(ctx, vcs.WebhookListen)
 	if err != nil {
 		return ctx, err
 	}
@@ -138,10 +136,7 @@ func (s *liveLabSteps) setup(ctx context.Context, provider, comments string) err
 	s.w.IDs["liveProvider"] = kind
 	s.w.IDs["liveNamespace"] = l.Namespace
 	s.w.IDs["liveOther"] = l.Other
-	directory := os.Getenv("INFRAWEAVE_LAB_HOOK_JOURNALS")
-	if directory == "" {
-		return fmt.Errorf("%w: private lab hook journal is not configured", harness.ErrStep)
-	}
+	directory := s.vcs.HookJournals
 	if err := os.MkdirAll(directory, 0o700); err != nil {
 		return fmt.Errorf("%w: create lab journal directory", harness.ErrStep)
 	}
@@ -150,7 +145,10 @@ func (s *liveLabSteps) setup(ctx context.Context, provider, comments string) err
 		if err != nil {
 			return err
 		}
-		parked, err := lab.ParkingConfig(os.Getenv("INFRAWEAVE_LAB_GITHUB_PARKED_URL"))
+		if s.vcs.GitHub == nil {
+			return fmt.Errorf("%w: deployment manifest vcs: github readiness and parked URL are missing", harness.ErrStep)
+		}
+		parked, err := lab.ParkingConfig(s.vcs.GitHub.ParkedURL)
 		if err != nil {
 			return err
 		}
@@ -158,7 +156,7 @@ func (s *liveLabSteps) setup(ctx context.Context, provider, comments string) err
 			ctx,
 			client,
 			key,
-			os.Getenv("INFRAWEAVE_LAB_GITHUB_READY"),
+			s.vcs.GitHub.Ready,
 			parked,
 			integration.URL,
 			filepath.Join(directory, "app-hook-"+kernel.NewULID().String()+".json"),
@@ -167,10 +165,7 @@ func (s *liveLabSteps) setup(ctx context.Context, provider, comments string) err
 			return err
 		}
 	} else {
-		s.hooks = &lab.TerraformHooks{Root: os.Getenv("INFRAWEAVE_LAB_TERRAFORM_ROOT"), Directory: directory}
-		if s.hooks.Root == "" {
-			return fmt.Errorf("%w: lab Terraform root is missing", harness.ErrStep)
-		}
+		s.hooks = &lab.TerraformHooks{Root: s.vcs.TerraformRoot, Directory: directory}
 		if err := s.hooks.Set(ctx, integration.URL, secret); err != nil {
 			return err
 		}

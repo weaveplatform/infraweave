@@ -49,19 +49,26 @@
 // archives, SHA256SUMS and signatures over HTTPS into the user's cache
 // directory. It logs nothing.
 //
-// UseLab verifies a private Terraform deployment manifest and borrows its
-// PostgreSQL, object storage and TLS Gitea without starting replacements.
-// Each borrowing process owns its database template and fixture namespace;
-// Terraform owns and verifies infrastructure destruction.
-// WorkerHosting reads a managed cloud batch's workers manifest, the
-// INFRAWEAVE_LAB_WORKERS file, and fails unless it belongs to the borrowed
-// deployment; it calls no cloud API.
+// Deployment is the one manifest a suite run of test/terraform/lab hands
+// the acceptance suite, the INFRAWEAVE_LAB_MANIFEST file: its owner and
+// suite, and the services, kubernetes, workers, platform and vcs sections
+// the suite's platform deploys. ReadDeployment reads it strictly from an
+// owner-only file, refusing an unknown key, another schema, a foreign owner
+// or a missing section with an error naming the section, and
+// WriteDeployment writes a new owner-only file. UseLab verifies the
+// manifest's containers and cluster and borrows its PostgreSQL, object
+// storage and TLS Gitea without starting replacements. Each borrowing
+// process owns its database template and fixture namespace; Terraform owns
+// and verifies infrastructure destruction. Kubernetes, WorkerHosting,
+// Platform and VCS return their sections and fail when the run deployed
+// none; none calls a cloud API.
 //
 // # Dependencies
 //
 // testcontainers-go and the moby client run the containers, and the
 // in-process OIDC issuer and SAML identity provider serve on httptest with
 // chi, the latter over crewjam/saml, goxmldsig and etree. It imports platform/sql for the pool
-// size each server opens, which sizes PostgreSQL's max_connections, and
+// size each server opens, which sizes PostgreSQL's max_connections,
+// test/lab/suite for the suite whose sections a manifest must carry, and
 // nothing of the acceptance suite, which imports it.
 package deps

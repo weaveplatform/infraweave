@@ -71,8 +71,8 @@ jobs:
       LAB_GITHUB_ADMIN_TOKEN: ${{ secrets.VCS_GITHUB_ADMIN_TOKEN }}
       LAB_GITHUB_APP_ID: ${{ secrets.VCS_GITHUB_APP_ID }}
       LAB_GITHUB_APP_PRIVATE_KEY: ${{ secrets.VCS_GITHUB_APP_PRIVATE_KEY }}
-      INFRAWEAVE_LAB_GITHUB_READY: ${{ vars.VCS_GITHUB_HOOK_READY }}
-      INFRAWEAVE_LAB_GITHUB_PARKED_URL: ${{ vars.VCS_GITHUB_HOOK_PARKED_URL }}
+      LAB_GITHUB_HOOK_READY: ${{ vars.VCS_GITHUB_HOOK_READY }}
+      LAB_GITHUB_HOOK_PARKED_URL: ${{ vars.VCS_GITHUB_HOOK_PARKED_URL }}
       LAB_BITBUCKET_CLOUD_WORKSPACE: ${{ secrets.VCS_BITBUCKET_CLOUD_WORKSPACE }}
       LAB_BITBUCKET_CLOUD_PROJECT_KEY: ${{ secrets.VCS_BITBUCKET_CLOUD_PROJECT_KEY }}
       LAB_BITBUCKET_CLOUD_EMAIL: ${{ secrets.VCS_BITBUCKET_CLOUD_EMAIL }}
@@ -262,6 +262,8 @@ jobs:
         if: ${{ steps.config.outputs.configured == 'true' && matrix.provider == 'github' }}
         run: '"$RUNNER_TEMP/infraweave-lab" app-readiness'
 
+      # The delivery path becomes the vcs section of each suite run's
+      # deployment manifest, through the private file labctl.py --vcs reads.
       - name: Open the run's webhook delivery path
         id: delivery
         if: ${{ steps.config.outputs.configured == 'true' }}
@@ -270,20 +272,15 @@ jobs:
           umask 077
           lab=$(mktemp -d "$RUNNER_TEMP/vcs-lab-delivery.XXXXXXXX")
           mkdir -p "$RUNNER_TEMP/vcs-lab-hooks"
-          {
-            echo "INFRAWEAVE_LAB_TUNNEL_SESSION=$lab"
-            echo "INFRAWEAVE_LAB_HOOK_JOURNALS=$RUNNER_TEMP/vcs-lab-hooks"
-            echo "INFRAWEAVE_LAB_TERRAFORM_ROOT=$GITHUB_WORKSPACE/$ROOT"
-          } >> "$GITHUB_ENV"
+          echo "INFRAWEAVE_LAB_TUNNEL_SESSION=$lab" >> "$GITHUB_ENV"
           case "$PROVIDER" in
             gitlab|bitbucket-dc)
               container=gitlab
               [ "$PROVIDER" != bitbucket-dc ] || container=bitbucket
               gateway=$(docker inspect "$container" --format '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}')
               [ -n "$gateway" ] || exit 1
-              echo "INFRAWEAVE_LAB_PUBLIC_URL=http://$gateway:8765" >> "$GITHUB_ENV"
-              echo 'INFRAWEAVE_LAB_WEBHOOK_LISTEN=0.0.0.0:8765' >> "$GITHUB_ENV"
-              echo 'available=true' >> "$GITHUB_OUTPUT"
+              public="http://$gateway:8765"
+              listen='0.0.0.0:8765'
               ;;
             *)
               "$RUNNER_TEMP/infraweave-lab" install-tunnel --destination "$lab/cloudflared"
@@ -306,11 +303,19 @@ jobs:
                 exit 0
               fi
               echo "::add-mask::$public"
-              echo "INFRAWEAVE_LAB_PUBLIC_URL=$public" >> "$GITHUB_ENV"
-              echo 'INFRAWEAVE_LAB_WEBHOOK_LISTEN=127.0.0.1:8765' >> "$GITHUB_ENV"
-              echo 'available=true' >> "$GITHUB_OUTPUT"
+              listen='127.0.0.1:8765'
               ;;
           esac
+          github=null
+          if [ "$PROVIDER" = github ]; then
+            github=$(jq -n --arg ready "$LAB_GITHUB_HOOK_READY" --arg parked "$LAB_GITHUB_HOOK_PARKED_URL" \
+              '{ready:$ready,parkedUrl:$parked}')
+          fi
+          jq -n --arg public "$public" --arg listen "$listen" --arg journals "$RUNNER_TEMP/vcs-lab-hooks" \
+            --arg root "$GITHUB_WORKSPACE/$ROOT" --argjson github "$github" \
+            '{publicUrl:$public,webhookListen:$listen,hookJournals:$journals,terraformRoot:$root}
+             + (if $github then {github:$github} else {} end)' > "$RUNNER_TEMP/vcs-lab.json"
+          echo 'available=true' >> "$GITHUB_OUTPUT"
 
       - name: Sweep lab repositories a day old
         if: >-
@@ -398,7 +403,7 @@ jobs:
             local suite_name="$1" feature_path="$2" outcome=0
             local deployment="$RUNNER_TEMP/infraweave-lab-platform/$PROVIDER/$suite_name"
             python3 test/terraform/lab/labctl.py run --batch vcs --directory "$deployment" \
-              --helper "$RUNNER_TEMP/infraweave-lab" --features "$feature_path" \
+              --helper "$RUNNER_TEMP/infraweave-lab" --features "$feature_path" --vcs "$RUNNER_TEMP/vcs-lab.json" \
               --tags "$INFRAWEAVE_ACCEPT_TAGS" 2>&1 | tee -a cloud.log || outcome=$?
             mkdir -p "$results/$suite_name"
             for report in cucumber.json progress.jsonl acceptance.log terraform.log; do
