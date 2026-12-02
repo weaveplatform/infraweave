@@ -1,0 +1,33 @@
+entry: TestAccFeatures
+dir: /repo
+args:
+  test
+  -count=1
+  -timeout
+  60m
+  -run
+  ^TestAccFeatures$
+  -covermode=atomic
+  -cover
+  -coverpkg=github.com/weaveplatform/infraweave/...
+  ./test/acceptance
+  -args
+  -test.gocoverdir=/repo/cover/accept
+env:
+  PATH=/usr/bin
+  INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1
+  INFRAWEAVE_ACCEPT_PROGRESS=1
+  GOWORK=off
+  INFRAWEAVE_ACCEPT_PARTITION=core
+  INFRAWEAVE_ACCEPT_STRESS=refuse=0.2,latency=500ms,cpus=0.5
+  INFRAWEAVE_ACCEPT_TAGS=@op:viewer
+  GOFIPS140=certified
+  GODEBUG=fips140=only
+cover: /repo/cover/accept
+cucumber: /repo/cover/accept/cucumber.json
+log: /run/evidence/acceptance.log
+partition: core
+tags: @op:viewer
+features: features
+listed: false
+strict: false

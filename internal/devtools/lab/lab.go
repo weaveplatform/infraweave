@@ -29,6 +29,8 @@ type Config struct {
 	FIPS bool `mapstructure:"fips"`
 	// Plan holds plan's settings: INFRAWEAVE_LAB_PLAN_BASE sets plan.base.
 	Plan plan.Settings `mapstructure:"plan"`
+	// Run holds run's settings: INFRAWEAVE_LAB_RUN_TAGS sets run.tags.
+	Run RunSettings `mapstructure:"run"`
 }
 
 // Execute runs infraweave-lab with the process's arguments, cancelling the
@@ -54,12 +56,14 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 }
 
 // NewRoot returns the infraweave-lab command tree.
-func NewRoot() *cobra.Command {
+func NewRoot() *cobra.Command { return newRoot(defaultTools()) }
+
+func newRoot(t tools) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "infraweave-lab",
 		Short: "Run and inspect the acceptance suites",
 		Long: "infraweave-lab reads the suite files of test/lab/suites, which the acceptance\n" +
-			"harness reads too, and prints the suites and the CI matrix built from them.",
+			"harness reads too, prints the suites and the CI matrix built from them, and runs them.",
 		Version:       buildinfo.Version(),
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
@@ -73,7 +77,7 @@ func NewRoot() *cobra.Command {
 			return plan.Settings{}, err
 		}
 		return c.Plan, nil
-	}, plan.Default()))
+	}, plan.Default()), newRun(t), newProgress())
 	return root
 }
 
@@ -81,9 +85,10 @@ func NewRoot() *cobra.Command {
 var ErrConfig = errors.New("config")
 
 // load reads the settings of cmd. Only setting flags bind: --config,
-// --help, --version and plan's --explain are not settings, and
-// UnmarshalExact would reject them as unknown keys. A flag annotated with
-// plan.SettingKey binds the key it names, so plan's --base is plan.base.
+// --help, --version, plan's --explain and progress's --once are not
+// settings, and UnmarshalExact would reject them as unknown keys. A flag
+// annotated with plan.SettingKey binds the key it names, so plan's --base
+// is plan.base and run's --tags run.tags.
 func load(cmd *cobra.Command) (*Config, error) {
 	v := viper.New()
 	var bindErr error
@@ -91,7 +96,7 @@ func load(cmd *cobra.Command) (*Config, error) {
 		key := fl.Name
 		if keys := fl.Annotations[plan.SettingKey]; len(keys) == 1 {
 			key = keys[0]
-		} else if fl.Name == "config" || fl.Name == "help" || fl.Name == "version" || fl.Name == "explain" {
+		} else if fl.Name == "config" || fl.Name == "help" || fl.Name == "version" || fl.Name == "explain" || fl.Name == "once" {
 			return
 		}
 		bindErr = errors.Join(bindErr, v.BindPFlag(key, fl))

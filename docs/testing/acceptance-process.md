@@ -82,12 +82,25 @@ None is optional in CI.
 ```sh
 infraweave-lab run core            # one partition, as make accept PARTITION=core
 infraweave-lab run core --fips     # the same under certified FIPS
+infraweave-lab run identity --features features/auth/sessions_unavailable.feature   # exactly these feature files of the partition
 infraweave-lab run native [--plan plan.json]   # a suite of kind packages: every TestAcc except TestAccFeatures
+infraweave-lab progress test/acceptance/out    # the bounded progress trace while go test buffers output
 make accept                        # the plan's features and native packages
 make accept ALL=1                  # every partition and native
 ```
 
-`INFRAWEAVE_ACCEPT_TAGS` narrows a run with a Cucumber tag expression.
+`INFRAWEAVE_ACCEPT_TAGS`, or `--tags`, narrows a run with a Cucumber tag
+expression. `infraweave-lab run <partition>` runs the `go test` command
+`make accept PARTITION=<partition>` runs, with the same variables, and
+writes coverage and `cucumber.json` to `cover/accept`; `run native` runs
+`make accept-native`'s, with coverage in `cover/native`. Its log and
+`result.json` go to `--directory`, by default
+`test/acceptance/out/lab/<suite>`. `--features` takes feature files
+relative to `test/acceptance`, joined into `INFRAWEAVE_ACCEPT_FEATURES`
+with the path list separator; a list that selects no scenario in the
+partition fails, as a focus expression that selects none does.
+`--stress` alone sets `make accept-stress`'s default stress, and `--fips`
+sets `GOFIPS140=certified` and `GODEBUG=fips140=only`, as `FIPS=1` does.
 
 ## System under test
 

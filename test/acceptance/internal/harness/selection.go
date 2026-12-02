@@ -3,6 +3,9 @@ package harness
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -13,39 +16,56 @@ import (
 // parse.
 var ErrTagExpression = errors.New("tag expression")
 
-// ErrNoScenario is returned when a run's tag selection matches no scenario.
-var ErrNoScenario = errors.New("the tag selection matches no scenario")
+// ErrNoScenario is returned when a narrowed run selects no scenario.
+var ErrNoScenario = errors.New("the selection matches no scenario")
+
+// DefaultFeatures is the features directory, relative to test/acceptance,
+// that a run reads when EnvFeatures names none.
+const DefaultFeatures = "features"
+
+// FeaturePaths are the feature directories and files EnvFeatures lists,
+// joined by the operating system's path list separator, or
+// DefaultFeatures.
+func FeaturePaths() []string {
+	if v := os.Getenv(EnvFeatures); v != "" {
+		return filepath.SplitList(v)
+	}
+	return []string{DefaultFeatures}
+}
 
 // Selection is the godog tag expression that selects the scenarios of the
-// partition called partition, under the features directory, that also match
-// focus. It returns ErrNoScenario when focus is set and selects none of
-// them, so a narrowed run that tests nothing fails rather than passes.
+// partition called partition, under the features paths, that also match
+// focus. It returns ErrNoScenario when focus, or paths other than
+// DefaultFeatures, narrow the run to none of them, so a narrowed run that
+// tests nothing fails rather than passes.
 //
 // ref: decision 0016
-func Selection(features, partition, focus string) (string, error) {
+func Selection(features []string, partition, focus string) (string, error) {
 	expr, err := TagExpression(partition)
 	if err != nil {
 		return "", err
 	}
-	if strings.TrimSpace(focus) == "" {
+	var narrowed string
+	switch {
+	case strings.TrimSpace(focus) != "":
+		if narrowed, err = GodogTags(focus); err != nil {
+			return "", err
+		}
+		expr = And(expr, narrowed)
+	case slices.Equal(features, []string{DefaultFeatures}):
 		return expr, nil
 	}
-	narrowed, err := GodogTags(focus)
+	selected, err := godog.TestSuite{Options: &godog.Options{Paths: features, Tags: expr}}.RetrieveFeatures()
 	if err != nil {
-		return "", err
-	}
-	expr = And(expr, narrowed)
-	selected, err := godog.TestSuite{Options: &godog.Options{Paths: []string{features}, Tags: expr}}.RetrieveFeatures()
-	if err != nil {
-		return "", fmt.Errorf("the features of %s: %w", features, err)
+		return "", fmt.Errorf("the features of %s: %w", strings.Join(features, ", "), err)
 	}
 	for _, f := range selected {
 		if len(f.Pickles) > 0 {
 			return expr, nil
 		}
 	}
-	return "", fmt.Errorf("%w: %s=%q in partition %q (as godog's %q)",
-		ErrNoScenario, EnvTags, focus, partition, narrowed)
+	return "", fmt.Errorf("%w: %s=%q and %s=%q in partition %q (as godog's %q)", ErrNoScenario,
+		EnvFeatures, strings.Join(features, string(filepath.ListSeparator)), EnvTags, focus, partition, narrowed)
 }
 
 // GodogTags translates the tag expression expr into the syntax godog's

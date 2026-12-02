@@ -109,7 +109,7 @@ func TestUnitSelection(t *testing.T) {
 		{"vcs-lab", "@op:first", []string{"A lab's first operation's"}},
 		{"core", "", []string{first, second, both, "Neither operation's"}},
 	} {
-		expr, err := harness.Selection(dir, tc.partition, tc.focus)
+		expr, err := harness.Selection([]string{dir}, tc.partition, tc.focus)
 		if err != nil {
 			t.Errorf("Selection(%q, %q): %v", tc.partition, tc.focus, err)
 			continue
@@ -132,18 +132,43 @@ func TestUnitSelection(t *testing.T) {
 		}
 	}
 
-	_, err := harness.Selection(dir, "core", "@no-such-tag")
+	_, err := harness.Selection([]string{dir}, "core", "@no-such-tag")
 	if !errors.Is(err, harness.ErrNoScenario) || !strings.Contains(err.Error(), `INFRAWEAVE_ACCEPT_TAGS="@no-such-tag"`) {
 		t.Errorf("a focus that selects nothing: %v", err)
 	}
-	if _, err := harness.Selection(dir, "core", "@op:first or"); !errors.Is(err, harness.ErrTagExpression) {
+	if _, err := harness.Selection([]string{dir}, "core", "@op:first or"); !errors.Is(err, harness.ErrTagExpression) {
 		t.Errorf("a focus that does not parse: %v", err)
 	}
-	if _, err := harness.Selection(dir, "everything", "@op:first"); !errors.Is(err, harness.ErrUnknownPartition) {
+	if _, err := harness.Selection([]string{dir}, "everything", "@op:first"); !errors.Is(err, harness.ErrUnknownPartition) {
 		t.Errorf("an unknown partition: %v", err)
 	}
-	if _, err := harness.Selection(filepath.Join(dir, "absent"), "core", "@op:first"); err == nil {
+	if _, err := harness.Selection([]string{filepath.Join(dir, "absent")}, "core", "@op:first"); err == nil {
 		t.Error("features that do not exist selected scenarios")
+	}
+}
+
+func TestUnitAFeatureListThatSelectsNoScenarioFails(t *testing.T) {
+	file := filepath.Join("testdata", "selection", "selection.feature")
+	if _, err := harness.Selection([]string{file}, "vcs-lab", ""); err != nil {
+		t.Errorf("a list selecting the lab's scenario: %v", err)
+	}
+	_, err := harness.Selection([]string{file, file}, "terraform", "")
+	if !errors.Is(err, harness.ErrNoScenario) || !strings.Contains(err.Error(), harness.EnvFeatures+`="`+file+string(filepath.ListSeparator)+file+`"`) {
+		t.Errorf("a list selecting nothing in its partition: %v", err)
+	}
+	if _, err := harness.Selection([]string{harness.DefaultFeatures}, "terraform", ""); err != nil {
+		t.Errorf("the whole features directory is never narrowed: %v", err)
+	}
+}
+
+func TestUnitFeaturePathsSplitThePathList(t *testing.T) {
+	t.Setenv(harness.EnvFeatures, "")
+	if got := harness.FeaturePaths(); !slices.Equal(got, []string{harness.DefaultFeatures}) {
+		t.Errorf("unset: %v", got)
+	}
+	t.Setenv(harness.EnvFeatures, "features/a.feature"+string(filepath.ListSeparator)+"features/b")
+	if got := harness.FeaturePaths(); !slices.Equal(got, []string{"features/a.feature", "features/b"}) {
+		t.Errorf("a list: %v", got)
 	}
 }
 

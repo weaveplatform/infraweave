@@ -1,0 +1,83 @@
+package platform
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/suite"
+)
+
+// Run is one suite run as its platform sees it.
+type Run struct {
+	Suite suite.Suite
+	// Platform is where the run's scenarios run: the suite's platform, or
+	// the one the run names instead.
+	Platform suite.Platform
+	// Directory is the run directory, absolute; the platform keeps its
+	// journal, state and evidence there.
+	Directory string
+	// Owner labels every resource the run owns.
+	Owner    string
+	Progress *evidence.Progress
+}
+
+// Platform provisions what a suite's scenarios run against, hands it to
+// them, and removes it.
+type Platform interface {
+	// Preflight fails, naming the missing prerequisite, before anything is
+	// provisioned.
+	Preflight(ctx context.Context, r Run) error
+	// Up provisions the platform and returns the run's journal. A journal
+	// without an owner records that nothing was provisioned, and the run
+	// then calls neither Diagnostics nor Down.
+	Up(ctx context.Context, r Run) (journal.Deployment, error)
+	// Attach returns the deployment manifest the scenarios read for the
+	// journal j. A manifest of schema 0 hands them nothing, and they start
+	// their own dependencies.
+	Attach(ctx context.Context, j journal.Deployment) (deps.Deployment, error)
+	// Diagnostics retains the evidence of a failed run.
+	Diagnostics(ctx context.Context, r Run) error
+	// Down removes everything the run owns and verifies its absence.
+	Down(ctx context.Context, r Run) (journal.Cleanup, error)
+}
+
+// ErrUnregistered is returned for a platform no Registry entry provides.
+var ErrUnregistered = errors.New("the platform is not available to infraweave-lab")
+
+// Registry holds the platforms infraweave-lab can run a suite on.
+type Registry struct {
+	platforms map[suite.Platform]Platform
+}
+
+// Register makes p the platform called name, replacing any before it.
+func (r *Registry) Register(name suite.Platform, p Platform) {
+	if r.platforms == nil {
+		r.platforms = map[suite.Platform]Platform{}
+	}
+	r.platforms[name] = p
+}
+
+// Lookup returns the platform called name, or ErrUnregistered naming the
+// platforms there are.
+func (r *Registry) Lookup(name suite.Platform) (Platform, error) {
+	if p, ok := r.platforms[name]; ok {
+		return p, nil
+	}
+	return nil, fmt.Errorf("%w: %s (available: %v)", ErrUnregistered, name, r.Names())
+}
+
+// Names are the registered platforms, in the order of suite.Platforms.
+func (r *Registry) Names() []suite.Platform {
+	var out []suite.Platform
+	for _, name := range suite.Platforms {
+		if _, ok := r.platforms[name]; ok {
+			out = append(out, name)
+		}
+	}
+	return slices.Clip(out)
+}

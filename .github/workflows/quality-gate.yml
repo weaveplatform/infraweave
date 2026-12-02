@@ -283,6 +283,62 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
+  # Report only: infraweave-lab run identity beside make accept
+  # PARTITION=identity, comparing the scenarios each ran. Neither the gate
+  # nor coverage reads it.
+  lab-run-parity:
+    name: infraweave-lab run identity beside make accept
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    continue-on-error: true
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      - name: make accept PARTITION=identity
+        env:
+          INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
+        run: |
+          make accept PARTITION=identity
+          mv cover/accept/cucumber.json "$RUNNER_TEMP/make-cucumber.json"
+
+      - name: infraweave-lab run identity
+        env:
+          INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
+        run: go run ./tools/infraweave-lab run identity --directory "$RUNNER_TEMP/lab-identity"
+
+      # Each side's scenarios as "<feature>: <scenario>", sorted; the job
+      # fails, without blocking the gate, when the two lists differ.
+      - name: Compare the cucumber census
+        run: |
+          census='[.[] | .uri as $uri | .elements[]? | select(.type == "scenario") | "\($uri): \(.name)"] | sort'
+          jq -r "$census | .[]" "$RUNNER_TEMP/make-cucumber.json" > "$RUNNER_TEMP/make.txt"
+          jq -r "$census | .[]" cover/accept/cucumber.json > "$RUNNER_TEMP/lab.txt"
+          line="make accept ran $(wc -l < "$RUNNER_TEMP/make.txt") identity scenarios; infraweave-lab run $(wc -l < "$RUNNER_TEMP/lab.txt")."
+          if diff -u "$RUNNER_TEMP/make.txt" "$RUNNER_TEMP/lab.txt"; then
+            line="$line The census matches."
+          else
+            line="$line The census differs."
+          fi
+          echo "$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          cmp -s "$RUNNER_TEMP/make.txt" "$RUNNER_TEMP/lab.txt"
+
   lab-batch:
     name: Terraform ${{ matrix.label }} acceptance batch
     runs-on: ubuntu-latest
