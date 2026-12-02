@@ -2,7 +2,7 @@
 
 The required `fips-only` check aggregates complete, separately bounded suites.
 `fips-unit` runs the existing race/shuffle unit command and emits a matrix from
-`test/acceptance/internal/harness/partitions.go`. That matrix contains exactly
+the pull request partitions of `test/lab/suites/partitions.yaml`. That matrix contains exactly
 one native suite and every regular scenario partition. No new workload list or
 tag filter is maintained in the workflow. Scheduled lab partitions retain their
 existing explicit infrastructure jobs.

@@ -80,6 +80,8 @@ infraweave/
 │   │   ├── openapibundle/         fragment bundler                                         ← internal/openapibundle
 │   │   ├── stubgen/               501 UnimplementedStrict generator                        ← internal/stubgen
 │   │   ├── dataview/              tiers.md from the docs/data registers                    ← internal/dataview
+│   │   ├── lab/                   infraweave-lab: suites, matrix; journal/ (deployment.json, result and
+│   │   │                          cleanup records) and evidence/ (redaction, private files, progress)
 │   │   └── docscheck/             links, report headers, decision statuses, plan structure ← internal/docscheck
 │   ├── kernel/                    value types shared by domain APIs; parsing only, no I/O
 │   │   ├── ids.go                 ULID, Slug, UUID (Flows)
@@ -241,12 +243,16 @@ infraweave/
 ├── test/
 │   ├── acceptance/                godog features, steps and the harness; ubuntu only
 │   │   ├── features/              <area>/<topic>.feature, tagged with dependencies and @op:<operationId>
-│   │   ├── internal/harness/      runs the scenarios: World, servers, requests, tenants, partitions, captures
+│   │   ├── internal/harness/      runs the scenarios: World, servers, requests, tenants, captures; places them by test/lab/suite
 │   │   ├── internal/vcslab/       verification-only live-provider hook leases, ingress and setup helpers
 │   │   ├── cmd/infraweave-lab/           thin lab setup/cleanup command; never linked into product binaries
 │   │   ├── internal/steps/<area>/ the area's steps; Register adds them to every scenario
 │   │   └── out/<scenario>/        logs and database dump of a failed scenario; CI artefact, not committed
 │   ├── deps/                      the Docker dependencies of every TestAcc test; images.go pins each by digest
+│   ├── lab/
+│   │   ├── suites/                the suite files and partitions.yaml, embedded; the one definition of both
+│   │   └── suite/                 public reader of suites/: the harness places scenarios by it, infraweave-lab
+│   │                              runs suites by it; TestUnitFeaturePartitions
 │   ├── depguard/                  a module of its own breaking each depguard rule once; make lint-fixtures
 │   ├── fixtures/                  Terraform and OpenTofu projects, Git repositories, policy corpus (P9)
 │   │   ├── captures/<behavior>/    meta.yaml, request.graphql, response.json, expect.yaml (report 30 captures; P1c)
@@ -263,6 +269,7 @@ infraweave/
 ├── tools/                         thin mains over internal/devtools; excluded from coverage
 │   ├── specref/                   fetch, generate, check, scaffold, inventory, parity, provider-parity
 │   ├── openapi-bundle/
+│   ├── infraweave-lab/            over internal/devtools/lab
 │   ├── stubgen/
 │   └── dataview/
 ├── deploy/                        decision 0020's packaging and reference deployments (P27)
@@ -515,6 +522,8 @@ only refuses more.
 | `iac-pure` (rule 11) | `**/internal/iac/**` | lax: deny, then allow | deny `$m/internal`, `$m/pkg` and `github.com/jackc/pgx`; allow `$m/internal/iac$` and `/`, and `$m/internal/kernel$` and `/` |
 | `acceptance-areas` (rule 12) | `**/test/acceptance/internal/**` | deny | `$m/test/acceptance/internal/steps`: an area's steps share a scenario only through `harness.World`, and the suite's root alone registers the areas |
 | `test-deps` (rule 13) | `**/test/deps/**` | deny | `$m/test/acceptance` |
+| `lab` (rule 14) | `**/internal/devtools/lab/**` | lax: deny, then allow | deny `$m/test`; allow `$m/test/deps$` and `$m/test/lab/suite$`: infraweave-lab reads the suites through `test/lab/suite` and hands the acceptance suite its deployment through `test/deps` |
+| `lab-suites` (rule 15) | `**/test/lab/**` | deny | `$m/test/acceptance` and `$m/internal`: the suite definitions the harness and infraweave-lab share import neither. The compiler already stops any import of `test/acceptance/internal/...` from outside `test/acceptance` |
 
 Rule 2 is the declared graph below: one rule per domain, which allows
 `$m/internal/platform/`, `kernel` and `iac`, its own tree and the `api/`

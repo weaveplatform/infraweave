@@ -1,6 +1,6 @@
 # Acceptance against the process target
 
-Status: target strategy, owned by LAB-01 #1020, LAB-04 #1023, LAB-14 #1033 UNIT-05 #1055 and UNIT-06 #1056; today `make accept PARTITION=<name>` runs every scenario of all eight partitions, native `TestAcc` and every FIPS shard on every pull request, partitions are defined in `harness.Partitions`, and postgres-next runs on every pull request.
+Status: target strategy, owned by LAB-01 #1020, LAB-04 #1023, LAB-14 #1033 UNIT-05 #1055 and UNIT-06 #1056; today `make accept PARTITION=<name>` runs every scenario of all eight partitions, native `TestAcc` and every FIPS shard on every pull request, partitions are defined in `test/lab/suites` and read through `test/lab/suite`, and postgres-next runs on every pull request.
 
 ## What it proves
 
