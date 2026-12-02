@@ -7,7 +7,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/bitbucketcloud"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port/sourcetest"
-	"github.com/weaveplatform/infraweave/internal/vcs/vcslab"
+	"github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 )
 
 // TestAccBitbucketCloudLab runs the source contract against the
@@ -15,8 +15,8 @@ import (
 // token a run borrows reads it and every other repository the
 // integration reaches, as Bitbucket Cloud mints no narrower one.
 func TestAccBitbucketCloudLab(t *testing.T) {
-	lab := sourcetest.LabEnv(t, vcslab.EnvUser, vcslab.EnvToken, vcslab.EnvNamespace,
-		vcslab.EnvRepository, vcslab.EnvOther)
+	lab := sourcetest.LabEnv(t, labrepo.EnvUser, labrepo.EnvToken, labrepo.EnvNamespace,
+		labrepo.EnvRepository, labrepo.EnvOther)
 	in := integrationOf(lab.User, lab.Token)
 	bb := bitbucketcloud.New(bitbucketcloud.Options{})
 	repo := port.Repository{Namespace: lab.Namespace, Name: lab.Repository, Integration: &in}

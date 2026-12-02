@@ -1,4 +1,4 @@
-package vcslab
+package tunnel
 
 import (
 	"bufio"
@@ -11,8 +11,11 @@ import (
 )
 
 // ErrTunnel identifies a failed tunnel lifecycle without native log material.
-// Only a completed pre-readiness startup failure is skippable by the workflow.
 var ErrTunnel = errors.New("vcs lab: quick tunnel lifecycle failed")
+
+// OpenBound is how long cloudflared has to print its quick-tunnel URL
+// before Run stops it as a tunnel that did not open.
+const OpenBound = 45 * time.Second
 
 var quickURL = regexp.MustCompile(`(https://[a-z0-9-]+\.trycloudflare\.com)(?:[[:space:]]|$)`)
 
@@ -56,7 +59,7 @@ func runTunnel(ctx context.Context, command *exec.Cmd, readyFile, identity strin
 	go func() { _ = command.Wait(); close(exited) }()
 	join := func() { <-exited; _ = stderr.Close(); <-readDone }
 	end := func(out tunnelOutcome) tunnelOutcome { _ = command.Process.Kill(); join(); return out }
-	timer := time.NewTimer(45 * time.Second)
+	timer := time.NewTimer(OpenBound)
 	defer timer.Stop()
 	out := tunnelOutcome{}
 	select {

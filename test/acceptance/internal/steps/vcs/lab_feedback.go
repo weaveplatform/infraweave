@@ -18,9 +18,10 @@ import (
 
 	"github.com/cucumber/godog"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/githubapp"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
-	sourcelab "github.com/weaveplatform/infraweave/internal/vcs/vcslab"
+	sourcelab "github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	lab "github.com/weaveplatform/infraweave/test/acceptance/internal/vcslab"
 	"github.com/weaveplatform/infraweave/test/deps"
@@ -30,7 +31,7 @@ type liveLabSteps struct {
 	w                                                     *harness.World
 	ingress                                               *lab.Ingress
 	native                                                *lab.Native
-	lease                                                 *lab.HookLease
+	lease                                                 *githubapp.HookLease
 	hooks                                                 *lab.TerraformHooks
 	secret                                                crypt.Value
 	provider, integration, stack, branch, tracked, public string
@@ -90,10 +91,10 @@ func (s *liveLabSteps) setup(ctx context.Context, provider, comments string) err
 	s.provider = provider
 	body := map[string]any{"customInput": map[string]any{"name": "Live lab", "spaceID": "acme", "isDefault": true, "vcsChecks": "INDIVIDUAL"}}
 	path, kind := "", ""
-	var key lab.AppKey
+	var key githubapp.AppKey
 	switch provider {
 	case "github":
-		key, err = lab.DeriveAppKey(l.User, []byte(l.Token))
+		key, err = githubapp.DeriveAppKey(l.User, []byte(l.Token))
 		if err != nil {
 			return err
 		}
@@ -146,19 +147,19 @@ func (s *liveLabSteps) setup(ctx context.Context, provider, comments string) err
 		return fmt.Errorf("%w: create lab journal directory", harness.ErrStep)
 	}
 	if provider == "github" {
-		client, err := lab.NewAppHooks(l.User, []byte(l.Token))
+		client, err := githubapp.NewAppHooks(l.User, []byte(l.Token))
 		if err != nil {
 			return err
 		}
-		parked, err := lab.ParkingConfig(os.Getenv("INFRAWEAVE_LAB_GITHUB_PARKED_URL"))
+		parked, err := githubapp.ParkingConfig(os.Getenv(githubapp.EnvParkedURL))
 		if err != nil {
 			return err
 		}
-		s.lease, err = lab.LeaseHook(
+		s.lease, err = githubapp.LeaseHook(
 			ctx,
 			client,
 			key,
-			os.Getenv("INFRAWEAVE_LAB_GITHUB_READY"),
+			os.Getenv(githubapp.EnvReady),
 			parked,
 			integration.URL,
 			filepath.Join(directory, "app-hook-"+kernel.NewULID().String()+".json"),

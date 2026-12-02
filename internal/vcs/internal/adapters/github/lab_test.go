@@ -8,7 +8,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/github"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port/sourcetest"
-	"github.com/weaveplatform/infraweave/internal/vcs/vcslab"
+	"github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 )
 
 // TestAccGitHubLab runs the source contract against the vcs-lab
@@ -16,8 +16,8 @@ import (
 // run's token reads that repository and not another the App's
 // installation reaches. GitHub revokes nothing: the token expires.
 func TestAccGitHubLab(t *testing.T) {
-	lab := sourcetest.LabEnv(t, vcslab.EnvUser, vcslab.EnvToken, vcslab.EnvNamespace,
-		vcslab.EnvRepository, vcslab.EnvOther)
+	lab := sourcetest.LabEnv(t, labrepo.EnvUser, labrepo.EnvToken, labrepo.EnvNamespace,
+		labrepo.EnvRepository, labrepo.EnvOther)
 	in := port.Integration{
 		Provider: "GITHUB", Settings: port.Settings{AppID: lab.User}, Credential: []byte(lab.Token),
 	}

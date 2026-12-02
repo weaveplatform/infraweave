@@ -1,4 +1,4 @@
-package vcslab
+package tunnel
 
 import (
 	"context"
@@ -25,7 +25,9 @@ func TestUnitTunnelProcessFixture(t *testing.T) {
 		return
 	}
 	fmt.Fprintln(os.Stderr, "discarded private-native-error")
-	fmt.Fprintln(os.Stderr, "| https://unit-proof.trycloudflare.com |")
+	if mode != "silent" {
+		fmt.Fprintln(os.Stderr, "| https://unit-proof.trycloudflare.com |")
+	}
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()
 	deadline := time.NewTimer(time.Hour)
@@ -59,7 +61,7 @@ func waitTunnel(t *testing.T, dir string) {
 	for {
 		select {
 		case <-tick.C:
-			if value, err := TunnelURL(dir); err == nil {
+			if value, err := ReadURL(dir); err == nil {
 				if value != "https://unit-proof.trycloudflare.com" {
 					t.Fatal("unexpected tunnel URL")
 				}
@@ -77,9 +79,9 @@ func TestUnitQuickTunnelOwnedStopJoinsAndAcknowledges(t *testing.T) {
 	dir := t.TempDir()
 	cmd := tunnelFixture(ctx, "ready", "")
 	done := make(chan error, 1)
-	go func() { done <- RunTunnelSession(ctx, cmd, dir) }()
+	go func() { done <- Run(ctx, cmd, dir) }()
 	waitTunnel(t, dir)
-	if err := StopTunnel(t.Context(), dir); err != nil {
+	if err := Stop(t.Context(), dir); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-done; err != nil {
@@ -97,7 +99,7 @@ func TestUnitQuickTunnelOwnedStopJoinsAndAcknowledges(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := StopTunnel(t.Context(), dir); err != nil {
+	if err := Stop(t.Context(), dir); err != nil {
 		t.Fatal("repeated owned cleanup was not idempotent")
 	}
 }
@@ -109,7 +111,7 @@ func TestUnitQuickTunnelPostReadyExitIsAConfiguredFailure(t *testing.T) {
 	trigger := filepath.Join(t.TempDir(), "exit")
 	cmd := tunnelFixture(ctx, "ready", trigger)
 	done := make(chan error, 1)
-	go func() { done <- RunTunnelSession(ctx, cmd, dir) }()
+	go func() { done <- Run(ctx, cmd, dir) }()
 	waitTunnel(t, dir)
 	if err := os.WriteFile(trigger, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -117,10 +119,10 @@ func TestUnitQuickTunnelPostReadyExitIsAConfiguredFailure(t *testing.T) {
 	if err := <-done; !errors.Is(err, ErrTunnel) {
 		t.Fatal("unexpected established tunnel exit was accepted")
 	}
-	if err := StopTunnel(t.Context(), dir); !errors.Is(err, ErrTunnel) {
+	if err := Stop(t.Context(), dir); !errors.Is(err, ErrTunnel) {
 		t.Fatal("cleanup hid established tunnel failure")
 	}
-	if _, err := TunnelURL(dir); !errors.Is(err, ErrTunnel) {
+	if _, err := ReadURL(dir); !errors.Is(err, ErrTunnel) {
 		t.Fatal("dead tunnel retained usable readiness")
 	}
 	if cmd.ProcessState == nil {
@@ -134,7 +136,7 @@ func TestUnitQuickTunnelCancellationAtPublishedReadinessCannotSucceed(t *testing
 	dir := t.TempDir()
 	cmd := tunnelFixture(ctx, "ready", "")
 	done := make(chan error, 1)
-	go func() { done <- RunTunnelSession(ctx, cmd, dir) }()
+	go func() { done <- Run(ctx, cmd, dir) }()
 	waitTunnel(t, dir)
 	cancel()
 	if err := <-done; !errors.Is(err, ErrTunnel) {
@@ -146,15 +148,15 @@ func TestUnitQuickTunnelCancellationAtPublishedReadinessCannotSucceed(t *testing
 	}
 }
 
-func TestUnitQuickTunnelStartupFailureIsJoinedAndSkippable(t *testing.T) {
+func TestUnitQuickTunnelStartupFailureIsJoinedAndLeavesNothingToStop(t *testing.T) {
 	dir := t.TempDir()
 	cmd := tunnelFixture(t.Context(), "invalid", "")
-	err := RunTunnelSession(t.Context(), cmd, dir)
+	err := Run(t.Context(), cmd, dir)
 	if !errors.Is(err, ErrTunnel) || strings.Contains(err.Error(), "private-native-error") {
 		t.Fatal("startup failure leaked native output or passed")
 	}
-	if err := StopTunnel(t.Context(), dir); err != nil {
-		t.Fatal("joined pre-readiness failure did not remain skippable")
+	if err := Stop(t.Context(), dir); err != nil {
+		t.Fatal("a tunnel that never opened left something to stop")
 	}
 	if _, err := os.Stat(filepath.Join(dir, "ready.json")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("lookalike URL became ready")
@@ -171,13 +173,13 @@ func TestUnitQuickTunnelNeverAdoptsStaleSessionOrTerminalResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd := tunnelFixture(t.Context(), "ready", "")
-	if err := RunTunnelSession(t.Context(), cmd, dir); !errors.Is(err, ErrTunnel) || cmd.Process != nil {
+	if err := Run(t.Context(), cmd, dir); !errors.Is(err, ErrTunnel) || cmd.Process != nil {
 		t.Fatal("stale session was adopted or started another child")
 	}
 	if err := writePrivateJSON(filepath.Join(dir, "result.json"), tunnelResult{ID: strings.Repeat("b", 32), Ready: true, Requested: true, Success: true}); err != nil {
 		t.Fatal(err)
 	}
-	if err := StopTunnel(t.Context(), dir); !errors.Is(err, ErrTunnel) {
+	if err := Stop(t.Context(), dir); !errors.Is(err, ErrTunnel) {
 		t.Fatal("another session's terminal receipt was adopted")
 	}
 	missing := t.TempDir()
@@ -194,7 +196,7 @@ func TestUnitQuickTunnelDoesNotInheritProviderCredentials(t *testing.T) {
 	t.Setenv("SEED_TOKEN", "private-seed-token-must-not-reach-tunnel")
 	t.Setenv("TUNNEL_TOKEN", "preexisting-cloud-account-token-must-not-reach-tunnel")
 	dir := t.TempDir()
-	cmd, err := TunnelCommand(t.Context(), "pinned-cloudflared", "http://127.0.0.1:8765", dir)
+	cmd, err := Process(t.Context(), "pinned-cloudflared", "http://127.0.0.1:8765", dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +216,7 @@ func TestUnitQuickTunnelDoesNotInheritProviderCredentials(t *testing.T) {
 	if !strings.Contains(strings.Join(cmd.Args, " "), "--config "+filepath.Join(dir, "cloudflared-config.yml")) {
 		t.Fatal("tunnel may discover an account config instead of its session config")
 	}
-	if _, err := TunnelCommand(t.Context(), "binary", "http://provider.example.com:80", dir); !errors.Is(err, ErrTunnel) {
+	if _, err := Process(t.Context(), "binary", "http://provider.example.com:80", dir); !errors.Is(err, ErrTunnel) {
 		t.Fatal("nonlocal tunnel origin accepted")
 	}
 }

@@ -203,12 +203,11 @@ func (d *Dependencies) labGitea() (*Gitea, error) {
 	}}, nil
 }
 
-// WriteLabPKI creates the same FIPS-compatible fixture CA used by the harness.
-// Terraform uploads the server pair; the private batch directory owns all files.
-func WriteLabPKI(directory string) error {
-	if err := os.Mkdir(directory, 0o700); err != nil {
-		return fmt.Errorf("%w: create PKI directory: %w", ErrLab, err)
-	}
-	_, err := newGiteaPKI(directory)
+// WriteFixturePKI writes the CA, the server certificate it signs and the
+// server's key that the harness's Gitea serves with, as gitea-ca.pem,
+// gitea-cert.pem and gitea-key.pem in dir, each readable by its owner
+// alone.
+func WriteFixturePKI(dir string) error {
+	_, err := newGiteaPKI(dir)
 	return err
 }

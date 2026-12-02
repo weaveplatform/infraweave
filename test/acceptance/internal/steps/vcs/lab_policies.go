@@ -12,7 +12,7 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
-	sourcelab "github.com/weaveplatform/infraweave/internal/vcs/vcslab"
+	sourcelab "github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	lab "github.com/weaveplatform/infraweave/test/acceptance/internal/vcslab"
 	"github.com/weaveplatform/infraweave/test/deps"

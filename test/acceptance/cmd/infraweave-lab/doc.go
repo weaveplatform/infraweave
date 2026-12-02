@@ -10,7 +10,8 @@
 //
 // # Dependencies
 //
-// The command uses cobra, the verification-private vcslab package, pinned
-// test dependencies, internal/app's break-glass hash and x/crypto's bcrypt. It owns signal cancellation; resource cleanup remains
+// The command uses cobra, test/deps and the infraweave-lab packages under
+// internal/devtools/lab that serve the same commands: tunnel, githubapp,
+// pki and password. It owns signal cancellation; resource cleanup remains
 // bounded and an unsuccessful restore or established tunnel is a failure.
 package main

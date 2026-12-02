@@ -1,12 +1,14 @@
-// Package vcslab owns the scheduled VCS lab's verification resources.
-// It is not part of infraweave's provider adapters or application wiring.
+// Package vcslab owns the scheduled VCS lab's verification resources: the
+// webhook ingress, the repository hooks Terraform sets on the providers
+// without an App, Git access to the lab's repositories and the native
+// feedback the providers show. It is not part of infraweave's provider
+// adapters or application wiring.
 //
 // # Input and output
 //
 // The lab uses its existing dedicated credentials to provision short-lived
-// hooks and to inspect native feedback. GitHub's established signing secret is
-// derived from its canonical App key; runtime hook updates never contain a
-// secret. Private cleanup journals retain only restorable hook settings.
+// hooks and to inspect native feedback. The hook variables and diagnostics
+// Terraform reads and writes are readable by their owner alone.
 //
 // # Dependencies
 //

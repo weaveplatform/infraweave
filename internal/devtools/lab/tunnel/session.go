@@ -1,4 +1,4 @@
-package vcslab
+package tunnel
 
 import (
 	"bytes"
@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -84,10 +85,10 @@ func readPrivateJSON(path string, value any) error {
 	return nil
 }
 
-// RunTunnelSession supervises one cloudflared process in a freshly created
-// private directory. Cleanup requests address the random session, never a PID.
-// The result is durable only after the actual child and stream reader are joined.
-func RunTunnelSession(ctx context.Context, command *exec.Cmd, directory string) error {
+// Run supervises one cloudflared process in a freshly created private
+// directory. Cleanup requests address the random session, never a PID. The
+// result is durable only after the actual child and stream reader are joined.
+func Run(ctx context.Context, command *exec.Cmd, directory string) error {
 	var nonce [16]byte
 	if _, err := rand.Read(nonce[:]); err != nil {
 		return ErrTunnel
@@ -132,9 +133,10 @@ func RunTunnelSession(ctx context.Context, command *exec.Cmd, directory string) 
 	return out.Err
 }
 
-// TunnelURL returns only the current session's private, validated readiness.
-// A terminal failure is never presented as an established usable tunnel.
-func TunnelURL(directory string) (string, error) {
+// ReadURL returns only the current session's private, validated readiness,
+// as it stands now. A terminal failure is never presented as an
+// established usable tunnel.
+func ReadURL(directory string) (string, error) {
 	var session tunnelSession
 	if err := readPrivateJSON(filepath.Join(directory, "session.json"), &session); err != nil || len(session.ID) != 32 {
 		return "", ErrTunnel
@@ -154,10 +156,49 @@ func TunnelURL(directory string) (string, error) {
 	return ready.URL, nil
 }
 
-// StopTunnel requests an owned stop and waits for its terminal receipt. An
-// unexpected established-tunnel exit or missing acknowledgment is a failure;
-// an already completed startup failure remains the workflow's allowed skip.
-func StopTunnel(ctx context.Context, directory string) error {
+// urlWait bounds URL: the session's OpenBound, plus the time Run takes to
+// stop a child that did not open and record its result.
+const urlWait = OpenBound + 15*time.Second
+
+// URL waits for the session in directory to open and returns its URL. A
+// session that ends without opening, or that has not opened within its
+// OpenBound, is ErrTunnel naming that bound; one that opened and then
+// ended is ErrTunnel saying so.
+func URL(ctx context.Context, directory string) (string, error) {
+	return waitURL(ctx, directory, urlWait)
+}
+
+func waitURL(ctx context.Context, directory string, limit time.Duration) (string, error) {
+	notOpened := fmt.Errorf("%w: the tunnel did not open within its %s bound", ErrTunnel, OpenBound)
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	tick := time.NewTicker(25 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		if value, err := ReadURL(directory); err == nil {
+			return value, nil
+		}
+		var result tunnelResult
+		switch err := readPrivateJSON(filepath.Join(directory, "result.json"), &result); {
+		case err == nil && result.Ready:
+			return "", fmt.Errorf("%w: the tunnel opened and then ended", ErrTunnel)
+		case err == nil:
+			return "", notOpened
+		case !errors.Is(err, os.ErrNotExist):
+			return "", ErrTunnel
+		}
+		select {
+		case <-ctx.Done():
+			return "", notOpened
+		case <-tick.C:
+		}
+	}
+}
+
+// Stop requests an owned stop and waits for its terminal receipt. An
+// unexpected established-tunnel exit or a missing acknowledgment is a
+// failure. A session that ended before it opened has nothing left to stop.
+func Stop(ctx context.Context, directory string) error {
 	return stopTunnel(ctx, directory, 15*time.Second)
 }
 

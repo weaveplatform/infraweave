@@ -137,11 +137,11 @@ func TestUnitLabBorrowingRequiresTerraformOwnership(t *testing.T) {
 func TestUnitLabNamespacesAndPKI(t *testing.T) {
 	root := t.TempDir()
 	pki := filepath.Join(root, "pki")
-	if err := WriteLabPKI(pki); err != nil {
+	if err := os.Mkdir(pki, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteLabPKI(pki); err == nil {
-		t.Fatal("overwrote existing PKI")
+	if err := WriteFixturePKI(pki); err != nil {
+		t.Fatal(err)
 	}
 	m := fixtureLab(t)
 	m.Gitea.CAFile = filepath.Join(pki, "gitea-ca.pem")

@@ -81,7 +81,9 @@ infraweave/
 │   │   ├── stubgen/               501 UnimplementedStrict generator                        ← internal/stubgen
 │   │   ├── dataview/              tiers.md from the docs/data registers                    ← internal/dataview
 │   │   ├── lab/                   infraweave-lab: suites, matrix; journal/ (deployment.json, result and
-│   │   │                          cleanup records) and evidence/ (redaction, private files, progress)
+│   │   │                          cleanup records) and evidence/ (redaction, private files, progress);
+│   │   │                          tunnel/, githubapp/, pki/, password/ (the VCS lab's tunnel, GitHub App,
+│   │   │                          TLS fixture and password hashes)
 │   │   └── docscheck/             links, report headers, decision statuses, plan structure ← internal/docscheck
 │   ├── kernel/                    value types shared by domain APIs; parsing only, no I/O
 │   │   ├── ids.go                 ULID, Slug, UUID (Flows)
@@ -244,7 +246,7 @@ infraweave/
 │   ├── acceptance/                godog features, steps and the harness; ubuntu only
 │   │   ├── features/              <area>/<topic>.feature, tagged with dependencies and @op:<operationId>
 │   │   ├── internal/harness/      runs the scenarios: World, servers, requests, tenants, captures; places them by test/lab/suite
-│   │   ├── internal/vcslab/       verification-only live-provider hook leases, ingress and setup helpers
+│   │   ├── internal/vcslab/       verification-only live-provider ingress, repository hooks and native feedback
 │   │   ├── cmd/infraweave-lab/           thin lab setup/cleanup command; never linked into product binaries
 │   │   ├── internal/steps/<area>/ the area's steps; Register adds them to every scenario
 │   │   └── out/<scenario>/        logs and database dump of a failed scenario; CI artefact, not committed
@@ -511,7 +513,7 @@ only refuses more.
 | Rule | Files | Mode | Entries |
 |---|---|---|---|
 | `api-packages` (rule 3) | `**/internal/*/api/**`, except `**/test/acceptance/**`, whose api steps are no domain's | strict allow | `$gostd`, `$m/internal/kernel$`, `$m/internal/kernel/`, `$m/internal/platform/outbox$` |
-| `constructors` (rule 4) | everything except `**/internal/app/**` and `**/cmd/**` | deny | `$m/internal/<domain>/assembly` for each of the 19 domains |
+| `constructors` (rule 4) | everything except `**/internal/app/**`, `**/cmd/**` and infraweave-lab's `password/verify_test.go`, which verifies the break-glass hash through the access domain's verifier | deny | `$m/internal/<domain>/assembly` for each of the 19 domains |
 | `core-not-adapters` (rule 5) | `**/internal/*/internal/core/**` | deny | `$m/internal/<domain>/internal/adapters` for each of the 8 hexagon domains |
 | `shared-below-domains` (rule 6) | `**/internal/platform/**`, `**/internal/kernel/**`, `**/internal/iac/**` | deny | the 19 domain roots, `$m/internal/agent`, `$m/internal/app` |
 | `agent-isolation` (rule 7) | `**/internal/agent/**`, `**/cmd/infraweave/agent.go`, `**/cmd/infraweave-agent/**`, except `**/internal/agent/cloudauth/*_test.go` | lax: deny, then allow | deny `$m/internal`, `$m/pkg` and `github.com/jackc/pgx`; allow `$m/pkg/flows/app/v1$`, `$m/internal/agent/`, `$m/internal/kernel$` and `/`, `$m/internal/iac$` and `/`, and `$m/internal/platform/{buildinfo,observe,rego,httpkit/client,httpkit/serve,seal,expr,mask}$` |
@@ -522,7 +524,7 @@ only refuses more.
 | `iac-pure` (rule 11) | `**/internal/iac/**` | lax: deny, then allow | deny `$m/internal`, `$m/pkg` and `github.com/jackc/pgx`; allow `$m/internal/iac$` and `/`, and `$m/internal/kernel$` and `/` |
 | `acceptance-areas` (rule 12) | `**/test/acceptance/internal/**` | deny | `$m/test/acceptance/internal/steps`: an area's steps share a scenario only through `harness.World`, and the suite's root alone registers the areas |
 | `test-deps` (rule 13) | `**/test/deps/**` | deny | `$m/test/acceptance` |
-| `lab` (rule 14) | `**/internal/devtools/lab/**` | lax: deny, then allow | deny `$m/test`; allow `$m/test/deps$` and `$m/test/lab/suite$`: infraweave-lab reads the suites through `test/lab/suite` and hands the acceptance suite its deployment through `test/deps` |
+| `lab` (rule 14) | `**/internal/devtools/lab/**` | lax: deny, then allow | deny `$m/test`; allow `$m/test/deps$`, `$m/test/lab/suite$`, `$m/test/repofiles$` and `$m/internal/app$`: infraweave-lab reads the suites through `test/lab/suite`, hands the acceptance suite its deployment through `test/deps`, and prints the break-glass hash through `internal/app`, the only product wiring it imports |
 | `lab-suites` (rule 15) | `**/test/lab/**` | deny | `$m/test/acceptance` and `$m/internal`: the suite definitions the harness and infraweave-lab share import neither. The compiler already stops any import of `test/acceptance/internal/...` from outside `test/acceptance` |
 
 Rule 2 is the declared graph below: one rule per domain, which allows
