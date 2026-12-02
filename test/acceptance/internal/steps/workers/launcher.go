@@ -68,6 +68,9 @@ type launcherSteps struct {
 	// phaseInputs gives the launchers started from now on the fixture's
 	// phase-scoped inputs.
 	phaseInputs bool
+	// hostFiles are the host files, by name, that the launchers started
+	// from now on mount into every run.
+	hostFiles map[string]hostFile
 }
 
 // launcher is one launcher of the scenario: its process, the directory
@@ -84,6 +87,7 @@ type launcher struct {
 func (l *launcherSteps) register(sc *godog.ScenarioContext) {
 	l.launchers = map[string]*launcher{}
 	l.publicPools = map[string]bool{}
+	l.hostFiles = map[string]hostFile{}
 	l.w.IDs["runner.spacelift"] = deps.ImageSpaceliftRunnerTerraform
 	l.w.IDs["runner.terraform"] = harness.RunnerTerraform
 	l.w.IDs["runner.opentofu"] = harness.RunnerOpenTofu
@@ -103,6 +107,7 @@ func (l *launcherSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the launcher "(\w+)" masked its initialization token in print and reports$`, l.initializationMasked)
 	sc.Step(`^the run "(\w+)" never started a container$`, l.noRunContainer)
 	l.registerPhaseInputs(sc)
+	l.registerHostFiles(sc)
 	l.signed(sc)
 	sc.After(l.end)
 	sc.Step(`^two infraweave servers, A and B, on one database, with the settings '([^']*)'$`,
@@ -298,6 +303,7 @@ func (l *launcherSteps) startConfigured(ctx context.Context, token, name, pool, 
 			return err
 		}
 	}
+	l.hostFileMounts(settings)
 	if quiet != "" {
 		settings["log_timeout"] = quiet
 	}

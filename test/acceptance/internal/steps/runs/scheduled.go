@@ -148,6 +148,12 @@ func (s *scheduledSteps) next(expr, zone string) error {
 	if err != nil {
 		return err
 	}
+	return firstAfterNow(got, expr, zone)
+}
+
+// firstAfterNow checks that got is the first instant after now of the
+// cron expression expr in zone.
+func firstAfterNow(got time.Time, expr, zone string) error {
 	c, err := cron.Parse(expr)
 	if err != nil {
 		return fmt.Errorf("%w: %w", harness.ErrStep, err)
