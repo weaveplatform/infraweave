@@ -16366,7 +16366,8 @@ type ClientInterface interface {
 	// Flip the organization's MFA enforcement and answer the new value. While it is on, a sign-in
 	// through any identity provider completes only after an assertion by one of the member's
 	// security keys, and a member without one registers one first; the break-glass sign-in is never
-	// asked for one. Enabling it needs an enabled OIDC or SAML provider, else 422
+	// asked for one. Enabling it needs an enabled OIDC or SAML provider and a server public URL
+	// whose host is a domain name, not an IP address, for security keys, else 422
 	// validation-failed, and ends every person's session of the organization but the caller's. A
 	// member's session needs a re-authentication through an identity provider within the last 10
 	// minutes, else 403 forbidden; the break-glass admin's needs none.
@@ -22174,7 +22175,8 @@ func (c *Client) AccountToggleDeletionMark(ctx context.Context, params *AccountT
 // Flip the organization's MFA enforcement and answer the new value. While it is on, a sign-in
 // through any identity provider completes only after an assertion by one of the member's
 // security keys, and a member without one registers one first; the break-glass sign-in is never
-// asked for one. Enabling it needs an enabled OIDC or SAML provider, else 422
+// asked for one. Enabling it needs an enabled OIDC or SAML provider and a server public URL
+// whose host is a domain name, not an IP address, for security keys, else 422
 // validation-failed, and ends every person's session of the organization but the caller's. A
 // member's session needs a re-authentication through an identity provider within the last 10
 // minutes, else 403 forbidden; the break-glass admin's needs none.
@@ -58976,7 +58978,8 @@ type ClientWithResponsesInterface interface {
 	// Flip the organization's MFA enforcement and answer the new value. While it is on, a sign-in
 	// through any identity provider completes only after an assertion by one of the member's
 	// security keys, and a member without one registers one first; the break-glass sign-in is never
-	// asked for one. Enabling it needs an enabled OIDC or SAML provider, else 422
+	// asked for one. Enabling it needs an enabled OIDC or SAML provider and a server public URL
+	// whose host is a domain name, not an IP address, for security keys, else 422
 	// validation-failed, and ends every person's session of the organization but the caller's. A
 	// member's session needs a re-authentication through an identity provider within the last 10
 	// minutes, else 403 forbidden; the break-glass admin's needs none.
@@ -112857,7 +112860,8 @@ func (c *ClientWithResponses) AccountToggleDeletionMarkWithResponse(ctx context.
 // Flip the organization's MFA enforcement and answer the new value. While it is on, a sign-in
 // through any identity provider completes only after an assertion by one of the member's
 // security keys, and a member without one registers one first; the break-glass sign-in is never
-// asked for one. Enabling it needs an enabled OIDC or SAML provider, else 422
+// asked for one. Enabling it needs an enabled OIDC or SAML provider and a server public URL
+// whose host is a domain name, not an IP address, for security keys, else 422
 // validation-failed, and ends every person's session of the organization but the caller's. A
 // member's session needs a re-authentication through an identity provider within the last 10
 // minutes, else 403 forbidden; the break-glass admin's needs none.

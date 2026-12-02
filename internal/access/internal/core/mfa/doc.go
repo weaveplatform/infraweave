@@ -5,9 +5,12 @@
 //
 // The RelyingParty speaks WebAuthn through go-webauthn for the public URL,
 // whose host is the relying party ID and whose origin is the one origin a
-// ceremony may come from. It asks for no attestation and accepts EdDSA,
-// ES256 and RS256 credentials alone, each allowed by the FIPS 140-3
-// module; CheckAttestation refuses an attestation of a format other than
+// ceremony may come from. A public URL whose host is an IP address has
+// none, since WebAuthn names a relying party only by a domain name: the
+// server still starts, and the Service refuses every ceremony and the
+// enabling of enforcement with ErrNoRelyingParty. The RelyingParty asks
+// for no attestation and accepts EdDSA, ES256 and RS256 credentials
+// alone, each allowed by the FIPS 140-3 module; CheckAttestation refuses an attestation of a format other than
 // none, packed or fido-u2f, or of another algorithm, before the library
 // verifies it. An assertion whose signature counter does not increase is
 // a clone's, and refused.

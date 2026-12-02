@@ -92,7 +92,7 @@ func (s Server) UserSecurityKeyDeleteAll(ctx context.Context, _ api.UserSecurity
 // 403 naming the re-authentication a member's change of enforcement needs,
 // 403 for a caller that is no member, 404 for a key the caller may not
 // see, 422 validation-failed for an enforcement without single sign-on or
-// a member's last key under it, and err itself otherwise.
+// security keys or a member's last key under it, and err itself otherwise.
 func mfaError(err error) error {
 	switch {
 	case errors.Is(err, orgadmin.ErrForbidden):
@@ -116,6 +116,8 @@ func mfaError(err error) error {
 		//nolint:wrapcheck // as above
 		return problem.ValidationFailed.Error(
 			"Enforcing MFA needs an enabled OIDC or SAML identity provider in the organization.")
+	case errors.Is(err, mfa.ErrNoRelyingParty):
+		return problem.ValidationFailed.Error("Enforcing MFA needs security keys. " + noRelyingParty) //nolint:wrapcheck // as above
 	case errors.Is(err, mfa.ErrLastKey):
 		//nolint:wrapcheck // as above
 		return problem.ValidationFailed.Error(

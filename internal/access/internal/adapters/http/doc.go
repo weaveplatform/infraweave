@@ -230,7 +230,8 @@
 // a cloned key, 404 for an unknown or used challenge, 409 for a
 // registration where a held sign-in's member has a key or an assertion
 // where it has none, and 422 for a registration the relying party
-// refuses. The assertion that completes a held sign-in sets the session's
+// refuses or for any ceremony on a server whose public URL's host is an
+// IP address, which has no relying party. The assertion that completes a held sign-in sets the session's
 // cookie, clears the request's, and answers where to send the browser.
 // A callback whose sign-in is held keeps the request's cookie and answers
 // 302 to the security key page, and a sign-in that cannot be held, such

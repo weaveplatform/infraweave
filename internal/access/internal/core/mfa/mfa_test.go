@@ -414,8 +414,33 @@ func TestUnitCeremonyRefusals(t *testing.T) {
 	_ = k
 
 	none := mfa.NewService(mfa.Deps{Store: w.st, Now: func() time.Time { return t0 }})
-	if _, _, err := none.Begin(ctx, h, mfa.PurposeAssertion); !errors.Is(err, mfa.ErrCeremony) {
-		t.Errorf("no relying party = %v", err)
+	for _, purpose := range []mfa.Purpose{mfa.PurposeRegistration, mfa.PurposeAssertion} {
+		if _, _, err := none.Begin(ctx, h, purpose); !errors.Is(err, mfa.ErrNoRelyingParty) {
+			t.Errorf("a %s without a relying party = %v", purpose, err)
+		}
+	}
+}
+
+// TestUnitEnforcementWithoutRelyingParty checks that a server without a
+// relying party refuses to enable enforcement, which no member could then
+// satisfy, and still disables it.
+func TestUnitEnforcementWithoutRelyingParty(t *testing.T) {
+	ctx := t.Context()
+	w := newWorld(t)
+	none := mfa.NewService(mfa.Deps{
+		Store: w.st, Sessions: w.sessions, Admins: admins{w.alice.ID: true},
+		Drop: func(kernel.ULID) {}, Now: func() time.Time { return t0 },
+	})
+	breakGlass := orgadmin.Actor{Principal: kernel.Principal{
+		Kind: kernel.PrincipalBreakGlass, OrganizationID: w.st.org.ID, ActorID: w.st.org.ID.ULID,
+		SessionID: kernel.NewULID(),
+	}}
+	if on, err := none.Toggle(ctx, breakGlass); on || !errors.Is(err, mfa.ErrNoRelyingParty) || w.st.org.MFAEnforced {
+		t.Errorf("enabling without a relying party = %t, %v", on, err)
+	}
+	w.st.org.MFAEnforced = true
+	if on, err := none.Toggle(ctx, breakGlass); on || err != nil || w.st.org.MFAEnforced {
+		t.Errorf("disabling without a relying party = %t, %v", on, err)
 	}
 }
 

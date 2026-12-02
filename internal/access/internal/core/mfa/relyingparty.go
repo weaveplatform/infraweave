@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"slices"
 
@@ -44,6 +45,11 @@ var (
 	// ErrPublicURL refuses a public URL with no https or http origin to be
 	// the relying party of.
 	ErrPublicURL = errors.New("the public URL has no origin")
+	// ErrNoRelyingParty is a server without security keys: its public URL
+	// is unset, or its host is an IP address. WebAuthn names a relying
+	// party only by a domain name, and browsers refuse a ceremony from an
+	// IP origin, so no key can be registered or asserted with there.
+	ErrNoRelyingParty = errors.New("security keys need a public URL whose host is a domain name")
 )
 
 // RelyingParty speaks WebAuthn for the public URL: its host is the relying
@@ -52,11 +58,15 @@ var (
 type RelyingParty struct{ w *webauthn.WebAuthn }
 
 // NewRelyingParty returns the relying party of publicURL, named name to
-// the authenticator. A public URL without an https or http origin fails.
+// the authenticator. A public URL without an https or http origin is
+// ErrPublicURL, and one whose host is an IP address ErrNoRelyingParty.
 func NewRelyingParty(publicURL, name string) (*RelyingParty, error) {
 	u, err := url.Parse(publicURL)
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
 		return nil, fmt.Errorf("mfa: %w: %q", ErrPublicURL, publicURL)
+	}
+	if net.ParseIP(u.Hostname()) != nil {
+		return nil, fmt.Errorf("mfa: %w: %q", ErrNoRelyingParty, publicURL)
 	}
 	w, err := webauthn.New(&webauthn.Config{
 		RPID:                  u.Hostname(),
