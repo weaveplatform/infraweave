@@ -565,7 +565,7 @@ it adds no import.
 | `stacks` | features, access, workers, vendors | `stacksapi.StackStatus`, which `runs` implements, for the stack view's blocker; `stacksapi.StackConfiguration`, which `configuration` implements, for the stack view's `attachedContexts` and `config`; `stacksapi.StateRollbacks`, which `state` implements, for the stack view's `isStateRollback`; `stacksapi.PullRequestReader`, which `vcs` implements, for `pullRequests`; `stacksapi.StackAwsAttachments`, which `cloud` implements, for `attachedAwsIntegrations`; `stacksapi.StackCredentials`, which `cloud` also implements, for the computed cloud credential variables of `runtimeConfig`; `stacksapi.StackSchedules`, which `schedules` implements, for `scheduledRuns`, `scheduledTasks` and `scheduledDeletes` |
 | `configuration` | features, access, stacks | |
 | `policies` | features, access, stacks | |
-| `runs` | features, access, stacks, configuration, workers, vendors, policies | `runsapi.RunSources`, which `vcs` implements, so a run's end releases its source credentials and its handover reaches its source; `cloudapi.Credentials`, `stateapi.Versions` at handover |
+| `runs` | features, access, stacks, configuration, workers, vendors, policies | `runsapi.RunSources`, which `vcs` implements, so a run's end releases its source credentials and its handover reaches its source; `cloudapi.Credentials` at handover; `runsapi.StateOutputs`, which `internal/app` adapts from `stateapi.Versions`, for output reference expressions at handover |
 | `state` | features, access, stacks, runs | |
 | `cloud` | features, access, stacks, workers | |
 | `registry` | features, access, workers, configuration, policies, runs, cloud | |

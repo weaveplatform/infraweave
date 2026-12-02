@@ -34,6 +34,7 @@ func (g *giteaSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^a Gitea repository "([^"]+)" with the files:$`, g.repository)
 	sc.Step(`^a commit to "([^"]+)" of "([^"]+)" changing "([^"]+)"$`, g.commit)
 	sc.Step(`^a commit to "([^"]+)" of "([^"]+)" writing "([^"]+)":$`, g.writeFile)
+	sc.Step(`^a commit to "([^"]+)" of "([^"]+)" writing the files:$`, g.writeFiles)
 	sc.Step(`^the head of "([^"]+)" of "([^"]+)" is kept as "([^"]+)"$`, g.keepHead)
 	sc.Step(`^the head of "([^"]+)" of "([^"]+)" is its last commit$`, g.headIsLast)
 	sc.Step(`^the commits kept as "([^"]+)" and "([^"]+)" differ$`, g.differ)
@@ -132,6 +133,28 @@ func (g *giteaSteps) writeFile(ctx context.Context, branch, name, path string, c
 	}
 	sha, err := g.gitea.Commit(ctx, repo, branch,
 		map[string]string{path: g.w.Resolve(content.Content)}, "write "+path)
+	if err != nil {
+		return err
+	}
+	g.last[name] = sha
+	return nil
+}
+
+// writeFiles commits each path of table with its content in one commit,
+// so one push changes several stacks' project roots together.
+func (g *giteaSteps) writeFiles(ctx context.Context, branch, name string, table *godog.Table) error {
+	repo, err := g.repo(name)
+	if err != nil {
+		return err
+	}
+	files := map[string]string{}
+	for i, row := range table.Rows {
+		if len(row.Cells) != 2 {
+			return fmt.Errorf("%w: row %d: want path and content", ErrGiteaStep, i+1)
+		}
+		files[row.Cells[0].Value] = g.w.Resolve(row.Cells[1].Value)
+	}
+	sha, err := g.gitea.Commit(ctx, repo, branch, files, "write "+strconv.Itoa(len(files))+" files")
 	if err != nil {
 		return err
 	}

@@ -35,8 +35,11 @@
 // domain, and run.timers, which Deps carries with
 // objectstore.retention.run-logs, which runLogRetentionDays answers;
 // BindExpressions binds the registry the handover renders a stack's
-// environment with; SealedColumns names the run's sealed artifact key, for
-// internal/app's reseal; StackGuard is the
+// environment and evaluates output references' expressions with;
+// SetVersions binds the state domain's versions as runsapi.StateOutputs,
+// a back edge an output reference's expression reads its upstream's state
+// outputs through, and Versions answers what it bound; SealedColumns
+// names the run's sealed artifact key, for internal/app's reseal; StackGuard is the
 // stacksapi.StackGuard internal/app registers there, so a stack's delete
 // deletes its runs in the same transaction; StateAccess is the
 // runsapi.StateAccess internal/app hands the state domain, a forward edge
@@ -69,8 +72,9 @@
 //
 // # Dependencies
 //
-// It imports runsapi, stacksapi, configapi, workersapi, accessapi, cloudapi,
-// internal/kernel, the domain's core, external, handover, lifecycle, schedule,
+// It imports runsapi, stacksapi, configapi, workersapi, accessapi,
+// cloudapi, internal/kernel, the domain's core, external, handover,
+// references, lifecycle, schedule,
 // surface, timers, trigger, http and pg packages, platform/cron,
 // platform/crypt, platform/expr,
 // platform/outbox, platform/queue, platform/sql/integrity and

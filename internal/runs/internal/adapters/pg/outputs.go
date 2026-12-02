@@ -16,6 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/references"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -171,6 +172,51 @@ func (s *Store) Outputs(ctx context.Context, acct kernel.AccountID, stacks []ker
 			r.out.Value = json.RawMessage(v.Reveal())
 		}
 		out[r.stack] = append(out[r.stack], r.out)
+	}
+	return out, nil
+}
+
+var _ references.Store = (*Store)(nil)
+
+// ReferencedOutputs reads the outputs of each of acct's stacks, by stack
+// and name, opening every kept value, sensitive or not, for the handover
+// that hands them to a dependant's run sealed.
+func (s *Store) ReferencedOutputs(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]map[string]references.Output, error) {
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT stack_id, name, sensitive, run_id, value_sealed
+		FROM stack_outputs WHERE account_id = $1 AND stack_id = ANY($2)`, acct, stacks)
+	if err != nil {
+		return nil, fmt.Errorf("runs: read the referenced stacks' outputs: %w", sql.Unavailable(err))
+	}
+	type row struct {
+		stack  kernel.ULID
+		out    references.Output
+		sealed []byte
+	}
+	var (
+		read []row
+		r    row
+	)
+	if _, err := pgx.ForEachRow(rows, []any{&r.stack, &r.out.Name, &r.out.Sensitive, &r.out.Run, &r.sealed}, func() error {
+		r.sealed = bytes.Clone(r.sealed)
+		read = append(read, r)
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("runs: read the referenced stacks' outputs: %w", sql.Unavailable(err))
+	}
+	out := map[kernel.ULID]map[string]references.Output{}
+	for _, r := range read {
+		if r.sealed != nil {
+			v, err := s.seal.OpenColumn(ctx, outputValue,
+				[]string{acct.UUID(), r.stack.UUID(), r.out.Name}, r.sealed)
+			if err != nil {
+				return nil, fmt.Errorf("runs: open stack %s's output %s: %w", r.stack, r.out.Name, err)
+			}
+			r.out.Value = json.RawMessage(v.Reveal())
+		}
+		if out[r.stack] == nil {
+			out[r.stack] = map[string]references.Output{}
+		}
+		out[r.stack][r.out.Name] = r.out
 	}
 	return out, nil
 }

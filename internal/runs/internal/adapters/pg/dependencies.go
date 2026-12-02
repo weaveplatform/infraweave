@@ -81,22 +81,33 @@ func (s *Store) links(ctx context.Context, acct kernel.AccountID, runs []kernel.
 	return out, nil
 }
 
-// LastFinished reads when acct's stack's latest FINISHED TRACKED run
-// created before before was created.
-func (s *Store) LastFinished(ctx context.Context, acct kernel.AccountID, stack kernel.ULID, before time.Time) (time.Time, bool, error) {
-	var at time.Time
-	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT created_at FROM runs
+// LastFinished reads acct's stack's latest FINISHED TRACKED run created
+// before before: when it was created and its input digests.
+func (s *Store) LastFinished(ctx context.Context, acct kernel.AccountID, stack kernel.ULID, before time.Time) (dependencies.Finished, bool, error) {
+	var out dependencies.Finished
+	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT created_at, input_digests FROM runs
 		WHERE account_id = $1 AND stack_id = $2 AND type = 'TRACKED' AND state = 'FINISHED'
 			AND created_at < $3
-		ORDER BY created_at DESC LIMIT 1`, acct, stack, before).Scan(&at)
+		ORDER BY created_at DESC LIMIT 1`, acct, stack, before).Scan(&out.CreatedAt, &out.Digests)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return time.Time{}, false, nil
+		return dependencies.Finished{}, false, nil
 	case err != nil:
-		return time.Time{}, false, fmt.Errorf("runs: read the last finished run of stack %s: %w",
+		return dependencies.Finished{}, false, fmt.Errorf("runs: read the last finished run of stack %s: %w",
 			stack, sql.Unavailable(err))
 	}
-	return at.UTC(), true, nil
+	out.CreatedAt = out.CreatedAt.UTC()
+	return out, true, nil
+}
+
+// RecordInputs records on acct's run the digests of the inputs its
+// handover gave it, replacing those an earlier handover recorded.
+func (s *Store) RecordInputs(ctx context.Context, acct kernel.AccountID, run kernel.ULID, digests map[string]string) error {
+	if _, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE runs SET input_digests = $3
+		WHERE account_id = $1 AND id = $2`, acct, run, digests); err != nil {
+		return fmt.Errorf("runs: record the inputs of run %s: %w", run, sql.Unavailable(err))
+	}
+	return nil
 }
 
 // TriggerChain reads the upstream runs whose creation created run, its
