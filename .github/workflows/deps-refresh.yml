@@ -19,8 +19,8 @@ name: deps | Refresh
 #     install for AKS.
 #
 # The result goes up as one PR from the org App, so the quality gate runs on
-# it like any other change, and auto-merge.yml merges it when the gate
-# passes. Nothing here edits workflow files: Dependabot owns action pins, and
+# it like any other change, with auto-merge on, so the merge queue merges it
+# once the gate passes on the merge commit. Nothing here edits workflow files: Dependabot owns action pins, and
 # an App push that touched .github/workflows would need the workflows
 # permission the App deliberately lacks.
 on:
@@ -248,5 +248,8 @@ jobs:
           if [ -z "$(gh pr list --head "$BRANCH" --state open --json number -q '.[].number')" ]; then
             gh pr create --head "$BRANCH" \
               --title "chore(deps): refresh Go, modules, tools, golangci-lint and images to latest" \
-              --body "Raised by deps-refresh.yml. Merges automatically once the quality gate passes."
+              --body "Raised by deps-refresh.yml. Merges through the merge queue once the quality gate passes."
           fi
+          # On every run, not only the one that opens the PR, so a PR opened
+          # before auto-merge was allowed still reaches the queue.
+          gh pr merge "$BRANCH" --auto --squash

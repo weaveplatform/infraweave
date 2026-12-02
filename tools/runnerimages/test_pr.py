@@ -44,19 +44,20 @@ class PendingPRTests(unittest.TestCase):
             (checkout / "versions.json").write_text('{"revision":2}\n')
             commands = root / "bin"
             commands.mkdir()
-            state, creates = root / "pr-state", root / "pr-creates"
+            state, creates, merges = root / "pr-state", root / "pr-creates", root / "pr-merges"
             state.write_text("123\n" if pending else "")
             gh = commands / "gh"
             gh.write_text('''#!/bin/sh
 case "$1 $2" in
   "pr list") cat "$TEST_PR_STATE" ;;
   "pr create") printf '123\\n' > "$TEST_PR_STATE"; printf 'created\\n' >> "$TEST_PR_CREATES" ;;
+  "pr merge") shift 2; printf '%s\\n' "$*" >> "$TEST_PR_MERGES" ;;
   *) exit 2 ;;
 esac
 ''')
             gh.chmod(0o700)
             env = dict(os.environ, PATH=str(commands) + os.pathsep + os.environ["PATH"],
-                       TEST_PR_STATE=str(state), TEST_PR_CREATES=str(creates))
+                       TEST_PR_STATE=str(state), TEST_PR_CREATES=str(creates), TEST_PR_MERGES=str(merges))
             for iteration in range(2):
                 result = subprocess.run(["bash", str(SCRIPT), branch, "chore(images): update",
                                          str(root / "unused-body.md"), "versions.json"],
@@ -68,6 +69,9 @@ esac
                 self.assertEqual(git("ls-remote", "origin", "refs/heads/" + branch).split()[0], expected)
                 git("reset", "--", "versions.json")
             self.assertEqual(creates.read_text().splitlines() if creates.exists() else [], [] if pending else ["created"])
+            # Auto-merge is what puts the PR into the merge queue, so each
+            # run that leaves a PR open turns it on.
+            self.assertEqual(merges.read_text().splitlines(), [branch + " --auto --squash"] * 2)
 
 
 if __name__ == "__main__":

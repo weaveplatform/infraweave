@@ -271,3 +271,53 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 		}
 	}
 }
+
+// The merge queue's ruleset requires the `Quality gate` check on the merge
+// commit. A gate that never reports there leaves every queued pull request
+// waiting until the check timeout, and a diff gate that sees no change in
+// the queue would let the merge commit skip a job pull requests can skip.
+func TestUnitCIMergeQueueRunsTheFullGate(t *testing.T) {
+	raw, err := os.ReadFile("../../.github/workflows/quality-gate.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var triggers struct {
+		On map[string]struct {
+			Types []string `yaml:"types"`
+		} `yaml:"on"`
+	}
+	if err := yaml.Unmarshal(raw, &triggers); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := triggers.On["pull_request"]; !ok {
+		t.Error("pull requests no longer run the quality gate")
+	}
+	if !slices.Equal(triggers.On["merge_group"].Types, []string{"checks_requested"}) {
+		t.Error("the merge queue does not run the quality gate on its merge commits")
+	}
+	workflow := partitionWorkflowAt(t, "quality-gate.yml")
+	gate := workflow.Jobs["gate"]
+	if gate.Name != "Quality gate" || gate.If != "always()" {
+		t.Errorf("the required check is %q with if %q; the ruleset requires %q reported after any failure", gate.Name, gate.If, "Quality gate")
+	}
+	for name, job := range workflow.Jobs {
+		if name != "gate" && name != "images" && name != "fips-only" && job.If != "" {
+			t.Errorf("%s runs only under %q, so the queue's run may leave it out", name, job.If)
+		}
+	}
+	for _, name := range []string{"unit", "accept", "native", "lab-batch", "fips-only", "coverage", "images"} {
+		if !slices.Contains(gate.Needs, name) {
+			t.Errorf("the required check passes without %s", name)
+		}
+	}
+	if !slices.ContainsFunc(workflow.Jobs["changes"].Steps, func(step partitionStep) bool {
+		return step.ID == "diff" && step.Env["EVENT"] == "${{ github.event_name }}" &&
+			strings.Contains(step.Run, `[ "$EVENT" != merge_group ]`) &&
+			strings.Contains(step.Env["BASE"], "github.event.merge_group.base_sha")
+	}) {
+		t.Error("the runner image diff gate can skip the images in the merge queue")
+	}
+	if _, err := os.Stat("../../.github/workflows/auto-merge.yml"); !os.IsNotExist(err) {
+		t.Error("auto-merge.yml merges around the merge queue; the queue's auto-merge replaces it")
+	}
+}
