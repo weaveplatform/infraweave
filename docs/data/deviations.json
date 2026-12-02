@@ -1066,7 +1066,7 @@
       "id": "DV-104",
       "group": "Expressions: decision 0024",
       "spacelift": "`.spacelift/workflow.yml` commands are Go templates",
-      "infraweave": "`.infraweave/workflow.yml` commands are text templates (`${{ \u2026 }}`) rendered by the runner, with every interpolated value quoted for the shell. The runner reads the file from the project root whenever it exists, and a `CUSTOM` workflow tool requires it",
+      "infraweave": "`.infraweave/workflow.yml` commands are text templates (`${{ … }}`) rendered by the runner, with every interpolated value quoted for the shell. The runner reads the file from the project root whenever it exists, and a `CUSTOM` workflow tool requires it",
       "why": "A target or workspace name can never become shell syntax",
       "impact": "Custom workflow files are rewritten in the text-template form and moved to `.infraweave/workflow.yml` in each stack's project root",
       "source": "[0024 Rationale](../research/decisions/0024-expression-language.md#rationale)"
@@ -1431,6 +1431,15 @@
       "why": "A customer whose policy forbids long-lived application passwords can still attach the integration, with no secret stored anywhere, and a customer whose workers already run as a cloud identity can trust that identity instead of the installation's tokens",
       "impact": "Additive, optional members on the Azure integration and the worker pool; a client that omits them gets Spacelift's behaviour",
       "source": "[0021 Vendor-bound operations](../research/decisions/0021-capability-scope-and-supersession.md#vendor-bound-operations)"
+    },
+    {
+      "id": "DV-143",
+      "group": "State and queue: decisions 0010 and 0011",
+      "spacelift": "A drift detection schedule on a stack that uses the public worker pool is accepted, creates no run at its time, and moves `nextSchedule` about three hours on, off the cron grid (observed 2026-12-02 on a free account, C318)",
+      "infraweave": "The configuration is accepted and kept; each fire on a public-pool stack creates nothing and moves `nextSchedule` to the next time its cron expressions give, as on a stack of a private pool",
+      "why": "The next fire time a stack's view answers is one its schedule names, so a reader can tell when detection will next try; an unexplained shift would make it unpredictable",
+      "impact": "A client that reads `nextSchedule` on a public-pool stack sees the next cron time rather than a time about three hours on",
+      "source": "[0011 Scheduling and cron](../research/decisions/0011-persistent-work-queue.md#scheduling-and-cron)"
     }
   ]
 }
