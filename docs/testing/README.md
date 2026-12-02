@@ -85,6 +85,7 @@ the queue gates merges.
 | [Process partitions](acceptance-process.md) | selected features | all | – | – | stress, Saturday | – |
 | [Native `TestAcc`](acceptance-process.md) | selected packages | all | – | – | – | – |
 | [FIPS](acceptance-process.md#fips) | as the non-FIPS selection | all | – | – | – | – |
+| [Newest tools](acceptance-process.md#newest-tools) | – | – | – | every partition and native | – | – |
 | [postgres-next](acceptance-process.md#postgres-next) | – | – | – | `core`, `identity`, native | – | – |
 | [Local platforms](local-platforms.md) | when selected | all | – | – | – | – |
 | [Deployed target](deployed-target.md) | when selected | yes | – | – | – | – |
@@ -99,10 +100,11 @@ the queue gates merges.
 
 Push to `main` runs only `release-please.yml` and the publishing it
 calls, `runner-images.yml` when the image definitions change, and the
-map refresh from the queue's run. Nothing reruns the suite on `main`.
-Nightly runs only what pull requests never run: the VCS providers,
-postgres-next, `objectstore-cloud`, `vendors-upstream.yml` and the map
-drift check. Stress runs on Saturdays. "Approved" means a maintainer
+map refresh from the queue's run. Nothing reruns the suite on a push to
+`main`. Nightly runs only what pull requests never run: the partitions
+and native on the newest tool releases (`nightly.yml`), the VCS
+providers, postgres-next, `objectstore-cloud`, `vendors-upstream.yml`
+and the map drift check. Stress runs on Saturdays. "Approved" means a maintainer
 approves the run once in its GitHub environment. The pre-release trigger
 is decided in #1047.
 
@@ -111,10 +113,11 @@ runners are a separate decision, taken a month after selection is on.
 
 ## Local development
 
-`make test` and `make accept` run the plan for the working tree against
-`origin/main`. `ALL=1` runs everything. `make gate` always runs
-everything. `make accept PARTITION=<name>` still runs one partition in
-full.
+`make test` and `make accept` run everything. `make gate` always runs
+everything. `make accept PARTITION=<name>` runs one partition in full.
+Planned in #1057: `make test` and `make accept` run the plan for the
+working tree against `origin/main`, and `ALL=1` runs everything; neither
+works yet.
 
 ## Diagrams
 

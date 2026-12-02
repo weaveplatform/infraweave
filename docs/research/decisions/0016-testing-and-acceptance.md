@@ -487,13 +487,14 @@ release-please, publishing and the map refresh from the queue's run.
 | `accept-native` | `ubuntu-latest` | `infraweave-lab native`: every `TestAcc` but the features, captures and contract suites included | selected packages | every package | yes |
 | local platform suites | `ubuntu-latest` | `infraweave-lab run policies` on `dockerservices` and `run kubernetes` on `kubecluster` | when selected | both | yes |
 | `deployed` | `ubuntu-latest` | `infraweave-lab run deployed`: the `@target:deployed` features against the server image on `dockerservices` | when selected | yes | yes |
-| `provider-parity` | `ubuntu-latest` | `specref provider-parity` and `TestAccProvider` | when selected | yes | yes |
+| `provider-parity` | `ubuntu-latest` | `specref provider-parity` and `TestAccProvider`; the job joins the gate when the provider exists in `weaveplatform/terraform-provider-infraweave` ([0001](0001-rest-first-spacelift-surface.md)) | when selected | yes | yes |
 | `parity` | `ubuntu-latest` | `make verify-parity` and the state check | decided in #1034 | yes | yes |
 | `fips-unit`, `fips-native` and `fips-<partition>` | `ubuntu-latest` | the same tests with the binary under test built with `GOFIPS140=certified` and every process run with `GODEBUG=fips140=only` ([0013](0013-secrets-at-rest.md#fips-140-3)) | as the non-FIPS selection | every shard | yes, through `fips-only` |
 | `fips-only` | `ubuntu-latest` | stable required aggregate: every shard the plan or the queue names must pass on the exact tested source | yes | yes | yes |
-| `console` | `ubuntu-latest` | `npm ci`, `tsc --strict`, ESLint, Vitest with its coverage thresholds and the production build in `web/console/` ([0023](0023-console.md)) | decided in #1034 | yes | yes |
-| `console-e2e` | `ubuntu-latest` | the Playwright journeys against a real `infraweave all` built with `-cover` ([0023](0023-console.md)) | decided in #1034 | yes | yes |
+| `console` | `ubuntu-latest` | `npm ci`, `tsc --strict`, ESLint, Vitest with its coverage thresholds and the production build in `web/console/`; the job joins the gate when `web/console/` exists ([0023](0023-console.md)) | when selected | yes | yes |
+| `console-e2e` | `ubuntu-latest` | the Playwright journeys against a real `infraweave all` built with `-cover`; the job joins the gate when `web/console/` exists ([0023](0023-console.md)) | when selected | yes | yes |
 | `coverage` | `ubuntu-latest` | `make cover` over every job above except `fips-only` and `console`, whose TypeScript coverage has its own thresholds | no | yes | yes |
+| `nightly` | `ubuntu-latest`, scheduled nightly | `nightly.yml`: every partition and native on `main`, with the Terraform and OpenTofu scenarios against the newest tool releases instead of the pins, which no pull request runs | no | no | no |
 | `postgres-next` | `ubuntu-latest`, scheduled nightly | the `sqltest` suites, `queuetest`, `core` and `identity` on the next PostgreSQL major, its beta or release candidate until it is generally available ([0005](0005-persistence-postgresql.md#engine-and-versions)), selected by `INFRAWEAVE_POSTGRES=next` | no | no | no |
 | `stress` | `ubuntu-latest`, scheduled weekly and on demand | `make accept-stress` on `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and `runs`, reporting the relay's refusals and uploading a failed scenario's evidence | no | no | no |
 | `objectstore-cloud` | `ubuntu-latest`, scheduled nightly | `infraweave-lab run objectstore-cloud`: `objectstoretest` against real Amazon S3, Google Cloud Storage and Azure Blob Storage | no | no | no |
@@ -679,7 +680,7 @@ Each `accept-<partition>` job takes the scenarios its tags select:
 - Every required job is in the `needs` of the `Quality gate` job and, when
   it produces coverage, of `coverage`. The merge queue requires the
   `Quality gate`. On a pull request, a job the plan leaves out does not
-  start; how the gate accepts it is decided in the UNIT-06 ticket.
+  start; how the gate accepts it is decided in UNIT-06 #1056.
 - When a partition approaches its timeout, it splits by tag into two
   required jobs; scenarios are never dropped to fit.
   The Terraform plan-artifact workload, native VCS workflows, other Terraform
