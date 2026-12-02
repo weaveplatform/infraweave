@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 )
 
 // module writes a small module with nested packages to a temporary directory.
@@ -42,6 +43,19 @@ func module(t *testing.T) string {
 		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// NTFS refreshes a directory's entry in its parent's listing lazily, so
+	// after a write into it the listing can hold an older ModTime than Stat
+	// and fstest.TestFS reports a mismatch. Setting the times writes both.
+	// ref: https://go.dev/issue/42637
+	written := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	if err := filepath.WalkDir(root, func(p string, _ fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		return os.Chtimes(p, written, written)
+	}); err != nil {
+		t.Fatal(err)
 	}
 	return root
 }
@@ -74,6 +88,13 @@ func newRecording(t *testing.T) (*session, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Windows cannot remove the recording directory while the recording
+	// is open, and this cleanup runs before the TempDir removal.
+	t.Cleanup(func() {
+		if s.out != nil {
+			_ = s.out.Close()
+		}
+	})
 	return s, root
 }
 
