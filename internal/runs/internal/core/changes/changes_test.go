@@ -9,10 +9,12 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/iac/plan"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/changes"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/read"
@@ -22,16 +24,35 @@ import (
 var errDown = errors.New("down")
 
 // world is one run, the key and bytes of the changes document it
-// recorded, if any, and its stack's vendor, each read failing with the
-// error a test sets.
+// recorded, if any, those of its plan's JSON, the drift marks of its
+// stack, and its stack's vendor, each read failing with the error a test
+// sets.
 type world struct {
 	run                  lifecycle.Run
 	key                  string
 	doc                  []byte
+	planKey              string
+	planDoc              []byte
+	marks                []runsapi.DriftedResource
 	vendor               string
 	getErr, changesErr   error
+	planErr, marksErr    error
 	openErr, settingsErr error
 	opened               []string
+}
+
+func (w *world) Plan(_ context.Context, run lifecycle.Run) (string, bool, error) {
+	if run.ID != w.run.ID {
+		panic("another run's plan")
+	}
+	return w.planKey, w.planKey != "", w.planErr
+}
+
+func (w *world) DriftedResources(_ context.Context, acct kernel.AccountID, stack kernel.ULID) ([]runsapi.DriftedResource, error) {
+	if acct != w.run.Account || stack != w.run.Stack {
+		panic("another stack's drift")
+	}
+	return w.marks, w.marksErr
 }
 
 func (w *world) Get(_ context.Context, acct kernel.AccountID, id kernel.ULID) (lifecycle.Run, error) {
@@ -58,6 +79,9 @@ func (w *world) Open(_ context.Context, store objectstore.Name, key string) (io.
 	w.opened = append(w.opened, key)
 	if w.openErr != nil {
 		return nil, w.openErr
+	}
+	if key == w.planKey {
+		return io.NopCloser(bytes.NewReader(w.planDoc)), nil
 	}
 	return io.NopCloser(bytes.NewReader(w.doc)), nil
 }
@@ -104,7 +128,8 @@ func newWorld(t *testing.T) (*world, *changes.Service, kernel.Principal) {
 
 // TestUnitChangesRead answers the recorded plan's changes, in its order,
 // for the plan phase or no phase, those of one type when the query names
-// it, and none of an apply or drift detection, which open nothing.
+// it, and none of an apply, or of the drift of a run that is no drift
+// detection run, which open nothing.
 func TestUnitChangesRead(t *testing.T) {
 	_, all := recorded(t)
 	adds := []plan.Change{}
@@ -148,6 +173,116 @@ func TestUnitChangesRead(t *testing.T) {
 			if len(w.opened) > 1 || (len(w.opened) == 1) != (c.want.Phase != "") {
 				t.Errorf("%s %s opened %v", op, name, w.opened)
 			}
+		}
+	}
+}
+
+// driftPlan is a plan's JSON whose refresh found one resource removed
+// and one changed outside the tool.
+const driftPlan = `{"format_version":"1.2","resource_drift":[
+	{"address":"local_file.gone","mode":"managed","type":"local_file","name":"gone",
+		"provider_name":"registry.opentofu.org/hashicorp/local","change":{"actions":["delete"]}},
+	{"address":"local_file.edited","mode":"managed","type":"local_file","name":"edited",
+		"provider_name":"registry.opentofu.org/hashicorp/local","change":{"actions":["update"]}}]}`
+
+// newDrift is newWorld whose run is a drift detection run that recorded
+// driftPlan.
+func newDrift(t *testing.T) (*world, *changes.Service, kernel.Principal) {
+	t.Helper()
+	w, s, p := newWorld(t)
+	w.run.DriftDetection = true
+	w.planKey, w.planDoc = "acct/run/PLANNING-5/plan.json", []byte(driftPlan)
+	return w, s, p
+}
+
+// TestUnitChangesDrift answers a drift detection run's drift phase from
+// its plan's JSON: a resource removed outside the tool as a DELETE and
+// one changed as a CHANGE, in the plan's order, those of one type when
+// the query names it, each with the stack's drift marks; and none, with
+// no phase, for a run that is no drift detection run, recorded no plan,
+// found no drift or whose plan is not one this build reads.
+func TestUnitChangesDrift(t *testing.T) {
+	gone := plan.Change{Address: "local_file.gone", Metadata: plan.Metadata{
+		Result: plan.ResultPlanned, Type: plan.TypeDelete,
+	}}
+	edited := plan.Change{Address: "local_file.edited", Metadata: plan.Metadata{
+		Result: plan.ResultPlanned, Type: plan.TypeChange,
+	}}
+	at := time.Unix(1_700_000_000, 0)
+	marks := []runsapi.DriftedResource{
+		{Address: "local_file.gone", DriftedAt: at, Run: kernel.NewULID()},
+		{Address: "other.one", DriftedAt: at.Add(time.Hour), Run: kernel.NewULID()},
+	}
+	marked := map[string]time.Time{"local_file.gone": at, "other.one": at.Add(time.Hour)}
+	none := changes.Set{Changes: []plan.Change{}}
+	for name, c := range map[string]struct {
+		set  func(*world)
+		q    changes.Query
+		want changes.Set
+	}{
+		"drift": {
+			func(w *world) { w.marks = marks }, changes.Query{Phase: changes.PhaseDrift},
+			changes.Set{Phase: changes.PhaseDrift, Changes: []plan.Change{gone, edited}, Drifted: marked},
+		},
+		"deletes": {
+			func(*world) {}, changes.Query{Phase: changes.PhaseDrift, Type: plan.TypeDelete},
+			changes.Set{Phase: changes.PhaseDrift, Changes: []plan.Change{gone}},
+		},
+		"adds": {
+			func(w *world) { w.marksErr = errDown },
+			changes.Query{Phase: changes.PhaseDrift, Type: plan.TypeAdd},
+			changes.Set{Phase: changes.PhaseDrift, Changes: []plan.Change{}},
+		},
+		"another run": {
+			func(w *world) { w.run.DriftDetection = false },
+			changes.Query{Phase: changes.PhaseDrift}, none,
+		},
+		"no plan": {
+			func(w *world) { w.planKey = "" }, changes.Query{Phase: changes.PhaseDrift}, none,
+		},
+		"no drift": {
+			func(w *world) { w.planDoc = []byte(`{"format_version":"1.2"}`) },
+			changes.Query{Phase: changes.PhaseDrift}, none,
+		},
+		"malformed": {
+			func(w *world) { w.planDoc = []byte(`{`) }, changes.Query{Phase: changes.PhaseDrift}, none,
+		},
+		"another format": {
+			func(w *world) { w.planDoc = []byte(`{"format_version":"9.0"}`) },
+			changes.Query{Phase: changes.PhaseDrift}, none,
+		},
+	} {
+		w, s, p := newDrift(t)
+		c.set(w)
+		got, err := s.Entities(t.Context(), p, w.run.ID.String(), c.q)
+		if err != nil || !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s = %+v, %v, want %+v", name, got, err, c.want)
+		}
+	}
+
+	// A planned change of a marked address carries the mark too.
+	w, s, p := newDrift(t)
+	w.marks = []runsapi.DriftedResource{{Address: "terraform_data.add", DriftedAt: at}}
+	got, err := s.Entities(t.Context(), p, w.run.ID.String(), changes.Query{})
+	if err != nil || got.Phase != changes.PhasePlan || len(got.Drifted) != 1 ||
+		!got.Drifted["terraform_data.add"].Equal(at) {
+		t.Errorf("a plan's changes of a drifted stack = %+v, %v", got.Drifted, err)
+	}
+
+	for name, c := range map[string]struct {
+		set  func(*world)
+		want error
+	}{
+		"key read": {func(w *world) { w.planErr = errDown }, errDown},
+		"expired":  {func(w *world) { w.openErr = objectstore.ErrNotFound }, changes.ErrExpired},
+		"open":     {func(w *world) { w.openErr = errDown }, errDown},
+		"marks":    {func(w *world) { w.marksErr = errDown }, errDown},
+	} {
+		w, s, p := newDrift(t)
+		c.set(w)
+		_, err := s.Entities(t.Context(), p, w.run.ID.String(), changes.Query{Phase: changes.PhaseDrift})
+		if !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
 		}
 	}
 }

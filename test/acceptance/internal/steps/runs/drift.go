@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,7 +20,8 @@ import (
 // schedules.drift jobs the scheduler's tickers enqueued for it, one per
 // unique key of the stack and its fire time, the runs each fire and each
 // reconciliation created, which carry drift-detection/<stack> as their
-// trigger, and the drift_detected events the outbox holds of the stack. A
+// trigger, the drift_detected events the outbox holds of the stack, and
+// the drift marks a stack's view and a run's changes show. A
 // stack's drift detection "falls due" as a schedule does: its next fire
 // time is set to now, so a scenario reaches a cron time without waiting
 // for it.
@@ -41,6 +43,145 @@ func (d *driftSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the stack "([\w-]+)"'s drift_detected event names the run "(\w+)" and the resources "([^"]*)"$`,
 		d.event)
 	sc.Step(`^the answer's drift detection, its nextSchedule (aside|left out|set), is '([^']*)'$`, d.view)
+	sc.Step(`^the answer shows the stack "([\w-]+)" (not drifted|drifted by the run "(\w+)")$`, d.marked)
+	sc.Step(`^the answer's edges are the (DRIFT|PLAN) changes "([^"]*)"$`, d.changes)
+	sc.Step(`^the answer's change of "([^"]+)" drifted at a time kept as "(\w+)"$`, d.keepDrifted)
+	sc.Step(`^the answer's change of "([^"]+)" drifted at the time kept as "(\w+)"$`, d.driftedAt)
+	sc.Step(`^the answer's change of "([^"]+)" is not drifted$`, d.notDrifted)
+}
+
+// marked checks the stack slug in the last answer, a stack or a page of
+// a stack search: drifted by the run kept as run, its isDrifted true and
+// its driftDetectedBy the run's ID, or not drifted, with neither.
+func (d *driftSteps) marked(slug, how, run string) error {
+	type stack struct {
+		ID              string  `json:"id"`
+		IsDrifted       bool    `json:"isDrifted"`
+		DriftDetectedBy *string `json:"driftDetectedBy"`
+	}
+	var body struct {
+		stack
+		Edges []struct {
+			Node stack `json:"node"`
+		} `json:"edges"`
+	}
+	last := d.w.Last()
+	if err := json.Unmarshal(last.Body, &body); err != nil {
+		return fmt.Errorf("%w: answered %d %s", harness.ErrStep, last.Status, last.Body)
+	}
+	found := []stack{body.stack}
+	for _, e := range body.Edges {
+		found = append(found, e.Node)
+	}
+	for _, st := range found {
+		if st.ID != slug {
+			continue
+		}
+		by := ""
+		if st.DriftDetectedBy != nil {
+			by = *st.DriftDetectedBy
+		}
+		if how == "not drifted" && (st.IsDrifted || st.DriftDetectedBy != nil) ||
+			how != "not drifted" && (!st.IsDrifted || by != d.w.IDs[run]) {
+			return fmt.Errorf("%w: stack %s has isDrifted %t and driftDetectedBy %q", harness.ErrStep,
+				slug, st.IsDrifted, by)
+		}
+		return nil
+	}
+	return fmt.Errorf("%w: no stack %s in %d %s", harness.ErrStep, slug, last.Status, last.Body)
+}
+
+// driftedChanges is a page of changes-v2 with each entity's drifted
+// time.
+type driftedChanges struct {
+	Edges []struct {
+		Node struct {
+			Entity struct {
+				ID      string `json:"id"`
+				Drifted *int64 `json:"drifted"`
+			} `json:"entity"`
+			Phase string `json:"phase"`
+			Type  string `json:"type"`
+		} `json:"node"`
+	} `json:"edges"`
+}
+
+// changes checks that the last answer, a page of changes-v2, lists want,
+// comma-separated, in order, each an address and its change's type, as
+// "local_file.marker DELETE", every one of phase.
+func (d *driftSteps) changes(phase, want string) error {
+	var page driftedChanges
+	last := d.w.Last()
+	if err := json.Unmarshal(last.Body, &page); err != nil {
+		return fmt.Errorf("%w: answered %d %s", harness.ErrStep, last.Status, last.Body)
+	}
+	got := make([]string, 0, len(page.Edges))
+	for _, e := range page.Edges {
+		if e.Node.Phase != phase {
+			return fmt.Errorf("%w: the change of %s is of the phase %s, want %s", harness.ErrStep,
+				e.Node.Entity.ID, e.Node.Phase, phase)
+		}
+		got = append(got, e.Node.Entity.ID+" "+e.Node.Type)
+	}
+	if strings.Join(got, ", ") != want {
+		return fmt.Errorf("%w: the changes are %q, want %q", harness.ErrStep, got, want)
+	}
+	return nil
+}
+
+// driftedOf reads the drifted time of the change of address in the last
+// answer, a page of changes-v2; nil when the entity has none.
+func (d *driftSteps) driftedOf(address string) (*int64, error) {
+	var page driftedChanges
+	last := d.w.Last()
+	if err := json.Unmarshal(last.Body, &page); err != nil {
+		return nil, fmt.Errorf("%w: answered %d %s", harness.ErrStep, last.Status, last.Body)
+	}
+	for _, e := range page.Edges {
+		if e.Node.Entity.ID == address {
+			return e.Node.Entity.Drifted, nil
+		}
+	}
+	return nil, fmt.Errorf("%w: no change of %s in %s", harness.ErrStep, address, last.Body)
+}
+
+// keepDrifted keeps the drifted time of the change of address as name.
+func (d *driftSteps) keepDrifted(address, name string) error {
+	at, err := d.driftedOf(address)
+	if err != nil {
+		return err
+	}
+	if at == nil || *at <= 0 {
+		return fmt.Errorf("%w: the change of %s has no drifted time", harness.ErrStep, address)
+	}
+	d.w.IDs[name] = strconv.FormatInt(*at, 10)
+	return nil
+}
+
+// driftedAt checks that the change of address drifted at the time kept as
+// name, the first time drift was detected on it.
+func (d *driftSteps) driftedAt(address, name string) error {
+	at, err := d.driftedOf(address)
+	if err != nil {
+		return err
+	}
+	if at == nil || strconv.FormatInt(*at, 10) != d.w.IDs[name] {
+		return fmt.Errorf("%w: the change of %s drifted at %v, want %s", harness.ErrStep, address, at,
+			d.w.IDs[name])
+	}
+	return nil
+}
+
+// notDrifted checks that the change of address has no drifted time.
+func (d *driftSteps) notDrifted(address string) error {
+	at, err := d.driftedOf(address)
+	if err != nil {
+		return err
+	}
+	if at != nil {
+		return fmt.Errorf("%w: the change of %s drifted at %d", harness.ErrStep, address, *at)
+	}
+	return nil
 }
 
 // view checks the last answer's integrations.driftDetection, a stack's,

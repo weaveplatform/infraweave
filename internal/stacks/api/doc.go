@@ -16,7 +16,7 @@
 // what the stack view reads of the configuration domain, a back edge that
 // domain implements, with AttachedContext and ConfigElement its answers,
 // and StackStatus what it reads of the runs domain, the run blocking each
-// stack. StackAwsAttachments is what it reads of the cloud domain, the
+// stack, each stack's outputs and the run that found it drifted. StackAwsAttachments is what it reads of the cloud domain, the
 // AwsAttachment list of each stack its caller may read, and StackSchedules
 // what it reads of the schedules domain, each stack's Schedule list and
 // its DriftDetection configuration. StackDestroyer is what a delete with destroyResources creates its

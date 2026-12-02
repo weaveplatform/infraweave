@@ -393,7 +393,7 @@ func (s Server) scheduling(ctx context.Context, acct kernel.AccountID, ids []ker
 // views are all as p sees them: the actions p holds in each one's space,
 // whether p has starred it, its space by slug, its attached contexts and
 // own and resolved config elements, the run blocking it, its outputs,
-// whether its state is rolled back, its dependencies whose both stacks p
+// the run that found it drifted, whether its state is rolled back, its dependencies whose both stacks p
 // may read, its schedules and drift detection, read for all at once, and
 // a Terragrunt stack's effective versions, each vendor and constraint
 // resolved once.
@@ -453,6 +453,10 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 	if err != nil {
 		return nil, err //nolint:wrapcheck // as above
 	}
+	drifted, err := s.edges.status.Drifted(ctx, p.AccountID, ids)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // as above
+	}
 	rolledBack, err := s.edges.rollbacks.RolledBack(ctx, p.AccountID, ids)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the state domain names the read
@@ -509,6 +513,10 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 		}
 		if d, ok := detections[st.ID]; ok {
 			v.Integrations = integrationsView(v.AttachedAwsIntegrations, d)
+		}
+		if run, ok := drifted[st.ID]; ok {
+			id := run.String()
+			v.IsDrifted, v.DriftDetectedBy = true, &id
 		}
 		if b, ok := blockers[st.ID]; ok {
 			v.Blocker = &api.RunRef{Id: b.Run.String()}

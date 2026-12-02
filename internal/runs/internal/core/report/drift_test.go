@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -85,10 +86,12 @@ const drifted = `{"format_version":"1.2","resource_drift":[{"address":"local_fil
 	"change":{"actions":["delete"]}}]}`
 
 // TestUnitDriftFinish checks a drift detection run's finish: a plan that
-// found drift appends drift_detected on the stack, naming the run, its
-// trigger and each resource, and hands the hook its addresses; a plan
-// without drift, an unreadable one and no plan at all hand the hook none
-// and append nothing.
+// found drift marks its resources drifted at the finish's time, appends
+// drift_detected on the stack, naming the run, its trigger and each
+// resource, and hands the hook its addresses; a plan without drift
+// clears the stack's marks, and it, an unreadable plan and no plan at
+// all hand the hook none and append nothing, the last two leaving the
+// marks alone.
 func TestUnitDriftFinish(t *testing.T) {
 	d := newDriftWorld(drifted, true)
 	got, err := d.finish(t)
@@ -111,6 +114,11 @@ func TestUnitDriftFinish(t *testing.T) {
 	if h.Run != d.s.run.ID || h.Stack != d.s.run.Stack || h.Commit != "abc" || len(h.Addresses) != 1 {
 		t.Errorf("hook %+v", h)
 	}
+	if !reflect.DeepEqual(d.s.drift, []driftWrite{
+		{addresses: []string{"local_file.x"}, at: time.Unix(1_000, 0).UTC()},
+	}) {
+		t.Errorf("the marks of a run that found drift = %+v", d.s.drift)
+	}
 	for name, doc := range map[string]string{
 		"no drift":      `{"format_version":"1.2","resource_drift":[]}`,
 		"malformed":     `{`,
@@ -122,13 +130,102 @@ func TestUnitDriftFinish(t *testing.T) {
 			len(d.h.got[0].Addresses) != 0 {
 			t.Errorf("%s: %v, events %d, hooks %+v", name, err, len(d.ev.appended), d.h.got)
 		}
+		cleared := len(d.s.drift) == 1 && len(d.s.drift[0].addresses) == 0 && !d.s.drift[0].cleared
+		if name == "no drift" && !cleared || name != "no drift" && len(d.s.drift) != 0 {
+			t.Errorf("%s: the marks were written as %+v", name, d.s.drift)
+		}
 	}
 	d = newDriftWorld(drifted, true)
 	d.s.run.TriggeredBy = ""
 	delete(d.o.contents, "run-artifacts/"+d.s.run.Account.String()+"/"+d.s.run.ID.String()+"/PLANNING-2/"+
 		report.PlanDocument)
-	if _, err := d.finish(t); err != nil || len(d.ev.appended) != 0 {
-		t.Errorf("a recorded plan the store lacks: %v", err)
+	if _, err := d.finish(t); err != nil || len(d.ev.appended) != 0 || len(d.s.drift) != 0 {
+		t.Errorf("a recorded plan the store lacks: %v, marks %+v", err, d.s.drift)
+	}
+}
+
+// repairs is a plan's JSON that changes a.b in place, leaves c.d alone,
+// reads data.x.y, moves e.old to e.new and creates f.g.
+const repairs = `{"format_version":"1.2","resource_changes":[
+	{"address":"a.b","mode":"managed","change":{"actions":["update"]}},
+	{"address":"c.d","mode":"managed","change":{"actions":["no-op"]}},
+	{"address":"data.x.y","mode":"data","change":{"actions":["read"]}},
+	{"address":"e.new","previous_address":"e.old","mode":"managed","change":{"actions":["no-op"]}},
+	{"address":"f.g","mode":"managed","change":{"actions":["create"]}}]}`
+
+// newRepair is a tracked run in APPLYING that recorded its outputs and,
+// while planning, the plan's JSON doc.
+func newRepair(doc string) *world {
+	w := newWorld(kernel.RunTypeTracked, kernel.RunStateApplying)
+	w.applied(`{}`)
+	w.s.plan = w.s.run.Account.String() + "/" + w.s.run.ID.String() + "/PLANNING-1/" +
+		report.PlanDocument
+	w.o.contents["run-artifacts/"+w.s.plan] = doc
+	return w
+}
+
+// TestUnitApplyClearsDrift checks that a tracked run's succeeded apply
+// clears the drift marks of the addresses its plan changes, a moved
+// resource's under both its addresses, and none for a plan that changes
+// nothing, one it cannot read, one retention removed or none at all; that
+// a failed apply clears none; that a destroy run's succeeded destroy
+// clears every mark of its stack; and that a failed read or write fails
+// the report.
+func TestUnitApplyClearsDrift(t *testing.T) {
+	apply := func(w *world, ev workersapi.ReportEvent) error {
+		_, err := w.report(t, 2, kernel.RunStateApplying, ev)
+		return err
+	}
+	w := newRepair(repairs)
+	if err := apply(w, workersapi.ReportSucceeded); err != nil || !reflect.DeepEqual(w.s.drift,
+		[]driftWrite{{cleared: true, addresses: []string{"a.b", "e.new", "e.old", "f.g"}}}) {
+		t.Errorf("an apply cleared %+v, %v", w.s.drift, err)
+	}
+	w = newRepair(repairs)
+	if err := apply(w, workersapi.ReportFailed); err != nil || len(w.s.drift) != 0 {
+		t.Errorf("a failed apply cleared %+v, %v", w.s.drift, err)
+	}
+	for name, change := range map[string]func(*world){
+		"no changes": func(w *world) {
+			w.o.contents["run-artifacts/"+w.s.plan] = `{"format_version":"1.2","resource_changes":[
+				{"address":"c.d","mode":"managed","change":{"actions":["no-op"]}}]}`
+		},
+		"another format": func(w *world) {
+			w.o.contents["run-artifacts/"+w.s.plan] = `{"format_version":"9.0"}`
+		},
+		"expired": func(w *world) { delete(w.o.contents, "run-artifacts/"+w.s.plan) },
+		"no plan": func(w *world) { w.s.plan = "" },
+	} {
+		w := newRepair(repairs)
+		change(w)
+		if err := apply(w, workersapi.ReportSucceeded); err != nil || len(w.s.drift) != 0 {
+			t.Errorf("%s: cleared %+v, %v", name, w.s.drift, err)
+		}
+	}
+	for name, change := range map[string]func(*world){
+		"planned": func(w *world) { w.s.fail = "Planned again" },
+		"open":    func(w *world) { w.o.failAgain = w.s.plan },
+		"clear":   func(w *world) { w.s.fail = "ClearDrifted" },
+	} {
+		// The outputs' descriptions read the plan first, so each read
+		// fails the second time, which is the repair's.
+		w := newRepair(repairs)
+		change(w)
+		if err := apply(w, workersapi.ReportSucceeded); !errors.Is(err, errDown) || len(w.m.reqs) != 0 {
+			t.Errorf("%s: %v, moved %+v", name, err, w.m.reqs)
+		}
+	}
+
+	w = newWorld(kernel.RunTypeDestroy, kernel.RunStateDestroying)
+	if _, err := w.report(t, 2, kernel.RunStateDestroying, workersapi.ReportSucceeded); err != nil ||
+		len(w.s.drift) != 1 || w.s.drift[0].cleared || len(w.s.drift[0].addresses) != 0 {
+		t.Errorf("a destroy left the marks %+v, %v", w.s.drift, err)
+	}
+	w = newWorld(kernel.RunTypeDestroy, kernel.RunStateDestroying)
+	w.s.fail = "ReplaceDrift"
+	if _, err := w.report(t, 2, kernel.RunStateDestroying, workersapi.ReportSucceeded); !errors.Is(err,
+		errDown) || len(w.m.reqs) != 0 {
+		t.Errorf("a destroy whose marks fail to clear: %v, moved %+v", err, w.m.reqs)
 	}
 }
 
@@ -146,6 +243,7 @@ func TestUnitDriftFinishFails(t *testing.T) {
 		"stack":    {true, func(d *driftWorld) { d.st.err = errDown }},
 		"outbox":   {true, func(d *driftWorld) { d.ev.err = errDown }},
 		"hook":     {true, func(d *driftWorld) { d.h.err = errDown }},
+		"marks":    {true, func(d *driftWorld) { d.s.fail = "ReplaceDrift" }},
 		"unbound":  {false, func(*driftWorld) {}},
 	} {
 		d := newDriftWorld(drifted, tc.events)

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/iac/plan"
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -15,6 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/page"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/changes"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/read"
@@ -22,10 +24,14 @@ import (
 )
 
 // planned is one run whose changes document is doc, nil for a run that
-// has not planned, on a stack of vendor; open fails with openErr.
+// has not planned, and whose plan's JSON is plan, nil for one that
+// recorded none, on a stack of vendor whose drift marks are marks; open
+// fails with openErr.
 type planned struct {
 	run     lifecycle.Run
 	doc     []byte
+	plan    []byte
+	marks   []runsapi.DriftedResource
 	vendor  string
 	openErr error
 }
@@ -38,9 +44,20 @@ func (p *planned) Changes(context.Context, lifecycle.Run) (string, bool, error) 
 	return "changes.json", p.doc != nil, nil
 }
 
-func (p *planned) Open(context.Context, objectstore.Name, string) (io.ReadCloser, error) {
+func (p *planned) Plan(context.Context, lifecycle.Run) (string, bool, error) {
+	return "plan", p.plan != nil, nil
+}
+
+func (p *planned) DriftedResources(context.Context, kernel.AccountID, kernel.ULID) ([]runsapi.DriftedResource, error) {
+	return p.marks, nil
+}
+
+func (p *planned) Open(_ context.Context, _ objectstore.Name, key string) (io.ReadCloser, error) {
 	if p.openErr != nil {
 		return nil, p.openErr
+	}
+	if key == "plan" {
+		return io.NopCloser(bytes.NewReader(p.plan)), nil
 	}
 	return io.NopCloser(bytes.NewReader(p.doc)), nil
 }
@@ -136,6 +153,69 @@ func TestUnitRunChangesV2(t *testing.T) {
 	if body := res.(api.RunChangesV2200JSONResponse).Body; err != nil || body.Edges == nil ||
 		len(body.Edges) != 0 || body.PageInfo != (api.PageInfo{}) {
 		t.Errorf("a run that has not planned = %+v, %v", body, err)
+	}
+}
+
+// TestUnitRunChangesDrift answers a drift detection run's DRIFT phase
+// from its plan's JSON, in both reads, and each entity's drifted time,
+// in the plan phase too, only while its address is marked drifted.
+func TestUnitRunChangesDrift(t *testing.T) {
+	p, s, ctx := changesOf(t)
+	p.run.DriftDetection = true
+	p.plan = []byte(`{"format_version":"1.2","resource_drift":[
+		{"address":"local_file.gone","mode":"managed","type":"local_file","name":"gone",
+			"provider_name":"registry.opentofu.org/hashicorp/local","change":{"actions":["delete"]}},
+		{"address":"module.app.local_file.edited","mode":"managed","type":"local_file",
+			"name":"edited","provider_name":"registry.opentofu.org/hashicorp/local",
+			"change":{"actions":["update"]}}]}`)
+	p.marks = []runsapi.DriftedResource{
+		{Address: "local_file.gone", DriftedAt: time.Unix(1_700_000_000, 0)},
+		{Address: "terraform_data.add", DriftedAt: time.Unix(1_700_000_060, 0)},
+	}
+	run, drift := p.run.ID.String(), api.EntityChangePhaseDRIFT
+	res, err := s.RunChangesV2(ctx, api.RunChangesV2RequestObject{
+		RunId: run, Params: api.RunChangesV2Params{
+			Input: api.EntityChangeCollectionInputV2{ChangePhase: &drift},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	edges := res.(api.RunChangesV2200JSONResponse).Body.Edges
+	if len(edges) != 2 {
+		t.Fatalf("the drift phase = %+v", edges)
+	}
+	gone, edited := edges[0].Node, edges[1].Node
+	if gone.Phase != drift || gone.Type != api.EntityChangeTypeDELETE ||
+		gone.Entity.Id != "local_file.gone" || gone.Entity.Drifted == nil ||
+		*gone.Entity.Drifted != 1_700_000_000 {
+		t.Errorf("a resource removed outside the tool = %+v, drifted %v", gone, gone.Entity.Drifted)
+	}
+	if edited.Phase != drift || edited.Type != api.EntityChangeTypeCHANGE ||
+		edited.Entity.Id != "module.app.local_file.edited" || edited.Entity.Parent != "module.app" ||
+		edited.Entity.Drifted != nil {
+		t.Errorf("a resource changed outside the tool, its mark cleared = %+v", edited)
+	}
+
+	v3, err := s.RunChangesV3(ctx, api.RunChangesV3RequestObject{
+		RunId: run, Params: api.RunChangesV3Params{Input: api.EntityChangesInputV3{ChangePhase: &drift}},
+	})
+	if body := v3.(api.RunChangesV3200JSONResponse).Body; err != nil || len(body) != 1 ||
+		len(body[0].Resources) != 2 || body[0].Resources[0].Address != "local_file.gone" ||
+		body[0].Resources[0].Metadata.Type != api.EntityChangeTypeDELETE {
+		t.Errorf("the drift phase's resources = %+v, %v", body, err)
+	}
+
+	res, err = s.RunChangesV2(ctx, api.RunChangesV2RequestObject{RunId: run})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range res.(api.RunChangesV2200JSONResponse).Body.Edges {
+		marked := e.Node.Entity.Id == "terraform_data.add"
+		if e.Node.Phase != api.EntityChangePhasePLAN || (e.Node.Entity.Drifted != nil) != marked ||
+			marked && *e.Node.Entity.Drifted != 1_700_000_060 {
+			t.Errorf("the planned change of %s: drifted %v", e.Node.Entity.Id, e.Node.Entity.Drifted)
+		}
 	}
 }
 

@@ -13,11 +13,14 @@
 // cloudapi.Credentials, a back edge, so each handover hands its phase the
 // cloud credentials of its stack's attachments. Surfaces adds run to the configuration domain's environment
 // surface, for the expression registry internal/app builds. Purge deletes
-// a deleted account's runs, transitions, run locks, tracked runs and
-// outputs PurgeBatch rows at a time, as internal/app's runs.purge consumer
+// a deleted account's runs, transitions, run locks, tracked runs,
+// outputs and drift PurgeBatch rows at a time, as internal/app's runs.purge consumer
 // of accessapi.Deleted. StackStatus
 // is the stacksapi.StackStatus internal/app binds in the stacks domain,
-// the back edge the stack view reads each stack's blocker through, and
+// the back edge the stack view reads each stack's blocker, outputs and
+// the run that found it drifted through; DriftedResources is the
+// runsapi.DriftedResources the resources domain reads each stack's
+// drifted resources through; and
 // StackDestroyer the stacksapi.StackDestroyer it binds there, the back
 // edge a stack's delete with destroyResources creates its destroy run
 // through; RuntimeConfigs is the runsapi.RuntimeConfigs internal/app hands

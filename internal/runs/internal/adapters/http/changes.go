@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/iac/plan"
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -63,7 +64,7 @@ func (s Server) RunChangesV2(ctx context.Context, req api.RunChangesV2RequestObj
 		// A string key and ID, so never an error.
 		cursor, _ := page.Encode(changesList, kernel.Cursor[string]{Key: c.Address, ID: req.RunId})
 		out.Edges = append(out.Edges, api.EntityChangeConnectionV2{
-			Cursor: cursor, Node: entityChange(set.Phase, c),
+			Cursor: cursor, Node: entityChange(set.Phase, c, set.Drifted),
 		})
 	}
 	if n := len(out.Edges); n > 0 {
@@ -111,8 +112,14 @@ func query(phase *api.EntityChangePhase, typ *api.EntityChangeType) changes.Quer
 // entityChange is c, a change of phase, as changes-v2 answers it: the
 // entity's ID is its address, and its address, name, parent and type are
 // the address's parts. An address that does not split is its own name.
-func entityChange(phase changes.Phase, c plan.Change) api.EntityChangeV2 {
+// Its drifted time is when drift was first detected on its address,
+// which drifted holds while the address is marked drifted.
+func entityChange(phase changes.Phase, c plan.Change, drifted map[string]time.Time) api.EntityChangeV2 {
 	entity := api.ManagedEntityV2{Id: c.Address, Address: c.Address, Name: c.Address}
+	if at, ok := drifted[c.Address]; ok {
+		u := unix(at.Unix())
+		entity.Drifted = &u
+	}
 	if e, ok := plan.EntityOf(c.Address); ok {
 		entity.Address, entity.Name, entity.Parent, entity.Type = e.Local(), e.Name, e.Module,
 			e.Type

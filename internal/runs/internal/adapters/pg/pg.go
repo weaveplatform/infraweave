@@ -36,8 +36,8 @@ func Stream() migrate.Stream {
 }
 
 // Held are the runs columns that hold other domains' rows: a run's
-// account, and the stack each run, run lock, tracked run and output
-// names.
+// account, and the stack each run, run lock, tracked run, output, drift
+// and drifted resource names.
 func Held() []integrity.Held {
 	stack := []string{"account_id", "stack_id"}
 	return []integrity.Held{
@@ -47,6 +47,8 @@ func Held() []integrity.Held {
 		{Entity: "stack", Table: "stack_run_locks", Columns: stack},
 		{Entity: "stack", Table: "stack_run_state", Columns: stack},
 		{Entity: "stack", Table: "stack_outputs", Columns: stack},
+		{Entity: "stack", Table: "stack_drift", Columns: stack},
+		{Entity: "stack", Table: "stack_drifted_resources", Columns: stack},
 	}
 }
 
@@ -139,14 +141,16 @@ func (s *Store) RunOf(ctx context.Context, run kernel.ULID) (core.Run, bool, err
 	return r, true, nil
 }
 
-// DeleteStack deletes acct's stack's outputs, tracked run, run lock and
-// runs, whose transitions go with them, in the context's transaction. The
+// DeleteStack deletes acct's stack's outputs, drift, tracked run, run lock
+// and runs, whose transitions go with them, in the context's transaction. The
 // rows keyed by the stack go by its ID, not by cascade alone, so none is
 // left even when the run it names belongs to another stack.
 func (s *Store) DeleteStack(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) error {
 	q := tx.Q(ctx, s.db)
 	for _, stmt := range []string{
 		`DELETE FROM stack_outputs WHERE account_id = $1 AND stack_id = $2`,
+		`DELETE FROM stack_drifted_resources WHERE account_id = $1 AND stack_id = $2`,
+		`DELETE FROM stack_drift WHERE account_id = $1 AND stack_id = $2`,
 		`DELETE FROM stack_run_state WHERE account_id = $1 AND stack_id = $2`,
 		`DELETE FROM stack_run_locks WHERE account_id = $1 AND stack_id = $2`,
 		`DELETE FROM runs WHERE account_id = $1 AND stack_id = $2`,

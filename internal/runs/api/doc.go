@@ -5,7 +5,9 @@
 // detection run that finds drift appends as it finishes, with
 // DriftDetectedSchema its schema, and DriftHook, which another domain
 // implements to act on each drift detection run's finish in its
-// transaction, given its Drift; RunSources, what a handover and a
+// transaction, given its Drift; DriftedResources, which reads the
+// resources of a stack that drift detection marked drifted, each a
+// DriftedResource with when drift was first detected on it; RunSources, what a handover and a
 // run's end ask of the vcs domain, including bounded repository file reads,
 // a back edge that domain implements; and
 // StateAccess, which decides from a run's current state its StateGrant on
@@ -36,5 +38,6 @@
 // It imports the standard library and internal/kernel. The domains above
 // runs in the declared graph import it, the vcs domain implements
 // RunSources, the schedules domain DriftHook, and the runs domain implements StateAccess, StackRuns and
-// RunEnds, CommitRuns, CheckFacts, PlanningLogs and RuntimeConfigs.
+// RunEnds, CommitRuns, CheckFacts, PlanningLogs, RuntimeConfigs and
+// DriftedResources.
 package api

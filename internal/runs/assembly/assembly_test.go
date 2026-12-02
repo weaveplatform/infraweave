@@ -21,7 +21,8 @@ import (
 func TestUnitDomain(t *testing.T) {
 	d := New(Deps{})
 	if d.StackStatus() == nil || d.StackGuard() == nil ||
-		any(d.StackStatus()) != any(d.StackGuard()) {
+		any(d.StackStatus()) != any(d.StackGuard()) ||
+		any(d.DriftedResources()) != any(d.StackStatus()) {
 		t.Error("the status and the guard are not the domain's service")
 	}
 	if Stream().Name != pg.StreamName || !reflect.DeepEqual(Held(), pg.Held()) ||

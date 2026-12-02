@@ -2,10 +2,14 @@
 // runChangesV2 and runChangesV3 operations answer. A run's worker uploads
 // changes.json after planning, sealed with the run's artifact key; the
 // service opens the one the run recorded last while planning, which
-// blob_objects unseals, and decodes it with internal/iac/plan. Only the
-// plan records changes yet, so it is a run's latest phase and an apply or
-// drift detection has none. A run that has not planned has no changes;
-// one whose document retention removed answers ErrExpired.
+// blob_objects unseals, and decodes it with internal/iac/plan. An apply
+// records no changes, so the plan is a run's latest phase. A drift
+// detection run's DRIFT phase lists the resources its plan's JSON names
+// as changed outside the tool, removed ones as DELETE and others as
+// CHANGE. A run that has not planned has no changes; one whose document
+// retention removed answers ErrExpired. Each Set with changes carries
+// when drift was first detected on each address of the run's stack that
+// is marked drifted, for the entity's drifted time.
 //
 // Service.Resources serves Terraform and OpenTofu stacks alone, refusing
 // another vendor's run as a *kernel.Invalid; Service.Entities serves
@@ -24,6 +28,6 @@
 // # Dependencies
 //
 // It imports internal/iac and its plan, internal/kernel,
-// platform/objectstore, stacksapi and the domain's lifecycle and read
-// packages. The domain's assembly constructs it over the pg adapter.
+// platform/objectstore, runsapi, stacksapi and the domain's lifecycle and
+// read packages. The domain's assembly constructs it over the pg adapter.
 package changes

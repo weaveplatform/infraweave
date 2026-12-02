@@ -17,17 +17,29 @@ import (
 
 // driftFinished acts on run, a drift detection run the plan decision
 // finished, in the decision's transaction: it reads the drift its plan
-// found, appends drift_detected when there is any, and hands the drift
-// to each bound runsapi.DriftHook, which a run without drift reaches too.
-// run is the run as it was in PLANNING, whose plan's JSON the drift is
-// read from.
+// found, marks the stack and those resources drifted, or clears the
+// stack's marks when the plan found none, appends drift_detected when
+// there is any, and hands the drift to each bound runsapi.DriftHook,
+// which a run without drift reaches too. run is the run as it was in
+// PLANNING, whose plan's JSON the drift is read from. A run whose plan
+// could not be read leaves the stack's marks as they are, since it
+// learned nothing about them.
 //
 // ref: decision 0015 § "One event model"
 // ref: decision 0008 § "Phases, reports and the plan decision"
 func (s *Service) driftFinished(ctx context.Context, run lifecycle.Run) error {
-	drifted, err := s.drifted(ctx, run)
+	drifted, read, err := s.drifted(ctx, run)
 	if err != nil {
 		return err
+	}
+	if read {
+		addresses := make([]string, 0, len(drifted))
+		for _, r := range drifted {
+			addresses = append(addresses, r.Address)
+		}
+		if err := s.d.Store.ReplaceDrift(ctx, run, addresses, s.d.Now().UTC()); err != nil {
+			return err //nolint:wrapcheck // the store names the write
+		}
 	}
 	if len(drifted) > 0 {
 		if err := s.driftDetected(ctx, run, drifted); err != nil {
@@ -53,14 +65,15 @@ func (s *Service) driftFinished(ctx context.Context, run lifecycle.Run) error {
 }
 
 // drifted reads the resources the plan's JSON run recorded while
-// planning found changed outside the tool. A run that recorded no plan
-// JSON at that version, or one this server cannot read as a single
-// plan, such as a Terragrunt units plan, found none: the run has no plan
-// to repair from, and failing its finish would only repeat the report.
-func (s *Service) drifted(ctx context.Context, run lifecycle.Run) ([]plan.Drifted, error) {
+// planning found changed outside the tool, and whether it read that
+// plan. A run that recorded no plan JSON at that version, or one this
+// server cannot read as a single plan, such as a Terragrunt units plan,
+// found none and read no plan: the run has no plan to repair from, and
+// failing its finish would only repeat the report.
+func (s *Service) drifted(ctx context.Context, run lifecycle.Run) ([]plan.Drifted, bool, error) {
 	ok, err := s.d.Store.Recorded(ctx, run, run.Version, workersapi.UploadArtifact, PlanDocument)
 	if err != nil || !ok {
-		return nil, err //nolint:wrapcheck // the store names the read
+		return nil, false, err //nolint:wrapcheck // the store names the read
 	}
 	var p plan.Plan
 	err = s.read(ctx, key(run, PlanDocument), func(r io.Reader) (err error) {
@@ -70,11 +83,51 @@ func (s *Service) drifted(ctx context.Context, run lifecycle.Run) ([]plan.Drifte
 	switch {
 	case errors.Is(err, plan.ErrMalformed), errors.Is(err, plan.ErrFormat),
 		errors.Is(err, plan.ErrTooLarge), errors.Is(err, objectstore.ErrNotFound):
-		return nil, nil
+		return nil, false, nil
 	case err != nil:
-		return nil, fmt.Errorf("runs: read the drift of run %s: %w", run.ID, err)
+		return nil, false, fmt.Errorf("runs: read the drift of run %s: %w", run.ID, err)
 	}
-	return p.Drift, nil
+	return p.Drift, true, nil
+}
+
+// repaired clears, in the report's transaction, the drift marks of the
+// addresses run's apply changed: those its plan's JSON, recorded while
+// planning, lists with a change other than a no-op or a read, a moved
+// resource under both its addresses. A mark the apply did not touch
+// stays until the stack's next drift detection run replaces the set. A
+// run whose plan retention removed, or one this server cannot read as a
+// single plan, clears none, since what it changed is not known.
+func (s *Service) repaired(ctx context.Context, run lifecycle.Run) error {
+	planned, ok, err := s.d.Store.Planned(ctx, run, PlanDocument)
+	if err != nil || !ok {
+		return err //nolint:wrapcheck // the store names the read
+	}
+	var p plan.Plan
+	err = s.read(ctx, planned, func(r io.Reader) (err error) {
+		p, err = plan.Parse(r)
+		return err //nolint:wrapcheck // plan names the document
+	})
+	switch {
+	case errors.Is(err, plan.ErrMalformed), errors.Is(err, plan.ErrFormat),
+		errors.Is(err, plan.ErrTooLarge), errors.Is(err, objectstore.ErrNotFound):
+		return nil
+	case err != nil:
+		return fmt.Errorf("runs: read what run %s's apply changed: %w", run.ID, err)
+	}
+	var addresses []string
+	for _, c := range p.Changes {
+		if (c.Metadata.Type == plan.TypeNoop && !c.Metadata.Moved) || c.Metadata.Type == plan.TypeRead {
+			continue
+		}
+		addresses = append(addresses, c.Address)
+		if c.PreviousAddress != nil {
+			addresses = append(addresses, *c.PreviousAddress)
+		}
+	}
+	if len(addresses) == 0 {
+		return nil
+	}
+	return s.d.Store.ClearDrifted(ctx, run, addresses) //nolint:wrapcheck // the store names the write
 }
 
 // errNoOutbox refuses a drift_detected event when the service was built

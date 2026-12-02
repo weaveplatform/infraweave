@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 )
@@ -112,4 +113,24 @@ type Drift struct {
 // commits with the run's end; an error rolls the finish back.
 type DriftHook interface {
 	Finished(ctx context.Context, d Drift) error
+}
+
+// DriftedResource is a resource a drift detection run marked drifted:
+// its address in its stack, when drift was first detected on it, and the
+// run that detected it then.
+type DriftedResource struct {
+	Address   string
+	DriftedAt time.Time
+	Run       kernel.ULID
+}
+
+// DriftedResources reads the resources of acct's stack that are marked
+// drifted, in the order of their addresses, none for a stack that is not
+// drifted. A drift detection run that finds drift marks the resources its
+// plan lists as changed outside the tool, a run that finds none clears
+// the stack's marks, and a tracked run's apply clears the marks of the
+// addresses it changes. The resources domain reads each managed entity's
+// drifted time from it.
+type DriftedResources interface {
+	DriftedResources(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) ([]DriftedResource, error)
 }

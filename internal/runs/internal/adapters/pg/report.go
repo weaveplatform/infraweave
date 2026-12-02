@@ -175,6 +175,12 @@ func (s *Store) Changes(ctx context.Context, run lifecycle.Run) (string, bool, e
 	return s.Planned(ctx, run, changes.Document)
 }
 
+// Plan reads the key of the plan's JSON run recorded last while
+// planning, and false when it recorded none.
+func (s *Store) Plan(ctx context.Context, run lifecycle.Run) (string, bool, error) {
+	return s.Planned(ctx, run, report.PlanDocument)
+}
+
 // Planned reads the key of the artifact name run recorded last while
 // planning, and false when it recorded none. The state a state version is
 // in is the transition that entered it.

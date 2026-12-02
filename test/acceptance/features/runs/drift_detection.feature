@@ -18,7 +18,14 @@ Feature: Drift detection fires proposed drift runs on a schedule and reconciles 
   finds a resource changed outside the tool, the outbox takes one
   drift_detected event of the stack naming the run and each resource, and
   a configuration that reconciles creates a TRACKED run, triggered alike,
-  which autodeploy applies. A plan without drift does neither. An
+  which autodeploy applies. A plan without drift does neither. A drift
+  run that finds drift also marks its stack and each drifted resource:
+  the stack's view and the stack search answer isDrifted with the run in
+  driftDetectedBy, the run's changes list the resource in the DRIFT
+  phase, and every change of the resource carries the time drift was
+  first detected on it, which a later detection that still finds it keeps.
+  The marks go when an apply changes the resource, as a reconciliation's
+  does, and when a drift run finds none. An
   organization whose tier lacks drift detection fires nothing. A
   configuration "falls due" when its next fire time is set to now, so a
   scenario reaches a cron time without waiting for it. The home key is
@@ -172,6 +179,81 @@ Feature: Drift detection fires proposed drift runs on a schedule and reconciles 
     And the answer's triggeredBy is '"drift-detection/drifting"'
     And the answer's commits is '["{seed}"]'
     And token "h" reads the run "fix"'s APPLYING log through B, which holds "Apply complete! Resources: 1 added" and not "Error"
+    When token "h" sends "GET /api/v1/stacks/drifting" through A
+    Then the answer shows the stack "drifting" not drifted
+    When token "h" sends "GET /api/v1/runs/{drift}/changes-v2?input=%7B%22changePhase%22%3A%22DRIFT%22%7D" through B
+    Then the answer's edges are the DRIFT changes "local_file.marker DELETE"
+    And the answer's change of "local_file.marker" is not drifted
+    When token "h" sends "GET /api/v1/stacks/steady" through B
+    Then the answer shows the stack "steady" not drifted
+
+  @objectstore @docker @tofu @op:stack @op:searchStacks @op:runChangesV2 @op:runChangesV3 @op:stackIntegrationDriftDetectionCreate @case:success
+  Scenario: A drift run marks its stack and the drifted resource until a drift run finds none
+    Given token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
+    And a Gitea repository "infra" with the files:
+      | marked/main.tf | terraform {\n  required_providers {\n    local = {\n      source  = "hashicorp/local"\n      version = "2.9.1"\n    }\n  }\n}\n\nresource "local_file" "marker" {\n  filename = "${path.module}/marker.txt"\n  content  = "infraweave"\n}\n |
+    And the head of "main" of "infra" is kept as "seed"
+    And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
+    And token "h" eventually reads the worker "l" of the pool "pool" as "IDLE" through B
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Marked","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","projectRoot":"marked","space":"legacy","workerPool":"{pool}","autodeploy":true,"vendorConfig":{"opentofu":{}}},"manageState":true}' through B
+    And token "h" sends "POST /api/v1/stacks/marked/runs" with '{"commitSha":"{seed}"}' through B
+    And the answer's id names "first"
+    And token "h" eventually reads the run "first" in the state "FINISHED" through A
+    When token "h" sends "GET /api/v1/stacks/marked" through A
+    Then the answer shows the stack "marked" not drifted
+    When token "h" sends "POST /api/v1/stacks/marked/drift-detection" with '{"schedule":["0 0 1 1 *"],"reconcile":false}' through A
+    Then it answers 200
+    When the drift detection of "marked" falls due
+    Then the drift detection of "marked" eventually fired 1 time
+    And the drift detection of "marked"'s latest PROPOSED run names "drift"
+    And token "h" eventually reads the run "drift" in the state "FINISHED" through A
+    When token "h" sends "GET /api/v1/stacks/marked" through B
+    Then the answer shows the stack "marked" drifted by the run "drift"
+    When token "h" sends "POST /api/v1/stacks/search" with '{}' through A
+    Then the answer shows the stack "marked" drifted by the run "drift"
+    When token "h" sends "GET /api/v1/runs/{drift}/changes-v2?input=%7B%22changePhase%22%3A%22DRIFT%22%7D" through B
+    Then the answer's edges are the DRIFT changes "local_file.marker DELETE"
+    And the answer's change of "local_file.marker" drifted at a time kept as "since"
+    When token "h" sends "GET /api/v1/runs/{drift}/changes-v3?input=%7B%22changePhase%22%3A%22DRIFT%22%7D" through A
+    Then the answer's resources are the changes "local_file.marker DELETE"
+    When token "h" sends "GET /api/v1/runs/{drift}/changes-v2?input=%7B%7D" through A
+    Then the answer's edges are the PLAN changes "local_file.marker ADD"
+    And the answer's change of "local_file.marker" drifted at the time kept as "since"
+    When token "h" sends "GET /api/v1/runs/{first}/changes-v2?input=%7B%22changePhase%22%3A%22DRIFT%22%7D" through B
+    Then the answer's edges is '[]'
+    When the drift detection of "marked" falls due
+    Then the drift detection of "marked" eventually fired 2 times
+    And the drift detection of "marked"'s latest PROPOSED run names "again"
+    And token "h" eventually reads the run "again" in the state "FINISHED" through B
+    When token "h" sends "GET /api/v1/stacks/marked" through A
+    Then the answer shows the stack "marked" drifted by the run "again"
+    When token "h" sends "GET /api/v1/runs/{again}/changes-v2?input=%7B%22changePhase%22%3A%22DRIFT%22%7D" through B
+    Then the answer's edges are the DRIFT changes "local_file.marker DELETE"
+    And the answer's change of "local_file.marker" drifted at the time kept as "since"
+    When a commit to "main" of "infra" writing "marked/marker.txt":
+      """
+      infraweave
+      """
+    And the head of "main" of "infra" is kept as "kept"
+    And token "h" sends "POST /api/v1/stacks/marked/runs" with '{"commitSha":"{kept}"}' through A
+    And the answer's id names "steady"
+    Then token "h" eventually reads the run "steady" in the state "FINISHED" through B
+    And the answer's history is the states "QUEUED, READY, PREPARING, INITIALIZING, PLANNING, FINISHED"
+    When token "h" sends "GET /api/v1/stacks/marked" through B
+    Then the answer shows the stack "marked" drifted by the run "again"
+    When the drift detection of "marked" falls due
+    Then the drift detection of "marked" eventually fired 3 times
+    And the drift detection of "marked"'s latest PROPOSED run names "calm"
+    And token "h" eventually reads the run "calm" in the state "FINISHED" through A
+    And the answer's commits is '["{kept}"]'
+    When token "h" sends "GET /api/v1/stacks/marked" through A
+    Then the answer shows the stack "marked" not drifted
+    When token "h" sends "POST /api/v1/stacks/search" with '{}' through B
+    Then the answer shows the stack "marked" not drifted
+    When token "h" sends "GET /api/v1/runs/{again}/changes-v2?input=%7B%22changePhase%22%3A%22DRIFT%22%7D" through A
+    Then the answer's edges are the DRIFT changes "local_file.marker DELETE"
+    And the answer's change of "local_file.marker" is not drifted
+    And the outbox holds 2 drift_detected events of the stack "marked"
 
   @docker @op:stackIntegrationDriftDetectionCreate @op:workerPoolUpdate @case:success
   Scenario: A pool at its drift detection run limit holds a further drift run until the first ends

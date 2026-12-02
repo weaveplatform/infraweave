@@ -2733,7 +2733,18 @@ from the moment its upstream run is created
    plan, which has no `resource_changes`, is never run
    ([33 section 6.3](../research/reference/33-vendor-tool-documents.md#63-drift-refresh-only-targeted-and-destroy-plans)).
    Its `iactest` cases read `plan-drift.json` and `plan-refresh-only.json`
-   of `test/fixtures/vendor-documents/{terraform,opentofu}`. Operations:
+   of `test/fixtures/vendor-documents/{terraform,opentofu}`. Drift flags:
+   a drift run's finish records, in `runs`' `stack_drift` and
+   `stack_drifted_resources`, the stack's detecting run and each
+   `resource_drift` address with the time drift was first detected on it,
+   and a run that finds none clears them; a tracked run's apply clears
+   the marks of the addresses its plan changes, and a destroy run every
+   mark. `Stack.isDrifted` and `driftDetectedBy` read them through
+   `stacksapi.StackStatus`, the run changes view lists a drift run's
+   `DRIFT` phase from its plan and sets `ManagedEntityV2.drifted`, and
+   `runsapi.DriftedResources` serves the marks to P22. Whether Spacelift
+   marks from `resource_drift`, `resource_changes` or both stays C307.
+   Operations:
    `stackIntegrationDriftDetectionCreate`,
    `stackIntegrationDriftDetectionUpdate`,
    `stackIntegrationDriftDetectionDelete`.
@@ -2768,7 +2779,8 @@ from the moment its upstream run is created
      pool, and a public-pool stack's schedule creates no run;
    - `runs/missed_firings.feature`;
    - `runs/drift_detection.feature`: drift found, reconciled and ignored
-     by state;
+     by state; the stack and the drifted resource marked, and the marks
+     cleared by a reconciliation and by a drift run that finds none;
    - `stacks/dependencies.feature`: one commit to both stacks runs the
      dependant after the upstream with the new output; a commit to the
      upstream alone creates the dependant's run with the upstream's.
@@ -3630,7 +3642,10 @@ capability gates.
 **Tasks**
 1. `internal/resources` (flat domain): managed entities indexed from
    `state.indexed`, which a state version's transaction enqueues from this
-   phase, and plan changes. Operations: `searchManagedEntities`,
+   phase, and plan changes, each entity's `drifted` from
+   `runsapi.DriftedResources`, which answers a stack's drifted addresses
+   with the time drift was first detected on each and the run that
+   detected it. Operations: `searchManagedEntities`,
    `searchManagedEntitiesSuggestions`,
    `searchManagedEntitiesGroupByProviders`,
    `searchManagedEntitiesGroupByStacks`,
