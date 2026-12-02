@@ -1,0 +1,396 @@
+package terraform
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+)
+
+// Timeout bounds every Terraform command but an apply or a destroy, whose
+// bounds the suite gives.
+const Timeout = 600 * time.Second
+
+// VersionTimeout bounds reading Terraform's version.
+const VersionTimeout = 60 * time.Second
+
+// The files a stage keeps in its directory. The state file is the local
+// backend's; a stage on a remote backend has none.
+const (
+	LogFile       = "terraform.log"
+	VariablesFile = "variables.tfvars.json"
+	PlanFile      = "deployment.tfplan"
+	StateFile     = "terraform.tfstate"
+	DataDirectory = "terraform-data"
+)
+
+var (
+	// ErrFailed is what a Failure is.
+	ErrFailed = errors.New("terraform failed")
+	// ErrOwner is returned for a state whose resources or variables name
+	// an owner other than the journal's.
+	ErrOwner = errors.New("Terraform state ownership differs from the cleanup journal; refusing destroy") //nolint:staticcheck,revive // the message names Terraform
+	// ErrPlan is returned for an apply without a saved plan, or whose
+	// saved plan is not the one Plan wrote.
+	ErrPlan = errors.New("the saved plan")
+	// ErrVariablesRemoved is returned for a destroy of a state that is not
+	// empty whose variables file is gone.
+	ErrVariablesRemoved = errors.New("state is not empty but its variables were removed")
+	// ErrNotJSON is returned for an output Terraform did not print as JSON.
+	ErrNotJSON = errors.New("the output is not JSON")
+	// ErrUnstable is returned for a Terraform that is not a stable release.
+	ErrUnstable = errors.New("the control-plane Terraform must be an official stable release")
+)
+
+// unloggedEnv are the variables Terraform's verbose logs read; those logs
+// can print credentials and request bodies.
+var unloggedEnv = []string{"TF_LOG", "TF_LOG_CORE", "TF_LOG_PROVIDER", "TF_LOG_PATH"}
+
+// Stage is one owned Terraform stage: a committed root applied from a
+// private directory that holds its provider data, variables, saved plan,
+// log and, on the local backend, its state.
+type Stage struct {
+	// Directory is the stage's private directory, which must exist.
+	Directory string
+	// Root is the Terraform root the stage applies.
+	Root string
+	// Terraform is the executable.
+	Terraform string
+	// Name names the stage in messages; empty is Directory's base name.
+	// Where prefixes its progress lines; empty is the base name of
+	// Directory's parent.
+	Name, Where string
+	// Backend holds the -backend-config values of a remote backend, each
+	// key=value or a file; nil is the local backend with its state in
+	// Directory.
+	Backend []string
+	// Runner starts Terraform; nil is command.Exec.
+	Runner command.Runner
+	// Progress receives the stage's lines; nil prints none.
+	Progress *evidence.Progress
+	// Redactor redacts failure summaries, log excerpts and plan summaries.
+	Redactor *evidence.Redactor
+	// Env is the environment Terraform starts from; nil is the process's.
+	Env []string
+	// Timeout bounds every command but an apply or a destroy; zero is
+	// Timeout.
+	Timeout time.Duration
+
+	planSHA256 string
+}
+
+func (s *Stage) name() string {
+	if s.Name != "" {
+		return s.Name
+	}
+	return filepath.Base(s.Directory)
+}
+
+func (s *Stage) where() string {
+	if s.Where != "" {
+		return s.Where
+	}
+	return filepath.Base(filepath.Dir(s.Directory))
+}
+
+func (s *Stage) timeout() time.Duration {
+	if s.Timeout > 0 {
+		return s.Timeout
+	}
+	return Timeout
+}
+
+func (s *Stage) runner() command.Runner {
+	if s.Runner != nil {
+		return s.Runner
+	}
+	return command.Exec{}
+}
+
+func (s *Stage) line(message string) {
+	if s.Progress != nil {
+		s.Progress.Line(s.where(), message)
+	}
+}
+
+func (s *Stage) path(file string) string { return filepath.Join(s.Directory, file) }
+
+// environment is Env without Terraform's verbose logging, in automation,
+// with input refused and the stage's own provider directory.
+func (s *Stage) environment() []string {
+	base := s.Env
+	if base == nil {
+		base = os.Environ()
+	}
+	set := map[string]string{"TF_IN_AUTOMATION": "1", "TF_INPUT": "0", "TF_DATA_DIR": s.path(DataDirectory)}
+	env := make([]string, 0, len(base)+len(set))
+	for _, kv := range base {
+		key, _, _ := strings.Cut(kv, "=")
+		if _, ok := set[key]; ok || slices.Contains(unloggedEnv, key) {
+			continue
+		}
+		env = append(env, kv)
+	}
+	for _, key := range []string{"TF_IN_AUTOMATION", "TF_INPUT", "TF_DATA_DIR"} {
+		env = append(env, key+"="+set[key])
+	}
+	return env
+}
+
+// run runs Terraform in the stage's root within bound, appending its
+// output to the stage's log, and returns its standard output when capture
+// is set. A command that fails returns a *Failure.
+func (s *Stage) run(ctx context.Context, bound time.Duration, capture bool, args ...string) ([]byte, error) {
+	logPath := s.path(LogFile)
+	log, err := os.OpenFile(logPath, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600) //nolint:gosec // the stage's own log
+	if err != nil {
+		return nil, fmt.Errorf("terraform log: %w", err)
+	}
+	defer func() { _ = log.Close() }()
+	start, err := log.Seek(0, io.SeekEnd)
+	if err != nil {
+		return nil, fmt.Errorf("terraform log: %w", err)
+	}
+	var stdout bytes.Buffer
+	spec := command.Spec{
+		Path: s.Terraform, Args: append([]string{"-chdir=" + s.Root}, args...), Env: s.environment(),
+		Stdout: log, Stderr: log, Bound: bound, Label: s.name() + " " + args[0],
+		Progress: s.Progress, Where: s.where(), ActivityLog: logPath,
+	}
+	if capture {
+		spec.Stdout = &stdout
+	}
+	started := time.Now()
+	err = command.Run(ctx, s.runner(), spec)
+	if errors.Is(err, command.ErrExit) {
+		summary, excerpt := ReadFailure(logPath, start)
+		f := &Failure{
+			Verb: args[0], Where: s.where(), Stage: s.name(),
+			Summary: s.Redactor.Scrub(summary), Excerpt: make([]string, len(excerpt)),
+		}
+		for i, l := range excerpt {
+			f.Excerpt[i] = s.Redactor.Scrub(l)
+		}
+		detail := ""
+		if f.Summary != "" {
+			detail = ": " + f.Summary
+		}
+		s.line(spec.Label + " failed after " + evidence.Duration(time.Since(started)) + detail)
+		if len(f.Excerpt) > 0 && s.Progress != nil {
+			s.Progress.Group(s.where()+" "+spec.Label+": Terraform log excerpt", f.Excerpt)
+		}
+		return nil, f
+	}
+	if err != nil {
+		return nil, fmt.Errorf("terraform %s in %s %s: %w", args[0], s.where(), s.name(), err)
+	}
+	return stdout.Bytes(), nil
+}
+
+// Init initializes the stage's root against its backend, refusing to
+// change the root's lock file.
+func (s *Stage) Init(ctx context.Context) error {
+	args := []string{"init", "-input=false", "-no-color", "-lockfile=readonly"}
+	if s.Backend == nil {
+		args = append(args, "-backend-config=path="+s.path(StateFile))
+	}
+	for _, b := range s.Backend {
+		args = append(args, "-backend-config="+b)
+	}
+	_, err := s.run(ctx, s.timeout(), false, args...)
+	return err
+}
+
+// Plan writes variables, when not nil, as the stage's private variables
+// file, and writes the saved plan that Apply applies.
+func (s *Stage) Plan(ctx context.Context, variables any) error {
+	s.planSHA256 = ""
+	args := []string{"plan", "-input=false", "-no-color"}
+	if variables != nil {
+		if err := journal.WriteJSON(s.path(VariablesFile), variables); err != nil {
+			return fmt.Errorf("terraform variables: %w", err)
+		}
+		args = append(args, "-var-file="+s.path(VariablesFile))
+	}
+	if _, err := s.run(ctx, s.timeout(), false, append(args, "-out="+s.path(PlanFile))...); err != nil {
+		return err
+	}
+	sum, err := fileSHA256(s.path(PlanFile))
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrPlan, err)
+	}
+	s.planSHA256 = sum
+	return nil
+}
+
+// Apply applies the saved plan Plan wrote, and nothing else, within bound:
+// it refuses when no plan was written or the plan file has changed since.
+func (s *Stage) Apply(ctx context.Context, bound time.Duration) error {
+	if s.planSHA256 == "" {
+		return fmt.Errorf("%w: %s %s has no saved plan to apply", ErrPlan, s.where(), s.name())
+	}
+	if sum, err := fileSHA256(s.path(PlanFile)); err != nil || sum != s.planSHA256 {
+		return fmt.Errorf("%w of %s %s changed since it was written; refusing apply", ErrPlan, s.where(), s.name())
+	}
+	_, err := s.run(ctx, bound, false, "apply", "-input=false", "-no-color", s.path(PlanFile))
+	return err
+}
+
+// Output returns the stage's output name as JSON.
+func (s *Stage) Output(ctx context.Context, name string) (json.RawMessage, error) {
+	out, err := s.run(ctx, s.timeout(), true, "output", "-no-color", "-json", name)
+	if err != nil {
+		return nil, err
+	}
+	if !json.Valid(out) {
+		return nil, fmt.Errorf("terraform output %s of %s %s: %w", name, s.where(), s.name(), ErrNotJSON)
+	}
+	return json.RawMessage(bytes.TrimSpace(out)), nil
+}
+
+// Up is what Stage.Up applies.
+type Up struct {
+	// Variables are the stage's variables; nil writes no variables file.
+	Variables any
+	// Bound bounds the apply.
+	Bound time.Duration
+	// Output is the output Up returns.
+	Output string
+	// Applying runs before the apply, so a cleanup after any partial apply
+	// reads the stage back; Applied runs after it. Either may be nil.
+	Applying, Applied func() error
+}
+
+// Up initializes, plans and applies the stage, then returns its output u.Output.
+func (s *Stage) Up(ctx context.Context, u Up) (json.RawMessage, error) {
+	started := time.Now()
+	s.line(s.name() + ": init and plan")
+	if err := s.Init(ctx); err != nil {
+		return nil, err
+	}
+	if err := s.Plan(ctx, u.Variables); err != nil {
+		return nil, err
+	}
+	if u.Applying != nil {
+		if err := u.Applying(); err != nil {
+			return nil, err
+		}
+	}
+	s.line(s.name() + ": apply (bound " + evidence.Duration(u.Bound) + ")")
+	if err := s.Apply(ctx, u.Bound); err != nil {
+		return nil, err
+	}
+	if u.Applied != nil {
+		if err := u.Applied(); err != nil {
+			return nil, err
+		}
+	}
+	s.line(s.name() + ": applied in " + evidence.Duration(time.Since(started)))
+	return s.Output(ctx, u.Output)
+}
+
+// StateList returns the addresses in the stage's state.
+func (s *Stage) StateList(ctx context.Context) ([]string, error) {
+	out, err := s.run(ctx, s.timeout(), true, "state", "list")
+	if err != nil {
+		return nil, err
+	}
+	return strings.Fields(string(out)), nil
+}
+
+// Destroyed is what Destroy did: never-applied, empty or destroyed, and
+// whether the state is empty after it.
+type Destroyed struct {
+	State      string `json:"state"`
+	EmptyState bool   `json:"emptyState"`
+}
+
+// Destroy destroys the stage within bound once its state shows it is
+// owner's: a stage on the local backend without a state file was never
+// applied, and an empty state needs nothing.
+func (s *Stage) Destroy(ctx context.Context, owner string, bound time.Duration) (Destroyed, error) {
+	if s.Backend == nil {
+		if _, err := os.Stat(s.path(StateFile)); errors.Is(err, os.ErrNotExist) {
+			return Destroyed{State: "never-applied", EmptyState: true}, nil
+		}
+	}
+	listed, err := s.StateList(ctx)
+	if err != nil {
+		return Destroyed{}, err
+	}
+	if len(listed) == 0 {
+		return Destroyed{State: "empty", EmptyState: true}, nil
+	}
+	if err := s.VerifyStateOwner(ctx, owner); err != nil {
+		return Destroyed{}, err
+	}
+	if _, err := os.Stat(s.path(VariablesFile)); err != nil {
+		return Destroyed{}, fmt.Errorf("%s %s %w", s.where(), s.name(), ErrVariablesRemoved)
+	}
+	s.line(fmt.Sprintf("%s: destroy (%d resources in state)", s.name(), len(listed)))
+	started := time.Now()
+	if _, err := s.run(ctx, bound, false, "destroy", "-input=false", "-auto-approve", "-no-color",
+		"-var-file="+s.path(VariablesFile)); err != nil {
+		return Destroyed{}, err
+	}
+	listed, err = s.StateList(ctx)
+	if err != nil {
+		return Destroyed{}, err
+	}
+	remain := ""
+	if len(listed) > 0 {
+		remain = fmt.Sprintf("; %d resources remain in state", len(listed))
+	}
+	s.line(s.name() + ": destroyed in " + evidence.Duration(time.Since(started)) + remain)
+	return Destroyed{State: "destroyed", EmptyState: len(listed) == 0}, nil
+}
+
+// stableVersion is an official stable release's version.
+var stableVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+
+// Version returns the version of the Terraform at executable, refusing
+// one that is not an official stable release.
+func Version(ctx context.Context, r command.Runner, executable string) (string, error) {
+	if r == nil {
+		r = command.Exec{}
+	}
+	var out bytes.Buffer
+	if err := command.Run(ctx, r, command.Spec{
+		Path: executable, Args: []string{"version", "-json"}, Stdout: &out, Bound: VersionTimeout,
+	}); err != nil {
+		return "", fmt.Errorf("terraform version: %w", err)
+	}
+	var v struct {
+		Version string `json:"terraform_version"` //nolint:tagliatelle // Terraform's key
+	}
+	if err := json.Unmarshal(out.Bytes(), &v); err != nil {
+		return "", fmt.Errorf("terraform version: %w", err)
+	}
+	if !stableVersion.MatchString(v.Version) {
+		return "", fmt.Errorf("%w: %q", ErrUnstable, v.Version)
+	}
+	return v.Version, nil
+}
+
+func fileSHA256(path string) (string, error) {
+	raw, err := os.ReadFile(path) //nolint:gosec // the stage's own plan
+	if err != nil {
+		return "", fmt.Errorf("read %s: %w", path, err)
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:]), nil
+}
