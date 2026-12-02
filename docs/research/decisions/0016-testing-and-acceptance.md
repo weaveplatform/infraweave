@@ -514,7 +514,8 @@ What runs where and when, scenario by scenario, is in
 [the test strategy](../../testing/README.md#what-runs-where). A GitHub
 merge queue gates every merge: it groups up to three pull requests, runs
 the full suite on the merge commit, and splits the group when it fails.
-Its auto-merge replaces `auto-merge.yml`. Push to `main` runs only
+A maintainer adds each pull request to the queue, dependency updates
+included; nothing merges on its own. Push to `main` runs only
 release-please, publishing and the map refresh from the queue's run.
 
 | Job | Runner | Runs | Pull request | Merge queue | Required |
