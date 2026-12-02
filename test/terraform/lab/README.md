@@ -9,7 +9,8 @@ The controller never substitutes an API fake for these services.
 The application under test is built from the current checkout. Runner images
 supply the infrastructure tools; application/worker executables remain separate
 current-source artifacts. The [target architecture](../../../docs/diagrams/infraweave-lab-test-architecture.drawio.svg)
-shows the broader deployment design. Application and launcher processes still
+shows the target test architecture: every entry point, trigger, platform and
+target. Application and launcher processes still
 use the harness lifecycle, and the GitLab/DC fixture servers retain their existing
 startup helpers. Those parts of the infrastructure migration remain in progress.
 
