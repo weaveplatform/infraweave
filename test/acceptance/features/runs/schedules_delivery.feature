@@ -6,8 +6,9 @@ Feature: Scheduling, drift detection and stack dependencies deliver together
   project root, deploy automatically and keep their state in infraweave.
   They form the chain a -> b -> c: b's input TF_VAR_upstream references
   a's output release through an expression that upper-cases it, and c's
-  input TF_VAR_upstream references b's output release as it is; each
-  dependant's plan hook prints the value it received. c also reads the
+  input TF_VAR_upstream references b's output release as it is through a
+  FILE_MOUNT reference, which reaches the run as an environment variable
+  too; each dependant's plan hook prints the value it received. c also reads the
   host file "world", which the launcher mounts read-only into every run,
   so a scenario changes what c's configuration finds outside the tool by
   rewriting it. A scheduled run of a fires once across both servers with
@@ -58,7 +59,7 @@ Feature: Scheduling, drift detection and stack dependencies deliver together
     And it answers 201
     And token "h" sends "POST /api/v1/stack-dependencies" with '{"stackId":"c","dependsOnStackId":"b"}' through B
     And the answer's id names "bc"
-    And token "h" sends "POST /api/v1/stack-dependencies/{bc}/references" with '{"outputName":"release","inputName":"TF_VAR_upstream"}' through A
+    And token "h" sends "POST /api/v1/stack-dependencies/{bc}/references" with '{"outputName":"release","inputName":"TF_VAR_upstream","type":"FILE_MOUNT"}' through A
     And it answers 201
 
   @op:stackScheduledRunCreate @op:stackScheduledRun @op:stackIntegrationDriftDetectionCreate @op:stackIntegrationDriftDetectionPatch @op:stack @op:searchStacks @op:runChangesV2 @op:runTrigger @op:run @case:success
