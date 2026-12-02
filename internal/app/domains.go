@@ -268,6 +268,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	stacks.GuardStacks(state.StackGuard())
 	stacks.BindManagedState(state.ManagedState())
 	stacks.BindStateRollbacks(state.StateRollbacks())
+	runs.SetVersions(stateOutputs{versions: state.Versions()})
 	access.ResolveSubjects(stateassembly.Entity, state.SpaceOf())
 	cloud, err := cloudassembly.New(cloudassembly.Deps{
 		DB:           db.Primary(),

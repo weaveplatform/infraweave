@@ -30,7 +30,13 @@
 // Spec by name and into the secrets by value when it is a secret, and a
 // role the run's worker assumes goes into the Spec's CloudAssumptions,
 // and the Entra exchange it makes with its own identity into the Spec's
-// AzureExchange; a refusal fails the handover. When the run's account has the
+// AzureExchange; a refusal fails the handover. Before them, each upstream
+// output the stack references, which Inputs resolves, goes into the Spec
+// under its input name unless a stack, context or run variable or one of
+// infraweave's own names it, a sensitive one by name and into the secrets
+// by value; Inputs' refusal of a missing output fails the handover, and
+// the values stay out of the recorded runtime configuration that plan
+// policies read. When the run's account has the
 // oidc-federation feature, which the features domain decides at each
 // handover, the OIDC federation token of the phase the handover starts
 // goes into the secrets beside the in-run API token: the access domain
@@ -50,7 +56,8 @@
 //
 // New takes the Store, the stacks domain's Stacks, the access domain's
 // Spaces and in-run and federation token minting, the features domain's
-// Options and the account's organization, the configuration domain's
+// Options and the account's organization, the dependency chain's Inputs,
+// the configuration domain's
 // Environment and the vendors domain's Catalog; BindExpressions takes the
 // expression registry, BindSources the vcs domain's RunSources, and
 // BindCredentials the cloud domain's Credentials.
@@ -78,6 +85,6 @@
 // vendors and workers api packages, iac/opentofu, iac/terragrunt, iac/version,
 // internal/kernel,
 // platform/crypt, platform/expr,
-// platform/tx and the domain's lifecycle and surface packages. The
+// platform/tx and the domain's lifecycle, references and surface packages. The
 // domain's assembly constructs it over the pg adapter.
 package handover

@@ -12,7 +12,12 @@ Feature: Environment templates rendered into a run's specification
   infraweave's own metadata variables arrive beside them: a run triggered
   on the stack is for its tracked branch and previews no local workspace.
   The release indexes serve the recorded fixtures, so the run's
-  specification names a Terraform release.
+  specification names a Terraform release. A stack that depends on
+  another receives each upstream output its references name under the
+  reference's input name, or, for a reference with an expression, the
+  expression's result over value and outputs; a sensitive output arrives
+  write-only and sealed, and the stack's runtimeConfig lists each such
+  input as computed from its dependency.
   ref: decision 0024
   ref: decision 0008
 
@@ -55,6 +60,37 @@ Feature: Environment templates rendered into a run's specification
     And the specification's sealed part opens with the key of "csr" to the secret "AUTH" as "Bearer s3cret"
     When token "rt" sends "GET /worker/v1/runs/{run}/spec" through B
     Then the specification's sealed part opens with the key of "csr" to the secret "TOKEN" as "s3cret"
+
+  @op:stackDependenciesAddReferences @op:stack @op:runTrigger @case:success
+  Scenario: A dependant's run specification receives its upstream's referenced outputs, an expression's result in place of its output, and a sensitive one sealed
+    Given token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Net","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy"},"manageState":false}' through A
+    And it answers 201
+    And token "h" sends "POST /api/v1/stacks/net/runs" with '{"commitSha":"{seed}"}' through B
+    And the answer's id names "netrun"
+    And token "h" sends "POST /api/v1/stacks/net/runs/{netrun}/cancel" with '{}' through A
+    And the run "netrun" kept its stack's output "vpc" as '"vpc-0a1b"'
+    And the run "netrun" kept its stack's output "key" as '"k3y-s3cret"' sensitive
+    And token "h" sends "POST /api/v1/stack-dependencies" with '{"stackId":"infra","dependsOnStackId":"net"}' through A
+    And the answer's id names "dep"
+    And token "h" sends "POST /api/v1/stack-dependencies/{dep}/references/batch" with '{"references":[{"outputName":"vpc","inputName":"TF_VAR_vpc"},{"outputName":"vpc","inputName":"VPC_UPPER","expression":"value.upperAscii() + \"@\" + outputs.vpc"},{"outputName":"key","inputName":"TF_VAR_key"}]}' through B
+    And it answers 201
+    When token "h" sends "GET /api/v1/stacks/infra" through A
+    Then it answers 200
+    And the answer's runtimeConfig lists "VPC_UPPER" as computed from the dependency on "net"
+    And the answer's runtimeConfig lists "TF_VAR_key" as computed from the dependency on "net"
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through B
+    And the answer's id names "run"
+    And token "h" eventually reads the run "run" in the state "READY" through A
+    And token "l" sends "POST /worker/v1/poll" with '{"busy":false,"wait":5}' through B
+    Then the answer assigns the run "run", its run token kept as "rt"
+    When token "rt" sends "GET /worker/v1/runs/{run}/spec" through A
+    Then it answers 200
+    And the specification's variable "TF_VAR_vpc" is "vpc-0a1b"
+    And the specification's variable "VPC_UPPER" is "VPC-0A1B@vpc-0a1b"
+    And the specification's variable "REGION" is "eu"
+    And the specification's variable "TF_VAR_key" is write-only
+    And the answer leaves out "k3y-s3cret"
+    And the specification's sealed part opens with the key of "csr" to the secret "TF_VAR_key" as "k3y-s3cret"
 
   @case:denial
   Scenario: A run token reads only its run's specification, and a worker's session token reads none

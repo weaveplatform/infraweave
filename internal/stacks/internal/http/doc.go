@@ -21,7 +21,9 @@
 // cloud credential variables the stacksapi.StackCredentials
 // BindCredentials binds names, listed in its runtimeConfig as computed
 // write-only elements unless a stored variable of the same name replaces
-// one, its branch head and tracked commit as the vcs domain resolved
+// one, and each input a reference of its dependencies maps, listed there
+// as a computed element whose stackDependency is its source unless an
+// element of the same name replaces it, its branch head and tracked commit as the vcs domain resolved
 // them, its state and blocked from the runs domain's projection, its
 // blocker from the stacksapi.StackStatus SetStackStatus binds, none until
 // one is bound, with the blocker's plan delta while it waits in

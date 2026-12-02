@@ -2,6 +2,7 @@ package dependencies
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -9,7 +10,9 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/expr"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/references"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -28,6 +31,10 @@ type world struct {
 	upstream map[kernel.ULID][]Link
 	down     map[kernel.ULID][]Link
 	finished map[kernel.ULID]time.Time
+	digests  map[kernel.ULID]map[string]string
+	recorded map[kernel.ULID]map[string]string
+	outputs  map[kernel.ULID]map[string]references.Output
+	exprs    *expr.Registry
 	held     []kernel.ULID
 	locked   []string
 	fail     string
@@ -39,6 +46,8 @@ func newWorld(slugs ...string) *world {
 		runs: map[kernel.ULID]lifecycle.Run{}, links: map[kernel.ULID][]kernel.ULID{},
 		workflow: map[kernel.ULID]kernel.ULID{}, upstream: map[kernel.ULID][]Link{},
 		down: map[kernel.ULID][]Link{}, finished: map[kernel.ULID]time.Time{},
+		digests: map[kernel.ULID]map[string]string{}, recorded: map[kernel.ULID]map[string]string{},
+		outputs: map[kernel.ULID]map[string]references.Output{},
 	}
 	head := stacksapi.Commit{Hash: "head"}
 	for _, s := range slugs {
@@ -79,7 +88,47 @@ func (w *world) root(slug string) lifecycle.Run {
 }
 
 func (w *world) chain() *Chain {
-	return New(Deps{Store: w, Graph: w, Stacks: stacksFake{w: w}, Spaces: spacesFake{w}, Creator: w})
+	d := Deps{Store: w, Graph: w, Stacks: stacksFake{w: w}, Spaces: spacesFake{w}, Creator: w}
+	if w.exprs != nil {
+		d.References = references.New(w)
+		d.References.BindExpressions(w.exprs)
+	}
+	return New(d)
+}
+
+// output keeps value, JSON, as slug's output name, sensitive when
+// sensitive is set; an empty value is one kept with none.
+func (w *world) output(slug, name, value string, sensitive bool) {
+	id := w.stack(slug).ID
+	if w.outputs[id] == nil {
+		w.outputs[id] = map[string]references.Output{}
+	}
+	o := references.Output{Name: name, Sensitive: sensitive, Run: kernel.NewULID()}
+	if value != "" {
+		o.Value = json.RawMessage(value)
+	}
+	w.outputs[id][name] = o
+}
+
+func (w *world) ReferencedOutputs(_ context.Context, _ kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]map[string]references.Output, error) {
+	if w.fail == "outputs" {
+		return nil, errBroken
+	}
+	out := map[kernel.ULID]map[string]references.Output{}
+	for _, id := range stacks {
+		if o, ok := w.outputs[id]; ok {
+			out[id] = o
+		}
+	}
+	return out, nil
+}
+
+func (w *world) RecordInputs(_ context.Context, _ kernel.AccountID, run kernel.ULID, digests map[string]string) error {
+	if w.fail == "record" {
+		return errBroken
+	}
+	w.recorded[run] = digests
+	return nil
 }
 
 // runOn is the run the chain created on slug, and whether it did.
@@ -139,12 +188,12 @@ func (w *world) Downstreams(_ context.Context, _ kernel.AccountID, runs []kernel
 	return out, nil
 }
 
-func (w *world) LastFinished(_ context.Context, _ kernel.AccountID, stack kernel.ULID, _ time.Time) (time.Time, bool, error) {
+func (w *world) LastFinished(_ context.Context, _ kernel.AccountID, stack kernel.ULID, _ time.Time) (Finished, bool, error) {
 	if w.fail == "finished" {
-		return time.Time{}, false, errBroken
+		return Finished{}, false, errBroken
 	}
 	at, ok := w.finished[stack]
-	return at, ok, nil
+	return Finished{CreatedAt: at, Digests: w.digests[stack]}, ok, nil
 }
 
 func (w *world) DependsOn(_ context.Context, _ kernel.AccountID, ids []kernel.ULID) (map[kernel.ULID][]stacksapi.Dependency, error) {

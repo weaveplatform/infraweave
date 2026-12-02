@@ -12,6 +12,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/references"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -45,9 +46,21 @@ type Store interface {
 	// Downstreams reads the runs that wait for each of acct's runs, by
 	// run ID.
 	Downstreams(ctx context.Context, acct kernel.AccountID, runs []kernel.ULID) (map[kernel.ULID][]Link, error)
-	// LastFinished reads when acct's stack's latest FINISHED TRACKED run
-	// created before before was created, and whether it has one.
-	LastFinished(ctx context.Context, acct kernel.AccountID, stack kernel.ULID, before time.Time) (time.Time, bool, error)
+	// LastFinished reads acct's stack's latest FINISHED TRACKED run
+	// created before before, and whether it has one.
+	LastFinished(ctx context.Context, acct kernel.AccountID, stack kernel.ULID, before time.Time) (Finished, bool, error)
+	// RecordInputs records on acct's run the digests of the inputs its
+	// handover gave it, by input name.
+	RecordInputs(ctx context.Context, acct kernel.AccountID, run kernel.ULID, digests map[string]string) error
+}
+
+// Finished is a stack's run that finished: when it was created, and the
+// digest of each input its last handover gave it, by input name, as
+// references.Value's Digest gives it; an input that was sensitive, or
+// that the run did not receive, is absent.
+type Finished struct {
+	CreatedAt time.Time
+	Digests   map[string]string
 }
 
 // Creator creates a run; *lifecycle.Lifecycle is one.
@@ -56,13 +69,15 @@ type Creator interface {
 }
 
 // Deps are what the chain reads and writes through. Spaces, when set,
-// holds each dependant's space as a creation of its run does.
+// holds each dependant's space as a creation of its run does; References,
+// when set, resolves the outputs a dependant's run receives.
 type Deps struct {
-	Store   Store
-	Graph   stacksapi.StackDependencies
-	Stacks  stacksapi.Stacks
-	Spaces  accessapi.Spaces
-	Creator Creator
+	Store      Store
+	Graph      stacksapi.StackDependencies
+	Stacks     stacksapi.Stacks
+	Spaces     accessapi.Spaces
+	Creator    Creator
+	References *references.Resolver
 }
 
 // Chain creates dependants' runs with their upstream's and decides when
@@ -311,7 +326,8 @@ type Gate struct {
 // stack on an upstream run's stack triggers always, has a reference that
 // triggers always, has no references, or has a reference added since the
 // stack last finished a run or whose output the upstream's apply created,
-// changed or removed; a run none moves on is skipped.
+// changed or removed, or, for a reference with an expression, whose
+// result changed; a run none moves on is skipped.
 //
 // ref: decision 0008 § "From QUEUED to READY"
 // ref: report 18 § "4.4 Run ordering and states"
@@ -363,7 +379,13 @@ func (c *Chain) gate(ctx context.Context, run lifecycle.Run, links []Link) (Gate
 }
 
 // triggered reports whether a dependency of run's stack on the stack of
-// one of links, all FINISHED, triggers run.
+// one of links, all FINISHED, triggers run. A reference with an
+// expression triggers run when the upstream's apply changed an output
+// and the expression's result differs from what the stack's last
+// finished run received, so a change the expression discards triggers
+// nothing.
+//
+// ref: decision 0024 § "Surfaces and their variables"
 func (c *Chain) triggered(ctx context.Context, run lifecycle.Run, links []Link) (bool, error) {
 	deps, err := c.d.Graph.DependsOn(ctx, run.Account, []kernel.ULID{run.Stack})
 	if err != nil {
@@ -373,10 +395,7 @@ func (c *Chain) triggered(ctx context.Context, run lifecycle.Run, links []Link) 
 	for _, d := range deps[run.Stack] {
 		byUpstream[d.DependsOn.ID] = d
 	}
-	var (
-		since time.Time
-		read  bool
-	)
+	last := lastFinished{c: c, run: run}
 	for _, l := range links {
 		d, ok := byUpstream[l.Stack]
 		if !ok {
@@ -387,23 +406,139 @@ func (c *Chain) triggered(ctx context.Context, run lifecycle.Run, links []Link) 
 			return true, nil
 		}
 		for _, ref := range d.References {
-			if ref.TriggerAlways || slices.Contains(l.Changed, ref.OutputName) {
-				return true, nil
+			if triggers, err := c.referenceTriggers(ctx, &last, d, ref, l.Changed); err != nil || triggers {
+				return triggers, err
 			}
 		}
-		if !read {
-			var finished bool
-			since, finished, err = c.d.Store.LastFinished(ctx, run.Account, run.Stack, run.CreatedAt)
-			if err != nil {
-				return false, err //nolint:wrapcheck // the store names the read
-			}
-			if !finished {
-				return true, nil
-			}
-			read = true
+		prev, ok, err := last.read(ctx)
+		if err != nil || !ok {
+			return !ok, err
 		}
 		for _, ref := range d.References {
-			if ref.AddedAt.After(since) {
+			if ref.AddedAt.After(prev.CreatedAt) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+// lastFinished reads run's stack's last finished run once.
+type lastFinished struct {
+	c    *Chain
+	run  lifecycle.Run
+	done bool
+	ok   bool
+	prev Finished
+}
+
+func (l *lastFinished) read(ctx context.Context) (Finished, bool, error) {
+	if !l.done {
+		prev, ok, err := l.c.d.Store.LastFinished(ctx, l.run.Account, l.run.Stack, l.run.CreatedAt)
+		if err != nil {
+			return Finished{}, false, err //nolint:wrapcheck // the store names the read
+		}
+		l.prev, l.ok, l.done = prev, ok, true
+	}
+	return l.prev, l.ok, nil
+}
+
+// referenceTriggers reports whether ref of d triggers last's run after an
+// upstream apply that changed the outputs changed: one that triggers
+// always does, one without an expression when its output changed, and
+// one with an expression when an output changed and its result differs
+// from what the stack's last finished run received. A missing output, a
+// sensitive result, which has no digest, and an expression that does not
+// evaluate all trigger; the handover then fails naming what it lacks.
+func (c *Chain) referenceTriggers(ctx context.Context, last *lastFinished, d stacksapi.Dependency, ref stacksapi.Reference, changed []string) (bool, error) {
+	switch {
+	case ref.TriggerAlways:
+		return true, nil
+	case ref.Expression == nil || c.d.References == nil:
+		return slices.Contains(changed, ref.OutputName), nil
+	case len(changed) == 0:
+		return false, nil
+	}
+	prev, ok, err := last.read(ctx)
+	if err != nil || !ok {
+		return !ok, err
+	}
+	one := d
+	one.References = []stacksapi.Reference{ref}
+	res, err := c.d.References.Resolve(ctx, last.run.Account, []stacksapi.Dependency{one})
+	if _, invalid := errors.AsType[*kernel.Invalid](err); invalid {
+		return true, nil
+	}
+	if err != nil {
+		return false, err //nolint:wrapcheck // the resolver names the read
+	}
+	if len(res.Values) == 0 {
+		return true, nil
+	}
+	digest := res.Values[0].Digest()
+	return digest == "" || digest != prev.Digests[ref.InputName], nil
+}
+
+// Inputs resolves, in the transaction ctx carries, the references of
+// run's stack to the values its run receives, and records on run the
+// digest of each, which decides whether an expression's result changed
+// when the stack's next upstream run ends. A reference whose output its
+// upstream lacks is left out when something other than references forced
+// run: it was not created by an upstream run, or a dependency on one of
+// its upstream runs' stacks triggers always or has no references.
+// Otherwise it fails the handover with a *kernel.Invalid naming each
+// missing input.
+//
+// ref: report 18 § "4.5 Output references"
+func (c *Chain) Inputs(ctx context.Context, run lifecycle.Run) ([]references.Value, error) {
+	if c.d.References == nil {
+		return nil, nil
+	}
+	deps, err := c.d.Graph.DependsOn(ctx, run.Account, []kernel.ULID{run.Stack})
+	if err != nil {
+		return nil, fmt.Errorf("runs: read the dependencies of stack %s: %w", run.Stack, err)
+	}
+	res, err := c.d.References.Resolve(ctx, run.Account, deps[run.Stack])
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the resolver names the failure
+	}
+	if len(res.Missing) > 0 {
+		forced, err := c.forced(ctx, run, deps[run.Stack])
+		if err != nil {
+			return nil, err
+		}
+		if !forced {
+			return nil, references.MissingError(res.Missing) //nolint:wrapcheck // the run's failure, as it is
+		}
+	}
+	if len(res.Values) == 0 {
+		return nil, nil
+	}
+	digests := make(map[string]string, len(res.Values))
+	for _, v := range res.Values {
+		if d := v.Digest(); d != "" {
+			digests[v.Reference.InputName] = d
+		}
+	}
+	if err := c.d.Store.RecordInputs(ctx, run.Account, run.ID, digests); err != nil {
+		return nil, err //nolint:wrapcheck // the store names the write
+	}
+	return res.Values, nil
+}
+
+// forced reports whether something other than references forced run, a
+// run of the stack whose dependencies deps are.
+func (c *Chain) forced(ctx context.Context, run lifecycle.Run, deps []stacksapi.Dependency) (bool, error) {
+	if !strings.HasPrefix(run.TriggeredBy, TriggerPrefix) {
+		return true, nil
+	}
+	ups, err := c.d.Store.Upstreams(ctx, run.Account, []kernel.ULID{run.ID})
+	if err != nil {
+		return false, err //nolint:wrapcheck // the store names the read
+	}
+	for _, l := range ups[run.ID] {
+		for _, d := range deps {
+			if d.DependsOn.ID == l.Stack && (d.TriggerAlways || len(d.References) == 0) {
 				return true, nil
 			}
 		}

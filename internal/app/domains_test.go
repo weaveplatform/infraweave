@@ -19,6 +19,29 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql/sqltest"
 )
 
+// TestAccRunsReadStateVersions checks that the runs domain's back edge to
+// the state domain's versions is bound, which a reference expression's
+// outputs are read through at a dependant's handover.
+func TestAccRunsReadStateVersions(t *testing.T) {
+	db := sqltest.Open(t)
+	d, err := newDomains(config.Defaults(), db, testKeyring(t, db.Primary()), nil, nil,
+		testEvents(t, db.Primary()), slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := d.Runs.Versions(); got != (stateOutputs{versions: d.State.Versions()}) {
+		t.Errorf("the runs domain reads versions %v, want the state domain's", got)
+	}
+	acct, stack := kernel.NewAccountID(), kernel.NewULID()
+	if outs, err := d.Runs.Versions().Outputs(t.Context(), acct, stack); err != nil || len(outs) != 0 {
+		t.Errorf("a stack without state answers %v, %v", outs, err)
+	}
+	db.Close()
+	if _, err := d.Runs.Versions().Outputs(t.Context(), acct, stack); err == nil {
+		t.Error("a closed database answered")
+	}
+}
+
 // TestAccJobEntitlements checks the queue's entitlement check as the
 // scheduler runs it: a job's account names its organization, whose tier
 // decides with billing on; a job of no account still meets features.disabled.
