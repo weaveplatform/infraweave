@@ -8,6 +8,7 @@
         "docs/data/features.json"
       ],
       "dirs": [
+        ".",
         "api",
         "docs"
       ]

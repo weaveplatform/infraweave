@@ -59,13 +59,16 @@ type input struct {
 	// revision is set when the base or head rule applies.
 	revision *Everything
 	changed  []string
-	graph    *graph.Graph
-	goList   *Everything
-	features []feature
-	featErr  *Everything
-	maps     *selection.Maps
-	mapsErr  *Everything
-	catalog  *suite.Catalog
+	// rootChanged are the changed paths directly at the root that the
+	// change adds or deletes, both sides of a rename included.
+	rootChanged []string
+	graph       *graph.Graph
+	goList      *Everything
+	features    []feature
+	featErr     *Everything
+	maps        *selection.Maps
+	mapsErr     *Everything
+	catalog     *suite.Catalog
 }
 
 func under(p, dir string) bool { return p == dir || strings.HasPrefix(p, dir+"/") }
@@ -207,7 +210,7 @@ func (s *selected) packages() {
 		}
 	}
 	s.srcPkgs = slices.Sorted(maps.Keys(s.src))
-	reads := map[string][]string{}
+	reads := map[string][]cause{}
 	for _, dir := range slices.Sorted(maps.Keys(s.in.maps.Reads)) {
 		pkg := g.InDir(dir)
 		if pkg == nil {
@@ -215,8 +218,11 @@ func (s *selected) packages() {
 		}
 		r := s.in.maps.Reads[dir]
 		for _, f := range s.in.changed {
-			if slices.Contains(r.Files, f) || slices.ContainsFunc(r.Dirs, func(d string) bool { return under(f, d) }) {
-				reads[pkg.ImportPath] = append(reads[pkg.ImportPath], f)
+			switch {
+			case slices.Contains(r.Files, f) || slices.ContainsFunc(r.Dirs, func(d string) bool { return under(f, d) }):
+				reads[pkg.ImportPath] = append(reads[pkg.ImportPath], cause{text: "reads " + f + " (recorded)", files: []string{f}})
+			case slices.Contains(r.Dirs, selection.RootListing) && slices.Contains(s.in.rootChanged, f):
+				reads[pkg.ImportPath] = append(reads[pkg.ImportPath], cause{text: "lists the root, where " + f + " is added or deleted (recorded)", files: []string{f}})
 			}
 		}
 	}
@@ -227,9 +233,7 @@ func (s *selected) packages() {
 			cs = append(cs, cause{text: "changed " + f, files: []string{f}})
 		}
 		cs = append(cs, s.linked(g.Links(ip, true, nil), ip, "test binary links ")...)
-		for _, f := range reads[ip] {
-			cs = append(cs, cause{text: "reads " + f + " (recorded)", files: []string{f}})
-		}
+		cs = append(cs, reads[ip]...)
 		if len(cs) > 0 {
 			s.packageEntry(pkg, cs)
 		}

@@ -39,7 +39,9 @@ type Reads struct {
 }
 
 // Read is what one package's tests read: files, and directories they
-// walked, so a file added under one later selects the package too.
+// walked, so a file added under one later selects the package too. The
+// directory RootListing stands for the names directly at the repository
+// root, not for the tree below it.
 type Read struct {
 	Files []string `json:"files"`
 	Dirs  []string `json:"dirs"`
@@ -70,6 +72,9 @@ type Maps struct {
 	Reads    map[string]Read
 	Features map[string]Feature
 }
+
+// RootListing is how reads.json names a listing of the repository root.
+const RootListing = "."
 
 var commitPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
@@ -149,9 +154,14 @@ func (r *Reads) validate() error {
 		return fmt.Errorf("%w: %s has no reads", ErrMaps, ReadsFile)
 	}
 	for dir, read := range r.Reads {
-		for _, p := range append(append([]string{dir}, read.Files...), read.Dirs...) {
+		for _, p := range append([]string{dir}, read.Files...) {
 			if !clean(p) {
 				return fmt.Errorf("%w: %s path %q is not clean and relative", ErrMaps, ReadsFile, p)
+			}
+		}
+		for _, p := range read.Dirs {
+			if !clean(p) && p != RootListing {
+				return fmt.Errorf("%w: %s directory %q is not clean and relative", ErrMaps, ReadsFile, p)
 			}
 		}
 	}

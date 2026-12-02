@@ -9,6 +9,9 @@
 // commit. A package is selected when a changed file is in it, when its
 // test binary, in-package and external tests included, links a changed
 // package, or when the read map records its tests reading a changed path.
+// A recorded listing of the root, ".", matches a path directly at the root
+// that the change adds or deletes, both sides of a rename included, and no
+// edit of an existing file nor any path below a subdirectory.
 // A _test.go file, testdata or any other file under a package's directory
 // that the package does not compile or embed selects that package alone.
 // The import graph is the union of go list's over linux, darwin and
