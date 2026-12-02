@@ -1,0 +1,87 @@
+# What the import graph cannot say about which unit tests a change affects.
+# tools/affected reads it (internal/devtools/affected documents the keys),
+# and TestUnitRepositoryReads fails when a test file names a path outside
+# its package that nothing here leads back to the package.
+#
+# Patterns are relative to the repository root: * matches within one path
+# segment, ** across any number. Packages are named by directory. An input's
+# packages run when one of its paths changes; the packages that import them
+# do not, since reading a file is not building from it.
+
+# Paths no unit test reads. A changed path that is in no package and under
+# no input below runs every package unless it matches here, so this list is
+# what keeps a prose-only change from running them all. An input wins over
+# it: a markdown file under test/fixtures/ still runs that input's packages.
+documentation:
+  - '**/*.md'
+  - LICENSE
+
+# Packages whose tests walk the whole repository, so every change runs them:
+# docscheck follows every reference to a document, api checks the name of
+# every test function, and affected reads every test file for the paths it
+# names.
+treeReaders:
+  - internal/devtools/docscheck
+  - api
+  - internal/devtools/affected
+
+inputs:
+  # The registers under docs/data, their schemas and rendered views, and
+  # the fixtures under docs/implementation/testdata.
+  - paths: ['docs/**']
+    packages:
+      - api
+      - internal/devtools/dataview
+      - internal/platform/httpkit/problem
+      - internal/runs/internal/core/machine
+      - pkg/sdk
+      - test/acceptance
+
+  # The worker chart, which workerchart's tests render and hold to its CRD.
+  - paths: ['deploy/helm/**']
+    packages: [internal/devtools/workerchart]
+
+  # Recorded vendor documents, plan payloads, policy inputs and captures.
+  # One list for the whole tree: a fixture moved between its directories
+  # still runs every package that replays any of them.
+  - paths: ['test/fixtures/**']
+    packages:
+      - internal/app
+      - internal/iac/iactest
+      - internal/iac/opentofu
+      - internal/iac/plan
+      - internal/iac/sanitize
+      - internal/iac/terraform
+      - internal/platform/rego
+      - internal/policies/internal/catalogue
+      - internal/policies/internal/combine
+      - internal/policies/internal/inputs
+      - internal/policies/internal/pg
+      - internal/state/internal/core
+      - test/acceptance
+      - test/acceptance/internal/steps/auth
+
+  # Recorded plans, which the policy inputs are also built from.
+  - paths: ['internal/iac/plan/testdata/**']
+    packages: [internal/policies/internal/inputs]
+
+  # The backend files the agent writes, which the state backend must accept.
+  - paths: ['internal/agent/backend/testdata/**']
+    packages: [internal/state/internal/backend]
+
+  # internal/app's tests read every domain's imports against the depguard
+  # rules and every migration against the registered streams.
+  - paths: ['internal/**']
+    packages: [internal/app]
+
+  # crypt's tests read kek's sources for constructions FIPS 140-only mode
+  # refuses.
+  - paths: ['internal/platform/crypt/**']
+    packages: [internal/platform/crypt]
+
+  # test/acceptance's tests read the imports of every step package, and a
+  # step package's the feature it implements.
+  - paths: ['test/acceptance/**']
+    packages:
+      - test/acceptance
+      - test/acceptance/internal/steps/vcs

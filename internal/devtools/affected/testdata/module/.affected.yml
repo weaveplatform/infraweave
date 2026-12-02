@@ -1,0 +1,6 @@
+documentation:
+  - 'docs/**'
+  - '**/*.md'
+inputs:
+  - paths: ['charts/**']
+    packages: [reader]
