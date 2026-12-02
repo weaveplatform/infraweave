@@ -49,6 +49,8 @@ The four worker configurations differ in who runs the workers, where the launche
 
 ## Test
 
+The [test strategy](../testing/README.md) describes each scenario these diagrams show: what selects it, where and when it runs, and its pass, skip and fail rules.
+
 - [architecture-matrix](test/architecture-matrix.drawio.svg): the target test architecture. It follows unit tests and each kind of acceptance run (process target, local platforms, live VCS providers and managed clouds). For each, it shows the trigger and where the tests run, the entry point (`make test` or `infraweave-lab`), what the run deploys, what kind of tests run and the infraweave under test. It ends with the lifecycle every `infraweave-lab` run shares.
 - [architecture-components](test/architecture-components.drawio.svg): the target test architecture's components. It shows the triggers and the two entry points (the Makefile and `infraweave-lab`). It also shows the test code, `infraweave-lab`'s packages, the Terraform roots, and where tests run against the infraweave under test.
 - [terraform-layout](test/terraform-layout.drawio.svg): the `test/terraform` tree in its target state.

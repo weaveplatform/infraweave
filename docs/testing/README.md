@@ -1,0 +1,132 @@
+# Test strategy
+
+Status: target strategy, owned by Epic UNIT #1019 (with UNIT-01 #1034 and UNIT-03 #1036), Epic LAB #1018 and Epic ACC #1043; today every pull request runs every unit package on three operating systems, all eight partitions, FIPS and both lab batches, with no change-based selection and no merge queue.
+
+This directory records, for each test scenario, what it proves, when it
+runs, what selects it and what counts as a pass. Decision
+[0016](../research/decisions/0016-testing-and-acceptance.md) holds the
+rules every scenario shares: test kinds, the harness, the evidence rule
+and the coverage gate. The tickets cite these files as their source of
+truth.
+
+## Scenarios
+
+| File | Scenario | Entry point |
+|---|---|---|
+| [unit.md](unit.md) | `TestUnit` tests, selected by package, on Linux, macOS and Windows | `make test` |
+| [acceptance-process.md](acceptance-process.md) | godog features against the process target, native `TestAcc`, FIPS and postgres-next | `infraweave-lab run <partition>`, `infraweave-lab native` |
+| [local-platforms.md](local-platforms.md) | the `dockerservices` and `kubecluster` suites on the runner | `infraweave-lab run policies`, `infraweave-lab run kubernetes` |
+| [deployed-target.md](deployed-target.md) | `@target:deployed` features against the server image on Docker services | `infraweave-lab run deployed` |
+| [vcs-providers.md](vcs-providers.md) | the five VCS providers against their real services | `infraweave-lab run vcs --provider <provider>` |
+| [objectstore-kek-cloud.md](objectstore-kek-cloud.md) | the object store contract and the KEK and signer providers against real clouds | `infraweave-lab run objectstore-cloud`, `infraweave-lab run kek-cloud` |
+| [federation.md](federation.md) | run credentials and OIDC federation on each real cloud | `infraweave-lab run federation-<cloud>` |
+| [managed-cloud-platform.md](managed-cloud-platform.md) | the platform scenario and one cloud's worker pools | `infraweave-lab run workers-<cloud>` |
+| [multicloud-workers.md](multicloud-workers.md) | three clouds' pools against one platform, and the HOST-06 proof | `infraweave-lab run workers-multicloud` |
+| [bootstrap.md](bootstrap.md) | the one-time cloud roots and the secrets they produce | `infraweave-lab bootstrap <root>` |
+
+Each scenario file has the same sections: what it proves, trigger and
+cadence, selection, platform and prerequisites, entry point, system under
+test, evidence, cleanup and readback, pass, skip and fail rules, cost and
+approval, and owning tickets.
+
+## Selection
+
+One selector, `infraweave-lab plan`, reads the diff and prints one plan.
+Each entry names a unit package, a feature, a partition, a lab suite or an
+image, with the reason it was selected. CI fans out from the plan, and a
+developer runs the same command locally. It replaces the `changes` job's
+image diff in `quality-gate.yml`.
+
+- **Base.** The plan diffs the PR head against its merge-base with `main`.
+  It reads the maps recorded at that merge-base, or the newest older ones.
+- **Unit and native `TestAcc`.** A changed Go file selects its package and
+  every package that imports it. Build-tagged and OS-suffixed files count
+  as their package.
+- **Features.** Main's runs record each feature's coverage, with one
+  `GOCOVERDIR` per feature. A changed package selects every feature that
+  covers it. A changed feature file or step package selects its features.
+  Selected features run in their partitions' jobs; a partition with
+  nothing selected does not start.
+- **Lab suites.** A suite is selected when it covers a changed package or
+  its own suite file, Terraform root or features change.
+- **Non-Go files.** A file selects the packages whose tests read it, as
+  main's runs record. Tests read repository files only through one helper,
+  which records each read (see [unit.md](unit.md#repository-reads)). A
+  diagram-only change runs docscheck. A path no test reads selects nothing.
+- **Everything.** The plan selects everything when any of these change or
+  are missing: `go.mod` or `go.sum`, the `Makefile`, `.github/workflows/`,
+  `.golangci.yml`, `.testcoverage.yml`, the suite files in
+  `test/lab/suites`, the selector itself, or the coverage and read maps.
+  Anything the plan cannot attribute also selects everything.
+
+The file format of the maps and the plan's JSON schema are decided in
+#1034.
+
+## Merge queue and coverage gate
+
+A GitHub merge queue gates every merge. It groups up to three pull
+requests, runs the full suite on the merge commit and splits the group
+when it fails. The queue's run is the only one that enforces the coverage
+gate: 95% in total and 90% per package, merged across unit runs on three
+operating systems and every acceptance run, as `.testcoverage.yml` sets.
+It also runs every FIPS shard. The queue's auto-merge replaces
+`auto-merge.yml`.
+
+A pull request runs only its plan, FIPS shards included. The queue reports
+each test that failed outside the PR's selection, and each one is a
+selector bug. Selection has no report-only period: it switches on once
+the queue gates merges.
+
+## What runs where
+
+| Scenario | Pull request | Merge queue | Push to `main` | Nightly | Weekly | Release |
+|---|---|---|---|---|---|---|
+| [Unit](unit.md), three OSes | selected packages | all | – | – | – | – |
+| [Process partitions](acceptance-process.md) | selected features | all | – | – | stress, Saturday | – |
+| [Native `TestAcc`](acceptance-process.md) | selected packages | all | – | – | – | – |
+| [FIPS](acceptance-process.md#fips) | as the non-FIPS selection | all | – | – | – | – |
+| [postgres-next](acceptance-process.md#postgres-next) | – | – | – | `core`, `identity`, native | – | – |
+| [Local platforms](local-platforms.md) | when selected | all | – | – | – | – |
+| [Deployed target](deployed-target.md) | when selected | yes | – | – | – | – |
+| [VCS providers](vcs-providers.md) | – | – | – | all five | – | – |
+| [objectstore-cloud](objectstore-kek-cloud.md) | – | – | – | yes | – | – |
+| [kek-cloud](objectstore-kek-cloud.md) | – | – | – | – | yes | – |
+| [Federation](federation.md) | – | – | – | – | approved | approved |
+| [Managed cloud platform](managed-cloud-platform.md) | – | – | – | – | approved | approved |
+| [Multicloud workers](multicloud-workers.md) | – | – | – | – | approved | approved |
+| Coverage gate | – | yes | – | – | – | – |
+| Coverage and read maps | – | recorded | published from the queue's run | drift check | – | – |
+
+Push to `main` runs only `release-please.yml` and the publishing it
+calls, `runner-images.yml` when the image definitions change, and the
+map refresh from the queue's run. Nothing reruns the suite on `main`.
+Nightly runs only what pull requests never run: the VCS providers,
+postgres-next, `objectstore-cloud`, `vendors-upstream.yml` and the map
+drift check. Stress runs on Saturdays. "Approved" means a maintainer
+approves the run once in its GitHub environment. The pre-release trigger
+is decided in #1047.
+
+Every job's summary records its queue time and its run time. Larger
+runners are a separate decision, taken a month after selection is on.
+
+## Local development
+
+`make test` and `make accept` run the plan for the working tree against
+`origin/main`. `ALL=1` runs everything. `make gate` always runs
+everything. `make accept PARTITION=<name>` still runs one partition in
+full.
+
+## Diagrams
+
+- [architecture-matrix](../diagrams/test/architecture-matrix.drawio.svg):
+  each scenario's trigger, entry point, platform, tests and system under
+  test.
+- [architecture-components](../diagrams/test/architecture-components.drawio.svg):
+  the triggers, entry points, `infraweave-lab`'s packages, the suite files
+  and the Terraform roots.
+- [terraform-layout](../diagrams/test/terraform-layout.drawio.svg): the
+  `test/terraform` tree, with the one-time roots' remote state.
+- [kubecluster/lab](../diagrams/test/kubecluster/lab.drawio.svg),
+  [vcsplatform/providers](../diagrams/test/vcsplatform/providers.drawio.svg)
+  and the [cloudplatform](../diagrams/README.md#test) diagrams: one
+  platform each.
