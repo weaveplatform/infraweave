@@ -103,6 +103,11 @@ type Store interface {
 	Planned(ctx context.Context, run lifecycle.Run, name string) (string, bool, error)
 	// ReplaceOutputs replaces the outputs of run's stack with outs.
 	ReplaceOutputs(ctx context.Context, run lifecycle.Run, outs map[string]plan.Output) error
+	// ReplaceDrift makes addresses the resources of run's stack that are
+	// marked drifted, as run found them at at, each one already marked
+	// keeping its first time, and names run the stack's detecting run;
+	// no addresses clear the stack's marks and its detecting run.
+	ReplaceDrift(ctx context.Context, run lifecycle.Run, addresses []string, at time.Time) error
 	// PurgeObjects deletes up to batch of acct's log chunks or other
 	// recorded objects and answers their objects, with the compacted log
 	// of each state whose chunks it deleted; none once both are empty.
@@ -332,11 +337,18 @@ func (s *Service) reportCurrent(ctx context.Context, run lifecycle.Run, r worker
 		if err := s.keepOutputs(ctx, run); err != nil {
 			return workersapi.Step{}, err
 		}
+		if err := s.undrifted(ctx, run); err != nil {
+			return workersapi.Step{}, err
+		}
 	}
 	if destroyed(run, r) {
-		// The stack's resources are gone, and its outputs with them.
+		// The stack's resources are gone, and its outputs and drift marks
+		// with them.
 		if err := s.d.Store.ReplaceOutputs(ctx, run, map[string]plan.Output{}); err != nil {
 			return workersapi.Step{}, err //nolint:wrapcheck // the store names the write
+		}
+		if err := s.undrifted(ctx, run); err != nil {
+			return workersapi.Step{}, err
 		}
 	}
 	actor, note := lifecycle.Actor{}, r.Details
@@ -421,6 +433,13 @@ func (s *Service) decide(ctx context.Context, run lifecycle.Run, r workersapi.Re
 	}
 	if run.DriftDetection && moved.State == kernel.RunStateFinished {
 		if err := s.driftFinished(ctx, run); err != nil {
+			return workersapi.Step{}, err
+		}
+	}
+	if run.Type == kernel.RunTypeTracked && moved.State == kernel.RunStateFinished {
+		// A tracked run whose plan changes nothing finishes here, with
+		// its stack matching its code.
+		if err := s.undrifted(ctx, run); err != nil {
 			return workersapi.Step{}, err
 		}
 	}

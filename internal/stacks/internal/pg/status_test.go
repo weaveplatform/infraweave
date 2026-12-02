@@ -12,12 +12,15 @@ import (
 	"github.com/weaveplatform/infraweave/internal/stacks/internal/http"
 )
 
-// status is the runs domain's answer of the run blocking each stack and
-// each stack's outputs, failing with err.
+// status is the runs domain's answer of the run blocking each stack,
+// each stack's outputs and the run that found each drifted, failing with
+// err, or with driftErr for the drift alone.
 type status struct {
 	blockers map[kernel.ULID]stacksapi.Blocker
 	outputs  map[kernel.ULID][]stacksapi.Output
+	drifted  map[kernel.ULID]kernel.ULID
 	err      error
+	driftErr error
 }
 
 func (status) RunStack(context.Context, kernel.AccountID, kernel.ULID) (kernel.ULID, error) {
@@ -28,6 +31,10 @@ func (s status) Blockers(context.Context, kernel.AccountID, []kernel.ULID) (map[
 	return s.blockers, s.err
 }
 
+func (s status) Drifted(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]kernel.ULID, error) {
+	return s.drifted, errors.Join(s.err, s.driftErr)
+}
+
 func (s status) Outputs(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID][]stacksapi.Output, error) {
 	return s.outputs, s.err
 }
@@ -36,7 +43,9 @@ func (s status) Outputs(context.Context, kernel.AccountID, []kernel.ULID) (map[k
 // blocked from the projection, NONE and unblocked with no run, its
 // blocker from the bound status, none before one is bound, the blocker's
 // delta while the runs domain answers one, its outputs with no value for
-// a sensitive one, and that it fails when the runs domain does.
+// a sensitive one, isDrifted and driftDetectedBy only while the runs
+// domain names the run that found it drifted, and that it fails when the
+// runs domain does.
 func TestAccHandlersStatus(t *testing.T) {
 	ctx := t.Context()
 	f := newFixture(t)
@@ -56,7 +65,7 @@ func TestAccHandlersStatus(t *testing.T) {
 	}
 	v, err := read()
 	if err != nil || v.State != api.StackStateNONE || !v.StateIsTerminal || v.Blocked ||
-		v.Blocker != nil {
+		v.Blocker != nil || v.IsDrifted || v.DriftDetectedBy != nil {
 		t.Errorf("a stack with no run: %s, terminal %v, blocked %v, blocker %v, %v",
 			v.State, v.StateIsTerminal, v.Blocked, v.Blocker, err)
 	}
@@ -104,7 +113,25 @@ func TestAccHandlersStatus(t *testing.T) {
 		t.Errorf("a stack's outputs = %+v, %v", v.Outputs, err)
 	}
 
+	s.SetStackStatus(status{drifted: map[kernel.ULID]kernel.ULID{infra.ID: run}})
+	v, err = read()
+	if err != nil || !v.IsDrifted || v.DriftDetectedBy == nil ||
+		*v.DriftDetectedBy != run.String() {
+		t.Errorf("a drifted stack: isDrifted %v, driftDetectedBy %v, %v", v.IsDrifted,
+			v.DriftDetectedBy, err)
+	}
+	s.SetStackStatus(status{drifted: map[kernel.ULID]kernel.ULID{kernel.NewULID(): run}})
+	v, err = read()
+	if err != nil || v.IsDrifted || v.DriftDetectedBy != nil {
+		t.Errorf("a stack beside a drifted one: isDrifted %v, driftDetectedBy %v, %v",
+			v.IsDrifted, v.DriftDetectedBy, err)
+	}
+
 	down := errors.New("runs down")
+	s.SetStackStatus(status{driftErr: down})
+	if _, err := read(); !errors.Is(err, down) {
+		t.Errorf("a view whose drift fails = %v", err)
+	}
 	s.SetStackStatus(status{err: down})
 	if _, err := read(); !errors.Is(err, down) {
 		t.Errorf("a view whose blocker fails = %v", err)

@@ -43,6 +43,10 @@ func (unbound) Outputs(context.Context, kernel.AccountID, []kernel.ULID) (map[ke
 	return map[kernel.ULID][]stacksapi.Output{}, nil
 }
 
+func (unbound) Drifted(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]kernel.ULID, error) {
+	return map[kernel.ULID]kernel.ULID{}, nil
+}
+
 func (unbound) AttachedContexts(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID][]stacksapi.AttachedContext, error) {
 	return map[kernel.ULID][]stacksapi.AttachedContext{}, nil
 }

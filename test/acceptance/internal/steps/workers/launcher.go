@@ -112,6 +112,7 @@ func (l *launcherSteps) register(sc *godog.ScenarioContext) {
 			l.w.Settings["auth"] = harness.OperatorAuth()
 			return l.servers(ctx, raw)
 		})
+	sc.Step(`^server (A|B) restarts$`, l.restartServer)
 	sc.Step(`^token "(\w+)" starts the public launcher "(\w+)" of the pool "(\w+)" with the key of "(\w+)" through ([AB])$`,
 		func(ctx context.Context, token, name, pool, csr, replica string) error {
 			l.publicPools[pool] = true
@@ -181,6 +182,28 @@ func (l *launcherSteps) servers(ctx context.Context, raw string) error {
 	}
 	maps.Copy(l.w.Settings, sections)
 	return l.w.TwoReplicas(ctx)
+}
+
+// restartServer stops the server replica and starts another in its
+// place with the scenario's settings, on the same database, so what the
+// replica answers afterwards it reads from storage. The new process
+// listens on its own ports, so a launcher that reached the old one
+// through its relay no longer reaches this replica.
+func (l *launcherSteps) restartServer(ctx context.Context, replica string) error {
+	w := l.w
+	i := slices.Index([]string{"A", "B"}, replica)
+	if i >= len(w.Servers) {
+		return fmt.Errorf("%w: no server %s to restart", harness.ErrStep, replica)
+	}
+	if err := w.Servers[i].Stop(ctx); err != nil {
+		return err //nolint:wrapcheck // the harness names the stop
+	}
+	if err := w.Start(ctx, nil); err != nil {
+		return err //nolint:wrapcheck // the harness names the start
+	}
+	last := len(w.Servers) - 1
+	w.Servers[i], w.Servers[last] = w.Servers[last], w.Servers[i]
+	return nil
 }
 
 // start starts a launcher of the pool kept as pool, with the private key

@@ -2,8 +2,9 @@
 -- Runs: each account's runs, the state transitions of each, the comments
 -- on each, the runs each waits for, the external dependencies each
 -- carries, the run that holds each stack's run lock, each stack's tracked
--- run, the outputs of its last applied run, and the log chunks and other
--- objects each run's worker uploaded.
+-- run, the outputs of its last applied run, the drift its last drift
+-- detection run found, and the log chunks and other objects each run's
+-- worker uploaded.
 -- ref: decisions 0004, 0005 and 0008; report 08
 
 -- stack_id has no foreign key because stacks belong to the stacks domain:
@@ -354,6 +355,37 @@ CREATE TABLE stack_outputs (
 );
 
 CREATE INDEX stack_outputs_run ON stack_outputs (account_id, run_id);
+
+-- The stacks whose last drift detection run found drift, one row each,
+-- with that run and when it finished; a stack without a row is not
+-- drifted. stack_id has no foreign key, as in runs.
+CREATE TABLE stack_drift (
+    account_id         uuid        NOT NULL,
+    stack_id           uuid        NOT NULL,
+    detected_by_run_id uuid        NOT NULL,
+    detected_at        timestamptz NOT NULL,
+    PRIMARY KEY (account_id, stack_id),
+    FOREIGN KEY (account_id, detected_by_run_id) REFERENCES runs (account_id, id) ON DELETE CASCADE
+);
+
+CREATE INDEX stack_drift_run ON stack_drift (account_id, detected_by_run_id);
+
+-- The resources of each drifted stack its last drift detection run's
+-- plan would change, by address. drifted_at is when drift was
+-- first detected on the address and run_id the run that detected it
+-- then: a later detection that finds the address still drifted keeps
+-- both. stack_id has no foreign key, as in runs.
+CREATE TABLE stack_drifted_resources (
+    account_id uuid        NOT NULL,
+    stack_id   uuid        NOT NULL,
+    address    text        NOT NULL,
+    drifted_at timestamptz NOT NULL,
+    run_id     uuid        NOT NULL,
+    PRIMARY KEY (account_id, stack_id, address),
+    FOREIGN KEY (account_id, run_id) REFERENCES runs (account_id, id) ON DELETE CASCADE
+);
+
+CREATE INDEX stack_drifted_resources_run ON stack_drifted_resources (account_id, run_id);
 
 -- The log chunks each run's worker uploaded and indexed, by the state
 -- version they were written in and their sequence number there, which

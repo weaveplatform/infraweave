@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/iac/plan"
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -15,6 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/page"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/changes"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/read"
@@ -22,10 +24,12 @@ import (
 )
 
 // planned is one run whose changes document is doc, nil for a run that
-// has not planned, on a stack of vendor; open fails with openErr.
+// has not planned, on a stack of vendor whose drift marks are marks; open
+// fails with openErr.
 type planned struct {
 	run     lifecycle.Run
 	doc     []byte
+	marks   []runsapi.DriftedResource
 	vendor  string
 	openErr error
 }
@@ -36,6 +40,10 @@ func (p *planned) Get(context.Context, kernel.AccountID, kernel.ULID) (lifecycle
 
 func (p *planned) Changes(context.Context, lifecycle.Run) (string, bool, error) {
 	return "changes.json", p.doc != nil, nil
+}
+
+func (p *planned) DriftedResources(context.Context, kernel.AccountID, kernel.ULID) ([]runsapi.DriftedResource, error) {
+	return p.marks, nil
 }
 
 func (p *planned) Open(context.Context, objectstore.Name, string) (io.ReadCloser, error) {
@@ -137,6 +145,65 @@ func TestUnitRunChangesV2(t *testing.T) {
 		len(body.Edges) != 0 || body.PageInfo != (api.PageInfo{}) {
 		t.Errorf("a run that has not planned = %+v, %v", body, err)
 	}
+}
+
+// TestUnitRunChangesDrift answers a drift detection run's changes in the
+// DRIFT phase alone, with the plan's own types, in both reads and when no
+// phase is named, none in the PLAN phase, and each entity's drifted time
+// only while its address is marked drifted, a plan's entities too.
+func TestUnitRunChangesDrift(t *testing.T) {
+	p, s, ctx := changesOf(t)
+	p.run.DriftDetection = true
+	p.marks = []runsapi.DriftedResource{
+		{Address: "terraform_data.add", DriftedAt: time.Unix(1_700_000_060, 0)},
+		{Address: "other.one", DriftedAt: time.Unix(1_700_000_000, 0)},
+	}
+	run, drift, planPhase := p.run.ID.String(), api.EntityChangePhaseDRIFT, api.EntityChangePhasePLAN
+	marked := func(phase *api.EntityChangePhase, want api.EntityChangePhase) {
+		t.Helper()
+		res, err := s.RunChangesV2(ctx, api.RunChangesV2RequestObject{
+			RunId: run, Params: api.RunChangesV2Params{
+				Input: api.EntityChangeCollectionInputV2{ChangePhase: phase},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		edges := res.(api.RunChangesV2200JSONResponse).Body.Edges
+		if len(edges) != 10 || edges[1].Node.Type != api.EntityChangeTypeADD {
+			t.Fatalf("the changes of the phase %v = %+v", phase, edges)
+		}
+		for _, e := range edges {
+			drifted := e.Node.Entity.Id == "terraform_data.add"
+			if e.Node.Phase != want || (e.Node.Entity.Drifted != nil) != drifted ||
+				drifted && *e.Node.Entity.Drifted != 1_700_000_060 {
+				t.Errorf("the change of %s: phase %s, drifted %v", e.Node.Entity.Id, e.Node.Phase,
+					e.Node.Entity.Drifted)
+			}
+		}
+	}
+	marked(&drift, drift)
+	marked(nil, drift)
+	res, err := s.RunChangesV2(ctx, api.RunChangesV2RequestObject{
+		RunId: run, Params: api.RunChangesV2Params{
+			Input: api.EntityChangeCollectionInputV2{ChangePhase: &planPhase},
+		},
+	})
+	if body := res.(api.RunChangesV2200JSONResponse).Body; err != nil || len(body.Edges) != 0 {
+		t.Errorf("a drift detection run's plan phase = %+v, %v", body.Edges, err)
+	}
+	v3, err := s.RunChangesV3(ctx, api.RunChangesV3RequestObject{
+		RunId: run, Params: api.RunChangesV3Params{Input: api.EntityChangesInputV3{ChangePhase: &drift}},
+	})
+	if body := v3.(api.RunChangesV3200JSONResponse).Body; err != nil || len(body) != 1 ||
+		len(body[0].Resources) != 10 || body[0].Resources[1].Address != "terraform_data.add" ||
+		body[0].Resources[1].Metadata.Type != api.EntityChangeTypeADD {
+		t.Errorf("the drift phase's resources = %+v, %v", body, err)
+	}
+
+	// A run that is no drift detection run records its plan's changes.
+	p.run.DriftDetection = false
+	marked(nil, planPhase)
 }
 
 // TestUnitRunChangesV2Cursors refuses a cursor that does not decode,

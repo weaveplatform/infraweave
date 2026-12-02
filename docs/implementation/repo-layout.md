@@ -193,13 +193,14 @@ infraweave/
 │   ├── configuration/             flat: config elements, contexts, attachments, auto-attach (P6)
 │   │   └── api/ assembly/ internal/{core,http,pg}/
 │   ├── runs/                      hexagon: owns every table a run transition writes (P7, P9, P10, P16)
-│   │   ├── api/                   Runs, Scheduler, Reports, StateAccess, events
+│   │   ├── api/                   Runs, Scheduler, Reports, StateAccess, DriftedResources, events
 │   │   ├── assembly/
 │   │   └── internal/
 │   │       ├── core/              machine lifecycle schedule trigger read control surface handover timers
 │   │       │                      promote replan forceapply dependencies port
 │   │       └── adapters/          http (Runs tag, log streaming); pg (runs, transitions, receipts, flags,
-│   │                              log chunks, stack_run_locks, stack_run_state, stack_outputs)
+│   │                              log chunks, stack_run_locks, stack_run_state, stack_outputs,
+│   │                              stack_drift, stack_drifted_resources)
 │   ├── workers/                   hexagon: pools, workers, credentials, worker protocol endpoints, pool samples (P8, P14)
 │   │   └── api/ assembly/ internal/{core/{pool,worker,credential,drain,waiter,sample,port},adapters/{http,protocol,pg}}/
 │   ├── vendors/                   flat: tool version catalogue (P5, P20), refreshed from the release indexes

@@ -2277,6 +2277,83 @@
       "status": "resolved"
     },
     {
+      "id": "C314",
+      "kind": "capture",
+      "area": "Scheduling, drift and dependencies (report 18)",
+      "question": "Which runs clear `ManagedEntity.drifted` after drift detection marked entities: a tracked run whose apply changes a drifted entity, a tracked run whose apply changes only other entities, and a destroy run? Settled by maintainer decision of 2026-12-02 from Spacelift's documentation and schema, with Spacelift parity unverified: a tracked run that finishes successfully clears every mark on its stack and the stack's detecting run, whichever entities its apply changes and also when its plan changes nothing; a successful destroy run clears them; and a drift detection run whose plan changes nothing clears them",
+      "howToCapture": "Mark two entities drifted, then run a tracked apply that changes one of them, another that changes neither, and a destroy, reading the resources view and Stack.isDrifted after each",
+      "blocks": "which runs clear the drift marks P16 records",
+      "reports": [
+        "docs/research/reference/18-scheduling-drift-dependencies.md",
+        "docs/research/reference/21-resources-scans-search.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C315",
+      "kind": "capture",
+      "area": "Scheduling, drift and dependencies (report 18)",
+      "question": "On a second drift detection run that finds an entity still drifted, does `ManagedEntity.drifted` keep the first detection time, and does `Stack.driftDetectedBy` name the first or the latest detecting run? Settled by maintainer decision of 2026-12-02 from Spacelift's documentation and schema, with Spacelift parity unverified: an entity still drifted keeps its first `drifted` time, and `Stack.driftDetectedBy` names the latest drift detection run that found drift. Each drift detection run replaces the set, so an entity its plan no longer changes loses its mark",
+      "howToCapture": "Run drift detection twice without reconciling and read the entity and the stack after each",
+      "blocks": "drifted time and driftDetectedBy on repeated detection",
+      "reports": [
+        "docs/research/reference/18-scheduling-drift-dependencies.md",
+        "docs/research/reference/21-resources-scans-search.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C316",
+      "kind": "capture",
+      "area": "Scheduling, drift and dependencies (report 18)",
+      "question": "What do `runChangesV2` and `runChangesV3` answer for a drift detection run: the `DRIFT` phase entries' change type and result for an updated and for a deleted resource, and which phases are listed when `changePhase` is omitted? Settled by maintainer decision of 2026-12-02 from Spacelift's documentation and schema, with Spacelift parity unverified: a drift detection run lists its planned changes under `DRIFT` only, with the change types and results its plan gives them, as `PLAN` entries of another run carry them: Spacelift showed a context deleted outside the tool as `ADD` and an edited one as `CHANGE`. `PLAN` lists none of a drift detection run's changes, and a request without `changePhase` lists every phase the run recorded, as Spacelift answers a proposed run's `PLAN` entries for it. `ManagedEntityV2.drifted` is set while the address is marked",
+      "howToCapture": "Query both for a drift run whose plan updates one resource and deletes another, with and without changePhase",
+      "blocks": "the DRIFT phase of the changes view",
+      "reports": [
+        "docs/research/reference/18-scheduling-drift-dependencies.md",
+        "docs/research/reference/21-resources-scans-search.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C317",
+      "kind": "capture",
+      "area": "Scheduling, drift and dependencies (report 18)",
+      "question": "When a drift detection run fails, or its plan yields no readable JSON plan, are entities already marked drifted kept, cleared or replaced? Settled by maintainer decision of 2026-12-02 from Spacelift's documentation and schema, with Spacelift parity unverified: the marks and `Stack.driftDetectedBy` are kept. Marks change only when a drift detection run finishes with a readable plan",
+      "howToCapture": "Mark an entity drifted, then make the next drift run fail in planning and read the resources view",
+      "blocks": "drift marks after a failed drift run",
+      "reports": [
+        "docs/research/reference/18-scheduling-drift-dependencies.md",
+        "docs/research/reference/21-resources-scans-search.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C318",
+      "kind": "capture",
+      "area": "Scheduling, drift and dependencies (report 18)",
+      "question": "What does Spacelift do with a drift detection schedule on a stack that uses the public worker pool? Observed 2026-12-02 on a free account: `stackIntegrationDriftDetectionCreate` is accepted, but at the scheduled time no run is created and `nextSchedule` moves about three hours ahead",
+      "howToCapture": "Create a drift detection schedule a few minutes ahead on a stack that uses the public worker pool, and read the stack's runs and the schedule's nextSchedule after that time",
+      "blocks": "what a drift detection schedule does on a stack without a private worker",
+      "reports": [
+        "docs/research/reference/18-scheduling-drift-dependencies.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C319",
+      "kind": "capture",
+      "area": "Scheduling, drift and dependencies (report 18)",
+      "question": "What does a reconciliation run do to the drift marks of its stack? Settled by maintainer decision of 2026-12-02 from Spacelift's documentation and schema, with Spacelift parity unverified: a reconciliation run is a tracked run, so it clears every mark on its stack and the stack's detecting run when it finishes successfully, and none when it fails",
+      "howToCapture": "Enable reconcile on a drift detection schedule, let a drift detection run find drift, and read the resources view and Stack.isDrifted after the reconciliation run finishes",
+      "blocks": "the drift marks after a reconciliation run",
+      "reports": [
+        "docs/research/reference/18-scheduling-drift-dependencies.md",
+        "docs/research/reference/32-spacelift-console-survey.md"
+      ],
+      "status": "resolved"
+    },
+    {
       "id": "C169",
       "kind": "capture",
       "area": "Events, notifications and audit (report 19)",
@@ -4043,9 +4120,9 @@
       "id": "C290",
       "kind": "capture",
       "area": "Console survey (report 32)",
-      "question": "On a private worker pool, when do drift detection, task, run and deletion schedules fire, what `triggered_by` and `TF_VAR_spacelift_run_trigger` do their runs carry, and what does reconcile do after drift?",
+      "question": "On a private worker pool, when do drift detection, task, run and deletion schedules fire, what `triggered_by` and `TF_VAR_spacelift_run_trigger` do their runs carry? What a reconciliation run does to the drift marks is C319",
       "howToCapture": "Attach a private worker to a trial account, create each schedule kind at short intervals, and read the runs, their environment and the audit trail",
-      "blocks": "P16's schedule firing, drift reconcile and run triggers",
+      "blocks": "P16's schedule firing and run triggers",
       "reports": [
         "docs/research/reference/32-spacelift-console-survey.md"
       ]
@@ -4241,13 +4318,14 @@
       "id": "C307",
       "kind": "capture",
       "area": "Vendor documents (report 33)",
-      "question": "Which resources does Spacelift mark drifted from a drift detection run's plan: those under `resource_drift`, those under `resource_changes`, or both?",
+      "question": "Which resources does Spacelift mark drifted from a drift detection run's plan: those under `resource_drift`, those under `resource_changes`, or both? Settled by maintainer decision of 2026-12-02 from Spacelift's documentation and schema, with Spacelift parity unverified: a drift detection run that finishes with a readable plan marks every address under `resource_changes` whose actions are anything but no-op or read, so a resource whose code alone changed is marked too, and `resource_drift` marks nothing on its own. The drift documentation says Spacelift runs proposed runs against the finished state, \"checking for any changes\", and never names `resource_drift`",
       "howToCapture": "Run drift detection on a stack with a resource changed outside the tool and one whose code changed, and read the drifted entities of the resources view",
       "blocks": "the drifted resources P16 marks",
       "reports": [
         "docs/research/reference/33-vendor-tool-documents.md",
         "docs/research/reference/18-scheduling-drift-dependencies.md"
-      ]
+      ],
+      "status": "resolved"
     },
     {
       "id": "C308",

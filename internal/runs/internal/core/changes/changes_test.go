@@ -9,10 +9,12 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/iac/plan"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/changes"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/read"
@@ -22,16 +24,25 @@ import (
 var errDown = errors.New("down")
 
 // world is one run, the key and bytes of the changes document it
-// recorded, if any, and its stack's vendor, each read failing with the
-// error a test sets.
+// recorded, if any, the drift marks of its stack, and its stack's vendor,
+// each read failing with the error a test sets.
 type world struct {
 	run                  lifecycle.Run
 	key                  string
 	doc                  []byte
+	marks                []runsapi.DriftedResource
 	vendor               string
 	getErr, changesErr   error
+	marksErr             error
 	openErr, settingsErr error
 	opened               []string
+}
+
+func (w *world) DriftedResources(_ context.Context, acct kernel.AccountID, stack kernel.ULID) ([]runsapi.DriftedResource, error) {
+	if acct != w.run.Account || stack != w.run.Stack {
+		panic("another stack's drift")
+	}
+	return w.marks, w.marksErr
 }
 
 func (w *world) Get(_ context.Context, acct kernel.AccountID, id kernel.ULID) (lifecycle.Run, error) {
@@ -104,7 +115,8 @@ func newWorld(t *testing.T) (*world, *changes.Service, kernel.Principal) {
 
 // TestUnitChangesRead answers the recorded plan's changes, in its order,
 // for the plan phase or no phase, those of one type when the query names
-// it, and none of an apply or drift detection, which open nothing.
+// it, and none of an apply, or of the drift of a run that is no drift
+// detection run, which open nothing.
 func TestUnitChangesRead(t *testing.T) {
 	_, all := recorded(t)
 	adds := []plan.Change{}
@@ -149,6 +161,77 @@ func TestUnitChangesRead(t *testing.T) {
 				t.Errorf("%s %s opened %v", op, name, w.opened)
 			}
 		}
+	}
+}
+
+// TestUnitChangesDrift answers a drift detection run's changes in the
+// drift phase alone, with the plan's own types: for that phase and for no
+// phase, those of one type when the query names it, and none for the plan
+// phase, which opens nothing. Each set with changes carries the stack's
+// drift marks, a plan's changes too.
+func TestUnitChangesDrift(t *testing.T) {
+	_, all := recorded(t)
+	adds := []plan.Change{all[1]}
+	at := time.Unix(1_700_000_000, 0)
+	marks := []runsapi.DriftedResource{
+		{Address: "terraform_data.add", DriftedAt: at, Run: kernel.NewULID()},
+		{Address: "other.one", DriftedAt: at.Add(time.Hour), Run: kernel.NewULID()},
+	}
+	marked := map[string]time.Time{"terraform_data.add": at, "other.one": at.Add(time.Hour)}
+	for name, c := range map[string]struct {
+		set  func(*world)
+		q    changes.Query
+		want changes.Set
+	}{
+		"every phase": {
+			func(w *world) { w.marks = marks },
+			changes.Query{},
+			changes.Set{Phase: changes.PhaseDrift, Changes: all, Drifted: marked},
+		},
+		"drift": {
+			func(*world) {},
+			changes.Query{Phase: changes.PhaseDrift},
+			changes.Set{Phase: changes.PhaseDrift, Changes: all},
+		},
+		"adds": {
+			func(*world) {},
+			changes.Query{Phase: changes.PhaseDrift, Type: plan.TypeAdd},
+			changes.Set{Phase: changes.PhaseDrift, Changes: adds},
+		},
+		"none of a type": {
+			func(w *world) { w.marksErr = errDown },
+			changes.Query{Type: plan.TypeCreateAfterForgotten},
+			changes.Set{Phase: changes.PhaseDrift, Changes: []plan.Change{}},
+		},
+		"plan": {
+			func(w *world) { w.openErr = errDown },
+			changes.Query{Phase: changes.PhasePlan},
+			changes.Set{Changes: []plan.Change{}},
+		},
+		"apply": {
+			func(w *world) { w.openErr = errDown },
+			changes.Query{Phase: changes.PhaseApply},
+			changes.Set{Changes: []plan.Change{}},
+		},
+	} {
+		w, s, p := newWorld(t)
+		w.run.DriftDetection = true
+		c.set(w)
+		got, err := s.Entities(t.Context(), p, w.run.ID.String(), c.q)
+		if err != nil || !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s = %+v, %v, want %+v", name, got, err, c.want)
+		}
+	}
+
+	w, s, p := newWorld(t)
+	w.marks = marks
+	got, err := s.Entities(t.Context(), p, w.run.ID.String(), changes.Query{})
+	if err != nil || got.Phase != changes.PhasePlan || !reflect.DeepEqual(got.Drifted, marked) {
+		t.Errorf("a plan's changes of a drifted stack = %+v, %v", got.Drifted, err)
+	}
+	w.marksErr = errDown
+	if _, err := s.Entities(t.Context(), p, w.run.ID.String(), changes.Query{}); !errors.Is(err, errDown) {
+		t.Errorf("changes whose marks fail to read = %v", err)
 	}
 }
 

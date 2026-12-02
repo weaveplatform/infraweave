@@ -20,6 +20,8 @@ var purged = []struct{ table, key string }{
 	{"run_comments", "run_id, id"},
 	{"run_external_dependencies", "run_id, dependency_id"},
 	{"stack_outputs", "stack_id, name"},
+	{"stack_drifted_resources", "stack_id, address"},
+	{"stack_drift", "stack_id"},
 	{"stack_run_state", "stack_id"},
 	{"stack_run_locks", "stack_id"},
 	{"runs", "id"},
@@ -28,9 +30,9 @@ var purged = []struct{ table, key string }{
 
 // Purge deletes up to batch of the deleted account acct's rows from the
 // first of its transitions, comments, runs' external dependencies,
-// outputs, tracked runs, run locks, runs and external dependencies that
-// has any, in one statement, and reports whether none is
-// left. Each call
+// outputs, drifted resources, drift, tracked runs, run locks, runs and
+// external dependencies that has any, in one statement, and reports
+// whether none is left. Each call
 // commits on its own unless ctx carries a transaction, so a purge stopped
 // between calls keeps what it deleted and resumes from there.
 func (s *Store) Purge(ctx context.Context, acct kernel.AccountID, batch int) (bool, error) {

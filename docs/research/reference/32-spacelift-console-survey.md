@@ -714,7 +714,7 @@ and `azureIntegrationConsentClear` (P15), `isGovSlackAvailable` (P18),
 | Backstage and ServiceNow forms | Their set-up controls may act on click, as SCIM's did | C257, C258 |
 | Sensitive outputs and their transfer to dependants | No output was sensitive | C288 |
 | A published blueprint, its integrations and a stack created from it | The blueprint stayed a draft | C289 |
-| Schedules firing, and drift detection | Only the public pool existed, and schedules need private workers | C290 |
+| Schedules firing, and drift detection | Only the public pool existed, and schedules need private workers | C290; what a reconciliation run does to the drift marks, C319 |
 | An approval reject in `PENDING_REVIEW` and `UNCONFIRMED` | Only `QUEUED` was rejected | C291 |
 | Prioritizing a run | No control showed on the public pool | C292 |
 | Module versions from tags | The config file's `module_version` was always set | C293 |

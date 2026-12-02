@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/iac"
 	"github.com/weaveplatform/infraweave/internal/iac/plan"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/read"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -41,6 +43,9 @@ type Store interface {
 	// Changes reads the key of the changes document run recorded last
 	// while planning, and false when it recorded none.
 	Changes(ctx context.Context, run lifecycle.Run) (string, bool, error)
+	// DriftedResources reads the resources of acct's stack that are
+	// marked drifted.
+	DriftedResources(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) ([]runsapi.DriftedResource, error)
 }
 
 // Objects opens objects of the run-artifacts store, unsealed, as
@@ -69,8 +74,8 @@ type Service struct{ d Deps }
 // New returns the service over d.
 func New(d Deps) *Service { return &Service{d: d} }
 
-// Query selects a run's changes: those of Phase, the latest phase that
-// recorded changes when empty, and of Type, every type when empty.
+// Query selects a run's changes: those of Phase, every phase the run
+// recorded when empty, and of Type, every type when empty.
 type Query struct {
 	Phase Phase
 	Type  plan.Type
@@ -78,10 +83,13 @@ type Query struct {
 
 // Set is the changes of one phase of a run, in the order its plan lists
 // them; no changes, with Phase empty, when no phase the query selects
-// has recorded any.
+// has recorded any. Drifted is when drift was first detected on each
+// address of the run's stack that is marked drifted now, whichever run
+// marked it.
 type Set struct {
 	Phase   Phase
 	Changes []plan.Change
+	Drifted map[string]time.Time
 }
 
 // Entities reads p's run raw's changes of q. The route has decided
@@ -113,11 +121,25 @@ func (s *Service) Resources(ctx context.Context, p kernel.Principal, raw string,
 	return s.read(ctx, run, q)
 }
 
-// read reads run's changes of q. Only the plan records changes yet, so
-// it is the latest phase, and an apply or drift detection has none.
+// recorded is the phase run's plan records its changes in: a drift
+// detection run's are what it found, of PhaseDrift, and any other run's
+// of PhasePlan. No run records one plan under both, and an apply records
+// none.
+func recorded(run lifecycle.Run) Phase {
+	if run.DriftDetection {
+		return PhaseDrift
+	}
+	return PhasePlan
+}
+
+// read reads run's changes of q, with the drift marks of its stack when
+// it has any change to show one on. A run records the changes of one
+// phase, so they answer a query of that phase and one of no phase, which
+// lists every phase the run recorded.
 func (s *Service) read(ctx context.Context, run lifecycle.Run, q Query) (Set, error) {
 	empty := Set{Changes: []plan.Change{}}
-	if q.Phase != "" && q.Phase != PhasePlan {
+	phase := recorded(run)
+	if q.Phase != "" && q.Phase != phase {
 		return empty, nil
 	}
 	key, ok, err := s.d.Store.Changes(ctx, run)
@@ -136,11 +158,24 @@ func (s *Service) read(ctx context.Context, run lifecycle.Run, q Query) (Set, er
 	if err != nil {
 		return Set{}, fmt.Errorf("runs: read run %s's changes %s: %w", run.ID, key, err)
 	}
-	out := Set{Phase: PhasePlan, Changes: all[:0]}
+	out := Set{Phase: phase, Changes: all[:0]}
 	for _, c := range all {
 		if q.Type == "" || c.Metadata.Type == q.Type {
 			out.Changes = append(out.Changes, c)
 		}
+	}
+	if len(out.Changes) == 0 {
+		return out, nil
+	}
+	marks, err := s.d.Store.DriftedResources(ctx, run.Account, run.Stack)
+	if err != nil {
+		return Set{}, err //nolint:wrapcheck // the store names the read
+	}
+	for _, m := range marks {
+		if out.Drifted == nil {
+			out.Drifted = make(map[string]time.Time, len(marks))
+		}
+		out.Drifted[m.Address] = m.DriftedAt
 	}
 	return out, nil
 }

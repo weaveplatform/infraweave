@@ -35,8 +35,10 @@ var errDown = errors.New("down")
 // store holds one run, the states it entered by state version, its
 // indexed chunks and their counts by state version, recorded objects, the
 // key of the plan's JSON it recorded while planning, kept deltas and its
-// stack's outputs; the named method in fail fails.
+// stack's outputs, and each write of its stack's drift marks; the named
+// method in fail fails.
 type store struct {
+	drift    []driftWrite
 	run      lifecycle.Run
 	states   map[int64]kernel.RunState
 	chunks   map[int64]report.Chunk
@@ -149,6 +151,21 @@ func (s *store) Workspace(context.Context, lifecycle.Run) (string, bool, error) 
 
 func (s *store) Planned(context.Context, lifecycle.Run, string) (string, bool, error) {
 	return s.plan, s.plan != "", s.err("Planned")
+}
+
+// driftWrite is one write of a stack's drift marks: the addresses a run
+// replaced them with at at, none clearing them.
+type driftWrite struct {
+	addresses []string
+	at        time.Time
+}
+
+func (s *store) ReplaceDrift(_ context.Context, _ lifecycle.Run, addresses []string, at time.Time) error {
+	if err := s.err("ReplaceDrift"); err != nil {
+		return err
+	}
+	s.drift = append(s.drift, driftWrite{addresses: addresses, at: at})
+	return nil
 }
 
 func (s *store) ReplaceOutputs(_ context.Context, _ lifecycle.Run, outs map[string]plan.Output) error {

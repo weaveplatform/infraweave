@@ -540,8 +540,9 @@ type StackCredentials interface {
 // StackStatus is what the stack view reads of the runs domain, which is
 // constructed after stacks and implements it: the run blocking each of
 // the account's stacks, the run that holds its run lock, keyed by stack
-// ID, with a stack no run blocks absent, the stack a run belongs to, and
-// the outputs of each stack's last applied run.
+// ID, with a stack no run blocks absent, the stack a run belongs to, the
+// outputs of each stack's last applied run, and the drift detection run
+// that found each drifted stack's drift.
 // The stacks domain declares it,
 // so the back edge internal/app binds after construction adds no import.
 //
@@ -554,6 +555,10 @@ type StackStatus interface {
 	// Outputs are the outputs of each of acct's stacks, by name, keyed by
 	// stack ID, with a stack that has none absent.
 	Outputs(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID][]Output, error)
+	// Drifted are the drift detection runs that found each of acct's
+	// stacks drifted, keyed by stack ID, with a stack that is not drifted
+	// absent.
+	Drifted(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]kernel.ULID, error)
 }
 
 // Output is one of a stack's outputs as its last applied run left it:

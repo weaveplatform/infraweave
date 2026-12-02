@@ -19,6 +19,13 @@ type Store interface {
 	// by stack ID, with the value of each that is not sensitive; a stack
 	// with none is absent.
 	Outputs(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID][]stacksapi.Output, error)
+	// Drifted reads the drift detection run that found each of acct's
+	// stacks drifted, keyed by stack ID; a stack that is not drifted is
+	// absent.
+	Drifted(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]kernel.ULID, error)
+	// DriftedResources reads the resources of acct's stack that are
+	// marked drifted, in the order of their addresses.
+	DriftedResources(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) ([]runsapi.DriftedResource, error)
 	// StackOf reads the stack of acct's run, false when acct lacks it.
 	StackOf(ctx context.Context, acct kernel.AccountID, run kernel.ULID) (kernel.ULID, bool, error)
 	// RunOf reads run's account, stack, state and trigger, whichever
@@ -26,7 +33,7 @@ type Store interface {
 	// does.
 	RunOf(ctx context.Context, run kernel.ULID) (Run, bool, error)
 	// DeleteStack deletes acct's stack's runs with their transitions,
-	// and its run lock, tracked run and outputs, in the context's
+	// and its run lock, tracked run, outputs and drift, in the context's
 	// transaction.
 	DeleteStack(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) error
 	// Unended reads acct's stack's runs that have not ended, oldest
@@ -49,7 +56,8 @@ type Run struct {
 // Service is the runs domain's core: the stacksapi.StackStatus the stack
 // view reads, the stacksapi.StackGuard a stack's move and delete ask, and
 // the runsapi.StateAccess, runsapi.StackRuns and runsapi.RunEnds the state
-// domain asks.
+// domain asks, and the runsapi.DriftedResources the resources domain
+// reads.
 type Service struct{ store Store }
 
 // New returns the service over store.
@@ -75,6 +83,22 @@ func (s *Service) Outputs(ctx context.Context, acct kernel.AccountID, stacks []k
 	return s.store.Outputs(ctx, acct, stacks) //nolint:wrapcheck // the store names the read
 }
 
+// Drifted answers the drift detection run that found each of acct's
+// stacks drifted, which the stack's view shows while any of its
+// resources is marked drifted.
+func (s *Service) Drifted(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]kernel.ULID, error) {
+	if len(stacks) == 0 {
+		return map[kernel.ULID]kernel.ULID{}, nil
+	}
+	return s.store.Drifted(ctx, acct, stacks) //nolint:wrapcheck // the store names the read
+}
+
+// DriftedResources answers the resources of acct's stack that are marked
+// drifted, in the order of their addresses.
+func (s *Service) DriftedResources(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) ([]runsapi.DriftedResource, error) {
+	return s.store.DriftedResources(ctx, acct, stack) //nolint:wrapcheck // the store names the read
+}
+
 // RunStack answers the stack of acct's run; stacksapi.ErrNotFound when
 // acct lacks the run.
 func (s *Service) RunStack(ctx context.Context, acct kernel.AccountID, run kernel.ULID) (kernel.ULID, error) {
@@ -95,7 +119,7 @@ func (s *Service) LostOnMove(context.Context, stacksapi.StackMove) ([]string, er
 }
 
 // Deleting deletes the stack's runs, with their transitions, and its run
-// lock, tracked run and outputs, in the delete's transaction, after the
+// lock, tracked run, outputs and drift, in the delete's transaction, after the
 // stack's row is locked, so a run written under a hold that committed
 // first goes too.
 func (s *Service) Deleting(ctx context.Context, st stacksapi.Stack) error {

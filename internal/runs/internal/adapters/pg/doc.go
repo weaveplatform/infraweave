@@ -4,14 +4,18 @@
 // commit; run_state_transitions holds each transition a run went through,
 // stack_run_locks the run that holds each stack's run lock,
 // stack_run_state each stack's tracked run, stack_outputs the outputs of
-// its last applied run and run_comments the comments on each run;
+// its last applied run, stack_drift the drift detection run that found
+// each drifted stack's drift, stack_drifted_resources the resources it
+// marked, each with when drift was first detected on it, and run_comments
+// the comments on each run;
 // external_dependencies holds each external dependency ID an account's runs
 // carry or a caller marked, with its status, and run_external_dependencies
 // the IDs each run carries. No
 // table carries a foreign key to a stack,
 // since stacks belong to the stacks domain. Store reads the run that
 // holds each of some stacks' run lock, deletes a deleted stack's runs,
-// with their transitions, and its run lock, tracked run and outputs,
+// with their transitions, and its run lock, tracked run, outputs and
+// drift,
 // reads a run's account, stack and state by its ID alone without locking
 // its row, for the state access its token asks, reads a stack's runs
 // that have not ended with their types and states, for the state
@@ -43,7 +47,11 @@
 // outputs, each value sealed to its row in value_sealed whether or not it
 // is sensitive, and NULL for a sensitive output with no value, and the
 // stack's read reads them, opening the value of each that is not
-// sensitive. SealedColumns names the three sealed
+// sensitive. For a drift detection run's finish it replaces its stack's
+// drifted resources and names the run the stack's detecting run, or
+// clears both, as it does for a tracked run that finishes and a destroy,
+// and the stack's and the changes' reads read them.
+// SealedColumns names the three sealed
 // columns. For a stop or kill it records the request and notifies
 // infraweave_runs with the run's pool alone, and for a poll it reads and
 // locks the runs a worker holds with a request not yet delivered and

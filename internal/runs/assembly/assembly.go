@@ -482,9 +482,14 @@ func (d *Domain) StackDestroyer() stacksapi.StackDestroyer { return d.trigger }
 func (*Domain) RuntimeConfigs() runsapi.RuntimeConfigs { return http.RuntimeConfigs{} }
 
 // StackStatus is the domain's answer to the stack view's read of the run
-// blocking each stack and to runStack's read of a run's stack, a back
-// edge internal/app binds in the stacks domain.
+// blocking each stack, its outputs and the run that found it drifted, and
+// to runStack's read of a run's stack, a back edge internal/app binds in
+// the stacks domain.
 func (d *Domain) StackStatus() stacksapi.StackStatus { return d.runs }
+
+// DriftedResources reads the resources of a stack that are marked
+// drifted, for the resources domain's managed entities.
+func (d *Domain) DriftedResources() runsapi.DriftedResources { return d.runs }
 
 // Scheduler is the domain's side of the worker protocol, a back edge
 // internal/app binds in the workers domain, whose polls claim runs

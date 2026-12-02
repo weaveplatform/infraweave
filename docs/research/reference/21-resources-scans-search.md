@@ -85,7 +85,13 @@ annotated from the docs and sources.
 - The view is built from state that runs report, and is read only [B] folder
   `Resources`: "derived from run state".
 - Drifted resources show as drifted in the Resources view at stack and account
-  level, whether or not drift detection reconciles them [D] drift.
+  level, whether or not drift detection reconciles them [D] drift. Which runs
+  clear an entity's `drifted` afterwards, whether a repeated detection keeps its
+  first time, and what a failed drift detection run does to entities already
+  marked are *(unverified)*. infraweave clears every mark of a stack when a
+  tracked or destroy run finishes successfully or a drift detection run's plan
+  changes nothing (C314), keeps an entity's first time while it stays drifted
+  (C315), and keeps the marks when a drift detection run fails (C317).
 
 ### 2.2 `ManagedEntity` **[G]**
 
@@ -166,6 +172,13 @@ field; they mark a node as a module, a Pulumi stack or a Kubernetes root [G].
 | `DRIFT` | Change seen by a drift detection run |
 | `PLAN` | Change seen in the planning phase |
 | `APPLY` | Change made in the applying phase |
+
+The change type and result a `DRIFT` entry carries for a resource updated or
+deleted outside the tool, and which phases `changesV2` and `changesV3` list for
+a drift detection run when no phase is named, are *(unverified)*. infraweave
+lists a drift detection run's planned changes under `DRIFT` only, with the
+plan's own types, so a resource deleted outside the tool reads `ADD`, and lists
+every phase the run recorded when none is named (C316).
 
 ### 3.2 `EntityChangeType` **[G]**
 

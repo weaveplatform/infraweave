@@ -10,10 +10,13 @@ import (
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
-// store answers blockers, outputs, runs' stacks, runs, each stack's
+// store answers blockers, outputs, the run that found each stack
+// drifted, a stack's drifted resources, runs' stacks, runs, each stack's
 // unended runs and which runs have not ended, and records each read and
 // delete, failing with err.
 type store struct {
+	drifted  map[kernel.ULID]kernel.ULID
+	marks    []runsapi.DriftedResource
 	blockers map[kernel.ULID]stacksapi.Blocker
 	outputs  map[kernel.ULID][]stacksapi.Output
 	stacks   map[kernel.ULID]kernel.ULID
@@ -59,13 +62,23 @@ func (s *store) Outputs(context.Context, kernel.AccountID, []kernel.ULID) (map[k
 	return s.outputs, s.err
 }
 
+func (s *store) Drifted(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]kernel.ULID, error) {
+	s.reads++
+	return s.drifted, s.err
+}
+
+func (s *store) DriftedResources(context.Context, kernel.AccountID, kernel.ULID) ([]runsapi.DriftedResource, error) {
+	return s.marks, s.err
+}
+
 func (s *store) DeleteStack(_ context.Context, _ kernel.AccountID, stack kernel.ULID) error {
 	s.deleted = append(s.deleted, stack)
 	return s.err
 }
 
-// TestUnitService checks that the service answers the store's blockers
-// and outputs, reading nothing for no stacks, runs' stacks, a stack's
+// TestUnitService checks that the service answers the store's blockers,
+// outputs and drift, reading nothing for no stacks, a stack's drifted
+// resources, runs' stacks, a stack's
 // unended runs and which runs have not ended, reading nothing for no
 // runs, that a move loses nothing, and that a delete deletes the stack's
 // runs.
@@ -75,6 +88,8 @@ func TestUnitService(t *testing.T) {
 	st := &store{
 		blockers: map[kernel.ULID]stacksapi.Blocker{stack: {Run: run}},
 		outputs:  map[kernel.ULID][]stacksapi.Output{stack: {{Name: "web"}}},
+		drifted:  map[kernel.ULID]kernel.ULID{stack: run},
+		marks:    []runsapi.DriftedResource{{Address: "local_file.x", Run: run}},
 		stacks:   map[kernel.ULID]kernel.ULID{run: stack},
 		runs: map[kernel.ULID]Run{
 			run:   {State: kernel.RunStateQueued},
@@ -106,6 +121,18 @@ func TestUnitService(t *testing.T) {
 	if got, err := s.Outputs(ctx, acct, []kernel.ULID{stack}); err != nil ||
 		len(got[stack]) != 1 || got[stack][0].Name != "web" {
 		t.Errorf("Outputs = %v, %v", got, err)
+	}
+	reads = st.reads
+	if got, err := s.Drifted(ctx, acct, nil); err != nil || got == nil || len(got) != 0 ||
+		st.reads != reads {
+		t.Errorf("Drifted of no stacks = %v, %v after %d reads", got, err, st.reads-reads)
+	}
+	if got, err := s.Drifted(ctx, acct, []kernel.ULID{stack}); err != nil || got[stack] != run {
+		t.Errorf("Drifted = %v, %v", got, err)
+	}
+	if got, err := s.DriftedResources(ctx, acct, stack); err != nil || len(got) != 1 ||
+		got[0].Address != "local_file.x" || got[0].Run != run {
+		t.Errorf("DriftedResources = %+v, %v", got, err)
 	}
 	if got, err := s.RunStack(ctx, acct, run); err != nil || got != stack {
 		t.Errorf("RunStack = %v, %v", got, err)
