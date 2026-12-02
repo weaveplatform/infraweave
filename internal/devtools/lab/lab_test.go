@@ -51,7 +51,7 @@ func TestUnitSuiteListCoversEverySuite(t *testing.T) {
 			t.Errorf("line %q; want suite %s, target %s", lines[i+1], s.Name, s.Target)
 		}
 	}
-	if !strings.Contains(out, "policies            process  -                      @policies  -") {
+	if !strings.Contains(out, "policies            process  dockerservices  -                      @policies  -") {
 		t.Errorf("an empty column is not a dash:\n%s", out)
 	}
 }
@@ -60,7 +60,7 @@ func TestUnitSuiteShowPrintsTheTarget(t *testing.T) {
 	out, _, code := run(t, "suite", "show", "workers-aws")
 	for _, want := range []string{
 		"name: workers-aws\n", "target: process\n", "partition: managed-cloud-workers\n", "partitionTags:\n  - '@managed-cloud-workers'\n",
-		"platform: aws\n", "  ttlMinutes: 240\n", "digest: ",
+		"platform: aws\n", "roots:\n  - test/terraform/platform/aws\n", "platformCloud: aws\n", "  ttlMinutes: 240\n", "digest: ",
 	} {
 		if code != 0 || !strings.Contains(out, want) {
 			t.Errorf("suite show lacks %q (%d):\n%s", want, code, out)
@@ -150,5 +150,64 @@ func TestUnitSettingsPrecedenceAndStrictFile(t *testing.T) {
 	}
 	if _, errOut, code := run(t, "suite", "list", "--config", file("bad.yaml", "nothing: 1\n")); code != 1 || !strings.Contains(errOut, "config") {
 		t.Errorf("suite list with an unknown key: %d %s", code, errOut)
+	}
+}
+
+// planSettings runs load on a plan command parsed from args.
+func planSettings(t *testing.T, args ...string) (*Config, error) {
+	t.Helper()
+	root := NewRoot()
+	var got *Config
+	var loadErr error
+	for _, c := range root.Commands() {
+		if c.Name() == "plan" {
+			c.RunE = func(cmd *cobra.Command, _ []string) error {
+				got, loadErr = load(cmd)
+				return nil
+			}
+		}
+	}
+	root.SetArgs(append([]string{"plan"}, args...))
+	root.SetOut(&bytes.Buffer{})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	return got, loadErr
+}
+
+// plan's settings are the plan section, with the same precedence;
+// --explain is no setting, so the strict decode never sees it.
+func TestUnitPlanSettings(t *testing.T) {
+	dir := t.TempDir()
+	file := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	text := file("text.yaml", "plan:\n  format: text\n  maps: /maps\n")
+	if c, err := planSettings(t, "--explain", "internal/x"); err != nil || c.Plan.Format != "json" || c.Plan.Base != "" {
+		t.Errorf("default = %+v, %v", c, err)
+	}
+	if c, err := planSettings(t, "--config", text); err != nil || c.Plan.Format != "text" || c.Plan.Maps != "/maps" {
+		t.Errorf("file = %+v, %v", c, err)
+	}
+	t.Setenv("INFRAWEAVE_LAB_PLAN_FORMAT", "json")
+	t.Setenv("INFRAWEAVE_LAB_PLAN_BASE", "origin/release")
+	if c, err := planSettings(t, "--config", text); err != nil || c.Plan.Format != "json" || c.Plan.Base != "origin/release" {
+		t.Errorf("environment over file = %+v, %v", c, err)
+	}
+	if c, err := planSettings(t, "--config", text, "--format", "text", "--head", "abc"); err != nil || c.Plan.Format != "text" || c.Plan.Head != "abc" {
+		t.Errorf("flag over environment = %+v, %v", c, err)
+	}
+	if _, err := planSettings(t, "--config", file("unknown.yaml", "plan:\n  explain: x\n")); err == nil {
+		t.Error("plan.explain loaded from a file")
+	}
+	if _, errOut, code := run(t, "plan", "--config", file("bad.yaml", "plan:\n  nothing: 1\n")); code != 1 || !strings.Contains(errOut, "config") {
+		t.Errorf("plan with an unknown plan key: %d %s", code, errOut)
+	}
+	if _, errOut, code := run(t, "plan", "--format", "yaml", "--explain", "x"); code != 1 || !strings.Contains(errOut, `format "yaml"`) {
+		t.Errorf("plan --format yaml: %d %s", code, errOut)
 	}
 }

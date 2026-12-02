@@ -64,6 +64,11 @@ func TestUnitEverySuiteFileLoads(t *testing.T) {
 		if s.Target != suite.TargetProcess {
 			t.Errorf("%s: target %s; every suite runs the process target until a deployed suite exists", s.Name, s.Target)
 		}
+		for _, r := range s.Roots {
+			if fi, err := os.Stat(filepath.Join("..", "..", "..", filepath.FromSlash(r))); err != nil || !fi.IsDir() {
+				t.Errorf("%s: root %s is no directory: %v", s.Name, r, err)
+			}
+		}
 	}
 }
 
@@ -73,7 +78,7 @@ type batch struct {
 	Tags      string          `json:"tags"`
 	Features  string          `json:"features"`
 	Clouds    []string        `json:"clouds"`
-	Platform  string          `json:"platform"`
+	HostCloud string          `json:"platform"`
 	Bounds    *map[string]int `json:"bounds"`
 }
 
@@ -106,7 +111,7 @@ func TestUnitSuitesCoverEveryBatchAndPartition(t *testing.T) {
 			continue
 		}
 		if s.Partition != b.Partition || s.Tags != b.Tags || s.Features != b.Features ||
-			!slices.Equal(s.Clouds, b.Clouds) || s.Platform != b.Platform || (s.Bounds == nil) != (b.Bounds == nil) {
+			!slices.Equal(s.Clouds, b.Clouds) || s.HostCloud != b.HostCloud || (s.Bounds == nil) != (b.Bounds == nil) {
 			t.Errorf("suite %s = %+v; batch %+v", name, s, b)
 		}
 		if b.Bounds != nil {
@@ -144,6 +149,24 @@ func TestUnitSuitesCoverEveryBatchAndPartition(t *testing.T) {
 	}
 }
 
+// A pull request may run only the suites whose platform runs on the
+// runner: the partitions', the Docker services' and the cluster's.
+func TestUnitRunnerLocalSuites(t *testing.T) {
+	var local []string
+	for _, s := range catalog(t).Suites() {
+		if s.Platform.RunnerLocal() {
+			local = append(local, s.Name)
+		}
+	}
+	want := []string{
+		"core", "identity", "integrations", "kubernetes", "policies", "run-credentials", "runs",
+		"scim-compliance", "terraform-plans", "terraform-vcs", "terraform",
+	}
+	if !slices.Equal(local, want) {
+		t.Errorf("runner-local suites %v; want %v", local, want)
+	}
+}
+
 func TestUnitPlatformCloud(t *testing.T) {
 	c := catalog(t)
 	for name, want := range map[string]string{"workers-aws": "aws", "workers-google": "google", "workers-multicloud": "aws", "core": ""} {
@@ -155,6 +178,7 @@ func TestUnitPlatformCloud(t *testing.T) {
 }
 
 const cloudSuite = `target: process
+platform: aws
 partition: managed-cloud-workers
 features: features/workers/managed_cloud_workers.feature
 clouds: [aws]
@@ -190,19 +214,27 @@ func TestUnitInvalidSuitesAreRefused(t *testing.T) {
 		"duplicate-cloud":   strings.Replace(cloudSuite, "[aws]", "[aws, aws]", 1),
 		"parallelism":       strings.Replace(cloudSuite, "parallelism: 1", "parallelism: 2", 1),
 		"boolean-bound":     strings.Replace(cloudSuite, "parallelism: 1", "parallelism: true", 1),
-		"foreign-platform":  cloudSuite + "platform: google\n",
-		"unnamed-platform":  strings.Replace(cloudSuite, "[aws]", "[aws, azure]", 1),
-		"bounds-no-clouds":  strings.Replace(cloudSuite, "clouds: [aws]\n", "", 1),
-		"platform-alone":    "target: process\nfeatures: features\nplatform: aws\n",
-		"unknown-target":    "target: cloud\nfeatures: features\n",
-		"no-target":         "features: features\n",
-		"unknown-kind":      "kind: packages\ntarget: process\nfeatures: features\n",
-		"unknown-partition": "target: process\npartition: everything\nfeatures: features\n",
-		"outside-features":  "target: process\nfeatures: ../features\n",
-		"unclean-features":  "target: process\nfeatures: features/./core\n",
-		"optional-twice":    "target: process\nfeatures: features\noptional: [gitlab, gitlab]\n",
-		"optional-shape":    "target: process\nfeatures: features\noptional: [Bitbucket DC]\n",
-		"two-documents":     "target: process\nfeatures: features\n---\ntarget: process\n",
+		"foreign-host":      cloudSuite + "hostCloud: google\n",
+		"unnamed-host":      strings.Replace(strings.Replace(cloudSuite, "[aws]", "[aws, azure]", 1), "platform: aws", "platform: multicloud", 1),
+		"bounds-no-clouds":  strings.Replace(strings.Replace(cloudSuite, "clouds: [aws]\n", "", 1), "platform: aws", "platform: vcs", 1),
+		"host-alone":        "target: process\nplatform: containers\nfeatures: features\nhostCloud: aws\n",
+		"unknown-target":    "target: cloud\nplatform: containers\nfeatures: features\n",
+		"no-target":         "platform: containers\nfeatures: features\n",
+		"no-platform":       "target: process\nfeatures: features\n",
+		"unknown-platform":  "target: process\nplatform: laptop\nfeatures: features\n",
+		"cloud-mismatch":    strings.Replace(cloudSuite, "platform: aws", "platform: azure", 1),
+		"multicloud-one":    strings.Replace(cloudSuite, "platform: aws", "platform: multicloud", 1),
+		"clouds-on-runner":  strings.Replace(cloudSuite, "platform: aws", "platform: dockerservices", 1),
+		"root-outside":      "target: process\nplatform: dockerservices\nroots: [deploy/terraform]\nfeatures: features\n",
+		"root-unclean":      "target: process\nplatform: dockerservices\nroots: [test/terraform/lab/../lab]\nfeatures: features\n",
+		"root-twice":        "target: process\nplatform: dockerservices\nroots: [test/terraform/lab, test/terraform/lab]\nfeatures: features\n",
+		"unknown-kind":      "kind: packages\ntarget: process\nplatform: containers\nfeatures: features\n",
+		"unknown-partition": "target: process\nplatform: containers\npartition: everything\nfeatures: features\n",
+		"outside-features":  "target: process\nplatform: containers\nfeatures: ../features\n",
+		"unclean-features":  "target: process\nplatform: containers\nfeatures: features/./core\n",
+		"optional-twice":    "target: process\nplatform: containers\nfeatures: features\noptional: [gitlab, gitlab]\n",
+		"optional-shape":    "target: process\nplatform: containers\nfeatures: features\noptional: [Bitbucket DC]\n",
+		"two-documents":     "target: process\nplatform: containers\nfeatures: features\n---\ntarget: process\n",
 		"empty":             "",
 		"not-yaml":          "target: [process\n",
 	} {
@@ -211,8 +243,8 @@ func TestUnitInvalidSuitesAreRefused(t *testing.T) {
 		}
 	}
 	for name, fsys := range map[string]fstest.MapFS{
-		"misnamed":  valid("Core.yaml", "target: process\nfeatures: features\n"),
-		"extension": valid("core.yml", "target: process\nfeatures: features\n"),
+		"misnamed":  valid("Core.yaml", "target: process\nplatform: containers\nfeatures: features\n"),
+		"extension": valid("core.yml", "target: process\nplatform: containers\nfeatures: features\n"),
 		"directory": {suite.PartitionsFile: disk[suite.PartitionsFile], "core.yaml/x": {}},
 	} {
 		if _, err := suite.Parse(fsys); !errors.Is(err, suite.ErrInvalidSuite) {

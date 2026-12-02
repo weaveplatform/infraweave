@@ -1,5 +1,8 @@
 # Every @policies scenario outside the labs, against the Docker services the
 # local Terraform root applies on the runner.
 target: process
+platform: dockerservices
+roots:
+  - test/terraform/lab/services
 tags: "@policies"
 features: features

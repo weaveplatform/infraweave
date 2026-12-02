@@ -34,6 +34,7 @@ require (
 	github.com/cucumber/gherkin/go/v42 v42.0.1
 	github.com/cucumber/godog v0.16.0
 	github.com/cucumber/messages/go/v34 v34.2.1
+	github.com/cucumber/tag-expressions/go/v6 v6.2.0
 	github.com/descope/virtualwebauthn v1.0.5
 	github.com/distribution/reference v0.6.0
 	github.com/elimity-com/scim v0.0.0-20261113092633-5fffe914c211

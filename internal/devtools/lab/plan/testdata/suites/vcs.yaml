@@ -1,0 +1,6 @@
+target: process
+platform: vcs
+roots:
+  - test/terraform/vcs/github
+partition: vcs-lab
+features: features

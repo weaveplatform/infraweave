@@ -31,7 +31,29 @@ run and postgres-next run nightly. Stress runs on Saturdays and on demand.
 
 - **Features.** Main's coverage map records which packages each feature
   covers. A changed package selects the features that cover it; a changed
-  feature file or step package selects its features.
+  feature file or step package selects its features, and so does a change
+  the features' test binary links outside the step packages. A feature
+  the map does not list is selected.
+
+  The map is `features.json`, strict JSON beside `reads.json` in
+  `selection-maps-<commit>`, with the same `schema` and `commit`:
+
+  ```json
+  {
+    "schema": 1,
+    "commit": "<the 40-hex commit the run tested>",
+    "features": {
+      "features/stacks/stack_create.feature": {
+        "packages": ["github.com/weaveplatform/infraweave/internal/stacks/api"],
+        "steps": ["github.com/weaveplatform/infraweave/test/acceptance/internal/steps/stacks"]
+      }
+    }
+  }
+  ```
+
+  Feature paths are relative to `test/acceptance`, as a suite file's
+  `features` is; `packages` are the import paths the feature covered and
+  `steps` the step-definition packages whose steps it used.
 - **Partitions.** A scenario's partition is the first of
   `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials`,
   `runs`, `integrations`, `identity` and `core` that lists one of its

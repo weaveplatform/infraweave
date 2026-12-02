@@ -8,9 +8,11 @@
 // pull request's, that lists one of its tags takes it, the fallback takes
 // a scenario no partition lists, and a tag that is neither listed nor
 // exempt is an error (TestUnitFeaturePartitions). Each suite names its
-// target, the partition and tag expression it runs, its features, and for
-// a managed cloud suite its clouds, platform cloud and bounds within
-// Limits. Optional names the providers whose missing prerequisites skip
+// target, its platform, the Terraform roots it applies, the partition and
+// tag expression it runs, its features, and for a managed cloud suite its
+// clouds, platform cloud and bounds within Limits. A platform that runs
+// entirely on the runner (containers, dockerservices, kubecluster) is
+// runner-local: only such a suite runs on a pull request. Optional names the providers whose missing prerequisites skip
 // rather than fail. Decoding is strict: an unknown key, a second document
 // or a value outside the schema refuses the file.
 //

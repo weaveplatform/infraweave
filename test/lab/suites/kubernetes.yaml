@@ -1,5 +1,8 @@
 # The @kubernetes-lab scenarios against the Docker services and the k3s
 # cluster the local Terraform root applies on the runner.
 target: process
+platform: kubecluster
+roots:
+  - test/terraform/lab/services
 partition: kubernetes-lab
 features: features

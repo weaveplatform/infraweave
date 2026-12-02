@@ -1,0 +1,15 @@
+// Package repo is the git side of the plan: it resolves the base and head
+// revisions, finds the merge-base, lists the paths a change touches, both
+// sides of a rename included, and lists a commit's first-parent
+// ancestors, whose maps the plan may fall back to.
+//
+// # Input and output
+//
+// Every call runs git in the repository's working tree and reads its
+// output; untracked files count unless git ignores them. Nothing is
+// written.
+//
+// # Dependencies
+//
+// The standard library and git on PATH.
+package repo

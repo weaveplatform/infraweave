@@ -1,0 +1,142 @@
+package repo
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func git(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "git", append([]string{
+		"-c", "user.name=fixture", "-c", "user.email=fixture@example.com", "-c", "commit.gpgsign=false",
+		"-c", "core.hooksPath=" + os.DevNull, "-c", "init.defaultBranch=main", "-c", "core.autocrlf=false",
+	}, args...)...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func write(t *testing.T, dir, name, content string) {
+	t.Helper()
+	p := filepath.Join(dir, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// repository makes a repository with one commit of a few files.
+func repository(t *testing.T) (*Repo, string) {
+	t.Helper()
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		".gitignore": "ignored.txt\nbuild/\n", "edit.txt": "a\n", "delete.txt": "b\n", "rename.txt": "c\n", "sub/keep.txt": "d\n",
+	} {
+		write(t, dir, name, content)
+	}
+	git(t, dir, "init", "-q")
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-q", "-m", "base")
+	r, err := Open(context.Background(), Command, filepath.Join(dir, "sub"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r, git(t, dir, "rev-parse", "HEAD")
+}
+
+// The working tree's change is every edit, deletion, both sides of a
+// rename, and every untracked file git does not ignore, staged or not.
+func TestUnitChangedInTheWorkingTree(t *testing.T) {
+	ctx := context.Background()
+	r, base := repository(t)
+	write(t, r.Root, "edit.txt", "a2\n")
+	if err := os.Remove(filepath.Join(r.Root, "delete.txt")); err != nil {
+		t.Fatal(err)
+	}
+	git(t, r.Root, "mv", "rename.txt", "renamed.txt")
+	write(t, r.Root, "staged.txt", "s\n")
+	git(t, r.Root, "add", "staged.txt")
+	write(t, r.Root, "untracked dir/new file.txt", "u\n")
+	write(t, r.Root, "ignored.txt", "i\n")
+	write(t, r.Root, "build/out.bin", "o\n")
+	got, err := r.Changed(ctx, base, "")
+	want := []string{"delete.txt", "edit.txt", "rename.txt", "renamed.txt", "staged.txt", "untracked dir/new file.txt"}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("Changed = %q, %v; want %q", got, err, want)
+	}
+	git(t, r.Root, "add", "-A")
+	git(t, r.Root, "commit", "-q", "-m", "next")
+	head, err := r.Resolve(ctx, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := r.Changed(ctx, base, head); err != nil || !slices.Equal(got, want) {
+		t.Errorf("Changed to the commit = %q, %v; want %q", got, err, want)
+	}
+	if got, err := r.Changed(ctx, head, ""); err != nil || len(got) != 0 {
+		t.Errorf("a clean working tree changed %q, %v", got, err)
+	}
+	if parents, err := r.FirstParents(ctx, head, 50); err != nil || !slices.Equal(parents, []string{head, base}) {
+		t.Errorf("FirstParents = %v, %v", parents, err)
+	}
+	if parents, err := r.FirstParents(ctx, head, 0); err != nil || !slices.Equal(parents, []string{head}) {
+		t.Errorf("FirstParents within 0 = %v, %v", parents, err)
+	}
+}
+
+func TestUnitRevisions(t *testing.T) {
+	ctx := context.Background()
+	r, base := repository(t)
+	if got, err := r.Resolve(ctx, "main"); err != nil || got != base {
+		t.Errorf("Resolve(main) = %s, %v", got, err)
+	}
+	for _, rev := range []string{"no-such-branch", strings.Repeat("0", 40), "--all"} {
+		if _, err := r.Resolve(ctx, rev); !errors.Is(err, ErrRevision) {
+			t.Errorf("Resolve(%s): %v", rev, err)
+		}
+	}
+	git(t, r.Root, "checkout", "-q", "-b", "topic")
+	write(t, r.Root, "topic.txt", "t\n")
+	git(t, r.Root, "add", "-A")
+	git(t, r.Root, "commit", "-q", "-m", "topic")
+	if got, err := r.MergeBase(ctx, "HEAD", "main"); err != nil || got != base {
+		t.Errorf("MergeBase = %s, %v", got, err)
+	}
+	if _, err := r.MergeBase(ctx, "HEAD", "origin/main"); !errors.Is(err, ErrRevision) {
+		t.Errorf("a merge-base with a missing branch: %v", err)
+	}
+	if _, err := r.Changed(ctx, "no-such-base", ""); err == nil {
+		t.Error("a diff from an unresolvable base passed")
+	}
+	if _, err := r.FirstParents(ctx, "no-such-rev", 5); err == nil {
+		t.Error("the ancestors of an unresolvable revision")
+	}
+	if _, err := Open(ctx, Command, t.TempDir()); err == nil {
+		t.Error("a directory outside a repository opened")
+	}
+}
+
+// Without a repository to list untracked files from, Changed fails rather
+// than plan a partial change.
+func TestUnitChangedFailsWithoutUntrackedFiles(t *testing.T) {
+	r := &Repo{Root: ".", git: func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		if slices.Contains(args, "ls-files") {
+			return nil, errors.New("ls-files")
+		}
+		return []byte("a\x00"), nil
+	}}
+	if _, err := r.Changed(context.Background(), "base", ""); err == nil {
+		t.Error("a failed ls-files passed")
+	}
+}
