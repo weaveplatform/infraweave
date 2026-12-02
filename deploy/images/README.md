@@ -100,8 +100,8 @@ publication and pin PR finish.
 
 Published output records and digest pins are distinct from build inputs.
 The pin PR cannot trigger a recipe rebuild loop. The App's input and pin
-PRs turn on auto-merge and go through the same merge queue and required
-quality gate as dependency updates. No mutable alias is used by the project.
+PRs wait for a maintainer and go through the same merge queue and
+required quality gate as dependency updates. No mutable alias is used by the project.
 An identical update already present in an open App PR makes no new commit,
 push or CI restart.
 
