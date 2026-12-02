@@ -10,6 +10,11 @@ from the checkout with `-cover`, and the native `TestAcc` suites beside
 the code (the `sqltest`, `objectstoretest`, `queuetest` and `kektest`
 contracts, and `TestAccCaptures`).
 
+**Kind.** `TestAcc`: the tests need only Docker on the runner, for
+testcontainers, the binary built from the checkout and the emulators.
+`TestAccFeatures` runs the features against the process target; every
+other `TestAcc` function is a native package test.
+
 ## Trigger and cadence
 
 Every pull request, every merge queue run, and locally. The newest-tools
@@ -19,7 +24,7 @@ run and postgres-next run nightly. Stress runs on Saturdays and on demand.
 
 | Where | What runs |
 |---|---|
-| Pull request | the features and native packages `infraweave-lab plan` selects, grouped into their partitions' jobs; FIPS shards follow the same selection |
+| Pull request | the feature files `infraweave-lab plan` selects, grouped into their partitions' jobs, and the native packages in the plan's `acc` section; FIPS shards follow the same selection |
 | Merge queue | every partition, native and every FIPS shard |
 | Nightly | every partition and native on the newest tool releases (`nightly.yml`); postgres-next on `core`, `identity` and native |
 | Weekly | stress on `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and `runs` |
@@ -31,8 +36,9 @@ run and postgres-next run nightly. Stress runs on Saturdays and on demand.
   `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials`,
   `runs`, `integrations`, `identity` and `core` that lists one of its
   tags. A partition with no selected feature does not start.
-- **Native `TestAcc`.** Selected by the import graph, as unit packages
-  are.
+- **Native `TestAcc`.** Selected through the import graph, as unit
+  packages are, into the plan's `acc` section. `infraweave-lab run native`
+  runs them as one suite of kind `packages`.
 
 Partitions and suites are YAML files in `test/lab/suites`. Both
 `infraweave-lab` and the harness read them through the public package
@@ -54,7 +60,7 @@ None is optional in CI.
 ```sh
 infraweave-lab run core            # one partition, as make accept PARTITION=core
 infraweave-lab run core --fips     # the same under certified FIPS
-infraweave-lab native              # every TestAcc except TestAccFeatures
+infraweave-lab run native [--plan plan.json]   # a suite of kind packages: every TestAcc except TestAccFeatures
 make accept                        # the plan's features and native packages
 make accept ALL=1                  # every partition and native
 ```
@@ -104,6 +110,8 @@ with the runner.
 ## Pass, skip and fail rules
 
 - Pass: every selected scenario and native test passes.
+- Locally, a `TestAcc` test without a reachable Docker daemon skips and
+  names what it skipped.
 - CI sets `INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1`, so a scenario skipped for
   want of Docker fails the run.
 - A focus expression that selects no scenario fails.
@@ -119,7 +127,8 @@ Free GitHub-hosted runners. No approval.
 ## Owning tickets
 
 - LAB-01 #1020: suite files and `test/lab/suite`.
-- LAB-04 #1023: `infraweave-lab run <partition>` and `native`.
+- LAB-04 #1023: `infraweave-lab run <partition>`, `run native` as a suite
+  of kind `packages`, and `TestUnitTestNames` accepting `TestE2E`.
 - LAB-14 #1033: the FIPS aggregate moves into `infraweave-lab`.
 - UNIT-05 #1055: the feature coverage map and feature-level selection.
 - UNIT-06 #1056: pull requests run the plan; postgres-next moves to nightly.

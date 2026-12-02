@@ -19,6 +19,8 @@ while the others complete. HOST-06 adds the product proof on top:
 - reruns of the GitHub, GitLab, Bitbucket Cloud and Azure DevOps
   [VCS suites](vcs-providers.md), and the run under certified FIPS.
 
+**Kind.** `TestE2E`, on outside infrastructure: the managed clouds.
+
 ## Trigger and cadence
 
 Weekly on a schedule and before every release, approved once by a
@@ -28,7 +30,8 @@ maintainer. On dispatch.
 
 | Where | What runs |
 |---|---|
-| Pull request, merge queue, nightly | nothing |
+| Pull request, merge queue | never |
+| Nightly | nothing |
 | Weekly, release | `workers-multicloud` |
 
 ## Platform and prerequisites

@@ -9,19 +9,52 @@ rules every scenario shares: test kinds, the harness, the evidence rule
 and the coverage gate. The tickets cite these files as their source of
 truth.
 
+## Test kinds
+
+A test's name states what it needs, and so where it can run.
+`TestUnitTestNames` (`api/testnames_test.go`) accepts exactly these three
+prefixes (LAB-04 #1023).
+
+| Kind | Needs | Selected on a pull request | Runs |
+|---|---|---|---|
+| `TestUnit` | nothing outside the test process | through the import graph | on Linux, macOS and Windows |
+| `TestAcc` | only Docker on the runner: testcontainers, the binary built from the checkout, and emulators | native packages through the import graph, into the plan's `acc` section; `TestAccFeatures` per feature file | native packages as `infraweave-lab run native [--plan plan.json]`, a suite of kind `packages`; `TestAccFeatures` against the process target, in its partitions |
+| `TestE2E` | infrastructure `infraweave-lab` provisions, or a live service | only a suite whose platform runs entirely on the runner, when the plan selects it | see below |
+
+A `TestE2E` test fails, and never skips, when a prerequisite is missing.
+A provider its suite file declares optional reports as skipped, never as
+passed.
+
+- **On the runner.** A suite whose platform runs entirely on the runner
+  ([`dockerservices`, `kubecluster`](local-platforms.md), or the
+  [`deployed` suite](deployed-target.md) on Docker services) runs on a pull
+  request when the plan selects it, and always in the merge queue.
+- **Outside infrastructure.** A suite that needs managed clouds, live VCS
+  providers, or real buckets and keys never runs on a pull request or in
+  the merge queue. It runs on its own cadence: the
+  [VCS providers](vcs-providers.md) and
+  [`objectstore-cloud`](objectstore-kek-cloud.md) nightly;
+  [`kek-cloud`](objectstore-kek-cloud.md) and the cloud platforms weekly,
+  approved once per run, and before each release.
+
+The VCS providers' source contracts are `TestE2E<Provider>Lab` (LAB-08
+#1027). The real-cloud object store, KEK and signer tests are `TestE2E`
+tests that LAB-16 #1059 names. The deployed target runs the feature files
+through `TestE2EFeatures` (ACC-02 #1045).
+
 ## Scenarios
 
 | File | Scenario | Entry point |
 |---|---|---|
-| [unit.md](unit.md) | `TestUnit` tests, selected by package, on Linux, macOS and Windows | `make test` |
-| [acceptance-process.md](acceptance-process.md) | godog features against the process target, native `TestAcc`, FIPS and postgres-next | `infraweave-lab run <partition>`, `infraweave-lab native` |
-| [local-platforms.md](local-platforms.md) | the `dockerservices` and `kubecluster` suites on the runner | `infraweave-lab run policies`, `infraweave-lab run kubernetes` |
-| [deployed-target.md](deployed-target.md) | `@target:deployed` features against the server image on Docker services | `infraweave-lab run deployed` |
-| [vcs-providers.md](vcs-providers.md) | the five VCS providers against their real services | `infraweave-lab run vcs --provider <provider>` |
-| [objectstore-kek-cloud.md](objectstore-kek-cloud.md) | the object store contract and the KEK and signer providers against real clouds | `infraweave-lab run objectstore-cloud`, `infraweave-lab run kek-cloud` |
-| [federation.md](federation.md) | run credentials and OIDC federation on each real cloud | `infraweave-lab run federation-<cloud>` |
-| [managed-cloud-platform.md](managed-cloud-platform.md) | the platform scenario and one cloud's worker pools | `infraweave-lab run workers-<cloud>` |
-| [multicloud-workers.md](multicloud-workers.md) | three clouds' pools against one platform, and the HOST-06 proof | `infraweave-lab run workers-multicloud` |
+| [unit.md](unit.md) | `TestUnit`: selected by package, on Linux, macOS and Windows | `make test` |
+| [acceptance-process.md](acceptance-process.md) | `TestAcc`: godog features against the process target, native packages, FIPS and postgres-next | `infraweave-lab run <partition>`, `infraweave-lab run native` |
+| [local-platforms.md](local-platforms.md) | `TestE2E` on the runner: the `dockerservices` and `kubecluster` suites | `infraweave-lab run policies`, `infraweave-lab run kubernetes` |
+| [deployed-target.md](deployed-target.md) | `TestE2E` on the runner: `@target:deployed` features against the server image on Docker services | `infraweave-lab run deployed` |
+| [vcs-providers.md](vcs-providers.md) | `TestE2E`: the five VCS providers against their real services | `infraweave-lab run vcs --provider <provider>` |
+| [objectstore-kek-cloud.md](objectstore-kek-cloud.md) | `TestE2E`: the object store contract and the KEK and signer providers against real clouds | `infraweave-lab run objectstore-cloud`, `infraweave-lab run kek-cloud` |
+| [federation.md](federation.md) | `TestE2E`: run credentials and OIDC federation on each real cloud | `infraweave-lab run federation-<cloud>` |
+| [managed-cloud-platform.md](managed-cloud-platform.md) | `TestE2E`: the platform scenario and one cloud's worker pools | `infraweave-lab run workers-<cloud>` |
+| [multicloud-workers.md](multicloud-workers.md) | `TestE2E`: three clouds' pools against one platform, and the HOST-06 proof | `infraweave-lab run workers-multicloud` |
 | [bootstrap.md](bootstrap.md) | the one-time cloud roots and the secrets they produce | `infraweave-lab bootstrap <root>` |
 
 Each scenario file has the same sections: what it proves, trigger and
@@ -41,14 +74,17 @@ image diff in `quality-gate.yml`.
   It reads the maps recorded at that merge-base, or the newest older ones.
 - **Unit and native `TestAcc`.** A changed Go file selects its package and
   every package that imports it. Build-tagged and OS-suffixed files count
-  as their package.
+  as their package. Native `TestAcc` packages go into the plan's `acc`
+  section.
 - **Features.** Main's runs record each feature's coverage, with one
   `GOCOVERDIR` per feature. A changed package selects every feature that
   covers it. A changed feature file or step package selects its features.
   Selected features run in their partitions' jobs; a partition with
   nothing selected does not start.
-- **Lab suites.** A suite is selected when it covers a changed package or
-  its own suite file, Terraform root or features change.
+- **End-to-end suites.** A `TestE2E` suite whose platform runs on the
+  runner is selected when it covers a changed package or its own suite
+  file, Terraform root or features change. A suite that needs outside
+  infrastructure is never selected.
 - **Non-Go files.** A file selects the packages whose tests read it, as
   main's runs record. Tests read repository files only through one helper,
   which records each read (see [unit.md](unit.md#repository-reads)). A
@@ -79,24 +115,24 @@ the queue gates merges.
 
 ## What runs where
 
-| Scenario | Pull request | Merge queue | Push to `main` | Nightly | Weekly | Release |
-|---|---|---|---|---|---|---|
-| [Unit](unit.md), three OSes | selected packages | all | – | – | – | – |
-| [Process partitions](acceptance-process.md) | selected features | all | – | – | stress, Saturday | – |
-| [Native `TestAcc`](acceptance-process.md) | selected packages | all | – | – | – | – |
-| [FIPS](acceptance-process.md#fips) | as the non-FIPS selection | all | – | – | – | – |
-| [Newest tools](acceptance-process.md#newest-tools) | – | – | – | every partition and native | – | – |
-| [postgres-next](acceptance-process.md#postgres-next) | – | – | – | `core`, `identity`, native | – | – |
-| [Local platforms](local-platforms.md) | when selected | all | – | – | – | – |
-| [Deployed target](deployed-target.md) | when selected | yes | – | – | – | – |
-| [VCS providers](vcs-providers.md) | – | – | – | all five | – | – |
-| [objectstore-cloud](objectstore-kek-cloud.md) | – | – | – | yes | – | – |
-| [kek-cloud](objectstore-kek-cloud.md) | – | – | – | – | yes | – |
-| [Federation](federation.md) | – | – | – | – | approved | approved |
-| [Managed cloud platform](managed-cloud-platform.md) | – | – | – | – | approved | approved |
-| [Multicloud workers](multicloud-workers.md) | – | – | – | – | approved | approved |
-| Coverage gate | – | yes | – | – | – | – |
-| Coverage and read maps | – | recorded | published from the queue's run | drift check | – | – |
+| Scenario | Kind | Pull request | Merge queue | Push to `main` | Nightly | Weekly | Release |
+|---|---|---|---|---|---|---|---|
+| [Unit](unit.md), three OSes | `TestUnit` | selected packages | all | – | – | – | – |
+| [Process partitions](acceptance-process.md) | `TestAcc` | selected features | all | – | – | stress, Saturday | – |
+| [Native `TestAcc`](acceptance-process.md) | `TestAcc` | the plan's `acc` section | all | – | – | – | – |
+| [FIPS](acceptance-process.md#fips) | as above | as the non-FIPS selection | all | – | – | – | – |
+| [Newest tools](acceptance-process.md#newest-tools) | `TestAcc` | – | – | – | every partition and native | – | – |
+| [postgres-next](acceptance-process.md#postgres-next) | `TestAcc` | – | – | – | `core`, `identity`, native | – | – |
+| [Local platforms](local-platforms.md) | `TestE2E`, on the runner | when selected | all | – | – | – | – |
+| [Deployed target](deployed-target.md) | `TestE2E`, on the runner | when selected | always | – | – | – | – |
+| [VCS providers](vcs-providers.md) | `TestE2E`, outside | – | – | – | all five | – | – |
+| [objectstore-cloud](objectstore-kek-cloud.md) | `TestE2E`, outside | – | – | – | yes | – | – |
+| [kek-cloud](objectstore-kek-cloud.md) | `TestE2E`, outside | – | – | – | – | approved | approved |
+| [Federation](federation.md) | `TestE2E`, outside | – | – | – | – | approved | approved |
+| [Managed cloud platform](managed-cloud-platform.md) | `TestE2E`, outside | – | – | – | – | approved | approved |
+| [Multicloud workers](multicloud-workers.md) | `TestE2E`, outside | – | – | – | – | approved | approved |
+| Coverage gate | – | – | yes | – | – | – | – |
+| Coverage and read maps | – | – | recorded | published from the queue's run | drift check | – | – |
 
 Push to `main` runs only `release-please.yml` and the publishing it
 calls, `runner-images.yml` when the image definitions change, and the

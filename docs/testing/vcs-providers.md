@@ -8,12 +8,14 @@ That the provider fakes still match the real services. For each of
 GitHub, GitLab, Bitbucket Cloud, Bitbucket Data Center and Azure DevOps:
 
 - the provider's `Source`, through `sourcetest`, in
-  `TestAcc<Provider>Lab` (`TestAccGitHubLab`, `TestAccGitLabLab`,
-  `TestAccBitbucketCloudLab`, `TestAccBitbucketDCLab`,
-  `TestAccAzureDevOpsLab`);
+  `TestE2E<Provider>Lab` (`TestE2EGitHubLab`, `TestE2EGitLabLab`,
+  `TestE2EBitbucketCloudLab`, `TestE2EBitbucketDCLab`,
+  `TestE2EAzureDevOpsLab`);
 - the reach of each run's source credential;
 - the `@vcs-lab` scenarios: sources, signed webhooks, native feedback and
   Terraform runs from VCS, through `infraweave`.
+
+**Kind.** `TestE2E`, on outside infrastructure: the live providers.
 
 ## Trigger and cadence
 
@@ -23,7 +25,7 @@ Nightly on `main` (`43 3 * * *`), and on dispatch.
 
 | Where | What runs |
 |---|---|
-| Pull request, merge queue | nothing: pull requests run the provider fakes in the `integrations` partition |
+| Pull request, merge queue | never: pull requests and the queue run the provider fakes in the `integrations` partition |
 | Nightly | all five providers, one job each |
 | Weekly | nothing |
 
@@ -62,7 +64,7 @@ webhook path.
 ## Evidence
 
 Per provider: the run's `run.json` with the revision, attempt and
-outcome of each step, the Cucumber report and the `TestAcc<Provider>Lab`
+outcome of each step, the Cucumber report and the `TestE2E<Provider>Lab`
 log, with every value derived from a secret masked.
 
 ## Cleanup and readback
@@ -77,7 +79,7 @@ the containers, and reads back that no owned repository or hook remains.
 - Pass: the source contract and every selected scenario pass, and cleanup
   readback is clean.
 - Fail: a required provider's secret is missing, its tunnel does not open,
-  or any test or cleanup fails.
+  or any test or cleanup fails. A missing prerequisite never skips.
 - Skip: only Bitbucket Data Center without its licence. The summary
   reports it as skipped, with the reason, never as passed.
 - A failure opens an issue for the provider, or comments on the open one.
@@ -92,7 +94,7 @@ the only approval.
 ## Owning tickets
 
 - LAB-07 #1026: the tunnel, GitHub App and PKI commands.
-- LAB-08 #1027: the `vcsplatform`, its provider registry and the optional
-  provider rule.
+- LAB-08 #1027: the `vcsplatform`, its provider registry, the optional
+  provider rule and the `TestE2E<Provider>Lab` names.
 - LAB-14 #1033: the workflow calls `infraweave-lab`, and an optional skip
   reports as skipped.

@@ -14,6 +14,10 @@ testcontainers, and that Kubernetes workers run real runs in Pods:
   processes against two servers, and runs executed in Pods
   (`kubernetes-lab` partition).
 
+**Kind.** `TestE2E`, on the runner: `infraweave-lab` provisions each
+platform on the runner's Docker, and nothing outside the runner is
+needed.
+
 ## Trigger and cadence
 
 Pull requests when selected, every merge queue run, and locally.
@@ -23,7 +27,7 @@ Pull requests when selected, every merge queue run, and locally.
 | Where | What runs |
 |---|---|
 | Pull request | a suite `infraweave-lab plan` selects: one whose covered packages, suite file, Terraform root or features change |
-| Merge queue | both suites |
+| Merge queue | both suites, always |
 | Nightly, weekly | nothing |
 
 ## Platform and prerequisites
@@ -74,7 +78,7 @@ after absence is verified. A second `down` verifies absence again.
   cleanup readback is clean.
 - Fail: an empty selection, a skipped or undefined step, a failed
   readiness check, or a failed cleanup, which keeps the private journal.
-- Nothing skips.
+- Nothing skips: a missing prerequisite fails the run.
 
 ## Cost and approval
 

@@ -10,6 +10,9 @@ reached only through its public paths. The `deployed` suite runs the
 request's or the merge commit's server image, on the `dockerservices`
 platform, at no cloud cost.
 
+**Kind.** `TestE2E`, on the runner: `TestE2EFeatures` runs the feature
+files against the deployed target on Docker services.
+
 ## Trigger and cadence
 
 Every merge queue run, and pull requests the plan selects it for.
@@ -38,7 +41,9 @@ infraweave-lab run deployed --directory <new dir>
 ## System under test
 
 One deployed `infraweave` server at its URL, TLS verified, onboarded
-through the public API (#1032). Steps that address servers A and B both
+through the public API (#1032). Steps sign in through the lab's Dex.
+Onboarding creates one run space under the root space, named for the
+run's owner tag. Steps that address servers A and B both
 reach it. Steps that need the operator key, SQL, a restart or a fake
 clock are process-only; selection refuses a scenario that uses one on a
 deployed target, naming the step, before the run starts.
@@ -47,7 +52,9 @@ deployed target, naming the step, before the run starts.
 
 The same as the other Terraform suites: `result.json`, `readiness.json`,
 `cleanup.json` and the reports under `evidence/`, uploaded with the
-server image's digest. Each scenario prefixes every name it creates.
+server image's digest, and the organization, account, root space and
+run space IDs onboarding created. Each scenario prefixes every name it
+creates.
 
 ## Cleanup and readback
 
@@ -61,7 +68,7 @@ label.
   readback is clean.
 - Fail: a refused process-only step, an empty selection or a failed
   cleanup.
-- Nothing skips.
+- Nothing skips: a missing prerequisite fails the run.
 
 ## Cost and approval
 
