@@ -3,12 +3,15 @@
 // moves each to READY through the lifecycle with T2. A blocking run moves
 // only once it takes the stack's run lock, so blocking runs pass one at a
 // time; a proposed or test run never waits for the lock. A disabled stack
-// keeps its runs waiting. A run with a FAILED external dependency fails
-// with a note naming it, and one with a PENDING external dependency waits,
-// a blocking one keeping later blocking runs behind it. The upstream gate
-// passes until stack dependencies hold runs. StackChanged enqueues a
-// stack's scheduling when the stack is unlocked or enabled. Store is its
-// storage port, and Queue the queue it completes its jobs on.
+// keeps its runs waiting. A run a dependency chain created waits while an
+// upstream run it waits for has not ended, a blocking one keeping later
+// blocking runs behind it, and once all have ended either ends SKIPPED,
+// T6, with the note Upstreams gives, or moves on. A run with a FAILED
+// external dependency fails with a note naming it, and one with a PENDING
+// external dependency waits, a blocking one keeping later blocking runs
+// behind it. StackChanged enqueues a stack's scheduling when the stack is
+// unlocked or enabled. Store is its storage port, and Queue the queue it
+// completes its jobs on.
 //
 // Claims is the claim of the domain's workersapi.Scheduler, through which
 // a worker's poll claims its pool's next run: the first by priority tier, then
@@ -42,13 +45,14 @@
 // # Input and output
 //
 // None of its own: it reaches storage through Store, ClaimStore,
-// LivenessStore and SignalStore, the
+// LivenessStore and SignalStore, a run's upstream runs through Upstreams,
+// the
 // stacks domain through stacksapi.Stacks, runs through the lifecycle and
 // the queue through Queue.
 //
 // # Dependencies
 //
-// It imports stacksapi, workersapi, the domain's external, lifecycle and machine,
-// internal/kernel, platform/outbox, platform/queue and platform/tx. The
+// It imports stacksapi, workersapi, the domain's dependencies, external,
+// lifecycle and machine, internal/kernel, platform/outbox, platform/queue and platform/tx. The
 // runs domain's assembly constructs it.
 package schedule

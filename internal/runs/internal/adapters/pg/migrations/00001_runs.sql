@@ -1,8 +1,9 @@
 -- Runs: each account's runs, the state transitions of each, the comments
--- on each, the external dependencies each carries, the run that holds
--- each stack's run lock, each stack's tracked run, the outputs of its last
--- applied run, and the log chunks and other objects each run's worker
--- uploaded.
+-- Runs: each account's runs, the state transitions of each, the comments
+-- on each, the runs each waits for, the external dependencies each
+-- carries, the run that holds each stack's run lock, each stack's tracked
+-- run, the outputs of its last applied run, and the log chunks and other
+-- objects each run's worker uploaded.
 -- ref: decisions 0004, 0005 and 0008; report 08
 
 -- stack_id has no foreign key because stacks belong to the stacks domain:
@@ -58,6 +59,12 @@
 -- each once, as a second SIGINT makes the tool exit mid-operation.
 -- logs_deleted_at is when a caller deleted the run's logs ahead of their
 -- retention, NULL until one did.
+-- workflow_id is the ID of the first run of the dependency chain an
+-- upstream run created the run in, NULL for a run that starts its own
+-- chain, whose workflow is its own ID; it has no foreign key, as the first
+-- run may go with its stack while the chain's other runs stay. outputs_changed names the stack outputs the run's apply
+-- created, changed or removed, which decide whether its dependants run;
+-- NULL until the run wrote outputs.
 CREATE TABLE runs (
     account_id       uuid        NOT NULL,
     id               uuid        NOT NULL,
@@ -96,6 +103,8 @@ CREATE TABLE runs (
     kill_note        text,
     kill_delivered_at timestamptz,
     logs_deleted_at  timestamptz,
+    workflow_id      uuid,
+    outputs_changed  text[],
     created_at       timestamptz NOT NULL DEFAULT now(),
     updated_at       timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (account_id, id),
@@ -231,6 +240,27 @@ CREATE TABLE run_comments (
     FOREIGN KEY (account_id, run_id) REFERENCES runs (account_id, id) ON DELETE CASCADE,
     CHECK (char_length(body) BETWEEN 1 AND 10000)
 );
+
+-- Each upstream run a dependant run waits for: run_id waits in QUEUED until
+-- depends_on_run_id has ended, and both belong to the chain workflow_id
+-- names. id identifies the edge as the API answers it. A run and its
+-- upstream are created in one transaction, so neither row outlives the
+-- other's creation.
+CREATE TABLE run_dependencies (
+    account_id        uuid NOT NULL,
+    id                uuid NOT NULL,
+    run_id            uuid NOT NULL,
+    depends_on_run_id uuid NOT NULL,
+    workflow_id       uuid NOT NULL,
+    PRIMARY KEY (account_id, run_id, depends_on_run_id),
+    UNIQUE (account_id, id),
+    FOREIGN KEY (account_id, run_id) REFERENCES runs (account_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (account_id, depends_on_run_id) REFERENCES runs (account_id, id) ON DELETE CASCADE,
+    CHECK (run_id <> depends_on_run_id)
+);
+
+-- An upstream run's end reads the runs waiting for it.
+CREATE INDEX run_dependencies_upstream ON run_dependencies (account_id, depends_on_run_id);
 
 -- Each external dependency an account's runs carry or a caller marked:
 -- PENDING until a mark completes it as FINISHED, FAILED or SKIPPED, when

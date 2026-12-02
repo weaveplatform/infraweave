@@ -216,6 +216,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Tokens:              access.Tokens(),
 		Features:            features.Entitlements(),
 		Stacks:              stacks.Stacks(),
+		StackDependencies:   stacks.Dependencies(),
 		Environment:         configuration.Environment(),
 		Catalog:             vendors.Catalog(),
 		Events:              events,

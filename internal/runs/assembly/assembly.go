@@ -27,6 +27,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/approval"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/changes"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/control"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/dependencies"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/external"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/handover"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/initialization"
@@ -153,6 +154,7 @@ type Deps struct {
 	Tokens              handover.Tokens
 	Features            featuresapi.Options
 	Stacks              stacksapi.Stacks
+	StackDependencies   stacksapi.StackDependencies
 	Environment         configapi.Environment
 	Catalog             vendorsapi.Catalog
 	Events              lifecycle.Events
@@ -224,11 +226,23 @@ func New(d Deps) *Domain {
 			Approvals:    store,
 			Plans:        store,
 			Queue:        store,
+			Chains:       store,
 
 			PublicPoolEnabled: d.PublicPoolEnabled,
 		},
 	)
-	scheduler := schedule.New(schedule.Deps{DB: d.DB, Store: store, Stacks: d.Stacks, Lifecycle: lc, Queue: d.Jobs, Spaces: d.Spaces})
+	var upstreams schedule.Upstreams
+	if d.StackDependencies != nil {
+		chain := dependencies.New(dependencies.Deps{
+			Store: store, Graph: d.StackDependencies, Stacks: d.Stacks, Spaces: d.Spaces, Creator: lc,
+		})
+		lc.BindChain(chain)
+		upstreams = chain
+	}
+	scheduler := schedule.New(schedule.Deps{
+		DB: d.DB, Store: store, Stacks: d.Stacks, Lifecycle: lc, Queue: d.Jobs, Spaces: d.Spaces,
+		Upstreams: upstreams,
+	})
 	creator := trigger.New(trigger.Deps{
 		DB: d.DB, Stacks: d.Stacks, Spaces: d.Spaces, Authz: d.Authz, Lifecycle: lc, Views: views,
 		Objects:  d.Objects,

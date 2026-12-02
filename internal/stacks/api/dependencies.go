@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 )
@@ -35,6 +36,9 @@ type Dependency struct {
 // dependant after every upstream run whether or not the output changed,
 // and Expression, when it is not nil, is the CEL source over value and
 // outputs whose result the dependant receives in place of the output.
+// AddedAt is when the reference was added, zero until it is stored: a
+// reference added since the dependant last finished a run triggers its
+// next one.
 type Reference struct {
 	ID            kernel.ULID
 	OutputName    string
@@ -42,6 +46,7 @@ type Reference struct {
 	Type          string
 	TriggerAlways bool
 	Expression    *string
+	AddedAt       time.Time
 }
 
 // StackDependencies is what other domains read of an account's stack

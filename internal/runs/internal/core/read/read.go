@@ -138,6 +138,8 @@ type Deps struct {
 	// the public pool's queue.
 	Queue             QueueStore
 	PublicPoolEnabled bool
+	// Chains reads the runs of each run's dependency chain, none when nil.
+	Chains ChainStore
 }
 
 // Service reads runs as the API answers them.
@@ -166,6 +168,8 @@ type View struct {
 	// TaskPolicy is creation-only metadata for an executed deprecated gate;
 	// ordinary tasks and subsequent stored run reads do not set this notice.
 	TaskPolicy bool
+	// Chain is the run's place in its dependency chain.
+	Chain Chain
 }
 
 // PolicyReceipt retains the evaluation's metadata snapshot after deletion while
@@ -433,6 +437,10 @@ func (s *Service) Views(ctx context.Context, p kernel.Principal, runs ...lifecyc
 	if err != nil {
 		return nil, err //nolint:wrapcheck // as above
 	}
+	chains, err := s.chains(ctx, p, ids)
+	if err != nil {
+		return nil, err
+	}
 	settings := make(map[kernel.ULID]stacksapi.Settings, len(stackIDs))
 	held := map[kernel.ULID][]accessapi.Action{}
 	for _, id := range stackIDs {
@@ -458,6 +466,7 @@ func (s *Service) Views(ctx context.Context, p kernel.Principal, runs ...lifecyc
 			Guards:   g, Actions: Allowed(r, ok && blocker.Run == r.ID, held[st.Space], g),
 			PolicyReceipts: evaluations[r.ID].receipts, Flags: evaluations[r.ID].flags,
 			Reviews: reviews[r.ID], NeedsApproval: approvals[r.ID].Waiting(), PlanOutcomes: plans[r.ID],
+			Chain: chains[r.ID],
 		}
 		if out[i].NeedsApproval {
 			out[i].Actions = slices.DeleteFunc(out[i].Actions, func(a accessapi.Action) bool { return a == accessapi.ActionRunConfirm })
