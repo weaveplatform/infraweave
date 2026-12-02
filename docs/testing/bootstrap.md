@@ -1,6 +1,6 @@
 # Cloud bootstrap
 
-Status: target strategy, owned by the new LAB-15 ticket, blocked by LAB-02 #1021; today a maintainer applies the one-time roots by hand with local state on one machine, and copies their outputs into GitHub environment secrets by hand.
+Status: target strategy, owned by LAB-15 #1058, blocked by LAB-02 #1021; today a maintainer applies the one-time roots by hand with local state on one machine, and copies their outputs into GitHub environment secrets by hand.
 
 ## What it proves
 
@@ -32,7 +32,7 @@ changes. The weekly and pre-release cloud suites depend on it.
 
 - **State.** Each root's state lives in one remote, versioned, locked
   state bucket in the AWS lab management account, under a key per root.
-  The bucket's name and its locking are decided in the LAB-15 ticket.
+  The bucket's name and its locking are decided in LAB-15 #1058.
 - **Order.** `landing-zone` first; then `dns/azure` and `dns/google`,
   then `dns/aws` with their name servers; then `workers-identity`,
   `objectstore` and `kek` in the account the landing zone creates.
@@ -80,7 +80,7 @@ printed. The state bucket's versions keep each apply's state.
 ## Cleanup and readback
 
 None: the one-time roots outlive every suite. How a root is destroyed is
-decided in the LAB-15 ticket.
+decided in LAB-15 #1058.
 
 ## Pass, skip and fail rules
 
@@ -97,5 +97,5 @@ maintainer confirms every apply.
 ## Owning tickets
 
 - LAB-02 #1021: bounded commands and owned Terraform stages.
-- LAB-15: remote state, `infraweave-lab bootstrap <root>`, secrets from
+- LAB-15 #1058: remote state, `infraweave-lab bootstrap <root>`, secrets from
   outputs, and the runbook.

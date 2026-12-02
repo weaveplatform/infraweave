@@ -1,6 +1,6 @@
 # Object store and KEK in the clouds
 
-Status: target strategy, owned by LAB-14 #1033 and the new LAB-15 and LAB-16 tickets; today `objectstore-cloud.yml` runs `go test` directly each night and passes a cloud whose secrets are unset, and the KEK and signer `TestAcc*Live` tests run only by hand with a maintainer's credentials.
+Status: target strategy, owned by LAB-14 #1033 LAB-15 #1058 and LAB-16 #1059; today `objectstore-cloud.yml` runs `go test` directly each night and passes a cloud whose secrets are unset, and the KEK and signer `TestAcc*Live` tests run only by hand with a maintainer's credentials.
 
 ## What it proves
 
@@ -51,7 +51,7 @@ infraweave-lab run kek-cloud [--cloud aws|google|azure]
 ```
 
 The suite names the Go tests; `infraweave-lab` signs in as each identity
-in turn. The `--cloud` flag is decided in the LAB-16 ticket.
+in turn. The `--cloud` flag is decided in LAB-16 #1059.
 
 ## System under test
 
@@ -84,11 +84,11 @@ leaves. `kek-cloud` creates no key; it uses the keys `kek/<cloud>` holds.
 Billed to the lab accounts: object requests and KMS operations, with no
 standing resource beyond the one-time roots. `objectstore-cloud` needs no
 approval beyond its environment's `main`-only branch rule. The
-`kek-cloud` environment and its secrets are decided in the LAB-16 ticket.
+`kek-cloud` environment and its secrets are decided in LAB-16 #1059.
 
 ## Owning tickets
 
 - LAB-14 #1033: `objectstore-cloud.yml` calls `infraweave-lab`.
-- LAB-15: the one-time roots' remote state and `infraweave-lab bootstrap`,
+- LAB-15 #1058: the one-time roots' remote state and `infraweave-lab bootstrap`,
   which the `kek` state moves with.
-- LAB-16: the `objectstore-cloud` and `kek-cloud` suites.
+- LAB-16 #1059: the `objectstore-cloud` and `kek-cloud` suites.

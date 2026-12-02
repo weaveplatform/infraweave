@@ -1,6 +1,6 @@
 # Unit tests
 
-Status: target strategy, owned by UNIT-01 #1034, UNIT-03 #1036 and the new UNIT-04, UNIT-06 and UNIT-07 tickets; today `make test` runs every `TestUnit` test in every package on ubuntu, macOS and Windows on every pull request, with no selection and no read helper.
+Status: target strategy, owned by UNIT-01 #1034, UNIT-03 #1036 UNIT-04 #1054, UNIT-06 #1056 and UNIT-07 #1057; today `make test` runs every `TestUnit` test in every package on ubuntu, macOS and Windows on every pull request, with no selection and no read helper.
 
 ## What it proves
 
@@ -58,7 +58,7 @@ those records as the read map. A forbidigo rule in `.golangci.yml`
 rejects `os.ReadFile`, `os.Open` and `os.DirFS` on paths outside the
 package in `_test.go` files. A package's own directory and its embeds
 count without the helper. The helper's package and name are decided in
-the UNIT-04 ticket.
+UNIT-04 #1054.
 
 ## Evidence
 
@@ -89,7 +89,7 @@ Free GitHub-hosted runners. No approval.
 - UNIT-01 #1034: `infraweave-lab plan`, the import graph and the
   run-everything rules.
 - UNIT-03 #1036: the merge queue and its full run.
-- UNIT-04: the read helper, the forbidigo rule and the migration of
+- UNIT-04 #1054: the read helper, the forbidigo rule and the migration of
   existing readers.
-- UNIT-06: pull requests run the plan on three operating systems.
-- UNIT-07: `make test` runs the plan, with `ALL=1`.
+- UNIT-06 #1056: pull requests run the plan on three operating systems.
+- UNIT-07 #1057: `make test` runs the plan, with `ALL=1`.

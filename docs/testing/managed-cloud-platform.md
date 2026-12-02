@@ -1,6 +1,6 @@
 # Managed cloud platform
 
-Status: target strategy, owned by LAB-09 #1028, LAB-10 #1029, LAB-11 #1030, LAB-12 #1031, LAB-13 #1032, ACC-04 #1047 and the new LAB-15 ticket; today `managed-cloud-workers.yml` runs `labctl.py` and `cloudlab.py` on dispatch only, only `workers-azure` has ever passed, and the one-time roots' state is local to one machine.
+Status: target strategy, owned by LAB-09 #1028, LAB-10 #1029, LAB-11 #1030, LAB-12 #1031, LAB-13 #1032, ACC-04 #1047 and LAB-15 #1058; today `managed-cloud-workers.yml` runs `labctl.py` and `cloudlab.py` on dispatch only, only `workers-azure` has ever passed, and the one-time roots' state is local to one machine.
 
 ## What it proves
 
@@ -106,4 +106,4 @@ run once.
 - LAB-13 #1032: onboarding and offboarding the platform's organization.
 - ACC-04 #1047: the deployed cloud suites, their weekly schedule and the
   pre-release run.
-- LAB-15: the one-time roots' remote state and bootstrap.
+- LAB-15 #1058: the one-time roots' remote state and bootstrap.

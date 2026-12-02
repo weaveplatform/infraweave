@@ -1,6 +1,6 @@
 # Acceptance against the process target
 
-Status: target strategy, owned by LAB-01 #1020, LAB-04 #1023, LAB-14 #1033 and the new UNIT-05 and UNIT-06 tickets; today `make accept PARTITION=<name>` runs every scenario of all eight partitions, native `TestAcc` and every FIPS shard on every pull request, partitions are defined in `harness.Partitions`, and postgres-next runs on every pull request.
+Status: target strategy, owned by LAB-01 #1020, LAB-04 #1023, LAB-14 #1033 UNIT-05 #1055 and UNIT-06 #1056; today `make accept PARTITION=<name>` runs every scenario of all eight partitions, native `TestAcc` and every FIPS shard on every pull request, partitions are defined in `harness.Partitions`, and postgres-next runs on every pull request.
 
 ## What it proves
 
@@ -12,8 +12,8 @@ contracts, and `TestAccCaptures`).
 
 ## Trigger and cadence
 
-Every pull request, every merge queue run, and locally. postgres-next runs
-nightly. Stress runs on Saturdays and on demand.
+Every pull request, every merge queue run, and locally. The newest-tools
+run and postgres-next run nightly. Stress runs on Saturdays and on demand.
 
 ## Selection
 
@@ -21,7 +21,7 @@ nightly. Stress runs on Saturdays and on demand.
 |---|---|
 | Pull request | the features and native packages `infraweave-lab plan` selects, grouped into their partitions' jobs; FIPS shards follow the same selection |
 | Merge queue | every partition, native and every FIPS shard |
-| Nightly | postgres-next on `core`, `identity` and native |
+| Nightly | every partition and native on the newest tool releases (`nightly.yml`); postgres-next on `core`, `identity` and native |
 | Weekly | stress on `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and `runs` |
 
 - **Features.** Main's coverage map records which packages each feature
@@ -74,6 +74,14 @@ Each FIPS shard runs the same selection with the binary built with
 The required aggregate, which `.github/fips_gate.py` checks today, is an
 `infraweave-lab` command. FIPS coverage is not merged.
 
+### Newest tools
+
+`nightly.yml` runs every partition and native on `main` each night, with
+the Terraform and OpenTofu scenarios against the newest tool releases
+rather than the pins in `test/deps/tools.go`. A pull request never runs
+an unpinned release, so this job stays nightly. It never blocks a merge;
+a failure opens an issue, or comments on the open one.
+
 ### postgres-next
 
 `INFRAWEAVE_POSTGRES=next` runs `core`, `identity` and native on the next
@@ -101,7 +109,8 @@ with the runner.
 - A focus expression that selects no scenario fails.
 - A deferred capture is an explicit skip that names its implementation
   issue, counted apart from passes.
-- postgres-next and stress failures open an issue and never block a merge.
+- Newest-tools, postgres-next and stress failures open an issue and never
+  block a merge.
 
 ## Cost and approval
 
@@ -112,5 +121,5 @@ Free GitHub-hosted runners. No approval.
 - LAB-01 #1020: suite files and `test/lab/suite`.
 - LAB-04 #1023: `infraweave-lab run <partition>` and `native`.
 - LAB-14 #1033: the FIPS aggregate moves into `infraweave-lab`.
-- UNIT-05: the feature coverage map and feature-level selection.
-- UNIT-06: pull requests run the plan; postgres-next moves to nightly.
+- UNIT-05 #1055: the feature coverage map and feature-level selection.
+- UNIT-06 #1056: pull requests run the plan; postgres-next moves to nightly.
