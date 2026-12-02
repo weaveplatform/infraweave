@@ -4,7 +4,7 @@
 //
 // # Dependencies
 //
-// The existing harness partition catalogue supplies every scenario selector.
+// test/lab/suite supplies the pull request partitions from the suite files.
 // The command uses no services, credentials or additional dependencies.
 //
 // # Input and output

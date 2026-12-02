@@ -1,0 +1,96 @@
+# The acceptance partitions, in the order a scenario is placed: the first
+# partition that lists one of its tags takes it, the labs before the pull
+# request's, and fallback takes every scenario no partition lists. A tag no
+# partition lists fails TestUnitFeaturePartitions unless exempt names it.
+# This file is no suite; every other file here is one.
+#
+# ref: decision 0016
+
+# Partitions outside the pull request's required jobs: the scheduled VCS
+# providers' repositories of test/terraform/vcs, the local Kubernetes suite,
+# the managed cloud worker suites, which attach the
+# test/terraform/platform/workers roots, and the SCIM compliance run, which
+# needs scim2-cli installed. Every pull request partition, and a run of
+# none, excludes their scenarios.
+labs:
+  - name: vcs-lab
+    tags: ["@vcs-lab"]
+  - name: kubernetes-lab
+    tags: ["@kubernetes-lab"]
+  - name: managed-cloud-workers
+    tags: ["@managed-cloud-workers"]
+  - name: scim-compliance
+    tags: ["@scim-compliance"]
+
+# The pull request's CI jobs. Tagged plan-artifact and native VCS scenarios
+# precede other @terraform work, and @run-credentials scenarios, which hand
+# runs OIDC federation tokens or assumed cloud credentials, precede other run
+# work. Other run scenarios go to runs; core takes every untagged scenario.
+pullRequest:
+  - name: terraform-plans
+    tags: ["@terraform-plans"]
+  - name: terraform-vcs
+    tags: ["@terraform-vcs"]
+  - name: terraform
+    tags: ["@terraform"]
+  # Selects without provisioning: each of its scenarios also carries the run
+  # dependencies it needs, such as @docker and @tofu.
+  - name: run-credentials
+    tags: ["@run-credentials"]
+  - name: runs
+    tags: ["@docker", "@tofu", "@terragrunt", "@kubernetes", "@flows-agent"]
+  - name: integrations
+    tags: ["@vcs", "@github", "@gitlab", "@bitbucket-cloud", "@bitbucket-dc", "@azure-devops", "@ai"]
+  - name: identity
+    tags: ["@identity"]
+  - name: core
+    tags: ["@postgres", "@objectstore", "@oidc", "@saml", "@vault"]
+
+fallback: core
+
+# Tags that place no scenario: @op:, @case: and @provider: name what a
+# scenario evidences (specref parity --states), @lab: names the provider
+# whose lab a @vcs-lab scenario reaches, @quarantine marks one that is known
+# to be unreliable, and @runtime-config-reject sets the scenario's server
+# policy without introducing a dependency. @webhook-controls selects the
+# webhook-control cases and @plan-sanitization selects worker plan cases,
+# without changing their dependency partitions. The @policy- tags,
+# @policies, @worker-initialization and @authorization-scheme likewise select
+# cases without changing their dependencies.
+exempt:
+  prefixes: ["@op:", "@case:", "@provider:", "@lab:"]
+  tags:
+    - "@policies"
+    - "@policy-sampling"
+    - "@policy-evidence"
+    - "@policy-initialization"
+    - "@policy-login-oauth"
+    - "@policy-login-review"
+    - "@policy-login-failures"
+    - "@policy-projection-denial"
+    - "@worker-initialization"
+    - "@policy-approval-worker"
+    - "@policy-plan-worker"
+    - "@policy-trigger-worker"
+    - "@quarantine"
+    - "@runtime-config-reject"
+    - "@webhook-controls"
+    - "@plan-sanitization"
+    - "@policy-management"
+    - "@policy-attachments"
+    - "@policy-check"
+    - "@policy-approval"
+    - "@policy-push"
+    - "@policy-push-workers"
+    - "@policy-push-preparation"
+    - "@policy-push-forks"
+    - "@policy-push-recovery"
+    - "@policy-push-failures"
+    - "@policy-push-commits"
+    - "@policy-push-locks"
+    - "@policy-push-range"
+    - "@authorization-scheme"
+    - "@policy-task"
+    - "@policy-login"
+    - "@policy-login-member"
+    - "@policy-login-change"

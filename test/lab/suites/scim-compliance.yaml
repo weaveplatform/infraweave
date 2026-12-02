@@ -1,0 +1,4 @@
+# The @scim-compliance scenario, which runs scim2-cli against /scim/v2.
+target: process
+partition: scim-compliance
+features: features

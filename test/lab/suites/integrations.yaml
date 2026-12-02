@@ -1,0 +1,4 @@
+# The integrations partition's pull request job.
+target: process
+partition: integrations
+features: features

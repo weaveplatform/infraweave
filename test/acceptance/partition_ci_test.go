@@ -8,7 +8,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
 type partitionWorkflow struct {
@@ -82,9 +82,13 @@ func samePartitions(t *testing.T, name string, actual, expected []string) {
 func TestUnitCIPartitionsRunAndCollectEveryRegisteredWorkload(t *testing.T) {
 	quality := partitionWorkflowAt(t, "quality-gate.yml")
 	nightly := partitionWorkflowAt(t, "nightly.yml")
-	expected := make([]string, 0, len(harness.Partitions))
+	catalog, err := suite.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := make([]string, 0, len(catalog.Partitions().PullRequest))
 	var stress []string
-	for _, partition := range harness.Partitions {
+	for _, partition := range catalog.Partitions().PullRequest {
 		expected = append(expected, partition.Name)
 		if strings.HasPrefix(partition.Name, "terraform") || partition.Name == "runs" || partition.Name == "run-credentials" {
 			stress = append(stress, partition.Name)

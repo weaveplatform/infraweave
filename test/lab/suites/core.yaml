@@ -1,0 +1,4 @@
+# The core partition's pull request job.
+target: process
+partition: core
+features: features

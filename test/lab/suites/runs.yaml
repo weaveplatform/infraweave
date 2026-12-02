@@ -1,0 +1,4 @@
+# The runs partition's pull request job.
+target: process
+partition: runs
+features: features

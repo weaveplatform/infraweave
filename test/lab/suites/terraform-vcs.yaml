@@ -1,0 +1,4 @@
+# The terraform-vcs partition's pull request job.
+target: process
+partition: terraform-vcs
+features: features
