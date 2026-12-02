@@ -1,4 +1,6 @@
-# The @scim-compliance scenario, which runs scim2-cli against /scim/v2.
+# The @scim-compliance scenario, which runs scim2-cli against /scim/v2 of
+# the process target the harness starts on the runner.
 target: process
+platform: containers
 partition: scim-compliance
 features: features

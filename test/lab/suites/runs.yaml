@@ -1,4 +1,5 @@
 # The runs partition's pull request job.
 target: process
+platform: containers
 partition: runs
 features: features
