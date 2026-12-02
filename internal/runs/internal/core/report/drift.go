@@ -17,14 +17,16 @@ import (
 
 // driftFinished acts on run, a drift detection run the plan decision
 // finished, in the decision's transaction: it reads the plan the run
-// recorded, makes the addresses that plan would change the stack's
-// drifted resources, or clears the stack's marks when it would change
-// none, appends drift_detected when the plan's refresh found resources
-// changed outside the tool, and hands those to each bound
-// runsapi.DriftHook, which a run without any reaches too. run is the run
-// as it was in PLANNING, whose plan's JSON is read. A run whose plan
-// could not be read leaves the stack's marks as they are, since it
-// learned nothing about them.
+// recorded and takes the resources that plan would change as the run's
+// drift, whether a resource was changed outside the tool or its code
+// changed, since the run asks only whether the stack still matches its
+// code. It makes them the stack's drifted resources, or clears the
+// stack's marks when the plan would change none, appends drift_detected
+// when there are any, and hands them to each bound runsapi.DriftHook,
+// which a run without any reaches too. What the plan's refresh found
+// decides none of the three. run is the run as it was in PLANNING, whose
+// plan's JSON is read. A run whose plan could not be read leaves the
+// stack's marks as they are, since it learned nothing about them.
 //
 // ref: decision 0015 § "One event model"
 // ref: decision 0008 § "Phases, reports and the plan decision"
@@ -33,23 +35,23 @@ func (s *Service) driftFinished(ctx context.Context, run lifecycle.Run) error {
 	if err != nil {
 		return err
 	}
+	d := runsapi.Drift{
+		Account: run.Account, Run: run.ID, Stack: run.Stack, Commit: run.Commit.Hash,
+		Addresses: make([]string, 0, len(p.Changed)),
+	}
+	for _, r := range p.Changed {
+		d.Addresses = append(d.Addresses, r.Address)
+	}
 	if read {
-		err := s.d.Store.ReplaceDrift(ctx, run, changed(p), s.d.Now().UTC())
+		err := s.d.Store.ReplaceDrift(ctx, run, d.Addresses, s.d.Now().UTC())
 		if err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
 	}
-	if p.DriftFound() {
-		if err := s.driftDetected(ctx, run, p.Drift); err != nil {
+	if len(p.Changed) > 0 {
+		if err := s.driftDetected(ctx, run, p.Changed); err != nil {
 			return err
 		}
-	}
-	d := runsapi.Drift{
-		Account: run.Account, Run: run.ID, Stack: run.Stack, Commit: run.Commit.Hash,
-		Addresses: make([]string, 0, len(p.Drift)),
-	}
-	for _, r := range p.Drift {
-		d.Addresses = append(d.Addresses, r.Address)
 	}
 	s.mu.RLock()
 	hooks := s.hooks
@@ -60,20 +62,6 @@ func (s *Service) driftFinished(ctx context.Context, run lifecycle.Run) error {
 		}
 	}
 	return nil
-}
-
-// changed are the addresses p would change, which a drift detection run
-// marks drifted: each of its changes but a no-op or a read, whether the
-// resource was changed outside the tool or its code changed, since the
-// run asks only whether the stack still matches its code.
-func changed(p plan.Plan) []string {
-	var addresses []string
-	for _, c := range p.Changes {
-		if c.Metadata.Type != plan.TypeNoop && c.Metadata.Type != plan.TypeRead {
-			addresses = append(addresses, c.Address)
-		}
-	}
-	return addresses
 }
 
 // planned reads the plan's JSON run recorded while planning, and whether
@@ -117,7 +105,7 @@ var errNoOutbox = errors.New("runs: no outbox bound")
 
 // driftDetected appends run's drift_detected event, its subject the
 // run's stack, with each drifted resource.
-func (s *Service) driftDetected(ctx context.Context, run lifecycle.Run, drifted []plan.Drifted) error {
+func (s *Service) driftDetected(ctx context.Context, run lifecycle.Run, drifted []plan.Changed) error {
 	if s.d.Events == nil {
 		return fmt.Errorf("%w: drift_detected of run %s", errNoOutbox, run.ID)
 	}

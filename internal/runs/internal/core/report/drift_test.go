@@ -87,7 +87,8 @@ func (d *driftWorld) finish(t *testing.T) (workersapi.Step, error) {
 const drifted = `{"format_version":"1.2","resource_drift":[{"address":"local_file.x","mode":"managed",
 	"type":"local_file","name":"x","provider_name":"registry.opentofu.org/hashicorp/local",
 	"change":{"actions":["delete"]}}],"resource_changes":[
-	{"address":"local_file.x","mode":"managed","change":{"actions":["create"]}},
+	{"address":"local_file.x","mode":"managed","type":"local_file","name":"x",
+	"provider_name":"registry.opentofu.org/hashicorp/local","change":{"actions":["create"]}},
 	{"address":"c.d","mode":"managed","change":{"actions":["no-op"]}},
 	{"address":"data.x.y","mode":"data","change":{"actions":["read"]}},
 	{"address":"f.g","mode":"managed","change":{"actions":["update"]}}]}`
@@ -95,12 +96,13 @@ const drifted = `{"format_version":"1.2","resource_drift":[{"address":"local_fil
 // TestUnitDriftFinish checks a drift detection run's finish: it marks
 // every address its plan would change drifted at the finish's time, one
 // only its code changed too, and not one the plan leaves alone or reads;
-// a plan whose refresh found drift appends drift_detected on the stack,
-// naming the run, its trigger and each resource changed outside the
-// tool, and hands the hook those addresses; a plan that changes nothing
-// clears the stack's marks, and it, an unreadable plan and no plan at
-// all hand the hook none and append nothing, the last two leaving the
-// marks alone, as a drift detection run that fails does.
+// it appends drift_detected on the stack, naming the run, its trigger
+// and each of those resources with what the plan would do to it, and
+// hands the hook the same addresses; a plan that changes nothing, though
+// its refresh found a resource changed outside the tool, clears the
+// stack's marks, and it, an unreadable plan and no plan at all hand the
+// hook none and append nothing, the last two leaving the marks alone, as
+// a drift detection run that fails does.
 func TestUnitDriftFinish(t *testing.T) {
 	d := newDriftWorld(drifted, true)
 	got, err := d.finish(t)
@@ -115,12 +117,19 @@ func TestUnitDriftFinish(t *testing.T) {
 	}
 	if ev.Kind != "drift_detected" || ev.Subject.Kind != "stack" || ev.Subject.ID != d.s.run.Stack.String() ||
 		ev.Sequence != time.Unix(1_000, 0).UnixNano() || doc.Run.ID != d.s.run.ID || doc.Run.Commit != "abc" ||
-		*doc.Run.TriggeredBy != "drift-detection/web" || doc.Stack.ID != "web" || len(doc.Resources) != 1 ||
-		doc.Resources[0].Address != "local_file.x" || doc.Resources[0].Actions[0] != "delete" {
+		*doc.Run.TriggeredBy != "drift-detection/web" || doc.Stack.ID != "web" ||
+		!reflect.DeepEqual(doc.Resources, []runsapi.DriftResource{
+			{
+				Address: "local_file.x", Mode: "managed", Type: "local_file", Name: "x",
+				Provider: "registry.opentofu.org/hashicorp/local", Actions: []string{"create"},
+			},
+			{Address: "f.g", Mode: "managed", Actions: []string{"update"}},
+		}) {
 		t.Errorf("event %+v, document %+v", ev, doc)
 	}
 	h := d.h.got[0]
-	if h.Run != d.s.run.ID || h.Stack != d.s.run.Stack || h.Commit != "abc" || len(h.Addresses) != 1 {
+	if h.Run != d.s.run.ID || h.Stack != d.s.run.Stack || h.Commit != "abc" ||
+		!reflect.DeepEqual(h.Addresses, []string{"local_file.x", "f.g"}) {
 		t.Errorf("hook %+v", h)
 	}
 	if !reflect.DeepEqual(d.s.drift, []driftWrite{
@@ -129,19 +138,21 @@ func TestUnitDriftFinish(t *testing.T) {
 		t.Errorf("the marks of a run that found drift = %+v", d.s.drift)
 	}
 
-	// A plan that changes only what its code changed marks that address
-	// and has no drift to announce.
+	// A plan that changes only what its code changed marks that address,
+	// announces it and hands it to the hook, which reconciles it.
 	d = newDriftWorld(`{"format_version":"1.2","resource_changes":[
 		{"address":"f.g","mode":"managed","change":{"actions":["update"]}}]}`, true)
-	if _, err := d.finish(t); err != nil || len(d.ev.appended) != 0 || len(d.h.got) != 1 ||
-		len(d.h.got[0].Addresses) != 0 || len(d.s.drift) != 1 ||
+	if _, err := d.finish(t); err != nil || len(d.ev.appended) != 1 || len(d.h.got) != 1 ||
+		!reflect.DeepEqual(d.h.got[0].Addresses, []string{"f.g"}) || len(d.s.drift) != 1 ||
 		!reflect.DeepEqual(d.s.drift[0].addresses, []string{"f.g"}) {
-		t.Errorf("a code-only change: %v, events %d, marks %+v", err, len(d.ev.appended), d.s.drift)
+		t.Errorf("a code-only change: %v, events %d, hooks %+v, marks %+v", err, len(d.ev.appended),
+			d.h.got, d.s.drift)
 	}
 
 	for name, doc := range map[string]string{
 		"no change": `{"format_version":"1.2","resource_changes":[
-			{"address":"c.d","mode":"managed","change":{"actions":["no-op"]}}]}`,
+			{"address":"c.d","mode":"managed","change":{"actions":["no-op"]}}],
+			"resource_drift":[{"address":"c.d","mode":"managed","change":{"actions":["update"]}}]}`,
 		"malformed":     `{`,
 		"another shape": `{"format_version":"9.0"}`,
 		"no plan":       "",

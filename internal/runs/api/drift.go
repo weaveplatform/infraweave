@@ -9,7 +9,7 @@ import (
 
 // DriftDetectedKind is the event the runs domain appends to the outbox,
 // in the transaction that finishes it, when a drift detection run's plan
-// finds resources changed outside the tool. Its subject is the stack.
+// would change a resource. Its subject is the stack.
 //
 // ref: decision 0015 § "One event model"
 const (
@@ -40,8 +40,8 @@ type DriftRun struct {
 }
 
 // DriftResource is one drifted resource: its address, mode, type, name
-// and provider, and what the plan's refresh found, as the tool names it,
-// such as update or delete.
+// and provider, and what the plan would do to it, as the tool names it,
+// such as update or create.
 type DriftResource struct {
 	Address  string   `json:"address"`
 	Mode     string   `json:"mode"`
@@ -96,8 +96,8 @@ var DriftDetectedSchema = []byte(`{
 
 // Drift is a finished drift detection run as a DriftHook reads it: its
 // account, ID and stack, the commit hash it planned, and the addresses of
-// the resources its plan's refresh found changed outside the tool, in the
-// plan's order and empty when it found none.
+// the resources its plan would change, which are those the run marks
+// drifted, in the plan's order and empty when it would change none.
 type Drift struct {
 	Account   kernel.AccountID
 	Run       kernel.ULID

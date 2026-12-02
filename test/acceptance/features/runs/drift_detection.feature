@@ -15,13 +15,13 @@ Feature: Drift detection fires proposed drift runs on a schedule and reconciles 
   drift detection: its drift run is created QUEUED and failed at once
   with a note, while a pool at its limit holds further drift runs READY
   until one ends. A drift run plans as any proposed run; when its plan
-  finds a resource changed outside the tool, the outbox takes one
-  drift_detected event of the stack naming the run and each resource, and
-  a configuration that reconciles creates a TRACKED run, triggered alike,
-  which autodeploy applies. A plan without drift does neither. A drift
-  run that finishes also marks its stack and every resource its plan
-  would change, one changed outside the tool and one whose code alone
-  changed, and not one the plan leaves alone: the stack's view and the
+  would change a resource, one changed outside the tool or one whose code
+  alone changed, the outbox takes one drift_detected event of the stack
+  naming the run and each such resource, and a configuration that
+  reconciles creates a TRACKED run, triggered alike, which autodeploy
+  applies. A plan that changes nothing does neither. A drift run that
+  finishes also marks its stack and each of those resources, and not one
+  the plan leaves alone: the stack's view and the
   stack search answer isDrifted with the run in driftDetectedBy, and
   every change of a marked resource carries the time drift was first
   detected on it, which a later detection that still finds it keeps. A
@@ -262,7 +262,7 @@ Feature: Drift detection fires proposed drift runs on a schedule and reconciles 
     Then the answer's edges are the DRIFT changes "local_file.marker ADD, terraform_data.this CHANGE"
     And the answer's change of "local_file.marker" drifted at the time kept as "since"
     And the answer's change of "terraform_data.this" drifted at a time kept as "later"
-    And the stack "marked"'s drift_detected event names the run "again" and the resources "local_file.marker"
+    And the stack "marked"'s drift_detected event names the run "again" and the resources "local_file.marker, terraform_data.this"
     When a commit to "main" of "infra" writing "marked/broken.tf":
       """
       resource "terraform_data" "broken" {
@@ -304,6 +304,44 @@ Feature: Drift detection fires proposed drift runs on a schedule and reconciles 
     And the answer's change of "local_file.marker" is not drifted
     And the answer's change of "terraform_data.this" is not drifted
     And the outbox holds 2 drift_detected events of the stack "marked"
+
+  @objectstore @docker @tofu @op:stackIntegrationDriftDetectionCreate @op:runTrigger @op:run @case:success
+  Scenario: A drift run that finds only a code change raises drift_detected and reconciles it
+    Given token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
+    And a Gitea repository "infra" with the files:
+      | edited/main.tf | resource "terraform_data" "this" {\n  input = "one"\n}\n |
+    And the head of "main" of "infra" is kept as "seed"
+    And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
+    And token "h" eventually reads the worker "l" of the pool "pool" as "IDLE" through B
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Edited","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","projectRoot":"edited","space":"legacy","workerPool":"{pool}","autodeploy":true,"vendorConfig":{"opentofu":{}}},"manageState":true}' through B
+    And token "h" sends "POST /api/v1/stacks/edited/runs" with '{"commitSha":"{seed}"}' through B
+    And the answer's id names "first"
+    And token "h" eventually reads the run "first" in the state "FINISHED" through A
+    When token "h" sends "POST /api/v1/stacks/edited/drift-detection" with '{"schedule":["0 0 1 1 *"],"reconcile":true}' through A
+    Then it answers 200
+    When a commit to "main" of "infra" writing "edited/main.tf":
+      """
+      resource "terraform_data" "this" {
+        input = "two"
+      }
+      """
+    And the head of "main" of "infra" is kept as "edited"
+    And token "h" sends "POST /api/v1/stacks/edited/sync-commit" through B
+    And token "h" eventually reads the stack "edited" tracking the commit kept as "edited" through A
+    And the drift detection of "edited" falls due
+    Then the drift detection of "edited" eventually fired 1 time
+    And the drift detection of "edited"'s latest PROPOSED run names "drift"
+    And token "h" eventually reads the run "drift" in the state "FINISHED" through A
+    And the outbox holds 1 drift_detected event of the stack "edited"
+    And the stack "edited"'s drift_detected event names the run "drift" and the resources "terraform_data.this"
+    And the drift detection of "edited" created 1 TRACKED run
+    And the drift detection of "edited"'s latest TRACKED run names "fix"
+    And token "h" eventually reads the run "fix" in the state "FINISHED" through B
+    And the answer's triggeredBy is '"drift-detection/edited"'
+    And the answer's commits is '["{edited}"]'
+    And token "h" reads the run "fix"'s APPLYING log through A, which holds "Apply complete! Resources: 0 added, 1 changed" and not "Error"
+    When token "h" sends "GET /api/v1/stacks/edited" through A
+    Then the answer shows the stack "edited" not drifted
 
   @objectstore @docker @tofu @op:stack @op:runChangesV2 @op:stackIntegrationDriftDetectionCreate @case:success
   Scenario: A restarted server answers the drift marks a drift run recorded

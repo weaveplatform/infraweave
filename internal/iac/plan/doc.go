@@ -5,9 +5,11 @@
 // type from its actions, IMPORT for one that imports, and moved for one
 // with a previous address; the Delta counts the managed resources' changes
 // as the tool's own summary does, the managed resources of prior_state,
-// and whether an output changes. Each resource_drift entry, a resource
+// and whether an output changes. Each entry whose type is neither NOOP
+// nor READ is also a Changed, a resource the plan would change, which is
+// what a drift detection run reports. Each resource_drift entry, a resource
 // the plan's refresh found changed outside the tool, becomes a Drifted
-// beside the changes, which DriftFound reports for a drift detection run,
+// beside the changes, which DriftFound reports,
 // and a plan with drift and no resource_changes reads as RefreshOnly.
 // Both vendors register Parse, since
 // OpenTofu writes Terraform's format. EntityOf splits a change's address
