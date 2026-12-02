@@ -73,18 +73,29 @@ image diff in `quality-gate.yml`.
 - **Base.** The plan diffs the PR head against its merge-base with `main`.
   It reads the maps recorded at that merge-base, or the newest older ones.
 - **Unit and native `TestAcc`.** A changed Go file selects its package and
-  every package that imports it. Build-tagged and OS-suffixed files count
-  as their package. Native `TestAcc` packages go into the plan's `acc`
-  section.
+  every package whose test binary links it, through the import graph of
+  `linux`, `darwin` and `windows` joined. Build-tagged and OS-suffixed files
+  count as their package. A `_test.go` file, testdata or another file in a
+  package's directory that it neither compiles nor embeds selects that
+  package alone. Packages with `TestUnit` tests go into the plan's `unit`
+  section, packages with a `TestAcc` test other than `TestAccFeatures` into
+  its `acc` section.
 - **Features.** Main's runs record each feature's coverage, with one
   `GOCOVERDIR` per feature. A changed package selects every feature that
   covers it. A changed feature file or step package selects its features.
   Selected features run in their partitions' jobs; a partition with
   nothing selected does not start.
-- **End-to-end suites.** A `TestE2E` suite whose platform runs on the
-  runner is selected when it covers a changed package or its own suite
-  file, Terraform root or features change. A suite that needs outside
-  infrastructure is never selected.
+- **Suites.** Each suite file declares its `platform` (`containers`,
+  `dockerservices`, `kubecluster`, `vcs`, `aws`, `azure`, `google` or
+  `multicloud`) and the Terraform `roots` it applies. A suite whose platform
+  runs on the runner (`containers`, `dockerservices` or `kubecluster`) is
+  selected when it runs a selected feature or a listed root changes, and
+  when its platform package changes once those exist. A suite that needs
+  outside infrastructure is never selected.
+- **Images.** `runner-images` is selected by a change under
+  `deploy/images/` other than its lock, upstream and notes files;
+  `server-image` by a change under `deploy/infraweave-image/` or to a
+  package `cmd/infraweave` links.
 - **Non-Go files.** A file selects the packages whose tests read it, as
   main's runs record. Tests read repository files only through one helper,
   which records each read (see [unit.md](unit.md#repository-reads)). A
@@ -92,11 +103,35 @@ image diff in `quality-gate.yml`.
 - **Everything.** The plan selects everything when any of these change or
   are missing: `go.mod` or `go.sum`, the `Makefile`, `.github/workflows/`,
   `.golangci.yml`, `.testcoverage.yml`, the suite files in
-  `test/lab/suites`, the selector itself, or the coverage and read maps.
-  Anything the plan cannot attribute also selects everything.
+  `test/lab/suites`, the selector itself (`internal/devtools/lab/plan`,
+  `tools/infraweave-lab`), or the coverage and read maps. Anything the plan
+  cannot attribute also selects everything: a base or head that does not
+  resolve, a `go list` failure, a feature it cannot parse or place. Every
+  section then lists all its entries, the runner-local suites only, each
+  with the rule as its reason. None of these is an error exit.
 
-The file format of the maps and the plan's JSON schema are decided in
-#1034.
+The plan is JSON, `schema: 1`:
+
+```json
+{
+  "schema": 1,
+  "base": "<merge-base commit>",
+  "head": "worktree",
+  "maps": "<commit the maps were recorded at, or null>",
+  "everything": null,
+  "unit": {"entries": [{"name": "<import path>", "reasons": ["changed internal/x/y.go"]}]},
+  "acc": {"entries": [], "reason": "<why nothing is selected>"},
+  "features": {"partitions": [{"name": "core", "entries": [{"name": "features/<area>/<topic>.feature", "reasons": ["..."]}]}]},
+  "suites": {"entries": [{"name": "policies", "reasons": ["runs selected feature features/..."]}]},
+  "images": {"entries": [{"name": "server-image", "reasons": ["the server binary links ..."]}]}
+}
+```
+
+`everything` is `null` or `{"rule": "<base|head|path|go-list|features|maps>",
+"detail": "..."}`. `--format text` prints the same, and `--explain
+<package|feature|suite|image|path>` prints the chain of reasons behind an
+entry. The maps' formats are in [unit.md](unit.md#repository-reads) and
+[acceptance-process.md](acceptance-process.md#selection).
 
 ## Merge queue and coverage gate
 

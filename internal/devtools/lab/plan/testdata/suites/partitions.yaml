@@ -1,0 +1,14 @@
+labs:
+  - name: vcs-lab
+    tags: ["@vcs-lab"]
+  - name: kubernetes-lab
+    tags: ["@kubernetes-lab"]
+pullRequest:
+  - name: terraform
+    tags: ["@terraform"]
+  - name: core
+    tags: ["@postgres"]
+fallback: core
+exempt:
+  prefixes: []
+  tags: ["@policies"]

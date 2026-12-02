@@ -1,0 +1,181 @@
+package maps
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+// Schema is the map format this reader decodes. A map of another schema
+// counts as missing, so the plan runs everything rather than guess.
+const Schema = 1
+
+// The files of a map directory and of the selection-maps artifact.
+const (
+	ReadsFile    = "reads.json"
+	FeaturesFile = "features.json"
+)
+
+// ErrMaps is returned for maps that are missing, of another schema, fail
+// to decode, or were recorded at different commits.
+var ErrMaps = errors.New("selection maps")
+
+// Reads is reads.json: what each package's tests read from the repository
+// on the recorded run.
+type Reads struct {
+	Schema int    `json:"schema"`
+	Commit string `json:"commit"`
+	// Reads maps a package directory, relative to the repository and
+	// slash-separated, to what its tests read outside it.
+	Reads map[string]Read `json:"reads"`
+}
+
+// Read is what one package's tests read: files, and directories they
+// walked, so a file added under one later selects the package too.
+type Read struct {
+	Files []string `json:"files"`
+	Dirs  []string `json:"dirs"`
+}
+
+// Features is features.json: what each acceptance feature exercised on the
+// recorded run.
+type Features struct {
+	Schema int    `json:"schema"`
+	Commit string `json:"commit"`
+	// Features maps a feature file, relative to test/acceptance as a suite
+	// file's features are, to what it exercised.
+	Features map[string]Feature `json:"features"`
+}
+
+// Feature is what one feature exercised.
+type Feature struct {
+	// Packages are the import paths the feature's runs covered.
+	Packages []string `json:"packages"`
+	// Steps are the import paths of the step-definition packages whose
+	// steps the feature used.
+	Steps []string `json:"steps"`
+}
+
+// Maps are both maps, recorded at Commit.
+type Maps struct {
+	Commit   string
+	Reads    map[string]Read
+	Features map[string]Feature
+}
+
+var commitPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+// Parse decodes reads.json and features.json and holds them to one commit.
+func Parse(reads, features []byte) (*Maps, error) {
+	var r Reads
+	if err := decode(ReadsFile, reads, &r); err != nil {
+		return nil, err
+	}
+	var f Features
+	if err := decode(FeaturesFile, features, &f); err != nil {
+		return nil, err
+	}
+	if err := r.validate(); err != nil {
+		return nil, err
+	}
+	if err := f.validate(); err != nil {
+		return nil, err
+	}
+	if r.Commit != f.Commit {
+		return nil, fmt.Errorf("%w: %s records commit %s and %s commit %s", ErrMaps, ReadsFile, r.Commit, FeaturesFile, f.Commit)
+	}
+	return &Maps{Commit: r.Commit, Reads: r.Reads, Features: f.Features}, nil
+}
+
+// Load reads and parses the two maps in dir.
+func Load(dir string) (*Maps, error) {
+	read := func(name string) ([]byte, error) {
+		raw, err := os.ReadFile(filepath.Join(dir, name))
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("%w: %s is missing from %s", ErrMaps, name, dir)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrMaps, err)
+		}
+		return raw, nil
+	}
+	reads, err := read(ReadsFile)
+	if err != nil {
+		return nil, err
+	}
+	features, err := read(FeaturesFile)
+	if err != nil {
+		return nil, err
+	}
+	return Parse(reads, features)
+}
+
+// decode checks the schema before decoding strictly, so a map of a newer
+// schema reports its schema rather than its first unknown key.
+func decode(name string, raw []byte, out any) error {
+	var probe struct {
+		Schema int `json:"schema"`
+	}
+	if err := json.Unmarshal(raw, &probe); err != nil {
+		return fmt.Errorf("%w: %s: %w", ErrMaps, name, err)
+	}
+	if probe.Schema != Schema {
+		return fmt.Errorf("%w: %s has schema %d; this reader decodes %d", ErrMaps, name, probe.Schema, Schema)
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(out); err != nil {
+		return fmt.Errorf("%w: %s: %w", ErrMaps, name, err)
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return fmt.Errorf("%w: %s holds more than one JSON value", ErrMaps, name)
+	}
+	return nil
+}
+
+func (r *Reads) validate() error {
+	if !commitPattern.MatchString(r.Commit) {
+		return fmt.Errorf("%w: %s commit %q is not a full commit hash", ErrMaps, ReadsFile, r.Commit)
+	}
+	if r.Reads == nil {
+		return fmt.Errorf("%w: %s has no reads", ErrMaps, ReadsFile)
+	}
+	for dir, read := range r.Reads {
+		for _, p := range append(append([]string{dir}, read.Files...), read.Dirs...) {
+			if !clean(p) {
+				return fmt.Errorf("%w: %s path %q is not clean and relative", ErrMaps, ReadsFile, p)
+			}
+		}
+	}
+	return nil
+}
+
+func (f *Features) validate() error {
+	if !commitPattern.MatchString(f.Commit) {
+		return fmt.Errorf("%w: %s commit %q is not a full commit hash", ErrMaps, FeaturesFile, f.Commit)
+	}
+	if f.Features == nil {
+		return fmt.Errorf("%w: %s has no features", ErrMaps, FeaturesFile)
+	}
+	for name := range f.Features {
+		if !clean(name) || path.Ext(name) != ".feature" {
+			return fmt.Errorf("%w: %s feature %q is not a clean relative .feature path", ErrMaps, FeaturesFile, name)
+		}
+	}
+	return nil
+}
+
+// clean reports whether p is a clean, relative, slash-separated path that
+// stays inside the repository.
+func clean(p string) bool {
+	return p != "" && p != "." && p != ".." && path.Clean(p) == p && !path.IsAbs(p) &&
+		!strings.HasPrefix(p, "../") && !strings.Contains(p, "\\")
+}
