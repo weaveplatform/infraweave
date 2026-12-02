@@ -8,6 +8,8 @@ Each package's decision logic, parsing, encoding and error paths, without
 anything outside the test process. Unit coverage on three operating
 systems feeds the merged coverage gate.
 
+**Kind.** `TestUnit`: the test needs nothing outside its process.
+
 ## Trigger and cadence
 
 Every pull request, every merge queue run, and locally.
@@ -74,8 +76,8 @@ None: a unit test starts nothing outside its process.
 
 - Pass: every selected `TestUnit` test passes on all three operating
   systems.
-- Fail: any test fails, or a top-level `Test` function is neither
-  `TestUnit…` nor `TestAcc…` (`TestUnitTestNames`).
+- Fail: any test fails, or a top-level `Test` function is not
+  `TestUnit…`, `TestAcc…` or `TestE2E…` (`TestUnitTestNames`).
 - A unit test never skips for a missing dependency.
 - A queue failure in a package the PR's plan did not select is a selector
   bug.

@@ -19,6 +19,8 @@ pool; a registered worker on the cluster claims the run, which executes in
 a Pod of its runner image, and its state, logs and outputs read back
 through the API. Another tenant's run never lands on the pool.
 
+**Kind.** `TestE2E`, on outside infrastructure: the managed clouds.
+
 ## Trigger and cadence
 
 Weekly on a schedule and before every release, each approved once by a
@@ -28,7 +30,7 @@ maintainer. On dispatch.
 
 | Where | What runs |
 |---|---|
-| Pull request, merge queue | nothing: pull requests run the `kubernetes` suite on k3s (see [local-platforms.md](local-platforms.md)) |
+| Pull request, merge queue | never: pull requests and the queue run the `kubernetes` suite on k3s (see [local-platforms.md](local-platforms.md)) |
 | Nightly | nothing |
 | Weekly, release | `workers-aws`, `workers-azure` and `workers-google` |
 
@@ -66,13 +68,18 @@ and any existing cluster, before anything is provisioned.
 ## System under test
 
 The deployed platform scenario at its public URL, onboarded through the
-public API (#1032), with the cloud's pool attached. The suite's target is
-`deployed`; its features carry `@target:deployed @managed-cloud-workers`.
+public API (#1032), with the cloud's pool attached. Steps sign in
+through the lab's Dex. Onboarding creates one run space under the root
+space, named for the run's owner tag. The suite's target is `deployed`:
+`TestE2EFeatures` runs its features, which carry
+`@target:deployed @managed-cloud-workers`.
 
 ## Evidence
 
 Redacted evidence only leaves the runner: each run's ID, pool, worker and
-cluster, Cucumber counts, the review, result and cleanup records, with
+cluster, the organization, account, root space and run space IDs
+onboarding created, Cucumber counts, the review, result and cleanup
+records, with
 account, tenant, subscription and project IDs replaced by names.
 Journals, inputs and state stay private.
 
@@ -90,7 +97,7 @@ taggable resource carries `io.infraweave.lab.owner` and
   deployed server, every step passes, and cleanup readback is clean.
 - Fail: a missing secret, credential or quota fails preflight; any failed
   step or cleanup fails the run.
-- Skip: none.
+- Skip: none; a missing prerequisite fails.
 
 ## Cost and approval
 

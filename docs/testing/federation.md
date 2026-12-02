@@ -19,6 +19,8 @@ the cloud's managed worker pool through the deployed platform:
 Every refusal, such as a role whose condition names another space, is
 refused by the cloud itself.
 
+**Kind.** `TestE2E`, on outside infrastructure: the managed clouds.
+
 ## Trigger and cadence
 
 Weekly on a schedule and before every release, with the cloud suites.
@@ -28,7 +30,7 @@ Both on dispatch.
 
 | Where | What runs |
 |---|---|
-| Pull request, merge queue | nothing: pull requests run run credentials against `awsfake`, `entrafake` and `gcpfake` in the `run-credentials` partition |
+| Pull request, merge queue | never: pull requests and the queue run run credentials against `awsfake`, `entrafake` and `gcpfake` in the `run-credentials` partition |
 | Nightly | nothing |
 | Weekly, release | `federation-aws`, `federation-azure` and `federation-google` |
 
@@ -75,7 +77,7 @@ parameter or key the run owned.
   refusal is the cloud's, and cleanup readback is clean.
 - Fail: a missing credential or quota, any failed step, or a failed
   cleanup.
-- Skip: none.
+- Skip: none; a missing prerequisite fails.
 
 ## Cost and approval
 

@@ -37,15 +37,48 @@ gives each capability an availability state
 
 ### Test kinds
 
-| Kind | Name | Where | Runs on | Starts |
+A test's kind is what it needs to run:
+
+| Kind | Name | Needs | Runs on | On a pull request |
 |---|---|---|---|---|
-| Unit | `TestUnit<Name>` | beside the code, `_test.go` | ubuntu, macOS and Windows | nothing outside the test process |
-| Acceptance | `TestAcc<Name>` | `test/acceptance/` and contract suites | ubuntu only | containers and subprocesses through testcontainers-go |
+| Unit | `TestUnit<Name>` | nothing outside the test process | ubuntu, macOS and Windows | selected through the import graph |
+| Acceptance | `TestAcc<Name>` | only Docker on the runner: containers through testcontainers-go, the binary built from the checkout, and emulators | ubuntu only | native packages selected through the import graph; `TestAccFeatures` selected per feature file |
+| End-to-end | `TestE2E<Name>` | infrastructure `infraweave-lab` provisions, or a live service | ubuntu only | only a suite whose platform runs entirely on the runner, when the plan selects it |
 
 The kind belongs to the test function, not the package. A guard test,
 `TestUnitTestNames`, parses every `_test.go` file and fails on a top-level
-`Test` function that is neither `TestUnit…` nor `TestAcc…`, so `make test`
-can select `-run '^TestUnit'` and `make accept` `-run '^TestAcc'`.
+`Test` function that is not `TestUnit…`, `TestAcc…` or `TestE2E…`, so
+`make test` can select `-run '^TestUnit'`, `make accept` `-run '^TestAcc'`
+and an end-to-end suite `-run '^TestE2E'`.
+
+- **Unit.** A unit test starts nothing: no Docker, no network, no
+  subprocess it did not build in the test. It never skips for a missing
+  dependency.
+- **Native acceptance.** A `TestAcc` function beside the code, such as a
+  contract suite or `TestAccCaptures`, is selected through the import graph
+  into the plan's `acc` section. `infraweave-lab run native [--plan
+  plan.json]` runs them as one suite of kind `packages`, every package
+  without a plan and the plan's `acc` section with one.
+- **Feature acceptance.** `TestAccFeatures` runs the godog features
+  against the process target, and the plan selects it per feature file.
+- **End-to-end.** A `TestE2E` test runs against a platform `infraweave-lab`
+  provisions, or a live service. It fails, and never skips, when a
+  prerequisite is missing; a provider its suite file declares optional is
+  reported as skipped, never as passed. Where it runs depends on its
+  platform:
+  - a suite whose platform runs entirely on the runner (`dockerservices`,
+    `kubecluster`, or the `deployed` suite on Docker services) runs on a
+    pull request when the plan selects it, and always in the merge queue;
+  - a suite that needs outside infrastructure (managed clouds, live VCS
+    providers, real buckets and keys) never runs on a pull request or in
+    the merge queue. It runs on its own cadence: the VCS providers and
+    `objectstore-cloud` nightly, and `kek-cloud` and the cloud platforms
+    weekly, approved once per run, and before each release.
+
+  The end-to-end tests are `TestE2E<Provider>Lab`, each VCS provider's
+  source contract (LAB-08 #1027); the real-cloud object store, KEK and
+  signer tests, as LAB-16 #1059 names them; and `TestE2EFeatures`, which
+  runs the feature files against the deployed target (ACC-02 #1045).
 
 ### Unit tests
 
@@ -114,7 +147,9 @@ everywhere, and the reason names where the contract checks it instead.
 ### Acceptance harness
 
 - **Runner.** `TestAccFeatures` runs godog over
-  `test/acceptance/features/<area>/<topic>.feature` with `Strict: true`.
+  `test/acceptance/features/<area>/<topic>.feature` with `Strict: true`
+  against the process target; `TestE2EFeatures` runs the
+  `@target:deployed` features against a deployed target.
   Steps that drive the API use the SDK, `pkg/sdk`
   ([0001](0001-rest-first-spacelift-surface.md)), so every scenario also
   exercises it.
@@ -446,8 +481,10 @@ selection model scenario by scenario; these are its rules.
 
 - **One selector.** `infraweave-lab plan` diffs the pull request's head
   against its merge-base with `main` and prints one plan: unit packages,
-  native `TestAcc` packages, features, lab suites and images, each with
-  its reason. CI fans out from the plan, and `make test` and `make accept`
+  native `TestAcc` packages in its `acc` section, feature files, the
+  end-to-end suites that run on the runner, and images, each with its
+  reason. No end-to-end suite that needs outside infrastructure is ever in
+  a pull request's plan. CI fans out from the plan, and `make test` and `make accept`
   run it for a working tree against `origin/main`; `ALL=1` runs
   everything, and `make gate` always does.
 - **Go packages.** A changed Go file selects its package and every
@@ -484,9 +521,9 @@ release-please, publishing and the map refresh from the queue's run.
 |---|---|---|---|---|---|
 | `unit` | `ubuntu-latest`, `macos-latest`, `windows-latest` | `make test` | selected packages | every package | yes |
 | `accept-<partition>` | `ubuntu-latest` | `infraweave-lab run <partition>` for `core`, `identity`, `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials`, `runs` and `integrations` | selected features | every scenario | yes |
-| `accept-native` | `ubuntu-latest` | `infraweave-lab native`: every `TestAcc` but the features, captures and contract suites included | selected packages | every package | yes |
-| local platform suites | `ubuntu-latest` | `infraweave-lab run policies` on `dockerservices` and `run kubernetes` on `kubecluster` | when selected | both | yes |
-| `deployed` | `ubuntu-latest` | `infraweave-lab run deployed`: the `@target:deployed` features against the server image on `dockerservices` | when selected | yes | yes |
+| `accept-native` | `ubuntu-latest` | `infraweave-lab run native --plan plan.json`, a suite of kind `packages`: every `TestAcc` but `TestAccFeatures`, captures and contract suites included | the plan's `acc` section | every package | yes |
+| local platform suites | `ubuntu-latest` | `infraweave-lab run policies` on `dockerservices` and `run kubernetes` on `kubecluster`, end-to-end suites on the runner | when selected | both | yes |
+| `deployed` | `ubuntu-latest` | `infraweave-lab run deployed`: `TestE2EFeatures` runs the `@target:deployed` features against the server image on `dockerservices` | when selected | yes | yes |
 | `provider-parity` | `ubuntu-latest` | `specref provider-parity` and `TestAccProvider`; the job joins the gate when the provider exists in `weaveplatform/terraform-provider-infraweave` ([0001](0001-rest-first-spacelift-surface.md)) | when selected | yes | yes |
 | `parity` | `ubuntu-latest` | `make verify-parity` and the state check | decided in #1034 | yes | yes |
 | `fips-unit`, `fips-native` and `fips-<partition>` | `ubuntu-latest` | the same tests with the binary under test built with `GOFIPS140=certified` and every process run with `GODEBUG=fips140=only` ([0013](0013-secrets-at-rest.md#fips-140-3)) | as the non-FIPS selection | every shard | yes, through `fips-only` |
@@ -497,10 +534,10 @@ release-please, publishing and the map refresh from the queue's run.
 | `nightly` | `ubuntu-latest`, scheduled nightly | `nightly.yml`: every partition and native on `main`, with the Terraform and OpenTofu scenarios against the newest tool releases instead of the pins, which no pull request runs | no | no | no |
 | `postgres-next` | `ubuntu-latest`, scheduled nightly | the `sqltest` suites, `queuetest`, `core` and `identity` on the next PostgreSQL major, its beta or release candidate until it is generally available ([0005](0005-persistence-postgresql.md#engine-and-versions)), selected by `INFRAWEAVE_POSTGRES=next` | no | no | no |
 | `stress` | `ubuntu-latest`, scheduled weekly and on demand | `make accept-stress` on `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and `runs`, reporting the relay's refusals and uploading a failed scenario's evidence | no | no | no |
-| `objectstore-cloud` | `ubuntu-latest`, scheduled nightly | `infraweave-lab run objectstore-cloud`: `objectstoretest` against real Amazon S3, Google Cloud Storage and Azure Blob Storage | no | no | no |
-| `kek-cloud` | `ubuntu-latest`, scheduled weekly | `infraweave-lab run kek-cloud`: the `TestAcc…Live` KEK and signer tests against AWS KMS, Cloud KMS and Key Vault | no | no | no |
+| `objectstore-cloud` | `ubuntu-latest`, scheduled nightly | `infraweave-lab run objectstore-cloud`: the `TestE2E` object store tests, `objectstoretest` against real Amazon S3, Google Cloud Storage and Azure Blob Storage | no | no | no |
+| `kek-cloud` | `ubuntu-latest`, scheduled weekly and before each release, approved once per run | `infraweave-lab run kek-cloud`: the `TestE2E` KEK and signer tests against AWS KMS, Cloud KMS and Key Vault | no | no | no |
 | `vendors-upstream` | `ubuntu-latest`, scheduled nightly | `indextest` against HashiCorp's, OpenTofu's, Terragrunt's and kubectl's real release indexes, which every pull request runs against fixtures recorded from them | no | no | no |
-| `vcs-lab` | `ubuntu-latest`, scheduled nightly | `infraweave-lab run vcs` per provider: `sourcetest` and the `@vcs-lab` scenarios against GitHub, GitLab, Bitbucket Cloud, Bitbucket Data Center and Azure DevOps repositories created for the run and destroyed after it | no | no | no |
+| `vcs-lab` | `ubuntu-latest`, scheduled nightly | `infraweave-lab run vcs` per provider: `TestE2E<Provider>Lab` through `sourcetest`, and the `@vcs-lab` scenarios against GitHub, GitLab, Bitbucket Cloud, Bitbucket Data Center and Azure DevOps repositories created for the run and destroyed after it | no | no | no |
 | cloud suites | `ubuntu-latest`, scheduled weekly and before each release, approved once per run | `infraweave-lab run` for `workers-aws`, `workers-azure`, `workers-google`, `workers-multicloud` and `federation-<cloud>` | no | no | no |
 | map drift | `ubuntu-latest`, scheduled nightly | compares the published coverage and read maps with a fresh recording | no | no | no |
 
@@ -532,11 +569,11 @@ Each `accept-<partition>` job takes the scenarios its tags select:
   A partial rerun may reuse an earlier successful receipt only from the same
   source head/base, actual checkout/tree and run. The greatest attempt for
   each shard wins, so a newer failure cannot hide behind an older success.
-- **Prerequisites.** A suite whose prerequisite is missing, such as a
-  cloud's or a provider's secret, a quota or a tunnel, fails, unless its
-  suite file declares that provider optional. An optional provider's skip
-  is reported as skipped, never as passed. Bitbucket Data Center is the
-  one optional provider.
+- **Prerequisites.** An end-to-end suite whose prerequisite is missing,
+  such as a cloud's or a provider's secret, a quota or a tunnel, fails and
+  never skips, unless its suite file declares that provider optional. An
+  optional provider's skip is reported as skipped, never as passed.
+  Bitbucket Data Center is the one optional provider.
 - **The cloud object store suite**
   ([test strategy](../../testing/objectstore-kek-cloud.md)).
   - **Credentials.** GitHub's OIDC token is federated to an AWS IAM role, a
@@ -560,10 +597,12 @@ Each `accept-<partition>` job takes the scenarios its tags select:
   - **Failures.** A failing run opens an issue for that cloud, or comments on
     the open one, with the failing cases and the run's link. A passing run
     leaves an open issue for a person to close.
-- **The KEK suite.** `kek-cloud` runs `TestAccGCPKMSLive`,
-  `TestAccAzureKVLive`, `TestAccAzureKVLiveRSA` and `TestAccAWSKMSLive`
-  against the keys the `kek/<cloud>` roots hold, weekly, with failures
-  reported as the object store suite's are.
+- **The KEK suite.** `kek-cloud` runs the `TestE2E` KEK and signer tests
+  (the `gcpkms` and `azurekv` KEK providers, RSA included, and the
+  `awskms`, `gcpkms` and `azurekv` signers) against the keys the
+  `kek/<cloud>` roots hold, weekly and before each release, each run
+  approved once by a maintainer, with failures reported as the object
+  store suite's are.
 - **The cloud suites** ([test strategy](../../testing/managed-cloud-platform.md)).
   Each deploys the platform scenario and its worker pools in the cloud's
   dedicated account, runs the `@target:deployed` features against it, and
@@ -753,6 +792,13 @@ in one open PR through acceptance.
   runs everything on the merge commit, so the coverage gate and every
   FIPS shard stay exact without merging a baseline from `main`, and a
   selector miss shows as a queue failure rather than an untested merge.
+- **Kinds by what a test needs.** The name tells a reader, the guard and
+  the selector what a test needs before it runs: nothing, Docker on the
+  runner, or infrastructure beyond it. A pull request can then run every
+  unit and acceptance test it affects, and an end-to-end test only when
+  the runner can hold its whole platform. A missing prerequisite fails an
+  end-to-end test rather than skipping it, so a pass always means the
+  test ran.
 - **RustFS for S3.** It is Apache-2.0, released 1.0.0 on 2026-09-16, and
   runs the S3 compatibility tests for the features the contract needs.
   - **Rejected: MinIO.** Its community edition stopped publishing images in

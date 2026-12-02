@@ -8,29 +8,30 @@ What the emulators cannot decide, against the real services:
 
 - **`objectstore-cloud`:** decision 0005's object store contract
   (`objectstoretest`) on Amazon S3, Google Cloud Storage and Azure Blob
-  Storage, in `TestAccS3Cloud`, `TestAccGCSCloud` and
-  `TestAccAzureBlobCloud`. It covers signed URL expiry and tampering on
+  Storage, in `TestE2E` tests that LAB-16 #1059 names. It covers signed URL expiry and tampering on
   GCS, keyless signing through IAM `signBlob` and user delegation SAS. It
   runs as `serve`'s writer identity, whose delete the cloud must refuse,
   then as the `scheduler`'s deleter. `TestUnitObjectstoreGaps` ties each
   emulator skip to one of its cases.
 - **`kek-cloud`:** the `gcpkms` and `azurekv` KEK providers and the
-  `awskms`, `gcpkms` and `azurekv` signers on real keys, in
-  `TestAccGCPKMSLive`, `TestAccAzureKVLive`, `TestAccAzureKVLiveRSA` and
-  `TestAccAWSKMSLive`.
+  `awskms`, `gcpkms` and `azurekv` signers on real keys, RSA included on
+  Key Vault, in `TestE2E` tests that LAB-16 #1059 names.
+
+**Kind.** `TestE2E`, on outside infrastructure: real buckets and keys.
 
 ## Trigger and cadence
 
-`objectstore-cloud` nightly on `main`; `kek-cloud` weekly on `main`. Both
-on dispatch.
+`objectstore-cloud` nightly on `main`; `kek-cloud` weekly on `main` and
+before every release, each run approved once by a maintainer. Both on
+dispatch.
 
 ## Selection
 
 | Where | What runs |
 |---|---|
-| Pull request, merge queue | nothing: pull requests run the contracts on RustFS, fake-gcs-server, Azurite, moto and Vault, and the Google and Azure KMS cases on recorded HTTP fixtures |
+| Pull request, merge queue | never: pull requests and the queue run the contracts on RustFS, fake-gcs-server, Azurite, moto and Vault, and the Google and Azure KMS cases on recorded HTTP fixtures |
 | Nightly | `objectstore-cloud` on all three clouds |
-| Weekly | `kek-cloud` on all three clouds |
+| Weekly, release | `kek-cloud` on all three clouds, approved |
 
 ## Platform and prerequisites
 
@@ -74,7 +75,7 @@ leaves. `kek-cloud` creates no key; it uses the keys `kek/<cloud>` holds.
 
 - Pass: every case passes on every cloud, as each identity.
 - Fail: a cloud's secret is missing, a sign-in fails, or any case fails.
-  A missing prerequisite never passes.
+  A missing prerequisite never passes and never skips.
 - Skip: none.
 - A failure opens an issue for that cloud, or comments on the open one. It
   never blocks a merge.
@@ -83,12 +84,14 @@ leaves. `kek-cloud` creates no key; it uses the keys `kek/<cloud>` holds.
 
 Billed to the lab accounts: object requests and KMS operations, with no
 standing resource beyond the one-time roots. `objectstore-cloud` needs no
-approval beyond its environment's `main`-only branch rule. The
-`kek-cloud` environment and its secrets are decided in LAB-16 #1059.
+approval beyond its environment's `main`-only branch rule. A maintainer
+approves each `kek-cloud` run once in its environment, whose name and
+secrets are decided in LAB-16 #1059.
 
 ## Owning tickets
 
 - LAB-14 #1033: `objectstore-cloud.yml` calls `infraweave-lab`.
 - LAB-15 #1058: the one-time roots' remote state and `infraweave-lab bootstrap`,
   which the `kek` state moves with.
-- LAB-16 #1059: the `objectstore-cloud` and `kek-cloud` suites.
+- LAB-16 #1059: the `objectstore-cloud` and `kek-cloud` suites, and the
+  names of their `TestE2E` tests.
