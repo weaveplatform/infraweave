@@ -42,7 +42,7 @@ A test's kind is what it needs to run:
 | Kind | Name | Needs | Runs on | On a pull request |
 |---|---|---|---|---|
 | Unit | `TestUnit<Name>` | nothing outside the test process | ubuntu, macOS and Windows | selected through the import graph |
-| Acceptance | `TestAcc<Name>` | only Docker on the runner: containers through testcontainers-go, the binary built from the checkout, and emulators | ubuntu only | native packages selected through the import graph; `TestAccFeatures` selected per feature file |
+| Acceptance | `TestAcc<Name>` | only Docker on the runner: containers through testcontainers-go, the binary built from the checkout, and emulators | ubuntu only | native packages selected through the import graph; `TestAccFeatures`, on platform `containers`, selected per feature file |
 | End-to-end | `TestE2E<Name>` | infrastructure `infraweave-lab` provisions, or a live service | ubuntu only | only a suite whose platform runs entirely on the runner, when the plan selects it |
 
 The kind belongs to the test function, not the package. A guard test,
@@ -59,13 +59,20 @@ and an end-to-end suite `-run '^TestE2E'`.
   into the plan's `acc` section. `infraweave-lab run native [--plan
   plan.json]` runs them as one suite of kind `packages`, every package
   without a plan and the plan's `acc` section with one.
-- **Feature acceptance.** `TestAccFeatures` runs the godog features
-  against the process target, and the plan selects it per feature file.
+- **Feature acceptance.** `TestAccFeatures` runs the godog features for
+  suites on platform `containers` only, against the process target, and
+  the plan selects it per feature file. Each suite file declares its
+  platform and Terraform roots (`platform:`, `roots:`; UNIT-01 #1034).
 - **End-to-end.** A `TestE2E` test runs against a platform `infraweave-lab`
   provisions, or a live service. It fails, and never skips, when a
   prerequisite is missing; a provider its suite file declares optional is
-  reported as skipped, never as passed. Where it runs depends on its
-  platform:
+  reported as skipped, never as passed. Every suite on any platform
+  other than `containers` (`dockerservices`, `kubecluster`, `vcs` and the
+  clouds) runs the same feature files through `TestE2EFeatures`, whether
+  its server is a process from the build or a deployed image, and a
+  missing lab prerequisite fails it. LAB-04 #1023 adds the process-target
+  entry point and ACC-02 #1045 the deployed one. Where a suite runs
+  depends on its platform:
   - a suite whose platform runs entirely on the runner (`dockerservices`,
     `kubecluster`, or the `deployed` suite on Docker services) runs on a
     pull request when the plan selects it, and always in the merge queue;
@@ -78,7 +85,7 @@ and an end-to-end suite `-run '^TestE2E'`.
   The end-to-end tests are `TestE2E<Provider>Lab`, each VCS provider's
   source contract (LAB-08 #1027); the real-cloud object store, KEK and
   signer tests, as LAB-16 #1059 names them; and `TestE2EFeatures`, which
-  runs the feature files against the deployed target (ACC-02 #1045).
+  runs the feature files for every suite not on `containers`.
 
 ### Unit tests
 
@@ -148,8 +155,9 @@ everywhere, and the reason names where the contract checks it instead.
 
 - **Runner.** `TestAccFeatures` runs godog over
   `test/acceptance/features/<area>/<topic>.feature` with `Strict: true`
-  against the process target; `TestE2EFeatures` runs the
-  `@target:deployed` features against a deployed target.
+  for suites on platform `containers`, against the process target.
+  `TestE2EFeatures` runs the same feature files for suites on every other
+  platform, against a process from the build or a deployed image.
   Steps that drive the API use the SDK, `pkg/sdk`
   ([0001](0001-rest-first-spacelift-surface.md)), so every scenario also
   exercises it.
@@ -522,7 +530,7 @@ release-please, publishing and the map refresh from the queue's run.
 | `unit` | `ubuntu-latest`, `macos-latest`, `windows-latest` | `make test` | selected packages | every package | yes |
 | `accept-<partition>` | `ubuntu-latest` | `infraweave-lab run <partition>` for `core`, `identity`, `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials`, `runs` and `integrations` | selected features | every scenario | yes |
 | `accept-native` | `ubuntu-latest` | `infraweave-lab run native --plan plan.json`, a suite of kind `packages`: every `TestAcc` but `TestAccFeatures`, captures and contract suites included | the plan's `acc` section | every package | yes |
-| local platform suites | `ubuntu-latest` | `infraweave-lab run policies` on `dockerservices` and `run kubernetes` on `kubecluster`, end-to-end suites on the runner | when selected | both | yes |
+| local platform suites | `ubuntu-latest` | `infraweave-lab run policies` on `dockerservices` and `run kubernetes` on `kubecluster`: `TestE2EFeatures` against servers from the build, end-to-end suites on the runner | when selected | both | yes |
 | `deployed` | `ubuntu-latest` | `infraweave-lab run deployed`: `TestE2EFeatures` runs the `@target:deployed` features against the server image on `dockerservices` | when selected | yes | yes |
 | `provider-parity` | `ubuntu-latest` | `specref provider-parity` and `TestAccProvider`; the job joins the gate when the provider exists in `weaveplatform/terraform-provider-infraweave` ([0001](0001-rest-first-spacelift-surface.md)) | when selected | yes | yes |
 | `parity` | `ubuntu-latest` | `make verify-parity` and the state check | decided in #1034 | yes | yes |
@@ -537,7 +545,7 @@ release-please, publishing and the map refresh from the queue's run.
 | `objectstore-cloud` | `ubuntu-latest`, scheduled nightly | `infraweave-lab run objectstore-cloud`: the `TestE2E` object store tests, `objectstoretest` against real Amazon S3, Google Cloud Storage and Azure Blob Storage | no | no | no |
 | `kek-cloud` | `ubuntu-latest`, scheduled weekly and before each release, approved once per run | `infraweave-lab run kek-cloud`: the `TestE2E` KEK and signer tests against AWS KMS, Cloud KMS and Key Vault | no | no | no |
 | `vendors-upstream` | `ubuntu-latest`, scheduled nightly | `indextest` against HashiCorp's, OpenTofu's, Terragrunt's and kubectl's real release indexes, which every pull request runs against fixtures recorded from them | no | no | no |
-| `vcs-lab` | `ubuntu-latest`, scheduled nightly | `infraweave-lab run vcs` per provider: `TestE2E<Provider>Lab` through `sourcetest`, and the `@vcs-lab` scenarios against GitHub, GitLab, Bitbucket Cloud, Bitbucket Data Center and Azure DevOps repositories created for the run and destroyed after it | no | no | no |
+| `vcs-lab` | `ubuntu-latest`, scheduled nightly | `infraweave-lab run vcs` per provider: `TestE2E<Provider>Lab` through `sourcetest`, and the `@vcs-lab` scenarios through `TestE2EFeatures` against GitHub, GitLab, Bitbucket Cloud, Bitbucket Data Center and Azure DevOps repositories created for the run and destroyed after it | no | no | no |
 | cloud suites | `ubuntu-latest`, scheduled weekly and before each release, approved once per run | `infraweave-lab run` for `workers-aws`, `workers-azure`, `workers-google`, `workers-multicloud` and `federation-<cloud>` | no | no | no |
 | map drift | `ubuntu-latest`, scheduled nightly | compares the published coverage and read maps with a fresh recording | no | no | no |
 

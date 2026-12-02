@@ -59,7 +59,7 @@ infraweave-lab run vcs --provider github|gitlab|bitbucketcloud|bitbucketdc|azure
 
 Servers A and B from the build, as the process target, on the run's
 `dockerservices` deployment, reached by the real provider through the
-webhook path.
+webhook path. `TestE2EFeatures` runs the `@vcs-lab` scenarios.
 
 ## Evidence
 
