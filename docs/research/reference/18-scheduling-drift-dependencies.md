@@ -306,29 +306,33 @@ A data source of the same name reads it [S].
 | Step | Behaviour | Source |
 |---|---|---|
 | Firing | At each cron time, if the stack is in `FINISHED` (or any state with `ignoreState`), a proposed run with `driftDetection = true` is queued | [D] drift, scheduling; [G] |
-| Worker | Only private workers execute it | [D] drift |
+| Worker | Only private workers execute it. On a stack that uses the public worker pool `stackIntegrationDriftDetectionCreate` is accepted, but at the scheduled time no run is created and `nextSchedule` moves about three hours ahead | [D] drift; **[C]** 2026-12-02 on a free account (C318) |
 | Queue order | Normal and low drift detection runs take positions 6 and 7 of the seven-step pool order, behind even low-priority tracked and proposed runs. A drift detection run raised to high priority joins position 1, with every other high-priority run, oldest first | [D] run (run prioritization); `RunPriorityPreset.low` [G]; report 10 |
 | Pool limit | `WorkerPool.driftDetectionRunLimit` caps concurrent drift detection runs; null or negative means no limit | [G]; set by `workerPoolCreate` and `workerPoolUpdate` [G] |
 | Over the limit | Further drift detection runs are skipped until running ones complete; no queue builds up | [D] drift. Whether they end `SKIPPED` or are never created is *(unverified)* (C43) |
 | Disabled on the pool | Drift detection runs are not executed; failed runs with an explanatory note are created as a record; new schedules cannot be created for stacks on that pool | [D] drift. The console sends "disabled" as `driftDetectionRunLimit: 0` and no limit as `-1` **[C]** 2026-12-01; whether the service stores `0` as sent is *(unverified)* (C60). Whether such a run is created directly in `FAILED` is *(unverified)* (C43) |
 | No drift | The proposed run finishes; nothing else happens; it is visible in the account runs list filtered by drift detection | [D] drift |
-| Drift, `reconcile = false` | Drifted resources are marked in the stack and account resources views; whether from the plan's `resource_drift`, its `resource_changes` or both is *(unverified)* (C307) | [D] drift; `ManagedEntity.drifted` (Unix time) [G]; report 21 |
+| Drift, `reconcile = false` | Drifted resources are marked in the stack and account resources views; whether from the plan's `resource_drift`, its `resource_changes` or both is *(unverified)*. infraweave marks every address under `resource_changes` whose actions are anything but no-op or read, since the drift page speaks of "checking for any changes" and never names `resource_drift` (C307) | [D] drift; `ManagedEntity.drifted` (Unix time) [G]; report 21 |
 | Drift, `reconcile = true` | A tracked reconciliation run is triggered, unless the stack's head commit changed during detection | [D] drift |
 | Reconciliation run | Behaves as a manually triggered tracked run: obeys autodeploy (else stops in `UNCONFIRMED`), plan policy `warn` stops it in `UNCONFIRMED`, trigger policies see it | [D] drift; report 08, report 09 |
 | Stack flag | `Stack.isDrifted` is true while any entity is drifted; `Stack.driftDetectedBy` holds the detecting run's ULID | [G] |
 | Webhooks | Drift detection runs fire run webhooks with a `driftDetection` field | [D] drift; report 19 |
 | `nextSchedule` | Null while detection or reconciliation is in progress | [G] |
 
-How the drift marks behave after they are set is *(unverified)*:
-- which runs clear `ManagedEntity.drifted`: a tracked run whose apply changes the
-  drifted entity, one whose apply changes only other entities, and a destroy run
-  (C314);
-- whether a second detection that finds an entity still drifted keeps its first
-  `drifted` time, and whether `Stack.driftDetectedBy` then names the first or the
-  latest detecting run (C315);
-- what a drift detection run's changes read as, in the `DRIFT` phase and with no
-  phase named (C316); report 21 owns the change model;
-- whether entities already marked are kept, cleared or replaced when a drift
+How the drift marks behave after they are set is *(unverified)* on Spacelift,
+where drift detection runs need a private worker. infraweave's rules were decided
+on 2026-12-02 from the documentation and schema:
+- a tracked run that finishes successfully clears every mark on its stack and
+  `Stack.driftDetectedBy`, whichever entities its apply changes, and so do a
+  successful destroy run and a drift detection run whose plan changes nothing
+  (C314); a reconciliation run is such a tracked run (C319);
+- a second detection that finds an entity still drifted keeps its first `drifted`
+  time, `Stack.driftDetectedBy` names the latest run that found drift, and an
+  entity its plan no longer changes loses its mark (C315);
+- a drift detection run's changes are listed in the `DRIFT` phase only, with the
+  plan's own change types, and a read with no phase named lists every phase the
+  run recorded (C316); report 21 owns the change model;
+- entities already marked and `Stack.driftDetectedBy` are kept when a drift
   detection run fails or leaves no readable JSON plan (C317).
 
 The drift page says reconciliation runs respect "trigger plan policies" [D] drift;

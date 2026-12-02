@@ -909,7 +909,8 @@ and templates in [0024](../decisions/0024-expression-language.md#workflow-comman
   and how a value marked sensitive reads there under each sanitization
   mode (C306, with C192).
 - Which resources Spacelift marks drifted from a drift run's plan:
-  `resource_drift`, `resource_changes` or both (C307).
+  `resource_drift`, `resource_changes` or both. infraweave marks those
+  `resource_changes` would change (C307).
 
 ## Sources
 

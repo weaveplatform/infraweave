@@ -36,10 +36,9 @@ var errDown = errors.New("down")
 // indexed chunks and their counts by state version, recorded objects, the
 // key of the plan's JSON it recorded while planning, kept deltas and its
 // stack's outputs, and each write of its stack's drift marks; the named
-// method in fail fails, "Planned again" failing Planned's second read.
+// method in fail fails.
 type store struct {
 	drift    []driftWrite
-	planned  int
 	run      lifecycle.Run
 	states   map[int64]kernel.RunState
 	chunks   map[int64]report.Chunk
@@ -151,18 +150,12 @@ func (s *store) Workspace(context.Context, lifecycle.Run) (string, bool, error) 
 }
 
 func (s *store) Planned(context.Context, lifecycle.Run, string) (string, bool, error) {
-	s.planned++
-	if s.planned == 2 && s.fail == "Planned again" {
-		return "", false, errDown
-	}
 	return s.plan, s.plan != "", s.err("Planned")
 }
 
-// driftWrite is one write of a stack's drift marks: the addresses a
-// drift detection run replaced them with at at, or those an apply
-// cleared.
+// driftWrite is one write of a stack's drift marks: the addresses a run
+// replaced them with at at, none clearing them.
 type driftWrite struct {
-	cleared   bool
 	addresses []string
 	at        time.Time
 }
@@ -172,14 +165,6 @@ func (s *store) ReplaceDrift(_ context.Context, _ lifecycle.Run, addresses []str
 		return err
 	}
 	s.drift = append(s.drift, driftWrite{addresses: addresses, at: at})
-	return nil
-}
-
-func (s *store) ClearDrifted(_ context.Context, _ lifecycle.Run, addresses []string) error {
-	if err := s.err("ClearDrifted"); err != nil {
-		return err
-	}
-	s.drift = append(s.drift, driftWrite{cleared: true, addresses: addresses})
 	return nil
 }
 
@@ -202,17 +187,14 @@ func (s *store) PurgeObjects(context.Context, kernel.AccountID, int) ([]report.O
 
 // objects records what it was asked; uploaded holds the size and
 // SHA-256 of each key's upload, contents what each key opens to, and the
-// named method in fail fails with failErr, errDown when nil; opening
-// the key failAgain a second time fails with errDown.
+// named method in fail fails with failErr, errDown when nil.
 type objects struct {
-	failAgain string
-	opens     int
-	begun     map[string][]byte
-	uploaded  map[string]objectstore.Object
-	contents  map[string]string
-	deleted   []string
-	fail      string
-	failErr   error
+	begun    map[string][]byte
+	uploaded map[string]objectstore.Object
+	contents map[string]string
+	deleted  []string
+	fail     string
+	failErr  error
 }
 
 func (o *objects) err(m string) error {
@@ -232,11 +214,6 @@ func (o *objects) Open(_ context.Context, s objectstore.Name, k string) (io.Read
 	c, ok := o.contents[string(s)+"/"+k]
 	if !ok {
 		return nil, objectstore.ErrNotFound
-	}
-	if o.failAgain == k {
-		if o.opens++; o.opens == 2 {
-			return nil, errDown
-		}
 	}
 	return io.NopCloser(strings.NewReader(c)), nil
 }

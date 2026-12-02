@@ -106,24 +106,16 @@ func TestAccDrift(t *testing.T) {
 		t.Errorf("the stack's detecting run = %v, want %s", got, second.ID)
 	}
 
-	// An apply that changed c.one and an address that is not marked.
+	// A tracked run that finishes clears every mark and the detecting
+	// run, and a stack that is not drifted has nothing to clear.
 	inTx(func(ctx context.Context) error {
-		return s.ClearDrifted(ctx, second, []string{"c.one", "z.one"})
-	})
-	if got := marks(acct, stack); !same(got,
-		runsapi.DriftedResource{Address: "b.one", DriftedAt: t1, Run: first.ID}) ||
-		drifted(stack)[stack] != second.ID {
-		t.Errorf("after an apply changed c.one: marks %+v, drift %v", got, drifted(stack))
-	}
-	inTx(func(ctx context.Context) error {
-		if err := s.ClearDrifted(ctx, second, []string{"b.one"}); err != nil {
+		if err := s.ReplaceDrift(ctx, second, nil, t2); err != nil {
 			return err
 		}
-		// A stack that is not drifted has nothing to clear.
-		return s.ClearDrifted(ctx, second, []string{"b.one"})
+		return s.ReplaceDrift(ctx, second, nil, t2)
 	})
 	if got := marks(acct, stack); len(got) != 0 || len(drifted(stack)) != 0 {
-		t.Errorf("after an apply changed the last mark: marks %+v, drift %v", got, drifted(stack))
+		t.Errorf("after a tracked run finished: marks %+v, drift %v", got, drifted(stack))
 	}
 	if got := marks(acct, beside); len(got) != 1 || drifted(beside)[beside] != neighbour.ID {
 		t.Errorf("the stack beside it: marks %+v, drift %v", got, drifted(beside))
@@ -171,9 +163,6 @@ func TestAccDrift(t *testing.T) {
 	}
 	if err := s.ReplaceDrift(context.Background(), first, nil, t1); err == nil {
 		t.Error("ReplaceDrift of none on a closed pool succeeded")
-	}
-	if err := s.ClearDrifted(context.Background(), first, []string{"a.one"}); err == nil {
-		t.Error("ClearDrifted on a closed pool succeeded")
 	}
 	if _, err := s.Drifted(context.Background(), acct, []kernel.ULID{stack}); err == nil {
 		t.Error("Drifted on a closed pool succeeded")

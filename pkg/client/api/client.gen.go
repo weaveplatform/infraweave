@@ -19408,17 +19408,15 @@ type ClientInterface interface {
 	//
 	// The entities the run changed, a page at a time, in the order its
 	// plan lists them. Pass the page's pageInfo.endCursor as input.after
-	// to read on. Without input.changePhase, or with PLAN, the plan's
-	// changes are listed. With DRIFT, a drift detection run lists the
-	// resources its plan found changed outside the tool, one removed
-	// there as a DELETE and any other as a CHANGE; any other run lists
-	// none. An apply records no changes, so APPLY lists none, and a run
-	// that has not planned lists none. Each entity's id is its address,
-	// address its address within its module, and parent that module,
-	// empty for the root module. An entity's drifted is when drift was
-	// first detected on its address, while the stack's last drift
-	// detection still found it drifted and no apply has changed it
-	// since; otherwise it is left out.
+	// to read on. Without input.changePhase every phase's changes are
+	// listed. A run's plan records its changes in one phase: a drift
+	// detection run's in DRIFT, with the plan's own change types, and
+	// any other run's in PLAN. An apply records no changes, so APPLY
+	// lists none, and a run that has not planned lists none. Each
+	// entity's id is its address, address its address within its
+	// module, and parent that module, empty for the root module. An
+	// entity's drifted is when drift was first detected on its address,
+	// while the address is marked drifted; otherwise it is left out.
 	//
 	// Corresponds with GET /runs/{runId}/changes-v2 (the `RunChangesV2` operationId).
 	RunChangesV2(ctx context.Context, runId string, params *RunChangesV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -19427,12 +19425,11 @@ type ClientInterface interface {
 	//
 	// The resources the run changed in the phase input.changePhase names,
 	// else in its latest phase that recorded changes, in the order its
-	// plan lists them, as one set. The plan is the latest phase that
-	// records changes: an apply records none and answers none. With
-	// DRIFT, a drift detection run answers the resources its plan found
-	// changed outside the tool, one removed there as a DELETE and any
-	// other as a CHANGE, and any other run answers none. A run that has
-	// not planned answers an empty list. Only Terraform and OpenTofu stacks
+	// plan lists them, as one set. A run's plan records its changes in
+	// one phase: a drift detection run's in DRIFT, with the plan's own
+	// change types, and any other run's in PLAN. An apply records none
+	// and answers none, and a run that has not planned answers an empty
+	// list. Only Terraform and OpenTofu stacks
 	// have resource changes: another vendor's run is refused, and
 	// changes-v2 reads its changes. Each change's attributeChanges is
 	// empty.
@@ -28785,17 +28782,15 @@ func (c *Client) Run(ctx context.Context, runId string, reqEditors ...RequestEdi
 //
 // The entities the run changed, a page at a time, in the order its
 // plan lists them. Pass the page's pageInfo.endCursor as input.after
-// to read on. Without input.changePhase, or with PLAN, the plan's
-// changes are listed. With DRIFT, a drift detection run lists the
-// resources its plan found changed outside the tool, one removed
-// there as a DELETE and any other as a CHANGE; any other run lists
-// none. An apply records no changes, so APPLY lists none, and a run
-// that has not planned lists none. Each entity's id is its address,
-// address its address within its module, and parent that module,
-// empty for the root module. An entity's drifted is when drift was
-// first detected on its address, while the stack's last drift
-// detection still found it drifted and no apply has changed it
-// since; otherwise it is left out.
+// to read on. Without input.changePhase every phase's changes are
+// listed. A run's plan records its changes in one phase: a drift
+// detection run's in DRIFT, with the plan's own change types, and
+// any other run's in PLAN. An apply records no changes, so APPLY
+// lists none, and a run that has not planned lists none. Each
+// entity's id is its address, address its address within its
+// module, and parent that module, empty for the root module. An
+// entity's drifted is when drift was first detected on its address,
+// while the address is marked drifted; otherwise it is left out.
 //
 // Corresponds with GET /runs/{runId}/changes-v2 (the `RunChangesV2` operationId).
 func (c *Client) RunChangesV2(ctx context.Context, runId string, params *RunChangesV2Params, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -28814,12 +28809,11 @@ func (c *Client) RunChangesV2(ctx context.Context, runId string, params *RunChan
 //
 // The resources the run changed in the phase input.changePhase names,
 // else in its latest phase that recorded changes, in the order its
-// plan lists them, as one set. The plan is the latest phase that
-// records changes: an apply records none and answers none. With
-// DRIFT, a drift detection run answers the resources its plan found
-// changed outside the tool, one removed there as a DELETE and any
-// other as a CHANGE, and any other run answers none. A run that has
-// not planned answers an empty list. Only Terraform and OpenTofu stacks
+// plan lists them, as one set. A run's plan records its changes in
+// one phase: a drift detection run's in DRIFT, with the plan's own
+// change types, and any other run's in PLAN. An apply records none
+// and answers none, and a run that has not planned answers an empty
+// list. Only Terraform and OpenTofu stacks
 // have resource changes: another vendor's run is refused, and
 // changes-v2 reads its changes. Each change's attributeChanges is
 // empty.
@@ -62914,17 +62908,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// The entities the run changed, a page at a time, in the order its
 	// plan lists them. Pass the page's pageInfo.endCursor as input.after
-	// to read on. Without input.changePhase, or with PLAN, the plan's
-	// changes are listed. With DRIFT, a drift detection run lists the
-	// resources its plan found changed outside the tool, one removed
-	// there as a DELETE and any other as a CHANGE; any other run lists
-	// none. An apply records no changes, so APPLY lists none, and a run
-	// that has not planned lists none. Each entity's id is its address,
-	// address its address within its module, and parent that module,
-	// empty for the root module. An entity's drifted is when drift was
-	// first detected on its address, while the stack's last drift
-	// detection still found it drifted and no apply has changed it
-	// since; otherwise it is left out.
+	// to read on. Without input.changePhase every phase's changes are
+	// listed. A run's plan records its changes in one phase: a drift
+	// detection run's in DRIFT, with the plan's own change types, and
+	// any other run's in PLAN. An apply records no changes, so APPLY
+	// lists none, and a run that has not planned lists none. Each
+	// entity's id is its address, address its address within its
+	// module, and parent that module, empty for the root module. An
+	// entity's drifted is when drift was first detected on its address,
+	// while the address is marked drifted; otherwise it is left out.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -62935,12 +62927,11 @@ type ClientWithResponsesInterface interface {
 	//
 	// The resources the run changed in the phase input.changePhase names,
 	// else in its latest phase that recorded changes, in the order its
-	// plan lists them, as one set. The plan is the latest phase that
-	// records changes: an apply records none and answers none. With
-	// DRIFT, a drift detection run answers the resources its plan found
-	// changed outside the tool, one removed there as a DELETE and any
-	// other as a CHANGE, and any other run answers none. A run that has
-	// not planned answers an empty list. Only Terraform and OpenTofu stacks
+	// plan lists them, as one set. A run's plan records its changes in
+	// one phase: a drift detection run's in DRIFT, with the plan's own
+	// change types, and any other run's in PLAN. An apply records none
+	// and answers none, and a run that has not planned answers an empty
+	// list. Only Terraform and OpenTofu stacks
 	// have resource changes: another vendor's run is refused, and
 	// changes-v2 reads its changes. Each change's attributeChanges is
 	// empty.
@@ -119507,17 +119498,15 @@ func (c *ClientWithResponses) RunWithResponse(ctx context.Context, runId string,
 //
 // The entities the run changed, a page at a time, in the order its
 // plan lists them. Pass the page's pageInfo.endCursor as input.after
-// to read on. Without input.changePhase, or with PLAN, the plan's
-// changes are listed. With DRIFT, a drift detection run lists the
-// resources its plan found changed outside the tool, one removed
-// there as a DELETE and any other as a CHANGE; any other run lists
-// none. An apply records no changes, so APPLY lists none, and a run
-// that has not planned lists none. Each entity's id is its address,
-// address its address within its module, and parent that module,
-// empty for the root module. An entity's drifted is when drift was
-// first detected on its address, while the stack's last drift
-// detection still found it drifted and no apply has changed it
-// since; otherwise it is left out.
+// to read on. Without input.changePhase every phase's changes are
+// listed. A run's plan records its changes in one phase: a drift
+// detection run's in DRIFT, with the plan's own change types, and
+// any other run's in PLAN. An apply records no changes, so APPLY
+// lists none, and a run that has not planned lists none. Each
+// entity's id is its address, address its address within its
+// module, and parent that module, empty for the root module. An
+// entity's drifted is when drift was first detected on its address,
+// while the address is marked drifted; otherwise it is left out.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -119534,12 +119523,11 @@ func (c *ClientWithResponses) RunChangesV2WithResponse(ctx context.Context, runI
 //
 // The resources the run changed in the phase input.changePhase names,
 // else in its latest phase that recorded changes, in the order its
-// plan lists them, as one set. The plan is the latest phase that
-// records changes: an apply records none and answers none. With
-// DRIFT, a drift detection run answers the resources its plan found
-// changed outside the tool, one removed there as a DELETE and any
-// other as a CHANGE, and any other run answers none. A run that has
-// not planned answers an empty list. Only Terraform and OpenTofu stacks
+// plan lists them, as one set. A run's plan records its changes in
+// one phase: a drift detection run's in DRIFT, with the plan's own
+// change types, and any other run's in PLAN. An apply records none
+// and answers none, and a run that has not planned answers an empty
+// list. Only Terraform and OpenTofu stacks
 // have resource changes: another vendor's run is refused, and
 // changes-v2 reads its changes. Each change's attributeChanges is
 // empty.

@@ -2735,15 +2735,18 @@ from the moment its upstream run is created
    Its `iactest` cases read `plan-drift.json` and `plan-refresh-only.json`
    of `test/fixtures/vendor-documents/{terraform,opentofu}`. Drift flags:
    a drift run's finish records, in `runs`' `stack_drift` and
-   `stack_drifted_resources`, the stack's detecting run and each
-   `resource_drift` address with the time drift was first detected on it,
-   and a run that finds none clears them; a tracked run's apply clears
-   the marks of the addresses its plan changes, and a destroy run every
-   mark. `Stack.isDrifted` and `driftDetectedBy` read them through
-   `stacksapi.StackStatus`, the run changes view lists a drift run's
-   `DRIFT` phase from its plan and sets `ManagedEntityV2.drifted`, and
-   `runsapi.DriftedResources` serves the marks to P22. Whether Spacelift
-   marks from `resource_drift`, `resource_changes` or both stays C307.
+   `stack_drifted_resources`, the stack's detecting run and each address
+   its plan's `resource_changes` would change, anything but a no-op or a
+   read, with the time drift was first detected on it (C307, C315); a
+   drift run whose plan changes nothing, a tracked run that finishes,
+   a reconciliation run among them, and a destroy run each clear every
+   mark (C314, C319), and a drift run that fails or leaves no readable
+   plan keeps them (C317). `Stack.isDrifted` and `driftDetectedBy` read
+   them through `stacksapi.StackStatus`, the run changes view lists a
+   drift run's planned changes in the `DRIFT` phase alone and sets
+   `ManagedEntityV2.drifted` (C316), and `runsapi.DriftedResources`
+   serves the marks to P22. A schedule on a stack that uses the public
+   worker pool creates no run on Spacelift (C318).
    Operations:
    `stackIntegrationDriftDetectionCreate`,
    `stackIntegrationDriftDetectionUpdate`,

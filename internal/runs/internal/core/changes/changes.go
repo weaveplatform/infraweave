@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/iac"
@@ -44,9 +43,6 @@ type Store interface {
 	// Changes reads the key of the changes document run recorded last
 	// while planning, and false when it recorded none.
 	Changes(ctx context.Context, run lifecycle.Run) (string, bool, error)
-	// Plan reads the key of the plan's JSON run recorded last while
-	// planning, and false when it recorded none.
-	Plan(ctx context.Context, run lifecycle.Run) (string, bool, error)
 	// DriftedResources reads the resources of acct's stack that are
 	// marked drifted.
 	DriftedResources(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) ([]runsapi.DriftedResource, error)
@@ -78,8 +74,8 @@ type Service struct{ d Deps }
 // New returns the service over d.
 func New(d Deps) *Service { return &Service{d: d} }
 
-// Query selects a run's changes: those of Phase, the latest phase that
-// recorded changes when empty, and of Type, every type when empty.
+// Query selects a run's changes: those of Phase, every phase the run
+// recorded when empty, and of Type, every type when empty.
 type Query struct {
 	Phase Phase
 	Type  plan.Type
@@ -125,28 +121,44 @@ func (s *Service) Resources(ctx context.Context, p kernel.Principal, raw string,
 	return s.read(ctx, run, q)
 }
 
+// recorded is the phase run's plan records its changes in: a drift
+// detection run's are what it found, of PhaseDrift, and any other run's
+// of PhasePlan. No run records one plan under both, and an apply records
+// none.
+func recorded(run lifecycle.Run) Phase {
+	if run.DriftDetection {
+		return PhaseDrift
+	}
+	return PhasePlan
+}
+
 // read reads run's changes of q, with the drift marks of its stack when
-// it has any change to show one on. An apply records no changes, so the
-// plan is a run's latest phase, and a drift detection run's drift is
-// read only when the query names its phase.
+// it has any change to show one on. A run records the changes of one
+// phase, so they answer a query of that phase and one of no phase, which
+// lists every phase the run recorded.
 func (s *Service) read(ctx context.Context, run lifecycle.Run, q Query) (Set, error) {
-	var (
-		all   []plan.Change
-		phase Phase
-		err   error
-	)
-	switch q.Phase {
-	case "", PhasePlan:
-		all, phase, err = s.planned(ctx, run)
-	case PhaseDrift:
-		all, phase, err = s.drift(ctx, run)
-	case PhaseApply:
-		// An apply records no changes.
+	empty := Set{Changes: []plan.Change{}}
+	phase := recorded(run)
+	if q.Phase != "" && q.Phase != phase {
+		return empty, nil
 	}
+	key, ok, err := s.d.Store.Changes(ctx, run)
+	if err != nil || !ok {
+		return empty, err //nolint:wrapcheck // the store names the read
+	}
+	r, err := s.d.Objects.Open(ctx, objectstore.RunArtifacts, key)
+	switch {
+	case errors.Is(err, objectstore.ErrNotFound):
+		return Set{}, fmt.Errorf("%w: %s", ErrExpired, run.ID)
+	case err != nil:
+		return Set{}, err //nolint:wrapcheck // blobs names the object
+	}
+	defer r.Close()
+	all, err := plan.Read(r)
 	if err != nil {
-		return Set{}, err
+		return Set{}, fmt.Errorf("runs: read run %s's changes %s: %w", run.ID, key, err)
 	}
-	out := Set{Phase: phase, Changes: []plan.Change{}}
+	out := Set{Phase: phase, Changes: all[:0]}
 	for _, c := range all {
 		if q.Type == "" || c.Metadata.Type == q.Type {
 			out.Changes = append(out.Changes, c)
@@ -166,81 +178,6 @@ func (s *Service) read(ctx context.Context, run lifecycle.Run, q Query) (Set, er
 		out.Drifted[m.Address] = m.DriftedAt
 	}
 	return out, nil
-}
-
-// planned reads the changes run's plan recorded, of PhasePlan; none, of
-// no phase, when it recorded no changes document.
-func (s *Service) planned(ctx context.Context, run lifecycle.Run) ([]plan.Change, Phase, error) {
-	key, ok, err := s.d.Store.Changes(ctx, run)
-	if err != nil || !ok {
-		return nil, "", err //nolint:wrapcheck // the store names the read
-	}
-	var all []plan.Change
-	if err := s.open(ctx, run, key, func(r io.Reader) (err error) {
-		all, err = plan.Read(r)
-		return err //nolint:wrapcheck // open names the document
-	}); err != nil {
-		return nil, "", err
-	}
-	return all, PhasePlan, nil
-}
-
-// drift reads the resources run's plan found changed outside the tool,
-// each as a change of PhaseDrift; none, of no phase, when run is no drift
-// detection run, recorded no plan's JSON, or its plan found no drift or
-// is one this server cannot read as a single plan, such as a Terragrunt
-// units plan. A change's type is what the refresh found: DELETE for a
-// resource removed outside the tool and CHANGE for one changed in place.
-// The plan's JSON lists the drift, since the changes document holds
-// resource_changes alone.
-func (s *Service) drift(ctx context.Context, run lifecycle.Run) ([]plan.Change, Phase, error) {
-	if !run.DriftDetection {
-		return nil, "", nil
-	}
-	key, ok, err := s.d.Store.Plan(ctx, run)
-	if err != nil || !ok {
-		return nil, "", err //nolint:wrapcheck // the store names the read
-	}
-	var p plan.Plan
-	err = s.open(ctx, run, key, func(r io.Reader) (err error) {
-		p, err = plan.Parse(r)
-		return err //nolint:wrapcheck // open names the document
-	})
-	switch {
-	case errors.Is(err, plan.ErrMalformed), errors.Is(err, plan.ErrFormat),
-		errors.Is(err, plan.ErrTooLarge):
-		return nil, "", nil
-	case err != nil || !p.DriftFound():
-		return nil, "", err
-	}
-	all := make([]plan.Change, 0, len(p.Drift))
-	for _, d := range p.Drift {
-		t := plan.TypeChange
-		if slices.Contains(d.Actions, "delete") {
-			t = plan.TypeDelete
-		}
-		all = append(all, plan.Change{
-			Address: d.Address, Metadata: plan.Metadata{Result: plan.ResultPlanned, Type: t},
-		})
-	}
-	return all, PhaseDrift, nil
-}
-
-// open reads run's artifact at key with f; ErrExpired when retention
-// removed it.
-func (s *Service) open(ctx context.Context, run lifecycle.Run, key string, f func(io.Reader) error) error {
-	r, err := s.d.Objects.Open(ctx, objectstore.RunArtifacts, key)
-	switch {
-	case errors.Is(err, objectstore.ErrNotFound):
-		return fmt.Errorf("%w: %s", ErrExpired, run.ID)
-	case err != nil:
-		return err //nolint:wrapcheck // blobs names the object
-	}
-	defer r.Close()
-	if err := f(r); err != nil {
-		return fmt.Errorf("runs: read run %s's %s: %w", run.ID, key, err)
-	}
-	return nil
 }
 
 // get reads acct's run raw; read.ErrNotFound when raw is no run ID.

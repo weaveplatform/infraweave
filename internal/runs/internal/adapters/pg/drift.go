@@ -2,7 +2,6 @@ package pg
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -20,9 +19,10 @@ import (
 // the context's transaction: the stack's row names run, an address
 // already marked keeps the time and run that marked it first, and an
 // address not among addresses loses its mark. No addresses clear the
-// stack's marks and its row. Every write of a stack's marks takes the
-// stack's row first, so a detection and an apply that finish together
-// never wait on each other's rows in opposite orders.
+// stack's marks and its row, as a tracked run that finishes and a destroy
+// do. Every write takes the stack's row first, so a detection and an
+// apply that finish together never wait on each other's rows in opposite
+// orders.
 func (s *Store) ReplaceDrift(ctx context.Context, run lifecycle.Run, addresses []string, at time.Time) error {
 	q := tx.Q(ctx, s.db)
 	if len(addresses) == 0 {
@@ -65,35 +65,6 @@ func (s *Store) ReplaceDrift(ctx context.Context, run lifecycle.Run, addresses [
 		if _, err := q.Exec(ctx, stmt.sql, stmt.args...); err != nil {
 			return fmt.Errorf("runs: mark stack %s's drift: %w", run.Stack, sql.Unavailable(err))
 		}
-	}
-	return nil
-}
-
-// ClearDrifted removes the marks of addresses, which run's apply changed,
-// from run's stack, and the stack's row with the last of its marks, in
-// the context's transaction, which holds the stack's row until it ends.
-func (s *Store) ClearDrifted(ctx context.Context, run lifecycle.Run, addresses []string) error {
-	q := tx.Q(ctx, s.db)
-	var one int
-	err := q.QueryRow(ctx, `SELECT 1 FROM stack_drift
-		WHERE account_id = $1 AND stack_id = $2 FOR UPDATE`, run.Account, run.Stack).Scan(&one)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return nil
-	case err != nil:
-		return fmt.Errorf("runs: read stack %s's drift: %w", run.Stack, sql.Unavailable(err))
-	}
-	if _, err := q.Exec(ctx, `DELETE FROM stack_drifted_resources
-		WHERE account_id = $1 AND stack_id = $2 AND address = ANY($3::text[])`,
-		run.Account, run.Stack, addresses); err != nil {
-		return fmt.Errorf("runs: clear stack %s's drifted resources: %w", run.Stack,
-			sql.Unavailable(err))
-	}
-	if _, err := q.Exec(ctx, `DELETE FROM stack_drift d WHERE d.account_id = $1 AND d.stack_id = $2
-		AND NOT EXISTS (SELECT 1 FROM stack_drifted_resources r
-			WHERE r.account_id = d.account_id AND r.stack_id = d.stack_id)`,
-		run.Account, run.Stack); err != nil {
-		return fmt.Errorf("runs: clear stack %s's drift: %w", run.Stack, sql.Unavailable(err))
 	}
 	return nil
 }

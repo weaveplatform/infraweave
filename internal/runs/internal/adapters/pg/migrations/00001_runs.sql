@@ -370,8 +370,8 @@ CREATE TABLE stack_drift (
 
 CREATE INDEX stack_drift_run ON stack_drift (account_id, detected_by_run_id);
 
--- The resources of each drifted stack a drift detection run found
--- changed outside the tool, by address. drifted_at is when drift was
+-- The resources of each drifted stack its last drift detection run's
+-- plan would change, by address. drifted_at is when drift was
 -- first detected on the address and run_id the run that detected it
 -- then: a later detection that finds the address still drifted keeps
 -- both. stack_id has no foreign key, as in runs.

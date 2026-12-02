@@ -96,8 +96,8 @@ var DriftDetectedSchema = []byte(`{
 
 // Drift is a finished drift detection run as a DriftHook reads it: its
 // account, ID and stack, the commit hash it planned, and the addresses of
-// the resources its plan found drifted, in the plan's order and empty when
-// it found none.
+// the resources its plan's refresh found changed outside the tool, in the
+// plan's order and empty when it found none.
 type Drift struct {
 	Account   kernel.AccountID
 	Run       kernel.ULID
@@ -126,11 +126,11 @@ type DriftedResource struct {
 
 // DriftedResources reads the resources of acct's stack that are marked
 // drifted, in the order of their addresses, none for a stack that is not
-// drifted. A drift detection run that finds drift marks the resources its
-// plan lists as changed outside the tool, a run that finds none clears
-// the stack's marks, and a tracked run's apply clears the marks of the
-// addresses it changes. The resources domain reads each managed entity's
-// drifted time from it.
+// drifted. A drift detection run that finishes marks the resources its
+// plan would change, and clears the stack's marks when it would change
+// none; a tracked run that finishes and a destroy clear them, and a
+// drift detection run that fails leaves them. The resources domain reads
+// each managed entity's drifted time from it.
 type DriftedResources interface {
 	DriftedResources(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) ([]DriftedResource, error)
 }
