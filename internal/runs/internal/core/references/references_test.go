@@ -9,9 +9,9 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/expr"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/references"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
 )
 
 var errBroken = errors.New("broken")
@@ -54,12 +54,11 @@ func (s *store) ReferencedOutputs(_ context.Context, _ kernel.AccountID, stacks 
 
 // versions holds each stack's state outputs.
 type versions struct {
-	stateapi.Versions
-	outputs map[kernel.ULID][]stateapi.Output
+	outputs map[kernel.ULID][]runsapi.StateOutput
 	fail    bool
 }
 
-func (v *versions) Outputs(_ context.Context, _ kernel.AccountID, stack kernel.ULID) ([]stateapi.Output, error) {
+func (v *versions) Outputs(_ context.Context, _ kernel.AccountID, stack kernel.ULID) ([]runsapi.StateOutput, error) {
 	if v.fail {
 		return nil, errBroken
 	}
@@ -89,7 +88,7 @@ func newWorld(t *testing.T) *world {
 			"key":    {Name: "key", Value: json.RawMessage(`"s3cret"`), Sensitive: true, Run: run},
 			"hidden": {Name: "hidden", Sensitive: true, Run: run},
 		}}},
-		versions: &versions{outputs: map[kernel.ULID][]stateapi.Output{net.ID: {
+		versions: &versions{outputs: map[kernel.ULID][]runsapi.StateOutput{net.ID: {
 			{Name: "vpc", Value: json.RawMessage(`"vpc-state"`)},
 			{Name: "key", Value: json.RawMessage(`"s3cret"`), Sensitive: true},
 			{Name: "hidden", Value: json.RawMessage(`"h1dden"`), Sensitive: true},

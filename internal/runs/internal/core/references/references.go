@@ -14,8 +14,8 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/expr"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
 )
 
 // Output is one of a stack's outputs as the last successful tracked run
@@ -104,7 +104,7 @@ type Resolution struct {
 // Resolver resolves references against their upstreams' outputs.
 type Resolver struct {
 	store    Store
-	versions stateapi.Versions
+	versions runsapi.StateOutputs
 	exprs    Evaluator
 }
 
@@ -114,10 +114,10 @@ func New(store Store) *Resolver { return &Resolver{store: store} }
 // SetVersions binds the state domain's versions, which internal/app
 // constructs after the runs domain. Until they are bound, an expression's
 // outputs are the upstream's kept outputs.
-func (r *Resolver) SetVersions(v stateapi.Versions) { r.versions = v }
+func (r *Resolver) SetVersions(v runsapi.StateOutputs) { r.versions = v }
 
 // Versions is the state domain's versions SetVersions bound, nil before.
-func (r *Resolver) Versions() stateapi.Versions { return r.versions }
+func (r *Resolver) Versions() runsapi.StateOutputs { return r.versions }
 
 // BindExpressions binds the expression registry, which internal/app builds
 // after it constructs the domains that declare surfaces. Until it is
@@ -155,7 +155,7 @@ func (r *Resolver) Resolve(ctx context.Context, acct kernel.AccountID, deps []st
 	}
 	for _, d := range deps {
 		outs := held[d.DependsOn.ID]
-		var state *[]stateapi.Output
+		var state *[]runsapi.StateOutput
 		for _, ref := range d.References {
 			o, ok := outs[ref.OutputName]
 			if !ok || o.Value == nil {
@@ -189,7 +189,7 @@ func (r *Resolver) Resolve(ctx context.Context, acct kernel.AccountID, deps []st
 // stateOutputs reads the outputs of the current state version of acct's
 // stack, none before SetVersions or for a stack whose state infraweave
 // does not keep.
-func (r *Resolver) stateOutputs(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) ([]stateapi.Output, error) {
+func (r *Resolver) stateOutputs(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) ([]runsapi.StateOutput, error) {
 	if r.versions == nil {
 		return nil, nil
 	}
@@ -209,7 +209,7 @@ func (r *Resolver) stateOutputs(ctx context.Context, acct kernel.AccountID, stac
 //
 // ref: decision 0024 § "Surfaces and their variables"
 // ref: decision 0024 § "Determinism"
-func (r *Resolver) evaluate(ctx context.Context, v *Value, o Output, kept map[string]Output, state []stateapi.Output) error {
+func (r *Resolver) evaluate(ctx context.Context, v *Value, o Output, kept map[string]Output, state []runsapi.StateOutput) error {
 	if r.exprs == nil {
 		return ErrNoEvaluator
 	}

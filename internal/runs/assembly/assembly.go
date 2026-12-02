@@ -43,7 +43,6 @@ import (
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/timers"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/trigger"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
 	vendorsapi "github.com/weaveplatform/infraweave/internal/vendors/api"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
@@ -516,10 +515,10 @@ func (d *Domain) BindExpressions(r *expr.Registry) {
 // SetVersions binds the state domain's versions, a back edge, which a
 // dependant's handover reads its upstream's state outputs through for an
 // output reference's expression.
-func (d *Domain) SetVersions(v stateapi.Versions) { d.references.SetVersions(v) }
+func (d *Domain) SetVersions(v runsapi.StateOutputs) { d.references.SetVersions(v) }
 
 // Versions is what SetVersions bound, nil before.
-func (d *Domain) Versions() stateapi.Versions { return d.references.Versions() }
+func (d *Domain) Versions() runsapi.StateOutputs { return d.references.Versions() }
 
 // StackGuard is the domain's say in the stacks domain's moves and
 // deletes, which internal/app registers there, so a deleted stack's runs

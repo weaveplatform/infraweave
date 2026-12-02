@@ -21,7 +21,10 @@
 // RuntimeConfigs checks a custom runtime configuration as a run trigger
 // does, answering it as a CheckedRuntimeConfig whose Variable values its
 // caller keeps sealed, and shows a stored one as the API does, for a
-// domain that keeps one for the runs it creates later.
+// domain that keeps one for the runs it creates later. StateOutputs is
+// what a dependant's handover reads of its upstream's state outputs, each
+// a StateOutput, a back edge internal/app answers from the state
+// domain's versions.
 //
 // # Input and output
 //
@@ -31,6 +34,6 @@
 //
 // It imports the standard library and internal/kernel. The domains above
 // runs in the declared graph import it, the vcs domain implements
-// RunSources, and the runs domain implements StateAccess, StackRuns and
-// RunEnds, CommitRuns, CheckFacts, PlanningLogs and RuntimeConfigs.
+// RunSources, internal/app StateOutputs over the state domain, and the
+// runs domain implements StateAccess, StackRuns and RunEnds, CommitRuns, CheckFacts, PlanningLogs and RuntimeConfigs.
 package api

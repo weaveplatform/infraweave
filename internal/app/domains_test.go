@@ -29,8 +29,16 @@ func TestAccRunsReadStateVersions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := d.Runs.Versions(); got == nil || got != d.State.Versions() {
+	if got := d.Runs.Versions(); got != (stateOutputs{versions: d.State.Versions()}) {
 		t.Errorf("the runs domain reads versions %v, want the state domain's", got)
+	}
+	acct, stack := kernel.NewAccountID(), kernel.NewULID()
+	if outs, err := d.Runs.Versions().Outputs(t.Context(), acct, stack); err != nil || len(outs) != 0 {
+		t.Errorf("a stack without state answers %v, %v", outs, err)
+	}
+	db.Close()
+	if _, err := d.Runs.Versions().Outputs(t.Context(), acct, stack); err == nil {
+		t.Error("a closed database answered")
 	}
 }
 

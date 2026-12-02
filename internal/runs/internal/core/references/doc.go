@@ -5,10 +5,10 @@
 // as an environment variable holds it, or the result of the reference's
 // CEL expression on the output-reference surface over value, the output,
 // and outputs, the upstream's outputs as its current state version holds
-// them, read through stateapi.Versions. A sensitive output reaches an
-// expression's outputs only by a literal key, and only where its stack and
-// worker pool let its value be kept; a value that carries one is
-// sensitive. A reference whose output is not held with a value is
+// them, read through runsapi.StateOutputs, which internal/app answers
+// from the state domain. A sensitive output reaches an expression's outputs only by
+// a literal key, and only where its stack and worker pool let its value
+// be kept; a value that carries one is sensitive. A reference whose output is not held with a value is
 // Missing, which MissingError names as the run's failure does. A Value's
 // Digest is what decides, when an upstream run ends, whether an
 // expression's result changed since the dependant last ran.
@@ -19,15 +19,15 @@
 // # Input and output
 //
 // New takes the Store the outputs are read through; SetVersions binds
-// the state domain's stateapi.Versions and BindExpressions the expression
-// registry, both after construction. Resolve takes an account and one
+// the runsapi.StateOutputs over the state domain and BindExpressions the
+// expression registry, both after construction. Resolve takes an account and one
 // stack's stacksapi.Dependency list and answers a Resolution, or a
 // *kernel.Invalid for an expression that does not evaluate. Nothing is
 // logged.
 //
 // # Dependencies
 //
-// It imports stacksapi, stateapi, platform/expr and internal/kernel. The
+// It imports runsapi, stacksapi, platform/expr and internal/kernel. The
 // runs domain's assembly constructs it over the pg adapter and hands it
 // to the dependency chain, which gates dependant runs and hands them
 // their inputs.
