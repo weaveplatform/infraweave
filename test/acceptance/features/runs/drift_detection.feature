@@ -25,7 +25,8 @@ Feature: Drift detection fires proposed drift runs on a schedule and reconciles 
   phase, and every change of the resource carries the time drift was
   first detected on it, which a later detection that still finds it keeps.
   The marks go when an apply changes the resource, as a reconciliation's
-  does, and when a drift run finds none. An
+  does, and when a drift run finds none. They are rows of the database,
+  so a server that restarts answers them as before. An
   organization whose tier lacks drift detection fires nothing. A
   configuration "falls due" when its next fire time is set to now, so a
   scenario reaches a cron time without waiting for it. The home key is
@@ -256,6 +257,36 @@ Feature: Drift detection fires proposed drift runs on a schedule and reconciles 
     Then the answer's edges are the DRIFT changes "local_file.marker DELETE"
     And the answer's change of "local_file.marker" is not drifted
     And the outbox holds 2 drift_detected events of the stack "marked"
+
+  @objectstore @docker @tofu @op:stack @op:runChangesV2 @op:stackIntegrationDriftDetectionCreate @case:success
+  Scenario: A restarted server answers the drift marks a drift run recorded
+    Given token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
+    And a Gitea repository "infra" with the files:
+      | marked/main.tf | terraform {\n  required_providers {\n    local = {\n      source  = "hashicorp/local"\n      version = "2.9.1"\n    }\n  }\n}\n\nresource "local_file" "marker" {\n  filename = "${path.module}/marker.txt"\n  content  = "infraweave"\n}\n |
+    And the head of "main" of "infra" is kept as "seed"
+    And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through B
+    And token "h" eventually reads the worker "l" of the pool "pool" as "IDLE" through A
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Marked","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","projectRoot":"marked","space":"legacy","workerPool":"{pool}","autodeploy":true,"vendorConfig":{"opentofu":{}}},"manageState":true}' through B
+    And token "h" sends "POST /api/v1/stacks/marked/runs" with '{"commitSha":"{seed}"}' through B
+    And the answer's id names "first"
+    And token "h" eventually reads the run "first" in the state "FINISHED" through A
+    And token "h" sends "POST /api/v1/stacks/marked/drift-detection" with '{"schedule":["0 0 1 1 *"],"reconcile":false}' through A
+    When the drift detection of "marked" falls due
+    Then the drift detection of "marked" eventually fired 1 time
+    And the drift detection of "marked"'s latest PROPOSED run names "drift"
+    And token "h" eventually reads the run "drift" in the state "FINISHED" through A
+    When token "h" sends "GET /api/v1/stacks/marked" through A
+    Then the answer shows the stack "marked" drifted by the run "drift"
+    When token "h" sends "GET /api/v1/runs/{drift}/changes-v2?input=%7B%22changePhase%22%3A%22DRIFT%22%7D" through A
+    Then the answer's edges are the DRIFT changes "local_file.marker DELETE"
+    And the answer's change of "local_file.marker" drifted at a time kept as "since"
+    When server A restarts
+    And token "h" sends "GET /api/v1/stacks/marked" through A
+    Then it answers 200
+    And the answer shows the stack "marked" drifted by the run "drift"
+    When token "h" sends "GET /api/v1/runs/{drift}/changes-v2?input=%7B%22changePhase%22%3A%22DRIFT%22%7D" through A
+    Then the answer's edges are the DRIFT changes "local_file.marker DELETE"
+    And the answer's change of "local_file.marker" drifted at the time kept as "since"
 
   @docker @op:stackIntegrationDriftDetectionCreate @op:workerPoolUpdate @case:success
   Scenario: A pool at its drift detection run limit holds a further drift run until the first ends

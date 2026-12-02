@@ -319,6 +319,18 @@ A data source of the same name reads it [S].
 | Webhooks | Drift detection runs fire run webhooks with a `driftDetection` field | [D] drift; report 19 |
 | `nextSchedule` | Null while detection or reconciliation is in progress | [G] |
 
+How the drift marks behave after they are set is *(unverified)*:
+- which runs clear `ManagedEntity.drifted`: a tracked run whose apply changes the
+  drifted entity, one whose apply changes only other entities, and a destroy run
+  (C314);
+- whether a second detection that finds an entity still drifted keeps its first
+  `drifted` time, and whether `Stack.driftDetectedBy` then names the first or the
+  latest detecting run (C315);
+- what a drift detection run's changes read as, in the `DRIFT` phase and with no
+  phase named (C316); report 21 owns the change model;
+- whether entities already marked are kept, cleared or replaced when a drift
+  detection run fails or leaves no readable JSON plan (C317).
+
 The drift page says reconciliation runs respect "trigger plan policies" [D] drift;
 whether that means trigger policies, plan policies or both is ambiguous on the page, but
 the same page's policy input section names both plan and trigger policies [D] drift.
