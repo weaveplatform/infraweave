@@ -23,6 +23,10 @@ var helpers = map[string]func(){
 		code, _ := strconv.Atoi(os.Getenv("INFRAWEAVE_LAB_COMMAND_EXIT"))
 		os.Exit(code)
 	},
+	"echo": func() {
+		_, _ = io.Copy(os.Stdout, os.Stdin)
+		os.Exit(0)
+	},
 	"sleep": func() {
 		_, _ = fmt.Fprintln(os.Stdout, "ready")
 		<-time.After(time.Minute)

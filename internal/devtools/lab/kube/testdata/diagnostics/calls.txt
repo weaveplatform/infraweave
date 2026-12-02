@@ -1,0 +1,33 @@
+get nodes -o wide
+get namespace iw-workers -o jsonpath=phase: {.status.phase}{'\n'}finalizers: {.spec.finalizers} {.metadata.finalizers}{'\n'}{range .status.conditions[*]}{.type}={.status}: {.message}{'\n'}{end}
+get deployments,replicasets,statefulsets,jobs,pods,services --namespace iw-workers -o wide
+get workerpools.workers.infraweave.io,workers.workers.infraweave.io --namespace iw-workers -o wide
+get workerpools.workers.infraweave.io,workers.workers.infraweave.io --namespace iw-workers -o yaml
+get workerpools.workers.infraweave.io --namespace iw-workers -o jsonpath={range .items[*]}{.metadata.name}{'\n'}{range .status.conditions[*]}  {.type}={.status} {.reason}: {.message}{'\n'}{end}{end}
+get secrets --namespace iw-workers -l owner=helm -o custom-columns=NAME:.metadata.name,STATUS:.metadata.labels.status,VERSION:.metadata.labels.version
+get secrets --namespace iw-workers -o name
+get events --namespace iw-workers --sort-by=.lastTimestamp
+describe pods --namespace iw-workers
+get pods --namespace iw-workers -o name
+logs pod/controller-0 --namespace iw-workers --all-containers --timestamps --tail=300
+logs pod/controller-0 --namespace iw-workers --all-containers --timestamps --previous --tail=300
+logs pod/controller-1 --namespace iw-workers --all-containers --timestamps --tail=300
+logs pod/controller-1 --namespace iw-workers --all-containers --timestamps --previous --tail=300
+logs pod/runner-00 --namespace iw-workers --all-containers --timestamps --tail=300
+logs pod/runner-00 --namespace iw-workers --all-containers --timestamps --previous --tail=300
+logs pod/runner-01 --namespace iw-workers --all-containers --timestamps --tail=300
+logs pod/runner-01 --namespace iw-workers --all-containers --timestamps --previous --tail=300
+logs pod/runner-02 --namespace iw-workers --all-containers --timestamps --tail=300
+logs pod/runner-02 --namespace iw-workers --all-containers --timestamps --previous --tail=300
+logs pod/runner-03 --namespace iw-workers --all-containers --timestamps --tail=300
+logs pod/runner-03 --namespace iw-workers --all-containers --timestamps --previous --tail=300
+logs pod/runner-04 --namespace iw-workers --all-containers --timestamps --tail=300
+logs pod/runner-04 --namespace iw-workers --all-containers --timestamps --previous --tail=300
+logs pod/runner-05 --namespace iw-workers --all-containers --timestamps --tail=300
+logs pod/runner-05 --namespace iw-workers --all-containers --timestamps --previous --tail=300
+logs pod/runner-06 --namespace iw-workers --all-containers --timestamps --tail=300
+logs pod/runner-06 --namespace iw-workers --all-containers --timestamps --previous --tail=300
+logs pod/runner-07 --namespace iw-workers --all-containers --timestamps --tail=300
+logs pod/runner-07 --namespace iw-workers --all-containers --timestamps --previous --tail=300
+api-resources --verbs=list --namespaced -o name
+get configmaps,pods,workerpools.workers.infraweave.io --namespace iw-workers -o name --ignore-not-found

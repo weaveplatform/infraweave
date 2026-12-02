@@ -18,7 +18,7 @@ type Exec struct{}
 // while the command still runs.
 func (Exec) Start(s Spec) (Process, error) {
 	cmd := exec.Command(s.Path, s.Args...) //nolint:gosec,noctx // the lab runs the commands its caller names; Run owns cancellation
-	cmd.Dir, cmd.Env = s.Dir, s.Env
+	cmd.Dir, cmd.Env, cmd.Stdin = s.Dir, s.Env, s.Stdin
 	ownGroup(cmd)
 	p := &process{cmd: cmd, exited: make(chan struct{}), drained: make(chan struct{}), done: make(chan struct{})}
 	var ends []*os.File

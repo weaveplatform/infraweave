@@ -20,7 +20,8 @@
 // INFRAWEAVE_LAB_PLAN_BASE and plan.base in the file are one setting. The
 // subpackages journal and evidence hold the run directory's records and
 // what may be published from it; command runs an external command within
-// its bound, and terraform runs one owned Terraform stage.
+// its bound, terraform runs one owned Terraform stage, and kube reads,
+// diagnoses and cleans a suite's Kubernetes cluster.
 //
 // # Input and output
 //

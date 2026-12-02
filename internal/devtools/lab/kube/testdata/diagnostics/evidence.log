@@ -1,0 +1,256 @@
+==== nodes (exit 0)
+NAME     STATUS   ROLES    AGE   VERSION
+node-1   Ready    <none>   1h    v1.31.4
+
+==== namespace iw-workers (exit 0)
+phase: Terminating
+finalizers: [kubernetes] 
+NamespaceContentRemaining=True: Some resources are remaining: workerpools.workers.infraweave.io has 1 resource instances
+NamespaceFinalizersRemaining=True: Some content in the namespace has finalizers remaining: workers.infraweave.io/release in 1 resource instances
+
+==== workloads (exit 0)
+NAME                                READY   STATUS             RESTARTS   AGE
+pod/runner-00                       0/1     Pending            0          0m
+pod/runner-01                       0/1     Pending            0          1m
+pod/runner-02                       0/1     Pending            0          2m
+pod/runner-03                       0/1     Pending            0          3m
+pod/runner-04                       0/1     Pending            0          4m
+pod/runner-05                       0/1     Pending            0          5m
+pod/runner-06                       0/1     Pending            0          6m
+pod/runner-07                       0/1     Pending            0          7m
+pod/runner-08                       0/1     Pending            0          8m
+pod/runner-09                       0/1     Pending            0          9m
+pod/runner-10                       0/1     Pending            0          10m
+pod/runner-11                       0/1     Pending            0          11m
+pod/runner-12                       0/1     Pending            0          12m
+pod/runner-13                       0/1     Pending            0          13m
+pod/runner-14                       0/1     Pending            0          14m
+pod/runner-15                       0/1     Pending            0          15m
+pod/runner-16                       0/1     Pending            0          16m
+pod/runner-17                       0/1     Pending            0          17m
+pod/runner-18                       0/1     Pending            0          18m
+pod/runner-19                       0/1     Pending            0          19m
+pod/runner-20                       0/1     Pending            0          20m
+pod/runner-21                       0/1     Pending            0          21m
+pod/runner-22                       0/1     Pending            0          22m
+pod/runner-23                       0/1     Pending            0          23m
+pod/runner-24                       0/1     Pending            0          24m
+pod/runner-25                       0/1     Pending            0          25m
+pod/runner-26                       0/1     Pending            0          26m
+pod/runner-27                       0/1     Pending            0          27m
+pod/runner-28                       0/1     Pending            0          28m
+pod/runner-29                       0/1     Pending            0          29m
+pod/runner-30                       0/1     Pending            0          30m
+pod/runner-31                       0/1     Pending            0          31m
+pod/runner-32                       0/1     Pending            0          32m
+pod/runner-33                       0/1     Pending            0          33m
+pod/runner-34                       0/1     Pending            0          34m
+pod/runner-35                       0/1     Pending            0          35m
+pod/runner-36                       0/1     Pending            0          36m
+pod/runner-37                       0/1     Pending            0          37m
+pod/runner-38                       0/1     Pending            0          38m
+pod/runner-39                       0/1     Pending            0          39m
+pod/runner-40                       0/1     Pending            0          40m
+pod/runner-41                       0/1     Pending            0          41m
+pod/runner-42                       0/1     Pending            0          42m
+pod/runner-43                       0/1     Pending            0          43m
+
+==== worker pools and workers (exit 0)
+NAME                                  READY   AGE
+workerpool.workers.infraweave.io/stable   False   12m
+
+==== worker pool and worker resources (exit 0)
+apiVersion: v1
+items:
+- kind: WorkerPool
+  spec:
+    account: "[account_id]"
+
+==== worker pool conditions (exit 0)
+stable
+  Ready=False BindRefused: account [account_id] refused the pool
+  Bound=False Pending: waiting
+
+==== Helm release records (exit 1)
+Error from server (Forbidden): secrets is forbidden
+
+==== Secret names (exit 0)
+secret/management
+secret/stable-credentials
+
+==== events (exit 0)
+LAST SEEN   TYPE      REASON    OBJECT                  MESSAGE
+30m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 0
+29m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 1
+28m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 2
+27m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 3
+26m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 4
+25m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 5
+24m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 6
+23m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 7
+22m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 8
+21m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 9
+20m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 10
+19m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 11
+18m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 12
+17m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 13
+16m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 14
+15m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 15
+14m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 16
+13m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 17
+12m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 18
+11m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 19
+10m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 20
+9m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 21
+8m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 22
+7m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 23
+6m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 24
+5m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 25
+4m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 26
+3m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 27
+2m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 28
+1m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 29
+
+==== pod descriptions (exit unavailable)
+kubectl is not installed
+==== pods (exit 0)
+pod/controller-0
+pod/controller-1
+pod/runner-00
+pod/runner-01
+pod/runner-02
+pod/runner-03
+pod/runner-04
+pod/runner-05
+pod/runner-06
+pod/runner-07
+pod/runner-08
+pod/runner-09
+
+==== pod/controller-0 logs (exit 0)
+2026-12-02T10:00:00Z level=info msg="reconcile" step=0
+2026-12-02T10:01:00Z level=info msg="reconcile" step=1
+2026-12-02T10:02:00Z level=info msg="reconcile" step=2
+2026-12-02T10:03:00Z level=info msg="reconcile" step=3
+2026-12-02T10:04:00Z level=info msg="reconcile" step=4
+2026-12-02T10:05:00Z level=info msg="reconcile" step=5
+2026-12-02T10:06:00Z level=info msg="reconcile" step=6
+2026-12-02T10:07:00Z level=info msg="reconcile" step=7
+2026-12-02T10:08:00Z level=info msg="reconcile" step=8
+2026-12-02T10:09:00Z level=info msg="reconcile" step=9
+2026-12-02T10:10:00Z level=info msg="reconcile" step=10
+2026-12-02T10:11:00Z level=info msg="reconcile" step=11
+2026-12-02T10:12:00Z level=info msg="reconcile" step=12
+2026-12-02T10:13:00Z level=info msg="reconcile" step=13
+2026-12-02T10:14:00Z level=info msg="reconcile" step=14
+2026-12-02T10:15:00Z level=info msg="reconcile" step=15
+2026-12-02T10:16:00Z level=info msg="reconcile" step=16
+2026-12-02T10:17:00Z level=info msg="reconcile" step=17
+2026-12-02T10:18:00Z level=info msg="reconcile" step=18
+2026-12-02T10:19:00Z level=info msg="reconcile" step=19
+2026-12-02T10:20:00Z level=info msg="reconcile" step=20
+2026-12-02T10:21:00Z level=info msg="reconcile" step=21
+2026-12-02T10:22:00Z level=info msg="reconcile" step=22
+2026-12-02T10:23:00Z level=info msg="reconcile" step=23
+2026-12-02T10:24:00Z level=info msg="reconcile" step=24
+2026-12-02T10:25:00Z level=info msg="reconcile" step=25
+2026-12-02T10:26:00Z level=info msg="reconcile" step=26
+2026-12-02T10:27:00Z level=info msg="reconcile" step=27
+2026-12-02T10:28:00Z level=info msg="reconcile" step=28
+2026-12-02T10:29:00Z level=info msg="reconcile" step=29
+2026-12-02T10:30:00Z level=info msg="reconcile" step=30
+2026-12-02T10:31:00Z level=info msg="reconcile" step=31
+2026-12-02T10:32:00Z level=info msg="reconcile" step=32
+2026-12-02T10:33:00Z level=info msg="reconcile" step=33
+2026-12-02T10:34:00Z level=info msg="reconcile" step=34
+2026-12-02T10:35:00Z level=info msg="reconcile" step=35
+2026-12-02T10:36:00Z level=info msg="reconcile" step=36
+2026-12-02T10:37:00Z level=info msg="reconcile" step=37
+2026-12-02T10:38:00Z level=info msg="reconcile" step=38
+2026-12-02T10:39:00Z level=info msg="reconcile" step=39
+2026-12-02T10:40:00Z level=info msg="reconcile" step=40
+2026-12-02T10:41:00Z level=info msg="reconcile" step=41
+2026-12-02T10:42:00Z level=info msg="reconcile" step=42
+2026-12-02T10:43:00Z level=info msg="reconcile" step=43
+2026-12-02T10:44:00Z level=info msg="reconcile" step=44
+2026-12-02T10:45:00Z level=info msg="reconcile" step=45
+2026-12-02T10:46:00Z level=info msg="reconcile" step=46
+2026-12-02T10:47:00Z level=info msg="reconcile" step=47
+2026-12-02T11:00:00Z level=error msg="pool bind refused" account=[account_id]
+2026-12-02T11:00:01Z level=info msg="retrying"
+
+==== pod/controller-0 previous logs (exit 1)
+Error from server (BadRequest): previous terminated container not found
+
+==== pod/controller-1 logs (exit 1)
+Error from server (BadRequest): container "controller" is waiting to start
+
+==== pod/controller-1 previous logs (exit 1)
+Error from server (BadRequest): previous terminated container not found
+
+==== pod/runner-00 logs (exit 0)
+2026-12-02T11:00:00Z started
+2026-12-02T11:00:02Z waiting for the server
+
+==== pod/runner-00 previous logs (exit 1)
+Error from server (BadRequest): previous terminated container not found
+
+==== pod/runner-01 logs (exit 0)
+2026-12-02T11:00:00Z started
+2026-12-02T11:00:02Z waiting for the server
+
+==== pod/runner-01 previous logs (exit 1)
+Error from server (BadRequest): previous terminated container not found
+
+==== pod/runner-02 logs (exit 0)
+2026-12-02T11:00:00Z started
+2026-12-02T11:00:02Z waiting for the server
+
+==== pod/runner-02 previous logs (exit 1)
+Error from server (BadRequest): previous terminated container not found
+
+==== pod/runner-03 logs (exit 0)
+2026-12-02T11:00:00Z started
+2026-12-02T11:00:02Z waiting for the server
+
+==== pod/runner-03 previous logs (exit 1)
+Error from server (BadRequest): previous terminated container not found
+
+==== pod/runner-04 logs (exit 0)
+2026-12-02T11:00:00Z started
+2026-12-02T11:00:02Z waiting for the server
+
+==== pod/runner-04 previous logs (exit 1)
+Error from server (BadRequest): previous terminated container not found
+
+==== pod/runner-05 logs (exit 0)
+2026-12-02T11:00:00Z started
+2026-12-02T11:00:02Z waiting for the server
+
+==== pod/runner-05 previous logs (exit 1)
+Error from server (BadRequest): previous terminated container not found
+
+==== pod/runner-06 logs (exit 0)
+2026-12-02T11:00:00Z started
+2026-12-02T11:00:02Z waiting for the server
+
+==== pod/runner-06 previous logs (exit 1)
+Error from server (BadRequest): previous terminated container not found
+
+==== pod/runner-07 logs (exit 0)
+2026-12-02T11:00:00Z started
+2026-12-02T11:00:02Z waiting for the server
+
+==== pod/runner-07 previous logs (exit 1)
+Error from server (BadRequest): previous terminated container not found
+
+==== namespaced kinds (exit 0)
+configmaps
+events
+events.events.k8s.io
+pods
+secrets
+workerpools.workers.infraweave.io
+
+==== everything the namespace still holds (exit unavailable)
+kubectl did not answer within 120 seconds

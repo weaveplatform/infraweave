@@ -58,6 +58,18 @@ func TestUnitExecStreamsAndCapturesOutput(t *testing.T) {
 	}
 }
 
+func TestUnitExecGivesTheCommandItsStandardInput(t *testing.T) {
+	s := helper(t, "echo")
+	var stdout bytes.Buffer
+	s.Stdin, s.Stdout = strings.NewReader(`{"kind":"Namespace"}`), &stdout
+	if err := Run(t.Context(), Exec{}, s); err != nil {
+		t.Fatal(err)
+	}
+	if stdout.String() != `{"kind":"Namespace"}` {
+		t.Errorf("stdout = %q", stdout.String())
+	}
+}
+
 func TestUnitExecWritesFilesAndDiscards(t *testing.T) {
 	log, err := os.Create(filepath.Join(t.TempDir(), "command.log"))
 	if err != nil {

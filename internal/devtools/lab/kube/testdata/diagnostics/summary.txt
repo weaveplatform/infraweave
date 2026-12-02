@@ -1,0 +1,127 @@
+::group::aws Kubernetes cleanup diagnostics: namespace iw-workers (full detail in evidence/aws-kubernetes-cleanup.log)
+-- workloads
+NAME                                READY   STATUS             RESTARTS   AGE
+pod/runner-00                       0/1     Pending            0          0m
+pod/runner-01                       0/1     Pending            0          1m
+pod/runner-02                       0/1     Pending            0          2m
+pod/runner-03                       0/1     Pending            0          3m
+pod/runner-04                       0/1     Pending            0          4m
+pod/runner-05                       0/1     Pending            0          5m
+pod/runner-06                       0/1     Pending            0          6m
+pod/runner-07                       0/1     Pending            0          7m
+pod/runner-08                       0/1     Pending            0          8m
+pod/runner-09                       0/1     Pending            0          9m
+pod/runner-10                       0/1     Pending            0          10m
+pod/runner-11                       0/1     Pending            0          11m
+pod/runner-12                       0/1     Pending            0          12m
+pod/runner-13                       0/1     Pending            0          13m
+pod/runner-14                       0/1     Pending            0          14m
+pod/runner-15                       0/1     Pending            0          15m
+pod/runner-16                       0/1     Pending            0          16m
+pod/runner-17                       0/1     Pending            0          17m
+pod/runner-18                       0/1     Pending            0          18m
+pod/runner-19                       0/1     Pending            0          19m
+pod/runner-20                       0/1     Pending            0          20m
+pod/runner-21                       0/1     Pending            0          21m
+pod/runner-22                       0/1     Pending            0          22m
+pod/runner-23                       0/1     Pending            0          23m
+pod/runner-24                       0/1     Pending            0          24m
+pod/runner-25                       0/1     Pending            0          25m
+pod/runner-26                       0/1     Pending            0          26m
+pod/runner-27                       0/1     Pending            0          27m
+pod/runner-28                       0/1     Pending            0          28m
+pod/runner-29                       0/1     Pending            0          29m
+pod/runner-30                       0/1     Pending            0          30m
+pod/runner-31                       0/1     Pending            0          31m
+pod/runner-32                       0/1     Pending            0          32m
+pod/runner-33                       0/1     Pending            0          33m
+pod/runner-34                       0/1     Pending            0          34m
+pod/runner-35                       0/1     Pending            0          35m
+pod/runner-36                       0/1     Pending            0          36m
+pod/runner-37                       0/1     Pending            0          37m
+pod/runner-38                       0/1     Pending            0          38m
+pod/runner-39                       0/1     Pending            0          39m
+-- worker pools and workers
+NAME                                  READY   AGE
+workerpool.workers.infraweave.io/stable   False   12m
+-- latest events
+LAST SEEN   TYPE      REASON    OBJECT                  MESSAGE
+25m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 5
+24m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 6
+23m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 7
+22m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 8
+21m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 9
+20m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 10
+19m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 11
+18m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 12
+17m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 13
+16m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 14
+15m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 15
+14m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 16
+13m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 17
+12m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 18
+11m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 19
+10m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 20
+9m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 21
+8m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 22
+7m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 23
+6m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 24
+5m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 25
+4m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 26
+3m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 27
+2m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 28
+1m         Warning   BackOff   pod/controller-0        Back-off restarting failed container 29
+-- worker pool conditions
+stable
+  Ready=False BindRefused: account [account_id] refused the pool
+  Bound=False Pending: waiting
+-- pod/controller-0 log, last 40 lines
+2026-12-02T10:10:00Z level=info msg="reconcile" step=10
+2026-12-02T10:11:00Z level=info msg="reconcile" step=11
+2026-12-02T10:12:00Z level=info msg="reconcile" step=12
+2026-12-02T10:13:00Z level=info msg="reconcile" step=13
+2026-12-02T10:14:00Z level=info msg="reconcile" step=14
+2026-12-02T10:15:00Z level=info msg="reconcile" step=15
+2026-12-02T10:16:00Z level=info msg="reconcile" step=16
+2026-12-02T10:17:00Z level=info msg="reconcile" step=17
+2026-12-02T10:18:00Z level=info msg="reconcile" step=18
+2026-12-02T10:19:00Z level=info msg="reconcile" step=19
+2026-12-02T10:20:00Z level=info msg="reconcile" step=20
+2026-12-02T10:21:00Z level=info msg="reconcile" step=21
+2026-12-02T10:22:00Z level=info msg="reconcile" step=22
+2026-12-02T10:23:00Z level=info msg="reconcile" step=23
+2026-12-02T10:24:00Z level=info msg="reconcile" step=24
+2026-12-02T10:25:00Z level=info msg="reconcile" step=25
+2026-12-02T10:26:00Z level=info msg="reconcile" step=26
+2026-12-02T10:27:00Z level=info msg="reconcile" step=27
+2026-12-02T10:28:00Z level=info msg="reconcile" step=28
+2026-12-02T10:29:00Z level=info msg="reconcile" step=29
+2026-12-02T10:30:00Z level=info msg="reconcile" step=30
+2026-12-02T10:31:00Z level=info msg="reconcile" step=31
+2026-12-02T10:32:00Z level=info msg="reconcile" step=32
+2026-12-02T10:33:00Z level=info msg="reconcile" step=33
+2026-12-02T10:34:00Z level=info msg="reconcile" step=34
+2026-12-02T10:35:00Z level=info msg="reconcile" step=35
+2026-12-02T10:36:00Z level=info msg="reconcile" step=36
+2026-12-02T10:37:00Z level=info msg="reconcile" step=37
+2026-12-02T10:38:00Z level=info msg="reconcile" step=38
+2026-12-02T10:39:00Z level=info msg="reconcile" step=39
+2026-12-02T10:40:00Z level=info msg="reconcile" step=40
+2026-12-02T10:41:00Z level=info msg="reconcile" step=41
+2026-12-02T10:42:00Z level=info msg="reconcile" step=42
+2026-12-02T10:43:00Z level=info msg="reconcile" step=43
+2026-12-02T10:44:00Z level=info msg="reconcile" step=44
+2026-12-02T10:45:00Z level=info msg="reconcile" step=45
+2026-12-02T10:46:00Z level=info msg="reconcile" step=46
+2026-12-02T10:47:00Z level=info msg="reconcile" step=47
+2026-12-02T11:00:00Z level=error msg="pool bind refused" account=[account_id]
+2026-12-02T11:00:01Z level=info msg="retrying"
+-- pod/controller-1 log, last 40 lines
+(could not be read)
+-- pod/runner-00 log, last 40 lines
+2026-12-02T11:00:00Z started
+2026-12-02T11:00:02Z waiting for the server
+-- pod/runner-01 log, last 40 lines
+2026-12-02T11:00:00Z started
+2026-12-02T11:00:02Z waiting for the server
+::endgroup::

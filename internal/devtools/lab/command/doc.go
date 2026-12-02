@@ -17,10 +17,11 @@
 //
 // # Input and output
 //
-// Exec runs the executable a Spec names with the arguments, directory and
-// environment it gives, and writes the command's output to the Spec's
-// writers. The heartbeat reads the tail of the log file the Spec names and
-// prints to its evidence.Progress. Nothing touches the network.
+// Exec runs the executable a Spec names with the arguments, directory,
+// environment and standard input it gives, and writes the command's output
+// to the Spec's writers. The heartbeat reads the tail of the log file the
+// Spec names and prints to its evidence.Progress. Nothing touches the
+// network.
 //
 // # Dependencies
 //
