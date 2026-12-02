@@ -34,8 +34,10 @@ func (e *RuntimeConfigDenied) Error() string {
 
 // Deps are what the trigger reads and writes through, the authorizer a
 // batch and custom-runtime trigger decide each stack's actions with, the objects local
-// workspaces are uploaded to, and the runs a destroy trigger checks. Spaces holds the owner of an internal creation
-// until its caller's transaction ends.
+// workspaces are uploaded to, and the runs and dependants a destroy trigger checks.
+// Spaces holds the owner of an internal creation until its caller's
+// transaction ends. With no Dependants, the stacks domain serves no
+// dependency graph and a destroy trigger finds no dependants.
 type Deps struct {
 	DB         tx.Beginner
 	Stacks     stacksapi.Stacks
@@ -50,6 +52,7 @@ type Deps struct {
 	Snapshots  stacksapi.PolicySnapshots
 	Metadata   policyinput.Metadata
 	Destroys   Destroys
+	Dependants stacksapi.StackDependencies
 	Now        func() time.Time
 	// Pools reads a drift detection run's pool, whose drift detection run
 	// limit decides whether the run is failed as it is created.

@@ -303,6 +303,7 @@ func TestUnitCeremonyFailure(t *testing.T) {
 	for err, want := range map[error]int{
 		mfa.ErrNoMember:                     http.StatusForbidden,
 		mfa.ErrAttestation:                  http.StatusUnprocessableEntity,
+		mfa.ErrNoRelyingParty:               http.StatusUnprocessableEntity,
 		kernel.ErrUnavailable:               http.StatusServiceUnavailable,
 		errors.New("boom"):                  http.StatusInternalServerError,
 		sso.ErrDeactivated:                  http.StatusForbidden,
@@ -324,6 +325,7 @@ func TestUnitMFAError(t *testing.T) {
 		port.ErrNotFound:      http.StatusNotFound,
 		mfa.ErrNoSSO:          http.StatusUnprocessableEntity,
 		mfa.ErrLastKey:        http.StatusUnprocessableEntity,
+		mfa.ErrNoRelyingParty: http.StatusUnprocessableEntity,
 	} {
 		pe, ok := errors.AsType[*problem.Error](mfaError(err))
 		if !ok || pe.Problem.Status != want {

@@ -108,6 +108,23 @@ func TestUnitAssembly(t *testing.T) {
 	}
 }
 
+// TestUnitAssemblyAddressPublicURL checks that a public URL whose host is
+// an IP address, as a lab's Docker gateway or a local setup has, builds
+// the domain without security keys rather than failing: WebAuthn names a
+// relying party only by a domain name. localhost is one.
+func TestUnitAssemblyAddressPublicURL(t *testing.T) {
+	for _, public := range []string{
+		"http://172.17.0.1:8765", "http://127.0.0.1:8080", "http://[::1]:8080", "http://localhost:8080",
+	} {
+		if d, err := New(Deps{Settings: DefaultSettings(), PublicURL: public}); err != nil || d == nil {
+			t.Errorf("%s: New = %v, %v", public, d, err)
+		}
+	}
+	if _, err := New(Deps{Settings: DefaultSettings(), PublicURL: "ftp://iw.example.com"}); !errors.Is(err, ErrConfig) {
+		t.Errorf("a public URL with no http origin: %v, want ErrConfig", err)
+	}
+}
+
 // TestUnitAssemblyCAFile checks that auth.oidc_api_keys.ca_file is read
 // at construction: a file that is missing, or holds no certificate, fails
 // New naming the setting, and a PEM certificate is trusted.

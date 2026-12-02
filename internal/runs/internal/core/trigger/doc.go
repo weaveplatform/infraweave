@@ -23,7 +23,9 @@
 // transaction, locking their rows in ID order, and refuses the whole
 // batch with every entry's refusal at its index. Destroy is the
 // stacksapi.StackDestroyer a stack's delete with destroyResources creates
-// its DESTROY run through, in the delete's transaction.
+// its DESTROY run through, in the delete's transaction. DestroyTrigger
+// creates a DESTROY run at a caller's request, refusing a stack that other
+// stacks depend on, naming them, as the stack's delete does.
 //
 // A local preview takes two calls on a stack that enables local
 // previews. UploadWorkspace records a pending tar.gz of a declared size,
@@ -36,6 +38,8 @@
 // # Input and output
 //
 // None of its own: it reaches the stacks domain through stacksapi.Stacks,
+// its dependency graph, when the stacks domain serves one, through
+// stacksapi.StackDependencies,
 // the vcs domain through stacksapi.StackSources, the access domain's
 // decisions through accessapi.Authorizer, runs through the lifecycle,
 // their views through the read service, and the uploads store through

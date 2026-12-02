@@ -168,7 +168,8 @@ type Admins interface {
 // Deps are what the service needs.
 type Deps struct {
 	Store Store
-	// Party is nil without a public URL, refusing every ceremony.
+	// Party is nil without a public URL whose host is a domain name:
+	// every ceremony and enabling enforcement are then ErrNoRelyingParty.
 	Party    *RelyingParty
 	Sessions Sessions
 	Admins   Admins
@@ -190,10 +191,10 @@ func NewService(d Deps) *Service { return &Service{d: d} }
 // Begin starts a ceremony of purpose for h and answers its options and
 // the challenge ID its finish names. A held sign-in registers a key only
 // for a member without one (ErrRegistered); an assertion needs a key
-// (ErrNoKey).
+// (ErrNoKey); and either needs a relying party (ErrNoRelyingParty).
 func (s *Service) Begin(ctx context.Context, h Holder, purpose Purpose) (json.RawMessage, kernel.ULID, error) {
 	if s.d.Party == nil {
-		return nil, kernel.ULID{}, fmt.Errorf("%w: no public URL to be the relying party of", ErrCeremony)
+		return nil, kernel.ULID{}, ErrNoRelyingParty
 	}
 	keys, err := s.d.Store.MemberKeys(ctx, h.OrganizationID, h.Member.ID)
 	if err != nil {
@@ -428,9 +429,9 @@ func (s *Service) Enforced(ctx context.Context, by orgadmin.Actor) (bool, error)
 // Toggle flips by's organization's enforcement and answers the new value.
 // A member's session needs a re-authentication within
 // ReauthenticationTTL (ErrReauthenticate); the break-glass admin's needs
-// none. Enabling needs an enabled OIDC or SAML provider (ErrNoSSO), and
-// revokes every person's session of the organization but by's, on every
-// replica.
+// none. Enabling needs a relying party (ErrNoRelyingParty) and an enabled
+// OIDC or SAML provider (ErrNoSSO), and revokes every person's session of
+// the organization but by's, on every replica.
 //
 // ref: decision 0006 § "Members and identity providers"
 func (s *Service) Toggle(ctx context.Context, by orgadmin.Actor) (bool, error) {
@@ -453,6 +454,11 @@ func (s *Service) Toggle(ctx context.Context, by orgadmin.Actor) (bool, error) {
 		return false, err //nolint:wrapcheck // the store names the read
 	}
 	on := !o.MFAEnforced
+	// Enforcing without a relying party would hold every member's sign-in
+	// for an assertion no key can make; disabling stays open to repair it.
+	if on && s.d.Party == nil {
+		return false, ErrNoRelyingParty
+	}
 	b, _ := json.Marshal(map[string]bool{"mfaEnforced": on}) //nolint:errchkjson // a boolean
 	ids, err := s.d.Store.SetEnforced(ctx, p.OrganizationID, on, p.SessionID, kernel.OrganizationAuditEntry{
 		OrganizationID: p.OrganizationID, ActorKind: p.Kind, ActorID: p.ActorID.String(),
