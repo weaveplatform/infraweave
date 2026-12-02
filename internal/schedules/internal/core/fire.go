@@ -97,7 +97,7 @@ func (src Source) Fire(ctx context.Context, limit int) (int, error) {
 		}
 		n := Next{Account: sc.Account, ID: sc.ID}
 		if sc.Cron != nil {
-			at, err := following(sc, now)
+			at, err := following(sc.Cron, sc.Timezone, now)
 			if err != nil {
 				s.log.Warn("schedule stopped: its timing no longer parses",
 					"account", sc.Account, "schedule", sc.ID, "error", err)
@@ -116,14 +116,14 @@ func (src Source) Fire(ctx context.Context, limit int) (int, error) {
 }
 
 // following is a cron schedule's first fire time after now: the next
-// instant of its cron expressions in its zone.
-func following(sc Schedule, now time.Time) (time.Time, error) {
-	loc, err := Location(sc.Timezone)
+// instant of its cron expressions exprs in its zone.
+func following(exprs []string, zone string, now time.Time) (time.Time, error) {
+	loc, err := Location(zone)
 	if err != nil {
 		return time.Time{}, err
 	}
-	schedules := make([]cron.Schedule, 0, len(sc.Cron))
-	for _, expr := range sc.Cron {
+	schedules := make([]cron.Schedule, 0, len(exprs))
+	for _, expr := range exprs {
 		c, err := cron.Parse(expr)
 		if err != nil {
 			return time.Time{}, fmt.Errorf("schedules: %q: %w", expr, err)
@@ -229,28 +229,14 @@ func (s *Service) fire(ctx context.Context, sc Schedule, st stacksapi.Settings) 
 		}
 		return "", err //nolint:wrapcheck // the stacks domain names the delete
 	}
-	commit := st.TrackedCommit
-	if commit == nil {
-		commit = st.TrackedBranchHead
-	}
+	commit := tracked(st)
 	if commit == nil {
 		return "the stack tracks no commit yet", nil
 	}
 	in := runsapi.CreateRequest{
 		Account: sc.Account, Stack: sc.Stack, Type: kernel.RunTypeTracked,
 		Commit: runsapi.Commit(*commit), TriggeredBy: TriggeredBy(sc.ID), Mode: runsapi.None,
-		BeforeCreate: func(ctx context.Context) error {
-			// Create holds the stack's row, so the pool read here is the
-			// one the run is created on.
-			now, err := s.stacks.Settings(ctx, sc.Account, sc.Stack)
-			if err != nil {
-				return err //nolint:wrapcheck // the stacks domain names the read
-			}
-			if now.WorkerPool == nil {
-				return errPublicPool
-			}
-			return nil
-		},
+		BeforeCreate: s.onPrivatePool(sc.Account, sc.Stack),
 	}
 	in.Commit.Branch = st.Branch
 	switch sc.Kind {
@@ -263,6 +249,30 @@ func (s *Service) fire(ctx context.Context, sc Schedule, st stacksapi.Settings) 
 		}
 	}
 	_, err := s.creator.Create(ctx, in)
+	return created(err)
+}
+
+// onPrivatePool is a run creation's admission check that refuses acct's
+// stack with errPublicPool unless it selects a private worker pool.
+func (s *Service) onPrivatePool(acct kernel.AccountID, stack kernel.ULID) func(context.Context) error {
+	return func(ctx context.Context) error {
+		// Create holds the stack's row, so the pool read here is the one
+		// the run is created on.
+		now, err := s.stacks.Settings(ctx, acct, stack)
+		if err != nil {
+			return err //nolint:wrapcheck // the stacks domain names the read
+		}
+		if now.WorkerPool == nil {
+			return errPublicPool
+		}
+		return nil
+	}
+}
+
+// created is the reason a run creation through runsapi.Creator created
+// nothing, empty when it created a run, and the error that is not a
+// refusal by the stack.
+func created(err error) (string, error) {
 	switch {
 	case errors.Is(err, errPublicPool):
 		return errPublicPool.Error(), nil

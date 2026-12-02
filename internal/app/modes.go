@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/app/config"
-	"github.com/weaveplatform/infraweave/internal/platform/cron"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware/idempotency"
@@ -167,7 +166,7 @@ func Run(ctx context.Context, c config.Config, log *slog.Logger, m Mode) error {
 			events,
 			objs.store,
 			domains.cron(db.Primary(), log),
-			[]cron.Source{domains.Schedules.Source()},
+			domains.Schedules.Sources(),
 			slices.Concat(domains.VCS.Jobs(), domains.Runs.Jobs(), domains.State.Jobs(), domains.Policies.Jobs(),
 				domains.Schedules.Jobs()),
 			domains,

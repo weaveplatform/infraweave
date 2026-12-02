@@ -26,7 +26,14 @@
 // it; a run that recorded no outputs the server reads is refused with
 // workersapi.ErrNoOutputs, but for a Terragrunt stack's, whose runner
 // records none, which leaves its stack none. A destroy run's succeeded
-// report of DESTROYING leaves its stack no outputs.
+// report of DESTROYING leaves its stack no outputs. A drift detection run
+// the plan decision finishes reads the resources its plan's refresh found
+// changed outside the tool from the plan.json it recorded, through
+// iac/plan; when there are any it appends runsapi.DriftDetected to Events,
+// the stack its subject, and with or without them it hands the run's
+// runsapi.Drift to each hook BindDriftHooks bound, all in the decision's
+// transaction. A plan this server cannot read as a single plan, such as a
+// Terragrunt units plan, finds none.
 //
 // Uploads are keyed <account>/<run>/<state>-<stateVersion>/<name> in
 // their kind's store, recorded pending in blob_objects before their PUT
@@ -53,9 +60,10 @@
 //
 // # Dependencies
 //
-// It imports the workers and stacks api packages, internal/iac and
-// iac/plan, internal/kernel, platform/crypt, platform/objectstore and its blobs, platform/seal,
-// platform/tx and the domain's lifecycle and machine packages. The
+// It imports the runs, workers and stacks api packages, internal/iac and
+// iac/plan, internal/kernel, platform/crypt, platform/objectstore and its blobs,
+// platform/outbox, platform/seal, platform/tx and the domain's lifecycle
+// and machine packages. The
 // domain's assembly constructs it over the pg adapter and the stacks
 // domain's Stacks.
 package report

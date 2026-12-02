@@ -42,9 +42,13 @@ type memory struct {
 	advanceErr error
 	firingErr  error
 	firedErr   error
+	dets       map[kernel.ULID]Detection
+	detErr     error
 }
 
-func newMemory() *memory { return &memory{rows: map[kernel.ULID]Schedule{}, auditOK: true} }
+func newMemory() *memory {
+	return &memory{rows: map[kernel.ULID]Schedule{}, dets: map[kernel.ULID]Detection{}, auditOK: true}
+}
 
 func (m *memory) Create(_ context.Context, s Schedule) error {
 	m.mu.Lock()

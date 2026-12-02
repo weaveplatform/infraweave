@@ -24,33 +24,41 @@ import (
 // clock a cron schedule's next time is computed from; and, to fire, the
 // queue its fire jobs run on, the runs domain's creation of a run and the
 // stacks domain's delete of a stack, logging what a fire refused to Log.
+// Drift detection keeps its configurations in Detections, reads a stack's
+// state through States and whether its runs have ended through Ends.
 type Deps struct {
-	Store   Store
-	DB      tx.Beginner
-	Stacks  stacksapi.Stacks
-	Authz   accessapi.Authorizer
-	Runtime runsapi.RuntimeConfigs
-	Now     func() time.Time
-	Jobs    Jobs
-	Creator runsapi.Creator
-	Deletes stacksapi.StackDeletes
-	Log     *slog.Logger
+	Store      Store
+	Detections Detections
+	DB         tx.Beginner
+	Stacks     stacksapi.Stacks
+	States     stacksapi.PolicySnapshots
+	Authz      accessapi.Authorizer
+	Runtime    runsapi.RuntimeConfigs
+	Ends       runsapi.RunEnds
+	Now        func() time.Time
+	Jobs       Jobs
+	Creator    runsapi.Creator
+	Deletes    stacksapi.StackDeletes
+	Log        *slog.Logger
 }
 
 // Service is the schedules domain's logic. Every write runs in one
 // transaction with its audit entry, holding the stack it names, so no
 // delete of the stack removes it first.
 type Service struct {
-	store   Store
-	db      tx.Beginner
-	stacks  stacksapi.Stacks
-	authz   accessapi.Authorizer
-	runtime runsapi.RuntimeConfigs
-	now     func() time.Time
-	jobs    Jobs
-	creator runsapi.Creator
-	deletes stacksapi.StackDeletes
-	log     *slog.Logger
+	store      Store
+	detections Detections
+	db         tx.Beginner
+	stacks     stacksapi.Stacks
+	states     stacksapi.PolicySnapshots
+	authz      accessapi.Authorizer
+	runtime    runsapi.RuntimeConfigs
+	ends       runsapi.RunEnds
+	now        func() time.Time
+	jobs       Jobs
+	creator    runsapi.Creator
+	deletes    stacksapi.StackDeletes
+	log        *slog.Logger
 }
 
 // New returns the service over d.
@@ -64,7 +72,8 @@ func New(d Deps) *Service {
 		log = discard
 	}
 	return &Service{
-		store: d.Store, db: d.DB, stacks: d.Stacks, authz: d.Authz, runtime: d.Runtime, now: now,
+		store: d.Store, detections: d.Detections, db: d.DB, stacks: d.Stacks, states: d.States,
+		authz: d.Authz, runtime: d.Runtime, ends: d.Ends, now: now,
 		jobs: d.Jobs, creator: d.Creator, deletes: d.Deletes, log: log,
 	}
 }
@@ -72,6 +81,7 @@ func New(d Deps) *Service {
 var (
 	_ stacksapi.StackSchedules = (*Service)(nil)
 	_ stacksapi.StackGuard     = (*Service)(nil)
+	_ runsapi.DriftHook        = (*Service)(nil)
 )
 
 // Denied is an action the caller may not perform, beyond the one the
@@ -330,9 +340,13 @@ func (*Service) LostOnMove(context.Context, stacksapi.StackMove) ([]string, erro
 	return nil, nil
 }
 
-// Deleting deletes the stack's schedules, which mean nothing without it.
+// Deleting deletes the stack's schedules and its drift detection
+// configuration, which mean nothing without it.
 func (s *Service) Deleting(ctx context.Context, st stacksapi.Stack) error {
-	return s.store.DeleteStack(ctx, st.Account, st.ID) //nolint:wrapcheck // the store names the write
+	if err := s.store.DeleteStack(ctx, st.Account, st.ID); err != nil {
+		return err //nolint:wrapcheck // the store names the write
+	}
+	return s.detections.DeleteDetection(ctx, st.Account, st.ID) //nolint:wrapcheck // as above
 }
 
 // The audit trail's resource types of the schedule kinds.

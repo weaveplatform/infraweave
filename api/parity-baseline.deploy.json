@@ -77,11 +77,6 @@
     "Debug": [
       "debugInfo"
     ],
-    "Drift Detection": [
-      "stackIntegrationDriftDetectionCreate",
-      "stackIntegrationDriftDetectionDelete",
-      "stackIntegrationDriftDetectionUpdate"
-    ],
     "External Integrations": [
       "externalIntegration",
       "externalIntegrationCreate",

@@ -340,8 +340,10 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		DB:      db.Primary(),
 		Keys:    keys,
 		Stacks:  stacks.Stacks(),
+		States:  stacks.PolicySnapshots(),
 		Authz:   access.Authorizer(),
 		Runtime: runs.RuntimeConfigs(),
+		Ends:    runs.RunEnds(),
 		Jobs:    queue.New(db.Primary()),
 		Creator: runs.Creator(),
 		Deletes: stacks.Deletes(),
@@ -349,6 +351,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	})
 	stacks.GuardStacks(schedules.StackGuard())
 	stacks.BindSchedules(schedules.Schedules())
+	runs.BindDriftHooks(schedules.DriftHook())
 	eventSinks, err := eventsassembly.New(eventsassembly.Deps{
 		DB: db.Primary(), Feedback: vcs.Feedback(), Settings: c.Events.Deliveries,
 	})

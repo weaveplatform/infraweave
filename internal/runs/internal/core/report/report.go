@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
@@ -21,6 +22,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/seal"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/evidence"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/machine"
@@ -155,13 +157,20 @@ type Deps struct {
 	Lifecycle      Mover
 	Stacks         Stacks
 	Spaces         accessapi.Spaces
+	// Events is the outbox a drift detection run that finds drift appends
+	// its drift_detected event to.
+	Events lifecycle.Events
 }
 
 // Service is the runs domain's workersapi.Reports.
 //
 // ref: decision 0008 § "Phases, reports and the plan decision"
 // ref: decision 0008 § "Logs and artifacts"
-type Service struct{ d Deps }
+type Service struct {
+	d     Deps
+	mu    sync.RWMutex
+	hooks []runsapi.DriftHook
+}
 
 var _ workersapi.Reports = (*Service)(nil)
 
@@ -171,6 +180,15 @@ func New(d Deps) *Service {
 		d.Now = time.Now
 	}
 	return &Service{d: d}
+}
+
+// BindDriftHooks makes hooks what each drift detection run's finish
+// calls, in its transaction. It runs during construction, before the
+// service takes a report.
+func (s *Service) BindDriftHooks(hooks ...runsapi.DriftHook) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.hooks = append(s.hooks, hooks...)
 }
 
 // The largest object of each kind a worker may declare, as uploaded: a
@@ -400,6 +418,11 @@ func (s *Service) decide(ctx context.Context, run lifecycle.Run, r workersapi.Re
 	})
 	if err != nil {
 		return workersapi.Step{}, fmt.Errorf("runs: commit plan decision: %w", err)
+	}
+	if run.DriftDetection && moved.State == kernel.RunStateFinished {
+		if err := s.driftFinished(ctx, run); err != nil {
+			return workersapi.Step{}, err
+		}
 	}
 	return step(moved), nil
 }

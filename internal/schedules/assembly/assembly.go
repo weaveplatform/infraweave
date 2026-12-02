@@ -37,13 +37,17 @@ func SealedColumns() []crypt.Column { return pg.SealedColumns() }
 // schedule's next time is computed from, time.Now when nil. Firing takes
 // the queue its fire jobs run on, the runs domain's creation of a
 // scheduled run or task, the stacks domain's delete of a stack, and the
-// logger a fire that created nothing is logged to.
+// logger a fire that created nothing is logged to. Drift detection reads a
+// stack's state through States and whether the runs it created have ended
+// through Ends.
 type Deps struct {
 	DB      pg.DB
 	Keys    pg.Sealer
 	Stacks  stacksapi.Stacks
+	States  stacksapi.PolicySnapshots
 	Authz   accessapi.Authorizer
 	Runtime runsapi.RuntimeConfigs
+	Ends    runsapi.RunEnds
 	Now     func() time.Time
 	Jobs    core.Jobs
 	Creator runsapi.Creator
@@ -62,7 +66,8 @@ type Domain struct {
 func New(d Deps) *Domain {
 	store := pg.New(d.DB, d.Keys)
 	svc := core.New(core.Deps{
-		Store: store, DB: d.DB, Stacks: d.Stacks, Authz: d.Authz, Runtime: d.Runtime, Now: d.Now,
+		Store: store, Detections: store, DB: d.DB, Stacks: d.Stacks, States: d.States, Authz: d.Authz,
+		Runtime: d.Runtime, Ends: d.Ends, Now: d.Now,
 		Jobs: d.Jobs, Creator: d.Creator, Deletes: d.Deletes, Log: d.Log,
 	})
 	return &Domain{svc: svc, store: store, api: http.New(svc)}
@@ -84,18 +89,25 @@ func (d *Domain) Purge(ctx context.Context, acct kernel.AccountID) error {
 	}
 }
 
-// Source is the scheduled_jobs table as the scheduler's ticker fires it:
-// each due schedule enqueues one fire job however many replicas tick.
-func (d *Domain) Source() cron.Source { return d.svc.Source() }
+// Sources are the scheduled_jobs and drift_detection tables as the
+// scheduler's ticker fires them: each due schedule or drift detection
+// configuration enqueues one fire job however many replicas tick.
+func (d *Domain) Sources() []cron.Source { return []cron.Source{d.svc.Source(), d.svc.DriftSource()} }
 
-// Jobs are the fire job's registration, which the scheduler runs only for
-// an account whose entitlement includes scheduling.
+// Jobs are the fire jobs' registrations, which the scheduler runs only for
+// an account whose entitlement includes scheduling, for a schedule, or
+// drift detection, for a drift detection configuration.
 func (d *Domain) Jobs() []queue.Registration {
-	return []queue.Registration{{
-		Kind: core.FireKind, Handler: d.svc.Handle,
-		Options: queue.HandlerOptions{Feature: core.Feature},
-	}}
+	return []queue.Registration{
+		{Kind: core.FireKind, Handler: d.svc.Handle, Options: queue.HandlerOptions{Feature: core.Feature}},
+		{Kind: core.DriftKind, Handler: d.svc.HandleDrift, Options: queue.HandlerOptions{Feature: core.DriftFeature}},
+	}
 }
+
+// DriftHook is the domain's runsapi.DriftHook, which internal/app binds
+// in the runs domain: a drift detection run that finds drift on a stack
+// whose configuration reconciles creates the tracked run that repairs it.
+func (d *Domain) DriftHook() runsapi.DriftHook { return d.svc }
 
 // StackGuard is the domain's say in the stacks domain's stack deletes and
 // moves, which internal/app registers there.
