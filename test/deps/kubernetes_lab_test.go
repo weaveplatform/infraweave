@@ -18,13 +18,14 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func fixtureKubernetes(t *testing.T) (*labManifest, map[string]any, *httptest.Server) {
+func fixtureKubernetes(t *testing.T) (*Deployment, map[string]any, *httptest.Server) {
 	t.Helper()
 	m := fixtureLab(t)
-	m.Kubernetes = &labKubernetes{
+	m.Suite = "kubernetes"
+	m.Kubernetes = &DeployedKubernetes{
 		Container:  strings.Repeat("d", 64),
 		Namespace:  labKubernetesNamespace(m.Owner),
-		Kubeconfig: filepath.Join(filepath.Dir(m.Gitea.CAFile), "kubernetes.json"),
+		Kubeconfig: filepath.Join(filepath.Dir(m.Services.Gitea.CAFile), "kubernetes.json"),
 	}
 	router := chi.NewRouter()
 	router.Get("/readyz", func(w http.ResponseWriter, _ *http.Request) { _, _ = fmt.Fprint(w, "ok") })
@@ -62,7 +63,7 @@ func fixtureKubernetes(t *testing.T) (*labManifest, map[string]any, *httptest.Se
 	return m, config, server
 }
 
-func writeKubernetes(t *testing.T, m *labManifest, config map[string]any) {
+func writeKubernetes(t *testing.T, m *Deployment, config map[string]any) {
 	t.Helper()
 	raw, err := json.Marshal(config)
 	if err != nil {
@@ -77,7 +78,7 @@ func TestUnitKubernetesConfigurationAndLiveTLSReadiness(t *testing.T) {
 	m, config, server := fixtureKubernetes(t)
 	writeKubernetes(t, m, config)
 	raw, _ := json.Marshal(m)
-	if _, err := readLab(raw); err != nil {
+	if _, err := DecodeDeployment(raw); err != nil {
 		t.Fatal(err)
 	}
 	cluster, err := labKubernetesClient(m)
@@ -189,7 +190,7 @@ func TestUnitKubernetesManifestRefusesForeignIdentity(t *testing.T) {
 				m.Kubernetes.Kubeconfig = "/outside/private.json"
 			}
 			raw, _ := json.Marshal(m)
-			if _, err := readLab(raw); !errors.Is(err, ErrLab) {
+			if _, err := DecodeDeployment(raw); !errors.Is(err, ErrLab) {
 				t.Fatalf("foreign cluster manifest accepted: %v", err)
 			}
 		})

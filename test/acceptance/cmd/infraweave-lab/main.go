@@ -56,10 +56,10 @@ func command() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if ready := os.Getenv("INFRAWEAVE_LAB_GITHUB_READY"); ready == "" || ready != key.Readiness {
+			if ready := os.Getenv("LAB_GITHUB_HOOK_READY"); ready == "" || ready != key.Readiness {
 				return fmt.Errorf("%w: dedicated App setup readiness is missing or stale", vcslab.ErrHook)
 			}
-			if _, err := vcslab.ParkingConfig(os.Getenv("INFRAWEAVE_LAB_GITHUB_PARKED_URL")); err != nil {
+			if _, err := vcslab.ParkingConfig(os.Getenv("LAB_GITHUB_HOOK_PARKED_URL")); err != nil {
 				return err
 			}
 			return nil

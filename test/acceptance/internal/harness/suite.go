@@ -57,7 +57,11 @@ type Suite struct {
 	features, Out, cucumber, CoverDir string
 	requireDocker                     bool
 	dockerErr                         error
-	Deps                              *deps.Dependencies
+	// labErr is why the EnvLabManifest deployment cannot be borrowed;
+	// the first scenario fails with it, so the run's report names the
+	// manifest's section.
+	labErr error
+	Deps   *deps.Dependencies
 	// Stress is the stress EnvStress puts the run under.
 	Stress Stress
 
@@ -96,9 +100,7 @@ func newSuite(t *testing.T) *Suite {
 		t.Fatal(err)
 	}
 	if file := os.Getenv(deps.EnvLabManifest); file != "" {
-		if err := s.Deps.UseLab(t.Context(), file); err != nil {
-			t.Fatal(err)
-		}
+		s.labErr = s.Deps.UseLab(t.Context(), file)
 	}
 	s.Deps.Migrate = func(ctx context.Context, dsn string) error {
 		bin, err := Binary(ctx)
@@ -264,7 +266,7 @@ func Features(t *testing.T, areas []func(*godog.ScenarioContext, *World)) {
 		}
 	}
 	partition, cpus := os.Getenv(EnvPartition), 0
-	if partition == kubernetesLab {
+	if partition == kubernetesLab && s.labErr == nil {
 		if cpus, err = s.labNodeCPUs(t.Context()); err != nil {
 			t.Fatal(err)
 		}
@@ -285,6 +287,9 @@ func Features(t *testing.T, areas []func(*godog.ScenarioContext, *World)) {
 			Strict:      true,
 			Randomize:   seed,
 			Concurrency: concurrency,
+			// The run stops at the first scenario an unusable deployment
+			// fails rather than failing each one the same way.
+			StopOnFailure: s.labErr != nil,
 		},
 	}.Run()
 	if s.Stress.store() {
@@ -384,6 +389,9 @@ func (s *Suite) initScenario(sc *godog.ScenarioContext) {
 		w.Name = p.Name
 		for _, t := range p.Tags {
 			w.Tags = append(w.Tags, t.Name)
+		}
+		if s.labErr != nil {
+			return ctx, s.labErr
 		}
 		if need := DockerTags(w.Tags); len(need) > 0 && s.dockerErr != nil {
 			s.skip(p.Name, need)
