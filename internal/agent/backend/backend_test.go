@@ -12,6 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/agent/backend"
 	"github.com/weaveplatform/infraweave/internal/agent/handoff"
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 var update = flag.Bool("update", false, "rewrite golden files")
@@ -45,17 +46,17 @@ func TestUnitBackendFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(filepath.Join(root, backend.File))
+	got, err := repofiles.Read(t, filepath.Join(root, backend.File))
 	if err != nil {
 		t.Fatal(err)
 	}
-	golden := filepath.Join("testdata", backend.File)
+	golden := filepath.Join("internal/agent/backend/testdata", backend.File)
 	if *update {
-		if err := os.WriteFile(golden, got, 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(repofiles.Root(t), golden), got, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	want, err := os.ReadFile(golden)
+	want, err := repofiles.Read(t, golden)
 	if err != nil {
 		t.Fatalf("%v (run go test -update)", err)
 	}
@@ -73,7 +74,7 @@ func TestUnitBackendFile(t *testing.T) {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		if b, err := os.ReadFile(p); err != nil || strings.Contains(string(b), "secret-part") {
+		if b, err := repofiles.Read(t, p); err != nil || strings.Contains(string(b), "secret-part") {
 			t.Errorf("%s holds the run token (%v)", p, err)
 		}
 		return nil
@@ -92,7 +93,7 @@ func TestUnitBackendFile(t *testing.T) {
 	if _, err := backend.Configure(linked, linked, managed("https://relay.internal:8443")); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(elsewhere); string(b) != "kept" {
+	if b, _ := repofiles.Read(t, elsewhere); string(b) != "kept" {
 		t.Errorf("the link's target was overwritten: %q", b)
 	}
 	if fi, err := os.Lstat(filepath.Join(linked, backend.File)); err != nil ||

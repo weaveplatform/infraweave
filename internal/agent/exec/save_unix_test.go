@@ -19,6 +19,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/iac/plan"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/seal"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // opened is the artifact name a run recorded while planning at version,
@@ -98,7 +99,7 @@ func TestUnitExecSave(t *testing.T) {
 		"source/infraweave.plan": "binary-plan\n", "source/note.txt": "kept\n",
 		"a.txt": "mounted\n",
 	} {
-		if b, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(b) != want {
+		if b, err := repofiles.Read(t, filepath.Join(dir, name)); err != nil || string(b) != want {
 			t.Errorf("%s = %q, %v", name, b, err)
 		}
 	}

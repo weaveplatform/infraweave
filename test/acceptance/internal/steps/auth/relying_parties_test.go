@@ -2,13 +2,14 @@ package auth
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
+	"io/fs"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 const testCA = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
@@ -99,14 +100,12 @@ func TestUnitProposedRunCarriesEveryFederationClaim(t *testing.T) {
 // TestUnitVaultRoleFixturesDecode checks each committed Vault role is a
 // JSON object whose names resolve to the scenario's IDs.
 func TestUnitVaultRoleFixturesDecode(t *testing.T) {
-	// The test runs in its package's directory, four levels below test,
-	// where harness.RepoRoot, relative to test/acceptance, does not lead.
-	roles, err := filepath.Glob(filepath.Join("..", "..", "..", "..", "fixtures", "federation", "vault", "role-*.json"))
+	roles, err := fs.Glob(repofiles.FS(t, "."), "test/fixtures/federation/vault/role-*.json")
 	if err != nil || len(roles) == 0 {
 		t.Fatalf("no role fixtures: %v", err)
 	}
 	for _, path := range roles {
-		b, err := os.ReadFile(path)
+		b, err := repofiles.Read(t, path)
 		if err != nil {
 			t.Fatal(err)
 		}

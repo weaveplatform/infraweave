@@ -3,12 +3,12 @@ package rego
 import (
 	"encoding/json"
 	"errors"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func TestUnitDiagnosticSourceByteRanges(t *testing.T) {
@@ -46,7 +46,7 @@ func TestUnitDiagnosticSourceByteRanges(t *testing.T) {
 
 func TestUnitRecordedOPACheckDiagnostics(t *testing.T) {
 	e := testEngine(t)
-	root := "../../../test/fixtures/vendor-documents/opa"
+	root := "test/fixtures/vendor-documents/opa"
 	for _, tc := range []struct {
 		name, source, result string
 		engine               EngineType
@@ -57,11 +57,11 @@ func TestUnitRecordedOPACheckDiagnostics(t *testing.T) {
 		{"V1 source under V0", "v1only", "check-v1only-v0-compatible.json", V0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			body, err := os.ReadFile(filepath.Join(root, "check", tc.source+".rego"))
+			body, err := repofiles.Read(t, filepath.Join(root, "check", tc.source+".rego"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			raw, err := os.ReadFile(filepath.Join(root, tc.result))
+			raw, err := repofiles.Read(t, filepath.Join(root, tc.result))
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // fixture is the slice of oapi-codegen output stubgen reads: the strict
@@ -159,7 +161,7 @@ func TestUnitRun(t *testing.T) {
 	if err != nil || n != 2 {
 		t.Fatalf("Run = %d, %v", n, err)
 	}
-	out, err := os.ReadFile(filepath.Join(dir, OutputName))
+	out, err := repofiles.Read(t, filepath.Join(dir, OutputName))
 	if err != nil || !strings.Contains(string(out), `OperationID: "widgetCreate"`) {
 		t.Fatalf("stub not written: %v\n%s", err, out)
 	}

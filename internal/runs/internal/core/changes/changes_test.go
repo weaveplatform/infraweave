@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -19,6 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/read"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 var errDown = errors.New("down")
@@ -84,8 +84,7 @@ func (w *world) Settings(_ context.Context, _ kernel.AccountID, id kernel.ULID) 
 // plan of one change of every type, and its changes.
 func recorded(t *testing.T) ([]byte, []plan.Change) {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "iac", "plan", "testdata",
-		"terraform", "all.json"))
+	b, err := repofiles.Read(t, filepath.Join("internal/iac/plan/testdata/terraform", "all.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

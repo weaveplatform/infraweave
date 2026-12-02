@@ -15,6 +15,7 @@ import (
 	"github.com/google/go-github/v93/github"
 
 	"github.com/weaveplatform/infraweave/internal/platform/private"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 var parkedHook = HookConfig{URL: "https://parked.example.com/hook", ContentType: "form", InsecureSSL: "0"}
@@ -252,7 +253,7 @@ func TestUnitAppHookCannotAcquireAnotherTemporaryOwner(t *testing.T) {
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("refused acquisition created a new-session journal")
 	}
-	got, err := os.ReadFile(prior)
+	got, err := repofiles.Read(t, prior)
 	if err != nil || string(got) != string(original) {
 		t.Fatal("acquisition changed the prior owner's journal")
 	}

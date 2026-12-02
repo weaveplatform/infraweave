@@ -22,6 +22,8 @@ import (
 	"github.com/ProtonMail/go-crypto/openpgp/armor"
 	"github.com/ProtonMail/go-crypto/openpgp/packet"
 	"github.com/go-chi/chi/v5"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // signers are two test keys: the vendor's, which the tests compile in
@@ -195,7 +197,7 @@ func release(tool Tool, version string) Release {
 // version.
 func wantBinary(t *testing.T, path, tool, version string) {
 	t.Helper()
-	b, err := os.ReadFile(path)
+	b, err := repofiles.Read(t, path)
 	if err != nil || string(b) != binaryOf(tool, version) {
 		t.Fatalf("binary %s: %q, %v", path, b, err)
 	}
@@ -493,11 +495,11 @@ func TestUnitVendorKeys(t *testing.T) {
 			ring[0].PrivateKey != nil {
 			t.Fatalf("%s's key: %v, %d keys", v.name, err, len(ring))
 		}
-		sums, err := os.ReadFile(filepath.Join("testdata", c.sums))
+		sums, err := repofiles.Read(t, filepath.Join("internal/agent/tools/testdata", c.sums))
 		if err != nil {
 			t.Fatal(err)
 		}
-		sig, err := os.ReadFile(filepath.Join("testdata", c.sig))
+		sig, err := repofiles.Read(t, filepath.Join("internal/agent/tools/testdata", c.sig))
 		if err != nil {
 			t.Fatal(err)
 		}

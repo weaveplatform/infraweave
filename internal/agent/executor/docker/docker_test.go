@@ -21,6 +21,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/agent/executor/docker"
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // output is a writer the copy goroutine and the test share.
@@ -218,7 +219,7 @@ func TestAccDockerExecutor(t *testing.T) {
 		if err := c.HandBack(ctx); err != nil {
 			t.Fatal(err)
 		}
-		b, err := os.ReadFile(filepath.Join(ws, "handed-back"))
+		b, err := repofiles.Read(t, filepath.Join(ws, "handed-back"))
 		if err != nil {
 			t.Fatal(err)
 		}

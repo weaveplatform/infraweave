@@ -1,6 +1,6 @@
 # Unit tests
 
-Status: target strategy, owned by UNIT-01 #1034, UNIT-03 #1036 UNIT-04 #1054, UNIT-06 #1056 and UNIT-07 #1057; today `make test` runs every `TestUnit` test in every package on ubuntu, macOS and Windows on every pull request, with no selection and no read helper.
+Status: target strategy, owned by UNIT-01 #1034, UNIT-03 #1036 UNIT-04 #1054, UNIT-06 #1056 and UNIT-07 #1057; today `make test` runs every `TestUnit` test in every package on ubuntu, macOS and Windows on every pull request, with no selection; tests read files through `test/repofiles`, which records nothing until the queue sets `INFRAWEAVE_TEST_READS`.
 
 ## What it proves
 
@@ -54,13 +54,26 @@ is an injected clock, and waiting code runs under `testing/synctest`.
 
 ### Repository reads
 
-Tests read repository files only through one helper. On the queue's run
-the helper records each read under the test's package, and main publishes
-those records as the read map. A forbidigo rule in `.golangci.yml`
-rejects `os.ReadFile`, `os.Open` and `os.DirFS` on paths outside the
-package in `_test.go` files. A package's own directory and its embeds
-count without the helper. The helper's package and name are decided in
-UNIT-04 #1054.
+Tests read files only through `test/repofiles`: `Read`, `Open`, `FS` and
+`Walk` stand in for `os.ReadFile`, `os.Open`, `os.DirFS` and
+`filepath.WalkDir`, and `Root` returns the module root. A relative path is
+relative to the module root. A forbidigo rule in `.golangci.yml` rejects
+`os.ReadFile`, `os.Open` and `os.DirFS` in every `_test.go` file, as it
+cannot see the path; `make lint-fixtures` proves it fires. Code under
+`test/` that is not a `_test.go` file, the harness among it, is exempt.
+
+When `INFRAWEAVE_TEST_READS` names an absolute directory, as on the
+queue's full unit and native runs, each test binary appends a JSON line
+of `{package, path, kind}` there for each repository read outside its
+package, `kind` being `file` or `dir`. The package is the binary's
+starting directory relative to the module root. A package's own
+directory, testdata included, and its embeds count without a record; a
+subdirectory that holds a package of its own does not. Reads outside the
+module, such as of `t.TempDir()`, are not recorded. `Walk` and a
+directory listed through `FS` record the directory; the module root is
+never recorded. `repofiles.Merge` turns the lines into `reads.json`, and
+main publishes it as the read map. Without the variable the helper only
+reads.
 
 ## Evidence
 

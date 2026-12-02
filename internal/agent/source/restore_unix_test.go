@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/agent/workspace"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // TestUnitRestore checks that a saved workspace is restored with the
@@ -50,11 +51,11 @@ func TestUnitRestore(t *testing.T) {
 		archiveSpec("", ptr("infra"))); err != nil {
 		t.Fatal(err)
 	}
-	if b, err := os.ReadFile(filepath.Join(dir, Checkout, "infra", "main.tf")); err != nil ||
+	if b, err := repofiles.Read(t, filepath.Join(dir, Checkout, "infra", "main.tf")); err != nil ||
 		string(b) != "terraform {}" {
 		t.Fatalf("main.tf = %q, %v", b, err)
 	}
-	if b, err := os.ReadFile(filepath.Join(dir, "a.txt")); err != nil || string(b) != "mounted" {
+	if b, err := repofiles.Read(t, filepath.Join(dir, "a.txt")); err != nil || string(b) != "mounted" {
 		t.Fatalf("mounted file = %q, %v", b, err)
 	}
 	if m := mode(t, dir); m.Perm()&0o070 != 0o070 {

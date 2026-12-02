@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -23,6 +22,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // bucket is an in-memory Objects: each object's bytes and state,
@@ -267,8 +267,7 @@ func TestUnitStateWrite(t *testing.T) {
 // encryption, including the serial and lineage it leaves in the clear.
 func recordedEncryptedState(t testing.TB) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "test", "fixtures",
-		"vendor-documents", "opentofu", "state-encrypted.json"))
+	b, err := repofiles.Read(t, filepath.Join("test/fixtures/vendor-documents/opentofu", "state-encrypted.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

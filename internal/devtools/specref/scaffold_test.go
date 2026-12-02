@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // conventionComponents are what api/src/api/components-common.yaml
@@ -34,7 +36,7 @@ func common(extra ...string) Defined {
 
 func goldenReference(t *testing.T) []byte {
 	t.Helper()
-	ref, err := os.ReadFile(filepath.Join("testdata", "golden", FileSpec))
+	ref, err := repofiles.Read(t, filepath.Join("internal/devtools/specref/testdata/golden", FileSpec))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -441,7 +443,7 @@ func TestUnitScaffoldFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := os.ReadFile(out)
+	first, err := repofiles.Read(t, out)
 	if err != nil || !bytes.Equal(first, s.YAML) {
 		t.Fatalf("fragment not written: %v", err)
 	}
@@ -468,7 +470,7 @@ func TestUnitScaffoldFile(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	second, err := os.ReadFile(out)
+	second, err := repofiles.Read(t, out)
 	if err != nil || !bytes.Equal(first, second) {
 		t.Errorf("re-scaffold with force differs: %v", err)
 	}

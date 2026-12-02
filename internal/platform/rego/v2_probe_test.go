@@ -8,7 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"os"
+	"io/fs"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -20,6 +20,7 @@ import (
 	oparego "github.com/open-policy-agent/opa/v1/rego"
 
 	"github.com/weaveplatform/infraweave/internal/iac/sanitize"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // v2Capabilities is a research-only variant. It changes released language
@@ -240,8 +241,8 @@ type corpusManifest struct {
 }
 
 func TestUnitRegoMITCompatibilityCorpus(t *testing.T) {
-	const root = "../../../test/fixtures/rego-compatibility"
-	raw, err := os.ReadFile(filepath.Join(root, "manifest.json"))
+	const root = "test/fixtures/rego-compatibility"
+	raw, err := repofiles.Read(t, filepath.Join(root, "manifest.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +253,7 @@ func TestUnitRegoMITCompatibilityCorpus(t *testing.T) {
 	if manifest.Revision != "6ff5edb08bc806f323eff5c48426a7762ef1fee7" || len(manifest.Files) != 6 {
 		t.Fatal("corpus pin or inventory changed without review")
 	}
-	files, err := filepath.Glob(filepath.Join(root, "*.rego"))
+	files, err := fs.Glob(repofiles.FS(t, "."), root+"/*.rego")
 	if err != nil || len(files) != 5 {
 		t.Fatal("corpus source inventory differs from probe cases")
 	}
@@ -261,7 +262,7 @@ func TestUnitRegoMITCompatibilityCorpus(t *testing.T) {
 			if filepath.Base(file.File) != file.File || !strings.Contains(file.Source, manifest.Revision) {
 				t.Fatal("fixture path or source pin invalid")
 			}
-			source, err := os.ReadFile(filepath.Join(root, file.File))
+			source, err := repofiles.Read(t, filepath.Join(root, file.File))
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // limit is the repository's: 180 characters, a tab counting 4.
@@ -151,7 +153,7 @@ func TestUnitWalk(t *testing.T) {
 		t.Fatalf("Walk = %+v, %v", found, err)
 	}
 	path := filepath.Join(root, "a", "a.go")
-	if got, _ := os.ReadFile(path); string(got) != wrapped {
+	if got, _ := repofiles.Read(t, path); string(got) != wrapped {
 		t.Fatalf("a check wrote %q", got)
 	}
 	// Windows keeps no Unix permission bits, so the mode is compared with
@@ -163,7 +165,7 @@ func TestUnitWalk(t *testing.T) {
 	if found, err := Walk(root, limit, true); err != nil || len(found) != 1 {
 		t.Fatalf("Walk -w = %+v, %v", found, err)
 	}
-	got, _ := os.ReadFile(path)
+	got, _ := repofiles.Read(t, path)
 	after, err := os.Stat(path)
 	if err != nil || string(got) != "package p\n\nfunc f(a int) {\n}\n" ||
 		after.Mode().Perm() != before.Mode().Perm() {
@@ -172,7 +174,7 @@ func TestUnitWalk(t *testing.T) {
 	if found, err := Walk(root, limit, false); err != nil || len(found) != 0 {
 		t.Fatalf("Walk after joining = %+v, %v", found, err)
 	}
-	if got, _ := os.ReadFile(filepath.Join(root, "a", "a.gen.go")); string(got) != wrapped {
+	if got, _ := repofiles.Read(t, filepath.Join(root, "a", "a.gen.go")); string(got) != wrapped {
 		t.Fatalf("a generated file was joined: %q", got)
 	}
 	if err := os.WriteFile(filepath.Join(root, "b.go"), []byte("package p\nfunc ("), 0o600); err != nil {

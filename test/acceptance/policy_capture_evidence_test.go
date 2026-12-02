@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -12,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func TestUnitPolicyCaptureEvidence(t *testing.T) {
@@ -25,7 +25,7 @@ func TestUnitPolicyCaptureEvidence(t *testing.T) {
 
 func captureJSON(t *testing.T, id, name string, out any) {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(capturesRoot, id, name))
+	data, err := repofiles.Read(t, filepath.Join(capturesRoot, id, name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func checkPolicyCapture(t *testing.T, id string) {
 	case "policy-approval-rejections":
 		checkApprovalRejections(t)
 	case "policy-create-engine-default":
-		data, err := os.ReadFile(filepath.Join(capturesRoot, id, harness.RequestFile))
+		data, err := repofiles.Read(t, filepath.Join(capturesRoot, id, harness.RequestFile))
 		if err != nil {
 			t.Fatal(err)
 		}

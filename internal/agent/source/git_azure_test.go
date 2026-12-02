@@ -3,7 +3,6 @@ package source
 import (
 	"errors"
 	"net/http"
-	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -13,6 +12,8 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	githttp "github.com/go-git/go-git/v5/plumbing/transport/http"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func TestUnitAzureCloneBoundary(t *testing.T) {
@@ -68,7 +69,7 @@ func TestUnitCloneAzure(t *testing.T) {
 	if err := wt.Checkout(&git.CheckoutOptions{Hash: plumbing.NewHash(r.first)}); err != nil {
 		t.Fatal("the pack omitted the requested ancestor", err)
 	}
-	if data, err := os.ReadFile(filepath.Join(dir, "main.tf")); err != nil || string(data) != "one\n" {
+	if data, err := repofiles.Read(t, filepath.Join(dir, "main.tf")); err != nil || string(data) != "one\n" {
 		t.Fatal("the requested commit was not checked out", err)
 	}
 	holdsNo(t, dir, token)

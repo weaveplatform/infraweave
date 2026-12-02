@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 const (
@@ -32,7 +34,7 @@ func TestUnitInventoryGolden(t *testing.T) {
 	}
 	first := map[string][]byte{}
 	for name, p := range map[string]string{fileInventory: out.Report, fileInventoryRegister: out.Register} {
-		b, err := os.ReadFile(p)
+		b, err := repofiles.Read(t, p)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -46,7 +48,7 @@ func TestUnitInventoryGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	for p, b := range first {
-		if second, err := os.ReadFile(p); err != nil || !bytes.Equal(b, second) {
+		if second, err := repofiles.Read(t, p); err != nil || !bytes.Equal(b, second) {
 			t.Errorf("regenerating changed the bytes of %s (err %v)", p, err)
 		}
 	}

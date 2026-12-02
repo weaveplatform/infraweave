@@ -11,6 +11,8 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/go-cmp/cmp"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func TestUnitFlowsProviderExtract(t *testing.T) {
@@ -593,7 +595,7 @@ func TestUnitFlowsInventory(t *testing.T) {
 	if err := Flows.Inventory(dir, out, false); err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(register)
+	got, err := repofiles.Read(t, register)
 	if err != nil {
 		t.Fatal(err)
 	}

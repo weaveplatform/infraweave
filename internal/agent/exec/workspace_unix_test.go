@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // TestUnitExecWorkspaceLayout keeps execution in the checkout while
@@ -48,7 +49,7 @@ func TestUnitExecWorkspaceLayout(t *testing.T) {
 			for path, want := range map[string]string{
 				filepath.Join(w.workspace, "a.txt"): "mounted", filepath.Join(w.checkout, "main.tf"): "replacement",
 			} {
-				if got, err := os.ReadFile(path); err != nil || string(got) != want {
+				if got, err := repofiles.Read(t, path); err != nil || string(got) != want {
 					t.Errorf("%s = %q, %v; want %q", path, got, err, want)
 				}
 			}

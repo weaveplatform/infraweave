@@ -14,6 +14,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	"github.com/weaveplatform/infraweave/internal/policies/internal/sampling"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func TestAccSampleReadBoundsAndAuthenticatesActualStoredBytes(t *testing.T) {
@@ -38,7 +39,7 @@ func TestAccSampleReadBoundsAndAuthenticatesActualStoredBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(w.root, string(objectstore.PolicyInputs), input.Key)
-	sealed, err := os.ReadFile(path)
+	sealed, err := repofiles.Read(t, path)
 	if err != nil {
 		t.Fatal(err)
 	}

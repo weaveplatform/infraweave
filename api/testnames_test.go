@@ -5,13 +5,14 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
-	"os"
 	"path"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // testKinds are the test kinds, unit and acceptance. make test selects -run
@@ -101,7 +102,7 @@ func hasKind(name string) bool {
 }
 
 func TestUnitTestNames(t *testing.T) {
-	got, err := testNameProblems(os.DirFS(".."))
+	got, err := testNameProblems(repofiles.FS(t, "."))
 	if err != nil {
 		t.Fatal(err)
 	}

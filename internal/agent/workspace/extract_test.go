@@ -6,12 +6,12 @@ import (
 	"crypto/ecdh"
 	"crypto/rand"
 	"errors"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/agent/workspace"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 const run = "01HZX4Y9Q2W8E5R7T3V6K1M0PA"
@@ -68,7 +68,7 @@ func TestUnitExtract(t *testing.T) {
 	)), dir, 1<<20); err != nil {
 		t.Fatal(err)
 	}
-	if b, err := os.ReadFile(filepath.Join(dir, "b", "g")); err != nil || string(b) != "body" {
+	if b, err := repofiles.Read(t, filepath.Join(dir, "b", "g")); err != nil || string(b) != "body" {
 		t.Errorf("b/g = %q, %v", b, err)
 	}
 	var ee *workspace.EntryError

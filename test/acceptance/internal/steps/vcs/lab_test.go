@@ -2,7 +2,6 @@ package vcs
 
 import (
 	"encoding/json"
-	"os"
 	"regexp"
 	"testing"
 
@@ -11,11 +10,12 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func TestUnitLivePolicyProgramsCompileWithActualOPA(t *testing.T) {
-	const path = "../../../features/vcs/feedback.feature"
-	file, err := os.Open(path)
+	const path = "test/acceptance/features/vcs/feedback.feature"
+	file, err := repofiles.Open(t, path)
 	if err != nil {
 		t.Fatal(err)
 	}

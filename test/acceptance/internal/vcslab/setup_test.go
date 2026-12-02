@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/platform/private"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func TestUnitAppSetupFileIsNewPrivateAndNeverPrinted(t *testing.T) {
@@ -22,7 +23,7 @@ func TestUnitAppSetupFileIsNewPrivateAndNeverPrinted(t *testing.T) {
 	if err := WriteAppSetup(path, "42", one, &output); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(path)
+	data, err := repofiles.Read(t, path)
 	if err != nil || string(data) != key.Secret()+"\n" {
 		t.Fatal("private setup file does not contain the derived key")
 	}
@@ -42,7 +43,7 @@ func TestUnitAppSetupFileIsNewPrivateAndNeverPrinted(t *testing.T) {
 	if err := WriteAppSetup(link, "42", one, &output); !errors.Is(err, ErrHook) {
 		t.Fatal("setup followed an existing symlink")
 	}
-	unchanged, err := os.ReadFile(path)
+	unchanged, err := repofiles.Read(t, path)
 	if err != nil || !bytes.Equal(data, unchanged) {
 		t.Fatal("refused setup changed the original file")
 	}

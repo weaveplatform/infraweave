@@ -11,6 +11,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/pkg/sdk"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func freeTierManagementCapture(t *testing.T) harness.Capture {
@@ -87,7 +88,7 @@ func TestUnitCaptureSubsetRegistryAndExecutionRefusals(t *testing.T) {
 
 func TestUnitCaptureHandoffMetadataRefusals(t *testing.T) {
 	source := filepath.Join(capturesRoot, "policy-free-tier-management")
-	original, err := os.ReadFile(filepath.Join(source, harness.ExpectFile))
+	original, err := repofiles.Read(t, filepath.Join(source, harness.ExpectFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +148,7 @@ func TestUnitCaptureHandoffMetadataRefusals(t *testing.T) {
 			for _, name := range []string{harness.MetaFile, harness.RequestFile, harness.ResponseFile, harness.ExpectFile} {
 				data := updated
 				if name != harness.ExpectFile {
-					data, err = os.ReadFile(filepath.Join(source, name))
+					data, err = repofiles.Read(t, filepath.Join(source, name))
 					if err != nil {
 						t.Fatal(err)
 					}

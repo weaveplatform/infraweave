@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -21,6 +20,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/pkg/client/api"
 	"github.com/weaveplatform/infraweave/pkg/client/operator"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // inMemory serves requests with a chi router in the calling goroutine. A
@@ -471,7 +471,7 @@ func TestUnitSDKCheck(t *testing.T) {
 // TestUnitSDKProblemSlugs holds the typed errors to docs/data/problems.json:
 // one per slug, named after it.
 func TestUnitSDKProblemSlugs(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "docs", "data", "problems.json"))
+	data, err := repofiles.Read(t, filepath.Join("docs/data", "problems.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

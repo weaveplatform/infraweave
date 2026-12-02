@@ -16,6 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
 	"github.com/weaveplatform/infraweave/internal/agent/workspace"
 	"github.com/weaveplatform/infraweave/internal/iac/workflow"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // fakeTerragrunt is a terragrunt that appends its arguments, the tool it
@@ -127,7 +128,7 @@ func TestUnitExecTerragrunt(t *testing.T) {
 		backend.File:          `"http://server.test/state/v1/stacks/stack-1"`,
 		"a/b/" + backend.File: `"http://server.test/state/v1/stacks/stack-1/workspaces/a%2Fb"`,
 	} {
-		b, err := os.ReadFile(filepath.Join(w.checkout, filepath.FromSlash(unit)))
+		b, err := repofiles.Read(t, filepath.Join(w.checkout, filepath.FromSlash(unit)))
 		if err != nil || !strings.Contains(string(b), "address        = "+address) {
 			t.Errorf("%s = %s, %v", unit, b, err)
 		}
@@ -154,7 +155,7 @@ func TestUnitExecTerragrunt(t *testing.T) {
 		runID, 1<<20); err != nil {
 		t.Fatal(err)
 	}
-	if b, err := os.ReadFile(filepath.Join(dir, "source", "tfplan.tfplan")); string(b) != "binary-plan\n" {
+	if b, err := repofiles.Read(t, filepath.Join(dir, "source", "tfplan.tfplan")); string(b) != "binary-plan\n" {
 		t.Errorf("the saved workspace's plan = %q, %v", b, err)
 	}
 }

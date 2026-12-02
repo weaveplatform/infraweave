@@ -512,10 +512,11 @@ linters:
             - "**/internal/devtools/lab/**"
           deny:
             - pkg: github.com/weaveplatform/infraweave/test
-              desc: infraweave-lab imports only test/deps and test/lab/suite from test/
+              desc: infraweave-lab imports only test/deps, test/lab/suite and test/repofiles from test/
           allow:
             - github.com/weaveplatform/infraweave/test/deps$
             - github.com/weaveplatform/infraweave/test/lab/suite$
+            - github.com/weaveplatform/infraweave/test/repofiles$
         lab-suites:
           files:
             - "**/test/lab/**"
@@ -524,6 +525,17 @@ linters:
               desc: test/lab/suite is the harness's and the lab's shared definition and imports neither
             - pkg: github.com/weaveplatform/infraweave/internal
               desc: test/lab/suite is the harness's and the lab's shared definition and imports neither
+        # every package's tests read the repository through
+        # test/repofiles, so it imports none of them
+        # ref: docs/testing/unit.md
+        test-repofiles:
+          files:
+            - "**/test/repofiles/**"
+          deny:
+            - pkg: github.com/weaveplatform/infraweave/internal
+              desc: test/repofiles serves the tests of every package and imports none
+            - pkg: github.com/weaveplatform/infraweave/test/acceptance
+              desc: test/repofiles serves the tests of every package and imports none
         public-packages:
           files:
             - "**/pkg/**"
@@ -568,6 +580,9 @@ linters:
         # ref: decision 0016
         - pattern: ^time\.Sleep$
           msg: tests wait on a channel or an injected clock
+        # ref: docs/testing/unit.md
+        - pattern: ^os\.(ReadFile|Open|DirFS)$
+          msg: read repository files through test/repofiles
     nakedret:
       max-func-lines: 40
 
@@ -609,6 +624,14 @@ linters:
 
       # only run “forbidigo” on test code (silence everywhere else)
       - path-except: (_test\.go$|^test/)
+        linters:
+          - forbidigo
+
+      # the harness and the other code under test/ that is not a _test.go
+      # file reads files as any code does; only tests read through
+      # test/repofiles, which records what they read
+      - path-except: _test\.go$
+        text: read repository files through test/repofiles
         linters:
           - forbidigo
 

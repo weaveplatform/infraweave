@@ -16,6 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/sqltest"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // onDB is local's configuration on db's database.
@@ -44,7 +45,7 @@ func TestUnitGenerateKEK(t *testing.T) {
 	if err := private.Check(file); err != nil {
 		t.Error(err)
 	}
-	b, err := os.ReadFile(file)
+	b, err := repofiles.Read(t, file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +55,7 @@ func TestUnitGenerateKEK(t *testing.T) {
 	if err := GenerateKEK(file); !errors.Is(err, os.ErrExist) {
 		t.Errorf("over a KEK that exists: %v", err)
 	}
-	if after, _ := os.ReadFile(file); string(after) != string(b) {
+	if after, _ := repofiles.Read(t, file); string(after) != string(b) {
 		t.Error("the KEK that exists changed")
 	}
 	if err := GenerateKEK(filepath.Join(file, "below-a-file")); err == nil {

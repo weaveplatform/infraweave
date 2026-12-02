@@ -3,13 +3,15 @@ package inputs
 import (
 	"bytes"
 	"encoding/json"
-	"os"
+	"io/fs"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func jsonValue(t *testing.T, b []byte) any {
@@ -46,7 +48,7 @@ func namespace(v any) any {
 
 func fixture(t *testing.T, name string) []byte {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("../../../../test/fixtures/policy-inputs", name))
+	b, err := repofiles.Read(t, filepath.Join("test/fixtures/policy-inputs", name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +113,7 @@ func fixtureType(name string) reflect.Type {
 
 func TestUnitPolicyContract(t *testing.T) {
 	c := contractCompiler(t)
-	files, err := filepath.Glob("../../../../test/fixtures/policy-inputs/*.json")
+	files, err := fs.Glob(repofiles.FS(t, "."), "test/fixtures/policy-inputs/*.json")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -21,6 +21,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/iac/plan"
 	"github.com/weaveplatform/infraweave/internal/iac/sanitize"
 	"github.com/weaveplatform/infraweave/internal/platform/seal"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // stalling refuses its first calls of each kind with errs, and every
@@ -248,7 +249,7 @@ func TestUnitSaveSanitization(t *testing.T) {
 			if declared[1].PlanSanitization != nil || recorded[1].PlanSanitization != nil {
 				t.Fatal("receipt added to changes document")
 			}
-			stored, err := os.ReadFile(filepath.Join(r.temp, PlanArtifact+".sealed"))
+			stored, err := repofiles.Read(t, filepath.Join(r.temp, PlanArtifact+".sealed"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -275,7 +276,7 @@ func TestUnitSaveSanitization(t *testing.T) {
 				bytes.Contains(plain, []byte("plain-642")) != (mode == "NONE" || mode == "SMART") {
 				t.Fatalf("mode %s has incorrect value preservation", mode)
 			}
-			source, err := os.ReadFile(r.options.PlanJSON)
+			source, err := repofiles.Read(t, r.options.PlanJSON)
 			if err != nil || string(source) != raw {
 				t.Fatal("raw plan changed")
 			}

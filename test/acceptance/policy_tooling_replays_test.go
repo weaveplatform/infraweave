@@ -21,7 +21,7 @@ func registerPolicyToolingCaptureReplays(
 ) {
 	full["policy-catalogue"] = func(t *testing.T, _ *sdk.Client) {
 		if *workers == nil {
-			*workers = harness.NewFeatureReplay(parent, append(slices.Clone(areas), registerCaptureWorkflow))
+			*workers = harness.NewFeatureReplay(parent, append(slices.Clone(areas), captureWorkflow(parent)))
 		}
 		name := "policy catalogue pages every captured served catalogue member through the public API"
 		contents := []byte(`@postgres
@@ -39,7 +39,7 @@ Feature: Captured policy catalogue
 	registerSamplingToolingReplay(parent, subsets, workers)
 	subsets["policy-login-session-contract"] = func(t *testing.T, _ *sdk.Client) []string {
 		if *workers == nil {
-			*workers = harness.NewFeatureReplay(parent, append(slices.Clone(areas), registerCaptureWorkflow))
+			*workers = harness.NewFeatureReplay(parent, append(slices.Clone(areas), captureWorkflow(parent)))
 		}
 		contents, names := loginToolingReplayFeature(t)
 		(*workers).Run(t, "policy-login-session-contract", contents, names)

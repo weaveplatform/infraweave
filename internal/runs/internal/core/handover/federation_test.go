@@ -19,6 +19,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/handover"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 var update = flag.Bool("update", false, "rewrite golden files")
@@ -64,16 +65,16 @@ func golden(t *testing.T, name string, v any) {
 		t.Fatal(err)
 	}
 	got = append(got, '\n')
-	path := filepath.Join("testdata", name)
+	path := filepath.Join("internal/runs/internal/core/handover/testdata", name)
 	if *update {
 		if err := os.MkdirAll("testdata", 0o750); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, got, 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(repofiles.Root(t), path), got, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	want, err := os.ReadFile(path)
+	want, err := repofiles.Read(t, path)
 	if err != nil {
 		t.Fatal(err)
 	}

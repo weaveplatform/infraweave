@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // TestUnitToolsPinned checks that each tool pins the SHA-256 of its Linux
@@ -124,7 +126,7 @@ func TestUnitTool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b, err := os.ReadFile(bin); err != nil || string(b) != "binary" {
+	if b, err := repofiles.Read(t, bin); err != nil || string(b) != "binary" {
 		t.Errorf("the binary holds %q, %v", b, err)
 	}
 	// Windows keeps no execute bit, so only a Unix host's mode says the
@@ -200,7 +202,7 @@ func TestUnitToolBare(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if b, err := os.ReadFile(bin); err != nil || string(b) != "binary "+v[:1] {
+		if b, err := repofiles.Read(t, bin); err != nil || string(b) != "binary "+v[:1] {
 			t.Errorf("%s's binary holds %q, %v", v, b, err)
 		}
 		if fi, err := os.Stat(bin); err != nil ||
@@ -216,7 +218,7 @@ func TestUnitToolBare(t *testing.T) {
 		"tool_linux_amd64": "binary 1", "SHA256SUMS": sums("binary 1"),
 		"SHA256SUMS.gpgsig": "signature 1",
 	} {
-		if b, err := os.ReadFile(got[name]); err != nil || string(b) != want {
+		if b, err := repofiles.Read(t, got[name]); err != nil || string(b) != want {
 			t.Errorf("%s holds %q, %v", name, b, err)
 		}
 	}
@@ -269,7 +271,7 @@ func TestUnitToolRelease(t *testing.T) {
 		"tool_1.0.0_linux_amd64.zip": string(good), "tool_1.0.0_SHA256SUMS": sums,
 		"tool_1.0.0_SHA256SUMS.sig": "signature",
 	} {
-		if b, err := os.ReadFile(got[name]); err != nil || string(b) != want {
+		if b, err := repofiles.Read(t, got[name]); err != nil || string(b) != want {
 			t.Errorf("%s holds %q, %v", name, b, err)
 		}
 	}

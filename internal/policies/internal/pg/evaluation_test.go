@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -13,11 +12,12 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	"github.com/weaveplatform/infraweave/internal/policies/internal/core"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func evaluationInput(t *testing.T, file string) json.RawMessage {
 	t.Helper()
-	raw, err := os.ReadFile("../../../../test/fixtures/policy-inputs/" + file)
+	raw, err := repofiles.Read(t, "test/fixtures/policy-inputs/"+file)
 	if err != nil {
 		t.Fatal(err)
 	}

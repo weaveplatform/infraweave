@@ -18,6 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/fs"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/objectstoretest"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // keys derives from fixed keys 1 and 2, of which 2 is active.
@@ -199,7 +200,7 @@ func TestUnitFSLayout(t *testing.T) {
 	if _, err := b.Put(ctx, "states/acct/1", strings.NewReader("abc"), 3); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := os.ReadFile(
+	if got, err := repofiles.Read(t,
 		filepath.Join(root, "states", "acct", "1"),
 	); err != nil ||
 		string(got) != "abc" {

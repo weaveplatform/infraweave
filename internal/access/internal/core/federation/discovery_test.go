@@ -14,6 +14,8 @@ import (
 	"testing"
 
 	jose "github.com/go-jose/go-jose/v4"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 var update = flag.Bool("update", false, "rewrite golden files")
@@ -22,7 +24,7 @@ var update = flag.Bool("update", false, "rewrite golden files")
 // RS256 keys and an ES256 one.
 func fixtureKeys(t *testing.T) []jose.JSONWebKey {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("testdata", "keys.json"))
+	raw, err := repofiles.Read(t, filepath.Join("internal/access/internal/core/federation/testdata", "keys.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,13 +44,13 @@ func golden(t *testing.T, name string, v any) {
 		t.Fatal(err)
 	}
 	got = append(got, '\n')
-	path := filepath.Join("testdata", name)
+	path := filepath.Join("internal/access/internal/core/federation/testdata", name)
 	if *update {
-		if err := os.WriteFile(path, got, 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(repofiles.Root(t), path), got, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	want, err := os.ReadFile(path)
+	want, err := repofiles.Read(t, path)
 	if err != nil {
 		t.Fatal(err)
 	}

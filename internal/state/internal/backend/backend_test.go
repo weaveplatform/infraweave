@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -25,6 +24,7 @@ import (
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
 	"github.com/weaveplatform/infraweave/internal/state/internal/core"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // world is one run granted grant on stack, a sibling stack of the same
@@ -547,8 +547,7 @@ func TestUnitUnitAddresses(t *testing.T) {
 		"infraweave_backend.tf":     stateapi.DefaultWorkspace,
 		"a/b/infraweave_backend.tf": "a/b",
 	} {
-		file, err := os.ReadFile(filepath.Join("..", "..", "..", "agent", "backend", "testdata",
-			"units", filepath.FromSlash(golden)))
+		file, err := repofiles.Read(t, filepath.Join("internal/agent/backend/testdata/units", filepath.FromSlash(golden)))
 		if err != nil {
 			t.Fatal(err)
 		}

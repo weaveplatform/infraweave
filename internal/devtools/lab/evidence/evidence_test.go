@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // ids are test_cloudlab.py's IDS.
@@ -66,7 +67,7 @@ func TestUnitPublishedEvidenceNamesNoAccount(t *testing.T) {
 	var published strings.Builder
 	for _, name := range []string{"cleanup.json", "terraform.log"} {
 		path := filepath.Join(dir, evidence.Directory, name)
-		raw, err := os.ReadFile(path)
+		raw, err := repofiles.Read(t, path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -123,7 +124,7 @@ func TestUnitFailureDiagnosticsNeverPublishTheLabPrivateKey(t *testing.T) {
 	if err := evidence.Publish(dir, "terraform.log", text, nil); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(filepath.Join(dir, evidence.Directory, "terraform.log"))
+	raw, err := repofiles.Read(t, filepath.Join(dir, evidence.Directory, "terraform.log"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +253,7 @@ func TestUnitWritePrivate(t *testing.T) {
 	if err := evidence.WritePrivate(path, []byte("two")); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := repofiles.Read(t, path)
 	if err != nil || string(raw) != "two" {
 		t.Errorf("file holds %q, %v", raw, err)
 	}

@@ -14,6 +14,8 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/go-cmp/cmp"
 	"gopkg.in/yaml.v3"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 var update = flag.Bool("update", false, "rewrite golden files")
@@ -46,16 +48,17 @@ func writeFixtureDir(t *testing.T) string {
 
 func golden(t *testing.T, name string, got []byte) {
 	t.Helper()
-	path := filepath.Join("testdata", "golden", name)
+	path := filepath.Join("internal/devtools/specref/testdata/golden", name)
 	if *update {
-		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		out := filepath.Join(repofiles.Root(t), path)
+		if err := os.MkdirAll(filepath.Dir(out), 0o750); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, got, filePerm); err != nil {
+		if err := os.WriteFile(out, got, filePerm); err != nil {
 			t.Fatal(err)
 		}
 	}
-	want, err := os.ReadFile(path)
+	want, err := repofiles.Read(t, path)
 	if err != nil {
 		t.Fatalf("%v (run go test -update)", err)
 	}

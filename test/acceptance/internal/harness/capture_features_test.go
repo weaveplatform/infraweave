@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/cucumber/godog"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 const captureProbe = "INFRAWEAVE_CAPTURE_REPLAY_PROBE"
@@ -43,7 +45,7 @@ func TestUnitFeatureReplayRequiresExecutedScenario(t *testing.T) {
 			if !tc.success && !strings.Contains(string(output), "capture fixture executed 0/1 scenarios") {
 				t.Fatalf("probe failed outside the replay assertion: %s", output)
 			}
-			data, err := os.ReadFile(mainReport)
+			data, err := repofiles.Read(t, mainReport)
 			if err != nil || string(data) != "ordinary partition report" {
 				t.Fatal("capture replay overwrote the ordinary partition report")
 			}

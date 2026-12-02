@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/cucumber/godog"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func TestUnitScenarioCleanupFollowsAreaHooks(t *testing.T) {
@@ -34,7 +36,7 @@ func TestUnitScenarioCleanupFollowsAreaHooks(t *testing.T) {
 				})
 				sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 					areaRan = true
-					body, err := os.ReadFile(filepath.Join(w.Dir, "resource"))
+					body, err := repofiles.Read(t, filepath.Join(w.Dir, "resource"))
 					areaHadLiveDirectory = err == nil && string(body) == "still live"
 					if !areaHadLiveDirectory {
 						return ctx, fmt.Errorf("area resource removed before its cleanup: %w", err)

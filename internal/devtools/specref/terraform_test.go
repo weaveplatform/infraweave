@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 const terraformJSON = `{
@@ -54,7 +56,7 @@ func TestUnitParseTerraformSchema(t *testing.T) {
 func TestUnitFetchTerraformSchema(t *testing.T) {
 	var calls []string
 	run := func(_ context.Context, dir, name string, args ...string) ([]byte, error) {
-		main, err := os.ReadFile(filepath.Join(dir, "main.tf"))
+		main, err := repofiles.Read(t, filepath.Join(dir, "main.tf"))
 		if err != nil {
 			return nil, err
 		}

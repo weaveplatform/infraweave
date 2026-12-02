@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func run(t *testing.T, args ...string) (string, string, int) {
@@ -24,7 +25,7 @@ func run(t *testing.T, args ...string) (string, string, int) {
 // test/acceptance/cmd/fips-matrix prints, which its own test holds to the
 // same golden file.
 func TestUnitMatrixMatchesFIPSMatrixGolden(t *testing.T) {
-	golden, err := os.ReadFile(filepath.Join("testdata", "matrix.json"))
+	golden, err := repofiles.Read(t, filepath.Join("internal/devtools/lab/testdata", "matrix.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

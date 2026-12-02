@@ -3,17 +3,18 @@ package inputs_test
 import (
 	"bytes"
 	"encoding/json"
-	"os"
+	"io/fs"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/policies/internal/inputs"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func TestUnitCapturePreservesTypedFixtureShapesAndOriginalSamples(t *testing.T) {
-	files, err := filepath.Glob("../../../../test/fixtures/policy-inputs/*.json")
+	files, err := fs.Glob(repofiles.FS(t, "."), "test/fixtures/policy-inputs/*.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +31,7 @@ func TestUnitCapturePreservesTypedFixtureShapesAndOriginalSamples(t *testing.T) 
 		if kind == "ACCESS" {
 			continue
 		}
-		raw, err := os.ReadFile(file)
+		raw, err := repofiles.Read(t, file)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -80,7 +81,7 @@ func captureShape(v any) any {
 }
 
 func TestUnitCaptureStripsDeclaredPrivateValuesAndPreservesMetadata(t *testing.T) {
-	raw, err := os.ReadFile("../../../../test/fixtures/policy-inputs/plan-tracked-warn.json")
+	raw, err := repofiles.Read(t, "test/fixtures/policy-inputs/plan-tracked-warn.json")
 	if err != nil {
 		t.Fatal(err)
 	}
