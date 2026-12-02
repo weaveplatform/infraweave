@@ -4,23 +4,18 @@
 // A relative path is relative to the module root, not to the test's
 // package directory.
 //
-// Each read of a repository file outside the calling package is recorded
-// when INFRAWEAVE_TEST_READS names a directory, so that the selection plan
-// knows which packages a non-Go file selects. The calling package is the
-// test binary's starting working directory, which go test sets to the
-// package's directory. A read inside that directory, testdata included,
-// is not recorded, since a change there selects the package anyway; nor is
-// a read outside the module, such as of t.TempDir(). A read under a
-// subdirectory that holds a package of its own is recorded, as that
-// subdirectory's files belong to the other package. Walk, and a directory
-// listed through FS, record the directory, so a file added under it later
-// selects the walker. The module root itself is never recorded, as the
-// read map cannot name it.
+// When INFRAWEAVE_TEST_READS names a directory, each read of a module
+// file outside the calling package is recorded. The calling package is the
+// test binary's starting working directory. A read inside that directory,
+// testdata included, is not recorded, nor is a read outside the module,
+// such as of t.TempDir(). A subdirectory that holds a package or module of
+// its own is outside the calling package. Walk, and a directory listed
+// through FS, record the directory. The module root is never recorded, as
+// the read map cannot name it.
 //
-// Merge turns the recorded lines into the read map, reads.json, in the
-// format docs/testing/unit.md defines: schema 1, the commit, and for each
-// package directory the files its tests read and the directories they
-// walked, a directory under another listed one left out.
+// Merge turns the recorded lines into the read map, reads.json: schema 1,
+// the commit, and for each package directory the files its tests read and
+// the directories they walked.
 //
 // ref: docs/testing/unit.md
 //

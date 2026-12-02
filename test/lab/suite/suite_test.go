@@ -66,7 +66,7 @@ func TestUnitEverySuiteFileLoads(t *testing.T) {
 			t.Errorf("%s: target %s; every suite runs the process target until a deployed suite exists", s.Name, s.Target)
 		}
 		for _, r := range s.Roots {
-			if fi, err := os.Stat(filepath.Join("..", "..", "..", filepath.FromSlash(r))); err != nil || !fi.IsDir() {
+			if fi, err := fs.Stat(repofiles.FS(t, "."), r); err != nil || !fi.IsDir() {
 				t.Errorf("%s: root %s is no directory: %v", s.Name, r, err)
 			}
 		}

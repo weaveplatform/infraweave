@@ -14,8 +14,7 @@ import (
 	"strings"
 )
 
-// Schema is the read map's format; docs/testing/unit.md defines it and the
-// selection plan refuses any other.
+// Schema is the read map's format version, which must match its reader's.
 const Schema = 1
 
 // Map is reads.json.
@@ -29,8 +28,7 @@ type Map struct {
 }
 
 // Paths are what one package's tests read: files, and the directories
-// they walked, so a file added under one selects the package too. Both
-// are sorted and never null.
+// they walked. Both are sorted and never null.
 type Paths struct {
 	Files []string `json:"files"`
 	Dirs  []string `json:"dirs"`
@@ -44,7 +42,7 @@ var commitPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // Merge reads every .jsonl recording in dir and returns the read map for
 // commit. A directory under another one the same package walked is left
-// out, as the outer one already selects the package for it.
+// out, as the outer one covers it.
 func Merge(dir, commit string) (*Map, error) {
 	if !commitPattern.MatchString(commit) {
 		return nil, fmt.Errorf("%w: commit %q is not a full commit hash", ErrRecording, commit)
@@ -131,7 +129,8 @@ func sortedKeys(set map[string]bool) []string {
 }
 
 // clean reports whether p is a clean, relative, slash-separated path
-// inside the module other than its root, as the plan's reader requires.
+// inside the module other than its root; the read map's reader accepts
+// no other.
 func clean(p string) bool {
 	return p != "" && p != "." && p != ".." && path.Clean(p) == p && !path.IsAbs(p) &&
 		!strings.HasPrefix(p, "../") && !strings.Contains(p, `\`)

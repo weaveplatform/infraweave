@@ -22,9 +22,8 @@ import (
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-// capturesRoot is absolute, so that the harness, which takes paths
-// relative to this package, and test/repofiles, which takes them relative
-// to the module root, read the same directory.
+// capturesRoot is absolute so that it names one directory for readers
+// that resolve relative paths against different roots.
 var capturesRoot = func() string {
 	abs, err := filepath.Abs(filepath.Join(harness.RepoRoot, "test", "fixtures", "captures"))
 	if err != nil {

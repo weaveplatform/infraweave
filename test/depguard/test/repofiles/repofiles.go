@@ -1,6 +1,6 @@
 // Package repofiles breaks test-repofiles by importing an internal
-// package and the acceptance suite. Its os.ReadFile goes unreported: the
-// read ban covers _test.go files, not the test support code under test/.
+// package and the acceptance suite. Its os.ReadFile is not a _test.go
+// read, so the read ban leaves it alone.
 package repofiles
 
 import (
@@ -10,5 +10,4 @@ import (
 	_ "github.com/weaveplatform/infraweave/test/acceptance"
 )
 
-// Read reads p as any code may.
 func Read(p string) ([]byte, error) { return os.ReadFile(p) }

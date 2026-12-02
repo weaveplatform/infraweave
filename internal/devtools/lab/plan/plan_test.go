@@ -221,7 +221,7 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 			t.Parallel()
 			dir, base := fixtureRepo(t)
 			c.change(t, dir)
-			p, err := planner(dir).Plan(context.Background(), Settings{Base: base, Maps: fixtureMaps(t), Format: FormatJSON})
+			p, err := planner(t, dir).Plan(context.Background(), Settings{Base: base, Maps: fixtureMaps(t), Format: FormatJSON})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -323,7 +323,7 @@ func TestUnitPlanEverythingRules(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			dir, base := fixtureRepo(t)
-			p, err := planner(dir).Plan(context.Background(), c.setup(t, dir, base))
+			p, err := planner(t, dir).Plan(context.Background(), c.setup(t, dir, base))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -364,7 +364,7 @@ func TestUnitPlanDefaultBaseAndHead(t *testing.T) {
 	git(t, dir, "commit", "-q", "-am", "top")
 	head := git(t, dir, "rev-parse", "HEAD")
 	edit(t, dir, "internal/leaf/leaf.go")
-	p, err := planner(dir).Plan(context.Background(), Settings{Head: head, Maps: fixtureMaps(t)})
+	p, err := planner(t, dir).Plan(context.Background(), Settings{Head: head, Maps: fixtureMaps(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -378,10 +378,10 @@ func TestUnitPlanDefaultBaseAndHead(t *testing.T) {
 }
 
 func TestUnitPlanOutsideARepository(t *testing.T) {
-	if _, err := planner(t.TempDir()).Plan(context.Background(), Settings{}); err == nil {
+	if _, err := planner(t, t.TempDir()).Plan(context.Background(), Settings{}); err == nil {
 		t.Error("a plan outside a repository did not fail")
 	}
-	pl := planner(".")
+	pl := planner(t, ".")
 	pl.Catalog = func() (*suiteCatalog, error) { return nil, os.ErrNotExist }
 	if _, err := pl.Plan(context.Background(), Settings{}); err == nil {
 		t.Error("unreadable suite files did not fail the plan")
@@ -391,7 +391,7 @@ func TestUnitPlanOutsideARepository(t *testing.T) {
 func TestUnitPlanJSONAndText(t *testing.T) {
 	dir, base := fixtureRepo(t)
 	edit(t, dir, "internal/store/store.go")
-	p, err := planner(dir).Plan(context.Background(), Settings{Base: base, Maps: fixtureMaps(t)})
+	p, err := planner(t, dir).Plan(context.Background(), Settings{Base: base, Maps: fixtureMaps(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -447,7 +447,7 @@ func TestUnitPlanJSONAndText(t *testing.T) {
 
 func mustCatalog(t *testing.T) *suiteCatalog {
 	t.Helper()
-	c, err := catalog()
+	c, err := catalog(t)
 	if err != nil {
 		t.Fatal(err)
 	}

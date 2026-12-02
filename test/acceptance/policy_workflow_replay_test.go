@@ -168,9 +168,6 @@ func approvalCaptureFeature(t *testing.T) ([]byte, []string) {
 	return []byte(background), names
 }
 
-// captureWorkflow registers the capture workflow's steps. They read the
-// recorded captures as tb's reads, tb being the test that starts the
-// replay's feature workers.
 func captureWorkflow(tb testing.TB) func(*godog.ScenarioContext, *harness.World) {
 	return func(sc *godog.ScenarioContext, w *harness.World) {
 		registerCaptureWorkflow(sc, &captureWorkflowSteps{tb: tb, w: w})

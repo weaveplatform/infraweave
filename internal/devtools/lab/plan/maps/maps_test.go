@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 const commit = "0123456789abcdef0123456789abcdef01234567"
@@ -17,15 +19,32 @@ const commit = "0123456789abcdef0123456789abcdef01234567"
 // fixture reads the plan's fixture maps.
 func fixture(t *testing.T) (reads, features []byte) {
 	t.Helper()
-	dir := filepath.Join("..", "testdata", "maps")
+	dir := "internal/devtools/lab/plan/testdata/maps"
 	var err error
-	if reads, err = os.ReadFile(filepath.Join(dir, ReadsFile)); err != nil {
+	if reads, err = repofiles.Read(t, filepath.Join(dir, ReadsFile)); err != nil {
 		t.Fatal(err)
 	}
-	if features, err = os.ReadFile(filepath.Join(dir, FeaturesFile)); err != nil {
+	if features, err = repofiles.Read(t, filepath.Join(dir, FeaturesFile)); err != nil {
 		t.Fatal(err)
 	}
 	return reads, features
+}
+
+func TestUnitParseDecodesTheRepofilesReadsFixture(t *testing.T) {
+	recorded, err := repofiles.Read(t, "test/repofiles/testdata/reads.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, features := fixture(t)
+	m, err := Parse(recorded, features)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.Reads["internal/devtools/docscheck"]; !slices.Equal(got.Files, []string{"README.md", "docs/data/features.json"}) ||
+		!slices.Equal(got.Dirs, []string{"api", "docs"}) ||
+		!slices.Equal(m.Reads["internal/platform/httpkit/problem"].Files, []string{"docs/data/problems.json"}) {
+		t.Errorf("reads = %+v", m.Reads)
+	}
 }
 
 func TestUnitLoadDecodesTheFixtureMaps(t *testing.T) {

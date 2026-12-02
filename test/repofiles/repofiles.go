@@ -13,8 +13,7 @@ import (
 	"testing"
 )
 
-// EnvVar names the directory recorded runs write their reads to. The
-// merge queue's full unit and native runs set it.
+// EnvVar names the directory recorded runs write their reads to.
 const EnvVar = "INFRAWEAVE_TEST_READS"
 
 // Kind is what a recorded read touched.

@@ -14,9 +14,7 @@ import (
 	"testing/fstest"
 )
 
-// module writes a module to a temporary directory: the package a/b, with
-// testdata, a data directory and the package a/b/c below it, the package
-// docs/gen beside it, and a nested module a/b/m.
+// module writes a small module with nested packages to a temporary directory.
 func module(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()

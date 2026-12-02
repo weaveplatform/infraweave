@@ -11,8 +11,6 @@ import (
 
 const commit = "0123456789abcdef0123456789abcdef01234567"
 
-// TestUnitMergeMatchesTheFixture holds Merge to testdata/reads.json, the
-// fixture the selection plan's reader decodes too.
 func TestUnitMergeMatchesTheFixture(t *testing.T) {
 	m, err := Merge(filepath.Join(Root(t), "test", "repofiles", "testdata", "records"), commit)
 	if err != nil {

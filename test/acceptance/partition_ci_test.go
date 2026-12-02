@@ -290,7 +290,7 @@ func TestUnitCIMergeQueueRunsTheFullGate(t *testing.T) {
 	if err := yaml.Unmarshal(raw, &triggers); err != nil {
 		t.Fatal(err)
 	}
-	title, err := os.ReadFile("../../.github/workflows/pr-title-validation.yml")
+	title, err := repofiles.Read(t, ".github/workflows/pr-title-validation.yml")
 	if err != nil {
 		t.Fatal(err)
 	}

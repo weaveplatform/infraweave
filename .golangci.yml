@@ -525,8 +525,7 @@ linters:
               desc: test/lab/suite is the harness's and the lab's shared definition and imports neither
             - pkg: github.com/weaveplatform/infraweave/internal
               desc: test/lab/suite is the harness's and the lab's shared definition and imports neither
-        # every package's tests read the repository through
-        # test/repofiles, so it imports none of them
+        # any package's tests may import test/repofiles
         # ref: docs/testing/unit.md
         test-repofiles:
           files:
@@ -627,9 +626,7 @@ linters:
         linters:
           - forbidigo
 
-      # the harness and the other code under test/ that is not a _test.go
-      # file reads files as any code does; only tests read through
-      # test/repofiles, which records what they read
+      # the read ban covers _test.go files only
       - path-except: _test\.go$
         text: read repository files through test/repofiles
         linters:
