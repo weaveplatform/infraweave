@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
@@ -265,5 +266,60 @@ func TestAccTriggerDestroy(t *testing.T) {
 	w.stacks.err["Settings"] = errInjected
 	if err := destroy("network"); !errors.Is(err, errInjected) {
 		t.Errorf("a failed read = %v", err)
+	}
+}
+
+// dependants is a stack dependency graph that answers DependedOnBy with
+// its edges by upstream, or err.
+type dependants struct {
+	stacksapi.StackDependencies
+	by  map[kernel.ULID][]stacksapi.Dependency
+	err error
+}
+
+func (d *dependants) DependedOnBy(_ context.Context, _ kernel.AccountID, ids []kernel.ULID) (map[kernel.ULID][]stacksapi.Dependency, error) {
+	if d.err != nil {
+		return nil, d.err
+	}
+	out := map[kernel.ULID][]stacksapi.Dependency{}
+	for _, id := range ids {
+		if ds := d.by[id]; len(ds) > 0 {
+			out[id] = ds
+		}
+	}
+	return out, nil
+}
+
+// TestAccTriggerDestroyDependants refuses a destroy trigger on a stack
+// other stacks depend on with a *stacksapi.Undestroyable naming them,
+// creating no run; a stack with none goes on to the trigger's other
+// checks, and a failed read of the graph fails the trigger.
+func TestAccTriggerDestroyDependants(t *testing.T) {
+	w, _, ids := batchWorld(t)
+	graph := &dependants{by: map[kernel.ULID][]stacksapi.Dependency{
+		ids["storage"]: {
+			{Stack: stacksapi.Stack{ID: ids["network"], Slug: "network"}},
+			{Stack: stacksapi.Stack{ID: ids["held"], Slug: "held"}},
+		},
+	}}
+	s := trigger.New(trigger.Deps{
+		DB: w.db, Stacks: w.stacks, Lifecycle: w.lc, Destroys: w.store, Dependants: graph,
+	})
+	runs := count(t, w.db, "runs", w.acct)
+	_, err := s.DestroyTrigger(t.Context(), w.alice(), "storage")
+	if u, ok := errors.AsType[*stacksapi.Undestroyable](err); !ok ||
+		u.Detail != "Stacks depend on storage: network, held; delete their dependencies first." {
+		t.Errorf("the destroy trigger of a depended-on stack = %v", err)
+	}
+	if n := count(t, w.db, "runs", w.acct); n != runs {
+		t.Errorf("%d runs after a refused destroy trigger, want %d", n, runs)
+	}
+	_, err = s.DestroyTrigger(t.Context(), w.alice(), "network")
+	if u, ok := errors.AsType[*stacksapi.Undestroyable](err); !ok || !strings.Contains(u.Detail, "manages no resources") {
+		t.Errorf("the destroy trigger of a stack without dependants = %v", err)
+	}
+	graph.err = errInjected
+	if _, err := s.DestroyTrigger(t.Context(), w.alice(), "storage"); !errors.Is(err, errInjected) {
+		t.Errorf("a failed read of the graph = %v", err)
 	}
 }

@@ -203,9 +203,33 @@ func TestUnitRelyingPartyRefusals(t *testing.T) {
 	}
 
 	for _, u := range []string{"", "iw.test", "ftp://iw.test", "https://"} {
-		if _, err := mfa.NewRelyingParty(u, "infraweave"); err == nil {
-			t.Errorf("NewRelyingParty(%q) succeeded", u)
+		if _, err := mfa.NewRelyingParty(u, "infraweave"); !errors.Is(err, mfa.ErrPublicURL) {
+			t.Errorf("NewRelyingParty(%q) = %v, want ErrPublicURL", u, err)
 		}
+	}
+}
+
+// TestUnitRelyingPartyHost checks that a public URL whose host is an IP
+// address has no relying party, as WebAuthn names one only by a domain
+// name, and that localhost, a domain name, has one.
+func TestUnitRelyingPartyHost(t *testing.T) {
+	for _, u := range []string{"http://172.17.0.1:8765", "https://127.0.0.1", "http://[::1]:8080"} {
+		if rp, err := mfa.NewRelyingParty(u, "infraweave"); rp != nil || !errors.Is(err, mfa.ErrNoRelyingParty) {
+			t.Errorf("NewRelyingParty(%q) = %v, %v, want ErrNoRelyingParty", u, rp, err)
+		}
+	}
+	rp, err := mfa.NewRelyingParty("http://localhost:8080", "infraweave")
+	if err != nil {
+		t.Fatalf("localhost: %v", err)
+	}
+	m := mfa.Member{ID: kernel.NewMemberID(), Login: "alice", Name: "Alice"}
+	opts, _, err := rp.BeginRegistration(m, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var creation protocol.CredentialCreation
+	if err := json.Unmarshal(opts, &creation); err != nil || creation.Response.RelyingParty.ID != "localhost" {
+		t.Errorf("localhost's relying party = %+v, %v", creation.Response.RelyingParty, err)
 	}
 }
 
