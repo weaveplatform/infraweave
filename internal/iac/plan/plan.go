@@ -94,6 +94,12 @@ type Delta struct {
 type Plan struct {
 	Changes []Change
 	Delta   Delta
+	// Changed is each resource of resource_changes the plan would
+	// change, in the order the plan lists them: every change whose type
+	// is neither NOOP nor READ. A drift detection run reports these,
+	// whether a resource was changed outside the tool or its code
+	// changed.
+	Changed []Changed
 	// Drift is resource_drift's resources in the order the plan lists
 	// them, nil when the refresh found none.
 	Drift []Drifted
@@ -105,8 +111,26 @@ type Plan struct {
 }
 
 // DriftFound reports whether the plan's refresh found a resource changed
-// outside the tool, which is what a drift detection run reports.
+// outside the tool.
 func (p Plan) DriftFound() bool { return len(p.Drift) > 0 }
+
+// Changed is one resource the plan would change, as resource_changes
+// lists it. It holds no attribute values, so no sensitive value reaches
+// its readers.
+type Changed struct {
+	Address string
+	// Mode is managed or data.
+	Mode string
+	// Type is the resource type, such as aws_instance.
+	Type string
+	Name string
+	// Provider is the provider's source address, such as
+	// registry.terraform.io/hashicorp/aws.
+	Provider string
+	// Actions are what the plan would do, as the tool names them, such
+	// as update, or delete then create for a replacement.
+	Actions []string
+}
 
 // Drifted is one resource the plan's refresh found changed outside the
 // tool, as resource_drift lists it. It holds no attribute values, so no
@@ -155,6 +179,9 @@ type resourceChange struct {
 	Address         string          `json:"address"`
 	PreviousAddress string          `json:"previous_address"` //nolint:tagliatelle // Terraform's spelling
 	Mode            string          `json:"mode"`
+	Type            string          `json:"type"`
+	Name            string          `json:"name"`
+	Provider        string          `json:"provider_name"` //nolint:tagliatelle // Terraform's spelling
 	Change          resourceActions `json:"change"`
 }
 
@@ -240,6 +267,12 @@ func Parse(r io.Reader) (Plan, error) {
 			c.PreviousAddress, c.Metadata.Moved = &rc.PreviousAddress, true
 		}
 		p.Changes = append(p.Changes, c)
+		if c.Metadata.Type != TypeNoop && c.Metadata.Type != TypeRead {
+			p.Changed = append(p.Changed, Changed{
+				Address: rc.Address, Mode: rc.Mode, Type: rc.Type, Name: rc.Name,
+				Provider: rc.Provider, Actions: rc.Change.Actions,
+			})
+		}
 		if rc.Mode == "data" {
 			continue
 		}

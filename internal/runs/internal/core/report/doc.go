@@ -31,15 +31,15 @@
 // detecting run, and so does a destroy run's succeeded report of
 // DESTROYING, which leaves its stack no outputs either. A drift
 // detection run the plan decision finishes reads the plan.json it
-// recorded, through iac/plan; it makes the addresses the plan would
+// recorded, through iac/plan; it makes the resources the plan would
 // change, each change but a no-op or a read, the stack's drifted
 // resources, each one already marked keeping the time it was first
 // marked, with the run the stack's detecting run, or clears the stack's
-// marks when the plan would change none; when the plan's refresh found
-// resources changed outside the tool it appends runsapi.DriftDetected to
-// Events, the stack its subject, and with or without them it hands the
-// run's runsapi.Drift to each hook BindDriftHooks bound, all in the
-// decision's transaction. A plan this server cannot read as a single
+// marks when the plan would change none; when there are any it appends
+// runsapi.DriftDetected to Events, the stack its subject, naming them,
+// and with or without them it hands them as the run's runsapi.Drift to
+// each hook BindDriftHooks bound, all in the decision's transaction.
+// What the plan's refresh found decides none of these. A plan this server cannot read as a single
 // plan, such as a Terragrunt units plan, finds none and leaves the
 // stack's marks as they are, as a drift detection run that fails does.
 //

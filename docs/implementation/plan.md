@@ -2745,7 +2745,10 @@ from the moment its upstream run is created
    them through `stacksapi.StackStatus`, the run changes view lists a
    drift run's planned changes in the `DRIFT` phase alone and sets
    `ManagedEntityV2.drifted` (C316), and `runsapi.DriftedResources`
-   serves the marks to P22. A schedule on a stack that uses the public
+   serves the marks to P22. The same set decides `drift_detected` and
+   the reconciliation run: a drift run that marks anything raises the
+   event, naming those resources, and with reconcile creates the run
+   (C320). A schedule on a stack that uses the public
    worker pool creates no run on Spacelift (C318).
    Operations:
    `stackIntegrationDriftDetectionCreate`,

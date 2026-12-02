@@ -84,6 +84,15 @@ func Recorded(dir string) ([]PlanCase, error) {
 	all.Delta = plan.Delta{
 		Add: 3, Change: 1, Delete: 3, Import: 1, Move: 1, Forget: 1, Resources: 7, Outputs: true,
 	}
+	all.Changed = []plan.Changed{
+		builtin("add", "create"),
+		builtin("change", "update"),
+		builtin("delete", "delete"),
+		builtin("forget", "forget"),
+		builtin("imported", "no-op"),
+		builtin("replace", "delete", "create"),
+		builtin("replace_first", "create", "delete"),
+	}
 	none := planned(
 		change("terraform_data.change", plan.TypeNoop),
 		change("terraform_data.delete", plan.TypeNoop),
@@ -106,6 +115,16 @@ func Recorded(dir string) ([]PlanCase, error) {
 	}
 	slices.SortFunc(cases, func(a, b PlanCase) int { return strings.Compare(a.Name, b.Name) })
 	return cases, nil
+}
+
+// builtin is the terraform_data resource name as a plan that takes
+// actions on it lists it among the resources it would change. Both tools
+// name its provider alike.
+func builtin(name string, actions ...string) plan.Changed {
+	return plan.Changed{
+		Address: "terraform_data." + name, Mode: "managed", Type: "terraform_data", Name: name,
+		Provider: "terraform.io/builtin/terraform", Actions: actions,
+	}
 }
 
 // Drifted are the plan cases of a vendor's recorded drift plans in dir,
@@ -133,6 +152,10 @@ func Drifted(dir, registry string) ([]PlanCase, error) {
 	)
 	repair.Delta = plan.Delta{Add: 1, Resources: 8, Outputs: true}
 	repair.Drift = drift
+	repair.Changed = []plan.Changed{{
+		Address: "local_file.rendered", Mode: "managed", Type: "local_file", Name: "rendered",
+		Provider: registry + "/hashicorp/local", Actions: []string{"create"},
+	}}
 	refreshOnly := plan.Plan{
 		Changes: []plan.Change{}, Delta: plan.Delta{Resources: 8, Outputs: true},
 		Drift: drift, RefreshOnly: true,

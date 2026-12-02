@@ -28,6 +28,12 @@ func moved(address, from string, t plan.Type) plan.Change {
 	return c
 }
 
+// changed is a.b, a managed resource a document names by address alone,
+// as a plan that takes actions on it would change it.
+func changed(address string, actions ...string) []plan.Changed {
+	return []plan.Changed{{Address: address, Mode: "managed", Actions: actions}}
+}
+
 // changes is a format 1.2 document of resource changes, the JSON array's
 // members.
 func changes(members string) string {
@@ -44,6 +50,7 @@ var parsed = map[string]struct {
 		want: plan.Plan{
 			Changes: []plan.Change{planned("a.b", plan.TypeCreateAfterForgotten)},
 			Delta:   plan.Delta{Add: 1, Forget: 1},
+			Changed: changed("a.b", "create", "forget"),
 		},
 	},
 	"an import that also updates": {
@@ -52,6 +59,7 @@ var parsed = map[string]struct {
 		want: plan.Plan{
 			Changes: []plan.Change{planned("a.b", plan.TypeImport)},
 			Delta:   plan.Delta{Change: 1, Import: 1},
+			Changed: changed("a.b", "update"),
 		},
 	},
 	"an importing of null": {
@@ -60,6 +68,7 @@ var parsed = map[string]struct {
 		want: plan.Plan{
 			Changes: []plan.Change{planned("a.b", plan.TypeChange)},
 			Delta:   plan.Delta{Change: 1},
+			Changed: changed("a.b", "update"),
 		},
 	},
 	"a previous address that is its own": {
@@ -73,15 +82,19 @@ var parsed = map[string]struct {
 		want: plan.Plan{
 			Changes: []plan.Change{moved("module.m.a.b", "a.b", plan.TypeChange)},
 			Delta:   plan.Delta{Change: 1, Move: 1},
+			Changed: changed("module.m.a.b", "update"),
 		},
 	},
 	"data sources, which are listed but never counted": {
 		doc: changes(`{"address":"data.a.b","mode":"data","change":{"actions":["read"]}},
 			{"address":"data.a.c","previous_address":"data.a.d","mode":"data",
 			"change":{"actions":["read"],"importing":{"id":"x"}}}`),
-		want: plan.Plan{Changes: []plan.Change{
-			planned("data.a.b", plan.TypeRead), moved("data.a.c", "data.a.d", plan.TypeImport),
-		}},
+		want: plan.Plan{
+			Changes: []plan.Change{
+				planned("data.a.b", plan.TypeRead), moved("data.a.c", "data.a.d", plan.TypeImport),
+			},
+			Changed: []plan.Changed{{Address: "data.a.c", Mode: "data", Actions: []string{"read"}}},
+		},
 	},
 	"managed resources in modules below the root": {
 		doc: `{"format_version":"1.2","prior_state":{"values":{"root_module":{
@@ -118,6 +131,7 @@ var parsed = map[string]struct {
 		want: plan.Plan{
 			Changes: []plan.Change{planned("a.b", plan.TypeChange)},
 			Delta:   plan.Delta{Change: 1},
+			Changed: changed("a.b", "update"),
 			Drift: []plan.Drifted{
 				{
 					Address: "a.b", Mode: "managed", Type: "a", Name: "b",

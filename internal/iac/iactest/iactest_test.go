@@ -158,8 +158,8 @@ func TestUnitProblemsPlanFindings(t *testing.T) {
 			}},
 			want: []string{
 				"c: ParsePlan = {Changes:[] Delta:{Add:0 Change:0 Delete:0 Import:0 Move:0 " +
-					"Forget:0 Resources:0 Outputs:false} Drift:[] RefreshOnly:false}, <nil>, want {Changes:[] Delta:{Add:0 " +
-					"Change:0 Delete:0 Import:0 Move:0 Forget:0 Resources:0 Outputs:true} Drift:[] RefreshOnly:false}",
+					"Forget:0 Resources:0 Outputs:false} Changed:[] Drift:[] RefreshOnly:false}, <nil>, want {Changes:[] Delta:{Add:0 " +
+					"Change:0 Delete:0 Import:0 Move:0 Forget:0 Resources:0 Outputs:true} Changed:[] Drift:[] RefreshOnly:false}",
 			},
 		},
 		"keeps state between plans": {
@@ -187,9 +187,9 @@ func TestUnitProblemsPlanFindings(t *testing.T) {
 				"a plan past MaxSize: ParsePlan = other, want " + plan.ErrTooLarge.Error(),
 				"a plan that is not JSON: ParsePlan = other, want " + plan.ErrMalformed.Error(),
 				"an empty plan: ParsePlan = {Changes:[] Delta:{Add:0 Change:0 Delete:0 " +
-					"Import:0 Move:0 Forget:0 Resources:0 Outputs:false} Drift:[] RefreshOnly:false}, other, want " +
+					"Import:0 Move:0 Forget:0 Resources:0 Outputs:false} Changed:[] Drift:[] RefreshOnly:false}, other, want " +
 					"{Changes:[] Delta:{Add:0 Change:0 Delete:0 Import:0 Move:0 Forget:0 " +
-					"Resources:0 Outputs:false} Drift:[] RefreshOnly:false}",
+					"Resources:0 Outputs:false} Changed:[] Drift:[] RefreshOnly:false}",
 				"c: ParsePlan = other, want " + plan.ErrMalformed.Error(),
 			},
 		},

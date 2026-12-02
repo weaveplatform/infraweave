@@ -2354,6 +2354,18 @@
       "status": "resolved"
     },
     {
+      "id": "C320",
+      "kind": "capture",
+      "area": "Scheduling, drift and dependencies (report 18)",
+      "question": "Which findings of a drift detection run's plan count as the drift that fires its webhooks and, with reconcile on, triggers the reconciliation run: resources under `resource_drift`, resources `resource_changes` would change, or both? Settled by maintainer decision of 2026-12-02 from Spacelift's documentation and schema, with Spacelift parity unverified: the same set as the drift marks (C307), every address under `resource_changes` whose action is anything but no-op or read. A drift detection run that marks anything raises infraweave's `drift_detected` event, naming those resources, and with reconcile on creates the reconciliation run, so a change of code alone does both. `resource_drift` alone triggers nothing. The drift documentation says reconciliation follows drift detection, which it defines as \"checking for any changes\"",
+      "howToCapture": "Enable reconcile on a drift detection schedule, change only the stack's code on its tracked commit, let a drift detection run finish, and read the stack's runs and the run webhooks sent",
+      "blocks": "which drift detection runs raise drift_detected and trigger reconciliation",
+      "reports": [
+        "docs/research/reference/18-scheduling-drift-dependencies.md"
+      ],
+      "status": "resolved"
+    },
+    {
       "id": "C169",
       "kind": "capture",
       "area": "Events, notifications and audit (report 19)",
