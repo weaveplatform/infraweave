@@ -117,3 +117,36 @@ func TestAccServeDatabase(t *testing.T) {
 	}
 	until(t, "serve to close its pool", func() bool { return sessions(t, observer, "true") == 0 })
 }
+
+// TestAccServeAddressPublicURL checks that a server whose public URL's
+// host is an IP address, as a lab's Docker gateway or a local setup gives
+// it, starts and passes readiness: WebAuthn has no relying party there, so
+// security keys alone are unavailable.
+func TestAccServeAddressPublicURL(t *testing.T) {
+	observer := sqltest.Open(t)
+	c := local(t)
+	c.Database.URL = observer.Primary().Config().ConnString()
+	c.Server.AdminListen = freeAddr(t)
+	c.Server.PublicURL = "http://172.17.0.1:8765"
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- Run(ctx, c, discard(), ModeAll) }()
+	readyz := "http://" + c.Server.AdminListen + "/readyz"
+	until(t, "serve to be ready", func() bool {
+		select {
+		case err := <-done:
+			t.Fatalf("Serve stopped at startup: %v", err)
+		default:
+		}
+		return answers(t, readyz)
+	})
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Serve: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Serve did not stop")
+	}
+}

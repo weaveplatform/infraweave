@@ -28,6 +28,10 @@ import (
 // attestation is a few kilobytes.
 const maxCeremonyBody = 64 << 10
 
+// noRelyingParty is the detail of a security key operation on a server
+// whose public URL has no domain name to be WebAuthn's relying party.
+const noRelyingParty = "Security keys are unavailable on this server: WebAuthn needs its public URL to have a domain name, not an IP address, as its host."
+
 // MFA serves a member's security key ceremonies beside the APIs: the page
 // a held sign-in sends its browser to, and the WebAuthn ceremonies, for
 // the member of the browser's held sign-in or else of its session.
@@ -341,7 +345,8 @@ func (m MFA) read(w http.ResponseWriter, r *http.Request, optional bool) ([]byte
 // no member and for a cloned key, 404 for a challenge that is not the
 // holder's live one, 409 for a held sign-in's second key or an assertion
 // without a key, 409 already-exists for a registered credential, and 422
-// for a name, attestation or ceremony the relying party refuses.
+// for a name, attestation or ceremony the relying party refuses, or for a
+// server without one.
 func ceremonyFailure(w http.ResponseWriter, r *http.Request, err error) {
 	var p problem.Problem
 	fe, isField := errors.AsType[*organization.FieldError](err)
@@ -367,6 +372,8 @@ func ceremonyFailure(w http.ResponseWriter, r *http.Request, err error) {
 		p = problem.ValidationFailed.New(fe.Error())
 	case errors.Is(err, mfa.ErrAttestation), errors.Is(err, mfa.ErrCeremony):
 		p = problem.ValidationFailed.New(err.Error())
+	case errors.Is(err, mfa.ErrNoRelyingParty):
+		p = problem.ValidationFailed.New(noRelyingParty)
 	case errors.Is(err, kernel.ErrUnavailable):
 		p = problem.ServiceUnavailable.New("Security keys are unavailable for the moment. Try again shortly.")
 	default:

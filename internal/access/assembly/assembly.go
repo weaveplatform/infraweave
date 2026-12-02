@@ -288,11 +288,18 @@ func New(d Deps) (*Domain, error) {
 		Store: store, Features: d.Features, Drop: auth.Cache().Drop,
 		SessionMaxAge: d.Settings.Session.MaxAge, SessionIdle: d.Settings.Session.IdleTimeout, Now: now,
 	})
-	// Without a public URL there is no origin for a ceremony to come from,
-	// so no relying party, and every ceremony is refused.
+	// Without a public URL whose host is a domain name there is no relying
+	// party, so security keys are unavailable and the service refuses their
+	// ceremonies and enforcement; the rest of the server still serves, as
+	// a lab or local setup reached at an IP address needs.
 	var party *mfa.RelyingParty
 	if d.PublicURL != "" {
-		if party, err = mfa.NewRelyingParty(d.PublicURL, "infraweave"); err != nil {
+		party, err = mfa.NewRelyingParty(d.PublicURL, "infraweave")
+		switch {
+		case errors.Is(err, mfa.ErrNoRelyingParty):
+			slog.Warn("security keys are unavailable: server.public_url's host is an IP address, not a domain name",
+				"public_url", d.PublicURL)
+		case err != nil:
 			return nil, fmt.Errorf("%w: server.public_url: %w", ErrConfig, err)
 		}
 	}
