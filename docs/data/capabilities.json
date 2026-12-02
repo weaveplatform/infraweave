@@ -933,7 +933,7 @@
         "phase": "P5",
         "also": "P4b (`stackRoleBindings`), P6, P7, P8, P9, P11, P12, P12b, P13, P15, P16, P18, P20b, P22, P6b (`stackSyncCommit`, `stackSetCurrentCommit`)",
         "state": "partial",
-        "notes": "`stacks`, `stack`, `stackCreate`, `stackUpdate`, `stackDelete`, `stackReslug`, `stackDisable`, `stackEnable`, `stackLock`, `stackUnlock` and `starSet` are served (P5), the list holding only the stacks of reachable spaces; `stackRoleBindings` lists a stack's role bindings (P4b), which stay where they are when the stack moves and go when it is deleted; `stackRuns`, `stackRunsInRange`, `stackProposedRuns`, `stackTasks` and `stackRun` are served by the runs domain (P7), newest first; a stack answers its blocking run's `delta` while that run waits in `UNCONFIRMED` (P9), and the `outputs` of its last applied tracked run, with no value for a sensitive output (P10); the rest of P5 serves search, labels, the version catalogue and the vendor options; `stackConfigElement`, `stackConfigAdd`, `stackConfigSet`, `stackConfigDelete` and `stackAttachableContexts` are served by the configuration domain (P6); `stackSyncCommit` and `stackSetCurrentCommit` set a stack's branch head and tracked commit from its raw Git repository (P6b), which the vcs domain also sets when a stack's source changes; `stackDelete` with `destroyResources` answers the stack `deleting` and queues a `DESTROY` run on its tracked commit, the stack running nothing else until that run ends, and deleted when it finishes (P10); a stack keeps its state when `manageState`, or a Terragrunt stack's `useStateManagement`, says so at its creation, which a run's runtime configuration does not change; `stackCreate`'s `stackObjectID` imports an upload into the new stack, and `stackManagedStateImport` into one the caller locked with no tracked run, task or destroy run under way; `stateUploadUrl` and `stateDownloadUrl` sign URLs sent with no credential for 15 minutes, an upload no import takes expiring after a day; `stackManagedStateRollback` makes a past version current as a new version, the stack's `isStateRollback` until the next write, and `stackSearchManagedStateVersions` pages its versions; `externalStateAccessEnabled`, which needs managed state, lets API credentials and other stacks' runs read the state through the `http` backend; a Terragrunt stack keeps a state workspace per unit, and non-current versions are deleted after `state.noncurrent_retention` (P11); a stack's `oidcAudiences` adds audiences to its runs' federation tokens, and its label `feature:aws_oidc_session_tagging` adds AWS session tags (P15, DV-141); schedules, dependencies and webhooks land with their own phases"
+        "notes": "`stacks`, `stack`, `stackCreate`, `stackUpdate`, `stackDelete`, `stackReslug`, `stackDisable`, `stackEnable`, `stackLock`, `stackUnlock` and `starSet` are served (P5), the list holding only the stacks of reachable spaces; `stackRoleBindings` lists a stack's role bindings (P4b), which stay where they are when the stack moves and go when it is deleted; `stackRuns`, `stackRunsInRange`, `stackProposedRuns`, `stackTasks` and `stackRun` are served by the runs domain (P7), newest first; a stack answers its blocking run's `delta` while that run waits in `UNCONFIRMED` (P9), and the `outputs` of its last applied tracked run, with no value for a sensitive output (P10); the rest of P5 serves search, labels, the version catalogue and the vendor options; `stackConfigElement`, `stackConfigAdd`, `stackConfigSet`, `stackConfigDelete` and `stackAttachableContexts` are served by the configuration domain (P6); `stackSyncCommit` and `stackSetCurrentCommit` set a stack's branch head and tracked commit from its raw Git repository (P6b), which the vcs domain also sets when a stack's source changes; `stackDelete` with `destroyResources` answers the stack `deleting` and queues a `DESTROY` run on its tracked commit, the stack running nothing else until that run ends, and deleted when it finishes (P10); a stack keeps its state when `manageState`, or a Terragrunt stack's `useStateManagement`, says so at its creation, which a run's runtime configuration does not change; `stackCreate`'s `stackObjectID` imports an upload into the new stack, and `stackManagedStateImport` into one the caller locked with no tracked run, task or destroy run under way; `stateUploadUrl` and `stateDownloadUrl` sign URLs sent with no credential for 15 minutes, an upload no import takes expiring after a day; `stackManagedStateRollback` makes a past version current as a new version, the stack's `isStateRollback` until the next write, and `stackSearchManagedStateVersions` pages its versions; `externalStateAccessEnabled`, which needs managed state, lets API credentials and other stacks' runs read the state through the `http` backend; a Terragrunt stack keeps a state workspace per unit, and non-current versions are deleted after `state.noncurrent_retention` (P11); a stack's `oidcAudiences` adds audiences to its runs' federation tokens, and its label `feature:aws_oidc_session_tagging` adds AWS session tags (P15, DV-141); scheduled runs, tasks and deletes, drift detection configuration and stack dependencies with their references are served (P16), a dependency's change needing `SPACE_ADMIN` on its dependant's space; webhooks land with their own phase"
       }
     },
     {
@@ -1496,7 +1496,8 @@
         "lowestTier": "Business",
         "apiPhase": "P16",
         "providerPhase": "P24",
-        "state": "missing"
+        "state": "partial",
+        "notes": "The drift detection API operations it calls have passing success, denial and failure acceptance (P16, [delivery audit](../implementation/scheduling-delivery.md)). The computed state is partial because native Terraform provider execution remains P24; this record does not claim that the provider resource exists."
       }
     },
     {
@@ -1846,7 +1847,8 @@
         "lowestTier": "Business",
         "apiPhase": "P16",
         "providerPhase": "P24",
-        "state": "stub"
+        "state": "partial",
+        "notes": "The scheduled delete API operations it calls have passing success, denial and failure acceptance (P16, [delivery audit](../implementation/scheduling-delivery.md)). The computed state is partial because native Terraform provider execution remains P24; this record does not claim that the provider resource exists."
       }
     },
     {
@@ -1864,7 +1866,8 @@
         "lowestTier": "Business",
         "apiPhase": "P16",
         "providerPhase": "P24",
-        "state": "stub"
+        "state": "partial",
+        "notes": "The scheduled run API operations it calls have passing success, denial and failure acceptance (P16, [delivery audit](../implementation/scheduling-delivery.md)). The computed state is partial because native Terraform provider execution remains P24; this record does not claim that the provider resource exists."
       }
     },
     {
@@ -1882,7 +1885,8 @@
         "lowestTier": "Business",
         "apiPhase": "P16",
         "providerPhase": "P24",
-        "state": "stub"
+        "state": "partial",
+        "notes": "The scheduled task API operations it calls have passing success, denial and failure acceptance (P16, [delivery audit](../implementation/scheduling-delivery.md)). The computed state is partial because native Terraform provider execution remains P24; this record does not claim that the provider resource exists."
       }
     },
     {
@@ -1993,7 +1997,8 @@
         "lowestTier": "Free",
         "apiPhase": "P16",
         "providerPhase": "P24",
-        "state": "stub"
+        "state": "partial",
+        "notes": "The stack dependency API operations it calls have passing success, denial and failure acceptance (P16, [delivery audit](../implementation/scheduling-delivery.md)). The computed state is partial because native Terraform provider execution remains P24; this record does not claim that the provider resource exists."
       }
     },
     {
@@ -2011,7 +2016,8 @@
         "lowestTier": "Free",
         "apiPhase": "P16",
         "providerPhase": "P24",
-        "state": "missing"
+        "state": "partial",
+        "notes": "The stack dependency reference API operations it calls have passing success, denial and failure acceptance (P16, [delivery audit](../implementation/scheduling-delivery.md)). The computed state is partial because native Terraform provider execution remains P24; this record does not claim that the provider resource exists."
       }
     },
     {
@@ -2613,7 +2619,9 @@
         "plan": "Business [C] 2026-11-17; Starter+ [D]",
         "tierFeatures": "none",
         "rootFields": "1 [S]",
-        "calls": ["stack"],
+        "calls": [
+          "stack"
+        ],
         "notes": "The operation map records no call; the read reuses the resource's `stack` query [S] [`data_drift_detection.go`](https://github.com/spacelift-io/terraform-provider-spacelift/blob/c72b9bd2f3c3/spacelift/data_drift_detection.go#L54-L62)"
       },
       "infraweave": {
@@ -2621,7 +2629,8 @@
         "lowestTier": "Business",
         "apiPhase": "P16",
         "providerPhase": "P24",
-        "state": "stub"
+        "state": "partial",
+        "notes": "The drift detection API operations it calls have passing success, denial and failure acceptance (P16, [delivery audit](../implementation/scheduling-delivery.md)). The computed state is partial because native Terraform provider execution remains P24; this record does not claim that the provider data source exists."
       }
     },
     {
@@ -3025,7 +3034,8 @@
         "lowestTier": "Business",
         "apiPhase": "P16",
         "providerPhase": "P24",
-        "state": "stub"
+        "state": "partial",
+        "notes": "The scheduled delete API operations it calls have passing success, denial and failure acceptance (P16, [delivery audit](../implementation/scheduling-delivery.md)). The computed state is partial because native Terraform provider execution remains P24; this record does not claim that the provider data source exists."
       }
     },
     {
@@ -3043,7 +3053,8 @@
         "lowestTier": "Business",
         "apiPhase": "P16",
         "providerPhase": "P24",
-        "state": "stub"
+        "state": "partial",
+        "notes": "The scheduled run API operations it calls have passing success, denial and failure acceptance (P16, [delivery audit](../implementation/scheduling-delivery.md)). The computed state is partial because native Terraform provider execution remains P24; this record does not claim that the provider data source exists."
       }
     },
     {
@@ -3061,7 +3072,8 @@
         "lowestTier": "Business",
         "apiPhase": "P16",
         "providerPhase": "P24",
-        "state": "stub"
+        "state": "partial",
+        "notes": "The scheduled task API operations it calls have passing success, denial and failure acceptance (P16, [delivery audit](../implementation/scheduling-delivery.md)). The computed state is partial because native Terraform provider execution remains P24; this record does not claim that the provider data source exists."
       }
     },
     {
