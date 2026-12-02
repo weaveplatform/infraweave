@@ -1,6 +1,6 @@
 # Test strategy
 
-Status: target strategy, owned by Epic UNIT #1019 (with UNIT-01 #1034 and UNIT-03 #1036), Epic LAB #1018 and Epic ACC #1043; today every pull request runs every unit package on three operating systems, all eight partitions, FIPS and both lab batches, with no change-based selection and no merge queue.
+Status: target strategy, owned by Epic UNIT #1019 (with UNIT-01 #1034 and UNIT-03 #1036), Epic LAB #1018 and Epic ACC #1043; today every pull request runs every unit package on three operating systems, all eight partitions, FIPS and both lab batches, with no change-based selection; `quality-gate.yml` runs in full on `merge_group`, and the queue gates merges once a maintainer turns on the ruleset below.
 
 This directory records, for each test scenario, what it proves, when it
 runs, what selects it and what counts as a pass. Decision
@@ -107,6 +107,46 @@ gate: 95% in total and 90% per package, merged across unit runs on three
 operating systems and every acceptance run, as `.testcoverage.yml` sets.
 It also runs every FIPS shard. The queue's auto-merge replaces
 `auto-merge.yml`.
+
+`quality-gate.yml` runs on `merge_group` with the same jobs as on a pull
+request, each in full: the runner images build whatever the diff, every
+FIPS shard in the catalogue runs and `fips-only` requires all of them, and
+`coverage` enforces 95/90 on the merge commit. Until #1056 turns selection
+on, a pull request still runs the full gate too, and the coverage gate
+with it.
+
+Dependency pull requests enter the queue through GitHub's auto-merge,
+turned on by what opens them: `deps-refresh.yml` for `deps/refresh`,
+`tools/runnerimages/pr.sh` for `deps/runner-image-inputs` and
+`deps/runner-image-pins`, and `dependabot-auto-merge.yml` for
+`dependabot/*`, which reads only the pull request's metadata and never
+checks out its code. The queue makes the merge, so push workflows on
+`main` run after it.
+
+### Repository settings
+
+A maintainer sets these by hand; no workflow changes repository settings.
+
+- **General.** "Allow auto-merge" on. Squash merging is the only merge
+  method the ruleset allows.
+- **Ruleset** on the default branch, enforcement active, no bypass:
+  - *Require merge queue*: merge method squash; build concurrency 5;
+    minimum group size 1; maximum group size 3; wait 5 minutes to meet
+    the minimum group size; "Require all queue entries to pass required
+    checks" on, so a failing entry leaves the group and the entries
+    behind it are rebuilt without it; status check timeout 120 minutes,
+    above the longest chain of job budgets in the gate (`fips-unit` 20,
+    a FIPS shard 75 and `fips-only` 5).
+  - *Require status checks to pass*: `Quality gate` from GitHub Actions.
+    "Require branches to be up to date" off: the queue tests the merge
+    commit with the branch already on top of `main`.
+  - *Require a pull request before merging*: no approvals required;
+    allowed merge methods squash.
+
+`Quality gate` is the only required check, on both `pull_request` and
+`merge_group`. It fails when any job it needs failed or was cancelled,
+and passes a skipped `images` job only when the diff left the image
+definitions alone, which never happens in the queue.
 
 A pull request runs only its plan, FIPS shards included. The queue reports
 each test that failed outside the PR's selection, and each one is a

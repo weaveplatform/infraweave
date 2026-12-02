@@ -1,7 +1,8 @@
 # Every dependency tracks its latest release. Updates arrive daily, grouped
-# into one PR per ecosystem, majors included; auto-merge.yml merges each PR
-# once the quality gate passes on it, so the gate is the only thing that can
-# hold an update back.
+# into one PR per ecosystem, majors included; dependabot-auto-merge.yml turns
+# on auto-merge, and the merge queue merges each PR once the quality gate
+# passes on its merge commit, so the gate is the only thing that can hold an
+# update back.
 # https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
 version: 2
 updates:
