@@ -1,0 +1,116 @@
+# Acceptance against the process target
+
+Status: target strategy, owned by LAB-01 #1020, LAB-04 #1023, LAB-14 #1033 and the new UNIT-05 and UNIT-06 tickets; today `make accept PARTITION=<name>` runs every scenario of all eight partitions, native `TestAcc` and every FIPS shard on every pull request, partitions are defined in `harness.Partitions`, and postgres-next runs on every pull request.
+
+## What it proves
+
+The served API and its behaviour against real dependencies: the godog
+features in `test/acceptance/features/<area>/` against `infraweave` built
+from the checkout with `-cover`, and the native `TestAcc` suites beside
+the code (the `sqltest`, `objectstoretest`, `queuetest` and `kektest`
+contracts, and `TestAccCaptures`).
+
+## Trigger and cadence
+
+Every pull request, every merge queue run, and locally. postgres-next runs
+nightly. Stress runs on Saturdays and on demand.
+
+## Selection
+
+| Where | What runs |
+|---|---|
+| Pull request | the features and native packages `infraweave-lab plan` selects, grouped into their partitions' jobs; FIPS shards follow the same selection |
+| Merge queue | every partition, native and every FIPS shard |
+| Nightly | postgres-next on `core`, `identity` and native |
+| Weekly | stress on `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and `runs` |
+
+- **Features.** Main's coverage map records which packages each feature
+  covers. A changed package selects the features that cover it; a changed
+  feature file or step package selects its features.
+- **Partitions.** A scenario's partition is the first of
+  `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials`,
+  `runs`, `integrations`, `identity` and `core` that lists one of its
+  tags. A partition with no selected feature does not start.
+- **Native `TestAcc`.** Selected by the import graph, as unit packages
+  are.
+
+Partitions and suites are YAML files in `test/lab/suites`. Both
+`infraweave-lab` and the harness read them through the public package
+`test/lab/suite`. `TestUnitFeaturePartitions` moves with them, and a tag
+no partition lists still fails.
+
+## Platform and prerequisites
+
+`ubuntu-latest` with Docker. testcontainers starts what a scenario's tags
+name, from the digests in `test/deps/images.go`: PostgreSQL, RustFS,
+fake-gcs-server, Azurite, Vault, Gitea, k3s, moto and navikt's
+mock-oauth2-server. In-process fakes serve the five VCS providers, the
+cloud STS endpoints (`awsfake`, `entrafake`, `gcpfake`), OIDC and SAML.
+Terraform, OpenTofu, Terragrunt and kubectl come from `test/deps/tools.go`.
+None is optional in CI.
+
+## Entry point
+
+```sh
+infraweave-lab run core            # one partition, as make accept PARTITION=core
+infraweave-lab run core --fips     # the same under certified FIPS
+infraweave-lab native              # every TestAcc except TestAccFeatures
+make accept                        # the plan's features and native packages
+make accept ALL=1                  # every partition and native
+```
+
+`INFRAWEAVE_ACCEPT_TAGS` narrows a run with a Cucumber tag expression.
+
+## System under test
+
+`infraweave all`, `launcher` and `runner` as subprocesses of the harness,
+built from the checkout, each scenario with its own database, object
+store prefix and server. Steps drive the API through `pkg/sdk`.
+
+### FIPS
+
+Each FIPS shard runs the same selection with the binary built with
+`GOFIPS140=certified` and every process run with `GODEBUG=fips140=only`.
+The required aggregate, which `.github/fips_gate.py` checks today, is an
+`infraweave-lab` command. FIPS coverage is not merged.
+
+### postgres-next
+
+`INFRAWEAVE_POSTGRES=next` runs `core`, `identity` and native on the next
+PostgreSQL major. It runs nightly, never on a pull request, and never
+blocks a merge.
+
+## Evidence
+
+Per partition: `cover/accept` with `cucumber.json`, the scenario count in
+the job summary, and `out/progress.jsonl`. A failed scenario leaves its
+logs, configuration and database dump in `test/acceptance/out/<scenario>/`,
+uploaded as `accept-evidence-<partition>`. The queue's run writes one
+`GOCOVERDIR` per feature, from which main publishes the coverage map.
+
+## Cleanup and readback
+
+Each test binary removes its own containers; a runner's containers end
+with the runner.
+
+## Pass, skip and fail rules
+
+- Pass: every selected scenario and native test passes.
+- CI sets `INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1`, so a scenario skipped for
+  want of Docker fails the run.
+- A focus expression that selects no scenario fails.
+- A deferred capture is an explicit skip that names its implementation
+  issue, counted apart from passes.
+- postgres-next and stress failures open an issue and never block a merge.
+
+## Cost and approval
+
+Free GitHub-hosted runners. No approval.
+
+## Owning tickets
+
+- LAB-01 #1020: suite files and `test/lab/suite`.
+- LAB-04 #1023: `infraweave-lab run <partition>` and `native`.
+- LAB-14 #1033: the FIPS aggregate moves into `infraweave-lab`.
+- UNIT-05: the feature coverage map and feature-level selection.
+- UNIT-06: pull requests run the plan; postgres-next moves to nightly.

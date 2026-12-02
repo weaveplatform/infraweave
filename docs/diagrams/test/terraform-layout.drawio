@@ -1,13 +1,13 @@
 <mxfile host="localhost">
   <diagram id="test-terraform-layout" name="Test Terraform layout">
-    <mxGraphModel dx="2598" dy="1370" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1560" pageHeight="880" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="4156" dy="2192" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1560" pageHeight="880" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
         <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="test/terraform: the Docker services, the VCS labs and the cloud platform tree" vertex="1">
           <mxGeometry height="24" width="1500" x="30" y="24" as="geometry" />
         </mxCell>
-        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="dockerservices/ holds the Docker services root, vcs/ the hosted VCS labs, and platform/ the cloud roots, with one directory per cloud below each. infraweave-lab applies and destroys every per-run root; suites are defined in test/lab/suites. landing-zone creates the dedicated account of a cloud; every other platform root applies into it." vertex="1">
+        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="dockerservices/ holds the Docker services root, vcs/ the hosted VCS labs, and platform/ the cloud roots, with one directory per cloud below each. infraweave-lab applies and destroys every per-run root; suites are defined in test/lab/suites. landing-zone creates the dedicated account of a cloud; every other platform root applies into it. The one-time roots keep their state in one remote, versioned, locked bucket." vertex="1">
           <mxGeometry height="32" width="1500" x="30" y="52" as="geometry" />
         </mxCell>
         <mxCell id="lab" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#3b82f6;strokeWidth=1.2;" value="" vertex="1">
@@ -91,8 +91,8 @@
         <mxCell id="once" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#64748b;strokeWidth=1.2;dashed=1;" value="" vertex="1">
           <mxGeometry height="490" width="440" x="650" y="170" as="geometry" />
         </mxCell>
-        <mxCell id="once-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#64748b;align=center;verticalAlign=middle;spacing=2;" value="Once · applied by a maintainer" vertex="1">
-          <mxGeometry height="22" width="204" x="768" y="159" as="geometry" />
+        <mxCell id="once-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#64748b;align=center;verticalAlign=middle;spacing=2;" value="Once · infraweave-lab bootstrap" vertex="1">
+          <mxGeometry height="22" width="230" x="755" y="159" as="geometry" />
         </mxCell>
         <mxCell id="lz" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#3b82f6;strokeWidth=1.5;" value="" vertex="1">
           <mxGeometry height="56" width="56" x="732" y="345" as="geometry" />
@@ -172,6 +172,30 @@
         <mxCell id="pw-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="worker cluster: cluster/ then deployment/ stages, each with local state" vertex="1">
           <mxGeometry height="56" width="170" x="1325" y="437" as="geometry" />
         </mxCell>
+        <mxCell id="state" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;dashed=1;" value="" vertex="1">
+          <mxGeometry height="56" width="56" x="732" y="195" as="geometry" />
+        </mxCell>
+        <mxCell id="state-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtZm9sZGVyIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiM2NDc0OGIiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNMjAgMjBhMiAyIDAgMCAwIDItMlY4YTIgMiAwIDAgMC0yLTJoLTcuOWEyIDIgMCAwIDEtMS42OS0uOUw5LjYgMy45QTIgMiAwIDAgMCA3LjkzIDNINGEyIDIgMCAwIDAtMiAydjEzYTIgMiAwIDAgMCAyIDJaIiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="28" width="28" x="746" y="209" as="geometry" />
+        </mxCell>
+        <mxCell id="state-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="remote state" vertex="1">
+          <mxGeometry height="22" width="99" x="710.5" y="259" as="geometry" />
+        </mxCell>
+        <mxCell id="state-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="versioned, locked state bucket in the AWS management account" vertex="1">
+          <mxGeometry height="56" width="180" x="670" y="287" as="geometry" />
+        </mxCell>
+        <mxCell id="fed" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#3b82f6;strokeWidth=1.5;dashed=1;" value="" vertex="1">
+          <mxGeometry height="56" width="56" x="1382" y="500" as="geometry" />
+        </mxCell>
+        <mxCell id="fed-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtYm94ZXMiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzNiODJmNiIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxwYXRoIGQ9Ik0yLjk3IDEyLjkyQTIgMiAwIDAgMCAyIDE0LjYzdjMuMjRhMiAyIDAgMCAwIC45NyAxLjcxbDMgMS44YTIgMiAwIDAgMCAyLjA2IDBMMTIgMTl2LTUuNWwtNS0zLTQuMDMgMi40MloiIC8+CiAgPHBhdGggZD0ibTcgMTYuNS00Ljc0LTIuODUiIC8+CiAgPHBhdGggZD0ibTcgMTYuNSA1LTMiIC8+CiAgPHBhdGggZD0iTTcgMTYuNXY1LjE3IiAvPgogIDxwYXRoIGQ9Ik0xMiAxMy41VjE5bDMuOTcgMi4zOGEyIDIgMCAwIDAgMi4wNiAwbDMtMS44YTIgMiAwIDAgMCAuOTctMS43MXYtMy4yNGEyIDIgMCAwIDAtLjk3LTEuNzFMMTcgMTAuNWwtNSAzWiIgLz4KICA8cGF0aCBkPSJtMTcgMTYuNS01LTMiIC8+CiAgPHBhdGggZD0ibTE3IDE2LjUgNC43NC0yLjg1IiAvPgogIDxwYXRoIGQ9Ik0xNyAxNi41djUuMTciIC8+CiAgPHBhdGggZD0iTTcuOTcgNC40MkEyIDIgMCAwIDAgNyA2LjEzdjQuMzdsNSAzIDUtM1Y2LjEzYTIgMiAwIDAgMC0uOTctMS43MWwtMy0xLjhhMiAyIDAgMCAwLTIuMDYgMGwtMyAxLjhaIiAvPgogIDxwYXRoIGQ9Ik0xMiA4IDcuMjYgNS4xNSIgLz4KICA8cGF0aCBkPSJtMTIgOCA0Ljc0LTIuODUiIC8+CiAgPHBhdGggZD0iTTEyIDEzLjVWOCIgLz4KPC9zdmc+Cg==;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="28" width="28" x="1396" y="514" as="geometry" />
+        </mxCell>
+        <mxCell id="fed-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="federation/&amp;lt;cloud&amp;gt;" vertex="1">
+          <mxGeometry height="22" width="132" x="1344" y="564" as="geometry" />
+        </mxCell>
+        <mxCell id="fed-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="relying parties of the federation suites: roles, trust, one value per role" vertex="1">
+          <mxGeometry height="56" width="170" x="1325" y="592" as="geometry" />
+        </mxCell>
         <mxCell id="pc-pw" edge="1" parent="1" source="pc" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="pw" value="server.public_url">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
@@ -197,11 +221,19 @@
         <mxCell id="cap0" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;dockerservices/ and vcs/&lt;/b&gt;&lt;br&gt;The Docker services run on the developer machine or GitHub runner; the VCS labs add hosted providers beside a fresh dockerservices root. infraweave-lab applies both; neither applies into a cloud account." vertex="1">
           <mxGeometry height="100" width="489.333" x="30" y="710" as="geometry" />
         </mxCell>
-        <mxCell id="cap1" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Once&lt;/b&gt;&lt;br&gt;A maintainer applies landing-zone first, then workers-identity, objectstore and kek inside the account it creates. Their outputs become environment secrets or test variables." vertex="1">
+        <mxCell id="cap1" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Once&lt;/b&gt;&lt;br&gt;A maintainer runs infraweave-lab bootstrap for landing-zone first, then dns, workers-identity, objectstore and kek inside the account it creates. Their state is remote; their outputs become environment secrets." vertex="1">
           <mxGeometry height="100" width="489.333" x="535.333" y="710" as="geometry" />
         </mxCell>
-        <mxCell id="cap2" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Per run&lt;/b&gt;&lt;br&gt;In the dedicated accounts, infraweave-lab&#39;s cloudplatform applies &amp;lt;cloud&amp;gt; for the platform cloud, then workers/&amp;lt;cloud&amp;gt; for each worker cloud, and destroys them in reverse. Workers attach at the platform&#39;s server.public_url, which the deployment manifest hands to the deployed scenarios." vertex="1">
+        <mxCell id="cap2" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Per run&lt;/b&gt;&lt;br&gt;In the dedicated accounts, infraweave-lab&#39;s cloudplatform applies &amp;lt;cloud&amp;gt; for the platform cloud, then workers/&amp;lt;cloud&amp;gt; for each worker cloud and federation/&amp;lt;cloud&amp;gt; for a federation suite, and destroys them in reverse. Workers attach at the platform&#39;s server.public_url, which the deployment manifest hands to the deployed scenarios." vertex="1">
           <mxGeometry height="100" width="489.333" x="1040.67" y="710" as="geometry" />
+        </mxCell>
+        <mxCell id="pc-fed" edge="1" parent="1" source="pc" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.75;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="fed" value="issuer">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1310" y="387" />
+              <mxPoint x="1310" y="528" />
+            </Array>
+          </mxGeometry>
         </mxCell>
         <mxCell id="lg0" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#3b82f6;" value="" vertex="1">
           <mxGeometry height="14" width="16" x="30" y="845" as="geometry" />

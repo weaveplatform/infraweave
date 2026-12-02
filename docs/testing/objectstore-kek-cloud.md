@@ -1,0 +1,94 @@
+# Object store and KEK in the clouds
+
+Status: target strategy, owned by LAB-14 #1033 and the new LAB-15 and LAB-16 tickets; today `objectstore-cloud.yml` runs `go test` directly each night and passes a cloud whose secrets are unset, and the KEK and signer `TestAcc*Live` tests run only by hand with a maintainer's credentials.
+
+## What it proves
+
+What the emulators cannot decide, against the real services:
+
+- **`objectstore-cloud`:** decision 0005's object store contract
+  (`objectstoretest`) on Amazon S3, Google Cloud Storage and Azure Blob
+  Storage, in `TestAccS3Cloud`, `TestAccGCSCloud` and
+  `TestAccAzureBlobCloud`. It covers signed URL expiry and tampering on
+  GCS, keyless signing through IAM `signBlob` and user delegation SAS. It
+  runs as `serve`'s writer identity, whose delete the cloud must refuse,
+  then as the `scheduler`'s deleter. `TestUnitObjectstoreGaps` ties each
+  emulator skip to one of its cases.
+- **`kek-cloud`:** the `gcpkms` and `azurekv` KEK providers and the
+  `awskms`, `gcpkms` and `azurekv` signers on real keys, in
+  `TestAccGCPKMSLive`, `TestAccAzureKVLive`, `TestAccAzureKVLiveRSA` and
+  `TestAccAWSKMSLive`.
+
+## Trigger and cadence
+
+`objectstore-cloud` nightly on `main`; `kek-cloud` weekly on `main`. Both
+on dispatch.
+
+## Selection
+
+| Where | What runs |
+|---|---|
+| Pull request, merge queue | nothing: pull requests run the contracts on RustFS, fake-gcs-server, Azurite, moto and Vault, and the Google and Azure KMS cases on recorded HTTP fixtures |
+| Nightly | `objectstore-cloud` on all three clouds |
+| Weekly | `kek-cloud` on all three clouds |
+
+## Platform and prerequisites
+
+The one-time roots in each cloud's dedicated account, applied through
+[bootstrap](bootstrap.md): `objectstore/<cloud>` (a bucket that deletes
+objects after a day, and the writer and deleter identities) and
+`kek/<cloud>` (the KEK and signing keys). Their outputs are the
+`OBJECTSTORE_*` secrets of the `objectstore-cloud` environment and the
+`INFRAWEAVE_TEST_*` variables of the KEK tests. Credentials come from
+GitHub's OIDC token federated to each cloud; no key is stored. No cloud
+is optional.
+
+## Entry point
+
+```sh
+infraweave-lab run objectstore-cloud [--cloud aws|google|azure]
+infraweave-lab run kek-cloud [--cloud aws|google|azure]
+```
+
+The suite names the Go tests; `infraweave-lab` signs in as each identity
+in turn. The `--cloud` flag is decided in the LAB-16 ticket.
+
+## System under test
+
+The object store drivers (`s3`, `gcs`, `azureblob`), the KEK providers and
+the signers, as Go packages, against the real cloud services. No server
+runs.
+
+## Evidence
+
+Per cloud: the `go test` log of each identity's run and the suite's
+result. Account, subscription and project IDs are redacted.
+
+## Cleanup and readback
+
+Each `objectstore-cloud` run writes under its own prefix and deletes it at
+the end; the bucket's one-day lifecycle rule clears what a failed run
+leaves. `kek-cloud` creates no key; it uses the keys `kek/<cloud>` holds.
+
+## Pass, skip and fail rules
+
+- Pass: every case passes on every cloud, as each identity.
+- Fail: a cloud's secret is missing, a sign-in fails, or any case fails.
+  A missing prerequisite never passes.
+- Skip: none.
+- A failure opens an issue for that cloud, or comments on the open one. It
+  never blocks a merge.
+
+## Cost and approval
+
+Billed to the lab accounts: object requests and KMS operations, with no
+standing resource beyond the one-time roots. `objectstore-cloud` needs no
+approval beyond its environment's `main`-only branch rule. The
+`kek-cloud` environment and its secrets are decided in the LAB-16 ticket.
+
+## Owning tickets
+
+- LAB-14 #1033: `objectstore-cloud.yml` calls `infraweave-lab`.
+- LAB-15: the one-time roots' remote state and `infraweave-lab bootstrap`,
+  which the `kek` state moves with.
+- LAB-16: the `objectstore-cloud` and `kek-cloud` suites.

@@ -1,13 +1,13 @@
 <mxfile host="localhost">
   <diagram id="managed-cloud-workers" name="Managed cloud workers">
-    <mxGraphModel dx="1770" dy="1050" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1770" pageHeight="1050" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="4156" dy="2192" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1770" pageHeight="1050" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
         <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="Managed cloud workers: one dedicated account per cloud, two stages per cluster" vertex="1">
           <mxGeometry height="24" width="1710" x="30" y="24" as="geometry" />
         </mxCell>
-        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="cloudlab.py applies each selected cloud&#x27;s platform/workers cluster/ stage, verifies the cluster&#x27;s TLS endpoint, then applies its deployment/ stage; each stage keeps its own local state and receives the injected ownership, cloud and cluster_stage variables. A maintainer applies landing-zone and workers-identity once per cloud. Controllers and Pods reach the platform scenario in AWS, Azure or GCP over public HTTPS." vertex="1">
+        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="infraweave-lab&#39;s cloudplatform applies each selected cloud&#39;s platform/workers cluster/ stage, verifies the cluster&#39;s TLS endpoint, then applies its deployment/ stage; each stage keeps its own local state and receives the injected ownership, cloud and cluster_stage variables. A maintainer applies landing-zone and workers-identity once per cloud through infraweave-lab bootstrap. Controllers and Pods reach the platform scenario in AWS, Azure or GCP over public HTTPS." vertex="1">
           <mxGeometry height="32" width="1710" x="30" y="52" as="geometry" />
         </mxCell>
         <mxCell id="gh" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#64748b;strokeWidth=1.2;dashed=1;" value="" vertex="1">
@@ -25,7 +25,7 @@
         <mxCell id="wf-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="managed-cloud-workers.yml" vertex="1">
           <mxGeometry height="22" width="174" x="78" y="229" as="geometry" />
         </mxCell>
-        <mxCell id="wf-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="dispatch, main only · 240 min · workers-aws, -azure, -google or -multicloud" vertex="1">
+        <mxCell id="wf-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="weekly, before each release and dispatch · main only · 240 min · workers-aws, -azure, -google or -multicloud" vertex="1">
           <mxGeometry height="44" width="230" x="50" y="257" as="geometry" />
         </mxCell>
         <mxCell id="env" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;" value="" vertex="1">
@@ -52,8 +52,8 @@
         <mxCell id="coord-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtdGVybWluYWwiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzY0NzQ4YiIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxwb2x5bGluZSBwb2ludHM9IjQgMTcgMTAgMTEgNCA1IiAvPgogIDxsaW5lIHgxPSIxMiIgeDI9IjIwIiB5MT0iMTkiIHkyPSIxOSIgLz4KPC9zdmc+Cg==;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="28" width="28" x="151" y="574" as="geometry" />
         </mxCell>
-        <mxCell id="coord-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="cloudlab.py" vertex="1">
-          <mxGeometry height="22" width="87" x="121.5" y="624" as="geometry" />
+        <mxCell id="coord-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="infraweave-lab" vertex="1">
+          <mxGeometry height="22" width="122" x="104" y="624" as="geometry" />
         </mxCell>
         <mxCell id="coord-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="preflight of roots, inputs, credentials and quota · cluster/ then deployment/ per cloud, in parallel · cleanup with owner tag or label readback" vertex="1">
           <mxGeometry height="70" width="240" x="45" y="652" as="geometry" />
@@ -67,7 +67,7 @@
         <mxCell id="cp-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="go test" vertex="1">
           <mxGeometry height="22" width="63" x="133.5" y="824" as="geometry" />
         </mxCell>
-        <mxCell id="cp-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="acceptance scenarios against the platform scenario&#x27;s public URL" vertex="1">
+        <mxCell id="cp-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="acceptance scenarios against the platform scenario&#39;s public URL" vertex="1">
           <mxGeometry height="44" width="240" x="45" y="852" as="geometry" />
         </mxCell>
         <mxCell id="bounds" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="workers-multicloud: three clouds in parallel · TTL 300 min · 16 vCPU quota headroom · pool capacity 4 per cloud" vertex="1">
