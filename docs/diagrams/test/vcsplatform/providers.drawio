@@ -1,13 +1,13 @@
 <mxfile host="localhost">
   <diagram id="vcs-labs" name="VCS labs">
-    <mxGraphModel dx="2598" dy="1370" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1480" pageHeight="830" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="4156" dy="2192" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1480" pageHeight="830" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
         <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="VCS labs: five providers, their roots and the webhook paths" vertex="1">
           <mxGeometry height="24" width="1420" x="30" y="24" as="geometry" />
         </mxCell>
-        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="Each provider job runs infraweave-lab run vcs --provider &amp;lt;provider&amp;gt;. Its vcsplatform applies the test/terraform/vcs root, writes the deployment manifest, then runs the @lab:&amp;lt;provider&amp;gt; features on three fresh dockerservices deployments. Hosted providers deliver webhooks through a pinned cloudflared quick tunnel; GitLab CE and Bitbucket Data Center run as containers on the runner and call the listener through the Docker bridge gateway." vertex="1">
+        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="Each provider job runs infraweave-lab run vcs --provider &amp;lt;provider&amp;gt;. Its vcsplatform applies the test/terraform/vcs root, writes the deployment manifest, then runs the @lab:&amp;lt;provider&amp;gt; features on three fresh dockerservices deployments. Hosted providers deliver webhooks through a pinned cloudflared quick tunnel; GitLab CE and Bitbucket Data Center run as containers on the runner and call the listener through the Docker bridge gateway. A missing prerequisite fails its provider unless the suite file declares the provider optional." vertex="1">
           <mxGeometry height="32" width="1420" x="30" y="52" as="geometry" />
         </mxCell>
         <mxCell id="ctl" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#64748b;strokeWidth=1.2;dashed=1;" value="" vertex="1">
@@ -28,7 +28,7 @@
         <mxCell id="wf-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="nightly and dispatch · main only · environment vcs-lab · VCS_* secrets, no OIDC · calls infraweave-lab" vertex="1">
           <mxGeometry height="44" width="260" x="60" y="257" as="geometry" />
         </mxCell>
-        <mxCell id="s0" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="1 · Preflight, then sweep lab repositories older than a day" vertex="1">
+        <mxCell id="s0" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="1 · Preflight: a missing secret or tunnel fails; only Bitbucket DC is optional, reported as skipped. Then sweep lab repositories older than a day" vertex="1">
           <mxGeometry height="40" width="266" x="66" y="318" as="geometry" />
         </mxCell>
         <mxCell id="s0-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">
@@ -157,7 +157,7 @@
         <mxCell id="bbdc-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="Bitbucket DC" vertex="1">
           <mxGeometry height="22" width="93" x="823.5" y="564" as="geometry" />
         </mxCell>
-        <mxCell id="bbdc-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="vcs/bitbucketdc · licensed · :7990 · project, two repos, a token and a hook" vertex="1">
+        <mxCell id="bbdc-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="vcs/bitbucketdc · optional, needs a licence · :7990 · project, two repos, a token and a hook" vertex="1">
           <mxGeometry height="56" width="150" x="795" y="592" as="geometry" />
         </mxCell>
         <mxCell id="cf" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;dashed=1;" value="" vertex="1">
