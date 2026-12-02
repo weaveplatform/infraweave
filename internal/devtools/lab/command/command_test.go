@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func TestUnitExecStreamsAndCapturesOutput(t *testing.T) {
@@ -80,7 +81,7 @@ func TestUnitExecWritesFilesAndDiscards(t *testing.T) {
 	if err := Run(t.Context(), Exec{}, s); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(log.Name())
+	raw, err := repofiles.Read(t, log.Name())
 	if err != nil || string(raw) != "err\n" {
 		t.Errorf("log = %q, %v", raw, err)
 	}
