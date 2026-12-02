@@ -42,7 +42,7 @@ still reference the last successfully published release until trusted main
 publication verifies and signs the new indexes and its generated pin PR passes
 CI. No experimental fixture producer is included in these images.
 
-The [lab architecture](../diagrams/infraweave-lab-test-architecture.drawio.svg)
+The [lab architecture](../diagrams/test/architecture.matrix.drawio.svg)
 shows the target test architecture, including the platforms each acceptance run
 deploys with Terraform. Its infrastructure migration is
 in progress; this image change does not claim that migration has finished.
