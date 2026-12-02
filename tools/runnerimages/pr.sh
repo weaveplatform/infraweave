@@ -1,15 +1,10 @@
 #!/usr/bin/env bash
 # Only called on trusted main with the org App token, so PRs run required CI.
-# Every path that leaves an open PR turns auto-merge on, so the merge queue
-# merges it once the quality gate passes on the merge commit.
 set -euo pipefail
 branch=$1
 title=$2
 body=$3
 shift 3
-queue() {
-  gh pr merge "$branch" --auto --squash
-}
 if git diff --quiet -- "$@" && [ -z "$(git ls-files --others --exclude-standard -- "$@")" ]; then
   echo 'No change; no duplicate PR.'
   exit 0
@@ -26,7 +21,6 @@ if [ -n "$expected" ]; then
     else
       echo 'The pending PR already has these exact updates; no new commit or CI restart.'
     fi
-    queue
     exit 0
   fi
 fi
@@ -38,4 +32,3 @@ open_pr=$(gh pr list --head "$branch" --state open --json number --jq '.[0].numb
 if [ -z "$open_pr" ]; then
   gh pr create --head "$branch" --base main --title "$title" --body-file "$body"
 fi
-queue
