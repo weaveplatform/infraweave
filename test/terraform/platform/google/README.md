@@ -4,7 +4,7 @@ One infraweave platform in the dedicated lab project that
 [`landing-zone/google`](../landing-zone/google) creates, behind public HTTPS
 on a lab domain. The acceptance runner calls it at `server.public_url`, and
 the worker clusters of every cloud attach to it there. The
-[GCP page of `test/cloudplatform/platform.drawio`](../../../../docs/diagrams/test/cloudplatform/platform.google.drawio.svg)
+[`test/cloudplatform/platform-google` diagram](../../../../docs/diagrams/test/cloudplatform/platform-google.drawio.svg)
 draws it.
 
 ## What it creates
