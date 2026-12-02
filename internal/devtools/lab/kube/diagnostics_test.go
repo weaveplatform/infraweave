@@ -237,3 +237,45 @@ func TestUnitLatestEventsKeepTheirHeader(t *testing.T) {
 		t.Errorf("summary = %q", printed.String())
 	}
 }
+
+func TestUnitDiagnosticsPublishNoPrivateKeyBlock(t *testing.T) {
+	directory := t.TempDir()
+	config := filepath.Join(directory, "kubeconfig")
+	if err := evidence.WritePrivate(config, []byte("{}")); err != nil {
+		t.Fatal(err)
+	}
+	block := "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAlab\nc2VjcmV0LWtleS1ib2R5\n-----END RSA PRIVATE KEY-----"
+	f := &fake{answer: func(c call) reply {
+		switch args := c.String(); {
+		case strings.HasPrefix(args, "get pods"):
+			return reply{stdout: "pod/controller-0\n"}
+		case strings.HasPrefix(args, "logs pod/controller-0") && !strings.Contains(args, "--previous"):
+			return reply{stdout: "started\n" + block + "\nready\n"}
+		case strings.HasPrefix(args, "get events"):
+			return reply{stderr: "bad key " + block, code: 1}
+		}
+		return reply{}
+	}}
+	var printed bytes.Buffer
+	name, err := (&kube.Kubectl{Kubeconfig: config, Runner: f}).Diagnose(t.Context(), kube.Diagnosis{
+		Directory: directory, Where: "aws", Phase: "cleanup", Namespace: "iw-workers",
+		Progress: evidence.NewProgress(&printed, nil),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := repofiles.Read(t, filepath.Join(directory, evidence.Directory, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for what, text := range map[string]string{"evidence": string(file), "summary": printed.String()} {
+		for _, part := range []string{"PRIVATE KEY-----", "MIIEowIBAAKCAQEAlab", "c2VjcmV0LWtleS1ib2R5"} {
+			if strings.Contains(text, part) {
+				t.Errorf("%s holds %q:\n%s", what, part, text)
+			}
+		}
+		if !strings.Contains(text, evidence.PrivateKeyMarker) {
+			t.Errorf("%s does not mark the removed key", what)
+		}
+	}
+}

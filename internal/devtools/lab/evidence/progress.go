@@ -36,17 +36,17 @@ func (p *Progress) Line(where, message string) {
 		elapsed/3600, elapsed/60%60, elapsed%60, where, p.redactor.Scrub(message))
 }
 
-// Group prints lines in a collapsible GitHub Actions group titled title.
+// Group prints lines in a collapsible GitHub Actions group titled title,
+// scrubbing a private key block that spans several of them.
 func (p *Progress) Group(title string, lines []string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	var b strings.Builder
-	b.WriteString("::group::" + p.redactor.Scrub(title) + "\n")
+	var body strings.Builder
 	for _, l := range lines {
-		b.WriteString(p.redactor.Scrub(strings.TrimRight(l, "\n")) + "\n")
+		body.WriteString(strings.TrimRight(l, "\n") + "\n")
 	}
-	b.WriteString("::endgroup::\n")
-	_, _ = io.WriteString(p.out, b.String())
+	// The body is scrubbed whole, so a key block across lines goes too.
+	_, _ = io.WriteString(p.out, "::group::"+p.redactor.Scrub(title)+"\n"+p.redactor.Scrub(body.String())+"::endgroup::\n")
 }
 
 // Duration renders d as cloudlab.py's duration does: 4m05s from a minute,

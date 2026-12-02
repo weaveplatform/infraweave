@@ -187,6 +187,16 @@ func TestUnitProgressLinesAndGroups(t *testing.T) {
 	}
 }
 
+func TestUnitAGroupScrubsAKeyBlockAcrossItsLines(t *testing.T) {
+	var out bytes.Buffer
+	evidence.NewProgress(&out, nil).Group("logs", []string{
+		"before", "-----BEGIN EC PRIVATE KEY-----", "MHcCAQEEIIr", "-----END EC PRIVATE KEY-----", "after",
+	})
+	if want := "::group::logs\nbefore\n[redacted private key]\nafter\n::endgroup::\n"; out.String() != want {
+		t.Errorf("group = %q, want %q", out.String(), want)
+	}
+}
+
 func TestUnitDuration(t *testing.T) {
 	for d, want := range map[time.Duration]string{
 		0: "0s", 59 * time.Second: "59s", time.Minute: "1m00s", 4*time.Minute + 5*time.Second: "4m05s", 2 * time.Hour: "120m00s",

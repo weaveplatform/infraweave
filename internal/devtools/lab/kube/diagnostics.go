@@ -50,9 +50,9 @@ type Diagnosis struct {
 	// Phase is when the diagnostics are read, such as cleanup.
 	Phase     string
 	Namespace string
-	// Redactor redacts the evidence file; Progress, which scrubs with its
-	// own redactor, prints the progress line and the summary group. A nil
-	// Progress prints nothing.
+	// Redactor scrubs and redacts everything kubectl prints; Progress
+	// prints the progress line and the summary group. A nil Progress
+	// prints nothing.
 	Redactor *evidence.Redactor
 	Progress *evidence.Progress
 }
@@ -70,7 +70,8 @@ type section struct {
 // evidence file's name, or "" when the kubeconfig is absent.
 //
 // Every command only reads. Secrets and Helm release records are listed
-// by name and label, never read. A read that fails is recorded as such
+// by name and label, never read. What kubectl prints is scrubbed of
+// private key blocks and redacted before it reaches either output. A read that fails is recorded as such
 // and the rest go on; only publishing the file returns an error.
 func (k *Kubectl) Diagnose(ctx context.Context, d Diagnosis) (string, error) {
 	if _, err := os.Stat(k.Kubeconfig); err != nil {
@@ -79,6 +80,11 @@ func (k *Kubectl) Diagnose(ctx context.Context, d Diagnosis) (string, error) {
 	var sections []section
 	read := func(title string, bound time.Duration, args ...string) *Output {
 		out, err := k.RunWithin(ctx, bound, args...)
+		if err == nil {
+			// Scrubbed whole, so a key block the summary's tail would cut
+			// short is gone from every output.
+			out.Stdout, out.Stderr = d.Redactor.Scrub(out.Stdout), d.Redactor.Scrub(out.Stderr)
+		}
 		if err != nil {
 			sections = append(sections, section{title, "unavailable", err.Error()})
 			return nil
