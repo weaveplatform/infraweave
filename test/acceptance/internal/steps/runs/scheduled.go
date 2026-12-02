@@ -39,7 +39,7 @@ func (s *scheduledSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^servers A and B stop$`, s.stop)
 	sc.Step(`^servers A and B start again$`, s.start)
 	sc.Step(`^the answer's nextSchedule is the first time after now of '([^']+)' in "([^"]+)"$`, s.next)
-	sc.Step(`^the answer's nextSchedule is in the future$`, s.future)
+	sc.Step(`^the answer's nextSchedule is postponed (\d+) minutes$`, s.postponed)
 	sc.Step(`^a server logged "([^"]+)"$`, s.logged)
 }
 
@@ -148,6 +148,12 @@ func (s *scheduledSteps) next(expr, zone string) error {
 	if err != nil {
 		return err
 	}
+	return firstAfterNow(got, expr, zone)
+}
+
+// firstAfterNow checks that got is the first instant after now of the
+// cron expression expr in zone.
+func firstAfterNow(got time.Time, expr, zone string) error {
 	c, err := cron.Parse(expr)
 	if err != nil {
 		return fmt.Errorf("%w: %w", harness.ErrStep, err)
@@ -162,14 +168,19 @@ func (s *scheduledSteps) next(expr, zone string) error {
 	return nil
 }
 
-// future checks that the last answer's nextSchedule is after now.
-func (s *scheduledSteps) future() error {
+// postponed checks that the last answer's nextSchedule is minutes after
+// the fire that postponed it. That fire happened within the last minute,
+// as the step that waited for it shows, so nextSchedule lies in the
+// minute before now plus minutes.
+func (s *scheduledSteps) postponed(minutes int) error {
 	got, err := s.nextSchedule()
 	if err != nil {
 		return err
 	}
-	if !got.After(time.Now()) {
-		return fmt.Errorf("%w: nextSchedule %s is not in the future", harness.ErrStep, got.UTC())
+	latest := time.Now().Add(time.Duration(minutes) * time.Minute)
+	if got.After(latest) || got.Before(latest.Add(-time.Minute)) {
+		return fmt.Errorf("%w: nextSchedule %s is not %d minutes after a fire in the last minute",
+			harness.ErrStep, got.UTC(), minutes)
 	}
 	return nil
 }

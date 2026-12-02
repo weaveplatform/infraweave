@@ -10,8 +10,8 @@ Feature: Scheduled runs, tasks and deletes fire once per scheduled time
   is triggered by schedule/<id>. A fired timestamp fires no more. A stack
   on the public worker pool keeps its schedules, which create nothing
   until it selects a private pool. A scheduled delete of a stack other
-  stacks depend on deletes nothing and is postponed, as one on the public
-  pool is, until its dependants are gone. An organization whose tier lacks
+  stacks depend on deletes nothing and is postponed 15 minutes at each
+  pass, as one on the public pool is, until its dependants are gone. An organization whose tier lacks
   scheduling fires nothing, and after an upgrade fires from the next time
   on, catching nothing up. A schedule "falls due" when its next fire time
   is set to now, so a scenario reaches a cron time without waiting for it.
@@ -123,7 +123,7 @@ Feature: Scheduled runs, tasks and deletes fire once per scheduled time
     And the answer's deleting is 'false'
     When token "h" sends "GET /api/v1/stacks/infra/scheduled-delete?id={del}" through A
     Then it answers 200
-    And the answer's nextSchedule is in the future
+    And the answer's nextSchedule is postponed 15 minutes
     When token "h" sends "DELETE /api/v1/stack-dependencies/{dep}" through B
     Then it answers 200
     When the schedule "del" falls due
@@ -153,7 +153,7 @@ Feature: Scheduled runs, tasks and deletes fire once per scheduled time
     And the answer's deleting is 'false'
     When token "h" sends "GET /api/v1/stacks/pub/scheduled-delete?id={del}" through B
     Then it answers 200
-    And the answer's nextSchedule is in the future
+    And the answer's nextSchedule is postponed 15 minutes
     When token "h" sends "GET /api/v1/stacks/pub/scheduled-task?id={yearly}" through A
     Then the answer's nextSchedule is the first time after now of '0 0 1 1 *' in "UTC"
     When token "h" sends "PUT /api/v1/stacks/pub" with '{"name":"Pub","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}"}' through B

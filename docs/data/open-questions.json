@@ -2070,12 +2070,13 @@
       "id": "C151",
       "kind": "capture",
       "area": "Blueprints and templates (report 17)",
-      "question": "How often does Spacelift retry a postponed scheduled deletion?",
+      "question": "How often does Spacelift retry a postponed scheduled deletion? Settled by maintainer decision of 2026-12-02 from Spacelift's documentation, schema and the 2026-12-01 capture, with Spacelift parity unverified: a due scheduled delete that the stack refuses, on the public pool, with dependants or locked, is kept and its nextSchedule postponed 15 minutes at each scheduler pass, as observed on the public pool; a template deployment's postponed deletion was not observed",
       "howToCapture": "Ask Spacelift, or observe one. Partial 2026-12-01 capture in test/fixtures/captures/scheduled-delete-postponement: a stack's scheduled delete that cannot run on the public pool moves nextSchedule 15 minutes on at each scheduler pass; a template deployment's postponed deletion was not observed",
       "blocks": "scheduler design",
       "reports": [
         "docs/research/reference/17-blueprints-and-templates.md"
-      ]
+      ],
+      "status": "resolved"
     },
     {
       "id": "C152",
@@ -2189,12 +2190,13 @@
       "id": "C161",
       "kind": "capture",
       "area": "Scheduling, drift and dependencies (report 18)",
-      "question": "What happens when a scheduled delete's destroy run fails, or when the stack has downstream dependants that block deletion?",
+      "question": "What happens when a scheduled delete's destroy run fails, or when the stack has downstream dependants that block deletion? Settled by maintainer decision of 2026-12-02 from Spacelift's documentation, schema and the 2026-12-01 capture, with Spacelift parity unverified: a scheduled delete of a stack with dependants is kept and postponed 15 minutes at each scheduler pass, as observed, until its dependants are gone. A failed destroy run leaves the stack in place, clears its deleting mark and consumes the one-shot scheduled delete",
       "howToCapture": "Test both. Partial 2026-12-01 capture in test/fixtures/captures/scheduled-delete-postponement: on a V5_FREE account the stacks are on the public pool, so due scheduled deletes, including one on a stack with a dependant and one whose destroy hook fails, are kept and postponed 15 minutes at a time without a run; a direct stackDelete with a dependant is refused. A private worker pool is needed",
       "blocks": "the delete job's failure path",
       "reports": [
         "docs/research/reference/18-scheduling-drift-dependencies.md"
-      ]
+      ],
+      "status": "resolved"
     },
     {
       "id": "C162",
@@ -2246,12 +2248,13 @@
       "id": "C166",
       "kind": "capture",
       "area": "Scheduling, drift and dependencies (report 18)",
-      "question": "Which side of a dependency needs admin and which reader?",
+      "question": "Which side of a dependency needs admin and which reader? Settled by maintainer decision of 2026-12-02 from Spacelift's documentation and schema, with Spacelift parity unverified: creating, changing or deleting a dependency or its references, singly or in a batch, needs SPACE_ADMIN on the dependant (downstream) stack's space and SPACE_READ on the upstream stack's space, so a space writer of the dependant changes none",
       "howToCapture": "Test with limited roles on each side. Not observed on 2026-12-01: the lab account has a single administrator identity, and making a second user or API key with a narrower role was out of scope",
       "blocks": "the RBAC check",
       "reports": [
         "docs/research/reference/18-scheduling-drift-dependencies.md"
-      ]
+      ],
+      "status": "resolved"
     },
     {
       "id": "C167",

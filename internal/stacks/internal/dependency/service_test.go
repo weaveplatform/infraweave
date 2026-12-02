@@ -254,8 +254,8 @@ type fakeChecker struct{ err error }
 func (f fakeChecker) Check(expr.Request) (expr.Check, error) { return expr.Check{}, f.err }
 
 // graph is a service over fakes with the stacks app, net and base, in the
-// space mine, which the caller may read and update, and vault, in a space
-// the caller may not read.
+// space mine, which the caller may read and administer, and vault, in a
+// space the caller may not read.
 type graph struct {
 	svc    *dependency.Service
 	store  *fakeStore
@@ -281,8 +281,8 @@ func newGraph(t *testing.T) *graph {
 			"base": stack("base", mine),
 		}},
 		authz: &fakeAuthz{allow: map[accessapi.Action]map[kernel.ULID]bool{
-			accessapi.ActionSpaceRead:   {mine: true},
-			accessapi.ActionStackUpdate: {mine: true},
+			accessapi.ActionSpaceRead:  {mine: true},
+			accessapi.ActionSpaceAdmin: {mine: true},
 		}},
 		p:    kernel.Principal{Kind: kernel.PrincipalAPIKey, ActorID: kernel.NewULID(), AccountID: acct, Login: "ops"},
 		mine: mine,
@@ -346,6 +346,44 @@ func TestUnitCreateRefusals(t *testing.T) {
 	g.stacks.idsErr = errBoom
 	if _, err := g.svc.Create(ctx, g.p, []dependency.Input{{Stack: "app", DependsOn: "net"}}, at); !errors.Is(err, errBoom) {
 		t.Errorf("a cycle whose stacks cannot be read = %v", err)
+	}
+}
+
+// TestUnitDependantSpaceAdmin changes dependencies as a caller who
+// administers the space mine, writes to the space team and only reads the
+// space shared: an upstream it only reads takes a dependency, while a
+// dependant it writes to or only reads refuses one, its change and its
+// references, naming SPACE_ADMIN.
+func TestUnitDependantSpaceAdmin(t *testing.T) {
+	t.Parallel()
+	g := newGraph(t)
+	ctx := t.Context()
+	team, shared := kernel.NewULID(), kernel.NewULID()
+	for slug, space := range map[string]kernel.ULID{"web": team, "dns": shared} {
+		var st core.Stack
+		st.ID, st.Account, st.Slug, st.Name, st.Space = kernel.NewULID(), g.p.AccountID, slug, slug, space
+		g.stacks.bySlug[slug] = st
+	}
+	g.authz.allow[accessapi.ActionSpaceRead][team] = true
+	g.authz.allow[accessapi.ActionSpaceRead][shared] = true
+	g.authz.allow[accessapi.ActionStackUpdate] = map[kernel.ULID]bool{g.mine: true, team: true}
+	if _, err := g.svc.Create(ctx, g.p, []dependency.Input{{Stack: "app", DependsOn: "dns"}}, at); err != nil {
+		t.Errorf("a dependency on a stack the caller only reads = %v", err)
+	}
+	denied := func(what string, err error) {
+		t.Helper()
+		if d, ok := errors.AsType[*core.Denied](err); !ok || d.Action != accessapi.ActionSpaceAdmin {
+			t.Errorf("%s = %v, want SPACE_ADMIN denied", what, err)
+		}
+	}
+	for _, dependant := range []string{"web", "dns"} {
+		_, err := g.svc.Create(ctx, g.p, []dependency.Input{{Stack: dependant, DependsOn: "net"}}, at)
+		denied("a create of "+dependant+"'s dependency", err)
+		d := g.edge(t, dependant, "net")
+		_, err = g.svc.Update(ctx, g.p, d.ID.String(), kernel.Expect{}, true)
+		denied("an update of "+dependant+"'s dependency", err)
+		_, err = g.svc.AddReferences(ctx, g.p, d.ID.String(), []dependency.ReferenceInput{{OutputName: "o", InputName: "I"}}, at)
+		denied("a reference of "+dependant+"'s dependency", err)
 	}
 }
 

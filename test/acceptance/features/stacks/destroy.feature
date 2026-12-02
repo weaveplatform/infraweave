@@ -6,7 +6,8 @@ Feature: A stack deleted with its resources stays until its destroy run finishes
   nothing else, and a delete without destroyResources is refused; another
   delete with it answers the stack as it is. The stack is deleted when
   its destroy run finishes; a destroy run that ends any other way leaves
-  it, no longer deleting. A protected stack, a disabled one, one other
+  it, no longer deleting, and a scheduled delete that created that run
+  has fired its one time. A protected stack, a disabled one, one other
   stacks depend on, with or without destroyResources, and a caller
   without STACK_DELETE are refused. Here the scenario is the worker: it
   registers with the pool's key, claims the destroy run and reports its
@@ -125,6 +126,32 @@ Feature: A stack deleted with its resources stays until its destroy run finishes
     Then the answer's items are the runs ""
     When token "h" sends "GET /api/v1/stacks/infra/runs" through A
     Then the answer's items are the runs "destroy"
+
+  @op:stackScheduledDeleteCreate @op:stackScheduledDelete @case:failure
+  Scenario: A scheduled delete whose destroy run fails leaves the stack, no longer deleting, and fires no more
+    When token "h" sends "POST /api/v1/stacks/infra/scheduled-deletes" with '{"timestampSchedule":1000000000,"shouldDeleteResources":true}' through A
+    Then it answers 201
+    And the answer's id names "sched"
+    And the schedule "sched" eventually fired 1 time
+    And the schedule "sched"'s latest run names "destroy"
+    And token "h" eventually reads the run "destroy" in the state "READY" through B
+    And the answer's type is '"DESTROY"'
+    When token "l" sends "POST /worker/v1/poll" with '{"busy":false,"wait":5}' through A
+    Then the answer assigns the run "destroy", its run token kept as "rt"
+    When token "rt" sends "GET /worker/v1/runs/{destroy}/spec" through B
+    And token "rt" sends "POST /worker/v1/runs/{destroy}/reports" with '{"event":"started","state":"INITIALIZING","stateVersion":3}' through A
+    And token "rt" sends "POST /worker/v1/runs/{destroy}/reports" with '{"event":"failed","state":"INITIALIZING","stateVersion":4,"details":"The destroy failed."}' through B
+    Then it answers 200
+    When token "h" sends "GET /api/v1/runs/{destroy}" through A
+    Then the answer's state is '"FAILED"'
+    When token "h" sends "GET /api/v1/stacks/infra" through B
+    Then it answers 200
+    And the answer's deleting is 'false'
+    And the answer's scheduledDeletes is '[{"id":"{sched}","stack":"infra","shouldDeleteResources":true,"timestampSchedule":1000000000}]'
+    When token "h" sends "GET /api/v1/stacks/infra/scheduled-delete?id={sched}" through A
+    Then it answers 200
+    And the answer leaves out "nextSchedule"
+    And the schedule "sched" created 1 run
 
   @op:stackDelete @op:stackDependencyDelete @case:failure
   Scenario: A stack other stacks depend on is refused, naming them, with or without its resources, until its dependency is deleted

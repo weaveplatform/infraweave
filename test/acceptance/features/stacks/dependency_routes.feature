@@ -5,11 +5,15 @@ Feature: Stack dependencies
   The dependencies of an account form an acyclic graph: a dependency that
   would close a cycle is refused naming the cycle, and a batch holding one
   stores nothing. A stack that other stacks depend on is not deleted; a
-  stack deleted takes its dependencies with it. Creating or changing a
-  dependency needs STACK_UPDATE on the dependant and a readable stack it
-  depends on; a stack the caller cannot read answers as one that does not
-  exist. The home key is space-admin on the account's top space; the
-  member key holds only the bindings a scenario gives it.
+  stack deleted takes its dependencies with it. Creating, changing or
+  deleting a dependency or its references needs SPACE_ADMIN on the
+  dependant's space and a readable stack it depends on, so a space writer
+  of the dependant changes none, and an admin of the upstream's space
+  alone makes no stack it only reads depend on its own; a stack the caller
+  cannot read answers as one that does not exist. The home key is
+  space-admin on the account's top space; the member key holds only the
+  bindings a scenario gives it.
+  ref: decision 0007
 
   Background:
     Given two infraweave servers, A and B, on one database
@@ -110,6 +114,71 @@ Feature: Stack dependencies
     Then it answers a 403 problem "forbidden"
     When token "m" sends "DELETE /api/v1/stack-dependencies/{appnet}" through A
     Then it answers a 403 problem "forbidden"
+
+  @op:stackDependencyCreate @op:stackDependenciesCreateInBatch @op:stackDependencyUpdate @op:stackDependencyPatch @op:stackDependencyDelete @op:stackDependenciesAddReference @op:stackDependenciesAddReferences @op:stackDependenciesUpdateReference @op:stackDependenciesUpdateReferences @op:stackDependenciesDeleteReference @op:stackDependenciesDeleteReferences @case:denial
+  Scenario: A space writer of the dependant changes no dependency and no reference
+    Given token "h" sends "POST /api/v1/stack-dependencies" with '{"stackId":"app","dependsOnStackId":"net"}' through A
+    And the answer's id names "appnet"
+    And token "h" sends "POST /api/v1/stack-dependencies/{appnet}/references" with '{"outputName":"vpc_id","inputName":"VPC"}' through B
+    And the answer's id names "vpc"
+    And the member key is space-writer on the space "legacy"
+    When token "m" sends "POST /api/v1/stack-dependencies" with '{"stackId":"net","dependsOnStackId":"base"}' through A
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"SPACE_ADMIN"'
+    When token "m" sends "POST /api/v1/stack-dependencies/batch" with '{"dependencies":[{"stackId":"net","dependsOnStackId":"base"}]}' through B
+    Then it answers a 403 problem "forbidden"
+    When token "m" sends "PUT /api/v1/stack-dependencies/{appnet}" with '{"triggerAlways":true}' through A
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"SPACE_ADMIN"'
+    When token "m" sends "PATCH /api/v1/stack-dependencies/{appnet}" with '{"triggerAlways":true}' through B
+    Then it answers a 403 problem "forbidden"
+    When token "m" sends "DELETE /api/v1/stack-dependencies/{appnet}" through A
+    Then it answers a 403 problem "forbidden"
+    When token "m" sends "POST /api/v1/stack-dependencies/{appnet}/references" with '{"outputName":"x","inputName":"X"}' through B
+    Then it answers a 403 problem "forbidden"
+    When token "m" sends "POST /api/v1/stack-dependencies/{appnet}/references/batch" with '{"references":[{"outputName":"x","inputName":"X"}]}' through A
+    Then it answers a 403 problem "forbidden"
+    When token "m" sends "PUT /api/v1/stack-dependency-references/{vpc}" with '{"outputName":"x","inputName":"X"}' through B
+    Then it answers a 403 problem "forbidden"
+    When token "m" sends "PUT /api/v1/stack-dependency-references" with '{"references":[{"id":"{vpc}","outputName":"x","inputName":"X"}]}' through A
+    Then it answers a 403 problem "forbidden"
+    When token "m" sends "DELETE /api/v1/stack-dependency-references/{vpc}" through B
+    Then it answers a 403 problem "forbidden"
+    When token "m" sends "DELETE /api/v1/stack-dependency-references?ids={vpc}" through A
+    Then it answers a 403 problem "forbidden"
+    When token "h" sends "GET /api/v1/stacks/app/dependency?id={appnet}" through B
+    Then the answer's triggerAlways is 'false'
+    And the answer's referenceCount is '1'
+
+  @op:stackDependencyCreate @op:stackDependenciesCreateInBatch @op:stackDependencyUpdate @op:stackDependencyDelete @op:stackDependenciesAddReference @case:denial
+  Scenario: An admin of one space makes its stacks depend on stacks it only reads, and no stack it only reads depend on its own
+    Given token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":false,"parentSpace":"acme"}' through A
+    And the answer's id is the space "team"
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Web","repository":"web","branch":"main","space":"{team}"},"manageState":false}' through B
+    And the member key is space-admin on the space "{team}"
+    And the member key is space-reader on the space "legacy"
+    When token "m" sends "POST /api/v1/stack-dependencies" with '{"stackId":"web","dependsOnStackId":"net"}' through A
+    Then it answers 201
+    And the answer's id names "webnet"
+    When token "m" sends "POST /api/v1/stack-dependencies/{webnet}/references" with '{"outputName":"vpc_id","inputName":"VPC"}' through B
+    Then it answers 201
+    When token "m" sends "PUT /api/v1/stack-dependencies/{webnet}" with '{"triggerAlways":true}' through A
+    Then it answers 200
+    When token "m" sends "POST /api/v1/stack-dependencies" with '{"stackId":"app","dependsOnStackId":"web"}' through B
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"SPACE_ADMIN"'
+    When token "m" sends "POST /api/v1/stack-dependencies/batch" with '{"dependencies":[{"stackId":"app","dependsOnStackId":"web"}]}' through A
+    Then it answers a 403 problem "forbidden"
+    Given token "h" sends "POST /api/v1/stack-dependencies" with '{"stackId":"app","dependsOnStackId":"web"}' through B
+    And the answer's id names "appweb"
+    When token "m" sends "PUT /api/v1/stack-dependencies/{appweb}" with '{"triggerAlways":true}' through A
+    Then it answers a 403 problem "forbidden"
+    When token "m" sends "POST /api/v1/stack-dependencies/{appweb}/references" with '{"outputName":"x","inputName":"X"}' through B
+    Then it answers a 403 problem "forbidden"
+    When token "m" sends "DELETE /api/v1/stack-dependencies/{appweb}" through A
+    Then it answers a 403 problem "forbidden"
+    When token "m" sends "DELETE /api/v1/stack-dependencies/{webnet}" through B
+    Then it answers 200
 
   @op:stackDependency @case:denial
   Scenario: A dependency of a stack the caller cannot read answers as missing

@@ -43,11 +43,32 @@ func (d *driftSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the stack "([\w-]+)"'s drift_detected event names the run "(\w+)" and the resources "([^"]*)"$`,
 		d.event)
 	sc.Step(`^the answer's drift detection, its nextSchedule (aside|left out|set), is '([^']*)'$`, d.view)
+	sc.Step(`^the answer's drift detection's nextSchedule is the first time after now of '([^']+)' in "([^"]+)"$`,
+		d.next)
 	sc.Step(`^the answer shows the stack "([\w-]+)" (not drifted|drifted by the run "(\w+)")$`, d.marked)
 	sc.Step(`^the answer's edges are the (DRIFT|PLAN) changes "([^"]*)"$`, d.changes)
 	sc.Step(`^the answer's change of "([^"]+)" drifted at a time kept as "(\w+)"$`, d.keepDrifted)
 	sc.Step(`^the answer's change of "([^"]+)" drifted at the time kept as "(\w+)"$`, d.driftedAt)
 	sc.Step(`^the answer's change of "([^"]+)" is not drifted$`, d.notDrifted)
+}
+
+// next checks the nextSchedule of the drift detection in the last
+// answer, a stack, against the first instant after now of the cron
+// expression expr in zone.
+func (d *driftSteps) next(expr, zone string) error {
+	var stack struct {
+		Integrations *struct {
+			DriftDetection *struct {
+				NextSchedule *int64 `json:"nextSchedule"`
+			} `json:"driftDetection"`
+		} `json:"integrations"`
+	}
+	last := d.w.Last()
+	if err := json.Unmarshal(last.Body, &stack); err != nil || stack.Integrations == nil ||
+		stack.Integrations.DriftDetection == nil || stack.Integrations.DriftDetection.NextSchedule == nil {
+		return fmt.Errorf("%w: no drift detection nextSchedule in %d %s", harness.ErrStep, last.Status, last.Body)
+	}
+	return firstAfterNow(time.Unix(*stack.Integrations.DriftDetection.NextSchedule, 0), expr, zone)
 }
 
 // marked checks the stack slug in the last answer, a stack or a page of
