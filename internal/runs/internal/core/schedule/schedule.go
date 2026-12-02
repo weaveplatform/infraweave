@@ -12,6 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/dependencies"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/machine"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -34,7 +35,15 @@ type Queue interface {
 	CompleteTx(ctx context.Context, j queue.Job) error
 }
 
-// Deps are what the scheduler reads and writes through.
+// Upstreams decides what the upstream runs of a stack's QUEUED runs let
+// each do; dependencies.Chain is one.
+type Upstreams interface {
+	Gates(ctx context.Context, acct kernel.AccountID, runs []lifecycle.Run) (map[kernel.ULID]dependencies.Gate, error)
+}
+
+// Deps are what the scheduler reads and writes through. Upstreams, nil
+// when no run waits for another, gates the runs a dependency chain
+// created.
 type Deps struct {
 	DB        tx.Beginner
 	Store     Store
@@ -42,6 +51,7 @@ type Deps struct {
 	Lifecycle *lifecycle.Lifecycle
 	Queue     Queue
 	Spaces    accessapi.Spaces
+	Upstreams Upstreams
 }
 
 // Scheduler moves a stack's queued runs to READY.
@@ -56,8 +66,9 @@ func New(d Deps) *Scheduler { return &Scheduler{d: d} }
 // unlocked or enabled.
 const Consumer = "runs.schedule"
 
-// gates are the guards of T2 the scheduler checks. The dependency gates pass
-// until stack dependencies exist; approval is evaluated in the same transaction.
+// gates are the guards of T2 the scheduler checks. The upstream gate is
+// read and approval evaluated in the same transaction; the external gate
+// passes until runs carry external dependencies.
 var gates = []machine.Guard{
 	machine.GuardStackLockFree, machine.GuardApproved, machine.GuardUpstreamFinished,
 	machine.GuardExternalSettled, machine.GuardStackEnabled,
@@ -102,49 +113,33 @@ func (s *Scheduler) schedule(ctx context.Context, acct kernel.AccountID, stack k
 	if !tx.In(ctx) {
 		return lifecycle.ErrNoTransaction
 	}
-	var space kernel.ULID
-	if s.d.Spaces != nil {
-		st, err := s.d.Stacks.Get(ctx, acct, stack)
-		if errors.Is(err, stacksapi.ErrNotFound) {
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("runs: read scheduling owner: %w", err)
-		}
-		space = st.Space
-		if err := s.d.Spaces.Hold(ctx, acct, space); err != nil {
-			return fmt.Errorf("runs: hold scheduling space: %w", err)
-		}
-	}
-	st, err := s.d.Stacks.LockForRun(ctx, acct, stack)
-	switch {
-	case errors.Is(err, stacksapi.ErrNotFound):
-		return nil
-	case err != nil:
-		return err //nolint:wrapcheck // the stacks domain names the read
-	case st.Disabled:
-		if evaluated != nil {
-			return s.d.Lifecycle.Refresh(ctx, *evaluated) //nolint:wrapcheck // the owner names the failing operation
-		}
-		return nil
-	}
-	if s.d.Spaces != nil && st.Space != space {
-		return fmt.Errorf("runs: scheduling stack changed space: %w", kernel.ErrUnavailable)
+	if walk, err := s.lock(ctx, acct, stack, evaluated); err != nil || !walk {
+		return err
 	}
 	runs, err := s.d.Store.Queued(ctx, acct, stack)
 	if err != nil {
 		return err //nolint:wrapcheck // the store names the read
 	}
+	upstream := map[kernel.ULID]dependencies.Gate{}
+	if s.d.Upstreams != nil && len(runs) > 0 {
+		if upstream, err = s.d.Upstreams.Gates(ctx, acct, runs); err != nil {
+			return err //nolint:wrapcheck // the chain names the read
+		}
+	}
 	locked, held := false, false
 	for _, run := range runs {
-		var decision policyapi.Evaluation
-		if evaluated != nil && evaluated.ID == run.ID && evaluated.Version == run.Version && evaluated.State == run.State {
-			decision = *result
-		} else {
-			decision, err = s.d.Lifecycle.EvaluateApproval(ctx, run)
-			if err != nil {
-				return err //nolint:wrapcheck // the owner names the failing operation
+		if gate, ok := upstream[run.ID]; ok && (gate.Skip != "" || gate.Waiting) {
+			// A blocking run waiting for its upstreams keeps its place:
+			// later blocking runs wait behind it.
+			held = held || gate.Waiting && run.Type.Blocking()
+			if err := s.skip(ctx, run, gate); err != nil {
+				return err
 			}
+			continue
+		}
+		decision, err := s.decide(ctx, run, evaluated, result)
+		if err != nil {
+			return err
 		}
 		moved, err := s.d.Lifecycle.ApplyApproval(ctx, run, decision)
 		if err != nil {
@@ -184,6 +179,65 @@ func (s *Scheduler) schedule(ctx context.Context, acct kernel.AccountID, stack k
 		return s.d.Lifecycle.Project(ctx, acct, stack) //nolint:wrapcheck // as above
 	}
 	return nil
+}
+
+// lock holds stack's space and locks its row, and reports whether the walk
+// goes on: a deleted stack has no runs to walk, and a disabled one keeps
+// them waiting, refreshing a reviewed run's blockers.
+func (s *Scheduler) lock(ctx context.Context, acct kernel.AccountID, stack kernel.ULID, evaluated *lifecycle.Run) (bool, error) {
+	var space kernel.ULID
+	if s.d.Spaces != nil {
+		st, err := s.d.Stacks.Get(ctx, acct, stack)
+		if errors.Is(err, stacksapi.ErrNotFound) {
+			return false, nil
+		}
+		if err != nil {
+			return false, fmt.Errorf("runs: read scheduling owner: %w", err)
+		}
+		space = st.Space
+		if err := s.d.Spaces.Hold(ctx, acct, space); err != nil {
+			return false, fmt.Errorf("runs: hold scheduling space: %w", err)
+		}
+	}
+	st, err := s.d.Stacks.LockForRun(ctx, acct, stack)
+	switch {
+	case errors.Is(err, stacksapi.ErrNotFound):
+		return false, nil
+	case err != nil:
+		return false, err //nolint:wrapcheck // the stacks domain names the read
+	case st.Disabled:
+		if evaluated != nil {
+			return false, s.d.Lifecycle.Refresh(ctx, *evaluated) //nolint:wrapcheck // the owner names the failing operation
+		}
+		return false, nil
+	}
+	if s.d.Spaces != nil && st.Space != space {
+		return false, fmt.Errorf("runs: scheduling stack changed space: %w", kernel.ErrUnavailable)
+	}
+	return true, nil
+}
+
+// decide is run's approval: the review's result when evaluated is run as
+// the walk read it, so one review action decides once, else a fresh
+// evaluation.
+func (s *Scheduler) decide(ctx context.Context, run lifecycle.Run, evaluated *lifecycle.Run, result *policyapi.Evaluation) (policyapi.Evaluation, error) {
+	if evaluated != nil && evaluated.ID == run.ID && evaluated.Version == run.Version && evaluated.State == run.State {
+		return *result, nil
+	}
+	return s.d.Lifecycle.EvaluateApproval(ctx, run) //nolint:wrapcheck // the owner names the failing operation
+}
+
+// skip ends run SKIPPED, T6, with the note of gate, which skips it; a
+// gate that keeps run waiting moves nothing.
+func (s *Scheduler) skip(ctx context.Context, run lifecycle.Run, gate dependencies.Gate) error {
+	if gate.Skip == "" {
+		return nil
+	}
+	_, err := s.d.Lifecycle.Transition(ctx, lifecycle.Request{
+		Account: run.Account, Run: run.ID, Version: run.Version, To: kernel.RunStateSkipped,
+		Driver: machine.DriverScheduler, Note: gate.Skip,
+	})
+	return err //nolint:wrapcheck // the lifecycle names the move
 }
 
 // StackChanged is the outbox handler that enqueues a stack's scheduling

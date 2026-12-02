@@ -156,6 +156,7 @@ func (b *inputBuilder) run(r policyapi.RunFacts) inputs.ApprovalRun {
 		Flags: fact(b, r.Flags), BasedOnLocalWorkspace: fact(b, r.BasedOnLocalWorkspace), DriftDetection: fact(b, r.DriftDetection),
 		ForceApplyMode: fact(b, r.ForceApplyMode), Command: fact(b, r.Command), UserProvidedMetadata: fact(b, r.UserProvidedMetadata),
 		RuntimeConfig: convertFact(b, r.RuntimeConfig, b.runtime),
+		Trigger:       b.triggerChain(r.Trigger),
 		Changes: convertFact(b, r.Changes, func(changes []policyapi.ChangeFacts) []inputs.Change {
 			out := make([]inputs.Change, 0, len(changes))
 			for _, c := range changes {
@@ -177,8 +178,38 @@ func toPlanRun(r inputs.ApprovalRun) inputs.PlanRun {
 		TriggeredBy: r.TriggeredBy, Branch: r.Branch, Commit: r.Commit, Flags: r.Flags,
 		BasedOnLocalWorkspace: r.BasedOnLocalWorkspace, DriftDetection: r.DriftDetection,
 		ForceApplyMode: r.ForceApplyMode, Command: r.Command, RuntimeConfig: r.RuntimeConfig,
-		Changes: r.Changes, UserProvidedMetadata: r.UserProvidedMetadata,
+		Changes: r.Changes, UserProvidedMetadata: r.UserProvidedMetadata, Trigger: r.Trigger,
 	}
+}
+
+// triggerChain nests chain's levels, the direct upstream outermost, each
+// level's trigger the next, the last's null; an empty known chain is
+// null and an unknown one absent.
+func (b *inputBuilder) triggerChain(chain policyapi.Fact[[]policyapi.TriggerFacts]) inputs.Field[*inputs.RunTrigger] {
+	if !chain.Known {
+		b.invalid = b.invalid || chain.Value != nil
+		return inputs.Field[*inputs.RunTrigger]{}
+	}
+	if chain.Value == nil || len(*chain.Value) == 0 {
+		return inputs.Null[*inputs.RunTrigger]()
+	}
+	levels := *chain.Value
+	if len(levels) > policyapi.MaxTriggerDepth {
+		b.invalid = true
+	}
+	next := inputs.Null[*inputs.RunTrigger]()
+	for i := len(levels) - 1; i >= 0; i-- {
+		l := levels[i]
+		if l.Run.IsZero() || l.Stack == "" {
+			b.invalid = true
+		}
+		next = inputs.Value(&inputs.RunTrigger{
+			Run:     inputs.Value(inputs.RunTriggerRun{ID: inputs.Value(l.Run.String())}),
+			Stack:   inputs.Value(inputs.RunTriggerStack{ID: inputs.Value(l.Stack)}),
+			Trigger: next,
+		})
+	}
+	return next
 }
 
 func (b *inputBuilder) runtime(c policyapi.RuntimeConfigFacts) inputs.RuntimeConfig {

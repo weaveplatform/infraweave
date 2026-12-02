@@ -16,6 +16,7 @@ func (b *inputBuilder) trigger(facts policyapi.RunInputFacts, run inputs.Approva
 		BasedOnLocalWorkspace: run.BasedOnLocalWorkspace, DriftDetection: run.DriftDetection,
 		ForceApplyMode: run.ForceApplyMode, Command: run.Command, UserProvidedMetadata: run.UserProvidedMetadata,
 		RuntimeConfig: run.RuntimeConfig, Changes: run.Changes, Priority: inputs.Value(string(context.Priority)),
+		Trigger: run.Trigger,
 		StatesHistory: convertFact(b, context.History, func(history []policyapi.TransitionFacts) []inputs.StateTransition {
 			out := make([]inputs.StateTransition, 0, len(history))
 			for _, transition := range history {
@@ -26,7 +27,7 @@ func (b *inputBuilder) trigger(facts policyapi.RunInputFacts, run inputs.Approva
 			return out
 		}),
 	}
-	if context.TriggerAbsent {
+	if context.TriggerAbsent && !terminal.Trigger.Present() {
 		terminal.Trigger = inputs.Null[*inputs.RunTrigger]()
 	}
 	stacks := make([]inputs.TriggerStack, 0, len(context.Stacks))

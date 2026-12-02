@@ -20,13 +20,22 @@ type Store interface {
 	Overrides(context.Context, lifecycle.Run) ([]lifecycle.Override, error)
 }
 
+// TriggerChains reads the chain of upstream runs whose creation created a
+// run, its direct upstream first, empty when no stack dependency caused
+// it; the runs domain's pg.Store is one.
+type TriggerChains interface {
+	TriggerChain(ctx context.Context, run lifecycle.Run) ([]policyapi.TriggerFacts, error)
+}
+
 // Snapshot contains values read in the caller's evaluation transaction. Flags
 // are inputs only; creating a run never copies a previous run's ownership rows.
+// Trigger is the run's trigger chain, nil when the store reads none.
 type Snapshot struct {
 	Run         lifecycle.Run
 	Flags       []string
 	Environment policyapi.Fact[map[string]string]
 	Previous    *Snapshot
+	Trigger     *[]policyapi.TriggerFacts
 }
 
 // Read locks the current run before reading its policy facts. Call it lazily
@@ -80,6 +89,13 @@ func readSnapshot(ctx context.Context, store Store, account kernel.AccountID, id
 
 func snapshotOf(ctx context.Context, store Store, run lifecycle.Run, flags []string) (Snapshot, error) {
 	out := Snapshot{Run: run, Flags: flags}
+	if chains, ok := store.(TriggerChains); ok {
+		chain, err := chains.TriggerChain(ctx, run)
+		if err != nil {
+			return Snapshot{}, err //nolint:wrapcheck // the owner names the read
+		}
+		out.Trigger = &chain
+	}
 	if run.ResolvedConfig == nil {
 		return out, nil
 	}
