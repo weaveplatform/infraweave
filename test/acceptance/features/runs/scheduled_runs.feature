@@ -9,7 +9,9 @@ Feature: Scheduled runs, tasks and deletes fire once per scheduled time
   the stack, through its destroy run when it destroys resources; each run
   is triggered by schedule/<id>. A fired timestamp fires no more. A stack
   on the public worker pool keeps its schedules, which create nothing
-  until it selects a private pool. An organization whose tier lacks
+  until it selects a private pool. A scheduled delete of a stack other
+  stacks depend on deletes nothing and is postponed, as one on the public
+  pool is, until its dependants are gone. An organization whose tier lacks
   scheduling fires nothing, and after an upgrade fires from the next time
   on, catching nothing up. A schedule "falls due" when its next fire time
   is set to now, so a scenario reaches a cron time without waiting for it.
@@ -103,6 +105,33 @@ Feature: Scheduled runs, tasks and deletes fire once per scheduled time
     Then it answers 200
     And the answer's deleting is 'true'
     And the answer's scheduledDeletes is '[{"id":"{destroy}","stack":"web","shouldDeleteResources":true,"timestampSchedule":1000000000}]'
+
+  @op:stackScheduledDeleteCreate @op:stackDependencyDelete @case:failure
+  Scenario: A scheduled delete of a stack other stacks depend on deletes nothing and fires again once its dependency is deleted
+    Given token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Web","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}"},"manageState":false}' through A
+    And token "h" sends "POST /api/v1/stack-dependencies" with '{"stackId":"web","dependsOnStackId":"infra"}' through B
+    And it answers 201
+    And the answer's id names "dep"
+    When token "h" sends "POST /api/v1/stacks/infra/scheduled-deletes" with '{"timestampSchedule":1000000000,"shouldDeleteResources":true}' through A
+    Then it answers 201
+    And the answer's id names "del"
+    And the schedule "del" eventually fired 1 time
+    And the schedule "del" created 0 runs
+    And a server logged "Stacks depend on infra: web"
+    When token "h" sends "GET /api/v1/stacks/infra" through B
+    Then it answers 200
+    And the answer's deleting is 'false'
+    When token "h" sends "GET /api/v1/stacks/infra/scheduled-delete?id={del}" through A
+    Then it answers 200
+    And the answer's nextSchedule is in the future
+    When token "h" sends "DELETE /api/v1/stack-dependencies/{dep}" through B
+    Then it answers 200
+    When the schedule "del" falls due
+    Then the schedule "del" eventually fired 2 times
+    And the schedule "del" created 1 run
+    When token "h" sends "GET /api/v1/stacks/infra" through A
+    Then it answers 200
+    And the answer's deleting is 'true'
 
   @op:stackScheduledTaskCreate @op:stackScheduledDeleteCreate @op:stackUpdate @case:success
   Scenario: A public-pool stack's schedules create nothing until it selects a private pool
