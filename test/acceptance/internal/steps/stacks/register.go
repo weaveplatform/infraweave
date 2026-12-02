@@ -11,4 +11,5 @@ import (
 func Register(sc *godog.ScenarioContext, w *harness.World) {
 	(&stackSearchSteps{w: w}).register(sc)
 	(&stackDeletionSteps{w: w}).register(sc)
+	(&stackDependencySteps{w: w}).register(sc)
 }

@@ -25,6 +25,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/references"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/runtimeconfig"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/surface"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -77,6 +78,12 @@ type Renderer interface {
 	Evaluate(ctx context.Context, req expr.Request, in expr.Input) (expr.Result, error)
 }
 
+// Inputs resolves the upstream outputs a run's stack references to the
+// values its run receives; dependencies.Chain is one.
+type Inputs interface {
+	Inputs(ctx context.Context, run lifecycle.Run) ([]references.Value, error)
+}
+
 // Objects signs the GET of a live object; blobs.Objects is one.
 type Objects interface {
 	SignGet(ctx context.Context, store objectstore.Name, key string) (objectstore.Signed, error)
@@ -87,8 +94,9 @@ type Objects interface {
 // environment, the tokens it mints, the features domain's options and the
 // account's organization, which decide whether its run receives an OIDC
 // federation token, the version catalogue its tool's release resolves
-// in, and the objects a local preview's workspace is signed from. A nil
-// Features or Organization mints no federation token.
+// in, the objects a local preview's workspace is signed from, and the
+// upstream outputs its stack references. A nil Features or Organization
+// mints no federation token, and a nil Inputs hands over no reference.
 type Deps struct {
 	Store       Store
 	Stacks      stacksapi.Stacks
@@ -102,6 +110,7 @@ type Deps struct {
 
 	Features     featuresapi.Options
 	Organization func(context.Context, kernel.AccountID) (kernel.OrganizationID, error)
+	Inputs       Inputs
 }
 
 // Service builds the specifications of claimed runs.
@@ -119,6 +128,7 @@ type Service struct {
 	exprs       Renderer
 	sources     runsapi.RunSources
 	credentials cloudapi.Credentials
+	inputs      Inputs
 	unknownKeys string
 }
 
@@ -127,7 +137,7 @@ func New(d Deps) *Service {
 	return &Service{
 		store: d.Store, stacks: d.Stacks, spaces: d.Spaces, accounts: d.Accounts,
 		env: d.Environment, tokens: d.Tokens, catalog: d.Catalog, objects: d.Objects,
-		unknownKeys: d.UnknownKeys, features: d.Features, org: d.Organization,
+		unknownKeys: d.UnknownKeys, features: d.Features, org: d.Organization, inputs: d.Inputs,
 	}
 }
 
@@ -587,7 +597,8 @@ func at(inv *kernel.Invalid, pointer string) *kernel.Invalid {
 // by name and by path, and sec with the write-only values. An override
 // replaces the element of its name, unrendered, and stays write-only
 // when the element is; one no element names is set in the clear. A
-// template reads the overridden value.
+// template reads the overridden value. The upstream outputs r's stack
+// references follow, beneath all of them.
 //
 // ref: decision 0008 § "The run specification and its secrets"
 func (s *Service) environment(
@@ -674,6 +685,48 @@ func (s *Service) environment(
 	})
 	slices.SortFunc(spec.Files, func(a, b workersapi.File) int {
 		return strings.Compare(a.Path, b.Path)
+	})
+	return s.references(ctx, r, spec, sec)
+}
+
+// references adds to spec the upstream outputs r's stack references, each
+// under its input name, whether its type is ENVIRONMENT_VARIABLE or
+// FILE_MOUNT, which reaches the run as an environment variable too, and a
+// sensitive one by name in spec and by value in sec. A stack, context or
+// run variable of the same name, or one of infraweave's own, replaces a
+// reference, as it does the other computed variables. The values stay
+// out of the run's recorded configuration, so plan policies' input does
+// not hold them.
+//
+// ref: report 18 § "4.5 Output references"
+// ref: decision 0013 § "Delivery to runs"
+func (s *Service) references(ctx context.Context, r lifecycle.Run, spec *workersapi.Spec, sec *secrets) error {
+	if s.inputs == nil {
+		return nil
+	}
+	values, err := s.inputs.Inputs(ctx, r)
+	if err != nil {
+		return err //nolint:wrapcheck // the chain names the reference
+	}
+	set := map[string]bool{}
+	for _, v := range spec.Environment {
+		set[v.Name] = true
+	}
+	for _, v := range values {
+		name := v.Reference.InputName
+		switch {
+		case set[name]:
+			continue
+		case v.Sensitive:
+			sec.Environment[name] = v.Text
+			spec.Environment = append(spec.Environment, workersapi.Variable{Name: name, WriteOnly: true})
+		default:
+			spec.Environment = append(spec.Environment, workersapi.Variable{Name: name, Value: &v.Text})
+		}
+		set[name] = true
+	}
+	slices.SortFunc(spec.Environment, func(a, b workersapi.Variable) int {
+		return strings.Compare(a.Name, b.Name)
 	})
 	return nil
 }

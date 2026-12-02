@@ -18,6 +18,19 @@ const (
 	ReferenceFileMount           = "FILE_MOUNT"
 )
 
+// ReferenceSurface is the expression surface a reference's expression is
+// written on, and ReferenceValue and ReferenceOutputs its variables: the
+// referenced output as the tool wrote it, of any JSON type, and every
+// output of the upstream stack by name. The stacks domain declares the
+// surface; the runs domain evaluates it when it hands a run its inputs.
+//
+// ref: decision 0024 § "Surfaces and their variables"
+const (
+	ReferenceSurface = "output-reference"
+	ReferenceValue   = "value"
+	ReferenceOutputs = "outputs"
+)
+
 // Dependency is an edge of an account's stack dependency graph: Stack,
 // the dependant, depends on DependsOn, its upstream. TriggerAlways runs
 // the dependant after every upstream run, whether or not a referenced

@@ -1,6 +1,8 @@
 // Package stacks holds the acceptance steps of features/stacks: stacks,
-// their search, and the wait for a stack's deletion that a destroy run
-// commits.
+// their search, the wait for a stack's deletion that a destroy run
+// commits, the outputs an upstream stack's run kept, sealed as the server
+// seals them, and a dependant's referenced inputs as its environment
+// lists them.
 //
 // # Input and output
 //
@@ -9,5 +11,5 @@
 //
 // # Dependencies
 //
-// It builds on harness.World.
+// It builds on harness.World, internal/kernel and platform/crypt.
 package stacks

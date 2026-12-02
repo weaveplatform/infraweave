@@ -501,6 +501,7 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 		v.PullRequests = requestViews(requests[st.ID])
 		if g, ok := graph[st.ID]; ok {
 			v.DependsOn = dependencyViewsOf(g.DependsOn, slugs)
+			v.RuntimeConfig = withReferences(v.RuntimeConfig, v.DependsOn)
 			v.IsDependedOnBy = dependencyViewsOf(g.DependedOnBy, slugs)
 			v.DependenciesFullGraph = dependencyViewsOf(g.FullGraph, slugs)
 		}

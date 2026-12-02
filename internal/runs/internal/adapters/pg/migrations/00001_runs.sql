@@ -64,7 +64,11 @@
 -- chain, whose workflow is its own ID; it has no foreign key, as the first
 -- run may go with its stack while the chain's other runs stay. outputs_changed names the stack outputs the run's apply
 -- created, changed or removed, which decide whether its dependants run;
--- NULL until the run wrote outputs.
+-- NULL until the run wrote outputs. input_digests holds, by input name,
+-- the SHA-256 of each upstream output reference's value the run's last
+-- handover gave it, which decides whether a reference expression's result
+-- changed when the stack's next upstream run ends; a sensitive value has
+-- none, and the column is NULL until a handover gave the run one.
 CREATE TABLE runs (
     account_id       uuid        NOT NULL,
     id               uuid        NOT NULL,
@@ -105,6 +109,7 @@ CREATE TABLE runs (
     logs_deleted_at  timestamptz,
     workflow_id      uuid,
     outputs_changed  text[],
+    input_digests    jsonb,
     created_at       timestamptz NOT NULL DEFAULT now(),
     updated_at       timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (account_id, id),
