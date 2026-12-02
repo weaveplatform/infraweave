@@ -15,6 +15,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // pidEnv names the file a helper writes its child's process ID to.
@@ -153,7 +155,7 @@ func TestUnitTimeoutAndCancellationJoinAProviderDescendant(t *testing.T) {
 			if code := leader.cmd.ProcessState.ExitCode(); code != 0 {
 				t.Errorf("the command exited %d, want 0 after joining its child", code)
 			}
-			raw, err := os.ReadFile(pidFile) //nolint:gosec // the test's own file
+			raw, err := repofiles.Read(t, pidFile)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -187,7 +189,7 @@ func TestUnitTerminateReportsAGroupThatSurvives(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-d.(*process).exited
-	raw, err := os.ReadFile(pidFile) //nolint:gosec // the test's own file
+	raw, err := repofiles.Read(t, pidFile)
 	if err != nil {
 		t.Fatal(err)
 	}
