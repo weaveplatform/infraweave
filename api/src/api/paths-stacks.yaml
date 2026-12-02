@@ -6855,7 +6855,7 @@ paths:
       description: Create a new stack dependency.
       operationId: stackDependencyCreate
       x-infraweave-feature: stacks
-      x-infraweave-action: STACK_UPDATE
+      x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: body:stackId:stack
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -6912,7 +6912,7 @@ paths:
       description: Delete a stack dependency.
       operationId: stackDependencyDelete
       x-infraweave-feature: stacks
-      x-infraweave-action: STACK_UPDATE
+      x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:stackDependencyId:stack_dependency
       parameters:
         - in: path
@@ -6966,7 +6966,7 @@ paths:
         through stackDependencyUpdate, so it validates and persists as the PUT does.
       operationId: stackDependencyPatch
       x-infraweave-feature: stacks
-      x-infraweave-action: STACK_UPDATE
+      x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:stackDependencyId:stack_dependency
       parameters:
         - description: ID of the stack dependency to update.
@@ -7028,7 +7028,7 @@ paths:
       description: Update an existing stack dependency.
       operationId: stackDependencyUpdate
       x-infraweave-feature: stacks
-      x-infraweave-action: STACK_UPDATE
+      x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:stackDependencyId:stack_dependency
       parameters:
         - description: ID of the stack dependency to update.
@@ -7093,7 +7093,7 @@ paths:
       description: Adds reference output/input
       operationId: stackDependenciesAddReference
       x-infraweave-feature: stacks
-      x-infraweave-action: STACK_UPDATE
+      x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:stackDependencyId:stack_dependency
       parameters:
         - description: Immutable ID of stack dependency
@@ -7162,7 +7162,7 @@ paths:
       description: Adds multiple references output/input in a single request.
       operationId: stackDependenciesAddReferences
       x-infraweave-feature: stacks
-      x-infraweave-action: STACK_UPDATE
+      x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:stackDependencyId:stack_dependency
       parameters:
         - in: path
@@ -7230,7 +7230,7 @@ paths:
       description: Creates multiple stack dependencies in a single request.
       operationId: stackDependenciesCreateInBatch
       x-infraweave-feature: stacks
-      x-infraweave-action: STACK_UPDATE
+      x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: any
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -7290,7 +7290,7 @@ paths:
       description: Deletes multiple references from stack dependency.
       operationId: stackDependenciesDeleteReferences
       x-infraweave-feature: stacks
-      x-infraweave-action: STACK_UPDATE
+      x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: any
       parameters:
         - in: query
@@ -7339,7 +7339,7 @@ paths:
       description: Updates multiple references output/input in a single request.
       operationId: stackDependenciesUpdateReferences
       x-infraweave-feature: stacks
-      x-infraweave-action: STACK_UPDATE
+      x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: any
       requestBody:
         content:
@@ -7393,7 +7393,7 @@ paths:
       description: Deletes reference output/input from stack dependency
       operationId: stackDependenciesDeleteReference
       x-infraweave-feature: stacks
-      x-infraweave-action: STACK_UPDATE
+      x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:referenceId:stack_dependency_reference
       parameters:
         - in: path
@@ -7440,7 +7440,7 @@ paths:
       description: Updates reference output/input
       operationId: stackDependenciesUpdateReference
       x-infraweave-feature: stacks
-      x-infraweave-action: STACK_UPDATE
+      x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:referenceId:stack_dependency_reference
       parameters:
         - in: path

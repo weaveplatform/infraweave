@@ -159,7 +159,7 @@ type Input struct {
 }
 
 // Create creates the dependencies ins for p, all or none, in order. Each
-// needs STACK_UPDATE on its dependant's space and SPACE_READ on its
+// needs SPACE_ADMIN on its dependant's space and SPACE_READ on its
 // upstream's; a stack p cannot read is a *NoStack, as one the account
 // lacks is. The account's graph is locked while the edges are checked,
 // so two creates that together close a cycle cannot both succeed; an
@@ -496,8 +496,9 @@ func (r *reads) upstream(ctx context.Context, slug string) (stacksapi.Stack, err
 	return st.Stack, nil
 }
 
-// dependant reads the stack slug as upstream does, which the caller must
-// also hold STACK_UPDATE on.
+// dependant reads the stack slug as upstream does, whose space the caller
+// must also administer: a dependency decides what the dependant's runs
+// receive and when they run, so a space writer may not make one.
 //
 // ref: decision 0007 § "Enforcement point"
 func (r *reads) dependant(ctx context.Context, slug string) (stacksapi.Stack, error) {
@@ -505,23 +506,23 @@ func (r *reads) dependant(ctx context.Context, slug string) (stacksapi.Stack, er
 	if err != nil {
 		return stacksapi.Stack{}, err
 	}
-	return st, r.update(ctx, st.Space)
+	return st, r.admin(ctx, st.Space)
 }
 
-// update refuses the caller STACK_UPDATE in space as a *core.Denied.
-func (r *reads) update(ctx context.Context, space kernel.ULID) error {
-	ok, err := r.s.authz.Authorize(ctx, r.p, accessapi.ActionStackUpdate, space)
+// admin refuses the caller SPACE_ADMIN in space as a *core.Denied.
+func (r *reads) admin(ctx context.Context, space kernel.ULID) error {
+	ok, err := r.s.authz.Authorize(ctx, r.p, accessapi.ActionSpaceAdmin, space)
 	switch {
 	case err != nil:
 		return err //nolint:wrapcheck // the snapshot's read names itself
 	case !ok:
-		return &core.Denied{Action: accessapi.ActionStackUpdate}
+		return &core.Denied{Action: accessapi.ActionSpaceAdmin}
 	}
 	return nil
 }
 
 // editable reads the dependency id, locked when lock is set, which the
-// caller must read both stacks of and hold STACK_UPDATE on the
+// caller must read both stacks of and hold SPACE_ADMIN on the
 // dependant's space of; ErrNoDependency when it may not read them.
 func (r *reads) editable(ctx context.Context, id string, lock bool) (Dependency, error) {
 	ref, err := kernel.ParseULID(id)
@@ -535,7 +536,7 @@ func (r *reads) editable(ctx context.Context, id string, lock bool) (Dependency,
 	if ok, err := r.both(ctx, d.Dependency); err != nil || !ok {
 		return Dependency{}, hiddenDependency(err)
 	}
-	return d, r.update(ctx, d.Stack.Space)
+	return d, r.admin(ctx, d.Stack.Space)
 }
 
 // hiddenDependency is err, or ErrNoDependency for a dependency the

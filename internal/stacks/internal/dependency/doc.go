@@ -8,7 +8,7 @@
 // slugs, at the edge's dependsOnStackId, so a batch holding a cycle
 // stores nothing and two creates that together close one cannot both
 // succeed. Creating or changing a dependency or its references needs
-// STACK_UPDATE on the dependant's space, and that the caller may read the
+// SPACE_ADMIN on the dependant's space, and that the caller may read the
 // upstream, which answers as missing otherwise; a read needs both stacks
 // readable, and a stack being deleted takes no new dependency, a
 // *Deleting. A taken edge or input name is an *Exists. A dependency

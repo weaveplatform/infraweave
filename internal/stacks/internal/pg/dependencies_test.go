@@ -20,13 +20,15 @@ import (
 	"github.com/weaveplatform/infraweave/internal/stacks/internal/pg"
 )
 
-// graphFixture is the fixture with STACK_UPDATE for the admin in the team
-// space and the stacks slugs created there.
+// graphFixture is the fixture with SPACE_ADMIN for the admin and
+// STACK_UPDATE for the admin and the writer in the team space, and the
+// stacks slugs created there.
 func graphFixture(t *testing.T, slugs ...string) (fixture, map[string]core.Stack) {
 	t.Helper()
 	f := newFixture(t)
 	f.authz[f.admin.Caller()][f.team] = append(f.authz[f.admin.Caller()][f.team],
-		accessapi.ActionStackUpdate, accessapi.ActionStackDelete)
+		accessapi.ActionStackUpdate, accessapi.ActionStackDelete, accessapi.ActionSpaceAdmin)
+	f.authz[f.writer.Caller()][f.team] = append(f.authz[f.writer.Caller()][f.team], accessapi.ActionStackUpdate)
 	out := map[string]core.Stack{}
 	for _, slug := range slugs {
 		st, err := f.svc.Create(t.Context(), f.admin, slug, false, "", input(slug))
@@ -157,7 +159,8 @@ func TestAccDependencyRoutes(t *testing.T) {
 		"a duplicate":            {admin, "a", "b", 409, "already depends on"},
 		"a missing upstream":     {admin, "a", "gone", 404, `"gone"`},
 		"a missing dependant":    {admin, "gone", "a", 404, `"gone"`},
-		"a reader's dependency":  {reader, "a", "c", 403, "STACK_UPDATE"},
+		"a reader's dependency":  {reader, "a", "c", 403, "SPACE_ADMIN"},
+		"a writer's dependency":  {kernel.WithPrincipal(ctx, f.writer), "a", "c", 403, "SPACE_ADMIN"},
 		"a hidden upstream":      {admin, "a", "secret", 404, `"secret"`},
 		"an unreadable stacks'":  {kernel.WithPrincipal(ctx, f.writer), "secret", "a", 404, `"secret"`},
 		"no principal's request": {ctx, "a", "c", 401, "credential"},
