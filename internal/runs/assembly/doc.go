@@ -70,7 +70,7 @@
 // # Dependencies
 //
 // It imports runsapi, stacksapi, configapi, workersapi, accessapi, cloudapi,
-// internal/kernel, the domain's core, handover, lifecycle, schedule,
+// internal/kernel, the domain's core, external, handover, lifecycle, schedule,
 // surface, timers, trigger, http and pg packages, platform/cron,
 // platform/crypt, platform/expr,
 // platform/outbox, platform/queue, platform/sql/integrity and

@@ -40,6 +40,7 @@ func (r *runSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer's batch runs name "([^"]+)"$`, r.batch)
 	sc.Step(`^the answer's first run names "(\w+)"$`, r.first)
 	sc.Step(`^the answer's comment bodies are '([^']*)'$`, r.comments)
+	sc.Step(`^the answer's external dependencies are "([^"]*)"$`, r.externals)
 	sc.Step(`^two infraweave servers, A and B, on one database, that run no default-queue jobs`+
 		`(?:, whose expensive budget is (\d+) at ([0-9.]+) a second)?$`, r.idle)
 	sc.Step(`^a third infraweave server runs the default queue's jobs$`, r.third)
@@ -81,6 +82,36 @@ func (r *runSteps) comments(want string) error {
 	}
 	if !slices.Equal(got, bodies) {
 		return fmt.Errorf("%w: the comments are %q, want %q", harness.ErrStep, got, bodies)
+	}
+	return nil
+}
+
+// externals checks the last answer's externalDependencies against want,
+// each id:STATUS separated by commas in the answer's order: each has a
+// creation time, and a completion time unless it is PENDING.
+func (r *runSteps) externals(want string) error {
+	var run struct {
+		External []struct {
+			ID          string `json:"id"`
+			Status      string `json:"status"`
+			CreatedAt   int64  `json:"createdAt"`
+			CompletedAt *int64 `json:"completedAt"`
+		} `json:"externalDependencies"`
+	}
+	last := r.w.Last()
+	if err := json.Unmarshal(last.Body, &run); err != nil {
+		return fmt.Errorf("%w: no run in %d %s", harness.ErrStep, last.Status, last.Body)
+	}
+	got := make([]string, len(run.External))
+	for i, d := range run.External {
+		got[i] = d.ID + ":" + d.Status
+		if d.CreatedAt == 0 || (d.CompletedAt == nil) != (d.Status == "PENDING") {
+			return fmt.Errorf("%w: external dependency %s has created %d and completed %v",
+				harness.ErrStep, d.ID, d.CreatedAt, d.CompletedAt)
+		}
+	}
+	if g := strings.Join(got, ","); g != want {
+		return fmt.Errorf("%w: the external dependencies are %q, want %q", harness.ErrStep, g, want)
 	}
 	return nil
 }

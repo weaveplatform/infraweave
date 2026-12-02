@@ -14,6 +14,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policiesapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/evidence"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/external"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/machine"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/review"
@@ -99,6 +100,9 @@ type Store interface {
 	Histories(ctx context.Context, acct kernel.AccountID, runs []kernel.ULID) (map[kernel.ULID][]lifecycle.Step, error)
 	// Comments reads the comments on acct's runs, oldest first.
 	Comments(ctx context.Context, acct kernel.AccountID, runs []kernel.ULID) (map[kernel.ULID][]Comment, error)
+	// ExternalDependencies reads the external dependencies each of acct's
+	// runs carries, by ID.
+	ExternalDependencies(ctx context.Context, acct kernel.AccountID, runs []kernel.ULID) (map[kernel.ULID][]external.Dependency, error)
 	// Blockers reads the run that holds each of acct's stacks' run lock,
 	// with a stack no run holds absent.
 	Blockers(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]stacksapi.Blocker, error)
@@ -145,13 +149,15 @@ type Service struct{ d Deps }
 func New(d Deps) *Service { return &Service{d: d} }
 
 // View is a run as the API answers it: the run, its stack, its
-// transitions and its comments, each oldest first, why it cannot be
+// transitions and its comments, each oldest first, its external
+// dependencies by ID, why it cannot be
 // retried or promoted, and the actions the caller may take on it.
 type View struct {
 	Run            lifecycle.Run
 	Stack          stacksapi.Stack
 	History        []lifecycle.Step
 	Comments       []Comment
+	External       []external.Dependency
 	Guards         Guards
 	Actions        []accessapi.Action
 	PolicyReceipts []PolicyReceipt
@@ -398,6 +404,10 @@ func (s *Service) Views(ctx context.Context, p kernel.Principal, runs ...lifecyc
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the store names the read
 	}
+	externals, err := s.d.Store.ExternalDependencies(ctx, acct, ids)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store names the read
+	}
 	evaluations, err := s.policyEvidence(ctx, acct, ids)
 	if err != nil {
 		return nil, err
@@ -452,7 +462,8 @@ func (s *Service) Views(ctx context.Context, p kernel.Principal, runs ...lifecyc
 		g := Guards{Retry: RetryBlocker(r, st), Promote: PromoteBlocker(r, st)}
 		out[i] = View{
 			Run: r, Stack: st.Stack, History: histories[r.ID], Comments: comments[r.ID],
-			Guards: g, Actions: Allowed(r, ok && blocker.Run == r.ID, held[st.Space], g),
+			External: externals[r.ID],
+			Guards:   g, Actions: Allowed(r, ok && blocker.Run == r.ID, held[st.Space], g),
 			PolicyReceipts: evaluations[r.ID].receipts, Flags: evaluations[r.ID].flags,
 			Reviews: reviews[r.ID], NeedsApproval: approvals[r.ID].Waiting(), PlanOutcomes: plans[r.ID],
 			Chain: chains[r.ID],

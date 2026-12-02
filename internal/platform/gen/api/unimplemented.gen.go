@@ -1054,6 +1054,10 @@ func (UnimplementedStrict) RoleUpdate(context.Context, RoleUpdateRequestObject) 
 	return nil, &problem.NotImplementedError{OperationID: "roleUpdate", Route: "PUT /roles/{roleId}"}
 }
 
+func (UnimplementedStrict) RunExternalDependencyMarkAsCompleted(context.Context, RunExternalDependencyMarkAsCompletedRequestObject) (RunExternalDependencyMarkAsCompletedResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "runExternalDependencyMarkAsCompleted", Route: "POST /run-external-dependencies/{dependencyId}/complete"}
+}
+
 func (UnimplementedStrict) RunLogRetentionDays(context.Context, RunLogRetentionDaysRequestObject) (RunLogRetentionDaysResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "runLogRetentionDays", Route: "GET /run-log-retention-days"}
 }

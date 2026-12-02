@@ -4,7 +4,10 @@
 // commit; run_state_transitions holds each transition a run went through,
 // stack_run_locks the run that holds each stack's run lock,
 // stack_run_state each stack's tracked run, stack_outputs the outputs of
-// its last applied run and run_comments the comments on each run. No
+// its last applied run and run_comments the comments on each run;
+// external_dependencies holds each external dependency ID an account's runs
+// carry or a caller marked, with its status, and run_external_dependencies
+// the IDs each run carries. No
 // table carries a foreign key to a stack,
 // since stacks belong to the stacks domain. Store reads the run that
 // holds each of some stacks' run lock, deletes a deleted stack's runs,
@@ -21,7 +24,11 @@
 // run its stack's tracked run, releases the run lock a run holds, and reads
 // a stack's state and blocked from its tracked run's transitions and its
 // run lock. For the scheduler it reads a stack's queued runs, oldest first,
-// and takes a stack's run lock for a run when no run holds it. For a
+// and takes a stack's run lock for a run when no run holds it, and it
+// reads the external dependencies runs carry. For a mark of an external
+// dependency it records the mark unless one completed the ID, under the
+// ID's row lock a run's creation takes too, reads the runs that carry it
+// and sets its status on each. For a
 // worker's claim it reads and locks a pool's next run, skipping locked
 // rows, records the run's worker, counts a pool's drift runs on workers
 // under a per-pool advisory lock, and reports whether a worker holds a run;
@@ -57,7 +64,7 @@
 // # Dependencies
 //
 // It imports pgx, runsapi, stacksapi, workersapi, the domain's core, changes,
-// control, handover, lifecycle, logs, read, report, schedule and timers,
+// control, external, handover, lifecycle, logs, read, report, schedule and timers,
 // internal/iac/plan, internal/kernel and kernel/search, platform/crypt,
 // platform/objectstore, platform/sql and its integrity, migrate, notify
 // and search, and platform/tx. The runs domain's assembly constructs it

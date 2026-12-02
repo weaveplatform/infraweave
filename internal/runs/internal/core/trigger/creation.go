@@ -13,6 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/external"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/machine"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -65,7 +66,8 @@ func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi
 		Actor:    lifecycle.Actor{Caller: in.PolicyLockCaller, Login: in.TriggeredBy},
 		Priority: in.Priority, Receipts: receipts, Task: in.Task, Note: in.Note,
 		RuntimeConfig: in.RuntimeConfig, Overrides: overrides, DriftDetection: in.DriftDetection,
-		AlwaysCreate: in.Mode == runsapi.None, OncePerCommit: in.Mode == runsapi.OncePerCommit,
+		ExternalDependencies: in.ExternalDependencies,
+		AlwaysCreate:         in.Mode == runsapi.None, OncePerCommit: in.Mode == runsapi.OncePerCommit,
 		BeforeCreate: in.BeforeCreate,
 	})
 	if errors.Is(err, lifecycle.ErrDisabled) || errors.Is(err, lifecycle.ErrDeleting) || errors.Is(err, lifecycle.ErrLocked) {
@@ -115,10 +117,16 @@ func (s *Service) driftDisabled(ctx context.Context, run lifecycle.Run) error {
 // type: a task exactly on a TASK run, with a command kernel.Task.Check
 // accepts; a runtime configuration, a JSON object, and its variables only
 // on a TRACKED run; drift detection only on a PROPOSED run; and each of
-// these only with Mode None, since each always creates a fresh run.
+// these only with Mode None, since each always creates a fresh run. Each
+// external dependency ID must be one external.ValidID accepts.
 func creationShape(in runsapi.CreateRequest) bool {
 	if (in.Type == kernel.RunTypeTask) != (in.Task != nil) {
 		return false
+	}
+	for _, id := range in.ExternalDependencies {
+		if !external.ValidID(id) {
+			return false
+		}
 	}
 	if in.DriftDetection && (in.Type != kernel.RunTypeProposed || in.Mode != runsapi.None) {
 		return false
