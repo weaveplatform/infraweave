@@ -81,6 +81,12 @@ type CreateRequest struct {
 	Environment   []Variable
 	// Note is the creation step's note, empty for none.
 	Note string
+	// DriftDetection marks a PROPOSED run that detects drift, which takes
+	// Mode None. A pool takes such a run behind every other run of its
+	// priority, and a pool whose drift detection run limit is 0 never
+	// takes it: Create fails it in the creating transaction, with a note
+	// saying why.
+	DriftDetection bool
 }
 
 // CreatedRun identifies the new or existing run. Created is false only for a

@@ -4,7 +4,9 @@
 // runs to READY, Cron its run.timers periodic task, which ends the runs
 // nobody moves, and Subscribe subscribes the consumer that schedules a
 // stack once it is unlocked or enabled. RegisterEvents registers
-// runsapi.Updated with the outbox, and BindSources binds the vcs domain's
+// runsapi.Updated and runsapi.DriftDetected with the outbox, BindDriftHooks
+// binds the runsapi.DriftHook back edges each drift detection run's finish
+// calls in its transaction, and BindSources binds the vcs domain's
 // runsapi.RunSources and stacksapi.StackSources, back edges, so a run's
 // end releases its source credentials and a trigger resolves the commit
 // it names; BindCredentials binds the cloud domain's

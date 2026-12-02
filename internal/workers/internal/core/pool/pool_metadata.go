@@ -21,5 +21,9 @@ func (s *Service) PoolMetadata(ctx context.Context, account kernel.AccountID, id
 	if err != nil {
 		return workersapi.PoolMetadata{}, err //nolint:wrapcheck // the owned store names the read
 	}
-	return workersapi.PoolMetadata{ID: p.ID, Space: p.Space, Name: p.Name, Labels: append([]string{}, p.Labels...), Public: false}, nil
+	out := workersapi.PoolMetadata{ID: p.ID, Space: p.Space, Name: p.Name, Labels: append([]string{}, p.Labels...), Public: false}
+	if p.DriftDetectionRunLimit != nil {
+		out.DriftLimit = new(int(*p.DriftDetectionRunLimit))
+	}
+	return out, nil
 }

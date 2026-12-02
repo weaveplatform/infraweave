@@ -13,6 +13,12 @@
 // of a second. Task creates a TASK run of a command, kernel.Task bounds,
 // on the tracked commit, and every task is a run of its own.
 //
+// Create is the runsapi.Creator other domains create runs through in
+// their own transactions. A drift detection run it creates is PROPOSED
+// and fresh; on a pool whose drift detection run limit is 0, read through
+// workersapi.PoolMetadataReader, it is created QUEUED and failed by the
+// scheduler's edge in the same transaction, with DriftDisabledNote.
+//
 // Batch creates a TRACKED run on each of up to MaxBatch stacks in one
 // transaction, locking their rows in ID order, and refuses the whole
 // batch with every entry's refusal at its index. Destroy is the
@@ -41,7 +47,8 @@
 //
 // # Dependencies
 //
-// It imports iac/terragrunt, accessapi, stacksapi, the domain's lifecycle and read,
+// It imports iac/terragrunt, accessapi, stacksapi, workersapi, the domain's
+// lifecycle, machine and read,
 // internal/kernel, platform/objectstore and its blobs, and platform/tx.
 // The runs domain's assembly constructs it.
 package trigger

@@ -1,7 +1,11 @@
 // Package api is what other domains read of the runs domain: Updated, the
 // event the domain appends to the outbox each time a run changes state,
 // with UpdatedSchema its document's schema and Timer the run.timers rule
-// it names when a timer moved the run; RunSources, what a handover and a
+// it names when a timer moved the run; DriftDetected, the event a drift
+// detection run that finds drift appends as it finishes, with
+// DriftDetectedSchema its schema, and DriftHook, which another domain
+// implements to act on each drift detection run's finish in its
+// transaction, given its Drift; RunSources, what a handover and a
 // run's end ask of the vcs domain, including bounded repository file reads,
 // a back edge that domain implements; and
 // StateAccess, which decides from a run's current state its StateGrant on

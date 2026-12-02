@@ -470,6 +470,22 @@ type Schedule struct {
 // ref: decision 0004
 type StackSchedules interface {
 	Schedules(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID][]Schedule, error)
+	// DriftDetections reads each of the account's stacks' drift detection
+	// configuration, keyed by stack ID, with a stack that has none absent.
+	DriftDetections(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]DriftDetection, error)
+}
+
+// DriftDetection is a stack's drift detection configuration as the stack
+// view shows it: its cron expressions read in Timezone, whether a run
+// that finds drift reconciles it and whether detection ignores the
+// stack's state, and NextFire, the next time a detection run is created,
+// nil while a detection or its reconciliation is in progress.
+type DriftDetection struct {
+	Cron        []string
+	Timezone    string
+	Reconcile   bool
+	IgnoreState bool
+	NextFire    *time.Time
 }
 
 // AwsAttachment is an AWS integration attachment as the stack view reads

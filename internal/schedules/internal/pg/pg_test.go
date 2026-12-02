@@ -297,7 +297,7 @@ func TestAccSealFails(t *testing.T) {
 	if err := s.Write(t.Context(), sc, false); !errors.Is(err, errSeal) {
 		t.Errorf("write = %v", err)
 	}
-	if pg.Stream().Name != "schedules" || len(pg.Held()) != 2 || pg.SealedColumns()[0].Table != "scheduled_jobs" {
+	if pg.Stream().Name != "schedules" || len(pg.Held()) != 4 || pg.SealedColumns()[0].Table != "scheduled_jobs" {
 		t.Error("the stream or its columns are misnamed")
 	}
 }

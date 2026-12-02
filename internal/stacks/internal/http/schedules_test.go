@@ -16,6 +16,8 @@ import (
 type scheduleReader struct {
 	schedules []stacksapi.Schedule
 	err       error
+	detection *stacksapi.DriftDetection
+	detectErr error
 }
 
 func (r scheduleReader) Schedules(_ context.Context, _ kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID][]stacksapi.Schedule, error) {
@@ -76,6 +78,62 @@ func TestUnitScheduleViews(t *testing.T) {
 	}
 	broken := errors.New("schedules unavailable")
 	server.BindSchedules(scheduleReader{err: broken})
+	if _, err := server.views(t.Context(), kernel.Principal{AccountID: account}, stacks...); !errors.Is(err, broken) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// DriftDetections answers detection for every stack when it is set, or
+// fails with detectErr.
+func (r scheduleReader) DriftDetections(_ context.Context, _ kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]stacksapi.DriftDetection, error) {
+	out := map[kernel.ULID]stacksapi.DriftDetection{}
+	for _, id := range stacks {
+		if r.detection != nil {
+			out[id] = *r.detection
+		}
+	}
+	return out, r.detectErr
+}
+
+// TestUnitDriftDetectionView checks that a stack without a drift detection
+// configuration answers no integrations, that one with a configuration
+// answers it under integrations.driftDetection beside empty integrations
+// of every other kind, its nextSchedule null while detection is in
+// progress, and that a failed read fails the view.
+func TestUnitDriftDetectionView(t *testing.T) {
+	t.Parallel()
+	server := New(core.New(core.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
+	account := kernel.NewAccountID()
+	stacks := []core.Stack{{Settings: stacksapi.Settings{
+		Stack: stacksapi.Stack{ID: kernel.NewULID(), Slug: "web", Space: account.ULID}, VendorConfig: []byte(`{}`),
+	}}}
+	server.BindSchedules(scheduleReader{})
+	views, err := server.views(t.Context(), kernel.Principal{AccountID: account}, stacks...)
+	if err != nil || views[0].Integrations != nil {
+		t.Fatal("a stack without drift detection answers integrations", views, err)
+	}
+	next := time.Unix(300, 0)
+	server.BindSchedules(scheduleReader{detection: &stacksapi.DriftDetection{
+		Cron: []string{"*/5 * * * *"}, Timezone: "Europe/Riga", Reconcile: true, NextFire: &next,
+	}})
+	views, err = server.views(t.Context(), kernel.Principal{AccountID: account}, stacks...)
+	if err != nil || views[0].Integrations == nil || views[0].Integrations.DriftDetection == nil {
+		t.Fatal("no drift detection", views, err)
+	}
+	in := views[0].Integrations
+	d := in.DriftDetection
+	if d.Schedule[0] != "*/5 * * * *" || d.Timezone != "Europe/Riga" || !d.Reconcile || d.IgnoreState ||
+		d.Deleted || *d.NextSchedule != 300 || in.Azure == nil || in.Webhooks == nil ||
+		in.Slack.ChannelNames == nil || in.AwsV2 == nil {
+		t.Errorf("integrations %+v, drift detection %+v", in, d)
+	}
+	server.BindSchedules(scheduleReader{detection: &stacksapi.DriftDetection{Cron: []string{"@daily"}, Timezone: "UTC"}})
+	views, err = server.views(t.Context(), kernel.Principal{AccountID: account}, stacks...)
+	if err != nil || views[0].Integrations.DriftDetection.NextSchedule != nil {
+		t.Errorf("a detection in progress answers a next time: %v", err)
+	}
+	broken := errors.New("drift detection unavailable")
+	server.BindSchedules(scheduleReader{detectErr: broken})
 	if _, err := server.views(t.Context(), kernel.Principal{AccountID: account}, stacks...); !errors.Is(err, broken) {
 		t.Fatalf("err = %v", err)
 	}

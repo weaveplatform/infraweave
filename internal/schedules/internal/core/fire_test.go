@@ -33,7 +33,8 @@ func newFiring() *firing {
 	w.st.pool, w.st.branch = &pool, "main"
 	w.st.tracked = &stacksapi.Commit{Hash: "abc", Message: "seed"}
 	w.svc = New(Deps{
-		Store: w.store, DB: db{}, Stacks: w.st, Authz: w.authz, Runtime: w.rt,
+		Store: w.store, Detections: w.store, DB: db{}, Stacks: w.st, States: w.states, Authz: w.authz,
+		Runtime: w.rt, Ends: w.ends,
 		Now: func() time.Time { return w.now }, Jobs: f.jobs, Creator: f.creator, Deletes: f.deletes,
 		Log: slog.New(slog.NewTextHandler(f.logs, nil)),
 	})

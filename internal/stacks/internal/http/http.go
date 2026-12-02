@@ -376,12 +376,27 @@ func (s Server) view(ctx context.Context, p kernel.Principal, st core.Stack) (ap
 	return vs[0], nil
 }
 
+// scheduling reads acct's stacks ids' schedules and drift detection
+// configurations from the schedules domain.
+func (s Server) scheduling(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID) (map[kernel.ULID][]stacksapi.Schedule, map[kernel.ULID]stacksapi.DriftDetection, error) {
+	schedules, err := s.edges.schedules.Schedules(ctx, acct, ids)
+	if err != nil {
+		return nil, nil, err //nolint:wrapcheck // the schedules domain names the read
+	}
+	detections, err := s.edges.schedules.DriftDetections(ctx, acct, ids)
+	if err != nil {
+		return nil, nil, err //nolint:wrapcheck // as above
+	}
+	return schedules, detections, nil
+}
+
 // views are all as p sees them: the actions p holds in each one's space,
 // whether p has starred it, its space by slug, its attached contexts and
 // own and resolved config elements, the run blocking it, its outputs,
-// whether its state is rolled back and its dependencies whose both stacks
-// p may read, read for all at once, and a Terragrunt stack's effective
-// versions, each vendor and constraint resolved once.
+// whether its state is rolled back, its dependencies whose both stacks p
+// may read, its schedules and drift detection, read for all at once, and
+// a Terragrunt stack's effective versions, each vendor and constraint
+// resolved once.
 func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack) ([]api.Stack, error) {
 	out := make([]api.Stack, 0, len(all))
 	if len(all) == 0 {
@@ -446,9 +461,9 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 	if err != nil {
 		return nil, err
 	}
-	schedules, err := s.edges.schedules.Schedules(ctx, p.AccountID, ids)
+	schedules, detections, err := s.scheduling(ctx, p.AccountID, ids)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the schedules domain names the read
+		return nil, err
 	}
 	settings := make([]stacksapi.Settings, 0, len(all))
 	for _, st := range all {
@@ -492,6 +507,9 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 		}
 		if err := scheduleViews(&v, st.Slug, schedules[st.ID]); err != nil {
 			return nil, err
+		}
+		if d, ok := detections[st.ID]; ok {
+			v.Integrations = integrationsView(v.AttachedAwsIntegrations, d)
 		}
 		if b, ok := blockers[st.ID]; ok {
 			v.Blocker = &api.RunRef{Id: b.Run.String()}

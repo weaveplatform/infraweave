@@ -38,11 +38,13 @@ func Stream() migrate.Stream {
 }
 
 // Held are the schedules columns that hold other domains' rows: a
-// schedule's account and stack.
+// schedule's and a drift detection configuration's account and stack.
 func Held() []integrity.Held {
 	return []integrity.Held{
 		{Entity: "account", Table: "scheduled_jobs", Columns: []string{"account_id"}},
 		{Entity: "stack", Table: "scheduled_jobs", Columns: []string{"account_id", "stack_id"}},
+		{Entity: "account", Table: "drift_detection", Columns: []string{"account_id"}},
+		{Entity: "stack", Table: "drift_detection", Columns: []string{"account_id", "stack_id"}},
 	}
 }
 
@@ -244,13 +246,23 @@ func (st *Store) DeleteStack(ctx context.Context, acct kernel.AccountID, stack k
 	return nil
 }
 
-// Purge deletes up to batch of the deleted account acct's schedules in
-// one statement, and reports whether none is left. Each call commits on
-// its own unless ctx carries a transaction, so a purge stopped between
-// calls keeps what it deleted and resumes from there.
+// Purge deletes up to batch of the deleted account acct's schedules, or
+// once they are gone up to batch of its drift detection configurations,
+// in one statement, and reports whether none of either is left. Each call
+// commits on its own unless ctx carries a transaction, so a purge stopped
+// between calls keeps what it deleted and resumes from there.
 func (st *Store) Purge(ctx context.Context, acct kernel.AccountID, batch int) (bool, error) {
 	tag, err := tx.Q(ctx, st.db).Exec(ctx, `DELETE FROM scheduled_jobs WHERE account_id = $1
 		AND id IN (SELECT id FROM scheduled_jobs WHERE account_id = $1 LIMIT $2)`, acct, batch)
+	if err != nil {
+		return false, fmt.Errorf("schedules: purge account %s: %w", acct, sql.Unavailable(err))
+	}
+	if tag.RowsAffected() > 0 {
+		return false, nil
+	}
+	tag, err = tx.Q(ctx, st.db).Exec(ctx, `DELETE FROM drift_detection WHERE account_id = $1
+		AND stack_id IN (SELECT stack_id FROM drift_detection WHERE account_id = $1 LIMIT $2)`,
+		acct, batch)
 	if err != nil {
 		return false, fmt.Errorf("schedules: purge account %s: %w", acct, sql.Unavailable(err))
 	}

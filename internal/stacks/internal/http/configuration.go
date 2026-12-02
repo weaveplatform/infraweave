@@ -67,6 +67,10 @@ func (unbound) Schedules(context.Context, kernel.AccountID, []kernel.ULID) (map[
 	return map[kernel.ULID][]stacksapi.Schedule{}, nil
 }
 
+func (unbound) DriftDetections(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]stacksapi.DriftDetection, error) {
+	return map[kernel.ULID]stacksapi.DriftDetection{}, nil
+}
+
 // edges holds the server's back edges. Every copy of a Server shares
 // one, so a binding made after the server was handed out reaches it.
 type edges struct {
@@ -190,6 +194,26 @@ func scheduleViews(v *api.Stack, slug string, ss []stacksapi.Schedule) error {
 		}
 	}
 	return nil
+}
+
+// integrationsView is a stack's integrations as the API answers them for
+// a stack with the drift detection configuration d: awsV2 its AWS
+// attachments, aws, azure, slack and webhooks empty, as no domain keeps
+// them.
+func integrationsView(aws []api.StackAwsIntegrationAttachment, d stacksapi.DriftDetection) *api.StackIntegrations {
+	var next *int32
+	if d.NextFire != nil {
+		next = new(unix(d.NextFire.Unix()))
+	}
+	return &api.StackIntegrations{
+		AwsV2: aws, Azure: []api.StackAzureIntegrationAttachment{},
+		Slack:    api.StackIntegrationSlack{ChannelNames: []string{}},
+		Webhooks: []api.WebhooksIntegration{},
+		DriftDetection: &api.DriftDetectionIntegration{
+			Schedule: slices.Clone(d.Cron), Timezone: d.Timezone, Reconcile: d.Reconcile,
+			IgnoreState: d.IgnoreState, NextSchedule: next,
+		},
+	}
 }
 
 // contextView is a context attachment as the API answers it.

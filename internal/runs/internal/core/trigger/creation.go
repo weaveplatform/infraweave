@@ -15,6 +15,7 @@ import (
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/external"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/machine"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -42,11 +43,6 @@ func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi
 		(!strings.HasPrefix(in.PolicyLockCaller, stacksapi.PolicyLockPrefix) || in.PolicyLockCaller == stacksapi.PolicyLockPrefix) {
 		return runsapi.CreatedRun{}, runsapi.ErrCreationInput
 	}
-	for _, id := range in.ExternalDependencies {
-		if !external.ValidID(id) {
-			return runsapi.CreatedRun{}, runsapi.ErrCreationInput
-		}
-	}
 	receipts, err := creationReceipts(in.Receipts)
 	if err != nil {
 		return runsapi.CreatedRun{}, err
@@ -69,7 +65,7 @@ func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi
 		Account: in.Account, Stack: in.Stack, Type: in.Type, Commit: stacksapi.Commit(in.Commit),
 		Actor:    lifecycle.Actor{Caller: in.PolicyLockCaller, Login: in.TriggeredBy},
 		Priority: in.Priority, Receipts: receipts, Task: in.Task, Note: in.Note,
-		RuntimeConfig: in.RuntimeConfig, Overrides: overrides,
+		RuntimeConfig: in.RuntimeConfig, Overrides: overrides, DriftDetection: in.DriftDetection,
 		ExternalDependencies: in.ExternalDependencies,
 		AlwaysCreate:         in.Mode == runsapi.None, OncePerCommit: in.Mode == runsapi.OncePerCommit,
 		BeforeCreate: in.BeforeCreate,
@@ -80,16 +76,59 @@ func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi
 	if err != nil {
 		return runsapi.CreatedRun{}, err //nolint:wrapcheck // the lifecycle or admission check names the refusal
 	}
+	if created && run.DriftDetection {
+		if err := s.driftDisabled(ctx, run); err != nil {
+			return runsapi.CreatedRun{}, err
+		}
+	}
 	return runsapi.CreatedRun{ID: run.ID, Created: created}, nil
+}
+
+// DriftDisabledNote is the note of a drift detection run failed as it is
+// created, on a pool whose drift detection run limit is 0.
+const DriftDisabledNote = "The worker pool disables drift detection: its drift detection run limit is 0, so it runs no drift detection run."
+
+// driftDisabled fails run, a drift detection run just created QUEUED, in
+// the creating transaction when its pool's drift detection run limit is
+// 0, which no claim ever passes: the run is kept as a record of the
+// detection the pool refused, rather than waiting for ever. A null or
+// negative limit sets none.
+//
+// ref: decision 0008 § "Claiming runs"
+func (s *Service) driftDisabled(ctx context.Context, run lifecycle.Run) error {
+	if run.WorkerPool == nil || s.d.Pools == nil {
+		return nil
+	}
+	pool, err := s.d.Pools.PoolMetadata(ctx, run.Account, *run.WorkerPool)
+	if err != nil {
+		return fmt.Errorf("runs: read the pool of drift detection run %s: %w", run.ID, err)
+	}
+	if pool.DriftLimit == nil || *pool.DriftLimit != 0 {
+		return nil
+	}
+	_, err = s.d.Lifecycle.Transition(ctx, lifecycle.Request{
+		Account: run.Account, Run: run.ID, Version: run.Version, To: kernel.RunStateFailed,
+		Driver: machine.DriverScheduler, Note: DriftDisabledNote,
+	})
+	return err //nolint:wrapcheck // the lifecycle names the move
 }
 
 // creationShape reports whether in's task and runtime configuration fit its
 // type: a task exactly on a TASK run, with a command kernel.Task.Check
 // accepts; a runtime configuration, a JSON object, and its variables only
-// on a TRACKED run; and either only with Mode None, since both always
-// create a fresh run.
+// on a TRACKED run; drift detection only on a PROPOSED run; and each of
+// these only with Mode None, since each always creates a fresh run. Each
+// external dependency ID must be one external.ValidID accepts.
 func creationShape(in runsapi.CreateRequest) bool {
 	if (in.Type == kernel.RunTypeTask) != (in.Task != nil) {
+		return false
+	}
+	for _, id := range in.ExternalDependencies {
+		if !external.ValidID(id) {
+			return false
+		}
+	}
+	if in.DriftDetection && (in.Type != kernel.RunTypeProposed || in.Mode != runsapi.None) {
 		return false
 	}
 	if in.Task != nil && (in.Task.Check("/command") != nil || in.Mode != runsapi.None) {

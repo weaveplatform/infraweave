@@ -255,6 +255,7 @@ func New(d Deps) *Domain {
 		Objects:  d.Objects,
 		Policies: d.PolicyEvaluator, TaskInputs: d.PolicyTaskInputs, Sessions: d.ReviewMetadata,
 		Snapshots: d.PolicyStacks, Destroys: store, Dependants: d.StackDependencies, Now: d.Now,
+		Pools: d.PolicyPools,
 		Metadata: policyinput.Metadata{
 			Store: store, Objects: d.Objects, Pools: d.PolicyPools, Roles: d.PolicyRoles,
 			SpaceFacts: d.PolicySpaces, Contexts: d.PolicyContexts,
@@ -307,6 +308,7 @@ func New(d Deps) *Domain {
 			Lifecycle: lc,
 			Stacks:    d.Stacks,
 			Spaces:    d.Spaces,
+			Events:    d.Events,
 		}),
 		logs: logs.New(logs.Deps{
 			DB: d.DB, Store: store, Objects: d.Objects, Jobs: d.Jobs, Stacks: d.Stacks,
@@ -442,8 +444,15 @@ func (d *Domain) SpaceGuard() accessapi.SpaceGuard { return d.approvalReconciler
 // scheduler starts.
 func RegisterEvents(kinds *outbox.Kinds) error {
 	//nolint:wrapcheck // names the kind
-	return kinds.Register(runsapi.UpdatedKind, runsapi.UpdatedVersion, runsapi.UpdatedSchema)
+	return errors.Join(
+		kinds.Register(runsapi.UpdatedKind, runsapi.UpdatedVersion, runsapi.UpdatedSchema),
+		kinds.Register(runsapi.DriftDetectedKind, runsapi.DriftDetectedVersion, runsapi.DriftDetectedSchema),
+	)
 }
+
+// BindDriftHooks binds the domains that act on each drift detection run's
+// finish, back edges internal/app binds after it constructs them.
+func (d *Domain) BindDriftHooks(hooks ...runsapi.DriftHook) { d.reports.BindDriftHooks(hooks...) }
 
 // BindSources binds the vcs domain's run sources and its resolution of a
 // stack's commits, back edges internal/app binds after it constructs that
