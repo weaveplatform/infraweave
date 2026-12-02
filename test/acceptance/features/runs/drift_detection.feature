@@ -235,6 +235,8 @@ Feature: Drift detection fires proposed drift runs on a schedule and reconciles 
       infraweave
       """
     And the head of "main" of "infra" is kept as "kept"
+    And token "h" sends "POST /api/v1/stacks/marked/sync-commit" through B
+    And token "h" eventually reads the stack "marked" tracking the commit kept as "kept" through A
     And token "h" sends "POST /api/v1/stacks/marked/runs" with '{"commitSha":"{kept}"}' through A
     And the answer's id names "steady"
     Then token "h" eventually reads the run "steady" in the state "FINISHED" through B

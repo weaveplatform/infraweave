@@ -390,6 +390,41 @@ func (s Server) scheduling(ctx context.Context, acct kernel.AccountID, ids []ker
 	return schedules, detections, nil
 }
 
+// runStatus reads what the runs domain knows of acct's stacks ids: the
+// run blocking each, each one's outputs, and the drift detection run that
+// found each drifted, read for all at once.
+func (s Server) runStatus(
+	ctx context.Context,
+	acct kernel.AccountID,
+	ids []kernel.ULID,
+) (map[kernel.ULID]stacksapi.Blocker, map[kernel.ULID][]stacksapi.Output, map[kernel.ULID]kernel.ULID, error) {
+	blockers, err := s.edges.status.Blockers(ctx, acct, ids)
+	if err != nil {
+		return nil, nil, nil, err //nolint:wrapcheck // the runs domain names the read
+	}
+	outputs, err := s.edges.status.Outputs(ctx, acct, ids)
+	if err != nil {
+		return nil, nil, nil, err //nolint:wrapcheck // as above
+	}
+	drifted, err := s.edges.status.Drifted(ctx, acct, ids)
+	if err != nil {
+		return nil, nil, nil, err //nolint:wrapcheck // as above
+	}
+	return blockers, outputs, drifted, nil
+}
+
+// driftView is a stack's isDrifted and driftDetectedBy: true and the run
+// drifted names for the stack id, false and none for a stack it leaves
+// out.
+func driftView(drifted map[kernel.ULID]kernel.ULID, id kernel.ULID) (bool, *string) {
+	run, ok := drifted[id]
+	if !ok {
+		return false, nil
+	}
+	by := run.String()
+	return true, &by
+}
+
 // views are all as p sees them: the actions p holds in each one's space,
 // whether p has starred it, its space by slug, its attached contexts and
 // own and resolved config elements, the run blocking it, its outputs,
@@ -445,17 +480,9 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the cloud domain names the read
 	}
-	blockers, err := s.edges.status.Blockers(ctx, p.AccountID, ids)
+	blockers, outputs, drifted, err := s.runStatus(ctx, p.AccountID, ids)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the runs domain names the read
-	}
-	outputs, err := s.edges.status.Outputs(ctx, p.AccountID, ids)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // as above
-	}
-	drifted, err := s.edges.status.Drifted(ctx, p.AccountID, ids)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // as above
+		return nil, err
 	}
 	rolledBack, err := s.edges.rollbacks.RolledBack(ctx, p.AccountID, ids)
 	if err != nil {
@@ -515,10 +542,7 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 		if d, ok := detections[st.ID]; ok {
 			v.Integrations = integrationsView(v.AttachedAwsIntegrations, d)
 		}
-		if run, ok := drifted[st.ID]; ok {
-			id := run.String()
-			v.IsDrifted, v.DriftDetectedBy = true, &id
-		}
+		v.IsDrifted, v.DriftDetectedBy = driftView(drifted, st.ID)
 		if b, ok := blockers[st.ID]; ok {
 			v.Blocker = &api.RunRef{Id: b.Run.String()}
 			v.Delta = apidelta.Of(b.Delta)

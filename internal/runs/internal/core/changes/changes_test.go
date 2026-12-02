@@ -221,11 +221,13 @@ func TestUnitChangesDrift(t *testing.T) {
 		want changes.Set
 	}{
 		"drift": {
-			func(w *world) { w.marks = marks }, changes.Query{Phase: changes.PhaseDrift},
+			func(w *world) { w.marks = marks },
+			changes.Query{Phase: changes.PhaseDrift},
 			changes.Set{Phase: changes.PhaseDrift, Changes: []plan.Change{gone, edited}, Drifted: marked},
 		},
 		"deletes": {
-			func(*world) {}, changes.Query{Phase: changes.PhaseDrift, Type: plan.TypeDelete},
+			func(*world) {},
+			changes.Query{Phase: changes.PhaseDrift, Type: plan.TypeDelete},
 			changes.Set{Phase: changes.PhaseDrift, Changes: []plan.Change{gone}},
 		},
 		"adds": {
@@ -235,21 +237,24 @@ func TestUnitChangesDrift(t *testing.T) {
 		},
 		"another run": {
 			func(w *world) { w.run.DriftDetection = false },
-			changes.Query{Phase: changes.PhaseDrift}, none,
+			changes.Query{Phase: changes.PhaseDrift},
+			none,
 		},
 		"no plan": {
 			func(w *world) { w.planKey = "" }, changes.Query{Phase: changes.PhaseDrift}, none,
 		},
 		"no drift": {
 			func(w *world) { w.planDoc = []byte(`{"format_version":"1.2"}`) },
-			changes.Query{Phase: changes.PhaseDrift}, none,
+			changes.Query{Phase: changes.PhaseDrift},
+			none,
 		},
 		"malformed": {
 			func(w *world) { w.planDoc = []byte(`{`) }, changes.Query{Phase: changes.PhaseDrift}, none,
 		},
 		"another format": {
 			func(w *world) { w.planDoc = []byte(`{"format_version":"9.0"}`) },
-			changes.Query{Phase: changes.PhaseDrift}, none,
+			changes.Query{Phase: changes.PhaseDrift},
+			none,
 		},
 	} {
 		w, s, p := newDrift(t)

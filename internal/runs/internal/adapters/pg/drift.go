@@ -41,20 +41,26 @@ func (s *Store) ReplaceDrift(ctx context.Context, run lifecycle.Run, addresses [
 		sql  string
 		args []any
 	}{
-		{`INSERT INTO stack_drift (account_id, stack_id, detected_by_run_id, detected_at)
+		{
+			`INSERT INTO stack_drift (account_id, stack_id, detected_by_run_id, detected_at)
 			VALUES ($1, $2, $3, $4)
 			ON CONFLICT (account_id, stack_id) DO UPDATE SET
 				detected_by_run_id = EXCLUDED.detected_by_run_id,
 				detected_at = EXCLUDED.detected_at`,
-			[]any{run.Account, run.Stack, run.ID, at}},
-		{`DELETE FROM stack_drifted_resources
+			[]any{run.Account, run.Stack, run.ID, at},
+		},
+		{
+			`DELETE FROM stack_drifted_resources
 			WHERE account_id = $1 AND stack_id = $2 AND address <> ALL($3::text[])`,
-			[]any{run.Account, run.Stack, addresses}},
-		{`INSERT INTO stack_drifted_resources (account_id, stack_id, address, drifted_at, run_id)
+			[]any{run.Account, run.Stack, addresses},
+		},
+		{
+			`INSERT INTO stack_drifted_resources (account_id, stack_id, address, drifted_at, run_id)
 			SELECT DISTINCT $1::uuid, $2::uuid, a, $4::timestamptz, $3::uuid
 			FROM unnest($5::text[]) AS a
 			ON CONFLICT (account_id, stack_id, address) DO NOTHING`,
-			[]any{run.Account, run.Stack, run.ID, at, addresses}},
+			[]any{run.Account, run.Stack, run.ID, at, addresses},
+		},
 	} {
 		if _, err := q.Exec(ctx, stmt.sql, stmt.args...); err != nil {
 			return fmt.Errorf("runs: mark stack %s's drift: %w", run.Stack, sql.Unavailable(err))
