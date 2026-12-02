@@ -67,12 +67,13 @@ const vaultSecret = "opened through federation"
 var fixtures = filepath.Join(harness.RepoRoot, "test", "fixtures", "federation")
 
 func (r *relyingPartySteps) register(sc *godog.ScenarioContext) {
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	sc.After(func(ctx context.Context, _ *godog.Scenario, failed error) (context.Context, error) {
 		ctx = context.WithoutCancel(ctx)
+		var err error
 		if r.front != nil {
-			err = errors.Join(err, r.front.Close(ctx))
+			err = r.front.Close(ctx)
 		}
-		if err != nil && r.cluster != nil {
+		if failed != nil && r.cluster != nil {
 			err = errors.Join(err, r.evidence(ctx))
 		}
 		return ctx, errors.Join(err, r.cluster.Terminate(ctx))

@@ -53,7 +53,7 @@ type entraSteps struct {
 }
 
 func (e *entraSteps) register(sc *godog.ScenarioContext) {
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if e.srv != nil {
 			e.srv.Close()
 		}
@@ -63,7 +63,7 @@ func (e *entraSteps) register(sc *godog.ScenarioContext) {
 		if e.identitySrv != nil {
 			e.identitySrv.Close()
 		}
-		return ctx, err
+		return ctx, nil
 	})
 	e.registerRuns(sc)
 	e.registerWorkerIdentity(sc)

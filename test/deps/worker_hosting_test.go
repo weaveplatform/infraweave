@@ -18,7 +18,25 @@ func workersFixture(owner, batch string, providers ...string) map[string]any {
 			"pools":     []any{map[string]any{"resource_name": "stable", "capacity": 1}},
 		})
 	}
-	return map[string]any{"schema": 1, "owner": owner, "batch": batch, "hosting": hosting}
+	return map[string]any{"schema": 1, "owner": owner, "batch": batch, "hosting": hosting, "platform": map[string]any{
+		"provider": providers[0], "public_url": "https://" + providers[0] + ".lab.example.test", "organization": "iwlab",
+		"account": "lab", "admin_key_file": "/lab/onboarding/admin.json",
+	}}
+}
+
+// The fixture is the manifest test/terraform/lab writes for a multicloud
+// batch; test_cloudlab.py asserts its own output has the same shape, so a
+// change on either side fails one of the two suites.
+func TestUnitWorkersManifestReadsTheCoordinatorsFile(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "workers.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := "iw-lab-00000000000000000000000000000000"
+	hosting, err := readWorkers(raw, owner, "workers-multicloud")
+	if err != nil || len(hosting) != 3 || hosting[0].Provider != "aws" || hosting[1].Provider != "azure" || hosting[2].Provider != "google" {
+		t.Fatalf("readWorkers = %+v, %v", hosting, err)
+	}
 }
 
 func TestUnitWorkersManifestBoundary(t *testing.T) {
@@ -52,6 +70,9 @@ func TestUnitWorkersManifestBoundary(t *testing.T) {
 		},
 		"wrong hosting":  func(m map[string]any) { m["hosting"] = "aws" },
 		"wrong envelope": func(m map[string]any) { m["schema"] = "1" },
+		"no platform":    func(m map[string]any) { delete(m, "platform"); m["other"] = 1 },
+		"platform cloud": func(m map[string]any) { m["platform"].(map[string]any)["provider"] = "other" },
+		"platform url":   func(m map[string]any) { m["platform"].(map[string]any)["public_url"] = "" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := workersFixture("iw-lab-a", "workers-aws", "aws")

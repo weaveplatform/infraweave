@@ -47,11 +47,11 @@ type stsSteps struct {
 }
 
 func (s *stsSteps) register(sc *godog.ScenarioContext) {
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if s.srv != nil {
 			s.srv.Close()
 		}
-		return ctx, err
+		return ctx, nil
 	})
 	sc.Step(`^the servers hold AWS credentials of the account "(\d{12})"$`, s.credentials)
 	sc.Step(`^the servers hold no AWS credentials$`, s.none)

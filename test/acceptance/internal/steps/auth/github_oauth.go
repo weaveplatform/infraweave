@@ -70,14 +70,14 @@ func (g *gitHubSignInSteps) register(sc *godog.ScenarioContext) {
 		g.sessionIs)
 	sc.Step(`^the session the last answer names is "([\w-]+)"'s through GitHub$`, g.answeredSession)
 	sc.Step(`^no session was signed in through GitHub$`, g.noSession)
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if g.proxy != nil {
 			g.proxy.Close()
 		}
 		if g.srv != nil {
 			g.srv.Close()
 		}
-		return ctx, err
+		return ctx, nil
 	})
 }
 

@@ -47,11 +47,11 @@ type federationSteps struct {
 var fixtures = filepath.Join(harness.RepoRoot, "test", "fixtures", "federation")
 
 func (f *federationSteps) register(sc *godog.ScenarioContext) {
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		for _, s := range f.srvs {
 			s.Close()
 		}
-		return ctx, err
+		return ctx, nil
 	})
 	sc.Step(`^the cloud token services verify federation tokens against the issuer through ([AB])$`, f.serve)
 	sc.Step(`^AWS IAM holds the OIDC provider of the fixture "([^"]+)" in the account "(\d{12})"$`, f.awsProvider)

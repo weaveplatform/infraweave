@@ -42,16 +42,27 @@ type workersManifest struct {
 		} `json:"namespace"`
 		Pools []json.RawMessage `json:"pools"`
 	} `json:"hosting"`
+	Platform struct {
+		Provider  string `json:"provider"`
+		PublicURL string `json:"public_url"` //nolint:tagliatelle // the lab coordinator writes snake_case
+	} `json:"platform"`
 }
+
+// workersEnvelope is every top-level key the coordinator writes. The suite
+// refuses any other set so a manifest from a newer or older coordinator fails
+// on its first read rather than in a later step.
+var workersEnvelope = []string{"schema", "owner", "batch", "hosting", "platform"}
+
+var workerProviders = []string{"aws", "azure", "google"}
 
 // readWorkers decodes the envelope strictly and the hosting entries by the
 // fields the suite relies on; the coordinator owns their complete schema.
 func readWorkers(data []byte, owner, batch string) ([]WorkerHosting, error) {
 	var envelope map[string]json.RawMessage
-	if json.Unmarshal(data, &envelope) != nil || len(envelope) != 4 {
+	if json.Unmarshal(data, &envelope) != nil || len(envelope) != len(workersEnvelope) {
 		return nil, fmt.Errorf("%w: malformed workers manifest", ErrLab)
 	}
-	for _, key := range []string{"schema", "owner", "batch", "hosting"} {
+	for _, key := range workersEnvelope {
 		if _, ok := envelope[key]; !ok {
 			return nil, fmt.Errorf("%w: malformed workers manifest", ErrLab)
 		}
@@ -64,10 +75,13 @@ func readWorkers(data []byte, owner, batch string) ([]WorkerHosting, error) {
 	if m.Schema != 1 || m.Owner != owner || m.Batch != batch || len(m.Hosting) == 0 {
 		return nil, fmt.Errorf("%w: workers manifest belongs to another batch", ErrLab)
 	}
+	if !slices.Contains(workerProviders, m.Platform.Provider) || m.Platform.PublicURL == "" {
+		return nil, fmt.Errorf("%w: workers manifest names no platform", ErrLab)
+	}
 	var hosting []WorkerHosting
 	for _, entry := range m.Hosting {
 		provider := entry.Cloud.Provider
-		if entry.Owner != owner || entry.Batch != batch || !slices.Contains([]string{"aws", "azure", "google"}, provider) ||
+		if entry.Owner != owner || entry.Batch != batch || !slices.Contains(workerProviders, provider) ||
 			slices.ContainsFunc(hosting, func(h WorkerHosting) bool { return h.Provider == provider }) {
 			return nil, fmt.Errorf("%w: workers manifest hosting ownership or provider", ErrLab)
 		}

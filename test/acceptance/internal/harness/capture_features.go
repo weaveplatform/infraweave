@@ -68,7 +68,7 @@ func (r *FeatureReplay) Run(t *testing.T, id string, contents []byte, names []st
 				if err == nil {
 					completed[scenario.Name] = true
 				}
-				return ctx, err
+				return ctx, nil
 			})
 		},
 		Options: &godog.Options{

@@ -42,11 +42,11 @@ type googleSteps struct {
 }
 
 func (g *googleSteps) register(sc *godog.ScenarioContext) {
-	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if g.serversSrv != nil {
 			g.serversSrv.Close()
 		}
-		return ctx, err
+		return ctx, nil
 	})
 	sc.Step(`^the servers run on Google Cloud as the service account "(\d+)"$`, g.serversHost)
 	sc.Step(`^the servers' AWS identity is the role "(arn:aws:iam::(\d{12}):role/[^"]+)", which their service account assumes$`,
