@@ -140,11 +140,11 @@ func hasCoverage(dir string) (bool, error) {
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
-	if err == nil && !info.IsDir() {
-		err = fmt.Errorf("%s is not a directory", dir)
-	}
 	if err != nil {
 		return false, fmt.Errorf("%w: %w", ErrRecord, err)
+	}
+	if !info.IsDir() {
+		return false, fmt.Errorf("%w: %s is not a directory", ErrRecord, dir)
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
