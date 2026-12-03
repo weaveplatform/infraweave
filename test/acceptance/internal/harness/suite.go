@@ -60,7 +60,10 @@ type Suite struct {
 	features                []string
 	Out, cucumber, CoverDir string
 	requireDocker           bool
-	dockerErr               error
+	// recordFeatures is EnvFeatureCoverage: each feature's subprocesses
+	// write coverage to a directory of their own.
+	recordFeatures bool
+	dockerErr      error
 	// labErr is why the EnvLabManifest deployment cannot be borrowed;
 	// the first scenario fails with it, so the run's report names the
 	// manifest's section.
@@ -89,13 +92,14 @@ type Suite struct {
 func newSuite(t *testing.T) *Suite {
 	t.Helper()
 	s := &Suite{
-		T:             t,
-		features:      FeaturePaths(),
-		Out:           envOr(EnvOut, "out"),
-		requireDocker: os.Getenv(EnvRequireDocker) == "1",
-		Deps:          &deps.Dependencies{},
-		skipped:       map[string][]string{},
-		target:        Process,
+		T:              t,
+		features:       FeaturePaths(),
+		Out:            envOr(EnvOut, "out"),
+		requireDocker:  os.Getenv(EnvRequireDocker) == "1",
+		recordFeatures: recordFeatures(),
+		Deps:           &deps.Dependencies{},
+		skipped:        map[string][]string{},
+		target:         Process,
 	}
 	var given bool
 	s.CoverDir, given = CoverDir(t)
@@ -118,7 +122,11 @@ func newSuite(t *testing.T) *Suite {
 		if err != nil {
 			return err
 		}
-		return Migrate(ctx, bin, s.CoverDir, dsn)
+		cover, err := s.sharedCover()
+		if err != nil {
+			return err
+		}
+		return Migrate(ctx, bin, cover, dsn)
 	}
 	return s
 }
@@ -360,6 +368,9 @@ func RunFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World), run
 	if s.cucumber != "" {
 		format += ",cucumber:" + s.cucumber
 	}
+	if s.recordFeatures {
+		format += "," + featureStepsFormat + ":" + filepath.Join(s.CoverDir, FeatureStepsFile)
+	}
 	status := godog.TestSuite{
 		ScenarioInitializer: s.initScenario,
 		Options: &godog.Options{
@@ -484,6 +495,11 @@ func (s *Suite) initScenario(sc *godog.ScenarioContext) {
 			s.skip(p.Name, need)
 			return ctx, godog.ErrSkip
 		}
+		cover, err := s.scenarioCover(p.Uri)
+		if err != nil {
+			return ctx, err
+		}
+		w.CoverDir = cover
 		dir, err := os.MkdirTemp("", "infraweave-accept-")
 		if err != nil {
 			return ctx, fmt.Errorf("scenario dir: %w", err)

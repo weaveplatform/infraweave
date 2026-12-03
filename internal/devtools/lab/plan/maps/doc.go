@@ -17,7 +17,8 @@
 //
 // # Input and output
 //
-// Load reads the two files from a directory. Fetch lists and downloads
+// Load reads the two files from a directory, and ParseFeatures decodes
+// features.json alone, as a recorded run writes it. Fetch lists and downloads
 // the selection-maps-<commit> GitHub Actions artifact through gh, trying
 // each given commit newest first. Nothing is written.
 //

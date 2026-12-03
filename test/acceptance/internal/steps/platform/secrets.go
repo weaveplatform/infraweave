@@ -140,7 +140,7 @@ func (s *secretSteps) operator(ctx context.Context, args ...string) (string, err
 		append(append([]string{"secrets"}, args...), "--config", path)...)
 	cmd.Env = append(
 		os.Environ(),
-		"GOCOVERDIR="+s.w.Suite.CoverDir,
+		"GOCOVERDIR="+s.w.CoverDir,
 		"INFRAWEAVE_SECRETS_KEK="+deps.KEK,
 	)
 	out, err := cmd.CombinedOutput()

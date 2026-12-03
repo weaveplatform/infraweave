@@ -427,7 +427,7 @@ func (l *launcherSteps) run(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	if ln.srv, err = harness.StartLauncher(ctx, bin, ln.dir, w.Suite.CoverDir, ln.config,
+	if ln.srv, err = harness.StartLauncher(ctx, bin, ln.dir, w.CoverDir, ln.config,
 		host.Host, slices.Concat(w.Environment(), w.LauncherEnvironment(), ln.env)...); err != nil {
 		return err
 	}

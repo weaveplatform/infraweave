@@ -48,7 +48,12 @@
 // scenario per CPU of the lab cluster's node, whose Pods every scenario
 // shares; BootstrapImage imports the bootstrap image into that node and
 // NodeImage pulls a runner image there before a scenario's controllers
-// start. A failed scenario leaves its evidence in out/<scenario>/.
+// start. A failed scenario leaves its evidence in out/<scenario>/. With
+// EnvFeatureCoverage set, every process a scenario starts writes coverage
+// to its feature's directory (FeatureCover) and every process several
+// features share to SharedCoverDir, and a godog formatter records the
+// package of each step definition a feature's steps match (StepPackage)
+// in FeatureStepsFile.
 //
 // ref: decision 0016
 //
@@ -63,7 +68,7 @@
 // the Docker bridge network's gateway or loopback for a relying party's
 // container, queries
 // the scenario's database, and writes godog's cucumber report, the
-// subprocesses' coverage, a failed scenario's evidence and a stressed
+// subprocesses' coverage, a recorded run's step packages per feature, a failed scenario's evidence and a stressed
 // run's store refusals. It reads the lab node's CPU limit from Docker
 // and runs the node's container runtime to import and pull images. Under a CPU
 // stress it watches the daemon's container events and updates each run

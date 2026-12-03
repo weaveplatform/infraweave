@@ -77,7 +77,8 @@ func ReadCensus(file string) (Census, error) {
 // Check holds the census of a features suite to its rules on every
 // platform: at least one scenario and step ran and every step passed, so a
 // skipped or undefined step fails the run; with Listed features, every
-// scenario came from one of them.
+// scenario came from one of them and, unless a tag expression narrows the
+// run, each of them ran.
 func (c Census) Check(inv Invocation) error {
 	if c.Scenarios == 0 || c.Steps == 0 || c.Empty > 0 || c.Passed != c.Steps {
 		return fmt.Errorf("%w: acceptance must execute nonempty scenarios with every step passed; %d scenarios, %d of %d steps passed",
@@ -87,6 +88,11 @@ func (c Census) Check(inv Invocation) error {
 		for _, f := range c.Features {
 			if !slices.Contains(inv.Features, f) {
 				return fmt.Errorf("%w: %s ran, and --features does not list it", ErrCensus, f)
+			}
+		}
+		for _, f := range inv.Features {
+			if inv.Tags == "" && !slices.Contains(c.Features, f) {
+				return fmt.Errorf("%w: --features lists %s, and none of its scenarios ran", ErrCensus, f)
 			}
 		}
 	}

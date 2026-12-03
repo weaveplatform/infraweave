@@ -102,7 +102,7 @@ func (o *operatorSteps) hashPassword(ctx context.Context, password string) error
 		return err
 	}
 	cmd := exec.CommandContext(ctx, bin, "auth", "hash-password")
-	cmd.Env = append(os.Environ(), "GOCOVERDIR="+o.w.Suite.CoverDir, "GODEBUG=fips140=only")
+	cmd.Env = append(os.Environ(), "GOCOVERDIR="+o.w.CoverDir, "GODEBUG=fips140=only")
 	cmd.Stdin = strings.NewReader(password + "\n")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
