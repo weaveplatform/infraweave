@@ -41,7 +41,8 @@ const (
 	FaultCommitted
 	// FaultMalformed answers 200 with a body that is not JSON.
 	FaultMalformed
-	// FaultTimeout answers nothing until the request's context ends.
+	// FaultTimeout answers nothing until the request's context ends,
+	// then drops the connection.
 	FaultTimeout
 )
 

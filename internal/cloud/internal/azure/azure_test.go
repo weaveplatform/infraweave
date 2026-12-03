@@ -2,6 +2,7 @@ package azure
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/pem"
 	"errors"
 	"net/http"
@@ -223,6 +224,28 @@ func TestUnitCreateThrottled(t *testing.T) {
 	}
 }
 
+// trusting is a client of the fake that trusts its certificate.
+func (f *fixture) trusting() *http.Client {
+	return &http.Client{Transport: &http.Transport{
+		TLSClientConfig: &tls.Config{RootCAs: f.srv.Pool(), MinVersion: tls.VersionTLS12},
+	}}
+}
+
+// givingUp sends requests through base and calls cancel once Graph has
+// answered a lookup with a server error, as a caller that gives up then.
+type givingUp struct {
+	base   *http.Client
+	cancel context.CancelFunc
+}
+
+func (g givingUp) Do(req *http.Request) (*http.Response, error) {
+	resp, err := g.base.Do(req)
+	if err == nil && req.Method == http.MethodGet && resp.StatusCode >= http.StatusInternalServerError {
+		g.cancel()
+	}
+	return resp, err //nolint:wrapcheck // the transport's own failure
+}
+
 // TestUnitCreateLookupFails retries a lookup Graph fails, and a create
 // that fails Graph's lookups for good deletes nothing it cannot list.
 func TestUnitCreateLookupFails(t *testing.T) {
@@ -239,8 +262,17 @@ func TestUnitCreateLookupFails(t *testing.T) {
 	}
 	f.fake.Reset()
 	f.fake.FailNext(entrafake.FaultCommitted, 1<<30)
-	c := New(f.set, Options{Backoff: time.Millisecond, Deadline: 100 * time.Millisecond})
-	if _, err := c.CreateApplication(t.Context(), "down"); err == nil {
+	// The caller gives up once Graph has failed a lookup, so the create
+	// has committed its POST before its retries end. A context with a
+	// deadline of its own leaves Deadline to bound only the discard, whose
+	// lookups Graph fails however long it runs.
+	ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
+	defer cancel()
+	c := New(f.set, Options{
+		Backoff: time.Millisecond, Deadline: 100 * time.Millisecond,
+		Transport: givingUp{base: f.trusting(), cancel: cancel},
+	})
+	if _, err := c.CreateApplication(ctx, "down"); err == nil {
 		t.Fatal("a create Graph never answered succeeded")
 	}
 	if n := len(f.fake.Applications()); n != 2 {
