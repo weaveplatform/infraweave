@@ -33,14 +33,14 @@ type driftSteps struct {
 }
 
 func (d *driftSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^the drift detection of "([\w-]+)" falls due$`, d.fallsDue)
-	sc.Step(`^the drift detection of "([\w-]+)" eventually fired (\d+) times?$`, d.fired)
-	sc.Step(`^the drift detection of "([\w-]+)" created (\d+) (PROPOSED|TRACKED) runs?$`, d.created)
-	sc.Step(`^the drift detection of "([\w-]+)"'s latest (PROPOSED|TRACKED) run names "(\w+)"$`, d.latest)
-	sc.Step(`^the run "(\w+)" is at the priority tier (\d+)$`, d.tier)
-	sc.Step(`^the run "(\w+)" stays in the state "([A-Z_]+)" for (\d+) seconds$`, d.stays)
-	sc.Step(`^the outbox holds (\d+) drift_detected events? of the stack "([\w-]+)"$`, d.events)
-	sc.Step(`^the stack "([\w-]+)"'s drift_detected event names the run "(\w+)" and the resources "([^"]*)"$`,
+	harness.ProcessOnly(sc, `^the drift detection of "([\w-]+)" falls due$`, d.fallsDue)
+	harness.ProcessOnly(sc, `^the drift detection of "([\w-]+)" eventually fired (\d+) times?$`, d.fired)
+	harness.ProcessOnly(sc, `^the drift detection of "([\w-]+)" created (\d+) (PROPOSED|TRACKED) runs?$`, d.created)
+	harness.ProcessOnly(sc, `^the drift detection of "([\w-]+)"'s latest (PROPOSED|TRACKED) run names "(\w+)"$`, d.latest)
+	harness.ProcessOnly(sc, `^the run "(\w+)" is at the priority tier (\d+)$`, d.tier)
+	harness.ProcessOnly(sc, `^the run "(\w+)" stays in the state "([A-Z_]+)" for (\d+) seconds$`, d.stays)
+	harness.ProcessOnly(sc, `^the outbox holds (\d+) drift_detected events? of the stack "([\w-]+)"$`, d.events)
+	harness.ProcessOnly(sc, `^the stack "([\w-]+)"'s drift_detected event names the run "(\w+)" and the resources "([^"]*)"$`,
 		d.event)
 	sc.Step(`^the answer's drift detection, its nextSchedule (aside|left out|set), is '([^']*)'$`, d.view)
 	sc.Step(`^the answer's drift detection's nextSchedule is the first time after now of '([^']+)' in "([^"]+)"$`,

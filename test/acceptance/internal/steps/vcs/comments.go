@@ -44,20 +44,24 @@ type commentSteps struct {
 func (c *commentSteps) register(sc *godog.ScenarioContext) {
 	c.fixture = &deploymentSteps{w: c.w, github: c.github, gitlab: c.gitlab}
 	c.created = map[int]time.Time{}
-	sc.Step(`^a "(GitHub|GitLab|Bitbucket Cloud|Bitbucket DC|Azure DevOps)" plan-comment stack "([^"]+)" using "(terraform|opentofu)" with labels '([^']*)'$`, c.stack)
-	sc.Step(`^the comment fixture sends shared, moved and closed requests through ([AB])$`, c.requests)
-	sc.Step(`^the comment fixture opens request (\d+) at the current head through ([AB])$`, c.open)
-	sc.Step(`^comment request (\d+) moves to another real commit through ([AB])$`, c.move)
+	harness.ProcessOnly(
+		sc,
+		`^a "(GitHub|GitLab|Bitbucket Cloud|Bitbucket DC|Azure DevOps)" plan-comment stack "([^"]+)" using "(terraform|opentofu)" with labels '([^']*)'$`,
+		c.stack,
+	)
+	harness.ProcessOnly(sc, `^the comment fixture sends shared, moved and closed requests through ([AB])$`, c.requests)
+	harness.ProcessOnly(sc, `^the comment fixture opens request (\d+) at the current head through ([AB])$`, c.open)
+	harness.ProcessOnly(sc, `^comment request (\d+) moves to another real commit through ([AB])$`, c.move)
 	sc.Step(`^the comment API loses its next successful create response$`, c.loseCreate)
-	sc.Step(`^a real "(PROPOSED|TRACKED)" plan of comment stack "([^"]+)" is run as "(\w+)" with "(masked|oversized|plain)" output through ([AB])$`, c.run)
-	sc.Step(`^comment events for run "(\w+)" have settled$`, c.settled)
-	sc.Step(`^a comment report for run "(\w+)" recovered after a lost create$`, c.retried)
+	harness.ProcessOnly(sc, `^a real "(PROPOSED|TRACKED)" plan of comment stack "([^"]+)" is run as "(\w+)" with "(masked|oversized|plain)" output through ([AB])$`, c.run)
+	harness.ProcessOnly(sc, `^comment events for run "(\w+)" have settled$`, c.settled)
+	harness.ProcessOnly(sc, `^a comment report for run "(\w+)" recovered after a lost create$`, c.retried)
 	sc.Step(`^run "(\w+)" has one masked native plan comment on each request "([^"]+)"$`, c.masked)
 	sc.Step(`^run "(\w+)" has a native plan comment result "(FINISHED|UNCONFIRMED)" on request (\d+)$`, c.native)
 	sc.Step(`^comment request (\d+) has (\d+) comments and its previous plan is "(outdated|unchanged)"$`, c.previous)
 	sc.Step(`^run "(\w+)" has no native comment on request (\d+)$`, c.noRunComment)
 	sc.Step(`^comment requests "([^"]+)" have no native comments$`, c.absent)
-	sc.Step(`^unlabelled run "(\w+)" has real stored planning output and no native comment$`, c.silent)
+	harness.ProcessOnly(sc, `^unlabelled run "(\w+)" has real stored planning output and no native comment$`, c.silent)
 	sc.Step(`^run "(\w+)" has an oversized native comment tail on request (\d+)$`, c.oversized)
 }
 

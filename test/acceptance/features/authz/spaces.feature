@@ -44,25 +44,25 @@ Feature: Spaces
     When token "h" sends "GET /api/v1/spaces/{child}" through B
     Then it answers a 404 problem "not-found"
 
-  @op:spaceUpdate @op:spaceDelete @case:failure
+  @op:spaceUpdate @op:spaceDelete @case:failure @target:deployed
   Scenario: The tree refuses a move below itself and the deletes it cannot take, naming why
-    Given token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":false,"parentSpace":"acme"}' through A
+    Given token "h" sends "POST /api/v1/spaces" with '{"name":"{prefix}Team","description":"","inheritEntities":false,"parentSpace":"{root}"}' through A
     And the answer's id is the space "team"
-    And token "h" sends "POST /api/v1/spaces" with '{"name":"Child","description":"","inheritEntities":false,"parentSpace":"{team}"}' through A
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"{prefix}Child","description":"","inheritEntities":false,"parentSpace":"{team}"}' through A
     And the answer's id is the space "child"
-    When token "h" sends "PUT /api/v1/spaces/{team}" with '{"name":"Team","description":"","inheritEntities":false,"parentSpace":"{child}"}' through B
+    When token "h" sends "PUT /api/v1/spaces/{team}" with '{"name":"{prefix}Team","description":"","inheritEntities":false,"parentSpace":"{child}"}' through B
     Then it answers a 422 problem "validation-failed"
     And the problem's detail names "which is inside it"
     When token "h" sends "DELETE /api/v1/spaces/{team}" through A
     Then it answers a 422 problem "validation-failed"
     And the problem's detail names "has child spaces"
-    When token "h" sends "DELETE /api/v1/spaces/acme" through B
+    When token "h" sends "DELETE /api/v1/spaces/{root}" through B
     Then it answers a 422 problem "validation-failed"
-    And the problem's detail names "the top space acme cannot be deleted"
+    And the problem's detail names "the top space {root} cannot be deleted"
     When token "h" sends "DELETE /api/v1/spaces/legacy" through A
     Then it answers a 422 problem "validation-failed"
     And the problem's detail names "the legacy space cannot be deleted"
-    When token "h" sends "PUT /api/v1/spaces/acme" with '{"name":"acme","description":"","inheritEntities":false,"parentSpace":"legacy"}' through B
+    When token "h" sends "PUT /api/v1/spaces/{root}" with '{"name":"{root}","description":"","inheritEntities":false,"parentSpace":"legacy"}' through B
     Then it answers a 422 problem "validation-failed"
 
   @op:spaceCreate @op:space @case:failure

@@ -44,7 +44,7 @@ func registerApproval(sc *godog.ScenarioContext, w *harness.World) {
 		}
 		return fmt.Errorf("%w: no safe approval error receipt", harness.ErrStep)
 	})
-	sc.Step(`^token "(\w+)" reviews run "([^"]+)" once and replays the same key through the other server$`, func(ctx context.Context, token, run string) error {
+	harness.ProcessOnly(sc, `^token "(\w+)" reviews run "([^"]+)" once and replays the same key through the other server$`, func(ctx context.Context, token, run string) error {
 		path := "/api/v1/stacks/infra/runs/review"
 		body := harness.Body(w.Resolve(`{"run":"{` + run + `}","decision":"APPROVE","note":"One immutable request","stateVersion":1}`))
 		header := sdk.Header{Name: sdk.IdempotencyKeyHeader, Value: "approval-one-request"}
@@ -91,49 +91,53 @@ func registerApproval(sc *godog.ScenarioContext, w *harness.World) {
 		}
 		return nil
 	})
-	sc.Step(`^tokens "(\w+)" and "(\w+)" concurrently approve run "([^"]+)" through different servers$`, func(ctx context.Context, first, second, run string) error {
-		names := []string{first, second}
-		clients := make([]*sdk.Client, 2)
-		for i, name := range names {
-			replica := "A"
-			if i == 1 {
-				replica = "B"
+	harness.ProcessOnly(
+		sc,
+		`^tokens "(\w+)" and "(\w+)" concurrently approve run "([^"]+)" through different servers$`,
+		func(ctx context.Context, first, second, run string) error {
+			names := []string{first, second}
+			clients := make([]*sdk.Client, 2)
+			for i, name := range names {
+				replica := "A"
+				if i == 1 {
+					replica = "B"
+				}
+				c, err := w.Client(replica, w.Tokens[name])
+				if err != nil {
+					return err
+				}
+				clients[i] = c
 			}
-			c, err := w.Client(replica, w.Tokens[name])
-			if err != nil {
+			g, gctx := errgroup.WithContext(ctx)
+			body := harness.Body(w.Resolve(`{"run":"{` + run + `}","decision":"APPROVE","stateVersion":1}`))
+			for i, c := range clients {
+				g.Go(func() error {
+					response, err := c.Do(
+						gctx,
+						http.MethodPost,
+						"/api/v1/stacks/infra/runs/review",
+						body,
+						sdk.Header{Name: sdk.IdempotencyKeyHeader, Value: fmt.Sprintf("concurrent-review-%d", i)},
+					)
+					if err != nil || response == nil || response.Status != http.StatusOK {
+						return fmt.Errorf("%w: concurrent reviewer %d failed", harness.ErrStep, i)
+					}
+					return nil
+				})
+			}
+			if err := g.Wait(); err != nil {
 				return err
 			}
-			clients[i] = c
-		}
-		g, gctx := errgroup.WithContext(ctx)
-		body := harness.Body(w.Resolve(`{"run":"{` + run + `}","decision":"APPROVE","stateVersion":1}`))
-		for i, c := range clients {
-			g.Go(func() error {
-				response, err := c.Do(
-					gctx,
-					http.MethodPost,
-					"/api/v1/stacks/infra/runs/review",
-					body,
-					sdk.Header{Name: sdk.IdempotencyKeyHeader, Value: fmt.Sprintf("concurrent-review-%d", i)},
-				)
-				if err != nil || response == nil || response.Status != http.StatusOK {
-					return fmt.Errorf("%w: concurrent reviewer %d failed", harness.ErrStep, i)
-				}
-				return nil
-			})
-		}
-		if err := g.Wait(); err != nil {
-			return err
-		}
-		var reviews, authors, ready int
-		if err := w.Row(ctx, `SELECT count(*),count(DISTINCT author_key),
+			var reviews, authors, ready int
+			if err := w.Row(ctx, `SELECT count(*),count(DISTINCT author_key),
 			(SELECT count(*) FROM run_state_transitions WHERE account_id=$1 AND run_id=$2 AND state='READY')
 			FROM run_reviews WHERE account_id=$1 AND run_id=$2`, []any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(w.IDs[run])}, &reviews, &authors, &ready); err != nil {
-			return err
-		}
-		if reviews != 2 || authors != 2 || ready != 1 {
-			return fmt.Errorf("%w: concurrent reviews=%d authors=%d READY transitions=%d", harness.ErrStep, reviews, authors, ready)
-		}
-		return nil
-	})
+				return err
+			}
+			if reviews != 2 || authors != 2 || ready != 1 {
+				return fmt.Errorf("%w: concurrent reviews=%d authors=%d READY transitions=%d", harness.ErrStep, reviews, authors, ready)
+			}
+			return nil
+		},
+	)
 }

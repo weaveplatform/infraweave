@@ -23,13 +23,13 @@ const identityHeader = "acceptance-identity-header"
 // registerWorkerIdentity registers the steps of Azure integrations that
 // trust the identity the launchers hold on their cloud platform.
 func (e *entraSteps) registerWorkerIdentity(sc *godog.ScenarioContext) {
-	sc.Step(`^the launchers hold the Azure managed identity "([^"]+)" and the Google service account "(\d+)"$`,
+	harness.ProcessOnly(sc, `^the launchers hold the Azure managed identity "([^"]+)" and the Google service account "(\d+)"$`,
 		e.workerIdentity)
 	sc.Step(`^the application of the Azure integration "(\w+)" trusts the worker identities:$`, e.trustsWorkers)
 	sc.Step(`^Entra ID issued the application of the Azure integration "(\w+)" tokens for the launchers' `+
 		`(Azure managed identity|Google service account)$`, e.issuedWorker)
 	sc.Step(`^the launchers' (Azure managed identity|Google service account) answered (\d+) tokens?$`, e.answered)
-	sc.Step(`^no token of the launchers' identities is in an answer, a server's log, the database or any of at least `+
+	harness.ProcessOnly(sc, `^no token of the launchers' identities is in an answer, a server's log, the database or any of at least `+
 		`(\d+) objects of the scenario's bucket$`, e.identityNowhere)
 }
 

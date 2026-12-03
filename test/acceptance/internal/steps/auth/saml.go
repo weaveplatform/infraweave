@@ -44,11 +44,12 @@ var nameIDFormats = map[string]saml.NameIDFormat{
 // with "the provider sends the browser back", and the checks of the
 // session and member, serve a SAML provider too.
 func (s *ssoSteps) registerSAML(sc *godog.ScenarioContext) {
-	sc.Step(`^two infraweave servers, A and B, on one database, trusting the scenario's SAML identity provider$`,
+	harness.ProcessOnly(sc, `^two infraweave servers, A and B, on one database, trusting the scenario's SAML identity provider$`,
 		s.samlServers)
-	sc.Step(`^the accountAdmin organization has the SAML provider "(\w+)" with the NameID format "(\w+)", (enabled with the admin login "[^"]+"|disabled)$`,
+	harness.ProcessOnly(sc, `^the accountAdmin organization has the SAML provider "(\w+)" with the NameID format "(\w+)", (enabled with the admin login "[^"]+"|disabled)$`,
 		s.samlProvider)
-	sc.Step(
+	harness.ProcessOnly(
+		sc,
 		`^(the browser|token "\w+") creates the SAML settings "(\w+)" from the identity provider's (metadata URL|metadata|aggregate metadata)(?: with the NameID format "(\w+)")? through ([AB])$`,
 		s.createSAMLSettings,
 	)
@@ -58,9 +59,9 @@ func (s *ssoSteps) registerSAML(sc *godog.ScenarioContext) {
 	sc.Step(`^the sign-in sends the browser with 303 to "([^"]*)"$`, s.seeOther)
 	sc.Step(`^the service provider metadata through ([AB]) names its assertion consumer service and no encryption key$`,
 		s.spMetadata)
-	sc.Step(`^the provider "(\w+)"'s signing key is sealed and no setting holds it$`, s.keySealed)
+	harness.ProcessOnly(sc, `^the provider "(\w+)"'s signing key is sealed and no setting holds it$`, s.keySealed)
 	sc.Step(`^the identity provider asked for (\w+) NameIDs in requests signed with RSA-SHA256$`, s.requestsSigned)
-	sc.Step(`^(\d+) sessions? (?:was|were) signed in through "(\w+)"$`, s.sessionsThrough)
+	harness.ProcessOnly(sc, `^(\d+) sessions? (?:was|were) signed in through "(\w+)"$`, s.sessionsThrough)
 }
 
 // samlServers starts the scenario's SAML identity provider and its two

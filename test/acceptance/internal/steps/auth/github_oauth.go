@@ -53,23 +53,23 @@ const (
 )
 
 func (g *gitHubSignInSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^two infraweave servers, A and B, on one database, signing in through GitHub at (github\.com|GitHub Enterprise Server)$`,
+	harness.ProcessOnly(sc, `^two infraweave servers, A and B, on one database, signing in through GitHub at (github\.com|GitHub Enterprise Server)$`,
 		g.servers)
 	sc.Step(`^the GitHub user "([\w-]+)" is (an admin|a member|a pending member|no member) of the GitHub organization(?: in the teams "([^"]*)")?$`,
 		g.user)
-	sc.Step(`^the accountAdmin organization's GitHub provider is disabled$`, g.disable)
-	sc.Step(`^the browser starts signing in through GitHub at ([AB])$`, g.startAt)
-	sc.Step(`^GitHub signs "([\w-]+)" in and sends the browser back to ([AB])$`, g.backTo)
+	harness.ProcessOnly(sc, `^the accountAdmin organization's GitHub provider is disabled$`, g.disable)
+	harness.ProcessOnly(sc, `^the browser starts signing in through GitHub at ([AB])$`, g.startAt)
+	harness.ProcessOnly(sc, `^GitHub signs "([\w-]+)" in and sends the browser back to ([AB])$`, g.backTo)
 	sc.Step(`^the browser brings the GitHub callback to ([AB]) again$`, g.again)
-	sc.Step(`^(the browser|a client) asks for GitHub's sign-in through ([AB])$`, g.redirect)
-	sc.Step(`^GitHub's sign-in is (offered|not offered)$`, g.offered)
-	sc.Step(`^GitHub signs "([\w-]+)" in at the provider URL$`, g.authorize)
+	harness.ProcessOnly(sc, `^(the browser|a client) asks for GitHub's sign-in through ([AB])$`, g.redirect)
+	harness.ProcessOnly(sc, `^GitHub's sign-in is (offered|not offered)$`, g.offered)
+	harness.ProcessOnly(sc, `^GitHub signs "([\w-]+)" in at the provider URL$`, g.authorize)
 	sc.Step(`^the GitHub user "([\w-]+)" holds a token(?: (another OAuth App|no OAuth App) issued)? kept as "(\w+)"$`, g.token)
 	sc.Step(`^GitHub answers its next "([^"]+)" with (a server error|a body that is not JSON)$`, g.fail)
-	sc.Step(`^the browser's session is "([\w-]+)"'s through GitHub with the teams "([^"]*)"(, as an organization admin)?$`,
+	harness.ProcessOnly(sc, `^the browser's session is "([\w-]+)"'s through GitHub with the teams "([^"]*)"(, as an organization admin)?$`,
 		g.sessionIs)
-	sc.Step(`^the session the last answer names is "([\w-]+)"'s through GitHub$`, g.answeredSession)
-	sc.Step(`^no session was signed in through GitHub$`, g.noSession)
+	harness.ProcessOnly(sc, `^the session the last answer names is "([\w-]+)"'s through GitHub$`, g.answeredSession)
+	harness.ProcessOnly(sc, `^no session was signed in through GitHub$`, g.noSession)
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if g.proxy != nil {
 			g.proxy.Close()

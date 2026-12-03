@@ -49,7 +49,7 @@ func registerSampling(sc *godog.ScenarioContext, w *harness.World) {
 			})
 		},
 	)
-	sc.Step(`^the retained inputs for run "([^"]+)" expire$`, func(ctx context.Context, run string) error {
+	harness.ProcessOnly(sc, `^the retained inputs for run "([^"]+)" expire$`, func(ctx context.Context, run string) error {
 		_, pool, err := w.Keyring(ctx)
 		if err != nil {
 			return err
@@ -67,7 +67,7 @@ func registerSampling(sc *godog.ScenarioContext, w *harness.World) {
 			return nil
 		})
 	})
-	sc.Step(`^the input cleanup job removes the expired private data for run "([^"]+)"$`, func(ctx context.Context, run string) error {
+	harness.ProcessOnly(sc, `^the input cleanup job removes the expired private data for run "([^"]+)"$`, func(ctx context.Context, run string) error {
 		_, pool, err := w.Keyring(ctx)
 		if err != nil {
 			return err
@@ -95,7 +95,7 @@ func registerSampling(sc *godog.ScenarioContext, w *harness.World) {
 			return expired > 0 && private == 0, err
 		})
 	})
-	sc.Step(`^policy "([^"]+)" eventually has (\d+) retained TASK sample$`, func(ctx context.Context, name string, expected int) error {
+	harness.ProcessOnly(sc, `^policy "([^"]+)" eventually has (\d+) retained TASK sample$`, func(ctx context.Context, name string, expected int) error {
 		return deps.Eventually(ctx, fmt.Sprintf("%d retained TASK samples", expected), func(ctx context.Context) (bool, error) {
 			var count int
 			err := w.Row(ctx, `SELECT count(*) FROM policy_evaluations e JOIN policy_input_objects i
@@ -106,7 +106,7 @@ func registerSampling(sc *godog.ScenarioContext, w *harness.World) {
 			return count == expected, err
 		})
 	})
-	sc.Step(`^policy "([^"]+)" keeps "([^"]+)" and "([^"]+)" out of raw storage and logs$`, func(ctx context.Context, name, input, print string) error {
+	harness.ProcessOnly(sc, `^policy "([^"]+)" keeps "([^"]+)" and "([^"]+)" out of raw storage and logs$`, func(ctx context.Context, name, input, print string) error {
 		var key string
 		var contentKey []byte
 		if err := w.Row(ctx, `SELECT e.blob_key,b.content_key_sealed FROM policy_evaluations e
@@ -166,7 +166,7 @@ func registerSampling(sc *godog.ScenarioContext, w *harness.World) {
 		}
 		return nil
 	})
-	sc.Step(`^the latest TASK capture has a sanitized command and no "([^"]+)"$`, func(ctx context.Context, marker string) error {
+	harness.ProcessOnly(sc, `^the latest TASK capture has a sanitized command and no "([^"]+)"$`, func(ctx context.Context, marker string) error {
 		var key string
 		var sealed []byte
 		if err := deps.Eventually(ctx, "published TASK capture", func(ctx context.Context) (bool, error) {

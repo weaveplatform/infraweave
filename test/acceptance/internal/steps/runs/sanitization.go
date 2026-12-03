@@ -20,7 +20,7 @@ import (
 
 func registerSanitization(sc *godog.ScenarioContext, w *harness.World) {
 	registerActionSanitization(sc, w)
-	sc.Step(`^the relay refuses plan uploads$`, func() error {
+	harness.ProcessOnly(sc, `^the relay refuses plan uploads$`, func() error {
 		if w.Relay == nil {
 			return fmt.Errorf("%w: no launcher relay", harness.ErrStep)
 		}
@@ -129,7 +129,7 @@ func registerSanitization(sc *godog.ScenarioContext, w *harness.World) {
 			return nil
 		},
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the opened worker plan of the run "(\w+)" retains "([a-z_]+)" as '([^']+)'$`,
 		func(ctx context.Context, run, family, expected string) error {
 			plain, _, err := w.ReadPlanArtifact(ctx, run)
@@ -154,7 +154,7 @@ func registerSanitization(sc *godog.ScenarioContext, w *harness.World) {
 		},
 	)
 
-	sc.Step(`^the run "(\w+)" recorded (\d+) worker plan artifacts$`, func(ctx context.Context, run string, want int) error {
+	harness.ProcessOnly(sc, `^the run "(\w+)" recorded (\d+) worker plan artifacts$`, func(ctx context.Context, run string, want int) error {
 		var count int
 		if err := w.Row(
 			ctx,

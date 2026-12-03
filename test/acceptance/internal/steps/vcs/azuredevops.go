@@ -24,11 +24,11 @@ type azureDevOpsSteps struct {
 
 func (b *azureDevOpsSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^an Azure DevOps user "(\w+)" with a personal access token kept as "(\w+)"$`, b.user)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^an Azure DevOps repository "([^"]+)" that "(\w+)" administers, its head of "main" kept as "(\w+)"$`,
 		b.repository,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^a commit to "([\w./-]+)" of the Azure DevOps repository "([^"]+)" is kept as "(\w+)"$`,
 		b.commit,
 	)

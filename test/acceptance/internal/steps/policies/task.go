@@ -20,7 +20,7 @@ func registerTask(sc *godog.ScenarioContext, w *harness.World) {
 		}
 		return nil
 	})
-	sc.Step(`^token "(\w+)" creates and replays one policy-admitted task through both replicas$`, func(ctx context.Context, token string) error {
+	harness.ProcessOnly(sc, `^token "(\w+)" creates and replays one policy-admitted task through both replicas$`, func(ctx context.Context, token string) error {
 		header := sdk.Header{Name: sdk.IdempotencyKeyHeader, Value: "one-policy-admitted-task"}
 		body := harness.Body(`{"command":"terraform output -json"}`)
 		first, err := w.Do(ctx, "A", token, http.MethodPost, "/api/v1/stacks/infra/tasks", body, header)
@@ -55,7 +55,7 @@ func registerTask(sc *godog.ScenarioContext, w *harness.World) {
 		}
 		return nil
 	})
-	sc.Step(`^policy "([^"]+)" has (\d+) committed TASK refusals and no task creation effects$`,
+	harness.ProcessOnly(sc, `^policy "([^"]+)" has (\d+) committed TASK refusals and no task creation effects$`,
 		func(ctx context.Context, policy string, expected int) error {
 			var tasks, transitions, schedules, assignments, flags, evidence int
 			if err := w.Row(ctx, `SELECT

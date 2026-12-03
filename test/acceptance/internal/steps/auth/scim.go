@@ -45,13 +45,13 @@ func (s *scimSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer is the SCIM client "(\w+)", without its secret$`, s.withoutSecret)
 	sc.Step(`^the SCIM client "(\w+)" is granted token "(\w+)" through ([AB])(?: with (Basic|the form) credentials)?$`,
 		s.grant)
-	sc.Step(`^the SCIM client "(\w+)" asking for a token through ([AB]) with (Basic|the form|both) credentials is refused with "([a-z_]+)"$`,
+	harness.ProcessOnly(sc, `^the SCIM client "(\w+)" asking for a token through ([AB]) with (Basic|the form|both) credentials is refused with "([a-z_]+)"$`,
 		s.refused)
 	sc.Step(`^token "(\w+)" is the SCIM client "(\w+)"'s, for an hour, to the SCIM base URL$`, s.isSCIMToken)
 	sc.Step(`^it answers a (\d+) SCIM error(?: "(\w+)")?$`, s.scimError)
 	sc.Step(`^it answers (\d+) as SCIM$`, s.scimAnswer)
-	sc.Step(`^no member "([^"]+)" exists$`, s.noMember)
-	sc.Step(`^the identity provider "(\w+)"'s ID is "(\w+)"$`, s.nameProvider)
+	harness.ProcessOnly(sc, `^no member "([^"]+)" exists$`, s.noMember)
+	harness.ProcessOnly(sc, `^the identity provider "(\w+)"'s ID is "(\w+)"$`, s.nameProvider)
 	sc.Step(`^scim2-tester's compliance checks of /scim/v2 pass through ([AB]) with token "(\w+)"$`, s.compliance)
 }
 

@@ -30,7 +30,7 @@ func (s *spaceSteps) register(sc *godog.ScenarioContext) {
 		`^the answer lists the (?:spaces|stacks|contexts|roles|integrations|worker pools) "([^"]*)"$`,
 		s.lists,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the noRole key is ([a-z0-9-]+) on the space "([^"]+)"(, with no message)?$`,
 		s.bind,
 	)
@@ -38,7 +38,7 @@ func (s *spaceSteps) register(sc *godog.ScenarioContext) {
 		`^token "(\w+)"'s read of the space "([^"]+)" through ([AB]) allows what the viewer lists for it$`,
 		s.matchesViewer,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the account "([a-z-]+)" has its top space, legacy below it, the system roles and "(\w+)" as space-admin on its top space$`,
 		s.seeded,
 	)

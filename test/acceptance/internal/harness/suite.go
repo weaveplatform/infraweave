@@ -19,6 +19,7 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
 // The environment the suite reads. make accept sets PARTITION; CI sets
@@ -64,6 +65,8 @@ type Suite struct {
 	// the first scenario fails with it, so the run's report names the
 	// manifest's section.
 	labErr error
+	// target is what the scenarios' servers and tenants come from.
+	target Target
 	Deps   *deps.Dependencies
 	// T is the test that runs the features; steps read files through
 	// test/repofiles with it.
@@ -92,6 +95,7 @@ func newSuite(t *testing.T) *Suite {
 		requireDocker: os.Getenv(EnvRequireDocker) == "1",
 		Deps:          &deps.Dependencies{},
 		skipped:       map[string][]string{},
+		target:        Process,
 	}
 	var given bool
 	s.CoverDir, given = CoverDir(t)
@@ -242,30 +246,69 @@ func MainWithBuild(m *testing.M) int {
 	return m.Run()
 }
 
-// Features runs the features of the suite's settings with godog, each
-// scenario with the steps areas register.
+// Run is what one run of the features selects, and what its scenarios
+// run against.
+type Run struct {
+	// Target is what the scenarios' servers and tenants come from; nil is
+	// Process.
+	Target Target
+	// Partition and Tags select the scenarios as EnvPartition and EnvTags
+	// do.
+	Partition, Tags string
+	// E2E requires every prerequisite: the deployment EnvLabManifest names
+	// and a Docker daemon. Without one the run fails before any scenario
+	// starts.
+	E2E bool
+	// Report is the file godog's cucumber report goes to, over the
+	// suite's; "-" writes none.
+	Report string
+}
+
+// Features runs the features of the suite's settings with godog on the
+// process target, each scenario with the steps areas register.
 func Features(t *testing.T, areas []func(*godog.ScenarioContext, *World)) {
 	t.Helper()
-	runFeatures(t, areas, false)
+	RunFeatures(t, areas, Run{Partition: os.Getenv(EnvPartition), Tags: os.Getenv(EnvTags)})
 }
 
-// E2EFeatures runs the features as Features does, against the lab
-// deployment EnvLabManifest names. A missing or unusable manifest, or no
-// Docker daemon, fails the run before any scenario starts.
+// E2EFeatures runs the features of the suite's settings against the
+// deployment of the infraweave-lab suite run EnvLabManifest names, on the
+// target its suite file names. A missing or unusable manifest, or no
+// Docker daemon, fails the run before any scenario starts; nothing skips.
 func E2EFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World)) {
 	t.Helper()
-	if os.Getenv(deps.EnvLabManifest) == "" {
-		t.Fatalf("%s is not set: TestE2EFeatures runs against an infraweave-lab suite run's deployment", deps.EnvLabManifest)
+	file := os.Getenv(deps.EnvLabManifest)
+	if file == "" {
+		t.Fatalf("%s is not set: TestE2EFeatures runs against an infraweave-lab suite run's deployment",
+			deps.EnvLabManifest)
 	}
-	runFeatures(t, areas, true)
+	target, err := LabTarget(t, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	RunFeatures(t, areas, Run{Target: target, Partition: os.Getenv(EnvPartition), Tags: os.Getenv(EnvTags), E2E: true})
 }
 
-// runFeatures runs the features; e2e makes every lab prerequisite required.
-func runFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World), e2e bool) {
+// RunFeatures runs the features of the suite's settings that run selects
+// with godog against run's target, each scenario with the steps areas
+// register. On a deployed target, a selected scenario that uses a
+// ProcessOnly step fails the run before any scenario starts, naming the
+// step.
+func RunFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World), run Run) {
 	t.Helper()
 	s := newSuite(t)
 	s.areas = areas
-	if e2e {
+	if run.Target != nil {
+		s.target = run.Target
+	}
+	switch run.Report {
+	case "":
+	case "-":
+		s.cucumber = ""
+	default:
+		s.cucumber = run.Report
+	}
+	if run.E2E {
 		if s.labErr != nil {
 			t.Fatal(s.labErr)
 		}
@@ -273,9 +316,18 @@ func runFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World), e2e
 	}
 	// A selection of no scenario fails before the Docker daemon is asked
 	// for, so it fails the same way on a host without one.
-	tags, err := Selection(s.features, os.Getenv(EnvPartition), os.Getenv(EnvTags))
+	tags, err := Selection(s.features, run.Partition, run.Tags)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if s.target.Name() == suite.TargetDeployed {
+		refusals, err := ProcessOnlyUses(s.features, tags, areas)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(refusals) > 0 {
+			t.Fatal(refusalError(refusals))
+		}
 	}
 	s.dockerErr = errNoDocker
 	if os.Getenv(EnvNoDocker) != "1" {
@@ -295,15 +347,15 @@ func runFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World), e2e
 			t.Fatalf("%s: %v", envSeed, err)
 		}
 	}
-	partition, cpus := os.Getenv(EnvPartition), 0
+	partition, cpus := run.Partition, 0
 	if partition == kubernetesLab && s.labErr == nil {
 		if cpus, err = s.labNodeCPUs(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 	}
 	concurrency := featureConcurrency(partition, cpus)
-	fmt.Printf("acceptance: scenario order seed %d (%s=%d repeats it); partition %q; %d scenarios at once\n",
-		seed, envSeed, seed, partition, concurrency)
+	fmt.Printf("acceptance: scenario order seed %d (%s=%d repeats it); partition %q; %s target; %d scenarios at once\n",
+		seed, envSeed, seed, partition, s.target.Name(), concurrency)
 	format := "pretty"
 	if s.cucumber != "" {
 		format += ",cucumber:" + s.cucumber
@@ -409,12 +461,17 @@ func nodeCPUs(nano string) (int, error) {
 	return int((n + 1e9 - 1) / 1e9), nil
 }
 
-func (s *Suite) initScenario(sc *godog.ScenarioContext) {
-	w := &World{
+// newWorld is a scenario's World in s, before its first step.
+func newWorld(s *Suite) *World {
+	return &World{
 		Suite: s, Tokens: map[string]string{}, IDs: map[string]string{},
 		Keys:    map[string]crypto.Signer{},
 		Answers: map[string][][]byte{}, Jar: NewJar(), Settings: map[string]map[string]any{},
 	}
+}
+
+func (s *Suite) initScenario(sc *godog.ScenarioContext) {
+	w := newWorld(s)
 	sc.Before(func(ctx context.Context, p *godog.Scenario) (context.Context, error) {
 		w.Name = p.Name
 		for _, t := range p.Tags {
@@ -435,7 +492,7 @@ func (s *Suite) initScenario(sc *godog.ScenarioContext) {
 		if procs := s.Stress.procs(); procs != "" {
 			w.Setenv("GOMAXPROCS", procs)
 		}
-		return ctx, nil
+		return ctx, w.target().begin(ctx, w)
 	})
 
 	for _, register := range s.areas {
@@ -448,6 +505,9 @@ func (s *Suite) initScenario(sc *godog.ScenarioContext) {
 	sc.After(func(ctx context.Context, _ *godog.Scenario, failed error) (context.Context, error) {
 		ctx = context.WithoutCancel(ctx)
 		var err error
+		if w.Dir != "" {
+			err = w.target().end(ctx, w)
+		}
 		if failed != nil && w.Dir != "" {
 			err = w.evidence(ctx)
 		}

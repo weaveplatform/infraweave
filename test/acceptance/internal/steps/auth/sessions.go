@@ -44,12 +44,13 @@ func (a *authSteps) register(sc *godog.ScenarioContext) {
 		`^the viewer through ([AB]) with token "(\w+)" is the (accountAdmin|otherAccount|otherOrg) key$`,
 		a.viewer,
 	)
-	sc.Step(
+	harness.ProcessOnly(
+		sc,
 		`^exchanging (the accountAdmin key with a wrong secret|an unknown key|the accountAdmin key once it is disabled|the accountAdmin key once it has expired|the accountAdmin key once it is deleted) answers a 401 problem "unauthenticated"$`,
 		a.refused,
 	)
 	sc.Step(`^every refused exchange answered the same problem$`, a.sameProblem)
-	sc.Step(`^the accountAdmin account has a member's browser session$`, a.memberSession)
+	harness.ProcessOnly(sc, `^the accountAdmin account has a member's browser session$`, a.memberSession)
 	sc.Step(
 		`^the sessions listed through ([AB]) with token "(\w+)" are (\d+), its own current, the member's browser session among them$`,
 		a.listedWithMember,
@@ -67,7 +68,7 @@ func (a *authSteps) register(sc *godog.ScenarioContext) {
 		a.deleteRefused,
 	)
 	sc.Step(`^every session but token "(\w+)"'s is deleted through ([AB])$`, a.deleteOthers)
-	sc.Step(`^token "(\w+)" logs out through ([AB])$`, a.logout)
+	harness.ProcessOnly(sc, `^token "(\w+)" logs out through ([AB])$`, a.logout)
 	sc.Step(`^the viewer through ([AB]) with token "(\w+)" answers (\d+)$`, a.viewerAnswers)
 	sc.Step(
 		`^"([A-Z]+) ([^"]+)" through ([AB]) with token "(\w+)" answers a (\d+) problem "([a-z-]+)"$`,
@@ -84,12 +85,8 @@ func (a *authSteps) register(sc *godog.ScenarioContext) {
 }
 
 func (a *authSteps) exchange(ctx context.Context, who, replica, name string) error {
-	t := harness.Tenants[who]
-	db, err := a.w.Querier(ctx)
+	t, err := a.w.Tenant(ctx, who)
 	if err != nil {
-		return err
-	}
-	if err := t.Seed(ctx, db); err != nil {
 		return err
 	}
 	c, err := a.w.Client(replica, "")

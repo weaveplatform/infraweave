@@ -66,39 +66,42 @@ type ssoProvider struct {
 const ssoCallback = harness.PublicURL + "/auth/oidc/callback"
 
 func (s *ssoSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^two infraweave servers, A and B, on one database, trusting the scenario's OIDC issuers`+
 			`( and SAML identity provider)?(?:, with an? (expensive|standard) budget of (\d+))?$`,
 		s.servers,
 	)
-	sc.Step(`^the accountAdmin organization has the OIDC provider "(\w+)" at the (in-process|navikt) issuer, (enabled with the admin login "[^"]+"|disabled)$`, s.provider)
-	sc.Step(`^(the browser|token "\w+") creates the OIDC settings "(\w+)" at the (in-process|navikt) issuer through ([AB])$`,
+	harness.ProcessOnly(sc,
+		`^the accountAdmin organization has the OIDC provider "(\w+)" at the (in-process|navikt) issuer, (enabled with the admin login "[^"]+"|disabled)$`,
+		s.provider,
+	)
+	harness.ProcessOnly(sc, `^(the browser|token "\w+") creates the OIDC settings "(\w+)" at the (in-process|navikt) issuer through ([AB])$`,
 		s.createSettings)
-	sc.Step(`^the provider "(\w+)" takes the subject from the claim "(\w+)"$`, s.subjectClaim)
+	harness.ProcessOnly(sc, `^the provider "(\w+)" takes the subject from the claim "(\w+)"$`, s.subjectClaim)
 	sc.Step(`^the provider "(\w+)" signs in "([^"]+)" next with the claims '([^']*)'$`, s.signsIn)
 	sc.Step(`^the provider "(\w+)" signs in "([^"]+)" next with the fault "([a-z0-9-]+)"$`, s.signsInFaulty)
-	sc.Step(`^the browser starts signing in through the provider "(\w+)" at ([AB])(?: with "([^"]*)")?$`, s.startAt)
-	sc.Step(`^the provider sends the browser back to ([AB])$`, s.backTo)
-	sc.Step(`^the browser signs in through the provider "(\w+)" at ([AB])$`, s.signIn)
+	harness.ProcessOnly(sc, `^the browser starts signing in through the provider "(\w+)" at ([AB])(?: with "([^"]*)")?$`, s.startAt)
+	harness.ProcessOnly(sc, `^the provider sends the browser back to ([AB])$`, s.backTo)
+	harness.ProcessOnly(sc, `^the browser signs in through the provider "(\w+)" at ([AB])$`, s.signIn)
 	sc.Step(`^the browser brings the callback to ([AB]) again$`, s.again)
 	sc.Step(`^another browser brings the callback to ([AB])$`, s.otherBrowser)
-	sc.Step(`^the sign-in waits past its 10 minutes$`, s.expire)
+	harness.ProcessOnly(sc, `^the sign-in waits past its 10 minutes$`, s.expire)
 	sc.Step(`^the sign-in sends the browser to "([^"]*)"$`, s.sentTo)
 	sc.Step(`^the sign-in answers (\d+) with the code "([a-z-]+)"$`, s.refusedWith)
 	sc.Step(`^"GET ([^"]+)" through ([AB]) in the browser sends it to "([^"]*)"$`, s.page)
-	sc.Step(`^the browser's session is "([^"]+)"'s, signed in through "(\w+)" with the teams "([^"]*)"$`, s.sessionIs)
-	sc.Step(`^no session was signed in through "(\w+)"$`, s.noSession)
-	sc.Step(`^no live session is signed in through "(\w+)"$`, s.noLiveSession)
-	sc.Step(`^"([^"]+)" is a (pending|deactivated) member of the accountAdmin account$`, s.memberOf)
-	sc.Step(`^the member "([^"]+)" is (active|pending|deactivated) with (\d+) identit(?:y|ies)$`, s.memberIs)
-	sc.Step(`^the member "([^"]+)" is deactivated$`, s.deactivate)
-	sc.Step(`^the provider "(\w+)" is enabled with the admin login "([^"]+)"$`, s.enabled)
+	harness.ProcessOnly(sc, `^the browser's session is "([^"]+)"'s, signed in through "(\w+)" with the teams "([^"]*)"$`, s.sessionIs)
+	harness.ProcessOnly(sc, `^no session was signed in through "(\w+)"$`, s.noSession)
+	harness.ProcessOnly(sc, `^no live session is signed in through "(\w+)"$`, s.noLiveSession)
+	harness.ProcessOnly(sc, `^"([^"]+)" is a (pending|deactivated) member of the accountAdmin account$`, s.memberOf)
+	harness.ProcessOnly(sc, `^the member "([^"]+)" is (active|pending|deactivated) with (\d+) identit(?:y|ies)$`, s.memberIs)
+	harness.ProcessOnly(sc, `^the member "([^"]+)" is deactivated$`, s.deactivate)
+	harness.ProcessOnly(sc, `^the provider "(\w+)" is enabled with the admin login "([^"]+)"$`, s.enabled)
 	sc.Step(`^the provider "(\w+)"'s issuer rotates its key$`, s.rotate)
 	sc.Step(`^the provider "(\w+)"'s JWKS was read (\d+) times?$`, s.fetches)
-	sc.Step(`^the browser logs out through ([AB]) and is sent on to the provider "(\w+)"$`, s.logout)
+	harness.ProcessOnly(sc, `^the browser logs out through ([AB]) and is sent on to the provider "(\w+)"$`, s.logout)
 	sc.Step(`^the provider "(\w+)" logs out "([^"]+)"'s (session|subject) through ([AB])$`, s.backchannel)
 	sc.Step(`^replaying the logout token through ([AB]) answers 400$`, s.replay)
-	sc.Step(`^starting a sign-in through the provider "(\w+)" at ([AB]) eventually answers 403 with the code "([a-z-]+)"$`, s.eventuallyRefused)
+	harness.ProcessOnly(sc, `^starting a sign-in through the provider "(\w+)" at ([AB]) eventually answers 403 with the code "([a-z-]+)"$`, s.eventuallyRefused)
 	s.registerLinking(sc)
 	s.registerSAML(sc)
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {

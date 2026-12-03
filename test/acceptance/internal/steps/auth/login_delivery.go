@@ -25,7 +25,7 @@ func (b *browserSteps) registerLoginDelivery(sc *godog.ScenarioContext) {
 		}
 		return err
 	})
-	sc.Step(`^the LOGIN caller's permission rows still match "([^"]+)"$`, func(ctx context.Context, name string) error {
+	harness.ProcessOnly(sc, `^the LOGIN caller's permission rows still match "([^"]+)"$`, func(ctx context.Context, name string) error {
 		value, err := snapshot(ctx)
 		if err != nil {
 			return err
@@ -36,7 +36,7 @@ func (b *browserSteps) registerLoginDelivery(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^policy "([^"]+)" has (\d+) committed LOGIN evaluations without run effects$`, func(ctx context.Context, name string, want int) error {
+	harness.ProcessOnly(sc, `^policy "([^"]+)" has (\d+) committed LOGIN evaluations without run effects$`, func(ctx context.Context, name string, want int) error {
 		var evaluations, runs, flags, receipts, schedules int
 		var noRun bool
 		if err := b.w.Row(ctx, `SELECT count(*),coalesce(bool_and(run_id IS NULL),false),

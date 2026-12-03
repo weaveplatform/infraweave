@@ -15,7 +15,7 @@ import (
 )
 
 func registerWorkflowRuntime(sc *godog.ScenarioContext, w *harness.World) {
-	sc.Step(`^the workflow stores (\d+) messages of at most (\d+) bytes for policy "(\w+)" on run "(\w+)"$`,
+	harness.ProcessOnly(sc, `^the workflow stores (\d+) messages of at most (\d+) bytes for policy "(\w+)" on run "(\w+)"$`,
 		func(ctx context.Context, count, limit int, policy, run string) error {
 			var raw []byte
 			if err := w.Row(ctx, `SELECT decision FROM run_policy_receipts WHERE account_id=$1 AND run_id=$2 AND policy_id=$3
@@ -48,11 +48,11 @@ func registerWorkflowRuntime(sc *godog.ScenarioContext, w *harness.World) {
 			return nil
 		})
 
-	sc.Step(`^the workflow policy input budget is (\d+) bytes$`, func(limit int64) {
+	harness.ProcessOnly(sc, `^the workflow policy input budget is (\d+) bytes$`, func(limit int64) {
 		w.Settings["policy"] = map[string]any{"max_input_bytes": limit}
 	})
 
-	sc.Step(`^the workflow policies allow (\d+) ms per evaluation and (\d+) ms combined$`, func(each, combined int) {
+	harness.ProcessOnly(sc, `^the workflow policies allow (\d+) ms per evaluation and (\d+) ms combined$`, func(each, combined int) {
 		w.Settings["policy"] = map[string]any{"timeouts": map[string]any{
 			"approval": fmt.Sprintf("%dms", each), "plan": fmt.Sprintf("%dms", each), "combined": fmt.Sprintf("%dms", combined),
 		}}

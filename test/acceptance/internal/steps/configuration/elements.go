@@ -37,7 +37,7 @@ func (c *configSteps) register(sc *godog.ScenarioContext) {
 		`^the problem refuses the field "([^"]+)" from (\d+):(\d+) to (\d+):(\d+)$`,
 		c.refusesRange,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^no answer of the scenario, log line of A or B, audit entry or event holds "([a-z0-9-]+)"$`,
 		c.nowhere,
 	)

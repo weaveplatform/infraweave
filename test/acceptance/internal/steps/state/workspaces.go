@@ -22,9 +22,9 @@ import (
 type workspaceSteps struct{ w *harness.World }
 
 func (s *workspaceSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^the answer's Tofu workspaces are "([^"]*)"$`, s.are)
-	sc.Step(`^the answer's Tofu workspace "([^"]+)" names "(\w+)"$`, s.names)
-	sc.Step(
+	harness.ProcessOnly(sc, `^the answer's Tofu workspaces are "([^"]*)"$`, s.are)
+	harness.ProcessOnly(sc, `^the answer's Tofu workspace "([^"]+)" names "(\w+)"$`, s.names)
+	harness.ProcessOnly(sc,
 		`^the audit trail holds (\d+) releases? of the Tofu workspace "(\w+)" by the (\w+) key$`,
 		s.audited,
 	)

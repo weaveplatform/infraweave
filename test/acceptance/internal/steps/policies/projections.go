@@ -35,7 +35,7 @@ func registerProjections(sc *godog.ScenarioContext, w *harness.World) {
 			})
 		},
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^token "(\w+)" eventually reads policy "([^"]+)" with "(retained|expired)" evidence projections and (\d+) visible attachments through ([AB])$`,
 		func(ctx context.Context, token, name, state string, attachments int, replica string) error {
 			return deps.Eventually(ctx, "public policy metadata and retained sample count", func(ctx context.Context) (bool, error) {

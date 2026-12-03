@@ -22,10 +22,10 @@ import (
 // checks of the passwords and federated credentials Graph holds, of the
 // tokens Entra issued and of where a client secret is not.
 func (e *entraSteps) registerRuns(sc *godog.ScenarioContext) {
-	sc.Step(`^Entra ID serves the run containers too, verifying federation tokens against the issuer through ([AB])$`,
+	harness.ProcessOnly(sc, `^Entra ID serves the run containers too, verifying federation tokens against the issuer through ([AB])$`,
 		e.serveRuns)
 	sc.Step(`^the tenant "([^"]+)" consents to the application of the Azure integration "(\w+)"$`, e.consent)
-	sc.Step(`^the application of the Azure integration "(\w+)" holds (\d+) passwords? and (\d+) federated credentials?$`,
+	harness.ProcessOnly(sc, `^the application of the Azure integration "(\w+)" holds (\d+) passwords? and (\d+) federated credentials?$`,
 		e.credentials)
 	sc.Step(`^the application of the Azure integration "(\w+)" trusts the subjects:$`, e.subjects)
 	sc.Step(`^the digest of the Azure integration "(\w+)"'s client secret is kept as "(\w+)"$`, e.digest)
@@ -33,7 +33,7 @@ func (e *entraSteps) registerRuns(sc *godog.ScenarioContext) {
 		e.issuedSecret)
 	sc.Step(`^Entra ID issued the run "(\w+)" tokens for its verified federation tokens through the application of the Azure integration "(\w+)"$`,
 		e.issuedFederated)
-	sc.Step(`^no client secret of an Azure integration is in an answer, a server's log, the database or any of at least (\d+) objects of the scenario's bucket$`,
+	harness.ProcessOnly(sc, `^no client secret of an Azure integration is in an answer, a server's log, the database or any of at least (\d+) objects of the scenario's bucket$`,
 		e.nowhere)
 }
 

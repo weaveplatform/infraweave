@@ -25,17 +25,17 @@ type ctlSteps struct {
 }
 
 func (c *ctlSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^infraweavectl's profile "(\w+)" holds ([AB])'s endpoint and the (operator|accountAdmin|noRole) key$`,
 		c.profile,
 	)
-	sc.Step(`^infraweavectl's profile "(\w+)" holds ([AB])'s endpoint and token "(\w+)"$`,
+	harness.ProcessOnly(sc, `^infraweavectl's profile "(\w+)" holds ([AB])'s endpoint and token "(\w+)"$`,
 		c.tokenProfile)
-	sc.Step(`^infraweavectl whoami prints the claims of an operator token$`, c.whoami)
-	sc.Step(`^infraweavectl version names infraweavectl$`, c.version)
-	sc.Step(`^infraweavectl "([^"]+)" prints JSON holding '([^']*)'$`, c.prints)
-	sc.Step(`^infraweavectl "([^"]+)" prints '([^']*)'$`, c.printsExactly)
-	sc.Step(
+	harness.ProcessOnly(sc, `^infraweavectl whoami prints the claims of an operator token$`, c.whoami)
+	harness.ProcessOnly(sc, `^infraweavectl version names infraweavectl$`, c.version)
+	harness.ProcessOnly(sc, `^infraweavectl "([^"]+)" prints JSON holding '([^']*)'$`, c.prints)
+	harness.ProcessOnly(sc, `^infraweavectl "([^"]+)" prints '([^']*)'$`, c.printsExactly)
+	harness.ProcessOnly(sc,
 		`^infraweavectl "([^"]+)"( with the accountAdmin key)? fails with a (\d+) problem "([a-z-]+)"(?: naming the action "([A-Z_]+)")?$`,
 		c.fails,
 	)

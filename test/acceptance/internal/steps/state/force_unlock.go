@@ -31,12 +31,12 @@ type forceUnlockSteps struct {
 }
 
 func (s *forceUnlockSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^(\d+) stopped-server locks? of the run "(\w+)" are seeded on its default workspace$`, s.seed)
-	sc.Step(`^the seeded locks (remain held|are recorded as broken)$`, s.locksAre)
+	harness.ProcessOnly(sc, `^(\d+) stopped-server locks? of the run "(\w+)" are seeded on its default workspace$`, s.seed)
+	harness.ProcessOnly(sc, `^the seeded locks (remain held|are recorded as broken)$`, s.locksAre)
 	sc.Step(`^the run "(\w+)" sends (an empty-body UNLOCK|its own UNLOCK|a write) through ([AB])$`, s.request)
-	sc.Step(`^the former holder "(\w+)" is arranged as a writing caller$`, s.writing)
-	sc.Step(`^the task "(\w+)" records (one|no) release of exactly the seeded LockInfo$`, s.audited)
-	sc.Step(`^the workspace has no broken-lock records$`, s.noneBroken)
+	harness.ProcessOnly(sc, `^the former holder "(\w+)" is arranged as a writing caller$`, s.writing)
+	harness.ProcessOnly(sc, `^the task "(\w+)" records (one|no) release of exactly the seeded LockInfo$`, s.audited)
+	harness.ProcessOnly(sc, `^the workspace has no broken-lock records$`, s.noneBroken)
 }
 
 // seed models a server stopped before terminal-event cleanup: no live run

@@ -51,18 +51,18 @@ func (p *platformSteps) register(sc *godog.ScenarioContext) {
 	)
 	sc.Step(`^"([A-Z]+) ([^"]+)" through ([AB]) with token "(\w+)" eventually answers (\d+)$`,
 		p.eventuallyAnswers)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^two infraweave all instances, A and B, on one database with a (\d+)-second queue lease and an operator key$`,
 		p.instances,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the dead jobs listed through ([AB]) with token "(\w+)" are the newest "([a-z.]+)" job alone, naming "([^"]+)"$`,
 		p.listedDead,
 	)
 	sc.Step(`^the dead jobs listed through ([AB]) with token "(\w+)" are none$`, p.noneDead)
-	sc.Step(`^the idempotency_keys table is renamed back$`, p.renameBack)
+	harness.ProcessOnly(sc, `^the idempotency_keys table is renamed back$`, p.renameBack)
 	sc.Step(`^token "(\w+)" (retries|deletes) the dead job through ([AB])$`, p.actOnDead)
-	sc.Step(`^the retried job eventually succeeds$`, p.retriedSucceeds)
+	harness.ProcessOnly(sc, `^the retried job eventually succeeds$`, p.retriedSucceeds)
 	sc.Step(
 		`^reading the dead job through ([AB]) with token "(\w+)" answers a (\d+) problem "([a-z-]+)"$`,
 		p.readDead,

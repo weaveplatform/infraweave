@@ -50,7 +50,7 @@ func (s *issuerSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^an OIDC issuer of the scenario's own in the navikt container$`, s.startMock)
 	sc.Step(`^the issuer signs in "([^"]+)" next with the claims '([^']*)'$`, s.signsIn)
 	sc.Step(`^the issuer signs in "([^"]+)" next with the fault "([a-z0-9-]+)"$`, s.signsInFaulty)
-	sc.Step(`^a relying party signs in through the issuer with PKCE$`, s.signIn)
+	harness.ProcessOnly(sc, `^a relying party signs in through the issuer with PKCE$`, s.signIn)
 	sc.Step(`^the relying party exchanges the code again$`, s.exchangeAgain)
 	sc.Step(`^the ID token verifies against the issuer's JWKS$`, s.verifies)
 	sc.Step(`^the ID token does not verify against the issuer's JWKS$`, s.doesNotVerify)

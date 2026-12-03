@@ -23,16 +23,16 @@ type providerSteps struct{ w *harness.World }
 func (p *providerSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer is the identity provider "(\w+)"$`, p.remember)
 	sc.Step(`^the answer lists the identity providers "([^"]*)"$`, p.lists)
-	sc.Step(`^the answer's settings hold "([^"]+)" as '([^']*)'$`, p.setting)
-	sc.Step(
+	harness.ProcessOnly(sc, `^the answer's settings hold "([^"]+)" as '([^']*)'$`, p.setting)
+	harness.ProcessOnly(sc,
 		`^the browser's session signed in through the identity provider "(\w+)" as "([^"]+)"$`,
 		p.signedIn,
 	)
-	sc.Step(`^the identity provider "(\w+)" holds (\d+) identit(?:y|ies)$`, p.identities)
-	sc.Step(`^the browser's session is refused through ([AB]) within a second$`, p.refused)
-	sc.Step(`^the identity provider "(\w+)"'s secret is sealed, never "([^"]+)"$`, p.sealed)
+	harness.ProcessOnly(sc, `^the identity provider "(\w+)" holds (\d+) identit(?:y|ies)$`, p.identities)
+	harness.ProcessOnly(sc, `^the browser's session is refused through ([AB]) within a second$`, p.refused)
+	harness.ProcessOnly(sc, `^the identity provider "(\w+)"'s secret is sealed, never "([^"]+)"$`, p.sealed)
 	sc.Step(`^no answer of the scenario names "([^"]+)"$`, p.namesNot)
-	sc.Step(`^the accountAdmin organization's trail holds (\d+) "([a-z_.]+)" entr(?:y|ies)$`, p.trail)
+	harness.ProcessOnly(sc, `^the accountAdmin organization's trail holds (\d+) "([a-z_.]+)" entr(?:y|ies)$`, p.trail)
 	sc.Step(
 		`^the browser's "([A-Z]+) ([^"]+)" with '([^']*)' through ([AB]) eventually answers a (\d+) problem "([a-z-]+)"$`,
 		p.eventually,

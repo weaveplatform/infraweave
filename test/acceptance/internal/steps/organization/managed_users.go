@@ -21,7 +21,7 @@ type managedSteps struct {
 func (m *managedSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer's id names "(\w+)"$`, m.names)
 	sc.Step(`^the answer lists the managed users "([^"]*)"$`, m.lists)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the accountAdmin account's member's latest sign-in to the (accountAdmin|otherAccount) account reported the groups "([^"]*)"$`,
 		m.groups,
 	)

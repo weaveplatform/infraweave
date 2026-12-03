@@ -43,8 +43,8 @@ func (s *settingsSteps) register(sc *godog.ScenarioContext) {
 		s.keyed,
 	)
 	sc.Step(`^the problem's detail names "([^"]+)"$`, s.detailNames)
-	sc.Step(`^the (accountAdmin) account's audit trail holds "([a-z_.]+)"$`, s.trailHolds)
-	sc.Step(
+	harness.ProcessOnly(sc, `^the (accountAdmin) account's audit trail holds "([a-z_.]+)"$`, s.trailHolds)
+	harness.ProcessOnly(sc,
 		`^the (otherAccount) account no longer exists, and its organization's trail holds its deletion$`,
 		s.gone,
 	)
@@ -107,7 +107,7 @@ func (s *settingsSteps) detailNames(text string) error {
 	var p struct {
 		Detail string `json:"detail"`
 	}
-	last := s.w.Last()
+	last, text := s.w.Last(), s.w.Resolve(text)
 	if err := json.Unmarshal(last.Body, &p); err != nil || !strings.Contains(p.Detail, text) {
 		return fmt.Errorf(
 			"%w: the problem's detail does not name %q: %s",

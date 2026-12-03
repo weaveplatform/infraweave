@@ -75,7 +75,7 @@ func registerPlanReports(sc *godog.ScenarioContext, w *harness.World) {
 		}
 		return nil
 	})
-	sc.Step(`^the run "(\w+)" committed PLAN receipts at state versions "([^"]*)"$`, func(ctx context.Context, run, want string) error {
+	harness.ProcessOnly(sc, `^the run "(\w+)" committed PLAN receipts at state versions "([^"]*)"$`, func(ctx context.Context, run, want string) error {
 		var got string
 		if err := w.Row(ctx, `SELECT coalesce(string_agg(state_version::text,', ' ORDER BY state_version,ordinal),'')
 			FROM run_policy_receipts WHERE account_id=$1 AND run_id=$2 AND policy_type='PLAN'`,

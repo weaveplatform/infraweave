@@ -41,11 +41,11 @@ var logicalQueues = []string{
 type queueStatSteps struct{ w *harness.World }
 
 func (s *queueStatSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^(\d+) due jobs?, (\d+) running jobs? and (\d+) jobs? due tomorrow on the "([a-z-]+)" queue$`,
 		s.jobs,
 	)
-	sc.Step(`^(\d+) running jobs? on the "([a-z-]+)" queue$`,
+	harness.ProcessOnly(sc, `^(\d+) running jobs? on the "([a-z-]+)" queue$`,
 		func(ctx context.Context, running int, queue string) error {
 			return s.jobs(ctx, 0, running, 0, queue)
 		})

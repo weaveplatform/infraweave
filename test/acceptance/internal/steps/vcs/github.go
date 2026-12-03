@@ -28,8 +28,8 @@ func (g *githubSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^a GitHub App "(\w+)" installed on the organization "([^"]+)"$`, g.app)
 	sc.Step(`^the GitHub App "(\w+)" subscribes to no events$`, g.deaf)
 	sc.Step(`^the GitHub host hands back a manifest code kept as "(\w+)"$`, g.code)
-	sc.Step(`^the answer's manifest state is kept as "(\w+)"$`, g.state)
-	sc.Step(
+	harness.ProcessOnly(sc, `^the answer's manifest state is kept as "(\w+)"$`, g.state)
+	harness.ProcessOnly(sc,
 		`^a commit to "([\w./-]+)" of the GitHub repository "([^"]+)" is kept as "(\w+)"$`,
 		g.commit,
 	)

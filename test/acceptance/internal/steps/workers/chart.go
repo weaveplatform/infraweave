@@ -75,9 +75,9 @@ type chartRelease struct {
 
 func (c *controllerSteps) registerChart(sc *godog.ScenarioContext) {
 	c.chart = &chart{releases: map[string]*chartRelease{}}
-	sc.Step(`^the worker chart is installed as "(\w+)" in "(\w+)" with the Managed pool "(\w+)" of capacity (\d+) in the space "(\w+)"$`, c.chartInstall)
+	harness.ProcessOnly(sc, `^the worker chart is installed as "(\w+)" in "(\w+)" with the Managed pool "(\w+)" of capacity (\d+) in the space "(\w+)"$`, c.chartInstall)
 	sc.Step(`^the worker chart release "(\w+)" eventually has (\d+) ready controllers?$`, c.chartReady)
-	sc.Step(`^the controllers of "(\w+)" run the imported image and log its commit and FIPS 140-3 mode$`, c.chartProvenance)
+	harness.ProcessOnly(sc, `^the controllers of "(\w+)" run the imported image and log its commit and FIPS 140-3 mode$`, c.chartProvenance)
 	sc.Step(`^the controller account of "(\w+)" is refused Secrets, WorkerPools and Pods in "(\w+)" and Secret listing in its own$`, c.chartRBAC)
 	sc.Step(`^the HTTPS front answers 502 until the worker chart release "(\w+)" has (\d+) ready controllers?$`, c.chartCut)
 	sc.Step(`^the slots of the WorkerPool "(\w+)" are eventually idle$`, c.idle)

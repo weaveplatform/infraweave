@@ -15,7 +15,7 @@ import (
 )
 
 func registerReplayDeprecation(sc *godog.ScenarioContext, w *harness.World) {
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^token "(\w+)" creates and replays a "(TASK|INITIALIZATION)" policy with its dated notice through both replicas$`,
 		func(ctx context.Context, token, kind string) error {
 			body, _ := json.Marshal(map[string]string{"name": "Replay dated notice", "type": kind, "body": "package infraweave\n"})

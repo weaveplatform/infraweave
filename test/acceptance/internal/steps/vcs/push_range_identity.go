@@ -11,10 +11,10 @@ import (
 )
 
 func (s *eventSteps) registerRangeIdentity(sc *godog.ScenarioContext) {
-	sc.Step(`^the event fixture holds future source preparations$`, s.holdRangePreparation)
+	harness.ProcessOnly(sc, `^the event fixture holds future source preparations$`, s.holdRangePreparation)
 	sc.Step(`^the event push carries a "(different|missing)" signed repository identity$`, func(mode string) { s.nativeIdentity = mode })
-	sc.Step(`^event delivery "(\w+)" becomes due for one real preparation attempt$`, s.dueRangeIdentity)
-	sc.Step(`^event delivery "(\w+)" refuses its repository identity before source reads or effects$`, s.refusedRangeIdentity)
+	harness.ProcessOnly(sc, `^event delivery "(\w+)" becomes due for one real preparation attempt$`, s.dueRangeIdentity)
+	harness.ProcessOnly(sc, `^event delivery "(\w+)" refuses its repository identity before source reads or effects$`, s.refusedRangeIdentity)
 }
 
 func (s *eventSteps) decorateNativeIdentity(body map[string]any) {

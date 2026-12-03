@@ -12,7 +12,7 @@ import (
 )
 
 func registerSimulationLimits(sc *godog.ScenarioContext, w *harness.World) {
-	sc.Step(`^simulation boundary tests use a 32 MiB HTTP envelope$`, func() {
+	harness.ProcessOnly(sc, `^simulation boundary tests use a 32 MiB HTTP envelope$`, func() {
 		w.Settings["server"] = map[string]any{
 			"listen":         "127.0.0.1:0",
 			"admin_listen":   "127.0.0.1:0",
@@ -21,7 +21,7 @@ func registerSimulationLimits(sc *godog.ScenarioContext, w *harness.World) {
 			"shutdown":       map[string]any{"ready_delay": "0s"},
 		}
 	})
-	sc.Step(`^the PLAN simulation deadline is (\d+) milliseconds$`, func(ms int) {
+	harness.ProcessOnly(sc, `^the PLAN simulation deadline is (\d+) milliseconds$`, func(ms int) {
 		w.Settings["policy"] = map[string]any{"timeouts": map[string]any{"plan": fmt.Sprintf("%dms", ms)}}
 	})
 	sc.Step(`^token "(\w+)" simulates a (body|input) of (\d+) bytes through ([AB])$`, func(ctx context.Context, token, field string, size int, replica string) error {

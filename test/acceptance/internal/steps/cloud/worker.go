@@ -20,7 +20,7 @@ const (
 
 // registerWorker registers the steps of roles a worker assumes.
 func (s *stsSteps) registerWorker(sc *godog.ScenarioContext) {
-	sc.Step(`^the launchers hold AWS credentials of the identity "(arn:aws:iam::(\d{12}):[^"]+)"$`, s.launcherIdentity)
+	harness.ProcessOnly(sc, `^the launchers hold AWS credentials of the identity "(arn:aws:iam::(\d{12}):[^"]+)"$`, s.launcherIdentity)
 	sc.Step(`^the AWS role "([^"]+)" trusts the launchers' identity with the external ID "([^"]+)" `+
 		`for up to (\d+) hours$`, s.trustLaunchers)
 	sc.Step(`^the launchers' identity made each assumption that issued the run "(\w+)" credentials$`, s.byLaunchers)

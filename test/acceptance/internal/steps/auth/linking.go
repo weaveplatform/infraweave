@@ -19,16 +19,16 @@ import (
 // and the sign-ins through each member's provider that prove it, from the
 // scenario's browser or from another one.
 func (s *ssoSteps) registerLinking(sc *godog.ScenarioContext) {
-	sc.Step(`^the accountAdmin organization's live members are counted$`, s.countMembers)
-	sc.Step(`^the accountAdmin organization has (\d+) more live members? than counted$`, s.moreMembers)
-	sc.Step(`^the member "([^"]+)" is kept as "(\w+)"$`, s.keepMember)
-	sc.Step(`^the member "([^"]+)" also holds the identity "([^"]+)" at the provider "(\w+)" as "([^"]*)"$`,
+	harness.ProcessOnly(sc, `^the accountAdmin organization's live members are counted$`, s.countMembers)
+	harness.ProcessOnly(sc, `^the accountAdmin organization has (\d+) more live members? than counted$`, s.moreMembers)
+	harness.ProcessOnly(sc, `^the member "([^"]+)" is kept as "(\w+)"$`, s.keepMember)
+	harness.ProcessOnly(sc, `^the member "([^"]+)" also holds the identity "([^"]+)" at the provider "(\w+)" as "([^"]*)"$`,
 		s.holdsIdentity)
 	sc.Step(`^the answer's link is kept as "(\w+)"$`, s.keepLink)
-	sc.Step(`^(the browser|another browser) signs in through the provider "(\w+)" at ([AB]) for the link "(\w+)"$`,
+	harness.ProcessOnly(sc, `^(the browser|another browser) signs in through the provider "(\w+)" at ([AB]) for the link "(\w+)"$`,
 		s.prove)
 	sc.Step(`^the sign-in sends the browser back to the link "(\w+)"$`, s.backToLink)
-	sc.Step(`^the link "(\w+)" expires$`, s.expireLink)
+	harness.ProcessOnly(sc, `^the link "(\w+)" expires$`, s.expireLink)
 }
 
 // liveMembers counts the accountAdmin organization's members that take a seat.

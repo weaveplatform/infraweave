@@ -27,10 +27,10 @@ func (s *ignoredSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^token "(\w+)" searches ignored triggers of stack "([^"]+)" with '([^']*)' through ([AB])$`, s.search)
 	sc.Step(`^the ignored-trigger answer has (\d+) records for commit "(\w+)" with reason "([A-Z_]+)" and tag "([^"]*)"$`, s.answer)
 	sc.Step(`^the ignored-trigger answer has (\d+) records and keeps cursor "(\w+)"$`, s.page)
-	sc.Step(`^stack "([\w-]+)" has exactly (\d+) stored ignored triggers$`, s.stored)
-	sc.Step(`^the deleted stack "([\w-]+)" has no ignored triggers$`, s.deleted)
-	sc.Step(`^the accountAdmin account has no retained ignored triggers$`, s.purged)
-	sc.Step(`^the only capped tracked stack is kept as "(\w+)"$`, s.capped)
+	harness.ProcessOnly(sc, `^stack "([\w-]+)" has exactly (\d+) stored ignored triggers$`, s.stored)
+	harness.ProcessOnly(sc, `^the deleted stack "([\w-]+)" has no ignored triggers$`, s.deleted)
+	harness.ProcessOnly(sc, `^the accountAdmin account has no retained ignored triggers$`, s.purged)
+	harness.ProcessOnly(sc, `^the only capped tracked stack is kept as "(\w+)"$`, s.capped)
 }
 
 func (s *ignoredSteps) tag(ctx context.Context, commit, tag, name, integration, replica string) error {

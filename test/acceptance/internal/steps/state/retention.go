@@ -27,10 +27,10 @@ type retentionSteps struct{ w *harness.World }
 const span = `(\d+ (?:minutes?|hours?|days?))`
 
 func (r *retentionSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^`+span+` pass(?:es)? for the state versions of the stack "(\w+)"$`, r.age)
-	sc.Step(`^the state versions? "([^"]+)" (?:is|are) deleted, with (?:its|their) objects?$`,
+	harness.ProcessOnly(sc, `^`+span+` pass(?:es)? for the state versions of the stack "(\w+)"$`, r.age)
+	harness.ProcessOnly(sc, `^the state versions? "([^"]+)" (?:is|are) deleted, with (?:its|their) objects?$`,
 		r.deleted)
-	sc.Step(`^the state versions? "([^"]+)" (?:is|are) kept, with (?:its|their) objects?$`,
+	harness.ProcessOnly(sc, `^the state versions? "([^"]+)" (?:is|are) kept, with (?:its|their) objects?$`,
 		r.kept)
 }
 
