@@ -340,6 +340,101 @@ jobs:
           echo "$line" >> "$GITHUB_STEP_SUMMARY"
           cmp -s "$RUNNER_TEMP/make.txt" "$RUNNER_TEMP/lab.txt"
 
+  # Report only: infraweave-lab's kubecluster platform beside labctl.py's
+  # kubernetes batch on one runner. It runs the cluster's failure controls,
+  # then the suite on each side, and compares their result.json. Neither
+  # the gate nor coverage reads it.
+  lab-kubecluster-parity:
+    name: infraweave-lab run kubernetes beside the Terraform Kubernetes batch
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    continue-on-error: true
+    env:
+      GOFLAGS: '-p=1'
+      GOMAXPROCS: '2'
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+      - name: Read the pinned Terraform release
+        id: pins
+        run: |
+          version=$(sed -n '/^var Terraform = /,/^}/ s/.*Version: *"\([^"]*\)".*/\1/p' test/deps/tools.go)
+          test -n "$version"
+          echo "terraform=$version" >> "$GITHUB_OUTPUT"
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+          terraform_version: ${{ steps.pins.outputs.terraform }}
+      - name: Build infraweave-lab and the verification-only lab helper
+        run: |
+          go build -o "$RUNNER_TEMP/infraweave-lab-go" ./tools/infraweave-lab
+          GOFIPS140=certified GODEBUG=fips140=only go build -o "$RUNNER_TEMP/infraweave-lab" ./test/acceptance/cmd/infraweave-lab
+      - name: infraweave-lab controls kubernetes
+        run: |
+          "$RUNNER_TEMP/infraweave-lab-go" controls kubernetes --directory "$RUNNER_TEMP/go-controls"
+      - name: labctl.py run --batch kubernetes
+        run: |
+          python3 test/terraform/lab/labctl.py run --batch kubernetes --fips \
+            --directory "$RUNNER_TEMP/python-kubernetes" --helper "$RUNNER_TEMP/infraweave-lab"
+      - name: infraweave-lab run kubernetes
+        if: always()
+        run: |
+          "$RUNNER_TEMP/infraweave-lab-go" run kubernetes --fips --directory "$RUNNER_TEMP/go-kubernetes"
+      # Each side's result.json as its keys and the values both must share;
+      # the job fails, without blocking the gate, when they differ.
+      - name: Compare result.json
+        if: always()
+        run: |
+          shared='{keys: (keys - ["error", "cleanupError"]), passed, scenarios, steps, partition, tags, fips, images, opa, terraformVersion, cleanup: .cleanup.passed}'
+          jq -S "$shared" "$RUNNER_TEMP/python-kubernetes/result.json" > "$RUNNER_TEMP/python.json"
+          jq -S "$shared" "$RUNNER_TEMP/go-kubernetes/result.json" > "$RUNNER_TEMP/go.json"
+          line="labctl.py: $(jq -c '{passed, scenarios, steps}' "$RUNNER_TEMP/python.json"); infraweave-lab: $(jq -c '{passed, scenarios, steps}' "$RUNNER_TEMP/go.json")."
+          if diff -u "$RUNNER_TEMP/python.json" "$RUNNER_TEMP/go.json"; then
+            line="$line result.json matches."
+          else
+            line="$line result.json differs."
+          fi
+          echo "$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          cmp -s "$RUNNER_TEMP/python.json" "$RUNNER_TEMP/go.json"
+      - name: Verify cleanup even after interruption
+        if: always()
+        run: |
+          outcome=0
+          if [ -f "$RUNNER_TEMP/python-kubernetes/deployment.json" ]; then
+            python3 test/terraform/lab/labctl.py down --directory "$RUNNER_TEMP/python-kubernetes" || outcome=$?
+          fi
+          for directory in "$RUNNER_TEMP/go-kubernetes" "$RUNNER_TEMP/go-controls/a" "$RUNNER_TEMP/go-controls/b"; do
+            if [ -f "$directory/deployment.json" ]; then
+              "$RUNNER_TEMP/infraweave-lab-go" down --directory "$directory" || outcome=$?
+            fi
+          done
+          exit "$outcome"
+      - name: Retain both sides' records
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lab-kubecluster-parity
+          path: |
+            ${{ runner.temp }}/python-kubernetes/result.json
+            ${{ runner.temp }}/go-kubernetes/result.json
+            ${{ runner.temp }}/go-kubernetes/evidence
+            ${{ runner.temp }}/go-controls/controls.json
+          retention-days: 7
+
   lab-batch:
     name: Terraform ${{ matrix.label }} acceptance batch
     runs-on: ubuntu-latest
