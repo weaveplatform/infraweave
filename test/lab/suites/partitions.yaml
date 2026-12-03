@@ -56,9 +56,11 @@ fallback: core
 # webhook-control cases and @plan-sanitization selects worker plan cases,
 # without changing their dependency partitions. The @policy- tags,
 # @policies, @worker-initialization and @authorization-scheme likewise select
-# cases without changing their dependencies.
+# cases without changing their dependencies. @target:deployed marks a
+# scenario that runs against a deployed server as well, in whichever
+# partition its other tags place it.
 exempt:
-  prefixes: ["@op:", "@case:", "@provider:", "@lab:"]
+  prefixes: ["@op:", "@case:", "@provider:", "@lab:", "@target:"]
   tags:
     - "@policies"
     - "@policy-sampling"

@@ -22,11 +22,11 @@ type schemeSteps struct {
 }
 
 func (s *schemeSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^the inactive authorization configuration is recorded$`, s.record)
-	sc.Step(`^the saved authorization configuration is unchanged$`, s.unchanged)
+	harness.ProcessOnly(sc, `^the inactive authorization configuration is recorded$`, s.record)
+	harness.ProcessOnly(sc, `^the saved authorization configuration is unchanged$`, s.unchanged)
 	sc.Step(`^the session view names exactly the space-admin origins "([A-Z_,]+)"$`, s.origins)
-	sc.Step(`^the home account has exactly (\d+) live sessions and (\d+) retained scheme grants$`, s.sessions)
-	sc.Step(`^the account records exactly (\d+) credential-free scheme audit and outbox events$`, s.events)
+	harness.ProcessOnly(sc, `^the home account has exactly (\d+) live sessions and (\d+) retained scheme grants$`, s.sessions)
+	harness.ProcessOnly(sc, `^the account records exactly (\d+) credential-free scheme audit and outbox events$`, s.events)
 	sc.Step(`^tokens "(\w+)" and "(\w+)" concurrently select LOGIN_POLICIES through A and B$`, s.concurrent)
 	sc.Step(`^exactly one scheme switch succeeds and the other caller is refused$`, s.oneWins)
 	sc.Step(`^the existing home key is exchanged without reseeding through ([AB]) for token "(\w+)"$`, s.exchange)

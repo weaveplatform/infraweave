@@ -40,10 +40,10 @@ func (m *mfaSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the browser begins a security key (registration|assertion) through ([AB]) without an Origin$`, m.beginAnywhere)
 	sc.Step(`^the security key page through ([AB]) asks the browser to (register|assert)$`, m.page)
 	sc.Step(`^the assertion sends the browser to "([^"]*)"$`, m.sentTo)
-	sc.Step(`^the browser's session records a security key assertion$`, m.asserted)
+	harness.ProcessOnly(sc, `^the browser's session records a security key assertion$`, m.asserted)
 	sc.Step(`^the answer lists the security keys "([^"]*)"$`, m.lists)
 	sc.Step(`^the answer lists the security keys "([^"]*)", none the caller's$`, m.listsOthers)
-	sc.Step(`^the browser's session lasts (\d+) seconds from its sign-in and (\d+) seconds unused$`, m.lasts)
+	harness.ProcessOnly(sc, `^the browser's session lasts (\d+) seconds from its sign-in and (\d+) seconds unused$`, m.lasts)
 }
 
 // post posts body to path at replica from the browser, with the public

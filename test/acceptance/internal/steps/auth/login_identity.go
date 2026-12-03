@@ -16,10 +16,10 @@ import (
 
 func (b *browserSteps) registerLoginIdentity(sc *godog.ScenarioContext) {
 	b.registerLoginDelivery(sc)
-	sc.Step(`^the LOGIN policy evaluation budget is (\d+) ms$`, func(milliseconds int) {
+	harness.ProcessOnly(sc, `^the LOGIN policy evaluation budget is (\d+) ms$`, func(milliseconds int) {
 		b.w.Settings["policy"] = map[string]any{"timeouts": map[string]any{"login": fmt.Sprintf("%dms", milliseconds)}}
 	})
-	sc.Step(`^both refused LOGIN exchanges commit "(RESULT|TIMEOUT)" evidence without sessions or grants$`,
+	harness.ProcessOnly(sc, `^both refused LOGIN exchanges commit "(RESULT|TIMEOUT)" evidence without sessions or grants$`,
 		func(ctx context.Context, code string) error {
 			var sessions, grants, flags, evidence int
 			var noRun bool
@@ -41,7 +41,7 @@ func (b *browserSteps) registerLoginIdentity(sc *godog.ScenarioContext) {
 		})
 	// This is an identity-session harness, not evidence of a live IdP sign-in.
 	// Local managed membership intentionally says nothing about this fact.
-	sc.Step(`^the browser awaits account entry with upstream membership "(true|false|unknown)" and original teams '(.*)'$`,
+	harness.ProcessOnly(sc, `^the browser awaits account entry with upstream membership "(true|false|unknown)" and original teams '(.*)'$`,
 		func(ctx context.Context, membership, rawTeams string) error {
 			value, ok := b.w.Jar.Session()
 			if !ok {

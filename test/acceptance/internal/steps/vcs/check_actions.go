@@ -33,17 +33,17 @@ type checkActionSteps struct {
 }
 
 func (s *checkActionSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^a recorded GitHub action check on "(public|enterprise)" using "(terraform|opentofu)"$`, s.setup)
+	harness.ProcessOnly(sc, `^a recorded GitHub action check on "(public|enterprise)" using "(terraform|opentofu)"$`, s.setup)
 	sc.Step(`^the action sender has repository permission "(read|write)"$`, s.permission)
-	sc.Step(`^the recorded check sends action "(preview|deploy)" as delivery "(\w+)" through ([AB])$`, s.press)
-	sc.Step(`^action delivery "(\w+)" is duplicated through ([AB])$`, s.duplicate)
+	harness.ProcessOnly(sc, `^the recorded check sends action "(preview|deploy)" as delivery "(\w+)" through ([AB])$`, s.press)
+	harness.ProcessOnly(sc, `^action delivery "(\w+)" is duplicated through ([AB])$`, s.duplicate)
 	sc.Step(`^action delivery "(\w+)" is replayed through ([AB])$`, s.replay)
-	sc.Step(`^replayed action delivery "(\w+)" retains its successful effect$`, s.replayed)
-	sc.Step(`^action delivery "(\w+)" creates one fresh "(PROPOSED|TRACKED)" run kept as "(\w+)"$`, s.created)
-	sc.Step(`^all action deliveries settle without changing the stack's tracked pointers$`, s.settled)
+	harness.ProcessOnly(sc, `^replayed action delivery "(\w+)" retains its successful effect$`, s.replayed)
+	harness.ProcessOnly(sc, `^action delivery "(\w+)" creates one fresh "(PROPOSED|TRACKED)" run kept as "(\w+)"$`, s.created)
+	harness.ProcessOnly(sc, `^all action deliveries settle without changing the stack's tracked pointers$`, s.settled)
 	sc.Step(`^the action source fetched through the configured native GitHub host$`, s.sourceHost)
-	sc.Step(`^the action deliveries create no run and log refusal "([a-z_]+)" exactly (\d+) times$`, s.refused)
-	sc.Step(`^the recorded check sends forged "(foreign account|other repository|other integration|stale external ID)" action through ([AB])$`, s.forged)
+	harness.ProcessOnly(sc, `^the action deliveries create no run and log refusal "([a-z_]+)" exactly (\d+) times$`, s.refused)
+	harness.ProcessOnly(sc, `^the recorded check sends forged "(foreign account|other repository|other integration|stale external ID)" action through ([AB])$`, s.forged)
 }
 
 func (s *checkActionSteps) setup(ctx context.Context, host, vendor string) error {

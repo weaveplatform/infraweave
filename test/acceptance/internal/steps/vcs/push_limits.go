@@ -15,11 +15,11 @@ import (
 )
 
 func registerPushLimitSteps(sc *godog.ScenarioContext, w *harness.World) {
-	sc.Step(`^two infraweave servers, A and B, with account settings disabled$`, func(ctx context.Context) error {
+	harness.ProcessOnly(sc, `^two infraweave servers, A and B, with account settings disabled$`, func(ctx context.Context) error {
 		w.Settings["features"] = map[string]any{"disabled": []string{"account-settings"}}
 		return w.TwoReplicas(ctx)
 	})
-	sc.Step(`^two infraweave servers, A and B, whose VCS event run ceiling is (\d+)$`, func(ctx context.Context, ceiling int) error {
+	harness.ProcessOnly(sc, `^two infraweave servers, A and B, whose VCS event run ceiling is (\d+)$`, func(ctx context.Context, ceiling int) error {
 		w.Settings["vcs"] = map[string]any{"event_runs_ceiling": ceiling}
 		return w.TwoReplicas(ctx)
 	})
@@ -39,7 +39,7 @@ func registerPushLimitSteps(sc *godog.ScenarioContext, w *harness.World) {
 		}
 		return nil
 	})
-	sc.Step(`^the home account has (\d+) caller-attributed VCS event run limit audit entries$`,
+	harness.ProcessOnly(sc, `^the home account has (\d+) caller-attributed VCS event run limit audit entries$`,
 		func(ctx context.Context, want int) error {
 			var count int
 			var attributed bool

@@ -58,35 +58,35 @@ func (h *hostSteps) register(sc *godog.ScenarioContext) {
 		}
 		return ctx, nil
 	})
-	sc.Step(`^the servers run on Azure as the managed identity "([^"]+)"$`, h.serversAzure)
-	sc.Step(`^the servers' AWS identity is the role "(arn:aws:iam::(\d{12}):role/[^"]+)", which their managed identity `+
+	harness.ProcessOnly(sc, `^the servers run on Azure as the managed identity "([^"]+)"$`, h.serversAzure)
+	harness.ProcessOnly(sc, `^the servers' AWS identity is the role "(arn:aws:iam::(\d{12}):role/[^"]+)", which their managed identity `+
 		`assumes for the Entra application "([^"]+)"$`, h.serversRole)
 	sc.Step(`^the installation's AWS role trusts the managed identity "([^"]+)" for the Entra application "([^"]+)"$`,
 		h.trustServers)
 	sc.Step(`^every AWS STS call the servers signed was signed by a session their managed identity opened$`,
 		h.signedByServers)
-	sc.Step(`^no token of the servers' managed identity is in an answer, a server's log or the database$`,
+	harness.ProcessOnly(sc, `^no token of the servers' managed identity is in an answer, a server's log or the database$`,
 		h.managedTokensNowhere)
-	sc.Step(`^the servers run on AWS as a session of the role "(arn:aws:iam::(\d{12}):role/[^"]+)", whose account's `+
+	harness.ProcessOnly(sc, `^the servers run on AWS as a session of the role "(arn:aws:iam::(\d{12}):role/[^"]+)", whose account's `+
 		`outbound identity federation is on$`, h.serversAWS)
-	sc.Step(`^the installation registers an Entra application for Azure integrations, which the servers sign in to `+
+	harness.ProcessOnly(sc, `^the installation registers an Entra application for Azure integrations, which the servers sign in to `+
 		`(with their AWS role's web identity tokens|with assertions of their own federation issuer)$`, h.application)
 	sc.Step(`^the installation's Entra application trusts the subject "([^"]+)" of the issuer "([^"]+)" for the `+
 		`audience "([^"]+)"$`, h.trustApplication)
 	sc.Step(`^Entra ID signed the installation in as the subject "([^"]+)" alone$`, h.signedInAs)
-	sc.Step(`^no web identity token AWS STS issued is in an answer, a server's log or the database$`, h.webTokensNowhere)
-	sc.Step(`^the launchers hold only the Azure managed identity "([^"]+)"$`, h.launchersAzure)
-	sc.Step(`^the launchers' AWS identity is the role "(arn:aws:iam::(\d{12}):role/[^"]+)", which their managed `+
+	harness.ProcessOnly(sc, `^no web identity token AWS STS issued is in an answer, a server's log or the database$`, h.webTokensNowhere)
+	harness.ProcessOnly(sc, `^the launchers hold only the Azure managed identity "([^"]+)"$`, h.launchersAzure)
+	harness.ProcessOnly(sc, `^the launchers' AWS identity is the role "(arn:aws:iam::(\d{12}):role/[^"]+)", which their managed `+
 		`identity assumes for the Entra application "([^"]+)"$`, h.launchersRole)
 	sc.Step(`^the launchers' AWS role trusts the managed identity "([^"]+)" for the Entra application "([^"]+)"$`,
 		h.trustLaunchers)
 	sc.Step(`^each assumption that issued the run "(\w+)" credentials was signed by a session the launchers' managed `+
 		`identity opened$`, h.signedByLaunchers)
-	sc.Step(`^the launchers run on AWS as a session of the role "(arn:aws:iam::(\d{12}):role/[^"]+)", whose account's `+
+	harness.ProcessOnly(sc, `^the launchers run on AWS as a session of the role "(arn:aws:iam::(\d{12}):role/[^"]+)", whose account's `+
 		`outbound identity federation is on$`, h.launchersAWS)
 	sc.Step(`^Entra ID issued the application of the Azure integration "(\w+)" tokens for the launchers' AWS role$`,
 		h.issuedForRole)
-	sc.Step(`^no web identity token AWS STS issued is in an answer, a server's log, the database or any of at least `+
+	harness.ProcessOnly(sc, `^no web identity token AWS STS issued is in an answer, a server's log, the database or any of at least `+
 		`(\d+) objects of the scenario's bucket$`, h.webTokensAbsent)
 }
 

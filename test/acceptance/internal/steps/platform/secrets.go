@@ -31,14 +31,14 @@ import (
 type secretSteps struct{ w *harness.World }
 
 func (s *secretSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^the object "([^"]+)" in the states store holds "([^"]*)"$`, s.putObject)
-	sc.Step(`^the object "([^"]+)" in the states store reads "([^"]*)"$`, s.readsObject)
-	sc.Step(`^the operator runs infraweave secrets rotate$`, s.rotate)
-	sc.Step(`^the operator runs infraweave secrets rewrap to Vault$`, s.rewrapToVault)
-	sc.Step(`^data key (\d+) is eventually deleted$`, s.keyDeleted)
-	sc.Step(`^every sealed value is under data key (\d+)$`, s.everyValueUnder)
-	sc.Step(`^data key (\d+) is wrapped by Vault$`, s.wrappedByVault)
-	sc.Step(`^servers A and B restart with the Vault KEK$`, s.restartOnVault)
+	harness.ProcessOnly(sc, `^the object "([^"]+)" in the states store holds "([^"]*)"$`, s.putObject)
+	harness.ProcessOnly(sc, `^the object "([^"]+)" in the states store reads "([^"]*)"$`, s.readsObject)
+	harness.ProcessOnly(sc, `^the operator runs infraweave secrets rotate$`, s.rotate)
+	harness.ProcessOnly(sc, `^the operator runs infraweave secrets rewrap to Vault$`, s.rewrapToVault)
+	harness.ProcessOnly(sc, `^data key (\d+) is eventually deleted$`, s.keyDeleted)
+	harness.ProcessOnly(sc, `^every sealed value is under data key (\d+)$`, s.everyValueUnder)
+	harness.ProcessOnly(sc, `^data key (\d+) is wrapped by Vault$`, s.wrappedByVault)
+	harness.ProcessOnly(sc, `^servers A and B restart with the Vault KEK$`, s.restartOnVault)
 }
 
 // objects is serve's blob store over the scenario's object storage, the fs

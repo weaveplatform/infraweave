@@ -25,13 +25,13 @@ type rollbackSteps struct{ w *harness.World }
 func (r *rollbackSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^token "(\w+)" searches the state versions of the stack "([^"]+)" with '([^']*)' `+
 		`through ([AB])$`, r.search)
-	sc.Step(`^the answer's state versions are "([^"]*)"$`, r.are)
-	sc.Step(`^the answer's (\d+)(?:st|nd|rd|th) state version names "(\w+)"$`, r.names)
+	harness.ProcessOnly(sc, `^the answer's state versions are "([^"]*)"$`, r.are)
+	harness.ProcessOnly(sc, `^the answer's (\d+)(?:st|nd|rd|th) state version names "(\w+)"$`, r.names)
 	sc.Step(`^the answer is a rollback by the (home|member) key to `+
 		`(?:a version of the run "(\w+)"|an import by the (home|member) key)$`, r.answered)
-	sc.Step(`^the current state version of the stack "(\w+)" is a rollback to "(\w+)"$`,
+	harness.ProcessOnly(sc, `^the current state version of the stack "(\w+)" is a rollback to "(\w+)"$`,
 		r.current)
-	sc.Step(`^the audit trail holds (\d+) rollbacks? of the stack "(\w+)" by the (home|member) key$`,
+	harness.ProcessOnly(sc, `^the audit trail holds (\d+) rollbacks? of the stack "(\w+)" by the (home|member) key$`,
 		r.audited)
 }
 

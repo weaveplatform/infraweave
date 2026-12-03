@@ -16,7 +16,7 @@ import (
 )
 
 func registerWorkflowIsolation(sc *godog.ScenarioContext, w *harness.World) {
-	sc.Step(`^the workflow fixture reviews eight independent runs in concurrent pairs on both replicas$`,
+	harness.ProcessOnly(sc, `^the workflow fixture reviews eight independent runs in concurrent pairs on both replicas$`,
 		func(ctx context.Context) error { return workflowIsolation(ctx, w) })
 }
 

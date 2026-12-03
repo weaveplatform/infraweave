@@ -17,8 +17,8 @@ import (
 type policyEvidenceSteps struct{ w *harness.World }
 
 func (s *policyEvidenceSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^the run "(\w+)" has a historical receipt fixture for policy "(\w+)"$`, s.fixture)
-	sc.Step(`^the run "(\w+)"'s latest update carries only public policy evidence$`, s.event)
+	harness.ProcessOnly(sc, `^the run "(\w+)" has a historical receipt fixture for policy "(\w+)"$`, s.fixture)
+	harness.ProcessOnly(sc, `^the run "(\w+)"'s latest update carries only public policy evidence$`, s.event)
 	sc.Step(`^the answer carries the historical receipt for policy "(\w+)", deleted (true|false)$`, s.receipt)
 }
 

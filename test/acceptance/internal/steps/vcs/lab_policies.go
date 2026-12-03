@@ -19,9 +19,9 @@ import (
 )
 
 func (s *liveLabSteps) registerPolicies(sc *godog.ScenarioContext) {
-	sc.Step(`^the live run "(\w+)" retains these policy owners and receipts:$`, s.policyEvidence)
+	harness.ProcessOnly(sc, `^the live run "(\w+)" retains these policy owners and receipts:$`, s.policyEvidence)
 	sc.Step(`^the live stack "([a-z0-9-]+)" has its tracked commit kept as "(\w+)"$`, s.keepTracked)
-	sc.Step(`^the live lab pushes an edit and revert with equal endpoint trees$`, s.rangePush)
+	harness.ProcessOnly(sc, `^the live lab pushes an edit and revert with equal endpoint trees$`, s.rangePush)
 }
 
 func (s *liveLabSteps) rangePush(ctx context.Context) error {

@@ -36,19 +36,19 @@ func (u *urlSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer's url is kept as "(\w+)"$`, u.keep)
 	sc.Step(`^'([^']*)' is put with no credential at the URL "(\w+)"( tampered)? through ([AB])$`,
 		u.put)
-	sc.Step(`^the upload of the URL "(\w+)" is one sealed object in the uploads store$`,
+	harness.ProcessOnly(sc, `^the upload of the URL "(\w+)" is one sealed object in the uploads store$`,
 		u.uploaded)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the URL "(\w+)" read with no credential through ([AB]) is the current state version `+
 			`of the run "(\w+)", holding "([^"]+)"$`,
 		u.current,
 	)
-	sc.Step(`^the URL "(\w+)" read with no credential through ([AB]) answers a (\d+) problem `+
+	harness.ProcessOnly(sc, `^the URL "(\w+)" read with no credential through ([AB]) answers a (\d+) problem `+
 		`"([a-z-]+)"$`, u.refused)
-	sc.Step(`^the URL "(\w+)" read with no credential through ([AB]) is the current state `+
+	harness.ProcessOnly(sc, `^the URL "(\w+)" read with no credential through ([AB]) is the current state `+
 		`version of the stack "(\w+)"$`, u.stackCurrent)
-	sc.Step(`^`+span+` pass(?:es)? for the URL "(\w+)"$`, u.age)
-	sc.Step(`^`+span+` pass(?:es)? for the upload of the URL "(\w+)"$`, u.ageUpload)
+	harness.ProcessOnly(sc, `^`+span+` pass(?:es)? for the URL "(\w+)"$`, u.age)
+	harness.ProcessOnly(sc, `^`+span+` pass(?:es)? for the upload of the URL "(\w+)"$`, u.ageUpload)
 }
 
 // keep keeps the last answer's url as name, and its objectId when it

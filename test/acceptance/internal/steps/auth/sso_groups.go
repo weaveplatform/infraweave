@@ -14,8 +14,8 @@ import (
 // groups and admit the people who sign in to the home organization's
 // accounts, so that the groups reach each account's managed user groups.
 func (s *ssoSteps) registerGroups(sc *godog.ScenarioContext) {
-	sc.Step(`^the member "(\w+)" is invited to the (home|home and sibling) accounts?$`, s.invited)
-	sc.Step(`^the provider "(\w+)" takes the groups from the claim "([^"]+)"$`, s.groupsClaim)
+	harness.ProcessOnly(sc, `^the member "(\w+)" is invited to the (home|home and sibling) accounts?$`, s.invited)
+	harness.ProcessOnly(sc, `^the provider "(\w+)" takes the groups from the claim "([^"]+)"$`, s.groupsClaim)
 }
 
 // invited seeds a pending member of the home organization under login,

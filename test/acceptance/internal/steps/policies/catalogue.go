@@ -122,7 +122,7 @@ func registerCatalogue(sc *godog.ScenarioContext, w *harness.World) {
 		}
 		return nil
 	})
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^template "([^"]+)" is imported and simulated with '([^']*)' returning "([^"]+)" as '([^']*)' through ([AB])$`,
 		func(ctx context.Context, slug, input, field, want, replica string) error {
 			rows, err := recordedTemplates(w.Suite.T)

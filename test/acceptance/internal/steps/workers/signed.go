@@ -32,13 +32,13 @@ func (l *launcherSteps) signed(sc *godog.ScenarioContext) {
 	sc.Step(`^the relay delivers the next run token (with its signature altered|with its run claim altered|signed by an unrelated installation's key)$`,
 		l.forge)
 	sc.Step(`^the relay delivers the token kept as "(\w+)" in place of the next run token$`, l.substitute)
-	sc.Step(`^the relay delivered the run "(\w+)" the server's own run token, its signing key kept as "([\w.]+)"$`,
+	harness.ProcessOnly(sc, `^the relay delivered the run "(\w+)" the server's own run token, its signing key kept as "([\w.]+)"$`,
 		func(run, key string) error {
 			kid, err := l.genuine(run)
 			l.w.IDs[key] = kid
 			return err
 		})
-	sc.Step(`^the relay delivered the run "(\w+)" the server's own run token, signed by a key other than "([\w.]+)"$`,
+	harness.ProcessOnly(sc, `^the relay delivered the run "(\w+)" the server's own run token, signed by a key other than "([\w.]+)"$`,
 		func(run, key string) error {
 			kid, err := l.genuine(run)
 			if err == nil && kid == l.w.IDs[key] {
@@ -51,7 +51,7 @@ func (l *launcherSteps) signed(sc *godog.ScenarioContext) {
 	sc.Step(`^the launcher "(\w+)" logged no JWT$`, l.noJWT)
 	sc.Step(`^the answer names the run tokens' issuer and audience and the public key kept as "([\w.]+)", with no private member$`,
 		l.keysAnswer)
-	sc.Step(`^the api-token signing keys rotate until a token exchanged through ([AB]) is signed by a key other than "([\w.]+)"$`,
+	harness.ProcessOnly(sc, `^the api-token signing keys rotate until a token exchanged through ([AB]) is signed by a key other than "([\w.]+)"$`,
 		l.rotate)
 }
 

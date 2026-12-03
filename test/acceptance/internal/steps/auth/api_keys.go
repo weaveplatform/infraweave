@@ -49,13 +49,13 @@ type apiKeyView struct {
 }
 
 func (k *keySteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^two infraweave servers, A and B, on one database, allowing the shared OIDC issuer$`,
+	harness.ProcessOnly(sc, `^two infraweave servers, A and B, on one database, allowing the shared OIDC issuer$`,
 		k.servers)
-	sc.Step(`^token "(\w+)" creates the secret key "(\w+)" with team "(\w+)" through ([AB])$`,
+	harness.ProcessOnly(sc, `^token "(\w+)" creates the secret key "(\w+)" with team "(\w+)" through ([AB])$`,
 		func(ctx context.Context, tok, name, team, replica string) error {
 			return k.create(ctx, tok, name, team, replica, 0)
 		})
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^token "(\w+)" creates the secret key "(\w+)" with team "(\w+)", expiring in an hour, through ([AB])$`,
 		func(ctx context.Context, tok, name, team, replica string) error {
 			return k.create(ctx, tok, name, team, replica, time.Now().Add(time.Hour).Unix())
@@ -93,10 +93,10 @@ func (k *keySteps) register(sc *godog.ScenarioContext) {
 		`^token "(\w+)" deletes the key "(\w+)" through ([AB]), which answers it deleted$`,
 		k.delete,
 	)
-	sc.Step(`^the key "(\w+)" is disabled$`, k.disable)
-	sc.Step(`^exchanging the key "(\w+)" answers a 401 problem "unauthenticated"$`,
+	harness.ProcessOnly(sc, `^the key "(\w+)" is disabled$`, k.disable)
+	harness.ProcessOnly(sc, `^exchanging the key "(\w+)" answers a 401 problem "unauthenticated"$`,
 		func(ctx context.Context, name string) error { return k.refused(ctx, name, false) })
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^exchanging the key "(\w+)" with its first secret answers a 401 problem "unauthenticated"$`,
 		func(ctx context.Context, name string) error { return k.refused(ctx, name, true) },
 	)
@@ -163,7 +163,7 @@ func (k *keySteps) register(sc *godog.ScenarioContext) {
 		`^setting non-admin API key managers through ([AB]) with token "(\w+)" to (true|false) answers (true|false)$`,
 		k.managers,
 	)
-	sc.Step(`^the (home|sibling|stranger) account lets API keys manage API keys$`, k.nonHumans)
+	harness.ProcessOnly(sc, `^the (home|sibling|stranger) account lets API keys manage API keys$`, k.nonHumans)
 }
 
 // nonHumans turns on the account's setting that lets API keys manage API

@@ -13,9 +13,9 @@ import (
 )
 
 func (s *eventSteps) registerRecovery(sc *godog.ScenarioContext) {
-	sc.Step(`^two event replicas where only A consumes the VCS inbox$`, s.replicas)
-	sc.Step(`^B acknowledges event "(\w+)" from "(\w+)" to "(\w+)" on "([^"]+)" and dies before A processes it$`, s.recover)
-	sc.Step(`^the event fixture opens a request on commit "(\w+)" through ([AB])$`, func(ctx context.Context, commit, replica string) error {
+	harness.ProcessOnly(sc, `^two event replicas where only A consumes the VCS inbox$`, s.replicas)
+	harness.ProcessOnly(sc, `^B acknowledges event "(\w+)" from "(\w+)" to "(\w+)" on "([^"]+)" and dies before A processes it$`, s.recover)
+	harness.ProcessOnly(sc, `^the event fixture opens a request on commit "(\w+)" through ([AB])$`, func(ctx context.Context, commit, replica string) error {
 		return s.comments.sendRequest(ctx, 12, "open", commit, replica)
 	})
 }

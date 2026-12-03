@@ -21,13 +21,13 @@ import (
 type signedURLSteps struct{ w *harness.World }
 
 func (s *signedURLSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^"([^"]*)" put with no credential at a URL signed for "([^"]+)" through (A|B) answers (\d+)$`,
 		s.putSigned,
 	)
-	sc.Step(`^a URL signed for reading "([^"]+)" through (A|B) reads "([^"]*)" with no credential$`,
+	harness.ProcessOnly(sc, `^a URL signed for reading "([^"]+)" through (A|B) reads "([^"]*)" with no credential$`,
 		s.getSigned)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^an? (tampered|expired) URL signed for (GET|PUT) of "([^"]+)" through (A|B) answers a (\d+) problem "([a-z-]+)"$`,
 		s.badSigned,
 	)

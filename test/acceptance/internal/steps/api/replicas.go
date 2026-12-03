@@ -39,12 +39,12 @@ func (s *servedSteps) registerReplicas(sc *godog.ScenarioContext) {
 		s.throughEventually)
 	sc.Step(`^"GET ([^"]+)" through (A|B) leaves (\d+) requests? in the budget$`, s.leaves)
 	sc.Step(`^its Retry-After is (\d+) seconds, give or take (\d+)$`, s.retryAfterNear)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^a (\d+) response to "POST ([^"]+)" with body '([^']*)' is stored under key "([^"]+)"$`,
 		s.stored,
 	)
 	sc.Step(`^the home tenant holds the stack "([a-z0-9-]+)"$`, s.holdsStack)
-	sc.Step(`^"POST ([^"]+)" with body '([^']*)' under key "([^"]+)" is in flight$`, s.inFlight)
+	harness.ProcessOnly(sc, `^"POST ([^"]+)" with body '([^']*)' under key "([^"]+)" is in flight$`, s.inFlight)
 	sc.Step(
 		`^"POST ([^"]+)" with body '([^']*)' and key "([^"]+)" through (A|B) replays the stored (\d+)$`,
 		s.replays,
@@ -53,13 +53,13 @@ func (s *servedSteps) registerReplicas(sc *godog.ScenarioContext) {
 		`^"POST ([^"]+)" with body '([^']*)' and key "([^"]+)" through (A|B) answers a (\d+) problem "([a-z-]+)"$`,
 		s.keyedAnswers,
 	)
-	sc.Step(`^the lock of key "([^"]+)" lapses$`, s.lockLapses)
-	sc.Step(`^key "([^"]+)" is no longer stored$`, s.notStored)
-	sc.Step(
+	harness.ProcessOnly(sc, `^the lock of key "([^"]+)" lapses$`, s.lockLapses)
+	harness.ProcessOnly(sc, `^key "([^"]+)" is no longer stored$`, s.notStored)
+	harness.ProcessOnly(sc,
 		`^the operator disables the caller "([^"]+)" in the table( until a minute ago)?$`,
 		s.disable,
 	)
-	sc.Step(`^the operator removes the caller "([^"]+)" from the table$`, s.enable)
+	harness.ProcessOnly(sc, `^the operator removes the caller "([^"]+)" from the table$`, s.enable)
 }
 
 // twoReplicasWithBudget starts the scenario's two servers with class's

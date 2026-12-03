@@ -18,7 +18,7 @@ func registerSimulation(sc *godog.ScenarioContext, w *harness.World) {
 	registerSimulationLimits(sc, w)
 	var before map[string]string
 	var objects map[string][32]byte
-	sc.Step(`^the simulation's evaluation and workflow state is recorded$`, func(ctx context.Context) error {
+	harness.ProcessOnly(sc, `^the simulation's evaluation and workflow state is recorded$`, func(ctx context.Context) error {
 		var err error
 		before, err = simulationStorage(ctx, w)
 		if err != nil {
@@ -27,7 +27,7 @@ func registerSimulation(sc *godog.ScenarioContext, w *harness.World) {
 		objects, err = simulationObjects(ctx, w)
 		return err
 	})
-	sc.Step(`^the simulation leaves evaluation, workflow and object storage unchanged$`, func(ctx context.Context) error {
+	harness.ProcessOnly(sc, `^the simulation leaves evaluation, workflow and object storage unchanged$`, func(ctx context.Context) error {
 		if before == nil {
 			return fmt.Errorf("%w: simulation storage was not recorded", harness.ErrStep)
 		}

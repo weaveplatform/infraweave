@@ -26,8 +26,8 @@ type orgSteps struct {
 }
 
 func (o *orgSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^the organization "([a-z-]+)" has the active members "([^"]+)"$`, o.members)
-	sc.Step(`^the home account's member holds organization-admin$`, o.homeAdmin)
+	harness.ProcessOnly(sc, `^the organization "([a-z-]+)" has the active members "([^"]+)"$`, o.members)
+	harness.ProcessOnly(sc, `^the home account's member holds organization-admin$`, o.homeAdmin)
 	sc.Step(`^the answer lists the accounts "([^"]*)"$`, o.listsAccounts)
 	sc.Step(`^the answer sets the account's limit "([a-z-]+)" to (\d+)$`, o.limitSet)
 	sc.Step(`^the browser creates the organization key "(\w+)" through ([AB])$`, o.createKey)

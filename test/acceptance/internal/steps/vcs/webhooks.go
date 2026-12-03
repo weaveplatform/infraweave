@@ -19,13 +19,13 @@ import (
 type webhookSteps struct{ w *harness.World }
 
 func (s *webhookSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^a webhook body of (\d+) bytes is sent to "([^"]+)" through ([AB])$`, s.sized)
-	sc.Step(`^a correctly signed GitHub webhook for integration "(\w+)" is sent through ([AB])$`, s.signed)
+	harness.ProcessOnly(sc, `^a webhook body of (\d+) bytes is sent to "([^"]+)" through ([AB])$`, s.sized)
+	harness.ProcessOnly(sc, `^a correctly signed GitHub webhook for integration "(\w+)" is sent through ([AB])$`, s.signed)
 	sc.Step(`^the webhook answer is empty with the shared headers$`, s.empty)
-	sc.Step(`^no webhook delivery, processing job or inbox object is stored$`, s.nothing)
-	sc.Step(`^two infraweave servers, A and B, on a PostgreSQL of their own$`, s.ownDatabase)
-	sc.Step(`^the webhook database stops$`, s.stopDatabase)
-	sc.Step(`^the webhook database starts again$`, s.startDatabase)
+	harness.ProcessOnly(sc, `^no webhook delivery, processing job or inbox object is stored$`, s.nothing)
+	harness.ProcessOnly(sc, `^two infraweave servers, A and B, on a PostgreSQL of their own$`, s.ownDatabase)
+	harness.ProcessOnly(sc, `^the webhook database stops$`, s.stopDatabase)
+	harness.ProcessOnly(sc, `^the webhook database starts again$`, s.startDatabase)
 }
 
 func (s *webhookSteps) sized(ctx context.Context, size int, path, replica string) error {

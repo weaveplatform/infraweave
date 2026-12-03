@@ -40,26 +40,26 @@ func (q *queueSteps) register(sc *godog.ScenarioContext) {
 		`^two infraweave all instances, A and B, on one database with a (\d+)-second queue lease$`,
 		q.w.TwoInstances,
 	)
-	sc.Step(`^each platform periodic task has run once across both instances$`, q.ranOnce)
-	sc.Step(`^the "([a-z.]+)" periodic task falls due$`, q.fallsDue)
-	sc.Step(`^"([a-z.]+)" eventually runs once more, as one job$`, q.runsOnceMore)
+	harness.ProcessOnly(sc, `^each platform periodic task has run once across both instances$`, q.ranOnce)
+	harness.ProcessOnly(sc, `^the "([a-z.]+)" periodic task falls due$`, q.fallsDue)
+	harness.ProcessOnly(sc, `^"([a-z.]+)" eventually runs once more, as one job$`, q.runsOnceMore)
 	sc.Step(`^the instances logged "([^"]+)" once more between them$`, q.loggedOnceMore)
-	sc.Step(`^the idempotency_keys table is renamed away$`, q.renameAway)
-	sc.Step(
+	harness.ProcessOnly(sc, `^the idempotency_keys table is renamed away$`, q.renameAway)
+	harness.ProcessOnly(sc,
 		`^the newest "([a-z.]+)" job eventually dies after (\d+) attempts with an error naming "([^"]+)"$`,
 		q.dies,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^a "([a-z.]+)" job with unique key "([^"]+)" is enqueued in a transaction that rolls back$`,
 		q.rolledBack,
 	)
-	sc.Step(`^a "([a-z.]+)" job with unique key "([^"]+)" is enqueued and committed$`, q.committed)
-	sc.Step(`^the job with unique key "([^"]+)" eventually succeeds$`, q.keySucceeds)
-	sc.Step(`^no job with unique key "([^"]+)" was ever stored$`, q.neverStored)
-	sc.Step(`^a session holds an exclusive lock on idempotency_keys$`, q.holdLock)
-	sc.Step(`^the instance running "([a-z.]+)" is killed$`, q.killRunner)
-	sc.Step(`^the lock is released$`, q.releaseLock)
-	sc.Step(
+	harness.ProcessOnly(sc, `^a "([a-z.]+)" job with unique key "([^"]+)" is enqueued and committed$`, q.committed)
+	harness.ProcessOnly(sc, `^the job with unique key "([^"]+)" eventually succeeds$`, q.keySucceeds)
+	harness.ProcessOnly(sc, `^no job with unique key "([^"]+)" was ever stored$`, q.neverStored)
+	harness.ProcessOnly(sc, `^a session holds an exclusive lock on idempotency_keys$`, q.holdLock)
+	harness.ProcessOnly(sc, `^the instance running "([a-z.]+)" is killed$`, q.killRunner)
+	harness.ProcessOnly(sc, `^the lock is released$`, q.releaseLock)
+	harness.ProcessOnly(sc,
 		`^the newest "([a-z.]+)" job eventually succeeds on its attempt (\d+) after its lease lapsed$`,
 		q.succeedsAfterLapse,
 	)

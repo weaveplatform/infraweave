@@ -35,13 +35,13 @@ type githubWebhookSteps struct {
 func (g *githubWebhookSteps) register(sc *godog.ScenarioContext) {
 	g.senders = make(map[string]*githubfake.Sender)
 	g.deliveries = make(map[string]githubWebhookDelivery)
-	sc.Step(`^the GitHub integration "(\w+)" uses the stored API host "([^"]+)"$`, g.apiHost)
-	sc.Step(`^the GitHub App "(\w+)" sends "([a-z_]+)" action "([a-z_]*)" as delivery "([^"]+)" to integration "(\w+)" through ([AB])$`, g.send)
+	harness.ProcessOnly(sc, `^the GitHub integration "(\w+)" uses the stored API host "([^"]+)"$`, g.apiHost)
+	harness.ProcessOnly(sc, `^the GitHub App "(\w+)" sends "([a-z_]+)" action "([a-z_]*)" as delivery "([^"]+)" to integration "(\w+)" through ([AB])$`, g.send)
 	sc.Step(`^the GitHub App "(\w+)" redelivers its first delivery$`, g.redeliver)
 	sc.Step(`^the GitHub App "(\w+)" recorded only the attempt statuses "([0-9, ]+)"$`, g.statuses)
-	sc.Step(`^GitHub delivery "([^"]+)" belongs to integration "(\w+)" with its exact signed bytes and one processing job$`, g.stored)
-	sc.Step(`^GitHub delivery "([^"]+)" is eventually dispatched$`, g.dispatched)
-	sc.Step(`^no stored webhook row or server log contains the GitHub App secrets "([^"]+)"$`, g.noSecrets)
+	harness.ProcessOnly(sc, `^GitHub delivery "([^"]+)" belongs to integration "(\w+)" with its exact signed bytes and one processing job$`, g.stored)
+	harness.ProcessOnly(sc, `^GitHub delivery "([^"]+)" is eventually dispatched$`, g.dispatched)
+	harness.ProcessOnly(sc, `^no stored webhook row or server log contains the GitHub App secrets "([^"]+)"$`, g.noSecrets)
 }
 
 // apiHost isolates registration's provider metadata lookup on the fake.

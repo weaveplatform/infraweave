@@ -40,11 +40,11 @@ type browserSteps struct {
 
 func (b *browserSteps) register(sc *godog.ScenarioContext) {
 	b.registerLoginIdentity(sc)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^two infraweave servers, A and B, on one database, with an operator key and an expensive budget of (\d+)$`,
 		b.serversWithBudget,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the browser signs in to "([a-z-]+)" as "([^"]+)" with the password "([^"]+)" through ([AB])$`,
 		b.signIn,
 	)
@@ -54,7 +54,7 @@ func (b *browserSteps) register(sc *godog.ScenarioContext) {
 	)
 	sc.Step(`^the browser holds the session cookie, HttpOnly, Secure, SameSite=Lax and Path=/$`,
 		b.holdsCookie)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the viewer through ([AB]) in the browser is the organization admin "([^"]+)", with no token$`,
 		b.viewerAdmin,
 	)
@@ -66,23 +66,23 @@ func (b *browserSteps) register(sc *godog.ScenarioContext) {
 		`^the browser's account switcher through ([AB]) lists (no account|"[^"]+")$`,
 		b.switcher,
 	)
-	sc.Step(`^the browser logs out through ([AB])$`, b.logout)
+	harness.ProcessOnly(sc, `^the browser logs out through ([AB])$`, b.logout)
 	sc.Step(`^the browser holds no session cookie$`, b.holdsNone)
 	sc.Step(
 		`^the browser's ended cookie answers 401 at the viewer through ([AB]) within a second$`,
 		b.endedRefused,
 	)
 	sc.Step(`^the viewer through ([AB]) in the browser answers (\d+)$`, b.viewerAnswers)
-	sc.Step(`^the browser's session lasts 10 hours from its sign-in and 10 hours idle$`, b.sessionLifetime)
-	sc.Step(`^(\d+ hours?) pass(?:es)? for the browser's session$`, b.ageSession)
+	harness.ProcessOnly(sc, `^the browser's session lasts 10 hours from its sign-in and 10 hours idle$`, b.sessionLifetime)
+	harness.ProcessOnly(sc, `^(\d+ hours?) pass(?:es)? for the browser's session$`, b.ageSession)
 	sc.Step(`^the browser's expired session is refused through ([AB]) within a second$`, b.expiredRefused)
 
-	sc.Step(`^the trail of "([a-z-]+)" holds the break-glass sign-ins "([^"]+)"$`, b.trail)
-	sc.Step(
+	harness.ProcessOnly(sc, `^the trail of "([a-z-]+)" holds the break-glass sign-ins "([^"]+)"$`, b.trail)
+	harness.ProcessOnly(sc,
 		`^the home account's member has a browser session, admitted to (home alone|home and sibling)(, with no role)?$`,
 		b.memberSession,
 	)
-	sc.Step(`^a member no account admits has a browser session$`, b.unadmitted)
+	harness.ProcessOnly(sc, `^a member no account admits has a browser session$`, b.unadmitted)
 	sc.Step(`^the browser switches to the (home|sibling) account through ([AB])$`, b.switchTo)
 	sc.Step(
 		`^switching the browser to the (home|sibling|stranger) account through ([AB]) answers a (\d+) problem "([a-z-]+)"$`,
@@ -94,7 +94,7 @@ func (b *browserSteps) register(sc *godog.ScenarioContext) {
 		`^the browser asks through ([AB]) for a CLI token sealed to a new RSA key, as token "(\w+)"$`,
 		b.cliToken,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^token "(\w+)" stands for an INFRAWEAVECTL session whose parent is the browser's, ending when it does$`,
 		b.cliSession,
 	)

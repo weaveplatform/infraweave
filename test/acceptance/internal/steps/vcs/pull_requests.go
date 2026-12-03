@@ -29,11 +29,11 @@ type pullRequestSteps struct {
 }
 
 func (s *pullRequestSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^GitLab sends request snapshots for integration "(\w+)" through ([AB]):$`, s.snapshotsSent)
+	harness.ProcessOnly(sc, `^GitLab sends request snapshots for integration "(\w+)" through ([AB]):$`, s.snapshotsSent)
 	sc.Step(`^stack "([\w-]+)" lists requests "([^"]*)" through ([AB]) with token "(\w+)"$`, s.listed)
 	sc.Step(`^request "(\d+)" on stack "([\w-]+)" links runs "([^"]*)" through ([AB])$`, s.runs)
 	sc.Step(`^stack "([\w-]+)" has the same requests through direct, list and search with token "(\w+)"$`, s.allViews)
-	sc.Step(`^GitLab opens (\d+) requests on "([^"]+)" at commit "(\w+)" for integration "(\w+)" through ([AB])$`, s.many)
+	harness.ProcessOnly(sc, `^GitLab opens (\d+) requests on "([^"]+)" at commit "(\w+)" for integration "(\w+)" through ([AB])$`, s.many)
 	sc.Step(`^stack "([\w-]+)" lists the newest (\d+) of (\d+) eligible requests through ([AB])$`, s.cap)
 }
 

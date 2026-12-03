@@ -67,12 +67,12 @@ func (e *entraSteps) register(sc *godog.ScenarioContext) {
 	})
 	e.registerRuns(sc)
 	e.registerWorkerIdentity(sc)
-	sc.Step(`^the installation registers an Entra application for Azure integrations$`, e.registered)
+	harness.ProcessOnly(sc, `^the installation registers an Entra application for Azure integrations$`, e.registered)
 	sc.Step(`^Microsoft Graph throttles the next (\d+) requests$`, e.throttle)
 	sc.Step(`^Microsoft Graph is unavailable$`, e.unavailable)
 	sc.Step(`^Microsoft Graph is available again$`, e.available)
 	sc.Step(`^Microsoft Graph holds (\d+) Entra applications?$`, e.holds)
-	sc.Step(`^Microsoft Graph holds the Entra application of the Azure integration "(\w+)" of the account "(\w+)"$`,
+	harness.ProcessOnly(sc, `^Microsoft Graph holds the Entra application of the Azure integration "(\w+)" of the account "(\w+)"$`,
 		e.application)
 	sc.Step(`^Microsoft Graph was throttled and answered on a retry$`, e.retried)
 	sc.Step(`^the answer's adminConsentURL asks the tenant "([^"]+)" to consent to its application$`, e.consentURL)

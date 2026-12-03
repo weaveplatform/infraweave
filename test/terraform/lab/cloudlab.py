@@ -1362,6 +1362,7 @@ def up(directory, name, executable, helper, owner, inputs, processes=None, artif
                            "; ".join(cloud + ": " + error for cloud, error in sorted(errors.items())))
     manifest = dict(lab.deployment(services), workers=[worker_hosting(hosting[cloud]) for cloud in batch["clouds"]],
                     platform={"provider": host, "publicUrl": platform["public_url"],
+                              "caFile": services["gitea"]["caFile"],
                               "organization": record["organization"], "account": record["account"],
                               "keyFiles": {"admin": str(directory / "onboarding" / "admin.json")}})
     lab.write_json(directory / lab.MANIFEST, manifest)

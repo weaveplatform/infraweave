@@ -20,13 +20,13 @@ type startupSteps struct {
 }
 
 func (s *startupSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the scenario's database was last migrated by infraweave (v\S+), compatible from version (\d+) only$`,
 		s.newerSchema,
 	)
-	sc.Step(`^a PostgreSQL of its own older than the floor$`, s.oldPostgres)
-	sc.Step(`^infraweave (all|scheduler) is started on the scenario's database$`, s.startOnDatabase)
-	sc.Step(`^infraweave (all|scheduler) is started on that PostgreSQL$`, s.startOnOwn)
+	harness.ProcessOnly(sc, `^a PostgreSQL of its own older than the floor$`, s.oldPostgres)
+	harness.ProcessOnly(sc, `^infraweave (all|scheduler) is started on the scenario's database$`, s.startOnDatabase)
+	harness.ProcessOnly(sc, `^infraweave (all|scheduler) is started on that PostgreSQL$`, s.startOnOwn)
 	sc.Step(`^it exits before it listens, saying "([^"]+)"$`, s.refused)
 }
 
