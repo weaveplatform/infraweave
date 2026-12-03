@@ -3,33 +3,66 @@ package lab
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
-// Shard is one job of the acceptance CI matrix.
+// MatrixSettings are matrix's settings, the matrix section of
+// infraweave-lab's configuration.
+type MatrixSettings struct {
+	// Plan is a plan file whose selection the matrix keeps; empty keeps
+	// every shard.
+	Plan string `mapstructure:"plan"`
+}
+
+// Shard is one job of an acceptance CI matrix.
 type Shard struct {
 	Shard     string `json:"shard"`
 	Partition string `json:"partition"`
 	Timeout   int    `json:"timeout"`
+	// Features are the feature files, relative to test/acceptance and
+	// comma separated, the shard runs; empty runs its whole partition.
+	Features string `json:"features,omitempty"`
 }
 
-// JobBudget is every shard's Actions budget in minutes: the Makefile's
-// sixty-minute Go package deadline for accept and accept-native, plus
-// setup, compilation and coverage upload, so the Go deadline, which names
-// the test still running, fires before Actions cancels the job. It matches
-// test/acceptance/cmd/fips-matrix's jobBudget.
+// JobBudget is every shard's Actions budget in minutes: the sixty-minute
+// Go package deadline of a partition and of the native suite, plus setup,
+// compilation and coverage upload, so the Go deadline, which names the
+// test still running, fires before Actions cancels the job.
 const JobBudget = 75
 
 // Matrix is the GitHub Actions matrix of the acceptance shards: native
-// first, then every pull request partition in placement order.
-func Matrix(p *suite.Partitions) map[string][]Shard {
+// first under FIPS, where it is a shard of the matrix (the non-FIPS native
+// suite is a job of its own), then every pull request partition in
+// placement order. With a plan that does not select everything, it keeps
+// native only when the plan's acc section names a package, and each
+// partition only with the features the plan selects in it, which the
+// shard lists.
+func Matrix(p *suite.Partitions, fips bool, pl *plan.Plan) map[string][]Shard {
+	narrow := pl != nil && pl.Everything == nil
 	jobs := make([]Shard, 0, 1+len(p.PullRequest))
-	jobs = append(jobs, Shard{Shard: "native", Timeout: JobBudget})
+	if fips && (!narrow || len(pl.Acc.Entries) > 0) {
+		jobs = append(jobs, Shard{Shard: "native", Timeout: JobBudget})
+	}
 	for _, q := range p.PullRequest {
-		jobs = append(jobs, Shard{Shard: q.Name, Partition: q.Name, Timeout: JobBudget})
+		s := Shard{Shard: q.Name, Partition: q.Name, Timeout: JobBudget}
+		if narrow {
+			i := slices.IndexFunc(pl.Features.Partitions, func(f plan.Partition) bool { return f.Name == q.Name })
+			if i < 0 || len(pl.Features.Partitions[i].Entries) == 0 {
+				continue
+			}
+			names := make([]string, 0, len(pl.Features.Partitions[i].Entries))
+			for _, e := range pl.Features.Partitions[i].Entries {
+				names = append(names, e.Name)
+			}
+			s.Features = strings.Join(names, ",")
+		}
+		jobs = append(jobs, s)
 	}
 	return map[string][]Shard{"include": jobs}
 }
@@ -37,32 +70,51 @@ func Matrix(p *suite.Partitions) map[string][]Shard {
 func newMatrix() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "matrix",
-		Short: "Print the acceptance CI matrix as compact JSON",
-		Long: "matrix prints the GitHub Actions matrix of the acceptance shards as one line of\n" +
-			"JSON, {\"include\": [...]}: native first, then every pull request partition of\n" +
+		Short: "Print an acceptance CI matrix as compact JSON",
+		Long: "matrix prints the GitHub Actions matrix of the acceptance partitions as one line\n" +
+			"of JSON, {\"include\": [...]}: every pull request partition of\n" +
 			"test/lab/suites/partitions.yaml in placement order, each with a 75-minute job\n" +
-			"budget, byte for byte as test/acceptance/cmd/fips-matrix prints it. It reads the\n" +
-			"embedded suite files alone and writes nothing.",
+			"budget. --fips prints the certified FIPS jobs' matrix, which puts the native\n" +
+			"shard first. --plan keeps only what a plan selects: each partition with a\n" +
+			"selected feature, listing those features, and under --fips the native shard\n" +
+			"when the plan's acc section names a package; a plan that selects everything\n" +
+			"keeps every shard, and one that selects nothing prints {\"include\":[]}. It reads\n" +
+			"the embedded suite files and the plan alone, and writes nothing.",
 		Example: "  infraweave-lab matrix\n" +
-			"  infraweave-lab matrix --fips",
+			"  infraweave-lab matrix --fips\n\n" +
+			"  # CI: the shards a pull request's plan selects\n" +
+			"  infraweave-lab plan > plan.json && infraweave-lab matrix --plan plan.json",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := load(cmd)
+			if err != nil {
+				return err
+			}
 			c, err := catalog(cmd)
 			if err != nil {
 				return err
 			}
-			// --fips prints the same shards: fips-matrix's matrix is the only
-			// one built from the partitions, and it is the FIPS jobs'.
-			if err := json.NewEncoder(cmd.OutOrStdout()).Encode(Matrix(c.Partitions())); err != nil {
+			var pl *plan.Plan
+			if cfg.Matrix.Plan != "" {
+				if pl, err = plan.Read(cfg.Matrix.Plan); err != nil {
+					return err //nolint:wrapcheck // plan.Read names the file
+				}
+			}
+			if err := json.NewEncoder(cmd.OutOrStdout()).Encode(Matrix(c.Partitions(), cfg.FIPS, pl)); err != nil {
 				return fmt.Errorf("print the matrix: %w", err)
 			}
 			return nil
 		},
 	}
-	cmd.Flags().Bool("fips", false, "Print the matrix of the certified FIPS jobs.\n"+
-		"Values: true or false. The FIPS jobs run the same shards, so the matrix is the same.\n"+
-		"Default: false.\n"+
+	cmd.Flags().Bool("fips", false, "Print the matrix of the certified FIPS jobs, with the native shard first.\n"+
+		"Values: true or false.\n"+
+		"Default: false: the partitions alone, as the non-FIPS accept jobs run them.\n"+
 		"When: where a workflow builds the FIPS jobs; it is the fips setting, so\n"+
 		"INFRAWEAVE_LAB_FIPS or fips in --config sets it too.")
+	cmd.Flags().String("plan", "", "Plan file whose selection the matrix keeps.\n"+
+		"Values: the JSON file infraweave-lab plan printed.\n"+
+		"Default: none; every shard is kept.\n"+
+		"When: in a pull request's CI, to start only the shards its change selects.")
+	_ = cmd.Flags().SetAnnotation("plan", plan.SettingKey, []string{"matrix.plan"})
 	return cmd
 }

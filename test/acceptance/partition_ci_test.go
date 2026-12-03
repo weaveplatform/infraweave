@@ -95,14 +95,16 @@ func TestUnitCIPartitionsRunAndCollectEveryRegisteredWorkload(t *testing.T) {
 			stress = append(stress, partition.Name)
 		}
 	}
-	actual := make([]string, 0, len(quality.Jobs["accept"].Strategy.Matrix.Include))
-	for _, job := range quality.Jobs["accept"].Strategy.Matrix.Include {
-		actual = append(actual, job.Partition)
-		if job.Timeout <= 60 {
-			t.Errorf("accept-%s job budget %dm leaves no margin above the Go test deadline", job.Partition, job.Timeout)
-		}
+	// infraweave-lab matrix prints every partition of the catalogue, which
+	// its golden file holds, and only a pull request's plan narrows it.
+	if got := quality.Jobs["accept"].Strategy.Matrix.Expression; got != "${{ fromJSON(needs.plan.outputs.accept) }}" {
+		t.Errorf("the required acceptance matrix is %q, not the plan job's", got)
 	}
-	samePartitions(t, "required acceptance", actual, expected)
+	if !slices.ContainsFunc(quality.Jobs["plan"].Steps, func(step partitionStep) bool {
+		return step.ID == "plan" && strings.Contains(step.Run, `accept=$("$lab" matrix "${narrow[@]}")`)
+	}) {
+		t.Error("the plan job does not print the acceptance matrix with infraweave-lab matrix")
+	}
 	samePartitions(t, "nightly acceptance", nightly.Jobs["accept"].Strategy.Matrix.Partition, expected)
 	samePartitions(t, "worker stress", nightly.Jobs["stress"].Strategy.Matrix.Partition, stress)
 	for _, gate := range []string{"gate", "coverage", "parity"} {
@@ -123,30 +125,34 @@ func TestUnitCIPartitionsRunAndCollectEveryRegisteredWorkload(t *testing.T) {
 			t.Errorf("%s does not collect every partition artifact via %s=%q", artifact.job, artifact.key, artifact.value)
 		}
 	}
-	for name, workflow := range map[string]partitionWorkflow{"required": quality, "nightly": nightly} {
-		found := slices.ContainsFunc(workflow.Jobs["accept"].Steps, func(step partitionStep) bool {
-			return step.Run == "make accept PARTITION=${{ matrix.partition }}" && step.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1"
-		})
-		if !found {
-			t.Errorf("%s acceptance can omit a registered workload or silently skip missing Docker", name)
-		}
+	if !slices.ContainsFunc(nightly.Jobs["accept"].Steps, func(step partitionStep) bool {
+		return step.Run == "make accept PARTITION=${{ matrix.partition }}" && step.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1"
+	}) {
+		t.Error("nightly acceptance can omit a registered workload or silently skip missing Docker")
+	}
+	if !slices.ContainsFunc(quality.Jobs["accept"].Steps, func(step partitionStep) bool {
+		return strings.Contains(step.Run, `args=(run "$PARTITION"`) && strings.Contains(step.Run, `args+=(--features "$FEATURES")`) &&
+			strings.Contains(step.Run, "args+=(--record-features)") && step.Env["FEATURES"] == "${{ matrix.features }}" &&
+			step.Env["RECORD"] == "${{ github.event_name == 'merge_group' }}" && step.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1"
+	}) {
+		t.Error("required acceptance does not run the plan's features, record the queue's feature maps or require Docker")
 	}
 }
 
 func TestUnitCINativeAcceptanceIsRequired(t *testing.T) {
 	quality := partitionWorkflowAt(t, "quality-gate.yml")
 	nightly := partitionWorkflowAt(t, "nightly.yml")
-	for name, workflow := range map[string]partitionWorkflow{"required": quality, "nightly": nightly} {
-		native, ok := workflow.Jobs["native"]
-		if !ok {
-			t.Errorf("%s omits native acceptance and capture replays", name)
-			continue
-		}
-		if !slices.ContainsFunc(native.Steps, func(step partitionStep) bool {
-			return step.Run == "make accept-native" && step.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1"
-		}) {
-			t.Errorf("%s native acceptance must run every non-feature TestAcc and require Docker", name)
-		}
+	if !slices.ContainsFunc(nightly.Jobs["native"].Steps, func(step partitionStep) bool {
+		return step.Run == "make accept-native" && step.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1"
+	}) {
+		t.Error("nightly native acceptance must run every non-feature TestAcc and require Docker")
+	}
+	if !slices.ContainsFunc(quality.Jobs["native"].Steps, func(step partitionStep) bool {
+		return strings.Contains(step.Run, "args=(run native") && strings.Contains(step.Run, `args+=(--plan "$RUNNER_TEMP/plan/plan.json")`) &&
+			strings.Contains(step.Run, `[ "$EVERYTHING" = false ]`) && strings.Contains(step.Run, "INFRAWEAVE_TEST_READS") &&
+			step.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1"
+	}) {
+		t.Error("required native acceptance must run every non-feature TestAcc unless a plan narrows it, record the queue's reads and require Docker")
 	}
 	for _, name := range []string{"gate", "coverage"} {
 		if !slices.Contains(quality.Jobs[name].Needs, "native") {
@@ -182,8 +188,9 @@ func TestUnitCINativeAcceptanceIsRequired(t *testing.T) {
 func TestUnitNextPostgresPreservesNativeAndIdentityCoverage(t *testing.T) {
 	workflow := partitionWorkflowAt(t, "quality-gate.yml")
 	samePartitions(t, "next PostgreSQL", workflow.Jobs["postgres-next"].Strategy.Matrix.Partition, []string{"core", "identity", "native"})
-	if !slices.Contains(workflow.Jobs["gate"].Needs, "postgres-next") {
-		t.Error("quality gate can pass despite next PostgreSQL failure")
+	// postgres-next reports and never blocks a merge.
+	if slices.Contains(workflow.Jobs["gate"].Needs, "postgres-next") {
+		t.Error("the quality gate needs postgres-next, so an upstream PostgreSQL regression blocks merges")
 	}
 	next := workflow.Jobs["postgres-next"]
 	if !slices.ContainsFunc(next.Steps, func(step partitionStep) bool {
@@ -220,19 +227,23 @@ func TestUnitCIRecordsActualTestedRevision(t *testing.T) {
 func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testing.T) {
 	workflow := partitionWorkflowAt(t, "quality-gate.yml")
 	unit, suites, aggregate := workflow.Jobs["fips-unit"], workflow.Jobs["fips-tests"], workflow.Jobs["fips-only"]
-	if !slices.ContainsFunc(unit.Steps, func(step partitionStep) bool {
-		return step.ID == "matrix" && strings.Contains(step.Run, "go run ./test/acceptance/cmd/fips-matrix") &&
-			step.Env["GOFIPS140"] == "certified" && step.Env["GODEBUG"] == "fips140=only"
-	}) || !slices.ContainsFunc(unit.Steps, func(step partitionStep) bool { return strings.Contains(step.Run, "make test FIPS=1") }) {
+	if !slices.ContainsFunc(workflow.Jobs["plan"].Steps, func(step partitionStep) bool {
+		return step.ID == "plan" && strings.Contains(step.Run, `fips=$("$lab" matrix --fips "${narrow[@]}")`)
+	}) || !slices.ContainsFunc(unit.Steps, func(step partitionStep) bool {
+		return strings.Contains(step.Run, `make test FIPS=1 PACKAGES="$PACKAGES"`)
+	}) {
 		t.Error("FIPS unit suite or catalogue producer is missing")
 	}
-	if suites.Strategy.Matrix.Expression != "${{ fromJSON(needs.fips-unit.outputs.matrix) }}" || suites.Strategy.FailFast {
-		t.Error("FIPS matrix must execute every catalogue job without cancelling siblings")
+	if suites.Strategy.Matrix.Expression != "${{ fromJSON(needs.plan.outputs.fips) }}" || suites.Strategy.FailFast {
+		t.Error("FIPS matrix must execute every selected catalogue job without cancelling siblings")
 	}
-	samePartitions(t, "FIPS matrix prerequisites", suites.Needs, []string{"fips-unit"})
+	samePartitions(t, "FIPS matrix prerequisites", suites.Needs, []string{"plan", "fips-unit"})
+	if !strings.Contains(suites.If, "needs.fips-unit.result == 'skipped'") || !strings.Contains(suites.If, "needs.plan.outputs.fips-any == 'true'") {
+		t.Errorf("FIPS shards run under %q, so a plan without unit packages may skip them", suites.If)
+	}
 	if !slices.ContainsFunc(suites.Steps, func(step partitionStep) bool {
-		return step.ID == "suite" && strings.Contains(step.Run, "make accept-native FIPS=1") &&
-			strings.Contains(step.Run, `make accept FIPS=1 PARTITION="$PARTITION"`) &&
+		return step.ID == "suite" && strings.Contains(step.Run, "args=(run native --fips") &&
+			strings.Contains(step.Run, `args=(run "$PARTITION" --fips`) && strings.Contains(step.Run, `args+=(--features "$FEATURES")`) &&
 			step.Env["PARTITION"] == "${{ matrix.partition }}" && step.Env["SHARD"] == "${{ matrix.shard }}" &&
 			step.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1" && step.Env["INFRAWEAVE_ACCEPT_PROGRESS"] == "1" &&
 			strings.Contains(step.Run, "accept_progress.py")
@@ -242,10 +253,12 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 	if aggregate.Name != "fips-only" || aggregate.If != "always()" {
 		t.Error("FIPS aggregate must preserve its required name and run after failures/skips")
 	}
-	samePartitions(t, "FIPS aggregate dependencies", aggregate.Needs, []string{"fips-unit", "fips-tests"})
+	samePartitions(t, "FIPS aggregate dependencies", aggregate.Needs, []string{"plan", "fips-unit", "fips-tests"})
 	if !slices.Contains(workflow.Jobs["gate"].Needs, "fips-only") || !slices.ContainsFunc(aggregate.Steps, func(step partitionStep) bool {
 		return strings.Contains(step.Run, "fips_gate.py check") && step.Shell == "bash" &&
-			step.Env["FIPS_CHILDREN"] == "${{ toJSON(needs) }}" && step.Env["FIPS_MATRIX"] == "${{ needs.fips-unit.outputs.matrix }}"
+			strings.Contains(step.Run, `--unit "$FIPS_UNIT" --everything "$EVERYTHING"`) &&
+			step.Env["FIPS_CHILDREN"] == "${{ toJSON(needs) }}" && step.Env["FIPS_MATRIX"] == "${{ needs.plan.outputs.fips }}" &&
+			step.Env["FIPS_UNIT"] == "${{ needs.plan.outputs.unit }}" && step.Env["EVERYTHING"] == "${{ needs.plan.outputs.everything }}"
 	}) {
 		t.Error("Required FIPS gate does not validate child outcomes and complete receipt membership")
 	}
@@ -266,7 +279,7 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, selector := range []string{"ACCEPT_FEATURES_ONLY = $(strip $(PARTITION))", "^TestAccFeatures$$,^TestAcc", "./test/acceptance,./...", "ACCEPT_TIMEOUT ?= $(if $(PARTITION),60m,120m)"} {
+	for _, selector := range []string{"ACCEPT_FEATURES_ONLY = $(strip $(PARTITION))", "^TestAccFeatures$$,^TestAcc", "./test/acceptance,./...", "ACCEPT_TIMEOUT ?= $(if $(PARTITION),60m,120m)", "PACKAGES ?= ./..."} {
 		if !strings.Contains(string(raw), selector) {
 			t.Errorf("feature partitions can omit a newly registered catalogue entry or share an unbounded budget: missing %s", selector)
 		}
@@ -275,8 +288,10 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 
 // The merge queue's ruleset requires the `Quality gate` check on the merge
 // commit. A gate that never reports there leaves every queued pull request
-// waiting until the check timeout, and a diff gate that sees no change in
-// the queue would let the merge commit skip a job pull requests can skip.
+// waiting until the check timeout, and a job the queue may skip would let
+// the merge commit pass without what pull requests may leave out. Every
+// job but the gate, fips-only and the report-only ones runs only as the
+// plan selects, and every event but a pull request selects everything.
 func TestUnitCIMergeQueueRunsTheFullGate(t *testing.T) {
 	raw, err := repofiles.Read(t, ".github/workflows/quality-gate.yml")
 	if err != nil {
@@ -300,6 +315,9 @@ func TestUnitCIMergeQueueRunsTheFullGate(t *testing.T) {
 	if _, ok := triggers.On["pull_request"]; !ok {
 		t.Error("pull requests no longer run the quality gate")
 	}
+	if _, ok := triggers.On["push"]; ok {
+		t.Error("push to main reruns the quality gate the merge queue ran on the same commit")
+	}
 	if !slices.Equal(triggers.On["merge_group"].Types, []string{"checks_requested"}) {
 		t.Error("the merge queue does not run the quality gate on its merge commits")
 	}
@@ -308,22 +326,47 @@ func TestUnitCIMergeQueueRunsTheFullGate(t *testing.T) {
 	if gate.Name != "Quality gate" || gate.If != "always()" {
 		t.Errorf("the required check is %q with if %q; the ruleset requires %q reported after any failure", gate.Name, gate.If, "Quality gate")
 	}
+	conditions := map[string]string{
+		"coverage": "github.event_name != 'pull_request'",
+		"maps":     "github.event_name == 'merge_group'",
+	}
 	for name, job := range workflow.Jobs {
-		if name != "gate" && name != "images" && name != "fips-only" && job.If != "" {
-			t.Errorf("%s runs only under %q, so the queue's run may leave it out", name, job.If)
+		want, fixed := conditions[name]
+		switch {
+		case name == "gate" || name == "fips-only" || name == "fips-tests" || job.If == "":
+		case fixed && job.If != want:
+			t.Errorf("%s runs under %q, want %q", name, job.If, want)
+		case !fixed && !strings.HasPrefix(job.If, "needs.plan.outputs."):
+			t.Errorf("%s runs under %q, which the plan does not decide, so the queue's run may leave it out", name, job.If)
 		}
 	}
-	for _, name := range []string{"unit", "accept", "native", "lab-batch", "fips-only", "coverage", "images"} {
+	for _, name := range []string{"plan", "unit", "accept", "native", "lab-batch", "fips-only", "parity", "coverage", "maps", "images", "server-image"} {
 		if !slices.Contains(gate.Needs, name) {
 			t.Errorf("the required check passes without %s", name)
 		}
 	}
-	if !slices.ContainsFunc(workflow.Jobs["changes"].Steps, func(step partitionStep) bool {
-		return step.ID == "diff" && step.Env["EVENT"] == "${{ github.event_name }}" &&
-			strings.Contains(step.Run, `[ "$EVENT" != merge_group ]`) &&
-			strings.Contains(step.Env["BASE"], "github.event.merge_group.base_sha")
+	if !slices.ContainsFunc(gate.Steps, func(step partitionStep) bool {
+		return strings.Contains(step.Run, `$event == "pull_request" and $selected[.key] == "false"`)
 	}) {
-		t.Error("the runner image diff gate can skip the images in the merge queue")
+		t.Error("the required check passes a skipped job outside a pull request or one the plan selected")
+	}
+	if !slices.ContainsFunc(workflow.Jobs["plan"].Steps, func(step partitionStep) bool {
+		return step.ID == "plan" && step.Env["EVENT"] == "${{ github.event_name }}" &&
+			strings.Contains(step.Run, `if [ "$EVENT" = pull_request ]; then`) &&
+			strings.Contains(step.Run, `a '"$EVENT"' run selects everything`)
+	}) {
+		t.Error("the plan job can narrow a run that is not a pull request's")
+	}
+	if !slices.ContainsFunc(workflow.Jobs["maps"].Steps, func(step partitionStep) bool {
+		return step.With["name"] == "selection-maps-${{ github.sha }}"
+	}) {
+		t.Error("the merge queue does not publish its selection maps under the merge commit")
+	}
+	maps := partitionWorkflowAt(t, "selection-maps.yml")
+	if !slices.ContainsFunc(maps.Jobs["maps"].Steps, func(step partitionStep) bool {
+		return step.With["name"] == "selection-maps-${{ github.sha }}" && step.With["retention-days"] == "90"
+	}) {
+		t.Error("push to main does not re-publish the queue's selection maps")
 	}
 	if _, err := os.Stat("../../.github/workflows/auto-merge.yml"); !os.IsNotExist(err) {
 		t.Error("auto-merge.yml merges around the merge queue, which a maintainer feeds by hand")

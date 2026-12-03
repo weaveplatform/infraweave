@@ -66,13 +66,15 @@ class FipsGateTest(unittest.TestCase):
                     validate(self.matrix, rows, self.children, self.source)
 
     def test_matrix_cannot_duplicate_or_silently_reselect_work(self):
-        for bad in ("duplicate", "missing-native", "unit", "selector", "budget"):
+        for bad in ("duplicate", "missing-native", "two-native", "unit", "selector", "budget"):
             with self.subTest(bad=bad):
                 matrix = copy.deepcopy(self.matrix)
                 if bad == "duplicate":
                     matrix["include"].append(dict(matrix["include"][-1]))
                 elif bad == "missing-native":
                     matrix["include"].pop(0)
+                elif bad == "two-native":
+                    matrix["include"].append(dict(matrix["include"][0]))
                 elif bad == "unit":
                     matrix["include"][-1]["shard"] = "unit"
                 elif bad == "selector":
@@ -81,6 +83,31 @@ class FipsGateTest(unittest.TestCase):
                     matrix["include"][-1]["timeout"] = 60
                 with self.assertRaises(ValueError):
                     catalogue(matrix)
+
+    def test_a_selection_requires_exactly_the_selected_shards(self):
+        core = {"include": [self.matrix["include"][1]]}
+        rows = [self.results[2]]
+        children = {"plan": "success", "fips-unit": "skipped", "fips-tests": "success"}
+        summary = validate(core, rows, children, self.source, unit=False, everything=False)
+        self.assertEqual([row["shard"] for row in summary["shards"]], ["core"])
+        for bad in ("unit-ran", "tests-skipped", "extra", "missing"):
+            with self.subTest(bad=bad):
+                kids, got = dict(children), list(rows)
+                if bad == "unit-ran":
+                    kids["fips-unit"] = "success"
+                elif bad == "tests-skipped":
+                    kids["fips-tests"] = "skipped"
+                elif bad == "extra":
+                    got.append(self.results[1])
+                else:
+                    got = []
+                with self.assertRaises(ValueError):
+                    validate(core, got, kids, self.source, unit=False, everything=False)
+        nothing = validate({"include": []}, [], {"fips-unit": "skipped", "fips-tests": "skipped"}, self.source,
+                           unit=False, everything=False)
+        self.assertEqual(nothing["shards"], [])
+        with self.assertRaises(ValueError):
+            catalogue(core, unit=True, everything=True)
 
     def test_partition_receipt_requires_actual_passed_steps_and_bounds_fields(self):
         with tempfile.TemporaryDirectory() as root:

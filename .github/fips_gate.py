@@ -16,17 +16,25 @@ def identity():
             "run": os.environ["GITHUB_RUN_ID"], "attempt": int(os.environ["GITHUB_RUN_ATTEMPT"])}
 
 
-def catalogue(matrix):
+def catalogue(matrix, unit=True, everything=True):
+    """The shards a run must pass: the matrix's and unit when it ran.
+
+    A pull request's plan may select no unit package, no native package
+    and no partition; a run that selects everything, as the merge queue's
+    does, needs unit and native.
+    """
     jobs = matrix["include"]
     names = [job["shard"] for job in jobs]
-    if not jobs or len(names) != len(set(names)) or names.count("native") != 1 or "unit" in names:
-        raise ValueError("Incomplete or duplicate FIPS matrix")
+    if len(names) != len(set(names)) or names.count("native") > 1 or "unit" in names:
+        raise ValueError("Duplicate FIPS matrix shard")
+    if everything and (not unit or names.count("native") != 1):
+        raise ValueError("Incomplete FIPS matrix for a run that selects everything")
     # A shard's budget exceeds the Makefile's sixty-minute Go package
     # deadline, so the deadline, which names the running test, fires first.
     for job in jobs:
         if job["partition"] != ("" if job["shard"] == "native" else job["shard"]) or not 60 < job["timeout"] <= 90:
             raise ValueError("Invalid FIPS shard selector or budget")
-    return {"unit", *names}
+    return ({"unit"} if unit else set()) | set(names)
 
 
 def scenarios(path):
@@ -52,9 +60,13 @@ def record(shard, status, started, root, source):
     return result
 
 
-def validate(matrix, results, children, source):
-    expected = catalogue(matrix)
-    if children != {"fips-unit": "success", "fips-tests": "success"}:
+def validate(matrix, results, children, source, unit=True, everything=True):
+    expected = catalogue(matrix, unit, everything)
+    # A job the plan selects nothing for is skipped, and one it selects
+    # must succeed; the plan job itself is no FIPS job.
+    want = {"fips-unit": "success" if unit else "skipped",
+            "fips-tests": "success" if matrix["include"] else "skipped"}
+    if {name: children.get(name) for name in want} != want:
         raise ValueError("A required FIPS job failed, was cancelled, skipped or missing")
     selected = {}
     seen = set()
@@ -96,6 +108,8 @@ def main():
     check = sub.add_parser("check")
     check.add_argument("--directory", required=True)
     check.add_argument("--matrix", required=True)
+    check.add_argument("--unit", choices=("true", "false"), default="true")
+    check.add_argument("--everything", choices=("true", "false"), default="true")
     args = parser.parse_args()
     directory = Path(args.directory)
     if args.command == "record":
@@ -108,8 +122,10 @@ def main():
     else:
         children = {name: job["result"] for name, job in json.loads(os.environ["FIPS_CHILDREN"]).items()}
         value = validate(json.loads(args.matrix), [json.loads(path.read_text()) for path in directory.rglob("result.json")],
-                         children, identity())
+                         children, identity(), args.unit == "true", args.everything == "true")
         (directory / "summary.json").write_text(json.dumps(value, indent=2) + "\n")
+        if not value["shards"]:
+            print("Certified FIPS: the plan selects no FIPS shard")
         print("Certified FIPS passed all " + str(len(value["shards"])) + " required shards")
         for shard in value["shards"]:
             print(shard["shard"] + ": " + str(shard["seconds"]) + "s; attempt " + str(shard["attempt"]))

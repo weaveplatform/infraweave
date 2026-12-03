@@ -81,10 +81,14 @@ lint-fixtures:
 vet:
 	$(GO) vet ./...
 
-## test: every TestUnit test (race, shuffle); coverage to cover/unit
+## test: every TestUnit test (race, shuffle) of PACKAGES, by default ./...; coverage to cover/unit
+# A pull request's unit jobs set PACKAGES to the plan's unit packages as
+# directories (./internal/x), which keep a large selection under Windows'
+# command-line limit.
+PACKAGES ?= ./...
 test:
 	@rm -rf $(COVER_DIR)/unit && mkdir -p $(COVER_DIR)/unit
-	$(GO) test -race -shuffle=on -count=1 -run '^TestUnit' -cover -coverpkg=$(MODULE)/... ./... -args -test.gocoverdir=$(CURDIR)/$(COVER_DIR)/unit
+	$(GO) test -race -shuffle=on -count=1 -run '^TestUnit' -cover -coverpkg=$(MODULE)/... $(PACKAGES) -args -test.gocoverdir=$(CURDIR)/$(COVER_DIR)/unit
 
 ## cover: merge every cover/* directory and enforce .testcoverage.yml (>=95% total, >=90% per package)
 cover:

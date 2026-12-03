@@ -30,8 +30,13 @@ func TestUnitJoinRefusesAFeatureThatCoversNoPackage(t *testing.T) {
 
 func runMaps(t *testing.T, output string, args ...string) (string, error) {
 	t.Helper()
+	return runMapsWith(t, featuremap.Settings{Output: output}, args...)
+}
+
+func runMapsWith(t *testing.T, s featuremap.Settings, args ...string) (string, error) {
+	t.Helper()
 	cmd := featuremap.NewCommand(func(*cobra.Command) (featuremap.Settings, error) {
-		return featuremap.Settings{Output: output}, nil
+		return s, nil
 	})
 	var out strings.Builder
 	cmd.SetOut(&out)
@@ -94,5 +99,43 @@ func TestUnitMapsFeaturesRefusesWhatItCannotJoin(t *testing.T) {
 	}
 	if out, err := runMaps(t, output); err != nil || !strings.Contains(out, "features") {
 		t.Errorf("maps alone = %q, %v; want its help", out, err)
+	}
+}
+
+// maps reads merges every recording in the directory into one read map
+// for the commit, and refuses a missing output, commit or recording.
+func TestUnitMapsReadsMergesTheRecordings(t *testing.T) {
+	dir := t.TempDir()
+	recordings := filepath.Join(dir, "reads")
+	writeFile(t, filepath.Join(recordings, "a-1.jsonl"), `{"package":"internal/a","path":"docs/x.md","kind":"file"}`+"\n")
+	writeFile(t, filepath.Join(recordings, "b-2.jsonl"), `{"package":"internal/b","path":"docs","kind":"dir"}`+"\n")
+	output := filepath.Join(dir, selection.ReadsFile)
+	out, err := runMapsWith(t, featuremap.Settings{Output: output, Commit: commit}, "reads", recordings)
+	if err != nil || !strings.Contains(out, "merged the reads of 2 packages") {
+		t.Fatalf("maps reads = %q, %v", out, err)
+	}
+	writeFile(t, filepath.Join(dir, selection.FeaturesFile), `{"schema": 1, "commit": "`+commit+`", "features": {}}`)
+	m, err := selection.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := m.Reads["internal/a"]; !slices.Equal(a.Files, []string{"docs/x.md"}) || !slices.Equal(m.Reads["internal/b"].Dirs, []string{"docs"}) {
+		t.Errorf("reads = %+v", m.Reads)
+	}
+	for name, c := range map[string]struct {
+		s    featuremap.Settings
+		arg  string
+		want error
+	}{
+		"no output":       {featuremap.Settings{Commit: commit}, recordings, featuremap.ErrNoOutput},
+		"no commit":       {featuremap.Settings{Output: output}, recordings, featuremap.ErrNoCommit},
+		"short commit":    {featuremap.Settings{Output: output, Commit: "abc"}, recordings, nil},
+		"missing records": {featuremap.Settings{Output: output, Commit: commit}, filepath.Join(dir, "none"), nil},
+		"unwritable":      {featuremap.Settings{Output: filepath.Join(dir, "none", "reads.json"), Commit: commit}, recordings, featuremap.ErrRecord},
+	} {
+		_, err := runMapsWith(t, c.s, "reads", c.arg)
+		if err == nil || c.want != nil && !errors.Is(err, c.want) {
+			t.Errorf("%s: maps reads = %v, want %v", name, err, c.want)
+		}
 	}
 }
