@@ -1,6 +1,6 @@
 # Local platforms
 
-Status: target strategy, owned by LAB-02 #1021, LAB-03 #1022, LAB-05 #1024, LAB-06 #1025 and LAB-14 #1033; today the quality gate's `lab-batch` job runs the `policies` and `kubernetes` batches on every pull request through `test/terraform/lab/labctl.py`, against the `test/terraform/lab/services` root.
+Status: target strategy, owned by LAB-02 #1021, LAB-03 #1022, LAB-05 #1024, LAB-06 #1025 and LAB-14 #1033; today the quality gate's `lab-batch` job runs the `policies` and `kubernetes` batches on every pull request through `test/terraform/lab/labctl.py`, against the `test/terraform/lab/services` root. `infraweave-lab run <suite> --platform dockerservices`, `up` and `down` run the `dockerservices` platform in Go (LAB-05 #1024) against the same root, which `--root` or `run.root` names until LAB-14 moves it; the quality gate moves to them in LAB-14.
 
 ## What it proves
 
@@ -45,11 +45,16 @@ image-pulling add-ons off. Nothing is optional.
 
 ```sh
 infraweave-lab run policies --platform dockerservices --fips --directory <new dir>
+infraweave-lab up policies --directory <new dir>   # provision and write acceptance.json
+infraweave-lab down --directory <dir>              # destroy and read back; safe to repeat
 infraweave-lab run kubernetes --platform kubecluster --fips --directory <new dir>
-infraweave-lab verify --directory <dir>    # readiness and cleanup controls without provisioning
+infraweave-lab verify --directory <dir>    # readiness, state ownership and owned resources, without provisioning
 ```
 
-The directory must be new; an existing one is never adopted.
+The directory must be new; an existing one is never adopted. Preflight
+fails, naming the prerequisite, before anything is applied: a Docker CLI
+that reaches no daemon, a Terraform other than the pinned release, a
+missing services root, or a suite file that declares a provider optional.
 
 ## System under test
 

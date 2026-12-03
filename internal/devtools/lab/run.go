@@ -14,6 +14,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/containers"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
@@ -41,6 +42,19 @@ type RunSettings struct {
 	// RecordFeatures records each feature's coverage apart and writes the
 	// run's feature map, features.json, into the run directory.
 	RecordFeatures bool `mapstructure:"record-features"`
+	// Root is the Terraform root the dockerservices platform applies; a
+	// relative path is relative to the repository, and empty is
+	// dockerservices.DefaultRoot.
+	Root string `mapstructure:"root"`
+	// Terraform and Docker are the executables the dockerservices platform
+	// runs; empty is terraform and docker on the PATH.
+	Terraform string `mapstructure:"terraform"`
+	Docker    string `mapstructure:"docker"`
+}
+
+// services are the dockerservices platform's settings of s.
+func (s RunSettings) services() dockerservices.Settings {
+	return dockerservices.Settings{Root: s.Root, Terraform: s.Terraform, Docker: s.Docker}
 }
 
 // DefaultRunDirectory holds a run's directory when --directory names none,
@@ -53,10 +67,12 @@ var ErrRun = errors.New("run")
 
 // tools are what run starts its commands through.
 type tools struct {
-	commands  command.Runner
-	goTool    string
-	git       string
-	platforms *platform.Registry
+	commands command.Runner
+	goTool   string
+	git      string
+	// platforms returns the platforms a command run with c in the
+	// repository at root can run a suite on.
+	platforms func(c *Config, root string) *platform.Registry
 	// dir is where the repository is looked for; empty is the working
 	// directory.
 	dir     string
@@ -64,9 +80,15 @@ type tools struct {
 }
 
 func defaultTools() tools {
+	return tools{commands: command.Exec{}, goTool: "go", git: "git", platforms: registry, environ: os.Environ}
+}
+
+// registry holds every platform infraweave-lab provides.
+func registry(c *Config, root string) *platform.Registry {
 	var r platform.Registry
 	r.Register(suite.PlatformContainers, containers.Platform{})
-	return tools{commands: command.Exec{}, goTool: "go", git: "git", platforms: &r, environ: os.Environ}
+	r.Register(suite.PlatformDockerServices, dockerservices.New(c.Run.services(), root))
+	return &r
 }
 
 func newRun(t tools) *cobra.Command {
@@ -105,6 +127,7 @@ func newRun(t tools) *cobra.Command {
 	cmd.Flags().Bool("record-features", false, "")
 	setting("record-features", "give each feature its own GOCOVERDIR and write features.json, the feature map, into the run directory")
 	cmd.Flags().Bool("fips", false, "build and run under the certified FIPS 140-3 module, fips140=only")
+	dockerServicesFlags(cmd)
 	return cmd
 }
 
@@ -145,12 +168,12 @@ func (t tools) run(cmd *cobra.Command, name string) error {
 		}
 		o.Packages = packages
 	}
-	p, err := t.platforms.Lookup(o.Platform)
-	if err != nil {
-		return fmt.Errorf("%w: suite %s: %w", ErrRun, s.Name, err)
-	}
 	if o.Root, err = repositoryRoot(t.dir); err != nil {
 		return err
+	}
+	p, err := t.platforms(c, o.Root).Lookup(o.Platform)
+	if err != nil {
+		return fmt.Errorf("%w: suite %s: %w", ErrRun, s.Name, err)
 	}
 	if o.Directory, err = runDirectory(o.Root, c.Run.Directory, s.Name); err != nil {
 		return err

@@ -60,9 +60,11 @@ func (l Lab) Run(ctx context.Context, p platform.Platform, o Options) (journal.R
 	}
 	var owned bool
 	err = func() error {
-		if err := p.Preflight(ctx, r); err != nil {
+		pre, err := p.Preflight(ctx, r)
+		if err != nil {
 			return fmt.Errorf("preflight on %s: %w", r.Platform, err)
 		}
+		result.TerraformVersion = pre.TerraformVersion
 		j, err := p.Up(ctx, r)
 		owned = j.Owner != "" && j.Owner == r.Owner
 		if err != nil {

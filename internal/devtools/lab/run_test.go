@@ -14,6 +14,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/containers"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
@@ -72,7 +73,14 @@ func labTools(t *testing.T, repo string) (tools, *fakeGo) {
 	f := &fakeGo{}
 	var r platform.Registry
 	r.Register(suite.PlatformContainers, containers.Platform{})
-	return tools{commands: f, goTool: "go", git: "git", platforms: &r, dir: repo, environ: func() []string { return []string{"PATH=/bin"} }}, f
+	return tools{
+		commands:  f,
+		goTool:    "go",
+		git:       "git",
+		platforms: func(*Config, string) *platform.Registry { return &r },
+		dir:       repo,
+		environ:   func() []string { return []string{"PATH=/bin"} },
+	}, f
 }
 
 func runWith(t *testing.T, tl tools, args ...string) (string, string, int) {
@@ -229,8 +237,13 @@ func TestUnitProgressPrintsOneSnapshot(t *testing.T) {
 	}
 }
 
-func TestUnitTheShippedRegistryRunsContainersAlone(t *testing.T) {
-	if got := defaultTools().platforms.Names(); !slices.Equal(got, []suite.Platform{suite.PlatformContainers}) {
+func TestUnitTheShippedRegistryRunsContainersAndDockerServices(t *testing.T) {
+	r := defaultTools().platforms(&Config{Run: RunSettings{Root: "roots/services"}}, "/repo")
+	if got := r.Names(); !slices.Equal(got, []suite.Platform{suite.PlatformContainers, suite.PlatformDockerServices}) {
 		t.Errorf("platforms %v", got)
+	}
+	p, err := r.Lookup(suite.PlatformDockerServices)
+	if ds, ok := p.(*dockerservices.Platform); err != nil || !ok || ds.Root != filepath.Join("/repo", "roots", "services") {
+		t.Errorf("dockerservices = %+v, %v", p, err)
 	}
 }

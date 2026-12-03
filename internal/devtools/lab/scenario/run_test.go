@@ -270,7 +270,7 @@ func servicesManifest(t *testing.T) deps.Deployment {
 
 func TestUnitALabRunHandsOverItsManifestAndCleansUp(t *testing.T) {
 	o, progress := newRun(t, "policies")
-	p := &lab{manifest: servicesManifest(t), owned: true}
+	p := &lab{manifest: servicesManifest(t), owned: true, terraform: "1.17.2"}
 	c := goTest(passed, 0)
 	if _, err := labOf(c, nil, progress).Run(t.Context(), p, o); err != nil {
 		t.Fatal(err)
@@ -292,7 +292,7 @@ func TestUnitALabRunHandsOverItsManifestAndCleansUp(t *testing.T) {
 	}
 	got := readResult(t, o.Directory)
 	var cleanup journal.Cleanup
-	if !got.Passed || got.Cleanup == nil || json.Unmarshal(*got.Cleanup, &cleanup) != nil || !cleanup.Passed {
+	if !got.Passed || got.TerraformVersion != "1.17.2" || got.Cleanup == nil || json.Unmarshal(*got.Cleanup, &cleanup) != nil || !cleanup.Passed {
 		t.Errorf("result.json = %+v", got)
 	}
 }

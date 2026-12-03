@@ -26,12 +26,19 @@ type Run struct {
 	Progress *evidence.Progress
 }
 
+// Prerequisites are the tools Preflight found, which result.json records.
+type Prerequisites struct {
+	// TerraformVersion is the version of the Terraform the platform
+	// applies its roots with; empty for a platform that applies none.
+	TerraformVersion string
+}
+
 // Platform provisions what a suite's scenarios run against, hands it to
 // them, and removes it.
 type Platform interface {
 	// Preflight fails, naming the missing prerequisite, before anything is
-	// provisioned.
-	Preflight(ctx context.Context, r Run) error
+	// provisioned, and returns the versions of the tools it found.
+	Preflight(ctx context.Context, r Run) (Prerequisites, error)
 	// Up provisions the platform and returns the run's journal. A journal
 	// without an owner records that nothing was provisioned, and the run
 	// then calls neither Diagnostics nor Down.
