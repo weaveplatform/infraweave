@@ -57,7 +57,7 @@ func (s *services) Attach(_ context.Context, j journal.Deployment) (deps.Deploym
 		Postgres:    deps.DeployedPostgres{Container: strings.Repeat("a", 64), DSN: "postgres://infraweave@127.0.0.1:5432/infraweave"},
 		ObjectStore: deps.DeployedObjectStore{Container: strings.Repeat("b", 64), Endpoint: "http://127.0.0.1:9000"},
 		Gitea:       deps.DeployedGitea{Container: strings.Repeat("c", 64), URL: "https://127.0.0.1:3000", CAFile: "/lab/pki/gitea-ca.pem"},
-	}), s.step("attach")
+	}, suite.PlatformDockerServices), s.step("attach")
 }
 
 func (s *services) Diagnostics(context.Context, platform.Run) error { return s.step("diagnostics") }

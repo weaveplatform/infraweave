@@ -1,6 +1,7 @@
 package dockerservices
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
@@ -23,6 +25,8 @@ const (
 	ControlReadiness      = "readiness"
 	ControlStateOwnership = "stateOwnership"
 	ControlOwnedResources = "ownedResources"
+	// ControlCluster is checked for a deployment with a cluster alone.
+	ControlCluster = "cluster"
 )
 
 var (
@@ -53,8 +57,12 @@ type Control struct {
 // provisioning or destroying anything: its manifest names the journal's
 // owner, every service passes readiness, the Terraform state holds
 // resources whose ownership is the journal's, and Docker lists the
-// manifest's containers and owned volumes and networks. It stops at the
-// first control that fails, returning ErrControl naming it, and writes
+// manifest's containers and owned volumes and networks. A deployment with
+// a cluster adds the check the acceptance suite attaches with: each
+// container running, labelled with the owner and publishing its endpoint's
+// port, and the run's kubeconfig reaching a ready API with one Ready node
+// and the namespace annotated with the owner. It stops at the first
+// control that fails, returning ErrControl naming it, and writes
 // verify.json.
 func (p *Platform) Verify(ctx context.Context, r platform.Run) (Verification, error) {
 	j, err := journal.Read(r.Directory)
@@ -83,9 +91,13 @@ func (p *Platform) Verify(ctx context.Context, r platform.Run) (Verification, er
 		}},
 		{ControlStateOwnership, func() error { return p.stateOwnership(ctx, r, *j) }},
 		{ControlOwnedResources, func() error { return p.present(ctx, j.Owner, d.Services) }},
+		{ControlCluster, func() error { return deps.VerifyDeployment(ctx, d, p.DockerCommand) }},
 	}
 	var failed error
 	for _, c := range controls {
+		if c.name == ControlCluster && d.Kubernetes == nil {
+			continue
+		}
 		if err := c.check(); err != nil {
 			v.Controls = append(v.Controls, Control{Name: c.name, Error: err.Error()})
 			failed = fmt.Errorf("%w: %s: %w", ErrControl, c.name, err)
@@ -98,6 +110,16 @@ func (p *Platform) Verify(ctx context.Context, r platform.Run) (Verification, er
 		return v, errors.Join(failed, fmt.Errorf("verify record: %w", err))
 	}
 	return v, failed
+}
+
+// DockerCommand runs the Docker CLI with args within its bound and
+// returns what it printed.
+func (p *Platform) DockerCommand(ctx context.Context, args ...string) ([]byte, error) {
+	var out bytes.Buffer
+	if err := command.Run(ctx, p.runner(), command.Spec{Path: p.Docker, Args: args, Stdout: &out, Bound: dockerBound}); err != nil {
+		return nil, fmt.Errorf("docker %s: %w", args[0], err)
+	}
+	return out.Bytes(), nil
 }
 
 // stateOwnership requires a state that holds resources, every one of them

@@ -97,12 +97,34 @@ type Platform struct {
 	ReadyBound time.Duration
 	// Poll is the interval between readiness probes; zero is Poll.
 	Poll time.Duration
+	// Cluster, when set, makes this the kubecluster platform: the root
+	// applies the k3s cluster beside the services, and Cluster waits for
+	// it and diagnoses it.
+	Cluster Cluster
 
 	mu       sync.Mutex
 	services map[string]Services
 }
 
 var _ platform.Platform = (*Platform)(nil)
+
+// Cluster is what the kubecluster platform adds to the services: the k3s
+// cluster the root applies beside them.
+type Cluster interface {
+	// Ready waits for the cluster of the services s Up applied for r.
+	Ready(ctx context.Context, r platform.Run, s Services) error
+	// Diagnostics retains the cluster's evidence after a failed run.
+	Diagnostics(ctx context.Context, r platform.Run) error
+}
+
+// Name is the platform this is: kubecluster with a Cluster, else
+// dockerservices.
+func (p *Platform) Name() suite.Platform {
+	if p.Cluster != nil {
+		return suite.PlatformKubeCluster
+	}
+	return suite.PlatformDockerServices
+}
 
 // New returns the platform of s for the repository at repo.
 func New(s Settings, repo string) *Platform {
@@ -176,7 +198,7 @@ func Pins() map[string]string {
 func (p *Platform) Preflight(ctx context.Context, r platform.Run) (platform.Prerequisites, error) {
 	if len(r.Suite.Optional) > 0 {
 		return platform.Prerequisites{}, fmt.Errorf("%w: suite %s declares optional providers %v, and nothing on platform %s is optional",
-			ErrPrerequisite, r.Suite.Name, r.Suite.Optional, suite.PlatformDockerServices)
+			ErrPrerequisite, r.Suite.Name, r.Suite.Optional, p.Name())
 	}
 	var out bytes.Buffer
 	if err := command.Run(ctx, p.runner(), command.Spec{
@@ -238,7 +260,7 @@ func (p *Platform) up(ctx context.Context, r platform.Run, j journal.Deployment)
 		Variables: Variables{
 			PostgresImage: pins["postgres_image"], ObjectStoreImage: pins["objectstore_image"],
 			GiteaImage: pins["gitea_image"], K3sImage: pins["k3s_image"],
-			Owner: j.Owner, Suite: j.Suite, PKIDirectory: directory,
+			Owner: j.Owner, Suite: j.Suite, PKIDirectory: directory, KubernetesEnabled: p.Cluster != nil,
 		},
 		Bound: terraform.Timeout, Output: Output,
 	})
@@ -249,8 +271,16 @@ func (p *Platform) up(ctx context.Context, r platform.Run, j journal.Deployment)
 	if err != nil {
 		return err
 	}
+	if (services.Kubernetes != nil) != (p.Cluster != nil) {
+		return fmt.Errorf("%w: platform %s, and the output has a kubernetes section: %t", ErrOutput, p.Name(), services.Kubernetes != nil)
+	}
 	if err := p.ready(ctx, r, services); err != nil {
 		return err
+	}
+	if p.Cluster != nil {
+		if err := p.Cluster.Ready(ctx, r, services); err != nil {
+			return fmt.Errorf("kubernetes: %w", err)
+		}
 	}
 	owned, err := p.Owned(ctx, j.Owner)
 	if err != nil {
@@ -299,7 +329,7 @@ func (p *Platform) stage(ctx context.Context, directory, executable string, r pl
 	}
 	where := r.Suite.Name
 	if where == "" {
-		where = string(suite.PlatformDockerServices)
+		where = string(p.Name())
 	}
 	return &terraform.Stage{
 		Directory: directory, Root: p.Root, Terraform: executable, Name: "services", Where: where,
@@ -336,21 +366,32 @@ func (p *Platform) Attach(_ context.Context, j journal.Deployment) (deps.Deploym
 	if !ok {
 		return deps.Deployment{}, fmt.Errorf("%w: %s", ErrNotUp, j.Owner)
 	}
-	return Manifest(s), nil
+	return Manifest(s, p.Name()), nil
 }
 
-// Manifest is the deployment manifest of the services s.
-func Manifest(s Services) deps.Deployment {
+// Manifest is the deployment manifest of the services s, which the
+// platform on applied: its services and, on kubecluster, its cluster.
+func Manifest(s Services, on suite.Platform) deps.Deployment {
 	return deps.Deployment{
-		Schema: deps.DeploymentSchema, Owner: s.Owner, Suite: s.Suite,
-		Services: &deps.Services{Postgres: s.Postgres, ObjectStore: s.ObjectStore, Gitea: s.Gitea},
+		Schema: deps.DeploymentSchema, Owner: s.Owner, Suite: s.Suite, DeployedOn: on,
+		Services:   &deps.Services{Postgres: s.Postgres, ObjectStore: s.ObjectStore, Gitea: s.Gitea},
+		Kubernetes: s.Kubernetes,
 	}
 }
 
 // Diagnostics keeps the run's Terraform log as evidence/terraform.log,
 // with the Gitea key, in each form a log can carry it, and every private
-// key block redacted. A run that never ran Terraform keeps nothing.
-func (p *Platform) Diagnostics(_ context.Context, r platform.Run) error {
+// key block redacted, and then the cluster's diagnostics. A run that never
+// ran Terraform keeps no log.
+func (p *Platform) Diagnostics(ctx context.Context, r platform.Run) error {
+	err := p.terraformLog(r)
+	if p.Cluster != nil {
+		err = errors.Join(err, p.Cluster.Diagnostics(ctx, r))
+	}
+	return err
+}
+
+func (p *Platform) terraformLog(r platform.Run) error {
 	raw, err := os.ReadFile(filepath.Join(r.Directory, terraform.LogFile)) //nolint:gosec // the run's own log
 	if errors.Is(err, os.ErrNotExist) {
 		return nil

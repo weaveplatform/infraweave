@@ -29,11 +29,12 @@ func setting(cmd *cobra.Command, name, key, usage string) {
 	cmd.Flags().Lookup(name).Usage = usage
 }
 
-// dockerServicesFlags adds the dockerservices platform's settings to cmd.
+// dockerServicesFlags adds the dockerservices and kubecluster platforms'
+// settings to cmd.
 func dockerServicesFlags(cmd *cobra.Command) {
 	cmd.Flags().String("root", "", "")
 	setting(cmd, "root", "run.root",
-		"Terraform root the dockerservices platform applies, relative to the repository (default: "+dockerservices.DefaultRoot+")")
+		"Terraform root the dockerservices and kubecluster platforms apply, relative to the repository (default: "+dockerservices.DefaultRoot+")")
 	cmd.Flags().String("terraform", "", "")
 	setting(cmd, "terraform", "run.terraform", "Terraform executable (default: terraform on the PATH)")
 	cmd.Flags().String("docker", "", "")
@@ -82,8 +83,10 @@ func newVerify(t tools) *cobra.Command {
 		Long: "verify reads the journal and manifest in --directory and, provisioning and\n" +
 			"destroying nothing, checks that the manifest is the journal's, that every service\n" +
 			"passes readiness, that the Terraform state is the journal's owner's, and that its\n" +
-			"owner-labelled Docker resources are present. It writes verify.json and fails\n" +
-			"naming the first control that fails.",
+			"owner-labelled Docker resources are present. A deployment with a cluster adds the\n" +
+			"cluster control: its containers running, labelled and publishing their ports, and\n" +
+			"its kubeconfig reaching a ready API with one Ready node and the owner's namespace.\n" +
+			"It writes verify.json and fails naming the first control that fails.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return t.verify(cmd) },
 	}
@@ -174,7 +177,9 @@ func provision(ctx context.Context, p platform.Platform, r platform.Run) (deps.D
 
 // deployed returns the platform and the run of the deployment in the
 // directory the settings of cmd name: the journal there must be a local
-// platform's, which the dockerservices platform reads.
+// platform's. The platform is the one its manifest names as having
+// deployed it; without a manifest, as after a failed up, it is
+// dockerservices, whose cleanup is kubecluster's too.
 func (t tools) deployed(cmd *cobra.Command) (platform.Platform, platform.Run, error) {
 	c, err := load(cmd)
 	if err != nil {
@@ -198,12 +203,16 @@ func (t tools) deployed(cmd *cobra.Command) (platform.Platform, platform.Run, er
 	if err != nil {
 		return nil, platform.Run{}, err
 	}
-	p, err := t.platforms(c, root).Lookup(suite.PlatformDockerServices)
+	on := suite.PlatformDockerServices
+	if d, err := deps.ReadDeployment(filepath.Join(directory, scenario.ManifestFile)); err == nil && d.DeployedOn != "" {
+		on = d.DeployedOn
+	}
+	p, err := t.platforms(c, root).Lookup(on)
 	if err != nil {
 		return nil, platform.Run{}, fmt.Errorf("%w: %w", ErrDeployment, err)
 	}
 	return p, platform.Run{
-		Platform: suite.PlatformDockerServices, Directory: directory,
+		Platform: on, Directory: directory,
 		Progress: evidence.NewProgress(cmd.ErrOrStderr(), &evidence.Redactor{}),
 	}, nil
 }
@@ -215,7 +224,7 @@ func (t tools) verify(cmd *cobra.Command) error {
 	}
 	v, ok := p.(verifier)
 	if !ok {
-		return fmt.Errorf("%w: platform %s has no controls to verify", ErrDeployment, suite.PlatformDockerServices)
+		return fmt.Errorf("%w: platform %s has no controls to verify", ErrDeployment, r.Platform)
 	}
 	result, err := v.Verify(cmd.Context(), r)
 	if perr := printJSON(cmd, result); err == nil {

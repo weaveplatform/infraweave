@@ -132,9 +132,14 @@ func TestUnitUpWritesTheManifestTestDepsDecodes(t *testing.T) {
 	if err := deps.WriteDeployment(file, &d); err != nil {
 		t.Fatal(err)
 	}
-	var got, fixture any
+	var got map[string]any
+	var fixture any
 	readJSON(t, file, &got)
 	readJSON(t, "test/deps/testdata/deployment-services.json", &fixture)
+	if got["deployedOn"] != string(suite.PlatformDockerServices) {
+		t.Errorf("deployedOn = %v", got["deployedOn"])
+	}
+	delete(got, "deployedOn")
 	if !reflectShape(got, fixture) {
 		t.Errorf("manifest %v has another shape than the services fixture %v", got, fixture)
 	}

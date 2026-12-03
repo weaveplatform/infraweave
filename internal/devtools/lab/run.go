@@ -16,6 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/containers"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/kubecluster"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
@@ -39,17 +40,19 @@ type RunSettings struct {
 	Directory string `mapstructure:"directory"`
 	// Plan is a plan file whose acc section the native suite runs.
 	Plan string `mapstructure:"plan"`
-	// Root is the Terraform root the dockerservices platform applies; a
-	// relative path is relative to the repository, and empty is
-	// dockerservices.DefaultRoot.
+	// Root is the Terraform root the dockerservices and kubecluster
+	// platforms apply; a relative path is relative to the repository, and
+	// empty is dockerservices.DefaultRoot.
 	Root string `mapstructure:"root"`
-	// Terraform and Docker are the executables the dockerservices platform
-	// runs; empty is terraform and docker on the PATH.
+	// Terraform and Docker are the executables the dockerservices and
+	// kubecluster platforms run; empty is terraform and docker on the
+	// PATH.
 	Terraform string `mapstructure:"terraform"`
 	Docker    string `mapstructure:"docker"`
 }
 
-// services are the dockerservices platform's settings of s.
+// services are the dockerservices and kubecluster platforms' settings of
+// s.
 func (s RunSettings) services() dockerservices.Settings {
 	return dockerservices.Settings{Root: s.Root, Terraform: s.Terraform, Docker: s.Docker}
 }
@@ -70,6 +73,10 @@ type tools struct {
 	// platforms returns the platforms a command run with c in the
 	// repository at root can run a suite on.
 	platforms func(c *Config, root string) *platform.Registry
+	// controls returns the failure controls of the kubecluster platform
+	// a command run with c in the repository at root provisions, from
+	// base, which names everything but that platform.
+	controls func(c *Config, root string, base kubecluster.Controls) controller
 	// dir is where the repository is looked for; empty is the working
 	// directory.
 	dir     string
@@ -77,7 +84,7 @@ type tools struct {
 }
 
 func defaultTools() tools {
-	return tools{commands: command.Exec{}, goTool: "go", git: "git", platforms: registry, environ: os.Environ}
+	return tools{commands: command.Exec{}, goTool: "go", git: "git", platforms: registry, controls: clusterControls, environ: os.Environ}
 }
 
 // registry holds every platform infraweave-lab provides.
@@ -85,6 +92,7 @@ func registry(c *Config, root string) *platform.Registry {
 	var r platform.Registry
 	r.Register(suite.PlatformContainers, containers.Platform{})
 	r.Register(suite.PlatformDockerServices, dockerservices.New(c.Run.services(), root))
+	r.Register(suite.PlatformKubeCluster, kubecluster.New(c.Run.services(), root))
 	return &r
 }
 

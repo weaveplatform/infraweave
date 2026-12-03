@@ -28,7 +28,13 @@
 //     when run twice; verify --directory checks a deployment's controls
 //     without provisioning or destroying anything: readiness, Terraform
 //     state ownership and the owner-labelled resources, failing naming
-//     the first that fails;
+//     the first that fails, and, for a deployment with a cluster, the
+//     cluster control the acceptance suite attaches with; down and verify
+//     use the platform the manifest names as having deployed it;
+//   - controls <suite> provisions two owners' deployments of a kubecluster
+//     suite into a new or empty --directory and proves its ownership and
+//     readiness failure controls, destroying both on every exit path and
+//     writing controls.json (the subpackage kubecluster);
 //   - progress <directory> prints the acceptance progress traces under the
 //     directory every 30 seconds, or --once (the subpackage trace).
 //   - tunnel install, run, url and stop install, run, read and stop the
@@ -49,18 +55,19 @@
 // INFRAWEAVE_LAB_PLAN_BASE and plan.base in the file are one setting, and
 // the flags of tunnel, app, tls and password sit under their command's
 // name, so tunnel url's --session-directory is tunnel.session-directory.
-// up, down and verify share run's section: their --directory and
-// --platform are run.directory and run.platform, and the dockerservices
-// platform's --root, --terraform and --docker, which all four take, are
-// run.root, run.terraform and run.docker.
+// up, down, verify and controls share run's section: their --directory
+// and --platform are run.directory and run.platform, and the
+// dockerservices and kubecluster platforms' --root, --terraform and
+// --docker, which all five take, are run.root, run.terraform and
+// run.docker.
 // Credentials and passwords are no setting: the App's come from the
 // environment and a password from standard input. The subpackages journal
 // and evidence hold the run directory's records and what may be published
 // from it; command runs an external command within its bound, terraform
 // runs one owned Terraform stage, and kube reads, diagnoses and cleans a
 // suite's Kubernetes cluster. platform is what a suite runs on, and run's
-// Registry holds containers and dockerservices, the subpackages of those
-// names.
+// Registry holds containers, dockerservices and kubecluster, the
+// subpackages of those names.
 //
 // # Input and output
 //
@@ -72,8 +79,9 @@
 // holding the working directory, writes coverage to cover/accept or
 // cover/native, or below the run directory, and the log and result.json
 // to the run directory, by default test/acceptance/out/lab/<suite>; on a
-// platform that provisions, run, up and down run Terraform and Docker and
-// write the platform's records to that directory; progress reads trace
+// platform that provisions, run, up, down, verify and controls run
+// Terraform and Docker, and kubectl after a cluster's failure, and write
+// the platform's records to that directory; progress reads trace
 // files. The tunnel, app and tls commands write the
 // owner-only files their subpackages describe; tunnel install downloads
 // the pinned cloudflared, tunnel run starts it, and app restore calls the
@@ -83,7 +91,8 @@
 //
 // cobra and viper for the command line and its settings, yaml.v3 to print
 // a suite, test/lab/suite for the suites and partitions, the subpackages
-// plan, scenario, platform, containers, dockerservices, journal, evidence,
+// plan, scenario, platform, containers, dockerservices, kubecluster,
+// journal, evidence,
 // trace, tunnel, githubapp, pki and password for their commands, test/deps
 // for the deployment manifest, and internal/platform/buildinfo for the
 // version. tools/infraweave-lab runs

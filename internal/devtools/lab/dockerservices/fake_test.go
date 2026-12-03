@@ -63,6 +63,10 @@ type host struct {
 	applied bool
 	// variables are the variables plan read.
 	variables map[string]any
+	// cluster is "with" to output a kubernetes section whatever the
+	// variables, "without" to output none; empty follows
+	// kubernetes_enabled.
+	cluster string
 	// block makes the command it names run until it is terminated.
 	block   string
 	started chan struct{}
@@ -229,12 +233,19 @@ func (h *host) servicesOutput() map[string]any {
 	if h.services != nil {
 		objectStore, gitea = h.services.start(h.t, directory)
 	}
-	return map[string]any{
+	out := map[string]any{
 		"schema": 1, "owner": owner, "batch": suite,
 		"postgres":    map[string]any{"container": strings.Repeat("a", 64), "dsn": "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable"},
 		"objectstore": map[string]any{"container": strings.Repeat("b", 64), "endpoint": objectStore},
 		"gitea":       map[string]any{"container": strings.Repeat("c", 64), "url": gitea, "caFile": filepath.Join(directory, ca)},
 	}
+	if enabled, _ := h.variables["kubernetes_enabled"].(bool); h.cluster == "with" || enabled && h.cluster != "without" {
+		out["kubernetes"] = map[string]any{
+			"container": strings.Repeat("d", 64), "endpoint": "https://127.0.0.1:6443",
+			"namespace": deps.KubernetesNamespace(owner), "kubeconfig": filepath.Join(directory, "kubernetes.json"),
+		}
+	}
+	return out
 }
 
 // verbs are the commands that ran, each its executable and first
