@@ -14,14 +14,14 @@ Feature: Managed users and groups
   Reading users and groups needs MANAGED_USER_READ and
   MANAGED_USER_GROUP_READ, which space-admin on any space holds and
   space-writer on the top space does not; changing them needs the
-  change's action on the top space. The member key,
+  change's action on the top space. The noRole key,
   01KACME000000000000000000A, holds only the bindings a scenario gives it.
   ref: decision 0007
   ref: capture C251
 
   Background:
     Given two infraweave servers, A and B, on one database, with an operator key
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
 
   @op:managedUserInviteV2 @op:managedUsers @op:managedUser @op:managedUserUpdate @op:managedUserDelete @case:success @case:failure
   Scenario: An account invites, lists, reads, updates and removes a managed user
@@ -42,7 +42,7 @@ Feature: Managed users and groups
     Then the answer's username is '"bob"'
     When token "h" sends "GET /api/v1/managed-users/{bob}" through B
     Then it answers a 404 problem "not-found"
-    And the home account's audit trail holds "managed_user.delete"
+    And the accountAdmin account's audit trail holds "managed_user.delete"
 
   @op:managedUserInviteV2 @case:failure
   Scenario: A second invitation for one address, or of one member, is refused
@@ -59,7 +59,7 @@ Feature: Managed users and groups
 
   @op:managedUserResendInvite @op:managedUserRequestInvite @op:managedUserRequestRoleChange @op:managedUserPersonalApiKeys @case:success @case:denial
   Scenario: Resends and requests are recorded on the account's trail
-    Given the home account's member has a browser session, admitted to home alone
+    Given the accountAdmin account's member has a browser session, admitted to accountAdmin alone
     When token "h" sends "POST /api/v1/managed-users" with '{"username":"bob","roleBindings":[]}' through A
     And the answer's id names "bob"
     And token "h" sends "POST /api/v1/managed-users/{bob}/resend-invite" through B
@@ -74,14 +74,14 @@ Feature: Managed users and groups
     Then it answers a 404 problem "not-found"
     When token "h" sends "POST /api/v1/spaces/legacy/role-change-requests" with '{"requestedAccessLevel":"READ"}' through A
     Then it answers a 403 problem "forbidden"
-    And the home account's audit trail holds "managed_user.resend_invite"
-    And the home account's audit trail holds "managed_user.request_invite"
-    And the home account's audit trail holds "managed_user.request_role_change"
+    And the accountAdmin account's audit trail holds "managed_user.resend_invite"
+    And the accountAdmin account's audit trail holds "managed_user.request_invite"
+    And the accountAdmin account's audit trail holds "managed_user.request_role_change"
 
   @op:managedUserInviteV2 @op:managedUsers @case:success
   Scenario: An invited member appears in the account switcher once admitted
-    Given the home account's member has a browser session, admitted to home alone
-    And the sibling key is exchanged through A for token "s"
+    Given the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the otherAccount key is exchanged through A for token "s"
     Then the browser's account switcher through A lists "acme"
     When token "s" sends "POST /api/v1/managed-users" with '{"username":"alice","roleBindings":[]}' through B
     Then the answer's status is '"ACTIVE"'
@@ -89,8 +89,8 @@ Feature: Managed users and groups
 
   @op:managedUserGroupCreateV2 @op:managedUserGroups @op:managedUserGroup @op:managedUserGroupUpdateV2 @op:managedUserGroupDelete @op:managedUserGroupManagedUsers @op:availableUserGroups @case:success @case:failure
   Scenario: An account's groups match its managed users' identity provider groups
-    Given the home account's member has a browser session, admitted to home alone
-    And the home account's member's latest sign-in to the home account reported the groups "ops,dev"
+    Given the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the accountAdmin account's member's latest sign-in to the accountAdmin account reported the groups "ops,dev"
     When token "h" sends "POST /api/v1/managed-user-groups" with '{"groupName":"ops","description":"Operators","roleBindings":[]}' through A
     Then it answers 201
     And the answer's id names "ops"
@@ -116,7 +116,7 @@ Feature: Managed users and groups
 
   @op:managedUser @op:managedUserGroup @op:managedUserDelete @case:denial
   Scenario: A managed user or group of one account is unknown in another
-    Given the sibling key is exchanged through A for token "s"
+    Given the otherAccount key is exchanged through A for token "s"
     When token "h" sends "POST /api/v1/managed-users" with '{"username":"bob","roleBindings":[]}' through A
     And the answer's id names "bob"
     And token "h" sends "POST /api/v1/managed-user-groups" with '{"groupName":"ops","roleBindings":[]}' through A
@@ -134,9 +134,9 @@ Feature: Managed users and groups
   Scenario: A member admitted by two accounts holds one seat, and an invite beyond the pool is refused
     Given the operator key is exchanged through A for token "op"
     And token "op" creates the tier "Gold" with the feature "managed-users" and 3 seats through A
-    And token "op" gives the home organization the tier "Gold" through A
+    And token "op" gives the accountAdmin organization the tier "Gold" through A
     And token "op" turns billing on through A
-    And the sibling key is exchanged through A for token "s"
+    And the otherAccount key is exchanged through A for token "s"
     When token "h" sends "POST /api/v1/managed-users" with '{"username":"bob","roleBindings":[]}' through A
     Then it answers 201
     When token "s" sends "POST /api/v1/managed-users" with '{"username":"bob","roleBindings":[]}' through A
@@ -147,7 +147,7 @@ Feature: Managed users and groups
 
   @op:managedUsers @op:managedUser @op:managedUserUpdate @op:managedUserGroups @op:managedUserGroup @op:managedUserGroupCreateV2 @op:managedUserGroupUpdateV2 @op:managedUserGroupDelete @op:managedUserGroupManagedUsers @op:availableUserGroups @case:denial
   Scenario: A key that writes in the top space but administers no space is refused the account's users and groups, which an admin of a space below the top reads
-    Given the member key is exchanged through A for token "m"
+    Given the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/managed-users" with '{"username":"bob","roleBindings":[]}' through A
     And the answer's id names "bob"
     And token "h" sends "POST /api/v1/managed-user-groups" with '{"groupName":"ops","roleBindings":[]}' through A
@@ -199,7 +199,7 @@ Feature: Managed users and groups
 
   @op:managedUserResendInvite @op:managedUserRequestInvite @op:managedUserRequestRoleChange @case:failure
   Scenario: A resend for no managed user, a request without an address and a change to no access level are refused
-    Given the home account's member has a browser session, admitted to home alone
+    Given the accountAdmin account's member has a browser session, admitted to accountAdmin alone
     When token "h" sends "POST /api/v1/managed-users/01KACME0000000000000000099/resend-invite" through A
     Then it answers a 404 problem "not-found"
     When token "h" sends "POST /api/v1/managed-user-invite-requests" with '{"email":"nope","userName":"carol"}' through B

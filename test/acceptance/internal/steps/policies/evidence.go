@@ -156,7 +156,7 @@ func registerEvidenceReaders(sc *godog.ScenarioContext, w *harness.World) {
 		tag, err := pool.Exec(
 			ctx,
 			`UPDATE policy_input_objects SET expires_at=statement_timestamp()-interval '1 minute' WHERE account_id=$1 AND published_at IS NOT NULL`,
-			harness.UUIDOf(harness.Home.Account),
+			harness.UUIDOf(harness.AccountAdmin.Account),
 		)
 		if err != nil {
 			return fmt.Errorf("expire real evidence: %w", err)

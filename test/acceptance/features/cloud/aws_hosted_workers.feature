@@ -12,7 +12,7 @@ Feature: Workers hosted on AWS sign in to Azure with their IAM role
   session of the role arn:aws:iam::444444444444:role/workers from a fake
   container credentials endpoint, and the account's outbound issuer is
   kept as identity.aws. The hooks exchange the token at the fake Entra
-  ID as the azurerm provider does. The home key is space-admin on the
+  ID as the azurerm provider does. The accountAdmin key is space-admin on the
   account's top space; stacks live in legacy, keep their state in
   infraweave and run on the pool, whose launcher is real.
   ref: decision 0006
@@ -24,7 +24,7 @@ Feature: Workers hosted on AWS sign in to Azure with their IAM role
     And the launchers run on AWS as a session of the role "arn:aws:iam::444444444444:role/workers", whose account's outbound identity federation is on
     And the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And Entra ID serves the run containers too, verifying federation tokens against the issuer through B
     And a certificate signing request for a P-256 key is kept as "csr"

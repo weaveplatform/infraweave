@@ -20,8 +20,8 @@ Feature: Terragrunt stacks
   refuses it 422 naming the constraint. Such a run records no outputs, and
   its apply finishes leaving its stack none. The release indexes serve
   the recorded fixtures, Terragrunt's GitHub releases with its alpha, beta
-  and release-candidate tags. The home key is space-admin on the
-  account's top space; the member key holds only the bindings a scenario
+  and release-candidate tags. The accountAdmin key is space-admin on the
+  account's top space; the noRole key holds only the bindings a scenario
   gives it.
   ref: decision 0008
   ref: decision 0010
@@ -34,7 +34,7 @@ Feature: Terragrunt stacks
   @op:stackCreate @op:stack @op:stackUpdate @op:stackPatch @op:stacks @case:success
   Scenario: A Terragrunt stack driving OpenTofu reads back as Terragrunt, with its effective versions and state management
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy","vendorConfig":{"terragrunt":{"tool":"OPEN_TOFU","terragruntVersion":"~> 0.73.0","terraformVersion":"~> 1.6.0","useRunAll":true,"useSmartSanitization":false,"useStateManagement":false}}},"manageState":true}' through A
     Then it answers 201
     And the answer's managesStateFile is 'false'
@@ -57,7 +57,7 @@ Feature: Terragrunt stacks
   @op:stackCreate @case:success
   Scenario: A Terragrunt stack's useStateManagement decides whether infraweave keeps its state, and manageState when it is null
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Kept","repository":"infra","branch":"main","space":"legacy","vendorConfig":{"terragrunt":{"useRunAll":true,"useSmartSanitization":false}}},"manageState":true}' through A
     Then it answers 201
     And the answer's managesStateFile is 'true'
@@ -74,7 +74,7 @@ Feature: Terragrunt stacks
   @op:stackCreate @op:stackUpdate @op:stackPatch @case:failure
   Scenario: Each setting infraweave does not run yet answers 422 naming it
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Manual","repository":"infra","branch":"main","space":"legacy","vendorConfig":{"terragrunt":{"tool":"MANUALLY_PROVISIONED","useRunAll":true,"useSmartSanitization":false}}},"manageState":true}' through A
     Then it answers a 422 problem "validation-failed"
     And the problem refuses the field "/input/vendorConfig/terragrunt/tool" as "rule"
@@ -99,7 +99,7 @@ Feature: Terragrunt stacks
   Scenario: With vendor-terragrunt switched off, every request that sets the Terragrunt member answers 403 naming it
     Given the installation switches off the features "vendor-terragrunt"
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy","vendorConfig":{"terragrunt":{"useRunAll":true,"useSmartSanitization":false}}},"manageState":true}' through A
     Then it answers a 403 problem "feature-disabled"
     And the problem names the feature "vendor-terragrunt"
@@ -117,9 +117,9 @@ Feature: Terragrunt stacks
   @op:stack @op:stacks @op:stackUpdate @op:stackPatch @case:denial
   Scenario: A space reader reads a Terragrunt stack and changes none of it
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
-    And the member key is space-reader on the space "legacy"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
+    And the noRole key is space-reader on the space "legacy"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy","vendorConfig":{"terragrunt":{"tool":"OPEN_TOFU","terragruntVersion":"~> 0.73.0","useRunAll":true,"useSmartSanitization":false}}},"manageState":true}' through A
     When token "m" eventually reads the stack "infra" through B with the effective versions '{"tool":"OPEN_TOFU","effectiveTerragruntVersion":"0.73.16","effectiveTerraformVersion":"{opentofu.newest}"}'
     Then the answer's canWrite is 'false'
@@ -137,7 +137,7 @@ Feature: Terragrunt stacks
   @vcs @case:success
   Scenario: A queued run's specification mounts Terragrunt and the OpenTofu it drives, with no state backend when useStateManagement is false
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:
       | terragrunt.hcl | inputs = {} |
@@ -160,7 +160,7 @@ Feature: Terragrunt stacks
   @vcs @case:success
   Scenario: A tracked run of a Terragrunt stack mounts the newest releases with its state backend, and its apply finishes with no outputs
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:
       | terragrunt.hcl | inputs = {} |
@@ -198,7 +198,7 @@ Feature: Terragrunt stacks
   @vcs @op:stack @case:failure
   Scenario: A Terragrunt constraint no listed release meets reads back null and refuses the specification, naming it
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:
       | terragrunt.hcl | inputs = {} |

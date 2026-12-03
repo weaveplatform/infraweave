@@ -14,8 +14,8 @@ Feature: Stopping and killing a run through its worker's poll
   launcher of a private pool runs each run in a container of
   {runner.terraform} with the newest Terraform the
   version catalogue lists. The release indexes serve the recorded
-  fixtures; the home key is space-admin on the account's top space, and
-  the member key holds only the bindings a scenario gives it. Stacks live
+  fixtures; the accountAdmin key is space-admin on the account's top space, and
+  the noRole key holds only the bindings a scenario gives it. Stacks live
   in legacy; the repository's configuration has a terraform_data resource
   alone, so no provider is downloaded.
   ref: decision 0008
@@ -24,8 +24,8 @@ Feature: Stopping and killing a run through its worker's poll
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:
@@ -75,7 +75,7 @@ Feature: Stopping and killing a run through its worker's poll
 
   @op:runStop @op:runKill @case:denial
   Scenario: A space reader stops and kills no run that holds its stack's lock
-    Given the member key is space-reader on the space "legacy"
+    Given the noRole key is space-reader on the space "legacy"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"terraform":{}},"beforePlan":["trap \"\" INT","while :; do sleep 1; done"]},"manageState":true}' through B
     And token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through B
     And the answer's id names "run"

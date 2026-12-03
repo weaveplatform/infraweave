@@ -23,7 +23,7 @@ Feature: VCS webhook protocol, event run budgets and request history
 
   Scenario: Missing verification, deleted and mismatched integrations leave no stored work
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"https://gitlab.example.com","privateToken":"unused-source-token","customInput":{"name":"Intake","spaceID":"acme"}}' through A
     Then it answers 201
     And the answer's id names "integration"
@@ -76,9 +76,9 @@ Feature: VCS webhook protocol, event run budgets and request history
   @vcs @op:vcsEventTriggeredRunsLimit @case:success
   Scenario: The optional event run cap is read by members and isolated between accounts
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
-    And the sibling key is exchanged through A for token "s"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
+    And the otherAccount key is exchanged through A for token "s"
     Then "GET /api/v1/vcs-event-triggered-runs-limit" through B with token "m" answers 'null'
     When token "h" sends "POST /api/v1/account/update-vcs-event-triggered-runs-limit" with '{"limit":2}' through A
     Then the answer is '2'
@@ -88,26 +88,26 @@ Feature: VCS webhook protocol, event run budgets and request history
   @vcs @op:accountUpdateVCSEventTriggeredRunsLimit @case:success
   Scenario: An admin sets the operator boundary, replays once and clears the event run cap
     Given two infraweave servers, A and B, whose VCS event run ceiling is 3
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     When token "h" sets the VCS event run limit to '3' with key "cap-update" through A
     Then the answer is '3'
     When token "h" sets the VCS event run limit to '3' with key "cap-update" through B
     Then the answer is '3'
     And the VCS event run limit answer is replayed
-    And the home account has 1 caller-attributed VCS event run limit audit entries
+    And the accountAdmin account has 1 caller-attributed VCS event run limit audit entries
     And "GET /api/v1/vcs-event-triggered-runs-limit" through A with token "h" answers '3'
     When token "h" sends "POST /api/v1/account/update-vcs-event-triggered-runs-limit" with '{"limit":1}' through B
     Then the answer is '1'
     When token "h" sends "POST /api/v1/account/update-vcs-event-triggered-runs-limit" with '{"limit":null}' through A
     Then the answer is 'null'
     And "GET /api/v1/vcs-event-triggered-runs-limit" through B with token "h" answers 'null'
-    And the home account has 3 caller-attributed VCS event run limit audit entries
+    And the accountAdmin account has 3 caller-attributed VCS event run limit audit entries
 
   @gitlab @docker @terraform @objectstore @op:stack @case:success @terraform-vcs
   Scenario Outline: A stack lists request history and shared runs through its current integration
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And a GitLab user "dev" with a token kept as "tok"
     And a GitLab project "acme/platform/infra" that "dev" maintains, its head of "main" kept as "initial"
@@ -188,9 +188,9 @@ Feature: VCS webhook protocol, event run budgets and request history
   Scenario: Request scope and membership are applied before the fifty-request cap
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database whose expensive budget is 200 at 100 a second
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
-    And the sibling key is exchanged through A for token "s"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
+    And the otherAccount key is exchanged through A for token "s"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And a GitLab user "dev" with a token kept as "tok"
     And a GitLab project "acme/platform/infra" that "dev" maintains, its head of "main" kept as "seed"
@@ -221,7 +221,7 @@ Feature: VCS webhook protocol, event run budgets and request history
     Then it answers a 404 problem "not-found"
     When token "s" sends "GET /api/v1/stacks/infra" through B
     Then it answers a 404 problem "not-found"
-    Given the member key is space-reader on the space "legacy"
+    Given the noRole key is space-reader on the space "legacy"
     Then stack "infra" lists requests "1" through A with token "m"
     And stack "infra" has the same requests through direct, list and search with token "m"
     When GitLab opens 60 requests on "acme/platform/infra" at commit "head" for integration "integration" through B
@@ -234,7 +234,7 @@ Feature: VCS webhook protocol, event run budgets and request history
   @vcs @op:vcsEventTriggeredRunsLimit @op:accountUpdateVCSEventTriggeredRunsLimit @case:denial
   Scenario: Operator-disabled account settings refuse authenticated event-cap reads and writes on both replicas
     Given two infraweave servers, A and B, with account settings disabled
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "GET /api/v1/vcs-event-triggered-runs-limit" through A
     Then it answers a 403 problem "feature-disabled"
     When token "h" sends "GET /api/v1/vcs-event-triggered-runs-limit" through B
@@ -250,8 +250,8 @@ Feature: VCS webhook protocol, event run budgets and request history
   @op:accountUpdateVCSEventTriggeredRunsLimit @case:denial
   Scenario: A non-admin cannot set or clear the account event run cap
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     When token "h" sends "POST /api/v1/account/update-vcs-event-triggered-runs-limit" with '{"limit":2}' through A
     Then the answer is '2'
     When token "m" sends "POST /api/v1/account/update-vcs-event-triggered-runs-limit" with '{"limit":3}' through A
@@ -263,12 +263,12 @@ Feature: VCS webhook protocol, event run budgets and request history
     And "GET /api/v1/vcs-event-triggered-runs-limit" through A with token "h" answers '2'
     And "POST /api/v1/account/update-vcs-event-triggered-runs-limit" without a credential answers a 401 problem "unauthenticated"
     And "GET /api/v1/vcs-event-triggered-runs-limit" through B with token "h" answers '2'
-    And the home account has 1 caller-attributed VCS event run limit audit entries
+    And the accountAdmin account has 1 caller-attributed VCS event run limit audit entries
 
   @op:vcsEventTriggeredRunsLimit @case:failure
   Scenario: An unavailable database fails a cap read without losing its setting
     Given two infraweave servers, A and B, on a PostgreSQL of their own
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "POST /api/v1/account/update-vcs-event-triggered-runs-limit" with '{"limit":2}' through A
     Then the answer is '2'
     When the webhook database stops
@@ -280,7 +280,7 @@ Feature: VCS webhook protocol, event run budgets and request history
   @vcs @op:accountUpdateVCSEventTriggeredRunsLimit @case:failure
   Scenario: Both event run cap bounds name the configured ceiling and leave its value intact
     Given two infraweave servers, A and B, whose VCS event run ceiling is 3
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "POST /api/v1/account/update-vcs-event-triggered-runs-limit" with '{"limit":2}' through A
     Then the answer is '2'
     When token "h" sends "POST /api/v1/account/update-vcs-event-triggered-runs-limit" with '{"limit":0}' through B
@@ -290,12 +290,12 @@ Feature: VCS webhook protocol, event run budgets and request history
     Then it answers a 422 problem "validation-failed"
     And the VCS event run limit error has reason "maximum" and names ceiling 3 at /limit
     And "GET /api/v1/vcs-event-triggered-runs-limit" through B with token "h" answers '2'
-    And the home account has 1 caller-attributed VCS event run limit audit entries
+    And the accountAdmin account has 1 caller-attributed VCS event run limit audit entries
 
   @gitlab @op:vcsIntegrationDeliveries @op:vcsIntegrationDeliveryReplay @case:success
   Scenario: An admin recovers failed GitLab processing and preserves both active and ended runs
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a GitLab user "dev" with a token kept as "tok"
     And a GitLab project "acme/platform/infra" that "dev" maintains, its head of "main" kept as "seed"
     And token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Replay","spaceID":"acme","isDefault":true}}' through A
@@ -324,7 +324,7 @@ Feature: VCS webhook protocol, event run budgets and request history
     And delivery "delivery" generation 1 settles with 1 newly created runs
     And the only "TRACKED" event run for commit "head" is kept as "run"
     And stack "infra" has exactly 1 event runs for commit "head"
-    And the home account has 1 caller-attributed delivery replay audits
+    And the accountAdmin account has 1 caller-attributed delivery replay audits
     And token "h" eventually reads the run "run" in the state "READY" through B
     When token "h" replays delivery "delivery" of integration "integration" with key "dedup-active" through B
     Then it answers 202
@@ -337,13 +337,13 @@ Feature: VCS webhook protocol, event run budgets and request history
     Then it answers 202
     And delivery "delivery" generation 3 settles with 0 newly created runs
     And stack "infra" has exactly 1 event runs for commit "head"
-    And the home account has 3 caller-attributed delivery replay audits
+    And the accountAdmin account has 3 caller-attributed delivery replay audits
     And no GitLab webhook token reaches retained rows or server logs
 
   @gitlab @op:vcsIntegrationDeliveries @case:success
   Scenario: Delivery search pages newest first and returns metadata only
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a GitLab user "dev" with a token kept as "tok"
     And a GitLab project "acme/platform/infra" that "dev" maintains, its head of "main" kept as "seed"
     And token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Pages","spaceID":"acme"}}' through A
@@ -367,8 +367,8 @@ Feature: VCS webhook protocol, event run budgets and request history
   @gitlab @op:vcsIntegrationDeliveries @op:vcsIntegrationDeliveryReplay @case:denial
   Scenario: Delivery metadata and replay require the integration's admin action
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And a GitLab user "dev" with a token kept as "tok"
     And token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Private","spaceID":"acme"}}' through A
     And it answers 201
@@ -377,17 +377,17 @@ Feature: VCS webhook protocol, event run budgets and request history
     Then it answers a 404 problem "not-found"
     When token "m" sends "POST /api/v1/vcs-integrations/{integration}/deliveries/01ARZ3NDEKTSV4RRFFQ69G5FAV/replay" through A
     Then it answers a 404 problem "not-found"
-    Given the member key is space-reader on the space "acme"
+    Given the noRole key is space-reader on the space "acme"
     When token "m" lists integration "integration" deliveries with page size 1 after "" through B
     Then it answers a 403 problem "forbidden"
     When token "m" sends "POST /api/v1/vcs-integrations/{integration}/deliveries/01ARZ3NDEKTSV4RRFFQ69G5FAV/replay" through A
     Then it answers a 403 problem "forbidden"
-    And the home account has 0 caller-attributed delivery replay audits
+    And the accountAdmin account has 0 caller-attributed delivery replay audits
 
   @gitlab @op:vcsIntegrationDeliveries @case:failure
   Scenario: Delivery search refuses malformed cursors and missing integrations
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a GitLab user "dev" with a token kept as "tok"
     And token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Pages","spaceID":"acme"}}' through A
     And it answers 201
@@ -402,7 +402,7 @@ Feature: VCS webhook protocol, event run budgets and request history
   @gitlab @op:vcsIntegrationDeliveryReplay @case:failure
   Scenario: An elapsed inbox TTL refuses replay before the expiry sweep deletes the body
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a GitLab user "dev" with a token kept as "tok"
     And a GitLab project "acme/platform/infra" that "dev" maintains, its head of "main" kept as "seed"
     And token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Expired","spaceID":"acme"}}' through A
@@ -417,12 +417,12 @@ Feature: VCS webhook protocol, event run budgets and request history
     When token "h" replays delivery "delivery" of integration "integration" with key "expired" through B
     Then it answers a 409 problem "invalid-state"
     And delivery "delivery" keeps replay generation 0
-    And the home account has 0 caller-attributed delivery replay audits
+    And the accountAdmin account has 0 caller-attributed delivery replay audits
 
   @gitlab @op:vcsIntegrationDeliveryReplay @case:failure
   Scenario: A rotated-out signature and a missing delivery refuse replay
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a GitLab user "dev" with a token kept as "tok"
     And a GitLab project "acme/platform/infra" that "dev" maintains, its head of "main" kept as "seed"
     And token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Rotated","spaceID":"acme"}}' through A
@@ -442,12 +442,12 @@ Feature: VCS webhook protocol, event run budgets and request history
     And delivery "delivery" keeps replay generation 0
     When token "h" sends "POST /api/v1/vcs-integrations/{integration}/deliveries/01ARZ3NDEKTSV4RRFFQ69G5FAV/replay" through B
     Then it answers a 404 problem "not-found"
-    And the home account has 0 caller-attributed delivery replay audits
+    And the accountAdmin account has 0 caller-attributed delivery replay audits
 
   @gitlab @op:vcsIntegrationDeliveryReplay @case:failure
   Scenario: A genuine pending job prevents replay even before any worker claims it
     Given two infraweave servers, A and B, with inbox workers paused
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a GitLab user "dev" with a token kept as "tok"
     And a GitLab project "acme/platform/infra" that "dev" maintains, its head of "main" kept as "seed"
     And token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Pending","spaceID":"acme"}}' through A
@@ -462,14 +462,14 @@ Feature: VCS webhook protocol, event run budgets and request history
     When token "h" replays delivery "delivery" of integration "integration" with key "pending" through B
     Then it answers a 409 problem "invalid-state"
     And delivery "delivery" keeps replay generation 0
-    And the home account has 0 caller-attributed delivery replay audits
+    And the accountAdmin account has 0 caller-attributed delivery replay audits
 
   # ref: decision 0012 D9/D17/D18; decision 0021; report 28
   @gitlab @objectstore @op:stackSearchRunIgnoredTriggers @case:success
   Scenario: Path and tag ignores survive entitlement changes, delivery replay and account cleanup
     Given two infraweave servers, A and B, on one database, with an operator key
     And the operator key is exchanged through A for token "op"
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a GitLab user "dev" with a token kept as "tok"
     And a GitLab project "acme/platform/infra" that "dev" maintains, its head of "main" kept as "initial"
     And the GitLab project "acme/platform/infra" commits files on "main" as "seed":
@@ -486,7 +486,7 @@ Feature: VCS webhook protocol, event run budgets and request history
     And it answers 201
     And token "h" eventually reads the stack "beta" tracking the commit kept as "seed" through B
     And token "op" turns billing on through A
-    And token "op" gives the home organization a seeded tier with "stacks" lacking "ignored-runs" through B
+    And token "op" gives the accountAdmin organization a seeded tier with "stacks" lacking "ignored-runs" through B
     When the GitLab project "acme/platform/infra" commits files on "main" as "outside":
       | outside.txt | outside-only |
     And GitLab pushes "outsidePush" for integration "integration" from "seed" to "outside" on "main" through A
@@ -497,7 +497,7 @@ Feature: VCS webhook protocol, event run budgets and request history
     When token "h" searches ignored triggers of stack "alpha" with '{}' through B
     Then it answers a 403 problem "feature-not-in-tier"
     And the problem lists the catalogue tiers holding "ignored-runs"
-    When token "op" gives the home organization a seeded tier with "stacks" holding "ignored-runs" through A
+    When token "op" gives the accountAdmin organization a seeded tier with "stacks" holding "ignored-runs" through A
     And token "h" searches ignored triggers of stack "alpha" with '{}' through B
     Then the ignored-trigger answer has 1 records for commit "outside" with reason "NO_AFFECTED_FILES_IN_PROJECT_ROOT" and tag ""
     When GitLab tags commit "outside" as "release-one" in delivery "firstTag" for integration "integration" through B
@@ -530,15 +530,15 @@ Feature: VCS webhook protocol, event run budgets and request history
     And GitLab push "afterDelete" for integration "integration" settles with 0 runs and 1 stack jobs
     And the deleted stack "alpha" has no ignored triggers
     And stack "beta" has exactly 2 stored ignored triggers
-    Given the sibling key is exchanged through A for token "s"
+    Given the otherAccount key is exchanged through A for token "s"
     When "POST /api/v1/account/toggle-deletion-mark" through A with token "h" and '{"reason":"cleanup proof"}' answers 'true'
     And "POST /api/v1/account/confirm-delete" through B with token "h" answers 'true'
-    Then the home account has no retained ignored triggers
+    Then the accountAdmin account has no retained ignored triggers
 
   @gitlab @objectstore @op:stackSearchRunIgnoredTriggers @case:success
   Scenario: Only a capped tracked-branch push records a run-limit ignore
     Given two infraweave servers, A and B, on one database, with an operator key
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a GitLab user "dev" with a token kept as "tok"
     And a GitLab project "acme/platform/infra" that "dev" maintains, its head of "main" kept as "initial"
     And the GitLab project "acme/platform/infra" commits files on "main" as "seed":
@@ -582,7 +582,7 @@ Feature: VCS webhook protocol, event run budgets and request history
   @gitlab @objectstore @op:stackSearchRunIgnoredTriggers @case:denial
   Scenario: Hidden stacks stay hidden and readers cannot read ignored-trigger history
     Given two infraweave servers, A and B, on one database, with an operator key
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a GitLab user "dev" with a token kept as "tok"
     And a GitLab project "acme/platform/infra" that "dev" maintains, its head of "main" kept as "initial"
     And the GitLab project "acme/platform/infra" commits files on "main" as "seed":
@@ -595,21 +595,21 @@ Feature: VCS webhook protocol, event run budgets and request history
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Alpha","namespace":"acme/platform","repository":"infra","branch":"main","provider":"GITLAB","space":"acme","projectRoot":"root","vendorConfig":{"terraform":{}}},"manageState":true}' through A
     And it answers 201
     And token "h" eventually reads the stack "alpha" tracking the commit kept as "seed" through B
-    And the member key is exchanged through B for token "m"
+    And the noRole key is exchanged through B for token "m"
     When token "m" searches ignored triggers of stack "alpha" with '{}' through A
     Then it answers a 404 problem "not-found"
-    Given the member key is space-reader on the space "acme"
+    Given the noRole key is space-reader on the space "acme"
     When token "m" searches ignored triggers of stack "alpha" with '{}' through B
     Then it answers a 403 problem "forbidden"
     When "GET /api/v1/stacks/alpha/search-run-ignored-triggers?input=%7B%7D" with no credential through A answers a 401 problem "unauthenticated"
-    Given the member key is space-admin on the space "acme"
+    Given the noRole key is space-admin on the space "acme"
     When token "m" searches ignored triggers of stack "alpha" with '{}' through A
     Then the ignored-trigger answer has 0 records and keeps cursor "empty"
 
   @gitlab @objectstore @op:stackSearchRunIgnoredTriggers @case:failure
   Scenario: Invalid ignored-trigger search cursors and filters are refused
     Given two infraweave servers, A and B, on one database, with an operator key
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a GitLab user "dev" with a token kept as "tok"
     And a GitLab project "acme/platform/infra" that "dev" maintains, its head of "main" kept as "initial"
     And the GitLab project "acme/platform/infra" commits files on "main" as "seed":
@@ -633,8 +633,8 @@ Feature: VCS webhook protocol, event run budgets and request history
   Scenario Outline: A renamed GitLab project keeps every matching branch and plans its next push on the new source
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the sibling key is exchanged through B for token "s"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the otherAccount key is exchanged through B for token "s"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And token "h" eventually reads the OpenTofu versions through B as the fixture's stable releases newest first
     And a GitLab user "dev" with a token kept as "tok"
@@ -720,7 +720,7 @@ Feature: VCS webhook protocol, event run budgets and request history
   @github @case:success
   Scenario Outline: GitHub repository and owner rename events repoint only their integration without changing local tenancy
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a GitHub lifecycle App "app" is installed on "acme"
     And token "h" sends "POST /api/v1/github-enterprise-integrations" with '{"apiHost":"{githubHost}","appID":"{appID}","privateKey":"{appKey}","webhookSecret":"{appWebhookSecret}","customInput":{"name":"Lifecycle","spaceID":"acme","isDefault":true}}' through A
     And it answers 201
@@ -773,7 +773,7 @@ Feature: VCS webhook protocol, event run budgets and request history
   Scenario Outline: GitHub installation unavailability fails before provider calls and restoration permits a real plan
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And token "h" eventually reads the OpenTofu versions through B as the fixture's stable releases newest first
     And a GitHub lifecycle App "app" is installed on "acme"
@@ -830,7 +830,7 @@ Feature: VCS webhook protocol, event run budgets and request history
   @github @op:vcsIntegrationTest @case:success @case:failure
   Scenario: GitHub repository membership and authoritative installation refresh control source availability
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a GitHub lifecycle App "app" is installed on "acme"
     And token "h" sends "POST /api/v1/github-enterprise-integrations" with '{"apiHost":"{githubHost}","appID":"{appID}","privateKey":"{appKey}","webhookSecret":"{appWebhookSecret}","customInput":{"name":"Lifecycle","spaceID":"acme","isDefault":true}}' through A
     And it answers 201
@@ -876,7 +876,7 @@ Feature: VCS webhook protocol, event run budgets and request history
   Scenario Outline: Real lab pushes deliver tracked and proposed runs while request comments start nothing
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"acme","certificateSigningRequest":"{csr}"}' through A
@@ -928,7 +928,7 @@ Feature: VCS webhook protocol, event run budgets and request history
   Scenario Outline: Every provider verifies pushes and creates tracked and proposed runs exactly once
     Given the release indexes serve the recorded fixtures
     And two event replicas where only A consumes the VCS inbox
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"acme","certificateSigningRequest":"{csr}"}' through A

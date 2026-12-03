@@ -9,9 +9,9 @@ Feature: Public policy evidence enforces ownership before opening sealed inputs
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database, with an operator key
     And the operator key is exchanged through A for token "op"
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
-    And the member key is exchanged through A for token "m"
+    And the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And a certificate signing request for a P-256 key is kept as "csr"
@@ -25,8 +25,8 @@ Feature: Public policy evidence enforces ownership before opening sealed inputs
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Hidden","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"{team}"},"manageState":false}' through A
     And token "h" eventually reads the stack "infra" tracking the commit kept as "seed" through A
 
-    And the member key is exchanged through B for token "m"
-    And the sibling key is exchanged through A for token "s"
+    And the noRole key is exchanged through B for token "m"
+    And the otherAccount key is exchanged through A for token "s"
 
   @op:policyEvaluationSample @op:policySearchEvaluationRecords @op:policySearchEvaluationRecordSuggestions @op:policyInputCaptures @op:policyInputCapture @op:runPolicyReceiptSample @case:success @case:denial @case:failure
   Scenario: All six evidence routes enforce current ownership root administration and expiry across replicas
@@ -42,7 +42,7 @@ Feature: Public policy evidence enforces ownership before opening sealed inputs
     And public evidence handles for run "run" and policy "guard" are kept through B
     And token "h" reads all six evidence operations for run "run" and policy "guard" as "root" through A
     And token "m" reads all six evidence operations for run "run" and policy "guard" as "unbound" through B
-    When the member key is space-admin on the space "legacy"
+    When the noRole key is space-admin on the space "legacy"
     Then token "m" reads all six evidence operations for run "run" and policy "guard" as "child-admin" through A
     And token "s" reads all six evidence operations for run "run" and policy "guard" as "foreign" through B
     And metadata evidence operations reject invalid typed filters through A

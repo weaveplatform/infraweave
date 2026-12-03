@@ -14,15 +14,15 @@ Feature: Runs are retried, promoted, discarded together and commented on
   RUN_DISCARD on the stack's space. A caller who
   reads a run comments on it, and the run answers its comments oldest
   first. A stack the caller cannot read, or another account's, answers as
-  one that does not exist. The home key is space-admin on the account's
-  top space; the member key holds only the bindings a scenario gives it.
+  one that does not exist. The accountAdmin key is space-admin on the account's
+  top space; the noRole key holds only the bindings a scenario gives it.
   Stack infra lives in legacy and stack hidden in team.
   ref: decision 0008
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And a Gitea repository "infra" with the files:
       | main.tf | terraform {} |
     And the head of "main" of "infra" is kept as "seed"
@@ -56,11 +56,11 @@ Feature: Runs are retried, promoted, discarded together and commented on
     And token "h" sends "POST /api/v1/stacks/infra/runs/{tracked}/cancel" with '{}' through A
     When token "m" sends "POST /api/v1/stacks/infra/runs/{tracked}/retry" through B
     Then it answers a 404 problem "not-found"
-    Given the member key is space-reader on the space "legacy"
+    Given the noRole key is space-reader on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/runs/{tracked}/retry" through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"RUN_RETRY_BLOCKING"'
-    Given the member key is space-writer on the space "legacy"
+    Given the noRole key is space-writer on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/runs/{tracked}/retry" through B
     Then it answers 200
     And the answer's type is '"TRACKED"'
@@ -134,11 +134,11 @@ Feature: Runs are retried, promoted, discarded together and commented on
     And the answer's id names "proposal"
     When token "m" sends "POST /api/v1/stacks/infra/runs/{proposal}/promote" through B
     Then it answers a 404 problem "not-found"
-    Given the member key is space-reader on the space "legacy"
+    Given the noRole key is space-reader on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/runs/{proposal}/promote" through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"RUN_PROMOTE"'
-    Given the member key is space-writer on the space "legacy"
+    Given the noRole key is space-writer on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/runs/{proposal}/promote" through B
     Then it answers 200
 
@@ -164,11 +164,11 @@ Feature: Runs are retried, promoted, discarded together and commented on
   Scenario: Discarding all needs RUN_DISCARD, which a space reader lacks
     When token "m" sends "POST /api/v1/stacks/infra/runs/discard-all" with '{}' through A
     Then it answers a 404 problem "not-found"
-    Given the member key is space-reader on the space "legacy"
+    Given the noRole key is space-reader on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/runs/discard-all" with '{}' through B
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"RUN_DISCARD"'
-    Given the member key is space-writer on the space "legacy"
+    Given the noRole key is space-writer on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/runs/discard-all" with '{}' through A
     Then it answers 200
 
@@ -186,7 +186,7 @@ Feature: Runs are retried, promoted, discarded together and commented on
     When token "h" sends "POST /api/v1/stacks/infra/runs/{proposal}/comment" with '{"body":"Looks good."}' through B
     Then it answers 200
     And the answer's body is '"Looks good."'
-    Given the member key is space-reader on the space "legacy"
+    Given the noRole key is space-reader on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/runs/{proposal}/comment" with '{"body":"Ship it."}' through A
     Then it answers 200
     When token "h" sends "GET /api/v1/runs/{proposal}" through B
@@ -199,7 +199,7 @@ Feature: Runs are retried, promoted, discarded together and commented on
     And token "h" sends "POST /api/v1/roles" with '{"name":"Viewers","actions":["SPACE_READ"]}' through B
     When token "m" sends "POST /api/v1/stacks/infra/runs/{proposal}/comment" with '{"body":"Hello"}' through A
     Then it answers a 404 problem "not-found"
-    Given the member key is viewers on the space "legacy"
+    Given the noRole key is viewers on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/runs/{proposal}/comment" with '{"body":"Hello"}' through B
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"RUN_COMMENT"'

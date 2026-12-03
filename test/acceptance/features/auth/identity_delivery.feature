@@ -3,8 +3,8 @@ Feature: Organization identity providers end to end
   An organization signs its people in through its own identity providers,
   and each of its accounts admits them through its own admission. Two
   application replicas share one database, and the organization holds two
-  OIDC providers and a SAML provider, each enabled. The home account admits
-  through its managed user groups, the sibling account through a login
+  OIDC providers and a SAML provider, each enabled. The accountAdmin account admits
+  through its managed user groups, the otherAccount account through a login
   policy, and a third account, created by an organization admin, through
   neither. One sign-in reaches exactly the accounts whose admission admits
   the member, on either replica, and the third answers not found. A
@@ -20,13 +20,13 @@ Feature: Organization identity providers end to end
 
   Background:
     Given two infraweave servers, A and B, on one database, trusting the scenario's OIDC issuers and SAML identity provider, with an expensive budget of 60
-    And the home organization has the OIDC provider "okta" at the in-process issuer, enabled with the admin login "root"
-    And the home organization has the OIDC provider "entra" at the in-process issuer, enabled with the admin login "root"
-    And the home organization has the SAML provider "adfs" with the NameID format "PERSISTENT", enabled with the admin login "root"
-    And the home key is exchanged through A for token "h"
-    And the sibling key is exchanged through B for token "s"
-    And the home account's member has a browser session, admitted to home alone
-    And the home account's member holds organization-admin
+    And the accountAdmin organization has the OIDC provider "okta" at the in-process issuer, enabled with the admin login "root"
+    And the accountAdmin organization has the OIDC provider "entra" at the in-process issuer, enabled with the admin login "root"
+    And the accountAdmin organization has the SAML provider "adfs" with the NameID format "PERSISTENT", enabled with the admin login "root"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the otherAccount key is exchanged through B for token "s"
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the accountAdmin account's member holds organization-admin
     And the browser asks through A for a CLI token sealed to a new RSA key, as token "adm"
     And the member "alice" is kept as "alice"
     And token "adm" sends "POST /api/v1/organization/accounts" with '{"slug":"acme-ops","name":"Ops","admin":"{alice}"}' through B
@@ -44,34 +44,34 @@ Feature: Organization identity providers end to end
     When the browser signs in through the provider "adfs" at A
     Then the browser's session is "nora"'s, signed in through "adfs" with the teams "platform"
     And the browser's account switcher through B lists "acme, acme-dev"
-    When the browser switches to the home account through B
+    When the browser switches to the accountAdmin account through B
     Then the browser's read of the space "legacy" through A allows exactly the role "space-reader"'s actions
-    When the browser switches to the sibling account through A
+    When the browser switches to the otherAccount account through A
     Then the browser's read of the space "legacy" through B allows exactly the role "space-writer"'s actions
     When the browser sends "POST /api/v1/auth/session/account" with '{"account":"{ops}"}' through B
     Then it answers a 404 problem "not-found"
     Given the provider "okta" signs in "nora-oidc" next with the claims '{"preferred_username":"nora-oidc","groups":["Platform"]}'
     When the browser signs in through the provider "okta" at B
     Then the browser's account switcher through A lists no account
-    And switching the browser to the home account through B answers a 404 problem "not-found"
-    And switching the browser to the sibling account through A answers a 404 problem "not-found"
+    And switching the browser to the accountAdmin account through B answers a 404 problem "not-found"
+    And switching the browser to the otherAccount account through A answers a 404 problem "not-found"
     When the browser sends "POST /api/v1/auth/session/account" with '{"account":"{ops}"}' through A
     Then it answers a 404 problem "not-found"
     When the browser sends "GET /auth/saml/no-such-organization/metadata" through B
     Then it answers 404
 
   Scenario: Two unlinked identities of one person hold two seats, and once linked they hold one
-    Given the home organization's live members are counted
+    Given the accountAdmin organization's live members are counted
     And the usage read through A with token "adm" counts 2 seats in "acme" and 1 in "acme-dev"
     And the provider "okta" signs in "ada-sub" next with the claims '{"preferred_username":"ada","groups":["platform"]}'
     And the browser signs in through the provider "okta" at A
-    And the browser switches to the home account through B
+    And the browser switches to the accountAdmin account through B
     And the provider "entra" signs in "ada-ent" next with the claims '{"preferred_username":"ada2","groups":["platform"]}'
     And the browser signs in through the provider "entra" at B
-    And the browser switches to the home account through A
+    And the browser switches to the accountAdmin account through A
     Then the member "ada" is active with 1 identity
     And the member "ada2" is active with 1 identity
-    And the home organization has 2 more live members than counted
+    And the accountAdmin organization has 2 more live members than counted
     And the usage read through B with token "adm" counts 4 seats in "acme" and 1 in "acme-dev"
     Given the member "ada" is kept as "ada"
     And the member "ada2" is kept as "ada2"
@@ -86,15 +86,15 @@ Feature: Organization identity providers end to end
     Then the sign-in sends the browser back to the link "lk"
     And the member "ada" is active with 2 identities
     And no member "ada2" exists
-    And the home organization has 1 more live member than counted
+    And the accountAdmin organization has 1 more live member than counted
     And the usage read through A with token "adm" counts 3 seats in "acme" and 1 in "acme-dev"
-    When the browser switches to the home account through B
+    When the browser switches to the accountAdmin account through B
     And the browser sends "GET /api/v1/viewer" through A
     Then the answer's identity is '{"id":"{ada}","federations":[{"provider":"OIDC","externalID":"ada-sub","externalUsername":"ada"},{"provider":"OIDC","externalID":"ada-ent","externalUsername":"ada2"}]}'
     Given the provider "entra" signs in "ada-ent" next with the claims '{"preferred_username":"ada2","groups":["platform"]}'
     When the browser signs in through the provider "entra" at A
     Then the browser's session is "ada2"'s, signed in through "entra" with the teams "platform"
-    And the home organization has 1 more live member than counted
+    And the accountAdmin organization has 1 more live member than counted
     And the usage read through B with token "adm" counts 3 seats in "acme" and 1 in "acme-dev"
 
   Scenario: SCIM provisioning, group assignment, sign-in and deactivation each change the member's access in every account
@@ -122,7 +122,7 @@ Feature: Organization identity providers end to end
     Given the provider "adfs" signs in "nora" next with the claims '{"Teams":["platform"]}'
     When the browser signs in through the provider "adfs" at A
     Then the browser's account switcher through B lists "acme, acme-dev"
-    When the browser switches to the home account through A
+    When the browser switches to the accountAdmin account through A
     And token "h" sends "GET /api/v1/managed-users/{nora}" through B
     Then the answer's scimGroupMemberships is '["platform"]'
     And the answer's latestGroups is '["platform"]'
@@ -130,7 +130,7 @@ Feature: Organization identity providers end to end
     Then it answers 201
     And the answer's key is the key "laptop"
     And the key "laptop" exchanges through A for token "p"
-    When the browser switches to the sibling account through B
+    When the browser switches to the otherAccount account through B
     And the browser asks through A for a CLI token sealed to a new RSA key, as token "cli"
     Then the viewer through B with token "cli" answers 200
     And the viewer through A with token "p" answers 200

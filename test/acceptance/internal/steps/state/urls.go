@@ -199,7 +199,7 @@ func (u *urlSteps) refused(ctx context.Context, name, replica, status, slug stri
 }
 
 // stackCurrent checks that the URL kept as name serves, with no
-// credential, the current version of the default workspace of the home
+// credential, the current version of the default workspace of the accountAdmin
 // account's stack slug, as its SHA-256 records it.
 func (u *urlSteps) stackCurrent(ctx context.Context, name, replica, slug string) error {
 	url, err := u.at(name, replica)
@@ -219,7 +219,7 @@ func (u *urlSteps) stackCurrent(ctx context.Context, name, replica, slug string)
 		JOIN state_workspaces w ON w.account_id = s.account_id AND w.stack_id = s.id AND w.name = ''
 		JOIN managed_state_versions v ON v.account_id = w.account_id AND v.id = w.current_version_id
 		WHERE s.account_id = $1 AND s.slug = $2`,
-		[]any{harness.UUIDOf(harness.Home.Account), slug}, &sum); err != nil {
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), slug}, &sum); err != nil {
 		return err
 	}
 	if got := sha256.Sum256(r.Body); !bytes.Equal(got[:], sum) {

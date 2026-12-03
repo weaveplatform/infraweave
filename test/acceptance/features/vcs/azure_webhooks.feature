@@ -11,7 +11,7 @@ Feature: Azure DevOps service hook intake
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And an Azure DevOps user "dev" with a personal access token kept as "tok"
     And an Azure DevOps repository "Platform/infra" that "dev" administers, its head of "main" kept as "seed"
     And token "h" sends "POST /api/v1/azure-dev-ops-repo-integrations" with '{"organizationURL":"{azureDevOpsOrg}","personalAccessToken":"{tok}","customInput":{"name":"Hooks","spaceID":"acme","isDefault":true}}' through A

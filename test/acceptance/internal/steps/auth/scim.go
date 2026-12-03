@@ -265,7 +265,7 @@ func (s *scimSteps) scimAnswer(status int) error {
 
 func (s *scimSteps) noMember(ctx context.Context, login string) error {
 	n, err := s.w.Number(ctx, fmt.Sprintf(`SELECT count(*) FROM members WHERE organization_id = '%s' AND login = %s`,
-		harness.UUIDOf(harness.Home.Org), harness.Literal(login)))
+		harness.UUIDOf(harness.AccountAdmin.Org), harness.Literal(login)))
 	if err != nil {
 		return err //nolint:wrapcheck // names the query
 	}
@@ -275,12 +275,12 @@ func (s *scimSteps) noMember(ctx context.Context, login string) error {
 	return nil
 }
 
-// nameProvider names the home organization's identity provider as
+// nameProvider names the accountAdmin organization's identity provider as
 // {name}, for the identity provider operations.
 func (s *scimSteps) nameProvider(ctx context.Context, provider, name string) error {
 	var id kernel.ULID
 	if err := s.w.Row(ctx, `SELECT id FROM identity_providers WHERE organization_id = $1 AND name = $2`,
-		[]any{harness.UUIDOf(harness.Home.Org), provider}, &id); err != nil {
+		[]any{harness.UUIDOf(harness.AccountAdmin.Org), provider}, &id); err != nil {
 		return err //nolint:wrapcheck // names the query
 	}
 	s.w.IDs[name] = id.String()

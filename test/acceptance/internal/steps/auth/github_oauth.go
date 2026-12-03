@@ -23,7 +23,7 @@ import (
 )
 
 // gitHubSignInSteps sign the scenario's browser and clients in to the
-// home organization through its GitHub OAuth provider, whose GitHub is
+// accountAdmin organization through its GitHub OAuth provider, whose GitHub is
 // githubfake: at github.com, which the servers reach through a proxy
 // that tunnels github.com and api.github.com to the fake, or at a GitHub
 // Enterprise Server's base URL, the fake's own. The servers trust either
@@ -57,7 +57,7 @@ func (g *gitHubSignInSteps) register(sc *godog.ScenarioContext) {
 		g.servers)
 	sc.Step(`^the GitHub user "([\w-]+)" is (an admin|a member|a pending member|no member) of the GitHub organization(?: in the teams "([^"]*)")?$`,
 		g.user)
-	sc.Step(`^the home organization's GitHub provider is disabled$`, g.disable)
+	sc.Step(`^the accountAdmin organization's GitHub provider is disabled$`, g.disable)
 	sc.Step(`^the browser starts signing in through GitHub at ([AB])$`, g.startAt)
 	sc.Step(`^GitHub signs "([\w-]+)" in and sends the browser back to ([AB])$`, g.backTo)
 	sc.Step(`^the browser brings the GitHub callback to ([AB]) again$`, g.again)
@@ -83,9 +83,9 @@ func (g *gitHubSignInSteps) register(sc *godog.ScenarioContext) {
 
 // servers starts the fake GitHub, and the proxy for github.com's layout,
 // and the scenario's two servers trusting it, with the operator key, then
-// seeds the tenants and the home organization's enabled default GitHub
+// seeds the tenants and the accountAdmin organization's enabled default GitHub
 // OAuth provider for gitHubOrganization, its secret sealed as the API
-// seals it and its enabling admin root, whom GitHub has no user of. The scenario's IDs gain {org}, the home organization's slug.
+// seals it and its enabling admin root, whom GitHub has no user of. The scenario's IDs gain {org}, the accountAdmin organization's slug.
 func (g *gitHubSignInSteps) servers(ctx context.Context, layout string) error {
 	w := g.w
 	g.fake = githubfake.New()
@@ -121,7 +121,7 @@ func (g *gitHubSignInSteps) servers(ctx context.Context, layout string) error {
 	if err != nil {
 		return err
 	}
-	for _, t := range []harness.Tenant{harness.Home, harness.Sibling} {
+	for _, t := range []harness.Tenant{harness.AccountAdmin, harness.OtherAccount} {
 		if err := t.Seed(ctx, db); err != nil {
 			return err //nolint:wrapcheck // names the query
 		}
@@ -152,11 +152,11 @@ func (g *gitHubSignInSteps) provider(ctx context.Context, base string) error {
 	if _, err := g.w.Query(ctx, fmt.Sprintf(`INSERT INTO identity_providers (organization_id, id,
 			kind, name, settings, secret_sealed, is_default, enabled_at, admin_login)
 		VALUES ('%s', '%s', 'GITHUB_OAUTH', 'GitHub', %s, '\x%s', true, now(), 'root')`,
-		harness.UUIDOf(harness.Home.Org), harness.UUIDOf(g.id),
+		harness.UUIDOf(harness.AccountAdmin.Org), harness.UUIDOf(g.id),
 		harness.Literal(string(settings)), hex.EncodeToString(sealed))); err != nil {
 		return err //nolint:wrapcheck // names the query
 	}
-	g.w.IDs["org"] = harness.Home.OrgSlug
+	g.w.IDs["org"] = harness.AccountAdmin.OrgSlug
 	g.w.IDs["github"] = g.id
 	return nil
 }
@@ -212,7 +212,7 @@ func (g *gitHubSignInSteps) browse(ctx context.Context, replica, path string) er
 }
 
 func (g *gitHubSignInSteps) startAt(ctx context.Context, replica string) error {
-	if err := g.browse(ctx, replica, "/auth/login/"+harness.Home.OrgSlug+"/"+g.id); err != nil {
+	if err := g.browse(ctx, replica, "/auth/login/"+harness.AccountAdmin.OrgSlug+"/"+g.id); err != nil {
 		return err
 	}
 	g.start = g.w.Last()
@@ -257,11 +257,11 @@ func (g *gitHubSignInSteps) again(ctx context.Context, replica string) error {
 	return g.browse(ctx, replica, g.callback.RequestURI())
 }
 
-// redirect sends oauthRedirect for the home organization, through the
+// redirect sends oauthRedirect for the accountAdmin organization, through the
 // browser or from a client holding no cookie, and keeps the answer's
 // temporary token as {temporaryToken} and its state as {state}.
 func (g *gitHubSignInSteps) redirect(ctx context.Context, who, replica string) error {
-	path := "/api/v1/auth/github/redirect?organization=" + harness.Home.OrgSlug
+	path := "/api/v1/auth/github/redirect?organization=" + harness.AccountAdmin.OrgSlug
 	var (
 		r   harness.Response
 		err error

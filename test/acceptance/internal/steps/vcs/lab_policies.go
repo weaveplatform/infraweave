@@ -89,7 +89,7 @@ func (s *liveLabSteps) policyEvidence(ctx context.Context, name string, table *g
 		}
 		var owners int
 		if err := s.w.Row(ctx, `SELECT count(*) FROM run_flags WHERE account_id=$1 AND run_id=$2 AND policy_id=$3 AND flag=$4`,
-			[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(run.Id), harness.UUIDOf(s.w.IDs[key]), flag}, &owners); err != nil {
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(run.Id), harness.UUIDOf(s.w.IDs[key]), flag}, &owners); err != nil {
 			return err
 		}
 		if owners != 1 {
@@ -101,7 +101,7 @@ func (s *liveLabSteps) policyEvidence(ctx context.Context, name string, table *g
 	flags = slices.Compact(flags)
 	var owners int
 	if err := s.w.Row(ctx, `SELECT count(*) FROM run_flags WHERE account_id=$1 AND run_id=$2`,
-		[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(run.Id)}, &owners); err != nil {
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(run.Id)}, &owners); err != nil {
 		return err
 	}
 	if owners != len(table.Rows)-1 {

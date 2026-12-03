@@ -19,7 +19,7 @@ Feature: A Docker launcher's phase-scoped inputs reach only the phases they are 
   and the tool's verified release, and neither carries an input. An
   initialization command helper receives none of them. The repository's
   probe.sh prints what its phase sees without printing a scoped file. The
-  release indexes serve the recorded fixtures; the home key is
+  release indexes serve the recorded fixtures; the accountAdmin key is
   space-admin on the account's top space.
   ref: decision 0008
   ref: decision 0013
@@ -27,7 +27,7 @@ Feature: A Docker launcher's phase-scoped inputs reach only the phases they are 
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:
       | main.tf  | resource "terraform_data" "this" {\n  input = "phase-inputs"\n}\n |

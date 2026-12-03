@@ -101,7 +101,7 @@ Feature: Organization accounts, members and keys
 
   @op:organizationAccounts @op:organizationUsage @case:denial
   Scenario: An account API key's token is refused on the tag
-    When the home key is exchanged through B for token "h"
+    When the accountAdmin key is exchanged through B for token "h"
     And token "h" sends "GET /api/v1/organization/accounts" through A
     Then it answers a 401 problem "unauthenticated"
     When token "h" sends "GET /api/v1/organization/usage" through B
@@ -109,8 +109,8 @@ Feature: Organization accounts, members and keys
 
   @op:organization @op:organizationUpdate @op:organizationAccountCreate @op:organizationAccountDelete @op:organizationAccountClaim @op:organizationMembers @op:organizationMemberDeactivate @op:organizationAdminGrant @op:organizationAdminRevoke @case:denial
   Scenario: An account admin without the organization role is refused every admin operation, naming the role's action
-    Given the home account's member has a browser session, admitted to home alone
-    And the home account's member is "alice"
+    Given the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the accountAdmin account's member is "alice"
     When the browser sends "GET /api/v1/organization" through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"ORGANIZATION_ADMIN"'

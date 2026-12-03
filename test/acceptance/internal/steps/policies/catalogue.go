@@ -163,7 +163,7 @@ func registerCatalogue(sc *godog.ScenarioContext, w *harness.World) {
 			if err := w.Row(
 				ctx,
 				`SELECT template_origin FROM policies WHERE account_id=$1 AND id=$2`,
-				[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(stored.Id)},
+				[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(stored.Id)},
 				&origin,
 			); err != nil {
 				return err

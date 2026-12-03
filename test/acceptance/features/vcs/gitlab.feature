@@ -6,14 +6,14 @@ Feature: GitLab integrations
   it through the integration it names or its provider's default. A user
   browses the projects and branches of an integration its spaces reach,
   and finds the stacks that use it. The scenarios' GitLab is an in-process
-  fake at {gitlabHost}. The home key is space-admin on the account's top
-  space; the member key holds only the bindings a scenario gives it. Space
+  fake at {gitlabHost}. The accountAdmin key is space-admin on the account's top
+  space; the noRole key holds only the bindings a scenario gives it. Space
   team inherits from the top space.
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And a GitLab user "dev" with a token kept as "tok"
@@ -67,7 +67,7 @@ Feature: GitLab integrations
 
   @op:gitlabIntegrationCreate @op:gitlabIntegration @op:gitlabIntegrationUpdate @op:gitlabIntegrationDelete @op:gitlabIntegrationTest @case:denial
   Scenario: A reader of a space sees its integrations without their secrets, and changes nothing
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     When token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Lab","spaceID":"{team}"}}' through A
     Then the answer's id names "g"
     When token "m" sends "GET /api/v1/gitlab-integrations/{g}" through B
@@ -146,7 +146,7 @@ Feature: GitLab integrations
 
   @op:gitlabIntegrationCreate @op:repositories @op:branches @op:vcsIntegrationSearchUsers @op:vcsIntegrationSearchUsersSuggestions @case:denial
   Scenario: A reader browses an integration its space inherits, and finds none its spaces cannot reach
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     When token "h" sends "POST /api/v1/spaces" with '{"name":"Ops","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "ops"
     And token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Top","spaceID":"acme"}}' through B
@@ -191,7 +191,7 @@ Feature: GitLab integrations
 
   @op:gitlabIntegration @op:gitlabIntegrationDelete @case:failure
   Scenario: A missing GitLab integration cannot be read or deleted, and deletion succeeds only once
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Secret","description":"","inheritEntities":false,"parentSpace":"acme"}' through B
     And the answer's id is the space "secret"
     When token "h" sends "GET /api/v1/gitlab-integrations/missing-integration" through A
@@ -213,7 +213,7 @@ Feature: GitLab integrations
 
   @op:gitlabIntegration @op:vcsIntegrationTest @case:denial
   Scenario: A GitLab integration in an unreadable space is hidden from reads and connection tests
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Secret","description":"","inheritEntities":false,"parentSpace":"acme"}' through B
     And the answer's id is the space "secret"
     And token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Evidence","spaceID":"{secret}","labels":["infra"]}}' through A
@@ -267,7 +267,7 @@ Feature: GitLab integrations
 
   @op:gitlabIntegrationPatch @case:denial
   Scenario: A GitLab reader cannot merge patch an integration it can read
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     And token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Evidence","spaceID":"{team}","labels":["infra"]}}' through A
     And it answers 201
     And the answer's id names "probe"
@@ -309,7 +309,7 @@ Feature: GitLab integrations
 
   @op:vcsIntegrationSearchUsers @op:vcsIntegrationSearchUsersSuggestions @case:failure
   Scenario: User search refuses a bad cursor, suggestions refuse unknown input, and missing or hidden integrations stay missing
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Secret","description":"","inheritEntities":false,"parentSpace":"acme"}' through B
     And the answer's id is the space "secret"
     And token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Hidden","spaceID":"{secret}"}}' through A
@@ -361,7 +361,7 @@ Feature: GitLab integrations
 
   @op:gitlabIntegrationRegenerateWebhookSecret @op:gitlabWebhooksEndpoint @case:denial @webhook-controls
   Scenario: A GitLab space reader cannot rotate a secret or read the delivery URL
-    Given the member key is space-reader on the space "acme"
+    Given the noRole key is space-reader on the space "acme"
     And token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Protected webhook","spaceID":"acme","isDefault":true}}' through A
     And it answers 201
     And the answer's id names "hookIntegration"
@@ -379,7 +379,7 @@ Feature: GitLab integrations
 
   @op:gitlabIntegrationRegenerateWebhookSecret @op:gitlabWebhooksEndpoint @case:failure @webhook-controls
   Scenario: GitLab webhook controls refuse missing defaults and missing or hidden integrations
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     When token "h" sends "GET /api/v1/gitlab-webhooks-endpoint" through A
     Then it answers a 404 problem "not-found"
     When token "h" sends "POST /api/v1/gitlab-integrations/missing-integration/regenerate-webhook-secret" through B

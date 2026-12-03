@@ -10,15 +10,15 @@ Feature: Stack dependencies
   dependant's space and a readable stack it depends on, so a space writer
   of the dependant changes none, and an admin of the upstream's space
   alone makes no stack it only reads depend on its own; a stack the caller
-  cannot read answers as one that does not exist. The home key is
-  space-admin on the account's top space; the member key holds only the
+  cannot read answers as one that does not exist. The accountAdmin key is
+  space-admin on the account's top space; the noRole key holds only the
   bindings a scenario gives it.
   ref: decision 0007
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"App","repository":"app","branch":"main","space":"legacy"},"manageState":false}' through A
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Net","repository":"net","branch":"main","space":"legacy"},"manageState":false}' through A
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Base","repository":"base","branch":"main","space":"legacy"},"manageState":false}' through A
@@ -47,7 +47,7 @@ Feature: Stack dependencies
     And the answer's triggerAlways is 'false'
     When token "h" sends "DELETE /api/v1/stack-dependencies/{appnet}" through B
     Then it answers 200
-    And the home account's audit trail holds "stack_dependency.delete"
+    And the accountAdmin account's audit trail holds "stack_dependency.delete"
     When token "h" sends "GET /api/v1/stacks/app/dependency?dependsOnStackId=net" through A
     Then it answers a 404 problem "not-found"
 
@@ -101,7 +101,7 @@ Feature: Stack dependencies
   Scenario: A space reader reads dependencies of its spaces and changes none
     Given token "h" sends "POST /api/v1/stack-dependencies" with '{"stackId":"app","dependsOnStackId":"net"}' through A
     And the answer's id names "appnet"
-    And the member key is space-reader on the space "legacy"
+    And the noRole key is space-reader on the space "legacy"
     When token "m" sends "GET /api/v1/stacks/app/dependency?id={appnet}" through B
     Then it answers 200
     When token "m" sends "POST /api/v1/stack-dependencies" with '{"stackId":"net","dependsOnStackId":"base"}' through A
@@ -121,7 +121,7 @@ Feature: Stack dependencies
     And the answer's id names "appnet"
     And token "h" sends "POST /api/v1/stack-dependencies/{appnet}/references" with '{"outputName":"vpc_id","inputName":"VPC"}' through B
     And the answer's id names "vpc"
-    And the member key is space-writer on the space "legacy"
+    And the noRole key is space-writer on the space "legacy"
     When token "m" sends "POST /api/v1/stack-dependencies" with '{"stackId":"net","dependsOnStackId":"base"}' through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"SPACE_ADMIN"'
@@ -155,8 +155,8 @@ Feature: Stack dependencies
     Given token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":false,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Web","repository":"web","branch":"main","space":"{team}"},"manageState":false}' through B
-    And the member key is space-admin on the space "{team}"
-    And the member key is space-reader on the space "legacy"
+    And the noRole key is space-admin on the space "{team}"
+    And the noRole key is space-reader on the space "legacy"
     When token "m" sends "POST /api/v1/stack-dependencies" with '{"stackId":"web","dependsOnStackId":"net"}' through A
     Then it answers 201
     And the answer's id names "webnet"
@@ -186,7 +186,7 @@ Feature: Stack dependencies
     And the answer's id is the space "team"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Secret","repository":"secret","branch":"main","space":"{team}"},"manageState":false}' through A
     And token "h" sends "POST /api/v1/stack-dependencies" with '{"stackId":"secret","dependsOnStackId":"net"}' through B
-    And the member key is space-reader on the space "legacy"
+    And the noRole key is space-reader on the space "legacy"
     When token "m" sends "GET /api/v1/stacks/secret/dependency?dependsOnStackId=net" through A
     Then it answers a 404 problem "not-found"
 
@@ -213,7 +213,7 @@ Feature: Stack dependencies
     When token "h" sends "GET /api/v1/stacks/app/dependency?id={appnet}" through A
     Then it answers 200
     And the answer's referenceCount is '3'
-    And the home account's audit trail holds "stack_dependency.create"
+    And the accountAdmin account's audit trail holds "stack_dependency.create"
     When token "h" sends "DELETE /api/v1/stack-dependency-references/{vpc}" through B
     Then it answers 200
     When token "h" sends "DELETE /api/v1/stack-dependency-references?ids={subnets}" through A
@@ -246,7 +246,7 @@ Feature: Stack dependencies
     And the answer's id names "appnet"
     And token "h" sends "POST /api/v1/stack-dependencies/{appnet}/references" with '{"outputName":"vpc_id","inputName":"VPC"}' through B
     And the answer's id names "vpc"
-    And the member key is space-reader on the space "legacy"
+    And the noRole key is space-reader on the space "legacy"
     When token "m" sends "POST /api/v1/stack-dependencies/{appnet}/references" with '{"outputName":"x","inputName":"X"}' through A
     Then it answers a 403 problem "forbidden"
     When token "m" sends "POST /api/v1/stack-dependencies/{appnet}/references/batch" with '{"references":[{"outputName":"x","inputName":"X"}]}' through B

@@ -7,18 +7,18 @@ Feature: Kubernetes worker controller
   an Existing pool is bound to it, and each slot of its capacity holds one
   registered worker that a replacement controller resumes, and whose
   launcher polls for runs to execute in Pods, so ExecutorAvailable is
-  True. The home key is
-  space-admin on the account's top space; the member key holds only the
+  True. The accountAdmin key is
+  space-admin on the account's top space; the noRole key holds only the
   bindings a scenario gives it.
 
   Background:
     Given the owned Terraform Kubernetes API and namespace are ready
     And the canonical worker CRDs are established in the owned cluster
     And two infraweave servers, A and B, on one database, with an operator key
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
-    And a controller namespace "home" holds the home management key
+    And a controller namespace "home" holds the accountAdmin management key
 
   @op:workerPoolCreate @op:workerPoolManaged @op:workerPoolBind @op:workerRegister @op:workerPoolDelete @case:success
   Scenario: Replicated controllers converge separate managed pools and resume their workers after the leader is replaced
@@ -68,8 +68,8 @@ Feature: Kubernetes worker controller
 
   @op:workerPoolCreate @op:workerPoolBind @case:denial
   Scenario: A controller cannot use another account, a space its key cannot write, or a pool another owner holds
-    Given the member key is exchanged through B for token "m"
-    And a controller namespace "member" holds the member management key
+    Given the noRole key is exchanged through B for token "m"
+    And a controller namespace "member" holds the noRole management key
     And a certificate signing request for a P-256 key is kept as "csr"
     And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Taken","space":"{team}","certificateSigningRequest":"{csr}"}' through A
     And the answer's id names "taken"
@@ -88,7 +88,7 @@ Feature: Kubernetes worker controller
   @op:workerPoolCreate @op:workerRegister @op:workerPoolDelete @case:failure
   Scenario: The private-workers limit, broken credentials and a blocked deletion stay visible until they are resolved
     Given the operator key is exchanged through A for token "op"
-    And token "op" gives the home organization the tier "Business" through A
+    And token "op" gives the accountAdmin organization the tier "Business" through A
     And token "op" turns billing on through A
     And "GET /api/v1/worker-pools" through B with token "h" eventually answers 200
     And 2 worker controllers watch the controller namespaces
@@ -101,7 +101,7 @@ Feature: Kubernetes worker controller
     When the management Secret of "home" is removed
     And the WorkerPool "large" is deleted
     Then the WorkerPool "large" eventually reports Terminating False "ManagementCredentialsMissing"
-    When the management Secret of "home" holds the home management key
+    When the management Secret of "home" holds the accountAdmin management key
     Then the WorkerPool "large" is eventually gone
     When token "h" sends "GET /api/v1/worker-pools/{large}" through A
     Then it answers a 404 problem "not-found"

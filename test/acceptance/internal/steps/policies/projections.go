@@ -45,7 +45,7 @@ func registerProjections(sc *godog.ScenarioContext, w *harness.World) {
 					`SELECT count(*),count(*) FILTER(WHERE i.published_at IS NOT NULL AND i.state='live' AND i.expires_at>statement_timestamp() AND b.state='live' AND (b.expires_at IS NULL OR b.expires_at>statement_timestamp()))
  FROM policy_evaluations e LEFT JOIN policy_input_objects i ON i.account_id=e.account_id AND i.id=e.sample_input_id
  LEFT JOIN blob_objects b ON b.store='policy-inputs' AND b.key=i.object_key WHERE e.account_id=$1 AND e.policy_id=$2`,
-					[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(w.IDs[name])},
+					[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(w.IDs[name])},
 					&records,
 					&retained,
 				); err != nil {

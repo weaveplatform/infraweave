@@ -163,7 +163,7 @@ func (k *keySteps) register(sc *godog.ScenarioContext) {
 		`^setting non-admin API key managers through ([AB]) with token "(\w+)" to (true|false) answers (true|false)$`,
 		k.managers,
 	)
-	sc.Step(`^the (home|sibling|stranger) account lets API keys manage API keys$`, k.nonHumans)
+	sc.Step(`^the (accountAdmin|otherAccount|otherOrg) account lets API keys manage API keys$`, k.nonHumans)
 }
 
 // nonHumans turns on the account's setting that lets API keys manage API
@@ -401,7 +401,7 @@ func (k *keySteps) listed(ctx context.Context, replica, tok, name string) error 
 		}
 		path = "/api/v1/api-keys?limit=1&cursor=" + *page.NextCursor
 	}
-	want := []string{harness.Home.Key}
+	want := []string{harness.AccountAdmin.Key}
 	if name != "" {
 		c, err := k.key(name)
 		if err != nil {

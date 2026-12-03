@@ -28,7 +28,7 @@ Feature: Runs reach AWS, Google Cloud and Azure through their OIDC federation to
   the token with its dots replaced by commas, which the masker does not
   match, so the scenario reads it. The token services' AWS account is
   111111111111, Google's project 123456789012 and Entra's tenant
-  11111111-2222-3333-4444-555555555555. The home key is space-admin on
+  11111111-2222-3333-4444-555555555555. The accountAdmin key is space-admin on
   the account's top space; the repository's configuration has a
   terraform_data resource alone, so no provider is downloaded. The pool
   lives in the top space, and legacy and the spaces the scenarios create
@@ -40,7 +40,7 @@ Feature: Runs reach AWS, Google Cloud and Azure through their OIDC federation to
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database, with an operator key
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And the cloud token services verify federation tokens against the issuer through B
     And a certificate signing request for a P-256 key is kept as "csr"

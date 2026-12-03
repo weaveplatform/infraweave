@@ -6,7 +6,7 @@ Feature: Effective policy attachments
 
   Background:
     Given two infraweave servers, A and B, on one database, with an operator key
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"acme"},"manageState":false}' through A
     And it answers 201
     And token "h" sends "POST /api/v1/policies" with '{"name":"Plan guard","type":"PLAN","body":"package infraweave\n"}' through B
@@ -15,7 +15,7 @@ Feature: Effective policy attachments
 
   @op:policyAttach @op:policyDetach @op:policyAttachedStack @op:attachablePoliciesInSpace @op:autoattachmentForLabels @op:stackAttachablePolicies @op:stackPolicyAttachment @case:success @case:failure
   Scenario: Account-qualified attachments, candidates and preview never cross accounts
-    Given the sibling key is exchanged through B for token "s"
+    Given the otherAccount key is exchanged through B for token "s"
     And token "h" sends "PUT /api/v1/stacks/infra/policies/{policy}" through A
     And it answers 200
     And the answer's id names "attachment"
@@ -68,8 +68,8 @@ Feature: Effective policy attachments
     And token "h" sends "POST /api/v1/policies" with '{"name":"Child guard","type":"PLAN","body":"package infraweave\n","space":"{child}","labels":["autoattach:*"]}' through B
     And it answers 201
     And the answer's id names "childpolicy"
-    And the member key is exchanged through A for token "m"
-    And the member key is space-reader on the space "{child}"
+    And the noRole key is exchanged through A for token "m"
+    And the noRole key is space-reader on the space "{child}"
     When token "m" sends "GET /api/v1/attachable-policies-in-space?id={child}" through B
     Then the policy page IDs are "{childpolicy}, {policy}"
     When token "m" sends "GET /api/v1/stacks/{childstack}/attachable-policies" through A
@@ -114,7 +114,7 @@ Feature: Effective policy attachments
     And it answers 200
     And the answer's id names "attachment"
     When token "op" creates the tier "No policies" with the feature "spaces" through A
-    And token "op" gives the home organization the tier "No policies" through A
+    And token "op" gives the accountAdmin organization the tier "No policies" through A
     And token "op" turns billing on through A
     Then "GET /api/v1/attachable-policies-in-space?id=acme" through A with token "h" eventually answers a 403 problem "feature-not-in-tier"
     And "GET /api/v1/autoattachment-for-labels?space=acme&labels=autoattach:*" through B with token "h" eventually answers a 403 problem "feature-not-in-tier"
@@ -356,8 +356,8 @@ Feature: Effective policy attachments
 
   @op:policyAttach @op:policyDetach @op:policyAttachedStack @op:stackPolicyAttachment @case:denial
   Scenario: A space reader reads attachments and cannot invoke the legacy admin fallbacks
-    Given the member key is exchanged through B for token "m"
-    And the member key is space-reader on the space "acme"
+    Given the noRole key is exchanged through B for token "m"
+    And the noRole key is space-reader on the space "acme"
     When token "m" sends "PUT /api/v1/stacks/infra/policies/{policy}" through B
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"STACK_POLICY_ATTACH"'

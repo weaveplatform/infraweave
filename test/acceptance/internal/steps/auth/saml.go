@@ -22,11 +22,11 @@ import (
 	"github.com/weaveplatform/infraweave/test/deps"
 )
 
-// The home organization's SAML service provider, at the servers' public
+// The accountAdmin organization's SAML service provider, at the servers' public
 // URL.
 var (
-	samlMetadataPath = "/auth/saml/" + harness.Home.OrgSlug + "/metadata"
-	samlACSPath      = "/auth/saml/" + harness.Home.OrgSlug + "/acs"
+	samlMetadataPath = "/auth/saml/" + harness.AccountAdmin.OrgSlug + "/metadata"
+	samlACSPath      = "/auth/saml/" + harness.AccountAdmin.OrgSlug + "/acs"
 )
 
 // nameIDFormats are the API's NameID formats as SAML names them.
@@ -37,7 +37,7 @@ var nameIDFormats = map[string]saml.NameIDFormat{
 }
 
 // registerSAML registers the steps that sign the scenario's browser in to
-// the home organization through a SAML provider, with infraweave as the
+// the accountAdmin organization through a SAML provider, with infraweave as the
 // service provider and the scenario's in-process identity provider, whose
 // faults a step chooses, as its identity provider. The steps of an OIDC
 // sign-in that name a provider, its start, the identity provider's answer
@@ -46,7 +46,7 @@ var nameIDFormats = map[string]saml.NameIDFormat{
 func (s *ssoSteps) registerSAML(sc *godog.ScenarioContext) {
 	sc.Step(`^two infraweave servers, A and B, on one database, trusting the scenario's SAML identity provider$`,
 		s.samlServers)
-	sc.Step(`^the home organization has the SAML provider "(\w+)" with the NameID format "(\w+)", (enabled with the admin login "[^"]+"|disabled)$`,
+	sc.Step(`^the accountAdmin organization has the SAML provider "(\w+)" with the NameID format "(\w+)", (enabled with the admin login "[^"]+"|disabled)$`,
 		s.samlProvider)
 	sc.Step(
 		`^(the browser|token "\w+") creates the SAML settings "(\w+)" from the identity provider's (metadata URL|metadata|aggregate metadata)(?: with the NameID format "(\w+)")? through ([AB])$`,
@@ -89,7 +89,7 @@ func (s *ssoSteps) newSAMLProvider(format string) (*ssoProvider, error) {
 	return &ssoProvider{issuer: s.idp.URL(), saml: true, format: f}, nil
 }
 
-// samlProvider seeds a SAML provider of the home organization, the
+// samlProvider seeds a SAML provider of the accountAdmin organization, the
 // default when it is the first, with the identity provider's metadata and
 // a new RSA-2048 signing key sealed as the API seals it, and has the
 // identity provider trust its service provider.
@@ -134,7 +134,7 @@ func (s *ssoSteps) samlProvider(ctx context.Context, name, format, state string)
 			kind, name, settings, secret_sealed, is_default, enabled_at, admin_login)
 		VALUES ('%s', '%s', 'SAML', %s, %s, '\x%s',
 			NOT EXISTS (SELECT 1 FROM identity_providers WHERE kind = 'SAML'), %s, %s)`,
-		harness.UUIDOf(harness.Home.Org), harness.UUIDOf(p.id), harness.Literal(name),
+		harness.UUIDOf(harness.AccountAdmin.Org), harness.UUIDOf(p.id), harness.Literal(name),
 		harness.Literal(string(settings)), hex.EncodeToString(sealed), enabled, admin)); err != nil {
 		return err //nolint:wrapcheck // names the query
 	}
@@ -142,7 +142,7 @@ func (s *ssoSteps) samlProvider(ctx context.Context, name, format, state string)
 	return s.trust(ctx, "A")
 }
 
-// trust has the identity provider trust the home organization's service
+// trust has the identity provider trust the accountAdmin organization's service
 // provider, as its metadata reads through replica.
 func (s *ssoSteps) trust(ctx context.Context, replica string) error {
 	r, err := s.browse(ctx, harness.NewJar(), replica, samlMetadataPath)
@@ -155,7 +155,7 @@ func (s *ssoSteps) trust(ctx context.Context, replica string) error {
 	return s.idp.TrustServiceProvider(r.Body) //nolint:wrapcheck // names itself
 }
 
-// createSAMLSettings creates the home organization's SAML settings
+// createSAMLSettings creates the accountAdmin organization's SAML settings
 // through the SSO tag from the identity provider's metadata URL, its
 // metadata XML, or an aggregate naming it and another. A created provider
 // is the organization's default SAML provider, which the identity
@@ -197,7 +197,7 @@ func (s *ssoSteps) createSAMLSettings(ctx context.Context, who, name, from, form
 	var id kernel.ULID
 	if err := s.w.Row(ctx, `SELECT id FROM identity_providers
 		WHERE organization_id = $1 AND kind = 'SAML' AND is_default`,
-		[]any{harness.UUIDOf(harness.Home.Org)}, &id); err != nil {
+		[]any{harness.UUIDOf(harness.AccountAdmin.Org)}, &id); err != nil {
 		return err //nolint:wrapcheck // names the query
 	}
 	p.id = id.String()
@@ -340,7 +340,7 @@ func (s *ssoSteps) seeOther(want string) error {
 	return nil
 }
 
-// spMetadata checks the home organization's service provider metadata:
+// spMetadata checks the accountAdmin organization's service provider metadata:
 // its entity ID is its own URL, its one assertion consumer service takes
 // HTTP-POST, and it publishes a signing key and no encryption key.
 func (s *ssoSteps) spMetadata(ctx context.Context, replica string) error {

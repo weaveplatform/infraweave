@@ -92,7 +92,7 @@ func (s *eventSteps) crashPolicyCompletion(ctx context.Context) error {
 		err := w.Row(
 			ctx,
 			`SELECT NOT EXISTS(SELECT 1 FROM runs WHERE account_id=$1 AND commit->>'hash'=$2) AND EXISTS(SELECT 1 FROM runs WHERE account_id=$1 AND id=$3 AND state='READY') AND NOT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event='PgSleep')`,
-			[]any{harness.UUIDOf(harness.Home.Account), w.IDs["seed"], harness.UUIDOf(w.IDs["prior"])},
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), w.IDs["seed"], harness.UUIDOf(w.IDs["prior"])},
 			&clean,
 		)
 		return clean, err

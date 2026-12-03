@@ -13,15 +13,15 @@ Feature: Tiers, organization tiers, grants and billing through the operator API
   Scenario: A new tier, given to an organization with billing on, applies on another replica
     Given two infraweave servers, A and B, on one database, with an operator key
     When the operator key is exchanged through A for token "op"
-    And the home key is exchanged through B for token "h"
+    And the accountAdmin key is exchanged through B for token "h"
     Then "GET /api/v1/viewer" through B with token "h" eventually answers 200
     When token "op" creates the tier "Gold" with the feature "stacks" through A
-    And token "op" gives the home organization the tier "Gold" through A
+    And token "op" gives the accountAdmin organization the tier "Gold" through A
     And token "op" turns billing on through A
     Then "GET /api/v1/viewer" through B with token "h" eventually answers a 403 problem "feature-not-in-tier"
     And the problem names the feature "viewer"
     And "GET /api/v1/stacks" through B with token "h" eventually answers 200
-    When token "op" grants the home organization the feature "viewer" through A
+    When token "op" grants the accountAdmin organization the feature "viewer" through A
     Then "GET /api/v1/viewer" through B with token "h" eventually answers 200
     And "DELETE /operator/v1/organizations/acme/grants/features/viewer" through B with token "op" answers '{"tier":"Gold","version":3,"features":["stacks"],"limits":{},"grants":{"features":[],"limits":[]}}'
     And "GET /api/v1/viewer" through A with token "h" eventually answers a 403 problem "feature-not-in-tier"
@@ -31,18 +31,18 @@ Feature: Tiers, organization tiers, grants and billing through the operator API
     Given two infraweave servers, A and B, on one database, with an operator key
     When the operator key is exchanged through A for token "op"
     And token "op" creates the tier "Gold" with the feature "stacks" through A
-    And token "op" gives the home organization the tier "Gold" through B
+    And token "op" gives the accountAdmin organization the tier "Gold" through B
     Then "DELETE /operator/v1/tiers/Gold" through B with token "op" answers a 409 problem "invalid-state"
     And "PUT /operator/v1/tiers/Enterprise" through A with token "op" and '{"features":[],"limits":{}}' answers a 409 problem "invalid-state"
     And "DELETE /operator/v1/tiers/Enterprise" through B with token "op" answers a 409 problem "invalid-state"
     And "POST /operator/v1/tiers" through A with token "op" and '{"name":"Gold","features":[],"limits":{}}' answers a 409 problem "already-exists"
-    When token "op" gives the home organization the tier "Free" through A
+    When token "op" gives the accountAdmin organization the tier "Free" through A
     Then "DELETE /operator/v1/tiers/Gold" through B with token "op" answers '{"name":"Gold","features":["stacks"],"limits":{},"organizations":0,"editable":true}'
 
   @case:denial
   Scenario: An account's credential cannot reach the operator API
     Given two infraweave servers, A and B, on one database, with an operator key
-    When the home key is exchanged through A for token "h"
+    When the accountAdmin key is exchanged through A for token "h"
     Then "GET /operator/v1/tiers" through A with token "h" answers a 401 problem "unauthenticated"
     And "PUT /operator/v1/billing" through B with token "h" and '{"enabled":true}' answers a 401 problem "unauthenticated"
     And "PUT /operator/v1/organizations/acme/tier" through B with token "h" and '{"tier":"Free"}' answers a 401 problem "unauthenticated"
@@ -58,8 +58,8 @@ Feature: Tiers, organization tiers, grants and billing through the operator API
   Scenario: Starter refuses session listing and revocation
     Given two infraweave servers, A and B, on one database, with an operator key
     And the operator key is exchanged through A for token "op"
-    And the home key is exchanged through B for token "h"
-    When token "op" gives the home organization the tier "Starter" through A
+    And the accountAdmin key is exchanged through B for token "h"
+    When token "op" gives the accountAdmin organization the tier "Starter" through A
     And token "op" turns billing on through A
     Then "GET /api/v1/sessions" through B with token "h" eventually answers a 403 problem "feature-not-in-tier"
     And the problem names the feature "sessions"
@@ -75,9 +75,9 @@ Feature: Tiers, organization tiers, grants and billing through the operator API
   Scenario: Business admits session listing and revocation
     Given two infraweave servers, A and B, on one database, with an operator key
     And the operator key is exchanged through A for token "op"
-    And the home key is exchanged through A for token "h"
-    And the home key is exchanged through A for token "other"
-    When token "op" gives the home organization the tier "Business" through A
+    And the accountAdmin key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "other"
+    When token "op" gives the accountAdmin organization the tier "Business" through A
     And token "op" turns billing on through A
     Then "GET /api/v1/sessions" through B with token "h" eventually answers 200
     When token "other"'s session is deleted through A with token "h"
@@ -89,9 +89,9 @@ Feature: Tiers, organization tiers, grants and billing through the operator API
   Scenario: Starter refuses scheduled runs, tasks and deletes
     Given two infraweave servers, A and B, on one database, with an operator key
     And the operator key is exchanged through A for token "op"
-    And the home key is exchanged through B for token "h"
+    And the accountAdmin key is exchanged through B for token "h"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
-    When token "op" gives the home organization the tier "Starter" through A
+    When token "op" gives the accountAdmin organization the tier "Starter" through A
     And token "op" turns billing on through A
     Then "GET /api/v1/stacks/infra/scheduled-run?id=01JBQ6Q4V2ZK5Y3W8N7M6P5R4T" through B with token "h" eventually answers a 403 problem "feature-not-in-tier"
     And the problem names the feature "scheduling"

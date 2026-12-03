@@ -8,14 +8,14 @@ Feature: A dependant's run receives its upstream's referenced outputs
   waits until net's run finishes and then plans with net's output in its
   environment, as its plan's hook prints it. One commit to both stacks,
   triggered on both at once, runs app after net with net's new output.
-  The release indexes serve the recorded fixtures; the home key is
+  The release indexes serve the recorded fixtures; the accountAdmin key is
   space-admin on the account's top space.
   ref: decision 0024
 
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:

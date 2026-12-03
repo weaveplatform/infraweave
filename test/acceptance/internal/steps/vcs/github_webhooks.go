@@ -53,7 +53,7 @@ func (g *githubWebhookSteps) apiHost(ctx context.Context, integration, host stri
 	if err := g.w.Row(ctx, `UPDATE vcs_integrations SET
 settings=jsonb_set(settings,'{apiHost}',to_jsonb($3::text),true),version=version+1
 WHERE account_id=$1 AND id=$2 RETURNING settings->>'apiHost'`,
-		[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(g.w.IDs[integration]), host}, &stored); err != nil {
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(g.w.IDs[integration]), host}, &stored); err != nil {
 		return err
 	}
 	if stored != host {
@@ -153,7 +153,7 @@ func (g *githubWebhookSteps) stored(ctx context.Context, delivery, integration s
 	var id, bound kernel.ULID
 	var provider, event, repository string
 	var signature, headers, body []byte
-	account := harness.UUIDOf(harness.Home.Account)
+	account := harness.UUIDOf(harness.AccountAdmin.Account)
 	if err := g.w.Row(ctx, `SELECT id,integration_id,provider,event,signature,headers,body,repository
 FROM vcs_deliveries WHERE account_id=$1 AND delivery_id=$2`, []any{account, delivery},
 		&id, &bound, &provider, &event, &signature, &headers, &body, &repository); err != nil {
@@ -184,7 +184,7 @@ func (g *githubWebhookSteps) dispatched(ctx context.Context, delivery string) er
 	return deps.Eventually(ctx, "GitHub delivery to be parsed and dispatched", func(ctx context.Context) (bool, error) {
 		var state string
 		err := g.w.Row(ctx, `SELECT state FROM vcs_deliveries WHERE account_id=$1 AND delivery_id=$2`,
-			[]any{harness.UUIDOf(harness.Home.Account), delivery}, &state)
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), delivery}, &state)
 		return state == "dispatched", err
 	}) //nolint:wrapcheck // the harness names the awaited state
 }
@@ -205,7 +205,7 @@ func (g *githubWebhookSteps) noSecrets(ctx context.Context, apps string) error {
  (SELECT count(*) FROM vcs_deliveries e WHERE account_id=$1 AND strpos(e::text,$2)>0)
 +(SELECT count(*) FROM jobs e WHERE account_id=$1 AND strpos(e::text,$2)>0)
 +(SELECT count(*) FROM audit_trail_entries e WHERE account_id=$1 AND strpos(e::text,$2)>0)`,
-			[]any{harness.UUIDOf(harness.Home.Account), secret}, &leaked); err != nil {
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), secret}, &leaked); err != nil {
 			return err
 		}
 		if leaked != 0 {

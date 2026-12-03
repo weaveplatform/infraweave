@@ -24,8 +24,8 @@ Feature: Message queue depth
 
   @case:denial
   Scenario: A key that writes in the top space but does not administer the account reads no queue
-    Given the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    Given the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/api-key-role-bindings" with '{"apiKeyID":"01KACME000000000000000000A","roleID":"space-writer","spaceID":"acme"}' through A
     When token "m" sends "GET /api/v1/message-queue-stats" through A
     Then it answers a 403 problem "forbidden"
@@ -33,6 +33,6 @@ Feature: Message queue depth
 
   @case:failure
   Scenario: A cursor no page of the queues issued is refused
-    Given the home key is exchanged through A for token "h"
+    Given the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "GET /api/v1/message-queue-stats?cursor=nope" through A
     Then it answers a 400 problem "invalid-cursor"

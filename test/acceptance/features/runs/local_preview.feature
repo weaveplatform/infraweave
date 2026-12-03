@@ -16,8 +16,8 @@ Feature: A run previews an uploaded local workspace
   the stack's, was never put, or does not exist is refused at /workspace,
   and an override of a variable infraweave sets at its key. The release indexes
   serve the recorded fixtures, so the run's specification names a
-  Terraform release. The home key is space-admin on the account's top
-  space; the member key holds only the bindings a scenario gives it.
+  Terraform release. The accountAdmin key is space-admin on the account's top
+  space; the noRole key holds only the bindings a scenario gives it.
   Stacks infra, other and plain live in legacy and run on the pool; infra
   and other allow local previews and plain does not.
   ref: decision 0007
@@ -27,9 +27,9 @@ Feature: A run previews an uploaded local workspace
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
-    And the member key is exchanged through A for token "m"
+    And the noRole key is exchanged through A for token "m"
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:
       | main.tf | terraform {} |
@@ -82,7 +82,7 @@ Feature: A run previews an uploaded local workspace
 
   @op:uploadLocalWorkspace @op:runProposeLocalWorkspace @case:denial
   Scenario: A space reader is refused both calls, and a stack that does not allow local previews refuses everyone
-    Given the member key is space-reader on the space "legacy"
+    Given the noRole key is space-reader on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/local-workspace-uploads" with '{"size":{ws.size},"sha256":"{ws.sha256}"}' through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"STACK_UPLOAD_LOCAL_WORKSPACE"'
@@ -96,7 +96,7 @@ Feature: A run previews an uploaded local workspace
     Then it answers a 403 problem "forbidden"
     When token "h" sends "POST /api/v1/stacks/plain/runs/propose-local-workspace" with '{"workspace":"{upload}"}' through A
     Then it answers a 403 problem "forbidden"
-    Given the member key is space-writer on the space "legacy"
+    Given the noRole key is space-writer on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/local-workspace-uploads" with '{"size":{ws.size},"sha256":"{ws.sha256}"}' through B
     Then it answers 201
 

@@ -3,7 +3,7 @@ Feature: Role bindings
   A role binding grants a role's actions to a managed user, a managed user
   group or an API key in a space and every space below it. A group's
   binding reaches each session that reports the group's name among its
-  teams; the member key's sessions report "acceptance". Creating,
+  teams; the noRole key's sessions report "acceptance". Creating,
   changing or deleting a binding needs SPACE_ADMIN on its space, so an
   admin of a space below the top binds only there: a space they cannot
   read answers 404, and one they read but do not administer 403, or 422
@@ -11,9 +11,9 @@ Feature: Role bindings
   A batch writes all of its bindings or none. The access rules and role
   bindings that managed users, groups and API keys carry are stored as
   role bindings; access rules read back as the bindings they made.
-  Removing an actor removes its bindings. The home key,
-  01KACME0000000000000000003, and the home account's member are
-  space-admin on the account's top space, acme; the member key,
+  Removing an actor removes its bindings. The accountAdmin key,
+  01KACME0000000000000000003, and the accountAdmin account's member are
+  space-admin on the account's top space, acme; the noRole key,
   01KACME000000000000000000A, holds only the bindings a scenario gives it.
   An API key never manages API keys, so the member's browser session
   creates them. A stack binding needs STACK_MANAGE on the stack's space
@@ -25,13 +25,13 @@ Feature: Role bindings
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
 
   @op:userRoleBindingCreate @op:userRoleBinding @op:userRoleBindingUpdate @op:userRoleBindingPatch @op:userRoleBindingDelete @op:userRoleBindingBatchCreate @op:managedUserUserRoleBindings @case:success
   Scenario: A managed user's binding grants exactly its role's actions in its space and the spaces below
-    Given the home account's member has a browser session, admitted to home alone
-    And the home account's member is "alice"
+    Given the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the accountAdmin account's member is "alice"
     And token "h" sends "GET /api/v1/managed-users/{alice}/user-role-bindings" through A
     And the answer's binding of the role "space-admin" names "admin"
     And token "h" sends "DELETE /api/v1/user-role-bindings/{admin}" through B
@@ -119,8 +119,8 @@ Feature: Role bindings
 
   @op:userRoleBindingCreate @op:userRoleBinding @op:userRoleBindingUpdate @op:userRoleBindingPatch @op:userRoleBindingDelete @op:userRoleBindingBatchCreate @op:managedUserUserRoleBindings @op:userGroupRoleBindingCreate @op:userGroupRoleBinding @op:userGroupRoleBindingUpdate @op:userGroupRoleBindingPatch @op:userGroupRoleBindingDelete @op:userGroupRoleBindingBatchCreate @op:managedUserGroupUserRoleBindings @op:apiKeyRoleBindingCreate @op:apiKeyRoleBinding @op:apiKeyRoleBindingUpdate @op:apiKeyRoleBindingPatch @op:apiKeyRoleBindingDelete @op:apiKeyRoleBindingBatchCreate @op:apiKeyApiKeyRoleBindings @op:apiKeys @op:apiKeyEnableNonAdminManagers @case:denial
   Scenario: An admin of a space below the top binds only there
-    Given the home account's member has a browser session, admitted to home alone
-    And the home account's member is "alice"
+    Given the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the accountAdmin account's member is "alice"
     And token "h" sends "POST /api/v1/managed-user-groups" with '{"groupName":"ops","roleBindings":[]}' through A
     And the answer's id names "team"
     And token "h" sends "POST /api/v1/user-role-bindings" with '{"userID":"{alice}","roleID":"space-reader","spaceID":"acme"}' through A
@@ -145,7 +145,7 @@ Feature: Role bindings
     Then it answers a 403 problem "forbidden"
     When token "m" sends "POST /api/v1/api-key-role-binding-batches" with '{"bindings":[{"apiKeyID":"01KACME0000000000000000003","roleID":"space-reader","spaceID":"legacy"}]}' through B
     Then it answers a 403 problem "forbidden"
-    Given the member key is space-admin on the space "legacy"
+    Given the noRole key is space-admin on the space "legacy"
     When token "m" sends "POST /api/v1/api-key-role-bindings" with '{"apiKeyID":"01KACME0000000000000000003","roleID":"space-reader","spaceID":"legacy"}' through A
     Then it answers 201
     When token "m" sends "POST /api/v1/user-role-bindings" with '{"userID":"{alice}","roleID":"space-reader","spaceID":"acme"}' through B
@@ -156,7 +156,7 @@ Feature: Role bindings
     Then it answers a 404 problem "not-found"
     When token "m" sends "GET /api/v1/api-key-role-bindings/{k}" through A
     Then it answers a 404 problem "not-found"
-    Given the member key is space-reader on the space "acme"
+    Given the noRole key is space-reader on the space "acme"
     When token "m" sends "POST /api/v1/user-role-bindings" with '{"userID":"{alice}","roleID":"space-writer","spaceID":"acme"}' through B
     Then it answers a 403 problem "forbidden"
     When token "m" sends "POST /api/v1/user-group-role-bindings" with '{"userGroupID":"{team}","roleID":"space-writer","spaceID":"acme"}' through A
@@ -189,8 +189,8 @@ Feature: Role bindings
 
   @op:userRoleBindingCreate @op:userRoleBinding @op:userRoleBindingUpdate @op:userRoleBindingPatch @op:userRoleBindingDelete @op:userRoleBindingBatchCreate @op:managedUserUserRoleBindings @op:userGroupRoleBindingCreate @op:userGroupRoleBinding @op:userGroupRoleBindingUpdate @op:userGroupRoleBindingPatch @op:userGroupRoleBindingDelete @op:userGroupRoleBindingBatchCreate @op:managedUserGroupUserRoleBindings @op:apiKeyRoleBindingCreate @op:apiKeyRoleBinding @op:apiKeyRoleBindingUpdate @op:apiKeyRoleBindingPatch @op:apiKeyRoleBindingDelete @op:apiKeyRoleBindingBatchCreate @op:apiKeyApiKeyRoleBindings @case:failure
   Scenario: An unknown actor, role or binding, a duplicate, a changed actor and a batch with one bad element are refused
-    Given the home account's member has a browser session, admitted to home alone
-    And the home account's member is "alice"
+    Given the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the accountAdmin account's member is "alice"
     And token "h" sends "POST /api/v1/managed-user-groups" with '{"groupName":"ops","roleBindings":[]}' through A
     And the answer's id names "team"
     When token "h" sends "POST /api/v1/user-role-bindings" with '{"userID":"nobody","roleID":"nope","spaceID":"legacy"}' through A
@@ -263,7 +263,7 @@ Feature: Role bindings
 
   @op:managedUserInviteV2 @op:managedUserUpdate @op:managedUser @op:managedUserDelete @op:managedUserGroupCreateV2 @op:apiKeyCreate @case:success
   Scenario: Access rules and role bindings carried by managed users, groups and API keys are stored as bindings
-    Given the home account's member has a browser session, admitted to home alone
+    Given the accountAdmin account's member has a browser session, admitted to accountAdmin alone
     When token "h" sends "POST /api/v1/managed-users" with '{"username":"bob","roleBindings":[{"roleID":"space-reader","spaceID":"legacy"}]}' through A
     Then it answers 201
     And the answer's id names "bob"
@@ -318,7 +318,7 @@ Feature: Role bindings
     Then it answers 201
     And the answer's id names "b"
     And the answer's stackName is '"Web"'
-    And the home account holds 1 stack role binding
+    And the accountAdmin account holds 1 stack role binding
     When token "h" lists the stacks with access to the space "legacy" in the mode ALL_WITH_ACCESS through A
     Then the holder "web" holds the role "space-writer" on the space "legacy" as RESIDENT through the binding "{b}"
     When token "h" lists the stacks with access to the space "{child}" in the mode ALL_WITH_ACCESS searching "web" through B
@@ -339,7 +339,7 @@ Feature: Role bindings
     And the answer's space is '{"id":"{child}"}'
     When token "h" sends "POST /api/v1/stack-role-binding-batches" with '{"bindings":[{"stackID":"infra","roleID":"space-reader","spaceID":"{child}"},{"stackID":"top","roleID":"space-admin","spaceID":"acme"}]}' through B
     Then it answers 201
-    And the home account holds 3 stack role bindings
+    And the accountAdmin account holds 3 stack role bindings
     When token "h" sends "PUT /api/v1/stacks/web" with '{"provider":"GIT","name":"Web","repository":"web","branch":"main","space":"acme"}' through A
     Then it answers 200
     When token "h" sends "GET /api/v1/stacks/web/role-bindings" through B
@@ -350,10 +350,10 @@ Feature: Role bindings
     And the answer's space is '{"id":"{child}"}'
     When token "h" sends "DELETE /api/v1/stack-role-bindings/{b}" through B
     Then it answers 200
-    And the home account holds 2 stack role bindings
+    And the accountAdmin account holds 2 stack role bindings
     When token "h" sends "DELETE /api/v1/stacks/infra" through A
     Then it answers 200
-    And the home account holds 1 stack role binding
+    And the accountAdmin account holds 1 stack role binding
 
   @op:stackRoleBindingCreate @op:stackRoleBinding @op:stackRoleBindingUpdate @op:stackRoleBindingPatch @op:stackRoleBindingDelete @op:stackRoleBindingBatchCreate @op:stackRoleBindings @op:stacksWithAccessToSpace @op:stacksWithAccessToSpaceSuggestions @case:denial
   Scenario: A stack's binding needs STACK_MANAGE on the stack's space and SPACE_ADMIN on the space it binds in
@@ -367,7 +367,7 @@ Feature: Role bindings
     Then it answers a 404 problem "not-found"
     When token "m" lists the stacks with access to the space "legacy" through B
     Then it answers a 404 problem "not-found"
-    Given the member key is space-reader on the space "legacy"
+    Given the noRole key is space-reader on the space "legacy"
     When token "m" sends "POST /api/v1/stack-role-bindings" with '{"stackID":"infra","roleID":"space-reader","spaceID":"legacy"}' through A
     Then it answers a 403 problem "forbidden"
     When token "m" sends "POST /api/v1/stack-role-binding-batches" with '{"bindings":[{"stackID":"infra","roleID":"space-reader","spaceID":"legacy"}]}' through B
@@ -395,7 +395,7 @@ Feature: Role bindings
     When token "m" sends "POST /api/v1/stack-role-binding-batches" with '{"bindings":[{"stackID":"infra","roleID":"space-writer","spaceID":"legacy"}]}' through B
     Then it answers a 422 problem "validation-failed"
     And the problem refuses the field "/bindings/0/spaceID"
-    Given the member key is space-admin on the space "legacy"
+    Given the noRole key is space-admin on the space "legacy"
     When token "m" sends "POST /api/v1/stack-role-bindings" with '{"stackID":"top","roleID":"space-reader","spaceID":"legacy"}' through A
     Then it answers a 404 problem "not-found"
     When token "m" sends "POST /api/v1/stack-role-bindings" with '{"stackID":"infra","roleID":"space-reader","spaceID":"acme"}' through B
@@ -405,7 +405,7 @@ Feature: Role bindings
     And the problem refuses the field "/bindings/1/stackID"
     When token "m" sends "POST /api/v1/stack-role-bindings" with '{"stackID":"infra","roleID":"space-writer","spaceID":"legacy"}' through B
     Then it answers 201
-    And the home account holds 2 stack role bindings
+    And the accountAdmin account holds 2 stack role bindings
 
   @op:stackRoleBindingCreate @op:stackRoleBinding @op:stackRoleBindingUpdate @op:stackRoleBindingPatch @op:stackRoleBindingDelete @op:stackRoleBindingBatchCreate @op:stackRoleBindings @op:stacksWithAccessToSpace @op:stacksWithAccessToSpaceSuggestions @case:failure
   Scenario: A top-space binding of a stack below it, an unknown stack, role, space or binding, a duplicate and a stale change are refused
@@ -416,7 +416,7 @@ Feature: Role bindings
     When token "h" sends "POST /api/v1/stack-role-binding-batches" with '{"bindings":[{"stackID":"infra","roleID":"space-reader","spaceID":"legacy"},{"stackID":"infra","roleID":"space-writer","spaceID":"acme"}]}' through A
     Then it answers a 422 problem "validation-failed"
     And the problem refuses the field "/bindings/1/spaceID"
-    And the home account holds 0 stack role bindings
+    And the accountAdmin account holds 0 stack role bindings
     When token "h" sends "POST /api/v1/stack-role-bindings" with '{"stackID":"nope","roleID":"space-reader","spaceID":"legacy"}' through B
     Then it answers a 404 problem "not-found"
     When token "h" sends "POST /api/v1/stack-role-bindings" with '{"stackID":"infra","roleID":"nope","spaceID":"legacy"}' through A

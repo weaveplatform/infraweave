@@ -29,7 +29,7 @@ Feature: Terragrunt runs select the root unit or all units and their state works
   is altered fails the run in PREPARING naming the release; and a stack
   deleted with its resources destroys every unit, its after-destroy hook
   finding no resource left in any unit's state. The release indexes serve
-  the recorded fixtures; the home key is space-admin on the account's top
+  the recorded fixtures; the accountAdmin key is space-admin on the account's top
   space.
   Stacks live in legacy, keep their state in infraweave and run on the
   pool; the units have terraform_data resources alone, so no provider is
@@ -50,7 +50,7 @@ Feature: Terragrunt runs select the root unit or all units and their state works
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:
       | root.hcl                        | locals {\n  owner = "infraweave"\n}\n |
@@ -107,12 +107,12 @@ Feature: Terragrunt runs select the root unit or all units and their state works
     Then the relay holds 1 write of the state of the run "run"
     And the relay holds 1 write of the state workspace "network/vpc" of the run "run"
     When token "h" sends "POST /api/v1/tofu-workspaces/search" with '{"predicates":[{"field":"isLocked","constraint":{"booleanEquals":[true]}}]}' through A
-    Then the answer's Tofu workspaces are "default locked by the home key, network/vpc locked by the home key"
+    Then the answer's Tofu workspaces are "default locked by the accountAdmin key, network/vpc locked by the accountAdmin key"
     When token "h" sends "POST /api/v1/tofu-workspaces/{vpc}/unlock" through B
     Then the answer's Tofu workspaces are "network/vpc"
-    And the audit trail holds 1 release of the Tofu workspace "vpc" by the home key
+    And the audit trail holds 1 release of the Tofu workspace "vpc" by the accountAdmin key
     When token "h" sends "POST /api/v1/tofu-workspaces/search" with '{"predicates":[{"field":"isLocked","constraint":{"booleanEquals":[true]}}]}' through A
-    Then the answer's Tofu workspaces are "default locked by the home key"
+    Then the answer's Tofu workspaces are "default locked by the accountAdmin key"
     When the relay releases the state backend's writes
     Then token "h" eventually reads the run "run" in the state "FAILED" through B
     And the answer's history is the states "QUEUED, READY, PREPARING, INITIALIZING, PLANNING, UNCONFIRMED, CONFIRMED, PREPARING_APPLY, APPLYING, FAILED"

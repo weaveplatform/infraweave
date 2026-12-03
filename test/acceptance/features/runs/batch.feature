@@ -8,8 +8,8 @@ Feature: A batch triggers a tracked run on each of several stacks at once
   space. Every entry the rules refuse is refused together, each at its
   index: a stack the caller cannot read as one that does not exist, one
   in a space the caller only reads, one named twice, a disabled stack
-  and a commit the stack's repository lacks. The home key is space-admin
-  on the account's top space; the member key holds only the bindings a
+  and a commit the stack's repository lacks. The accountAdmin key is space-admin
+  on the account's top space; the noRole key holds only the bindings a
   scenario gives it. Stacks infra and storage live in legacy; stack
   hidden lives in team.
   ref: decision 0008
@@ -18,8 +18,8 @@ Feature: A batch triggers a tracked run on each of several stacks at once
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And a Gitea repository "infra" with the files:
@@ -58,16 +58,16 @@ Feature: A batch triggers a tracked run on each of several stacks at once
 
   @op:runTriggerBatch @case:denial
   Scenario: A caller who may trigger runs in no space is refused, and a batch naming a stack the caller cannot trigger runs on creates no run
-    Given the member key is space-reader on the space "legacy"
-    And the sibling key is exchanged through A for token "sib"
+    Given the noRole key is space-reader on the space "legacy"
+    And the otherAccount key is exchanged through A for token "sib"
     When token "m" sends "POST /api/v1/runs/batch" with '{"stacks":[{"stack":"infra"}]}' through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"RUN_TRIGGER"'
-    Given the member key is space-writer on the space "legacy"
+    Given the noRole key is space-writer on the space "legacy"
     When token "m" sends "POST /api/v1/runs/batch" with '{"stacks":[{"stack":"infra"},{"stack":"hidden"}]}' through B
     Then it answers a 422 problem "validation-failed"
     And the problem refuses the field "/stacks/1/stack" as "not-found"
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     When token "m" sends "POST /api/v1/runs/batch" with '{"stacks":[{"stack":"hidden"},{"stack":"infra"}]}' through A
     Then it answers a 422 problem "validation-failed"
     And the problem refuses the field "/stacks/0/stack" as "rule"

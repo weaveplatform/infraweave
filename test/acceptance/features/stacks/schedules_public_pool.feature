@@ -7,7 +7,7 @@ Feature: Schedules of a stack on the public worker pool
 
   Background:
     Given two infraweave servers, A and B, on one database, with an operator key and the settings '{"worker":{"public_pool":{"enabled":true}}}'
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
 
   @op:stackScheduledRunCreate @op:stackScheduledTaskCreate @op:stackScheduledDeleteCreate @op:stack @case:success

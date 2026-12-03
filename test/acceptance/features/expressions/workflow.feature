@@ -8,7 +8,7 @@ Feature: Workflow command templates rendered by the runner
   one shell word. A real launcher of a private pool runs each run in a
   container of {runner.opentofu} with the newest
   OpenTofu the version catalogue lists. The release indexes serve the
-  recorded fixtures; the home key is space-admin on the account's top
+  recorded fixtures; the accountAdmin key is space-admin on the account's top
   space. Stack infra lives in legacy, keeps its state in its workspace and
   runs on the pool; its configuration has a terraform_data resource
   alone, so no provider is downloaded.
@@ -18,7 +18,7 @@ Feature: Workflow command templates rendered by the runner
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A

@@ -7,8 +7,8 @@ Feature: Authenticated identities enter only accounts whose LOGIN policies admit
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the sibling key is exchanged through B for token "s"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the otherAccount key is exchanged through B for token "s"
 
   @op:authAccounts @op:authSessionAccount @op:cliConfirmationToken @case:success @case:denial
   Scenario: A member enters A but not B and a derived CLI session reevaluates original identity facts
@@ -20,12 +20,12 @@ Feature: Authenticated identities enter only accounts whose LOGIN policies admit
     And it answers 200
     And token "s" sends "POST /api/v1/account/update-authorization-scheme" with '{"schema":"LOGIN_POLICIES"}' through B
     And it answers 200
-    And the home account's member has a browser session, admitted to home and sibling
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin and otherAccount
     And the browser awaits account entry with upstream membership "true" and original teams '["ops"]'
     Then the browser's account switcher through A lists "acme"
-    And switching the browser to the sibling account through B answers a 404 problem "not-found"
+    And switching the browser to the otherAccount account through B answers a 404 problem "not-found"
     And the last refusal hides the other account's private policy message
-    When the browser switches to the home account through A
+    When the browser switches to the accountAdmin account through A
     Then the browser asks through B for a CLI token sealed to a new RSA key, as token "cli"
     And token "cli"'s read of the space "legacy" through A allows exactly the role "space-reader"'s actions
     And token "cli"'s read of the space "acme" through B is not found
@@ -38,18 +38,18 @@ Feature: Authenticated identities enter only accounts whose LOGIN policies admit
     And it answers 201
     And token "h" sends "POST /api/v1/account/update-authorization-scheme" with '{"schema":"LOGIN_POLICIES"}' through A
     And token "s" sends "POST /api/v1/account/update-authorization-scheme" with '{"schema":"LOGIN_POLICIES"}' through B
-    And the home account's member has a browser session, admitted to home and sibling
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin and otherAccount
     And the browser awaits account entry with upstream membership "true" and original teams '[]'
     Then the browser's account switcher through B lists no account
     And the viewer through A in the browser answers 200
-    And switching the browser to the sibling account through A answers a 404 problem "not-found"
+    And switching the browser to the otherAccount account through A answers a 404 problem "not-found"
     And the last refusal hides the other account's private policy message
 
   @op:authAccounts @case:success @case:denial
   Scenario Outline: No-policy fallback uses original upstream membership rather than managed-user rows
     Given token "h" sends "POST /api/v1/account/update-authorization-scheme" with '{"schema":"LOGIN_POLICIES"}' through A
     And token "s" sends "POST /api/v1/account/update-authorization-scheme" with '{"schema":"LOGIN_POLICIES"}' through B
-    And the home account's member has a browser session, admitted to home and sibling
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin and otherAccount
     And the browser awaits account entry with upstream membership "<member>" and original teams '[]'
     Then the browser's account switcher through A lists <accounts>
 
@@ -78,7 +78,7 @@ Feature: Authenticated identities enter only accounts whose LOGIN policies admit
     And it answers 200
     And a member no account admits has a browser session
     And the browser awaits account entry with upstream membership "false" and original teams '[]'
-    And the browser switches to the home account through A
+    And the browser switches to the accountAdmin account through A
     And the browser asks through B for a CLI token sealed to a new RSA key, as token "cli"
     When token "cli" sends "POST /api/v1/stacks/infra/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
     Then it answers 200

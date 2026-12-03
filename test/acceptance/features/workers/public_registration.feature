@@ -7,7 +7,7 @@ Feature: Installation public worker credentials remain fenced
   Background:
     Given two infraweave servers, A and B, on one database, with an operator key and the settings '{"worker":{"public_pool":{"enabled":true}}}'
     And the operator key is exchanged through A for token "op"
-    And the home key is exchanged through B for token "h"
+    And the accountAdmin key is exchanged through B for token "h"
     And a certificate signing request for a P-256 key is kept as "csr"
     And a certificate signing request for a P-256 key is kept as "csr2"
     And token "op" sends "POST /operator/v1/public-worker-pool" with '{"certificateSigningRequest":"{csr}"}' through A

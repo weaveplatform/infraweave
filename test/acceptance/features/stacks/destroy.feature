@@ -13,7 +13,7 @@ Feature: A stack deleted with its resources stays until its destroy run finishes
   registers with the pool's key, claims the destroy run and reports its
   phases through the worker API. The release indexes serve the recorded
   fixtures, so the run's specification names a Terraform release. The
-  home key is space-admin on the account's top space; the member key
+  accountAdmin key is space-admin on the account's top space; the noRole key
   holds only the bindings a scenario gives it. Stack infra lives in legacy
   and runs on the pool.
   ref: decision 0008
@@ -22,9 +22,9 @@ Feature: A stack deleted with its resources stays until its destroy run finishes
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
-    And the member key is exchanged through A for token "m"
+    And the noRole key is exchanged through A for token "m"
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:
       | main.tf | terraform {} |
@@ -85,7 +85,7 @@ Feature: A stack deleted with its resources stays until its destroy run finishes
 
   @op:stackDelete @case:denial
   Scenario: A caller without STACK_DELETE is refused, and the stack stays as it was
-    Given the member key is space-writer on the space "legacy"
+    Given the noRole key is space-writer on the space "legacy"
     When token "m" sends "DELETE /api/v1/stacks/infra?destroyResources=true" through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"STACK_DELETE"'

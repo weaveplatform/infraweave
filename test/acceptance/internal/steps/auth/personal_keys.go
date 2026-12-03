@@ -16,7 +16,7 @@ import (
 // answers, kept beside the created keys so the exchange steps reach them.
 func (p *keySteps) registerPersonal(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer's key is the key "(\w+)"$`, p.keepPersonal)
-	sc.Step(`^the home account's member is "(\w+)"$`, func(name string) error {
+	sc.Step(`^the accountAdmin account's member is "(\w+)"$`, func(name string) error {
 		p.w.IDs[name] = harness.MemberID
 		return nil
 	})

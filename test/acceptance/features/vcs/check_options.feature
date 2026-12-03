@@ -6,14 +6,14 @@ Feature: Aggregate check options follow the feature catalogue
 
   Background:
     Given two infraweave servers, A and B, on one database, with an operator key
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And the operator key is exchanged through A for token "op"
 
   @case:denial
   Scenario Outline: Billing denies aggregate modes on every provider write
     Given a "<provider>" check integration using individual mode
     And token "op" turns billing on through A
-    And token "op" gives the home organization a seeded tier with "vcs-integrations" lacking "aggregated-vcs-checks" through A
+    And token "op" gives the accountAdmin organization a seeded tier with "vcs-integrations" lacking "aggregated-vcs-checks" through A
     When the check integration requests "POST" with mode "<mode>"
     Then it answers a 403 problem "feature-not-in-tier"
     And the problem names the feature "aggregated-vcs-checks"

@@ -8,7 +8,7 @@ Feature: Terminal trigger targets obey account, space and lifecycle boundaries
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
@@ -122,7 +122,7 @@ Feature: Terminal trigger targets obey account, space and lifecycle boundaries
 
   @case:failure
   Scenario: Another account's stack is absent from input and cannot be a target
-    Given the sibling key is exchanged through A for token "s"
+    Given the otherAccount key is exchanged through A for token "s"
     And token "s" sends "POST /api/v1/stacks" with '{"input":{"name":"Foreign","repository":"downstream","branch":"main","provider":"GIT","repositoryURL":"{downstream.url}","space":"legacy","autodeploy":true,"vendorConfig":{"terraform":{}}},"manageState":true}' through B
     And it answers 201
     And token "s" eventually reads the stack "foreign" tracking the commit kept as "targetSeed" through B

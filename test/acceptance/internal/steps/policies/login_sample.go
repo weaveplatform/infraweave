@@ -51,7 +51,7 @@ func registerDefaultLoginSample(sc *godog.ScenarioContext, w *harness.World) {
 				if json.Unmarshal([]byte(sample.Input), &input) != nil || json.Unmarshal([]byte(sample.Results), &decision) != nil ||
 					!decision.Allow || !decision.Sample || !slices.Equal(decision.Flag, []string{"login-no-run"}) ||
 					len(decision.Team) != 2 || !slices.Contains(decision.Team, "ci") || !slices.Contains(decision.Team, "ops") ||
-					input.Session.Login != harness.Member.Key ||
+					input.Session.Login != harness.NoRole.Key ||
 					string(sample.EngineType) != engine ||
 					sample.Outcome != "allow" ||
 					sample.Error != "" ||

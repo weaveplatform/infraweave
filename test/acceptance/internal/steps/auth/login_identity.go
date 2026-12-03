@@ -30,7 +30,7 @@ func (b *browserSteps) registerLoginIdentity(sc *godog.ScenarioContext) {
 				coalesce(bool_and(NOT(document ? 'run')),false)
 				FROM events WHERE account_id=$1 AND kind='policy.evaluated' AND document->>'type'='LOGIN'
 				AND document->>'policy'=$3 AND document->>'outcome'='DENY' AND document->'failure'->>'code'=$4`,
-				[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(harness.Member.Key), b.w.IDs["guard"], code},
+				[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(harness.NoRole.Key), b.w.IDs["guard"], code},
 				&sessions, &grants, &flags, &evidence, &noRun); err != nil {
 				return err
 			}

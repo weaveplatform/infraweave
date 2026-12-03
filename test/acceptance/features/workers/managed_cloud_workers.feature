@@ -12,8 +12,8 @@ Feature: Managed cloud worker hosting beside one application control plane
   Background:
     Given the attached managed cloud worker hosting belongs to this batch
     And two infraweave servers, A and B, on one database, with an operator key
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through B for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through B for token "m"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And a certificate signing request for a P-256 key is kept as "csr"
@@ -28,7 +28,7 @@ Feature: Managed cloud worker hosting beside one application control plane
     And the answer's deleted is 'true'
 
   Scenario: The worker API denies pool creation to a space reader beside the attached cloud hosting
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     When token "m" sends "POST /api/v1/worker-pools" with '{"name":"Denied","space":"{team}","certificateSigningRequest":"{csr}"}' through B
     Then it answers a 403 problem "forbidden"
 
