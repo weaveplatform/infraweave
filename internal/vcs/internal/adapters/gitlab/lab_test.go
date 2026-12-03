@@ -11,11 +11,11 @@ import (
 	"github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 )
 
-// TestAccGitLabLab runs the source contract against the vcs-lab
+// TestE2EGitLabLab runs the source contract against the vcs-lab
 // job's project on its GitLab container, and checks that a run's project access token
 // reads that project and not another the integration reaches, and
 // nothing once revoked.
-func TestAccGitLabLab(t *testing.T) {
+func TestE2EGitLabLab(t *testing.T) {
 	lab := sourcetest.LabEnv(t, labrepo.EnvHost, labrepo.EnvToken, labrepo.EnvNamespace,
 		labrepo.EnvRepository, labrepo.EnvOther, labrepo.EnvCAFile)
 	roots, client := sourcetest.LabRoots(t, lab.CAFile)
