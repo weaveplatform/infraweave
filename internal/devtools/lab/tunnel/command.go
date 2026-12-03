@@ -30,13 +30,28 @@ func NewCommand(load func(*cobra.Command) (Settings, error), tool Tool) *cobra.C
 	cmd := &cobra.Command{
 		Use:   "tunnel",
 		Short: "Install, run, read and stop the VCS lab's account-free quick tunnel",
-		Args:  cobra.NoArgs,
-		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+		Long: "tunnel runs the VCS lab's webhook path: a cloudflared quick tunnel, which needs\n" +
+			"no account, from a public trycloudflare.com URL to the lab's local webhook\n" +
+			"ingress, so GitHub, Bitbucket Cloud and Azure DevOps can deliver webhooks to a\n" +
+			"run on the runner. install writes the pinned cloudflared; run supervises one\n" +
+			"tunnel in a session directory until stop; url prints its public URL. The\n" +
+			"session directory's files are readable by their owner alone, and cloudflared's\n" +
+			"own output never reaches an error or the log.",
+		Example: "  infraweave-lab tunnel install --destination \"$lab/cloudflared\"\n" +
+			"  infraweave-lab tunnel run --binary \"$lab/cloudflared\" --origin http://127.0.0.1:8099 --session-directory \"$lab/tunnel\" &\n" +
+			"  infraweave-lab tunnel url --session-directory \"$lab/tunnel\"\n" +
+			"  infraweave-lab tunnel stop --session-directory \"$lab/tunnel\"",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	install := &cobra.Command{
 		Use:   "install",
 		Short: "Install the checksum-pinned Linux cloudflared as a new file",
-		Args:  cobra.NoArgs,
+		Long: "install downloads the cloudflared release test/deps pins, verifies its checksum\n" +
+			"and writes it to --destination, a new file executable by its owner. It runs on\n" +
+			"Linux only, where the lab's CI runs, and never replaces an existing file.",
+		Example: "  infraweave-lab tunnel install --destination \"$RUNNER_TEMP/cloudflared\"",
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := load(cmd)
 			if err != nil {
@@ -45,11 +60,21 @@ func NewCommand(load func(*cobra.Command) (Settings, error), tool Tool) *cobra.C
 			return Install(cmd.Context(), tool, runtime.GOOS, runtime.GOARCH, s.Destination)
 		},
 	}
-	install.Flags().String("destination", "", "new file for the verified executable")
+	install.Flags().String("destination", "", "New file to write the verified cloudflared to.\n"+
+		"Values: a path that does not exist yet; an existing file is refused.\n"+
+		"Default: none; it is required.\n"+
+		"When: once per CI job, before tunnel run.")
 	run := &cobra.Command{
 		Use:   "run",
 		Short: "Run one quick tunnel in a fresh session directory until it is stopped",
-		Args:  cobra.NoArgs,
+		Long: "run starts cloudflared with an empty private configuration and none of this\n" +
+			"process's credentials, tunnelling a public URL to --origin. It records the\n" +
+			"session in --session-directory, publishes the URL once cloudflared prints one,\n" +
+			"and stops a tunnel that has not opened within " + OpenBound.String() + ". It runs until tunnel\n" +
+			"stop or an interrupt, and records how the session ended in result.json for stop\n" +
+			"to verify.",
+		Example: "  infraweave-lab tunnel run --binary \"$lab/cloudflared\" --origin http://127.0.0.1:8099 --session-directory \"$lab/tunnel\" &",
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := load(cmd)
 			if err != nil {
@@ -69,15 +94,24 @@ func NewCommand(load func(*cobra.Command) (Settings, error), tool Tool) *cobra.C
 			return Run(cmd.Context(), process, s.SessionDirectory)
 		},
 	}
-	run.Flags().String("binary", "", "checksum-verified cloudflared executable")
-	run.Flags().String("origin", "", "local webhook ingress origin, http://127.0.0.1:<port>")
+	run.Flags().String("binary", "", "cloudflared executable to run.\n"+
+		"Values: the file tunnel install wrote.\n"+
+		"Default: none; it is required.\n"+
+		"When: always.")
+	run.Flags().String("origin", "", "Local origin the tunnel forwards to: the VCS lab's webhook ingress.\n"+
+		"Values: http://127.0.0.1:<port> or http://localhost:<port>, with no path; any\n"+
+		"other origin is refused.\n"+
+		"Default: none; it is required.\n"+
+		"When: always.")
 	url := &cobra.Command{
 		Use:   "url",
 		Short: "Wait for the session's tunnel to open and print its URL",
 		Long: "url waits up to --wait for the session's tunnel to open and prints its URL; a\n" +
 			"--wait of 0 checks once. It fails, naming the bound, when the tunnel does not\n" +
-			"open within " + OpenBound.String() + " or within the wait.",
-		Args: cobra.NoArgs,
+			"open within " + OpenBound.String() + " or within the wait. It reads the session directory\n" +
+			"alone and writes nothing.",
+		Example: "  public=$(infraweave-lab tunnel url --session-directory \"$lab/tunnel\" --wait 2m)",
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := load(cmd)
 			if err != nil {
@@ -97,7 +131,11 @@ func NewCommand(load func(*cobra.Command) (Settings, error), tool Tool) *cobra.C
 	stop := &cobra.Command{
 		Use:   "stop",
 		Short: "Stop the session's tunnel and verify how it ended",
-		Args:  cobra.NoArgs,
+		Long: "stop writes stop.json to ask the session's tunnel run to stop, waits up to 15s\n" +
+			"for it to record how the session ended, and fails when a tunnel that opened\n" +
+			"exited on its own rather than on request.",
+		Example: "  infraweave-lab tunnel stop --session-directory \"$lab/tunnel\"",
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := session(cmd, load)
 			if err != nil {
@@ -106,9 +144,16 @@ func NewCommand(load func(*cobra.Command) (Settings, error), tool Tool) *cobra.C
 			return Stop(cmd.Context(), s)
 		},
 	}
-	url.Flags().Duration("wait", DefaultWait, "how long to wait for the tunnel to open; 0 checks once")
+	url.Flags().Duration("wait", DefaultWait, "How long url waits for the tunnel to open.\n"+
+		"Values: a duration, such as 30s or 2m; 0 checks once.\n"+
+		"When: to wait longer on a slow runner, or 0 to poll from a script.")
 	for _, c := range []*cobra.Command{run, url, stop} {
-		c.Flags().String("session-directory", "", "private directory of the tunnel session")
+		c.Flags().String("session-directory", "", "Private directory of one tunnel session: run writes session.json, ready.json\n"+
+			"and result.json there, stop writes stop.json, and url reads ready.json.\n"+
+			"Values: a directory readable by its owner alone; run needs one that holds no\n"+
+			"earlier session.\n"+
+			"Default: none; it is required.\n"+
+			"When: always; pass the same directory to run, url and stop.")
 	}
 	cmd.AddCommand(install, run, url, stop)
 	return cmd

@@ -25,8 +25,14 @@ func NewCommand(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "maps",
 		Short: "Build the selection maps the plan reads",
-		Args:  cobra.NoArgs,
-		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+		Long: "maps builds the selection maps infraweave-lab plan reads to choose what a change\n" +
+			"runs. Each subcommand joins what recorded runs wrote into the one map a commit's\n" +
+			"selection-maps artifact carries; plan uses the maps at a pull request's\n" +
+			"merge-base, or the newest older ones, and runs everything when none exist.",
+		Example: "  # Join the feature maps every partition's recorded run wrote\n" +
+			"  infraweave-lab maps features -o features.json out/lab/*/features.json",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	features := &cobra.Command{
 		Use:   "features -o " + selection.FeaturesFile + " <fragment>...",
@@ -35,6 +41,8 @@ func NewCommand(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 			"wrote: every feature covers the union of the packages and steps the maps record\n" +
 			"for it. Maps of different commits, and a feature that covers no package, are\n" +
 			"refused.",
+		Example: "  # Join the core and runs partitions' maps into one\n" +
+			"  infraweave-lab maps features -o features.json out/lab/core/features.json out/lab/runs/features.json",
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := load(cmd)
@@ -64,7 +72,10 @@ func NewCommand(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 			return err //nolint:wrapcheck // a write to the caller's writer
 		},
 	}
-	features.Flags().StringP("output", "o", "", "file to write the joined "+selection.FeaturesFile+" to")
+	features.Flags().StringP("output", "o", "", "File to write the joined "+selection.FeaturesFile+" to.\n"+
+		"Values: a path; its directory must exist, and an existing file is replaced.\n"+
+		"Default: none; the command refuses to run without it.\n"+
+		"When: always, naming the file the selection-maps artifact uploads.")
 	cmd.AddCommand(features)
 	return cmd
 }

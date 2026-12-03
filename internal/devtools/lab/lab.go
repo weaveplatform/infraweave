@@ -86,18 +86,43 @@ func NewRoot() *cobra.Command { return newRoot(defaultTools()) }
 func newRoot(t tools) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "infraweave-lab",
-		Short: "Run and inspect the acceptance suites",
-		Long: "infraweave-lab reads the suite files of test/lab/suites, which the acceptance\n" +
-			"harness reads too, and prints the suites and the CI matrix built from them. It\n" +
-			"runs the suites, runs the VCS lab's tunnel, sets up and checks its GitHub App,\n" +
-			"issues its TLS fixture and hashes the passwords its deployments sign in with.",
+		Short: "Plan, run and provision the acceptance suites and prepare the labs' fixtures",
+		Long: "infraweave-lab is the entry point to the acceptance suites, locally and in CI. It\n" +
+			"reads the suite files of test/lab/suites, the definitions the acceptance harness\n" +
+			"places scenarios by, and:\n\n" +
+			"  - lists the suites and prints the CI matrix built from them (suite, matrix);\n" +
+			"  - prints what a change selects, and why (plan);\n" +
+			"  - runs a suite on its platform (run), or provisions, checks and removes a\n" +
+			"    platform's deployment on its own (up, verify, down), and prints a running\n" +
+			"    suite's progress (progress);\n" +
+			"  - prepares the VCS lab's fixtures: its tunnel, its GitHub App, its TLS fixture\n" +
+			"    and its password hashes (tunnel, app, tls, password).\n\n" +
+			"Every setting is a flag, an INFRAWEAVE_LAB_* environment variable or a key of the\n" +
+			"--config YAML file, in that order of precedence. Every command exits 0 when it\n" +
+			"succeeds and 1, printing \"infraweave-lab: <error>\" to standard error, when it\n" +
+			"fails.\n\n" +
+			"The model, every setting and when to use each command are in\n" +
+			"docs/testing/infraweave-lab.md.",
+		Example: "  # What does my change select, and why?\n" +
+			"  infraweave-lab plan --format text\n\n" +
+			"  # Run the core partition's scenarios, as make accept PARTITION=core does\n" +
+			"  infraweave-lab run core\n\n" +
+			"  # Provision the Docker services, check them and remove them\n" +
+			"  infraweave-lab up policies --directory /tmp/lab-policies\n" +
+			"  infraweave-lab verify --directory /tmp/lab-policies\n" +
+			"  infraweave-lab down --directory /tmp/lab-policies",
 		Version:       buildinfo.Version(),
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE:          func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	root.PersistentFlags().String("config", "", "YAML config file (unknown keys are rejected)")
+	root.PersistentFlags().String("config", "", "YAML file of settings: fips at the top, and the sections plan, run, tunnel,\n"+
+		"app, tls and password, whose keys are their commands' flag names.\n"+
+		"Values: the path of a YAML file. A key that names no setting fails the command.\n"+
+		"Default: none; the settings come from flags and INFRAWEAVE_LAB_* variables alone.\n"+
+		"When: to keep settings across commands, such as run.root and run.terraform for\n"+
+		"up, verify and down; a flag or variable overrides the file.")
 	root.AddCommand(newSuite(), newMatrix(), plan.NewCommand(func(cmd *cobra.Command) (plan.Settings, error) {
 		c, err := load(cmd)
 		if err != nil {

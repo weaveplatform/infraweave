@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -42,16 +43,24 @@ func NewCommand(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "password",
 		Short: "Hash the passwords the lab's deployments sign in with",
-		Args:  cobra.NoArgs,
-		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+		Long: "password hashes a password read on standard input, for a lab deployment's\n" +
+			"configuration: an organization's break-glass credential or Dex's static user.\n" +
+			"The password is never a flag or a setting, so it never appears in a process\n" +
+			"list or a file.",
+		Example: "  printf '%s\\n' \"$password\" | infraweave-lab password hash --scheme bcrypt",
+		Args:    cobra.NoArgs,
+		RunE:    func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	hash := &cobra.Command{
 		Use:   "hash",
 		Short: "Print the pbkdf2 or bcrypt hash of the password read on standard input",
 		Long: "hash reads the password as the first line of standard input, so it never\n" +
 			"appears in a process list, and prints its hash: pbkdf2 is the break-glass hash\n" +
-			"infraweave auth hash-password prints, bcrypt the hash of a Dex static password.",
-		Args: cobra.NoArgs,
+			"infraweave auth hash-password prints, bcrypt the hash of a Dex static password.\n" +
+			"Spaces are part of the password; only the line's end is trimmed. An empty\n" +
+			"password fails.",
+		Example: "  printf '%s\\n' \"$password\" | infraweave-lab password hash --scheme pbkdf2",
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := load(cmd)
 			if err != nil {
@@ -60,7 +69,12 @@ func NewCommand(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 			return Hash(s.Scheme, cmd.InOrStdin(), cmd.OutOrStdout())
 		},
 	}
-	hash.Flags().String("scheme", "", PBKDF2+" or "+Bcrypt)
+	hash.Flags().String("scheme", "", "Hash scheme.\n"+
+		"Values: "+PBKDF2+" is the break-glass hash infraweave auth hash-password prints;\n"+
+		Bcrypt+", at cost "+strconv.Itoa(BcryptCost)+", is the hash of a Dex static password.\n"+
+		"Default: none; it is required.\n"+
+		"When: "+PBKDF2+" for an organization's break-glass credential, "+Bcrypt+" for the lab's\n"+
+		"Dex user.")
 	cmd.AddCommand(hash)
 	return cmd
 }

@@ -7,7 +7,9 @@ runs, what selects it and what counts as a pass. Decision
 [0016](../research/decisions/0016-testing-and-acceptance.md) holds the
 rules every scenario shares: test kinds, the harness, the evidence rule
 and the coverage gate. The tickets cite these files as their source of
-truth.
+truth. [infraweave-lab.md](infraweave-lab.md) is the design of
+`infraweave-lab`, the tool every scenario runs through: its model, every
+command and setting, when to use each, and the rules decided for it.
 
 ## Test kinds
 
