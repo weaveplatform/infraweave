@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -25,6 +23,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/agent/controller"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 type schemaSteps struct {
@@ -62,7 +61,7 @@ func (s *schemaSteps) install(ctx context.Context) error {
 	s.namespace = cluster.Namespace
 	s.marker = strings.ToLower(kernel.NewULID().String())
 	for _, plural := range []string{"workerpools", "workers"} {
-		raw, err := os.ReadFile(filepath.Join(harness.RepoRoot, "deploy/helm/infraweave-workers/crds", plural+".yaml"))
+		raw, err := repofiles.Read(s.w.Suite.T, "deploy/helm/infraweave-workers/crds/"+plural+".yaml")
 		if err != nil {
 			return err
 		}

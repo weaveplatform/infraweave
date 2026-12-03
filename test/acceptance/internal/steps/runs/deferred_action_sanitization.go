@@ -5,17 +5,17 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
+	"testing"
 
 	"github.com/cucumber/godog"
 
 	"github.com/weaveplatform/infraweave/internal/iac/sanitize"
 	"github.com/weaveplatform/infraweave/internal/policies/policytest"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func registerDevelopmentDeferredActions(sc *godog.ScenarioContext, w *harness.World) {
@@ -26,7 +26,7 @@ func registerDevelopmentDeferredActions(sc *godog.ScenarioContext, w *harness.Wo
 			if err != nil {
 				return err
 			}
-			return developmentDeferredDocument(plain, mode)
+			return developmentDeferredDocument(w.Suite.T, plain, mode)
 		},
 	)
 	sc.Step(
@@ -61,7 +61,7 @@ func registerDevelopmentDeferredActions(sc *godog.ScenarioContext, w *harness.Wo
 				}
 				switch unit.Path {
 				case ".":
-					if err := developmentDeferredDocument(unit.Plan, mode); err != nil {
+					if err := developmentDeferredDocument(w.Suite.T, unit.Plan, mode); err != nil {
 						return err
 					}
 				case "child":
@@ -106,9 +106,10 @@ func developmentDeferredArtifact(ctx context.Context, w *harness.World, run, mod
 	return plain, nil
 }
 
-func developmentDeferredDocument(plain []byte, mode string) error {
+func developmentDeferredDocument(tb testing.TB, plain []byte, mode string) error {
+	tb.Helper()
 	const secret = "dummy-action-secret-675"
-	source, err := os.ReadFile(filepath.Join(harness.RepoRoot, "test", "fixtures", "plan-payloads", "terraform-deferred-actions-development", "plan.json"))
+	source, err := repofiles.Read(tb, "test/fixtures/plan-payloads/terraform-deferred-actions-development/plan.json")
 	if err != nil {
 		return err
 	}

@@ -3,10 +3,11 @@ package harness
 import (
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
+	"testing"
 
 	"golang.org/x/mod/modfile"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 const opaModulePath = "github.com/open-policy-agent/opa"
@@ -14,8 +15,9 @@ const opaModulePath = "github.com/open-policy-agent/opa"
 // PolicyRuntimeVersion checks a REST response against the repository's OPA
 // dependency pin, including versioned replacements. A local replacement cannot
 // stand in for a reported release, matching the server's build-info contract.
-func PolicyRuntimeVersion(body []byte) (string, error) {
-	module, err := os.ReadFile(filepath.Join(RepoRoot, "go.mod"))
+func PolicyRuntimeVersion(tb testing.TB, body []byte) (string, error) {
+	tb.Helper()
+	module, err := repofiles.Read(tb, "go.mod")
 	if err != nil {
 		return "", fmt.Errorf("read runtime module pin: %w", err)
 	}

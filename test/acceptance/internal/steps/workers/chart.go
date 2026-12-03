@@ -39,6 +39,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/agent/executor/kubernetes"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // chartPath is the infraweave-workers chart, relative to the module root.
@@ -134,7 +135,7 @@ func (c *controllerSteps) prepareChart(ctx context.Context) error {
 	if err := c.trust(); err != nil {
 		return err
 	}
-	bundle, err := os.ReadFile(c.caFile)
+	bundle, err := repofiles.Read(c.w.Suite.T, c.caFile)
 	if err != nil {
 		return fmt.Errorf("read the controllers' CA: %w", err)
 	}
@@ -162,7 +163,7 @@ func (c *controllerSteps) prepareChart(ctx context.Context) error {
 			return err
 		}
 	}
-	if c.chart.image, err = host.BootstrapImage(ctx, c.cluster); err != nil {
+	if c.chart.image, err = host.BootstrapImage(ctx, c.w.Suite.T, c.cluster); err != nil {
 		return err //nolint:wrapcheck // names the import
 	}
 	c.watchPods(ctx)

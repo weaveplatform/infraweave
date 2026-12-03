@@ -9,18 +9,20 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
-	"os"
+	"path"
 	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"testing"
 	"time"
 
 	"gopkg.in/yaml.v3"
 
 	"github.com/weaveplatform/infraweave/pkg/sdk"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // ExampleCapture is the synthetic capture that shows the layout. It is
@@ -129,8 +131,10 @@ var (
 // captures may name the same one.
 //
 // ref: report 30
-func LoadCaptures(root string, entries map[string]bool) ([]Capture, error) {
-	dirs, err := os.ReadDir(root)
+func LoadCaptures(tb testing.TB, root string, entries map[string]bool) ([]Capture, error) {
+	tb.Helper()
+	fsys := repofiles.FS(tb, root)
+	dirs, err := fs.ReadDir(fsys, ".")
 	if err != nil {
 		return nil, fmt.Errorf("captures: %w", err)
 	}
@@ -140,7 +144,7 @@ func LoadCaptures(root string, entries map[string]bool) ([]Capture, error) {
 		if !d.IsDir() {
 			continue
 		}
-		c, err := loadCapture(filepath.Join(root, d.Name()), entries)
+		c, err := loadCapture(fsys, d.Name(), entries)
 		if err != nil {
 			return nil, err
 		}
@@ -153,8 +157,7 @@ func LoadCaptures(root string, entries map[string]bool) ([]Capture, error) {
 	return out, nil
 }
 
-func loadCapture(dir string, entries map[string]bool) (Capture, error) {
-	name := filepath.Base(dir)
+func loadCapture(fsys fs.FS, name string, entries map[string]bool) (Capture, error) {
 	fail := func(format string, args ...any) (Capture, error) {
 		return Capture{}, fmt.Errorf("%w %s: %s", ErrCapture, name, fmt.Sprintf(format, args...))
 	}
@@ -162,7 +165,7 @@ func loadCapture(dir string, entries map[string]bool) (Capture, error) {
 		return fail("the directory is not named in lower-case words joined by hyphens")
 	}
 	c := Capture{Name: name}
-	if err := decodeStrict(filepath.Join(dir, MetaFile), &c.Meta); err != nil {
+	if err := decodeStrict(fsys, path.Join(name, MetaFile), &c.Meta); err != nil {
 		return fail("%v", err)
 	}
 	var expect struct {
@@ -173,7 +176,7 @@ func loadCapture(dir string, entries map[string]bool) (Capture, error) {
 		Handoffs     map[string]CaptureHandoff `yaml:"handoffs"`
 		Observed     map[string]any            `yaml:"observed"`
 	}
-	if err := decodeStrict(filepath.Join(dir, ExpectFile), &expect); err != nil {
+	if err := decodeStrict(fsys, path.Join(name, ExpectFile), &expect); err != nil {
 		return fail("%v", err)
 	}
 	c.Calls = expect.Calls
@@ -185,10 +188,10 @@ func loadCapture(dir string, entries map[string]bool) (Capture, error) {
 	if reason := c.invalid(entries); reason != "" {
 		return fail("%s", reason)
 	}
-	if _, err := os.Stat(filepath.Join(dir, RequestFile)); err != nil {
+	if _, err := fs.Stat(fsys, path.Join(name, RequestFile)); err != nil {
 		return fail("%v", err)
 	}
-	resp, err := os.ReadFile(filepath.Join(dir, ResponseFile))
+	resp, err := fs.ReadFile(fsys, path.Join(name, ResponseFile))
 	if err != nil {
 		return fail("%v", err)
 	}
@@ -207,15 +210,15 @@ func loadCapture(dir string, entries map[string]bool) (Capture, error) {
 }
 
 // decodeStrict decodes one YAML document, failing on a key the type lacks.
-func decodeStrict(path string, v any) error {
-	data, err := os.ReadFile(path)
+func decodeStrict(fsys fs.FS, file string, v any) error {
+	data, err := fs.ReadFile(fsys, file)
 	if err != nil {
 		return err //nolint:wrapcheck // the caller names the capture
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(v); err != nil {
-		return fmt.Errorf("%s: %w", filepath.Base(path), err)
+		return fmt.Errorf("%s: %w", path.Base(file), err)
 	}
 	return nil
 }
@@ -477,18 +480,15 @@ var exampleMail = regexp.MustCompile(`@(?:[A-Za-z0-9-]+\.)*example\.com$`)
 
 // Leaks returns, for every file under root, each match that looks like a
 // credential or a real person's e-mail address, as "path:line: what".
-func Leaks(root string) ([]string, error) {
-	dir, err := os.OpenRoot(root)
-	if err != nil {
-		return nil, fmt.Errorf("leaks: %w", err)
-	}
-	defer dir.Close()
+func Leaks(tb testing.TB, root string) ([]string, error) {
+	tb.Helper()
+	fsys := repofiles.FS(tb, root)
 	var out []string
-	err = fs.WalkDir(dir.FS(), ".", func(rel string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(fsys, ".", func(rel string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		data, err := fs.ReadFile(dir.FS(), rel)
+		data, err := fs.ReadFile(fsys, rel)
 		if err != nil {
 			return err //nolint:wrapcheck // wrapped below
 		}

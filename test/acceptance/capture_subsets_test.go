@@ -16,7 +16,7 @@ import (
 
 func freeTierManagementCapture(t *testing.T) harness.Capture {
 	t.Helper()
-	all, err := harness.LoadCaptures(capturesRoot, captureEntries(t))
+	all, err := harness.LoadCaptures(t, capturesRoot, captureEntries(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestUnitCaptureHandoffMetadataRefusals(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			_, err = harness.LoadCaptures(root, map[string]bool{"C48": true})
+			_, err = harness.LoadCaptures(t, root, map[string]bool{"C48": true})
 			if !errors.Is(err, harness.ErrCapture) || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("LoadCaptures=%v,want %s", err, tc.want)
 			}

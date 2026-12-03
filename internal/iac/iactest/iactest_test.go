@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"path/filepath"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -39,7 +38,7 @@ func (fake) ManagesState(_ json.RawMessage, manageState bool) bool { return mana
 // answers as Recorded says it must.
 func recorded(t *testing.T) []PlanCase {
 	t.Helper()
-	plans, err := Recorded("../plan/testdata/terraform")
+	plans, err := Recorded(t, "internal/iac/plan/testdata/terraform")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +92,7 @@ func TestUnitRecorded(t *testing.T) {
 	) {
 		t.Errorf("Recorded names %q, want %q", names, want)
 	}
-	if _, err := Recorded(t.TempDir()); err == nil {
+	if _, err := Recorded(t, t.TempDir()); err == nil {
 		t.Error("Recorded of an empty directory = nil error")
 	}
 }
@@ -106,9 +105,7 @@ func TestUnitDrifted(t *testing.T) {
 	for dir, registry := range map[string]string{
 		"terraform": "registry.terraform.io", "opentofu": "registry.opentofu.org",
 	} {
-		plans, err := Drifted(
-			filepath.Join("..", "..", "..", "test", "fixtures", "vendor-documents", dir), registry,
-		)
+		plans, err := Drifted(t, "test/fixtures/vendor-documents/"+dir, registry)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -128,7 +125,7 @@ func TestUnitDrifted(t *testing.T) {
 			}
 		}
 	}
-	if _, err := Drifted(t.TempDir(), "registry.terraform.io"); err == nil {
+	if _, err := Drifted(t, t.TempDir(), "registry.terraform.io"); err == nil {
 		t.Error("Drifted of an empty directory = nil error")
 	}
 }

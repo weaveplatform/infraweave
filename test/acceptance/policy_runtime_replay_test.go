@@ -10,7 +10,7 @@ import (
 )
 
 func TestUnitPolicyRuntimeReplayHandoff(t *testing.T) {
-	captures, err := harness.LoadCaptures(capturesRoot, captureEntries(t))
+	captures, err := harness.LoadCaptures(t, capturesRoot, captureEntries(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func replayPolicyRuntime(t *testing.T, client *sdk.Client) {
 	if err != nil || response == nil || response.Status != 200 {
 		t.Fatalf("policy runtime runtime REST read: %+v %v", response, err)
 	}
-	version, err := harness.PolicyRuntimeVersion(response.Body)
+	version, err := harness.PolicyRuntimeVersion(t, response.Body)
 	if err != nil {
 		t.Fatalf("policy runtime runtime metadata: %v", err)
 	}

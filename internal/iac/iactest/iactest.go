@@ -6,8 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
+	"path"
 	"reflect"
 	"slices"
 	"strconv"
@@ -18,6 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/iac"
 	"github.com/weaveplatform/infraweave/internal/iac/plan"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // Case is one settings document a vendor is given, with the pointers of
@@ -63,12 +63,13 @@ var planContract = []PlanCase{
 }
 
 // Recorded are the plan cases of a vendor's recorded plans in dir, one of
-// internal/iac/plan/testdata's directories, each with the plan its
+// internal/iac/plan/testdata's directories relative to the module root, each with the plan its
 // scenario must parse to: all.json one change of every type the tools
 // plan, none.json none, and outputs.json an output's change alone. The
 // state before each held the seven resources of test/planfixtures' first
 // configuration.
-func Recorded(dir string) ([]PlanCase, error) {
+func Recorded(tb testing.TB, dir string) ([]PlanCase, error) {
+	tb.Helper()
 	all := planned(
 		change("data.terraform_remote_state.read", plan.TypeRead),
 		change("terraform_data.add", plan.TypeAdd),
@@ -107,7 +108,7 @@ func Recorded(dir string) ([]PlanCase, error) {
 	outputs.Delta = plan.Delta{Resources: 7, Outputs: true}
 	var cases []PlanCase
 	for name, want := range map[string]plan.Plan{"all": all, "none": none, "outputs": outputs} {
-		doc, err := os.ReadFile(filepath.Join(dir, name+".json"))
+		doc, err := repofiles.Read(tb, path.Join(dir, name+".json"))
 		if err != nil {
 			return nil, fmt.Errorf("recorded plan %s: %w", name, err)
 		}
@@ -128,13 +129,15 @@ func builtin(name string, actions ...string) plan.Changed {
 }
 
 // Drifted are the plan cases of a vendor's recorded drift plans in dir,
-// its directory of test/fixtures/vendor-documents, whose providers come
+// its directory of test/fixtures/vendor-documents relative to the module
+// root, whose providers come
 // from registry, such as registry.terraform.io. The state before each held
 // eight resources, and local_file.rendered's file was deleted outside the
 // tool: plan-drift.json finds that drift beside the change that creates
 // the file again, and plan-refresh-only.json, of `plan -refresh-only`,
 // finds it with no resource_changes.
-func Drifted(dir, registry string) ([]PlanCase, error) {
+func Drifted(tb testing.TB, dir, registry string) ([]PlanCase, error) {
+	tb.Helper()
 	drift := []plan.Drifted{{
 		Address: "local_file.rendered", Mode: "managed", Type: "local_file", Name: "rendered",
 		Provider: registry + "/hashicorp/local", Actions: []string{"delete"},
@@ -165,7 +168,7 @@ func Drifted(dir, registry string) ([]PlanCase, error) {
 		name string
 		want plan.Plan
 	}{{"plan-drift", repair}, {"plan-refresh-only", refreshOnly}} {
-		doc, err := os.ReadFile(filepath.Join(dir, c.name+".json"))
+		doc, err := repofiles.Read(tb, path.Join(dir, c.name+".json"))
 		if err != nil {
 			return nil, fmt.Errorf("recorded plan %s: %w", c.name, err)
 		}

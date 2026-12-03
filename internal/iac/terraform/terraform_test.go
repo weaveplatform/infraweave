@@ -12,11 +12,11 @@ func TestUnitContract(t *testing.T) {
 	if !ok {
 		t.Fatal("terraform is not registered")
 	}
-	plans, err := iactest.Recorded("../plan/testdata/terraform")
+	plans, err := iactest.Recorded(t, "internal/iac/plan/testdata/terraform")
 	if err != nil {
 		t.Fatal(err)
 	}
-	drifted, err := iactest.Drifted("../../../test/fixtures/vendor-documents/terraform",
+	drifted, err := iactest.Drifted(t, "test/fixtures/vendor-documents/terraform",
 		"registry.terraform.io")
 	if err != nil {
 		t.Fatal(err)

@@ -15,6 +15,8 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // Exchange is one recorded request and its response. Request headers are
@@ -92,7 +94,7 @@ func unversioned(uri string) (string, bool) {
 // request with no recorded exchange fails t.
 func Replay(t *testing.T, file string, tls bool) *httptest.Server {
 	t.Helper()
-	raw, err := os.ReadFile(file)
+	raw, err := repofiles.Read(t, file)
 	if err != nil {
 		t.Fatal(err)
 	}

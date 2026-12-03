@@ -27,15 +27,15 @@ func serve(t *testing.T, h http.Handler) string {
 // TestUnitFixtures holds each reader to the contract over its recorded
 // index, served as the vendor serves it.
 func TestUnitFixtures(t *testing.T) {
-	tf, err := indextest.Load("testdata/terraform.json")
+	tf, err := indextest.Load(t, "internal/vendors/internal/index/testdata/terraform.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	tofu, err := indextest.Load("testdata/opentofu.json")
+	tofu, err := indextest.Load(t, "internal/vendors/internal/index/testdata/opentofu.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	tg, err := indextest.Load("testdata/terragrunt.json")
+	tg, err := indextest.Load(t, "internal/vendors/internal/index/testdata/terragrunt.json")
 	if err != nil {
 		t.Fatal(err)
 	}

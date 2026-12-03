@@ -5,9 +5,11 @@
 // # Input and output
 //
 // Contract calls the provider it is given and reports through testing.T.
-// It reads and writes nothing else.
+// Replay reads the recorded exchanges of the file it is given, relative
+// to the module root, through test/repofiles; Record writes them.
 //
 // # Dependencies
 //
-// It imports platform/crypt/kek. Only the providers' tests import it.
+// It imports platform/crypt/kek and test/repofiles. Only the providers'
+// tests import it.
 package kektest

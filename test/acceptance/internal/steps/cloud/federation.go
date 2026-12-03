@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -21,6 +20,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/cloud/entrafake"
 	"github.com/weaveplatform/infraweave/internal/cloud/gcpfake"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // federationSteps serve the token services a run exchanges its OIDC
@@ -44,7 +44,7 @@ type federationSteps struct {
 }
 
 // fixtures is where the relying parties' configuration is committed.
-var fixtures = filepath.Join(harness.RepoRoot, "test", "fixtures", "federation")
+const fixtures = "test/fixtures/federation"
 
 func (f *federationSteps) register(sc *godog.ScenarioContext) {
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
@@ -129,7 +129,7 @@ func (f *federationSteps) serve(replica string) error {
 // fixture is the fixture at path below test/fixtures/federation, with
 // the scenario's names resolved.
 func (f *federationSteps) fixture(path string) ([]byte, error) {
-	b, err := os.ReadFile(filepath.Join(fixtures, filepath.FromSlash(path)))
+	b, err := repofiles.Read(f.w.Suite.T, fixtures+"/"+path)
 	if err != nil {
 		return nil, fmt.Errorf("%w: the fixture %s: %w", harness.ErrStep, path, err)
 	}

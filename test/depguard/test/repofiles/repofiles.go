@@ -1,6 +1,6 @@
 // Package repofiles breaks test-repofiles by importing an internal
-// package and the acceptance suite. Its os.ReadFile is not a _test.go
-// read, so the read ban leaves it alone.
+// package and the acceptance suite, and the read ban with an os.ReadFile
+// outside a _test.go file: the ban covers every package under test/.
 package repofiles
 
 import (

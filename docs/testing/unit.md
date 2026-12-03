@@ -54,13 +54,24 @@ is an injected clock, and waiting code runs under `testing/synctest`.
 
 ### Repository reads
 
-Tests read files only through `test/repofiles`: `Read`, `Open`, `FS` and
-`Walk` stand in for `os.ReadFile`, `os.Open`, `os.DirFS` and
-`filepath.WalkDir`, and `Root` returns the module root. A relative path is
-relative to the module root. A forbidigo rule in `.golangci.yml` rejects
-`os.ReadFile`, `os.Open` and `os.DirFS` in every `_test.go` file, as it
-cannot see the path; `make lint-fixtures` proves it fires. Code under
-`test/` that is not a `_test.go` file, the harness among it, is exempt.
+Tests and test-support code read files only through `test/repofiles`:
+`Read`, `Open`, `FS` and `Walk` stand in for `os.ReadFile`, `os.Open`,
+`os.DirFS` and `filepath.WalkDir`, and `Root` returns the module root. A
+relative path is relative to the module root. A test-support helper that
+reads a file, such as `harness.LoadCaptures` or `iactest.Drifted`, takes
+its caller's `testing.TB`, so the read is recorded under the package whose
+test calls it. Acceptance steps read under the `TestAcc` that runs the
+features, which `harness.Suite.T` holds.
+
+A forbidigo rule in `.golangci.yml` rejects `os.ReadFile`, `os.Open` and
+`os.DirFS`, whatever the path, as it cannot see it, in every `_test.go`
+file, every package under `test/`, and every package whose name ends in
+`test`. Production packages are outside it. A temporary file is read
+through the helper too, which passes it through unrecorded. Code that runs
+without a test, an `infraweave-lab` command or a `test/deps` path it
+reaches, and the helper itself keep a direct read with an inline
+`//nolint:forbidigo` that names why; the rule has no path exclusion.
+`make lint-fixtures` proves it fires and where it does not.
 
 When `INFRAWEAVE_TEST_READS` names an absolute directory, as on the
 queue's full unit and native runs, each test binary appends a JSON line
@@ -134,3 +145,5 @@ Free GitHub-hosted runners. No approval.
 - UNIT-06 #1056: pull requests run the plan on three operating systems.
 - UNIT-07 #1057: `make test` runs the plan, with `ALL=1`.
 - UNIT-08 #1076: the root's listing, `.`, in the read map and the plan.
+- UNIT-09 #1077: test-support helpers read through the helper, and the
+  read ban covers test-support packages.

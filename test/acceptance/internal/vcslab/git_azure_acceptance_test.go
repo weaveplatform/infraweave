@@ -76,7 +76,7 @@ func TestAccNativeAzureCloneFallback(t *testing.T) {
 	parent := t.TempDir()
 	for i, branch := range []string{"main", "feature", "feature"} {
 		marker := []string{"main-proof", "feature-first", "feature-next"}[i]
-		head, err := native.Push(t.Context(), parent, branch, marker, GitCredentials{User: "lab", Token: token, CAFile: ca})
+		head, err := native.Push(t.Context(), t, parent, branch, marker, GitCredentials{User: "lab", Token: token, CAFile: ca})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -97,7 +97,7 @@ func TestAccNativeAzureCloneFallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rangePush, err := native.PushRoundTrip(t.Context(), parent, "main", "round-trip", GitCredentials{User: "lab", Token: token, CAFile: ca})
+	rangePush, err := native.PushRoundTrip(t.Context(), t, parent, "main", "round-trip", GitCredentials{User: "lab", Token: token, CAFile: ca})
 	if err != nil || rangePush.Before != before {
 		t.Fatal("round-trip push lost its actual starting commit", err)
 	}

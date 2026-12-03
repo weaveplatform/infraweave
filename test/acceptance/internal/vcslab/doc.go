@@ -13,7 +13,8 @@
 // # Dependencies
 //
 // The package uses the standard library, pinned Git/GitHub clients, chi and the
-// platform's private-file helper. Calls have caller-owned deadlines. Cleanup
+// platform's private-file helper, and reads CA files and a clone's main.tf
+// through test/repofiles under the caller's test. Calls have caller-owned deadlines. Cleanup
 // uses an independent bounded context, and a failed restore remains a failure
 // rather than a skipped lab.
 package vcslab
