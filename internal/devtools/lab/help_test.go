@@ -164,7 +164,10 @@ func TestUnitDesignDocumentDescribesEveryCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, problem := range documentProblems(NewRoot(), string(raw)) {
+	// A Windows checkout ends the document's lines with CRLF, and the
+	// heading pattern ends at a bare newline.
+	document := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	for _, problem := range documentProblems(NewRoot(), document) {
 		t.Error(problem)
 	}
 }

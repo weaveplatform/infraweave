@@ -147,8 +147,12 @@ func TestUnitDeploymentSectionsFollowThePlatformThatDeployedIt(t *testing.T) {
 	if err := WriteDeployment(file, services); err != nil {
 		t.Fatal(err)
 	}
-	if read, err := ReadDeployment(file); err != nil || read.DeployedOn != "dockerservices" {
-		t.Fatalf("ReadDeployment = %+v, %v", read, err)
+	written, err := repofiles.Read(t, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read, err := DecodeDeployment(written); err != nil || read.DeployedOn != "dockerservices" {
+		t.Fatalf("written manifest = %+v, %v", read, err)
 	}
 }
 

@@ -2,10 +2,10 @@ package lab
 
 import (
 	"context"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -130,6 +130,9 @@ func TestUnitTheShippedControlsRunOnTheKubeClusterPlatform(t *testing.T) {
 }
 
 func TestUnitDownAndVerifyUseThePlatformTheManifestNames(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows reports no owner-only file mode, so deps.ReadDeployment refuses every manifest")
+	}
 	dir := t.TempDir()
 	owner := journal.NewOwner()
 	if err := journal.Write(dir, &journal.Deployment{Schema: journal.Schema, Owner: owner, Suite: "kubernetes"}); err != nil {
@@ -146,9 +149,6 @@ func TestUnitDownAndVerifyUseThePlatformTheManifestNames(t *testing.T) {
 		},
 	}, suite.PlatformKubeCluster)
 	if err := deps.WriteDeployment(filepath.Join(dir, scenario.ManifestFile), &d); err != nil {
-		if errors.Is(err, deps.ErrLab) && strings.Contains(err.Error(), "private") {
-			t.Skip("no owner-only file here")
-		}
 		t.Fatal(err)
 	}
 	services, cluster := &services{}, &services{}
