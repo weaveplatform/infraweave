@@ -30,4 +30,4 @@ partition:
 tags: 
 features: 
 listed: false
-strict: false
+lab: false

@@ -28,4 +28,4 @@ partition: identity
 tags: 
 features: features/auth/sessions_unavailable.feature
 listed: true
-strict: false
+lab: false

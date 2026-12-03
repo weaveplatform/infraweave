@@ -31,4 +31,4 @@ partition: core
 tags: 
 features: features
 listed: false
-strict: true
+lab: true

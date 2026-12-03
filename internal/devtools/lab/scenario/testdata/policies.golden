@@ -32,4 +32,4 @@ partition:
 tags: (@policies) and (@policy-check)
 features: features
 listed: false
-strict: true
+lab: true

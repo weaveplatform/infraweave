@@ -42,12 +42,10 @@ func suiteNamed(t *testing.T, name string) suite.Suite {
 	return s
 }
 
-// render writes an invocation with slash paths and ":" between listed
-// paths, so one golden serves every operating system.
+// render writes an invocation with slash paths, so one golden serves
+// every operating system.
 func render(inv scenario.Invocation) string {
-	norm := func(s string) string {
-		return filepath.ToSlash(strings.ReplaceAll(s, string(filepath.ListSeparator), ":"))
-	}
+	norm := filepath.ToSlash
 	var b strings.Builder
 	fmt.Fprintf(&b, "entry: %s\ndir: %s\nargs:\n", inv.Entry, norm(inv.Dir))
 	for _, a := range inv.Args {
@@ -57,9 +55,9 @@ func render(inv scenario.Invocation) string {
 	for _, e := range inv.Env {
 		fmt.Fprintf(&b, "  %s\n", norm(e))
 	}
-	fmt.Fprintf(&b, "cover: %s\ncucumber: %s\nlog: %s\npartition: %s\ntags: %s\nfeatures: %s\nlisted: %t\nstrict: %t\n",
+	fmt.Fprintf(&b, "cover: %s\ncucumber: %s\nlog: %s\npartition: %s\ntags: %s\nfeatures: %s\nlisted: %t\nlab: %t\n",
 		norm(inv.Cover), norm(inv.Cucumber), norm(inv.Log), inv.Partition, inv.Tags,
-		norm(strings.Join(inv.Features, string(filepath.ListSeparator))), inv.Listed, inv.Strict)
+		strings.Join(inv.Features, scenario.FeatureSeparator), inv.Listed, inv.Lab)
 	return b.String()
 }
 
@@ -119,13 +117,13 @@ func golden(t *testing.T, name, got string) {
 	}
 }
 
-func TestUnitListedFeaturesJoinWithThePathListSeparator(t *testing.T) {
+func TestUnitListedFeaturesJoinWithASemicolon(t *testing.T) {
 	a, b := "features/auth/sessions_unavailable.feature", "features/api/rate_limit_replicas.feature"
 	inv, err := scenario.Build(scenario.Options{Suite: suiteNamed(t, "core"), Features: []string{a, b}, Root: root, Directory: directory})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := scenario.EnvFeatures + "=" + a + string(filepath.ListSeparator) + b
+	want := scenario.EnvFeatures + "=" + a + ";" + b
 	if !strings.Contains(strings.Join(inv.Env, "\n"), want) || !inv.Listed {
 		t.Errorf("env %v; want %s", inv.Env, want)
 	}

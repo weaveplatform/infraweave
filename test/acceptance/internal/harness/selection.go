@@ -23,14 +23,23 @@ var ErrNoScenario = errors.New("the selection matches no scenario")
 // that a run reads when EnvFeatures names none.
 const DefaultFeatures = "features"
 
+// FeatureSeparator joins the paths EnvFeatures lists on every operating
+// system. It is internal/devtools/lab/scenario's FeatureSeparator.
+const FeatureSeparator = ";"
+
 // FeaturePaths are the feature directories and files EnvFeatures lists,
-// joined by the operating system's path list separator, or
-// DefaultFeatures.
+// as slash paths, or DefaultFeatures.
 func FeaturePaths() []string {
-	if v := os.Getenv(EnvFeatures); v != "" {
-		return filepath.SplitList(v)
+	var out []string
+	for _, p := range strings.Split(os.Getenv(EnvFeatures), FeatureSeparator) {
+		if p != "" {
+			out = append(out, filepath.ToSlash(p))
+		}
 	}
-	return []string{DefaultFeatures}
+	if len(out) == 0 {
+		return []string{DefaultFeatures}
+	}
+	return out
 }
 
 // Selection is the godog tag expression that selects the scenarios of the
@@ -41,6 +50,7 @@ func FeaturePaths() []string {
 //
 // ref: decision 0016
 func Selection(features []string, partition, focus string) (string, error) {
+	features = slashed(features)
 	expr, err := TagExpression(partition)
 	if err != nil {
 		return "", err
@@ -65,7 +75,17 @@ func Selection(features []string, partition, focus string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("%w: %s=%q and %s=%q in partition %q (as godog's %q)", ErrNoScenario,
-		EnvFeatures, strings.Join(features, string(filepath.ListSeparator)), EnvTags, focus, partition, narrowed)
+		EnvFeatures, strings.Join(features, FeatureSeparator), EnvTags, focus, partition, narrowed)
+}
+
+// slashed are paths with slash separators, as feature paths are named on
+// every operating system.
+func slashed(paths []string) []string {
+	out := make([]string, len(paths))
+	for i, p := range paths {
+		out[i] = filepath.ToSlash(p)
+	}
+	return out
 }
 
 // GodogTags translates the tag expression expr into the syntax godog's

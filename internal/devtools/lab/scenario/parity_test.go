@@ -203,7 +203,7 @@ func TestUnitLabPlatformRunsLabctlsCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := string(raw)
+	source := strings.ReplaceAll(string(raw), "\r\n", "\n")
 	list := labctlCommand.FindStringSubmatch(source)
 	if list == nil {
 		t.Fatal("labctl.py run builds no go test command")
@@ -227,7 +227,11 @@ func TestUnitLabPlatformRunsLabctlsCommand(t *testing.T) {
 	if !slices.Equal(got, want) || inv.Args[len(inv.Args)-1] != "-test.gocoverdir="+filepath.Join(directory, "coverage") {
 		t.Errorf("the lab runs go %v; labctl.py go %v with the scenario renamed", inv.Args, want)
 	}
-	keys := labctlKey.FindAllStringSubmatch(labctlEnv.FindStringSubmatch(source)[1], -1)
+	environment := labctlEnv.FindStringSubmatch(source)
+	if environment == nil {
+		t.Fatal("labctl.py run builds no go test environment")
+	}
+	keys := labctlKey.FindAllStringSubmatch(environment[1], -1)
 	keys = append(keys, []string{"", deps.EnvLabManifest})
 	for _, k := range keys {
 		if !slices.ContainsFunc(inv.Env, func(kv string) bool { return strings.HasPrefix(kv, k[1]+"=") }) {

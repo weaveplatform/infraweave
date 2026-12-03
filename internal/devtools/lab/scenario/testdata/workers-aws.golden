@@ -32,4 +32,4 @@ partition: managed-cloud-workers
 tags: 
 features: features/workers/managed_cloud_workers.feature
 listed: false
-strict: true
+lab: true

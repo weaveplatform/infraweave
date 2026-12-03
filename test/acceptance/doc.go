@@ -25,7 +25,7 @@
 // provider's @lab: tag, with a Cucumber tag expression such as
 // "@op:a or (@op:b and not @quarantine)"; godog's ",", "&&" and "~" mean
 // or, and and not there too. INFRAWEAVE_ACCEPT_FEATURES lists the feature
-// directories and files to read, joined by the path list separator. A run
+// directories and files to read, joined by ";" on every operating system. A run
 // narrowed by either that selects no scenario fails, naming both.
 // TestE2EFeatures runs the same features against the deployment of an
 // infraweave-lab suite run, which INFRAWEAVE_LAB_MANIFEST names; without

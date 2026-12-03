@@ -12,15 +12,16 @@
 // every package or over the acc packages of a plan, its coverage in
 // cover/native. A run hands the acceptance suite the suite's partition,
 // its tags narrowed by the run's focus, the listed feature files joined
-// by the path list separator, and FIPS and stress settings as the
+// by ";", and FIPS and stress settings as the
 // Makefile sets them; every variable it sets replaces the inherited one,
 // and the rest of the environment passes through.
 //
 // Lab.Run asks git for the revision, runs the platform's Preflight, Up
 // and Attach, writes the manifest, runs the command into an emptied
 // coverage directory while copying its output to evidence/acceptance.log,
-// and reads the cucumber census. A run on a lab platform passes only with
-// at least one scenario and every step passed, and a run of listed
+// and reads the cucumber census. A features run on any platform passes
+// only with at least one scenario and every step passed, so a skipped or
+// undefined step fails it where make accept passes, and a run of listed
 // features only when every scenario came from the list. Diagnostics
 // follows a failure and Down every exit once Up provisioned anything;
 // result.json records the outcome with labctl.py's keys.

@@ -40,6 +40,10 @@ const (
 	EnvStress        = "INFRAWEAVE_ACCEPT_STRESS"
 )
 
+// FeatureSeparator joins the paths EnvFeatures lists on every operating
+// system. It is test/acceptance/internal/harness's FeatureSeparator.
+const FeatureSeparator = ";"
+
 // DefaultStress is the stress --stress applies without a value: a fifth of
 // the signed uploads refused, 500ms on each object store request and half
 // a CPU for each run container. It is make accept-stress's default.
@@ -117,9 +121,9 @@ type Invocation struct {
 	Features        []string
 	// Listed is set when Features are the files --features named.
 	Listed bool
-	// Strict holds the cucumber census to labctl.py's: at least one
-	// scenario, every step passed.
-	Strict bool
+	// Lab is set for a run against a lab platform's deployment, which
+	// runs labctl.py run's command and variables.
+	Lab bool
 }
 
 // owned are the variables a run sets itself; Environ's values are dropped.
@@ -156,16 +160,16 @@ func Build(o Options) (Invocation, error) {
 	}
 	inv := Invocation{
 		Entry: Entry(o.Platform), Dir: o.Root, Partition: o.Suite.Partition, Tags: o.tags(),
-		Features: features, Listed: listed, Strict: o.Platform != suite.PlatformContainers,
+		Features: features, Listed: listed, Lab: o.Platform != suite.PlatformContainers,
 	}
 	set := map[string]string{"GOWORK": "off", EnvPartition: inv.Partition}
 	if inv.Tags != "" {
 		set[EnvTags] = inv.Tags
 	}
-	if inv.Strict || !slices.Equal(features, []string{DefaultFeatures}) {
-		set[EnvFeatures] = strings.Join(features, string(filepath.ListSeparator))
+	if inv.Lab || !slices.Equal(features, []string{DefaultFeatures}) {
+		set[EnvFeatures] = strings.Join(features, FeatureSeparator)
 	}
-	if inv.Strict {
+	if inv.Lab {
 		inv.Args = []string{"test", "-v", "-count=1", "-run", "^" + inv.Entry + "$", "-timeout=20m"}
 		inv.Cover = filepath.Join(o.Directory, CoverLab)
 		inv.Cucumber = filepath.Join(o.Directory, evidence.Directory, CucumberFile)

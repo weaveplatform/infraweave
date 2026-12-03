@@ -107,7 +107,7 @@ func (l Lab) scenarios(ctx context.Context, p platform.Platform, j journal.Deplo
 		return err
 	}
 	result.Run = &journal.Run{
-		Features: strings.Join(inv.Features, string(filepath.ListSeparator)), Tags: inv.Tags, Partition: inv.Partition,
+		Features: strings.Join(inv.Features, FeatureSeparator), Tags: inv.Tags, Partition: inv.Partition,
 		FIPS: o.FIPS, Images: Images(), OPA: strings.TrimSpace(opa),
 	}
 	if err := l.test(ctx, inv, o); err != nil {

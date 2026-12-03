@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
@@ -66,18 +67,19 @@ func ReadCensus(file string) (Census, error) {
 				}
 			}
 		}
-		if counted && !slices.Contains(c.Features, f.URI) {
-			c.Features = append(c.Features, f.URI)
+		if uri := filepath.ToSlash(f.URI); counted && !slices.Contains(c.Features, uri) {
+			c.Features = append(c.Features, uri)
 		}
 	}
 	return c, nil
 }
 
-// Check holds the census to the invocation's rules: under Strict, at
-// least one scenario and step ran and every step passed; with Listed
-// features, every scenario came from one of them.
+// Check holds the census of a features suite to its rules on every
+// platform: at least one scenario and step ran and every step passed, so a
+// skipped or undefined step fails the run; with Listed features, every
+// scenario came from one of them.
 func (c Census) Check(inv Invocation) error {
-	if inv.Strict && (c.Scenarios == 0 || c.Steps == 0 || c.Empty > 0 || c.Passed != c.Steps) {
+	if (c.Scenarios == 0 || c.Steps == 0 || c.Empty > 0 || c.Passed != c.Steps) {
 		return fmt.Errorf("%w: acceptance must execute nonempty scenarios with every step passed; %d scenarios, %d of %d steps passed",
 			ErrCensus, c.Scenarios, c.Passed, c.Steps)
 	}

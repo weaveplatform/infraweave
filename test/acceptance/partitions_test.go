@@ -153,7 +153,7 @@ func TestUnitAFeatureListThatSelectsNoScenarioFails(t *testing.T) {
 		t.Errorf("a list selecting the lab's scenario: %v", err)
 	}
 	_, err := harness.Selection([]string{file, file}, "terraform", "")
-	if !errors.Is(err, harness.ErrNoScenario) || !strings.Contains(err.Error(), harness.EnvFeatures+`="`+file+string(filepath.ListSeparator)+file+`"`) {
+	if !errors.Is(err, harness.ErrNoScenario) || !strings.Contains(err.Error(), harness.EnvFeatures+`="`+filepath.ToSlash(file)+harness.FeatureSeparator+filepath.ToSlash(file)+`"`) {
 		t.Errorf("a list selecting nothing in its partition: %v", err)
 	}
 	if _, err := harness.Selection([]string{harness.DefaultFeatures}, "terraform", ""); err != nil {
@@ -161,13 +161,13 @@ func TestUnitAFeatureListThatSelectsNoScenarioFails(t *testing.T) {
 	}
 }
 
-func TestUnitFeaturePathsSplitThePathList(t *testing.T) {
+func TestUnitFeaturePathsSplitOnASemicolon(t *testing.T) {
 	t.Setenv(harness.EnvFeatures, "")
 	if got := harness.FeaturePaths(); !slices.Equal(got, []string{harness.DefaultFeatures}) {
 		t.Errorf("unset: %v", got)
 	}
-	t.Setenv(harness.EnvFeatures, "features/a.feature"+string(filepath.ListSeparator)+"features/b")
-	if got := harness.FeaturePaths(); !slices.Equal(got, []string{"features/a.feature", "features/b"}) {
+	t.Setenv(harness.EnvFeatures, "features/a.feature;features\\b;")
+	if got := harness.FeaturePaths(); !slices.Equal(got, []string{"features/a.feature", filepath.ToSlash(`features\b`)}) {
 		t.Errorf("a list: %v", got)
 	}
 }

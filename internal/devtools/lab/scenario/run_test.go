@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -131,11 +132,20 @@ func TestUnitAFailedTestFailsTheRun(t *testing.T) {
 	}
 }
 
-func TestUnitAContainersRunToleratesSkippedSteps(t *testing.T) {
+func TestUnitAContainersRunFailsOnASkippedOrUndefinedStep(t *testing.T) {
+	for _, status := range []string{"skipped", "undefined"} {
+		o, progress := newRun(t, "core")
+		report := strings.Replace(passed, `"passed"}}]}]}]`, `"`+status+`"}}]}]}]`, 1)
+		if _, err := labOf(goTest(report, 0), nil, progress).Run(t.Context(), containers.Platform{}, o); !errors.Is(err, scenario.ErrCensus) {
+			t.Errorf("a %s step: %v", status, err)
+		}
+	}
+}
+
+func TestUnitAContainersRunFailsWithoutAScenario(t *testing.T) {
 	o, progress := newRun(t, "core")
-	skipped := strings.Replace(passed, `"passed"}}]}]}]`, `"skipped"}}]}]}]`, 1)
-	if _, err := labOf(goTest(skipped, 0), nil, progress).Run(t.Context(), containers.Platform{}, o); err != nil {
-		t.Errorf("a run make accept passes failed: %v", err)
+	if _, err := labOf(goTest(`[]`, 0), nil, progress).Run(t.Context(), containers.Platform{}, o); !errors.Is(err, scenario.ErrCensus) {
+		t.Errorf("Run = %v", err)
 	}
 }
 
@@ -186,7 +196,12 @@ func TestUnitALabRunHandsOverItsManifestAndCleansUp(t *testing.T) {
 	if test := c.test(); env(test, deps.EnvLabManifest) != manifest || !slices.Contains(test.Args, "^TestE2EFeatures$") {
 		t.Errorf("go test ran as %+v", test)
 	}
-	if d, err := deps.ReadDeployment(manifest); err != nil || d.Owner != p.manifest.Owner {
+	d, err := deps.ReadDeployment(manifest)
+	if runtime.GOOS == "windows" {
+		if !errors.Is(err, deps.ErrLab) {
+			t.Errorf("Windows has no owner-only mode, yet the manifest was read: %v", err)
+		}
+	} else if err != nil || d.Owner != p.manifest.Owner {
 		t.Errorf("manifest %+v, %v", d, err)
 	}
 	if !slices.Equal(p.steps, []string{"preflight", "up", "attach", "down"}) {
