@@ -1,6 +1,6 @@
 # Test strategy
 
-Status: target strategy, owned by Epic UNIT #1019 (with UNIT-01 #1034 and UNIT-03 #1036), Epic LAB #1018 and Epic ACC #1043; today a pull request runs what `infraweave-lab plan` selects, and everything until the merge queue has published selection maps; `quality-gate.yml` runs in full on `merge_group`, where it records and publishes the maps, and the queue gates merges under the ruleset below; nightly trimming, the drift check, the miss report and the timings follow in #1056's second part.
+Status: target strategy, owned by Epic UNIT #1019 (with UNIT-01 #1034 and UNIT-03 #1036), Epic LAB #1018 and Epic ACC #1043; today a pull request runs what `infraweave-lab plan` selects, and everything until the merge queue has published selection maps; `quality-gate.yml` runs in full on `merge_group`, where it records and publishes the maps, and the queue gates merges under the ruleset below; a queue run with a failure runs the miss report, which opens a `selector-miss` issue per failure outside every grouped pull request's plan; nightly runs postgres-next, the map drift check and Saturday's stress; every run of `quality-gate.yml` and `nightly.yml` ends with a `timings` job that writes each job's queue and run time to the run's summary.
 
 This directory records, for each test scenario, what it proves, when it
 runs, what selects it and what counts as a pass. Decision
@@ -221,7 +221,6 @@ the queue gates merges.
 | [Process partitions](acceptance-process.md) | `TestAcc` | selected features | all | – | – | stress, Saturday | – |
 | [Native `TestAcc`](acceptance-process.md) | `TestAcc` | the plan's `acc` section | all | – | – | – | – |
 | [FIPS](acceptance-process.md#fips) | as above | as the non-FIPS selection | all | – | – | – | – |
-| [Newest tools](acceptance-process.md#newest-tools) | `TestAcc` | – | – | – | every partition and native | – | – |
 | [postgres-next](acceptance-process.md#postgres-next) | `TestAcc` | – | – | – | `core`, `identity`, native | – | – |
 | [Local platforms](local-platforms.md) | `TestE2E`, on the runner | when selected | all | – | – | – | – |
 | [Deployed target](deployed-target.md) | `TestE2E`, on the runner | when selected | always | – | – | – | – |
@@ -233,18 +232,37 @@ the queue gates merges.
 | [Multicloud workers](multicloud-workers.md) | `TestE2E`, outside | – | – | – | – | approved | approved |
 | Coverage gate | – | – | yes | – | – | – | – |
 | Coverage and read maps | – | – | recorded | published from the queue's run | drift check | – | – |
+| Miss report | – | – | when a job fails | – | – | – | – |
 
 Push to `main` runs only `release-please.yml` and the publishing it
 calls, `runner-images.yml` when the image definitions change, and the
 map refresh from the queue's run. Nothing reruns the suite on a push to
-`main`. Nightly runs only what pull requests never run: the partitions
-and native on the newest tool releases (`nightly.yml`), the VCS
-providers, postgres-next, `objectstore-cloud`, `vendors-upstream.yml`
-and the map drift check. Stress runs on Saturdays. "Approved" means a maintainer
+`main`. Nightly runs only what pull requests and the queue never run:
+the VCS providers (`infraweave-lab.yml`), postgres-next and the map
+drift check (`nightly.yml`), `objectstore-cloud` and
+`vendors-upstream.yml`. The queue runs every partition and native, so
+the nightly does not run them again. Stress runs on Saturdays. "Approved" means a maintainer
 approves the run once in its GitHub environment. The pre-release trigger
 is decided in #1047.
 
-Every job's summary records its queue time and its run time. Larger
+The drift check, `infraweave-lab maps check`, fails when main's newest
+maps are more than a day older than main, or have no entry for a tested
+package or a feature file of main's tree. A plan with stale maps selects
+too little without failing, so the check is what notices.
+
+A merge queue run with a failed job runs the miss report:
+`infraweave-lab misses` plans each grouped pull request again, as the
+commit the queue made of it against its parent, and reads the failed
+packages of the unit and native runs (`go test -json` and the native
+log) and the failed features of the partitions (`cucumber.json`). Each
+failure that no grouped plan selected is listed in the job summary and
+opens a `selector-miss` issue, labelled `area:testing` and `bug`, or
+comments on the open one. The report never changes the run's result.
+
+Every run of `quality-gate.yml` and `nightly.yml` ends with a `timings`
+job, which writes each job's queue time (`created_at` to `started_at`)
+and run time to the run's summary; the plan job's summary records the
+selection's size. Larger
 runners are a separate decision, taken a month after selection is on.
 
 ## Local development

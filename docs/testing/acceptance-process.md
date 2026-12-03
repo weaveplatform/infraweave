@@ -1,6 +1,6 @@
 # Acceptance against the process target
 
-Status: target strategy, owned by LAB-01 #1020, LAB-04 #1023, LAB-14 #1033 UNIT-05 #1055 and UNIT-06 #1056; today a pull request's `accept` and FIPS jobs run `infraweave-lab run <partition> --features <selected>` for each partition the plan selects a feature in and `infraweave-lab run native --plan plan.json`, and the merge queue runs every partition with `--record-features`, native and every FIPS shard in full; partitions are defined in `test/lab/suites` and read through `test/lab/suite`; postgres-next still runs on every pull request, outside the gate's needs, until it moves to nightly in #1056's second part.
+Status: target strategy, owned by LAB-01 #1020, LAB-04 #1023, LAB-14 #1033 UNIT-05 #1055 and UNIT-06 #1056; today a pull request's `accept` and FIPS jobs run `infraweave-lab run <partition> --features <selected>` for each partition the plan selects a feature in and `infraweave-lab run native --plan plan.json`, and the merge queue runs every partition with `--record-features`, native and every FIPS shard in full; partitions are defined in `test/lab/suites` and read through `test/lab/suite`; postgres-next runs nightly; a queue run with a failure reports each failed feature or native package outside every grouped pull request's plan as a selector miss.
 
 ## What it proves
 
@@ -17,8 +17,8 @@ other `TestAcc` function is a native package test.
 
 ## Trigger and cadence
 
-Every pull request, every merge queue run, and locally. The newest-tools
-run and postgres-next run nightly. Stress runs on Saturdays and on demand.
+Every pull request, every merge queue run, and locally. postgres-next
+runs nightly. Stress runs on Saturdays and on demand.
 
 ## Selection
 
@@ -26,7 +26,7 @@ run and postgres-next run nightly. Stress runs on Saturdays and on demand.
 |---|---|
 | Pull request | the feature files `infraweave-lab plan` selects, grouped into their partitions' jobs, and the native packages in the plan's `acc` section; FIPS shards follow the same selection |
 | Merge queue | every partition, native and every FIPS shard |
-| Nightly | every partition and native on the newest tool releases (`nightly.yml`); postgres-next on `core`, `identity` and native |
+| Nightly | postgres-next on `core`, `identity` and native (`nightly.yml`); the queue runs every partition, so the nightly does not |
 | Weekly | stress on `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and `runs` |
 
 - **Features.** Main's coverage map records which packages each feature
@@ -143,19 +143,12 @@ Each FIPS shard runs the same selection with the binary built with
 The required aggregate, which `.github/fips_gate.py` checks today, is an
 `infraweave-lab` command. FIPS coverage is not merged.
 
-### Newest tools
-
-`nightly.yml` runs every partition and native on `main` each night, with
-the Terraform and OpenTofu scenarios against the newest tool releases
-rather than the pins in `test/deps/tools.go`. A pull request never runs
-an unpinned release, so this job stays nightly. It never blocks a merge;
-a failure opens an issue, or comments on the open one.
-
 ### postgres-next
 
 `INFRAWEAVE_POSTGRES=next` runs `core`, `identity` and native on the next
-PostgreSQL major. It runs nightly, never on a pull request, and never
-blocks a merge.
+PostgreSQL major. It runs nightly in `nightly.yml`, never on a pull
+request or in the queue, and never blocks a merge; a failure opens an
+issue, or comments on the open one.
 
 ## Evidence
 
@@ -186,8 +179,11 @@ with the runner.
   skipped or undefined step, on every platform.
 - A deferred capture is an explicit skip that names its implementation
   issue, counted apart from passes.
-- Newest-tools, postgres-next and stress failures open an issue and never
-  block a merge.
+- postgres-next and stress failures open an issue and never block a
+  merge.
+- In the merge queue, a failed feature or native package that no grouped
+  pull request's plan selected opens a `selector-miss` issue; see
+  [README.md](README.md#what-runs-where).
 
 ## Cost and approval
 

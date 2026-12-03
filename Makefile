@@ -81,14 +81,20 @@ lint-fixtures:
 vet:
 	$(GO) vet ./...
 
-## test: every TestUnit test (race, shuffle) of PACKAGES, by default ./...; coverage to cover/unit
+## test: every TestUnit test (race, shuffle) of PACKAGES, by default ./...; coverage to cover/unit; TEST_JSON=<file> also keeps go test -json there
 # A pull request's unit jobs set PACKAGES to the plan's unit packages as
 # directories (./internal/x), which keep a large selection under Windows'
-# command-line limit.
+# command-line limit. With TEST_JSON, go test prints JSON events, which tee
+# keeps for the merge queue's miss report and jq turns back into output for
+# the log. -json reports as -v does, so the log leaves out each test's
+# start and pass lines; a line that is not an event passes through as it is.
 PACKAGES ?= ./...
+TEST_JSON ?=
+TEST_JSON_TEXT := . as $$line | try (fromjson | select(.Action == "output" or .Action == "build-output") | .Output \
+	| select(test("^ *(=== (RUN|PAUSE|CONT|NAME) |--- (PASS|SKIP): )") | not)) catch ($$line + "\n")
 test:
 	@rm -rf $(COVER_DIR)/unit && mkdir -p $(COVER_DIR)/unit
-	$(GO) test -race -shuffle=on -count=1 -run '^TestUnit' -cover -coverpkg=$(MODULE)/... $(PACKAGES) -args -test.gocoverdir=$(CURDIR)/$(COVER_DIR)/unit
+	$(if $(TEST_JSON),set -o pipefail; )$(GO) test -race -shuffle=on -count=1 -run '^TestUnit' -cover -coverpkg=$(MODULE)/... $(if $(TEST_JSON),-json) $(PACKAGES) -args -test.gocoverdir=$(CURDIR)/$(COVER_DIR)/unit$(if $(TEST_JSON), | tee $(TEST_JSON) | jq -R -j '$(TEST_JSON_TEXT)')
 
 ## cover: merge every cover/* directory and enforce .testcoverage.yml (>=95% total, >=90% per package)
 cover:
