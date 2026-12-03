@@ -311,11 +311,11 @@ func TestUnitNewDeployedRefusesAnUnusableDeployment(t *testing.T) {
 		"no secret":     {"https://infraweave.test", "", map[string]string{AccountAdmin: write("bare.json", `{"id":"k"}`, 0o600)}},
 		"unknown field": {"https://infraweave.test", "", map[string]string{AccountAdmin: write("extra.json", `{"id":"k","secret":"s","x":1}`, 0o600)}},
 	} {
-		if _, err := NewDeployed(tc.url, []byte(tc.roots), tc.files); !errors.Is(err, deps.ErrLab) {
+		if _, err := NewDeployed(t, tc.url, []byte(tc.roots), tc.files); !errors.Is(err, deps.ErrLab) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	d, err := NewDeployed("https://infraweave.test:8443/", nil, map[string]string{AccountAdmin: good})
+	d, err := NewDeployed(t, "https://infraweave.test:8443/", nil, map[string]string{AccountAdmin: good})
 	if !ownerOnlyFiles {
 		if !errors.Is(err, deps.ErrLab) {
 			t.Errorf("Windows has no owner-only mode, yet a key file was read: %v", err)
@@ -358,10 +358,10 @@ func TestUnitATopSpaceTheHomeKeyCannotReadFailsTheScenario(t *testing.T) {
 func TestUnitALabRunTargetsWhatItsSuiteFileNames(t *testing.T) {
 	process := suite.Suite{Name: "core", Target: suite.TargetProcess}
 	deployed := suite.Suite{Name: "deployed", Target: suite.TargetDeployed}
-	if got, err := labTarget(&deps.Deployment{}, process); err != nil || got != Process {
+	if got, err := labTarget(t, &deps.Deployment{}, process); err != nil || got != Process {
 		t.Errorf("a process suite: %v, %v", got, err)
 	}
-	if _, err := labTarget(&deps.Deployment{}, deployed); !errors.Is(err, deps.ErrLab) || !strings.Contains(err.Error(), "platform") {
+	if _, err := labTarget(t, &deps.Deployment{}, deployed); !errors.Is(err, deps.ErrLab) || !strings.Contains(err.Error(), "platform") {
 		t.Errorf("a deployed suite whose run deployed no platform: %v", err)
 	}
 	dir := t.TempDir()
@@ -378,7 +378,7 @@ func TestUnitALabRunTargetsWhatItsSuiteFileNames(t *testing.T) {
 	m := &deps.Deployment{
 		Platform: &deps.DeployedPlatform{PublicURL: "https://infraweave.test", CAFile: ca, KeyFiles: map[string]string{AccountAdmin: key}},
 	}
-	got, err := labTarget(m, deployed)
+	got, err := labTarget(t, m, deployed)
 	if d, ok := got.(*Deployed); ownerOnlyFiles && (err != nil || !ok || d.URL != "https://infraweave.test") {
 		t.Errorf("a deployed suite: %v, %v", got, err)
 	}
@@ -386,10 +386,10 @@ func TestUnitALabRunTargetsWhatItsSuiteFileNames(t *testing.T) {
 		t.Errorf("Windows has no owner-only mode, yet a key file was read: %v", err)
 	}
 	m.Platform.CAFile = filepath.Join(dir, "absent.pem")
-	if _, err := labTarget(m, deployed); !errors.Is(err, deps.ErrLab) {
+	if _, err := labTarget(t, m, deployed); !errors.Is(err, deps.ErrLab) {
 		t.Errorf("an absent certificate authority: %v", err)
 	}
-	if _, err := LabTarget(filepath.Join(dir, "absent.json")); !errors.Is(err, deps.ErrLab) {
+	if _, err := LabTarget(t, filepath.Join(dir, "absent.json")); !errors.Is(err, deps.ErrLab) {
 		t.Errorf("an absent manifest: %v", err)
 	}
 }

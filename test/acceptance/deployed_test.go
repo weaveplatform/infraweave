@@ -129,7 +129,7 @@ func TestUnitDeployedRunProbe(t *testing.T) {
 	if err := os.WriteFile(key, []byte(`{"id":"key","secret":"secret"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	target, err := harness.NewDeployed("https://infraweave.test", nil, map[string]string{"accountAdmin": key})
+	target, err := harness.NewDeployed(t, "https://infraweave.test", nil, map[string]string{"accountAdmin": key})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ func TestAccDeployedServerImagePassesTheDeployedFeaturesAndKeepsNothing(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	server, err := harness.StartServerImage(ctx, root, t.TempDir())
+	server, err := harness.StartServerImage(ctx, t, root, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

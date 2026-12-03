@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"testing"
 
 	"github.com/weaveplatform/infraweave/test/deps"
 )
@@ -49,7 +50,7 @@ const (
 // server's API over HTTPS under a certificate the target alone trusts, as
 // a deployment's ingress does. The tenants are seeded in the server's
 // database once it is ready, standing in for onboarding.
-func StartServerImage(ctx context.Context, root, dir string) (*ServerImage, error) {
+func StartServerImage(ctx context.Context, tb testing.TB, root, dir string) (*ServerImage, error) {
 	var random [6]byte
 	if _, err := rand.Read(random[:]); err != nil {
 		return nil, fmt.Errorf("server image: %w", err)
@@ -59,7 +60,7 @@ func StartServerImage(ctx context.Context, root, dir string) (*ServerImage, erro
 	if err := s.build(ctx, root, dir); err != nil {
 		return nil, errors.Join(err, s.Close(ctx))
 	}
-	if err := s.start(ctx, dir); err != nil {
+	if err := s.start(ctx, tb, dir); err != nil {
 		return nil, errors.Join(err, s.Close(ctx))
 	}
 	return s, nil
@@ -97,7 +98,7 @@ func (s *ServerImage) build(ctx context.Context, root, dir string) error {
 
 // start runs PostgreSQL and the server on a network of their own, fronts
 // the server's API listener over HTTPS and seeds the tenants.
-func (s *ServerImage) start(ctx context.Context, dir string) error {
+func (s *ServerImage) start(ctx context.Context, tb testing.TB, dir string) error {
 	label := LabelScenario + "=" + s.name
 	if _, err := dockerCLI(ctx, nil, "network", "create", "--label", label, s.name); err != nil {
 		return err
@@ -170,7 +171,7 @@ func (s *ServerImage) start(ctx context.Context, dir string) error {
 	}); err != nil {
 		return err
 	}
-	return s.onboard(ctx, dir)
+	return s.onboard(ctx, tb, dir)
 }
 
 // port is the host address the container publishes its port on.
@@ -212,7 +213,7 @@ func (s *ServerImage) ready(ctx context.Context, u string) (bool, error) {
 
 // onboard seeds the tenants in the server's database, writes their key
 // files to dir and makes the target, which trusts the front's certificate.
-func (s *ServerImage) onboard(ctx context.Context, dir string) error {
+func (s *ServerImage) onboard(ctx context.Context, tb testing.TB, dir string) error {
 	db := imageDatabase{container: s.name + "-db"}
 	files := map[string]string{}
 	for name, t := range Tenants {
@@ -231,7 +232,7 @@ func (s *ServerImage) onboard(ctx context.Context, dir string) error {
 	}
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: s.front.Certificate().Raw})
 	var err error
-	s.Target, err = NewDeployed(s.front.URL, ca, files)
+	s.Target, err = NewDeployed(tb, s.front.URL, ca, files)
 	return err
 }
 

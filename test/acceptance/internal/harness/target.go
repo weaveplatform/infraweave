@@ -20,11 +20,13 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/weaveplatform/infraweave/pkg/sdk"
 	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // ErrProcessOnly is returned on a deployed target for what only a server
@@ -144,13 +146,13 @@ type Deployed struct {
 // NewDeployed is the deployed target at the HTTPS origin publicURL, whose
 // certificate the system roots or the PEM certificates in roots verify,
 // with the tenants whose key files keyFiles names.
-func NewDeployed(publicURL string, roots []byte, keyFiles map[string]string) (*Deployed, error) {
+func NewDeployed(tb testing.TB, publicURL string, roots []byte, keyFiles map[string]string) (*Deployed, error) {
 	if _, ok := keyFiles[AccountAdmin]; !ok {
 		return nil, fmt.Errorf("%w: no key file of the %s tenant", deps.ErrLab, AccountAdmin)
 	}
 	tenants := map[string]Tenant{}
 	for name, file := range keyFiles {
-		t, err := readKeyFile(file)
+		t, err := readKeyFile(tb, file)
 		if err != nil {
 			return nil, fmt.Errorf("%w: the %s tenant's key file: %w", deps.ErrLab, name, err)
 		}
@@ -190,7 +192,7 @@ const keyFileLimit = 4 << 10
 // key's id and secret, readable and writable by its owner alone. Windows
 // reports no owner-only mode, so there every key file is refused, as
 // test/deps refuses the manifest.
-func readKeyFile(file string) (Tenant, error) {
+func readKeyFile(tb testing.TB, file string) (Tenant, error) {
 	info, err := os.Stat(file)
 	if err != nil {
 		return Tenant{}, fmt.Errorf("read: %w", err)
@@ -198,7 +200,7 @@ func readKeyFile(file string) (Tenant, error) {
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || info.Size() > keyFileLimit {
 		return Tenant{}, errors.New("not a private (0600) regular file of at most 4 KiB")
 	}
-	raw, err := os.ReadFile(file) //nolint:gosec // the deployment manifest names it
+	raw, err := repofiles.Read(tb, file)
 	if err != nil {
 		return Tenant{}, fmt.Errorf("read: %w", err)
 	}
@@ -465,7 +467,7 @@ func (d *Deployed) Leftovers(ctx context.Context) ([]string, error) {
 
 // LabTarget is the target the suite file of the infraweave-lab run whose
 // deployment manifest is file names.
-func LabTarget(file string) (Target, error) {
+func LabTarget(tb testing.TB, file string) (Target, error) {
 	m, err := deps.ReadDeployment(file)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // names the manifest's section
@@ -478,14 +480,14 @@ func LabTarget(file string) (Target, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", deps.ErrLab, err)
 	}
-	return labTarget(m, s)
+	return labTarget(tb, m, s)
 }
 
 // labTarget is the target suite s names, of the deployment m. A deployed
 // target is m's platform: its public URL, verified against the system
 // roots and the certificate authority its caFile names, and its tenants'
 // key files.
-func labTarget(m *deps.Deployment, s suite.Suite) (Target, error) {
+func labTarget(tb testing.TB, m *deps.Deployment, s suite.Suite) (Target, error) {
 	if s.Target != suite.TargetDeployed {
 		return Process, nil
 	}
@@ -493,9 +495,9 @@ func labTarget(m *deps.Deployment, s suite.Suite) (Target, error) {
 		return nil, fmt.Errorf("%w: deployment manifest platform: suite %s targets a deployed server, and the run deployed none",
 			deps.ErrLab, s.Name)
 	}
-	roots, err := os.ReadFile(m.Platform.CAFile)
+	roots, err := repofiles.Read(tb, m.Platform.CAFile)
 	if err != nil {
 		return nil, fmt.Errorf("%w: the platform's certificate authority: %w", deps.ErrLab, err)
 	}
-	return NewDeployed(m.Platform.PublicURL, roots, m.Platform.KeyFiles)
+	return NewDeployed(tb, m.Platform.PublicURL, roots, m.Platform.KeyFiles)
 }

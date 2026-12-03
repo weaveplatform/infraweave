@@ -282,7 +282,7 @@ func E2EFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World)) {
 		t.Fatalf("%s is not set: TestE2EFeatures runs against an infraweave-lab suite run's deployment",
 			deps.EnvLabManifest)
 	}
-	target, err := LabTarget(file)
+	target, err := LabTarget(t, file)
 	if err != nil {
 		t.Fatal(err)
 	}
