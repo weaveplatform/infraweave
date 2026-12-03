@@ -819,6 +819,11 @@ jobs:
       - name: Lint fixtures
         run: make lint-fixtures
 
+      # ubuntu-latest ships shellcheck, which actionlint runs over each run
+      # script; the target fails rather than lint without it.
+      - name: Workflows
+        run: make actionlint
+
       # golines wraps a line longer than its max-len but never joins one, so
       # sig-check keeps each signature that fits on one line there.
       - name: Signatures

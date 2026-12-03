@@ -7,7 +7,8 @@ name: deps | Refresh
 #   - every module and every go.mod tool (govulncheck, go-test-coverage),
 #     with go get -u;
 #   - the golangci-lint version in .github/golangci-lint-version;
-#   - the oapi-codegen version in the Makefile, which runs it outside go.mod;
+#   - the oapi-codegen and actionlint versions in the Makefile, which runs
+#     them outside go.mod;
 #   - modules pinned to a branch or query in .github/deps-refresh.pins;
 #   - the container images the acceptance suite and the vcs-lab job pin
 #     by digest in test/deps/images.go;
@@ -101,6 +102,8 @@ jobs:
           gh api repos/golangci/golangci-lint/releases/latest -q .tag_name > .github/golangci-lint-version
           oapi=$(gh api repos/oapi-codegen/oapi-codegen/releases/latest -q .tag_name)
           sed -i -E "s#(oapi-codegen/v2/cmd/oapi-codegen@)v[0-9.]+#\1${oapi}#" Makefile
+          actionlint=$(gh api repos/rhysd/actionlint/releases/latest -q .tag_name)
+          sed -i -E "s#(rhysd/actionlint/cmd/actionlint@)v[0-9.]+#\1${actionlint}#" Makefile
           git status --short
 
       - name: Move the acceptance images to their newest releases

@@ -236,6 +236,8 @@ jobs:
             exit 0
           fi
           title="feat(reference): update the Spacelift OpenAPI specifications from upstream"
+          # The backticks are Markdown code spans in the issue or PR body.
+          # shellcheck disable=SC2016
           body=$(printf 'Raised by openapi-spec-update.yml.\n\n%s\nGeneration: **%s**. Review the `coverage.md` of both products (`api/reference/spacelift/`, `api/reference/spacelift-flows/`) for new, excluded and RPC-shaped operations. A new tag also needs a `tag:` record of its product in `docs/data/capabilities.json`, which `make docs-check` enforces, and a new Flows operation an entry in `api/parity-baseline.flows.json` (`make parity-baseline`).\n' "$SUMMARY" "$RESULT")
           git config user.name "weaveplatform-release-please[bot]"
           git config user.email "weaveplatform-release-please[bot]@users.noreply.github.com"

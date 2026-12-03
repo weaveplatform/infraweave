@@ -139,7 +139,7 @@ jobs:
           for kind in terraform opentofu pulumi ansible test-support; do
             package="infraweave-runner-$kind"
             public=false
-            for attempt in $(seq 1 30); do
+            for _ in $(seq 1 30); do
               if gh api "orgs/weaveplatform/packages/container/$package" \
                 --jq '.visibility == "public" and .repository.full_name == "weaveplatform/infraweave"' | grep -qx true; then
                 public=true
