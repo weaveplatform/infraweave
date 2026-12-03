@@ -32,6 +32,9 @@ type World struct {
 	Name  string
 	Tags  []string
 	Dir   string
+	// CoverDir is the GOCOVERDIR of every process the scenario starts: its
+	// feature's on a recorded run, and otherwise the suite's.
+	CoverDir string
 	// Servers are the scenario's infraweave processes, each a replica on
 	// the scenario's database, in the order they started.
 	Servers []*Server
@@ -378,7 +381,7 @@ func (w *World) Launch(ctx context.Context, mode string, config []byte) (*Server
 			return nil, fmt.Errorf("server dir: %w", err)
 		}
 	}
-	srv, err := start(ctx, bin, dir, w.Suite.CoverDir, mode, config, w.env)
+	srv, err := start(ctx, bin, dir, w.CoverDir, mode, config, w.env)
 	if err != nil {
 		return nil, err
 	}

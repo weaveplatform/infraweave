@@ -14,7 +14,9 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/featuremap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/test/deps"
 )
@@ -124,6 +126,16 @@ func (l Lab) scenarios(ctx context.Context, p platform.Platform, j journal.Deplo
 		return err
 	}
 	result.Census = c.Record()
+	if !inv.Record {
+		return nil
+	}
+	file := filepath.Join(o.Directory, selection.FeaturesFile)
+	r := featuremap.Recorder{Commands: l.Commands, Go: l.Go, Dir: o.Root}
+	m, err := r.Record(ctx, inv.Cover, result.Revision, file)
+	if err != nil {
+		return err //nolint:wrapcheck // featuremap names the map
+	}
+	l.line(o.Suite.Name, fmt.Sprintf("recorded %d features in %s", len(m.Features), file))
 	return nil
 }
 

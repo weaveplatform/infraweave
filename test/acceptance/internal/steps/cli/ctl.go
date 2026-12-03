@@ -56,7 +56,7 @@ func (c *ctlSteps) run(ctx context.Context, stdin string, env []string, args ...
 			cmd.Env = append(cmd.Env, e)
 		}
 	}
-	cmd.Env = append(append(cmd.Env, "GOCOVERDIR="+w.Suite.CoverDir), env...)
+	cmd.Env = append(append(cmd.Env, "GOCOVERDIR="+w.CoverDir), env...)
 	cmd.Stdin = strings.NewReader(stdin)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

@@ -19,8 +19,9 @@
 //     its platform's deployment, and native, of kind packages, as make
 //     accept-native does or over the acc packages of --plan; --features
 //     runs exactly the listed feature files, --tags narrows the scenarios,
-//     and --fips and --stress set what the Makefile sets (the subpackage
-//     scenario);
+//     --record-features writes the run's feature map, features.json, into
+//     the run directory (the subpackage featuremap), and --fips and
+//     --stress set what the Makefile sets (the subpackage scenario);
 //   - progress <directory> prints the acceptance progress traces under the
 //     directory every 30 seconds, or --once (the subpackage trace).
 //   - tunnel install, run, url and stop install, run, read and stop the
@@ -68,7 +69,7 @@
 //
 // cobra and viper for the command line and its settings, yaml.v3 to print
 // a suite, test/lab/suite for the suites and partitions, the subpackages
-// plan, scenario, platform, containers, trace, tunnel, githubapp, pki and
+// plan, scenario, featuremap, platform, containers, trace, tunnel, githubapp, pki and
 // password for their commands, and internal/platform/buildinfo for the
 // version. tools/infraweave-lab runs
 // Execute. It may import test/deps and test/lab/suite and nothing else

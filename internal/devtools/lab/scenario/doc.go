@@ -22,7 +22,12 @@
 // and reads the cucumber census. A features run on any platform passes
 // only with at least one scenario and every step passed, so a skipped or
 // undefined step fails it where make accept passes, and a run of listed
-// features only when every scenario came from the list. Diagnostics
+// features only when every scenario came from the list and, without a tag
+// expression, every listed feature ran. A run that records features, on
+// platform containers alone, sets INFRAWEAVE_ACCEPT_FEATURE_COVERAGE=1,
+// and after the census writes features.json into the run directory and
+// merges the per-feature coverage into cover/accept (the subpackage
+// featuremap). Diagnostics
 // follows a failure and Down every exit once Up provisioned anything;
 // result.json records the outcome with labctl.py's keys.
 //
@@ -31,13 +36,15 @@
 // Build reads nothing. Lab.Run runs git, go list and go test through a
 // command.Runner, writes the manifest, the log and result.json into the
 // run directory, empties and fills the coverage directory, and reads the
-// cucumber report. PlanPackages reads one plan file. ReadCensus reads one
+// cucumber report, and on a recorded run runs go tool covdata and writes
+// features.json. PlanPackages reads one plan file. ReadCensus reads one
 // cucumber report. Nothing touches the network but what the tests do.
 //
 // # Dependencies
 //
 // test/lab/suite for the suites, test/deps for the manifest and the image
-// pins, and internal/devtools/lab's platform, command, journal, evidence
-// and plan for the platform interface, the bounded commands, result.json,
-// the progress lines and the plan's acc section.
+// pins, and internal/devtools/lab's platform, command, journal, evidence,
+// featuremap and plan for the platform interface, the bounded commands,
+// result.json, the progress lines, the feature map and the plan's acc
+// section and map format.
 package scenario

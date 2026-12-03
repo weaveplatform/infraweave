@@ -83,6 +83,7 @@ None is optional in CI.
 infraweave-lab run core            # one partition, as make accept PARTITION=core
 infraweave-lab run core --fips     # the same under certified FIPS
 infraweave-lab run identity --features features/auth/sessions_unavailable.feature   # exactly these feature files of the partition
+infraweave-lab run identity --record-features   # also write the partition's feature map, features.json
 infraweave-lab run native [--plan plan.json]   # a suite of kind packages: every TestAcc except TestAccFeatures
 infraweave-lab progress test/acceptance/out    # the bounded progress trace while go test buffers output
 make accept                        # the plan's features and native packages
@@ -98,11 +99,33 @@ writes coverage and `cucumber.json` to `cover/accept`; `run native` runs
 `test/acceptance/out/lab/<suite>`. `--features` takes feature files
 relative to `test/acceptance`, joined into `INFRAWEAVE_ACCEPT_FEATURES`
 with ";" on every operating system; a list that selects no scenario in the
-partition fails, as a focus expression that selects none does. Unlike
+partition fails, as a focus expression that selects none does, and so does
+a listed feature none of whose scenarios ran when no tag expression
+narrows the run. Unlike
 `make accept`, `infraweave-lab run` fails a features run whose
 `cucumber.json` shows no scenario, or any step skipped or undefined.
 `--stress` alone sets `make accept-stress`'s default stress, and `--fips`
 sets `GOFIPS140=certified` and `GODEBUG=fips140=only`, as `FIPS=1` does.
+
+`--record-features`, on platform `containers` alone, sets
+`INFRAWEAVE_ACCEPT_FEATURE_COVERAGE=1`. The harness then gives every
+process a scenario starts, servers, the operator, the CLI, secrets
+tooling and launchers among them, the `GOCOVERDIR`
+`cover/accept/by-feature/<feature path>`, and the processes several
+features share, the template database's migration, the `GOCOVERDIR`
+`cover/accept/by-feature-shared`. A godog formatter records the package
+of each step definition a feature's steps match, a Scenario Outline's
+and a Background's for their own file, in
+`cover/accept/feature-steps.json`. After a passing census the run writes
+the partition's `features.json` into its run directory: each feature's
+packages are those with a statement that ran in its directory or the
+shared one (read with `go tool covdata textfmt`, since `pkglist` lists
+every package `-coverpkg` names), and its steps those the formatter
+recorded. The test binary's own counters are credited to no feature,
+since a change the features' test binary links outside the step packages
+already selects every feature. The per-feature directories are then
+merged into `cover/accept` with `go tool covdata merge` and removed, so
+the merged profile is an unrecorded run's.
 
 ## System under test
 
@@ -137,7 +160,9 @@ Per partition: `cover/accept` with `cucumber.json`, the scenario count in
 the job summary, and `out/progress.jsonl`. A failed scenario leaves its
 logs, configuration and database dump in `test/acceptance/out/<scenario>/`,
 uploaded as `accept-evidence-<partition>`. The queue's run writes one
-`GOCOVERDIR` per feature, from which main publishes the coverage map.
+`GOCOVERDIR` per feature, from which main publishes the coverage map: each
+partition's `features.json`, joined by `featuremap.Join` into one map whose
+features cover what every partition that runs them recorded.
 
 ## Cleanup and readback
 

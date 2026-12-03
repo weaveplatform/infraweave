@@ -38,6 +38,9 @@ type RunSettings struct {
 	Directory string `mapstructure:"directory"`
 	// Plan is a plan file whose acc section the native suite runs.
 	Plan string `mapstructure:"plan"`
+	// RecordFeatures records each feature's coverage apart and writes the
+	// run's feature map, features.json, into the run directory.
+	RecordFeatures bool `mapstructure:"record-features"`
 }
 
 // DefaultRunDirectory holds a run's directory when --directory names none,
@@ -76,7 +79,9 @@ func newRun(t tools) *cobra.Command {
 			"through TestE2EFeatures, against the deployment its platform provisions; and the\n" +
 			"native suite, of kind packages, as make accept-native does, or over the acc\n" +
 			"packages of --plan. --features runs exactly the listed feature files of the\n" +
-			"suite's partition. The run's log and result.json go to --directory.",
+			"suite's partition. --record-features gives each feature its own GOCOVERDIR,\n" +
+			"writes the feature map, features.json, and merges the coverage into cover/accept.\n" +
+			"The run's log and result.json go to --directory.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error { return t.run(cmd, args[0]) },
 	}
@@ -97,6 +102,8 @@ func newRun(t tools) *cobra.Command {
 	setting("directory", "new or empty run directory (default: "+DefaultRunDirectory+"/<suite>, emptied)")
 	cmd.Flags().String("plan", "", "")
 	setting("plan", "plan file whose acc packages the native suite runs")
+	cmd.Flags().Bool("record-features", false, "")
+	setting("record-features", "give each feature its own GOCOVERDIR and write features.json, the feature map, into the run directory")
 	cmd.Flags().Bool("fips", false, "build and run under the certified FIPS 140-3 module, fips140=only")
 	return cmd
 }
@@ -116,7 +123,7 @@ func (t tools) run(cmd *cobra.Command, name string) error {
 	}
 	o := scenario.Options{
 		Suite: s, Platform: suite.Platform(c.Run.Platform), Tags: c.Run.Tags, Features: c.Run.Features,
-		FIPS: c.FIPS, Stress: c.Run.Stress, Environ: t.environ(),
+		FIPS: c.FIPS, Stress: c.Run.Stress, Environ: t.environ(), RecordFeatures: c.Run.RecordFeatures,
 	}
 	if o.Platform == "" {
 		o.Platform = s.Platform

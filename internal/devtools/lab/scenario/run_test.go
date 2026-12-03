@@ -15,7 +15,9 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/containers"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/featuremap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/repofiles"
@@ -155,6 +157,62 @@ func TestUnitListedFeaturesMustBeAllThatRan(t *testing.T) {
 	_, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), containers.Platform{}, o)
 	if !errors.Is(err, scenario.ErrCensus) || !strings.Contains(err.Error(), "features/auth/sessions_unavailable.feature ran") {
 		t.Errorf("Run = %v", err)
+	}
+}
+
+func TestUnitEveryListedFeatureMustRun(t *testing.T) {
+	o, progress := newRun(t, "identity")
+	o.Features = []string{"features/auth/sessions_unavailable.feature", "features/auth/api_keys_unavailable.feature"}
+	_, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), containers.Platform{}, o)
+	if !errors.Is(err, scenario.ErrCensus) || !strings.Contains(err.Error(), "lists features/auth/api_keys_unavailable.feature, and none") {
+		t.Errorf("Run = %v", err)
+	}
+	o, progress = newRun(t, "identity")
+	o.Features = []string{"features/auth/sessions_unavailable.feature", "features/auth/api_keys_unavailable.feature"}
+	o.Tags = "@narrowed"
+	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), containers.Platform{}, o); err != nil {
+		t.Errorf("a tag-narrowed run of listed features = %v", err)
+	}
+}
+
+func TestUnitARecordedRunWritesTheFeatureMapBesideItsResult(t *testing.T) {
+	o, progress := newRun(t, "identity")
+	o.RecordFeatures = true
+	c := goTest(passed, 0)
+	answer := c.answer
+	c.answer = func(s command.Spec, out io.Writer) int {
+		if s.Args[0] == "test" {
+			cover := strings.TrimPrefix(s.Args[len(s.Args)-1], "-test.gocoverdir=")
+			steps := `{"features/auth/sessions_unavailable.feature": ["example.com/steps/auth"]}`
+			if err := os.WriteFile(filepath.Join(cover, featuremap.FeatureStepsFile), []byte(steps), 0o600); err != nil {
+				panic(err)
+			}
+		}
+		return answer(s, out)
+	}
+	if _, err := labOf(c, nil, progress).Run(t.Context(), containers.Platform{}, o); err != nil {
+		t.Fatal(err)
+	}
+	m, err := featuremap.Read(filepath.Join(o.Directory, selection.FeaturesFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f, ok := m.Features["features/auth/sessions_unavailable.feature"]; m.Commit != revision || !ok || !slices.Equal(f.Steps, []string{"example.com/steps/auth"}) {
+		t.Errorf("features.json = %+v", m)
+	}
+	if _, err := os.Stat(filepath.Join(o.Root, "cover", "accept", featuremap.FeatureStepsFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the steps record remains in cover/accept: %v", err)
+	}
+	if !strings.Contains(progress.String(), "recorded 1 features in") {
+		t.Errorf("progress %q", progress.String())
+	}
+}
+
+func TestUnitARecordedRunWithoutItsStepsRecordFails(t *testing.T) {
+	o, progress := newRun(t, "identity")
+	o.RecordFeatures = true
+	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), containers.Platform{}, o); !errors.Is(err, featuremap.ErrRecord) {
+		t.Errorf("Run = %v, want ErrRecord", err)
 	}
 }
 
