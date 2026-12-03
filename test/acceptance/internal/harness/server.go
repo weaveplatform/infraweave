@@ -82,8 +82,7 @@ type Server struct {
 	// API and Admin are the listeners' host:port; API is "" for a mode
 	// that serves no API. Both are "" for a deployed server.
 	API, Admin string
-	// URL is the base URL of the API listener: http:// and API, or a
-	// deployed server's public URL.
+	// URL is a deployed server's public URL; Base derives the others'.
 	URL string
 	// Config is the configuration file the process was given.
 	Config         []byte
@@ -182,7 +181,6 @@ func start(ctx context.Context, bin, dir, coverDir, mode string, config []byte, 
 		return nil, errors.Join(err, s.Stop(ctx))
 	}
 	if s.API != "" {
-		s.URL = "http://" + s.API
 	}
 	return s, nil
 }
@@ -304,4 +302,13 @@ func (s *Server) Evidence(dir string) error {
 		err = errors.Join(err, os.WriteFile(filepath.Join(dir, name), data, 0o600))
 	}
 	return err
+}
+
+// Base is the base URL of the server's API: its public URL, or its API
+// listener over loopback HTTP.
+func (s *Server) Base() string {
+	if s.URL != "" {
+		return s.URL
+	}
+	return "http://" + s.API
 }

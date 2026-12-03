@@ -100,7 +100,7 @@ func (w *World) Client(replica, token string) (*sdk.Client, error) {
 	if w.client != nil {
 		opts = append(opts, sdk.WithHTTPClient(w.client))
 	}
-	c, err := sdk.New(w.Servers[i].URL, opts...)
+	c, err := sdk.New(w.Servers[i].Base(), opts...)
 	if err != nil {
 		return nil, fmt.Errorf("sdk: %w", err)
 	}
@@ -132,7 +132,7 @@ func (w *World) Base(replica string) string {
 	if replica == "B" {
 		i = 1
 	}
-	return w.Servers[i].URL
+	return w.Servers[i].Base()
 }
 
 // browserClient is the SDK's client of the replica through the browser's
