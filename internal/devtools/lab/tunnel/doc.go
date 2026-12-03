@@ -1,0 +1,35 @@
+// Package tunnel runs the VCS lab's account-free cloudflared quick tunnel,
+// the webhook path from GitHub, Bitbucket Cloud and Azure DevOps to the
+// lab's local ingress.
+//
+// Install copies the checksum-pinned Linux cloudflared to a new file.
+// Process builds the child that tunnels to a loopback origin, with an empty
+// private config and none of the parent's credentials in its environment.
+// Run supervises one child in a fresh private session directory: it
+// publishes the tunnel's URL once cloudflared prints one, stops a child
+// that has not opened within OpenBound, and records how the session ended
+// only after the child and its output reader are joined. ReadURL reads the
+// session's URL as it stands; URL waits for it and fails, naming
+// OpenBound, when the tunnel does not open. Stop asks the session's Run to
+// stop and verifies the recorded end: a tunnel that opened and then
+// exited on its own is a failure.
+//
+// NewCommand serves these as infraweave-lab's tunnel install, run, url and
+// stop.
+//
+// # Input and output
+//
+// A session directory holds session.json, ready.json, stop.json and
+// result.json, each written once, atomically and readable by its owner
+// alone, and refused when another user may read it, when it is not a
+// regular file, or when it names another session. url prints the tunnel's
+// URL; nothing else is printed. cloudflared's own output is read for the
+// URL and never repeated, so errors carry no native log material.
+// Pinned downloads cloudflared through test/deps.
+//
+// # Dependencies
+//
+// cobra for the commands, test/deps for the pinned cloudflared, and
+// internal/platform/private for the owner-only files. The tunnel child is
+// cloudflared from that pin.
+package tunnel

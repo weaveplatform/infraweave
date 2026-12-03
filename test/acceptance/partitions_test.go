@@ -153,7 +153,8 @@ func TestUnitAFeatureListThatSelectsNoScenarioFails(t *testing.T) {
 		t.Errorf("a list selecting the lab's scenario: %v", err)
 	}
 	_, err := harness.Selection([]string{file, file}, "terraform", "")
-	if !errors.Is(err, harness.ErrNoScenario) || !strings.Contains(err.Error(), harness.EnvFeatures+`="`+filepath.ToSlash(file)+harness.FeatureSeparator+filepath.ToSlash(file)+`"`) {
+	listed := filepath.ToSlash(file) + harness.FeatureSeparator + filepath.ToSlash(file)
+	if !errors.Is(err, harness.ErrNoScenario) || !strings.Contains(err.Error(), harness.EnvFeatures+`="`+listed+`"`) {
 		t.Errorf("a list selecting nothing in its partition: %v", err)
 	}
 	if _, err := harness.Selection([]string{harness.DefaultFeatures}, "terraform", ""); err != nil {

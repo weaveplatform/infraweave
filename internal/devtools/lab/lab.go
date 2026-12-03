@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -14,7 +15,11 @@ import (
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/githubapp"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/password"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
 )
 
@@ -31,7 +36,22 @@ type Config struct {
 	Plan plan.Settings `mapstructure:"plan"`
 	// Run holds run's settings: INFRAWEAVE_LAB_RUN_TAGS sets run.tags.
 	Run RunSettings `mapstructure:"run"`
+	// Tunnel holds the tunnel commands' settings:
+	// INFRAWEAVE_LAB_TUNNEL_SESSION_DIRECTORY sets tunnel.session-directory.
+	Tunnel tunnel.Settings `mapstructure:"tunnel"`
+	// App holds the app commands' settings; the App's credentials are no
+	// setting and come from the environment alone.
+	App githubapp.Settings `mapstructure:"app"`
+	// TLS holds the tls commands' settings.
+	TLS pki.Settings `mapstructure:"tls"`
+	// Password holds the password commands' settings.
+	Password password.Settings `mapstructure:"password"`
 }
+
+// sections are the commands whose flags are settings of the section of
+// the command's name: tunnel url's --session-directory is
+// tunnel.session-directory.
+var sections = []string{"tunnel", "app", "tls", "password"}
 
 // Execute runs infraweave-lab with the process's arguments, cancelling the
 // command's context on an interrupt or SIGTERM, and returns its exit code.
@@ -63,7 +83,9 @@ func newRoot(t tools) *cobra.Command {
 		Use:   "infraweave-lab",
 		Short: "Run and inspect the acceptance suites",
 		Long: "infraweave-lab reads the suite files of test/lab/suites, which the acceptance\n" +
-			"harness reads too, prints the suites and the CI matrix built from them, and runs them.",
+			"harness reads too, and prints the suites and the CI matrix built from them. It\n" +
+			"runs the suites, runs the VCS lab's tunnel, sets up and checks its GitHub App,\n" +
+			"issues its TLS fixture and hashes the passwords its deployments sign in with.",
 		Version:       buildinfo.Version(),
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
@@ -77,8 +99,27 @@ func newRoot(t tools) *cobra.Command {
 			return plan.Settings{}, err
 		}
 		return c.Plan, nil
-	}, plan.Default()), newRun(t), newProgress())
+	}, plan.Default()),
+		newRun(t), newProgress(),
+		tunnel.NewCommand(section(func(c *Config) tunnel.Settings { return c.Tunnel }), tunnel.Pinned),
+		githubapp.NewCommand(section(func(c *Config) githubapp.Settings { return c.App }), os.Getenv, githubapp.NewAppHooks),
+		pki.NewCommand(section(func(c *Config) pki.Settings { return c.TLS })),
+		password.NewCommand(section(func(c *Config) password.Settings { return c.Password })),
+	)
 	return root
+}
+
+// section returns a function that loads a command's settings and returns
+// the part of them that pick selects.
+func section[S any](pick func(*Config) S) func(*cobra.Command) (S, error) {
+	return func(cmd *cobra.Command) (S, error) {
+		c, err := load(cmd)
+		if err != nil {
+			var zero S
+			return zero, err
+		}
+		return pick(c), nil
+	}
 }
 
 // ErrConfig is returned for settings that do not load.
@@ -88,12 +129,19 @@ var ErrConfig = errors.New("config")
 // --help, --version, plan's --explain and progress's --once are not
 // settings, and UnmarshalExact would reject them as unknown keys. A flag
 // annotated with plan.SettingKey binds the key it names, so plan's --base
-// is plan.base and run's --tags run.tags.
+// is plan.base and run's --tags run.tags, and a flag of a command under
+// one of sections binds the key below that section.
 func load(cmd *cobra.Command) (*Config, error) {
 	v := viper.New()
 	var bindErr error
+	prefix := ""
+	for c := cmd; c.HasParent(); c = c.Parent() {
+		if !c.Parent().HasParent() && slices.Contains(sections, c.Name()) {
+			prefix = c.Name() + "."
+		}
+	}
 	cmd.Flags().VisitAll(func(fl *pflag.Flag) {
-		key := fl.Name
+		key := prefix + fl.Name
 		if keys := fl.Annotations[plan.SettingKey]; len(keys) == 1 {
 			key = keys[0]
 		} else if fl.Name == "config" || fl.Name == "help" || fl.Name == "version" || fl.Name == "explain" || fl.Name == "once" {

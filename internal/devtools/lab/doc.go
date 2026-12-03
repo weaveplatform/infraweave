@@ -23,37 +23,53 @@
 //     scenario);
 //   - progress <directory> prints the acceptance progress traces under the
 //     directory every 30 seconds, or --once (the subpackage trace).
+//   - tunnel install, run, url and stop install, run, read and stop the
+//     VCS lab's quick tunnel (the subpackage tunnel); url fails, naming
+//     the bound, when the tunnel does not open;
+//   - app secret, check and restore set up, check and restore the GitHub
+//     lab's dedicated App (the subpackage githubapp); check fails, naming
+//     the variable at fault, when the App is not ready;
+//   - tls issue writes the TLS fixture of a lab deployment's Gitea (the
+//     subpackage pki);
+//   - password hash prints the pbkdf2 or bcrypt hash of the password on
+//     standard input (the subpackage password).
 //
 // The root cancels the command's context on an interrupt or SIGTERM.
 // Settings come from flag > INFRAWEAVE_LAB_* environment > the --config
 // YAML file, decoded strictly; plan's sit under plan, so --base,
-// INFRAWEAVE_LAB_PLAN_BASE and plan.base in the file are one setting. The
-// subpackages journal and evidence hold the run directory's records and
-// what may be published from it; command runs an external command within
-// its bound, terraform runs one owned Terraform stage, and kube reads,
-// diagnoses and cleans a suite's Kubernetes cluster. platform is what a
-// suite runs on, and run's Registry holds one: containers, the subpackage
-// of that name.
+// INFRAWEAVE_LAB_PLAN_BASE and plan.base in the file are one setting, and
+// the flags of tunnel, app, tls and password sit under their command's
+// name, so tunnel url's --session-directory is tunnel.session-directory.
+// Credentials and passwords are no setting: the App's come from the
+// environment and a password from standard input. The subpackages journal
+// and evidence hold the run directory's records and what may be published
+// from it; command runs an external command within its bound, terraform
+// runs one owned Terraform stage, and kube reads, diagnoses and cleans a
+// suite's Kubernetes cluster. platform is what a suite runs on, and run's
+// Registry holds one: containers, the subpackage of that name.
 //
 // # Input and output
 //
 // The commands read the embedded suite files and print to standard output;
 // errors and run's progress lines go to standard error, prefixed
-// infraweave-lab:. --config names a YAML file to read. plan runs git, go
-// and gh, and reaches the network to fetch the selection maps. run runs
-// git and go from the repository holding the working directory, writes
-// coverage to cover/accept or cover/native, or below the run directory,
-// and the log and result.json to the run directory, by default
-// test/acceptance/out/lab/<suite>; progress reads trace files. Nothing
-// else is written.
+// infraweave-lab:. --config names a YAML file to read. suite and matrix
+// write nothing; plan runs git, go and gh, and reaches the network to
+// fetch the selection maps. run runs git and go from the repository
+// holding the working directory, writes coverage to cover/accept or
+// cover/native, or below the run directory, and the log and result.json
+// to the run directory, by default test/acceptance/out/lab/<suite>;
+// progress reads trace files. The tunnel, app and tls commands write the
+// owner-only files their subpackages describe; tunnel install downloads
+// the pinned cloudflared, tunnel run starts it, and app restore calls the
+// GitHub API.
 //
 // # Dependencies
 //
 // cobra and viper for the command line and its settings, yaml.v3 to print
 // a suite, test/lab/suite for the suites and partitions, the subpackages
-// plan, scenario, platform, containers and trace for the plan, run and
-// progress commands, and internal/platform/buildinfo for the version.
-// tools/infraweave-lab runs
+// plan, scenario, platform, containers, trace, tunnel, githubapp, pki and
+// password for their commands, and internal/platform/buildinfo for the
+// version. tools/infraweave-lab runs
 // Execute. It may import test/deps and test/lab/suite and nothing else
 // under test/.
 package lab

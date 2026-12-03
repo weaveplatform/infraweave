@@ -12,11 +12,12 @@
 // It sends requests to the scenario's servers through pkg/sdk, creates
 // repositories and commits on Gitea and the fakes, and seeds and reads the
 // servers' database through SQL. The lab steps read the provider and
-// repositories the vcs-lab job names in vcslab's variables.
+// repositories the vcs-lab job names in labrepo's variables.
 //
 // # Dependencies
 //
 // It builds on harness.World and test/deps. The fakes are vcs/githubfake,
 // vcs/gitlabfake, vcs/bitbucketcloudfake, vcs/bitbucketdcfake and
-// vcs/azuredevopsfake, and vcs/vcslab reads the lab's variables.
+// vcs/azuredevopsfake, and vcs/labrepo reads the lab's variables. The
+// GitHub lab's App hook leases come from internal/devtools/lab/githubapp.
 package vcs

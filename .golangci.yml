@@ -87,6 +87,9 @@ linters:
             - $all
             - "!**/internal/app/**"
             - "!**/cmd/**"
+            # infraweave-lab's password hash test verifies the break-glass
+            # hash through the access domain's verifier
+            - "!**/internal/devtools/lab/password/verify_test.go"
           deny:
             - pkg: github.com/weaveplatform/infraweave/internal/features/assembly
               desc: only internal/app constructs a domain
@@ -504,7 +507,10 @@ linters:
               desc: test/deps serves the acceptance suite and the tests beside the code, and imports neither
         # infraweave-lab reads the suites and partitions through the public
         # test/lab/suite, which the acceptance harness reads too, and hands
-        # the acceptance suite its deployment through test/deps.
+        # the acceptance suite its deployment through test/deps. Of the
+        # product's wiring it imports internal/app alone, for the break-glass
+        # hash that password hash prints.
+        # ref: decision 0004
         # ref: decision 0016
         lab:
           list-mode: lax
@@ -514,6 +520,7 @@ linters:
             - pkg: github.com/weaveplatform/infraweave/test
               desc: infraweave-lab imports only test/deps, test/lab/suite and test/repofiles from test/
           allow:
+            - github.com/weaveplatform/infraweave/internal/app$
             - github.com/weaveplatform/infraweave/test/deps$
             - github.com/weaveplatform/infraweave/test/lab/suite$
             - github.com/weaveplatform/infraweave/test/repofiles$

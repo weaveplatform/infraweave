@@ -14,23 +14,23 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
-	"github.com/weaveplatform/infraweave/internal/vcs/vcslab"
+	"github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 )
 
 // TestUnitLabEnv checks that LabEnv skips a test whose lab is not
 // configured and returns the lab that is.
 func TestUnitLabEnv(t *testing.T) {
-	t.Setenv(vcslab.EnvHost, "")
+	t.Setenv(labrepo.EnvHost, "")
 	t.Run("unset", func(t *testing.T) {
 		defer func() {
 			if !t.Skipped() {
 				t.Error("a test with an unset lab ran")
 			}
 		}()
-		LabEnv(t, vcslab.EnvHost)
+		LabEnv(t, labrepo.EnvHost)
 	})
-	t.Setenv(vcslab.EnvHost, "https://gitlab.example")
-	if lab := LabEnv(t, vcslab.EnvHost); lab.Host != "https://gitlab.example" {
+	t.Setenv(labrepo.EnvHost, "https://gitlab.example")
+	if lab := LabEnv(t, labrepo.EnvHost); lab.Host != "https://gitlab.example" {
 		t.Errorf("LabEnv = %+v", lab)
 	}
 }
@@ -70,9 +70,9 @@ func TestUnitLabRoots(t *testing.T) {
 
 func TestUnitLab(t *testing.T) {
 	r := Lab(port.Repository{Name: "infra"}, port.Repository{Name: "gone"})
-	if r.Repo.Name != "infra" || r.Missing.Name != "gone" || r.Head != vcslab.Head ||
-		r.Base != vcslab.Base || r.Tagged != vcslab.Tagged || string(r.Content) != vcslab.Content ||
-		!slices.Equal(r.Changed, vcslab.Changed()) {
+	if r.Repo.Name != "infra" || r.Missing.Name != "gone" || r.Head != labrepo.Head ||
+		r.Base != labrepo.Base || r.Tagged != labrepo.Tagged || string(r.Content) != labrepo.Content ||
+		!slices.Equal(r.Changed, labrepo.Changed()) {
 		t.Errorf("Lab = %+v", r)
 	}
 }

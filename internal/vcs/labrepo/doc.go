@@ -1,4 +1,4 @@
-// Package vcslab describes the repositories the scheduled vcs-lab job
+// Package labrepo describes the repositories the scheduled vcs-lab job
 // provisions on each real provider: the history test/terraform/vcs/seed.sh
 // pushes to every one, whose commit hashes are fixed because the script
 // fixes every date and reads no configuration, and the environment
@@ -16,4 +16,4 @@
 // It imports the standard library alone. Each provider's cloud test and
 // the acceptance suite's @vcs-lab steps read it; no production code
 // imports it.
-package vcslab
+package labrepo

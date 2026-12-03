@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -153,6 +154,18 @@ func TestUnitScrub(t *testing.T) {
 	}
 	if _, err := r.RedactJSON(make(chan int)); err == nil {
 		t.Error("RedactJSON encoded a channel")
+	}
+}
+
+func TestUnitScrubErrorKeepsTheChain(t *testing.T) {
+	r := redactor()
+	cause := errors.New("cause")
+	err := r.ScrubError(fmt.Errorf("account 123456789012 -----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----: %w", cause))
+	if err.Error() != "account [account_id] [redacted private key]: cause" || !errors.Is(err, cause) {
+		t.Errorf("ScrubError = %q", err)
+	}
+	if r.ScrubError(nil) != nil {
+		t.Error("ScrubError(nil) is an error")
 	}
 }
 

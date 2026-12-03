@@ -1,4 +1,4 @@
-package vcslab
+package githubapp
 
 import (
 	"crypto/hkdf"

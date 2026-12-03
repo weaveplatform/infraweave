@@ -8,7 +8,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/gitlab"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port/sourcetest"
-	"github.com/weaveplatform/infraweave/internal/vcs/vcslab"
+	"github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 )
 
 // TestAccGitLabLab runs the source contract against the vcs-lab
@@ -16,8 +16,8 @@ import (
 // reads that project and not another the integration reaches, and
 // nothing once revoked.
 func TestAccGitLabLab(t *testing.T) {
-	lab := sourcetest.LabEnv(t, vcslab.EnvHost, vcslab.EnvToken, vcslab.EnvNamespace,
-		vcslab.EnvRepository, vcslab.EnvOther, vcslab.EnvCAFile)
+	lab := sourcetest.LabEnv(t, labrepo.EnvHost, labrepo.EnvToken, labrepo.EnvNamespace,
+		labrepo.EnvRepository, labrepo.EnvOther, labrepo.EnvCAFile)
 	roots, client := sourcetest.LabRoots(t, lab.CAFile)
 	in := integrationOf(lab.Token, lab.Host)
 	gl := gitlab.New(gitlab.Options{RootCAs: roots})

@@ -18,9 +18,10 @@ import (
 
 	"github.com/cucumber/godog"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/githubapp"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
-	sourcelab "github.com/weaveplatform/infraweave/internal/vcs/vcslab"
+	sourcelab "github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	lab "github.com/weaveplatform/infraweave/test/acceptance/internal/vcslab"
 	"github.com/weaveplatform/infraweave/test/deps"
@@ -30,7 +31,7 @@ type liveLabSteps struct {
 	w                                                     *harness.World
 	ingress                                               *lab.Ingress
 	native                                                *lab.Native
-	lease                                                 *lab.HookLease
+	lease                                                 *githubapp.HookLease
 	hooks                                                 *lab.TerraformHooks
 	vcs                                                   *deps.VCSLab
 	secret                                                crypt.Value
@@ -88,10 +89,10 @@ func (s *liveLabSteps) setup(ctx context.Context, provider, comments string) err
 	s.provider = provider
 	body := map[string]any{"customInput": map[string]any{"name": "Live lab", "spaceID": "acme", "isDefault": true, "vcsChecks": "INDIVIDUAL"}}
 	path, kind := "", ""
-	var key lab.AppKey
+	var key githubapp.AppKey
 	switch provider {
 	case "github":
-		key, err = lab.DeriveAppKey(l.User, []byte(l.Token))
+		key, err = githubapp.DeriveAppKey(l.User, []byte(l.Token))
 		if err != nil {
 			return err
 		}
@@ -141,18 +142,18 @@ func (s *liveLabSteps) setup(ctx context.Context, provider, comments string) err
 		return fmt.Errorf("%w: create lab journal directory", harness.ErrStep)
 	}
 	if provider == "github" {
-		client, err := lab.NewAppHooks(l.User, []byte(l.Token))
+		client, err := githubapp.NewAppHooks(l.User, []byte(l.Token))
 		if err != nil {
 			return err
 		}
 		if s.vcs.GitHub == nil {
 			return fmt.Errorf("%w: deployment manifest vcs: github readiness and parked URL are missing", harness.ErrStep)
 		}
-		parked, err := lab.ParkingConfig(s.vcs.GitHub.ParkedURL)
+		parked, err := githubapp.ParkingConfig(s.vcs.GitHub.ParkedURL)
 		if err != nil {
 			return err
 		}
-		s.lease, err = lab.LeaseHook(
+		s.lease, err = githubapp.LeaseHook(
 			ctx,
 			client,
 			key,

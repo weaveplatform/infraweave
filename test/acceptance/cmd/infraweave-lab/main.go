@@ -5,16 +5,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"runtime"
 	"syscall"
 
 	"github.com/spf13/cobra"
 
-	"github.com/weaveplatform/infraweave/test/acceptance/internal/vcslab"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/githubapp"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/password"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/test/deps"
 )
 
@@ -33,6 +34,10 @@ func run() int {
 }
 
 func command() *cobra.Command {
+	return newCommand(os.Getenv, githubapp.NewAppHooks, tunnel.Pinned)
+}
+
+func newCommand(getenv func(string) string, hooks githubapp.Hooks, tool tunnel.Tool) *cobra.Command {
 	root := &cobra.Command{Use: "infraweave-lab", Short: "Manage verification-only acceptance lab resources", SilenceUsage: true, SilenceErrors: true}
 	var secretFile string
 	setup := &cobra.Command{
@@ -41,9 +46,9 @@ func command() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if secretFile == "" {
-				return fmt.Errorf("%w: --secret-file is required", vcslab.ErrHook)
+				return fmt.Errorf("%w: --secret-file is required", githubapp.ErrHook)
 			}
-			return vcslab.WriteAppSetup(secretFile, os.Getenv("INFRAWEAVE_TEST_VCS_USER"), []byte(os.Getenv("INFRAWEAVE_TEST_VCS_TOKEN")), cmd.OutOrStdout())
+			return githubapp.WriteAppSetup(secretFile, getenv("INFRAWEAVE_TEST_VCS_USER"), []byte(getenv("INFRAWEAVE_TEST_VCS_TOKEN")), cmd.OutOrStdout())
 		},
 	}
 	setup.Flags().StringVar(&secretFile, "secret-file", "", "New0600 file for the one-time operator setup")
@@ -51,19 +56,7 @@ func command() *cobra.Command {
 		Use:   "app-readiness",
 		Short: "Validate the operator setup attestation without an API call",
 		Args:  cobra.NoArgs,
-		RunE: func(_ *cobra.Command, _ []string) error {
-			key, err := vcslab.DeriveAppKey(os.Getenv("LAB_GITHUB_APP_ID"), []byte(os.Getenv("LAB_GITHUB_APP_PRIVATE_KEY")))
-			if err != nil {
-				return err
-			}
-			if ready := os.Getenv("LAB_GITHUB_HOOK_READY"); ready == "" || ready != key.Readiness {
-				return fmt.Errorf("%w: dedicated App setup readiness is missing or stale", vcslab.ErrHook)
-			}
-			if _, err := vcslab.ParkingConfig(os.Getenv("LAB_GITHUB_HOOK_PARKED_URL")); err != nil {
-				return err
-			}
-			return nil
-		},
+		RunE:  func(_ *cobra.Command, _ []string) error { return githubapp.Check(getenv) },
 	}
 	var directory string
 	restore := &cobra.Command{
@@ -72,24 +65,9 @@ func command() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if directory == "" {
-				return fmt.Errorf("%w: --journal-directory is required", vcslab.ErrHook)
+				return fmt.Errorf("%w: --journal-directory is required", githubapp.ErrHook)
 			}
-			files, err := filepath.Glob(filepath.Join(directory, "app-hook-*.json"))
-			if err != nil {
-				return fmt.Errorf("%w: list cleanup journals", vcslab.ErrHook)
-			}
-			if len(files) == 0 {
-				return nil
-			}
-			client, err := vcslab.NewAppHooks(os.Getenv("INFRAWEAVE_TEST_VCS_USER"), []byte(os.Getenv("INFRAWEAVE_TEST_VCS_TOKEN")))
-			if err != nil {
-				return err
-			}
-			var failures error
-			for _, file := range files {
-				failures = errors.Join(failures, vcslab.RestoreHook(cmd.Context(), client, file))
-			}
-			return failures
+			return githubapp.RestoreAll(cmd.Context(), directory, hooks, getenv("INFRAWEAVE_TEST_VCS_USER"), []byte(getenv("INFRAWEAVE_TEST_VCS_TOKEN")))
 		},
 	}
 	restore.Flags().StringVar(&directory, "journal-directory", "", "Private lab hook cleanup directory")
@@ -98,54 +76,27 @@ func command() *cobra.Command {
 		Use:   "install-tunnel",
 		Short: "Install the checksum-pinned Linux quick-tunnel binary",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) (result error) {
-			if runtime.GOOS != "linux" || destination == "" {
-				return fmt.Errorf("%w: Linux and --destination are required", vcslab.ErrTunnel)
-			}
-			d := &deps.Dependencies{}
-			defer func() {
-				if err := d.Close(context.WithoutCancel(cmd.Context())); err != nil {
-					result = errors.Join(result, vcslab.ErrTunnel)
-				}
-			}()
-			path, err := d.Tool(cmd.Context(), deps.Cloudflared, runtime.GOARCH)
-			if err != nil {
-				return vcslab.ErrTunnel
-			}
-			in, err := os.Open(path)
-			if err != nil {
-				return vcslab.ErrTunnel
-			}
-			defer func() { _ = in.Close() }()
-			out, err := os.OpenFile(destination, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o700)
-			if err != nil {
-				return vcslab.ErrTunnel
-			}
-			_, copyErr := io.Copy(out, in)
-			closeErr := out.Close()
-			if copyErr != nil || closeErr != nil {
-				return vcslab.ErrTunnel
-			}
-			return nil
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return tunnel.Install(cmd.Context(), tool, runtime.GOOS, runtime.GOARCH, destination)
 		},
 	}
 	install.Flags().StringVar(&destination, "destination", "", "New file for the verified executable")
 	var binary, origin, session string
-	tunnel := &cobra.Command{Use: "tunnel", Short: "Run one ephemeral account-free tunnel until signaled", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+	run := &cobra.Command{Use: "tunnel", Short: "Run one ephemeral account-free tunnel until signaled", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		if binary == "" || origin == "" || session == "" {
-			return vcslab.ErrTunnel
+			return tunnel.ErrTunnel
 		}
-		process, err := vcslab.TunnelCommand(cmd.Context(), binary, origin, session)
+		process, err := tunnel.Process(cmd.Context(), binary, origin, session)
 		if err != nil {
 			return err
 		}
-		return vcslab.RunTunnelSession(cmd.Context(), process, session)
+		return tunnel.Run(cmd.Context(), process, session)
 	}}
-	tunnel.Flags().StringVar(&binary, "binary", "", "Checksum-verified cloudflared executable")
-	tunnel.Flags().StringVar(&origin, "origin", "", "Local webhook ingress origin")
-	tunnel.Flags().StringVar(&session, "session-directory", "", "Fresh private directory for this tunnel session")
+	run.Flags().StringVar(&binary, "binary", "", "Checksum-verified cloudflared executable")
+	run.Flags().StringVar(&origin, "origin", "", "Local webhook ingress origin")
+	run.Flags().StringVar(&session, "session-directory", "", "Fresh private directory for this tunnel session")
 	urlCommand := &cobra.Command{Use: "tunnel-url", Short: "Read the established current-session URL", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
-		value, err := vcslab.TunnelURL(session)
+		value, err := tunnel.ReadURL(session)
 		if err != nil {
 			return err
 		}
@@ -157,17 +108,14 @@ func command() *cobra.Command {
 		Use:   "stop-tunnel",
 		Short: "Request an owned stop and verify the joined terminal outcome",
 		Args:  cobra.NoArgs,
-		RunE:  func(cmd *cobra.Command, _ []string) error { return vcslab.StopTunnel(cmd.Context(), session) },
+		RunE:  func(cmd *cobra.Command, _ []string) error { return tunnel.Stop(cmd.Context(), session) },
 	}
 	stopCommand.Flags().StringVar(&session, "session-directory", "", "Current private tunnel session")
 	var pkiDirectory string
-	pki := &cobra.Command{Use: "pki", Short: "Create an isolated FIPS-compatible lab TLS fixture", Args: cobra.NoArgs, RunE: func(_ *cobra.Command, _ []string) error {
-		if pkiDirectory == "" {
-			return fmt.Errorf("%w: --directory is required", deps.ErrLab)
-		}
-		return deps.WriteLabPKI(pkiDirectory)
+	pkiCommand := &cobra.Command{Use: "pki", Short: "Create an isolated FIPS-compatible lab TLS fixture", Args: cobra.NoArgs, RunE: func(_ *cobra.Command, _ []string) error {
+		return pki.Issue(pkiDirectory)
 	}}
-	pki.Flags().StringVar(&pkiDirectory, "directory", "", "New private batch PKI directory")
+	pkiCommand.Flags().StringVar(&pkiDirectory, "directory", "", "New private batch PKI directory")
 	var manifest string
 	verify := &cobra.Command{
 		Use:   "verify-lab",
@@ -182,6 +130,29 @@ func command() *cobra.Command {
 		},
 	}
 	verify.Flags().StringVar(&manifest, "manifest", "", "Private Terraform acceptance manifest")
-	root.AddCommand(setup, readiness, restore, install, tunnel, urlCommand, stopCommand, pki, verify, hashPasswordCommand())
+	root.AddCommand(setup, readiness, restore, install, run, urlCommand, stopCommand, pkiCommand, verify, hashPasswordCommand())
 	return root
+}
+
+// errScheme reports a --scheme hash-password does not know.
+var errScheme = errors.New("hash-password: --scheme must be break-glass or dex")
+
+// hashPasswordCommand prints the hash of the password on standard input:
+// break-glass is password hash's pbkdf2 and dex its bcrypt.
+func hashPasswordCommand() *cobra.Command {
+	var scheme string
+	cmd := &cobra.Command{
+		Use:   "hash-password",
+		Short: "Print the break-glass or Dex hash of the password read on standard input",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			schemes := map[string]string{"break-glass": password.PBKDF2, "dex": password.Bcrypt}
+			if _, ok := schemes[scheme]; !ok {
+				return errScheme
+			}
+			return password.Hash(schemes[scheme], cmd.InOrStdin(), cmd.OutOrStdout())
+		},
+	}
+	cmd.Flags().StringVar(&scheme, "scheme", "", "break-glass, the hash infraweave auth hash-password prints, or dex, bcrypt for a Dex static password")
+	return cmd
 }

@@ -79,7 +79,7 @@ func ReadCensus(file string) (Census, error) {
 // skipped or undefined step fails the run; with Listed features, every
 // scenario came from one of them.
 func (c Census) Check(inv Invocation) error {
-	if (c.Scenarios == 0 || c.Steps == 0 || c.Empty > 0 || c.Passed != c.Steps) {
+	if c.Scenarios == 0 || c.Steps == 0 || c.Empty > 0 || c.Passed != c.Steps {
 		return fmt.Errorf("%w: acceptance must execute nonempty scenarios with every step passed; %d scenarios, %d of %d steps passed",
 			ErrCensus, c.Scenarios, c.Passed, c.Steps)
 	}
