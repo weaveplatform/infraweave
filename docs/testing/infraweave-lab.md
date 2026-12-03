@@ -222,6 +222,7 @@ the next `down` can finish it; a second `down` verifies absence again.
 | [`app`](#infraweave-lab-app) | sets up, checks and restores the GitHub App | no | no | GitHub, for `restore` |
 | [`tls issue`](#infraweave-lab-tls-issue) | writes a TLS fixture | no | no | no |
 | [`password hash`](#infraweave-lab-password-hash) | hashes a password | no | no | no |
+| [`bootstrap`](#infraweave-lab-bootstrap) | applies a one-time cloud root and writes its secrets | the root, after you confirm | no | AWS, the root's cloud and GitHub |
 
 Every command exits 0 when it succeeds and 1 when it fails, after printing
 `infraweave-lab: <error>` to standard error; an unknown command, a missing
@@ -626,10 +627,50 @@ results; the queue's own jobs decide whether the group merges.
 | `--results` | `misses.results` | directory with a subdirectory of results per job; required |
 | `--output` | `misses.output` | file the misses are written to as JSON |
 
+### `infraweave-lab bootstrap`
+
+`bootstrap <root>/<cloud>` applies one of the one-time roots under
+`test/terraform/platform`, such as `landing-zone/aws` or
+`objectstore/google`, whose state lives in the lab state bucket, and
+writes the GitHub environment secrets that
+`test/terraform/platform/bootstrap.yaml` maps from its outputs. The
+mapping is strict YAML: the bucket, its region, the backend profile and
+the operator user, then each root's state key, the roots it requires, its
+environment, `secrets` (secret name to output, then a key path into the
+output's object) and `manual`, the secrets a maintainer writes by hand.
+
+It refuses to run when `CI` or `GITHUB_ACTIONS` is set. Preflight then
+fails naming the check: `inputs` (the root's `terraform.tfvars` sets every
+variable without a default), `operator identity` (the `infraweave-lab`
+AWS profile signs in as `user/infraweave-lab-operator`), `state bucket`,
+`prerequisite <root>` (that root's state is in the bucket) and
+`GitHub environment <name>`. It prints the plan's summary, redacted, and
+applies that saved plan only after you type the root's name at
+`Type <root>/<cloud> to apply this plan:`; anything else, or the end of
+the input, applies nothing. There is no `--yes`. An empty plan skips the
+prompt. Each mapped output is then sealed to the environment's public key
+and written through the GitHub API as your `gh auth token`; no value is
+printed, logged or passed as an argument. The runbook is in
+[bootstrap.md](bootstrap.md).
+
+`--check [<root>/<cloud>]` applies nothing: it prints, per environment,
+the mapped and manual secrets the environment lacks, and fails when any
+is missing.
+
+| Flag | Setting | Meaning |
+|---|---|---|
+| `--check` | none | list the missing secrets instead of applying |
+| `--directory` | `bootstrap.directory` | private directory for the stage's provider data, log, saved plan and `bootstrap.json`; default a new temporary one |
+| `--repo` | `bootstrap.repo` | the repository whose environments get the secrets; default `weaveplatform/infraweave` |
+| `--terraform` | `bootstrap.terraform` | the Terraform executable; default `terraform` on the `PATH` |
+
+The directory keeps the log, scrubbed of every output value, and
+`bootstrap.json`: the redacted plan summary, whether it applied, and the
+names of the secrets written. The saved plan, which holds the plan's
+values, is deleted when the command ends.
+
 ### Planned commands and commands that do not exist
 
-- `infraweave-lab bootstrap <root>` applies a one-time cloud root.
-  ref: LAB-15 #1058
 - There is no `onboard` or `offboard` command: the cloud platform calls
   onboarding and offboarding through its hooks. ref: LAB-13 #1032
 - There is no `pki` command: `tls issue` writes the TLS fixture.
@@ -650,8 +691,9 @@ The file is decoded strictly, with viper's `UnmarshalExact`: a key that
 names no setting fails every command, including one that ignores that
 setting. A command binds only its own flags, so a file may hold every
 command's settings. Flags that are no setting are never bound: `--config`,
-`--help`, `--version`, `plan --explain` and `progress --once`. The App's
-credentials and passwords are never settings.
+`--help`, `--version`, `plan --explain`, `progress --once` and
+`bootstrap --check`. The App's credentials, the GitHub token and
+passwords are never settings.
 
 | Key | Flag | Environment | Default | Commands |
 |---|---|---|---|---|
@@ -686,6 +728,9 @@ credentials and passwords are never settings.
 | `misses.plans` | `--plans` | `INFRAWEAVE_LAB_MISSES_PLANS` | required | `misses` |
 | `misses.results` | `--results` | `INFRAWEAVE_LAB_MISSES_RESULTS` | required | `misses` |
 | `misses.output` | `--output` | `INFRAWEAVE_LAB_MISSES_OUTPUT` | none | `misses` |
+| `bootstrap.directory` | `--directory` | `INFRAWEAVE_LAB_BOOTSTRAP_DIRECTORY` | a new private temporary directory | `bootstrap` |
+| `bootstrap.repo` | `--repo` | `INFRAWEAVE_LAB_BOOTSTRAP_REPO` | `weaveplatform/infraweave` | `bootstrap` |
+| `bootstrap.terraform` | `--terraform` | `INFRAWEAVE_LAB_BOOTSTRAP_TERRAFORM` | `terraform` on the `PATH` | `bootstrap` |
 
 A file that keeps a local deployment's settings:
 
@@ -837,6 +882,32 @@ through `test/repofiles`, which records each read for the selection maps;
 this file's completeness test reads it that way.
 
 ref: UNIT-09 #1077 (PR #1086)
+
+**`bootstrap` applies only what the maintainer confirms.** It takes one
+`<root>/<cloud>` and no `--cloud` flag; `state/aws` is no target, and its
+first apply and migration stay in the runbook. It refuses under `CI` or
+`GITHUB_ACTIONS`, has no `--yes`, applies only after the root's name is
+typed, and skips the prompt for an empty plan. There is no destroy
+command: the runbook destroys a root by hand.
+
+ref: LAB-15 #1058, decisions 4, 5 and 9
+
+**Preflight checks the operator through the backend's profile.** STS
+`GetCallerIdentity` as the `infraweave-lab` profile must end in
+`:user/infraweave-lab-operator`; then `HeadBucket` on the state bucket and
+`HeadObject` on each prerequisite's state key. The provider's account
+stays Terraform's own check.
+
+ref: LAB-15 #1058, decision 3
+
+**Every mapped value is an environment secret.** The public repository's
+logs print variables, and the values name the labs' accounts. `landing-zone`
+and `dns` write none; `WORKERS_<CLOUD>_INPUTS` is manual, which `--check`
+checks and `bootstrap` never writes; a missing environment is refused,
+named. The token is `gh auth token`'s, captured in memory, and the values
+are `terraform output -json`'s, sealed to the environment's public key.
+
+ref: LAB-15 #1058, decisions 6 and 7
 
 ## Keeping this file current
 

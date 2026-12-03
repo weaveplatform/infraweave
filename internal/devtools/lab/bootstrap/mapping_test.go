@@ -1,0 +1,179 @@
+package bootstrap_test
+
+import (
+	"errors"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/hashicorp/hcl/v2"
+	"github.com/hashicorp/hcl/v2/hclsyntax"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/bootstrap"
+	"github.com/weaveplatform/infraweave/test/repofiles"
+)
+
+// oneTimeRoots are the roots bootstrap applies; state/aws is applied by
+// hand, as the runbook says, and is no root of the mapping.
+var oneTimeRoots = []string{"landing-zone", "dns", "workers-identity", "objectstore", "kek"}
+
+func repositoryMapping(t *testing.T) *bootstrap.Mapping {
+	t.Helper()
+	raw, err := repofiles.Read(t, bootstrap.MappingFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := bootstrap.DecodeMapping(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// backend returns the literal attributes of the s3 backend block of the
+// root at dir.
+func backend(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	raw, err := repofiles.Read(t, path.Join(dir, "versions.tf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, diags := hclsyntax.ParseConfig(raw, dir+"/versions.tf", hcl.InitialPos)
+	if diags.HasErrors() {
+		t.Fatal(diags)
+	}
+	for _, tf := range file.Body.(*hclsyntax.Body).Blocks {
+		for _, b := range tf.Body.Blocks {
+			if tf.Type != "terraform" || b.Type != "backend" || len(b.Labels) != 1 || b.Labels[0] != "s3" {
+				continue
+			}
+			attrs := map[string]string{}
+			for name, a := range b.Body.Attributes {
+				v, d := a.Expr.Value(nil)
+				if d.HasErrors() {
+					t.Fatalf("%s: backend %s is not a literal", dir, name)
+				}
+				if v.Type().FriendlyName() == "string" {
+					attrs[name] = v.AsString()
+				} else {
+					attrs[name] = v.GoString()
+				}
+			}
+			return attrs
+		}
+	}
+	t.Fatalf("%s has no s3 backend", dir)
+	return nil
+}
+
+func TestUnitEveryOneTimeRootIsMappedWithTheKeyItsBackendNames(t *testing.T) {
+	m := repositoryMapping(t)
+	names := make([]string, 0, len(m.Roots))
+	for _, r := range m.Roots {
+		names = append(names, r.Name)
+	}
+	for _, root := range oneTimeRoots {
+		for _, cloud := range []string{"aws", "azure", "google"} {
+			if !slices.Contains(names, root+"/"+cloud) {
+				t.Errorf("%s/%s is not in %s", root, cloud, bootstrap.MappingFile)
+			}
+		}
+	}
+	want := map[string]string{
+		"bucket": m.State.Bucket, "region": m.State.Region, "profile": m.State.Profile,
+		"encrypt": "cty.True", "use_lockfile": "cty.True",
+	}
+	for _, r := range append(slices.Clone(m.Roots), bootstrap.Root{Name: "state/aws", Key: "state/aws/terraform.tfstate"}) {
+		got := backend(t, path.Join(bootstrap.RootsDirectory, r.Name))
+		want["key"] = r.Key
+		for k, v := range want {
+			if got[k] != v {
+				t.Errorf("%s backend %s = %q, want %q", r.Name, k, got[k], v)
+			}
+		}
+		if r.Key != r.Name+"/terraform.tfstate" {
+			t.Errorf("%s's key %s is not <root>/<cloud>/terraform.tfstate", r.Name, r.Key)
+		}
+	}
+	main, err := repofiles.Read(t, path.Join(bootstrap.RootsDirectory, "state/aws/main.tf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(main), `bucket = "`+m.State.Bucket+`"`) ||
+		!strings.Contains(string(main), ":user/"+m.State.Operator+`"`) {
+		t.Errorf("state/aws does not create %s for the operator %s", m.State.Bucket, m.State.Operator)
+	}
+}
+
+func TestUnitEveryMappedSecretComesFromAnOutputTheRootDeclares(t *testing.T) {
+	declared := regexp.MustCompile(`(?m)^output "([a-z0-9_]+)"`)
+	for _, r := range repositoryMapping(t).Roots {
+		raw, err := repofiles.Read(t, path.Join(bootstrap.RootsDirectory, r.Name, "outputs.tf"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var outputs []string
+		for _, m := range declared.FindAllStringSubmatch(string(raw), -1) {
+			outputs = append(outputs, m[1])
+		}
+		for name, output := range r.Secrets {
+			top, _, _ := strings.Cut(output, ".")
+			if !slices.Contains(outputs, top) {
+				t.Errorf("%s: %s's output %s is not declared in outputs.tf", r.Name, name, top)
+			}
+		}
+	}
+}
+
+// workflowSecret is a secret a workflow reads.
+var workflowSecret = regexp.MustCompile(`secrets\.([A-Z][A-Z0-9_]*)`)
+
+func TestUnitTheMappingCoversEverySecretTheCloudWorkflowsRead(t *testing.T) {
+	_, roots := repositoryMapping(t).Environments()
+	for workflow, env := range map[string]string{
+		".github/workflows/objectstore-cloud.yml":     "objectstore-cloud",
+		".github/workflows/managed-cloud-workers.yml": "workers-cloud",
+	} {
+		raw, err := repofiles.Read(t, workflow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var expected []string
+		for _, r := range roots[env] {
+			expected = append(expected, r.Expected()...)
+		}
+		for _, m := range workflowSecret.FindAllStringSubmatch(string(raw), -1) {
+			if m[1] != "GITHUB_TOKEN" && !slices.Contains(expected, m[1]) {
+				t.Errorf("%s reads %s, which the mapping does not give %s", workflow, m[1], env)
+			}
+		}
+	}
+}
+
+func TestUnitDecodeMappingRefusesAMappingThatDoesNotHoldTogether(t *testing.T) {
+	const state = "state:\n  bucket: b\n  region: r\n  profile: p\n  operator: o\n"
+	for want, body := range map[string]string{
+		"field unknown not found":                      state + "unknown: 1\n",
+		"state.operator is empty":                      "state:\n  bucket: b\n  region: r\n  profile: p\n",
+		"no roots":                                     state,
+		`"kek" is not <root>/<aws|azure|google>`:       state + "roots:\n  - {name: kek, key: k}\n",
+		"kek/aws is listed twice":                      state + "roots:\n  - {name: kek/aws, key: k}\n  - {name: kek/aws, key: k}\n",
+		"kek/aws has no key":                           state + "roots:\n  - {name: kek/aws}\n",
+		"requires dns/aws, which no root before it is": state + "roots:\n  - {name: kek/aws, key: k, requires: [dns/aws]}\n",
+		"environment without secrets":                  state + "roots:\n  - {name: kek/aws, key: k, environment: e}\n",
+		`"lower" is not a secret name`:                 state + "roots:\n  - {name: kek/aws, key: k, environment: e, manual: [lower]}\n",
+		"e/A is kek/aws's too": state + "roots:\n  - {name: kek/aws, key: k, environment: e, secrets: {A: a}}\n" +
+			"  - {name: kek/azure, key: k2, environment: e, manual: [A]}\n",
+		`A's output "Bad.path" is not output[.key...]`: state + "roots:\n  - {name: kek/aws, key: k, environment: e, secrets: {A: Bad.path}}\n",
+		"did not find expected":                        "state: [\n",
+	} {
+		if _, err := bootstrap.DecodeMapping([]byte(body)); !errors.Is(err, bootstrap.ErrMapping) || !strings.Contains(err.Error(), want) {
+			t.Errorf("DecodeMapping(%q) = %v, want %q", body, err, want)
+		}
+	}
+	if _, err := bootstrap.ReadMapping("testdata/none.yaml"); !errors.Is(err, bootstrap.ErrMapping) {
+		t.Errorf("ReadMapping of no file = %v", err)
+	}
+}

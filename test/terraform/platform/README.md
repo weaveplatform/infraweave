@@ -16,6 +16,7 @@ it creates.
 
 | Root | Job | Creates |
 |---|---|---|
+| `state/aws` | every root here | the state bucket `infraweave-lab-tfstate` in the management account: versioned, encrypted, public access blocked, and a policy admitting only the `infraweave-lab-operator` user and the `admin_principal_arns`, over TLS; it keeps its own state too, and is never destroyed |
 | `landing-zone/aws` | every AWS root | the AWS Organization, with all features and no trusted services, which makes the applying account its management account and payer for the lab account; an organizational unit under the organization's root, or `parent_id`, holding one member account, `infraweave-lab`, whose `OrganizationAccountAccessRole` the management account assumes; a destroy closes the account only with `close_on_destroy` |
 | `landing-zone/azure` | every Azure root | a subscription, `infraweave-lab`, created through a subscription alias at `billing_scope_id`; a destroy cancels it only with `cancel_on_destroy` |
 | `landing-zone/google` | every Google root | a project linked to `billing_account`, in `org_id` or `folder_id`, with no default network and the APIs the other roots use enabled; a destroy deletes it only with `delete_on_destroy` |
@@ -37,9 +38,16 @@ it creates.
 
 Each root signs in with its provider's own credentials (`gcloud auth
 application-default login`, an AWS profile, `az login`) and takes the rest
-from a `terraform.tfvars` that stays out of the repository. State is local
-and ignored; the provider lock files are committed, so every machine
-resolves the same provider builds.
+from a `terraform.tfvars` that stays out of the repository. Its state
+lives in the `state/aws` bucket under `<root>/<cloud>/terraform.tfstate`,
+locked and versioned, which its backend reaches as the `infraweave-lab`
+profile whatever credentials the provider uses; the provider lock files
+are committed, so every machine resolves the same provider builds.
+`infraweave-lab bootstrap <root>/<cloud>` applies a root and writes the
+secrets below from its outputs, as `bootstrap.yaml` maps them; the
+[bootstrap runbook](../../../docs/testing/bootstrap.md#runbook) has the
+order, the steps that stay manual, the move of local state into the
+bucket and how a root is destroyed.
 
 | Root | `terraform.tfvars` |
 |---|---|
@@ -59,11 +67,9 @@ delegation, through which the Azure and Google zones resolve too. A
 platform creates and deletes only its own records in its zone.
 
 ```sh
-cd test/terraform/platform/landing-zone/aws   # then objectstore/aws and the rest
-terraform init
-terraform plan -out=lab.tfplan
-terraform apply lab.tfplan
-terraform output                   # the next roots' variables, or the workflow's environment secrets
+infraweave-lab bootstrap landing-zone/aws   # then objectstore/aws and the rest
+cd test/terraform/platform/landing-zone/aws
+terraform output                            # the next roots' variables
 ```
 
 `landing-zone/aws` creates the Organization, so it runs with a standalone
@@ -99,8 +105,7 @@ finds none of its resources there, drops them from its state and creates
 them again, and what it made in the old account stays behind.
 
 The `objectstore` roots' outputs are the secrets of `objectstore-cloud.yml`'s
-`objectstore-cloud` environment, set with `gh secret set --env
-objectstore-cloud`. None is a credential, but they name the lab's accounts,
+`objectstore-cloud` environment, which `infraweave-lab bootstrap` writes. None is a credential, but they name the lab's accounts,
 and the public repository's logs mask secrets and print variables. A cloud
 with any of its secrets unset is skipped: its job passes having run
 nothing, and the run's summary names the secrets it lacks.
@@ -123,8 +128,8 @@ the cloud refuses it, then as the deleter, which removes what it wrote;
 the lifecycle rule clears the writer's objects.
 
 The `workers-identity` roots' outputs are the secrets of
-`managed-cloud-workers.yml`'s `workers-cloud` environment, set with `gh
-secret set --env workers-cloud`. A batch that selects a cloud with any of
+`managed-cloud-workers.yml`'s `workers-cloud` environment, which
+`infraweave-lab bootstrap` writes. A batch that selects a cloud with any of
 these secrets unset fails preflight; no cloud is skipped.
 
 | Root | Output | Secret |
@@ -162,7 +167,9 @@ egress addresses reserved in its subnet for one to two hours. Each identity chan
 are set once the `dns/` roots exist. A shared group or pair of accounts
 holds one batch's platform at a time.
 
-The `kek` roots' outputs are the live tests' variables:
+The `kek` roots' outputs are the live tests' variables, which
+`infraweave-lab bootstrap` writes as secrets of the `kek-cloud`
+environment:
 
 | Root | Output | Variable | Test |
 |---|---|---|---|

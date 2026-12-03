@@ -210,11 +210,11 @@ func TestUnitHelpChecksRefuseIncompleteHelp(t *testing.T) {
 		}
 	}
 
-	document := "## `infraweave-lab`\n`--config`\n### `infraweave-lab tls`\n### `infraweave-lab bootstrap`\n"
+	document := "## `infraweave-lab`\n`--config`\n### `infraweave-lab tls`\n### `infraweave-lab onboard`\n"
 	got = documentProblems(root, document)
 	for _, want := range []string{
 		"infraweave-lab tls issue has no heading in " + designDocument,
-		designDocument + " documents infraweave-lab bootstrap, which is no command",
+		designDocument + " documents infraweave-lab onboard, which is no command",
 	} {
 		if !slices.Contains(got, want) {
 			t.Errorf("documentProblems lacks %q: %q", want, got)

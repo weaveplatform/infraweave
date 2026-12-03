@@ -105,6 +105,8 @@
 // the pinned cloudflared, tunnel run starts it, and app restore calls the
 // GitHub API. maps check runs git, go and gh, and misses reads the plans
 // and results it is given; neither writes anything but misses' --output.
+// bootstrap runs Terraform and gh and calls AWS and the GitHub API, as
+// its subpackage describes.
 //
 // # Dependencies
 //
@@ -112,8 +114,8 @@
 // a suite, test/lab/suite for the suites and partitions, the subpackages
 // plan, scenario, featuremap, drift, misses, platform, containers,
 // dockerservices, kubecluster, journal, evidence, trace, tunnel,
-// githubapp, pki and password for their commands, test/deps for the
-// deployment manifest, and
+// githubapp, pki, password and bootstrap for their commands, test/deps
+// for the deployment manifest, and
 // internal/platform/buildinfo for the
 // version. tools/infraweave-lab runs
 // Execute. It may import test/deps and test/lab/suite and nothing else

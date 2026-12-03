@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/bootstrap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/drift"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/featuremap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/githubapp"
@@ -59,12 +60,15 @@ type Config struct {
 	Maps featuremap.Settings `mapstructure:"maps"`
 	// Misses holds the misses command's settings.
 	Misses misses.Settings `mapstructure:"misses"`
+	// Bootstrap holds bootstrap's settings: INFRAWEAVE_LAB_BOOTSTRAP_REPO
+	// sets bootstrap.repo.
+	Bootstrap bootstrap.Settings `mapstructure:"bootstrap"`
 }
 
 // sections are the commands whose flags are settings of the section of
 // the command's name: tunnel url's --session-directory is
 // tunnel.session-directory.
-var sections = []string{"tunnel", "app", "tls", "password", "maps", "misses"}
+var sections = []string{"tunnel", "app", "tls", "password", "maps", "misses", "bootstrap"}
 
 // Execute runs infraweave-lab with the process's arguments, cancelling the
 // command's context on an interrupt or SIGTERM, and returns its exit code.
@@ -104,7 +108,9 @@ func newRoot(t tools) *cobra.Command {
 			"    platform's deployment on its own (up, verify, down), and prints a running\n" +
 			"    suite's progress (progress);\n" +
 			"  - prepares the VCS lab's fixtures: its tunnel, its GitHub App, its TLS fixture\n" +
-			"    and its password hashes (tunnel, app, tls, password).\n\n" +
+			"    and its password hashes (tunnel, app, tls, password);\n" +
+			"  - applies the one-time cloud roots and writes the GitHub environment secrets\n" +
+			"    their outputs feed (bootstrap).\n\n" +
 			"Every setting is a flag, an INFRAWEAVE_LAB_* environment variable or a key of the\n" +
 			"--config YAML file, in that order of precedence. Every command exits 0 when it\n" +
 			"succeeds and 1, printing \"infraweave-lab: <error>\" to standard error, when it\n" +
@@ -126,7 +132,7 @@ func newRoot(t tools) *cobra.Command {
 		RunE:          func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	root.PersistentFlags().String("config", "", "YAML file of settings: fips at the top, and the sections plan, run, tunnel,\n"+
-		"app, tls and password, whose keys are their commands' flag names.\n"+
+		"app, tls, password, maps, misses and bootstrap, whose keys are their commands' flag names.\n"+
 		"Values: the path of a YAML file. A key that names no setting fails the command.\n"+
 		"Default: none; the settings come from flags and INFRAWEAVE_LAB_* variables alone.\n"+
 		"When: to keep settings across commands, such as run.root and run.terraform for\n"+
@@ -145,6 +151,8 @@ func newRoot(t tools) *cobra.Command {
 		password.NewCommand(section(func(c *Config) password.Settings { return c.Password })),
 		newMaps(),
 		misses.NewCommand(section(func(c *Config) misses.Settings { return c.Misses })),
+		bootstrap.NewCommand(section(func(c *Config) bootstrap.Settings { return c.Bootstrap }),
+			bootstrap.DefaultTools(func() (string, error) { return repositoryRoot(t.dir) })),
 	)
 	return root
 }
@@ -166,11 +174,12 @@ func section[S any](pick func(*Config) S) func(*cobra.Command) (S, error) {
 var ErrConfig = errors.New("config")
 
 // load reads the settings of cmd. Only setting flags bind: --config,
-// --help, --version, plan's --explain and progress's --once are not
-// settings, and UnmarshalExact would reject them as unknown keys. A flag
-// annotated with plan.SettingKey binds the key it names, so plan's --base
-// is plan.base and run's --tags run.tags, and a flag of a command under
-// one of sections binds the key below that section.
+// --help, --version, plan's --explain, progress's --once and bootstrap's
+// --check are not settings, and UnmarshalExact would reject them as
+// unknown keys. A flag annotated with plan.SettingKey binds the key it
+// names, so plan's --base is plan.base and run's --tags run.tags, and a
+// flag of a command under one of sections binds the key below that
+// section.
 func load(cmd *cobra.Command) (*Config, error) {
 	v := viper.New()
 	var bindErr error
@@ -184,7 +193,7 @@ func load(cmd *cobra.Command) (*Config, error) {
 		key := prefix + fl.Name
 		if keys := fl.Annotations[plan.SettingKey]; len(keys) == 1 {
 			key = keys[0]
-		} else if fl.Name == "config" || fl.Name == "help" || fl.Name == "version" || fl.Name == "explain" || fl.Name == "once" {
+		} else if fl.Name == "config" || fl.Name == "help" || fl.Name == "version" || fl.Name == "explain" || fl.Name == "once" || fl.Name == "check" {
 			return
 		}
 		bindErr = errors.Join(bindErr, v.BindPFlag(key, fl))
