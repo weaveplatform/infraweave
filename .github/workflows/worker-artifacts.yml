@@ -113,7 +113,7 @@ jobs:
           # visibility change. Retry leaves time to perform that setup.
           for package in infraweave-worker charts%2Finfraweave-workers; do
             public=false
-            for attempt in $(seq 1 30); do
+            for _ in $(seq 1 30); do
               if gh api "orgs/weaveplatform/packages/container/$package" \
                 --jq '.visibility == "public" and .repository.full_name == "weaveplatform/infraweave"' | grep -qx true; then
                 public=true

@@ -49,6 +49,11 @@ fmt:
 lint: sig-check
 	$(GOLANGCI_LINT) run --config .golangci.yml --new=false --fix=false ./...
 
+## actionlint: actionlint, with shellcheck over each run script, on every workflow in .github/workflows
+actionlint:
+	@command -v shellcheck >/dev/null || { echo "actionlint: shellcheck is not on PATH, and actionlint skips run scripts without it"; exit 1; }
+	$(GO) run $(ACTIONLINT)
+
 ## sig-check: no Go function signature wrapped that fits on one line of golines' max-len (internal/devtools/sigcheck)
 sig-check:
 	$(GO) run ./tools/sigcheck .
@@ -173,9 +178,13 @@ bundle:
 # deps-refresh.yml moves it to the latest release.
 OAPI_CODEGEN := github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.2
 
+# Run from its own module graph for the same reason as oapi-codegen;
+# deps-refresh.yml moves it to the latest release.
+ACTIONLINT := github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+
 # Every package@version a target runs with go run. go.mod does not list
 # their modules, so make mod-download fetches each one's graph by name.
-GO_RUN_TOOLS := $(OAPI_CODEGEN)
+GO_RUN_TOOLS := $(OAPI_CODEGEN) $(ACTIONLINT)
 
 # One per api/src/<service>/; each needs api/oapi-{server,client}-<service>.yaml.
 SPECS := $(patsubst api/src/%/info.yaml,%,$(wildcard api/src/*/info.yaml))
@@ -268,6 +277,6 @@ docs-check:
 	$(GO) test -count=1 -run '^TestUnitDocs$$' ./internal/devtools/docscheck
 
 ## gate: everything CI runs, in order
-gate: docs-check vet lint lint-fixtures labs-cloud labs-vcs test accept verify-parity verify-reference verify-generate cover vuln build
+gate: docs-check vet lint actionlint lint-fixtures labs-cloud labs-vcs test accept verify-parity verify-reference verify-generate cover vuln build
 
-.PHONY: help init docs-check fmt lint sig-check sig-join lint-fixtures labs-cloud labs-vcs vet test accept accept-native accept-stress reference-fetch scaffold vendors-fixtures iac-fixtures bundle generate verify-generate reference reference-inventory verify-reference parity verify-parity parity-baseline cover vuln build gate
+.PHONY: help init docs-check fmt lint actionlint sig-check sig-join lint-fixtures labs-cloud labs-vcs vet test accept accept-native accept-stress reference-fetch scaffold vendors-fixtures iac-fixtures bundle generate verify-generate reference reference-inventory verify-reference parity verify-parity parity-baseline cover vuln build gate

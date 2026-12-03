@@ -83,6 +83,8 @@ jobs:
           set -euo pipefail
           title="vendors-upstream failed"
           failed=$(grep -E -e '--- FAIL|index contract broken|release index unreadable' upstream.log 2>/dev/null | sed 's/^ *//' | sort -u || true)
+          # The backticks are Markdown code spans in the issue or PR body.
+          # shellcheck disable=SC2016
           body=$(printf 'The release index contract failed against the real indexes on %s: %s\n\nFailing cases:\n```\n%s\n```\n\nIf an index changed its format, fix its reader, then refresh the fixtures with `make vendors-fixtures` in the same pull request.\n' \
             "$SHA" "$RUN_URL" "${failed:-none recorded; the run failed outside the tests}")
           number=$(gh issue list --state open --search "\"${title}\" in:title" --json number,title \
