@@ -1,6 +1,6 @@
 # Unit tests
 
-Status: target strategy, owned by UNIT-01 #1034, UNIT-03 #1036 UNIT-04 #1054, UNIT-06 #1056 and UNIT-07 #1057; today `make test` runs every `TestUnit` test in every package on ubuntu, macOS and Windows on every pull request, with no selection; tests read files through `test/repofiles`, which records nothing until the queue sets `INFRAWEAVE_TEST_READS`.
+Status: target strategy, owned by UNIT-01 #1034, UNIT-03 #1036 UNIT-04 #1054, UNIT-06 #1056 and UNIT-07 #1057; today a pull request's unit jobs run `make test PACKAGES=<the plan's unit packages>` on ubuntu, macOS and Windows, and are skipped when the plan selects none; the merge queue runs every package with `INFRAWEAVE_TEST_READS` set and publishes the read map; locally `make test` still runs every package until UNIT-07 #1057.
 
 ## What it proves
 
@@ -39,6 +39,7 @@ Go at the `go.mod` version on `ubuntu-latest`, `macos-latest` and
 make test            # the plan's packages
 make test ALL=1      # every package
 make test FIPS=1     # the same under certified FIPS 140-3
+make test PACKAGES='./internal/x ./pkg/y'   # these packages, as a pull request's unit jobs run the plan's
 ```
 
 `make test` runs `go test -race -shuffle=on -count=1 -run '^TestUnit'`

@@ -1,5 +1,6 @@
 // Package featuremap writes the feature map, features.json, from a
-// recorded acceptance run, and joins the maps of several runs.
+// recorded acceptance run, and joins the maps of several runs; its maps
+// command also merges recorded repository reads into the read map.
 //
 // A run recorded with INFRAWEAVE_ACCEPT_FEATURE_COVERAGE=1 leaves below
 // its coverage directory one GOCOVERDIR per feature in by-feature, at the
@@ -19,7 +20,9 @@
 // scenarios run in several partitions has its coverage recorded by each,
 // and refuses maps of two commits and a feature that covers no package.
 // NewCommand is infraweave-lab maps, whose features subcommand joins the
-// files it is given into the one --output names.
+// files it is given into the one --output names, and whose reads
+// subcommand merges the recordings test/repofiles writes under
+// INFRAWEAVE_TEST_READS into the read map, reads.json, for --commit.
 //
 // ref: docs/testing/acceptance-process.md
 //
@@ -29,12 +32,14 @@
 // and merge through a command.Runner; Record writes the map to the file
 // it is given, readable by its owner alone, merges, and removes the
 // per-feature directories and the steps record. Read reads one map; Join
-// reads nothing; maps features reads its fragments and writes --output.
+// reads nothing; maps features reads its fragments and maps reads the
+// recording directory, and each writes --output.
 // Nothing touches the network.
 //
 // # Dependencies
 //
 // cobra for the command, whose settings infraweave-lab loads, and
 // internal/devtools/lab's command, evidence and plan/maps for the bounded
-// commands, owner-only files and the map's format, which the plan reads.
+// commands, owner-only files and the map's format, which the plan reads,
+// and test/repofiles to merge the recorded reads.
 package featuremap

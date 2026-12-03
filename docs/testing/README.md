@@ -1,6 +1,6 @@
 # Test strategy
 
-Status: target strategy, owned by Epic UNIT #1019 (with UNIT-01 #1034 and UNIT-03 #1036), Epic LAB #1018 and Epic ACC #1043; today every pull request runs every unit package on three operating systems, all eight partitions, FIPS and both lab batches, with no change-based selection; `quality-gate.yml` runs in full on `merge_group`, and the queue gates merges once a maintainer turns on the ruleset below.
+Status: target strategy, owned by Epic UNIT #1019 (with UNIT-01 #1034 and UNIT-03 #1036), Epic LAB #1018 and Epic ACC #1043; today a pull request runs what `infraweave-lab plan` selects, and everything until the merge queue has published selection maps; `quality-gate.yml` runs in full on `merge_group`, where it records and publishes the maps, and the queue gates merges under the ruleset below; nightly trimming, the drift check, the miss report and the timings follow in #1056's second part.
 
 This directory records, for each test scenario, what it proves, when it
 runs, what selects it and what counts as a pass. Decision
@@ -156,9 +156,28 @@ the queue by hand, dependency updates included; nothing merges on its own.
 `quality-gate.yml` runs on `merge_group` with the same jobs as on a pull
 request, each in full: the runner images build whatever the diff, every
 FIPS shard in the catalogue runs and `fips-only` requires all of them, and
-`coverage` enforces 95/90 on the merge commit. Until #1056 turns selection
-on, a pull request still runs the full gate too, and the coverage gate
-with it.
+`coverage` enforces 95/90 on the merge commit, and a pull request skips
+it under the same name.
+
+The `plan` job comes first on every event. On a pull request it runs
+`infraweave-lab plan --head <merge commit>`, whose base is the merge-base
+with `main`, uploads the plan as the `plan` artifact and hands each job
+its part: `unit` and `fips-unit` run `make test PACKAGES=<packages>`,
+`native` runs `infraweave-lab run native --plan plan.json`, `accept` and
+`fips-tests` take the matrix `infraweave-lab matrix [--fips] --plan`
+prints, `lab-batch` the plan's `policies` and `kubernetes` suites, and
+`images` and `server-image` its images. A job with nothing selected is
+skipped, and `parity`, which needs every partition's results, runs only
+when the plan selects everything. Any other event selects everything.
+The `gate` job passes a skipped job only on a pull request whose plan
+selected nothing for it.
+
+The queue's run records the selection maps: its unit and native runs set
+`INFRAWEAVE_TEST_READS`, its partitions run with `--record-features`, and
+the `maps` job joins them with `infraweave-lab maps reads` and
+`maps features` into `selection-maps-<merge commit>`. The queue merges
+the commit it tested, and on the push to `main`, `selection-maps.yml`
+re-publishes that artifact for 90 days.
 
 Dependency pull requests, from Dependabot, `deps-refresh.yml` and
 `tools/runnerimages/pr.sh`, open and wait for a maintainer like any
@@ -175,8 +194,8 @@ A maintainer sets these by hand; no workflow changes repository settings.
     the minimum group size; "Require all queue entries to pass required
     checks" on, so a failing entry leaves the group and the entries
     behind it are rebuilt without it; status check timeout 120 minutes,
-    above the longest chain of job budgets in the gate (`fips-unit` 20,
-    a FIPS shard 75 and `fips-only` 5).
+    above the longest chain of job budgets in the gate (`plan` 10,
+    `fips-unit` 20, a FIPS shard 75 and `fips-only` 5).
   - *Require status checks to pass*: `Quality gate` and
     `✅ Validate PR Title`, both from GitHub Actions. "Require branches to
     be up to date" off: the queue tests the merge commit with the branch
@@ -184,8 +203,8 @@ A maintainer sets these by hand; no workflow changes repository settings.
 
 Both required checks report on `pull_request` and `merge_group`.
 `Quality gate` fails when any job it needs failed or was cancelled, and
-passes a skipped `images` job only when the diff left the image
-definitions alone, which never happens in the queue.
+passes a skipped job only on a pull request whose plan selected nothing
+for it, which never happens in the queue.
 `✅ Validate PR Title` checks the title on the pull request and passes in
 the queue, since the squash commit takes the title already checked.
 
