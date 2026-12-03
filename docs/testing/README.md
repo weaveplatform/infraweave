@@ -235,9 +235,13 @@ the queue gates merges.
 | Miss report | – | – | when a job fails | – | – | – | – |
 
 Push to `main` runs only `release-please.yml` and the publishing it
-calls, `runner-images.yml` when the image definitions change, and the
-map refresh from the queue's run. Nothing reruns the suite on a push to
-`main`. Nightly runs only what pull requests and the queue never run:
+calls, `runner-images.yml` when the image definitions change, the map
+refresh from the queue's run, and `go-caches.yml`. Nothing reruns the
+suite on a push to `main`. `go-caches.yml` compiles the unit test
+binaries with `make test`'s flags on the three systems, and again as
+certified FIPS builds, without running them, and saves the Go build
+caches: a cache saved on a pull request or queue branch is visible to
+that branch alone, so pull requests and the queue restore main's. Nightly runs only what pull requests and the queue never run:
 the VCS providers (`infraweave-lab.yml`), postgres-next and the map
 drift check (`nightly.yml`), `objectstore-cloud` and
 `vendors-upstream.yml`. The queue runs every partition and native, so

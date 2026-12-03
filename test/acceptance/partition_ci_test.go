@@ -30,6 +30,7 @@ type partitionJob struct {
 
 type partitionMatrix struct {
 	Partition []string `yaml:"partition"`
+	OS        []string `yaml:"os"`
 	Include   []struct {
 		Partition string `yaml:"partition"`
 		Timeout   int    `yaml:"timeout"`
@@ -345,6 +346,61 @@ func TestUnitCIWorkflowsReportQueueAndRunTimes(t *testing.T) {
 		}) {
 			t.Errorf("%s does not write its jobs' queue and run times after every job", name)
 		}
+	}
+}
+
+// Push to main runs no test, but pull requests and the queue restore the
+// Go build caches main saves, so go-caches.yml compiles the unit test
+// binaries there, plainly and as certified FIPS builds, without running
+// one, and saves the FIPS builds under the prefix the gate restores.
+func TestUnitCIWarmsTheBuildCachesOnMain(t *testing.T) {
+	raw, err := repofiles.Read(t, ".github/workflows/go-caches.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var triggers struct {
+		On map[string]struct {
+			Branches []string `yaml:"branches"`
+		} `yaml:"on"`
+	}
+	if err := yaml.Unmarshal(raw, &triggers); err != nil {
+		t.Fatal(err)
+	}
+	if len(triggers.On) != 2 || !slices.Equal(triggers.On["push"].Branches, []string{"main"}) {
+		t.Errorf("go-caches.yml runs on %v, want push to main and dispatch", triggers.On)
+	}
+	caches := partitionWorkflowAt(t, "go-caches.yml")
+	samePartitions(t, "build cache systems", caches.Jobs["go"].Strategy.Matrix.OS, []string{"ubuntu-latest", "macos-latest", "windows-latest"})
+	quality := partitionWorkflowAt(t, "quality-gate.yml")
+	prefix := func(job partitionJob) string {
+		for _, step := range job.Steps {
+			if step.ID == "fips_cache" {
+				return step.Run
+			}
+		}
+		return ""
+	}
+	if p := prefix(caches.Jobs["fips"]); p == "" || p != prefix(quality.Jobs["fips-unit"]) {
+		t.Errorf("the warmed FIPS cache is named by %q, which fips-unit does not restore", p)
+	}
+	for name, job := range caches.Jobs {
+		compiles := false
+		for _, step := range job.Steps {
+			if strings.Contains(step.Run, "go test") {
+				compiles = true
+				if !strings.Contains(step.Run, "-exec true") || !strings.Contains(step.Run, "-race -cover -coverpkg=") {
+					t.Errorf("%s runs tests, or compiles them with flags make test does not use: %s", name, step.Run)
+				}
+			}
+		}
+		if !compiles {
+			t.Errorf("%s compiles no test binary", name)
+		}
+	}
+	if !slices.ContainsFunc(caches.Jobs["fips"].Steps, func(step partitionStep) bool {
+		return step.Env["GOFIPS140"] == "certified" && step.Env["GODEBUG"] == "fips140=only" && strings.Contains(step.Run, "go test")
+	}) {
+		t.Error("the FIPS cache is not built as make test FIPS=1 builds")
 	}
 }
 

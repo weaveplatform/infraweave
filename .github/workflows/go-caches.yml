@@ -1,0 +1,121 @@
+name: go | Build caches
+
+# Pull requests and merge queue runs restore Go build caches saved on main:
+# a cache saved on a pull request or queue branch is visible to that branch
+# alone. Push to main runs no gate, so this workflow builds what the unit
+# jobs build and saves it. setup-go saves the module and build caches of
+# each runner system under a key of go.sum's hash, the first time a key is
+# missing, so a dependency change is warmed on main before pull requests
+# need it; the certified FIPS builds are saved on every push, under the
+# prefix whose newest entry fips-unit and the FIPS shards restore. Nothing
+# here runs a test or gates anything: go test -exec true compiles each test
+# binary with make test's flags and exits without running it.
+# ref: docs/testing/README.md
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: go-caches
+  cancel-in-progress: true
+
+env:
+  GOWORK: 'off'
+
+jobs:
+  go:
+    name: 'Go build cache (${{ matrix.os }})'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      # make test's compile flags; -exec true stands in for each test
+      # binary, so none runs.
+      - name: Build the unit test binaries
+        shell: bash
+        run: |
+          go build ./...
+          go test -race -cover -coverpkg="$(go list -m)/..." -count=1 -exec true ./...
+
+  fips:
+    name: Certified FIPS build cache
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      # The prefix must match quality-gate.yml's, which fips-unit and the
+      # FIPS shards restore by.
+      - name: Name the certified FIPS build cache
+        id: fips_cache
+        env:
+          DEPS_HASH: ${{ hashFiles('go.mod', 'go.sum') }}
+        run: |
+          echo "path=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+          echo "prefix=fips-go-build-v1-${RUNNER_OS}-${RUNNER_ARCH}-${DEPS_HASH}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore incremental certified FIPS builds
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.fips_cache.outputs.path }}
+          key: ${{ steps.fips_cache.outputs.prefix }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}-warm
+          restore-keys: |
+            ${{ steps.fips_cache.outputs.prefix }}-
+
+      # make test FIPS=1's environment and compile flags.
+      - name: Build the certified FIPS unit test binaries
+        env:
+          GOFIPS140: certified
+          GODEBUG: fips140=only
+        run: |
+          go build ./...
+          go test -race -cover -coverpkg="$(go list -m)/..." -count=1 -exec true ./...
+
+      - name: Save the certified FIPS builds
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.fips_cache.outputs.path }}
+          key: ${{ steps.fips_cache.outputs.prefix }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}-warm
