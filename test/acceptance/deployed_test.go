@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -79,7 +80,7 @@ func TestUnitAProcessOnlyStepIsNamedForItsScenario(t *testing.T) {
 	var steps []string
 	for _, u := range uses {
 		steps = append(steps, u.Step)
-		if u.Scenario != "An operator creates an organization" || !strings.Contains(u.String(), `uses the process-only step "`+u.Step+`"`) {
+		if u.Scenario != "An operator creates an organization" || !strings.Contains(u.String(), "uses the process-only step "+strconv.Quote(u.Step)) {
 			t.Errorf("%v: not the operator's scenario, or not named", u)
 		}
 	}
