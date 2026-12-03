@@ -63,11 +63,13 @@ func (f *fixture) do(t *testing.T, method, path, token, body string) (int, map[s
 func (f *fixture) abandon(t *testing.T, request string) string {
 	t.Helper()
 	host := strings.TrimPrefix(f.srv.URL, "https://")
-	conn, err := tls.Dial("tcp", host, &tls.Config{RootCAs: f.srv.Pool(), MinVersion: tls.VersionTLS12})
+	d := tls.Dialer{Config: &tls.Config{RootCAs: f.srv.Pool(), MinVersion: tls.VersionTLS12}}
+	nc, err := d.DialContext(t.Context(), "tcp", host)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close() //nolint:errcheck // a test's connection
+	conn := nc.(*tls.Conn) //nolint:forcetypeassert // tls.Dialer's own type
+	defer conn.Close()     //nolint:errcheck // a test's connection
 	if _, err := io.WriteString(conn, request); err != nil {
 		t.Fatal(err)
 	}

@@ -346,7 +346,7 @@ func TestUnitFSMovingTransfers(t *testing.T) {
 		}
 		for i := range 3 {
 			if i > 0 {
-				time.Sleep(2 * timeout)
+				<-time.After(2 * timeout)
 			}
 			if _, err := pw.Write(chunk); err != nil {
 				return
@@ -401,7 +401,7 @@ func TestUnitFSMovingTransfers(t *testing.T) {
 		if err != nil {
 			break
 		}
-		time.Sleep(5 * time.Millisecond)
+		<-time.After(5 * time.Millisecond)
 	}
 	if got != size {
 		t.Errorf("a slow download read %d of %d bytes", got, size)
