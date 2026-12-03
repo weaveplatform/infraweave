@@ -200,6 +200,36 @@ func TestUnitADeployedTargetRefusesWhatOnlyTheProcessTargetGives(t *testing.T) {
 	}
 }
 
+// fixtureFake is a fake whose tags did or did not start it.
+type fixtureFake struct {
+	settings map[string]any
+	err      error
+}
+
+func (f fixtureFake) VCS(context.Context, *World) (map[string]any, []byte, error) {
+	return f.settings, nil, f.err
+}
+
+func (fixtureFake) Stop() {}
+
+func TestUnitADeployedTargetRefusesOnlyTheFakesAScenarioStarts(t *testing.T) {
+	d := deployedFixture(t, &deployedAPI{kept: map[string][]string{}})
+	w := deployedWorld(t, d)
+	w.Fakes = []Fake{fixtureFake{}}
+	if _, err := w.StartServer(t.Context(), nil); err != nil {
+		t.Fatalf("a fake no tag started: %v", err)
+	}
+	w.Fakes = []Fake{fixtureFake{settings: map[string]any{"gitlab": map[string]any{}}}}
+	if _, err := w.StartServer(t.Context(), nil); !errors.Is(err, ErrProcessOnly) {
+		t.Errorf("a fake the scenario started: %v", err)
+	}
+	broken := errors.New("fake")
+	w.Fakes = []Fake{fixtureFake{err: broken}}
+	if _, err := w.StartServer(t.Context(), nil); !errors.Is(err, broken) {
+		t.Errorf("a fake that fails: %v", err)
+	}
+}
+
 func TestUnitADeployedTargetDeletesWhatAScenarioCreatedNewestFirst(t *testing.T) {
 	api := &deployedAPI{kept: map[string][]string{}}
 	d := deployedFixture(t, api)

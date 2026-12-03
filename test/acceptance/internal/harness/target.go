@@ -218,8 +218,19 @@ func (d *Deployed) server(ctx context.Context, w *World, settings map[string]any
 		r := reflect.ValueOf(v)
 		return r.IsValid() && !(r.Kind() == reflect.Map && r.IsNil())
 	})
-	if configured || len(w.Settings) > 0 || len(w.Fakes) > 0 {
+	if configured || len(w.Settings) > 0 {
 		return nil, fmt.Errorf("%w: a server with the scenario's own settings", ErrProcessOnly)
+	}
+	// Every area's fakes are registered on each scenario; only one its
+	// tags start gives settings.
+	for _, f := range w.Fakes {
+		settings, ca, err := f.VCS(ctx, w)
+		if err != nil {
+			return nil, err
+		}
+		if len(settings) > 0 || len(ca) > 0 {
+			return nil, fmt.Errorf("%w: a server that trusts the scenario's fakes", ErrProcessOnly)
+		}
 	}
 	srv := &Server{URL: d.URL}
 	if w.API == nil {
