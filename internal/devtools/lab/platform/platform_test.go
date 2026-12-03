@@ -15,7 +15,10 @@ import (
 
 type named string
 
-func (named) Preflight(context.Context, platform.Run) error { return nil }
+func (named) Preflight(context.Context, platform.Run) (platform.Prerequisites, error) {
+	return platform.Prerequisites{}, nil
+}
+
 func (named) Up(context.Context, platform.Run) (journal.Deployment, error) {
 	return journal.Deployment{}, nil
 }

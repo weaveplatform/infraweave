@@ -10,8 +10,8 @@ import (
 func TestUnitContainersProvisionsNothing(t *testing.T) {
 	var p platform.Platform = containers.Platform{}
 	r := platform.Run{Directory: t.TempDir()}
-	if err := p.Preflight(t.Context(), r); err != nil {
-		t.Errorf("Preflight = %v", err)
+	if pre, err := p.Preflight(t.Context(), r); err != nil || pre != (platform.Prerequisites{}) {
+		t.Errorf("Preflight = %+v, %v", pre, err)
 	}
 	j, err := p.Up(t.Context(), r)
 	if err != nil || j.Owner != "" {

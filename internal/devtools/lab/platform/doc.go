@@ -1,5 +1,6 @@
 // Package platform is what infraweave-lab runs a suite on. A Platform
-// checks its prerequisites (Preflight), provisions what the scenarios run
+// checks its prerequisites and returns the tools it found, which
+// result.json records (Preflight), provisions what the scenarios run
 // against (Up), hands it to them as a deployment manifest (Attach),
 // retains evidence of a failed run (Diagnostics) and removes everything
 // the run owns (Down). A Registry maps each suite platform of
