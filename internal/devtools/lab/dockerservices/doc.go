@@ -1,0 +1,43 @@
+// Package dockerservices is the dockerservices platform: a suite's
+// PostgreSQL, RustFS object store and TLS Gitea run as Terraform-owned
+// containers on the runner's Docker, on a network and volumes of their
+// own, each labelled with the run's owner and published to a random
+// loopback port. Its suites run TestE2EFeatures against them.
+//
+// Preflight requires a reachable Docker daemon, the Terraform release
+// test/deps pins and the services root, and refuses a suite that declares
+// an optional provider, since nothing on this platform is optional. Up
+// writes the run's journal before anything exists, issues the Gitea TLS
+// fixture, applies the services root with the image pins of test/deps,
+// waits for each service, creates Gitea's administrator and records the
+// owned resources in readiness.json. Attach returns the services section
+// of the deployment manifest. Diagnostics copies the Terraform log to the
+// evidence with the Gitea key and every private key block redacted. Down
+// destroys the root once its state and variables name the journal's
+// owner, then reads back an empty state and no container, volume or
+// network carrying the owner label, and deletes the private inputs only
+// after that; cleanup.json records what it found, and a second Down
+// verifies absence again. Verify checks a deployment's controls without
+// provisioning or destroying anything: its manifest is the journal's,
+// every service passes readiness, the Terraform state holds resources the
+// journal's owner owns, and Docker lists the owner-labelled resources. It
+// stops at the first control that fails and records them in verify.json.
+//
+// # Input and output
+//
+// Terraform and the Docker CLI run through a command.Runner within their
+// bounds; the readiness probes reach the services' loopback endpoints over
+// HTTP and HTTPS. Below the run directory the package writes
+// deployment.json, the pki directory, the Terraform stage's files,
+// bootstrap.log, readiness.json, cleanup.json, verify.json and, after a
+// failure, evidence/terraform.log, each readable by its owner alone;
+// Verify reads the deployment manifest acceptance.json.
+//
+// # Dependencies
+//
+// internal/devtools/lab's platform for the interface it implements,
+// terraform for the owned stage, command for bounded commands, journal for
+// the run's records, evidence for redaction and private files, and pki for
+// the Gitea TLS fixture; test/deps for the image and Terraform pins and
+// the manifest's types.
+package dockerservices

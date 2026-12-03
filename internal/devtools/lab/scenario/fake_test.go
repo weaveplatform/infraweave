@@ -76,6 +76,8 @@ type lab struct {
 	fail     string
 	steps    []string
 	owned    bool
+	// terraform is the Terraform version Preflight reports.
+	terraform string
 }
 
 var errStep = errors.New("the platform step failed")
@@ -88,7 +90,9 @@ func (l *lab) step(name string) error {
 	return nil
 }
 
-func (l *lab) Preflight(context.Context, platform.Run) error { return l.step("preflight") }
+func (l *lab) Preflight(context.Context, platform.Run) (platform.Prerequisites, error) {
+	return platform.Prerequisites{TerraformVersion: l.terraform}, l.step("preflight")
+}
 
 func (l *lab) Up(_ context.Context, r platform.Run) (journal.Deployment, error) {
 	j := journal.Deployment{Schema: journal.Schema, Suite: r.Suite.Name}

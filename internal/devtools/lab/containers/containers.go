@@ -18,7 +18,9 @@ var _ platform.Platform = Platform{}
 
 // Preflight requires nothing: the scenarios that need Docker skip without
 // it, or fail under INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1.
-func (Platform) Preflight(context.Context, platform.Run) error { return nil }
+func (Platform) Preflight(context.Context, platform.Run) (platform.Prerequisites, error) {
+	return platform.Prerequisites{}, nil
+}
 
 // Up provisions nothing and returns a journal without an owner.
 func (Platform) Up(context.Context, platform.Run) (journal.Deployment, error) {
