@@ -13,16 +13,16 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
-	"github.com/weaveplatform/infraweave/internal/vcs/vcslab"
+	"github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 )
 
 // LabEnv returns the lab the vcs-lab job names, skipping t unless every
-// one of need, which are vcslab's Env names, is set: only that job sets
+// one of need, which are labrepo's Env names, is set: only that job sets
 // them, and it fails a provider whose variables are missing before any
 // test runs.
-func LabEnv(t *testing.T, need ...string) vcslab.Lab {
+func LabEnv(t *testing.T, need ...string) labrepo.Lab {
 	t.Helper()
-	lab, err := vcslab.FromEnv(need...)
+	lab, err := labrepo.FromEnv(need...)
 	if err != nil {
 		t.Skipf("%v: the vcs-lab job runs this test", err)
 	}
@@ -63,9 +63,9 @@ func labRoots(caFile string) (*x509.CertPool, error) {
 func Lab(repo, missing port.Repository) Repository {
 	return Repository{
 		Repo: repo, Missing: missing,
-		Branch: vcslab.Branch, Tag: vcslab.Tag, Tagged: vcslab.Tagged,
-		Base: vcslab.Base, Head: vcslab.Head,
-		File: vcslab.File, Content: []byte(vcslab.Content), Changed: vcslab.Changed(),
+		Branch: labrepo.Branch, Tag: labrepo.Tag, Tagged: labrepo.Tagged,
+		Base: labrepo.Base, Head: labrepo.Head,
+		File: labrepo.File, Content: []byte(labrepo.Content), Changed: labrepo.Changed(),
 	}
 }
 

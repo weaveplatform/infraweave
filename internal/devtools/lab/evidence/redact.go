@@ -98,3 +98,20 @@ func marshal(value any) ([]byte, error) {
 	}
 	return out.Bytes(), nil
 }
+
+// ScrubError returns err with its message scrubbed. errors.Is and errors.As
+// still reach err, whose own message is not scrubbed.
+func (r *Redactor) ScrubError(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &scrubbedError{err: err, text: r.Scrub(err.Error())}
+}
+
+type scrubbedError struct {
+	err  error
+	text string
+}
+
+func (e *scrubbedError) Error() string { return e.text }
+func (e *scrubbedError) Unwrap() error { return e.err }

@@ -1,4 +1,4 @@
-package vcslab
+package githubapp
 
 import (
 	"context"
@@ -21,6 +21,12 @@ func (c *appClient) Identity() string { return c.identity }
 // NewAppHooks reaches only the dedicated GitHub App's hook configuration with
 // its App JWT. This verification client does not expand product purpose routes.
 func NewAppHooks(appID string, privateKey []byte) (AppHooks, error) {
+	return newAppHooks(appID, privateKey, "")
+}
+
+// newAppHooks reaches the GitHub API at base, or at api.github.com when base
+// is empty.
+func newAppHooks(appID string, privateKey []byte, base string) (AppHooks, error) {
 	key, err := DeriveAppKey(appID, privateKey)
 	if err != nil {
 		return nil, err
@@ -33,7 +39,11 @@ func NewAppHooks(appID string, privateKey []byte) (AppHooks, error) {
 	if err != nil {
 		return nil, ErrAppKey
 	}
-	client, err := github.NewClient(github.WithHTTPClient(&http.Client{Transport: transport, Timeout: 30 * time.Second}))
+	options := []github.ClientOptionsFunc{github.WithHTTPClient(&http.Client{Transport: transport, Timeout: 30 * time.Second})}
+	if base != "" {
+		options = append(options, github.WithURLs(&base, &base))
+	}
+	client, err := github.NewClient(options...)
 	if err != nil {
 		return nil, ErrAppKey
 	}

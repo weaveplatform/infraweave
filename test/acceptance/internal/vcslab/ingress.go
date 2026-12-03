@@ -16,6 +16,9 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
+// ErrHook is deliberately independent of provider response bodies or credentials.
+var ErrHook = errors.New("vcs lab: webhook lifecycle failed")
+
 // Ingress is the lab's stable webhook-only listener. A tunnel or a local
 // provider container reaches it; each sequential scenario attaches its own
 // current server without exposing the API, admin listener or prior scenario.

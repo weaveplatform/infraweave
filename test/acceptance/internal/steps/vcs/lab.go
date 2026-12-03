@@ -10,13 +10,13 @@ import (
 
 	"github.com/cucumber/godog"
 
-	"github.com/weaveplatform/infraweave/internal/vcs/vcslab"
+	"github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 )
 
 // labSteps reach the lab a @vcs-lab scenario's @lab: tag names: the
 // real provider and repository the vcs-lab job provisioned for the run
-// and names through vcslab's variables. They run only in that job.
+// and names through labrepo's variables. They run only in that job.
 type labSteps struct {
 	w *harness.World
 }
@@ -31,7 +31,7 @@ func (l *labSteps) register(sc *godog.ScenarioContext) {
 // it as {labBase} and {labHead}. A lab whose variables are unset is not
 // configured, which fails the scenario.
 func (l *labSteps) repository() error {
-	lab, err := vcslab.FromEnv(vcslab.EnvNamespace, vcslab.EnvRepository)
+	lab, err := labrepo.FromEnv(labrepo.EnvNamespace, labrepo.EnvRepository)
 	if err != nil {
 		return fmt.Errorf("%w: %w", harness.ErrStep, err)
 	}
@@ -46,7 +46,7 @@ func (l *labSteps) repository() error {
 	for k, v := range map[string]string{
 		"labHost": lab.Host, "labUser": lab.User, "labToken": lab.Token,
 		"labNamespace": lab.Namespace, "labRepository": lab.Repository,
-		"labBase": vcslab.Base, "labHead": vcslab.Head,
+		"labBase": labrepo.Base, "labHead": labrepo.Head,
 	} {
 		l.w.IDs[k] = v
 	}
@@ -72,7 +72,7 @@ func labVCS(_ string, tags []string, _ map[string]any) ([]byte, error) {
 	if !slices.Contains(tags, "@vcs-lab") {
 		return nil, nil
 	}
-	f := os.Getenv(vcslab.EnvCAFile)
+	f := os.Getenv(labrepo.EnvCAFile)
 	if f == "" {
 		return nil, nil
 	}

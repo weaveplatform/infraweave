@@ -1,4 +1,4 @@
-package vcslab
+package labrepo
 
 import (
 	"errors"

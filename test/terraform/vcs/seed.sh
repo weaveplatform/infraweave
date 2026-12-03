@@ -2,7 +2,7 @@
 # Pushes the lab history to the empty repository at SEED_URL, as SEED_USER
 # with SEED_TOKEN when they are set. Every author, committer and tagger
 # date is fixed and no configuration is read, so each push writes the same
-# commits, whose hashes internal/vcs/vcslab names and its test checks:
+# commits, whose hashes internal/vcs/labrepo names and its test checks:
 #
 #   base    README.md, main.tf
 #   tagged  main.tf                    tagged v1, annotated

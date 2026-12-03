@@ -8,7 +8,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/azuredevops"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port/sourcetest"
-	"github.com/weaveplatform/infraweave/internal/vcs/vcslab"
+	"github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 )
 
 // TestAccAzureDevOpsLab runs the source contract against the vcs-lab
@@ -16,8 +16,8 @@ import (
 // borrows reads it and every other repository the integration reaches,
 // as Azure DevOps mints no narrower one.
 func TestAccAzureDevOpsLab(t *testing.T) {
-	lab := sourcetest.LabEnv(t, vcslab.EnvHost, vcslab.EnvToken, vcslab.EnvNamespace,
-		vcslab.EnvRepository, vcslab.EnvOther)
+	lab := sourcetest.LabEnv(t, labrepo.EnvHost, labrepo.EnvToken, labrepo.EnvNamespace,
+		labrepo.EnvRepository, labrepo.EnvOther)
 	in := integrationOf(lab.Host, lab.Token, lab.Namespace)
 	ado := azuredevops.New(azuredevops.Options{})
 	repo := port.Repository{Namespace: lab.Namespace, Name: lab.Repository, Integration: &in}

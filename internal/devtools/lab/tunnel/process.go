@@ -1,4 +1,4 @@
-package vcslab
+package tunnel
 
 import (
 	"context"
@@ -9,11 +9,12 @@ import (
 	"strconv"
 )
 
-// TunnelCommand gives the pinned tunnel child only OS/network settings, never
-// the App key, seed credential or provider tokens in the parent job environment.
-// Existing OS home settings remain unchanged. An explicit private empty config
-// prevents account/config discovery, and --url selects the account-free tunnel.
-func TunnelCommand(ctx context.Context, binary, origin, directory string) (*exec.Cmd, error) {
+// Process is the cloudflared child of one session in directory. It gets only
+// OS and network settings, never the App key, seed credential or provider
+// tokens in the parent job environment, and keeps the OS home settings. An
+// explicit private empty config prevents account and config discovery, and
+// --url selects the account-free tunnel.
+func Process(ctx context.Context, binary, origin, directory string) (*exec.Cmd, error) {
 	u, err := url.Parse(origin)
 	if err != nil || u.Scheme != "http" || (u.Hostname() != "127.0.0.1" && u.Hostname() != "localhost") || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" {
 		return nil, ErrTunnel

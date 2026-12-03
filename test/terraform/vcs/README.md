@@ -21,7 +21,7 @@ Every repository is named `infraweave-lab-<Unix time>-<run ID>`, from the
 `suffix` variable, and the second ends `-other`. `seed.sh` pushes the
 same history to each: a base commit, an annotated tag `v1`, `main`'s
 head and a `dev` branch. Its dates are fixed, so the commit hashes are
-the constants in `internal/vcs/vcslab`, whose unit test runs the script
+the constants in `internal/vcs/labrepo`, whose unit test runs the script
 and checks them.
 
 The integration reaches both repositories. A run's token must reach only

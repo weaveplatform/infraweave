@@ -8,7 +8,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/bitbucketdc"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port/sourcetest"
-	"github.com/weaveplatform/infraweave/internal/vcs/vcslab"
+	"github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 )
 
 // TestAccBitbucketDCLab runs the source contract against the vcs-lab
@@ -16,8 +16,8 @@ import (
 // that a run's repository access token reads that repository and not
 // another the integration reaches, and nothing once revoked.
 func TestAccBitbucketDCLab(t *testing.T) {
-	lab := sourcetest.LabEnv(t, vcslab.EnvHost, vcslab.EnvToken, vcslab.EnvNamespace,
-		vcslab.EnvRepository, vcslab.EnvOther, vcslab.EnvCAFile)
+	lab := sourcetest.LabEnv(t, labrepo.EnvHost, labrepo.EnvToken, labrepo.EnvNamespace,
+		labrepo.EnvRepository, labrepo.EnvOther, labrepo.EnvCAFile)
 	roots, client := sourcetest.LabRoots(t, lab.CAFile)
 	in := integrationOf(lab.Host, lab.Token)
 	dc := bitbucketdc.New(bitbucketdc.Options{RootCAs: roots})
