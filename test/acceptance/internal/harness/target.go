@@ -14,8 +14,8 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
-	"reflect"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -35,12 +35,35 @@ var ErrProcessOnly = errors.New("needs the process target")
 // The names every scenario's {name} placeholders resolve before its first
 // step: PrefixID is the prefix of every name a scenario creates, RootID
 // the home account's top space, and each tenant's API key ID is
-// <tenant>.key.
+// <tenant>.key, the tenant named as a deployment's key files name it.
 const (
 	PrefixID = "prefix"
 	RootID   = "root"
 	keyID    = ".key"
 )
+
+// The tenants as a deployment's key files and the {<tenant>.key} IDs name
+// them: the account's admin key, a key of the account bound to no role,
+// another account of the organization, and another organization's.
+const (
+	AccountAdmin = "accountAdmin"
+	NoRole       = "noRole"
+	OtherAccount = "otherAccount"
+	OtherOrg     = "otherOrg"
+)
+
+// stepTenants is the tenant each name a step gives a tenant by is.
+var stepTenants = map[string]string{
+	"home": AccountAdmin, "member": NoRole, "sibling": OtherAccount, "stranger": OtherOrg,
+}
+
+// tenantName is the tenant a step names, as the key files name it.
+func tenantName(step string) string {
+	if name, ok := stepTenants[step]; ok {
+		return name
+	}
+	return step
+}
 
 // Target is what a run's scenarios reach infraweave through. Process, the
 // default, starts the build's infraweave on each scenario's own database
@@ -91,7 +114,7 @@ func (process) tenant(ctx context.Context, w *World, name string) (Tenant, error
 func (process) begin(_ context.Context, w *World) error {
 	w.IDs[PrefixID], w.IDs[RootID] = "", Home.Slug
 	for name, t := range Tenants {
-		w.IDs[name+keyID] = t.Key
+		w.IDs[tenantName(name)+keyID] = t.Key
 	}
 	return nil
 }
@@ -141,8 +164,8 @@ func NewDeployed(publicURL string, roots []byte, keyFiles map[string]string) (*D
 			ForceAttemptHTTP2: true,
 		},
 	}
-	if _, ok := keyFiles["home"]; !ok {
-		return nil, fmt.Errorf("%w: no key file of the home tenant", deps.ErrLab)
+	if _, ok := keyFiles[AccountAdmin]; !ok {
+		return nil, fmt.Errorf("%w: no key file of the %s tenant", deps.ErrLab, AccountAdmin)
 	}
 	for name, file := range keyFiles {
 		t, err := readKeyFile(file)
@@ -200,7 +223,7 @@ func (d *Deployed) server(ctx context.Context, w *World, settings map[string]any
 	}
 	srv := &Server{URL: d.URL}
 	if w.API == nil {
-		home, err := d.tenant(ctx, w, "home")
+		home, err := d.tenant(ctx, w, AccountAdmin)
 		if err != nil {
 			return nil, err
 		}
@@ -232,6 +255,7 @@ func (d *Deployed) client(ctx context.Context, doer sdk.Doer, t Tenant) (*sdk.Cl
 }
 
 func (d *Deployed) tenant(_ context.Context, _ *World, name string) (Tenant, error) {
+	name = tenantName(name)
 	t, ok := d.Tenants[name]
 	if !ok {
 		return Tenant{}, fmt.Errorf("%w: the deployment onboarded no %s tenant", ErrStep, name)
@@ -267,7 +291,7 @@ const deployedTimeout = 60 * time.Second
 // parent: the account's top space.
 func (d *Deployed) topSpace(ctx context.Context) (string, error) {
 	d.rootOnce.Do(func() {
-		c, _, err := d.client(ctx, &http.Client{Transport: d.transport, Timeout: deployedTimeout}, d.Tenants["home"])
+		c, _, err := d.client(ctx, &http.Client{Transport: d.transport, Timeout: deployedTimeout}, d.Tenants[AccountAdmin])
 		if err != nil {
 			d.rootErr = fmt.Errorf("the deployed server's top space: %w", err)
 			return
@@ -379,7 +403,7 @@ const scenarioPrefix = "acc-"
 // and contexts whose names carry a scenario's prefix, and the member key's
 // role bindings, which only a scenario gives it.
 func (d *Deployed) Leftovers(ctx context.Context) ([]string, error) {
-	c, _, err := d.client(ctx, &http.Client{Transport: d.transport, Timeout: deployedTimeout}, d.Tenants["home"])
+	c, _, err := d.client(ctx, &http.Client{Transport: d.transport, Timeout: deployedTimeout}, d.Tenants[AccountAdmin])
 	if err != nil {
 		return nil, err
 	}
@@ -403,7 +427,7 @@ func (d *Deployed) Leftovers(ctx context.Context) ([]string, error) {
 			}
 		}
 	}
-	if member, ok := d.Tenants["member"]; ok {
+	if member, ok := d.Tenants[NoRole]; ok {
 		path := "/api/v1/api-keys/" + url.PathEscape(member.Key) + "/api-key-role-bindings"
 		resp, err := c.Do(ctx, http.MethodGet, path, nil)
 		if err != nil {
@@ -440,9 +464,8 @@ func LabTarget(file string) (Target, error) {
 
 // labTarget is the target suite s names, of the deployment m. A deployed
 // target is m's platform: its public URL, verified against the system
-// roots and the certificate authority of the run's services, which issues
-// the certificates of what the run deploys on Docker, and its tenants' key
-// files.
+// roots and the certificate authority its caFile names, and its tenants'
+// key files.
 func labTarget(m *deps.Deployment, s suite.Suite) (Target, error) {
 	if s.Target != suite.TargetDeployed {
 		return Process, nil
@@ -451,12 +474,9 @@ func labTarget(m *deps.Deployment, s suite.Suite) (Target, error) {
 		return nil, fmt.Errorf("%w: deployment manifest platform: suite %s targets a deployed server, and the run deployed none",
 			deps.ErrLab, s.Name)
 	}
-	var roots []byte
-	if m.Services != nil {
-		var err error
-		if roots, err = os.ReadFile(m.Services.Gitea.CAFile); err != nil {
-			return nil, fmt.Errorf("%w: the run's certificate authority: %w", deps.ErrLab, err)
-		}
+	roots, err := os.ReadFile(m.Platform.CAFile)
+	if err != nil {
+		return nil, fmt.Errorf("%w: the platform's certificate authority: %w", deps.ErrLab, err)
 	}
 	return NewDeployed(m.Platform.PublicURL, roots, m.Platform.KeyFiles)
 }

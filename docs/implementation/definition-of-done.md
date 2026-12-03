@@ -6,7 +6,7 @@ row reads Done. The checks are the repository's `make gate` targets and the CI
 jobs in `.github/workflows/`; the test rules are
 [decision 0016](../research/decisions/0016-testing-and-acceptance.md)'s, and the
 package rules are [repo-layout.md](repo-layout.md)'s. `make gate` runs, in
-order: `docs-check`, `vet`, `lint`, `lint-fixtures`, `test`, `accept`,
+order: `docs-check`, `vet`, `lint`, `actionlint`, `lint-fixtures`, `test`, `accept`,
 `verify-parity`, `verify-reference`, `verify-generate`, `cover`, `vuln`,
 `build`. A pull request runs `make gate`
 locally before review; CI runs the same targets as separate jobs, and the
@@ -23,6 +23,7 @@ until then the row is a rule reviewers apply by hand.
 | Docs | `make docs-check` runs `TestUnitDocs` in the docs check package: every relative link under `docs/` resolves, every `reference/NN-*.md` report has `Checked against`, `Research baseline` and `## Sources`, every decision has a valid `Status:` line, and the plan's phases carry `Decisions:`, `**Depends on:**`, `**Tasks**` and `**Exit criteria**`. It also runs inside `make test` on all three operating systems |
 | Vet | `make vet`: `go vet ./...`, run by the `unit` job on each operating system |
 | Lint | `make lint`: golangci-lint with `.golangci.yml` over the whole tree (`--new=false`), zero issues; the `lint` job pins the linter version from `.github/golangci-lint-version`. `gosec` runs inside it |
+| Workflows | `make actionlint`: actionlint, at the version the Makefile pins, with shellcheck over every `run:` script, zero findings over `.github/workflows`; the `lint` job runs it |
 | Import boundaries | From P1b: depguard in `.golangci.yml` with the rules in [repo-layout.md](repo-layout.md#depguard-rules); a forbidden import fails `make lint` |
 | Determinism | From P1b: forbidigo rejects `time.Sleep` in `_test.go` files and in the test code under `test/`; waiting goes through `deps.Eventually` or `testing/synctest` |
 | Unit | `make test`: unit tests with `-race -shuffle=on -count=1` on `ubuntu-latest`, `macos-latest` and `windows-latest`, coverage written to `cover/unit`. From P1c, it selects `-run '^TestUnit'` across every package |

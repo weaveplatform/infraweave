@@ -14,9 +14,10 @@ nothing.
   runs on the target its suite file names; without the manifest it fails,
   naming it.
 - A deployed target is the manifest's `platform` section: the public URL,
-  verified against the system roots and the run's certificate authority
-  (`services.gitea.caFile`), and the tenants' key files, each a private
-  JSON object of the key's `id` and `secret`. `home` is required.
+  verified against the system roots and the certificate authority
+  `platform.caFile` names, and the tenants' key files, each a private
+  JSON object of the key's `id` and `secret`, named `accountAdmin`,
+  `noRole`, `otherAccount` and `otherOrg`; `accountAdmin` is required.
 - Every step that starts servers A and B gets the deployed server. A
   server with the scenario's own settings, another process mode, the admin
   listener, the database and the browser are refused with
@@ -27,7 +28,7 @@ nothing.
   uses one, naming the step, before any scenario starts.
 - Before a scenario's first step, `{prefix}` resolves to `acc-<8 hex>-`,
   `{root}` to the home account's top space and `{<tenant>.key}` to each
-  key's ID; on the process target they are empty, `acme` and the seeded
+  key's ID, the tenant named as its key file is; on the process target they are empty, `acme` and the seeded
   keys, so tagged scenarios behave there as before.
 - Every POST to `/api/v1/{spaces,stacks,worker-pools,contexts,api-key-role-bindings}`
   answered 201 is recorded; after the scenario the target deletes each,

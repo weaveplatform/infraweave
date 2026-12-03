@@ -223,8 +223,9 @@ func (s *ServerImage) onboard(ctx context.Context, dir string) error {
 		if err != nil {
 			return fmt.Errorf("the %s tenant's key file: %w", name, err)
 		}
-		files[name] = filepath.Join(dir, name+".json")
-		if err := os.WriteFile(files[name], key, 0o600); err != nil {
+		file := filepath.Join(dir, tenantName(name)+".json")
+		files[tenantName(name)] = file
+		if err := os.WriteFile(file, key, 0o600); err != nil {
 			return fmt.Errorf("the %s tenant's key file: %w", name, err)
 		}
 	}

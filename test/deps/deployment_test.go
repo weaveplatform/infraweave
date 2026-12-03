@@ -168,6 +168,8 @@ func TestUnitDeploymentRefusesForeignOrIncompleteSections(t *testing.T) {
 		"plain platform URL":    {"deployment-multicloud.json", "platform", func(d *Deployment) { d.Platform.PublicURL = "http://aws.lab.example.test" }},
 		"platform URL path":     {"deployment-multicloud.json", "platform", func(d *Deployment) { d.Platform.PublicURL += "/secret" }},
 		"platform credentials":  {"deployment-multicloud.json", "platform", func(d *Deployment) { d.Platform.PublicURL = "https://secret@aws.example.test" }},
+		"no platform CA":        {"deployment-multicloud.json", "platform", func(d *Deployment) { d.Platform.CAFile = "" }},
+		"relative platform CA":  {"deployment-multicloud.json", "platform", func(d *Deployment) { d.Platform.CAFile = "pki/ca.pem" }},
 		"no organization":       {"deployment-multicloud.json", "platform", func(d *Deployment) { d.Platform.Organization = "" }},
 		"no key files":          {"deployment-multicloud.json", "platform", func(d *Deployment) { d.Platform.KeyFiles = nil }},
 		"relative key file":     {"deployment-multicloud.json", "platform", func(d *Deployment) { d.Platform.KeyFiles["admin"] = "admin.json" }},

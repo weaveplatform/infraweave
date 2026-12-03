@@ -29,7 +29,9 @@ const (
 	EnvRequireDocker = "INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"
 	EnvPartition     = "INFRAWEAVE_ACCEPT_PARTITION"
 	envSeed          = "INFRAWEAVE_ACCEPT_SEED"
-	EnvFeatures      = "INFRAWEAVE_ACCEPT_FEATURES"
+	// EnvFeatures lists the feature directories and files a run reads,
+	// relative to test/acceptance and joined by the path list separator.
+	EnvFeatures = "INFRAWEAVE_ACCEPT_FEATURES"
 	// EnvTags narrows the partition's scenarios to those matching a
 	// further tag expression, such as one provider's @lab: tag, in
 	// Cucumber's syntax or godog's (GodogTags). A run it narrows to no
@@ -55,9 +57,10 @@ var RepoRoot = filepath.Join("..", "..")
 // Suite is what every scenario of one test binary shares: the settings, the
 // lazily started dependencies, the built binary and the skip record.
 type Suite struct {
-	features, Out, cucumber, CoverDir string
-	requireDocker                     bool
-	dockerErr                         error
+	features                []string
+	Out, cucumber, CoverDir string
+	requireDocker           bool
+	dockerErr               error
 	// labErr is why the EnvLabManifest deployment cannot be borrowed;
 	// the first scenario fails with it, so the run's report names the
 	// manifest's section.
@@ -83,7 +86,7 @@ type Suite struct {
 func newSuite(t *testing.T) *Suite {
 	t.Helper()
 	s := &Suite{
-		features:      envOr(EnvFeatures, "features"),
+		features:      FeaturePaths(),
 		Out:           envOr(EnvOut, "out"),
 		requireDocker: os.Getenv(EnvRequireDocker) == "1",
 		Deps:          &deps.Dependencies{},
@@ -272,7 +275,7 @@ func E2EFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World)) {
 	t.Helper()
 	file := os.Getenv(deps.EnvLabManifest)
 	if file == "" {
-		t.Fatalf("%s names no deployment manifest: TestE2EFeatures runs against an infraweave-lab suite run's deployment",
+		t.Fatalf("%s is not set: TestE2EFeatures runs against an infraweave-lab suite run's deployment",
 			deps.EnvLabManifest)
 	}
 	target, err := LabTarget(file)
@@ -314,7 +317,7 @@ func RunFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World), run
 		t.Fatal(err)
 	}
 	if s.target.Name() == suite.TargetDeployed {
-		refusals, err := ProcessOnlyUses([]string{s.features}, tags, areas)
+		refusals, err := ProcessOnlyUses(s.features, tags, areas)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -357,7 +360,7 @@ func RunFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World), run
 		ScenarioInitializer: s.initScenario,
 		Options: &godog.Options{
 			Format:      format,
-			Paths:       []string{s.features},
+			Paths:       s.features,
 			Tags:        tags,
 			Strict:      true,
 			Randomize:   seed,

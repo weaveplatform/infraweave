@@ -15,12 +15,15 @@ import (
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-// testKinds are the test kinds, unit and acceptance. make test selects -run
-// '^TestUnit' and make accept -run '^TestAcc', so a test named otherwise
-// runs in neither.
+// testKinds are the test kinds: TestUnit needs nothing outside the test
+// process, TestAcc only Docker on the runner, and TestE2E the
+// infrastructure infraweave-lab provisions or a live service. make test
+// selects -run '^TestUnit', make accept -run '^TestAcc' and infraweave-lab
+// runs the TestE2E tests, so a test named otherwise runs nowhere.
 //
 // ref: decision 0016
-var testKinds = []string{"TestUnit", "TestAcc"}
+// ref: docs/testing/README.md
+var testKinds = []string{"TestUnit", "TestAcc", "TestE2E"}
 
 // testNameProblems parses every _test.go file of the module rooted at fsys
 // and names each top-level test whose name is not a test kind followed by an
@@ -67,7 +70,7 @@ func testNameProblems(fsys fs.FS) ([]string, error) {
 				out,
 				fset.Position(fn.Pos()).
 					String()+
-					": "+fn.Name.Name+" is neither TestUnit… nor TestAcc…",
+					": "+fn.Name.Name+" is not TestUnit…, TestAcc… or TestE2E…",
 			)
 		}
 		return nil
@@ -122,6 +125,8 @@ func TestAccFeatures(t *testing.T) {}
 func TestUnit2(t *testing.T) {}
 func TestFoo(t *testing.T) {}
 func TestAccount(t *testing.T) {}
+func TestE2EFeatures(t *testing.T) {}
+func TestE2Example(t *testing.T) {}
 func Testify(t *testing.T) {}
 func helperTest(t *testing.T) {}
 
@@ -144,9 +149,10 @@ func (s) TestNotTopLevel(t *testing.T) {}
 		t.Fatal(err)
 	}
 	want := []string{
-		"a/a_test.go:9:1: TestFoo is neither TestUnit… nor TestAcc…",
-		"a/a_test.go:10:1: TestAccount is neither TestUnit… nor TestAcc…",
-		"b/b_test.go:3:1: Test is neither TestUnit… nor TestAcc…",
+		"a/a_test.go:9:1: TestFoo is not TestUnit…, TestAcc… or TestE2E…",
+		"a/a_test.go:10:1: TestAccount is not TestUnit…, TestAcc… or TestE2E…",
+		"a/a_test.go:12:1: TestE2Example is not TestUnit…, TestAcc… or TestE2E…",
+		"b/b_test.go:3:1: Test is not TestUnit…, TestAcc… or TestE2E…",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

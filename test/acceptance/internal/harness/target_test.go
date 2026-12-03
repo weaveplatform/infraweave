@@ -99,7 +99,7 @@ func deployedFixture(t *testing.T, api *deployedAPI) *Deployed {
 	t.Cleanup(srv.Close)
 	dir := t.TempDir()
 	files := map[string]string{}
-	for _, name := range []string{"home", "member"} {
+	for _, name := range []string{AccountAdmin, NoRole} {
 		files[name] = filepath.Join(dir, name+".json")
 		key := `{"id":"` + name + `-key","secret":"secret-` + name + `-key"}`
 		if err := os.WriteFile(files[name], []byte(key), 0o600); err != nil {
@@ -128,7 +128,7 @@ func TestUnitTheProcessTargetKeepsNamesAsWritten(t *testing.T) {
 	if err := Process.begin(t.Context(), w); err != nil || Process.end(t.Context(), w) != nil {
 		t.Fatal(err)
 	}
-	if w.IDs[PrefixID] != "" || w.IDs[RootID] != "acme" || w.IDs["member.key"] != Member.Key {
+	if w.IDs[PrefixID] != "" || w.IDs[RootID] != "acme" || w.IDs[NoRole+keyID] != Member.Key {
 		t.Errorf("the process target's names = %v", w.IDs)
 	}
 	if w.Deployed() || w.Origin() != PublicURL || Process.Name() != suite.TargetProcess {
@@ -145,14 +145,14 @@ func TestUnitTheProcessTargetKeepsNamesAsWritten(t *testing.T) {
 func TestUnitADeployedTargetGivesEveryServerStepTheDeployedServer(t *testing.T) {
 	d := deployedFixture(t, &deployedAPI{kept: map[string][]string{}})
 	w := deployedWorld(t, d)
-	if !strings.HasPrefix(w.IDs[PrefixID], scenarioPrefix) || w.IDs[RootID] != "top" || w.IDs["member.key"] != "member-key" {
+	if !strings.HasPrefix(w.IDs[PrefixID], scenarioPrefix) || w.IDs[RootID] != "top" || w.IDs[NoRole+keyID] != NoRole+"-key" {
 		t.Errorf("the deployed target's names = %v", w.IDs)
 	}
 	if err := w.TwoReplicas(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if len(w.Servers) != 2 || w.Servers[0].URL != d.URL || w.Base("B") != d.URL || w.APIs[0] != w.APIs[1] ||
-		w.APITokens[1] != "token-home-key" {
+		w.APITokens[1] != "token-"+AccountAdmin+"-key" {
 		t.Errorf("servers %v, APIs %v, tokens %v; want the deployed server twice", w.Servers, w.APIs, w.APITokens)
 	}
 	if !w.Deployed() || w.Origin() != d.URL || d.Name() != suite.TargetDeployed {
@@ -162,7 +162,7 @@ func TestUnitADeployedTargetGivesEveryServerStepTheDeployedServer(t *testing.T) 
 		t.Errorf("stopping the deployed server: %v", err)
 	}
 	m, err := w.Tenant(t.Context(), "member")
-	if err != nil || m.Key != "member-key" || m.Secret() != "secret-member-key" {
+	if err != nil || m.Key != NoRole+"-key" || m.Secret() != "secret-"+NoRole+"-key" {
 		t.Errorf("the member tenant = %+v, %v", m, err)
 	}
 	if _, err := w.Tenant(t.Context(), "stranger"); !errors.Is(err, ErrStep) {
@@ -271,21 +271,21 @@ func TestUnitNewDeployedRefusesAnUnusableDeployment(t *testing.T) {
 		roots string
 		files map[string]string
 	}{
-		"plain HTTP":    {"http://infraweave.test", "", map[string]string{"home": good}},
-		"no host":       {"https://", "", map[string]string{"home": good}},
-		"no home key":   {"https://infraweave.test", "", map[string]string{"member": good}},
-		"no CA":         {"https://infraweave.test", "not a certificate", map[string]string{"home": good}},
-		"absent file":   {"https://infraweave.test", "", map[string]string{"home": filepath.Join(dir, "absent")}},
-		"shared file":   {"https://infraweave.test", "", map[string]string{"home": write("shared.json", `{"id":"k","secret":"s"}`, 0o644)}},
-		"no secret":     {"https://infraweave.test", "", map[string]string{"home": write("bare.json", `{"id":"k"}`, 0o600)}},
-		"unknown field": {"https://infraweave.test", "", map[string]string{"home": write("extra.json", `{"id":"k","secret":"s","x":1}`, 0o600)}},
+		"plain HTTP":    {"http://infraweave.test", "", map[string]string{AccountAdmin: good}},
+		"no host":       {"https://", "", map[string]string{AccountAdmin: good}},
+		"no admin key":  {"https://infraweave.test", "", map[string]string{NoRole: good}},
+		"no CA":         {"https://infraweave.test", "not a certificate", map[string]string{AccountAdmin: good}},
+		"absent file":   {"https://infraweave.test", "", map[string]string{AccountAdmin: filepath.Join(dir, "absent")}},
+		"shared file":   {"https://infraweave.test", "", map[string]string{AccountAdmin: write("shared.json", `{"id":"k","secret":"s"}`, 0o644)}},
+		"no secret":     {"https://infraweave.test", "", map[string]string{AccountAdmin: write("bare.json", `{"id":"k"}`, 0o600)}},
+		"unknown field": {"https://infraweave.test", "", map[string]string{AccountAdmin: write("extra.json", `{"id":"k","secret":"s","x":1}`, 0o600)}},
 	} {
 		if _, err := NewDeployed(tc.url, []byte(tc.roots), tc.files); !errors.Is(err, deps.ErrLab) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	d, err := NewDeployed("https://infraweave.test:8443/", nil, map[string]string{"home": good})
-	if err != nil || d.URL != "https://infraweave.test:8443" || d.Tenants["home"].Secret() != "s" {
+	d, err := NewDeployed("https://infraweave.test:8443/", nil, map[string]string{AccountAdmin: good})
+	if err != nil || d.URL != "https://infraweave.test:8443" || d.Tenants[AccountAdmin].Secret() != "s" {
 		t.Errorf("a usable deployment: %+v, %v", d, err)
 	}
 }
@@ -296,19 +296,19 @@ func TestUnitATopSpaceTheHomeKeyCannotReadFailsTheScenario(t *testing.T) {
 	r.Get("/api/v1/spaces", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"items":[]}`)) })
 	srv := httptest.NewTLSServer(r)
 	t.Cleanup(srv.Close)
-	key := filepath.Join(t.TempDir(), "home.json")
+	key := filepath.Join(t.TempDir(), "admin.json")
 	if err := os.WriteFile(key, []byte(`{"id":"k","secret":"s"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
-	d, err := NewDeployed(srv.URL, ca, map[string]string{"home": key})
+	d, err := NewDeployed(srv.URL, ca, map[string]string{AccountAdmin: key})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := d.begin(t.Context(), newWorld(&Suite{target: d})); !errors.Is(err, ErrStep) {
 		t.Errorf("no top space: %v", err)
 	}
-	untrusted, err := NewDeployed(srv.URL, nil, map[string]string{"home": key})
+	untrusted, err := NewDeployed(srv.URL, nil, map[string]string{AccountAdmin: key})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -327,7 +327,7 @@ func TestUnitALabRunTargetsWhatItsSuiteFileNames(t *testing.T) {
 		t.Errorf("a deployed suite whose run deployed no platform: %v", err)
 	}
 	dir := t.TempDir()
-	key := filepath.Join(dir, "home.json")
+	key := filepath.Join(dir, "admin.json")
 	if err := os.WriteFile(key, []byte(`{"id":"k","secret":"s"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -338,14 +338,13 @@ func TestUnitALabRunTargetsWhatItsSuiteFileNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := &deps.Deployment{
-		Services: &deps.Services{Gitea: deps.DeployedGitea{CAFile: ca}},
-		Platform: &deps.DeployedPlatform{PublicURL: "https://infraweave.test", KeyFiles: map[string]string{"home": key}},
+		Platform: &deps.DeployedPlatform{PublicURL: "https://infraweave.test", CAFile: ca, KeyFiles: map[string]string{AccountAdmin: key}},
 	}
 	got, err := labTarget(m, deployed)
 	if d, ok := got.(*Deployed); err != nil || !ok || d.URL != "https://infraweave.test" {
 		t.Errorf("a deployed suite: %v, %v", got, err)
 	}
-	m.Services.Gitea.CAFile = filepath.Join(dir, "absent.pem")
+	m.Platform.CAFile = filepath.Join(dir, "absent.pem")
 	if _, err := labTarget(m, deployed); !errors.Is(err, deps.ErrLab) {
 		t.Errorf("an absent certificate authority: %v", err)
 	}

@@ -34,6 +34,8 @@ type Config struct {
 	FIPS bool `mapstructure:"fips"`
 	// Plan holds plan's settings: INFRAWEAVE_LAB_PLAN_BASE sets plan.base.
 	Plan plan.Settings `mapstructure:"plan"`
+	// Run holds run's settings: INFRAWEAVE_LAB_RUN_TAGS sets run.tags.
+	Run RunSettings `mapstructure:"run"`
 	// Tunnel holds the tunnel commands' settings:
 	// INFRAWEAVE_LAB_TUNNEL_SESSION_DIRECTORY sets tunnel.session-directory.
 	Tunnel tunnel.Settings `mapstructure:"tunnel"`
@@ -74,14 +76,16 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 }
 
 // NewRoot returns the infraweave-lab command tree.
-func NewRoot() *cobra.Command {
+func NewRoot() *cobra.Command { return newRoot(defaultTools()) }
+
+func newRoot(t tools) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "infraweave-lab",
 		Short: "Run and inspect the acceptance suites",
 		Long: "infraweave-lab reads the suite files of test/lab/suites, which the acceptance\n" +
 			"harness reads too, and prints the suites and the CI matrix built from them. It\n" +
-			"runs the VCS lab's tunnel, sets up and checks its GitHub App, issues its TLS\n" +
-			"fixture and hashes the passwords its deployments sign in with.",
+			"runs the suites, runs the VCS lab's tunnel, sets up and checks its GitHub App,\n" +
+			"issues its TLS fixture and hashes the passwords its deployments sign in with.",
 		Version:       buildinfo.Version(),
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
@@ -96,6 +100,7 @@ func NewRoot() *cobra.Command {
 		}
 		return c.Plan, nil
 	}, plan.Default()),
+		newRun(t), newProgress(),
 		tunnel.NewCommand(section(func(c *Config) tunnel.Settings { return c.Tunnel }), tunnel.Pinned),
 		githubapp.NewCommand(section(func(c *Config) githubapp.Settings { return c.App }), os.Getenv, githubapp.NewAppHooks),
 		pki.NewCommand(section(func(c *Config) pki.Settings { return c.TLS })),
@@ -121,11 +126,11 @@ func section[S any](pick func(*Config) S) func(*cobra.Command) (S, error) {
 var ErrConfig = errors.New("config")
 
 // load reads the settings of cmd. Only setting flags bind: --config,
-// --help, --version and plan's --explain are not settings, and
-// UnmarshalExact would reject them as unknown keys. A flag annotated with
-// plan.SettingKey binds the key it names, so plan's --base is plan.base,
-// and a flag of a command under one of sections binds the key below that
-// section.
+// --help, --version, plan's --explain and progress's --once are not
+// settings, and UnmarshalExact would reject them as unknown keys. A flag
+// annotated with plan.SettingKey binds the key it names, so plan's --base
+// is plan.base and run's --tags run.tags, and a flag of a command under
+// one of sections binds the key below that section.
 func load(cmd *cobra.Command) (*Config, error) {
 	v := viper.New()
 	var bindErr error
@@ -139,7 +144,7 @@ func load(cmd *cobra.Command) (*Config, error) {
 		key := prefix + fl.Name
 		if keys := fl.Annotations[plan.SettingKey]; len(keys) == 1 {
 			key = keys[0]
-		} else if fl.Name == "config" || fl.Name == "help" || fl.Name == "version" || fl.Name == "explain" {
+		} else if fl.Name == "config" || fl.Name == "help" || fl.Name == "version" || fl.Name == "explain" || fl.Name == "once" {
 			return
 		}
 		bindErr = errors.Join(bindErr, v.BindPFlag(key, fl))

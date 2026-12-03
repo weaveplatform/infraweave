@@ -31,7 +31,7 @@ Feature: Managed cloud worker hosting under one application control plane
     And the answer's deleted is 'true'
 
   Scenario: The worker API denies pool creation to a space reader under the control plane
-    Given token "h" sends "POST /api/v1/api-key-role-bindings" with '{"apiKeyID":"{member.key}","roleID":"space-reader","spaceID":"{team}"}' through A
+    Given token "h" sends "POST /api/v1/api-key-role-bindings" with '{"apiKeyID":"{noRole.key}","roleID":"space-reader","spaceID":"{team}"}' through A
     And it answers 201
     When token "m" sends "POST /api/v1/worker-pools" with '{"name":"{prefix}Denied","space":"{team}","certificateSigningRequest":"{csr}"}' through B
     Then it answers a 403 problem "forbidden"

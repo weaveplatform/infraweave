@@ -59,6 +59,9 @@ func TestUnitEverySuiteFileLoads(t *testing.T) {
 		t.Error("the embedded suite files differ from test/lab/suites")
 	}
 	for _, s := range embedded.Suites() {
+		if s.Kind == suite.KindPackages {
+			continue
+		}
 		if _, err := fs.Stat(repofiles.FS(t, "."), path.Join("test/acceptance", s.Features)); err != nil {
 			t.Errorf("%s: features %s: %v", s.Name, s.Features, err)
 		}
@@ -160,11 +163,23 @@ func TestUnitRunnerLocalSuites(t *testing.T) {
 		}
 	}
 	want := []string{
-		"core", "identity", "integrations", "kubernetes", "policies", "run-credentials", "runs",
+		"core", "identity", "integrations", "kubernetes", "native", "policies", "run-credentials", "runs",
 		"scim-compliance", "terraform-plans", "terraform-vcs", "terraform",
 	}
 	if !slices.Equal(local, want) {
 		t.Errorf("runner-local suites %v; want %v", local, want)
+	}
+}
+
+func TestUnitNativeIsTheSuiteOfPackages(t *testing.T) {
+	var packages []string
+	for _, s := range catalog(t).Suites() {
+		if s.Kind == suite.KindPackages {
+			packages = append(packages, s.Name)
+		}
+	}
+	if !slices.Equal(packages, []string{"native"}) {
+		t.Errorf("suites of kind packages %v; want native alone", packages)
 	}
 }
 
@@ -206,38 +221,42 @@ func TestUnitInvalidSuitesAreRefused(t *testing.T) {
 		t.Fatalf("the valid fixture: %v", err)
 	}
 	for name, data := range map[string]string{
-		"unknown-key":       cloudSuite + "region: eu-west-1\n",
-		"unknown-bound":     strings.Replace(cloudSuite, "  vcpus: 16", "  vcpus: 16\n  gpus: 1", 1),
-		"unbounded":         strings.Replace(cloudSuite, "vcpus: 16", "vcpus: 1000", 1),
-		"missing-bound":     strings.Replace(cloudSuite, "  ttlMinutes: 240\n", "", 1),
-		"no-bounds":         strings.SplitN(cloudSuite, "bounds:", 2)[0],
-		"unknown-cloud":     strings.Replace(cloudSuite, "[aws]", "[other]", 1),
-		"duplicate-cloud":   strings.Replace(cloudSuite, "[aws]", "[aws, aws]", 1),
-		"parallelism":       strings.Replace(cloudSuite, "parallelism: 1", "parallelism: 2", 1),
-		"boolean-bound":     strings.Replace(cloudSuite, "parallelism: 1", "parallelism: true", 1),
-		"foreign-host":      cloudSuite + "hostCloud: google\n",
-		"unnamed-host":      strings.Replace(strings.Replace(cloudSuite, "[aws]", "[aws, azure]", 1), "platform: aws", "platform: multicloud", 1),
-		"bounds-no-clouds":  strings.Replace(strings.Replace(cloudSuite, "clouds: [aws]\n", "", 1), "platform: aws", "platform: vcs", 1),
-		"host-alone":        "target: process\nplatform: containers\nfeatures: features\nhostCloud: aws\n",
-		"unknown-target":    "target: cloud\nplatform: containers\nfeatures: features\n",
-		"no-target":         "platform: containers\nfeatures: features\n",
-		"no-platform":       "target: process\nfeatures: features\n",
-		"unknown-platform":  "target: process\nplatform: laptop\nfeatures: features\n",
-		"cloud-mismatch":    strings.Replace(cloudSuite, "platform: aws", "platform: azure", 1),
-		"multicloud-one":    strings.Replace(cloudSuite, "platform: aws", "platform: multicloud", 1),
-		"clouds-on-runner":  strings.Replace(cloudSuite, "platform: aws", "platform: dockerservices", 1),
-		"root-outside":      "target: process\nplatform: dockerservices\nroots: [deploy/terraform]\nfeatures: features\n",
-		"root-unclean":      "target: process\nplatform: dockerservices\nroots: [test/terraform/lab/../lab]\nfeatures: features\n",
-		"root-twice":        "target: process\nplatform: dockerservices\nroots: [test/terraform/lab, test/terraform/lab]\nfeatures: features\n",
-		"unknown-kind":      "kind: packages\ntarget: process\nplatform: containers\nfeatures: features\n",
-		"unknown-partition": "target: process\nplatform: containers\npartition: everything\nfeatures: features\n",
-		"outside-features":  "target: process\nplatform: containers\nfeatures: ../features\n",
-		"unclean-features":  "target: process\nplatform: containers\nfeatures: features/./core\n",
-		"optional-twice":    "target: process\nplatform: containers\nfeatures: features\noptional: [gitlab, gitlab]\n",
-		"optional-shape":    "target: process\nplatform: containers\nfeatures: features\noptional: [Bitbucket DC]\n",
-		"two-documents":     "target: process\nplatform: containers\nfeatures: features\n---\ntarget: process\n",
-		"empty":             "",
-		"not-yaml":          "target: [process\n",
+		"unknown-key":        cloudSuite + "region: eu-west-1\n",
+		"unknown-bound":      strings.Replace(cloudSuite, "  vcpus: 16", "  vcpus: 16\n  gpus: 1", 1),
+		"unbounded":          strings.Replace(cloudSuite, "vcpus: 16", "vcpus: 1000", 1),
+		"missing-bound":      strings.Replace(cloudSuite, "  ttlMinutes: 240\n", "", 1),
+		"no-bounds":          strings.SplitN(cloudSuite, "bounds:", 2)[0],
+		"unknown-cloud":      strings.Replace(cloudSuite, "[aws]", "[other]", 1),
+		"duplicate-cloud":    strings.Replace(cloudSuite, "[aws]", "[aws, aws]", 1),
+		"parallelism":        strings.Replace(cloudSuite, "parallelism: 1", "parallelism: 2", 1),
+		"boolean-bound":      strings.Replace(cloudSuite, "parallelism: 1", "parallelism: true", 1),
+		"foreign-host":       cloudSuite + "hostCloud: google\n",
+		"unnamed-host":       strings.Replace(strings.Replace(cloudSuite, "[aws]", "[aws, azure]", 1), "platform: aws", "platform: multicloud", 1),
+		"bounds-no-clouds":   strings.Replace(strings.Replace(cloudSuite, "clouds: [aws]\n", "", 1), "platform: aws", "platform: vcs", 1),
+		"host-alone":         "target: process\nplatform: containers\nfeatures: features\nhostCloud: aws\n",
+		"unknown-target":     "target: cloud\nplatform: containers\nfeatures: features\n",
+		"no-target":          "platform: containers\nfeatures: features\n",
+		"no-platform":        "target: process\nfeatures: features\n",
+		"unknown-platform":   "target: process\nplatform: laptop\nfeatures: features\n",
+		"cloud-mismatch":     strings.Replace(cloudSuite, "platform: aws", "platform: azure", 1),
+		"multicloud-one":     strings.Replace(cloudSuite, "platform: aws", "platform: multicloud", 1),
+		"clouds-on-runner":   strings.Replace(cloudSuite, "platform: aws", "platform: dockerservices", 1),
+		"root-outside":       "target: process\nplatform: dockerservices\nroots: [deploy/terraform]\nfeatures: features\n",
+		"root-unclean":       "target: process\nplatform: dockerservices\nroots: [test/terraform/lab/../lab]\nfeatures: features\n",
+		"root-twice":         "target: process\nplatform: dockerservices\nroots: [test/terraform/lab, test/terraform/lab]\nfeatures: features\n",
+		"unknown-kind":       "kind: scripts\ntarget: process\nplatform: containers\nfeatures: features\n",
+		"packages-target":    "kind: packages\ntarget: process\nplatform: containers\n",
+		"packages-features":  "kind: packages\nplatform: containers\nfeatures: features\n",
+		"packages-partition": "kind: packages\nplatform: containers\npartition: core\n",
+		"packages-platform":  "kind: packages\nplatform: dockerservices\n",
+		"unknown-partition":  "target: process\nplatform: containers\npartition: everything\nfeatures: features\n",
+		"outside-features":   "target: process\nplatform: containers\nfeatures: ../features\n",
+		"unclean-features":   "target: process\nplatform: containers\nfeatures: features/./core\n",
+		"optional-twice":     "target: process\nplatform: containers\nfeatures: features\noptional: [gitlab, gitlab]\n",
+		"optional-shape":     "target: process\nplatform: containers\nfeatures: features\noptional: [Bitbucket DC]\n",
+		"two-documents":      "target: process\nplatform: containers\nfeatures: features\n---\ntarget: process\n",
+		"empty":              "",
+		"not-yaml":           "target: [process\n",
 	} {
 		if _, err := suite.Parse(valid(name+".yaml", data)); !errors.Is(err, suite.ErrInvalidSuite) || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s: %v; want a refusal naming the file", name, err)

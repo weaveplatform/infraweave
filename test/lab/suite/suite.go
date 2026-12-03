@@ -30,11 +30,16 @@ const (
 // Kind is what a suite runs.
 type Kind string
 
-// KindFeatures runs godog features through the acceptance harness.
-const KindFeatures Kind = ""
+const (
+	// KindFeatures runs godog features through the acceptance harness.
+	KindFeatures Kind = ""
+	// KindPackages runs the TestAcc tests beside the code: every one but
+	// TestAccFeatures, which runs the features.
+	KindPackages Kind = "packages"
+)
 
 // Kinds are the suite kinds a suite file may name.
-var Kinds = []Kind{KindFeatures}
+var Kinds = []Kind{KindFeatures, KindPackages}
 
 // Clouds are the managed clouds a suite may select, in the order the lab
 // provisions them.
@@ -84,18 +89,19 @@ func (p Platform) RunnerLocal() bool {
 type Suite struct {
 	// Name is the file's base name without .yaml.
 	Name string `yaml:"-"`
-	// Kind is what the suite runs. Empty, the only kind today, runs godog
-	// features through the acceptance harness; another kind is refused until
-	// a ticket defines it, so strict decoding never admits one silently.
-	Kind   Kind   `yaml:"kind,omitempty"`
-	Target Target `yaml:"target"`
+	// Kind is what the suite runs: empty runs godog features through the
+	// acceptance harness, packages the native TestAcc tests. A suite of kind
+	// packages names its platform alone.
+	Kind Kind `yaml:"kind,omitempty"`
+	// Target is what a features suite's scenarios run against.
+	Target Target `yaml:"target,omitempty"`
 	// Partition is the partition whose scenarios the suite runs; empty runs
 	// every scenario outside the labs.
 	Partition string `yaml:"partition,omitempty"`
 	// Tags is a Cucumber tag expression that narrows the partition.
 	Tags string `yaml:"tags,omitempty"`
 	// Features is the feature directory or file, relative to test/acceptance.
-	Features string `yaml:"features"`
+	Features string `yaml:"features,omitempty"`
 	// Platform is where the scenarios run.
 	Platform Platform `yaml:"platform"`
 	// Roots are the Terraform root directories, relative to the repository,
@@ -204,6 +210,9 @@ func (s Suite) validate(partitions []string) error {
 	if !slices.Contains(Kinds, s.Kind) {
 		return fmt.Errorf("%w: kind %q is not a suite kind", ErrInvalidSuite, s.Kind)
 	}
+	if s.Kind == KindPackages {
+		return s.validatePackages()
+	}
 	if s.Target != TargetProcess && s.Target != TargetDeployed {
 		return fmt.Errorf("%w: target %q is neither %s nor %s", ErrInvalidSuite, s.Target, TargetProcess, TargetDeployed)
 	}
@@ -224,6 +233,17 @@ func (s Suite) validate(partitions []string) error {
 		return err
 	}
 	return s.validateClouds()
+}
+
+// validatePackages holds a suite of kind packages to its platform alone:
+// the packages run on the runner's Docker, and no partition, tag, feature,
+// root or cloud selects them.
+func (s Suite) validatePackages() error {
+	if s.Platform != PlatformContainers || s.Target != "" || s.Partition != "" || s.Tags != "" || s.Features != "" ||
+		len(s.Roots) > 0 || len(s.Clouds) > 0 || s.HostCloud != "" || s.Bounds != nil || len(s.Optional) > 0 {
+		return fmt.Errorf("%w: a suite of kind %s names platform %s and nothing else", ErrInvalidSuite, KindPackages, PlatformContainers)
+	}
+	return nil
 }
 
 // TerraformRoots is the directory every suite root lies under.

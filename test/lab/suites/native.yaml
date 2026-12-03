@@ -1,0 +1,5 @@
+# Every TestAcc test beside the code but TestAccFeatures: the storage,
+# queue and key contracts against real dependencies, and the capture
+# replays. A plan's acc section narrows it to the packages a change selects.
+kind: packages
+platform: containers

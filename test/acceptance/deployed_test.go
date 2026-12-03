@@ -119,11 +119,11 @@ func TestUnitDeployedRunProbe(t *testing.T) {
 	if os.Getenv(probe) == "" {
 		t.Skip("the deployed run a unit test probes")
 	}
-	key := filepath.Join(t.TempDir(), "home.json")
+	key := filepath.Join(t.TempDir(), "admin.json")
 	if err := os.WriteFile(key, []byte(`{"id":"key","secret":"secret"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	target, err := harness.NewDeployed("https://infraweave.test", nil, map[string]string{"home": key})
+	target, err := harness.NewDeployed("https://infraweave.test", nil, map[string]string{"accountAdmin": key})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestUnitDeployedRunProbe(t *testing.T) {
 
 func TestUnitE2EFeaturesFailNamingTheMissingManifest(t *testing.T) {
 	out, passed := rerun(t, "TestE2EFeatures", deps.EnvLabManifest+"=", harness.EnvNoDocker+"=1")
-	if passed || !strings.Contains(out, deps.EnvLabManifest+" names no deployment manifest") || strings.Contains(out, "--- SKIP") {
+	if passed || !strings.Contains(out, deps.EnvLabManifest+" is not set") || strings.Contains(out, "--- SKIP") {
 		t.Errorf("TestE2EFeatures without a manifest:\n%s\nwant a failure naming %s, never a skip", out, deps.EnvLabManifest)
 	}
 	out, passed = rerun(t, "TestE2EFeatures", deps.EnvLabManifest+"="+filepath.Join(t.TempDir(), "absent.json"),
