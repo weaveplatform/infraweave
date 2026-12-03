@@ -417,7 +417,7 @@
     },
     "S3": {
       "feature": "policies/search.feature",
-      "name": "A sibling account cannot read or change a known policy ID",
+      "name": "An otherAccount account cannot read or change a known policy ID",
       "line": 9,
       "partition": "core",
       "stepCount": 25,
