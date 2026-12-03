@@ -17,8 +17,8 @@ import (
 type policyEvidenceSteps struct{ w *harness.World }
 
 func (s *policyEvidenceSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^the run "(\w+)" has a historical receipt fixture for policy "(\w+)"$`, s.fixture)
-	sc.Step(`^the run "(\w+)"'s latest update carries only public policy evidence$`, s.event)
+	harness.ProcessOnly(sc, `^the run "(\w+)" has a historical receipt fixture for policy "(\w+)"$`, s.fixture)
+	harness.ProcessOnly(sc, `^the run "(\w+)"'s latest update carries only public policy evidence$`, s.event)
 	sc.Step(`^the answer carries the historical receipt for policy "(\w+)", deleted (true|false)$`, s.receipt)
 }
 
@@ -68,7 +68,7 @@ func (s *policyEvidenceSteps) fixture(ctx context.Context, run, policy string) e
 		INSERT INTO run_flags(account_id,run_id,policy_id,flag,created_at)
 		SELECT account_id,run_id,policy_id,'reviewed',created_at FROM run_policy_receipts WHERE id=%s;
 		COMMIT;`, harness.Literal(receipt.UUID()), harness.Literal(policyID.UUID()),
-		harness.Literal(harness.UUIDOf(harness.Home.Account)), harness.Literal(runID.UUID()), harness.Literal(receipt.UUID())))
+		harness.Literal(harness.UUIDOf(harness.AccountAdmin.Account)), harness.Literal(runID.UUID()), harness.Literal(receipt.UUID())))
 	if err != nil {
 		return fmt.Errorf("%w: seed historical receipt: %w", harness.ErrStep, err)
 	}
@@ -77,7 +77,7 @@ func (s *policyEvidenceSteps) fixture(ctx context.Context, run, policy string) e
 
 func (s *policyEvidenceSteps) event(ctx context.Context, run string) error {
 	raw, err := s.w.Query(ctx, `SELECT document::text FROM events WHERE account_id=`+
-		harness.Literal(harness.UUIDOf(harness.Home.Account))+` AND kind='run_updated' AND subject_id=`+
+		harness.Literal(harness.UUIDOf(harness.AccountAdmin.Account))+` AND kind='run_updated' AND subject_id=`+
 		harness.Literal(s.w.IDs[run])+` ORDER BY sequence DESC LIMIT 1`)
 	if err != nil {
 		return fmt.Errorf("%w: read committed run event: %w", harness.ErrStep, err)

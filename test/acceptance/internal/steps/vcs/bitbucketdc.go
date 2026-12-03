@@ -24,11 +24,11 @@ type bitbucketDCSteps struct {
 
 func (b *bitbucketDCSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^a Bitbucket Data Center user "(\w+)" with an access token kept as "(\w+)"$`, b.user)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^a Bitbucket Data Center repository "([^"]+)" that "(\w+)" administers, its head of "main" kept as "(\w+)"$`,
 		b.repository,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^a commit to "([\w./-]+)" of the Bitbucket Data Center repository "([^"]+)" is kept as "(\w+)"$`,
 		b.commit,
 	)

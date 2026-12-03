@@ -7,7 +7,7 @@ Feature: Edited policy simulation uses the live runtime without persistence
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
 
   @op:policySimulatev2 @case:success
   Scenario: A policy author simulates edited PLAN input through the real endpoint
@@ -44,7 +44,7 @@ Feature: Edited policy simulation uses the live runtime without persistence
 
   @op:policySimulatev2 @case:denial
   Scenario: A caller with no readable space cannot simulate account policy code
-    Given the member key is exchanged through A for token "m"
+    Given the noRole key is exchanged through A for token "m"
     And the simulation's evaluation and workflow state is recorded
     When token "m" sends "POST /api/v1/policies/simulate" with '{"type":"PLAN","body":"package infraweave","input":"{}"}' through B
     Then it answers a 403 problem "forbidden"

@@ -8,8 +8,8 @@ Feature: A task runs a command in its stack's workspace
   reader is refused TASK_CREATE, a stack the caller cannot read answers as
   one that does not exist, and a tier without the tasks feature refuses
   every task. A blank command, one holding a NUL byte and a disabled stack
-  are refused. The release indexes serve the recorded fixtures. The home
-  key is space-admin on the account's top space; the member key holds
+  are refused. The release indexes serve the recorded fixtures. The accountAdmin
+  key is space-admin on the account's top space; the noRole key holds
   only the bindings a scenario gives it. Stack infra lives in legacy and
   runs on the pool; stack hidden lives in team.
   ref: decision 0008
@@ -20,9 +20,9 @@ Feature: A task runs a command in its stack's workspace
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database, with an operator key
     And the operator key is exchanged through A for token "op"
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
-    And the member key is exchanged through A for token "m"
+    And the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And a certificate signing request for a P-256 key is kept as "csr"
@@ -66,8 +66,8 @@ Feature: A task runs a command in its stack's workspace
 
   @op:taskCreate @case:denial
   Scenario: A space reader is refused, a stack the caller cannot read does not exist, and a tier without tasks refuses them
-    Given the member key is space-reader on the space "legacy"
-    And the sibling key is exchanged through A for token "sib"
+    Given the noRole key is space-reader on the space "legacy"
+    And the otherAccount key is exchanged through A for token "sib"
     When token "m" sends "POST /api/v1/stacks/infra/tasks" with '{"command":"terraform output"}' through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"TASK_CREATE"'
@@ -75,13 +75,13 @@ Feature: A task runs a command in its stack's workspace
     Then it answers a 404 problem "not-found"
     When token "sib" sends "POST /api/v1/stacks/infra/tasks" with '{"command":"terraform output"}' through A
     Then it answers a 404 problem "not-found"
-    Given the member key is space-writer on the space "legacy"
+    Given the noRole key is space-writer on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/tasks" with '{"command":"terraform output"}' through B
     Then it answers 201
     And the answer's type is '"TASK"'
     And the answer's id names "mine"
     When token "op" creates the tier "Gold" with the feature "stacks" through A
-    And token "op" gives the home organization the tier "Gold" through A
+    And token "op" gives the accountAdmin organization the tier "Gold" through A
     And token "op" turns billing on through A
     Then "GET /api/v1/tier" through B with token "h" eventually answers a 403 problem "feature-not-in-tier"
     When token "h" sends "POST /api/v1/stacks/infra/tasks" with '{"command":"terraform output"}' through B

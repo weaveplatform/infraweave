@@ -20,7 +20,7 @@ Feature: Runs receive the AWS credentials the server assumes for them
   has none. Each hook prints the SHA-256 of the four variables, which the
   scenario compares with the credentials the fake AWS STS issued. The
   servers hold AWS credentials of account 111111111111,
-  which the fake knows; the home key is space-admin on the account's top
+  which the fake knows; the accountAdmin key is space-admin on the account's top
   space; stacks live in legacy, keep their state in infraweave and run on
   the pool, whose launcher is real.
   ref: decision 0006
@@ -31,7 +31,7 @@ Feature: Runs receive the AWS credentials the server assumes for them
     Given the servers hold AWS credentials of the account "111111111111"
     And the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:

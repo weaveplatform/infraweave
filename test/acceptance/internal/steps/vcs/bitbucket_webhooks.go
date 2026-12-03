@@ -45,16 +45,16 @@ type bitbucketWebhookSteps struct {
 }
 
 func (s *bitbucketWebhookSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^the Bitbucket (Cloud|Data Center) webhook secret is kept privately$`, s.keepSecret)
-	sc.Step(`^Bitbucket sends an? "([^"]+)" delivery "(\w+)" for integration "(\w+)" with "(current|wrong|missing)" signature through ([AB])$`, s.send)
+	harness.ProcessOnly(sc, `^the Bitbucket (Cloud|Data Center) webhook secret is kept privately$`, s.keepSecret)
+	harness.ProcessOnly(sc, `^Bitbucket sends an? "([^"]+)" delivery "(\w+)" for integration "(\w+)" with "(current|wrong|missing)" signature through ([AB])$`, s.send)
 	sc.Step(`^Bitbucket explicitly resends delivery "(\w+)" for integration "(\w+)" through ([AB])$`, s.resend)
-	sc.Step(`^Bitbucket delivery "(\w+)" belongs to integration "(\w+)" with its exact signed bytes and one processing job$`, s.stored)
-	sc.Step(`^Bitbucket delivery "(\w+)" is eventually dispatched$`, s.dispatched)
-	sc.Step(`^Bitbucket delivery "(\w+)" eventually records a safe parse failure$`, s.parseFailure)
-	sc.Step(`^Bitbucket integration "(\w+)" retains exactly (\d+) deliver(?:y|ies)$`, s.count)
+	harness.ProcessOnly(sc, `^Bitbucket delivery "(\w+)" belongs to integration "(\w+)" with its exact signed bytes and one processing job$`, s.stored)
+	harness.ProcessOnly(sc, `^Bitbucket delivery "(\w+)" is eventually dispatched$`, s.dispatched)
+	harness.ProcessOnly(sc, `^Bitbucket delivery "(\w+)" eventually records a safe parse failure$`, s.parseFailure)
+	harness.ProcessOnly(sc, `^Bitbucket integration "(\w+)" retains exactly (\d+) deliver(?:y|ies)$`, s.count)
 	sc.Step(`^Bitbucket made exactly (\d+) webhook attempts$`, s.attempts)
-	sc.Step(`^Bitbucket webhook processing starts no run or evaluation job and makes no provider request$`, s.noEffects)
-	sc.Step(`^no Bitbucket webhook secret or malformed payload reaches server logs$`, s.noLeaks)
+	harness.ProcessOnly(sc, `^Bitbucket webhook processing starts no run or evaluation job and makes no provider request$`, s.noEffects)
+	harness.ProcessOnly(sc, `^no Bitbucket webhook secret or malformed payload reaches server logs$`, s.noLeaks)
 }
 
 func (s *bitbucketWebhookSteps) keepSecret(provider string) error {
@@ -199,7 +199,7 @@ func (s *bitbucketWebhookSteps) stored(ctx context.Context, name, integration st
 	var id, bound kernel.ULID
 	var provider, event, repository string
 	var signature, headers, body []byte
-	account := harness.UUIDOf(harness.Home.Account)
+	account := harness.UUIDOf(harness.AccountAdmin.Account)
 	if err := s.w.Row(ctx, `SELECT id,integration_id,provider,event,signature,headers,body,repository
 FROM vcs_deliveries WHERE account_id=$1 AND delivery_id=$2`, []any{account, want.id},
 		&id, &bound, &provider, &event, &signature, &headers, &body, &repository); err != nil {
@@ -234,7 +234,7 @@ func (s *bitbucketWebhookSteps) dispatched(ctx context.Context, name string) err
 	return deps.Eventually(ctx, "Bitbucket delivery to be parsed and dispatched", func(ctx context.Context) (bool, error) {
 		var state string
 		err := s.w.Row(ctx, `SELECT state FROM vcs_deliveries WHERE account_id=$1 AND delivery_id=$2`,
-			[]any{harness.UUIDOf(harness.Home.Account), s.deliveries[name].id}, &state)
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), s.deliveries[name].id}, &state)
 		return state == "dispatched", err
 	}) //nolint:wrapcheck // the harness names the awaited state
 }
@@ -243,7 +243,7 @@ func (s *bitbucketWebhookSteps) parseFailure(ctx context.Context, name string) e
 	return deps.Eventually(ctx, "Bitbucket delivery to record a safe parse failure", func(ctx context.Context) (bool, error) {
 		var state, diagnostic string
 		err := s.w.Row(ctx, `SELECT state,last_error FROM vcs_deliveries WHERE account_id=$1 AND delivery_id=$2`,
-			[]any{harness.UUIDOf(harness.Home.Account), s.deliveries[name].id}, &state, &diagnostic)
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), s.deliveries[name].id}, &state, &diagnostic)
 		if err != nil || diagnostic == "" {
 			return false, err
 		}
@@ -261,7 +261,7 @@ func (s *bitbucketWebhookSteps) count(ctx context.Context, integration string, w
 	}
 	var got int
 	if err := s.w.Row(ctx, `SELECT count(*) FROM vcs_deliveries WHERE account_id=$1 AND integration_id=$2`,
-		[]any{harness.UUIDOf(harness.Home.Account), id.UUID()}, &got); err != nil {
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), id.UUID()}, &got); err != nil {
 		return err
 	}
 	if got != want {
@@ -282,7 +282,7 @@ func (s *bitbucketWebhookSteps) noEffects(ctx context.Context) error {
 	if err := s.w.Row(ctx, `SELECT
  (SELECT count(*) FROM runs WHERE account_id=$1),
  (SELECT count(*) FROM jobs WHERE account_id=$1 AND kind='vcs.evaluate_event')`,
-		[]any{harness.UUIDOf(harness.Home.Account)}, &runs, &evaluations); err != nil {
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account)}, &runs, &evaluations); err != nil {
 		return err
 	}
 	if runs != 0 || evaluations != 0 || s.requests() != s.providerCalls {
@@ -297,7 +297,7 @@ func (s *bitbucketWebhookSteps) noLeaks(ctx context.Context) error {
  (SELECT count(*) FROM vcs_deliveries e WHERE account_id=$1 AND strpos(e::text,$2)>0)
 +(SELECT count(*) FROM jobs e WHERE account_id=$1 AND strpos(e::text,$2)>0)
 +(SELECT count(*) FROM audit_trail_entries e WHERE account_id=$1 AND strpos(e::text,$2)>0)`,
-		[]any{harness.UUIDOf(harness.Home.Account), string(s.secret.Reveal())}, &leaked); err != nil {
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), string(s.secret.Reveal())}, &leaked); err != nil {
 		return err
 	}
 	if leaked != 0 {

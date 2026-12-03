@@ -14,11 +14,11 @@ Feature: Billing reads with infraweave's meaning
   Background:
     Given two infraweave servers, A and B, on one database, with an operator key
     And the operator key is exchanged through A for token "op"
-    And the home key is exchanged through B for token "h"
+    And the accountAdmin key is exchanged through B for token "h"
 
   @op:tier @op:seats @op:billedExternally @op:billingSubscription @op:onTrialUntil @op:availableBillingAddons @op:availableSelfServicePlans @case:success
   Scenario: With billing off the organization reads as Enterprise, without limits
-    When token "op" gives the home organization the tier "Free" through A
+    When token "op" gives the accountAdmin organization the tier "Free" through A
     Then the tier read through B with token "h" is the tier "Enterprise" as token "op" reads it through A
     And "GET /api/v1/seats" through B with token "h" answers '{"organization":{"inUse":1}}'
     And "GET /api/v1/billed-externally" through A with token "h" answers 'true'
@@ -30,7 +30,7 @@ Feature: Billing reads with infraweave's meaning
   @op:tier @op:seats @case:success
   Scenario: With billing on the tier is the organization's, and its seats count against the pool
     When token "op" creates the tier "Gold" with the feature "usage" and 5 seats through A
-    And token "op" gives the home organization the tier "Gold" through A
+    And token "op" gives the accountAdmin organization the tier "Gold" through A
     And token "op" turns billing on through A
     Then "GET /api/v1/tier" through B with token "h" eventually answers '{"name":"Gold","features":["usage"],"limits":{"seats":5}}'
     And "GET /api/v1/seats" through B with token "h" answers '{"organization":{"inUse":1,"limit":5}}'
@@ -38,7 +38,7 @@ Feature: Billing reads with infraweave's meaning
   @op:tier @op:tierFeatures @op:seats @op:billedExternally @op:billingSubscription @op:onTrialUntil @op:availableBillingAddons @op:availableSelfServicePlans @op:billingSubscriptionCreate @op:billingSubscriptionUpdateV2 @op:billingSubscriptionDelete @op:billingSubscriptionUpdateInfo @op:billingSubscriptionUpdateTier @case:denial
   Scenario: A tier without usage refuses every Billing operation
     When token "op" creates the tier "Gold" with the feature "stacks" through A
-    And token "op" gives the home organization the tier "Gold" through A
+    And token "op" gives the accountAdmin organization the tier "Gold" through A
     And token "op" turns billing on through A
     Then "GET /api/v1/tier" through B with token "h" eventually answers a 403 problem "feature-not-in-tier"
     And the problem names the feature "usage"
@@ -77,7 +77,7 @@ Feature: Billing reads with infraweave's meaning
 
   @op:tier @op:tierFeatures @op:seats @case:success
   Scenario: Starter reads its published limits and paid features
-    When token "op" gives the home organization the tier "Starter" through A
+    When token "op" gives the accountAdmin organization the tier "Starter" through A
     And token "op" turns billing on through A
     Then the tier read through B with token "h" is the tier "Starter" as token "op" reads it through A
     And the answer's limits is '{"private-workers":0,"public-worker-slots":2,"seats":10}'

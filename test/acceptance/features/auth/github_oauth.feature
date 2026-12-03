@@ -116,7 +116,7 @@ Feature: Sign-in through an organization's GitHub OAuth provider
     And the GitHub user "mona" holds a token kept as "monaToken"
     And the operator key is exchanged through A for token "op"
     When token "op" creates the tier "Gold" with the feature "account-settings" through A
-    And token "op" gives the home organization the tier "Gold" through A
+    And token "op" gives the accountAdmin organization the tier "Gold" through A
     And token "op" turns billing on through A
     Then the browser's "POST /api/v1/auth/github/redirect?organization={org}" with '' through B eventually answers a 403 problem "feature-not-in-tier"
     When the browser sends "POST /api/v1/auth/github/token?organization={org}" with '{"code":"c","state":"s","temporaryToken":"t"}' through B
@@ -128,7 +128,7 @@ Feature: Sign-in through an organization's GitHub OAuth provider
   @op:oauthRedirect @case:failure
   Scenario: A disabled provider is not offered, the installation's sole organization is the default, and an unknown one is not found
     Given two infraweave servers, A and B, on one database, signing in through GitHub at github.com
-    And the home organization's GitHub provider is disabled
+    And the accountAdmin organization's GitHub provider is disabled
     When a client asks for GitHub's sign-in through A
     Then GitHub's sign-in is not offered
     When the browser sends "POST /api/v1/auth/github/redirect" through B

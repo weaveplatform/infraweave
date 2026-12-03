@@ -15,7 +15,7 @@ import (
 )
 
 func registerAttachments(sc *godog.ScenarioContext, w *harness.World) {
-	sc.Step(`^policy reconciliation storage (fails|recovers)$`, func(ctx context.Context, state string) error {
+	harness.ProcessOnly(sc, `^policy reconciliation storage (fails|recovers)$`, func(ctx context.Context, state string) error {
 		q, err := w.Querier(ctx)
 		if err != nil {
 			return err
@@ -52,7 +52,7 @@ CREATE TRIGGER refuse_policy_reconcile BEFORE INSERT ON jobs FOR EACH ROW EXECUT
 		}
 		return nil
 	})
-	sc.Step(`^policy "([^"]*)" eventually has (\d+) stored attachments$`, func(ctx context.Context, policy, count string) error {
+	harness.ProcessOnly(sc, `^policy "([^"]*)" eventually has (\d+) stored attachments$`, func(ctx context.Context, policy, count string) error {
 		q, err := w.Querier(ctx)
 		if err != nil {
 			return err

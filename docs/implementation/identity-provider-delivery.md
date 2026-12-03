@@ -114,17 +114,17 @@ DV-110, and the untagged P23 operations are served.
 `auth/identity_delivery.feature` (`@identity @oidc @saml @postgres`) runs three
 scenarios against two replicas on one database. The organization holds two
 OIDC providers at the in-process issuer and a SAML provider at the in-process
-`x/samlidp`, each enabled. The home account admits through its managed user
-group `platform`, bound to `space-reader` on `legacy`; the sibling account
+`x/samlidp`, each enabled. The accountAdmin account admits through its managed user
+group `platform`, bound to `space-reader` on `legacy`; the otherAccount account
 runs `LOGIN_POLICIES` with a policy admitting the groups `["platform"]` as
 `space-writer`; a third account, created through `organizationAccountCreate`,
 has neither.
 
 | Exit criterion | Scenario | What it shows |
 | --- | --- | --- |
-| One sign-in reaches every account whose admission admits the member, and no other | *One sign-in reaches exactly the accounts whose admission admits the member, on either replica* | A SAML sign-in with `platform` lists the home and sibling accounts, enters each on the other replica with exactly the role its admission grants, and the third account answers 404. An OIDC sign-in with `Platform`, matching no group exactly, reaches no account |
-| Two unlinked identities hold two seats, linked ones one | *Two unlinked identities of one person hold two seats, and once linked they hold one* | Two OIDC identities enter the home account as two more live members, and the organization's usage counts two more seats in it; the admin's link and one sign-in through each provider merge them into one member with two identities and one seat, the other member gone, and a later sign-in through either identity keeps one |
-| Provisioning, group assignment, sign-in and deactivation change effective access; deactivation ends every session in every account, and personal keys stop | *SCIM provisioning, group assignment, sign-in and deactivation each change the member's access in every account* | Before provisioning the SAML sign-in is refused `not-provisioned`; after it the member signs in with no account; the identity provider's group assignment is seen at the next sign-in, which reaches both accounts; SCIM deactivation ends the browser session on both replicas, the CLI token entered in the sibling account and the personal key's token from the home account, the key itself answers 401 and is `DEPROVISIONED`, and a further sign-in is refused `member-deactivated` |
+| One sign-in reaches every account whose admission admits the member, and no other | *One sign-in reaches exactly the accounts whose admission admits the member, on either replica* | A SAML sign-in with `platform` lists the accountAdmin and otherAccount accounts, enters each on the other replica with exactly the role its admission grants, and the third account answers 404. An OIDC sign-in with `Platform`, matching no group exactly, reaches no account |
+| Two unlinked identities hold two seats, linked ones one | *Two unlinked identities of one person hold two seats, and once linked they hold one* | Two OIDC identities enter the accountAdmin account as two more live members, and the organization's usage counts two more seats in it; the admin's link and one sign-in through each provider merge them into one member with two identities and one seat, the other member gone, and a later sign-in through either identity keeps one |
+| Provisioning, group assignment, sign-in and deactivation change effective access; deactivation ends every session in every account, and personal keys stop | *SCIM provisioning, group assignment, sign-in and deactivation each change the member's access in every account* | Before provisioning the SAML sign-in is refused `not-provisioned`; after it the member signs in with no account; the identity provider's group assignment is seen at the next sign-in, which reaches both accounts; SCIM deactivation ends the browser session on both replicas, the CLI token entered in the otherAccount account and the personal key's token from the accountAdmin account, the key itself answers 401 and is `DEPROVISIONED`, and a further sign-in is refused `member-deactivated` |
 
 ## Certified FIPS refusals
 
@@ -144,7 +144,7 @@ Decision 0016 names a `scim2-tester` compliance run as an optional job.
 pull requests that touch the SCIM service provider, each night and on
 demand; the quality gate does not need it. Its `scim-compliance` acceptance
 partition starts two `infraweave all` replicas on PostgreSQL, enables the
-home organization's OIDC provider, creates its SCIM client, trades the
+accountAdmin organization's OIDC provider, creates its SCIM client, trades the
 client's credentials for a bearer token and runs `scim2-tester` 0.6.6
 through `scim2-cli` 0.8.0, pinned by hash in
 `test/scim-compliance/requirements.txt`, against `/scim/v2`: discovery,

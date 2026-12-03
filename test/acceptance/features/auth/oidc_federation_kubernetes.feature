@@ -24,8 +24,8 @@ Feature: A Kubernetes API server admits a run by its OIDC federation token
   run's claims, since the authenticator discovers its issuer in the
   background once the API server starts. The hooks print
   the token with its dots replaced by commas, which the masker does not
-  match, so the scenario reads it. The home key is space-admin on the
-  account's top space, and the sibling key on acme-dev's; the repository's
+  match, so the scenario reads it. The accountAdmin key is space-admin on the
+  account's top space, and the otherAccount key on acme-dev's; the repository's
   configuration has a terraform_data resource alone, so no provider is
   downloaded.
   ref: decision 0006
@@ -35,7 +35,7 @@ Feature: A Kubernetes API server admits a run by its OIDC federation token
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database, with an operator key and the federation issuer at an HTTPS front relying parties reach
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And a Kubernetes API server authenticates the issuer's tokens for the audience "{audience}" as their sub
     And the Kubernetes ConfigMap "granted" holds "read through federation"
@@ -80,7 +80,7 @@ Feature: A Kubernetes API server admits a run by its OIDC federation token
   Scenario: The API server answers 401 to another account's run, which fails without the token in its log
     Given a token of a proposed run of the stack "infra" in the space "legacy", signed by the active federation key, is kept as "probe"
     And the Kubernetes API server eventually admits the token "probe" as the user "space:legacy:stack:infra:run_type:PROPOSED:scope:read"
-    And the sibling key is exchanged through A for token "s"
+    And the otherAccount key is exchanged through A for token "s"
     And a certificate signing request for a P-256 key is kept as "devcsr"
     And token "s" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{devcsr}"}' through A
     And the answer's id names "devpool"

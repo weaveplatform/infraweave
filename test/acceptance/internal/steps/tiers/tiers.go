@@ -24,7 +24,7 @@ type platformSteps struct {
 }
 
 func (p *platformSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^token "(\w+)" gives the home organization a seeded tier with "([a-z-]+)" (holding|lacking) "([a-z-]+)" through ([AB])$`, p.chooseOptionTier)
+	sc.Step(`^token "(\w+)" gives the accountAdmin organization a seeded tier with "([a-z-]+)" (holding|lacking) "([a-z-]+)" through ([AB])$`, p.chooseOptionTier)
 	sc.Step(`^the problem lists the catalogue tiers holding "([a-z-]+)"$`, p.optionProblemTiers)
 	sc.Step(
 		`^token "(\w+)" creates the tier "([^"]+)" with the feature "([a-z-]+)"(?: and (\d+) seats)? through ([AB])$`,
@@ -39,11 +39,11 @@ func (p *platformSteps) register(sc *godog.ScenarioContext) {
 		p.tierAsOperator,
 	)
 	sc.Step(
-		`^token "(\w+)" gives the home organization the tier "([^"]+)" through ([AB])$`,
+		`^token "(\w+)" gives the accountAdmin organization the tier "([^"]+)" through ([AB])$`,
 		p.setTier,
 	)
 	sc.Step(`^token "(\w+)" turns billing on through ([AB])$`, p.billingOn)
-	sc.Step(`^token "(\w+)" grants the home organization the feature "([a-z-]+)" through ([AB])$`,
+	sc.Step(`^token "(\w+)" grants the accountAdmin organization the feature "([a-z-]+)" through ([AB])$`,
 		p.grant)
 	sc.Step(
 		`^"([A-Z]+) ([^"]+)" through ([AB]) with token "(\w+)" eventually answers a (\d+) problem "([a-z-]+)"$`,
@@ -51,18 +51,18 @@ func (p *platformSteps) register(sc *godog.ScenarioContext) {
 	)
 	sc.Step(`^"([A-Z]+) ([^"]+)" through ([AB]) with token "(\w+)" eventually answers (\d+)$`,
 		p.eventuallyAnswers)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^two infraweave all instances, A and B, on one database with a (\d+)-second queue lease and an operator key$`,
 		p.instances,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the dead jobs listed through ([AB]) with token "(\w+)" are the newest "([a-z.]+)" job alone, naming "([^"]+)"$`,
 		p.listedDead,
 	)
 	sc.Step(`^the dead jobs listed through ([AB]) with token "(\w+)" are none$`, p.noneDead)
-	sc.Step(`^the idempotency_keys table is renamed back$`, p.renameBack)
+	harness.ProcessOnly(sc, `^the idempotency_keys table is renamed back$`, p.renameBack)
 	sc.Step(`^token "(\w+)" (retries|deletes) the dead job through ([AB])$`, p.actOnDead)
-	sc.Step(`^the retried job eventually succeeds$`, p.retriedSucceeds)
+	harness.ProcessOnly(sc, `^the retried job eventually succeeds$`, p.retriedSucceeds)
 	sc.Step(
 		`^reading the dead job through ([AB]) with token "(\w+)" answers a (\d+) problem "([a-z-]+)"$`,
 		p.readDead,
@@ -151,7 +151,7 @@ func (p *platformSteps) tierAsOperator(ctx context.Context, replica, tok, name, 
 
 func (p *platformSteps) setTier(ctx context.Context, tok, tier, replica string) error {
 	_, err := p.ok(ctx, replica, tok, http.MethodPut,
-		"/operator/v1/organizations/"+harness.Home.OrgSlug+"/tier", map[string]string{"tier": tier},
+		"/operator/v1/organizations/"+harness.AccountAdmin.OrgSlug+"/tier", map[string]string{"tier": tier},
 		http.StatusOK)
 	return err
 }
@@ -168,7 +168,7 @@ func (p *platformSteps) grant(ctx context.Context, tok, feature, replica string)
 		replica,
 		tok,
 		http.MethodPut,
-		"/operator/v1/organizations/"+harness.Home.OrgSlug+"/grants/features/"+feature,
+		"/operator/v1/organizations/"+harness.AccountAdmin.OrgSlug+"/grants/features/"+feature,
 		nil,
 		http.StatusOK,
 	)

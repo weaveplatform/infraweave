@@ -8,7 +8,7 @@ Feature: Native push commit collections retain completeness
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
 
   Scenario Outline: <provider> projects complete commit facts and omits <omission>
     Given a "<provider>" plan-comment stack "infra" using "terraform" with labels '[]'

@@ -16,7 +16,7 @@ import (
 // plaintext sanitization assertion.
 func (w *World) ReadPlanArtifact(ctx context.Context, run string) (plain, stored []byte, err error) {
 	runID := UUIDOf(w.IDs[run])
-	account := UUIDOf(Home.Account)
+	account := UUIDOf(AccountAdmin.Account)
 	var object string
 	var encryptedKey []byte
 	if err := w.Row(ctx, `SELECT a.object_key,r.artifact_key_sealed

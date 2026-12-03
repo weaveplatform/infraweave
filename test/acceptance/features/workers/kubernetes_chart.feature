@@ -15,7 +15,7 @@ Feature: The Kubernetes worker chart
   its controller to finalize them before Helm deletes the controller.
   Values the chart refuses, and references to Secrets that do not exist,
   fail the install before anything is created. Repositories are Gitea's;
-  the home key is space-admin on the account's top space.
+  the accountAdmin key is space-admin on the account's top space.
   ref: decision 0008
   ref: decision 0013
   ref: decision 0020
@@ -23,15 +23,15 @@ Feature: The Kubernetes worker chart
   Background:
     Given the owned Terraform Kubernetes API and namespace are ready
     And the canonical worker CRDs are established in the owned cluster
-    And a controller namespace "home" holds the home management key
-    And a controller namespace "other" holds the home management key
+    And a controller namespace "home" holds the accountAdmin management key
+    And a controller namespace "other" holds the accountAdmin management key
 
   @terraform @op:workerPoolCreate @op:workerPoolManaged @op:workerRegister @op:workerPoolDelete @op:runProposeLocalWorkspace @case:success
   Scenario: Two releases run real work side by side, survive an upgrade and a restart, and one drains as it uninstalls
     Given run Pods reach the scenario's servers, and the objects they sign, through the HTTPS front
     And the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first

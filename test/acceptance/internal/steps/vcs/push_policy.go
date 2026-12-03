@@ -83,7 +83,7 @@ func (s *pushSteps) requestPolicyJobs(ctx context.Context, want int) error {
 	if err != nil {
 		return err
 	}
-	raw, err := db.Query(ctx, `SELECT count(*) FROM jobs WHERE kind='vcs.evaluate_event' AND account_id=`+harness.Literal(harness.UUIDOf(harness.Home.Account))+`::uuid`)
+	raw, err := db.Query(ctx, `SELECT count(*) FROM jobs WHERE kind='vcs.evaluate_event' AND account_id=`+harness.Literal(harness.UUIDOf(harness.AccountAdmin.Account))+`::uuid`)
 	if err != nil {
 		return err
 	}

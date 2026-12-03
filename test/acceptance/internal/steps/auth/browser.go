@@ -40,11 +40,11 @@ type browserSteps struct {
 
 func (b *browserSteps) register(sc *godog.ScenarioContext) {
 	b.registerLoginIdentity(sc)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^two infraweave servers, A and B, on one database, with an operator key and an expensive budget of (\d+)$`,
 		b.serversWithBudget,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the browser signs in to "([a-z-]+)" as "([^"]+)" with the password "([^"]+)" through ([AB])$`,
 		b.signIn,
 	)
@@ -54,7 +54,7 @@ func (b *browserSteps) register(sc *godog.ScenarioContext) {
 	)
 	sc.Step(`^the browser holds the session cookie, HttpOnly, Secure, SameSite=Lax and Path=/$`,
 		b.holdsCookie)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the viewer through ([AB]) in the browser is the organization admin "([^"]+)", with no token$`,
 		b.viewerAdmin,
 	)
@@ -66,35 +66,35 @@ func (b *browserSteps) register(sc *godog.ScenarioContext) {
 		`^the browser's account switcher through ([AB]) lists (no account|"[^"]+")$`,
 		b.switcher,
 	)
-	sc.Step(`^the browser logs out through ([AB])$`, b.logout)
+	harness.ProcessOnly(sc, `^the browser logs out through ([AB])$`, b.logout)
 	sc.Step(`^the browser holds no session cookie$`, b.holdsNone)
 	sc.Step(
 		`^the browser's ended cookie answers 401 at the viewer through ([AB]) within a second$`,
 		b.endedRefused,
 	)
 	sc.Step(`^the viewer through ([AB]) in the browser answers (\d+)$`, b.viewerAnswers)
-	sc.Step(`^the browser's session lasts 10 hours from its sign-in and 10 hours idle$`, b.sessionLifetime)
-	sc.Step(`^(\d+ hours?) pass(?:es)? for the browser's session$`, b.ageSession)
+	harness.ProcessOnly(sc, `^the browser's session lasts 10 hours from its sign-in and 10 hours idle$`, b.sessionLifetime)
+	harness.ProcessOnly(sc, `^(\d+ hours?) pass(?:es)? for the browser's session$`, b.ageSession)
 	sc.Step(`^the browser's expired session is refused through ([AB]) within a second$`, b.expiredRefused)
 
-	sc.Step(`^the trail of "([a-z-]+)" holds the break-glass sign-ins "([^"]+)"$`, b.trail)
-	sc.Step(
-		`^the home account's member has a browser session, admitted to (home alone|home and sibling)(, with no role)?$`,
+	harness.ProcessOnly(sc, `^the trail of "([a-z-]+)" holds the break-glass sign-ins "([^"]+)"$`, b.trail)
+	harness.ProcessOnly(sc,
+		`^the accountAdmin account's member has a browser session, admitted to (accountAdmin alone|accountAdmin and otherAccount)(, with no role)?$`,
 		b.memberSession,
 	)
-	sc.Step(`^a member no account admits has a browser session$`, b.unadmitted)
-	sc.Step(`^the browser switches to the (home|sibling) account through ([AB])$`, b.switchTo)
+	harness.ProcessOnly(sc, `^a member no account admits has a browser session$`, b.unadmitted)
+	sc.Step(`^the browser switches to the (accountAdmin|otherAccount) account through ([AB])$`, b.switchTo)
 	sc.Step(
-		`^switching the browser to the (home|sibling|stranger) account through ([AB]) answers a (\d+) problem "([a-z-]+)"$`,
+		`^switching the browser to the (accountAdmin|otherAccount|otherOrg) account through ([AB]) answers a (\d+) problem "([a-z-]+)"$`,
 		b.switchRefused,
 	)
-	sc.Step(`^the account read through ([AB]) in the browser is the (home|sibling) account$`,
+	sc.Step(`^the account read through ([AB]) in the browser is the (accountAdmin|otherAccount) account$`,
 		b.account)
 	sc.Step(
 		`^the browser asks through ([AB]) for a CLI token sealed to a new RSA key, as token "(\w+)"$`,
 		b.cliToken,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^token "(\w+)" stands for an INFRAWEAVECTL session whose parent is the browser's, ending when it does$`,
 		b.cliSession,
 	)
@@ -436,23 +436,23 @@ func newSecret() (string, string) {
 	return v, hex.EncodeToString(h[:])
 }
 
-// memberSession seeds the home organization's member with a browser
-// session in the home account, admitted to the accounts named and, unless
-// noRole is set, space-admin on home's top space, as the member who
+// memberSession seeds the accountAdmin organization's member with a browser
+// session in the accountAdmin account, admitted to the accounts named and, unless
+// noRole is set, space-admin on accountAdmin's top space, as the member who
 // claimed it is, and has the browser hold its cookie.
 func (b *browserSteps) memberSession(ctx context.Context, admitted, noRole string) error {
 	db, err := b.w.Querier(ctx)
 	if err != nil {
 		return err
 	}
-	for _, t := range []harness.Tenant{harness.Home, harness.Sibling} {
+	for _, t := range []harness.Tenant{harness.AccountAdmin, harness.OtherAccount} {
 		if err := t.Seed(ctx, db); err != nil {
 			return err
 		}
 	}
-	accounts := []harness.Tenant{harness.Home}
-	if admitted == "home and sibling" {
-		accounts = append(accounts, harness.Sibling)
+	accounts := []harness.Tenant{harness.AccountAdmin}
+	if admitted == "accountAdmin and otherAccount" {
+		accounts = append(accounts, harness.OtherAccount)
 	}
 	var rows []string
 	for _, t := range accounts {
@@ -461,7 +461,7 @@ func (b *browserSteps) memberSession(ctx context.Context, admitted, noRole strin
 			harness.UUIDOf(
 				t.Account,
 			),
-			harness.UUIDOf(harness.Home.Org),
+			harness.UUIDOf(harness.AccountAdmin.Org),
 			harness.UUIDOf(harness.MemberID),
 		))
 	}
@@ -470,7 +470,7 @@ func (b *browserSteps) memberSession(ctx context.Context, admitted, noRole strin
 				created_by)
 			SELECT '%[1]s', gen_random_uuid(), 'user', '%[2]s', id, '%[1]s', 'binding', 'acceptance'
 			FROM roles WHERE account_id = '%[1]s' AND slug = 'space-admin';`,
-		harness.UUIDOf(harness.Home.Account), harness.UUIDOf(harness.MemberID))
+		harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(harness.MemberID))
 	if noRole != "" {
 		binding = ""
 	}
@@ -487,14 +487,14 @@ func (b *browserSteps) memberSession(ctx context.Context, admitted, noRole strin
 				'alice@example.com', date_trunc('second', now()) + interval '10 hours',
 				now() + interval '10 hours', '\x%[5]s');%[8]s%[7]s`,
 		harness.UUIDOf(
-			harness.Home.Org,
+			harness.AccountAdmin.Org,
 		),
 		harness.UUIDOf(harness.MemberID),
-		harness.UUIDOf(harness.Home.Account),
+		harness.UUIDOf(harness.AccountAdmin.Account),
 		harness.UUIDOf(harness.MemberSession),
 		hash,
 		strings.Join(rows, ", "),
-		harness.AuthzChanged(harness.Home.Account),
+		harness.AuthzChanged(harness.AccountAdmin.Account),
 		binding,
 	)); err != nil {
 		return err //nolint:wrapcheck // the querier names the query
@@ -503,14 +503,14 @@ func (b *browserSteps) memberSession(ctx context.Context, admitted, noRole strin
 	return nil
 }
 
-// unadmitted seeds a member of the home organization no account admits,
+// unadmitted seeds a member of the accountAdmin organization no account admits,
 // with a browser session of no account, and has the browser hold it.
 func (b *browserSteps) unadmitted(ctx context.Context) error {
 	db, err := b.w.Querier(ctx)
 	if err != nil {
 		return err
 	}
-	if err := harness.Home.Seed(ctx, db); err != nil {
+	if err := harness.AccountAdmin.Seed(ctx, db); err != nil {
 		return err
 	}
 	const bob, bobSession = "01KACME0000000000000000008", "01KACME0000000000000000009"
@@ -524,7 +524,7 @@ func (b *browserSteps) unadmitted(ctx context.Context) error {
 			VALUES ('%[1]s', '%[3]s', 'WEB', 'user', '%[2]s', '%[2]s', 'bob', 'Bob',
 				'bob@example.com', now() + interval '10 hours', now() + interval '10 hours', '\x%[4]s');`,
 		harness.UUIDOf(
-			harness.Home.Org,
+			harness.AccountAdmin.Org,
 		),
 		harness.UUIDOf(bob),
 		harness.UUIDOf(bobSession),
@@ -666,7 +666,7 @@ func openSealed(key *rsa.PrivateKey, sealed string) (string, error) {
 }
 
 // cliSession checks the token's session row: channel INFRAWEAVECTL, the
-// browser session its parent, the home account, and an exp that is the
+// browser session its parent, the accountAdmin account, and an exp that is the
 // parent's absolute end.
 func (b *browserSteps) cliSession(ctx context.Context, name string) error {
 	var c harness.APIClaims

@@ -33,16 +33,16 @@ type gitlabWebhookSteps struct {
 }
 
 func (s *gitlabWebhookSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^the GitLab webhook secret is kept privately$`, s.keepSecret)
-	sc.Step(`^GitLab sends an? "([^"]+)" delivery "(\w+)" for integration "(\w+)" with "(current|wrong|missing)" token through ([AB])$`, s.send)
+	harness.ProcessOnly(sc, `^the GitLab webhook secret is kept privately$`, s.keepSecret)
+	harness.ProcessOnly(sc, `^GitLab sends an? "([^"]+)" delivery "(\w+)" for integration "(\w+)" with "(current|wrong|missing)" token through ([AB])$`, s.send)
 	sc.Step(`^GitLab explicitly resends delivery "(\w+)" for integration "(\w+)" through ([AB])$`, s.resend)
-	sc.Step(`^GitLab delivery "(\w+)" for integration "(\w+)" retains exact bytes and the body HMAC$`, s.retained)
-	sc.Step(`^GitLab delivery "(\w+)" for integration "(\w+)" is eventually dispatched$`, s.dispatched)
-	sc.Step(`^GitLab delivery "(\w+)" for integration "(\w+)" eventually records a safe parse failure$`, s.parseFailure)
-	sc.Step(`^GitLab integration "(\w+)" retains exactly (\d+) deliver(?:y|ies)$`, s.count)
+	harness.ProcessOnly(sc, `^GitLab delivery "(\w+)" for integration "(\w+)" retains exact bytes and the body HMAC$`, s.retained)
+	harness.ProcessOnly(sc, `^GitLab delivery "(\w+)" for integration "(\w+)" is eventually dispatched$`, s.dispatched)
+	harness.ProcessOnly(sc, `^GitLab delivery "(\w+)" for integration "(\w+)" eventually records a safe parse failure$`, s.parseFailure)
+	harness.ProcessOnly(sc, `^GitLab integration "(\w+)" retains exactly (\d+) deliver(?:y|ies)$`, s.count)
 	sc.Step(`^GitLab made exactly (\d+) webhook attempts$`, s.attempts)
-	sc.Step(`^GitLab webhook processing starts no run or evaluation job and makes no provider request$`, s.noEffects)
-	sc.Step(`^no GitLab webhook token reaches retained rows or server logs$`, s.noLeaks)
+	harness.ProcessOnly(sc, `^GitLab webhook processing starts no run or evaluation job and makes no provider request$`, s.noEffects)
+	harness.ProcessOnly(sc, `^no GitLab webhook token reaches retained rows or server logs$`, s.noLeaks)
 }
 
 func (s *gitlabWebhookSteps) keepSecret() error {

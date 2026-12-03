@@ -15,7 +15,7 @@ Feature: A task force-unlocks a managed state workspace
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
@@ -43,7 +43,7 @@ Feature: A task force-unlocks a managed state workspace
     And the worker reports the run "holder" succeeded in INITIALIZING through B
     And <locks> stopped-server locks of the run "holder" are seeded on its default workspace
     And token "h" sends "POST /api/v1/tofu-workspaces/search" with '{"predicates":[{"field":"stack","constraint":{"stringEquals":["infra"]}}]}' through A
-    Then the answer's Tofu workspaces are "default locked by the home key"
+    Then the answer's Tofu workspaces are "default locked by the accountAdmin key"
     When token "h" sends "POST /api/v1/stacks/infra/tasks" with '{"command":"<tool> force-unlock -force {lock}"}' through A
     Then it answers 201
     And the answer's id names "task"
@@ -94,7 +94,7 @@ Feature: A task force-unlocks a managed state workspace
     And the workspace has no broken-lock records
     And the task "holder" records no release of exactly the seeded LockInfo
     When token "h" sends "POST /api/v1/tofu-workspaces/search" with '{"predicates":[{"field":"stack","constraint":{"stringEquals":["infra"]}}]}' through A
-    Then the answer's Tofu workspaces are "default locked by the home key"
+    Then the answer's Tofu workspaces are "default locked by the accountAdmin key"
 
     @terraform
     Examples: Terraform

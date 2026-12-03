@@ -55,6 +55,7 @@
   "platform": {
     "provider": "aws",
     "publicUrl": "https://aws.lab.example.test",
+    "caFile": "/lab/run/platform/pki/gitea-ca.pem",
     "organization": "iwlab-0000000000",
     "account": "lab",
     "keyFiles": {

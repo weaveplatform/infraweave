@@ -34,19 +34,19 @@ Feature: Features the installation switches off
   @op:apiKeyUser @case:denial
   Scenario: A key's first use beyond Starter's seats limit is refused
     Given two infraweave servers, A and B, on one database
-    And the home organization is on the Starter tier with billing on, its 10 seats taken
-    Then the sibling key's first use through B answers a 403 problem "limit-reached"
+    And the accountAdmin organization is on the Starter tier with billing on, its 10 seats taken
+    Then the otherAccount key's first use through B answers a 403 problem "limit-reached"
     And the problem names the limit "seats" of the organization at 10
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
 
   @op:tierFeatures @case:success
   Scenario: The entitlement lists the organization's tier and grants
     Given two infraweave servers, A and B, on one database, with an operator key
     When the operator key is exchanged through A for token "op"
-    And the home key is exchanged through B for token "h"
+    And the accountAdmin key is exchanged through B for token "h"
     And token "op" creates the tier "Gold" with the feature "usage" through A
-    And token "op" gives the home organization the tier "Gold" through A
-    And token "op" grants the home organization the feature "stacks" through A
+    And token "op" gives the accountAdmin organization the tier "Gold" through A
+    And token "op" grants the accountAdmin organization the feature "stacks" through A
     And token "op" turns billing on through A
     Then "GET /api/v1/tier-features" through B with token "h" eventually answers '{"items":["stacks","usage"]}'
 

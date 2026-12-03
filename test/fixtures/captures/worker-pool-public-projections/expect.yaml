@@ -167,7 +167,7 @@ handoffs:
   "/exchanges/3/response/data/publicWorkerPool/usersCount":
     classification: rest
     owner: https://github.com/weaveplatform/infraweave/issues/744
-    detail: "The public pool's users are the replay account's stacks that select no private pool, as its home key reads them; the captured zero is an account with none."
+    detail: "The public pool's users are the replay account's stacks that select no private pool, as its accountAdmin key reads them; the captured zero is an account with none."
   "/exchanges/4/response/data/publicWorkerPool/searchSchedulableRunsSuggestions/filteredCount":
     classification: rest
     owner: https://github.com/weaveplatform/infraweave/issues/744
@@ -175,11 +175,11 @@ handoffs:
   "/exchanges/6/response/data/publicWorkerPool/usersCount":
     classification: rest
     owner: https://github.com/weaveplatform/infraweave/issues/744
-    detail: "The public pool's users are the replay account's stacks that select no private pool, as its home key reads them; the captured zero is an account with none."
+    detail: "The public pool's users are the replay account's stacks that select no private pool, as its accountAdmin key reads them; the captured zero is an account with none."
   "/exchanges/7/response/data/publicWorkerPool/searchUsersSuggestions/filteredCount":
     classification: rest
     owner: https://github.com/weaveplatform/infraweave/issues/744
-    detail: "The public pool's users are the replay account's stacks that select no private pool, as its home key reads them; the captured zero is an account with none."
+    detail: "The public pool's users are the replay account's stacks that select no private pool, as its accountAdmin key reads them; the captured zero is an account with none."
   "/exchanges/0/response/data/searchWorkerPools/edges":
     classification: rest
     owner: https://github.com/weaveplatform/infraweave/issues/744
@@ -191,7 +191,7 @@ handoffs:
   "/exchanges/6/response/data/publicWorkerPool/searchUsers/edges":
     classification: rest
     owner: https://github.com/weaveplatform/infraweave/issues/744
-    detail: "The public pool's users are the replay account's stacks that select no private pool, as its home key reads them; the captured zero is an account with none."
+    detail: "The public pool's users are the replay account's stacks that select no private pool, as its accountAdmin key reads them; the captured zero is an account with none."
   "/exchanges/8/response/data/workerPools":
     classification: rest
     owner: https://github.com/weaveplatform/infraweave/issues/744
@@ -215,7 +215,7 @@ handoffs:
   "/exchanges/6/response/data/publicWorkerPool/searchUsers/pageInfo/hasNextPage":
     classification: rest
     owner: https://github.com/weaveplatform/infraweave/issues/744
-    detail: "The public pool's users are the replay account's stacks that select no private pool, as its home key reads them; the captured zero is an account with none."
+    detail: "The public pool's users are the replay account's stacks that select no private pool, as its accountAdmin key reads them; the captured zero is an account with none."
   "/exchanges/4/response/data/publicWorkerPool/searchSchedulableRunsSuggestions/fields/0/name":
     classification: rest
     owner: https://github.com/weaveplatform/infraweave/issues/744

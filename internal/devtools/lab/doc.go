@@ -61,9 +61,10 @@
 // and evidence hold the run directory's records and what may be published
 // from it; command runs an external command within its bound, terraform
 // runs one owned Terraform stage, and kube reads, diagnoses and cleans a
-// suite's Kubernetes cluster. platform is what a suite runs on, and run's
-// Registry holds containers and dockerservices, the subpackages of those
-// names.
+// suite's Kubernetes cluster. onboard creates and removes a deployed
+// platform's lab organizations, accounts, run space and keys through its
+// public API. platform is what a suite runs on, and run's Registry holds
+// containers and dockerservices, the subpackages of those names.
 //
 // # Input and output
 //

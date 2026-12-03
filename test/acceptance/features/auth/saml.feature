@@ -34,9 +34,9 @@ Feature: Sign-in through an organization's SAML provider
     Given two infraweave servers, A and B, on one database, trusting the scenario's SAML identity provider
 
   Scenario: A PERSISTENT NameID signs a member in on one replica and its Teams reach the account it enters
-    Given the home organization has the SAML provider "adfs" with the NameID format "PERSISTENT", enabled with the admin login "root"
-    And the home key is exchanged through A for token "h"
-    And the member "nora" is invited to the home account
+    Given the accountAdmin organization has the SAML provider "adfs" with the NameID format "PERSISTENT", enabled with the admin login "root"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the member "nora" is invited to the accountAdmin account
     And the provider "adfs" signs in "nora" next with the claims '{"Teams":["ops","dev"]}'
     When the browser starts signing in through the provider "adfs" at A with "return_to=%2Fstacks"
     And the provider sends the browser back to B
@@ -44,7 +44,7 @@ Feature: Sign-in through an organization's SAML provider
     And the browser's session is "nora"'s, signed in through "adfs" with the teams "ops,dev"
     And the member "nora" is active with 1 identity
     And the identity provider asked for PERSISTENT NameIDs in requests signed with RSA-SHA256
-    When the browser switches to the home account through B
+    When the browser switches to the accountAdmin account through B
     And the browser sends "GET /api/v1/viewer" through A
     Then the answer's teams is '["ops","dev"]'
     And the answer's identityProvider is '"SAML"'
@@ -52,7 +52,7 @@ Feature: Sign-in through an organization's SAML provider
     Then the answer's latestGroups is '["ops","dev"]'
 
   Scenario: A TRANSIENT NameID signs in by the mapped subject attribute, and a Response without it is refused
-    Given the home organization has the SAML provider "adfs" with the NameID format "TRANSIENT", enabled with the admin login "root"
+    Given the accountAdmin organization has the SAML provider "adfs" with the NameID format "TRANSIENT", enabled with the admin login "root"
     And the provider "adfs" takes the subject from the claim "uid"
     And the provider "adfs" signs in "transient-1" next with the claims '{"uid":"u-42","Teams":["ops"]}'
     When the browser signs in through the provider "adfs" at A
@@ -68,7 +68,7 @@ Feature: Sign-in through an organization's SAML provider
     And 2 sessions were signed in through "adfs"
 
   Scenario Outline: A Response with the fault "<fault>" is refused and signs no one in
-    Given the home organization has the SAML provider "adfs" with the NameID format "PERSISTENT", enabled with the admin login "root"
+    Given the accountAdmin organization has the SAML provider "adfs" with the NameID format "PERSISTENT", enabled with the admin login "root"
     And the provider "adfs" signs in "mallory" next with the fault "<fault>"
     When the browser starts signing in through the provider "adfs" at A
     And the provider sends the browser back to B
@@ -83,7 +83,7 @@ Feature: Sign-in through an organization's SAML provider
       | expired              |
 
   Scenario: An assertion accepted on one replica is refused on the other, and a Response is consumed once, only by its browser
-    Given the home organization has the SAML provider "adfs" with the NameID format "PERSISTENT", enabled with the admin login "root"
+    Given the accountAdmin organization has the SAML provider "adfs" with the NameID format "PERSISTENT", enabled with the admin login "root"
     And the provider "adfs" signs in "nora" next with the claims '{}'
     And the browser signs in through the provider "adfs" at A
     And the provider "adfs" signs in "nora" next with the fault "replayed-assertion"
@@ -102,13 +102,13 @@ Feature: Sign-in through an organization's SAML provider
     And 2 sessions were signed in through "adfs"
 
   Scenario: An unsolicited Response starts a sign-in through the provider its issuer names
-    Given the home organization has the SAML provider "adfs" with the NameID format "PERSISTENT", enabled with the admin login "root"
+    Given the accountAdmin organization has the SAML provider "adfs" with the NameID format "PERSISTENT", enabled with the admin login "root"
     When the identity provider posts an unsolicited Response for "nora" to A
     Then the sign-in sends the browser with 303 to "/auth/login/acme/{adfs}"
     And no session was signed in through "adfs"
 
   Scenario: The service provider's metadata publishes no encryption key, and its signing key is sealed
-    Given the home organization has the SAML provider "adfs" with the NameID format "PERSISTENT", disabled
+    Given the accountAdmin organization has the SAML provider "adfs" with the NameID format "PERSISTENT", disabled
     Then the service provider metadata through B names its assertion consumer service and no encryption key
     And the provider "adfs"'s signing key is sealed and no setting holds it
     When the browser starts signing in through the provider "adfs" at A
@@ -116,9 +116,9 @@ Feature: Sign-in through an organization's SAML provider
 
   @op:samlSettings @op:samlCreate @op:samlUpdate @op:samlDelete @case:success
   Scenario: An organization admin replaces the SAML settings, enables them with a first sign-in, maps the groups attribute and unlinks single sign-on
-    Given the home organization has the SAML provider "adfs" with the NameID format "PERSISTENT", enabled with the admin login "root"
-    And the home account's member has a browser session, admitted to home alone
-    And the home account's member holds organization-admin
+    Given the accountAdmin organization has the SAML provider "adfs" with the NameID format "PERSISTENT", enabled with the admin login "root"
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the accountAdmin account's member holds organization-admin
     And the browser asks through A for a CLI token sealed to a new RSA key, as token "adm"
     When token "adm" sends "GET /api/v1/saml/settings" through B
     Then the answer's adminLogin is '"root"'
@@ -142,7 +142,7 @@ Feature: Sign-in through an organization's SAML provider
     And the provider sends the browser back to A
     Then the sign-in sends the browser to "/"
     And the provider "okta" is enabled with the admin login "ada"
-    And the home organization's trail holds 1 "identity_provider.enable" entry
+    And the accountAdmin organization's trail holds 1 "identity_provider.enable" entry
     When token "adm" sends "GET /api/v1/has-sso" through B
     Then the answer is 'true'
     When token "adm" sends "PUT /api/v1/saml" with '{"claimMapping":{"entries":[{"name":"groups","value":"memberOf"}]}}' through A
@@ -161,8 +161,8 @@ Feature: Sign-in through an organization's SAML provider
 
   @op:samlSettings @op:samlCreate @op:samlUpdate @op:samlDelete @case:denial
   Scenario: An account admin without the organization role is refused every SAML operation, and a tier without saml-sso refuses the settings and the sign-in
-    Given the home organization has the SAML provider "adfs" with the NameID format "PERSISTENT", enabled with the admin login "root"
-    And the home account's member has a browser session, admitted to home alone
+    Given the accountAdmin organization has the SAML provider "adfs" with the NameID format "PERSISTENT", enabled with the admin login "root"
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
     When the browser sends "GET /api/v1/saml/settings" through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"ORGANIZATION_ADMIN"'
@@ -173,11 +173,11 @@ Feature: Sign-in through an organization's SAML provider
     When the browser sends "DELETE /api/v1/saml" through B
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"ORGANIZATION_ADMIN"'
-    And the home organization's trail holds 0 "identity_provider.delete" entries
-    Given the home account's member holds organization-admin
+    And the accountAdmin organization's trail holds 0 "identity_provider.delete" entries
+    Given the accountAdmin account's member holds organization-admin
     And the operator key is exchanged through A for token "op"
     When token "op" creates the tier "Gold" with the feature "account-settings" through A
-    And token "op" gives the home organization the tier "Gold" through A
+    And token "op" gives the accountAdmin organization the tier "Gold" through A
     And token "op" turns billing on through A
     Then the browser's "GET /api/v1/saml/settings" with '' through B eventually answers a 403 problem "feature-not-in-tier"
     And the problem names the feature "saml-sso"
@@ -185,9 +185,9 @@ Feature: Sign-in through an organization's SAML provider
 
   @op:samlSettings @op:samlCreate @op:samlUpdate @op:samlDelete @case:failure
   Scenario: A second SAML provider, aggregate, unparseable or plain-http metadata, an unreachable URL, a missing subject mapping and an invalid claim mapping are refused
-    Given the home organization has the SAML provider "adfs" with the NameID format "PERSISTENT", enabled with the admin login "root"
-    And the home account's member has a browser session, admitted to home alone
-    And the home account's member holds organization-admin
+    Given the accountAdmin organization has the SAML provider "adfs" with the NameID format "PERSISTENT", enabled with the admin login "root"
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the accountAdmin account's member holds organization-admin
     When the browser sends "POST /api/v1/saml" with '{"metadata":"{saml metadata url}","dynamic":true,"nameIDFormat":"PERSISTENT"}' through A
     Then it answers a 409 problem "already-exists"
     When the browser sends "PUT /api/v1/saml" with '{"claimMapping":{"entries":[{"name":"teams","value":"memberOf"}]}}' through B
@@ -218,4 +218,4 @@ Feature: Sign-in through an organization's SAML provider
     Then it answers a 404 problem "not-found"
     When the browser sends "DELETE /api/v1/saml" through B
     Then it answers a 404 problem "not-found"
-    And the home organization's trail holds 0 "identity_provider.create" entries
+    And the accountAdmin organization's trail holds 0 "identity_provider.create" entries

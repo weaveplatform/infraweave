@@ -8,7 +8,7 @@ Feature: A run's CPU profile of a state downloads once its worker records it
   logs were deleted. Here the scenario is the worker. The run's in-run API
   token does not read the profile. The release indexes serve the recorded
   fixtures, so the run's specification names a Terraform release. The
-  home key is space-admin on the account's top space; the member key holds
+  accountAdmin key is space-admin on the account's top space; the noRole key holds
   no binding. Stack infra lives in legacy and runs on the pool.
   ref: decision 0008
   ref: decision 0016
@@ -16,9 +16,9 @@ Feature: A run's CPU profile of a state downloads once its worker records it
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
-    And the member key is exchanged through A for token "m"
+    And the noRole key is exchanged through A for token "m"
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:
       | main.tf | terraform {} |

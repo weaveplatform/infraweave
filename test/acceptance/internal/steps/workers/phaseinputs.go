@@ -55,9 +55,9 @@ const outputPattern = `"((?:[^"\\]|\\.)*)"`
 func (l *launcherSteps) registerPhaseInputs(sc *godog.ScenarioContext) {
 	sc.Step(`^the launchers started from now on receive the phase-scoped inputs$`,
 		func() { l.phaseInputs = true })
-	sc.Step(`^the run "(\w+)"'s container executes the vendor "(\w+)" with the tool "(\w+)" `+
+	harness.ProcessOnly(sc, `^the run "(\w+)"'s container executes the vendor "(\w+)" with the tool "(\w+)" `+
 		`and carries no phase-scoped value$`, l.container)
-	sc.Step(`^the launcher "(\w+)" logged the run "(\w+)"'s container on the runtime "(\w+)" `+
+	harness.ProcessOnly(sc, `^the launcher "(\w+)" logged the run "(\w+)"'s container on the runtime "(\w+)" `+
 		`executing the vendor "(\w+)" with the tool "(\w+)" of the (release|image), and no phase-scoped value$`,
 		func(name, run, runtime, vendor, tool, source string) error {
 			ln := l.launchers[name]
@@ -66,7 +66,7 @@ func (l *launcherSteps) registerPhaseInputs(sc *godog.ScenarioContext) {
 			}
 			return started(l.w.IDs[run], runtime, vendor, tool, source, ln.srv)
 		})
-	sc.Step(`^the launcher "(\w+)" logged the run "(\w+)"'s runner output `+outputPattern+`$`,
+	harness.ProcessOnly(sc, `^the launcher "(\w+)" logged the run "(\w+)"'s runner output `+outputPattern+`$`,
 		func(name, run, want string) error {
 			ln := l.launchers[name]
 			if ln == nil || ln.srv == nil {
@@ -212,12 +212,12 @@ func (c *controllerSteps) registerPhaseInputs(sc *godog.ScenarioContext) {
 	sc.Step(`^the Managed WorkerPool "(\w+)" of capacity (\d+) in the space "(\w+)", `+
 		`with the phase-scoped inputs, is applied in "(\w+)"$`, c.withInputs)
 	sc.Step(`^the run "(\w+)" ran in Pods labelled with the vendor "(\w+)" and the tool "(\w+)"$`, c.labelled)
-	sc.Step(`^a worker controller logged the run "(\w+)"'s container on the runtime "(\w+)" `+
+	harness.ProcessOnly(sc, `^a worker controller logged the run "(\w+)"'s container on the runtime "(\w+)" `+
 		`executing the vendor "(\w+)" with the tool "(\w+)" of the (release|image), and no phase-scoped value$`,
 		func(run, runtime, vendor, tool, source string) error {
 			return started(c.w.IDs[run], runtime, vendor, tool, source, slices.Concat(c.running, c.killed)...)
 		})
-	sc.Step(`^a worker controller logged the run "(\w+)"'s runner output `+outputPattern+`$`,
+	harness.ProcessOnly(sc, `^a worker controller logged the run "(\w+)"'s runner output `+outputPattern+`$`,
 		func(run, want string) error {
 			return logged(c.w.IDs[run], want, slices.Concat(c.running, c.killed)...)
 		})

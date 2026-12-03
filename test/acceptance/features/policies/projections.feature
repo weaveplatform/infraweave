@@ -9,9 +9,9 @@ Feature: Policy page projections compose served public operations
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database, with an operator key
     And the operator key is exchanged through A for token "op"
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
-    And the member key is exchanged through A for token "m"
+    And the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And a certificate signing request for a P-256 key is kept as "csr"
@@ -25,8 +25,8 @@ Feature: Policy page projections compose served public operations
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Hidden","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"{team}"},"manageState":false}' through A
     And token "h" eventually reads the stack "infra" tracking the commit kept as "seed" through A
 
-    And the member key is exchanged through B for token "m"
-    And the sibling key is exchanged through A for token "s"
+    And the noRole key is exchanged through B for token "m"
+    And the otherAccount key is exchanged through A for token "s"
 
   @op:policy @case:success
   Scenario: Policy views project real retained counts and safe committed metadata
@@ -51,7 +51,7 @@ Feature: Policy page projections compose served public operations
     And the answer's name is '"Current projection name"'
     And the answer's description is '"Current projection description"'
     And token "h" reads stack "infra" and attachment "attachment" for policy "guard" with committed history through B
-    Given the member key is space-reader on the space "legacy"
+    Given the noRole key is space-reader on the space "legacy"
     Then token "m" eventually reads policy "guard" with "retained" evidence projections and 1 visible attachments through A
     And token "m" reads stack "infra" and attachment "attachment" for policy "guard" with committed history through B
     And token "m" cannot open the raw sample of policy "guard" through A
@@ -82,7 +82,7 @@ Feature: Policy page projections compose served public operations
     And it answers 201
     And the answer's id names "guard"
     Then token "h" eventually reads policy "guard" with 2 visible attachments and empty evidence through B
-    Given the member key is space-reader on the space "legacy"
+    Given the noRole key is space-reader on the space "legacy"
     Then token "m" eventually reads policy "guard" with 1 visible attachments and empty evidence through A
     When token "h" sends "PATCH /api/v1/policies/{guard}" with '{"space":"{team}"}' through B
     Then it answers 200

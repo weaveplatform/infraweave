@@ -14,11 +14,11 @@ Feature: Organization identity providers
 
   Background:
     Given two infraweave servers, A and B, on one database, with an operator key
-    And the home account's member has a browser session, admitted to home alone
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
 
   @op:organizationIdentityProviderCreate @op:organizationIdentityProviders @case:success
   Scenario: An organization admin creates an OIDC, a SAML and a GitHub OAuth provider, each disabled and its kind's default
-    Given the home account's member holds organization-admin
+    Given the accountAdmin account's member holds organization-admin
     When the browser sends "POST /api/v1/organization/identity-providers" with '{"kind":"OIDC","name":"okta","secret":"oidc-client-secret","settings":{"identityProviderHost":"https://acme.okta.com","clientId":"infraweave"}}' through A
     Then it answers 201
     And the answer is the identity provider "okta"
@@ -39,11 +39,11 @@ Feature: Organization identity providers
     And the identity provider "github"'s secret is sealed, never "github-client-secret"
     And no answer of the scenario names "oidc-client-secret"
     And no answer of the scenario names "github-client-secret"
-    And the home organization's trail holds 3 "identity_provider.create" entries
+    And the accountAdmin organization's trail holds 3 "identity_provider.create" entries
 
   @op:organizationIdentityProviderSetDefault @op:organizationIdentityProviderUpdate @op:organizationIdentityProviderDelete @op:organizationIdentityProviders @case:success
   Scenario: A second provider becomes the default, deleting the default promotes the oldest, and deleting a provider ends its sessions on every replica
-    Given the home account's member holds organization-admin
+    Given the accountAdmin account's member holds organization-admin
     When the browser sends "POST /api/v1/organization/identity-providers" with '{"kind":"OIDC","name":"okta","secret":"s1","settings":{"identityProviderHost":"https://acme.okta.com","clientId":"a"}}' through A
     Then the answer is the identity provider "okta"
     When the browser sends "POST /api/v1/organization/identity-providers" with '{"kind":"OIDC","name":"entra","secret":"s2","settings":{"identityProviderHost":"https://login.microsoftonline.com/acme/v2.0","clientId":"b"}}' through B
@@ -71,14 +71,14 @@ Feature: Organization identity providers
     Then it answers 200
     And the identity provider "auth0" holds 0 identities
     And the browser's session is refused through B within a second
-    And the home organization's trail holds 1 "identity_provider.set_default" entry
-    And the home organization's trail holds 1 "identity_provider.update" entry
-    And the home organization's trail holds 2 "identity_provider.delete" entries
+    And the accountAdmin organization's trail holds 1 "identity_provider.set_default" entry
+    And the accountAdmin organization's trail holds 1 "identity_provider.update" entry
+    And the accountAdmin organization's trail holds 2 "identity_provider.delete" entries
     And no answer of the scenario names "rotated"
 
   @op:organizationIdentityProviderCreate @op:organizationIdentityProviderUpdate @op:organizationIdentityProviderDelete @op:organizationIdentityProviderSetDefault @op:organizationIdentityProviders @case:failure
   Scenario: Invalid settings, an immutable setting and an unknown provider are refused, naming the field
-    Given the home account's member holds organization-admin
+    Given the accountAdmin account's member holds organization-admin
     When the browser sends "POST /api/v1/organization/identity-providers" with '{"kind":"OIDC","name":"okta","secret":"s","settings":{"identityProviderHost":"http://acme.okta.com","clientId":"a"}}' through A
     Then it answers a 422 problem "validation-failed"
     And the problem's detail names "settings.identityProviderHost"
@@ -113,7 +113,7 @@ Feature: Organization identity providers
     Then it answers a 404 problem "not-found"
     When the browser sends "POST /api/v1/organization/identity-providers/not-an-id/default" through A
     Then it answers a 404 problem "not-found"
-    And the home organization's trail holds 1 "identity_provider.create" entry
+    And the accountAdmin organization's trail holds 1 "identity_provider.create" entry
 
   @op:organizationIdentityProviders @op:organizationIdentityProviderCreate @op:organizationIdentityProviderUpdate @op:organizationIdentityProviderDelete @op:organizationIdentityProviderSetDefault @case:denial
   Scenario: An account admin without the organization role is refused every identity provider operation
@@ -132,10 +132,10 @@ Feature: Organization identity providers
 
   @op:organizationIdentityProviderCreate @case:denial
   Scenario: A tier without saml-sso or oidc-sso refuses those kinds, and admits a GitHub OAuth provider
-    Given the home account's member holds organization-admin
+    Given the accountAdmin account's member holds organization-admin
     And the operator key is exchanged through A for token "op"
     When token "op" creates the tier "Gold" with the feature "organization" through A
-    And token "op" gives the home organization the tier "Gold" through A
+    And token "op" gives the accountAdmin organization the tier "Gold" through A
     And token "op" turns billing on through A
     Then the browser's "POST /api/v1/organization/identity-providers" with '{"kind":"SAML","name":"adfs","settings":{"idpMetadataURL":"https://adfs.acme.example/md","nameIDFormat":"PERSISTENT"}}' through B eventually answers a 403 problem "feature-not-in-tier"
     And the problem names the feature "saml-sso"

@@ -31,10 +31,17 @@
 // GOCOVERDIR of their own below the coverage directory, from which
 // infraweave-lab run --record-features writes the feature map.
 // TestE2EFeatures runs the same features against the deployment of an
-// infraweave-lab suite run, which INFRAWEAVE_LAB_MANIFEST names; without
-// the manifest or a Docker daemon it fails rather than skips.
-// infraweave-lab run runs TestAccFeatures for a suite on platform
-// containers and TestE2EFeatures for every other.
+// infraweave-lab suite run, which INFRAWEAVE_LAB_MANIFEST names, on the
+// target its suite file names; without the manifest or a Docker daemon it
+// fails rather than skips. infraweave-lab run runs TestAccFeatures for a
+// suite on platform containers and TestE2EFeatures for every other. On a deployed target the @target:deployed scenarios run
+// against one server at its public URL; a selected scenario that uses a
+// process-only step is refused, naming the step, before any starts.
+// TestUnitDeployedFeaturesUseNoProcessOnlyStep holds every
+// @target:deployed scenario to that, and
+// TestAccDeployedServerImagePassesTheDeployedFeaturesAndKeepsNothing runs
+// them against a container of the server image and reads back that they
+// left nothing.
 // INFRAWEAVE_ACCEPT_PROGRESS=1 also writes incremental, body-free progress to
 // out/progress.jsonl, retaining completed boundaries if the process times out.
 //

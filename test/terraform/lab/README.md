@@ -101,7 +101,7 @@ writes it with `WriteDeployment`; its schema is 2:
 | `kubernetes` | the k3s container, endpoint, owned namespace and private kubeconfig file | `kubecluster` suites |
 | `vcs` | `publicUrl`, `webhookListen`, `hookJournals`, `terraformRoot`, and for GitHub `github.ready` and `github.parkedUrl` | `vcs` suites, from the private file `--vcs` names |
 | `workers` | per cloud: provider, owner, suite, cluster ID, namespace and its UID, pool names | managed cloud suites |
-| `platform` | provider, public URL, organization, account, and `keyFiles`, each tenant's private API key file | managed cloud suites |
+| `platform` | provider, public URL, `caFile`, the certificate authority the URL is verified against beside the system roots, organization, account, and `keyFiles`, each tenant's private API key file | managed cloud suites |
 
 Decoding is strict: an unknown key in any section, another schema, an owner
 outside `iw-lab-*`, a suite the catalog in `test/lab/suites` does not define,
@@ -368,8 +368,10 @@ with each Managed pool's `spec.account`, and the top space's slug from
 journaled before it can leave something behind. Every deployment's `server`
 is the platform's origin, and setup puts the controller key in the
 `management_credentials_ref` Secret. The manifest's `platform` section names
-the origin, organization, account and, under `keyFiles`, the admin key file
-the runner signs in with.
+the origin, the run's own certificate authority as `caFile`, which the
+acceptance suite trusts beside the system roots that verify the cloud's
+public certificate, the organization, the account and, under `keyFiles`,
+the admin key file the runner signs in with.
 
 ### Setup between the stages
 

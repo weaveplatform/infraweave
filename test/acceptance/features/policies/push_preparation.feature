@@ -8,7 +8,7 @@ Feature: Push selection remains authoritative after preparation
 
   Scenario: A late policy on a headless GitHub comment fails with durable feedback
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a "GitHub" plan-comment stack "infra" using "terraform" with labels '[]'
     And the event fixture sends request "request" through A
     And event delivery "request" settles with 0 new runs

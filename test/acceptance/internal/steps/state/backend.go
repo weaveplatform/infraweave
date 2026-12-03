@@ -95,7 +95,7 @@ var tools = map[string]struct {
 func (b *backendSteps) register(sc *godog.ScenarioContext) {
 	b.runs, b.procs = map[string]*takenRun{}, map[string]*process{}
 	sc.After(b.end)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the worker takes over the run "(\w+)" with token "(\w+)" and the key of "(\w+)", checking out "(\w+)", through ([AB])$`,
 		b.takeOver,
 	)

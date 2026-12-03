@@ -18,7 +18,7 @@ Feature: MFA with security keys and the organization's session lifetime
 
   Background:
     Given two infraweave servers, A and B, on one database, trusting the scenario's OIDC issuers, with an expensive budget of 200
-    And the home organization has the OIDC provider "okta" at the in-process issuer, enabled with the admin login "root"
+    And the accountAdmin organization has the OIDC provider "okta" at the in-process issuer, enabled with the admin login "root"
     And the password "correct horse" hashed by infraweave auth hash-password
     And the operator key is exchanged through A for token "op"
     And token "op" sets the break-glass login of "acme" to "admin" through A
@@ -33,7 +33,7 @@ Feature: MFA with security keys and the organization's session lifetime
     And the browser registers the RSA-2048 security key "spare" through B
     And the browser sends "GET /api/v1/security-keys" through A
     Then the answer lists the security keys "yubi,spare"
-    And the home organization's trail holds 2 "security_key.create" entries
+    And the accountAdmin organization's trail holds 2 "security_key.create" entries
     When the browser asserts with the security key "yubi" through B
     Then the assertion sends the browser to ""
     And the browser's session records a security key assertion
@@ -46,7 +46,7 @@ Feature: MFA with security keys and the organization's session lifetime
     Then the assertion sends the browser to "/"
     When the browser sends "POST /api/v1/account/toggle-enforcing-mfa" through A
     Then the answer is 'true'
-    And the home organization's trail holds 1 "organization.mfa_enforce" entry
+    And the accountAdmin organization's trail holds 1 "organization.mfa_enforce" entry
     When the browser sends "GET /api/v1/enforce-mfa" through B
     Then the answer is 'true'
     When the browser sends "PATCH /api/v1/organization" with '{"sessionMaxAge":7200,"sessionIdleTimeout":600}' through A

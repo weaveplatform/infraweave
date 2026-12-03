@@ -25,11 +25,11 @@ type deploymentSteps struct {
 }
 
 func (s *deploymentSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^a "(GitHub|GitLab)" deployment stack "([^"]+)" using "(terraform|opentofu)" with labels '([^']*)'$`, s.stack)
+	harness.ProcessOnly(sc, `^a "(GitHub|GitLab)" deployment stack "([^"]+)" using "(terraform|opentofu)" with labels '([^']*)'$`, s.stack)
 	sc.Step(`^the "(GitHub|GitLab)" deployment API loses its next successful create response$`, s.loseCreate)
 	sc.Step(`^the deployment repository changes its resource input to "([^"]+)" as commit "(\w+)"$`, s.change)
-	sc.Step(`^deployment events for run "(\w+)" have settled$`, s.settled)
-	sc.Step(`^a deployment report for run "(\w+)" succeeded after retry$`, s.retried)
+	harness.ProcessOnly(sc, `^deployment events for run "(\w+)" have settled$`, s.settled)
+	harness.ProcessOnly(sc, `^a deployment report for run "(\w+)" succeeded after retry$`, s.retried)
 	sc.Step(`^the "(GitHub|GitLab)" repository has exactly (\d+) native deployments and (\d+) environments$`, s.counts)
 	sc.Step(`^the "(GitHub|GitLab)" deployment for run "(\w+)" on commit "(\w+)" in environment "([^"]+)" has statuses "([^"]+)"$`, s.statuses)
 }
@@ -163,7 +163,7 @@ SELECT 1 FROM event_consumptions c WHERE c.account_id=e.account_id AND c.event_i
 (SELECT count(*) FROM jobs j WHERE j.account_id=$1 AND j.state<>'succeeded' AND
 ((j.kind='events.consume' AND j.payload->>'consumer'='events.sinks') OR j.kind='vcs.report_deployment'))
 FROM events e WHERE e.account_id=$1 AND e.kind='run_updated' AND e.subject_kind='run' AND e.subject_id=$2`,
-			[]any{harness.UUIDOf(harness.Home.Account), s.w.IDs[run]}, &count, &fanned, &pending)
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), s.w.IDs[run]}, &count, &fanned, &pending)
 		return count > 0 && fanned && pending == 0, err
 	})
 }
@@ -173,7 +173,7 @@ func (s *deploymentSteps) retried(ctx context.Context, run string) error {
 		var count int
 		err := s.w.Row(ctx, `SELECT count(*) FROM jobs WHERE account_id=$1
 AND kind='vcs.report_deployment' AND payload->'deployment'->'run'->>'id'=$2
-AND state='succeeded' AND attempt>=2`, []any{harness.UUIDOf(harness.Home.Account), s.w.IDs[run]}, &count)
+AND state='succeeded' AND attempt>=2`, []any{harness.UUIDOf(harness.AccountAdmin.Account), s.w.IDs[run]}, &count)
 		return count > 0, err
 	})
 }

@@ -89,9 +89,9 @@ type controllerSteps struct {
 
 func (c *controllerSteps) register(sc *godog.ScenarioContext) {
 	c.namespaces, c.kept = map[string]string{}, map[string][]string{}
-	sc.Step(`^a controller namespace "(\w+)" holds the (home|member) management key$`, c.namespace)
-	sc.Step(`^(\d+) worker controllers? watch the controller namespaces$`, c.start)
-	sc.Step(`^the leading worker controller is replaced$`, c.replace)
+	sc.Step(`^a controller namespace "(\w+)" holds the (accountAdmin|noRole) management key$`, c.namespace)
+	harness.ProcessOnly(sc, `^(\d+) worker controllers? watch the controller namespaces$`, c.start)
+	harness.ProcessOnly(sc, `^the leading worker controller is replaced$`, c.replace)
 	c.registerRecovery(sc)
 	c.registerChart(sc)
 	sc.Step(`^the Managed WorkerPool "(\w+)" of capacity (\d+) in the space "(\w+)" is applied in "(\w+)"( for another account)?$`, c.managed)
@@ -108,8 +108,8 @@ func (c *controllerSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the WorkerPool "(\w+)" is eventually gone$`, c.gone)
 	sc.Step(`^the credential Secret of "(\w+)" holds a private key that is not PEM$`, c.corrupt)
 	sc.Step(`^the management Secret of "(\w+)" is removed$`, c.dropManagement)
-	sc.Step(`^the management Secret of "(\w+)" holds the (home|member) management key$`, c.management)
-	sc.Step(`^run Pods reach the scenario's servers, and the objects they sign, through the HTTPS front$`, c.signedThroughFront)
+	sc.Step(`^the management Secret of "(\w+)" holds the (accountAdmin|noRole) management key$`, c.management)
+	harness.ProcessOnly(sc, `^run Pods reach the scenario's servers, and the objects they sign, through the HTTPS front$`, c.signedThroughFront)
 	sc.Step(`^the run "(\w+)" ran in Pods of the WorkerPool "(\w+)" from the image "([^"]+)", each hardened and holding no "([^"]+)"$`, c.ran)
 	sc.Step(`^no run Pod, Worker resource or worker controller log line holds "([^"]+)"$`, c.clean)
 	sc.Step(`^the run "(\w+)" eventually has no Pod$`, c.noPod)
@@ -413,7 +413,7 @@ func (c *controllerSteps) pool(ctx context.Context, name, namespace, mode string
 		"metadata":   map[string]any{"name": name, "namespace": namespace},
 		"spec": map[string]any{
 			"endpoint":       endpoint,
-			"account":        harness.Home.Account,
+			"account":        harness.AccountAdmin.Account,
 			"mode":           mode,
 			"credentialsRef": map[string]any{"name": name + "-credentials"},
 			"capacity":       capacity,
@@ -437,7 +437,7 @@ func (c *controllerSteps) apply(ctx context.Context, u *unstructured.Unstructure
 }
 
 // managed applies a Managed WorkerPool whose credential Secret holds only
-// a fresh private key, for the home account or another one.
+// a fresh private key, for the accountAdmin account or another one.
 func (c *controllerSteps) managed(ctx context.Context, name string, capacity int64, space, in, other string) error {
 	return c.managedOn(ctx, name, capacity, space, in, other, nil)
 }

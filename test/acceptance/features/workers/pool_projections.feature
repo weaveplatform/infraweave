@@ -7,16 +7,16 @@ Feature: Pool projections count what the caller's account may read
   null while billing is off. The usage read answers billing cycles,
   calendar months in UTC, back as far as the samples' retention reaches.
   The literal selector public names the public pool on its own routes
-  alone; a private pool's route refuses it. The home key is space-admin on
-  the account's top space; the member key holds only the bindings a
+  alone; a private pool's route refuses it. The accountAdmin key is space-admin on
+  the account's top space; the noRole key holds only the bindings a
   scenario gives it.
   ref: decision 0008
 
   Background:
     Given two infraweave servers, A and B, on one database, with an operator key and the settings '{"worker":{"public_pool":{"enabled":true,"outgoing_ip_addresses":["203.0.113.7","2001:db8::7"]},"samples":{"retention":"8760h"}}}'
     And the operator key is exchanged through A for token "op"
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through B for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through B for token "m"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":false,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And a certificate signing request for a P-256 key is kept as "csr"
@@ -28,7 +28,7 @@ Feature: Pool projections count what the caller's account may read
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy","workerPool":"{pool}"},"manageState":false}' through B
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Open","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Secret","repository":"infra","branch":"main","space":"{team}"},"manageState":false}' through B
-    And the member key is space-reader on the space "legacy"
+    And the noRole key is space-reader on the space "legacy"
     When token "h" sends "GET /api/v1/worker-pools/{pool}" through A
     Then the answer's usersCount is '1'
     And the answer lists the pool users "infra"
@@ -50,7 +50,7 @@ Feature: Pool projections count what the caller's account may read
     Then the answer suggests the name values "Open:1" of 1 stack
     When token "m" sends "GET /api/v1/worker-pools/{pool}" through B
     Then the answer lists the pool users "infra"
-    When the sibling key is exchanged through A for token "s"
+    When the otherAccount key is exchanged through A for token "s"
     And token "s" sends "GET /api/v1/public-worker-pool" through B
     Then the answer's usersCount is '0'
     When token "s" sends "GET /api/v1/worker-pools/public/search-users?input=%7B%7D" through A
@@ -75,7 +75,7 @@ Feature: Pool projections count what the caller's account may read
     And the answer leaves out "burst"
     When token "h" sends "GET /api/v1/worker-usage?input=%7B%22cyclesAgo%22%3A5%7D" through B
     Then the answer selects the cycle 5 of 6 calendar months
-    When token "op" gives the home organization the tier "Business" through A
+    When token "op" gives the accountAdmin organization the tier "Business" through A
     And token "op" turns billing on through A
     Then "GET /api/v1/public-worker-pool" through B with token "h" eventually answers '{"parallelism":2,"busyWorkers":0,"pendingRuns":0,"schedulableRunsCount":0,"usersCount":0,"intentProjects":[],"intentProjectsCount":0}'
     When token "h" sends "GET /api/v1/worker-usage" through A
@@ -88,7 +88,7 @@ Feature: Pool projections count what the caller's account may read
     And the answer's id names "pool"
     And token "op" sends "POST /operator/v1/tiers" with '{"name":"Bare","features":["organization"],"limits":{}}' through A
     And it answers 201
-    And token "op" gives the home organization the tier "Bare" through A
+    And token "op" gives the accountAdmin organization the tier "Bare" through A
     And token "op" turns billing on through A
     Then "GET /api/v1/public-worker-pool" through B with token "h" eventually answers a 403 problem "feature-not-in-tier"
     And the problem names the feature "worker-pools"
@@ -122,7 +122,7 @@ Feature: Pool projections count what the caller's account may read
   Scenario: A private pool's projections answer as a pool that does not exist to a caller who cannot read it
     Given token "h" sends "POST /api/v1/worker-pools" with '{"name":"Closed","space":"{team}","certificateSigningRequest":"{csr}"}' through A
     And the answer's id names "closed"
-    And the member key is space-reader on the space "legacy"
+    And the noRole key is space-reader on the space "legacy"
     When token "m" sends "GET /api/v1/worker-pools/{closed}/search-users?input=%7B%7D" through B
     Then it answers a 404 problem "not-found"
     When token "m" sends "GET /api/v1/worker-pools/{closed}/search-users-suggestions?input=%7B%7D" through A

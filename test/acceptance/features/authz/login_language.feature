@@ -7,8 +7,8 @@ Feature: Both Rego dialects drive real LOGIN admission and default evidence
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through B for token "before"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through B for token "before"
 
   @op:apiKeyUser @op:policyEvaluationSample @case:success
   Scenario Outline: <engine> LOGIN helpers and partial roles authorize the key and retain its default sample
@@ -17,7 +17,7 @@ Feature: Both Rego dialects drive real LOGIN admission and default evidence
     And the answer's id names "guard"
     When token "h" sends "POST /api/v1/account/update-authorization-scheme" with '{"schema":"LOGIN_POLICIES"}' through B
     Then it answers 200
-    And the member key is exchanged through A for token "allowed"
+    And the noRole key is exchanged through A for token "allowed"
     And token "allowed"'s read of the space "acme" through B allows exactly the role "space-writer"'s actions
     And policy "guard" has 1 committed LOGIN evaluations without run effects
     And token "h" eventually reads the default "<engine>" LOGIN sample of policy "guard" through B

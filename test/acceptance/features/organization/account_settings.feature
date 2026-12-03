@@ -14,13 +14,13 @@ Feature: Account settings
   its stacks, runs and limits, and leave its organization's. Changing a setting
   needs ACCOUNT_ADMIN, which space-writer on the top space does not hold;
   any principal of the account reads the settings and may ask for personal
-  keys, and a session no account admits reaches none of them. The member
+  keys, and a session no account admits reaches none of them. The noRole
   key, 01KACME000000000000000000A, holds only the bindings a scenario
   gives it.
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "admin"
+    And the accountAdmin key is exchanged through A for token "admin"
 
   @op:personalApiKeysEnabled @op:accountSetPersonalApiKeysEnabled @op:accountRequestPersonalApiKeysEnabling @case:success
   Scenario: Personal API keys are enabled until the account turns them off
@@ -28,7 +28,7 @@ Feature: Account settings
     When "POST /api/v1/account/set-personal-api-keys-enabled" through B with token "admin" and '{"enabled":false}' answers 'false'
     Then "GET /api/v1/personal-api-keys-enabled" through A with token "admin" answers 'false'
     When "POST /api/v1/account/request-personal-api-keys-enabling" through A with token "admin" answers 'true'
-    Then the home account's audit trail holds "account.request_personal_api_keys_enabling"
+    Then the accountAdmin account's audit trail holds "account.request_personal_api_keys_enabling"
 
   @op:apiKeysManageableByNonHumans @op:accountToggleAPIKeyManagementFromNonHumans @op:apiKeysManagedByNonAdmins @case:denial
   Scenario: API keys manage no API keys until a member allows it, which a key cannot
@@ -40,7 +40,7 @@ Feature: Account settings
 
   @op:accountToggleAPIKeyManagementFromNonHumans @op:apiKeysManageableByNonHumans @case:success
   Scenario: A member lets API keys manage API keys
-    Given the home account's member has a browser session, admitted to home alone
+    Given the accountAdmin account's member has a browser session, admitted to accountAdmin alone
     When "POST /api/v1/account/toggle-api-key-management-from-non-humans" through A in the browser answers 'true'
     Then "GET /api/v1/api-keys-manageable-by-non-humans" through B with token "admin" answers 'true'
     And token "admin" creates the secret key "deploy" with team "ops" through B
@@ -70,7 +70,7 @@ Feature: Account settings
 
   @op:markedForDeletion @op:accountToggleDeletionMark @op:accountCanBeDeleted @op:accountCanBeDeletedAt @op:accountConfirmDelete @case:success @case:failure
   Scenario: A marked account is deleted, and an unmarked one is not
-    Given the sibling key is exchanged through A for token "sib"
+    Given the otherAccount key is exchanged through A for token "sib"
     And the account "acme-dev" holds a stack with a run, a context with elements attached to it, and an account limit
     Then "GET /api/v1/marked-for-deletion" through A with token "sib" answers 'false'
     And "GET /api/v1/account/can-be-deleted" through B with token "sib" answers 'false'
@@ -85,7 +85,7 @@ Feature: Account settings
     And "GET /api/v1/account/can-be-deleted-at" through A with token "sib" answers a time within the last minute
     When "POST /api/v1/account/confirm-delete" through B with token "sib" answers 'true'
     Then the viewer through A with token "sib" answers 401 within a second
-    And the sibling account no longer exists, and its organization's trail holds its deletion
+    And the otherAccount account no longer exists, and its organization's trail holds its deletion
     And no stack, run, context or limit of the account "acme-dev" remains, and its organization's entitlement does
     And the viewer through A with token "admin" answers 200
 
@@ -98,7 +98,7 @@ Feature: Account settings
 
   @op:accountToggleDeletionMark @op:accountSetPersonalApiKeysEnabled @op:accountSetOAuthRedirectAllowlist @op:accountUpdateSecurityEmail @op:accountUpdateAwarenessSourceSurvey @op:markedForDeletion @op:accountCanBeDeleted @op:accountCanBeDeletedAt @op:personalApiKeysEnabled @op:accountRequestPersonalApiKeysEnabling @op:oauthRedirectAllowedHosts @op:securityEmail @op:awarenessSourceSurvey @case:denial @case:success
   Scenario: A key that writes in the top space but does not administer the account reads the settings and changes none
-    Given the member key is exchanged through A for token "m"
+    Given the noRole key is exchanged through A for token "m"
     And token "admin" sends "POST /api/v1/api-key-role-bindings" with '{"apiKeyID":"01KACME000000000000000000A","roleID":"space-writer","spaceID":"acme"}' through A
     When token "m" sends "POST /api/v1/account/toggle-deletion-mark" with '{"reason":"moving"}' through A
     Then it answers a 403 problem "forbidden"

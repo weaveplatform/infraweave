@@ -8,7 +8,7 @@ Feature: Public launchers enforce admission and release shared capacity
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database, with an operator key and the settings '{"worker":{"public_pool":{"enabled":true},"poll_timeout_max":"5s","offline_after":"8s"},"run":{"lost_after":"45s"}}'
     And the operator key is exchanged through A for token "op"
-    And the home key is exchanged through B for token "h"
+    And the accountAdmin key is exchanged through B for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And token "op" sends "POST /operator/v1/public-worker-pool" with '{"certificateSigningRequest":"{csr}"}' through A
@@ -38,7 +38,7 @@ Feature: Public launchers enforce admission and release shared capacity
 
   @op:runStop @op:workerPoll @case:success
   Scenario: Stopping a real public plan admits waiting work after its terminal report
-    Given token "op" gives the home organization the tier "Free" through A
+    Given token "op" gives the accountAdmin organization the tier "Free" through A
     And token "op" turns billing on through A
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","skipVendorBinaryDownload":true,"vendorConfig":{"terraform":{}},"beforePlan":["echo holding public capacity","sleep 600"]},"manageState":true}' through B
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Other","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","autodeploy":true,"skipVendorBinaryDownload":true,"vendorConfig":{"terraform":{}}},"manageState":true}' through B
@@ -56,7 +56,7 @@ Feature: Public launchers enforce admission and release shared capacity
 
   @op:workerPoll @case:failure
   Scenario: Losing a real public launcher releases waiting work for a replacement
-    Given token "op" gives the home organization the tier "Free" through A
+    Given token "op" gives the accountAdmin organization the tier "Free" through A
     And token "op" turns billing on through A
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","autodeploy":true,"skipVendorBinaryDownload":true,"vendorConfig":{"terraform":{}}},"manageState":true}' through B
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Other","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","autodeploy":true,"skipVendorBinaryDownload":true,"vendorConfig":{"terraform":{}}},"manageState":true}' through B

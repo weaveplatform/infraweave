@@ -151,7 +151,7 @@ func TestUnitPartitionOrder(t *testing.T) {
 	if got := strings.Join(p.Names(), " "); got != want {
 		t.Errorf("partitions = %s; want %s", got, want)
 	}
-	if len(p.Exempt.Tags) != 34 || len(p.Exempt.Prefixes) != 4 {
-		t.Errorf("exempt lists %d tags and %d prefixes; want 34 and 4", len(p.Exempt.Tags), len(p.Exempt.Prefixes))
+	if len(p.Exempt.Tags) != 34 || len(p.Exempt.Prefixes) != 5 {
+		t.Errorf("exempt lists %d tags and %d prefixes; want 34 and 5", len(p.Exempt.Tags), len(p.Exempt.Prefixes))
 	}
 }

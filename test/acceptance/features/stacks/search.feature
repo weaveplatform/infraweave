@@ -5,16 +5,16 @@ Feature: Stack search and suggestions
   from the first page or backwards from the last; stacks equal in the order
   follow their ids. Suggestions list the values those stacks hold for each
   field asked for, with how many hold each, and count the stacks. No stack,
-  value or count comes from a space the caller cannot read. The home key is
-  space-admin on the account's top space; the member key holds only the
+  value or count comes from a space the caller cannot read. The accountAdmin key is
+  space-admin on the account's top space; the noRole key holds only the
   bindings a scenario gives it. Team sits below acme and child below team;
   infra is locked. The expensive budget is raised so a scenario reads every
   page it names.
 
   Background:
     Given two infraweave servers, A and B, on one database whose expensive budget is 200 at 100 a second
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":false,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Child","description":"","inheritEntities":false,"parentSpace":"{team}"}' through B
@@ -55,7 +55,7 @@ Feature: Stack search and suggestions
     And the answer suggests the vendor values "terraform:4" of 4 stacks
     When token "h" sends "POST /api/v1/stacks/search/suggestions" with '{"fields":["label"],"predicates":[{"field":"locked","constraint":{"booleanEquals":[false]}}]}' through B
     Then the answer suggests the label values "prod:1, staging:1" of 3 stacks
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     When token "m" sends "POST /api/v1/stacks/search/suggestions" with '{"fields":["label","space"]}' through A
     Then the answer suggests the label values "prod:1, staging:1" of 2 stacks
     And the answer suggests the space values "{child}:1, {team}:2" of 2 stacks
@@ -65,7 +65,7 @@ Feature: Stack search and suggestions
     Then token "m" searching the stacks through A in pages of 1 finds "" forwards and back
     When token "m" sends "POST /api/v1/stacks/search/suggestions" with '{"fields":["label"]}' through B
     Then the answer suggests the label values "" of 0 stacks
-    Given the member key is space-reader on the space "legacy"
+    Given the noRole key is space-reader on the space "legacy"
     Then token "m" searching the stacks through B in pages of 1 finds "infra" forwards and back
     And token "m" searching the stacks where '[{"field":"label","constraint":{"stringEquals":["prod"]}}]' through A in pages of 1 finds "infra" forwards and back
     And token "m" searching the stacks where '[{"field":"space","constraint":{"hierarchyNodeValueEquals":["{team}"]}}]' through B in pages of 1 finds "" forwards and back

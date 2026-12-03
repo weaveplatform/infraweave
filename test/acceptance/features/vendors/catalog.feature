@@ -17,8 +17,8 @@ Feature: Version Catalog
   @op:terraformVersions @op:openTofuVersions @case:success
   Scenario: The first refresh lists each index's stable releases, newest first, reading each index once between the instances
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     Then token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first, without the newest
     And token "h" eventually reads the OpenTofu versions through B as the fixture's stable releases newest first
     And each release index was read once
@@ -28,8 +28,8 @@ Feature: Version Catalog
   @op:terraformVersions @case:success
   Scenario: A later refresh adds exactly the release the index has since published
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first, without the newest
     When the Terraform index publishes its newest release
     And the "vendors.refresh" periodic task falls due
@@ -39,8 +39,8 @@ Feature: Version Catalog
   @op:terraformVersions @op:openTofuVersions @case:failure
   Scenario: An index that stops answering keeps the versions already listed
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first, without the newest
     When the Terraform index stops answering
@@ -58,8 +58,8 @@ Feature: Version Catalog
   @op:terraformEffectiveVersion @op:openTofuEffectiveVersion @case:success
   Scenario: A constraint resolves to the newest listed version it allows
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first, without the newest
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     When token "m" resolves the Terraform constraints ">= 1.5.0, < 1.6.0" through A
@@ -74,8 +74,8 @@ Feature: Version Catalog
   @op:terraformEffectiveVersion @op:openTofuEffectiveVersion @case:failure
   Scenario: Constraints that do not parse, or that no listed version meets, answer 422 naming the parameter
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first, without the newest
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     When token "h" resolves the Terraform constraints "latest" through A
@@ -94,7 +94,7 @@ Feature: Version Catalog
   Scenario: With the catalogue switched off for the installation, each operation answers 403
     Given the installation switches off the features "version-catalog"
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "GET /api/v1/terraform-versions" through A
     Then it answers a 403 problem "feature-disabled"
     When token "h" sends "GET /api/v1/open-tofu-versions" through B

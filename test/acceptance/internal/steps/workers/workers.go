@@ -66,15 +66,16 @@ func (w *workerSteps) register(sc *godog.ScenarioContext) {
 	w.registrations, w.held = map[string]string{}, map[string]chan harness.Response{}
 	sc.Step(`^a certificate signing request for an? (P-256|P-384|RSA) key is kept as "(\w+)"$`,
 		w.request)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the answer's pool token names the pool "(\w+)" and chains to the pool CA, its serial kept as "(\w+)"$`,
 		w.token,
 	)
-	sc.Step(`^worker "(\w+)" liveness is kept as "(\w+)"$`, w.keepLiveness)
-	sc.Step(`^worker "(\w+)" liveness matches "(\w+)"$`, w.sameLiveness)
+	sc.Step(`^the answer's pool token names the pool "(\w+)" and certifies the key of "(\w+)"$`, w.certifies)
+	harness.ProcessOnly(sc, `^worker "(\w+)" liveness is kept as "(\w+)"$`, w.keepLiveness)
+	harness.ProcessOnly(sc, `^worker "(\w+)" liveness matches "(\w+)"$`, w.sameLiveness)
 	sc.Step(`^worker token "(\w+)" carries certificate generation "(\w+)"$`, w.tokenGeneration)
 	sc.Step(`^the renewed worker session is kept as "(\w+)" for worker "(\w+)"$`, w.keepRenewed)
-	sc.Step(`^the pool "(\w+)" no longer has the serial kept as "(\w+)"$`, w.replaced)
+	harness.ProcessOnly(sc, `^the pool "(\w+)" no longer has the serial kept as "(\w+)"$`, w.replaced)
 	sc.Step(
 		`^the launcher "(\w+)" registers with the key of "(\w+)" and the certificate "(\w+)"(?: as the worker "(\w+)")? through ([AB])$`,
 		w.registerLauncher,
@@ -101,18 +102,18 @@ func (w *workerSteps) register(sc *godog.ScenarioContext) {
 	)
 	sc.Step(`^the launcher "(\w+)" sends its registration again through ([AB])$`, w.replay)
 	w.hosting(sc)
-	sc.Step(`^the launcher "(\w+)" holds a poll with '([^']*)' through ([AB])$`, w.hold)
-	sc.Step(`^the launcher "(\w+)" polls with '([^']*)' through ([AB])$`, w.pollAsync)
+	harness.ProcessOnly(sc, `^the launcher "(\w+)" holds a poll with '([^']*)' through ([AB])$`, w.hold)
+	harness.ProcessOnly(sc, `^the launcher "(\w+)" polls with '([^']*)' through ([AB])$`, w.pollAsync)
 	sc.Step(`^the (?:held )?poll of "(\w+)" answers within (\d+) seconds$`, w.answered)
-	sc.Step(`^public pool credential persistence is refused$`, func(ctx context.Context) error {
+	harness.ProcessOnly(sc, `^public pool credential persistence is refused$`, func(ctx context.Context) error {
 		_, err := w.w.Query(ctx, `ALTER TABLE worker_public_pool ADD CONSTRAINT refuse_credential_rotation CHECK(version=1)`)
 		return err
 	})
-	sc.Step(`^public pool credential persistence is restored$`, func(ctx context.Context) error {
+	harness.ProcessOnly(sc, `^public pool credential persistence is restored$`, func(ctx context.Context) error {
 		_, err := w.w.Query(ctx, `ALTER TABLE worker_public_pool DROP CONSTRAINT refuse_credential_rotation`)
 		return err
 	})
-	sc.Step(`^the answer has no worker assignment$`, func() error {
+	harness.ProcessOnly(sc, `^the answer has no worker assignment$`, func() error {
 		var out wire.PollResult
 		if err := json.Unmarshal(w.w.Last().Body, &out); err != nil {
 			return fmt.Errorf("poll response: %w", err)
@@ -124,7 +125,7 @@ func (w *workerSteps) register(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^the answer lists the workers "([^"]*)"$`, w.lists)
 	sc.Step(`^the answer assigns the run "(\w+)", its run token kept as "(\w+)"$`, w.assigned)
-	sc.Step(`^the specification names the run "(\w+)" of the home account, kept as "(\w+)"$`,
+	sc.Step(`^the specification names the run "(\w+)" of the accountAdmin account, kept as "(\w+)"$`,
 		w.account)
 	sc.Step(`^the specification's variable "(\w+)" is "([^"]+)"$`, w.variable)
 	sc.Step(`^the specification's variable "(\w+)" is write-only$`,
@@ -200,21 +201,20 @@ func (w *workerSteps) request(kind, name string) error {
 	return nil
 }
 
-// token decodes the last answer's config, a pool token, checks that it
-// names the pool kept as pool, that its certificate chains to the pool CA
-// the database keeps and carries the pool's serial, and keeps the serial
-// as name.
-func (w *workerSteps) token(ctx context.Context, pool, name string) error {
+// poolToken decodes the last answer's config, a pool token, checks that
+// it names the pool kept as pool, and returns the pool's ID and the
+// certificate it carries.
+func (w *workerSteps) poolToken(pool string) (string, *x509.Certificate, error) {
 	r := w.w.Last()
 	var v struct {
 		Config string `json:"config"`
 	}
 	if json.Unmarshal(r.Body, &v) != nil || v.Config == "" {
-		return fmt.Errorf("%w: no pool token in %d %s", harness.ErrStep, r.Status, r.Body)
+		return "", nil, fmt.Errorf("%w: no pool token in %d %s", harness.ErrStep, r.Status, r.Body)
 	}
 	raw, err := base64.StdEncoding.DecodeString(v.Config)
 	if err != nil {
-		return fmt.Errorf("%w: the pool token is not base64: %w", harness.ErrStep, err)
+		return "", nil, fmt.Errorf("%w: the pool token is not base64: %w", harness.ErrStep, err)
 	}
 	var t struct {
 		Version     int    `json:"version"`
@@ -223,24 +223,54 @@ func (w *workerSteps) token(ctx context.Context, pool, name string) error {
 		Certificate string `json:"certificate"`
 	}
 	if err := json.Unmarshal(raw, &t); err != nil {
-		return fmt.Errorf("%w: the pool token is not JSON: %w", harness.ErrStep, err)
+		return "", nil, fmt.Errorf("%w: the pool token is not JSON: %w", harness.ErrStep, err)
 	}
 	if t.Version != 1 || t.Endpoint == "" || t.Pool != w.w.IDs[pool] {
-		return fmt.Errorf("%w: the pool token is %s", harness.ErrStep, raw)
+		return "", nil, fmt.Errorf("%w: the pool token is %s", harness.ErrStep, raw)
 	}
 	block, _ := pem.Decode([]byte(t.Certificate))
 	if block == nil {
-		return fmt.Errorf("%w: the pool token carries no certificate", harness.ErrStep)
+		return "", nil, fmt.Errorf("%w: the pool token carries no certificate", harness.ErrStep)
 	}
 	cert, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
-		return fmt.Errorf("%w: the pool certificate: %w", harness.ErrStep, err)
+		return "", nil, fmt.Errorf("%w: the pool certificate: %w", harness.ErrStep, err)
+	}
+	return t.Pool, cert, nil
+}
+
+// certifies checks that the last answer's pool token names the pool kept
+// as pool and certifies the public half of the key of the request kept as
+// csr.
+func (w *workerSteps) certifies(pool, csr string) error {
+	_, cert, err := w.poolToken(pool)
+	if err != nil {
+		return err
+	}
+	key, ok := w.w.Keys[csr]
+	if !ok {
+		return fmt.Errorf("%w: no key of the request %q", harness.ErrStep, csr)
+	}
+	public, ok := key.Public().(interface{ Equal(crypto.PublicKey) bool })
+	if !ok || !public.Equal(cert.PublicKey) {
+		return fmt.Errorf("%w: the pool certificate certifies another key than %q's", harness.ErrStep, csr)
+	}
+	return nil
+}
+
+// token checks that the last answer's pool token names the pool kept as
+// pool, that its certificate chains to the pool CA the database keeps and
+// carries the pool's serial, and keeps the serial as name.
+func (w *workerSteps) token(ctx context.Context, pool, name string) error {
+	id, cert, err := w.poolToken(pool)
+	if err != nil {
+		return err
 	}
 	var ca []byte
 	var serial int64
 	if err := w.row(ctx, `SELECT c.certificate, p.serial FROM worker_pool_ca c,
 		(SELECT id,serial FROM worker_pools UNION ALL SELECT id,serial FROM worker_public_pool) p
-		WHERE p.id = $1`, []any{harness.UUIDOf(t.Pool)}, &ca, &serial); err != nil {
+		WHERE p.id = $1`, []any{harness.UUIDOf(id)}, &ca, &serial); err != nil {
 		return err
 	}
 	root, err := x509.ParseCertificate(ca)
@@ -263,7 +293,7 @@ func (w *workerSteps) token(ctx context.Context, pool, name string) error {
 			cert.SerialNumber, serial)
 	}
 	w.w.IDs[name] = strconv.FormatInt(serial, 10)
-	w.certs[name] = poolCert{cert: cert, pool: t.Pool}
+	w.certs[name] = poolCert{cert: cert, pool: id}
 	return nil
 }
 

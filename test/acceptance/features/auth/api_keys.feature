@@ -8,21 +8,21 @@ Feature: API keys
   top space, so a body that sets it answers 400. An OIDC key exchanges a JWT
   of its issuer, which infraweave fetches over HTTPS only and from the
   allowed issuers only, so a key cannot make the server fetch an arbitrary
-  URL. The home account's first key is seeded through SQL, as no credential
+  URL. The accountAdmin account's first key is seeded through SQL, as no credential
   exists before it; every other key here is created through the API. Keys
-  manage keys here because the home account allows it, a setting only a
+  manage keys here because the accountAdmin account allows it, a setting only a
   member turns on, which account_settings.feature covers. The servers trust
   the shared OIDC issuer's certificate and allow it alone. Reading the
   keys needs API_KEY_READ, which space-admin on any space holds and
   space-writer on the top space does not, and the managers setting needs
-  the account admin. The member key, 01KACME000000000000000000A, holds
+  the account admin. The noRole key, 01KACME000000000000000000A, holds
   only the bindings a scenario gives it.
   ref: decisions 0006 and 0007, DV-013, DV-014
 
   Background:
     Given two infraweave servers, A and B, on one database, allowing the shared OIDC issuer
-    And the home account lets API keys manage API keys
-    And the home key is exchanged through A for token "admin"
+    And the accountAdmin account lets API keys manage API keys
+    And the accountAdmin key is exchanged through A for token "admin"
 
   @op:apiKeyCreate @op:apiKeyUser @op:apiKey @op:apiKeys @case:success
   Scenario: A created key answers its secret once and exchanges for a token of its account
@@ -76,10 +76,10 @@ Feature: API keys
   @op:apiKey @op:apiKeyUpdate @op:apiKeyReset @op:apiKeyDelete @case:denial
   Scenario: A key of another account answers 404
     When token "admin" creates the secret key "deploy" with team "ops" through A
-    And the stranger account lets API keys manage API keys
-    And the sibling account lets API keys manage API keys
-    And the stranger key is exchanged through A for token "str"
-    And the sibling key is exchanged through A for token "sib"
+    And the otherOrg account lets API keys manage API keys
+    And the otherAccount account lets API keys manage API keys
+    And the otherOrg key is exchanged through A for token "str"
+    And the otherAccount key is exchanged through A for token "sib"
     Then token "str" reading, updating, resetting and deleting the key "deploy" through B each answer a 404 problem "not-found"
     And token "sib" reading, updating, resetting and deleting the key "deploy" through A each answer a 404 problem "not-found"
     And the key "deploy" exchanges through B for token "d1"
@@ -113,7 +113,7 @@ Feature: API keys
 
   @op:apiKeys @op:apiKey @op:apiKeyEnableNonAdminManagers @case:denial
   Scenario: A key that writes in the top space but administers no space is refused the account's keys, which an admin of a space below the top reads
-    Given the member key is exchanged through A for token "m"
+    Given the noRole key is exchanged through A for token "m"
     And token "admin" sends "POST /api/v1/api-key-role-bindings" with '{"apiKeyID":"01KACME000000000000000000A","roleID":"space-writer","spaceID":"acme"}' through A
     And the answer's id names "writer"
     When token "m" sends "GET /api/v1/api-keys" through A
