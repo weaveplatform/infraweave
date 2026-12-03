@@ -12,8 +12,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"testing"
 
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // EnvSCIMTester names the scim2-cli executable the compliance step runs;
@@ -27,7 +29,7 @@ const SCIMComplianceDir = "scim-compliance"
 
 // scimDepartures is the file, under the repository root, of the checks
 // the service provider fails on purpose, each group with its reason.
-var scimDepartures = filepath.Join("test", "scim-compliance", "departures.json")
+const scimDepartures = "test/scim-compliance/departures.json"
 
 // scimCheck is one line of the tester's JSON Lines report.
 type scimCheck struct {
@@ -66,7 +68,7 @@ func (s *scimSteps) compliance(ctx context.Context, replica, tok string) error {
 	if !ok {
 		return fmt.Errorf("%w: no token %q", harness.ErrStep, tok)
 	}
-	departures, err := readDepartures(filepath.Join(harness.RepoRoot, scimDepartures))
+	departures, err := readDepartures(s.w.Suite.T, scimDepartures)
 	if err != nil {
 		return err
 	}
@@ -104,8 +106,9 @@ func (s *scimSteps) compliance(ctx context.Context, replica, tok string) error {
 
 // readDepartures reads the departures file at path, refusing a member it
 // does not know.
-func readDepartures(path string) ([]scimDeparture, error) {
-	raw, err := os.ReadFile(path)
+func readDepartures(tb testing.TB, path string) ([]scimDeparture, error) {
+	tb.Helper()
+	raw, err := repofiles.Read(tb, path)
 	if err != nil {
 		return nil, fmt.Errorf("%w: the SCIM departures: %w", harness.ErrStep, err)
 	}

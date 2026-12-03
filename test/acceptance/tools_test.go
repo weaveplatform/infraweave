@@ -17,7 +17,7 @@ func TestUnitToolPins(t *testing.T) {
 	for name, pin := range map[string]deps.Tool{
 		"terraform": deps.Terraform, "opentofu": deps.OpenTofu, "terragrunt": deps.Terragrunt,
 	} {
-		newest, err := vendors.Newest(name)
+		newest, err := vendors.Newest(t, name)
 		if err != nil {
 			t.Fatal(err)
 		}

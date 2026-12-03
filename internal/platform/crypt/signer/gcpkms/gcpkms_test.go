@@ -135,7 +135,7 @@ func TestUnitGCPKMSRecorded(t *testing.T) {
 	if _, err := os.Stat(fixture); errors.Is(err, os.ErrNotExist) {
 		t.Skipf("%s is not recorded yet: run TestAccGCPKMSLive with %s=1", fixture, RecordEnv)
 	}
-	srv := kektest.Replay(t, fixture, false)
+	srv := kektest.Replay(t, "internal/platform/crypt/signer/gcpkms/"+fixture, false)
 	s, err := gcpkms.New(t.Context(), recorded, signer.ES256, option.WithEndpoint(srv.URL),
 		option.WithoutAuthentication())
 	if err != nil {

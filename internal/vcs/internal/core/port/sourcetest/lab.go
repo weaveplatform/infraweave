@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/vcs/labrepo"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // LabEnv returns the lab the vcs-lab job names, skipping t unless every
@@ -34,7 +34,7 @@ func LabEnv(t *testing.T, need ...string) labrepo.Lab {
 // the file holds none.
 func LabRoots(t *testing.T, caFile string) (*x509.CertPool, *http.Client) {
 	t.Helper()
-	roots, err := labRoots(caFile)
+	roots, err := labRoots(t, caFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,8 +46,9 @@ func LabRoots(t *testing.T, caFile string) (*x509.CertPool, *http.Client) {
 // ErrNoCertificate reports a CA file that holds no PEM certificate.
 var ErrNoCertificate = errors.New("sourcetest: no certificate")
 
-func labRoots(caFile string) (*x509.CertPool, error) {
-	pem, err := os.ReadFile(caFile)
+func labRoots(tb testing.TB, caFile string) (*x509.CertPool, error) {
+	tb.Helper()
+	pem, err := repofiles.Read(tb, caFile)
 	if err != nil {
 		return nil, fmt.Errorf("sourcetest: lab CA: %w", err)
 	}

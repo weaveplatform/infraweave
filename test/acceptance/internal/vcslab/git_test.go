@@ -51,7 +51,7 @@ func TestUnitNativeGitHTTPFailuresExposeOnlySafeStatus(t *testing.T) {
 			}
 			parent := t.TempDir()
 			n := &Native{Provider: "azure-devops", Host: srv.URL, Namespace: "private-project", Repository: "private-repository"}
-			head, err := n.Push(t.Context(), parent, "main", "proof", GitCredentials{User: "pat", Token: token, CAFile: ca})
+			head, err := n.Push(t.Context(), t, parent, "main", "proof", GitCredentials{User: "pat", Token: token, CAFile: ca})
 			if calls != 1 || head != "" || !errors.Is(err, ErrNative) {
 				t.Fatal("native Git failure did not remain a failed clone")
 			}
@@ -126,7 +126,7 @@ func TestUnitNativeGitTLSCancellationAndReferenceFailures(t *testing.T) {
 			}
 			parent := t.TempDir()
 			n := &Native{Provider: "azure-devops", Host: srv.URL, Namespace: "private-project", Repository: "private-repository"}
-			head, err := n.Push(ctx, parent, "main", "proof", credential)
+			head, err := n.Push(ctx, t, parent, "main", "proof", credential)
 			if head != "" || !errors.Is(err, ErrNative) || !strings.Contains(err.Error(), "operation=clone category="+name+" status=0") {
 				t.Fatal("native Git failure lost its fixed category", err)
 			}

@@ -111,7 +111,7 @@ func (d *Dependencies) useLab(ctx context.Context, m *Deployment, run labCommand
 }
 
 func (d *Dependencies) labGitea() (*Gitea, error) {
-	ca, err := os.ReadFile(d.lab.Services.Gitea.CAFile)
+	ca, err := os.ReadFile(d.lab.Services.Gitea.CAFile) //nolint:forbidigo // Dependencies runs from infraweave-lab without a test; reads the lab's Gitea CA, outside the module
 	if err != nil {
 		return nil, fmt.Errorf("%w: read Gitea CA: %w", ErrLab, err)
 	}

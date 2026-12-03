@@ -5,14 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
 	"reflect"
+	"testing"
 
 	"github.com/cucumber/godog"
 
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 type catalogueCapture struct {
@@ -32,8 +32,9 @@ type catalogueCapture struct {
 	} `json:"pages"`
 }
 
-func recordedTemplates() (map[string]string, error) {
-	raw, err := os.ReadFile(filepath.Join(harness.RepoRoot, "test", "fixtures", "captures", "policy-catalogue", "response.json"))
+func recordedTemplates(tb testing.TB) (map[string]string, error) {
+	tb.Helper()
+	raw, err := repofiles.Read(tb, "test/fixtures/captures/policy-catalogue/response.json")
 	if err != nil {
 		return nil, fmt.Errorf("read captured catalogue: %w", err)
 	}
@@ -55,7 +56,7 @@ func recordedTemplates() (map[string]string, error) {
 
 func registerCatalogue(sc *godog.ScenarioContext, w *harness.World) {
 	sc.Step(`^token "(\w+)" pages all captured policy templates through ([AB])$`, func(ctx context.Context, token, replica string) error {
-		expected, err := recordedTemplates()
+		expected, err := recordedTemplates(w.Suite.T)
 		if err != nil {
 			return err
 		}
@@ -124,7 +125,7 @@ func registerCatalogue(sc *godog.ScenarioContext, w *harness.World) {
 	sc.Step(
 		`^template "([^"]+)" is imported and simulated with '([^']*)' returning "([^"]+)" as '([^']*)' through ([AB])$`,
 		func(ctx context.Context, slug, input, field, want, replica string) error {
-			rows, err := recordedTemplates()
+			rows, err := recordedTemplates(w.Suite.T)
 			if err != nil {
 				return err
 			}

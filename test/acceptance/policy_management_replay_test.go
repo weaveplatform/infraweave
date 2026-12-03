@@ -18,7 +18,7 @@ var statefulCaptureReplayers = map[string]func(*testing.T, *sdk.Client){
 }
 
 func TestUnitStatefulCaptureReplayers(t *testing.T) {
-	all, err := harness.LoadCaptures(capturesRoot, captureEntries(t))
+	all, err := harness.LoadCaptures(t, capturesRoot, captureEntries(t))
 	if err != nil {
 		t.Fatal(err)
 	}

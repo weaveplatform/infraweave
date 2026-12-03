@@ -164,7 +164,7 @@ func TestUnitAzureKVRecorded(t *testing.T) {
 		t.Fatalf("%s: %v", fixture, err)
 	}
 	path, _, _ := strings.Cut(exchanges[0].Path, "?")
-	srv := kektest.Replay(t, fixture, true)
+	srv := kektest.Replay(t, "internal/platform/crypt/signer/azurekv/"+fixture, true)
 	s, err := azurekv.New(t.Context(), srv.URL+path, signer.ES256, options(srv))
 	if err != nil {
 		t.Fatal(err)

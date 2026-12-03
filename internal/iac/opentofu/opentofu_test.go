@@ -12,11 +12,11 @@ func TestUnitContract(t *testing.T) {
 	if !ok {
 		t.Fatal("opentofu is not registered")
 	}
-	plans, err := iactest.Recorded("../plan/testdata/tofu")
+	plans, err := iactest.Recorded(t, "internal/iac/plan/testdata/tofu")
 	if err != nil {
 		t.Fatal(err)
 	}
-	drifted, err := iactest.Drifted("../../../test/fixtures/vendor-documents/opentofu",
+	drifted, err := iactest.Drifted(t, "test/fixtures/vendor-documents/opentofu",
 		"registry.opentofu.org")
 	if err != nil {
 		t.Fatal(err)

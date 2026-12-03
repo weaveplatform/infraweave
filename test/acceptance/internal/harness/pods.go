@@ -15,14 +15,15 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os"
 	"os/exec"
 	"runtime"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // ErrPodNetwork is a lab cluster whose run Pods have no route to the host
@@ -197,13 +198,14 @@ const BootstrapRepository = "infraweave.test/bootstrap"
 // /usr/local/bin/infraweave, which the suite builds as an OCI archive and
 // imports into cluster's node once, so the kubelet finds it present and
 // pulls nothing.
-func (l *Launchers) BootstrapImage(ctx context.Context, cluster *deps.Kubernetes) (string, error) {
+func (l *Launchers) BootstrapImage(ctx context.Context, tb testing.TB, cluster *deps.Kubernetes) (string, error) {
+	tb.Helper()
 	l.bootstrapMu.Lock()
 	defer l.bootstrapMu.Unlock()
 	if ref, ok := l.bootstrap[cluster.Container]; ok {
 		return ref, nil
 	}
-	archive, manifest, err := ociArchive(l.Runner, l.Arch)
+	archive, manifest, err := ociArchive(tb, l.Runner, l.Arch)
 	if err != nil {
 		return "", err
 	}
@@ -260,8 +262,9 @@ const nodePulls = 3
 // ociArchive is an OCI image layout, as a tar archive, of one layer that
 // holds binary at /usr/local/bin/infraweave for linux/arch, and its
 // manifest's digest.
-func ociArchive(binary, arch string) ([]byte, string, error) {
-	bin, err := os.ReadFile(binary)
+func ociArchive(tb testing.TB, binary, arch string) ([]byte, string, error) {
+	tb.Helper()
+	bin, err := repofiles.Read(tb, binary)
 	if err != nil {
 		return nil, "", fmt.Errorf("the bootstrap image: %w", err)
 	}

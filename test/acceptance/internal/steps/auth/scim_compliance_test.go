@@ -14,7 +14,7 @@ import (
 // check, a failed check no departure covers or a line that is not JSON
 // fails the step.
 func TestUnitSCIMDepartures(t *testing.T) {
-	departures, err := readDepartures(filepath.Join("..", "..", "..", "..", "..", scimDepartures))
+	departures, err := readDepartures(t, scimDepartures)
 	if err != nil || len(departures) == 0 {
 		t.Fatalf("departures = %v, %v", departures, err)
 	}
@@ -43,7 +43,7 @@ func TestUnitSCIMDepartures(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if _, err := readDepartures(filepath.Join(t.TempDir(), "none.json")); !errors.Is(err, harness.ErrStep) {
+	if _, err := readDepartures(t, filepath.Join(t.TempDir(), "none.json")); !errors.Is(err, harness.ErrStep) {
 		t.Errorf("a missing file = %v", err)
 	}
 	if err := judge([]byte(strings.Repeat("x", 2<<20)), departures); !errors.Is(err, harness.ErrStep) {

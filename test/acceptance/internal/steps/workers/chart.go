@@ -7,18 +7,21 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"net"
 	"net/url"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/cucumber/godog"
 	"helm.sh/helm/v4/pkg/action"
+	"helm.sh/helm/v4/pkg/chart/loader/archive"
+	helmchart "helm.sh/helm/v4/pkg/chart/v2"
 	"helm.sh/helm/v4/pkg/chart/v2/loader"
 	"helm.sh/helm/v4/pkg/kube"
 	"helm.sh/helm/v4/pkg/storage/driver"
@@ -39,10 +42,11 @@ import (
 	"github.com/weaveplatform/infraweave/internal/agent/executor/kubernetes"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // chartPath is the infraweave-workers chart, relative to the module root.
-var chartPath = filepath.Join("deploy", "helm", "infraweave-workers")
+const chartPath = "deploy/helm/infraweave-workers"
 
 // chartTimeout bounds an install, upgrade or uninstall, each of which
 // waits for the release's controllers or its uninstall Job.
@@ -134,7 +138,7 @@ func (c *controllerSteps) prepareChart(ctx context.Context) error {
 	if err := c.trust(); err != nil {
 		return err
 	}
-	bundle, err := os.ReadFile(c.caFile)
+	bundle, err := repofiles.Read(c.w.Suite.T, c.caFile)
 	if err != nil {
 		return fmt.Errorf("read the controllers' CA: %w", err)
 	}
@@ -162,7 +166,7 @@ func (c *controllerSteps) prepareChart(ctx context.Context) error {
 			return err
 		}
 	}
-	if c.chart.image, err = host.BootstrapImage(ctx, c.cluster); err != nil {
+	if c.chart.image, err = host.BootstrapImage(ctx, c.w.Suite.T, c.cluster); err != nil {
 		return err //nolint:wrapcheck // names the import
 	}
 	c.watchPods(ctx)
@@ -275,7 +279,7 @@ func (c *controllerSteps) chartPool(ctx context.Context, name, namespace, space 
 // install installs the chart as name in namespace with values, waiting
 // until its controllers are ready.
 func (c *controllerSteps) install(ctx context.Context, name, namespace string, values map[string]any) error {
-	ch, err := loader.Load(filepath.Join(harness.RepoRoot, chartPath))
+	ch, err := workerChart(c.w.Suite.T)
 	if err != nil {
 		return fmt.Errorf("load the worker chart: %w", err)
 	}
@@ -532,7 +536,7 @@ func (c *controllerSteps) chartUpgrade(ctx context.Context, name, pool string, c
 		}
 	}
 	values["controller"].(map[string]any)["log"] = map[string]any{"level": "debug", "format": "json"} //nolint:forcetypeassert // built by chartValues
-	ch, err := loader.Load(filepath.Join(harness.RepoRoot, chartPath))
+	ch, err := workerChart(c.w.Suite.T)
 	if err != nil {
 		return fmt.Errorf("load the worker chart: %w", err)
 	}
@@ -813,4 +817,26 @@ func (c *controllerSteps) uninstallCharts(ctx context.Context) error {
 		result = errors.Join(result, c.chart.relay.Close())
 	}
 	return result
+}
+
+// workerChart loads the infraweave-workers chart from its files, each read
+// through test/repofiles under tb.
+func workerChart(tb testing.TB) (*helmchart.Chart, error) {
+	tb.Helper()
+	var files []*archive.BufferedFile
+	err := repofiles.Walk(tb, chartPath, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := repofiles.Read(tb, p)
+		if err != nil {
+			return err
+		}
+		files = append(files, &archive.BufferedFile{Name: strings.TrimPrefix(p, chartPath+"/"), Data: data})
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read the worker chart: %w", err)
+	}
+	return loader.LoadFiles(files)
 }

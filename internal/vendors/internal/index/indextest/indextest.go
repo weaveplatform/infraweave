@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"slices"
 	"strconv"
 	"testing"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/iac/version"
 	"github.com/weaveplatform/infraweave/internal/vendors/internal/index"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // Facts are what a reader of an index must find in it: releases it lists,
@@ -126,9 +126,10 @@ type Fixture struct {
 	Body    json.RawMessage `json:"body"`
 }
 
-// Load reads the fixture at path.
-func Load(path string) (Fixture, error) {
-	raw, err := os.ReadFile(path) //nolint:gosec // a test's own fixture
+// Load reads the fixture at path, relative to the module root.
+func Load(tb testing.TB, path string) (Fixture, error) {
+	tb.Helper()
+	raw, err := repofiles.Read(tb, path)
 	if err != nil {
 		return Fixture{}, fmt.Errorf("fixture: %w", err)
 	}

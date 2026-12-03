@@ -97,7 +97,10 @@ func TestUnitNativeLabConfiguredFailureAndRedirectRemainFailures(t *testing.T) {
 			if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			n, err := NewNative(NativeConfig{Provider: "gitlab", Host: srv.URL, Namespace: "group", Repository: "repository", Token: "long-native-private-test-token", CAFile: ca})
+			n, err := NewNative(
+				t,
+				NativeConfig{Provider: "gitlab", Host: srv.URL, Namespace: "group", Repository: "repository", Token: "long-native-private-test-token", CAFile: ca},
+			)
 			if err != nil {
 				t.Fatal(err)
 			}

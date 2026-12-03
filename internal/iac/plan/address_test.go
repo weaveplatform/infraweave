@@ -2,7 +2,7 @@ package plan_test
 
 import (
 	"bytes"
-	"path/filepath"
+	"path"
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/iac/iactest"
@@ -51,7 +51,7 @@ func TestUnitEntityOf(t *testing.T) {
 // plans.
 func TestUnitEntityOfRecorded(t *testing.T) {
 	for _, tool := range []string{"terraform", "tofu"} {
-		cases, err := iactest.Recorded(filepath.Join("testdata", tool))
+		cases, err := iactest.Recorded(t, path.Join("internal/iac/plan/testdata", tool))
 		if err != nil {
 			t.Fatal(err)
 		}

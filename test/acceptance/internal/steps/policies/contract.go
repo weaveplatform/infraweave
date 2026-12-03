@@ -4,14 +4,15 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
+	"io/fs"
 	"strings"
+	"testing"
 
 	"github.com/cucumber/godog"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // Register installs assertions over the response from the served contract.
@@ -32,7 +33,7 @@ func Register(sc *godog.ScenarioContext, w *harness.World) {
 	registerCatalogue(sc, w)
 	registerProjections(sc, w)
 	registerInitialization(sc, w)
-	sc.Step(`^the policy contract validates every recorded input and decision$`, func() error { return validate(w.Last()) })
+	sc.Step(`^the policy contract validates every recorded input and decision$`, func() error { return validate(w.Suite.T, w.Last()) })
 	sc.Step(`^the policy contract answer has the shared cache and rate headers$`, func() error {
 		r := w.Last()
 		if r.Header.Get("Cache-Control") != "no-store" || r.Header.Get("X-Content-Type-Options") != "nosniff" || r.Header.Get("X-RateLimit-Limit") == "" ||
@@ -44,7 +45,8 @@ func Register(sc *godog.ScenarioContext, w *harness.World) {
 	})
 }
 
-func validate(r harness.Response) error {
+func validate(tb testing.TB, r harness.Response) error {
+	tb.Helper()
 	var contract struct {
 		PolicyTypes map[string]struct {
 			Input any `json:"input"`
@@ -66,15 +68,15 @@ func validate(r harness.Response) error {
 	if err := c.AddResource(location, doc); err != nil {
 		return fmt.Errorf("add served schema: %w", err)
 	}
-	files, err := filepath.Glob(filepath.Join("..", "fixtures", "policy-inputs", "*.json"))
+	fixtures := repofiles.FS(tb, "test/fixtures/policy-inputs")
+	files, err := fs.Glob(fixtures, "*.json")
 	if err != nil {
 		return fmt.Errorf("list policy fixtures: %w", err)
 	}
 	if len(files) != 23 {
 		return fmt.Errorf("%w: %d policy fixtures, want 23", harness.ErrStep, len(files))
 	}
-	for _, file := range files {
-		name := filepath.Base(file)
+	for _, name := range files {
 		policy := strings.ToUpper(strings.Split(name, "-")[0])
 		if policy == "PUSH" {
 			policy = "GIT_PUSH"
@@ -87,7 +89,7 @@ func validate(r harness.Response) error {
 		if err != nil {
 			return fmt.Errorf("compile served %s %s: %w", policy, member, err)
 		}
-		body, err := os.ReadFile(file)
+		body, err := fs.ReadFile(fixtures, name)
 		if err != nil {
 			return fmt.Errorf("read fixture: %w", err)
 		}
