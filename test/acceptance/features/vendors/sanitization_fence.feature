@@ -11,9 +11,9 @@ Feature: Legacy workers cannot index raw plans after a server upgrade
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
-    And the member key is exchanged through A for token "m"
+    And the noRole key is exchanged through A for token "m"
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:
       | main.tf | terraform {} |
@@ -29,7 +29,7 @@ Feature: Legacy workers cannot index raw plans after a server upgrade
     And token "l" sends "POST /worker/v1/poll" with '{"busy":false,"wait":5}' through B
     And the answer assigns the run "run", its run token kept as "rt"
     And token "rt" sends "GET /worker/v1/runs/{run}/spec" through A
-    And the specification names the run "run" of the home account, kept as "acct"
+    And the specification names the run "run" of the accountAdmin account, kept as "acct"
     And the specification's sealed part opens with the key of "csr" to an in-run API token, kept as "it"
     And the specification's sealed part opens with the key of "csr" to the run's artifact key, kept as "ak"
     And token "rt" sends "POST /worker/v1/runs/{run}/reports" with '{"event":"started","state":"INITIALIZING","stateVersion":3}' through B

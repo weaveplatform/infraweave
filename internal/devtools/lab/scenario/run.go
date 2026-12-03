@@ -14,7 +14,9 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/featuremap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/test/deps"
 )
@@ -41,9 +43,16 @@ type Lab struct {
 // directory, which must exist, and returns the result.
 func (l Lab) Run(ctx context.Context, p platform.Platform, o Options) (journal.Result, error) {
 	result := journal.Result{Suite: o.Suite.Name}
-	var err error
-	if result.Revision, result.Dirty, err = l.revision(ctx, o.Root); err != nil {
+	revision, changed, err := l.revision(ctx, o.Root)
+	if err != nil {
 		return result, err
+	}
+	result.Revision, result.Dirty = revision, len(changed) > 0
+	if o.RecordFeatures && result.Dirty {
+		// The map is keyed by the commit, so coverage of anything else
+		// would be credited to code the commit does not hold.
+		return result, fmt.Errorf("%w: --record-features records the map of commit %s, and the working tree changes %s",
+			ErrOptions, revision, strings.Join(changed, ", "))
 	}
 	r := platform.Run{Suite: o.Suite, Platform: o.Platform, Directory: o.Directory, Owner: journal.NewOwner(), Progress: l.Progress}
 	if r.Platform == "" {
@@ -126,6 +135,16 @@ func (l Lab) scenarios(ctx context.Context, p platform.Platform, j journal.Deplo
 		return err
 	}
 	result.Census = c.Record()
+	if !inv.Record {
+		return nil
+	}
+	file := filepath.Join(o.Directory, selection.FeaturesFile)
+	r := featuremap.Recorder{Commands: l.Commands, Go: l.Go, Dir: o.Root}
+	m, err := r.Record(ctx, inv.Cover, result.Revision, file)
+	if err != nil {
+		return err //nolint:wrapcheck // featuremap names the map
+	}
+	l.line(o.Suite.Name, fmt.Sprintf("recorded %d features in %s", len(m.Features), file))
 	return nil
 }
 
@@ -178,18 +197,25 @@ func (l Lab) line(where, message string) {
 	}
 }
 
-// revision is the checked-out commit and whether the working tree differs
-// from it.
-func (l Lab) revision(ctx context.Context, root string) (string, bool, error) {
+// revision is the checked-out commit and the paths where the working tree
+// differs from it.
+func (l Lab) revision(ctx context.Context, root string) (string, []string, error) {
 	head, err := l.query(ctx, root, l.Git, "-C", root, "rev-parse", "HEAD")
 	if err != nil {
-		return "", false, err
+		return "", nil, err
 	}
 	status, err := l.query(ctx, root, l.Git, "-C", root, "status", "--porcelain")
 	if err != nil {
-		return "", false, err
+		return "", nil, err
 	}
-	return strings.TrimSpace(head), strings.TrimSpace(status) != "", nil
+	var changed []string
+	for line := range strings.SplitSeq(status, "\n") {
+		// Each line is two status letters, a space and the path.
+		if len(line) > 3 {
+			changed = append(changed, strings.TrimSpace(line[3:]))
+		}
+	}
+	return strings.TrimSpace(head), changed, nil
 }
 
 func (l Lab) query(ctx context.Context, dir, executable string, args ...string) (string, error) {

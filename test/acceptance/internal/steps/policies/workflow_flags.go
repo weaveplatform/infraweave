@@ -20,7 +20,7 @@ func registerWorkflowFlags(sc *godog.ScenarioContext, w *harness.World) {
 	registerWorkflowRecovery(sc, w)
 	registerWorkflowRuntime(sc, w)
 	registerWorkflowIsolation(sc, w)
-	sc.Step(`^the committed workflow update of run "(\w+)" matches the public policy snapshot$`,
+	harness.ProcessOnly(sc, `^the committed workflow update of run "(\w+)" matches the public policy snapshot$`,
 		func(ctx context.Context, run string) error { return workflowUpdate(ctx, w, run) })
 	sc.Step(`^token "(\w+)" eventually reads run "(\w+)" flags '([^']*)' through ([AB])$`,
 		func(ctx context.Context, token, id, expected, replica string) error {
@@ -56,7 +56,7 @@ func workflowUpdate(ctx context.Context, w *harness.World, id string) error {
 	var raw []byte
 	if err := w.Row(ctx, `SELECT document FROM events
  WHERE account_id=$1 AND kind='run_updated' AND subject_kind='run' AND subject_id=$2
- ORDER BY occurred_at DESC,id DESC LIMIT 1`, []any{harness.UUIDOf(harness.Home.Account), w.IDs[id]}, &raw); err != nil {
+ ORDER BY occurred_at DESC,id DESC LIMIT 1`, []any{harness.UUIDOf(harness.AccountAdmin.Account), w.IDs[id]}, &raw); err != nil {
 		return err
 	}
 	var event runsapi.Updated

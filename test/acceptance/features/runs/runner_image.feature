@@ -8,7 +8,7 @@ Feature: Runner images follow the vendor and configured overrides
   Terraform the version catalogue lists, which it downloads from the
   suite's tool mirror and verifies against HashiCorp's signing key. A
   tracked run on an autodeploy stack plans, applies and finishes. The
-  release indexes serve the recorded fixtures; the home key is
+  release indexes serve the recorded fixtures; the accountAdmin key is
   space-admin on the account's top space. Stack infra lives in legacy,
   keeps its state in infraweave and runs on the pool; the repository's
   configuration has a terraform_data resource, so no provider is
@@ -22,7 +22,7 @@ Feature: Runner images follow the vendor and configured overrides
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"

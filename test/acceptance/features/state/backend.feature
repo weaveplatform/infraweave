@@ -21,13 +21,13 @@ Feature: Terraform and OpenTofu keep their state in infraweave
   operator searches them and releases a stuck one, and the run whose lock
   goes is refused its next write and its own release of the lock. The
   servers keep their objects in the scenario's RustFS bucket, each state
-  version sealed, and a download URL the home key signs reads the current
+  version sealed, and a download URL the accountAdmin key signs reads the current
   version back unsealed, with no credential. Stack infra keeps its state
   in infraweave with external state access on, deploys automatically and
   runs on the pool; its configuration has a terraform_data resource and
   outputs, one of them sensitive, so no provider is downloaded. The
   release indexes serve the recorded fixtures, so the run's specification
-  names a Terraform release. The home key is space-admin on the account's
+  names a Terraform release. The accountAdmin key is space-admin on the account's
   top space.
   OpenTofu's encrypted state stays an envelope with its clear serial and
   lineage; successive encrypted applies advance the serial, and neither
@@ -40,7 +40,7 @@ Feature: Terraform and OpenTofu keep their state in infraweave
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:
@@ -181,17 +181,17 @@ Feature: Terraform and OpenTofu keep their state in infraweave
     And <tool> "apply -auto-approve" of the run "run" starts as "apply"
     And the relay holds 1 write of the state of the run "run"
     And token "h" sends "POST /api/v1/tofu-workspaces/search" with '{"predicates":[{"field":"isLocked","constraint":{"booleanEquals":[true]}}]}' through A
-    Then the answer's Tofu workspaces are "default locked by the home key"
+    Then the answer's Tofu workspaces are "default locked by the accountAdmin key"
     And the state of the run "run" is held by the exclusive locks of the runs "run"
     When token "h" sends "POST /api/v1/tofu-workspaces/search/suggestions" with '{"fields":["name","stack"]}' through B
     Then the answer suggests the name values "default:1" of 1 Tofu workspace
     And the answer suggests the stack values "infra:1" of 1 Tofu workspace
     When token "h" sends "POST /api/v1/tofu-workspaces/{ws}/unlock" through B
     Then the answer's Tofu workspaces are "default"
-    And the audit trail holds 1 release of the Tofu workspace "ws" by the home key
+    And the audit trail holds 1 release of the Tofu workspace "ws" by the accountAdmin key
     When token "h" sends "POST /api/v1/tofu-workspaces/{ws}/unlock" through A
     Then the answer's Tofu workspaces are "default"
-    And the audit trail holds 1 release of the Tofu workspace "ws" by the home key
+    And the audit trail holds 1 release of the Tofu workspace "ws" by the accountAdmin key
     When the relay releases the state backend's writes
     Then the process "apply" exits 1
     And the relay passed a POST of the state of the run "run" answered 423
@@ -225,7 +225,7 @@ Feature: Terraform and OpenTofu keep their state in infraweave
     When token "h" sends "POST /api/v1/stacks/infra/tofu-workspaces/unlock" through A
     Then the answer's Tofu workspaces are "default"
     And the answer's Tofu workspace "default" names "ws"
-    And the audit trail holds 1 release of the Tofu workspace "ws" by the home key
+    And the audit trail holds 1 release of the Tofu workspace "ws" by the accountAdmin key
     When token "h" sends "POST /api/v1/stacks/infra/tofu-workspaces/unlock" through B
     Then the answer's unlockedWorkspaces is '[]'
     When token "h" sends "POST /api/v1/tofu-workspaces/search" with '{"predicates":[{"field":"isLocked","constraint":{"booleanEquals":[true]}}]}' through A
@@ -233,11 +233,11 @@ Feature: Terraform and OpenTofu keep their state in infraweave
     When the relay releases the state backend's unlocks
     Then the process "plan" exits 1
     And the relay passed an UNLOCK of the state of the run "run" answered 423
-    And the audit trail holds 1 release of the Tofu workspace "ws" by the home key
+    And the audit trail holds 1 release of the Tofu workspace "ws" by the accountAdmin key
 
   @terraform @case:denial @op:searchTofuWorkspaces @op:searchTofuWorkspacesSuggestions @op:tofuWorkspaceUnlock @op:tofuWorkspaceUnlockAll
   Scenario: A caller who reads no space sees no Tofu workspace, and a space writer releases neither one nor its stack's
-    Given the member key is exchanged through A for token "m"
+    Given the noRole key is exchanged through A for token "m"
     When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through B
     And the answer's id names "run"
     And token "h" eventually reads the run "run" in the state "READY" through A
@@ -260,9 +260,9 @@ Feature: Terraform and OpenTofu keep their state in infraweave
     Then it answers a 404 problem "not-found"
     When token "m" sends "POST /api/v1/stacks/infra/tofu-workspaces/unlock" through B
     Then it answers a 404 problem "not-found"
-    Given the member key is space-writer on the space "legacy"
+    Given the noRole key is space-writer on the space "legacy"
     When token "m" sends "POST /api/v1/tofu-workspaces/search" with '{}' through A
-    Then the answer's Tofu workspaces are "default locked by the home key"
+    Then the answer's Tofu workspaces are "default locked by the accountAdmin key"
     When token "m" sends "POST /api/v1/tofu-workspaces/{ws}/unlock" through B
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"STACK_WORKSPACE_UNLOCK"'
@@ -383,10 +383,10 @@ Feature: Terraform and OpenTofu keep their state in infraweave
     Then it answers a 403 problem "forbidden"
     And the problem's detail names "This run may not write the stack's state in its current state."
     And the run "proposed" wrote 0 state versions
-    Given the member key is exchanged through A for token "m"
+    Given the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/roles" with '{"name":"State Readers","actions":["SPACE_READ","STACK_STATE_READ"]}' through B
-    And the member key is state-readers on the space "legacy"
-    When the fixture "test/fixtures/vendor-documents/opentofu/state-encrypted.json" is posted to the state of the run "proposed" with the member key through B
+    And the noRole key is state-readers on the space "legacy"
+    When the fixture "test/fixtures/vendor-documents/opentofu/state-encrypted.json" is posted to the state of the run "proposed" with the noRole key through B
     Then it answers a 403 problem "forbidden"
     And the problem's detail names "Only the stack's own runs may write its state; any other caller may only read it."
     And the run "proposed" wrote 0 state versions

@@ -29,7 +29,7 @@ func (s *oauthSteps) loginGrant(ctx context.Context) error {
 		&admin, &independent, &admissions, &grants); err != nil {
 		return err
 	}
-	if account != harness.UUIDOf(harness.Home.Account) || original == nil || *original || !known ||
+	if account != harness.UUIDOf(harness.AccountAdmin.Account) || original == nil || *original || !known ||
 		!slices.Equal(upstream, []string{"upstream"}) || !slices.Equal(effective, []string{"effective"}) ||
 		admin || !independent || admissions != 0 || grants != "ASSIGNED_ROLE:legacy:space-reader" {
 		return fmt.Errorf("%w: OAuth LOGIN facts/grants differ: account=%s original=%v known=%t upstream=%v teams=%v admin=%t independent=%t admissions=%d grants=%s",

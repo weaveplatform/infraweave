@@ -7,7 +7,7 @@ Feature: Operator control of VCS integration access
   @op:vcsIntegrationSearchUsersSuggestions @op:vcsIntegrationSearchUsers @op:vcsIntegration @op:searchVCSIntegrations @op:vcsIntegrationTest @op:branches @op:repositories @case:denial
   Scenario: Operator-disabled VCS integrations refuse authenticated reads and searches
     Given two infraweave servers, A and B, with VCS integrations disabled
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a GITLAB integration "Main" in the space "acme" as the default is kept as "main"
     When token "h" sends "GET /api/v1/vcs-integrations/{main}?provider=GITLAB" through A
     Then it answers a 403 problem "feature-disabled"

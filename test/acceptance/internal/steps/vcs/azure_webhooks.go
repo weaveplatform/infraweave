@@ -33,10 +33,10 @@ type azureWebhookSteps struct {
 func (s *azureWebhookSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the Azure webhook password is captured privately$`, s.capture)
 	sc.Step(`^an Azure (push|request|comment|unsupported|invalid|malformed) webhook named "([^"]+)" is prepared$`, s.prepare)
-	sc.Step(`^the Azure webhook is sent with (valid|wrong|named|missing) Basic credentials through ([AB])$`, s.send)
-	sc.Step(`^the Azure webhook is retained with its exact body HMAC and reaches (dispatched|failed parsing)$`, s.retained)
-	sc.Step(`^there are (\d+) Azure webhook deliveries$`, s.count)
-	sc.Step(`^Azure webhook credentials never reach rows or server logs$`, s.noLeaks)
+	harness.ProcessOnly(sc, `^the Azure webhook is sent with (valid|wrong|named|missing) Basic credentials through ([AB])$`, s.send)
+	harness.ProcessOnly(sc, `^the Azure webhook is retained with its exact body HMAC and reaches (dispatched|failed parsing)$`, s.retained)
+	harness.ProcessOnly(sc, `^there are (\d+) Azure webhook deliveries$`, s.count)
+	harness.ProcessOnly(sc, `^Azure webhook credentials never reach rows or server logs$`, s.noLeaks)
 }
 
 func (s *azureWebhookSteps) capture() error {

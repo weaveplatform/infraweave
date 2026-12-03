@@ -28,4 +28,4 @@ Feature: infraweavectl operator
     And infraweavectl's profile "ops" holds B's endpoint and the operator key
     Then infraweavectl "operator tier update Enterprise" fails with a 409 problem "invalid-state"
     And infraweavectl "operator tier delete Missing" fails with a 404 problem "not-found"
-    And infraweavectl "operator tier list" with the home key fails with a 401 problem "unauthenticated"
+    And infraweavectl "operator tier list" with the accountAdmin key fails with a 401 problem "unauthenticated"

@@ -10,8 +10,8 @@ Feature: Runs queue on their stack
   any other caller's run, task or proposal as resource-locked, naming
   the holder, as the stacks surface does; a disabled stack, and one that
   tracks no commit yet, take none. A commit the
-  repository lacks is refused at /commitSha. The home key is space-admin
-  on the account's top space; the member key holds only the bindings a
+  repository lacks is refused at /commitSha. The accountAdmin key is space-admin
+  on the account's top space; the noRole key holds only the bindings a
   scenario gives it. Stack infra lives in legacy and stack hidden in team.
 
   The scheduler moves a queued run to READY: a blocking run once it takes
@@ -27,8 +27,8 @@ Feature: Runs queue on their stack
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And a certificate signing request for a P-256 key is kept as "queuecsr"
     And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Queue workers","space":"legacy","certificateSigningRequest":"{queuecsr}"}' through A
     And it answers 201
@@ -66,7 +66,7 @@ Feature: Runs queue on their stack
 
   @op:runTrigger @op:taskCreate @op:proposeWithOverrides @case:success
   Scenario: A locked stack takes runs from its lock's holder alone, and answers anyone else as resource-locked
-    Given the member key is space-writer on the space "legacy"
+    Given the noRole key is space-writer on the space "legacy"
     When token "h" sends "POST /api/v1/stacks/infra/lock" through A
     Then it answers 200
     When token "m" sends "POST /api/v1/stacks/infra/runs" with '{}' through B
@@ -84,8 +84,8 @@ Feature: Runs queue on their stack
 
   @op:runTrigger @case:denial
   Scenario: A space reader is refused, and a stack the caller cannot read does not exist
-    Given the member key is space-reader on the space "legacy"
-    And the sibling key is exchanged through A for token "sib"
+    Given the noRole key is space-reader on the space "legacy"
+    And the otherAccount key is exchanged through A for token "sib"
     When token "m" sends "POST /api/v1/stacks/infra/runs" with '{}' through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"RUN_TRIGGER"'
@@ -93,7 +93,7 @@ Feature: Runs queue on their stack
     Then it answers a 404 problem "not-found"
     When token "sib" sends "POST /api/v1/stacks/infra/runs" with '{}' through A
     Then it answers a 404 problem "not-found"
-    Given the member key is space-writer on the space "legacy"
+    Given the noRole key is space-writer on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/runs" with '{}' through B
     Then it answers 200
 
@@ -209,7 +209,7 @@ Feature: Runs queue on their stack
     And the answer's total is '0'
     When token "m" sends "POST /api/v1/runs/search/suggestions" with '{}' through B
     Then the answer's filteredCount is '0'
-    Given the member key is space-reader on the space "legacy"
+    Given the noRole key is space-reader on the space "legacy"
     When token "m" sends "GET /api/v1/runs/{secret}" through A
     Then it answers a 404 problem "not-found"
     When token "m" sends "POST /api/v1/runs/search" with '{"input":{}}' through B

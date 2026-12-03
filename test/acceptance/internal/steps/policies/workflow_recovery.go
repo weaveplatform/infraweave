@@ -14,9 +14,9 @@ import (
 
 func registerWorkflowRecovery(sc *godog.ScenarioContext, w *harness.World) {
 	s := workflowRecovery{w: w}
-	sc.Step(`^the workflow fixture pauses the native PLAN projection$`, s.pause)
-	sc.Step(`^the actual PLAN report for run "(\w+)" waits without committed policy effects$`, s.observe)
-	sc.Step(`^the workflow fixture aborts that report transaction and releases the real worker retry$`, s.abort)
+	harness.ProcessOnly(sc, `^the workflow fixture pauses the native PLAN projection$`, s.pause)
+	harness.ProcessOnly(sc, `^the actual PLAN report for run "(\w+)" waits without committed policy effects$`, s.observe)
+	harness.ProcessOnly(sc, `^the workflow fixture aborts that report transaction and releases the real worker retry$`, s.abort)
 }
 
 type workflowRecovery struct {
@@ -53,7 +53,7 @@ func (s *workflowRecovery) observe(ctx context.Context, run string) error {
  AND NOT EXISTS(SELECT 1 FROM run_flags WHERE account_id=$1 AND run_id=$2)
  AND NOT EXISTS(SELECT 1 FROM events WHERE account_id=$1 AND kind='policy_evaluated')
  AND NOT EXISTS(SELECT 1 FROM events WHERE account_id=$1 AND subject_kind='run' AND subject_id=$3 AND sequence>5)`,
-		[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(s.w.IDs[run]), s.w.IDs[run]}, &clean); err != nil {
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(s.w.IDs[run]), s.w.IDs[run]}, &clean); err != nil {
 		return err
 	}
 	if !clean {
@@ -65,7 +65,7 @@ func (s *workflowRecovery) observe(ctx context.Context, run string) error {
 func workflowFanoutReferences(ctx context.Context, w *harness.World) error {
 	var raw []byte
 	if err := w.Row(ctx, `SELECT coalesce(jsonb_agg(payload),'[]'::jsonb) FROM jobs WHERE account_id=$1 AND kind='events.fanout'`,
-		[]any{harness.UUIDOf(harness.Home.Account)}, &raw); err != nil {
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account)}, &raw); err != nil {
 		return err
 	}
 	var refs []struct {
@@ -80,7 +80,7 @@ func workflowFanoutReferences(ctx context.Context, w *harness.World) error {
 		}
 		var exists bool
 		if err := w.Row(ctx, `SELECT EXISTS(SELECT 1 FROM events WHERE account_id=$1 AND id=$2)`,
-			[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(ref.ID)}, &exists); err != nil {
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(ref.ID)}, &exists); err != nil {
 			return err
 		}
 		if !exists {

@@ -1,0 +1,325 @@
+package featuremap
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"maps"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
+)
+
+// The layout a recorded run leaves below its coverage directory. These are
+// test/acceptance/internal/harness's FeatureCoverDir, SharedCoverDir and
+// FeatureStepsFile.
+const (
+	FeatureCoverDir  = "by-feature"
+	SharedCoverDir   = "by-feature-shared"
+	FeatureStepsFile = "feature-steps.json"
+)
+
+// EnvFeatureCoverage is the harness's variable that records each
+// feature's coverage apart.
+const EnvFeatureCoverage = "INFRAWEAVE_ACCEPT_FEATURE_COVERAGE"
+
+// ErrRecord is returned for a recorded run whose map cannot be written.
+var ErrRecord = errors.New("feature map")
+
+// covdataBound bounds each go tool covdata call.
+const covdataBound = 10 * time.Minute
+
+// Recorder runs go tool covdata over a recorded run's coverage.
+type Recorder struct {
+	Commands command.Runner
+	// Go is the go executable.
+	Go string
+	// Dir is where go runs: the repository.
+	Dir string
+}
+
+// Record writes the map of the recorded run whose coverage is in cover,
+// at commit, to file, then merges the per-feature directories into cover
+// and removes them, so cover holds what an unrecorded run leaves.
+func (r Recorder) Record(ctx context.Context, cover, commit, file string) (*selection.Features, error) {
+	m, err := r.Map(ctx, cover, commit)
+	if err != nil {
+		return nil, err
+	}
+	if err := Write(file, m); err != nil {
+		return nil, err
+	}
+	if err := r.Merge(ctx, cover); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// Map reads the recorded run in cover: each feature's covered packages,
+// with the shared processes' credited to every feature, and the step
+// packages FeatureStepsFile records for it.
+func (r Recorder) Map(ctx context.Context, cover, commit string) (*selection.Features, error) {
+	steps := map[string][]string{}
+	raw, err := os.ReadFile(filepath.Join(cover, FeatureStepsFile)) //nolint:gosec // the run's own coverage directory
+	if err != nil {
+		return nil, fmt.Errorf("%w: the recorded run's steps: %w", ErrRecord, err)
+	}
+	if err := json.Unmarshal(raw, &steps); err != nil {
+		return nil, fmt.Errorf("%w: %s: %w", ErrRecord, FeatureStepsFile, err)
+	}
+	dirs, err := featureDirs(filepath.Join(cover, FeatureCoverDir))
+	if err != nil {
+		return nil, err
+	}
+	shared, err := r.Covered(ctx, filepath.Join(cover, SharedCoverDir))
+	if err != nil {
+		return nil, err
+	}
+	m := &selection.Features{Schema: selection.Schema, Commit: commit, Features: map[string]selection.Feature{}}
+	for _, name := range slices.Sorted(maps.Keys(steps)) {
+		m.Features[name] = selection.Feature{Packages: slices.Clone(shared), Steps: slices.Sorted(slices.Values(steps[name]))}
+	}
+	for _, name := range slices.Sorted(maps.Keys(dirs)) {
+		covered, err := r.Covered(ctx, dirs[name])
+		if err != nil {
+			return nil, err
+		}
+		f := m.Features[name]
+		f.Packages = union(shared, covered)
+		if f.Steps == nil {
+			f.Steps = []string{}
+		}
+		m.Features[name] = f
+	}
+	if err := check(m); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// featureDirs are the per-feature directories below root, by the feature
+// path each stands for: a directory whose name ends in .feature.
+func featureDirs(root string) (map[string]string, error) {
+	out := map[string]string{}
+	err := filepath.WalkDir(root, func(dir string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() || !strings.HasSuffix(d.Name(), ".feature") {
+			return nil
+		}
+		rel, err := filepath.Rel(root, dir)
+		if err != nil {
+			return err //nolint:wrapcheck // wrapped below
+		}
+		out[filepath.ToSlash(rel)] = dir
+		return filepath.SkipDir
+	})
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("%w: the per-feature coverage: %w", ErrRecord, err)
+	}
+	return out, nil
+}
+
+// hasCoverage reports whether dir holds a coverage meta-data file, which
+// every process that wrote coverage there leaves.
+func hasCoverage(dir string) (bool, error) {
+	info, err := os.Stat(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", ErrRecord, err)
+	}
+	if !info.IsDir() {
+		return false, fmt.Errorf("%w: %s is not a directory", ErrRecord, dir)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", ErrRecord, err)
+	}
+	return slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return strings.HasPrefix(e.Name(), "covmeta.") }), nil
+}
+
+// Covered are the packages with a statement that ran in the coverage of
+// dir, sorted. go tool covdata pkglist would list every package the
+// binaries were built to cover, run or not, so the counters are read
+// through textfmt instead.
+func (r Recorder) Covered(ctx context.Context, dir string) ([]string, error) {
+	ok, err := hasCoverage(dir)
+	if err != nil || !ok {
+		return []string{}, err
+	}
+	tmp, err := os.MkdirTemp("", "infraweave-featuremap-")
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRecord, err)
+	}
+	defer func() { _ = os.RemoveAll(tmp) }()
+	file := filepath.Join(tmp, "profile.txt")
+	var stderr bytes.Buffer
+	if err := command.Run(ctx, r.Commands, command.Spec{
+		Path: r.Go, Args: []string{"tool", "covdata", "textfmt", "-i=" + dir, "-o=" + file},
+		Dir: r.Dir, Env: append(os.Environ(), "GOWORK=off"), Stderr: &stderr, Bound: covdataBound,
+	}); err != nil {
+		return nil, fmt.Errorf("%w: go tool covdata textfmt -i=%s: %w: %s", ErrRecord, dir, err, strings.TrimSpace(stderr.String()))
+	}
+	profile, err := os.Open(file) //nolint:gosec // the profile covdata just wrote
+	if err != nil {
+		return nil, fmt.Errorf("%w: the coverage profile: %w", ErrRecord, err)
+	}
+	defer func() { _ = profile.Close() }()
+	return ranPackages(profile)
+}
+
+// ranPackages reads a text coverage profile and returns the packages of
+// the blocks whose count is above zero.
+func ranPackages(profile io.Reader) ([]string, error) {
+	ran := map[string]bool{}
+	lines := bufio.NewScanner(profile)
+	lines.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	for lines.Scan() {
+		line := lines.Text()
+		if line == "" || strings.HasPrefix(line, "mode:") {
+			continue
+		}
+		// file.go:line.col,line.col statements count
+		fields := strings.Fields(line)
+		colon := -1
+		if len(fields) == 3 {
+			colon = strings.LastIndex(fields[0], ":")
+		}
+		if colon < 0 {
+			return nil, fmt.Errorf("%w: a coverage profile line %q is not file:range statements count", ErrRecord, line)
+		}
+		if fields[2] != "0" {
+			ran[path.Dir(fields[0][:colon])] = true
+		}
+	}
+	if err := lines.Err(); err != nil {
+		return nil, fmt.Errorf("%w: the coverage profile: %w", ErrRecord, err)
+	}
+	return slices.Sorted(maps.Keys(ran)), nil
+}
+
+// Merge merges the per-feature and shared directories into cover and
+// removes them; the merged counters are those an unrecorded run writes
+// there directly.
+func (r Recorder) Merge(ctx context.Context, cover string) error {
+	dirs, err := featureDirs(filepath.Join(cover, FeatureCoverDir))
+	if err != nil {
+		return err
+	}
+	var inputs []string
+	for _, dir := range append(slices.Sorted(maps.Values(dirs)), filepath.Join(cover, SharedCoverDir)) {
+		ok, err := hasCoverage(dir)
+		if err != nil {
+			return err
+		}
+		if ok {
+			inputs = append(inputs, dir)
+		}
+	}
+	if len(inputs) > 0 {
+		var stderr bytes.Buffer
+		if err := command.Run(ctx, r.Commands, command.Spec{
+			Path: r.Go, Args: []string{"tool", "covdata", "merge", "-i=" + strings.Join(inputs, ","), "-o=" + cover},
+			Dir: r.Dir, Env: append(os.Environ(), "GOWORK=off"), Stderr: &stderr, Bound: covdataBound,
+		}); err != nil {
+			return fmt.Errorf("%w: go tool covdata merge into %s: %w: %s", ErrRecord, cover, err, strings.TrimSpace(stderr.String()))
+		}
+	}
+	for _, name := range []string{FeatureCoverDir, SharedCoverDir, FeatureStepsFile} {
+		if err := os.RemoveAll(filepath.Join(cover, name)); err != nil {
+			return fmt.Errorf("%w: %w", ErrRecord, err)
+		}
+	}
+	return nil
+}
+
+// Join joins the maps of several partitions' runs at one commit: a
+// feature whose scenarios run in several partitions covers what each run
+// recorded. A feature that covers no package is refused: the plan would
+// select it only when its own file or steps change.
+func Join(parts ...*selection.Features) (*selection.Features, error) {
+	if len(parts) == 0 {
+		return nil, fmt.Errorf("%w: no map to join", ErrRecord)
+	}
+	out := &selection.Features{Schema: selection.Schema, Commit: parts[0].Commit, Features: map[string]selection.Feature{}}
+	for _, p := range parts {
+		if p.Commit != out.Commit {
+			return nil, fmt.Errorf("%w: the maps record commits %s and %s", ErrRecord, out.Commit, p.Commit)
+		}
+		for name, f := range p.Features {
+			had := out.Features[name]
+			out.Features[name] = selection.Feature{Packages: union(had.Packages, f.Packages), Steps: union(had.Steps, f.Steps)}
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(out.Features)) {
+		if len(out.Features[name].Packages) == 0 {
+			return nil, fmt.Errorf("%w: %s covers no package in any map", ErrRecord, name)
+		}
+	}
+	if err := check(out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func union(a, b []string) []string {
+	out := slices.Concat(a, b)
+	slices.Sort(out)
+	return slices.Compact(append([]string{}, out...))
+}
+
+// check holds m to what the plan reads: a commit, and clean relative
+// .feature paths.
+func check(m *selection.Features) error {
+	raw, err := json.Marshal(m)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrRecord, err)
+	}
+	if _, err := selection.ParseFeatures(raw); err != nil {
+		return fmt.Errorf("%w: %w", ErrRecord, err)
+	}
+	return nil
+}
+
+// Write writes m to file as indented JSON, readable by its owner alone.
+func Write(file string, m *selection.Features) error {
+	if err := check(m); err != nil {
+		return err
+	}
+	raw, err := evidence.MarshalJSON(m)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrRecord, err)
+	}
+	if err := evidence.WritePrivate(file, raw); err != nil {
+		return fmt.Errorf("%w: %w", ErrRecord, err)
+	}
+	return nil
+}
+
+// Read reads and validates the map in file.
+func Read(file string) (*selection.Features, error) {
+	raw, err := os.ReadFile(file) //nolint:gosec // a map the caller names
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRecord, err)
+	}
+	m, err := selection.ParseFeatures(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
+	return m, nil
+}

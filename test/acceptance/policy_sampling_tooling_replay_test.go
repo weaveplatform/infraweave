@@ -87,8 +87,8 @@ func samplingToolingFeature(t *testing.T) ([]byte, []string) {
     And token "h" reads the PLAN page of policy "guard" with 1 records and 0 samples, masking "native-secret-666", through A
     And token "h" reads a PLAN input capture in space "acme" masking "native-secret-666" through B
     And token "h" reads an APPROVAL input capture in space "acme" masking "" through A
-    Given the member key is exchanged through B for token "m"
-    And the member key is space-writer on the space "acme"
+    Given the noRole key is exchanged through B for token "m"
+    And the noRole key is space-writer on the space "acme"
     Then token "m" reads safe PLAN capture metadata in space "acme" but cannot open its input through A
     When token "h" sends "PUT /api/v1/policies/{guard}" with '%s' through A
     Then it answers 200

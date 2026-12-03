@@ -21,8 +21,8 @@ type managedSteps struct {
 func (m *managedSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer's id names "(\w+)"$`, m.names)
 	sc.Step(`^the answer lists the managed users "([^"]*)"$`, m.lists)
-	sc.Step(
-		`^the home account's member's latest sign-in to the (home|sibling) account reported the groups "([^"]*)"$`,
+	harness.ProcessOnly(sc,
+		`^the accountAdmin account's member's latest sign-in to the (accountAdmin|otherAccount) account reported the groups "([^"]*)"$`,
 		m.groups,
 	)
 }
@@ -63,8 +63,8 @@ func (m *managedSteps) lists(want string) error {
 	return nil
 }
 
-// groups records the groups the identity provider reported at the home
-// member's latest sign-in to the account.
+// groups records the groups the identity provider reported at the
+// accountAdmin account's member's latest sign-in to the account.
 func (m *managedSteps) groups(ctx context.Context, which, names string) error {
 	_, err := m.w.Query(ctx, fmt.Sprintf(
 		`UPDATE account_users

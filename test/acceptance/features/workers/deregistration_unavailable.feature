@@ -9,7 +9,7 @@ Feature: Worker deregistration while PostgreSQL is down
   @op:workerDeregister @case:failure
   Scenario: A worker's deregistration answers 503 while PostgreSQL is down and succeeds once it is back
     Given a running infraweave server on a PostgreSQL of its own
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a certificate signing request for a P-256 key is kept as "csr"
     And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","certificateSigningRequest":"{csr}"}' through A
     And it answers 201

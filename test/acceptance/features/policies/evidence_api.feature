@@ -7,7 +7,7 @@ Feature: Policy sample and capture APIs enforce evidence ownership
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
 
   @op:policyInputCaptures @case:success
   Scenario: A root administrator can list an empty capture collection in an owned space

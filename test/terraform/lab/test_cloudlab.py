@@ -636,6 +636,7 @@ class CloudBatchTests(unittest.TestCase):
         self.assertEqual(oct((directory / lab.MANIFEST).stat().st_mode & 0o777), oct(0o600))
         self.assertEqual([entry["provider"] for entry in manifest["workers"]], list(cloud.CLOUDS))
         self.assertEqual(manifest["platform"]["keyFiles"], {"admin": str(directory / "onboarding" / "admin.json")})
+        self.assertEqual(manifest["platform"]["caFile"], str(directory / "platform" / "pki" / "gitea-ca.pem"))
         self.assertFalse((directory / "platform" / lab.MANIFEST).exists())
         # test/deps decodes this fixture; a manifest of another shape would
         # fail the acceptance suite's first scenario.

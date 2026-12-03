@@ -53,8 +53,8 @@ func (s *stsSteps) register(sc *godog.ScenarioContext) {
 		}
 		return ctx, nil
 	})
-	sc.Step(`^the servers hold AWS credentials of the account "(\d{12})"$`, s.credentials)
-	sc.Step(`^the servers hold no AWS credentials$`, s.none)
+	harness.ProcessOnly(sc, `^the servers hold AWS credentials of the account "(\d{12})"$`, s.credentials)
+	harness.ProcessOnly(sc, `^the servers hold no AWS credentials$`, s.none)
 	sc.Step(`^the AWS role "([^"]+)" trusts the installation with the external ID "([^"]+)"$`, s.trust)
 	sc.Step(`^AWS STS fails every call to assume the role "([^"]+)"$`, s.fail)
 	sc.Step(`^AWS STS was asked to assume the role "([^"]+)" with the external ID "([^"]+)"$`, s.asked)
@@ -65,7 +65,7 @@ func (s *stsSteps) register(sc *godog.ScenarioContext) {
 		`the session name "([^"]+)", (\d+) seconds and the session tags "([^"]*)"$`, s.assumption)
 	sc.Step(`^the digests of the credentials AWS STS issued the run "(\w+)" (?:with the external ID "([^"]+)"|for its federation token) `+
 		`are kept as "(\w+)"$`, s.digests)
-	sc.Step(`^no credential AWS STS issued is in an answer, a server's log, the database or any of at least (\d+) objects `+
+	harness.ProcessOnly(sc, `^no credential AWS STS issued is in an answer, a server's log, the database or any of at least (\d+) objects `+
 		`of the scenario's bucket$`, s.nowhere)
 	sc.Step(`^the answer's runtimeConfig lists the computed write-only variables "([^"]+)"$`, s.computed)
 	sc.Step(`^the answer lists the (?:AWS|Azure) integrations "([^"]*)"$`, s.lists)

@@ -13,8 +13,8 @@ Feature: A stack's own config elements and resolved environment
   stack's against the variables the stack resolves to, and kept
   unrendered; one that reads a write-only value is write-only, and
   ${NAME} is left to the shell. A stack in a space the caller cannot read answers as one that does
-  not exist. The home key is space-admin on the account's top space; the
-  member key holds only the bindings a scenario gives it. Team inherits
+  not exist. The accountAdmin key is space-admin on the account's top space; the
+  noRole key holds only the bindings a scenario gives it. Team inherits
   from acme; stack infra lives in legacy and stack hidden in team.
   Its runtimeConfig lists the winning stored sources with their context
   attachments and the computed run metadata without a value, the OIDC
@@ -25,8 +25,8 @@ Feature: A stack's own config elements and resolved environment
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through B
@@ -136,7 +136,7 @@ Feature: A stack's own config elements and resolved environment
     And token "h" sends "POST /api/v1/stacks/hidden/configs" with '{"id":"REGION","type":"ENVIRONMENT_VARIABLE","value":"eu","writeOnly":false}' through B
     And token "h" sends "POST /api/v1/contexts" with '{"name":"Shared","space":"legacy","configAttachments":[{"id":"CLASH","type":"ENVIRONMENT_VARIABLE","value":"context","writeOnly":false}]}' through A
     And token "h" sends "PUT /api/v1/stacks/infra/contexts/shared" with '{"priority":0}' through B
-    And the member key is space-reader on the space "legacy"
+    And the noRole key is space-reader on the space "legacy"
     When token "m" sends "GET /api/v1/stacks/infra/config-element?id=REGION" through A
     Then the answer's value is '"eu"'
     When token "m" sends "GET /api/v1/stacks/infra/attachable-contexts" through B
@@ -166,7 +166,7 @@ Feature: A stack's own config elements and resolved environment
     Then it answers a 404 problem "not-found"
     When token "m" sends "DELETE /api/v1/stacks/hidden/configs/REGION" through B
     Then it answers a 404 problem "not-found"
-    Given the member key is space-writer on the space "legacy"
+    Given the noRole key is space-writer on the space "legacy"
     When token "m" sends "PUT /api/v1/stacks/infra/configs/MINE" with '{"type":"ENVIRONMENT_VARIABLE","value":"1","writeOnly":false}' through A
     Then it answers 201
     When token "m" sends "DELETE /api/v1/stacks/infra/configs/MINE" through B
@@ -286,7 +286,7 @@ Feature: A stack's own config elements and resolved environment
     And the stack "infra" read through A with token "h" eventually attaches the contexts "shared, auto:automatic"
     When token "h" sends "GET /api/v1/stacks/infra" through A
     Then the stack "infra" in the answer keeps its runtime configuration as "resolved"
-    Given the member key is space-reader on the space "legacy"
+    Given the noRole key is space-reader on the space "legacy"
     When token "m" sends "GET /api/v1/stacks/infra" through B
     Then the stack "infra" in the answer has the runtime configuration "resolved"
     And the answer leaves out "runtime-view-s3cret"
@@ -307,7 +307,7 @@ Feature: A stack's own config elements and resolved environment
 
   @op:stack @case:failure
   Scenario: Unknown stacks and stacks held by another account expose no runtime configuration
-    Given the sibling key is exchanged through A for token "s"
+    Given the otherAccount key is exchanged through A for token "s"
     And token "s" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Foreign","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through B
     Then it answers 201
     When token "h" sends "GET /api/v1/stacks/foreign" through A

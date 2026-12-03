@@ -26,27 +26,27 @@ type importSteps struct {
 
 func (i *importSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the state downloaded from the URL "(\w+)" is put with no credential at the URL "(\w+)" through ([AB])$`, i.downloadPut)
-	sc.Step(`^the current state version of the stack "(\w+)" is imported by the (home|member) key, client-encrypted, `+
+	harness.ProcessOnly(sc, `^the current state version of the stack "(\w+)" is imported by the (accountAdmin|noRole) key, client-encrypted, `+
 		`with the serial and lineage of the last output of the run "(\w+)"$`, i.importedEncryptedState)
-	sc.Step(`^the answer's objectId names "(\w+)"$`, i.names)
+	harness.ProcessOnly(sc, `^the answer's objectId names "(\w+)"$`, i.names)
 	sc.Step(
 		`^the last output of the run "(\w+)" is put with no credential at the URL "(\w+)" through ([AB])$`,
 		i.put,
 	)
-	sc.Step(`^the upload of the URL "(\w+)" is gone from the uploads store$`, i.gone)
-	sc.Step(
-		`^the current state version of the stack "(\w+)" is imported by the (home|member) key, `+
+	harness.ProcessOnly(sc, `^the upload of the URL "(\w+)" is gone from the uploads store$`, i.gone)
+	harness.ProcessOnly(sc,
+		`^the current state version of the stack "(\w+)" is imported by the (accountAdmin|noRole) key, `+
 			`with the serial and lineage of the last output of the run "(\w+)"$`,
 		i.importedState,
 	)
-	sc.Step(
-		`^the current state version of the stack "(\w+)" is imported by the (home|member) key, `+
+	harness.ProcessOnly(sc,
+		`^the current state version of the stack "(\w+)" is imported by the (accountAdmin|noRole) key, `+
 			`client-encrypted$`,
 		i.importedEncrypted,
 	)
-	sc.Step(`^the stack "(\w+)" has (\d+) imported state versions?$`, i.count)
+	harness.ProcessOnly(sc, `^the stack "(\w+)" has (\d+) imported state versions?$`, i.count)
 	sc.Step(`^the problem's detail names the run "(\w+)"$`, i.namesRun)
-	sc.Step(`^the audit trail holds (\d+) imports? into the stack "(\w+)" by the (home|member) key$`,
+	harness.ProcessOnly(sc, `^the audit trail holds (\d+) imports? into the stack "(\w+)" by the (accountAdmin|noRole) key$`,
 		i.audited)
 }
 
@@ -99,7 +99,7 @@ func (i *importSteps) gone(ctx context.Context, name string) error {
 	return nil
 }
 
-// imported is the current version of the home account's stack slug's
+// imported is the current version of the accountAdmin account's stack slug's
 // default workspace, as an import records it.
 type imported struct {
 	imported, at, run, encrypted bool
@@ -122,7 +122,7 @@ func (i *importSteps) current(ctx context.Context, slug, tenant string) (importe
 			JOIN managed_state_versions v
 				ON v.account_id = w.account_id AND v.id = w.current_version_id
 		WHERE s.account_id = $1 AND s.slug = $2`,
-		[]any{harness.UUIDOf(harness.Home.Account), slug}, &v.imported, &v.username, &v.at,
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), slug}, &v.imported, &v.username, &v.at,
 		&v.run, &v.encrypted, &v.serial, &v.lineage); err != nil {
 		return v, err
 	}
@@ -190,7 +190,7 @@ func (i *importSteps) count(ctx context.Context, slug string, n int) error {
 	if err := i.w.Row(ctx, `SELECT count(*) FROM managed_state_versions v
 		JOIN stacks s ON s.account_id = v.account_id AND s.id = v.stack_id
 		WHERE s.account_id = $1 AND s.slug = $2 AND v.imported`,
-		[]any{harness.UUIDOf(harness.Home.Account), slug}, &got); err != nil {
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), slug}, &got); err != nil {
 		return err
 	}
 	if got != n {
@@ -217,11 +217,11 @@ func (i *importSteps) namesRun(run string) error {
 	return nil
 }
 
-// audited checks that the home account's audit trail holds n imports
+// audited checks that the accountAdmin account's audit trail holds n imports
 // into the stack slug, each by the tenant's API key from the caller's
 // address and naming the version it made.
 func (i *importSteps) audited(ctx context.Context, n int, slug, tenant string) error {
-	acct := harness.UUIDOf(harness.Home.Account)
+	acct := harness.UUIDOf(harness.AccountAdmin.Account)
 	var stack kernel.ULID
 	if err := i.w.Row(ctx, `SELECT id FROM stacks WHERE account_id = $1 AND slug = $2`,
 		[]any{acct, slug}, &stack); err != nil {

@@ -26,20 +26,20 @@ Feature: Identity provider groups decide each account's managed user groups
 
   Background:
     Given two infraweave servers, A and B, on one database, trusting the scenario's OIDC issuers
-    And the home organization has the OIDC provider "okta" at the in-process issuer, enabled with the admin login "root"
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin organization has the OIDC provider "okta" at the in-process issuer, enabled with the admin login "root"
+    And the accountAdmin key is exchanged through A for token "h"
 
   @op:managedUserGroupManagedUsers @op:managedUser @op:viewer @case:success
   Scenario: A member's sign-in groups put it in the account's group of the same name, in the account it enters alone
-    Given the member "nora" is invited to the home and sibling accounts
-    And the sibling key is exchanged through B for token "s"
+    Given the member "nora" is invited to the accountAdmin and otherAccount accounts
+    And the otherAccount key is exchanged through B for token "s"
     And token "h" sends "POST /api/v1/managed-user-groups" with '{"groupName":"platform","roleBindings":[{"roleID":"space-admin","spaceID":"legacy"}]}' through A
     And the answer's id names "platform"
     And token "h" sends "POST /api/v1/managed-user-groups" with '{"groupName":"ops","roleBindings":[]}' through B
     And the answer's id names "ops"
     And the provider "okta" signs in "nora-sub" next with the claims '{"preferred_username":"nora","groups":["platform","Ops"]}'
     When the browser signs in through the provider "okta" at A
-    And the browser switches to the home account through B
+    And the browser switches to the accountAdmin account through B
     And the browser sends "GET /api/v1/viewer" through A
     Then the answer's teams is '["platform","Ops"]'
     And the answer's identityProvider is '"OIDC"'
@@ -56,24 +56,24 @@ Feature: Identity provider groups decide each account's managed user groups
     When token "s" sends "GET /api/v1/managed-users/{nora}" through B
     Then the answer's latestGroups is '[]'
     And the answer's loginMethod is '"OIDC"'
-    When the browser switches to the sibling account through A
+    When the browser switches to the otherAccount account through A
     And token "s" sends "GET /api/v1/managed-users/{nora}" through B
     Then the answer's latestGroups is '["platform","Ops"]'
 
   @op:managedUserGroupManagedUsers @op:managedUser @op:viewer @case:denial
   Scenario: Signing in again with no groups and entering the account again ends the group's membership and its access
-    Given the member "nora" is invited to the home account
+    Given the member "nora" is invited to the accountAdmin account
     And token "h" sends "POST /api/v1/managed-user-groups" with '{"groupName":"platform","roleBindings":[{"roleID":"space-admin","spaceID":"legacy"}]}' through A
     And the answer's id names "platform"
     And the provider "okta" signs in "nora-sub" next with the claims '{"preferred_username":"nora","groups":["platform"]}'
     And the browser signs in through the provider "okta" at A
-    And the browser switches to the home account through B
+    And the browser switches to the accountAdmin account through B
     And the browser sends "GET /api/v1/managed-users/{nora}" through A
     And it answers 200
     Given the provider "okta" signs in "nora-sub" next with the claims '{"preferred_username":"nora","groups":[]}'
     When the browser signs in through the provider "okta" at B
     Then the browser's ended cookie answers 401 at the viewer through A within a second
-    When the browser switches to the home account through A
+    When the browser switches to the accountAdmin account through A
     And the browser sends "GET /api/v1/managed-user-groups/{platform}/managed-users" through B
     Then it answers a 403 problem "forbidden"
     When the browser sends "GET /api/v1/managed-users/{nora}" through A
@@ -86,22 +86,22 @@ Feature: Identity provider groups decide each account's managed user groups
 
   @op:managedUserGroupManagedUsers @op:managedUser @case:failure
   Scenario: A groups overage and values that are not strings are no groups, a mapped groups claim is read, and an unknown user or group is not found
-    Given the member "nora" is invited to the home account
+    Given the member "nora" is invited to the accountAdmin account
     And token "h" sends "POST /api/v1/managed-user-groups" with '{"groupName":"platform","roleBindings":[]}' through A
     And the answer's id names "platform"
     And the provider "okta" signs in "nora-sub" next with the claims '{"preferred_username":"nora","groups":["platform"]}'
     And the browser signs in through the provider "okta" at A
-    And the browser switches to the home account through B
+    And the browser switches to the accountAdmin account through B
     Given the provider "okta" signs in "nora-sub" next with the fault "groups-overage"
     When the browser signs in through the provider "okta" at A
-    And the browser switches to the home account through B
+    And the browser switches to the accountAdmin account through B
     And token "h" sends "GET /api/v1/managed-users/{nora}" through A
     Then the answer's latestGroups is '[]'
     And the answer's groupCount is '0'
     Given the provider "okta" takes the groups from the claim "cognito:groups"
     And the provider "okta" signs in "nora-sub" next with the claims '{"preferred_username":"nora","cognito:groups":["platform",7,{"name":"ops"}],"groups":["ops"]}'
     When the browser signs in through the provider "okta" at B
-    And the browser switches to the home account through A
+    And the browser switches to the accountAdmin account through A
     And token "h" sends "GET /api/v1/managed-users/{nora}" through B
     Then the answer's latestGroups is '["platform"]'
     And the answer's groupCount is '1'
@@ -114,21 +114,21 @@ Feature: Identity provider groups decide each account's managed user groups
 
   @policy-login @op:authSessionAccount @op:viewer @case:success @case:denial
   Scenario: A login policy reads the sign-in's groups as the session's teams
-    Given the sibling key is exchanged through B for token "s"
+    Given the otherAccount key is exchanged through B for token "s"
     And token "s" sends "POST /api/v1/policies" with '{"name":"Platform and Ops","type":"LOGIN","body":"package infraweave\nallow if { input.session.member; input.session.teams == [\"platform\", \"Ops\"] }\nroles[\"legacy\"][\"space-reader\"] if { true }\n"}' through B
     And it answers 201
     And token "s" sends "POST /api/v1/account/update-authorization-scheme" with '{"schema":"LOGIN_POLICIES"}' through A
     And it answers 200
     And the provider "okta" signs in "nora-sub" next with the claims '{"preferred_username":"nora","groups":["platform","Ops"]}'
     When the browser signs in through the provider "okta" at A
-    And the browser switches to the sibling account through B
+    And the browser switches to the otherAccount account through B
     And the browser sends "GET /api/v1/viewer" through A
     Then the answer's teams is '["platform","Ops"]'
     And the answer's identityProvider is '"OIDC"'
     And the browser's read of the space "legacy" through B allows exactly the role "space-reader"'s actions
     Given the provider "okta" signs in "nora-sub" next with the claims '{"preferred_username":"nora","groups":["Ops"]}'
     When the browser signs in through the provider "okta" at B
-    Then switching the browser to the sibling account through A answers a 404 problem "not-found"
+    Then switching the browser to the otherAccount account through A answers a 404 problem "not-found"
 
   @op:authAccounts @op:authSessionAccount @op:managedUsers @op:managedUserGroupManagedUsers @op:managedUserGroupDelete @case:success
   Scenario: A member no account admits enters an account whose bound group its sign-in's groups name, and stays its managed user without the group
@@ -139,7 +139,7 @@ Feature: Identity provider groups decide each account's managed user groups
     Then the browser's account switcher through B lists "acme"
     When token "h" sends "GET /api/v1/managed-users" through A
     Then the answer lists the managed users ""
-    When the browser switches to the home account through B
+    When the browser switches to the accountAdmin account through B
     And the browser sends "GET /api/v1/viewer" through A
     Then the answer's teams is '["ops"]'
     And the browser's read of the space "legacy" through B allows exactly the role "space-reader"'s actions
@@ -150,21 +150,21 @@ Feature: Identity provider groups decide each account's managed user groups
     Given the provider "okta" signs in "nora-sub" next with the claims '{"preferred_username":"nora","groups":["ops"]}'
     When the browser signs in through the provider "okta" at A
     Then the browser's account switcher through A lists "acme"
-    And the browser switches to the home account through B
+    And the browser switches to the accountAdmin account through B
     When token "h" sends "GET /api/v1/managed-users" through A
     Then the answer lists the managed users "nora"
 
   @op:authAccounts @op:authSessionAccount @op:managedUsers @case:denial
   Scenario: A group without a binding, or with another name, admits no one
     Given token "h" sends "POST /api/v1/managed-user-groups" with '{"groupName":"ops","roleBindings":[]}' through A
-    And the sibling key is exchanged through B for token "s"
+    And the otherAccount key is exchanged through B for token "s"
     And token "s" sends "POST /api/v1/managed-user-groups" with '{"groupName":"Ops","roleBindings":[{"roleID":"space-reader","spaceID":"legacy"}]}' through B
     And it answers 201
     And the provider "okta" signs in "nora-sub" next with the claims '{"preferred_username":"nora","groups":["ops"]}'
     When the browser signs in through the provider "okta" at A
     Then the browser's account switcher through B lists no account
-    And switching the browser to the home account through A answers a 404 problem "not-found"
-    And switching the browser to the sibling account through B answers a 404 problem "not-found"
+    And switching the browser to the accountAdmin account through A answers a 404 problem "not-found"
+    And switching the browser to the otherAccount account through B answers a 404 problem "not-found"
     When token "h" sends "GET /api/v1/managed-users" through A
     Then the answer lists the managed users ""
     When token "s" sends "GET /api/v1/managed-users" through B
@@ -178,10 +178,10 @@ Feature: Identity provider groups decide each account's managed user groups
     And the browser signs in through the provider "okta" at A
     And the operator key is exchanged through A for token "op"
     And token "op" creates the tier "Gold" with the feature "managed-users" and 1 seats through A
-    And token "op" gives the home organization the tier "Gold" through A
-    And token "op" grants the home organization the feature "auth" through A
+    And token "op" gives the accountAdmin organization the tier "Gold" through A
+    And token "op" grants the accountAdmin organization the feature "auth" through A
     And token "op" turns billing on through A
-    When switching the browser to the home account through B answers a 403 problem "limit-reached"
+    When switching the browser to the accountAdmin account through B answers a 403 problem "limit-reached"
     Then the problem names the limit "seats" of the organization at 1
     When token "h" sends "GET /api/v1/managed-users" through A
     Then the answer lists the managed users ""

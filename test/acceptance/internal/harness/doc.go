@@ -1,8 +1,21 @@
 // Package harness runs the acceptance suite's scenarios: Features runs the
-// Gherkin features with godog, and E2EFeatures runs them against a lab
-// deployment, failing rather than skipping without one or without Docker,
-// giving every scenario a World that each
-// area's steps share, and MainWithBuild builds cmd/infraweave and
+// Gherkin features with godog, giving every scenario a World that each
+// area's steps share, on the process target, and E2EFeatures runs them
+// against the deployment an infraweave-lab run's manifest names, on the
+// Target its suite file names (LabTarget), failing rather than skipping
+// without one; RunFeatures runs them against any Target. Process starts the
+// build's infraweave on each scenario's database and seeds its tenants
+// there; a Deployed target gives every server step one server at its
+// public HTTPS URL and the tenants onboarding created, prefixes every name
+// a scenario creates ({prefix}, beside the top space {root} and each
+// tenant's key ID {<tenant>.key}), deletes what the scenario created
+// through the API and reads each back as not found. Steps registered with
+// ProcessOnly need the process target; on a deployed target the run
+// refuses a selected scenario using one, naming the step, before any
+// scenario starts, and the World refuses the database, a server's
+// settings, other modes, the admin listener and the browser.
+// StartServerImage builds the server image and runs it on a PostgreSQL of
+// its own behind an HTTPS front, a Deployed target on Docker alone. MainWithBuild builds cmd/infraweave and
 // cmd/infraweavectl with coverage once per test binary. A World holds the
 // scenario's servers (StartServer, Launch, TwoReplicas), its database and
 // object storage, an @objectstore scenario's in a RustFS bucket of its
@@ -35,7 +48,12 @@
 // scenario per CPU of the lab cluster's node, whose Pods every scenario
 // shares; BootstrapImage imports the bootstrap image into that node and
 // NodeImage pulls a runner image there before a scenario's controllers
-// start. A failed scenario leaves its evidence in out/<scenario>/.
+// start. A failed scenario leaves its evidence in out/<scenario>/. With
+// EnvFeatureCoverage set, every process a scenario starts writes coverage
+// to its feature's directory (FeatureCover) and every process several
+// features share to SharedCoverDir, and a godog formatter records the
+// package of each step definition a feature's steps match (StepPackage)
+// in FeatureStepsFile.
 //
 // ref: decision 0016
 //
@@ -50,11 +68,16 @@
 // the Docker bridge network's gateway or loopback for a relying party's
 // container, queries
 // the scenario's database, and writes godog's cucumber report, the
-// subprocesses' coverage, a failed scenario's evidence and a stressed
+// subprocesses' coverage, a recorded run's step packages per feature, a failed scenario's evidence and a stressed
 // run's store refusals. It reads the lab node's CPU limit from Docker
 // and runs the node's container runtime to import and pull images. Under a CPU
 // stress it watches the daemon's container events and updates each run
-// container's CPU limit.
+// container's CPU limit. On a deployed target it reads the deployment
+// manifest and the tenants' key files it names, and reaches the server
+// over HTTPS alone, verified against the system roots and the run's
+// certificate authority. StartServerImage builds deploy/infraweave-image's
+// server image with the daemon's builder and runs it, its PostgreSQL and
+// their network, which Close removes.
 //
 // # Dependencies
 //

@@ -28,7 +28,7 @@ Feature: Every run type, action and timer through the run lifecycle
   and the reap on the run or the worker, whose timestamps the scenario
   moves back by the span; the reap and run.timers then fall due, so no
   scenario waits for a boundary. The release indexes serve the recorded
-  fixtures; the home key is space-admin on the account's top space. Stacks
+  fixtures; the accountAdmin key is space-admin on the account's top space. Stacks
   live in legacy, keep their state in infraweave and run on the pool; the
   repository's configuration has a terraform_data resource and an output
   alone, so no provider is downloaded.
@@ -40,7 +40,7 @@ Feature: Every run type, action and timer through the run lifecycle
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:

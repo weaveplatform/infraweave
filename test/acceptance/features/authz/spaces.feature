@@ -11,14 +11,14 @@ Feature: Spaces
   moves below itself. Each space answers the caller's access level and the
   actions the caller may perform there. Lists, searches and suggestions
   hold only the spaces the caller may read, so every page before the last
-  is full and no count names another. The home key is space-admin on
-  the account's top space; the member key holds only the bindings a
+  is full and no count names another. The accountAdmin key is space-admin on
+  the account's top space; the noRole key holds only the bindings a
   scenario gives it.
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
 
   @op:spaceCreate @op:space @op:spaceUpdate @op:spaceDelete @op:spaces @case:success
   Scenario: An account admin creates, renames, relabels, moves and deletes spaces
@@ -44,25 +44,25 @@ Feature: Spaces
     When token "h" sends "GET /api/v1/spaces/{child}" through B
     Then it answers a 404 problem "not-found"
 
-  @op:spaceUpdate @op:spaceDelete @case:failure
+  @op:spaceUpdate @op:spaceDelete @case:failure @target:deployed
   Scenario: The tree refuses a move below itself and the deletes it cannot take, naming why
-    Given token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":false,"parentSpace":"acme"}' through A
+    Given token "h" sends "POST /api/v1/spaces" with '{"name":"{prefix}Team","description":"","inheritEntities":false,"parentSpace":"{root}"}' through A
     And the answer's id is the space "team"
-    And token "h" sends "POST /api/v1/spaces" with '{"name":"Child","description":"","inheritEntities":false,"parentSpace":"{team}"}' through A
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"{prefix}Child","description":"","inheritEntities":false,"parentSpace":"{team}"}' through A
     And the answer's id is the space "child"
-    When token "h" sends "PUT /api/v1/spaces/{team}" with '{"name":"Team","description":"","inheritEntities":false,"parentSpace":"{child}"}' through B
+    When token "h" sends "PUT /api/v1/spaces/{team}" with '{"name":"{prefix}Team","description":"","inheritEntities":false,"parentSpace":"{child}"}' through B
     Then it answers a 422 problem "validation-failed"
     And the problem's detail names "which is inside it"
     When token "h" sends "DELETE /api/v1/spaces/{team}" through A
     Then it answers a 422 problem "validation-failed"
     And the problem's detail names "has child spaces"
-    When token "h" sends "DELETE /api/v1/spaces/acme" through B
+    When token "h" sends "DELETE /api/v1/spaces/{root}" through B
     Then it answers a 422 problem "validation-failed"
-    And the problem's detail names "the top space acme cannot be deleted"
+    And the problem's detail names "the top space {root} cannot be deleted"
     When token "h" sends "DELETE /api/v1/spaces/legacy" through A
     Then it answers a 422 problem "validation-failed"
     And the problem's detail names "the legacy space cannot be deleted"
-    When token "h" sends "PUT /api/v1/spaces/acme" with '{"name":"acme","description":"","inheritEntities":false,"parentSpace":"legacy"}' through B
+    When token "h" sends "PUT /api/v1/spaces/{root}" with '{"name":"{root}","description":"","inheritEntities":false,"parentSpace":"legacy"}' through B
     Then it answers a 422 problem "validation-failed"
 
   @op:spaceCreate @op:space @case:failure
@@ -78,7 +78,7 @@ Feature: Spaces
   Scenario: With the setting off, a space admin below the top only renames and relabels their spaces
     Given token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":false,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
-    And the member key is space-admin on the space "{team}"
+    And the noRole key is space-admin on the space "{team}"
     When token "m" sends "PUT /api/v1/spaces/{team}" with '{"name":"Ours","description":"mine","inheritEntities":false,"labels":["x"],"parentSpace":"acme"}' through B
     Then it answers 200
     And the answer's name is '"Ours"'
@@ -99,7 +99,7 @@ Feature: Spaces
   Scenario: With the setting on, a space admin below the top creates inheriting spaces below theirs and deletes them
     Given token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":false,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
-    And the member key is space-admin on the space "{team}"
+    And the noRole key is space-admin on the space "{team}"
     And "GET /api/v1/allow-non-admin-space-creation" through B with token "h" answers 'false'
     When token "m" sends "POST /api/v1/account/toggle-allow-non-admin-space-creation" through A
     Then it answers a 403 problem "forbidden"
@@ -135,8 +135,8 @@ Feature: Spaces
     And the answer's id is the space "sub"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Other","description":"","inheritEntities":false,"parentSpace":"acme"}' through B
     And the answer's id is the space "other"
-    And the member key is space-reader on the space "{team}"
-    And the member key is space-reader on the space "legacy"
+    And the noRole key is space-reader on the space "{team}"
+    And the noRole key is space-reader on the space "legacy"
     Then token "m" searching the spaces through A in pages of 2 finds "legacy, {sub}, {team}", every page full but the last
     And token "h" searching the spaces through B in pages of 2 finds "acme, legacy, {other}, {sub}, {team}", every page full but the last
     When token "m" sends "GET /api/v1/spaces?limit=2" through B
@@ -146,7 +146,7 @@ Feature: Spaces
   Scenario: Suggestions list and count only the spaces the caller may read
     Given token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":false,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
-    And the member key is space-reader on the space "{team}"
+    And the noRole key is space-reader on the space "{team}"
     When token "m" sends "POST /api/v1/spaces/search/suggestions" with '{"fields":["id"]}' through B
     Then the answer suggests the ids "{team}" of 1 space
     When token "h" sends "POST /api/v1/spaces/search/suggestions" with '{"fields":["id"],"predicates":[{"field":"parentSpace","constraint":{"stringEquals":["acme"]}}]}' through A
@@ -176,7 +176,7 @@ Feature: Spaces
     And the answer's id is the space "team"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Sub","description":"","inheritEntities":true,"parentSpace":"{team}"}' through A
     And the answer's id is the space "sub"
-    And the member key is space-writer on the space "{team}"
+    And the noRole key is space-writer on the space "{team}"
     When token "m" sends "GET /api/v1/spaces/{team}" through B
     Then the answer's accessLevel is '"WRITE"'
     When token "m" sends "GET /api/v1/spaces/{sub}" through A
@@ -212,7 +212,7 @@ Feature: Spaces
 
   @op:spacePatch @case:denial
   Scenario: A member who reads a space but does not administer it patches nothing, and one it cannot read is not found
-    Given the member key is space-reader on the space "legacy"
+    Given the noRole key is space-reader on the space "legacy"
     When token "m" sends "PATCH /api/v1/spaces/legacy" with '{"description":"mine"}' through A
     Then it answers a 403 problem "forbidden"
     When token "m" sends "PATCH /api/v1/spaces/acme" with '{"description":"mine"}' through B

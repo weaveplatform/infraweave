@@ -9,7 +9,7 @@ Feature: Azure integrations without an Entra application
   @op:azureIntegrationsEnabled @op:azureIntegrationCreate @op:azureIntegrations @op:integrationsCount @case:failure
   Scenario: Without cloud.azure the server creates no Azure integration
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "GET /api/v1/azure-integrations-enabled" through A
     Then the answer is 'false'
     When token "h" sends "POST /api/v1/azure-integrations" with '{"name":"Prod","tenantID":"9a9b9c9d-0000-1111-2222-333344445555","labels":[]}' through B
@@ -23,7 +23,7 @@ Feature: Azure integrations without an Entra application
   Scenario: An installation that switches cloud integrations off answers that Azure integrations are off
     Given the installation registers an Entra application for Azure integrations
     And a running infraweave server whose features.disabled is "cloud-integrations"
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "GET /api/v1/azure-integrations-enabled" through A
     Then the answer is 'false'
     When token "h" sends "GET /api/v1/azure-integrations" through A

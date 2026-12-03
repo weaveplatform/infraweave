@@ -9,20 +9,20 @@ Feature: Who holds a space
   holds the grants of the groups its latest sign-in reported. Each view
   searches its holders alone, so its suggestions count no one else. A
   space the caller cannot read answers 404 and one it reads but does not
-  administer 403. The home key, 01KACME0000000000000000003, and the home
+  administer 403. The accountAdmin key, 01KACME0000000000000000003, and the accountAdmin
   account's member, alice, are space-admin on the account's top space,
-  acme; the member key, 01KACME000000000000000000A, holds only the
+  acme; the noRole key, 01KACME000000000000000000A, holds only the
   bindings a scenario gives it.
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
 
   @op:usersWithAccessToSpace @op:usersWithAccessToSpaceSuggestions @op:userSessionsWithAccessToSpace @op:userSessionsWithAccessToSpaceSuggestions @case:success
   Scenario: A user holds a space by propagation from an ancestor and by inheritance from a descendant
-    Given the home account's member has a browser session, admitted to home alone
-    And the home account's member is "alice"
+    Given the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the accountAdmin account's member is "alice"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Child","description":"","inheritEntities":true,"parentSpace":"legacy"}' through A
     And the answer's id is the space "child"
     When token "h" lists the users with access to the space "legacy" through B
@@ -53,8 +53,8 @@ Feature: Who holds a space
 
   @op:userGroupsWithAccessToSpace @op:userGroupsWithAccessToSpaceSuggestions @op:usersWithAccessToSpace @case:success
   Scenario: A group bound on the space holds it, and so does each user its latest sign-in reported it to
-    Given the home account's member has a browser session, admitted to home alone
-    And the home account's member is "alice"
+    Given the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the accountAdmin account's member is "alice"
     And token "h" sends "POST /api/v1/managed-user-groups" with '{"groupName":"ops","roleBindings":[]}' through A
     And the answer's id names "team"
     And token "h" sends "POST /api/v1/user-group-role-bindings" with '{"userGroupID":"{team}","roleID":"space-writer","spaceID":"legacy"}' through B
@@ -65,7 +65,7 @@ Feature: Who holds a space
     Then the answer lists 0 holders
     When token "h" asks for the suggestions of the user groups with access to the space "legacy" through A
     Then the suggestions count 1
-    Given the home account's member's latest sign-in to the home account reported the groups "ops,dev"
+    Given the accountAdmin account's member's latest sign-in to the accountAdmin account reported the groups "ops,dev"
     When token "h" lists the users with access to the space "legacy" through B
     Then the holder "{alice}" holds the role "space-writer" on the space "legacy" as RESIDENT
     And the holder "{alice}" holds the role "space-admin" on the space "acme" as PROPAGATED

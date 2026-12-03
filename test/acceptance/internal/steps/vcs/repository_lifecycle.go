@@ -38,24 +38,32 @@ func (s *repositoryLifecycleSteps) register(sc *godog.ScenarioContext) {
 	s.mints = map[string]int{}
 	sc.Step(`^a GitHub lifecycle App "(\w+)" is installed on "([^"]+)"$`, s.app)
 	sc.Step(`^these repository lifecycle stacks are created:$`, s.createStacks)
-	sc.Step(`^repository lifecycle stacks are checkpointed:$`, s.checkpoints)
-	sc.Step(`^repository lifecycle stacks now have these coordinates and version advances:$`, s.coordinates)
+	harness.ProcessOnly(sc, `^repository lifecycle stacks are checkpointed:$`, s.checkpoints)
+	harness.ProcessOnly(sc, `^repository lifecycle stacks now have these coordinates and version advances:$`, s.coordinates)
 	sc.Step(`^GitLab renames project "([^"]+)" to "([^"]+)"$`, s.renameProject)
-	sc.Step(`^GitLab pushes renamed project "([^"]+)" as "(\w+)" for integration "(\w+)" from "(\w+)" to "(\w+)" on "([^"]+)" through ([AB])$`, s.push)
-	sc.Step(`^GitHub renames repository "([^"]+)" to "([^"]+)" and App "(\w+)" sends delivery "(\w+)" to integration "(\w+)" through ([AB])$`, s.renameRepository)
-	sc.Step(
+	harness.ProcessOnly(sc, `^GitLab pushes renamed project "([^"]+)" as "(\w+)" for integration "(\w+)" from "(\w+)" to "(\w+)" on "([^"]+)" through ([AB])$`, s.push)
+	harness.ProcessOnly(sc, `^GitHub renames repository "([^"]+)" to "([^"]+)" and App "(\w+)" sends delivery "(\w+)" to integration "(\w+)" through ([AB])$`, s.renameRepository)
+	harness.ProcessOnly(sc,
 		`^GitHub renames owner "([^"]+)" to "([^"]+)" and App "(\w+)" sends "(organization|installation_target)" delivery "(\w+)" to integration "(\w+)" through ([AB])$`,
 		s.renameOwner,
 	)
 	sc.Step(`^the native GitHub installation of App "(\w+)" becomes "(active|suspended|deleted)"$`, s.nativeState)
 	sc.Step(`^GitHub restores App "(\w+)" on "([^"]+)" using "(the same installation|a new installation)"$`, s.restore)
 	sc.Step(`^GitHub App "(\w+)" minted source tokens only for its restored installation$`, s.restoredTokens)
-	sc.Step(`^GitHub App "(\w+)" sends installation action "([a-z_]+)" for owner "([^"]+)" as delivery "(\w+)" to integration "(\w+)" through ([AB])$`, s.installation)
-	sc.Step(`^GitHub App "(\w+)" sends repository membership "(added|removed)" for "([^"]+)" as delivery "(\w+)" to integration "(\w+)" through ([AB])$`, s.membership)
-	sc.Step(`^GitHub source resolution on stack "([^"]+)" refuses "([^"]+)" without a provider call through ([AB])$`, s.refused)
+	harness.ProcessOnly(
+		sc,
+		`^GitHub App "(\w+)" sends installation action "([a-z_]+)" for owner "([^"]+)" as delivery "(\w+)" to integration "(\w+)" through ([AB])$`,
+		s.installation,
+	)
+	harness.ProcessOnly(
+		sc,
+		`^GitHub App "(\w+)" sends repository membership "(added|removed)" for "([^"]+)" as delivery "(\w+)" to integration "(\w+)" through ([AB])$`,
+		s.membership,
+	)
+	harness.ProcessOnly(sc, `^GitHub source resolution on stack "([^"]+)" refuses "([^"]+)" without a provider call through ([AB])$`, s.refused)
 	sc.Step(`^the GitHub installation check names owner "([^"]+)" and state "(suspended|deleted)"$`, s.checkFailure)
-	sc.Step(`^local tenancy is checkpointed before provider lifecycle events$`, s.tenancyCheckpoint)
-	sc.Step(`^provider lifecycle events leave every local account organization and space unchanged$`, s.tenancyUnchanged)
+	harness.ProcessOnly(sc, `^local tenancy is checkpointed before provider lifecycle events$`, s.tenancyCheckpoint)
+	harness.ProcessOnly(sc, `^provider lifecycle events leave every local account organization and space unchanged$`, s.tenancyUnchanged)
 }
 
 // The native installation ID is retained explicitly; webhook payloads use the

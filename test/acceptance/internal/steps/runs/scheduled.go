@@ -31,12 +31,12 @@ type scheduledSteps struct {
 }
 
 func (s *scheduledSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^the schedule "(\w+)" eventually fired (\d+) times?$`, s.fired)
-	sc.Step(`^the schedule "(\w+)" created (\d+) runs?$`, s.created)
-	sc.Step(`^the schedule "(\w+)"'s latest run names "(\w+)"$`, s.latest)
-	sc.Step(`^the schedule "(\w+)" falls due$`, s.fallsDue)
-	sc.Step(`^the schedule "(\w+)" was due at "([^"]+)" while no server ran$`, s.wasDue)
-	sc.Step(`^servers A and B stop$`, s.stop)
+	harness.ProcessOnly(sc, `^the schedule "(\w+)" eventually fired (\d+) times?$`, s.fired)
+	harness.ProcessOnly(sc, `^the schedule "(\w+)" created (\d+) runs?$`, s.created)
+	harness.ProcessOnly(sc, `^the schedule "(\w+)"'s latest run names "(\w+)"$`, s.latest)
+	harness.ProcessOnly(sc, `^the schedule "(\w+)" falls due$`, s.fallsDue)
+	harness.ProcessOnly(sc, `^the schedule "(\w+)" was due at "([^"]+)" while no server ran$`, s.wasDue)
+	harness.ProcessOnly(sc, `^servers A and B stop$`, s.stop)
 	sc.Step(`^servers A and B start again$`, s.start)
 	sc.Step(`^the answer's nextSchedule is the first time after now of '([^']+)' in "([^"]+)"$`, s.next)
 	sc.Step(`^the answer's nextSchedule is postponed (\d+) minutes$`, s.postponed)

@@ -13,15 +13,15 @@ Feature: Contexts
   attached to a stack is deleted only when forced. Account admins,
   space-admin on the top space, create, change and delete contexts and
   attach them; a space reader reads them. A context in a space the caller
-  cannot read answers as one that does not exist. The home key is
-  space-admin on the account's top space; the member key holds only the
+  cannot read answers as one that does not exist. The accountAdmin key is
+  space-admin on the account's top space; the noRole key holds only the
   bindings a scenario gives it. Team inherits from acme, child inherits
   from team, and stack infra lives in child.
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Child","description":"","inheritEntities":true,"parentSpace":"{team}"}' through B
@@ -119,7 +119,7 @@ Feature: Contexts
     And token "h" sends "POST /api/v1/contexts" with '{"name":"Closed","space":"{team}","configAttachments":[{"id":"A","type":"ENVIRONMENT_VARIABLE","value":"1","writeOnly":false}],"stackAttachments":[{"stack":"infra","priority":0}]}' through A
     And token "h" sends "PUT /api/v1/stacks/web/contexts/open" with '{"priority":0}' through B
     And the answer's id names "att"
-    And the member key is space-reader on the space "legacy"
+    And the noRole key is space-reader on the space "legacy"
     When token "m" sends "GET /api/v1/contexts" through A
     Then the answer lists the contexts "open"
     When token "m" sends "POST /api/v1/contexts/search" with '{}' through B

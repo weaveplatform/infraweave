@@ -51,9 +51,13 @@ type nativeCheck struct {
 }
 
 func (s *checkSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^GitLab pushes a changed commit to the check repository$`, s.push)
-	sc.Step(`^the check push's tracked run is kept as "(\w+)"$`, s.keepPush)
-	sc.Step(`^the check push records (\d+) native cap failures naming limit (\d+)$`, func(ctx context.Context, count, limit int) error { return s.capFailures(ctx, limit, count) })
+	harness.ProcessOnly(sc, `^GitLab pushes a changed commit to the check repository$`, s.push)
+	harness.ProcessOnly(sc, `^the check push's tracked run is kept as "(\w+)"$`, s.keepPush)
+	harness.ProcessOnly(
+		sc,
+		`^the check push records (\d+) native cap failures naming limit (\d+)$`,
+		func(ctx context.Context, count, limit int) error { return s.capFailures(ctx, limit, count) },
+	)
 
 	sc.Before(func(ctx context.Context, scenario *godog.Scenario) (context.Context, error) {
 		if strings.HasPrefix(scenario.Name, "Operator-disabled aggregate") {
@@ -61,9 +65,9 @@ func (s *checkSteps) register(sc *godog.ScenarioContext) {
 		}
 		return ctx, nil
 	})
-	sc.Step(`^a "(GitHub|GitLab|Bitbucket Cloud|Bitbucket DC|Azure DevOps)" check integration using individual mode$`, s.integrationFixture)
-	sc.Step(`^the check integration requests "(POST|PUT|PATCH)" with mode "(AGGREGATED|ALL)"$`, s.requestMode)
-	sc.Step(`^the refused check mode leaves the integration unchanged$`, s.unchangedIntegration)
+	harness.ProcessOnly(sc, `^a "(GitHub|GitLab|Bitbucket Cloud|Bitbucket DC|Azure DevOps)" check integration using individual mode$`, s.integrationFixture)
+	harness.ProcessOnly(sc, `^the check integration requests "(POST|PUT|PATCH)" with mode "(AGGREGATED|ALL)"$`, s.requestMode)
+	harness.ProcessOnly(sc, `^the refused check mode leaves the integration unchanged$`, s.unchangedIntegration)
 
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if s.repo != nil {
@@ -72,7 +76,8 @@ func (s *checkSteps) register(sc *godog.ScenarioContext) {
 		return ctx, nil
 	})
 
-	sc.Step(
+	harness.ProcessOnly(
+		sc,
 		`^a "(GitHub|GitLab|Bitbucket Cloud|Bitbucket DC|Azure DevOps)" check stack "([^"]+)" using "(terraform|opentofu)" with mode "(INDIVIDUAL|AGGREGATED|ALL)" and options '([^']*)'$`,
 		s.stack,
 	)
@@ -81,17 +86,17 @@ func (s *checkSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the check repository releases authenticated uploads$`, s.release)
 	sc.Step(`^the check "([^"]+)" for run "(\w+)" and stack "([^"]+)" has summary containing "([^"]+)"$`, s.metadata)
 	sc.Step(`^no native check belongs to run "(\w+)"$`, s.noRun)
-	sc.Step(`^a check report "([^"]+)" for run "(\w+)" succeeded after retry$`, s.retried)
+	harness.ProcessOnly(sc, `^a check report "([^"]+)" for run "(\w+)" succeeded after retry$`, s.retried)
 	sc.Step(`^the check stack "([^"]+)" sets GitHub promotion to "(true|false)"$`, s.promotion)
 	sc.Step(`^the GitHub check "([^"]+)" for run "(\w+)" has actions "([^"]*)"$`, s.actions)
-	sc.Step(`^check events for run "(\w+)" have settled$`, s.settled)
+	harness.ProcessOnly(sc, `^check events for run "(\w+)" have settled$`, s.settled)
 	sc.Step(`^the "(GitHub|GitLab|Bitbucket Cloud|Bitbucket DC|Azure DevOps)" check "([^"]+)" for run "(\w+)" on commit "(\w+)" has states "([^"]+)"$`, s.states)
 	sc.Step(`^the check repository contains no check named "([^"]+)"$`, s.absent)
 	sc.Step(`^the check repository contains a "([^"]+)" check in native state "([^"]+)" with summary containing "([^"]+)"$`, s.aggregate)
 	sc.Step(`^the check repository loses its next successful check response$`, s.lose)
 	sc.Step(`^the check repository changes to a failing configuration as commit "(\w+)"$`, s.failCommit)
 	sc.Step(`^the check stack "([^"]+)" fails before planning$`, s.failStack)
-	sc.Step(`^the check integration uses mode "(INDIVIDUAL|AGGREGATED|ALL)" and options '([^']*)'$`, s.policy)
+	harness.ProcessOnly(sc, `^the check integration uses mode "(INDIVIDUAL|AGGREGATED|ALL)" and options '([^']*)'$`, s.policy)
 }
 
 func (s *checkSteps) create(ctx context.Context, path string, body any) (string, error) {
@@ -224,7 +229,7 @@ func (s *checkSteps) stack(ctx context.Context, provider, slug, vendor, mode, ra
 		return err
 	}
 	var stackID kernel.ULID
-	if err := s.w.Row(ctx, `SELECT id FROM stacks WHERE account_id=$1 AND slug=$2`, []any{harness.UUIDOf(harness.Home.Account), slug}, &stackID); err != nil {
+	if err := s.w.Row(ctx, `SELECT id FROM stacks WHERE account_id=$1 AND slug=$2`, []any{harness.UUIDOf(harness.AccountAdmin.Account), slug}, &stackID); err != nil {
 		return err
 	}
 	s.w.IDs["checkStack:"+slug] = stackID.String()
@@ -444,7 +449,7 @@ func (s *checkSteps) settled(ctx context.Context, run string) error {
 		err := s.w.Row(
 			ctx,
 			`SELECT count(*),coalesce(bool_and(e.fanned_out_at IS NOT NULL AND EXISTS(SELECT 1 FROM event_consumptions c WHERE c.account_id=e.account_id AND c.event_id=e.id AND c.consumer='events.sinks')),false),(SELECT count(*) FROM jobs j WHERE j.account_id=$1 AND j.state<>'succeeded' AND ((j.kind='events.consume' AND j.payload->>'consumer'='events.sinks') OR j.kind IN ('vcs.report_check','vcs.report_deployment'))) FROM events e WHERE e.account_id=$1 AND e.kind='run_updated' AND e.subject_kind='run' AND e.subject_id=$2`,
-			[]any{harness.UUIDOf(harness.Home.Account), s.w.IDs[run]},
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), s.w.IDs[run]},
 			&count,
 			&fanned,
 			&pending,
@@ -507,7 +512,7 @@ func (s *checkSteps) retried(ctx context.Context, name, run string) error {
 			ctx,
 			`SELECT count(*) FROM jobs WHERE account_id=$1 AND kind='vcs.report_check' AND payload->'binding'->>'run'=$2 AND payload->>'name'=$3 AND payload->>'aggregate'='false'
             AND state='succeeded' AND generation>=2 AND last_error='VCS commit check report failed'`,
-			[]any{harness.UUIDOf(harness.Home.Account), s.w.IDs[run], name},
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), s.w.IDs[run], name},
 			&count,
 		)
 		if err != nil || count == 0 {
@@ -625,7 +630,7 @@ func (s *checkSteps) unchangedIntegration(ctx context.Context) error {
 		return fmt.Errorf("%w: refused option mutated stored integration", harness.ErrStep)
 	}
 	var count int
-	if err := s.w.Row(ctx, `SELECT count(*) FROM vcs_integrations WHERE account_id=$1`, []any{harness.UUIDOf(harness.Home.Account)}, &count); err != nil {
+	if err := s.w.Row(ctx, `SELECT count(*) FROM vcs_integrations WHERE account_id=$1`, []any{harness.UUIDOf(harness.AccountAdmin.Account)}, &count); err != nil {
 		return err
 	}
 	if count != 1 {
@@ -674,7 +679,7 @@ func (s *checkSteps) keepPush(ctx context.Context, key string) error {
 	if err := s.w.Row(
 		ctx,
 		`SELECT s.slug FROM runs r JOIN stacks s ON s.account_id=r.account_id AND s.id=r.stack_id WHERE r.account_id=$1 AND r.id=$2`,
-		[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(s.w.IDs[key])},
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(s.w.IDs[key])},
 		&slug,
 	); err != nil {
 		return err
@@ -691,7 +696,7 @@ func (s *checkSteps) capFailures(ctx context.Context, limit, count int) error {
 		err := s.w.Row(
 			ctx,
 			`SELECT coalesce(jsonb_agg(DISTINCT payload->'binding'->>'slug'),'[]')::text FROM jobs WHERE account_id=$1 AND kind='vcs.report_check' AND state='succeeded' AND payload->'binding'->>'commit'=$2 AND payload->'binding'->>'cap'='true'`,
-			[]any{harness.UUIDOf(harness.Home.Account), s.w.IDs["checkPushCommit"]},
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), s.w.IDs["checkPushCommit"]},
 			&raw,
 		)
 		if err != nil {
@@ -707,7 +712,7 @@ func (s *checkSteps) capFailures(ctx context.Context, limit, count int) error {
 		err = s.w.Row(
 			ctx,
 			`SELECT count(*) FROM runs WHERE account_id=$1 AND commit->>'hash'=$2 AND triggered_by='vcs/commit'`,
-			[]any{harness.UUIDOf(harness.Home.Account), s.w.IDs["checkPushCommit"]},
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), s.w.IDs["checkPushCommit"]},
 			&runs,
 		)
 		if err != nil {

@@ -8,7 +8,7 @@ Feature: Recovered push ranges remain bound to the signed native repository
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
 
   Scenario Outline: <provider> refuses a <identity> signed repository identity before crawling
     Given a "<provider>" plan-comment stack "infra" using "terraform" with labels '[]'

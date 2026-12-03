@@ -19,7 +19,7 @@ type accountSteps struct {
 
 func (s *accountSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(
-		`^the account reads through ([AB]) with token "(\w+)" answer the (home|sibling|stranger) account, type "([A-Z]+)" and runner image "([^"]+)"$`,
+		`^the account reads through ([AB]) with token "(\w+)" answer the (accountAdmin|otherAccount|otherOrg) account, type "([A-Z]+)" and runner image "([^"]+)"$`,
 		s.reads,
 	)
 }

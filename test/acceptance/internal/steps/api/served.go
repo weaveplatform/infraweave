@@ -25,12 +25,12 @@ func (s *servedSteps) register(sc *godog.ScenarioContext) {
 		s.runningWithBursts,
 	)
 	sc.Step(`^a running infraweave server that disables the caller "([^"]+)"$`, s.runningDisabling)
-	sc.Step(`^"([A-Z]+) ([^"]+)" on the admin listener answers (\d+)$`, s.adminAnswers)
+	harness.ProcessOnly(sc, `^"([A-Z]+) ([^"]+)" on the admin listener answers (\d+)$`, s.adminAnswers)
 	sc.Step(
 		`^"([A-Z]+) ([^"]+)" on the (admin|API) listener answers a (\d+) problem(?: "([a-z-]+)")?$`,
 		s.answersProblem,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^"([A-Z]+) ([^"]+)" without a credential answers a (\d+) problem(?: "([a-z-]+)")?$`,
 		s.anonymousProblem,
 	)

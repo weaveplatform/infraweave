@@ -12,8 +12,8 @@ Feature: A tracked run waiting for confirmation is confirmed or discarded
   token, and reports its phases through the worker API. The in-run API
   token authenticates only while its run plans, applies or performs, and
   takes no RUN_ action. The release indexes serve the recorded fixtures,
-  so the run's specification names a Terraform release. The home key is
-  space-admin on the account's top space; the member key holds only the
+  so the run's specification names a Terraform release. The accountAdmin key is
+  space-admin on the account's top space; the noRole key holds only the
   bindings a scenario gives it. Stack infra lives in legacy and runs on
   the pool.
   ref: decision 0008
@@ -22,9 +22,9 @@ Feature: A tracked run waiting for confirmation is confirmed or discarded
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
-    And the member key is exchanged through A for token "m"
+    And the noRole key is exchanged through A for token "m"
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:
       | main.tf | terraform {} |
@@ -101,7 +101,7 @@ Feature: A tracked run waiting for confirmation is confirmed or discarded
 
   @op:runConfirm @op:runDiscard @case:denial
   Scenario: A space reader neither confirms nor discards the run
-    Given the member key is space-reader on the space "legacy"
+    Given the noRole key is space-reader on the space "legacy"
     When token "rt" sends "POST /worker/v1/runs/{run}/reports" with '{"event":"succeeded","state":"PLANNING","stateVersion":5,"delta":{"add":0,"change":0,"delete":1,"import":0,"outputs":false}}' through A
     Then the answer's state is '"UNCONFIRMED"'
     When token "m" sends "POST /api/v1/stacks/infra/runs/confirm" with '{}' through B

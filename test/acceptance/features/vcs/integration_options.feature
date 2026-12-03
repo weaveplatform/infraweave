@@ -7,7 +7,7 @@ Feature: Operator control of multiple VCS integrations
   @op:gitlabIntegrationCreate @op:vcsIntegrations @case:denial
   Scenario: An operator-disabled option refuses omitted, null and explicit non-defaults without storing them
     Given two infraweave servers, A and B, with multiple VCS integrations disabled
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a GitLab user "dev" with a token kept as "tok"
     When token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Omitted","spaceID":"acme"}}' through A
     Then it answers a 403 problem "feature-disabled"

@@ -8,8 +8,8 @@ Feature: GitHub integrations
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And a GitHub App "ent" installed on the organization "acme"
@@ -78,7 +78,7 @@ Feature: GitHub integrations
 
   @op:githubEnterpriseIntegrationCreate @op:githubEnterpriseIntegration @op:githubEnterpriseIntegrationUpdate @op:githubEnterpriseIntegrationDelete @op:githubEnterpriseIntegrationTest @op:githubAppGenerateManifest @op:githubAppCreateFromManifest @case:denial
   Scenario: A reader of a space sees its Apps without their secrets, and changes nothing
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     When token "h" sends "POST /api/v1/github-enterprise-integrations" with '{"apiHost":"{githubHost}","appID":"{entID}","privateKey":"{entKey}","customInput":{"name":"Enterprise","spaceID":"{team}"}}' through A
     Then the answer's id names "e"
     When token "m" sends "GET /api/v1/github-enterprise-integrations/{e}" through B
@@ -183,7 +183,7 @@ Feature: GitHub integrations
 
   @op:githubEnterpriseIntegration @op:githubEnterpriseIntegrationDelete @case:failure
   Scenario: A missing GitHub App integration cannot be read or deleted, and deletion succeeds only once
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Secret","description":"","inheritEntities":false,"parentSpace":"acme"}' through B
     And the answer's id is the space "secret"
     When token "h" sends "GET /api/v1/github-enterprise-integrations/missing-integration" through A
@@ -205,7 +205,7 @@ Feature: GitHub integrations
 
   @op:githubEnterpriseIntegration @op:vcsIntegrationTest @case:denial
   Scenario: A GitHub App integration in an unreadable space is hidden from reads and connection tests
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Secret","description":"","inheritEntities":false,"parentSpace":"acme"}' through B
     And the answer's id is the space "secret"
     And token "h" sends "POST /api/v1/github-enterprise-integrations" with '{"apiHost":"{githubHost}","appID":"{entID}","privateKey":"{entKey}","customInput":{"name":"Evidence","spaceID":"{secret}","labels":["infra"]}}' through A
@@ -260,7 +260,7 @@ Feature: GitHub integrations
 
   @op:githubEnterpriseIntegrationPatch @case:denial
   Scenario: A GitHub App reader cannot merge patch an integration it can read
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     And token "h" sends "POST /api/v1/github-enterprise-integrations" with '{"apiHost":"{githubHost}","appID":"{entID}","privateKey":"{entKey}","customInput":{"name":"Evidence","spaceID":"{team}","labels":["infra"]}}' through A
     And it answers 201
     And the answer's id names "probe"
@@ -340,7 +340,7 @@ Feature: GitHub integrations
 
   @op:githubEnterpriseIntegrationRegenerateWebhookSecret @op:githubEnterpriseWebhooksEndpoint @case:denial @webhook-controls
   Scenario: A GitHub App space reader cannot rotate a secret or read the delivery URL
-    Given the member key is space-reader on the space "acme"
+    Given the noRole key is space-reader on the space "acme"
     And token "h" sends "POST /api/v1/github-enterprise-integrations" with '{"apiHost":"{githubHost}","appID":"{entID}","privateKey":"{entKey}","customInput":{"name":"Protected webhook","spaceID":"acme","isDefault":true}}' through A
     And it answers 201
     And the answer's id names "hookIntegration"
@@ -358,7 +358,7 @@ Feature: GitHub integrations
 
   @op:githubEnterpriseIntegrationRegenerateWebhookSecret @op:githubEnterpriseWebhooksEndpoint @case:failure @webhook-controls
   Scenario: GitHub App webhook controls refuse missing defaults and missing or hidden integrations
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     When token "h" sends "GET /api/v1/github-enterprise-webhooks-endpoint" through A
     Then it answers a 404 problem "not-found"
     When token "h" sends "POST /api/v1/github-enterprise-integrations/missing-integration/regenerate-webhook-secret" through B
@@ -382,7 +382,7 @@ Feature: GitHub integrations
 
   @op:githubEnterpriseWebhooksEndpoint @case:success @webhook-controls
   Scenario: The named App endpoint uses that integration's space rather than the default's top space
-    Given the member key is space-admin on the space "{team}"
+    Given the noRole key is space-admin on the space "{team}"
     And token "h" sends "POST /api/v1/github-enterprise-integrations" with '{"apiHost":"{githubHost}","appID":"{entID}","privateKey":"{entKey}","customInput":{"name":"Top webhook App","spaceID":"acme","isDefault":true}}' through A
     And it answers 201
     And token "h" sends "POST /api/v1/github-enterprise-integrations" with '{"apiHost":"{githubHost}","appID":"{entID}","privateKey":"{entKey}","customInput":{"name":"Team webhook App","spaceID":"{team}"}}' through B

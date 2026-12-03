@@ -7,7 +7,7 @@ Feature: Verified GitLab webhook intake
   # ref: decisions 0003, 0012, 0013 and 0016
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a GitLab user "dev" with a token kept as "tok"
     And a GitLab project "acme/platform/infra" that "dev" maintains, its head of "main" kept as "seed"
     And token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Webhook","spaceID":"acme","isDefault":true}}' through A

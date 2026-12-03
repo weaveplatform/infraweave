@@ -52,6 +52,9 @@ func (w *World) Last() Response {
 func (w *World) Send(ctx context.Context, method, listener, path string) (Response, error) {
 	c := w.API
 	if listener == "admin" {
+		if err := w.processOnly("the admin listener"); err != nil {
+			return Response{}, err
+		}
 		c = w.Admin
 	}
 	resp, err := c.Do(ctx, method, path, nil)
@@ -64,7 +67,7 @@ func (w *World) Send(ctx context.Context, method, listener, path string) (Respon
 }
 
 // replica is the client of the named server's API listener, A or B, which
-// holds the home tenant's token.
+// holds the accountAdmin tenant's token.
 func (w *World) replica(name string) *sdk.Client {
 	if name == "B" {
 		return w.APIs[1]
@@ -94,7 +97,10 @@ func (w *World) Client(replica, token string) (*sdk.Client, error) {
 	if token != "" {
 		opts = append(opts, sdk.WithToken(token))
 	}
-	c, err := sdk.New("http://"+w.Servers[i].API, opts...)
+	if w.client != nil {
+		opts = append(opts, sdk.WithHTTPClient(w.client))
+	}
+	c, err := sdk.New(w.Servers[i].Base(), opts...)
 	if err != nil {
 		return nil, fmt.Errorf("sdk: %w", err)
 	}
@@ -126,12 +132,15 @@ func (w *World) Base(replica string) string {
 	if replica == "B" {
 		i = 1
 	}
-	return "http://" + w.Servers[i].API
+	return w.Servers[i].Base()
 }
 
 // browserClient is the SDK's client of the replica through the browser's
 // jar.
 func (w *World) browserClient(replica string) (*sdk.Client, error) {
+	if err := w.processOnly("the browser"); err != nil {
+		return nil, err
+	}
 	c, err := sdk.New(w.Base(replica), sdk.WithRetry(sdk.NoRetry), sdk.WithHTTPClient(w.Jar))
 	if err != nil {
 		return nil, fmt.Errorf("sdk: %w", err)
@@ -207,7 +216,7 @@ func (w *World) SendAs(ctx context.Context, who, method, path, raw, replica stri
 		err error
 	)
 	if who == "the browser" {
-		r, err = w.BrowserDo(ctx, replica, method, path, PublicURL, Body(raw))
+		r, err = w.BrowserDo(ctx, replica, method, path, w.Origin(), Body(raw))
 	} else {
 		name := strings.TrimSuffix(strings.TrimPrefix(who, `token "`), `"`)
 		r, err = w.Do(ctx, replica, name, method, path, Body(raw))
@@ -413,9 +422,9 @@ func (w *World) SealBody(ctx context.Context, key string, body []byte) ([]byte, 
 }
 
 // ScenarioCaller is the caller every scenario's requests count against:
-// the home tenant's key, whose token the scenario's clients hold.
-var ScenarioCaller = Home.caller()
+// the accountAdmin tenant's key, whose token the scenario's clients hold.
+var ScenarioCaller = AccountAdmin.caller()
 
 // ScenarioReplayCaller qualifies fixture-seeded replay rows and their sealing
 // identity without changing the actor-only rate/disabled-caller controls.
-var ScenarioReplayCaller = "account/" + Home.Account + "/" + Home.caller()
+var ScenarioReplayCaller = "account/" + AccountAdmin.Account + "/" + AccountAdmin.caller()

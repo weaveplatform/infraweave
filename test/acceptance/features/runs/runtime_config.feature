@@ -14,7 +14,7 @@ Feature: A run applies checked custom and repository runtime configuration
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And token "h" eventually reads the OpenTofu versions through B as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
@@ -82,15 +82,15 @@ Feature: A run applies checked custom and repository runtime configuration
   @terraform @op:runTrigger @case:denial
   Scenario: A writer triggers plain runs and an admin triggers custom runs
     Given token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","projectRoot":"infra","vendorConfig":{"terraform":{}}},"manageState":true}' through B
-    And the member key is exchanged through A for token "m"
-    And the member key is space-writer on the space "legacy"
+    And the noRole key is exchanged through A for token "m"
+    And the noRole key is space-writer on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}","runType":"TRACKED","runtimeConfig":{}}' through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"RUN_TRIGGER_WITH_CUSTOM_RUNTIME_CONFIG"'
     When token "m" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}","runType":"TRACKED"}' through B
     Then it answers 200
     And the answer's id names "plain"
-    Given the member key is space-admin on the space "legacy"
+    Given the noRole key is space-admin on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}","runType":"TRACKED","runtimeConfig":{}}' through A
     Then it answers 200
     And the answer's id names "first"
@@ -262,8 +262,8 @@ Feature: A run applies checked custom and repository runtime configuration
       """
     And the head of "main" of "infra" is kept as "configured"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","projectRoot":"infra","vendorConfig":{"<vendor>":{}}},"manageState":true}' through B
-    And the member key is exchanged through A for token "m"
-    And the member key is space-writer on the space "legacy"
+    And the noRole key is exchanged through A for token "m"
+    And the noRole key is space-writer on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{configured}","runType":"PROPOSED","runtimeConfig":{}}' through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"RUN_TRIGGER_WITH_CUSTOM_RUNTIME_CONFIG"'

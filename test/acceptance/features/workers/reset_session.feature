@@ -3,9 +3,9 @@ Feature: Private certificate reset revokes old worker sessions
   @op:workerRegister @op:workerPoll @op:workerDeregister @op:workerPoolReset @case:denial
   Scenario: An old session stays revoked after a replacement certificate resumes the same worker
     Given two infraweave servers, A and B, on one database, with an operator key and worker sessions lasting "10m"
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And the operator key is exchanged through A for token "op"
-    And token "op" gives the home organization the tier "Business" through A
+    And token "op" gives the accountAdmin organization the tier "Business" through A
     And token "op" turns billing on through A
     And "GET /api/v1/worker-pools" through B with token "h" eventually answers 200
     And a certificate signing request for a P-256 key is kept as "csr"

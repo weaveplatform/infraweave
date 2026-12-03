@@ -35,7 +35,7 @@ Feature: Runs of an OpenTofu stack end to end
   workflow command they come from; a stack that does not has none. The
   release indexes serve the recorded fixtures. A failed proposed run
   retries with its recorded hooks even after the stack changes them. The
-  home key is space-admin on the account's top space.
+  accountAdmin key is space-admin on the account's top space.
   Stacks live in legacy, keep their state in infraweave and run on the
   pool; the repository's configuration has terraform_data resources and
   outputs alone, so no provider is downloaded.
@@ -48,7 +48,7 @@ Feature: Runs of an OpenTofu stack end to end
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:
@@ -122,8 +122,8 @@ Feature: Runs of an OpenTofu stack end to end
     Then the answer's id names "run"
     And token "h" eventually reads the run "run" in the state "UNCONFIRMED" through B
     And the answer's runtime configuration includes '{"beforePlan":["echo hook: planned"],"beforeApply":["echo hook: recorded apply","tofu version","echo \"value: $HANDOVER_VALUE\""],"terraformVersion":"{opentofu.newest}","terraformWorkflowTool":"OPEN_TOFU","projectRoot":".","runnerImage":"","environment":[],"gitSparseCheckoutPaths":[]}'
-    Given the member key is exchanged through A for token "m"
-    And the member key is space-reader on the space "legacy"
+    Given the noRole key is exchanged through A for token "m"
+    And the noRole key is space-reader on the space "legacy"
     When token "m" sends "GET /api/v1/runs/{run}" through A
     Then it answers 200
     And the answer's runtime configuration includes '{"beforePlan":["echo hook: planned"],"beforeApply":["echo hook: recorded apply","tofu version","echo \"value: $HANDOVER_VALUE\""],"terraformVersion":"{opentofu.newest}","terraformWorkflowTool":"OPEN_TOFU","projectRoot":".","runnerImage":"","environment":[],"gitSparseCheckoutPaths":[]}'

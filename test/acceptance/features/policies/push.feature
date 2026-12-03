@@ -8,7 +8,7 @@ Feature: Git push policy workflow
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a GitLab user "dev" with a token kept as "tok"
     And a GitLab project "acme/platform/infra" that "dev" maintains, its head of "main" kept as "initial"
     And the GitLab project "acme/platform/infra" commits files on "main" as "seed":

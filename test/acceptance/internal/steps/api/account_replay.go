@@ -23,8 +23,8 @@ func registerAccountReplay(sc *godog.ScenarioContext, w *harness.World) {
 	})
 	registerReplayDeprecation(sc, w)
 
-	sc.Step(
-		`^token "(\w+)" (creates|replays) its policy "([^"]+)" in the (home|sibling) account using key "([^"]+)" through ([AB])$`,
+	harness.ProcessOnly(sc,
+		`^token "(\w+)" (creates|replays) its policy "([^"]+)" in the (accountAdmin|otherAccount) account using key "([^"]+)" through ([AB])$`,
 		func(ctx context.Context, token, mode, name, who, key, replica string) error {
 			response, err := w.Do(
 				ctx,

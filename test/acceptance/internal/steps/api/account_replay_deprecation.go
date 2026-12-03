@@ -15,7 +15,7 @@ import (
 )
 
 func registerReplayDeprecation(sc *godog.ScenarioContext, w *harness.World) {
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^token "(\w+)" creates and replays a "(TASK|INITIALIZATION)" policy with its dated notice through both replicas$`,
 		func(ctx context.Context, token, kind string) error {
 			body, _ := json.Marshal(map[string]string{"name": "Replay dated notice", "type": kind, "body": "package infraweave\n"})
@@ -44,7 +44,7 @@ func registerReplayDeprecation(sc *godog.ScenarioContext, w *harness.World) {
 			if err := w.Row(
 				ctx,
 				`SELECT count(*) FROM policies WHERE account_id=$1 AND name='Replay dated notice'`,
-				[]any{harness.UUIDOf(harness.Home.Account)},
+				[]any{harness.UUIDOf(harness.AccountAdmin.Account)},
 				&count,
 			); err != nil {
 				return err

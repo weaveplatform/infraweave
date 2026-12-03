@@ -6,7 +6,7 @@ Feature: The pinned policy template catalogue is available to authorized authors
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
 
   @op:searchPolicyTemplates @case:success
   Scenario: A policy author can page the template catalogue
@@ -20,7 +20,7 @@ Feature: The pinned policy template catalogue is available to authorized authors
 
   @op:policyTemplate @op:searchPolicyTemplates @op:searchPolicyTemplatesSuggestions @case:denial
   Scenario: Catalogue browsing requires read access to some account space
-    Given the member key is exchanged through B for token "m"
+    Given the noRole key is exchanged through B for token "m"
     When token "m" sends "GET /api/v1/policy-templates/01HRPFBHH75YQ0XV7CKM8PT9EG" through A
     Then it answers a 403 problem "forbidden"
     When token "m" sends "POST /api/v1/policy-templates/search" with '{}' through B

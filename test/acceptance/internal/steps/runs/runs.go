@@ -41,12 +41,12 @@ func (r *runSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer's first run names "(\w+)"$`, r.first)
 	sc.Step(`^the answer's comment bodies are '([^']*)'$`, r.comments)
 	sc.Step(`^the answer's external dependencies are "([^"]*)"$`, r.externals)
-	sc.Step(`^two infraweave servers, A and B, on one database, that run no default-queue jobs`+
+	harness.ProcessOnly(sc, `^two infraweave servers, A and B, on one database, that run no default-queue jobs`+
 		`(?:, whose expensive budget is (\d+) at ([0-9.]+) a second)?$`, r.idle)
 	sc.Step(`^a third infraweave server runs the default queue's jobs$`, r.third)
-	sc.Step(`^two infraweave servers, A and B, on one database, keeping run logs for (\S+)$`,
+	harness.ProcessOnly(sc, `^two infraweave servers, A and B, on one database, keeping run logs for (\S+)$`,
 		r.keeping)
-	sc.Step(`^the "run.schedule" jobs are (\d+), (pending|succeeded)$`, r.scheduled)
+	harness.ProcessOnly(sc, `^the "run.schedule" jobs are (\d+), (pending|succeeded)$`, r.scheduled)
 	sc.Step(`^neither the answer nor a server's log names "([^"]+)"$`, r.unnamed)
 	sc.Step(`^the answer's runtime configuration includes '([^']*)'$`, r.runtimeConfiguration)
 	sc.Step(`^the answer's custom runtime configuration includes '([^']*)'$`, r.customRuntimeConfiguration)

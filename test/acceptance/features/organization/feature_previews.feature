@@ -13,14 +13,14 @@ Feature: Feature previews
   also opt out of one preview by its key, which the catalogue must mark in
   preview; with none marked, every key answers 404. A principal that names
   no member, such as an API key that is not personal, reads no personal
-  setting and may set neither, whatever key it names. The home key and the home
-  account's member are account admins; the member key,
+  setting and may set neither, whatever key it names. The accountAdmin key and the accountAdmin
+  account's member are account admins; the noRole key,
   01KACME000000000000000000A, holds only the bindings a scenario gives it.
   ref: decision 0021
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "admin"
+    And the accountAdmin key is exchanged through A for token "admin"
 
   @op:featurePreview @op:accountSetFeaturePreviewsEnabled @case:success
   Scenario: An account admin opts the account in and out, and every replica reads it
@@ -34,8 +34,8 @@ Feature: Feature previews
 
   @op:featurePreview @op:featurePreviewSetPersonalEnabled @op:accountSetFeaturePreviewsEnabled @case:success
   Scenario: A member opts out and back in, through the browser and through a personal key, and the account's setting is unchanged
-    Given the home account's member has a browser session, admitted to home alone
-    And the home account's member is "alice"
+    Given the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the accountAdmin account's member is "alice"
     When the browser sends "POST /api/v1/personal-api-keys" with '{"name":"laptop"}' through A
     Then the answer's key is the key "laptop"
     And the key "laptop" exchanges through B for token "p"
@@ -56,8 +56,8 @@ Feature: Feature previews
 
   @op:featurePreview @op:accountSetFeaturePreviewsEnabled @op:featurePreviewSetPersonalEnabled @case:denial @case:success
   Scenario: A member who is no account admin reads the account's setting, may not change it, and sets their own
-    Given the home account's member has a browser session, admitted to home alone
-    And the home account's member is "alice"
+    Given the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the accountAdmin account's member is "alice"
     When the browser sends "POST /api/v1/personal-api-keys" with '{"name":"laptop"}' through A
     Then the answer's key is the key "laptop"
     And the key "laptop" exchanges through B for token "p"
@@ -77,7 +77,7 @@ Feature: Feature previews
 
   @op:featurePreview @op:accountSetFeaturePreviewsEnabled @op:featurePreviewSetPersonalEnabled @case:denial
   Scenario: An API key that is not personal reads no personal setting and sets none, and one that does not administer the account changes nothing
-    Given the member key is exchanged through A for token "m"
+    Given the noRole key is exchanged through A for token "m"
     And token "admin" sends "POST /api/v1/api-key-role-bindings" with '{"apiKeyID":"01KACME000000000000000000A","roleID":"space-writer","spaceID":"acme"}' through A
     Then "GET /api/v1/feature-preview" through B with token "m" answers '{"features":[],"account":{"enabled":false,"canManage":false},"visible":false}'
     When token "m" sends "POST /api/v1/account/set-feature-previews-enabled" with '{"enabled":true}' through A
@@ -91,7 +91,7 @@ Feature: Feature previews
 
   @op:featurePreview @op:accountSetFeaturePreviewsEnabled @op:featurePreviewSetPersonalEnabled @case:failure
   Scenario: A malformed setting is refused and changes nothing, and a reused idempotency key answers 422
-    Given the home account's member has a browser session, admitted to home alone
+    Given the accountAdmin account's member has a browser session, admitted to accountAdmin alone
     Then "POST /api/v1/account/set-feature-previews-enabled" through A with token "admin" and '{"enabled":"yes"}' answers a 400 problem "invalid-request"
     And "POST /api/v1/account/set-feature-previews-enabled" through B with token "admin" and '{"enabled":true,"organization":true}' answers a 400 problem "invalid-request"
     And "POST /api/v1/account/set-feature-previews-enabled" through A with token "admin" and '{}' answers a 400 problem "invalid-request"
@@ -120,7 +120,7 @@ Feature: Feature previews
 
   @op:featurePreview @op:featurePreviewSetPersonalFeatureEnabled @case:denial
   Scenario: An API key that is not personal sets no personal setting for one preview, whatever key it names
-    Given the member key is exchanged through A for token "m"
+    Given the noRole key is exchanged through A for token "m"
     And token "admin" sends "POST /api/v1/api-key-role-bindings" with '{"apiKeyID":"01KACME000000000000000000A","roleID":"space-writer","spaceID":"acme"}' through A
     When token "m" sends "PUT /api/v1/feature-preview/personal/stacks" with '{"enabled":false}' through B
     Then it answers a 403 problem "forbidden"
@@ -133,7 +133,7 @@ Feature: Feature previews
 
   @op:featurePreview @op:featurePreviewSetPersonalFeatureEnabled @case:failure
   Scenario: A member's setting for one preview refuses a key the catalogue does not mark in preview and a malformed body, and changes nothing
-    Given the home account's member has a browser session, admitted to home alone
+    Given the accountAdmin account's member has a browser session, admitted to accountAdmin alone
     When the browser sends "PUT /api/v1/feature-preview/personal/stacks" with '{"enabled":false}' through A
     Then it answers a 404 problem "not-found"
     When the browser sends "PUT /api/v1/feature-preview/personal/no-such-preview" with '{"enabled":true}' through B

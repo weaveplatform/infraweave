@@ -4,16 +4,16 @@ Feature: VCS integrations
   most one default per provider, in its top space, and any number in other
   spaces. A caller lists, reads and searches the integrations in the spaces
   it may read; a stack in a space binds one of its provider in that space
-  or one it inherits from. The home key is space-admin on the account's
-  top space; the member key holds only the bindings a scenario gives it.
+  or one it inherits from. The accountAdmin key is space-admin on the account's
+  top space; the noRole key holds only the bindings a scenario gives it.
   Space team inherits from the top space and space secret does not. The
   scenarios write the integrations as the vcs domain stores them, with
   their secrets sealed.
 
   Background:
     Given two infraweave servers, A and B, on one database, with an operator key
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Secret","description":"","inheritEntities":false,"parentSpace":"acme"}' through B
@@ -49,7 +49,7 @@ Feature: VCS integrations
 
   @op:vcsIntegrations @op:vcsIntegration @op:searchVCSIntegrations @op:searchVCSIntegrationsSuggestions @op:attachableVCSIntegrationsForProviderInSpace @op:vcsIntegrationTest @case:denial
   Scenario: A reader of one space sees only its integrations, and one it cannot read does not exist
-    Given the member key is space-reader on the space "{secret}"
+    Given the noRole key is space-reader on the space "{secret}"
     When token "m" sends "GET /api/v1/vcs-integrations" through A
     Then it answers 200
     And the answer lists the integrations "{sgl}"
@@ -102,7 +102,7 @@ Feature: VCS integrations
     Given the operator key is exchanged through A for token "op"
     And a GitLab user "dev" with a token kept as "tok"
     And token "op" turns billing on through A
-    And token "op" gives the home organization a seeded tier with "vcs-integrations" lacking "multiple-vcs-integrations" through A
+    And token "op" gives the accountAdmin organization a seeded tier with "vcs-integrations" lacking "multiple-vcs-integrations" through A
     When token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Omitted","spaceID":"{team}"}}' through B
     Then it answers a 403 problem "feature-not-in-tier"
     And the problem names the feature "multiple-vcs-integrations"
@@ -126,11 +126,11 @@ Feature: VCS integrations
     Given the operator key is exchanged through A for token "op"
     And a GitLab user "dev" with a token kept as "tok"
     And token "op" turns billing on through A
-    And token "op" gives the home organization a seeded tier with "vcs-integrations" holding "multiple-vcs-integrations" through B
+    And token "op" gives the accountAdmin organization a seeded tier with "vcs-integrations" holding "multiple-vcs-integrations" through B
     When token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Retained","spaceID":"{team}","isDefault":false}}' through A
     Then it answers 201
     And the answer's id names "retained"
-    And token "op" gives the home organization a seeded tier with "vcs-integrations" lacking "multiple-vcs-integrations" through A
+    And token "op" gives the accountAdmin organization a seeded tier with "vcs-integrations" lacking "multiple-vcs-integrations" through A
     When token "h" sends "GET /api/v1/gitlab-integrations/{retained}" through B
     Then it answers 200
     And the answer's isDefault is 'false'

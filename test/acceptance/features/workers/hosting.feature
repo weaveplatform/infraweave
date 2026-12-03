@@ -7,14 +7,14 @@ Feature: Controller-hosted worker pools
   bound pool names its owner and a slot, and a slot holds one worker:
   registering it again resumes that worker. A binding is released only
   while no worker remains. A managed pool is created bound to its owner,
-  under an Idempotency-Key, and found again by that owner. The home key is
-  space-admin on the account's top space; the member key holds only the
+  under an Idempotency-Key, and found again by that owner. The accountAdmin key is
+  space-admin on the account's top space; the noRole key holds only the
   bindings a scenario gives it. Team inherits from acme.
 
   Background:
     Given two infraweave servers, A and B, on one database, with an operator key
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through B for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through B for token "m"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And a certificate signing request for a P-256 key is kept as "csr"
@@ -131,7 +131,7 @@ Feature: Controller-hosted worker pools
   @op:workerRegister @case:denial
   Scenario: Slots of every pool share the organization's private-workers limit
     Given the operator key is exchanged through A for token "op"
-    And token "op" gives the home organization the tier "Business" through A
+    And token "op" gives the accountAdmin organization the tier "Business" through A
     And token "op" turns billing on through A
     And "GET /api/v1/worker-pools" through B with token "h" eventually answers 200
     And token "h" sends "POST /api/v1/worker-pools" with '{"name":"One","space":"{team}","certificateSigningRequest":"{csr}"}' through A

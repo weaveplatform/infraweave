@@ -10,7 +10,7 @@ Feature: Servers hosted on Azure assume AWS roles as their managed identity
   and the cloud's code, never a token. The servers run as the managed
   identity 5b5b5b5b-0000-4000-8000-000000000001 on a fake Azure whose
   managed identity endpoint issues its tokens under its tenant's v2.0
-  issuer, and their own role is in the account 111111111111. The home
+  issuer, and their own role is in the account 111111111111. The accountAdmin
   key is space-admin on the account's top space; stacks live in legacy.
   ref: decision 0020
 
@@ -18,7 +18,7 @@ Feature: Servers hosted on Azure assume AWS roles as their managed identity
     Given the servers run on Azure as the managed identity "5b5b5b5b-0000-4000-8000-000000000001"
     And the servers' AWS identity is the role "arn:aws:iam::111111111111:role/infraweave", which their managed identity assumes for the Entra application "6c6c6c6c-0000-4000-8000-000000000001"
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
     And token "h" sends "POST /api/v1/aws-integrations" with '{"name":"Prod","space":"legacy","roleArn":"arn:aws:iam::222222222222:role/deploy","generateCredentialsInWorker":false,"labels":[]}' through B
     And the answer's id names "prod"

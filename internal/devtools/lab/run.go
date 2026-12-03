@@ -39,6 +39,9 @@ type RunSettings struct {
 	Directory string `mapstructure:"directory"`
 	// Plan is a plan file whose acc section the native suite runs.
 	Plan string `mapstructure:"plan"`
+	// RecordFeatures records each feature's coverage apart and writes the
+	// run's feature map, features.json, into the run directory.
+	RecordFeatures bool `mapstructure:"record-features"`
 	// Root is the Terraform root the dockerservices platform applies; a
 	// relative path is relative to the repository, and empty is
 	// dockerservices.DefaultRoot.
@@ -104,6 +107,9 @@ func newRun(t tools) *cobra.Command {
 			"  - the native suite, of kind packages, runs every TestAcc test but\n" +
 			"    TestAccFeatures, as make accept-native does, or only the acc packages of\n" +
 			"    --plan, with the coverage in cover/native.\n\n" +
+			"--features runs exactly the listed feature files of the suite's partition.\n" +
+			"--record-features gives each feature its own GOCOVERDIR, writes the feature map,\n" +
+			"features.json, into the run directory, and merges the coverage into cover/accept.\n\n" +
 			"A features run passes only when at least one scenario ran and every step passed,\n" +
 			"so a skipped or undefined step fails it. The run directory receives the platform's\n" +
 			"records, evidence/acceptance.log and result.json, which run also prints to\n" +
@@ -165,6 +171,13 @@ func newRun(t tools) *cobra.Command {
 		"packages takes it; an empty acc section prints \"nothing selected\" and exits 0.\n"+
 		"Default: none; the native suite runs every package.\n"+
 		"When: in CI, to run only the native packages a change selects.")
+	cmd.Flags().Bool("record-features", false, "")
+	setting("record-features", "Give each feature its own GOCOVERDIR and write features.json, the feature map,\n"+
+		"into the run directory, then merge the coverage into cover/accept.\n"+
+		"Values: true or false. A working tree with uncommitted changes is refused,\n"+
+		"because the map is keyed by the commit.\n"+
+		"Default: false.\n"+
+		"When: on merge-queue and main runs that refresh the selection maps.")
 	cmd.Flags().Bool("fips", false, "Build and run under the certified FIPS 140-3 module: GOFIPS140=certified\n"+
 		"and GODEBUG=fips140=only, as the Makefile's FIPS=1 sets.\n"+
 		"Values: true or false.\n"+
@@ -190,7 +203,7 @@ func (t tools) run(cmd *cobra.Command, name string) error {
 	}
 	o := scenario.Options{
 		Suite: s, Platform: suite.Platform(c.Run.Platform), Tags: c.Run.Tags, Features: c.Run.Features,
-		FIPS: c.FIPS, Stress: c.Run.Stress, Environ: t.environ(),
+		FIPS: c.FIPS, Stress: c.Run.Stress, Environ: t.environ(), RecordFeatures: c.Run.RecordFeatures,
 	}
 	if o.Platform == "" {
 		o.Platform = s.Platform

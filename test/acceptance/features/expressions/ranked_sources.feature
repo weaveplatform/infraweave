@@ -12,8 +12,8 @@ Feature: Expression samples and template secrecy use ranked configuration source
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
     Then it answers 201
 
@@ -70,7 +70,7 @@ Feature: Expression samples and template secrecy use ranked configuration source
     Then it answers a 404 problem "not-found"
     When token "m" sends "PUT /api/v1/stacks/infra/configs/ECHO" with '{"type":"ENVIRONMENT_VARIABLE","value":"${{ env.SECRET }}","writeOnly":false}' through A
     Then it answers a 404 problem "not-found"
-    Given the member key is space-reader on the space "legacy"
+    Given the noRole key is space-reader on the space "legacy"
     When token "m" sends "POST /api/v1/expressions/evaluate" with '{"surface":"environment","ref":"infra","form":"expression","source":"env.SECRET"}' through B
     Then it answers 200
     And the answer's value is '"*****"'

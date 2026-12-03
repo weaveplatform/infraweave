@@ -14,8 +14,8 @@ Feature: Pool queues list the runs waiting for a worker
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database, with an operator key and the settings '{"worker":{"public_pool":{"enabled":true}}}'
     And the operator key is exchanged through A for token "op"
-    And the home key is exchanged through B for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through B for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":false,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
@@ -35,7 +35,7 @@ Feature: Pool queues list the runs waiting for a worker
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Other","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"terraform":{}}},"manageState":true}' through A
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Open","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","vendorConfig":{"terraform":{}}},"manageState":true}' through B
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Secret","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"{team}","vendorConfig":{"terraform":{}}},"manageState":true}' through A
-    And the member key is space-reader on the space "legacy"
+    And the noRole key is space-reader on the space "legacy"
     When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through B
     And the answer's id names "first"
     And token "h" eventually reads the run "first" in the state "READY" through A

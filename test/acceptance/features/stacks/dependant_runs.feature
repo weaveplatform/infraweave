@@ -6,12 +6,12 @@ Feature: Dependant runs queue with their upstream's
   the run it waits for, and both runs read the link between them. An
   upstream run that ends other than FINISHED skips its dependant's run,
   which ends SKIPPED naming the upstream's end. No worker serves the pool,
-  so the upstream's run never finishes here. The home key is space-admin on
+  so the upstream's run never finishes here. The accountAdmin key is space-admin on
   the account's top space.
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a certificate signing request for a P-256 key is kept as "chaincsr"
     And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Chain workers","space":"legacy","certificateSigningRequest":"{chaincsr}"}' through A
     And it answers 201

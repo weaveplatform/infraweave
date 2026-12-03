@@ -15,7 +15,7 @@ func (b *browserSteps) registerLoginDelivery(sc *godog.ScenarioContext) {
 		err := b.w.Row(ctx, `SELECT jsonb_build_object(
    'sessions',(SELECT jsonb_agg(jsonb_build_array(id,admin,teams,revoked_at) ORDER BY id) FROM sessions WHERE account_id=$1 AND actor_id=$2),
    'grants',(SELECT jsonb_agg(jsonb_build_array(g.id,g.session_id,g.space_id,g.role_id,g.origin) ORDER BY g.id) FROM session_grants g JOIN sessions s ON s.account_id=g.account_id AND s.id=g.session_id WHERE s.account_id=$1 AND s.actor_id=$2))::text`,
-			[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(harness.Member.Key)}, &metadata)
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(harness.NoRole.Key)}, &metadata)
 		return metadata, err
 	}
 	sc.Step(`^the LOGIN caller's permission rows are recorded as "([^"]+)"$`, func(ctx context.Context, name string) error {
@@ -25,7 +25,7 @@ func (b *browserSteps) registerLoginDelivery(sc *godog.ScenarioContext) {
 		}
 		return err
 	})
-	sc.Step(`^the LOGIN caller's permission rows still match "([^"]+)"$`, func(ctx context.Context, name string) error {
+	harness.ProcessOnly(sc, `^the LOGIN caller's permission rows still match "([^"]+)"$`, func(ctx context.Context, name string) error {
 		value, err := snapshot(ctx)
 		if err != nil {
 			return err
@@ -36,7 +36,7 @@ func (b *browserSteps) registerLoginDelivery(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^policy "([^"]+)" has (\d+) committed LOGIN evaluations without run effects$`, func(ctx context.Context, name string, want int) error {
+	harness.ProcessOnly(sc, `^policy "([^"]+)" has (\d+) committed LOGIN evaluations without run effects$`, func(ctx context.Context, name string, want int) error {
 		var evaluations, runs, flags, receipts, schedules int
 		var noRun bool
 		if err := b.w.Row(ctx, `SELECT count(*),coalesce(bool_and(run_id IS NULL),false),
@@ -45,7 +45,7 @@ func (b *browserSteps) registerLoginDelivery(sc *godog.ScenarioContext) {
     (SELECT count(*) FROM run_policy_receipts WHERE account_id=$1),
     (SELECT count(*) FROM jobs WHERE account_id=$1 AND kind='run.schedule')
     FROM policy_evaluations WHERE account_id=$1 AND policy_id=$2 AND type='LOGIN'`,
-			[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(b.w.IDs[name])}, &evaluations, &noRun, &runs, &flags, &receipts, &schedules); err != nil {
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(b.w.IDs[name])}, &evaluations, &noRun, &runs, &flags, &receipts, &schedules); err != nil {
 			return err
 		}
 		if evaluations != want || !noRun || runs != 0 || flags != 0 || receipts != 0 || schedules != 0 {

@@ -9,14 +9,14 @@ Feature: Scheduled runs, tasks and deletes of a stack
   412. A scheduled run with a custom runtime configuration needs
   RUN_TRIGGER_WITH_CUSTOM_RUNTIME_CONFIG as well. A schedule of a stack
   the caller cannot read answers as one that does not exist, and a stack's
-  delete takes its schedules with it. The home key is space-admin on the
-  account's top space; the member key holds only the bindings a scenario
+  delete takes its schedules with it. The accountAdmin key is space-admin on the
+  account's top space; the noRole key holds only the bindings a scenario
   gives it. Stack infra lives in legacy.
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
 
   @op:stackScheduledRunCreate @op:stackScheduledRun @op:stackScheduledRunUpdate @op:stackScheduledRunPatch @op:stackScheduledRunDelete @op:stack @case:success
@@ -127,7 +127,7 @@ Feature: Scheduled runs, tasks and deletes of a stack
     Then it answers a 404 problem "not-found"
     When token "m" sends "DELETE /api/v1/stacks/infra/scheduled-runs/{run}" through A
     Then it answers a 404 problem "not-found"
-    Given the member key is space-reader on the space "legacy"
+    Given the noRole key is space-reader on the space "legacy"
     When token "m" sends "GET /api/v1/stacks/infra/scheduled-run?id={run}" through B
     Then it answers 200
     When token "m" sends "GET /api/v1/stacks/infra/scheduled-task?id={task}" through A
@@ -174,7 +174,7 @@ Feature: Scheduled runs, tasks and deletes of a stack
   @op:stackScheduledRunCreate @op:stackScheduledRunUpdate @op:stackScheduledRunPatch @case:denial
   Scenario: A scheduled run with a custom runtime configuration needs RUN_TRIGGER_WITH_CUSTOM_RUNTIME_CONFIG
     Given token "h" sends "POST /api/v1/roles" with '{"name":"Schedulers","actions":["SPACE_READ","STACK_SCHEDULED_RUN_CREATE","STACK_SCHEDULED_RUN_UPDATE"]}' through B
-    And the member key is schedulers on the space "legacy"
+    And the noRole key is schedulers on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/scheduled-runs" with '{"name":"Mine","cronSchedule":["0 2 * * *"],"runtimeConfig":{"projectRoot":"infra"}}' through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"RUN_TRIGGER_WITH_CUSTOM_RUNTIME_CONFIG"'

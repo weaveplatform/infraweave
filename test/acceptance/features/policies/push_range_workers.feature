@@ -9,7 +9,7 @@ Feature: Reverted pushed paths still run actual workers through default selectio
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And token "h" eventually reads the OpenTofu versions through B as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"

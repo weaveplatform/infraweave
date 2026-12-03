@@ -14,7 +14,7 @@ import (
 )
 
 func registerCheck(sc *godog.ScenarioContext, w *harness.World) {
-	sc.Step(`^the policy compiler accepts at most (\d+) source bytes$`, func(limit int) {
+	harness.ProcessOnly(sc, `^the policy compiler accepts at most (\d+) source bytes$`, func(limit int) {
 		w.Settings["policy"] = map[string]any{"max_body_bytes": limit}
 	})
 	sc.Step(`^policy check '(.*)' through ([AB]) agrees with save through ([AB])$`, func(ctx context.Context, raw, checkReplica, saveReplica string) error {

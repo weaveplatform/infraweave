@@ -10,14 +10,14 @@ Feature: Stacks
   space that holds a stack is not either. A stack in a space the caller
   cannot read answers as one that does not exist. A stack with no runs
   lists empty pages of runs and tasks and finds no run by ID, each read
-  decided on the stack's space. The home key is
-  space-admin on the account's top space; the member key holds only the
+  decided on the stack's space. The accountAdmin key is
+  space-admin on the account's top space; the noRole key holds only the
   bindings a scenario gives it.
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
 
   @op:stackCreate @op:stack @op:stackUpdate @op:stacks @op:stackReslug @op:stackDelete @case:success
   Scenario: An account admin creates, reads, changes, moves, reslugs and deletes a stack
@@ -79,18 +79,18 @@ Feature: Stacks
     When token "h" sends "PUT /api/v1/stacks/gone/star" with '{"star":true}' through B
     Then it answers a 404 problem "not-found"
 
-  @op:stackDelete @op:spaceDelete @case:failure
+  @op:stackDelete @op:spaceDelete @case:failure @target:deployed
   Scenario: A protected stack is not deleted, nor is the space that holds it
-    Given token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":false,"parentSpace":"acme"}' through A
+    Given token "h" sends "POST /api/v1/spaces" with '{"name":"{prefix}Team","description":"","inheritEntities":false,"parentSpace":"{root}"}' through A
     And the answer's id is the space "team"
-    And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"{team}","protectFromDeletion":true},"manageState":false}' through A
-    When token "h" sends "DELETE /api/v1/stacks/infra" through B
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"{prefix}Infra","repository":"infra","branch":"main","space":"{team}","protectFromDeletion":true},"manageState":false}' through A
+    When token "h" sends "DELETE /api/v1/stacks/{prefix}infra" through B
     Then it answers a 422 problem "validation-failed"
     When token "h" sends "DELETE /api/v1/spaces/{team}" through A
     Then it answers a 422 problem "validation-failed"
     And the problem's detail names "still holds entities"
-    When token "h" sends "PUT /api/v1/stacks/infra" with '{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"{team}"}' through B
-    And token "h" sends "DELETE /api/v1/stacks/infra" through A
+    When token "h" sends "PUT /api/v1/stacks/{prefix}infra" with '{"provider":"GIT","name":"{prefix}Infra","repository":"infra","branch":"main","space":"{team}"}' through B
+    And token "h" sends "DELETE /api/v1/stacks/{prefix}infra" through A
     Then it answers 200
     When token "h" sends "DELETE /api/v1/spaces/{team}" through B
     Then it answers 200
@@ -101,7 +101,7 @@ Feature: Stacks
     And the answer's id is the space "team"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Other","repository":"other","branch":"main","space":"{team}"},"manageState":false}' through A
-    And the member key is space-reader on the space "legacy"
+    And the noRole key is space-reader on the space "legacy"
     When token "m" sends "GET /api/v1/stacks" through B
     Then the answer lists the stacks "infra"
     When token "h" sends "GET /api/v1/stacks" through B
@@ -138,7 +138,7 @@ Feature: Stacks
   @op:stackLock @op:stackUnlock @case:success @case:denial @case:failure
   Scenario: A lock is lifted by its holder or forced by an admin, and refuses every other lock
     Given token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
-    And the member key is space-writer on the space "legacy"
+    And the noRole key is space-writer on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/lock" with '{"note":"mine"}' through B
     Then it answers 200
     And the answer's lockNote is '"mine"'
@@ -160,7 +160,7 @@ Feature: Stacks
   @op:starSet @op:stackDisable @op:stackEnable @op:stack @case:success
   Scenario: Each caller's stars are its own, and an admin disables and enables a stack
     Given token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
-    And the member key is space-reader on the space "legacy"
+    And the noRole key is space-reader on the space "legacy"
     When token "m" sends "PUT /api/v1/stacks/infra/star" with '{"star":true}' through B
     Then it answers 200
     And the answer's starred is 'true'
@@ -197,7 +197,7 @@ Feature: Stacks
   @op:stackRuns @op:stackRunsInRange @op:stackProposedRuns @op:stackTasks @op:stackRun @case:success @case:failure
   Scenario: A stack with no runs lists empty pages of runs and tasks, and finds no run by ID
     Given token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
-    And the member key is space-reader on the space "legacy"
+    And the noRole key is space-reader on the space "legacy"
     When token "m" sends "GET /api/v1/stacks/infra/runs" through A
     Then it answers 200
     And the answer's items is '[]'
@@ -224,7 +224,7 @@ Feature: Stacks
     Given token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":false,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Other","repository":"other","branch":"main","space":"{team}"},"manageState":false}' through A
-    And the member key is space-reader on the space "legacy"
+    And the noRole key is space-reader on the space "legacy"
     When token "m" sends "GET /api/v1/stacks/other/runs" through A
     Then it answers a 404 problem "not-found"
     When token "m" sends "GET /api/v1/stacks/other/runs-in-range?start=1700000000&end=1700000001" through B
@@ -238,14 +238,14 @@ Feature: Stacks
     When token "h" sends "GET /api/v1/stacks/missing/runs" through B
     Then it answers a 404 problem "not-found"
 
-  @op:stackRuns @op:stackRunsInRange @op:stackProposedRuns @op:stackTasks @case:failure
+  @op:stackRuns @op:stackRunsInRange @op:stackProposedRuns @op:stackTasks @case:failure @target:deployed
   Scenario: An altered cursor on a stack's runs or tasks answers 400
-    Given token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
-    When token "h" sends "GET /api/v1/stacks/infra/runs?cursor=nope" through A
+    Given token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"{prefix}Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
+    When token "h" sends "GET /api/v1/stacks/{prefix}infra/runs?cursor=nope" through A
     Then it answers a 400 problem "invalid-cursor"
-    When token "h" sends "GET /api/v1/stacks/infra/runs-in-range?start=1700000000&end=1700000001&cursor=nope" through B
+    When token "h" sends "GET /api/v1/stacks/{prefix}infra/runs-in-range?start=1700000000&end=1700000001&cursor=nope" through B
     Then it answers a 400 problem "invalid-cursor"
-    When token "h" sends "GET /api/v1/stacks/infra/proposed-runs?cursor=nope" through A
+    When token "h" sends "GET /api/v1/stacks/{prefix}infra/proposed-runs?cursor=nope" through A
     Then it answers a 400 problem "invalid-cursor"
-    When token "h" sends "GET /api/v1/stacks/infra/tasks?cursor=nope" through B
+    When token "h" sends "GET /api/v1/stacks/{prefix}infra/tasks?cursor=nope" through B
     Then it answers a 400 problem "invalid-cursor"

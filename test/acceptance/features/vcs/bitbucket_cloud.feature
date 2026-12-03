@@ -5,14 +5,14 @@ Feature: Bitbucket Cloud integrations
   A stack on Bitbucket Cloud names its repository by its workspace and its
   slug, and reads it through the integration it names or its provider's
   default. The scenarios' Bitbucket Cloud is an in-process fake the
-  servers reach through vcs.bitbucket_cloud.api_host. The home key is
-  space-admin on the account's top space; the member key holds only the
+  servers reach through vcs.bitbucket_cloud.api_host. The accountAdmin key is
+  space-admin on the account's top space; the noRole key holds only the
   bindings a scenario gives it. Space team inherits from the top space.
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And a Bitbucket Cloud account "dev@acme.example" with an API token kept as "tok"
@@ -65,7 +65,7 @@ Feature: Bitbucket Cloud integrations
 
   @op:bitbucketCloudIntegrationCreateV2 @op:bitbucketCloudIntegration @op:bitbucketCloudIntegrationUpdateV2 @op:bitbucketCloudIntegrationDelete @op:bitbucketCloudIntegrationTest @case:denial
   Scenario: A reader of a space sees its integrations without their secrets, and changes nothing
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     When token "h" sends "POST /api/v1/bitbucket-cloud-integrations" with '{"email":"dev@acme.example","apiToken":"{tok}","customInput":{"name":"Cloud","spaceID":"{team}"}}' through A
     Then the answer's id names "c"
     When token "m" sends "GET /api/v1/bitbucket-cloud-integrations/{c}" through B
@@ -126,7 +126,7 @@ Feature: Bitbucket Cloud integrations
 
   @op:bitbucketCloudIntegration @op:bitbucketCloudIntegrationDelete @case:failure
   Scenario: A missing Bitbucket Cloud integration cannot be read or deleted, and deletion succeeds only once
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Secret","description":"","inheritEntities":false,"parentSpace":"acme"}' through B
     And the answer's id is the space "secret"
     When token "h" sends "GET /api/v1/bitbucket-cloud-integrations/missing-integration" through A
@@ -148,7 +148,7 @@ Feature: Bitbucket Cloud integrations
 
   @op:bitbucketCloudIntegration @op:vcsIntegrationTest @case:denial
   Scenario: A Bitbucket Cloud integration in an unreadable space is hidden from reads and connection tests
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Secret","description":"","inheritEntities":false,"parentSpace":"acme"}' through B
     And the answer's id is the space "secret"
     And token "h" sends "POST /api/v1/bitbucket-cloud-integrations" with '{"email":"dev@acme.example","apiToken":"{tok}","customInput":{"name":"Evidence","spaceID":"{secret}","labels":["infra"]}}' through A
@@ -202,7 +202,7 @@ Feature: Bitbucket Cloud integrations
 
   @op:bitbucketCloudIntegrationPatch @case:denial
   Scenario: A Bitbucket Cloud reader cannot merge patch an integration it can read
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     And token "h" sends "POST /api/v1/bitbucket-cloud-integrations" with '{"email":"dev@acme.example","apiToken":"{tok}","customInput":{"name":"Evidence","spaceID":"{team}","labels":["infra"]}}' through A
     And it answers 201
     And the answer's id names "probe"
@@ -273,7 +273,7 @@ Feature: Bitbucket Cloud integrations
 
   @op:bitbucketCloudIntegrationRegenerateWebhookSecret @op:bitbucketCloudWebhooksEndpoint @case:denial @webhook-controls
   Scenario: A Bitbucket Cloud space reader cannot rotate a secret or read the delivery URL
-    Given the member key is space-reader on the space "acme"
+    Given the noRole key is space-reader on the space "acme"
     And token "h" sends "POST /api/v1/bitbucket-cloud-integrations" with '{"email":"dev@acme.example","apiToken":"{tok}","customInput":{"name":"Protected webhook","spaceID":"acme","isDefault":true}}' through A
     And it answers 201
     And the answer's id names "hookIntegration"
@@ -291,7 +291,7 @@ Feature: Bitbucket Cloud integrations
 
   @op:bitbucketCloudIntegrationRegenerateWebhookSecret @op:bitbucketCloudWebhooksEndpoint @case:failure @webhook-controls
   Scenario: Bitbucket Cloud webhook controls refuse missing defaults and missing or hidden integrations
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     When token "h" sends "GET /api/v1/bitbucket-cloud-webhooks-endpoint" through A
     Then it answers a 404 problem "not-found"
     When token "h" sends "POST /api/v1/bitbucket-cloud-integrations/missing-integration/regenerate-webhook-secret" through B

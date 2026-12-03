@@ -36,19 +36,19 @@ func (u *urlSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer's url is kept as "(\w+)"$`, u.keep)
 	sc.Step(`^'([^']*)' is put with no credential at the URL "(\w+)"( tampered)? through ([AB])$`,
 		u.put)
-	sc.Step(`^the upload of the URL "(\w+)" is one sealed object in the uploads store$`,
+	harness.ProcessOnly(sc, `^the upload of the URL "(\w+)" is one sealed object in the uploads store$`,
 		u.uploaded)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the URL "(\w+)" read with no credential through ([AB]) is the current state version `+
 			`of the run "(\w+)", holding "([^"]+)"$`,
 		u.current,
 	)
-	sc.Step(`^the URL "(\w+)" read with no credential through ([AB]) answers a (\d+) problem `+
+	harness.ProcessOnly(sc, `^the URL "(\w+)" read with no credential through ([AB]) answers a (\d+) problem `+
 		`"([a-z-]+)"$`, u.refused)
-	sc.Step(`^the URL "(\w+)" read with no credential through ([AB]) is the current state `+
+	harness.ProcessOnly(sc, `^the URL "(\w+)" read with no credential through ([AB]) is the current state `+
 		`version of the stack "(\w+)"$`, u.stackCurrent)
-	sc.Step(`^`+span+` pass(?:es)? for the URL "(\w+)"$`, u.age)
-	sc.Step(`^`+span+` pass(?:es)? for the upload of the URL "(\w+)"$`, u.ageUpload)
+	harness.ProcessOnly(sc, `^`+span+` pass(?:es)? for the URL "(\w+)"$`, u.age)
+	harness.ProcessOnly(sc, `^`+span+` pass(?:es)? for the upload of the URL "(\w+)"$`, u.ageUpload)
 }
 
 // keep keeps the last answer's url as name, and its objectId when it
@@ -199,7 +199,7 @@ func (u *urlSteps) refused(ctx context.Context, name, replica, status, slug stri
 }
 
 // stackCurrent checks that the URL kept as name serves, with no
-// credential, the current version of the default workspace of the home
+// credential, the current version of the default workspace of the accountAdmin
 // account's stack slug, as its SHA-256 records it.
 func (u *urlSteps) stackCurrent(ctx context.Context, name, replica, slug string) error {
 	url, err := u.at(name, replica)
@@ -219,7 +219,7 @@ func (u *urlSteps) stackCurrent(ctx context.Context, name, replica, slug string)
 		JOIN state_workspaces w ON w.account_id = s.account_id AND w.stack_id = s.id AND w.name = ''
 		JOIN managed_state_versions v ON v.account_id = w.account_id AND v.id = w.current_version_id
 		WHERE s.account_id = $1 AND s.slug = $2`,
-		[]any{harness.UUIDOf(harness.Home.Account), slug}, &sum); err != nil {
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), slug}, &sum); err != nil {
 		return err
 	}
 	if got := sha256.Sum256(r.Body); !bytes.Equal(got[:], sum) {

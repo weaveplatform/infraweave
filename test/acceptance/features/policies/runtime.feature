@@ -7,8 +7,8 @@ Feature: Linked policy runtime
   @op:policyRuntime @case:success
   Scenario: Both replicas report the OPA version actually linked from this build
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through B for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through B for token "m"
     When token "h" sends "GET /api/v1/policy-runtime" through A
     Then it answers 200
     And the runtime version matches the pinned OPA module
@@ -21,7 +21,7 @@ Feature: Linked policy runtime
   Scenario: Switching off policies refuses runtime metadata reads
     Given the installation switches off the features "policies"
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "GET /api/v1/policy-runtime" through A
     Then it answers a 403 problem "feature-disabled"
     When token "h" sends "GET /api/v1/policy-runtime" through B

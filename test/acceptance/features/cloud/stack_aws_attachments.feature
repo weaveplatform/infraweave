@@ -17,8 +17,8 @@ Feature: A stack's AWS integration attachments
   Background:
     Given the servers hold AWS credentials of the account "111111111111"
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"{team}","labels":["prod"]},"manageState":false}' through A
@@ -42,7 +42,7 @@ Feature: A stack's AWS integration attachments
   @op:stack @op:stacks @case:denial
   Scenario: A caller who cannot read a stack's space sees none of its AWS integrations
     Given token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Web","repository":"web","branch":"main","space":"legacy"},"manageState":false}' through B
-    And the member key is space-reader on the space "legacy"
+    And the noRole key is space-reader on the space "legacy"
     When token "m" sends "GET /api/v1/stacks/infra" through A
     Then it answers a 404 problem "not-found"
     When token "m" sends "GET /api/v1/stacks" through B

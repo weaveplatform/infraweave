@@ -11,8 +11,8 @@ Feature: API tokens and sessions while PostgreSQL is down
   @op:apiKeyUser @op:viewer @op:sessions @op:sessionDelete @op:sessionDeleteAll @op:logout @case:failure
   Scenario: Every token and session operation answers 503 while PostgreSQL is down
     Given a running infraweave server on a PostgreSQL of its own
-    When the home key is exchanged through A for token "t1"
-    And the home key is exchanged through A for token "t2"
+    When the accountAdmin key is exchanged through A for token "t1"
+    And the accountAdmin key is exchanged through A for token "t2"
     Then the viewer through A with token "t1" answers 200
     When its PostgreSQL stops
     Then "GET /api/v1/sessions" through A with token "t1" answers a 503 problem "service-unavailable"
@@ -20,4 +20,4 @@ Feature: API tokens and sessions while PostgreSQL is down
     And "DELETE /api/v1/sessions" through A with token "t1" answers a 503 problem "service-unavailable"
     And "POST /api/v1/auth/logout" through A with token "t1" answers a 503 problem "service-unavailable"
     And "GET /api/v1/viewer" through A with token "t2" answers a 503 problem "service-unavailable"
-    And exchanging the home key through A answers a 503 problem "service-unavailable"
+    And exchanging the accountAdmin key through A answers a 503 problem "service-unavailable"

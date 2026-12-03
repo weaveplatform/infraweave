@@ -168,11 +168,10 @@ section and any unknown key:
 | `workers` | the clouds | each cloud's worker installation: cluster, namespace and pools |
 | `platform` | the clouds | the deployed infraweave: provider, public URL, organization, account, and `keyFiles`, each tenant's private API key file; a key never appears in the manifest |
 
-Planned: the `platform` section gains `caFile`, the absolute path of the
-CA the harness trusts beside the system roots, required whenever the
-section is present, and `runSpace`, the run space onboarding creates,
-optional until the quality gate moves to `infraweave-lab`. The schema
-stays 2.
+The `platform` section also holds `caFile`, the absolute path of the CA
+the harness trusts beside the system roots, required whenever the section
+is present, and `runSpace`, the run space onboarding creates, optional
+until the quality gate moves to `infraweave-lab`. The schema is 2.
 
 ref: ACC-02 #1045 (`platform.caFile`), LAB-13 #1032 (`platform.runSpace`)
 
@@ -206,6 +205,7 @@ the next `down` can finish it; a second `down` verifies absence again.
 | [`verify`](#infraweave-lab-verify) | checks a deployment's controls | no | no | the services' loopback ports |
 | [`down`](#infraweave-lab-down) | removes a deployment | no | yes | no |
 | [`progress`](#infraweave-lab-progress) | prints a running suite's progress | no | no | no |
+| [`maps features`](#infraweave-lab-maps-features) | joins the partitions' feature maps | no | no | no |
 | [`tunnel`](#infraweave-lab-tunnel) | runs the VCS lab's quick tunnel | a tunnel | the tunnel, on `stop` | Cloudflare |
 | [`app`](#infraweave-lab-app) | sets up, checks and restores the GitHub App | no | no | GitHub, for `restore` |
 | [`tls issue`](#infraweave-lab-tls-issue) | writes a TLS fixture | no | no | no |
@@ -305,6 +305,7 @@ it, and with `--features` only when every scenario came from the list.
 | `--stress` | `run.stress` | `INFRAWEAVE_ACCEPT_STRESS` for the run; `--stress` alone is `refuse=0.2,latency=500ms,cpus=0.5`; give a value as `--stress=<list>` |
 | `--directory` | `run.directory` | new or empty run directory; default `test/acceptance/out/lab/<suite>`, emptied |
 | `--plan` | `run.plan` | plan file whose `acc` section the native suite runs; an empty section prints `nothing selected` and exits 0 |
+| `--record-features` | `run.record-features` | give each feature its own GOCOVERDIR and write `features.json` beside `result.json`; refuses a working tree with uncommitted changes |
 | `--fips` | `fips` | build with `GOFIPS140=certified` and run with `GODEBUG=fips140=only`, as `FIPS=1` |
 | `--root`, `--terraform`, `--docker` | `run.root`, `run.terraform`, `run.docker` | the `dockerservices` platform's Terraform root and executables |
 
@@ -313,11 +314,11 @@ The variables `run` sets for the acceptance suite (`INFRAWEAVE_ACCEPT_PARTITION`
 and `GOWORK`) replace the inherited ones; the rest of the environment
 passes through.
 
-Planned: `--record-features` writes `features.json`, keyed by the
-checked-out commit, beside `result.json`, recording each feature's covered
-packages and steps; it refuses a working tree that differs from the commit
-and names the changed paths. The totals in `cover/accept` equal an
-unrecorded run's.
+`--record-features` writes `features.json`, keyed by the checked-out
+commit, beside `result.json`, recording each feature's covered packages
+and steps; it refuses a working tree that differs from the commit and
+names the changed paths. The per-feature coverage is merged back into
+`cover/accept`, so its totals equal an unrecorded run's.
 
 ref: UNIT-05 #1055
 
@@ -467,16 +468,31 @@ appears in a process list, and prints its hash in `--scheme`
 `infraweave auth hash-password` prints, or `bcrypt` at cost 12, a Dex
 static password. Spaces are part of the password; an empty one fails.
 
+### `infraweave-lab maps`
+
+`maps` builds the selection maps `plan` reads; it prints its help. `plan`
+uses the maps at a pull request's merge-base, or the newest older ones,
+and runs everything when none exist.
+
+### `infraweave-lab maps features`
+
+`maps features -o features.json <fragment>...` joins the `features.json`
+fragments that each partition's `run --record-features` wrote: every
+feature covers the union of the packages and steps its fragments record.
+It refuses fragments of different commits and a feature that covers no
+package.
+
+| Flag | Setting | Meaning |
+|---|---|---|
+| `--output`, `-o` | `maps.output` | file the joined map is written to; required |
+
+ref: UNIT-05 #1055
+
 ### Planned commands and commands that do not exist
 
 - `infraweave-lab controls kubernetes` checks the `kubecluster`
   platform's ownership controls. `verify` stays read-only, so they are a
   command of their own. ref: LAB-06 #1025
-- `infraweave-lab maps features -o features.json <fragment>...` joins the
-  `features.json` fragments that each partition's
-  `run --record-features` wrote: the union of packages and steps per
-  feature, refusing fragments of different commits and a feature with no
-  packages. ref: UNIT-05 #1055
 - `infraweave-lab bootstrap <root>` applies a one-time cloud root.
   ref: LAB-15 #1058
 - There is no `onboard` or `offboard` command: the cloud platform calls
@@ -637,7 +653,7 @@ ref: LAB-06 #1025
 **Recorded feature maps go beside `result.json`.** `run --record-features`
 writes `features.json` beside `result.json` in the run directory, keyed by
 the checked-out commit, and refuses a dirty tree; `maps features` joins
-the partitions' fragments into one map. Planned.
+the partitions' fragments into one map.
 
 ref: UNIT-05 #1055 (PR #1096), decisions 1, 2 and 4
 
@@ -646,7 +662,7 @@ ref: UNIT-05 #1055 (PR #1096), decisions 1, 2 and 4
 `platform.keyFiles`. The manifest's `platform.runSpace` is optional until
 the quality gate moves to `infraweave-lab`, and `platform.caFile` is
 required whenever the `platform` section is present. There is no
-`onboard` or `offboard` command. Planned.
+`onboard` or `offboard` command.
 
 ref: LAB-13 #1032 (PR #1093), decisions 1, 6 and 10; ACC-02 #1045 (PR #1092), decisions 3 and 6
 

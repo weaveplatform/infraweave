@@ -11,10 +11,10 @@ import (
 )
 
 func (s *eventSteps) registerRangeIdentity(sc *godog.ScenarioContext) {
-	sc.Step(`^the event fixture holds future source preparations$`, s.holdRangePreparation)
+	harness.ProcessOnly(sc, `^the event fixture holds future source preparations$`, s.holdRangePreparation)
 	sc.Step(`^the event push carries a "(different|missing)" signed repository identity$`, func(mode string) { s.nativeIdentity = mode })
-	sc.Step(`^event delivery "(\w+)" becomes due for one real preparation attempt$`, s.dueRangeIdentity)
-	sc.Step(`^event delivery "(\w+)" refuses its repository identity before source reads or effects$`, s.refusedRangeIdentity)
+	harness.ProcessOnly(sc, `^event delivery "(\w+)" becomes due for one real preparation attempt$`, s.dueRangeIdentity)
+	harness.ProcessOnly(sc, `^event delivery "(\w+)" refuses its repository identity before source reads or effects$`, s.refusedRangeIdentity)
 }
 
 func (s *eventSteps) decorateNativeIdentity(body map[string]any) {
@@ -89,7 +89,7 @@ func (s *eventSteps) dueRangeIdentity(ctx context.Context, name string) error {
 	err = s.comments.w.Row(ctx, `WITH changed AS (UPDATE jobs SET run_at=now(),max_attempts=1
  WHERE account_id=$1 AND kind='vcs.process_delivery' AND payload->>'id'=$2 AND state='pending' AND attempt=0
  RETURNING 1) SELECT count(*)=1 FROM changed`,
-		[]any{harness.UUIDOf(harness.Home.Account), id.String()}, &due)
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), id.String()}, &due)
 	if err == nil && !due {
 		return fmt.Errorf("%w: identity fixture parent was not held before its first claim", harness.ErrStep)
 	}
@@ -112,7 +112,7 @@ func (s *eventSteps) refusedRangeIdentity(ctx context.Context, name string) erro
   AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.account_id=d.account_id AND j.kind='vcs.evaluate_event' AND j.payload->>'delivery'=$3)
   AND EXISTS(SELECT 1 FROM jobs j WHERE j.account_id=d.account_id AND j.kind='vcs.process_delivery' AND j.payload->>'id'=$3 AND j.state='dead' AND j.attempt=1)
   FROM vcs_deliveries d WHERE account_id=$1 AND id=$2`,
-			[]any{harness.UUIDOf(harness.Home.Account), id.UUID(), id.String()}, &failed, &safe)
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), id.UUID(), id.String()}, &failed, &safe)
 		if err != nil || !failed {
 			return false, err
 		}

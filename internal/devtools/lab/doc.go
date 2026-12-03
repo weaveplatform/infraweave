@@ -19,8 +19,11 @@
 //     its platform's deployment, and native, of kind packages, as make
 //     accept-native does or over the acc packages of --plan; --features
 //     runs exactly the listed feature files, --tags narrows the scenarios,
-//     and --fips and --stress set what the Makefile sets (the subpackage
-//     scenario);
+//     --record-features writes the run's feature map, features.json, into
+//     the run directory (the subpackage featuremap), and --fips and
+//     --stress set what the Makefile sets (the subpackage scenario);
+//   - maps features -o features.json <fragment>... joins the partitions'
+//     recorded feature maps into one (the subpackage featuremap);
 //   - up <suite> provisions the suite's platform, or --platform's, into a
 //     new or empty --directory and writes its deployment manifest,
 //     removing what it applied when it fails; down --directory removes
@@ -47,7 +50,7 @@
 // Settings come from flag > INFRAWEAVE_LAB_* environment > the --config
 // YAML file, decoded strictly; plan's sit under plan, so --base,
 // INFRAWEAVE_LAB_PLAN_BASE and plan.base in the file are one setting, and
-// the flags of tunnel, app, tls and password sit under their command's
+// the flags of tunnel, app, tls, password and maps sit under their command's
 // name, so tunnel url's --session-directory is tunnel.session-directory.
 // up, down and verify share run's section: their --directory and
 // --platform are run.directory and run.platform, and the dockerservices
@@ -58,7 +61,9 @@
 // and evidence hold the run directory's records and what may be published
 // from it; command runs an external command within its bound, terraform
 // runs one owned Terraform stage, and kube reads, diagnoses and cleans a
-// suite's Kubernetes cluster. platform is what a suite runs on, and run's
+// suite's Kubernetes cluster. onboard creates and removes a deployed
+// platform's lab organizations, accounts, run space and keys through its
+// public API. platform is what a suite runs on, and run's
 // Registry holds containers and dockerservices, the subpackages of those
 // names. Every command's help says what each flag does, its values, its
 // default and when to use it, and the design document describes every
@@ -87,9 +92,10 @@
 //
 // cobra and viper for the command line and its settings, yaml.v3 to print
 // a suite, test/lab/suite for the suites and partitions, the subpackages
-// plan, scenario, platform, containers, dockerservices, journal, evidence,
-// trace, tunnel, githubapp, pki and password for their commands, test/deps
-// for the deployment manifest, and internal/platform/buildinfo for the
+// plan, scenario, featuremap, platform, containers, dockerservices,
+// journal, evidence, trace, tunnel, githubapp, pki and password for their
+// commands, test/deps for the deployment manifest, and
+// internal/platform/buildinfo for the
 // version. tools/infraweave-lab runs
 // Execute. It may import test/deps and test/lab/suite and nothing else
 // under test/.
