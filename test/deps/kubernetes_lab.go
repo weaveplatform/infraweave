@@ -15,7 +15,9 @@ import (
 	"time"
 )
 
-func labKubernetesNamespace(owner string) string {
+// KubernetesNamespace is the namespace a local cluster's run owns: the
+// services root names it from the owner the same way.
+func KubernetesNamespace(owner string) string {
 	sum := sha256.Sum256([]byte(owner))
 	return "iw-" + hex.EncodeToString(sum[:16])
 }

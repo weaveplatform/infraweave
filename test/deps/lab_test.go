@@ -24,7 +24,7 @@ func fixtureLab(t *testing.T) *Deployment {
 	return &m
 }
 
-func labInspect(m *Deployment) labCommand {
+func labInspect(m *Deployment) DockerCommand {
 	return func(_ context.Context, args ...string) ([]byte, error) {
 		if len(args) != 2 || args[0] != "inspect" {
 			return nil, fmt.Errorf("unexpected mutation: %v", args)

@@ -65,7 +65,7 @@ scenarios start, and so whether a pull request may run it at all.
 |---|---|---|---|
 | `containers` | nothing: testcontainers starts what each scenario's tags name | yes | yes |
 | `dockerservices` | Terraform-owned PostgreSQL, RustFS and TLS Gitea on the runner's Docker | yes | yes |
-| `kubecluster` | the Docker services and a k3s cluster | yes | planned |
+| `kubecluster` | the Docker services and a privileged k3s cluster beside them | yes | yes |
 | `vcs` | repositories on the hosted VCS providers | no | planned |
 | `aws`, `azure`, `google` | the platform and worker pools on one managed cloud | no | planned |
 | `multicloud` | every cloud's pools against one platform | no | planned |
@@ -74,8 +74,8 @@ ref: LAB-06 #1025 (`kubecluster`), LAB-08 #1027 (`vcs`), LAB-09 #1028 to
 LAB-12 #1031 (the clouds)
 
 The Registry (`registry` in `internal/devtools/lab/run.go`) maps each
-platform to the package that provides it: `containers` and
-`dockerservices` today. A platform without an entry is refused by `run`
+platform to the package that provides it: `containers`,
+`dockerservices` and `kubecluster` today. A platform without an entry is refused by `run`
 and `up`, naming it. Every provided platform does the same five things in
 order: Preflight checks the prerequisites and applies nothing when one is
 missing; Up provisions; Attach writes the deployment manifest; Diagnostics
@@ -112,13 +112,14 @@ readable by its owner alone.
 |---|---|---|
 | `deployment.json` | `up`, `run` on a provisioning platform | the journal |
 | `acceptance.json` | `up`, `run` on a provisioning platform | the deployment manifest |
-| `readiness.json` | `dockerservices` Up | the owned resources and each service's readiness |
+| `readiness.json` | `dockerservices` and `kubecluster` Up | the owned resources and each service's readiness |
 | `verify.json` | `verify` | each control and whether it passed |
+| `controls.json` | `controls kubernetes` | the checkout, each failure control that passed, both owners' cleanups and whether all passed |
 | `cleanup.json` | `down`, every `run` that provisioned | what Down destroyed and found remaining |
 | `result.json` | `run` | the outcome: suite, revision, dirty tree, passed, Terraform version, partition, tags, features, FIPS, images, the scenario and step census, the error and the cleanup |
 | `evidence/` | `run`, a failed `up` | `acceptance.log`, the cucumber report, and redacted diagnostics such as `terraform.log` |
 | `coverage/` | `run` on a provisioning platform | the covered profiles |
-| `pki/`, the Terraform stage's files, `bootstrap.log` | `dockerservices` Up | private inputs; Down deletes the keys, the saved plan and the state backup once absence is verified |
+| `pki/`, the Terraform stage's files, `bootstrap.log` | `dockerservices` and `kubecluster` Up; `kubecluster` adds the cluster's CA, client identity and kubeconfig under `pki/` | private inputs; Down deletes the keys, the saved plan and the state backup once absence is verified |
 
 `run` on `containers` writes its coverage and `cucumber.json` to
 `cover/accept`, and `run native` to `cover/native`, where `make accept`
@@ -156,9 +157,13 @@ is strict JSON, schema 2:
 }
 ```
 
-The envelope is `schema`, `owner` and `suite`. A suite's platform decides
-exactly which sections it carries, and the decoder refuses any other
-section and any unknown key:
+The envelope is `schema`, `owner`, `suite` and, optionally, `deployedOn`,
+the platform that deployed the manifest. `platform` is a section, the
+deployed infraweave, so the platform that deployed it has a key of its
+own. The platform `deployedOn` names, or the suite's platform when it is
+absent, decides exactly which sections the manifest carries, and
+`DecodeDeployment` and `WriteDeployment` refuse any other section and any
+unknown key:
 
 | Section | Platforms | Holds |
 |---|---|---|
@@ -175,11 +180,14 @@ until the quality gate moves to `infraweave-lab`. The schema is 2.
 
 ref: ACC-02 #1045 (`platform.caFile`), LAB-13 #1032 (`platform.runSpace`)
 
-Planned: the manifest gains an optional top-level `platform` key naming
-the platform that wrote it, which `down` and `verify` read to find the
-platform to act through.
+`kubecluster`'s Attach sets `deployedOn` to `kubecluster`, so a
+`kubernetes` deployment carries `services` and `kubernetes` even when
+`--platform` provisioned it, and `down` and `verify` act through the
+platform it names; a manifest without it, or no manifest, as after a
+failed `up`, is acted on through `dockerservices`, whose cleanup is the
+cluster's too.
 
-ref: LAB-06 #1025
+ref: LAB-06 #1025 (`deployedOn`)
 
 ### Ownership
 
@@ -202,8 +210,9 @@ the next `down` can finish it; a second `down` verifies absence again.
 | [`plan`](#infraweave-lab-plan) | prints what a change selects | no | no | `gh`, for the maps |
 | [`run`](#infraweave-lab-run) | runs a suite | on a provisioning platform | what it provisioned, on every exit | what the scenarios reach |
 | [`up`](#infraweave-lab-up) | provisions a platform | yes | what it applied, when it fails | image pulls |
-| [`verify`](#infraweave-lab-verify) | checks a deployment's controls | no | no | the services' loopback ports |
+| [`verify`](#infraweave-lab-verify) | checks a deployment's controls | no | no | the services' and the cluster's loopback ports |
 | [`down`](#infraweave-lab-down) | removes a deployment | no | yes | no |
+| [`controls kubernetes`](#infraweave-lab-controls-kubernetes) | proves the cluster's two-owner failure controls | two owners' deployments | both, on every exit | image pulls |
 | [`progress`](#infraweave-lab-progress) | prints a running suite's progress | no | no | no |
 | [`maps features`](#infraweave-lab-maps-features) | joins the partitions' feature maps | no | no | no |
 | [`maps reads`](#infraweave-lab-maps-reads) | merges the recorded reads into the read map | no | no | no |
@@ -220,7 +229,7 @@ argument and a setting that does not load fail the same way. No command
 has another exit status. Errors and progress lines go to standard error,
 output to standard output.
 
-`run`, `up`, `down` and `verify` find the repository as the nearest
+`run`, `up`, `down`, `verify` and `controls kubernetes` find the repository as the nearest
 directory at or above the working directory whose `go.mod` declares
 `github.com/weaveplatform/infraweave`, and fail outside one; `plan` asks
 `git` for it.
@@ -314,7 +323,7 @@ it, and with `--features` only when every scenario came from the list.
 
 | Flag | Setting | Meaning |
 |---|---|---|
-| `--platform` | `run.platform` | platform to run on instead of the suite's; `containers` or `dockerservices` today |
+| `--platform` | `run.platform` | platform to run on instead of the suite's; `containers`, `dockerservices` or `kubecluster` today |
 | `--tags` | `run.tags` | tag expression ANDed with the suite's; default `INFRAWEAVE_ACCEPT_TAGS` |
 | `--features` | `run.features` | feature files, relative to `test/acceptance`, below the suite's features |
 | `--stress` | `run.stress` | `INFRAWEAVE_ACCEPT_STRESS` for the run; `--stress` alone is `refuse=0.2,latency=500ms,cpus=0.5`; give a value as `--stress=<list>` |
@@ -322,7 +331,7 @@ it, and with `--features` only when every scenario came from the list.
 | `--plan` | `run.plan` | plan file whose `acc` section the native suite runs; an empty section prints `nothing selected` and exits 0 |
 | `--record-features` | `run.record-features` | give each feature its own GOCOVERDIR and write `features.json` beside `result.json`; refuses a working tree with uncommitted changes |
 | `--fips` | `fips` | build with `GOFIPS140=certified` and run with `GODEBUG=fips140=only`, as `FIPS=1` |
-| `--root`, `--terraform`, `--docker` | `run.root`, `run.terraform`, `run.docker` | the `dockerservices` platform's Terraform root and executables |
+| `--root`, `--terraform`, `--docker` | `run.root`, `run.terraform`, `run.docker` | the `dockerservices` and `kubecluster` platforms' Terraform root and executables |
 
 The variables `run` sets for the acceptance suite (`INFRAWEAVE_ACCEPT_PARTITION`,
 `_TAGS`, `_FEATURES`, `_CUCUMBER`, `_OUT`, `_BINARY`, `INFRAWEAVE_LAB_MANIFEST`
@@ -344,8 +353,14 @@ ref: UNIT-05 #1055
 prerequisite is missing: for `dockerservices`, a Docker CLI that reaches
 no daemon, a Terraform other than the pinned release (naming both
 versions), a missing services root, or a suite that declares an optional
-provider. Up writes the journal, applies the owned resources and waits for
-each service; Attach writes `acceptance.json`, which `up` also prints. A
+provider. `kubecluster`'s Preflight is the same; it checks nothing
+more, since k3s runs from the services root. Up writes the journal,
+applies the owned resources and waits for each service, and on
+`kubecluster` then for the cluster: its container's owner labels, then
+the kubeconfig it exports reaching `/readyz` with one Ready node and the
+namespace annotated with the owner. A cluster that does not become ready
+fails `up`, and `run`, naming the check that last failed. Attach writes
+`acceptance.json`, which `up` also prints. A
 failed `up` keeps its diagnostics in `evidence/` and destroys what it
 applied. `containers`, which provisions nothing, is refused.
 
@@ -360,12 +375,19 @@ Reads the journal and manifest in `--directory` and checks the
 deployment's controls, in order, provisioning and destroying nothing: the
 manifest is the journal's, every service passes readiness, the Terraform
 state holds resources the journal's owner owns, and Docker lists the
-owner-labelled containers, volumes and networks. It writes and prints
-`verify.json` and fails naming the first control that fails.
+owner-labelled containers, volumes and networks. A deployment with a
+cluster adds the cluster control: its containers are running, labelled
+with the owner, suite and service and publish their ports on loopback,
+the kubeconfig reaches `/readyz` with one Ready node, and the namespace
+carries the owner annotation. It writes and prints `verify.json` and fails
+naming the first control that fails. The two-owner controls are
+`controls kubernetes`'s.
 
 Flags: `--directory` (`run.directory`, required), and `--root`,
 `--terraform` and `--docker` as for `run`, naming what `up` used. It reads
-a `dockerservices` journal and refuses any other.
+the journal of a `dockerservices` or `kubecluster` deployment, acts
+through the platform the manifest's `deployedOn` names, and refuses any
+other journal.
 
 ### `infraweave-lab down`
 
@@ -378,7 +400,40 @@ verifies absence again.
 
 Flags: `--directory` (`run.directory`, required), and `--root`,
 `--terraform` and `--docker` as for `run`, naming what `up` used. It reads
-a `dockerservices` journal and refuses any other.
+the journal of a `dockerservices` or `kubecluster` deployment, acts
+through the platform the manifest's `deployedOn` names, and refuses any
+other journal.
+
+### `infraweave-lab controls`
+
+Prints the help of `kubernetes`. `controls` proves a platform's failure
+controls that `verify` cannot, since they provision and destroy: two
+owners' deployments, each owner's records refused against the other's
+resources, and cleanup that removes one owner and leaves the other.
+
+#### `infraweave-lab controls kubernetes`
+
+Provisions two owners' deployments of the `kubernetes` suite on
+`kubecluster` into `--directory` (`run.directory`, new or empty,
+required), one in `a` and one in `b`, and requires, in order:
+
+1. both deployments verify;
+2. `a`'s manifest rewritten to name `b`'s owner fails attachment, and `a`
+   still verifies;
+3. `a`'s cleanup journal rewritten to name `b`'s owner is refused before
+   anything is destroyed, and both still verify;
+4. `a`'s cluster, paused, fails verify, naming the check, and resumed,
+   the same container verifies again;
+5. destroying `a`, then cleaning it again, each verify absence while `b`
+   still verifies.
+
+Whatever happens, it then destroys each owner whose journal is still its
+own, writes `controls.json` and prints it, and fails naming the first
+control that fails; a failed cleanup keeps that owner's journal for
+`down`. `--root`, `--terraform` and `--docker` are as for `run`. These are
+`verify_kubernetes.py`'s controls; CI runs them before the suite.
+
+ref: LAB-06 #1025, LAB-14 #1033
 
 ### `infraweave-lab progress`
 
@@ -573,9 +628,6 @@ results; the queue's own jobs decide whether the group merges.
 
 ### Planned commands and commands that do not exist
 
-- `infraweave-lab controls kubernetes` checks the `kubecluster`
-  platform's ownership controls. `verify` stays read-only, so they are a
-  command of their own. ref: LAB-06 #1025
 - `infraweave-lab bootstrap <root>` applies a one-time cloud root.
   ref: LAB-15 #1058
 - There is no `onboard` or `offboard` command: the cloud platform calls
@@ -613,11 +665,11 @@ credentials and passwords are never settings.
 | `run.tags` | `--tags` | `INFRAWEAVE_LAB_RUN_TAGS` | `INFRAWEAVE_ACCEPT_TAGS`, or none | `run` |
 | `run.features` | `--features` | `INFRAWEAVE_LAB_RUN_FEATURES` | the suite's features | `run` |
 | `run.stress` | `--stress` | `INFRAWEAVE_LAB_RUN_STRESS` | none | `run` |
-| `run.directory` | `--directory` | `INFRAWEAVE_LAB_RUN_DIRECTORY` | `test/acceptance/out/lab/<suite>` for `run`; required for `up`, `verify`, `down` | `run`, `up`, `verify`, `down` |
+| `run.directory` | `--directory` | `INFRAWEAVE_LAB_RUN_DIRECTORY` | `test/acceptance/out/lab/<suite>` for `run`; required for `up`, `verify`, `down`, `controls kubernetes` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
 | `run.plan` | `--plan` | `INFRAWEAVE_LAB_RUN_PLAN` | none | `run` |
-| `run.root` | `--root` | `INFRAWEAVE_LAB_RUN_ROOT` | `test/terraform/lab/services` | `run`, `up`, `verify`, `down` |
-| `run.terraform` | `--terraform` | `INFRAWEAVE_LAB_RUN_TERRAFORM` | `terraform` on the `PATH` | `run`, `up`, `verify`, `down` |
-| `run.docker` | `--docker` | `INFRAWEAVE_LAB_RUN_DOCKER` | `docker` on the `PATH` | `run`, `up`, `verify`, `down` |
+| `run.root` | `--root` | `INFRAWEAVE_LAB_RUN_ROOT` | `test/terraform/lab/services` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
+| `run.terraform` | `--terraform` | `INFRAWEAVE_LAB_RUN_TERRAFORM` | `terraform` on the `PATH` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
+| `run.docker` | `--docker` | `INFRAWEAVE_LAB_RUN_DOCKER` | `docker` on the `PATH` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
 | `tunnel.destination` | `--destination` | `INFRAWEAVE_LAB_TUNNEL_DESTINATION` | required | `tunnel install` |
 | `tunnel.binary` | `--binary` | `INFRAWEAVE_LAB_TUNNEL_BINARY` | required | `tunnel run` |
 | `tunnel.origin` | `--origin` | `INFRAWEAVE_LAB_TUNNEL_ORIGIN` | required | `tunnel run` |
@@ -661,8 +713,11 @@ infraweave-lab down --config lab.yaml
   working on, and `--fips` or `--stress` to reproduce a FIPS or stress
   failure.
 - `infraweave-lab up <suite> --directory <dir>`, `verify` and `down` to
-  keep a `dockerservices` deployment while you work against it, and to
-  check its controls without provisioning again.
+  keep a `dockerservices` or `kubecluster` deployment while you work
+  against it, and to check its controls without provisioning again.
+- `infraweave-lab controls kubernetes --directory <dir>` after changing
+  the cluster, the services root or cleanup, to prove two owners never
+  reach each other's resources.
 - `infraweave-lab progress test/acceptance/out` in a second terminal while
   a long suite runs.
 
@@ -672,8 +727,10 @@ plan.json`, and a selected runner-local suite `run <suite> --directory
 "$RUNNER_TEMP/..."`; CI uploads the run directory's evidence. Today the
 quality gate still runs every partition through `make accept` and the
 `policies` and `kubernetes` batches through `labctl.py`, with a
-report-only job comparing `run identity` against `make accept`, until the
-gate moves to `infraweave-lab`. See [README.md](README.md#what-runs-where).
+report-only job comparing `run identity` against `make accept` and
+another running `controls kubernetes` and comparing `run kubernetes
+--fips` against `labctl.py`'s `kubernetes` batch, until the gate moves to
+`infraweave-lab`. See [README.md](README.md#what-runs-where).
 
 ref: LAB-14 #1033, UNIT-06 #1056
 
@@ -714,19 +771,23 @@ ref: LAB-04 #1023 (PR #1083), decision 5
 **`verify` is read-only.** It reads the journal and manifest and
 provisions and destroys nothing; it checks readiness, Terraform state
 ownership and the owner-labelled resources, writes only `verify.json`, and
-fails naming the first control that fails. A platform's further ownership
-controls, such as the Kubernetes cluster's, go in a command of their own,
-`controls <platform>`, never in `verify`.
+fails naming the first control that fails. On a cluster deployment it
+adds the cluster check: containers running, labelled and publishing their
+ports, the kubeconfig reaching `/readyz` with one Ready node, and the
+namespace carrying the owner annotation. The two-owner controls, which
+provision and destroy, are a command of their own, `controls kubernetes`,
+never `verify`; it writes `controls.json` and cleans up both owners on
+every exit path.
 
-ref: LAB-05 #1024 (PR #1095), decision 2; LAB-06 #1025
+ref: LAB-05 #1024 (PR #1095), decision 2; LAB-06 #1025, decision 1
 
 **Preflight pins Terraform exactly.** Preflight requires the exact
 Terraform release `test/deps` pins and, on a mismatch, fails naming both
 versions. It returns the version it found, which `result.json`'s
 `terraformVersion` records. The cluster platform's preflight is the same
-as the Docker services'.
+as the Docker services', with no further k3s check.
 
-ref: LAB-05 #1024 (PR #1095), decisions 3 and 4; LAB-06 #1025
+ref: LAB-05 #1024 (PR #1095), decisions 3 and 4; LAB-06 #1025, decision 3
 
 **The services root is a setting.** `run.root` names the Terraform root
 the `dockerservices` platform applies, by default
@@ -735,11 +796,14 @@ executables, beside it.
 
 ref: LAB-05 #1024 (PR #1095), decision 4
 
-**The manifest names its platform.** The manifest gains an optional
-`platform` key, and `down` and `verify` use it to find the platform that
-wrote the deployment. Planned.
+**The manifest names the platform that deployed it.** The optional
+envelope key `deployedOn` names it; `platform` is already the cloud
+section. When it is present, `DecodeDeployment` and `WriteDeployment`
+require that platform's sections; when it is absent, the suite's platform
+decides. `kubecluster`'s Attach sets it, and `down` and `verify` act
+through the platform it names.
 
-ref: LAB-06 #1025
+ref: LAB-06 #1025, decision 2
 
 **Recorded feature maps go beside `result.json`.** `run --record-features`
 writes `features.json` beside `result.json` in the run directory, keyed by

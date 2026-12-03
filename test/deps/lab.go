@@ -23,7 +23,8 @@ import (
 // ErrLab identifies an invalid or unavailable Terraform-owned deployment.
 var ErrLab = errors.New("terraform lab deployment")
 
-type labCommand func(context.Context, ...string) ([]byte, error)
+// DockerCommand runs the Docker CLI with args and returns what it printed.
+type DockerCommand func(ctx context.Context, args ...string) ([]byte, error)
 
 func dockerLab(ctx context.Context, args ...string) ([]byte, error) {
 	output, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput()
@@ -33,7 +34,7 @@ func dockerLab(ctx context.Context, args ...string) ([]byte, error) {
 	return output, nil
 }
 
-func verifyLab(ctx context.Context, m *Deployment, run labCommand) error {
+func verifyLab(ctx context.Context, m *Deployment, run DockerCommand) error {
 	sv := m.Services
 	services := map[string]string{"postgres": sv.Postgres.Container, "objectstore": sv.ObjectStore.Container, "gitea": sv.Gitea.Container}
 	if m.Kubernetes != nil {
@@ -87,8 +88,14 @@ func (d *Dependencies) UseLab(ctx context.Context, file string) error {
 	return d.useLab(ctx, m, dockerLab)
 }
 
-func (d *Dependencies) useLab(ctx context.Context, m *Deployment, run labCommand) error {
-	if err := verifyLab(ctx, m, run); err != nil {
+// VerifyDeployment checks, provisioning nothing, that the deployment m
+// names is the one its owner runs: each container is running, labelled
+// with m's owner, suite and service, and publishes the port its endpoint
+// names on loopback. A cluster's kubeconfig must then reach /readyz and
+// find one Ready node and the namespace annotated with the owner. docker
+// runs the Docker CLI.
+func VerifyDeployment(ctx context.Context, m *Deployment, docker DockerCommand) error {
+	if err := verifyLab(ctx, m, docker); err != nil {
 		return err
 	}
 	if m.Kubernetes != nil {
@@ -99,6 +106,13 @@ func (d *Dependencies) useLab(ctx context.Context, m *Deployment, run labCommand
 		if err := cluster.Ready(ctx); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func (d *Dependencies) useLab(ctx context.Context, m *Deployment, run DockerCommand) error {
+	if err := VerifyDeployment(ctx, m, run); err != nil {
+		return err
 	}
 	var random [8]byte
 	if _, err := rand.Read(random[:]); err != nil {

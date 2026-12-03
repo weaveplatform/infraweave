@@ -1,6 +1,6 @@
 # Local platforms
 
-Status: target strategy, owned by LAB-02 #1021, LAB-03 #1022, LAB-05 #1024, LAB-06 #1025 and LAB-14 #1033; today the quality gate's `lab-batch` job runs the `policies` and `kubernetes` batches on every pull request through `test/terraform/lab/labctl.py`, against the `test/terraform/lab/services` root. `infraweave-lab run <suite> --platform dockerservices`, `up` and `down` run the `dockerservices` platform in Go (LAB-05 #1024) against the same root, which `--root` or `run.root` names until LAB-14 moves it; the quality gate moves to them in LAB-14.
+Status: target strategy, owned by LAB-02 #1021, LAB-03 #1022, LAB-05 #1024, LAB-06 #1025 and LAB-14 #1033; today the quality gate's `lab-batch` job runs the `policies` and `kubernetes` batches on every pull request through `test/terraform/lab/labctl.py`, against the `test/terraform/lab/services` root. `infraweave-lab run <suite>`, `up`, `down` and `verify` run the `dockerservices` platform (LAB-05 #1024) and the `kubecluster` platform (LAB-06 #1025) in Go against the same root, which `--root` or `run.root` names until LAB-14 moves it, and `infraweave-lab controls kubernetes` runs the cluster's failure controls; a report-only quality-gate job runs the `kubernetes` suite through the binary beside the Python batch and compares their census; the quality gate moves to them in LAB-14.
 
 ## What it proves
 
@@ -49,7 +49,20 @@ infraweave-lab up policies --directory <new dir>   # provision and write accepta
 infraweave-lab down --directory <dir>              # destroy and read back; safe to repeat
 infraweave-lab run kubernetes --platform kubecluster --fips --directory <new dir>
 infraweave-lab verify --directory <dir>    # readiness, state ownership and owned resources, without provisioning
+infraweave-lab controls kubernetes --directory <new dir>   # the cluster's failure controls on two owners
 ```
+
+`verify` checks a deployment on the platform its manifest names; on
+`kubecluster` it adds the cluster control the acceptance suite attaches
+with: each container running, labelled with the owner and publishing its
+endpoint's port, and the run's kubeconfig reaching `/readyz`, one Ready
+node and the namespace annotated with the owner. `controls` provisions
+two owners and requires both to verify, a manifest naming the other owner
+to fail attachment, a cleanup journal naming the other owner to be
+refused before destroy, a paused cluster to fail `verify` and the same
+cluster to verify again once resumed, and destroying and cleaning the
+first owner twice to verify absence while the second still verifies. It
+destroys both owners on every exit path and writes `controls.json`.
 
 The directory must be new; an existing one is never adopted. Preflight
 fails, naming the prerequisite, before anything is applied: a Docker CLI
@@ -66,7 +79,9 @@ through the scenario's HTTPS front.
 ## Evidence
 
 The run directory's `result.json`, `readiness.json`, `cleanup.json`, the
-reports under `evidence/` and covered profiles under `coverage/`. CI
+reports under `evidence/`, among them a failed `kubecluster` run's
+`kubecluster-kubernetes-failure.log` read with `kubectl`, and covered
+profiles under `coverage/`. CI
 uploads them as `terraform-<suite>-lab-evidence` and the coverage as
 `cover-lab-<suite>`. Terraform state, plans, private variables and TLS keys
 never leave the runner.
@@ -83,7 +98,8 @@ after absence is verified. A second `down` verifies absence again.
 - Pass: at least one scenario and step ran, every step passed, and
   cleanup readback is clean.
 - Fail: an empty selection, a skipped or undefined step, a failed
-  readiness check, or a failed cleanup, which keeps the private journal.
+  readiness check, which the error names, or a failed cleanup, which keeps
+  the private journal.
 - Nothing skips: a missing prerequisite fails the run.
 
 ## Cost and approval
