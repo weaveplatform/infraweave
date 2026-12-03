@@ -50,13 +50,22 @@ func NewCommand(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "tls",
 		Short: "Issue the lab's TLS fixture",
-		Args:  cobra.NoArgs,
-		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+		Long: "tls issues the TLS fixture a lab deployment's Gitea serves: a CA and a server\n" +
+			"certificate it signs for localhost, 127.0.0.1 and ::1, with FIPS-compatible keys.\n" +
+			"The dockerservices platform issues its own during up; tls issue writes one for\n" +
+			"a deployment made another way.",
+		Example: "  infraweave-lab tls issue --directory /tmp/lab-pki",
+		Args:    cobra.NoArgs,
+		RunE:    func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	issue := &cobra.Command{
 		Use:   "issue",
 		Short: "Write a new FIPS-compatible CA and localhost server certificate to a new private directory",
-		Args:  cobra.NoArgs,
+		Long: "issue creates --directory, readable by its owner alone, and writes " + CA + ",\n" +
+			Certificate + " and " + Key + " in it. It refuses an existing directory, so a fixture\n" +
+			"is never replaced.",
+		Example: "  infraweave-lab tls issue --directory /tmp/lab-pki",
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := load(cmd)
 			if err != nil {
@@ -65,7 +74,10 @@ func NewCommand(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 			return Issue(s.Directory)
 		},
 	}
-	issue.Flags().String("directory", "", "new private directory for the fixture")
+	issue.Flags().String("directory", "", "New directory to write the fixture to, readable by its owner alone.\n"+
+		"Values: a path that does not exist yet; an existing directory is refused.\n"+
+		"Default: none; it is required.\n"+
+		"When: always.")
 	cmd.AddCommand(issue)
 	return cmd
 }

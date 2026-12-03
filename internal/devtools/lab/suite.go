@@ -15,19 +15,37 @@ func newSuite() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "suite",
 		Short: "List and show the suites of test/lab/suites",
-		Args:  cobra.NoArgs,
-		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+		Long: "suite prints the suite files of test/lab/suites, which the binary embeds. A suite\n" +
+			"is what run <suite> runs: its kind (features, or packages for native), its target,\n" +
+			"its partition and tags, its platform, the Terraform roots it applies and, for a\n" +
+			"managed cloud suite, its clouds and bounds. suite reads nothing else, writes\n" +
+			"nothing and provisions nothing.",
+		Example: "  infraweave-lab suite list\n" +
+			"  infraweave-lab suite show policies",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	cmd.AddCommand(&cobra.Command{
 		Use:   "list",
 		Short: "Print every suite with its target, partition and clouds",
-		Args:  cobra.NoArgs,
-		RunE:  listSuites,
+		Long: "list prints one row per suite: its name, its target (process or deployed; - for a\n" +
+			"suite of kind packages), its platform, its partition (- for every scenario outside\n" +
+			"the labs), its tag expression and its clouds. Use it to find the suite to run and\n" +
+			"the platform it provisions.",
+		Example: "  infraweave-lab suite list",
+		Args:    cobra.NoArgs,
+		RunE:    listSuites,
 	}, &cobra.Command{
 		Use:   "show <suite>",
 		Short: "Print one suite's definition",
-		Args:  cobra.ExactArgs(1),
-		RunE:  showSuite,
+		Long: "show prints one suite's file as YAML, with what the file implies: partitionTags,\n" +
+			"the tags that place a scenario in its partition; platformCloud, the cloud a\n" +
+			"managed cloud suite hosts its platform on; and digest, the SHA-256 of the file,\n" +
+			"which a deployment journal records. It fails naming the suite when no file\n" +
+			"defines it.",
+		Example: "  infraweave-lab suite show kubernetes",
+		Args:    cobra.ExactArgs(1),
+		RunE:    showSuite,
 	})
 	return cmd
 }

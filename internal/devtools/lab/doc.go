@@ -60,7 +60,11 @@
 // runs one owned Terraform stage, and kube reads, diagnoses and cleans a
 // suite's Kubernetes cluster. platform is what a suite runs on, and run's
 // Registry holds containers and dockerservices, the subpackages of those
-// names.
+// names. Every command's help says what each flag does, its values, its
+// default and when to use it, and the design document describes every
+// command; help_test.go holds both to the command tree.
+//
+// ref: docs/testing/infraweave-lab.md
 //
 // # Input and output
 //
