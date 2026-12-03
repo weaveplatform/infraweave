@@ -34,7 +34,9 @@ type Config struct {
 	FIPS bool `mapstructure:"fips"`
 	// Plan holds plan's settings: INFRAWEAVE_LAB_PLAN_BASE sets plan.base.
 	Plan plan.Settings `mapstructure:"plan"`
-	// Run holds run's settings: INFRAWEAVE_LAB_RUN_TAGS sets run.tags.
+	// Run holds the settings of run, up, down and verify:
+	// INFRAWEAVE_LAB_RUN_TAGS sets run.tags, INFRAWEAVE_LAB_RUN_ROOT
+	// run.root.
 	Run RunSettings `mapstructure:"run"`
 	// Tunnel holds the tunnel commands' settings:
 	// INFRAWEAVE_LAB_TUNNEL_SESSION_DIRECTORY sets tunnel.session-directory.
@@ -100,7 +102,7 @@ func newRoot(t tools) *cobra.Command {
 		}
 		return c.Plan, nil
 	}, plan.Default()),
-		newRun(t), newProgress(),
+		newRun(t), newUp(t), newDown(t), newVerify(t), newProgress(),
 		tunnel.NewCommand(section(func(c *Config) tunnel.Settings { return c.Tunnel }), tunnel.Pinned),
 		githubapp.NewCommand(section(func(c *Config) githubapp.Settings { return c.App }), os.Getenv, githubapp.NewAppHooks),
 		pki.NewCommand(section(func(c *Config) pki.Settings { return c.TLS })),
