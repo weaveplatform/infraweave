@@ -1,0 +1,35 @@
+entry: TestE2EFeatures
+dir: /repo
+args:
+  test
+  -v
+  -count=1
+  -run
+  ^TestE2EFeatures$
+  -timeout=20m
+  -covermode=atomic
+  -cover
+  -coverpkg=github.com/weaveplatform/infraweave/...
+  ./test/acceptance
+  -args
+  -test.gocoverdir=/run/coverage
+env:
+  PATH=/usr/bin
+  INFRAWEAVE_ACCEPT_PROGRESS=1
+  GOWORK=off
+  INFRAWEAVE_ACCEPT_CUCUMBER=/run/evidence/cucumber.json
+  INFRAWEAVE_ACCEPT_FEATURES=features/workers/managed_cloud_workers.feature
+  INFRAWEAVE_ACCEPT_OUT=/run/evidence
+  INFRAWEAVE_ACCEPT_PARTITION=managed-cloud-workers
+  INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1
+  INFRAWEAVE_LAB_MANIFEST=/run/acceptance.json
+  GOFIPS140=certified
+  GODEBUG=fips140=only
+cover: /run/coverage
+cucumber: /run/evidence/cucumber.json
+log: /run/evidence/acceptance.log
+partition: managed-cloud-workers
+tags: 
+features: features/workers/managed_cloud_workers.feature
+listed: false
+lab: true

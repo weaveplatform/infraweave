@@ -24,8 +24,14 @@
 // INFRAWEAVE_ACCEPT_TAGS narrows a run further, as the job does to one
 // provider's @lab: tag, with a Cucumber tag expression such as
 // "@op:a or (@op:b and not @quarantine)"; godog's ",", "&&" and "~" mean
-// or, and and not there too. A narrowed run that selects no scenario
-// fails, naming the expression.
+// or, and and not there too. INFRAWEAVE_ACCEPT_FEATURES lists the feature
+// directories and files to read, joined by ";" on every operating system. A run
+// narrowed by either that selects no scenario fails, naming both.
+// TestE2EFeatures runs the same features against the deployment of an
+// infraweave-lab suite run, which INFRAWEAVE_LAB_MANIFEST names; without
+// the manifest or a Docker daemon it fails rather than skips.
+// infraweave-lab run runs TestAccFeatures for a suite on platform
+// containers and TestE2EFeatures for every other.
 // INFRAWEAVE_ACCEPT_PROGRESS=1 also writes incremental, body-free progress to
 // out/progress.jsonl, retaining completed boundaries if the process times out.
 //

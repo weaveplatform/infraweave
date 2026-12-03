@@ -1,0 +1,291 @@
+package scenario
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/suite"
+)
+
+// Module is the module whose packages the runs cover.
+const Module = "github.com/weaveplatform/infraweave"
+
+// The test functions a suite runs.
+const (
+	// FeaturesOnContainers runs the features of a suite on platform
+	// containers, its dependencies started by testcontainers.
+	FeaturesOnContainers = "TestAccFeatures"
+	// FeaturesOnLab runs the features of a suite on every other platform,
+	// against the deployment its manifest names.
+	FeaturesOnLab = "TestE2EFeatures"
+)
+
+// The acceptance suite's environment, as test/acceptance/internal/harness
+// and test/deps read it.
+const (
+	EnvPartition     = "INFRAWEAVE_ACCEPT_PARTITION"
+	EnvTags          = "INFRAWEAVE_ACCEPT_TAGS"
+	EnvFeatures      = "INFRAWEAVE_ACCEPT_FEATURES"
+	EnvCucumber      = "INFRAWEAVE_ACCEPT_CUCUMBER"
+	EnvOut           = "INFRAWEAVE_ACCEPT_OUT"
+	EnvBinary        = "INFRAWEAVE_ACCEPT_BINARY"
+	EnvRequireDocker = "INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"
+	EnvStress        = "INFRAWEAVE_ACCEPT_STRESS"
+)
+
+// FeatureSeparator joins the paths EnvFeatures lists on every operating
+// system. It is test/acceptance/internal/harness's FeatureSeparator.
+const FeatureSeparator = ";"
+
+// DefaultStress is the stress --stress applies without a value: a fifth of
+// the signed uploads refused, 500ms on each object store request and half
+// a CPU for each run container. It is make accept-stress's default.
+const DefaultStress = "refuse=0.2,latency=500ms,cpus=0.5"
+
+// The FIPS settings --fips adds: every binary built with the certified
+// FIPS 140-3 module, and every process run with fips140=only. They are
+// the Makefile's FIPS=1.
+var FIPSEnv = []string{"GOFIPS140=certified", "GODEBUG=fips140=only"}
+
+// The layout of a run. Coverage of a features suite on platform containers
+// and its cucumber report go where make accept writes them, the native
+// suite's where make accept-native does; every other suite's below its run
+// directory, as labctl.py run writes them.
+const (
+	CoverAccept  = "cover/accept"
+	CoverNative  = "cover/native"
+	CoverLab     = "coverage"
+	CucumberFile = "cucumber.json"
+	LogFile      = "acceptance.log"
+	ManifestFile = "acceptance.json"
+	// FeaturesRoot is the directory feature paths are relative to.
+	FeaturesRoot = "test/acceptance"
+	// DefaultFeatures is the features directory a run reads when it names
+	// none.
+	DefaultFeatures = "features"
+)
+
+// ErrOptions is returned for options a suite cannot run with.
+var ErrOptions = errors.New("run options")
+
+// Options are what infraweave-lab run hands one suite run.
+type Options struct {
+	Suite suite.Suite
+	// Platform is where the scenarios run; empty is the suite's.
+	Platform suite.Platform
+	// Tags narrows the suite's scenarios with a Cucumber tag expression;
+	// empty takes INFRAWEAVE_ACCEPT_TAGS from Environ.
+	Tags string
+	// Features are feature files relative to test/acceptance, each under
+	// the suite's features; the run reads exactly these.
+	Features []string
+	// Packages are the import paths a suite of kind packages runs; nil runs
+	// every package.
+	Packages []string
+	FIPS     bool
+	// Stress is INFRAWEAVE_ACCEPT_STRESS; empty leaves Environ's.
+	Stress string
+	// Root is the repository, absolute; Directory the run directory.
+	Root, Directory string
+	// Manifest is the deployment manifest file; empty hands none.
+	Manifest string
+	// Environ is the environment infraweave-lab was started with.
+	Environ []string
+}
+
+// Invocation is the go test command a suite run is, and where it writes.
+type Invocation struct {
+	// Entry is the test function, or "TestAcc" for a suite of kind
+	// packages.
+	Entry string
+	// Args are go's arguments; Env its whole environment; Dir the
+	// directory it runs in.
+	Args []string
+	Env  []string
+	Dir  string
+	// Cover is the coverage directory, which the run starts empty.
+	Cover string
+	// Cucumber is the cucumber report a features suite writes; Log the
+	// file the command's output is copied to.
+	Cucumber, Log string
+	// Partition, Tags and Features are what the run hands the acceptance
+	// suite, for result.json; Features lists the paths it reads.
+	Partition, Tags string
+	Features        []string
+	// Listed is set when Features are the files --features named.
+	Listed bool
+	// Lab is set for a run against a lab platform's deployment, which
+	// runs labctl.py run's command and variables.
+	Lab bool
+}
+
+// owned are the variables a run sets itself; Environ's values are dropped.
+var owned = []string{
+	EnvPartition, EnvTags, EnvFeatures, EnvCucumber, EnvOut, EnvBinary, deps.EnvLabManifest, "GOWORK",
+}
+
+// Entry is the test function that runs a features suite on platform p.
+func Entry(p suite.Platform) string {
+	if p == suite.PlatformContainers {
+		return FeaturesOnContainers
+	}
+	return FeaturesOnLab
+}
+
+// Build returns the go test command that runs o: for a features suite on
+// platform containers, make accept PARTITION=<partition>'s; on any other
+// platform, labctl.py run's, through TestE2EFeatures; for the suite of
+// kind packages, make accept-native's.
+func Build(o Options) (Invocation, error) {
+	if o.Platform == "" {
+		o.Platform = o.Suite.Platform
+	}
+	if o.Suite.Kind == suite.KindPackages {
+		return buildPackages(o)
+	}
+	if len(o.Packages) > 0 {
+		return Invocation{}, fmt.Errorf("%w: suite %s runs features; a plan's packages belong to a suite of kind %s",
+			ErrOptions, o.Suite.Name, suite.KindPackages)
+	}
+	features, listed, err := o.features()
+	if err != nil {
+		return Invocation{}, err
+	}
+	inv := Invocation{
+		Entry: Entry(o.Platform), Dir: o.Root, Partition: o.Suite.Partition, Tags: o.tags(),
+		Features: features, Listed: listed, Lab: o.Platform != suite.PlatformContainers,
+	}
+	set := map[string]string{"GOWORK": "off", EnvPartition: inv.Partition}
+	if inv.Tags != "" {
+		set[EnvTags] = inv.Tags
+	}
+	if inv.Lab || !slices.Equal(features, []string{DefaultFeatures}) {
+		set[EnvFeatures] = strings.Join(features, FeatureSeparator)
+	}
+	if inv.Lab {
+		inv.Args = []string{"test", "-v", "-count=1", "-run", "^" + inv.Entry + "$", "-timeout=20m"}
+		inv.Cover = filepath.Join(o.Directory, CoverLab)
+		inv.Cucumber = filepath.Join(o.Directory, evidence.Directory, CucumberFile)
+		set[EnvCucumber] = inv.Cucumber
+		set[EnvOut] = filepath.Join(o.Directory, evidence.Directory)
+		set[EnvRequireDocker] = "1"
+		if o.Manifest == "" {
+			return Invocation{}, fmt.Errorf("%w: suite %s on platform %s runs against a deployment manifest, and its platform handed none",
+				ErrOptions, o.Suite.Name, o.Platform)
+		}
+	} else {
+		inv.Args = []string{"test", "-count=1", "-timeout", "60m", "-run", "^" + inv.Entry + "$"}
+		inv.Cover = filepath.Join(o.Root, filepath.FromSlash(CoverAccept))
+		inv.Cucumber = filepath.Join(inv.Cover, CucumberFile)
+	}
+	if o.Manifest != "" {
+		set[deps.EnvLabManifest] = o.Manifest
+	}
+	inv.Args = append(inv.Args, coverArgs("./"+FeaturesRoot, inv.Cover)...)
+	inv.Log = filepath.Join(o.Directory, evidence.Directory, LogFile)
+	inv.Env = o.environ(set)
+	return inv, nil
+}
+
+func buildPackages(o Options) (Invocation, error) {
+	if o.Platform != suite.PlatformContainers || o.Tags != "" || len(o.Features) > 0 || o.Manifest != "" {
+		return Invocation{}, fmt.Errorf("%w: suite %s runs packages on platform %s, without tags, features or a deployment",
+			ErrOptions, o.Suite.Name, suite.PlatformContainers)
+	}
+	packages := []string{"./..."}
+	if o.Packages != nil {
+		packages = o.Packages
+	}
+	inv := Invocation{
+		Entry: "TestAcc", Dir: o.Root, Cover: filepath.Join(o.Root, filepath.FromSlash(CoverNative)),
+		Log: filepath.Join(o.Directory, evidence.Directory, LogFile),
+	}
+	inv.Args = append([]string{"test", "-count=1", "-timeout", "60m", "-run", "^TestAcc", "-skip", "^" + FeaturesOnContainers + "$"},
+		coverArgs(strings.Join(packages, " "), inv.Cover)...)
+	inv.Env = o.environ(map[string]string{"GOWORK": "off", EnvPartition: ""})
+	return inv, nil
+}
+
+// coverArgs are the coverage flags of make accept, the packages, and the
+// directory the test binary and its subprocesses write coverage to.
+func coverArgs(packages, cover string) []string {
+	out := []string{"-covermode=atomic", "-cover", "-coverpkg=" + Module + "/..."}
+	out = append(out, strings.Fields(packages)...)
+	return append(out, "-args", "-test.gocoverdir="+cover)
+}
+
+// tags is the suite's tag expression narrowed by the run's focus, as
+// labctl.py run joins them.
+func (o Options) tags() string {
+	focus := o.Tags
+	if focus == "" {
+		focus = lookup(o.Environ, EnvTags)
+	}
+	switch {
+	case o.Suite.Tags == "":
+		return focus
+	case focus == "":
+		return o.Suite.Tags
+	}
+	return "(" + o.Suite.Tags + ") and (" + focus + ")"
+}
+
+// features are the paths the run reads, and whether --features listed
+// them: each a clean .feature file under the suite's features.
+func (o Options) features() ([]string, bool, error) {
+	if len(o.Features) == 0 {
+		return []string{o.Suite.Features}, false, nil
+	}
+	var out []string
+	for _, f := range o.Features {
+		f = filepath.ToSlash(f)
+		if path.Clean(f) != f || path.Ext(f) != ".feature" ||
+			f != o.Suite.Features && !strings.HasPrefix(f, o.Suite.Features+"/") {
+			return nil, false, fmt.Errorf("%w: feature %q is not a .feature file under suite %s's %s, relative to %s",
+				ErrOptions, f, o.Suite.Name, o.Suite.Features, FeaturesRoot)
+		}
+		if !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
+	return out, true, nil
+}
+
+// environ is Environ without the variables a run owns, then set, then the
+// stress and FIPS settings, in a stable order.
+func (o Options) environ(set map[string]string) []string {
+	if o.Stress != "" {
+		set[EnvStress] = o.Stress
+	}
+	var env []string
+	for _, kv := range o.Environ {
+		key, _, _ := strings.Cut(kv, "=")
+		if _, ok := set[key]; ok || slices.Contains(owned, key) || o.FIPS && (key == "GOFIPS140" || key == "GODEBUG") {
+			continue
+		}
+		env = append(env, kv)
+	}
+	for _, key := range slices.Sorted(maps.Keys(set)) {
+		env = append(env, key+"="+set[key])
+	}
+	if o.FIPS {
+		env = append(env, FIPSEnv...)
+	}
+	return env
+}
+
+func lookup(env []string, key string) string {
+	for i := len(env) - 1; i >= 0; i-- {
+		if v, ok := strings.CutPrefix(env[i], key+"="); ok {
+			return v
+		}
+	}
+	return ""
+}

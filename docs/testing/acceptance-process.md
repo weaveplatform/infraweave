@@ -82,12 +82,27 @@ None is optional in CI.
 ```sh
 infraweave-lab run core            # one partition, as make accept PARTITION=core
 infraweave-lab run core --fips     # the same under certified FIPS
+infraweave-lab run identity --features features/auth/sessions_unavailable.feature   # exactly these feature files of the partition
 infraweave-lab run native [--plan plan.json]   # a suite of kind packages: every TestAcc except TestAccFeatures
+infraweave-lab progress test/acceptance/out    # the bounded progress trace while go test buffers output
 make accept                        # the plan's features and native packages
 make accept ALL=1                  # every partition and native
 ```
 
-`INFRAWEAVE_ACCEPT_TAGS` narrows a run with a Cucumber tag expression.
+`INFRAWEAVE_ACCEPT_TAGS`, or `--tags`, narrows a run with a Cucumber tag
+expression. `infraweave-lab run <partition>` runs the `go test` command
+`make accept PARTITION=<partition>` runs, with the same variables, and
+writes coverage and `cucumber.json` to `cover/accept`; `run native` runs
+`make accept-native`'s, with coverage in `cover/native`. Its log and
+`result.json` go to `--directory`, by default
+`test/acceptance/out/lab/<suite>`. `--features` takes feature files
+relative to `test/acceptance`, joined into `INFRAWEAVE_ACCEPT_FEATURES`
+with ";" on every operating system; a list that selects no scenario in the
+partition fails, as a focus expression that selects none does. Unlike
+`make accept`, `infraweave-lab run` fails a features run whose
+`cucumber.json` shows no scenario, or any step skipped or undefined.
+`--stress` alone sets `make accept-stress`'s default stress, and `--fips`
+sets `GOFIPS140=certified` and `GODEBUG=fips140=only`, as `FIPS=1` does.
 
 ## System under test
 
@@ -137,6 +152,8 @@ with the runner.
 - CI sets `INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1`, so a scenario skipped for
   want of Docker fails the run.
 - A focus expression that selects no scenario fails.
+- `infraweave-lab run` fails a features run with no scenario, or with a
+  skipped or undefined step, on every platform.
 - A deferred capture is an explicit skip that names its implementation
   issue, counted apart from passes.
 - Newest-tools, postgres-next and stress failures open an issue and never

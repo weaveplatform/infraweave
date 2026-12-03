@@ -1,5 +1,7 @@
 // Package harness runs the acceptance suite's scenarios: Features runs the
-// Gherkin features with godog, giving every scenario a World that each
+// Gherkin features with godog, and E2EFeatures runs them against a lab
+// deployment, failing rather than skipping without one or without Docker,
+// giving every scenario a World that each
 // area's steps share, and MainWithBuild builds cmd/infraweave and
 // cmd/infraweavectl with coverage once per test binary. A World holds the
 // scenario's servers (StartServer, Launch, TwoReplicas), its database and
@@ -10,8 +12,9 @@
 // every server it starts reads, with the Fakes its tags start merged in.
 // Tenants are the accounts seeded through SQL with their API keys;
 // Partitions are CI's slices of the features, and Selection narrows one by
-// the tag expression EnvTags names, which GodogTags translates into
-// godog's filter syntax, failing a narrowing that selects no scenario;
+// the feature paths EnvFeatures lists and the tag expression EnvTags
+// names, which GodogTags translates into godog's filter syntax, failing a
+// narrowing that selects no scenario;
 // captures.go loads and replays the capture fixtures. Launchers are what a @docker scenario
 // runs in Docker: the minimal runner image, the Linux builds of the
 // launcher's runner, the runner images of deploy/images (Build), and a

@@ -1,5 +1,5 @@
 // Package lab is infraweave-lab, the developer command that reads the lab's
-// suites and, as the later commands land, runs them. Its suites and the
+// suites and runs them. Its suites and the
 // acceptance partitions come from test/lab/suite, the definition the
 // acceptance harness places scenarios by, so the two never disagree.
 //
@@ -13,6 +13,16 @@
 //     test/acceptance/cmd/fips-matrix prints it;
 //   - plan prints the tests, features, suites and images a change selects
 //     (the subpackage plan);
+//   - run <suite> runs a suite on its platform, or on --platform: a suite
+//     on platform containers through TestAccFeatures as make accept
+//     PARTITION=<partition> does, any other through TestE2EFeatures against
+//     its platform's deployment, and native, of kind packages, as make
+//     accept-native does or over the acc packages of --plan; --features
+//     runs exactly the listed feature files, --tags narrows the scenarios,
+//     and --fips and --stress set what the Makefile sets (the subpackage
+//     scenario);
+//   - progress <directory> prints the acceptance progress traces under the
+//     directory every 30 seconds, or --once (the subpackage trace).
 //   - tunnel install, run, url and stop install, run, read and stop the
 //     VCS lab's quick tunnel (the subpackage tunnel); url waits up to
 //     --wait, 60s by default, and fails, naming the bound, when the tunnel
@@ -36,24 +46,31 @@
 // and evidence hold the run directory's records and what may be published
 // from it; command runs an external command within its bound, terraform
 // runs one owned Terraform stage, and kube reads, diagnoses and cleans a
-// suite's Kubernetes cluster.
+// suite's Kubernetes cluster. platform is what a suite runs on, and run's
+// Registry holds one: containers, the subpackage of that name.
 //
 // # Input and output
 //
 // The commands read the embedded suite files and print to standard output;
-// errors go to standard error, prefixed infraweave-lab:. --config names a
-// YAML file to read. suite, matrix and plan write nothing; only plan runs
-// git, go and gh, and reaches the network to fetch the selection maps.
-// The tunnel, app and tls commands write the owner-only files their
-// subpackages describe; tunnel install downloads the pinned cloudflared,
-// tunnel run starts it, and app restore calls the GitHub API.
+// errors and run's progress lines go to standard error, prefixed
+// infraweave-lab:. --config names a YAML file to read. suite and matrix
+// write nothing; plan runs git, go and gh, and reaches the network to
+// fetch the selection maps. run runs git and go from the repository
+// holding the working directory, writes coverage to cover/accept or
+// cover/native, or below the run directory, and the log and result.json
+// to the run directory, by default test/acceptance/out/lab/<suite>;
+// progress reads trace files. The tunnel, app and tls commands write the
+// owner-only files their subpackages describe; tunnel install downloads
+// the pinned cloudflared, tunnel run starts it, and app restore calls the
+// GitHub API.
 //
 // # Dependencies
 //
 // cobra and viper for the command line and its settings, yaml.v3 to print
 // a suite, test/lab/suite for the suites and partitions, the subpackages
-// plan, tunnel, githubapp, pki and password for their commands, and
-// internal/platform/buildinfo for the version. tools/infraweave-lab runs
+// plan, scenario, platform, containers, trace, tunnel, githubapp, pki and
+// password for their commands, and internal/platform/buildinfo for the
+// version. tools/infraweave-lab runs
 // Execute. It may import test/deps and test/lab/suite and nothing else
 // under test/.
 package lab
