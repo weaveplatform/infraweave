@@ -6,3 +6,6 @@
 *.tfvars
 # A saved plan holds the lab's project and subscription IDs.
 *.tfplan
+# The local backend state/aws's first apply runs on, before its state moves
+# into the bucket it creates.
+*_override.tf
