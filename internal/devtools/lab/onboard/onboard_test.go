@@ -587,14 +587,15 @@ func TestUnitTheEvidenceAndPlatformSectionNameNoSecret(t *testing.T) {
 		t.Fatal("an empty record has evidence")
 	}
 
-	section := r.record.PlatformSection("aws", "https://aws.lab.example.test", "/lab/run/onboarding")
+	keys := filepath.Join(t.TempDir(), "onboarding")
+	section := r.record.PlatformSection("aws", "https://aws.lab.example.test", keys)
 	if section.RunSpace != testOwner || section.Organization != e.Organization || section.Account != AccountSlug ||
-		section.KeyFiles[WorkerPoolController] != "/lab/run/onboarding/workerPoolController.json" ||
-		section.KeyFiles[NoRole] != "/lab/run/onboarding/noRole.json" || len(section.KeyFiles) != 5 {
+		section.KeyFiles[WorkerPoolController] != filepath.Join(keys, "workerPoolController.json") ||
+		section.KeyFiles[NoRole] != filepath.Join(keys, "noRole.json") || len(section.KeyFiles) != 5 {
 		t.Fatalf("section = %+v", section)
 	}
 	m := deps.Deployment{Platform: &section}
-	if m.Platform.KeyFiles[AccountAdmin] != "/lab/run/onboarding/accountAdmin.json" {
+	if m.Platform.KeyFiles[AccountAdmin] != KeyFile(keys, AccountAdmin) {
 		t.Fatalf("manifest platform = %+v", m.Platform)
 	}
 }
