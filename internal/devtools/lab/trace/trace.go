@@ -236,7 +236,9 @@ func Watch(ctx context.Context, directory string, out io.Writer, interval time.D
 		if _, err := io.WriteString(out, Take(directory).Line()); err != nil {
 			return fmt.Errorf("print the acceptance progress: %w", err)
 		}
-		if once {
+		// select picks at random among ready cases, so a tick that is due
+		// when the context ends would otherwise print one line more.
+		if once || ctx.Err() != nil {
 			return nil
 		}
 		select {
