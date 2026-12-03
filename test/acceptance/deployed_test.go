@@ -77,7 +77,7 @@ func TestUnitAProcessOnlyStepIsNamedForItsScenario(t *testing.T) {
 		"two infraweave servers, A and B, on one database, with an operator key",
 		`the operator key is exchanged through A for token "op"`,
 	}
-	var steps []string
+	steps := make([]string, 0, len(uses))
 	for _, u := range uses {
 		steps = append(steps, u.Step)
 		if u.Scenario != "An operator creates an organization" || !strings.Contains(u.String(), "uses the process-only step "+strconv.Quote(u.Step)) {

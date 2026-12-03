@@ -63,7 +63,11 @@ func (s *eventSteps) register(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^the event stack is unlocked in its public read and owner storage$`, s.policyUnlocked)
 	sc.Step(`^the GitHub event push omits its native commit collection$`, func() { s.nativeMode = "missing" })
 	harness.ProcessOnly(sc, `^the event push uses "(missing|native|multi-ref)" native commit metadata$`, s.nativeMetadataMode)
-	harness.ProcessOnly(sc, `^event delivery "(\w+)" retains a recovered "([^"]+)" range of (\d+) commits and touched paths '([^']*)' with native omission "([^"]*)"$`, s.recoveredRangeEvidence)
+	harness.ProcessOnly(
+		sc,
+		`^event delivery "(\w+)" retains a recovered "([^"]+)" range of (\d+) commits and touched paths '([^']*)' with native omission "([^"]*)"$`,
+		s.recoveredRangeEvidence,
+	)
 	sc.Step(`^the event range source refuses with "(rate limit|server failure)"$`, s.refuseRangeSource)
 	harness.ProcessOnly(sc, `^event delivery "(\w+)" waits for source recovery with no provisional effects$`, s.rangeWaiting)
 	harness.ProcessOnly(sc, `^the event range source recovers and delivery "(\w+)" becomes due$`, s.resumeRangeSource)

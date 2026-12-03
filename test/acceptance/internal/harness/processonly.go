@@ -71,8 +71,9 @@ func (r ProcessOnlyUse) String() string {
 // ProcessOnlyUses are the steps of the scenarios of paths that tags selects
 // which match a ProcessOnly expression of areas, in the features' order.
 func ProcessOnlyUses(paths []string, tags string, areas []func(*godog.ScenarioContext, *World)) ([]ProcessOnlyUse, error) {
-	var exprs []*regexp.Regexp
-	for _, expr := range ProcessOnlySteps(areas) {
+	steps := ProcessOnlySteps(areas)
+	exprs := make([]*regexp.Regexp, 0, len(steps))
+	for _, expr := range steps {
 		re, _ := processOnlySteps.Load(expr)
 		exprs = append(exprs, re.(*regexp.Regexp)) //nolint:forcetypeassert // ProcessOnly stores them
 	}

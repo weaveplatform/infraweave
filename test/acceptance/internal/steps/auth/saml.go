@@ -48,7 +48,8 @@ func (s *ssoSteps) registerSAML(sc *godog.ScenarioContext) {
 		s.samlServers)
 	harness.ProcessOnly(sc, `^the home organization has the SAML provider "(\w+)" with the NameID format "(\w+)", (enabled with the admin login "[^"]+"|disabled)$`,
 		s.samlProvider)
-	harness.ProcessOnly(sc,
+	harness.ProcessOnly(
+		sc,
 		`^(the browser|token "\w+") creates the SAML settings "(\w+)" from the identity provider's (metadata URL|metadata|aggregate metadata)(?: with the NameID format "(\w+)")? through ([AB])$`,
 		s.createSAMLSettings,
 	)

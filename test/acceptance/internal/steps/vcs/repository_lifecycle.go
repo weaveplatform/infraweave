@@ -50,8 +50,16 @@ func (s *repositoryLifecycleSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the native GitHub installation of App "(\w+)" becomes "(active|suspended|deleted)"$`, s.nativeState)
 	sc.Step(`^GitHub restores App "(\w+)" on "([^"]+)" using "(the same installation|a new installation)"$`, s.restore)
 	sc.Step(`^GitHub App "(\w+)" minted source tokens only for its restored installation$`, s.restoredTokens)
-	harness.ProcessOnly(sc, `^GitHub App "(\w+)" sends installation action "([a-z_]+)" for owner "([^"]+)" as delivery "(\w+)" to integration "(\w+)" through ([AB])$`, s.installation)
-	harness.ProcessOnly(sc, `^GitHub App "(\w+)" sends repository membership "(added|removed)" for "([^"]+)" as delivery "(\w+)" to integration "(\w+)" through ([AB])$`, s.membership)
+	harness.ProcessOnly(
+		sc,
+		`^GitHub App "(\w+)" sends installation action "([a-z_]+)" for owner "([^"]+)" as delivery "(\w+)" to integration "(\w+)" through ([AB])$`,
+		s.installation,
+	)
+	harness.ProcessOnly(
+		sc,
+		`^GitHub App "(\w+)" sends repository membership "(added|removed)" for "([^"]+)" as delivery "(\w+)" to integration "(\w+)" through ([AB])$`,
+		s.membership,
+	)
 	harness.ProcessOnly(sc, `^GitHub source resolution on stack "([^"]+)" refuses "([^"]+)" without a provider call through ([AB])$`, s.refused)
 	sc.Step(`^the GitHub installation check names owner "([^"]+)" and state "(suspended|deleted)"$`, s.checkFailure)
 	harness.ProcessOnly(sc, `^local tenancy is checkpointed before provider lifecycle events$`, s.tenancyCheckpoint)

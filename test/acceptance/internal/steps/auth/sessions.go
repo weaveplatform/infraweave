@@ -44,7 +44,8 @@ func (a *authSteps) register(sc *godog.ScenarioContext) {
 		`^the viewer through ([AB]) with token "(\w+)" is the (home|sibling|stranger) key$`,
 		a.viewer,
 	)
-	harness.ProcessOnly(sc,
+	harness.ProcessOnly(
+		sc,
 		`^exchanging (the home key with a wrong secret|an unknown key|the home key once it is disabled|the home key once it has expired|the home key once it is deleted) answers a 401 problem "unauthenticated"$`,
 		a.refused,
 	)

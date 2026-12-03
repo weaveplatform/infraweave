@@ -216,7 +216,7 @@ func (d *Deployed) server(ctx context.Context, w *World, settings map[string]any
 	// no budget, leaves the server's default.
 	configured := slices.ContainsFunc(slices.Collect(maps.Values(settings)), func(v any) bool {
 		r := reflect.ValueOf(v)
-		return r.IsValid() && !(r.Kind() == reflect.Map && r.IsNil())
+		return r.IsValid() && (r.Kind() != reflect.Map || !r.IsNil())
 	})
 	if configured || len(w.Settings) > 0 {
 		return nil, fmt.Errorf("%w: a server with the scenario's own settings", ErrProcessOnly)

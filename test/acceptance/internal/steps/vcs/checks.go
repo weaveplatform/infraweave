@@ -53,7 +53,11 @@ type nativeCheck struct {
 func (s *checkSteps) register(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^GitLab pushes a changed commit to the check repository$`, s.push)
 	harness.ProcessOnly(sc, `^the check push's tracked run is kept as "(\w+)"$`, s.keepPush)
-	harness.ProcessOnly(sc, `^the check push records (\d+) native cap failures naming limit (\d+)$`, func(ctx context.Context, count, limit int) error { return s.capFailures(ctx, limit, count) })
+	harness.ProcessOnly(
+		sc,
+		`^the check push records (\d+) native cap failures naming limit (\d+)$`,
+		func(ctx context.Context, count, limit int) error { return s.capFailures(ctx, limit, count) },
+	)
 
 	sc.Before(func(ctx context.Context, scenario *godog.Scenario) (context.Context, error) {
 		if strings.HasPrefix(scenario.Name, "Operator-disabled aggregate") {
@@ -72,7 +76,8 @@ func (s *checkSteps) register(sc *godog.ScenarioContext) {
 		return ctx, nil
 	})
 
-	harness.ProcessOnly(sc,
+	harness.ProcessOnly(
+		sc,
 		`^a "(GitHub|GitLab|Bitbucket Cloud|Bitbucket DC|Azure DevOps)" check stack "([^"]+)" using "(terraform|opentofu)" with mode "(INDIVIDUAL|AGGREGATED|ALL)" and options '([^']*)'$`,
 		s.stack,
 	)

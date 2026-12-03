@@ -34,7 +34,10 @@ type deployedAPI struct {
 func (a *deployedAPI) router() http.Handler {
 	r := chi.NewRouter()
 	r.Post("/api/v1/auth/token", func(w http.ResponseWriter, r *http.Request) {
-		var key struct{ ID, Secret string }
+		var key struct {
+			ID     string `json:"id"`
+			Secret string `json:"secret"`
+		}
 		if json.NewDecoder(r.Body).Decode(&key) != nil || key.Secret != "secret-"+key.ID {
 			http.Error(w, `{"status":401}`, http.StatusUnauthorized)
 			return
@@ -63,7 +66,9 @@ func (a *deployedAPI) router() http.Handler {
 		_ = json.NewEncoder(w).Encode(map[string]any{"items": items})
 	})
 	r.Post("/api/v1/{collection}", func(w http.ResponseWriter, r *http.Request) {
-		var body struct{ Name string }
+		var body struct {
+			Name string `json:"name"`
+		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		a.mu.Lock()
 		defer a.mu.Unlock()
@@ -429,7 +434,9 @@ func TestUnitALedgerKeepsTheAnswerItRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	var body struct{ ID string }
+	var body struct {
+		ID string `json:"id"`
+	}
 	if json.NewDecoder(resp.Body).Decode(&body) != nil || body.ID != "ctx" || !slices.Equal(w.created(), []string{"/api/v1/contexts/ctx"}) {
 		t.Errorf("the answer %q, created %v", body.ID, w.created())
 	}

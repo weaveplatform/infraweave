@@ -44,7 +44,11 @@ type commentSteps struct {
 func (c *commentSteps) register(sc *godog.ScenarioContext) {
 	c.fixture = &deploymentSteps{w: c.w, github: c.github, gitlab: c.gitlab}
 	c.created = map[int]time.Time{}
-	harness.ProcessOnly(sc, `^a "(GitHub|GitLab|Bitbucket Cloud|Bitbucket DC|Azure DevOps)" plan-comment stack "([^"]+)" using "(terraform|opentofu)" with labels '([^']*)'$`, c.stack)
+	harness.ProcessOnly(
+		sc,
+		`^a "(GitHub|GitLab|Bitbucket Cloud|Bitbucket DC|Azure DevOps)" plan-comment stack "([^"]+)" using "(terraform|opentofu)" with labels '([^']*)'$`,
+		c.stack,
+	)
 	harness.ProcessOnly(sc, `^the comment fixture sends shared, moved and closed requests through ([AB])$`, c.requests)
 	harness.ProcessOnly(sc, `^the comment fixture opens request (\d+) at the current head through ([AB])$`, c.open)
 	harness.ProcessOnly(sc, `^comment request (\d+) moves to another real commit through ([AB])$`, c.move)
