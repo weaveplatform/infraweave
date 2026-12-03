@@ -14,8 +14,9 @@
 //   - plan prints the tests, features, suites and images a change selects
 //     (the subpackage plan);
 //   - tunnel install, run, url and stop install, run, read and stop the
-//     VCS lab's quick tunnel (the subpackage tunnel); url fails, naming
-//     the bound, when the tunnel does not open;
+//     VCS lab's quick tunnel (the subpackage tunnel); url waits up to
+//     --wait, 60s by default, and fails, naming the bound, when the tunnel
+//     does not open;
 //   - app secret, check and restore set up, check and restore the GitHub
 //     lab's dedicated App (the subpackage githubapp); check fails, naming
 //     the variable at fault, when the App is not ready;

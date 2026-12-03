@@ -6,10 +6,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 )
 
 // commandSettings runs load on the subcommand at path, parsed from args.
@@ -65,6 +67,26 @@ func TestUnitCommandFlagsAreSettingsOfTheirSection(t *testing.T) {
 		if _, err := commandSettings(t, []string{"tunnel", "stop"}, "--config", bad); err == nil {
 			t.Errorf("%q loaded", unknown)
 		}
+	}
+}
+
+func TestUnitTunnelWaitIsASetting(t *testing.T) {
+	if c, err := commandSettings(t, []string{"tunnel", "url"}); err != nil || c.Tunnel.Wait != tunnel.DefaultWait {
+		t.Errorf("default = %+v, %v", c, err)
+	}
+	file := filepath.Join(t.TempDir(), "lab.yaml")
+	if err := os.WriteFile(file, []byte("tunnel:\n  wait: 2m\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := commandSettings(t, []string{"tunnel", "url"}, "--config", file); err != nil || c.Tunnel.Wait != 2*time.Minute {
+		t.Errorf("file = %+v, %v", c, err)
+	}
+	t.Setenv("INFRAWEAVE_LAB_TUNNEL_WAIT", "30s")
+	if c, err := commandSettings(t, []string{"tunnel", "url"}, "--config", file); err != nil || c.Tunnel.Wait != 30*time.Second {
+		t.Errorf("environment over file = %+v, %v", c, err)
+	}
+	if c, err := commandSettings(t, []string{"tunnel", "url"}, "--config", file, "--wait", "0"); err != nil || c.Tunnel.Wait != 0 {
+		t.Errorf("flag over environment = %+v, %v", c, err)
 	}
 }
 

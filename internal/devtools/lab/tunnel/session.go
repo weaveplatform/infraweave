@@ -156,21 +156,21 @@ func ReadURL(directory string) (string, error) {
 	return ready.URL, nil
 }
 
-// urlWait bounds URL: the session's OpenBound, plus the time Run takes to
-// stop a child that did not open and record its result.
-const urlWait = OpenBound + 15*time.Second
+// DefaultWait is how long URL waits by default: the session's OpenBound,
+// plus the time Run takes to stop a child that did not open and record its
+// result.
+const DefaultWait = OpenBound + 15*time.Second
 
-// URL waits for the session in directory to open and returns its URL. A
-// session that ends without opening, or that has not opened within its
-// OpenBound, is ErrTunnel naming that bound; one that opened and then
-// ended is ErrTunnel saying so.
-func URL(ctx context.Context, directory string) (string, error) {
-	return waitURL(ctx, directory, urlWait)
-}
-
-func waitURL(ctx context.Context, directory string, limit time.Duration) (string, error) {
-	notOpened := fmt.Errorf("%w: the tunnel did not open within its %s bound", ErrTunnel, OpenBound)
-	ctx, cancel := context.WithTimeout(ctx, limit)
+// URL waits up to wait for the session in directory to open and returns its
+// URL; a wait of 0 checks once. A session that ends without opening is
+// ErrTunnel naming its OpenBound, one still unopened when wait ends is
+// ErrTunnel naming wait, and one that opened and then ended is ErrTunnel
+// saying so.
+func URL(ctx context.Context, directory string, wait time.Duration) (string, error) {
+	if wait < 0 {
+		return "", fmt.Errorf("%w: the wait %s is negative", ErrTunnel, wait)
+	}
+	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	tick := time.NewTicker(25 * time.Millisecond)
 	defer tick.Stop()
@@ -183,13 +183,13 @@ func waitURL(ctx context.Context, directory string, limit time.Duration) (string
 		case err == nil && result.Ready:
 			return "", fmt.Errorf("%w: the tunnel opened and then ended", ErrTunnel)
 		case err == nil:
-			return "", notOpened
+			return "", fmt.Errorf("%w: the tunnel did not open within its %s bound", ErrTunnel, OpenBound)
 		case !errors.Is(err, os.ErrNotExist):
 			return "", ErrTunnel
 		}
 		select {
 		case <-ctx.Done():
-			return "", notOpened
+			return "", fmt.Errorf("%w: the tunnel did not open within the %s wait", ErrTunnel, wait)
 		case <-tick.C:
 		}
 	}
