@@ -17,10 +17,11 @@ type partitionWorkflow struct {
 }
 
 type partitionJob struct {
-	Name     string   `yaml:"name"`
-	If       string   `yaml:"if"`
-	Needs    []string `yaml:"needs"`
-	Strategy struct {
+	Name            string   `yaml:"name"`
+	If              string   `yaml:"if"`
+	Needs           []string `yaml:"needs"`
+	ContinueOnError bool     `yaml:"continue-on-error"` //nolint:tagliatelle // GitHub Actions field
+	Strategy        struct {
 		FailFast bool            `yaml:"fail-fast"` //nolint:tagliatelle // GitHub Actions field
 		Matrix   partitionMatrix `yaml:"matrix"`
 	} `yaml:"strategy"`
@@ -87,10 +88,8 @@ func TestUnitCIPartitionsRunAndCollectEveryRegisteredWorkload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected := make([]string, 0, len(catalog.Partitions().PullRequest))
 	var stress []string
 	for _, partition := range catalog.Partitions().PullRequest {
-		expected = append(expected, partition.Name)
 		if strings.HasPrefix(partition.Name, "terraform") || partition.Name == "runs" || partition.Name == "run-credentials" {
 			stress = append(stress, partition.Name)
 		}
@@ -105,7 +104,6 @@ func TestUnitCIPartitionsRunAndCollectEveryRegisteredWorkload(t *testing.T) {
 	}) {
 		t.Error("the plan job does not print the acceptance matrix with infraweave-lab matrix")
 	}
-	samePartitions(t, "nightly acceptance", nightly.Jobs["accept"].Strategy.Matrix.Partition, expected)
 	samePartitions(t, "worker stress", nightly.Jobs["stress"].Strategy.Matrix.Partition, stress)
 	for _, gate := range []string{"gate", "coverage", "parity"} {
 		if !slices.Contains(quality.Jobs[gate].Needs, "accept") {
@@ -125,11 +123,6 @@ func TestUnitCIPartitionsRunAndCollectEveryRegisteredWorkload(t *testing.T) {
 			t.Errorf("%s does not collect every partition artifact via %s=%q", artifact.job, artifact.key, artifact.value)
 		}
 	}
-	if !slices.ContainsFunc(nightly.Jobs["accept"].Steps, func(step partitionStep) bool {
-		return step.Run == "make accept PARTITION=${{ matrix.partition }}" && step.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1"
-	}) {
-		t.Error("nightly acceptance can omit a registered workload or silently skip missing Docker")
-	}
 	if !slices.ContainsFunc(quality.Jobs["accept"].Steps, func(step partitionStep) bool {
 		return strings.Contains(step.Run, `args=(run "$PARTITION"`) && strings.Contains(step.Run, `args+=(--features "$FEATURES")`) &&
 			strings.Contains(step.Run, "args+=(--record-features)") && step.Env["FEATURES"] == "${{ matrix.features }}" &&
@@ -141,12 +134,6 @@ func TestUnitCIPartitionsRunAndCollectEveryRegisteredWorkload(t *testing.T) {
 
 func TestUnitCINativeAcceptanceIsRequired(t *testing.T) {
 	quality := partitionWorkflowAt(t, "quality-gate.yml")
-	nightly := partitionWorkflowAt(t, "nightly.yml")
-	if !slices.ContainsFunc(nightly.Jobs["native"].Steps, func(step partitionStep) bool {
-		return step.Run == "make accept-native" && step.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1"
-	}) {
-		t.Error("nightly native acceptance must run every non-feature TestAcc and require Docker")
-	}
 	if !slices.ContainsFunc(quality.Jobs["native"].Steps, func(step partitionStep) bool {
 		return strings.Contains(step.Run, "args=(run native") && strings.Contains(step.Run, `args+=(--plan "$RUNNER_TEMP/plan/plan.json")`) &&
 			strings.Contains(step.Run, `[ "$EVERYTHING" = false ]`) && strings.Contains(step.Run, "INFRAWEAVE_TEST_READS") &&
@@ -185,30 +172,48 @@ func TestUnitCINativeAcceptanceIsRequired(t *testing.T) {
 	}
 }
 
+// postgres-next reports and never blocks a merge, so it runs nightly and
+// not in the quality gate.
 func TestUnitNextPostgresPreservesNativeAndIdentityCoverage(t *testing.T) {
-	workflow := partitionWorkflowAt(t, "quality-gate.yml")
-	samePartitions(t, "next PostgreSQL", workflow.Jobs["postgres-next"].Strategy.Matrix.Partition, []string{"core", "identity", "native"})
-	// postgres-next reports and never blocks a merge.
-	if slices.Contains(workflow.Jobs["gate"].Needs, "postgres-next") {
-		t.Error("the quality gate needs postgres-next, so an upstream PostgreSQL regression blocks merges")
+	if _, ok := partitionWorkflowAt(t, "quality-gate.yml").Jobs["postgres-next"]; ok {
+		t.Error("the quality gate runs postgres-next, so an upstream PostgreSQL regression fails pull requests")
 	}
-	next := workflow.Jobs["postgres-next"]
+	nightly := partitionWorkflowAt(t, "nightly.yml")
+	samePartitions(t, "next PostgreSQL", nightly.Jobs["postgres-next"].Strategy.Matrix.Partition, []string{"core", "identity", "native"})
+	next := nightly.Jobs["postgres-next"]
 	if !slices.ContainsFunc(next.Steps, func(step partitionStep) bool {
 		return step.Env["INFRAWEAVE_POSTGRES"] == "next" && step.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1" &&
 			strings.Contains(step.Run, "make accept-native") && strings.Contains(step.Run, "make accept PARTITION=")
 	}) {
 		t.Error("next PostgreSQL omits an acceptance workload")
 	}
+}
+
+// Nightly runs what pull requests and the queue never run: postgres-next,
+// the map drift check and, on Saturdays, stress. Each failure reaches the
+// issue reporter.
+func TestUnitNightlyRunsOnlyWhatTheQueueDoesNot(t *testing.T) {
 	nightly := partitionWorkflowAt(t, "nightly.yml")
-	if !slices.Contains(nightly.Jobs["report"].Needs, "native") {
-		t.Error("nightly native failures cannot reach the issue reporter")
+	jobs := make([]string, 0, len(nightly.Jobs))
+	for name := range nightly.Jobs {
+		jobs = append(jobs, name)
+	}
+	samePartitions(t, "nightly jobs", jobs, []string{"postgres-next", "maps-drift", "stress", "report", "timings"})
+	samePartitions(t, "nightly issue reporter's needs", nightly.Jobs["report"].Needs, []string{"postgres-next", "maps-drift", "stress"})
+	if !slices.ContainsFunc(nightly.Jobs["maps-drift"].Steps, func(step partitionStep) bool {
+		return strings.Contains(step.Run, `"$RUNNER_TEMP/bin/infraweave-lab" maps check`) && step.Env["GH_TOKEN"] != ""
+	}) {
+		t.Error("the nightly does not check main's selection maps for drift")
 	}
 }
 
 func TestUnitCIRecordsActualTestedRevision(t *testing.T) {
-	workflow := partitionWorkflowAt(t, "quality-gate.yml")
-	for _, name := range []string{"unit", "accept", "native", "fips-unit", "fips-tests", "postgres-next"} {
-		job := workflow.Jobs[name]
+	quality, nightly := partitionWorkflowAt(t, "quality-gate.yml"), partitionWorkflowAt(t, "nightly.yml")
+	jobs := map[string]partitionJob{"postgres-next": nightly.Jobs["postgres-next"]}
+	for _, name := range []string{"unit", "accept", "native", "fips-unit", "fips-tests"} {
+		jobs[name] = quality.Jobs[name]
+	}
+	for name, job := range jobs {
 		if !slices.ContainsFunc(job.Steps, func(step partitionStep) bool {
 			return step.Shell == "bash" && (strings.Contains(step.Run, "git rev-parse HEAD") && strings.Contains(step.Run, "HEAD^{tree}") ||
 				strings.Contains(step.Run, "python3 .github/fips_gate.py record")) &&
@@ -286,6 +291,63 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 	}
 }
 
+// A queue run with a failure reports each failed package or feature that
+// no grouped pull request's plan selected, from the results the unit,
+// native and partition jobs keep, and never changes the run's result.
+func TestUnitCIMergeQueueReportsMisses(t *testing.T) {
+	workflow := partitionWorkflowAt(t, "quality-gate.yml")
+	for job, artifact := range map[string]string{
+		"unit":   "results-unit-${{ matrix.os }}",
+		"native": "results-native",
+		"accept": "results-accept-${{ matrix.partition }}",
+	} {
+		if !slices.ContainsFunc(workflow.Jobs[job].Steps, func(step partitionStep) bool {
+			return step.With["name"] == artifact && step.If == "always() && github.event_name == 'merge_group'"
+		}) {
+			t.Errorf("%s does not keep its results for the miss report as %s", job, artifact)
+		}
+	}
+	if !slices.ContainsFunc(workflow.Jobs["unit"].Steps, func(step partitionStep) bool {
+		return strings.Contains(step.Run, `json=(TEST_JSON="$results/go-test.json")`)
+	}) {
+		t.Error("the queue's unit run does not keep go test's JSON events")
+	}
+	misses := workflow.Jobs["misses"]
+	samePartitions(t, "miss report's needs", misses.Needs, []string{"plan", "unit", "native", "accept"})
+	if slices.Contains(workflow.Jobs["gate"].Needs, "misses") {
+		t.Error("the required check needs the miss report, which reports and never blocks")
+	}
+	for _, want := range []string{`plan --base "$commit^" --head "$commit"`, "misses --plans", "--label selector-miss --label area:testing --label bug"} {
+		if !slices.ContainsFunc(misses.Steps, func(step partitionStep) bool { return strings.Contains(step.Run, want) }) {
+			t.Errorf("the miss report lacks %s", want)
+		}
+	}
+	if !misses.ContinueOnError {
+		t.Error("a failing miss report can fail the queue's run")
+	}
+}
+
+// Every testing workflow's last job writes each job's queue and run time
+// to the run's summary, after every other job.
+func TestUnitCIWorkflowsReportQueueAndRunTimes(t *testing.T) {
+	for _, name := range []string{"quality-gate.yml", "nightly.yml"} {
+		workflow := partitionWorkflowAt(t, name)
+		timings := workflow.Jobs["timings"]
+		var others []string
+		for job := range workflow.Jobs {
+			if job != "timings" {
+				others = append(others, job)
+			}
+		}
+		samePartitions(t, name+" timings' needs", timings.Needs, others)
+		if timings.If != "${{ !cancelled() }}" || !slices.ContainsFunc(timings.Steps, func(step partitionStep) bool {
+			return step.Uses == "./.github/actions/job-timings"
+		}) {
+			t.Errorf("%s does not write its jobs' queue and run times after every job", name)
+		}
+	}
+}
+
 // The merge queue's ruleset requires the `Quality gate` check on the merge
 // commit. A gate that never reports there leaves every queued pull request
 // waiting until the check timeout, and a job the queue may skip would let
@@ -329,6 +391,8 @@ func TestUnitCIMergeQueueRunsTheFullGate(t *testing.T) {
 	conditions := map[string]string{
 		"coverage": "github.event_name != 'pull_request'",
 		"maps":     "github.event_name == 'merge_group'",
+		"misses":   "always() && github.event_name == 'merge_group' && contains(needs.*.result, 'failure')",
+		"timings":  "${{ !cancelled() }}",
 	}
 	for name, job := range workflow.Jobs {
 		want, fixed := conditions[name]

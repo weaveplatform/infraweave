@@ -21,7 +21,11 @@ name: go | Quality gate
 # pull request and only when the plan selected nothing for it, so a renamed
 # job or a merge_group run that skips one leaves the queue waiting until
 # its check timeout, or fails. Push to main reruns nothing:
-# selection-maps.yml re-publishes the queue's maps there.
+# selection-maps.yml re-publishes the queue's maps there. A queue run with
+# a failure also runs the miss report, which lists every failure outside
+# each grouped pull request's plan and opens a selector-miss issue for it.
+# The timings job writes each job's wait for a runner and running time to
+# the run's summary.
 # ref: decision 0016
 # ref: docs/testing/README.md
 
@@ -253,17 +257,28 @@ jobs:
           read -ra packages <<<"$PACKAGES"
           go vet "${packages[@]}"
 
+      # In the queue the tests also record their reads, for the maps, and
+      # keep go test's JSON events, for the miss report. cygpath gives
+      # Windows' temporary directory the D:/a/_temp form that bash's tee
+      # and Go both open.
       - name: Unit tests (race, shuffle, coverage)
         shell: bash
         env:
           PACKAGES: ${{ needs.plan.outputs.packages }}
           RECORD: ${{ github.event_name == 'merge_group' }}
         run: |
+          json=()
           if [ "$RECORD" = true ]; then
             export INFRAWEAVE_TEST_READS="$RUNNER_TEMP/reads"
             mkdir -p "$INFRAWEAVE_TEST_READS"
+            results="$RUNNER_TEMP/results"
+            if command -v cygpath >/dev/null; then
+              results=$(cygpath -m "$results")
+            fi
+            mkdir -p "$results"
+            json=(TEST_JSON="$results/go-test.json")
           fi
-          make test PACKAGES="$PACKAGES"
+          make test PACKAGES="$PACKAGES" "${json[@]}"
 
       - name: Record tested revision
         if: always()
@@ -301,6 +316,15 @@ jobs:
         with:
           name: reads-unit-${{ matrix.os }}
           path: ${{ runner.temp }}/reads
+          retention-days: 7
+
+      - name: Upload the results for the miss report
+        if: always() && github.event_name == 'merge_group'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-unit-${{ matrix.os }}
+          path: ${{ runner.temp }}/results
+          if-no-files-found: ignore
           retention-days: 7
 
   # A scenario runs in the first of terraform-plans, terraform-vcs, terraform,
@@ -414,6 +438,18 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
+      # Only the cucumber report: the log's FAIL line names the
+      # test/acceptance package, which no plan's acc entry selects for a
+      # feature.
+      - name: Upload the results for the miss report
+        if: always() && github.event_name == 'merge_group'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-accept-${{ matrix.partition }}
+          path: cover/accept/cucumber.json
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Upload the partition's feature map
         if: github.event_name == 'merge_group'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -524,6 +560,15 @@ jobs:
         with:
           name: reads-native
           path: ${{ runner.temp }}/reads
+          retention-days: 7
+
+      - name: Upload the results for the miss report
+        if: always() && github.event_name == 'merge_group'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-native
+          path: ${{ runner.temp }}/lab/evidence/acceptance.log
+          if-no-files-found: ignore
           retention-days: 7
 
   # Report only: infraweave-lab run identity beside make accept
@@ -926,86 +971,6 @@ jobs:
           path: ${{ runner.temp }}/fips-results/summary.json
           retention-days: 7
 
-  # The sqltest suites and accept-core on the next PostgreSQL major, its
-  # beta or release candidate until it is generally available. It reports
-  # and never blocks: gate does not need it and its coverage is not merged,
-  # so a floor raise is never a surprise and an upstream regression never
-  # stops a merge.
-  # ref: decisions 0005 and 0016
-  postgres-next:
-    name: 'postgres-next (${{ matrix.partition }})'
-    strategy:
-      fail-fast: false
-      matrix:
-        partition: [core, identity, native]
-    runs-on: ubuntu-latest
-    timeout-minutes: 75
-    steps:
-      - name: Harden Runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
-        with:
-          egress-policy: audit
-
-      - name: Check Out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: 'go.mod'
-
-      - name: Download Go modules
-        uses: ./.github/actions/go-mod-download
-
-      # Preserve both feature cohorts and every native SQL contract.
-      - name: Acceptance on the next major
-        id: accept
-        env:
-          INFRAWEAVE_POSTGRES: next
-          INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
-          PARTITION: ${{ matrix.partition }}
-        run: |
-          if [ "$PARTITION" = native ]; then
-            make accept-native
-          else
-            make accept PARTITION="$PARTITION"
-          fi
-
-      - name: Record tested revision
-        if: always()
-        shell: bash
-        env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/validation"
-          jq -n --arg head "$PR_HEAD" --arg base "$PR_BASE" \
-            --arg checkout "$(git rev-parse HEAD)" --arg tree "$(git rev-parse 'HEAD^{tree}')" \
-            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
-            '{head:$head,base:$base,checkout:$checkout,tree:$tree,run:$run,attempt:$attempt}' \
-            > "$RUNNER_TEMP/validation/revision.json"
-
-      - name: Upload tested revision
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: validation-postgres-next-${{ matrix.partition }}
-          path: ${{ runner.temp }}/validation/revision.json
-          retention-days: 7
-
-      - name: Report the PostgreSQL version
-        if: always()
-        env:
-          OUTCOME: ${{ steps.accept.outcome }}
-        run: |
-          img=$(sed -nE 's/^[[:space:]]*ImagePostgresNext = "([^"]+)"/\1/p' test/deps/images.go)
-          version=$(docker run --rm --entrypoint postgres "$img" -V)
-          line="postgres-next ran on ${version} (${img%@*}): ${OUTCOME}."
-          echo "$line"
-          echo "$line" >> "$GITHUB_STEP_SUMMARY"
-
   # A recorded capability state is a claim that the acceptance results must
   # back, so parity runs on the merged results of every partition, which
   # only a run that selects everything has.
@@ -1337,6 +1302,114 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # The miss report. A pull request runs what its plan selects and the
+  # queue runs everything, so a failure here that no grouped pull request's
+  # plan selected would have passed unseen on its pull request: a selector
+  # bug. The job plans each grouped pull request again, as the commit the
+  # queue made of it against that commit's parent, reads the failed
+  # packages of the unit and native runs and the failed features of the
+  # partitions, lists every failure in its summary, and opens or updates a
+  # selector-miss issue per miss. gate does not need it and it never fails
+  # the run itself, so it never decides whether a group merges.
+  # ref: docs/testing/README.md
+  misses:
+    name: miss report
+    needs: [plan, unit, native, accept]
+    if: always() && github.event_name == 'merge_group' && contains(needs.*.result, 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    permissions:
+      contents: read
+      # plan fetches the selection-maps-<commit> artifact of a main commit.
+      actions: read
+      issues: write
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
+      - name: Download the results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: results-*
+          path: ${{ runner.temp }}/results
+
+      # The queue squashes each pull request into one first-parent commit
+      # of the group, whose subject ends (#<number>). plan reads go list
+      # of the checked-out tree, so each commit is checked out in turn.
+      - name: Plan each grouped pull request
+        env:
+          BASE: ${{ github.event.merge_group.base_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          lab="$RUNNER_TEMP/bin/infraweave-lab"
+          mkdir -p "$RUNNER_TEMP/plans" "$RUNNER_TEMP/results"
+          for commit in $(git rev-list --reverse --first-parent "$BASE..$GITHUB_SHA"); do
+            label=$(git log -1 --format=%s "$commit" | sed -nE 's/.*\(#([0-9]+)\)$/pr-\1/p')
+            label=${label:-${commit:0:12}}
+            git checkout -q --detach "$commit"
+            "$lab" plan --base "$commit^" --head "$commit" > "$RUNNER_TEMP/plans/$label.json"
+            echo "$label: $(jq -r 'if .everything then "everything, \(.everything.detail)" else "\(.unit.entries | length) unit, \(.acc.entries | length) native packages" end' "$RUNNER_TEMP/plans/$label.json")"
+          done
+          git checkout -q --detach "$GITHUB_SHA"
+
+      - name: Report the misses
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/bin/infraweave-lab" misses --plans "$RUNNER_TEMP/plans" --results "$RUNNER_TEMP/results" \
+            --output "$RUNNER_TEMP/misses.json" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # One open issue per missed package or feature: the first miss opens
+      # it, and each later one comments on it until a person closes it.
+      - name: Open or update a selector-miss issue per miss
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ "$(jq length "$RUNNER_TEMP/misses.json")" -eq 0 ]; then
+            exit 0
+          fi
+          if ! gh label list --limit 500 --json name --jq '.[].name' | grep -qx selector-miss; then
+            gh label create selector-miss --color D93F0B \
+              --description "A merge queue failure that no grouped pull request's plan selected"
+          fi
+          jq -c '.[]' "$RUNNER_TEMP/misses.json" | while read -r miss; do
+            kind=$(jq -r .kind <<<"$miss")
+            name=$(jq -r .name <<<"$miss")
+            sources=$(jq -r '.sources | join(", ")' <<<"$miss")
+            title="Selector miss: $name"
+            body="The merge queue run $RUN_URL on $GITHUB_SHA failed the $kind \`$name\` in $sources, and no grouped pull request's plan selected it, so it would have passed unseen on its pull request. Find the import, repository read or feature coverage the plan or the selection maps leave out."
+            number=$(gh issue list --state open --label selector-miss --search "\"$title\" in:title" --json number,title \
+              | jq -r --arg title "$title" '.[] | select(.title == $title) | .number' | head -n 1)
+            if [ -z "$number" ]; then
+              gh issue create --title "$title" --body "$body" --label selector-miss --label area:testing --label bug
+            else
+              gh issue comment "$number" --body "$body"
+            fi
+          done
+
   # infraweave's runner images, each built for both platforms a worker runs
   # on, arm64 under QEMU, and held to the runner image contract by
   # deploy/images/contract.sh in a container of each, when the plan selects
@@ -1512,3 +1585,29 @@ jobs:
               or (.value.result == "skipped" and $event == "pull_request" and $selected[.key] == "false")
               or (.value.result == "skipped" and (.key == "coverage" or .key == "maps") and $selected[.key] == "false"))' \
             <<<"$NEEDS" >/dev/null || { echo "a gate job did not succeed"; exit 1; }
+
+  # Each job's wait for a runner and running time, in the run's summary,
+  # after every other job, whatever its result.
+  timings:
+    name: timings
+    needs: [plan, unit, accept, native, lab-run-parity, lab-batch, fips-unit, fips-tests, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, misses, images, worker-artifacts, server-image, gate]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+
+      - name: Write the queue and run times
+        uses: ./.github/actions/job-timings

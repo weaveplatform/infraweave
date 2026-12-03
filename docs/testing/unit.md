@@ -1,6 +1,6 @@
 # Unit tests
 
-Status: target strategy, owned by UNIT-01 #1034, UNIT-03 #1036 UNIT-04 #1054, UNIT-06 #1056 and UNIT-07 #1057; today a pull request's unit jobs run `make test PACKAGES=<the plan's unit packages>` on ubuntu, macOS and Windows, and are skipped when the plan selects none; the merge queue runs every package with `INFRAWEAVE_TEST_READS` set and publishes the read map; locally `make test` still runs every package until UNIT-07 #1057.
+Status: target strategy, owned by UNIT-01 #1034, UNIT-03 #1036 UNIT-04 #1054, UNIT-06 #1056 and UNIT-07 #1057; today a pull request's unit jobs run `make test PACKAGES=<the plan's unit packages>` on ubuntu, macOS and Windows, and are skipped when the plan selects none; the merge queue runs every package with `INFRAWEAVE_TEST_READS` set, publishes the read map and keeps `go test -json` for the miss report, which opens a `selector-miss` issue for a failed package outside every grouped pull request's plan; locally `make test` still runs every package until UNIT-07 #1057.
 
 ## What it proves
 

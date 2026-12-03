@@ -540,7 +540,6 @@ release-please, publishing and the map refresh from the queue's run.
 | `console` | `ubuntu-latest` | `npm ci`, `tsc --strict`, ESLint, Vitest with its coverage thresholds and the production build in `web/console/`; the job joins the gate when `web/console/` exists ([0023](0023-console.md)) | when selected | yes | yes |
 | `console-e2e` | `ubuntu-latest` | the Playwright journeys against a real `infraweave all` built with `-cover`; the job joins the gate when `web/console/` exists ([0023](0023-console.md)) | when selected | yes | yes |
 | `coverage` | `ubuntu-latest` | `make cover` over every job above except `fips-only` and `console`, whose TypeScript coverage has its own thresholds | no | yes | yes |
-| `nightly` | `ubuntu-latest`, scheduled nightly | `nightly.yml`: every partition and native on `main`, with the Terraform and OpenTofu scenarios against the newest tool releases instead of the pins, which no pull request runs | no | no | no |
 | `postgres-next` | `ubuntu-latest`, scheduled nightly | the `sqltest` suites, `queuetest`, `core` and `identity` on the next PostgreSQL major, its beta or release candidate until it is generally available ([0005](0005-persistence-postgresql.md#engine-and-versions)), selected by `INFRAWEAVE_POSTGRES=next` | no | no | no |
 | `stress` | `ubuntu-latest`, scheduled weekly and on demand | `make accept-stress` on `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and `runs`, reporting the relay's refusals and uploading a failed scenario's evidence | no | no | no |
 | `objectstore-cloud` | `ubuntu-latest`, scheduled nightly | `infraweave-lab run objectstore-cloud`: the `TestE2E` object store tests, `objectstoretest` against real Amazon S3, Google Cloud Storage and Azure Blob Storage | no | no | no |
@@ -548,7 +547,9 @@ release-please, publishing and the map refresh from the queue's run.
 | `vendors-upstream` | `ubuntu-latest`, scheduled nightly | `indextest` against HashiCorp's, OpenTofu's, Terragrunt's and kubectl's real release indexes, which every pull request runs against fixtures recorded from them | no | no | no |
 | `vcs-lab` | `ubuntu-latest`, scheduled nightly | `infraweave-lab run vcs` per provider: `TestE2E<Provider>Lab` through `sourcetest`, and the `@vcs-lab` scenarios through `TestE2EFeatures` against GitHub, GitLab, Bitbucket Cloud, Bitbucket Data Center and Azure DevOps repositories created for the run and destroyed after it | no | no | no |
 | cloud suites | `ubuntu-latest`, scheduled weekly and before each release, approved once per run | `infraweave-lab run` for `workers-aws`, `workers-azure`, `workers-google`, `workers-multicloud` and `federation-<cloud>` | no | no | no |
-| map drift | `ubuntu-latest`, scheduled nightly | compares the published coverage and read maps with a fresh recording | no | no | no |
+| map drift | `ubuntu-latest`, scheduled nightly | `infraweave-lab maps check`: fails when main's newest coverage and read maps are more than a day older than main, or have no entry for a tested package or a feature file of main's tree | no | no | no |
+| miss report | `ubuntu-latest`, in a merge queue run with a failed job | `infraweave-lab misses`: each failed package or feature that no grouped pull request's plan selected, in the job summary and as a `selector-miss` issue | no | no | no |
+| `timings` | `ubuntu-latest`, last in `quality-gate.yml` and `nightly.yml` | each job's queue and run time, in the run's summary | no | no | no |
 
 Each `accept-<partition>` job takes the scenarios its tags select:
 

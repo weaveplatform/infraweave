@@ -1,8 +1,10 @@
 package featuremap
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -19,14 +21,24 @@ type Settings struct {
 	// Commit is the commit the recorded run tested, which the read map
 	// names.
 	Commit string `mapstructure:"commit"`
+	// Directory and MaxAge are maps check's settings.
+	Directory string        `mapstructure:"directory"`
+	MaxAge    time.Duration `mapstructure:"max-age"`
 }
+
+// Tested returns the directories, relative to the repository, of the
+// packages whose tests the recorded runs ran.
+type Tested func(ctx context.Context) ([]string, error)
 
 // ErrNoOutput is returned when a maps subcommand names no file to write.
 var ErrNoOutput = errors.New("maps: --output names no file")
 
 // NewCommand returns the maps command and its features subcommand; load
 // reads their settings.
-func NewCommand(load func(*cobra.Command) (Settings, error)) *cobra.Command {
+// maps reads gives each package tested lists an entry, an empty one when
+// its tests read nothing outside it, so maps check can tell a package the
+// map never saw from one that reads nothing; a nil tested adds none.
+func NewCommand(load func(*cobra.Command) (Settings, error), tested Tested) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "maps",
 		Short: "Build the selection maps the plan reads",
@@ -83,21 +95,22 @@ func NewCommand(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 		"Values: a path; its directory must exist, and an existing file is replaced.\n"+
 		"Default: none; the command refuses to run without it.\n"+
 		"When: always, naming the file the selection-maps artifact uploads.")
-	cmd.AddCommand(features, newReads(load))
+	cmd.AddCommand(features, newReads(load, tested))
 	return cmd
 }
 
 // ErrNoCommit is returned when maps reads names no commit.
 var ErrNoCommit = errors.New("maps reads: --commit names no commit")
 
-func newReads(load func(*cobra.Command) (Settings, error)) *cobra.Command {
+func newReads(load func(*cobra.Command) (Settings, error), tested Tested) *cobra.Command {
 	reads := &cobra.Command{
 		Use:   "reads -o " + selection.ReadsFile + " --commit <commit> <recording directory>",
 		Short: "Merge the repository reads recorded runs wrote into the read map",
 		Long: "reads merges the JSON lines each test binary appends to the directory\n" +
 			"INFRAWEAVE_TEST_READS names, one file per binary, into the read map " + selection.ReadsFile + ":\n" +
 			"each package directory with the files its tests read outside it and the\n" +
-			"directories they walked. Recordings of several runs, such as the unit runs on\n" +
+			"directories they walked, and each tested package with no such read an empty\n" +
+			"entry. Recordings of several runs, such as the unit runs on\n" +
 			"three systems and the native run, may share the directory, since each binary's\n" +
 			"file has a name of its own. A line that does not decode, or names a path that\n" +
 			"is not clean and relative, is refused.",
@@ -118,6 +131,17 @@ func newReads(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 			m, err := repofiles.Merge(args[0], s.Commit)
 			if err != nil {
 				return err //nolint:wrapcheck // repofiles names the recording
+			}
+			if tested != nil {
+				dirs, err := tested(cmd.Context())
+				if err != nil {
+					return fmt.Errorf("%w: %w", ErrRecord, err)
+				}
+				for _, d := range dirs {
+					if _, ok := m.Reads[d]; !ok {
+						m.Reads[d] = repofiles.Paths{Files: []string{}, Dirs: []string{}}
+					}
+				}
 			}
 			raw, err := evidence.MarshalJSON(m)
 			if err != nil {
