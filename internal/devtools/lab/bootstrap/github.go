@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"bytes"
 	"context"
+	"crypto/fips140"
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
@@ -144,7 +145,10 @@ func (g *gitHub) Put(ctx context.Context, env, name, value string) error {
 var errPublicKey = errors.New("the environment's public key is not a 32-byte base64 key")
 
 // seal encrypts value to the base64 Curve25519 public key as a libsodium
-// sealed box, which GitHub requires of a secret.
+// sealed box, which GitHub requires of a secret. The box is sealed with
+// FIPS 140-only enforcement lifted: X25519 is outside the FIPS 140-3
+// module, and GitHub accepts no other format. The value reaches GitHub
+// over TLS, which stays enforced.
 func seal(publicKey, value string) (string, error) {
 	raw, err := base64.StdEncoding.DecodeString(publicKey)
 	if err != nil || len(raw) != 32 {
@@ -152,7 +156,10 @@ func seal(publicKey, value string) (string, error) {
 	}
 	var recipient [32]byte
 	copy(recipient[:], raw)
-	sealed, err := box.SealAnonymous(nil, []byte(value), &recipient, rand.Reader)
+	var sealed []byte
+	fips140.WithoutEnforcement(func() {
+		sealed, err = box.SealAnonymous(nil, []byte(value), &recipient, rand.Reader)
+	})
 	if err != nil {
 		return "", fmt.Errorf("seal: %w", err)
 	}

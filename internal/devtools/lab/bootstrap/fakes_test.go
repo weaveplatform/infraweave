@@ -3,6 +3,7 @@ package bootstrap_test
 import (
 	"bytes"
 	"context"
+	"crypto/fips140"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -255,7 +256,10 @@ type gitHubFake struct {
 
 func newGitHubFake(t *testing.T) (*gitHubFake, string) {
 	t.Helper()
-	public, private, err := box.GenerateKey(rand.Reader)
+	var public, private *[32]byte
+	var err error
+	// GitHub's sealed boxes use X25519, which fips140=only refuses.
+	fips140.WithoutEnforcement(func() { public, private, err = box.GenerateKey(rand.Reader) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -371,7 +375,9 @@ func (f *gitHubFake) put(w http.ResponseWriter, req *http.Request) {
 		}
 		return base64.StdEncoding.DecodeString(body.EncryptedValue)
 	}()
-	plain, opened := box.OpenAnonymous(nil, sealed, f.public, f.private)
+	var plain []byte
+	var opened bool
+	fips140.WithoutEnforcement(func() { plain, opened = box.OpenAnonymous(nil, sealed, f.public, f.private) })
 	if err != nil || body.KeyID != "fixture-key" || !opened {
 		http.Error(w, `{"message":"bad secret"}`, http.StatusUnprocessableEntity)
 		return
