@@ -1,0 +1,42 @@
+// Package onboard creates and removes a deployed platform's lab
+// organizations through the platform's public HTTP API, as a customer
+// would: the platform's database is never touched.
+//
+// Onboard takes an operator token, creates the run's organization with a
+// break-glass credential, registers the lab's identity provider (Dex)
+// through the break-glass session and enables it by signing its test user
+// in, claims the lab account for that user, creates the lab-other account
+// and, in the lab account's session, one run space under the top space,
+// named for the run's owner, that inherits nothing. It mints the
+// worker-pool controller's key and the scenario tenants' keys: accountAdmin
+// and noRole in lab, otherAccount in lab-other, and otherOrg in a
+// second organization onboarded the same way. Its Record, journaled as it
+// grows, holds slugs and IDs only, and Evidence is the part a suite
+// publishes. Offboard signs the test user in again, deletes the run space
+// and every key, then has the operator delete each organization, reading
+// each back as 404; it skips what a half-finished onboarding never
+// created. WaitReady waits for the platform's and the provider's discovery
+// documents through verified TLS.
+//
+// Redirects are never followed implicitly: each hop is checked to stay on
+// the platform or the provider, and the provider must return to the
+// platform's callback. A read that never got an answer is sent again; a
+// request whose host did not resolve or refused the connection is sent
+// again whatever its method, for as long as resolvers may cache the
+// platform's hostname as absent.
+//
+// # Input and output
+//
+// Requests go to the Platform's public URL and its identity provider's
+// issuer, through pkg/client's generated API and operator clients for the
+// platform's API. Onboard creates each key as <name>.json, mode 0600, in
+// the directory it is given. A Refused error names the step and the HTTP
+// status or the kind of transport failure, never a host, URL, body or
+// secret; Progress receives step names alone.
+//
+// # Dependencies
+//
+// pkg/client/api and pkg/client/operator for the platform's API,
+// golang.org/x/net/html for the provider's sign-in form, and the standard
+// library. test/deps for the deployment manifest's platform section.
+package onboard
