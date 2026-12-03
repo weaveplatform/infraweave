@@ -9,9 +9,9 @@ Feature: Each account reaches GitHub through its own App
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the sibling key is exchanged through B for token "s"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the otherAccount key is exchanged through B for token "s"
+    And the noRole key is exchanged through A for token "m"
 
   @op:githubEnterpriseIntegrationCreate @op:repositories @op:branches @op:stackCreate @op:stackSyncCommit @case:success @case:failure
   Scenario: Two accounts list and resolve only the repositories of their own Apps
@@ -126,7 +126,7 @@ Feature: Each account reaches GitHub through its own App
   Scenario: A reader cannot create or change a GITHUB stack
     Given a GitHub App "owned" installed on the organization "acme"
     And token "h" sends "POST /api/v1/github-enterprise-integrations" with '{"apiHost":"{githubHost}","appID":"{ownedID}","privateKey":"{ownedKey}","customInput":{"name":"Owned","spaceID":"acme","isDefault":true}}' through A
-    And the member key is space-reader on the space "acme"
+    And the noRole key is space-reader on the space "acme"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","namespace":"acme","repository":"infra","branch":"main","provider":"GITHUB"},"manageState":false}' through A
     Then it answers 201
     When token "m" sends "POST /api/v1/stacks" with '{"input":{"name":"Denied","namespace":"acme","repository":"infra","branch":"main","provider":"GITHUB"},"manageState":false}' through B

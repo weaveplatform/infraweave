@@ -184,7 +184,7 @@ func (s *checkActionSteps) settled(ctx context.Context) error {
 			err := s.w.Row(
 				ctx,
 				`SELECT id,state FROM vcs_deliveries WHERE account_id=$1 AND integration_id=$2 AND delivery_id=$3`,
-				[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(s.checks.integration), delivery},
+				[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(s.checks.integration), delivery},
 				&id,
 				&state,
 			)
@@ -195,7 +195,7 @@ func (s *checkActionSteps) settled(ctx context.Context) error {
 			err = s.w.Row(
 				ctx,
 				`SELECT count(*) FILTER(WHERE state IN ('pending','running')),count(*) FILTER(WHERE state='dead') FROM jobs WHERE account_id=$1 AND kind IN ('vcs.process_delivery','vcs.evaluate_event') AND (unique_key=$2 OR starts_with(unique_key,$2||':'))`,
-				[]any{harness.UUIDOf(harness.Home.Account), id.String()},
+				[]any{harness.UUIDOf(harness.AccountAdmin.Account), id.String()},
 				&active,
 				&dead,
 			)
@@ -230,7 +230,7 @@ func (s *checkActionSteps) created(ctx context.Context, delivery, kind, key stri
 	if err := s.w.Row(
 		ctx,
 		`SELECT runs_created FROM vcs_deliveries WHERE account_id=$1 AND integration_id=$2 AND delivery_id=$3`,
-		[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(s.checks.integration), delivery},
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(s.checks.integration), delivery},
 		&count,
 	); err != nil {
 		return err
@@ -238,7 +238,7 @@ func (s *checkActionSteps) created(ctx context.Context, delivery, kind, key stri
 	err := s.w.Row(
 		ctx,
 		`SELECT id,type,commit->>'hash',triggered_by,(SELECT count(*) FROM runs WHERE account_id=$1 AND triggered_by='github/developer') FROM runs WHERE account_id=$1 AND stack_id=$2 AND triggered_by='github/developer' ORDER BY id DESC LIMIT 1`,
-		[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(s.w.IDs["checkStack:actions"])},
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(s.w.IDs["checkStack:actions"])},
 		&id,
 		&actualKind,
 		&sha,
@@ -324,14 +324,14 @@ func (s *checkActionSteps) forged(ctx context.Context, kind, replica string) err
 			if err != nil {
 				return err
 			}
-			if err := harness.Sibling.Seed(ctx, db); err != nil {
+			if err := harness.OtherAccount.Seed(ctx, db); err != nil {
 				return err
 			}
 			anon, err := s.w.Client("A", "")
 			if err != nil {
 				return err
 			}
-			tokenValue, err := harness.Sibling.Exchange(ctx, anon)
+			tokenValue, err := harness.OtherAccount.Exchange(ctx, anon)
 			if err != nil {
 				return err
 			}
@@ -387,9 +387,9 @@ func (s *checkActionSteps) forged(ctx context.Context, kind, replica string) err
 				return fmt.Errorf("%w: foreign account target lost implicit GitHub default eligibility", harness.ErrStep)
 			}
 		}
-		account := harness.Home.Account
+		account := harness.AccountAdmin.Account
 		if kind == "foreign account" {
-			account = harness.Sibling.Account
+			account = harness.OtherAccount.Account
 		}
 		var immutable kernel.ULID
 		if err := s.w.Row(ctx, `SELECT id FROM stacks WHERE account_id=$1 AND slug='forged-target'`, []any{harness.UUIDOf(account)}, &immutable); err != nil {

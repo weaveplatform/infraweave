@@ -18,7 +18,7 @@ Feature: Callers from outside a stack's runs read its state, read only
   Stack infra keeps its state with external state access on, deploys
   automatically and runs on the pool; reader keeps its state and runs on
   the pool; closed keeps its state with access off; plain does not keep
-  it. The home key is space-admin on the account's top space; the member
+  it. The accountAdmin key is space-admin on the account's top space; the noRole
   key holds only the bindings a scenario gives it.
   ref: decision 0010
   ref: decision 0016
@@ -26,8 +26,8 @@ Feature: Callers from outside a stack's runs read its state, read only
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through B for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through B for token "m"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:
@@ -60,8 +60,8 @@ Feature: Callers from outside a stack's runs read its state, read only
     And <tool> "apply -auto-approve" of the run "run" exits 0
     And the run "run" wrote 1 state version
 
-    Given the member key is space-writer on the space "legacy"
-    And a workspace "laptop" reads the output "input" of the stack "infra" with the member key through A
+    Given the noRole key is space-writer on the space "legacy"
+    And a workspace "laptop" reads the output "input" of the stack "infra" with the noRole key through A
     Then <tool> "init" of the workspace "laptop" exits 0
     And <tool> "apply -auto-approve" of the workspace "laptop" exits 0
     And <tool> "output -raw input" of the workspace "laptop" exits 0
@@ -109,51 +109,51 @@ Feature: Callers from outside a stack's runs read its state, read only
 
   @case:denial
   Scenario: A reader needs both state actions and external access, and never locks or writes
-    Given the member key is space-reader on the space "legacy"
-    When "GET /state/v1/stacks/infra" is sent to the state backend as "api" with the member key through A
+    Given the noRole key is space-reader on the space "legacy"
+    When "GET /state/v1/stacks/infra" is sent to the state backend as "api" with the noRole key through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"STACK_STATE_READ"'
     Given token "h" sends "POST /api/v1/roles" with '{"name":"State Readers","actions":["SPACE_READ","STACK_STATE_READ"]}' through B
-    And the member key is state-readers on the space "legacy"
+    And the noRole key is state-readers on the space "legacy"
     When "GET /state/v1/stacks/infra/workspaces/blue" is sent to the state backend as "api" with token "m" through B
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"STACK_STATE_DOWNLOAD"'
-    When "GET /state/v1/stacks/closed" is sent to the state backend as "api" with the home key through A
+    When "GET /state/v1/stacks/closed" is sent to the state backend as "api" with the accountAdmin key through A
     Then it answers a 403 problem "forbidden"
-    When "POST /state/v1/stacks/infra" is sent to the state backend as "api" with the home key through B
+    When "POST /state/v1/stacks/infra" is sent to the state backend as "api" with the accountAdmin key through B
     Then it answers a 403 problem "forbidden"
     When "LOCK /state/v1/stacks/infra" is sent to the state backend as "api" with token "h" through A
     Then it answers a 403 problem "forbidden"
-    When "UNLOCK /state/v1/stacks/infra/workspaces/blue" is sent to the state backend as "api" with the home key through B
+    When "UNLOCK /state/v1/stacks/infra/workspaces/blue" is sent to the state backend as "api" with the accountAdmin key through B
     Then it answers a 403 problem "forbidden"
-    When "GET /state/v1/stacks/infra" is sent to the state backend as "api" with the home key through A
+    When "GET /state/v1/stacks/infra" is sent to the state backend as "api" with the accountAdmin key through A
     Then it answers 204
 
   @case:failure
   Scenario: A bad credential answers 401, a hidden or unkept stack 404, a revoked key stops reading, and no Terraform Cloud API is served
-    When "GET /state/v1/stacks/infra" is sent to the state backend as "admin" with the home key through A
+    When "GET /state/v1/stacks/infra" is sent to the state backend as "admin" with the accountAdmin key through A
     Then it answers a 401 problem "unauthenticated"
     And the answer challenges with 'Basic realm="infraweave-state"'
-    When "GET /state/v1/stacks/infra" is sent to the state backend as "api" with the home key and another secret through B
+    When "GET /state/v1/stacks/infra" is sent to the state backend as "api" with the accountAdmin key and another secret through B
     Then it answers a 401 problem "unauthenticated"
     And the answer challenges with 'Basic realm="infraweave-state"'
     When "GET /state/v1/stacks/infra" is sent to the state backend as "api" with no password through A
     Then it answers a 401 problem "unauthenticated"
     When "GET /state/v1/stacks/infra" is sent to the state backend as "run" with token "h" through B
     Then it answers a 401 problem "unauthenticated"
-    When "GET /state/v1/stacks/infra" is sent to the state backend as "api" with the member key through A
+    When "GET /state/v1/stacks/infra" is sent to the state backend as "api" with the noRole key through A
     Then it answers a 404 problem "not-found"
-    When "GET /state/v1/stacks/plain" is sent to the state backend as "api" with the home key through B
+    When "GET /state/v1/stacks/plain" is sent to the state backend as "api" with the accountAdmin key through B
     Then it answers a 404 problem "not-found"
     When "GET /state/v1/stacks/nowhere" is sent to the state backend as "api" with token "h" through A
     Then it answers a 404 problem "not-found"
     And Terraform's service discovery through A names no Terraform Cloud service
 
-    Given the member key is space-writer on the space "legacy"
-    When "GET /state/v1/stacks/infra" is sent to the state backend as "api" with the member key through A
+    Given the noRole key is space-writer on the space "legacy"
+    When "GET /state/v1/stacks/infra" is sent to the state backend as "api" with the noRole key through A
     Then it answers 204
-    Given the home account lets API keys manage API keys
+    Given the accountAdmin account lets API keys manage API keys
     When token "h" sends "DELETE /api/v1/api-keys/01KACME000000000000000000A" through B
     Then it answers 200
-    Then "GET /state/v1/stacks/infra" sent to the state backend as "api" with the member key through A answers 401 within 30 seconds
+    Then "GET /state/v1/stacks/infra" sent to the state backend as "api" with the noRole key through A answers 401 within 30 seconds
     And "GET /state/v1/stacks/infra" sent to the state backend as "api" with token "m" through B answers 401 within 30 seconds

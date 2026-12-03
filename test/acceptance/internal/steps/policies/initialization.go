@@ -23,7 +23,7 @@ func registerInitialization(sc *godog.ScenarioContext, w *harness.World) {
 				(SELECT count(*) FROM events WHERE account_id=$1 AND kind='policy.evaluated' AND document->>'run'=$3 AND document->>'type'='INITIALIZATION'),
 				(SELECT count(*) FROM run_state_transitions WHERE account_id=$1 AND run_id=$2 AND state='PREPARING'),
 				worker_id IS NOT NULL FROM runs WHERE account_id=$1 AND id=$2`,
-				[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(w.IDs[name]), w.IDs[name]}, &receipts, &events, &prepared, &assigned); err != nil {
+				[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(w.IDs[name]), w.IDs[name]}, &receipts, &events, &prepared, &assigned); err != nil {
 				return err
 			}
 			want := 0
@@ -41,7 +41,7 @@ func registerInitialization(sc *godog.ScenarioContext, w *harness.World) {
 			if err := w.Row(ctx, `SELECT array_agg(message ORDER BY message)
 				FROM run_policy_receipts r CROSS JOIN LATERAL jsonb_array_elements_text(r.decision->'deny') AS message
 				WHERE account_id=$1 AND run_id=$2 AND policy_type='INITIALIZATION'`,
-				[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(w.IDs[name])}, &messages); err != nil {
+				[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(w.IDs[name])}, &messages); err != nil {
 				return err
 			}
 			if strings.Join(messages, ", ") != want {
@@ -52,7 +52,7 @@ func registerInitialization(sc *godog.ScenarioContext, w *harness.World) {
 	sc.Step(`^two duplicate scheduler jobs are enqueued for run "([^"]+)"$`, func(ctx context.Context, name string) error {
 		var account, stack kernel.ULID
 		if err := w.Row(ctx, `SELECT account_id,stack_id FROM runs WHERE account_id=$1 AND id=$2`,
-			[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(w.IDs[name])}, &account, &stack); err != nil {
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(w.IDs[name])}, &account, &stack); err != nil {
 			return err
 		}
 		db, err := w.Database(ctx)

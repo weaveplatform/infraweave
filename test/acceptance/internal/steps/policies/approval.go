@@ -57,7 +57,7 @@ func registerApproval(sc *godog.ScenarioContext, w *harness.World) {
 			if err := w.Row(
 				ctx,
 				`SELECT state FROM runs WHERE account_id=$1 AND id=$2`,
-				[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(w.IDs[run])},
+				[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(w.IDs[run])},
 				&state,
 			); err != nil {
 				return false, err
@@ -71,7 +71,7 @@ func registerApproval(sc *godog.ScenarioContext, w *harness.World) {
 			err := w.Row(ctx, `SELECT (SELECT count(*) FROM run_reviews WHERE account_id=$1 AND run_id=$2),
 				(SELECT count(*) FROM run_policy_receipts WHERE account_id=$1 AND run_id=$2),
 				(SELECT count(*) FROM run_state_transitions WHERE account_id=$1 AND run_id=$2)`,
-				[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(w.IDs[run])}, &out[0], &out[1], &out[2])
+				[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(w.IDs[run])}, &out[0], &out[1], &out[2])
 			return out, err
 		}
 		before, err := counts()
@@ -128,7 +128,7 @@ func registerApproval(sc *godog.ScenarioContext, w *harness.World) {
 		var reviews, authors, ready int
 		if err := w.Row(ctx, `SELECT count(*),count(DISTINCT author_key),
 			(SELECT count(*) FROM run_state_transitions WHERE account_id=$1 AND run_id=$2 AND state='READY')
-			FROM run_reviews WHERE account_id=$1 AND run_id=$2`, []any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(w.IDs[run])}, &reviews, &authors, &ready); err != nil {
+			FROM run_reviews WHERE account_id=$1 AND run_id=$2`, []any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(w.IDs[run])}, &reviews, &authors, &ready); err != nil {
 			return err
 		}
 		if reviews != 2 || authors != 2 || ready != 1 {

@@ -392,13 +392,13 @@ func (w *World) Launch(ctx context.Context, mode string, config []byte) (*Server
 		return srv, nil
 	}
 	// Every route but a few needs a credential, so the scenario's clients
-	// hold a token of the home tenant's key.
+	// hold a token of the accountAdmin tenant's key.
 	// ref: decision 0006
 	db, err := w.Querier(ctx)
 	if err != nil {
 		return nil, err
 	}
-	api, tok, err := Authenticated(ctx, db, "http://"+srv.API, Home)
+	api, tok, err := Authenticated(ctx, db, "http://"+srv.API, AccountAdmin)
 	if err != nil {
 		return nil, fmt.Errorf("API client: %w", err)
 	}

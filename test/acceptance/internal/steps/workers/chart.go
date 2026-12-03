@@ -751,7 +751,7 @@ func (c *controllerSteps) refusable(ctx context.Context, in string) (map[string]
 	}
 	values := c.chartValues(ns, controllerBootstrapImage)
 	values["pools"] = []any{map[string]any{"name": "build", "namespace": ns, "spec": map[string]any{
-		"endpoint": "https://infraweave.invalid", "account": harness.Home.Account, "space": "team", "mode": controller.Managed,
+		"endpoint": "https://infraweave.invalid", "account": harness.AccountAdmin.Account, "space": "team", "mode": controller.Managed,
 		"name": "Build", "credentialsRef": map[string]any{"name": "build-credentials"}, "capacity": 1,
 		"pod": map[string]any{
 			"storageSize": "1Gi",

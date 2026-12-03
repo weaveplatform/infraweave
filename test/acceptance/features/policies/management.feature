@@ -7,7 +7,7 @@ Feature: Persisted policy management
   @op:policyCreatev2 @op:policyUpdatev2 @case:failure
   Scenario: Login policies are account-wide and cannot move into child spaces
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "POST /api/v1/policies" with '{"name":"Misplaced login","type":"LOGIN","space":"legacy","body":"package infraweave\n"}' through A
     Then it answers a 422 problem "validation-failed"
     And the problem refuses the field "/space" as "rule"
@@ -25,7 +25,7 @@ Feature: Persisted policy management
   @op:policyUpdatev2Patch @case:success @case:failure
   Scenario: Merge patch keeps source and dialect while resetting nullable settings
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" sends "POST /api/v1/policies" with '{"name":"Patch guard","type":"PLAN","engineType":"REGO_V0","description":"old","labels":["prod"],"body":"package infraweave\nwarn[\"old\"] { true }\n"}' through A
     And it answers 201
     And the answer's id names "policy"
@@ -53,7 +53,7 @@ Feature: Persisted policy management
   @op:policyDelete @op:policyUpdatev2 @case:success @case:failure
   Scenario: Conditional updates and deletion refuse stale policy versions across replicas
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" sends "POST /api/v1/policies" with '{"name":"Versioned","type":"PLAN","body":"package infraweave\n"}' through A
     And it answers 201
     And the answer's id names "policy"
@@ -80,9 +80,9 @@ Feature: Persisted policy management
   @op:policyCreatev2 @op:policy @op:policyUpdatev2 @op:policyUpdatev2Patch @op:policyDelete @case:denial
   Scenario: A space reader reads its policy but cannot save policy settings
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through B for token "m"
-    And the member key is space-reader on the space "legacy"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through B for token "m"
+    And the noRole key is space-reader on the space "legacy"
     And token "h" sends "POST /api/v1/policies" with '{"name":"Readable","type":"PLAN","space":"legacy","body":"package infraweave\n"}' through A
     And it answers 201
     And the answer's id names "readable"
@@ -113,7 +113,7 @@ Feature: Persisted policy management
   Scenario: Switching off policies refuses creation and conceals missing policies
     Given the installation switches off the features "policies"
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "POST /api/v1/policies" with '{"name":"Disabled","type":"PLAN","body":"package infraweave\n"}' through A
     Then it answers a 403 problem "feature-disabled"
     When token "h" sends "GET /api/v1/policies/01JAAAAAAAAAAAAAAAAAAAAAAA" through B
@@ -125,12 +125,12 @@ Feature: Persisted policy management
   Scenario: Revoking the policy entitlement refuses known policies on both replicas
     Given two infraweave servers, A and B, on one database, with an operator key
     And the operator key is exchanged through A for token "op"
-    And the home key is exchanged through B for token "h"
+    And the accountAdmin key is exchanged through B for token "h"
     And token "h" sends "POST /api/v1/policies" with '{"name":"Existing","type":"PLAN","body":"package infraweave\n"}' through A
     And it answers 201
     And the answer's id names "policy"
     When token "op" creates the tier "No policies" with the feature "spaces" through A
-    And token "op" gives the home organization the tier "No policies" through A
+    And token "op" gives the accountAdmin organization the tier "No policies" through A
     And token "op" turns billing on through A
     Then "GET /api/v1/policies/{policy}" through A with token "h" eventually answers a 403 problem "feature-not-in-tier"
     And "GET /api/v1/policies/{policy}" through B with token "h" eventually answers a 403 problem "feature-not-in-tier"
@@ -156,7 +156,7 @@ Feature: Persisted policy management
   @op:policyCreatev2 @op:policyUpdatev2 @op:spaceDelete @case:failure @case:success
   Scenario: A policy prevents deleting its owning space until it is moved
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Policy room","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And it answers 201
     And the answer's id is the space "room"
@@ -173,7 +173,7 @@ Feature: Persisted policy management
   @op:policyCreatev2 @op:policyUpdatev2 @case:failure
   Scenario: Compilation refusals preserve the stored body and engine
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" sends "POST /api/v1/policies" with '{"name":"Stable guard","type":"PLAN","body":"package infraweave\n"}' through A
     And it answers 201
     And the answer's id names "policy"
@@ -198,7 +198,7 @@ Feature: Persisted policy management
   @op:policyUpdatev2 @case:success
   Scenario: An omitted engine preserves V0 while an explicit switch recompiles under V1
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" sends "POST /api/v1/policies" with '{"name":"Legacy guard","type":"PLAN","space":"acme","engineType":"REGO_V0","body":"package infraweave\nwarn[\"legacy\"] { true }\n"}' through A
     And it answers 201
     And the answer's id names "policy"
@@ -220,7 +220,7 @@ Feature: Persisted policy management
   @op:policyCreatev2 @op:policy @case:success
   Scenario: A compiled policy persists across replicas with the intentional V1 default
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "POST /api/v1/policies" with '{"name":"Plan guard","type":"PLAN","space":"acme","labels":["prod","eu"],"body":"package infraweave\nwarn contains \"review\" if { true }\n"}' through A
     Then it answers 201
     And the answer's id names "policy"

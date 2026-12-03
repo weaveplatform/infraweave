@@ -63,7 +63,7 @@ func (f *federationSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the federation token "(\w+)" expires after the federation token "(\w+)"$`, f.later)
 	sc.Step(`^the federation token "(\w+)" is signed by the federation key "([\w.]+)"$`, f.signedBy)
 	sc.Step(`^no object in the scenario's bucket holds the federation token "(\w+)"$`, f.unstored)
-	sc.Step(`^token "(\w+)" gives the home organization a copy of the tier "([^"]+)" without "([a-z-]+)", with billing on, through ([AB])$`,
+	sc.Step(`^token "(\w+)" gives the accountAdmin organization a copy of the tier "([^"]+)" without "([a-z-]+)", with billing on, through ([AB])$`,
 		f.tierWithout)
 }
 
@@ -337,7 +337,7 @@ func filesHolding(tb testing.TB, root string, secret []byte) ([]string, int, err
 }
 
 // tierWithout creates a tier holding what tier holds but feature, gives
-// it to the home organization and turns billing on, so the organization
+// it to the accountAdmin organization and turns billing on, so the organization
 // keeps every other feature and limit the scenario uses.
 func (f *federationSteps) tierWithout(ctx context.Context, tok, tier, feature, replica string) error {
 	r, err := f.w.Do(ctx, replica, tok, http.MethodGet, "/operator/v1/tiers/"+url.PathEscape(tier), nil)
@@ -365,7 +365,7 @@ func (f *federationSteps) tierWithout(ctx context.Context, tok, tier, feature, r
 			"limits": held.Limits,
 		}, http.StatusCreated},
 		{
-			http.MethodPut, "/operator/v1/organizations/" + harness.Home.OrgSlug + "/tier",
+			http.MethodPut, "/operator/v1/organizations/" + harness.AccountAdmin.OrgSlug + "/tier",
 			map[string]string{"tier": name},
 			http.StatusOK,
 		},

@@ -81,7 +81,7 @@ type publicProjectionsPool struct {
 }
 
 // publicStacks counts the replay account's stacks that select no private
-// pool, the public pool's users as its home key reads them.
+// pool, the public pool's users as its accountAdmin key reads them.
 func (r *publicProjectionsReplay) publicStacks() (ids []string) {
 	r.t.Helper()
 	cursor := ""

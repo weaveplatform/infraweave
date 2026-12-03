@@ -33,11 +33,11 @@ func (s *featureSteps) register(sc *godog.ScenarioContext) {
 	)
 	sc.Step(`^the tier features read on the API listener (hold|lack) "([a-z-]+)"$`, s.tierFeatures)
 	sc.Step(
-		`^the home organization is on the (Free|Starter) tier with billing on, its (\d+) seats taken$`,
+		`^the accountAdmin organization is on the (Free|Starter) tier with billing on, its (\d+) seats taken$`,
 		s.seatsTaken,
 	)
 	sc.Step(
-		`^the sibling key's first use through (A|B) answers a (\d+) problem "([a-z-]+)"$`,
+		`^the otherAccount key's first use through (A|B) answers a (\d+) problem "([a-z-]+)"$`,
 		s.firstUse,
 	)
 	sc.Step(
@@ -46,16 +46,16 @@ func (s *featureSteps) register(sc *godog.ScenarioContext) {
 	)
 }
 
-// seatsTaken fills a seeded tier's seats: the home key and active members.
-// The sibling key remains unused, so its exchange would take one more seat.
+// seatsTaken fills a seeded tier's seats: the accountAdmin key and active members.
+// The otherAccount key remains unused, so its exchange would take one more seat.
 // The notification makes every replica reread billing, as an operator edit does.
 func (s *featureSteps) seatsTaken(ctx context.Context, tier string, count int) error {
 	db, err := s.w.Querier(ctx)
 	if err != nil {
 		return err
 	}
-	if err := harness.Sibling.Seed(ctx, db); err != nil {
-		return fmt.Errorf("seed the sibling tenant: %w", err)
+	if err := harness.OtherAccount.Seed(ctx, db); err != nil {
+		return fmt.Errorf("seed the otherAccount tenant: %w", err)
 	}
 	_, err = db.Query(ctx, fmt.Sprintf(`
  UPDATE organization_entitlements SET tier = '%[3]s' WHERE organization_id = '%[1]s';
@@ -66,18 +66,18 @@ func (s *featureSteps) seatsTaken(ctx context.Context, tier string, count int) e
  SELECT '%[2]s', '%[1]s', id FROM members WHERE organization_id = '%[1]s' AND login LIKE 'seat-%%';
  UPDATE billing SET enabled = true;
  SELECT pg_notify('infraweave_invalidate', 'features:billing');`,
-		harness.UUIDOf(harness.Home.Org), harness.UUIDOf(harness.Home.Account), tier, count-1))
+		harness.UUIDOf(harness.AccountAdmin.Org), harness.UUIDOf(harness.AccountAdmin.Account), tier, count-1))
 	return err //nolint:wrapcheck // the querier names the query
 }
 
-// firstUse exchanges the sibling key, which has never been used.
+// firstUse exchanges the otherAccount key, which has never been used.
 func (s *featureSteps) firstUse(ctx context.Context, name, code, slug string) error {
 	resp, err := s.w.SendThrough(ctx, name, http.MethodPost, "/api/v1/auth/token",
-		map[string]string{"id": harness.Sibling.Key, "secret": harness.Sibling.Secret()})
+		map[string]string{"id": harness.OtherAccount.Key, "secret": harness.OtherAccount.Secret()})
 	if err != nil {
 		return err
 	}
-	return harness.IsProblem(resp, "the sibling key's first use", code, slug)
+	return harness.IsProblem(resp, "the otherAccount key's first use", code, slug)
 }
 
 // namesLimit checks the last answer's limit-reached members.

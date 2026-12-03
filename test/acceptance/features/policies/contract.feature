@@ -9,8 +9,8 @@ Feature: The typed policy contract
   @op:policyContract @case:success
   Scenario: Both replicas publish a complete schema through the ordinary account controls
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through B for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through B for token "m"
     When token "h" sends "GET /.well-known/policy-contract.json" through A
     Then it answers 200
     And the policy contract answer has the shared cache and rate headers
@@ -24,7 +24,7 @@ Feature: The typed policy contract
   Scenario: The installation's policies switch refuses contract reads
     Given the installation switches off the features "policies"
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "GET /.well-known/policy-contract.json" through A
     Then it answers a 403 problem "feature-disabled"
     When token "h" sends "GET /.well-known/policy-contract.json" through B

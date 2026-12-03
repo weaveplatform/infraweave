@@ -18,8 +18,8 @@ Feature: A stack's state is rolled back as a new version, and its versions are s
   rollback names the run of the version it copies. The scenario is the
   worker of stack infra's runs, as in the backend feature: its
   configuration keeps a terraform_data resource and drops another once
-  the commit adds the file drop. The home key is space-admin on the
-  account's top space; the member key holds only the bindings a scenario
+  the commit adds the file drop. The accountAdmin key is space-admin on the
+  account's top space; the noRole key holds only the bindings a scenario
   gives it.
   ref: decision 0010
   ref: decision 0016
@@ -27,8 +27,8 @@ Feature: A stack's state is rolled back as a new version, and its versions are s
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:
@@ -91,9 +91,9 @@ Feature: A stack's state is rolled back as a new version, and its versions are s
     When token "h" sends "POST /api/v1/stacks/infra/lock" through A
     Then it answers 200
     When token "h" sends "POST /api/v1/stacks/infra/managed-state-rollback" with '{"managedStateVersionId":"{v1}"}' through B
-    Then the answer is a rollback by the home key to a version of the run "first"
+    Then the answer is a rollback by the accountAdmin key to a version of the run "first"
     And the current state version of the stack "infra" is a rollback to "v1"
-    And the audit trail holds 1 rollback of the stack "infra" by the home key
+    And the audit trail holds 1 rollback of the stack "infra" by the accountAdmin key
     And the run "first" wrote 1 state version
     When token "h" sends "GET /api/v1/stacks/infra" through A
     Then the answer's isStateRollback is 'true'
@@ -180,9 +180,9 @@ Feature: A stack's state is rolled back as a new version, and its versions are s
     Then the answer's state versions are "imported, imported"
     And the answer's 2nd state version names "v1"
     When token "h" sends "POST /api/v1/stacks/copy/managed-state-rollback" with '{"managedStateVersionId":"{v1}"}' through A
-    Then the answer is a rollback by the home key to an import by the home key
+    Then the answer is a rollback by the accountAdmin key to an import by the accountAdmin key
     And the current state version of the stack "copy" is a rollback to "v1"
-    And the audit trail holds 1 rollback of the stack "copy" by the home key
+    And the audit trail holds 1 rollback of the stack "copy" by the accountAdmin key
     When token "h" searches the state versions of the stack "copy" with '{"predicates":[{"field":"rollback","constraint":{"booleanEquals":[false]}}]}' through B
     Then the answer's state versions are "imported, imported"
     When token "h" searches the state versions of the stack "copy" with '{"predicates":[{"field":"imported","constraint":{"booleanEquals":[true]}}]}' through A
@@ -203,7 +203,7 @@ Feature: A stack's state is rolled back as a new version, and its versions are s
     When token "m" searches the state versions of the stack "infra" with '{}' through A
     Then it answers a 404 problem "not-found"
     When token "h" sends "POST /api/v1/roles" with '{"name":"Lockers","actions":["SPACE_READ","STACK_LOCK","STACK_UNLOCK"]}' through B
-    And the member key is lockers on the space "legacy"
+    And the noRole key is lockers on the space "legacy"
     When token "m" searches the state versions of the stack "infra" with '{}' through B
     Then the answer's state versions are ""
     When token "m" sends "POST /api/v1/stacks/infra/lock" through A
@@ -211,7 +211,7 @@ Feature: A stack's state is rolled back as a new version, and its versions are s
     When token "m" sends "POST /api/v1/stacks/infra/managed-state-rollback" with '{"managedStateVersionId":"01KACME0000000000000000ZZZ"}' through B
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"STACK_MANAGED_STATE_ROLLBACK"'
-    And the audit trail holds 0 rollbacks of the stack "infra" by the member key
+    And the audit trail holds 0 rollbacks of the stack "infra" by the noRole key
 
   @op:stackManagedStateRollback @case:failure
   Scenario: A rollback is refused of a stack without managed state, to its current version or one it lacks, with a body it does not take, unlocked, locked by another, or with a tracked run under way
@@ -225,7 +225,7 @@ Feature: A stack's state is rolled back as a new version, and its versions are s
     And token "h" searches the state versions of the stack "infra" with '{}' through B
     And the answer's 1st state version names "current"
     And token "h" sends "POST /api/v1/roles" with '{"name":"Rollers","actions":["SPACE_READ","STACK_LOCK","STACK_UNLOCK","STACK_MANAGED_STATE_ROLLBACK"]}' through A
-    And the member key is rollers on the space "legacy"
+    And the noRole key is rollers on the space "legacy"
     When token "h" sends "POST /api/v1/stacks/plain/managed-state-rollback" with '{"managedStateVersionId":"{current}"}' through B
     Then it answers a 409 problem "invalid-state"
     And the problem's detail names "not managed by infraweave"
@@ -257,7 +257,7 @@ Feature: A stack's state is rolled back as a new version, and its versions are s
     Then it answers a 409 problem "invalid-state"
     And the problem's detail names the run "pending"
     And the stack "infra" has 1 imported state version
-    And the audit trail holds 0 rollbacks of the stack "infra" by the home key
+    And the audit trail holds 0 rollbacks of the stack "infra" by the accountAdmin key
 
   @op:stackSearchManagedStateVersions @case:failure
   Scenario: A search of a field versions lack, a constraint its field does not take, an altered cursor, or a stack that does not exist is refused

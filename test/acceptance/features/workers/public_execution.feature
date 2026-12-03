@@ -8,7 +8,7 @@ Feature: Installation public workers execute tenant runs
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database, with an operator key and the settings '{"worker":{"public_pool":{"enabled":true}}}'
     And the operator key is exchanged through A for token "op"
-    And the home key is exchanged through B for token "h"
+    And the accountAdmin key is exchanged through B for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And token "op" sends "POST /operator/v1/public-worker-pool" with '{"certificateSigningRequest":"{csr}"}' through A
@@ -44,7 +44,7 @@ Feature: Installation public workers execute tenant runs
 
   @op:runTrigger @op:workerPoll @case:success
   Scenario: Public execution respects the Free slot ceiling and resumes waiting work after release
-    Given token "op" gives the home organization the tier "Free" through A
+    Given token "op" gives the accountAdmin organization the tier "Free" through A
     And token "op" turns billing on through A
     And the public launcher "probe" registers with the key of "csr" and the certificate "publiccert" through B
     And it answers 200

@@ -15,10 +15,10 @@ Feature: The SCIM service provider passes scim2-tester's compliance checks
 
   Scenario: scim2-tester's checks of discovery, create, read, update, delete and PATCH of users and groups pass
     Given two infraweave servers, A and B, on one database, trusting the scenario's OIDC issuers, with a standard budget of 100000
-    And the home organization has the OIDC provider "okta" at the in-process issuer, enabled with the admin login "root"
-    And the home key is exchanged through A for token "h"
-    And the home account's member has a browser session, admitted to home alone
-    And the home account's member holds organization-admin
+    And the accountAdmin organization has the OIDC provider "okta" at the in-process issuer, enabled with the admin login "root"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the accountAdmin account's member holds organization-admin
     And the browser asks through A for a CLI token sealed to a new RSA key, as token "adm"
     And token "adm" sends "POST /api/v1/scim-settings" under the idempotency key "create-1" through A
     And the answer is the SCIM client "c", with its secret

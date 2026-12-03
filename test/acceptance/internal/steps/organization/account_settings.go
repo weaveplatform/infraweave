@@ -43,9 +43,9 @@ func (s *settingsSteps) register(sc *godog.ScenarioContext) {
 		s.keyed,
 	)
 	sc.Step(`^the problem's detail names "([^"]+)"$`, s.detailNames)
-	sc.Step(`^the (home) account's audit trail holds "([a-z_.]+)"$`, s.trailHolds)
+	sc.Step(`^the (accountAdmin) account's audit trail holds "([a-z_.]+)"$`, s.trailHolds)
 	sc.Step(
-		`^the (sibling) account no longer exists, and its organization's trail holds its deletion$`,
+		`^the (otherAccount) account no longer exists, and its organization's trail holds its deletion$`,
 		s.gone,
 	)
 }

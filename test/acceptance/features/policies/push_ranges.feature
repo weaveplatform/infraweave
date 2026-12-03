@@ -8,7 +8,7 @@ Feature: Push range paths survive missing native commit collections
 
   Scenario: A real GitHub edit and revert still selects its affected stack without native commits
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a "GitHub" plan-comment stack "infra" using "terraform" with labels '[]'
     And token "h" sends "POST /api/v1/policies" with '{"name":"Touched range","type":"GIT_PUSH","body":"package infraweave\ntrack if { input.push.affected_files == [\"main.tf\"]; input.push.affected_stacks_count == 1 }\n"}' through A
     And it answers 201
@@ -22,7 +22,7 @@ Feature: Push range paths survive missing native commit collections
 
   Scenario Outline: <provider> recovers <metadata> commit data without losing intermediate reverted paths
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a "<provider>" plan-comment stack "infra" using "terraform" with labels '[]'
     And token "h" sends "POST /api/v1/policies" with '{"name":"Complete range","type":"GIT_PUSH","body":"package infraweave\ntrack if { input.push.branch == \"main\"; input.push.affected_files == [\"main.tf\"]; input.push.affected_stacks_count == 1; count(input.push.commits) == <commits>; every c in input.push.commits { c.affected_files == [\"main.tf\"]; c.hash != \"\"; c.created_at > 0; c.author != \"\"; c.message != \"\" } }\nflag contains \"pushed\"\n"}' through A
     And it answers 201

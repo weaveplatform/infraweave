@@ -13,8 +13,8 @@ Feature: Public pool account reads while PostgreSQL is down
   @op:publicWorkerPool @op:defaultPublicWorkerPoolRunnerImage @op:outgoingIPAddresses @case:failure
   Scenario: The public pool's account reads answer 503 while PostgreSQL is down
     Given a running infraweave server on a PostgreSQL of its own
-    When the home key is exchanged through A for token "seen"
-    And the home key is exchanged through A for token "unseen"
+    When the accountAdmin key is exchanged through A for token "seen"
+    And the accountAdmin key is exchanged through A for token "unseen"
     Then the viewer through A with token "seen" answers 200
     When its PostgreSQL stops
     Then "GET /api/v1/public-worker-pool" through A with token "seen" answers a 503 problem "service-unavailable"

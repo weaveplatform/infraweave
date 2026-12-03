@@ -9,7 +9,7 @@ Feature: State-scoped approval policies and run reviews
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a Gitea repository "infra" with the files:
       | main.tf | terraform {} |
     And the head of "main" of "infra" is kept as "seed"
@@ -39,8 +39,8 @@ Feature: State-scoped approval policies and run reviews
 
   @op:runReview @case:denial
   Scenario: A stack reader cannot supply a review
-    Given the member key is space-reader on the space "legacy"
-    And the member key is exchanged through B for token "m"
+    Given the noRole key is space-reader on the space "legacy"
+    And the noRole key is exchanged through B for token "m"
     When token "m" sends "POST /api/v1/stacks/infra/runs/review" with '{"run":"{run}","decision":"APPROVE"}' through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"RUN_REVIEW"'
@@ -71,8 +71,8 @@ Feature: State-scoped approval policies and run reviews
   Scenario: Two distinct reviewers race through replicas and produce one ready transition
     Given token "h" sends "PATCH /api/v1/policies/{policy}" with '{"body":"package infraweave\napprove if { count(input.reviews.current.approvals) >= 2 }\n"}' through B
     And it answers 200
-    And the member key is space-writer on the space "legacy"
-    And the member key is exchanged through A for token "m"
+    And the noRole key is space-writer on the space "legacy"
+    And the noRole key is exchanged through A for token "m"
     When tokens "h" and "m" concurrently approve run "run" through different servers
     Then token "h" eventually reads the run "run" in the state "READY" through B
 
@@ -102,8 +102,8 @@ Feature: State-scoped approval policies and run reviews
     Then it answers 200
     And the answer's state is '"QUEUED"'
     And the answer's needsApproval is 'true'
-    Given the member key is space-writer on the space "legacy"
-    And the member key is exchanged through B for token "m"
+    Given the noRole key is space-writer on the space "legacy"
+    And the noRole key is exchanged through B for token "m"
     When token "m" sends "POST /api/v1/stacks/infra/runs/review" with '{"run":"{run}","decision":"APPROVE"}' through A
     Then it answers 200
     And token "h" eventually reads the run "run" in the state "READY" through B
@@ -138,8 +138,8 @@ Feature: State-scoped approval policies and run reviews
     Then it answers 200
     And the answer's state is '"QUEUED"'
     And the answer's review decisions are "APPROVE, REJECT, APPROVE"
-    Given the member key is space-writer on the space "legacy"
-    And the member key is exchanged through A for token "m"
+    Given the noRole key is space-writer on the space "legacy"
+    And the noRole key is exchanged through A for token "m"
     When token "m" sends "POST /api/v1/stacks/infra/runs/review" with '{"run":"{run}","decision":"APPROVE"}' through B
     Then it answers 200
     And token "h" eventually reads the run "run" in the state "READY" through A

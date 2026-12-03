@@ -21,8 +21,8 @@ Feature: Every run's OIDC federation token
   an account whose tier lacks oidc-federation receives neither the
   variable nor the file and goes on. Each stack's hooks print the token
   with its dots replaced by commas, which the masker does not match, so
-  the scenario reads it. The home key is space-admin on the account's top
-  space, and the sibling key on acme-dev's. Stacks live in legacy and keep
+  the scenario reads it. The accountAdmin key is space-admin on the account's top
+  space, and the otherAccount key on acme-dev's. Stacks live in legacy and keep
   their state in infraweave; the repository's configuration has a
   terraform_data resource alone, so no provider is downloaded.
   ref: decision 0006
@@ -33,7 +33,7 @@ Feature: Every run's OIDC federation token
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database, with an operator key
     And the operator key is exchanged through A for token "op"
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:
@@ -152,7 +152,7 @@ Feature: Every run's OIDC federation token
 
   @op:runTrigger @case:success
   Scenario: Another account's run carries the audience and space path of its own slug
-    Given the sibling key is exchanged through A for token "s"
+    Given the otherAccount key is exchanged through A for token "s"
     And a certificate signing request for a P-256 key is kept as "devcsr"
     And token "s" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{devcsr}"}' through A
     And the answer's id names "devpool"
@@ -177,7 +177,7 @@ Feature: Every run's OIDC federation token
 
   @op:runTrigger @case:denial
   Scenario: A run of an account whose tier lacks oidc-federation receives neither the variable nor the file, and goes on
-    Given token "op" gives the home organization a copy of the tier "Business" without "oidc-federation", with billing on, through A
+    Given token "op" gives the accountAdmin organization a copy of the tier "Business" without "oidc-federation", with billing on, through A
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"opentofu":{}},"beforeInit":["echo \"oidc variable: ${INFRAWEAVE_OIDC_TOKEN:-unset}\"","[ -e /mnt/workspace/infraweave.oidc ] || echo \"oidc file: none\""]},"manageState":true}' through B
     When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
     And the answer's id names "run"

@@ -22,13 +22,13 @@ Feature: Provisioning members and groups through SCIM
 
   Background:
     Given two infraweave servers, A and B, on one database, trusting the scenario's OIDC issuers
-    And the home organization has the OIDC provider "okta" at the in-process issuer, enabled with the admin login "root"
-    And the home key is exchanged through A for token "h"
-    And the home account's member has a browser session, admitted to home alone
+    And the accountAdmin organization has the OIDC provider "okta" at the in-process issuer, enabled with the admin login "root"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
 
   @op:scimSettings @op:createOauthClientForSCIM @op:resetOauthClientForSCIM @op:deleteOauthClientForSCIM @case:success
   Scenario: An organization admin creates the SCIM client, which is granted tokens, resets it, which ends the old secret and tokens, and deletes it
-    Given the home account's member holds organization-admin
+    Given the accountAdmin account's member holds organization-admin
     And the browser asks through A for a CLI token sealed to a new RSA key, as token "adm"
     When token "adm" sends "POST /api/v1/scim-settings" under the idempotency key "create-1" through A
     Then it answers 201
@@ -70,14 +70,14 @@ Feature: Provisioning members and groups through SCIM
     When the browser sends "DELETE /api/v1/scim-settings" through B
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"ORGANIZATION_ADMIN"'
-    Given the home account's member holds organization-admin
+    Given the accountAdmin account's member holds organization-admin
     And the browser asks through A for a CLI token sealed to a new RSA key, as token "adm"
     And token "adm" sends "POST /api/v1/scim-settings" under the idempotency key "create-1" through A
     And the answer is the SCIM client "c", with its secret
     And the SCIM client "c" is granted token "scim" through B
     And the operator key is exchanged through A for token "op"
     When token "op" creates the tier "Gold" with the feature "account-settings" through A
-    And token "op" gives the home organization the tier "Gold" through A
+    And token "op" gives the accountAdmin organization the tier "Gold" through A
     And token "op" turns billing on through A
     Then the browser's "GET /api/v1/scim-settings" with '' through B eventually answers a 403 problem "feature-not-in-tier"
     And the problem names the feature "scim"
@@ -86,7 +86,7 @@ Feature: Provisioning members and groups through SCIM
 
   @op:scimSettings @op:createOauthClientForSCIM @op:resetOauthClientForSCIM @op:deleteOauthClientForSCIM @case:failure
   Scenario: A second client, a reset or deletion of none, and an organization with no sign-in provider are refused
-    Given the home account's member holds organization-admin
+    Given the accountAdmin account's member holds organization-admin
     And the browser asks through A for a CLI token sealed to a new RSA key, as token "adm"
     When token "adm" sends "GET /api/v1/scim-settings" through A
     Then it answers a 404 problem "not-found"
@@ -112,8 +112,8 @@ Feature: Provisioning members and groups through SCIM
     Then it answers a 422 problem "validation-failed"
 
   Scenario: Entra ID provisions an invited member and a group, deactivates, reactivates and deletes the user
-    Given the member "kim" is invited to the home account
-    And the home account's member holds organization-admin
+    Given the member "kim" is invited to the accountAdmin account
+    And the accountAdmin account's member holds organization-admin
     And the browser asks through A for a CLI token sealed to a new RSA key, as token "adm"
     And token "adm" sends "POST /api/v1/scim-settings" under the idempotency key "create-1" through A
     And the answer is the SCIM client "c", with its secret
@@ -156,7 +156,7 @@ Feature: Provisioning members and groups through SCIM
     Then it answers 204 as SCIM
 
   Scenario: Okta provisions a user by externalId, replaces it, deactivates it with a path-less PATCH and manages a group's members
-    Given the home account's member holds organization-admin
+    Given the accountAdmin account's member holds organization-admin
     And the browser asks through A for a CLI token sealed to a new RSA key, as token "adm"
     And the identity provider "okta"'s ID is "okta"
     And token "adm" sends "PATCH /api/v1/organization/identity-providers/{okta}" with '{"settings":{"scimSubject":"externalId"}}' through A
@@ -188,7 +188,7 @@ Feature: Provisioning members and groups through SCIM
     Then the sign-in answers 403 with the code "member-deactivated"
 
   Scenario: A SCIM client narrows answers to the attributes it names, and is refused writes to discovery and the removal of a required attribute
-    Given the home account's member holds organization-admin
+    Given the accountAdmin account's member holds organization-admin
     And the browser asks through A for a CLI token sealed to a new RSA key, as token "adm"
     And token "adm" sends "POST /api/v1/scim-settings" under the idempotency key "create-1" through A
     And the answer is the SCIM client "c", with its secret
@@ -218,9 +218,9 @@ Feature: Provisioning members and groups through SCIM
     And the answer leaves out "documentationUri"
 
   Scenario: A provisioned member signs in, and deactivating it ends its sessions on every replica and disables its personal keys
-    Given the home account's member holds organization-admin
+    Given the accountAdmin account's member holds organization-admin
     And the browser asks through A for a CLI token sealed to a new RSA key, as token "adm"
-    And the member "nora" is invited to the home account
+    And the member "nora" is invited to the accountAdmin account
     And token "adm" sends "POST /api/v1/scim-settings" under the idempotency key "create-1" through A
     And the answer is the SCIM client "c", with its secret
     And the SCIM client "c" is granted token "scim" through B
@@ -234,7 +234,7 @@ Feature: Provisioning members and groups through SCIM
     And the member "nora" is active with 1 identity
     When token "h" sends "GET /api/v1/managed-users/{nora}" through A
     Then the answer's scimGroupMemberships is '[]'
-    When the browser switches to the home account through A
+    When the browser switches to the accountAdmin account through A
     And the browser sends "POST /api/v1/personal-api-keys" with '{"name":"laptop"}' through B
     Then it answers 201
     And the answer's key is the key "laptop"
@@ -250,7 +250,7 @@ Feature: Provisioning members and groups through SCIM
     Then the member "nora" is active with 1 identity
 
   Scenario: A subject the SCIM client has not provisioned is refused, and signs in once the client is deleted
-    Given the home account's member holds organization-admin
+    Given the accountAdmin account's member holds organization-admin
     And the browser asks through A for a CLI token sealed to a new RSA key, as token "adm"
     And token "adm" sends "POST /api/v1/scim-settings" under the idempotency key "create-1" through A
     And the answer is the SCIM client "c", with its secret
@@ -266,7 +266,7 @@ Feature: Provisioning members and groups through SCIM
     And the member "zed" is active with 1 identity
 
   Scenario: A SCIM token works at /scim/v2 alone, which accepts no other credential and answers SCIM's errors
-    Given the home account's member holds organization-admin
+    Given the accountAdmin account's member holds organization-admin
     And the browser asks through A for a CLI token sealed to a new RSA key, as token "adm"
     And token "adm" sends "POST /api/v1/scim-settings" under the idempotency key "create-1" through A
     And the answer is the SCIM client "c", with its secret

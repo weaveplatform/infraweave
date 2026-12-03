@@ -25,11 +25,11 @@ func (s *schemeSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the inactive authorization configuration is recorded$`, s.record)
 	sc.Step(`^the saved authorization configuration is unchanged$`, s.unchanged)
 	sc.Step(`^the session view names exactly the space-admin origins "([A-Z_,]+)"$`, s.origins)
-	sc.Step(`^the home account has exactly (\d+) live sessions and (\d+) retained scheme grants$`, s.sessions)
+	sc.Step(`^the accountAdmin account has exactly (\d+) live sessions and (\d+) retained scheme grants$`, s.sessions)
 	sc.Step(`^the account records exactly (\d+) credential-free scheme audit and outbox events$`, s.events)
 	sc.Step(`^tokens "(\w+)" and "(\w+)" concurrently select LOGIN_POLICIES through A and B$`, s.concurrent)
 	sc.Step(`^exactly one scheme switch succeeds and the other caller is refused$`, s.oneWins)
-	sc.Step(`^the existing home key is exchanged without reseeding through ([AB]) for token "(\w+)"$`, s.exchange)
+	sc.Step(`^the existing accountAdmin key is exchanged without reseeding through ([AB]) for token "(\w+)"$`, s.exchange)
 	sc.Step(`^token "(\w+)" selects "(MANAGED_USERS|LOGIN_POLICIES)" with idempotency key "([^"]+)" through ([AB])$`, s.keyed)
 	sc.Step(`^the scheme switch response was replayed$`, func() error {
 		if s.w.Last().Header.Get("Idempotency-Replayed") != "true" {
@@ -78,7 +78,7 @@ func (s *schemeSteps) configuration(ctx context.Context) ([sha256.Size]byte, err
 	if err != nil {
 		return [sha256.Size]byte{}, err
 	}
-	acct := harness.Literal(harness.UUIDOf(harness.Tenants["home"].Account))
+	acct := harness.Literal(harness.UUIDOf(harness.AccountAdmin.Account))
 	parts := []string{}
 	for _, table := range []string{"role_bindings", "account_users", "managed_user_groups", "policies", "account_settings"} {
 		parts = append(parts, harness.Literal(table), `(SELECT coalesce(jsonb_agg(row ORDER BY row::text), '[]')
@@ -113,7 +113,7 @@ func (s *schemeSteps) sessions(ctx context.Context, live, retained int) error {
 	if err != nil {
 		return err
 	}
-	acct := harness.Literal(harness.UUIDOf(harness.Tenants["home"].Account))
+	acct := harness.Literal(harness.UUIDOf(harness.AccountAdmin.Account))
 	got, err := db.Query(ctx, `SELECT (SELECT count(*) FROM sessions WHERE account_id = `+acct+`
 		AND revoked_at IS NULL AND expires_at > now() AND (idle_expires_at IS NULL OR idle_expires_at > now()))::text
 		|| ',' || (SELECT count(*) FROM session_grants g JOIN sessions s ON s.id = g.session_id
@@ -133,7 +133,7 @@ func (s *schemeSteps) events(ctx context.Context, count int) error {
 	if err != nil {
 		return err
 	}
-	acct := harness.Literal(harness.UUIDOf(harness.Tenants["home"].Account))
+	acct := harness.Literal(harness.UUIDOf(harness.AccountAdmin.Account))
 	got, err := db.Query(ctx, `SELECT jsonb_build_object(
 		'audit', (SELECT count(*) FROM audit_trail_entries WHERE account_id = `+acct+`
 		AND action = 'account.update_authorization_scheme' AND body ?& ARRAY['previous','current']
@@ -208,7 +208,7 @@ func (s *schemeSteps) exchange(ctx context.Context, replica, name string) error 
 	if err != nil {
 		return err
 	}
-	token, err := harness.Tenants["home"].Exchange(ctx, c)
+	token, err := harness.AccountAdmin.Exchange(ctx, c)
 	if err != nil {
 		return err
 	}

@@ -7,7 +7,7 @@ Feature: Deprecated policy types carry an explicit migration notice
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
 
   @op:policyCreatev2 @op:policy @op:policyUpdatev2 @op:policyUpdatev2Patch @op:policyDelete @case:success @case:failure
   Scenario Outline: Known <type> policy responses retain the notice through reads, edits, compiler refusal and deletion

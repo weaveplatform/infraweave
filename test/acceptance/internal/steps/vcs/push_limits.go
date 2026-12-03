@@ -39,7 +39,7 @@ func registerPushLimitSteps(sc *godog.ScenarioContext, w *harness.World) {
 		}
 		return nil
 	})
-	sc.Step(`^the home account has (\d+) caller-attributed VCS event run limit audit entries$`,
+	sc.Step(`^the accountAdmin account has (\d+) caller-attributed VCS event run limit audit entries$`,
 		func(ctx context.Context, want int) error {
 			var count int
 			var attributed bool
@@ -48,7 +48,7 @@ AND actor_run IS NULL AND coalesce(remote_ip, '') <> '' AND event_type = 'UPDATE
 AND affected_type = 'ACCOUNT' AND affected_id = $3), true)
 FROM audit_trail_entries WHERE account_id = $1
 AND action = 'account.update_vcs_event_triggered_runs_limit'`,
-				[]any{harness.UUIDOf(harness.Home.Account), harness.Home.Key, harness.Home.Account},
+				[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.AccountAdmin.Key, harness.AccountAdmin.Account},
 				&count, &attributed); err != nil {
 				return err
 			}

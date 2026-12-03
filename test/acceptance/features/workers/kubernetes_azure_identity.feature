@@ -11,7 +11,7 @@ Feature: A worker controller signs its runs in to Azure with its own identity
   controllers hold the managed identity
   aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee on a fake platform whose issuer
   the scenario keeps as identity.azure, and reach the fake Entra ID over
-  TLS. Repositories are Gitea's; the home key is space-admin on the
+  TLS. Repositories are Gitea's; the accountAdmin key is space-admin on the
   account's top space.
   ref: decision 0006
   ref: decision 0008
@@ -19,13 +19,13 @@ Feature: A worker controller signs its runs in to Azure with its own identity
   Background:
     Given the owned Terraform Kubernetes API and namespace are ready
     And the canonical worker CRDs are established in the owned cluster
-    And a controller namespace "home" holds the home management key
+    And a controller namespace "home" holds the accountAdmin management key
     And run Pods reach the scenario's servers, and the objects they sign, through the HTTPS front
     And the installation registers an Entra application for Azure integrations
     And the launchers hold the Azure managed identity "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" and the Google service account "112233445566778899000"
     And the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And a Gitea repository "infra" with the files:

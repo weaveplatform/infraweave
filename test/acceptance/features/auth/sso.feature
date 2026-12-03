@@ -30,7 +30,7 @@ Feature: Sign-in through an organization's OIDC provider
 
   Background:
     Given two infraweave servers, A and B, on one database, trusting the scenario's OIDC issuers
-    And the home organization has the OIDC provider "okta" at the in-process issuer, enabled with the admin login "root"
+    And the accountAdmin organization has the OIDC provider "okta" at the in-process issuer, enabled with the admin login "root"
 
   Scenario: A browser signs in through the in-process issuer on one replica and is signed in on both
     Given the provider "okta" signs in "nora" next with the claims '{"preferred_username":"nora","email":"nora@example.com","email_verified":true,"groups":["ops","dev"]}'
@@ -42,7 +42,7 @@ Feature: Sign-in through an organization's OIDC provider
     And the viewer through A in the browser answers 200
 
   Scenario: A browser signs in through navikt's issuer
-    Given the home organization has the OIDC provider "nav" at the navikt issuer, enabled with the admin login "root"
+    Given the accountAdmin organization has the OIDC provider "nav" at the navikt issuer, enabled with the admin login "root"
     And the provider "nav" signs in "nora-sub" next with the claims '{"email":"nora@example.com","email_verified":true,"groups":["ops"]}'
     When the browser signs in through the provider "nav" at A
     Then the browser's session is "nora@example.com"'s, signed in through "nav" with the teams "ops"
@@ -134,12 +134,12 @@ Feature: Sign-in through an organization's OIDC provider
     Then the sign-in answers 400 with the code "invalid-request"
 
   Scenario: A pending member becomes active, enters the account on the other replica, and a second sign-in replaces the first
-    Given "carol" is a pending member of the home account
+    Given "carol" is a pending member of the accountAdmin account
     And the provider "okta" signs in "carol-sub" next with the claims '{"preferred_username":"carol"}'
     When the browser signs in through the provider "okta" at A
     Then the member "carol" is active with 1 identity
-    When the browser switches to the home account through B
-    Then the account read through A in the browser is the home account
+    When the browser switches to the accountAdmin account through B
+    Then the account read through A in the browser is the accountAdmin account
     Given the provider "okta" signs in "carol-sub" next with the claims '{"preferred_username":"carol"}'
     When the browser signs in through the provider "okta" at B
     Then the browser's ended cookie answers 401 at the viewer through A within a second
@@ -160,7 +160,7 @@ Feature: Sign-in through an organization's OIDC provider
     When the browser signs in through the provider "okta" at A
     And the browser sends "GET /api/v1/organization/identity-providers" through B
     Then it answers 200
-    Given the home organization has the OIDC provider "entra" at the in-process issuer, disabled
+    Given the accountAdmin organization has the OIDC provider "entra" at the in-process issuer, disabled
     When the browser starts signing in through the provider "entra" at A
     Then the sign-in answers 404 with the code "not-found"
     Given the provider "entra" signs in "ada-sub" next with the claims '{"preferred_username":"ada"}'
@@ -168,7 +168,7 @@ Feature: Sign-in through an organization's OIDC provider
     And the provider sends the browser back to A
     Then the sign-in sends the browser to "/"
     And the provider "entra" is enabled with the admin login "ada"
-    And the home organization's trail holds 1 "identity_provider.enable" entry
+    And the accountAdmin organization's trail holds 1 "identity_provider.enable" entry
     When the browser sends "GET /api/v1/organization/identity-providers" through B
     Then it answers 200
     Given the provider "okta" signs in "nora" next with the claims '{"preferred_username":"nora"}'
@@ -181,7 +181,7 @@ Feature: Sign-in through an organization's OIDC provider
   Scenario: A tier without oidc-sso refuses a sign-in's start
     Given the operator key is exchanged through A for token "op"
     When token "op" creates the tier "Gold" with the feature "organization" through A
-    And token "op" gives the home organization the tier "Gold" through A
+    And token "op" gives the accountAdmin organization the tier "Gold" through A
     And token "op" turns billing on through A
     Then starting a sign-in through the provider "okta" at B eventually answers 403 with the code "feature-not-in-tier"
 
@@ -203,8 +203,8 @@ Feature: Sign-in through an organization's OIDC provider
 
   @op:oidcSettings @op:oidcCreate @op:oidcUpdate @op:oidcDelete @op:hasSSO @case:success
   Scenario: An organization admin replaces the OIDC settings, enables them with a first sign-in, maps the groups claim and unlinks single sign-on
-    Given the home account's member has a browser session, admitted to home alone
-    And the home account's member holds organization-admin
+    Given the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the accountAdmin account's member holds organization-admin
     And the browser asks through A for a CLI token sealed to a new RSA key, as token "adm"
     When token "adm" sends "GET /api/v1/has-sso" through B
     Then the answer is 'true'
@@ -228,7 +228,7 @@ Feature: Sign-in through an organization's OIDC provider
     When the browser starts signing in through the provider "nav" at B with "purpose=enable"
     And the provider sends the browser back to A
     Then the sign-in sends the browser to "/"
-    And the home organization's trail holds 1 "identity_provider.enable" entry
+    And the accountAdmin organization's trail holds 1 "identity_provider.enable" entry
     When token "adm" sends "GET /api/v1/has-sso" through B
     Then the answer is 'true'
     When token "adm" sends "GET /api/v1/oidc/settings" through A
@@ -262,7 +262,7 @@ Feature: Sign-in through an organization's OIDC provider
 
   @op:oidcSettings @op:oidcCreate @op:oidcUpdate @op:oidcDelete @op:hasSSO @case:denial
   Scenario: An account admin without the organization role is refused every single sign-on operation, and a tier without oidc-sso refuses the OIDC settings
-    Given the home account's member has a browser session, admitted to home alone
+    Given the accountAdmin account's member has a browser session, admitted to accountAdmin alone
     When the browser sends "GET /api/v1/oidc/settings" through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"ORGANIZATION_ADMIN"'
@@ -275,11 +275,11 @@ Feature: Sign-in through an organization's OIDC provider
     When the browser sends "DELETE /api/v1/oidc" through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"ORGANIZATION_ADMIN"'
-    And the home organization's trail holds 0 "identity_provider.delete" entries
-    Given the home account's member holds organization-admin
+    And the accountAdmin organization's trail holds 0 "identity_provider.delete" entries
+    Given the accountAdmin account's member holds organization-admin
     And the operator key is exchanged through A for token "op"
     When token "op" creates the tier "Gold" with the feature "account-settings" through A
-    And token "op" gives the home organization the tier "Gold" through A
+    And token "op" gives the accountAdmin organization the tier "Gold" through A
     And token "op" turns billing on through A
     Then the browser's "GET /api/v1/oidc/settings" with '' through B eventually answers a 403 problem "feature-not-in-tier"
     And the problem names the feature "oidc-sso"
@@ -288,8 +288,8 @@ Feature: Sign-in through an organization's OIDC provider
 
   @op:oidcSettings @op:oidcCreate @op:oidcUpdate @op:oidcDelete @op:hasSSO @case:failure
   Scenario: A second OIDC provider, a bad host, an invalid claim mapping and missing settings are refused, and an organization token is no credential
-    Given the home account's member has a browser session, admitted to home alone
-    And the home account's member holds organization-admin
+    Given the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the accountAdmin account's member holds organization-admin
     When the browser sends "POST /api/v1/oidc" with '{"identityProviderHost":"{okta issuer}","clientId":"other","clientCredentials":"s"}' through A
     Then it answers a 409 problem "already-exists"
     When the browser sends "POST /api/v1/oidc" with '{"identityProviderHost":"http://acme.okta.com","clientId":"a","clientCredentials":"s"}' through B
@@ -318,7 +318,7 @@ Feature: Sign-in through an organization's OIDC provider
     Then it answers a 404 problem "not-found"
     When the browser sends "DELETE /api/v1/oidc" through A
     Then it answers a 404 problem "not-found"
-    And the home organization's trail holds 0 "identity_provider.create" entries
+    And the accountAdmin organization's trail holds 0 "identity_provider.create" entries
     When the browser sends "GET /api/v1/has-sso" through B
     Then the answer is 'false'
     When the browser creates the organization key "k" through A

@@ -15,7 +15,7 @@ Feature: Signed state upload and download URLs
   imports nothing. A real server's clock cannot be moved, so time passes
   for a URL by signing its token again with an earlier expiry, under the
   scenario's keyring, and for an upload by moving its creation and expiry
-  back. The home key is space-admin on the account's top space; the member
+  back. The accountAdmin key is space-admin on the account's top space; the noRole
   key holds only the bindings a scenario gives it. Stack infra keeps its
   state with external state access on, closed keeps it with access off,
   and plain does not keep it.
@@ -24,8 +24,8 @@ Feature: Signed state upload and download URLs
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy","vendorConfig":{"terraform":{"externalStateAccessEnabled":true}}},"manageState":true}' through A
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Closed","repository":"infra","branch":"main","space":"legacy"},"manageState":true}' through B
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Plain","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
@@ -43,7 +43,7 @@ Feature: Signed state upload and download URLs
 
   @op:stateUploadUrl @case:denial
   Scenario: A caller without STACK_MANAGED_STATE_IMPORT signs no upload URL
-    Given the member key is space-writer on the space "legacy"
+    Given the noRole key is space-writer on the space "legacy"
     When token "m" sends "POST /api/v1/state/upload-url" with '{}' through B
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"STACK_MANAGED_STATE_IMPORT"'
@@ -62,12 +62,12 @@ Feature: Signed state upload and download URLs
 
   @op:stateDownloadUrl @case:denial
   Scenario: A caller needs STACK_STATE_DOWNLOAD and STACK_STATE_READ to sign a download URL
-    Given the member key is space-reader on the space "legacy"
+    Given the noRole key is space-reader on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/state/download-url" with '{}' through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"STACK_STATE_DOWNLOAD"'
     Given token "h" sends "POST /api/v1/roles" with '{"name":"State Downloaders","actions":["SPACE_READ","STACK_STATE_DOWNLOAD"]}' through B
-    And the member key is state-downloaders on the space "legacy"
+    And the noRole key is state-downloaders on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/state/download-url" with '{}' through B
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"STACK_STATE_READ"'

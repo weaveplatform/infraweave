@@ -18,7 +18,7 @@ Feature: Runs sign in to Azure with the identity their worker holds
   aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee and the service account
   112233445566778899000, on a fake platform whose issuers the scenario
   keeps as identity.azure and identity.google. The hooks exchange the
-  token at the fake Entra ID as the azurerm provider does. The home key
+  token at the fake Entra ID as the azurerm provider does. The accountAdmin key
   is space-admin on the account's top space; stacks live in legacy, keep
   their state in infraweave and run on the pool, whose launcher is real.
   ref: decision 0006
@@ -29,7 +29,7 @@ Feature: Runs sign in to Azure with the identity their worker holds
     And the launchers hold the Azure managed identity "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" and the Google service account "112233445566778899000"
     And the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And Entra ID serves the run containers too, verifying federation tokens against the issuer through B
     And a certificate signing request for a P-256 key is kept as "csr"

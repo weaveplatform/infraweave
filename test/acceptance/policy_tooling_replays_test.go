@@ -28,7 +28,7 @@ func registerPolicyToolingCaptureReplays(
 Feature: Captured policy catalogue
   Scenario: ` + name + `
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     Then token "h" pages all captured policy templates through B
 `)
 		(*workers).Run(t, "policy-catalogue", contents, []string{name})
@@ -106,7 +106,7 @@ func loginToolingReplayFeature(t *testing.T) ([]byte, []string) {
 		body = strings.Replace(body, "package spacelift", "package infraweave", 1)
 		// Captured virtual-user identity and root alias map to this real
 		// secret key's documented native LOGIN facts; raw captures stay intact.
-		body = strings.ReplaceAll(body, "api::01K00000000000000000000010", harness.Member.Key)
+		body = strings.ReplaceAll(body, "api::01K00000000000000000000010", harness.NoRole.Key)
 		body = strings.ReplaceAll(body, `roles["root"]`, `roles["acme"]`)
 		input := map[string]string{"name": "login session contract recorded LOGIN control", "body": body, "engineType": "REGO_V1"}
 		if i == 0 {
@@ -123,33 +123,33 @@ func loginToolingReplayFeature(t *testing.T) ([]byte, []string) {
 Feature: Recorded LOGIN tooling contract
   Scenario: %s
     Given two infraweave servers, A and B, on one database
-    And the home account lets API keys manage API keys
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through B for token "before"
+    And the accountAdmin account lets API keys manage API keys
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through B for token "before"
     When token "h" sends "POST /api/v1/policies" with '%s' through A
     Then it answers 201
     And the answer's id names "guard"
     When token "h" sends "POST /api/v1/account/update-authorization-scheme" with '{"schema":"LOGIN_POLICIES"}' through B
     Then it answers 200
     And the viewer through A with token "before" answers 401 within a second
-    And the member key is exchanged through A for token "allowed"
+    And the noRole key is exchanged through A for token "allowed"
     And token "allowed"'s read of the space "acme" through B allows exactly the role "space-writer"'s actions
     When token "h" sends "PUT /api/v1/policies/{guard}" with '%s' through A
     Then it answers 200
     And the viewer through B with token "allowed" answers 401 within a second
-    And the member key is exchanged through B for token "fresh"
+    And the noRole key is exchanged through B for token "fresh"
     And token "fresh"'s read of the space "acme" through A allows exactly the role "space-writer"'s actions
     When token "h" sends "PUT /api/v1/policies/{guard}" with '%s' through B
     Then it answers 200
     And the LOGIN caller's permission rows are recorded as "before-deny"
-    And exchanging the member key through A answers a 403 problem "forbidden"
+    And exchanging the noRole key through A answers a 403 problem "forbidden"
     And the LOGIN caller's permission rows still match "before-deny"
     And policy "guard" has 3 committed LOGIN evaluations without run effects
     When token "h" sends "POST /api/v1/account/update-authorization-scheme" with '{"schema":"MANAGED_USERS"}' through A
     Then it answers 200
     When token "h" sends "DELETE /api/v1/api-keys/01KACME000000000000000000A" through B
     Then it answers 200
-    And exchanging the member key through A answers a 401 problem "unauthenticated"
+    And exchanging the noRole key through A answers a 401 problem "unauthenticated"
     And token "h" sends "GET /api/v1/api-keys/01KACME000000000000000000A" through A
     And it answers a 404 problem "not-found"
     And token "h" sends "DELETE /api/v1/policies/{guard}" through B

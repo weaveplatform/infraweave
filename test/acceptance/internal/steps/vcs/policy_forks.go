@@ -57,7 +57,7 @@ func (s *eventSteps) nativeFork(ctx context.Context, name string) error {
 	err := s.comments.w.Row(
 		ctx,
 		`SELECT EXISTS(SELECT 1 FROM vcs_prepared_events p JOIN vcs_deliveries d ON d.account_id=p.account_id AND d.id=p.delivery_id WHERE d.account_id=$1 AND d.integration_id=$2 AND d.delivery_id=$3 AND p.event#>>'{request,snapshot,request,fork}'='true' AND p.event#>>'{request,snapshot,headRepository,id}'<>p.event#>>'{request,snapshot,baseRepository,id}' AND p.event#>>'{request,snapshot,head}'=$4)`,
-		[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(s.comments.fixture.integration), s.deliveries[name], s.comments.w.IDs["seed"]},
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(s.comments.fixture.integration), s.deliveries[name], s.comments.w.IDs["seed"]},
 		&frozen,
 	)
 	if err != nil {

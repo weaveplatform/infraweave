@@ -64,7 +64,7 @@ func (w *World) Send(ctx context.Context, method, listener, path string) (Respon
 }
 
 // replica is the client of the named server's API listener, A or B, which
-// holds the home tenant's token.
+// holds the accountAdmin tenant's token.
 func (w *World) replica(name string) *sdk.Client {
 	if name == "B" {
 		return w.APIs[1]
@@ -413,9 +413,9 @@ func (w *World) SealBody(ctx context.Context, key string, body []byte) ([]byte, 
 }
 
 // ScenarioCaller is the caller every scenario's requests count against:
-// the home tenant's key, whose token the scenario's clients hold.
-var ScenarioCaller = Home.caller()
+// the accountAdmin tenant's key, whose token the scenario's clients hold.
+var ScenarioCaller = AccountAdmin.caller()
 
 // ScenarioReplayCaller qualifies fixture-seeded replay rows and their sealing
 // identity without changing the actor-only rate/disabled-caller controls.
-var ScenarioReplayCaller = "account/" + Home.Account + "/" + Home.caller()
+var ScenarioReplayCaller = "account/" + AccountAdmin.Account + "/" + AccountAdmin.caller()

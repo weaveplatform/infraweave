@@ -74,7 +74,7 @@ func (s *oauthSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the browser reads the request through ([AB])$`, s.readRequest)
 	sc.Step(`^the request names the redirect host "([^"]+)" and the scopes "([^"]+)"$`, s.requestIs)
 	sc.Step(
-		`^the browser (approves|denies) the request(?: for the (home|sibling) account)? through ([AB])$`,
+		`^the browser (approves|denies) the request(?: for the (accountAdmin|otherAccount) account)? through ([AB])$`,
 		s.decide,
 	)
 	sc.Step(`^the browser is sent to "([^"]+)" with a code and the client's state$`, s.withCode)
@@ -92,7 +92,7 @@ func (s *oauthSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^it holds a new refresh token and a new access token$`, s.rotated)
 	sc.Step(`^the token endpoint answers "([a-z_]+)"$`, s.tokenRefused)
 	sc.Step(
-		`^the home account's sessions through ([AB]) with token "(\w+)" (list|leave out) the grant$`,
+		`^the accountAdmin account's sessions through ([AB]) with token "(\w+)" (list|leave out) the grant$`,
 		s.sessionsList,
 	)
 	sc.Step(`^the OAuth grant retains original LOGIN facts and its own account-scoped permissions$`, s.loginGrant)
@@ -288,9 +288,9 @@ func (s *oauthSteps) decide(ctx context.Context, verb, acct, replica string) err
 	path := "/api/v1/auth/oauth/requests/" + s.request + "/deny"
 	var body any
 	if verb == "approves" {
-		id := harness.Home.Account
-		if acct == "sibling" {
-			id = harness.Sibling.Account
+		id := harness.AccountAdmin.Account
+		if acct == "otherAccount" {
+			id = harness.OtherAccount.Account
 		}
 		path = strings.TrimSuffix(path, "/deny") + "/approve"
 		body = map[string]string{"account": id}
@@ -429,7 +429,7 @@ func (s *oauthSteps) tokenRefused(code string) error {
 	return nil
 }
 
-// sessionsList checks whether the home account's sessions name the grant,
+// sessionsList checks whether the accountAdmin account's sessions name the grant,
 // the access token's jti.
 func (s *oauthSteps) sessionsList(ctx context.Context, replica, name, verb string) error {
 	c, err := s.claims()

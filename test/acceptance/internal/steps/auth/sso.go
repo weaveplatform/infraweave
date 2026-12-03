@@ -23,7 +23,7 @@ import (
 	"github.com/weaveplatform/infraweave/test/deps"
 )
 
-// ssoSteps sign the scenario's browser in to the home organization through
+// ssoSteps sign the scenario's browser in to the accountAdmin organization through
 // its OIDC providers, with infraweave as the relying party: each provider
 // is an issuer of the scenario's own, the in-process issuer, whose faults
 // a step chooses, or an issuer in the shared navikt container, whose
@@ -46,11 +46,11 @@ type ssoSteps struct {
 	callback *url.URL
 	// logoutToken is the last back-channel logout token sent.
 	logoutToken string
-	// counted is the home organization's live members when last counted.
+	// counted is the accountAdmin organization's live members when last counted.
 	counted int
 }
 
-// ssoProvider is a provider of the home organization and its issuer.
+// ssoProvider is a provider of the accountAdmin organization and its issuer.
 type ssoProvider struct {
 	id, client, issuer string
 	local              bool
@@ -71,7 +71,7 @@ func (s *ssoSteps) register(sc *godog.ScenarioContext) {
 			`( and SAML identity provider)?(?:, with an? (expensive|standard) budget of (\d+))?$`,
 		s.servers,
 	)
-	sc.Step(`^the home organization has the OIDC provider "(\w+)" at the (in-process|navikt) issuer, (enabled with the admin login "[^"]+"|disabled)$`, s.provider)
+	sc.Step(`^the accountAdmin organization has the OIDC provider "(\w+)" at the (in-process|navikt) issuer, (enabled with the admin login "[^"]+"|disabled)$`, s.provider)
 	sc.Step(`^(the browser|token "\w+") creates the OIDC settings "(\w+)" at the (in-process|navikt) issuer through ([AB])$`,
 		s.createSettings)
 	sc.Step(`^the provider "(\w+)" takes the subject from the claim "(\w+)"$`, s.subjectClaim)
@@ -89,7 +89,7 @@ func (s *ssoSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the browser's session is "([^"]+)"'s, signed in through "(\w+)" with the teams "([^"]*)"$`, s.sessionIs)
 	sc.Step(`^no session was signed in through "(\w+)"$`, s.noSession)
 	sc.Step(`^no live session is signed in through "(\w+)"$`, s.noLiveSession)
-	sc.Step(`^"([^"]+)" is a (pending|deactivated) member of the home account$`, s.memberOf)
+	sc.Step(`^"([^"]+)" is a (pending|deactivated) member of the accountAdmin account$`, s.memberOf)
 	sc.Step(`^the member "([^"]+)" is (active|pending|deactivated) with (\d+) identit(?:y|ies)$`, s.memberIs)
 	sc.Step(`^the member "([^"]+)" is deactivated$`, s.deactivate)
 	sc.Step(`^the provider "(\w+)" is enabled with the admin login "([^"]+)"$`, s.enabled)
@@ -141,7 +141,7 @@ func (s *ssoSteps) servers(ctx context.Context, withSAML, class, budget string) 
 
 // serve starts the scenario's two servers trusting the certificates in
 // pems through auth.oidc_api_keys.ca_file, with the operator key and the
-// budget of class budget names, and seeds the home and sibling tenants.
+// budget of class budget names, and seeds the accountAdmin and otherAccount tenants.
 func (s *ssoSteps) serve(ctx context.Context, class, budget string, pems []byte) error {
 	w := s.w
 	ca := filepath.Join(w.Dir, "oidc-ca.pem")
@@ -168,7 +168,7 @@ func (s *ssoSteps) serve(ctx context.Context, class, budget string, pems []byte)
 	if err != nil {
 		return err
 	}
-	for _, t := range []harness.Tenant{harness.Home, harness.Sibling} {
+	for _, t := range []harness.Tenant{harness.AccountAdmin, harness.OtherAccount} {
 		if err := t.Seed(ctx, db); err != nil {
 			return err //nolint:wrapcheck // names the query
 		}
@@ -199,7 +199,7 @@ func (s *ssoSteps) newProvider(name, where string) *ssoProvider {
 	return p
 }
 
-// keep registers p as the provider name of the home organization.
+// keep registers p as the provider name of the accountAdmin organization.
 func (s *ssoSteps) keep(name string, p *ssoProvider) {
 	if s.ps == nil {
 		s.ps = map[string]*ssoProvider{}
@@ -208,7 +208,7 @@ func (s *ssoSteps) keep(name string, p *ssoProvider) {
 	s.w.IDs[name] = p.id
 }
 
-// provider seeds an OIDC provider of the home organization at an issuer of
+// provider seeds an OIDC provider of the accountAdmin organization at an issuer of
 // its own, its secret sealed as the API seals it, and registers its client
 // there.
 func (s *ssoSteps) provider(ctx context.Context, name, where, state string) error {
@@ -237,7 +237,7 @@ func (s *ssoSteps) provider(ctx context.Context, name, where, state string) erro
 			kind, name, settings, secret_sealed, is_default, enabled_at, admin_login)
 		VALUES ('%s', '%s', 'OIDC', %s, %s, '\x%s',
 			NOT EXISTS (SELECT 1 FROM identity_providers WHERE kind = 'OIDC'), %s, %s)`,
-		harness.UUIDOf(harness.Home.Org), harness.UUIDOf(p.id), harness.Literal(name),
+		harness.UUIDOf(harness.AccountAdmin.Org), harness.UUIDOf(p.id), harness.Literal(name),
 		harness.Literal(string(settings)), hex.EncodeToString(sealed), enabled, admin)); err != nil {
 		return err //nolint:wrapcheck // names the query
 	}
@@ -245,7 +245,7 @@ func (s *ssoSteps) provider(ctx context.Context, name, where, state string) erro
 	return nil
 }
 
-// createSettings creates the home organization's OIDC settings through
+// createSettings creates the accountAdmin organization's OIDC settings through
 // the SSO tag at an issuer of their own, with the client the issuer
 // registers. A created provider is the organization's default OIDC
 // provider, which the steps then sign in through by its ID; a refusal is
@@ -267,7 +267,7 @@ func (s *ssoSteps) createSettings(ctx context.Context, who, name, where, replica
 	var id kernel.ULID
 	if err := s.w.Row(ctx, `SELECT id FROM identity_providers
 		WHERE organization_id = $1 AND kind = 'OIDC' AND is_default`,
-		[]any{harness.UUIDOf(harness.Home.Org)}, &id); err != nil {
+		[]any{harness.UUIDOf(harness.AccountAdmin.Org)}, &id); err != nil {
 		return err //nolint:wrapcheck // names the query
 	}
 	p.id = id.String()
@@ -348,7 +348,7 @@ func (s *ssoSteps) startAt(ctx context.Context, name, replica, query string) err
 	if err != nil {
 		return err
 	}
-	path := "/auth/login/" + harness.Home.OrgSlug + "/" + p.id
+	path := "/auth/login/" + harness.AccountAdmin.OrgSlug + "/" + p.id
 	if query != "" {
 		path += "?" + query
 	}
@@ -532,21 +532,21 @@ func (s *ssoSteps) noLiveSession(ctx context.Context, name string) error {
 	return nil
 }
 
-// memberOf seeds a member of the home organization under login, admitted
-// to the home account.
+// memberOf seeds a member of the accountAdmin organization under login, admitted
+// to the accountAdmin account.
 func (s *ssoSteps) memberOf(ctx context.Context, login, status string) error {
 	_, err := s.w.Query(ctx, fmt.Sprintf(`WITH m AS (
 			INSERT INTO members (organization_id, id, login, name, email, status)
 			VALUES ('%[1]s', gen_random_uuid(), %[2]s, %[2]s, '', '%[3]s') RETURNING id)
 		INSERT INTO account_users (account_id, organization_id, member_id)
 			SELECT '%[4]s', '%[1]s', id FROM m`,
-		harness.UUIDOf(harness.Home.Org), harness.Literal(login), status, harness.UUIDOf(harness.Home.Account)))
+		harness.UUIDOf(harness.AccountAdmin.Org), harness.Literal(login), status, harness.UUIDOf(harness.AccountAdmin.Account)))
 	return err //nolint:wrapcheck // names the query
 }
 
 func (s *ssoSteps) deactivate(ctx context.Context, login string) error {
 	_, err := s.w.Query(ctx, fmt.Sprintf(`UPDATE members SET status = 'deactivated'
-		WHERE organization_id = '%s' AND login = %s`, harness.UUIDOf(harness.Home.Org), harness.Literal(login)))
+		WHERE organization_id = '%s' AND login = %s`, harness.UUIDOf(harness.AccountAdmin.Org), harness.Literal(login)))
 	return err //nolint:wrapcheck // names the query
 }
 
@@ -556,7 +556,7 @@ func (s *ssoSteps) memberIs(ctx context.Context, login, status string, identitie
 	if err := s.w.Row(ctx, `SELECT m.status, (SELECT count(*) FROM member_identities i
 			WHERE i.organization_id = m.organization_id AND i.member_id = m.id)
 		FROM members m WHERE m.organization_id = $1 AND m.login = $2`,
-		[]any{harness.UUIDOf(harness.Home.Org), login}, &got, &n); err != nil {
+		[]any{harness.UUIDOf(harness.AccountAdmin.Org), login}, &got, &n); err != nil {
 		return err //nolint:wrapcheck // names the query
 	}
 	if got != status || n != identities {

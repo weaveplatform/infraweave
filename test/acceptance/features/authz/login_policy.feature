@@ -7,8 +7,8 @@ Feature: Account entry evaluates LOGIN policies before issuing authorization
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through B for token "before"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through B for token "before"
 
   @op:apiKeyUser @case:denial
   Scenario: A denying LOGIN policy refuses a valid non-root API key on both replicas
@@ -16,8 +16,8 @@ Feature: Account entry evaluates LOGIN policies before issuing authorization
     And it answers 201
     And token "h" sends "POST /api/v1/account/update-authorization-scheme" with '{"schema":"LOGIN_POLICIES"}' through B
     And it answers 200
-    Then exchanging the member key through A answers a 403 problem "forbidden"
-    And exchanging the member key through B answers a 403 problem "forbidden"
+    Then exchanging the noRole key through A answers a 403 problem "forbidden"
+    And exchanging the noRole key through B answers a 403 problem "forbidden"
 
   @op:apiKeyUser @case:success
   Scenario: LOGIN grants authorize a non-root key through the actual issued session
@@ -25,7 +25,7 @@ Feature: Account entry evaluates LOGIN policies before issuing authorization
     And it answers 201
     And token "h" sends "POST /api/v1/account/update-authorization-scheme" with '{"schema":"LOGIN_POLICIES"}' through B
     And it answers 200
-    When the member key is exchanged through A for token "allowed"
+    When the noRole key is exchanged through A for token "allowed"
     Then token "allowed"'s read of the space "legacy" through B allows exactly the role "space-reader"'s actions
     And token "allowed"'s read of the space "acme" through A is not found
 
@@ -35,7 +35,7 @@ Feature: Account entry evaluates LOGIN policies before issuing authorization
     And it answers 201
     And token "h" sends "POST /api/v1/account/update-authorization-scheme" with '{"schema":"LOGIN_POLICIES"}' through B
     And it answers 200
-    When the existing home key is exchanged without reseeding through A for token "root"
+    When the existing accountAdmin key is exchanged without reseeding through A for token "root"
     Then token "root"'s read of the space "acme" through B allows exactly the role "space-admin"'s actions
     When token "h" lists the API keys with access to the space "acme" through A
     Then the answer lists 1 holder
@@ -63,9 +63,9 @@ Feature: Account entry evaluates LOGIN policies before issuing authorization
     And the answer's id names "guard"
     And token "h" sends "POST /api/v1/account/update-authorization-scheme" with '{"schema":"LOGIN_POLICIES"}' through A
     And it answers 200
-    And the member key is exchanged through B for token "peer"
+    And the noRole key is exchanged through B for token "peer"
     And token "peer"'s read of the space "legacy" through A allows exactly the role "space-reader"'s actions
-    And the sibling key is exchanged through B for token "s"
+    And the otherAccount key is exchanged through B for token "s"
     When token "h" sends "PUT /api/v1/policies/{guard}" with '{"name":"Entry now refused","body":"package infraweave\ndeny := true\n"}' through A
     Then it answers 200
     And the viewer through B with token "peer" answers 401 within a second
@@ -73,7 +73,7 @@ Feature: Account entry evaluates LOGIN policies before issuing authorization
     And the viewer through A with token "h" answers 200
     And the viewer through B with token "h" answers 200
     And the viewer through A with token "s" answers 200
-    And exchanging the member key through B answers a 403 problem "forbidden"
+    And exchanging the noRole key through B answers a 403 problem "forbidden"
 
   @policy-login-change @op:policyCreatev2 @op:policyDelete @case:success
   Scenario: Creating and deleting active LOGIN policies invalidates old peer credentials without ending the editor
@@ -81,14 +81,14 @@ Feature: Account entry evaluates LOGIN policies before issuing authorization
     And it answers 201
     And token "h" sends "POST /api/v1/account/update-authorization-scheme" with '{"schema":"LOGIN_POLICIES"}' through B
     And it answers 200
-    And the member key is exchanged through A for token "peer"
+    And the noRole key is exchanged through A for token "peer"
     And the viewer through B with token "peer" answers 200
     When token "h" sends "POST /api/v1/policies" with '{"name":"Another entry rule","type":"LOGIN","body":"package infraweave\nallow := true\n"}' through B
     Then it answers 201
     And the answer's id names "another"
     And the viewer through A with token "peer" answers 401 within a second
     And the viewer through B with token "peer" answers 401
-    And the member key is exchanged through B for token "fresh"
+    And the noRole key is exchanged through B for token "fresh"
     And the viewer through A with token "fresh" answers 200
     When token "h" sends "DELETE /api/v1/policies/{another}" through A
     Then it answers 200

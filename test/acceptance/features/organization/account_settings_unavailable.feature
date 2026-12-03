@@ -10,7 +10,7 @@ Feature: Account settings while PostgreSQL is down
   @op:personalApiKeysEnabled @op:accountRequestPersonalApiKeysEnabling @op:awarenessSourceSurvey @case:failure
   Scenario: The settings a member reads answer 503 while PostgreSQL is down
     Given a running infraweave server on a PostgreSQL of its own
-    When the home key is exchanged through A for token "admin"
+    When the accountAdmin key is exchanged through A for token "admin"
     Then the viewer through A with token "admin" answers 200
     When its PostgreSQL stops
     Then "GET /api/v1/personal-api-keys-enabled" through A with token "admin" answers a 503 problem "service-unavailable"
@@ -20,8 +20,8 @@ Feature: Account settings while PostgreSQL is down
   @op:apiKeysManageableByNonHumans @op:apiKeysManagedByNonAdmins @op:accountToggleAPIKeyManagementFromNonHumans @case:failure
   Scenario: Who manages API keys answers 503 while PostgreSQL is down
     Given a running infraweave server on a PostgreSQL of its own
-    And the home account's member has a browser session, admitted to home alone
-    When the home key is exchanged through A for token "admin"
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    When the accountAdmin key is exchanged through A for token "admin"
     Then the viewer through A with token "admin" answers 200
     And the viewer through A in the browser answers 200
     When its PostgreSQL stops

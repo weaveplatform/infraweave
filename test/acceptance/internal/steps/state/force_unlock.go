@@ -90,7 +90,7 @@ func (s *forceUnlockSteps) locksAre(ctx context.Context, which string) error {
 	var got string
 	if err := s.w.Row(ctx, `SELECT coalesce(string_agg(lock_id || ':' || run_id::text, ',' ORDER BY lock_id), '')
   FROM `+table+` WHERE account_id = $1 AND stack_id = $2 AND workspace = ''`,
-		[]any{harness.UUIDOf(harness.Home.Account), s.stack}, &got); err != nil {
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), s.stack}, &got); err != nil {
 		return err
 	}
 	want := make([]string, len(s.locks))
@@ -152,7 +152,7 @@ func (s *forceUnlockSteps) audited(ctx context.Context, task, which string) erro
 	id := s.w.IDs[task]
 	query := `SELECT count(*) FROM audit_trail_entries WHERE account_id = $1
   AND action = 'stack.state_lock_break' AND actor_run = $2`
-	args := []any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(id)}
+	args := []any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(id)}
 	if err := deps.Eventually(ctx, "the task's force-unlock audit entry", func(ctx context.Context) (bool, error) {
 		err := s.w.Row(ctx, query, args, &got)
 		return got == want, err
@@ -167,7 +167,7 @@ func (s *forceUnlockSteps) audited(ctx context.Context, task, which string) erro
   WHERE account_id = $1 AND action = 'stack.state_lock_break' AND actor_run = $2
   AND actor_username = 'infraweave' AND affected_type = 'STACK' AND affected_id = $3
   AND related_type = 'RUN' AND related_id = $4 AND coalesce(remote_ip, '') <> ''`,
-		[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(id), s.stack.String(), id}, &meta); err != nil {
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(id), s.stack.String(), id}, &meta); err != nil {
 		return err
 	}
 	var entry struct {
@@ -183,7 +183,7 @@ func (s *forceUnlockSteps) audited(ctx context.Context, task, which string) erro
 func (s *forceUnlockSteps) noneBroken(ctx context.Context) error {
 	var n int
 	if err := s.w.Row(ctx, `SELECT count(*) FROM state_broken_locks WHERE account_id = $1`,
-		[]any{harness.UUIDOf(harness.Home.Account)}, &n); err != nil {
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account)}, &n); err != nil {
 		return err
 	}
 	if n != 0 {

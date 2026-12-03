@@ -45,7 +45,7 @@ Feature: Operator organizations
   Scenario: Each API accepts only its own tokens
     Given two infraweave servers, A and B, on one database, with an operator key
     When the operator key is exchanged through A for token "op"
-    And the home key is exchanged through B for token "h"
+    And the accountAdmin key is exchanged through B for token "h"
     Then "GET /operator/v1/organizations" through A with token "h" answers a 401 problem "unauthenticated"
     And "GET /operator/v1/organizations" without a credential answers a 401 problem "unauthenticated"
     And "GET /api/v1/viewer" through B with token "op" answers a 401 problem "unauthenticated"

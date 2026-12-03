@@ -14,8 +14,8 @@ Feature: A tracked run waiting for confirmation is replanned against chosen addr
   refuses every replan. A run in another state, no address, an address
   that is not one and a run that does not exist are refused. The release
   indexes serve the recorded fixtures, so the run's specification names a
-  Terraform release. The home key is space-admin on the account's top
-  space; the member key holds only the bindings a scenario gives it. Stack
+  Terraform release. The accountAdmin key is space-admin on the account's top
+  space; the noRole key holds only the bindings a scenario gives it. Stack
   infra lives in legacy and runs on the pool.
   ref: decision 0008
   ref: decision 0016
@@ -25,9 +25,9 @@ Feature: A tracked run waiting for confirmation is replanned against chosen addr
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database, with an operator key
     And the operator key is exchanged through A for token "op"
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
-    And the member key is exchanged through A for token "m"
+    And the noRole key is exchanged through A for token "m"
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:
       | main.tf | terraform {} |
@@ -75,7 +75,7 @@ Feature: A tracked run waiting for confirmation is replanned against chosen addr
 
   @op:runTargetedReplan @case:denial
   Scenario: A space reader and the run's in-run API token are refused, and a tier without targeted-replan refuses every replan
-    Given the member key is space-reader on the space "legacy"
+    Given the noRole key is space-reader on the space "legacy"
     When token "it" sends "POST /api/v1/stacks/infra/runs/{run}/targeted-replan" with '{"targets":["terraform_data.this"]}' through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"RUN_TARGETED_REPLAN"'
@@ -85,7 +85,7 @@ Feature: A tracked run waiting for confirmation is replanned against chosen addr
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"RUN_TARGETED_REPLAN"'
     When token "op" creates the tier "Gold" with the feature "stacks" through A
-    And token "op" gives the home organization the tier "Gold" through A
+    And token "op" gives the accountAdmin organization the tier "Gold" through A
     And token "op" turns billing on through A
     Then "GET /api/v1/tier" through B with token "h" eventually answers a 403 problem "feature-not-in-tier"
     When token "h" sends "POST /api/v1/stacks/infra/runs/{run}/targeted-replan" with '{"targets":["terraform_data.this"]}' through B

@@ -105,7 +105,7 @@ func (h *webhookControlSteps) rotate(ctx context.Context, token, path, key, repl
 func (h *webhookControlSteps) audit(ctx context.Context, integration string, want int, keys string) error {
 	var n int
 	var caller bool
-	account, id := harness.UUIDOf(harness.Home.Account), h.w.IDs[integration]
+	account, id := harness.UUIDOf(harness.AccountAdmin.Account), h.w.IDs[integration]
 	if id == "" {
 		return fmt.Errorf("%w: no integration kept as %s", harness.ErrStep, integration)
 	}
@@ -113,7 +113,7 @@ func (h *webhookControlSteps) audit(ctx context.Context, integration string, wan
 AND actor_run IS NULL AND coalesce(remote_ip, '') <> ''), true) FROM audit_trail_entries
 WHERE account_id = $1 AND action = 'vcs_integration.rotate_webhook_secret'
 AND event_type = 'UPDATE' AND affected_type = 'VCS_INTEGRATION' AND affected_id = $2
-`, []any{account, id, harness.Home.Key}, &n, &caller); err != nil {
+`, []any{account, id, harness.AccountAdmin.Key}, &n, &caller); err != nil {
 		return err
 	}
 	if n != want || !caller {

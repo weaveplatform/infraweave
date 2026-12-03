@@ -12,7 +12,7 @@ Feature: Servers hosted on Google Cloud sign in to AWS and Entra ID as their ser
   servers run as the service account 100000000000000000001 on a fake
   Google Cloud whose metadata server issues its tokens; AWS STS and
   Entra ID take that server's issuer as Google's, and the servers' own
-  role is in the account 111111111111. The home key is space-admin on
+  role is in the account 111111111111. The accountAdmin key is space-admin on
   the account's top space; stacks live in legacy.
   ref: decision 0020
 
@@ -21,7 +21,7 @@ Feature: Servers hosted on Google Cloud sign in to AWS and Entra ID as their ser
     And the servers' AWS identity is the role "arn:aws:iam::111111111111:role/infraweave", which their service account assumes
     And the installation registers an Entra application for Azure integrations, which the servers sign in to as their service account
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
 
   @op:installationAwsAccountId @op:awsIntegrationCreate @op:awsIntegrationAttach @op:azureIntegrationCreate @case:success

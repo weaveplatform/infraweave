@@ -31,7 +31,7 @@ func (s *spaceSteps) register(sc *godog.ScenarioContext) {
 		s.lists,
 	)
 	sc.Step(
-		`^the member key is ([a-z0-9-]+) on the space "([^"]+)"(, with no message)?$`,
+		`^the noRole key is ([a-z0-9-]+) on the space "([^"]+)"(, with no message)?$`,
 		s.bind,
 	)
 	sc.Step(
@@ -97,7 +97,7 @@ func (s *spaceSteps) lists(want string) error {
 	return nil
 }
 
-// bind binds the member key to role on the space slug, as a binding
+// bind binds the noRole key to role on the space slug, as a binding
 // operation will, and marks the account's authorization changed, with no
 // message when quiet is not empty.
 func (s *spaceSteps) bind(ctx context.Context, role, slug, quiet string) error {
@@ -105,7 +105,7 @@ func (s *spaceSteps) bind(ctx context.Context, role, slug, quiet string) error {
 	if quiet != "" {
 		changed = harness.AuthzMoved
 	}
-	acct := harness.UUIDOf(harness.Member.Account)
+	acct := harness.UUIDOf(harness.NoRole.Account)
 	_, err := s.w.Query(ctx, fmt.Sprintf(
 		`
 		INSERT INTO role_bindings (account_id, id, actor_kind, actor_id, role_id, space_id, origin,
@@ -115,10 +115,10 @@ func (s *spaceSteps) bind(ctx context.Context, role, slug, quiet string) error {
 			WHERE r.account_id = '%[1]s' AND r.slug = %[3]s
 				AND sp.account_id = '%[1]s' AND sp.slug = %[4]s;%[5]s`,
 		acct,
-		harness.UUIDOf(harness.Member.Key),
+		harness.UUIDOf(harness.NoRole.Key),
 		harness.Literal(role),
 		harness.Literal(s.w.Resolve(slug)),
-		changed(harness.Member.Account),
+		changed(harness.NoRole.Account),
 	))
 	return err
 }

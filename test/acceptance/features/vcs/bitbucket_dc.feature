@@ -5,14 +5,14 @@ Feature: Bitbucket Data Center integrations
   stack on Bitbucket Data Center names its repository by its project's key
   and its slug, and reads it through the integration it names or its
   provider's default. The scenarios' server is an in-process fake at
-  {bitbucketDCHost}. The home key is space-admin on the account's top
-  space; the member key holds only the bindings a scenario gives it. Space
+  {bitbucketDCHost}. The accountAdmin key is space-admin on the account's top
+  space; the noRole key holds only the bindings a scenario gives it. Space
   team inherits from the top space.
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And a Bitbucket Data Center user "dev" with an access token kept as "tok"
@@ -66,7 +66,7 @@ Feature: Bitbucket Data Center integrations
 
   @op:bitbucketDatacenterIntegrationCreate @op:bitbucketDatacenterIntegration @op:bitbucketDatacenterIntegrationUpdate @op:bitbucketDatacenterIntegrationDelete @op:bitbucketDatacenterIntegrationTest @case:denial
   Scenario: A reader of a space sees its integrations without their secrets, and changes nothing
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     When token "h" sends "POST /api/v1/bitbucket-datacenter-integrations" with '{"apiHost":"{bitbucketDCHost}","userFacingHost":"{bitbucketDCHost}","accessToken":"{tok}","customInput":{"name":"DC","spaceID":"{team}"}}' through A
     Then the answer's id names "d"
     When token "m" sends "GET /api/v1/bitbucket-datacenter-integrations/{d}" through B
@@ -127,7 +127,7 @@ Feature: Bitbucket Data Center integrations
 
   @op:bitbucketDatacenterIntegration @op:bitbucketDatacenterIntegrationDelete @case:failure
   Scenario: A missing Bitbucket Data Center integration cannot be read or deleted, and deletion succeeds only once
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Secret","description":"","inheritEntities":false,"parentSpace":"acme"}' through B
     And the answer's id is the space "secret"
     When token "h" sends "GET /api/v1/bitbucket-datacenter-integrations/missing-integration" through A
@@ -149,7 +149,7 @@ Feature: Bitbucket Data Center integrations
 
   @op:bitbucketDatacenterIntegration @op:vcsIntegrationTest @case:denial
   Scenario: A Bitbucket Data Center integration in an unreadable space is hidden from reads and connection tests
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Secret","description":"","inheritEntities":false,"parentSpace":"acme"}' through B
     And the answer's id is the space "secret"
     And token "h" sends "POST /api/v1/bitbucket-datacenter-integrations" with '{"apiHost":"{bitbucketDCHost}","userFacingHost":"{bitbucketDCHost}","accessToken":"{tok}","username":"dev","customInput":{"name":"Evidence","spaceID":"{secret}","labels":["infra"]}}' through A
@@ -203,7 +203,7 @@ Feature: Bitbucket Data Center integrations
 
   @op:bitbucketDatacenterIntegrationPatch @case:denial
   Scenario: A Bitbucket Data Center reader cannot merge patch an integration it can read
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     And token "h" sends "POST /api/v1/bitbucket-datacenter-integrations" with '{"apiHost":"{bitbucketDCHost}","userFacingHost":"{bitbucketDCHost}","accessToken":"{tok}","username":"dev","customInput":{"name":"Evidence","spaceID":"{team}","labels":["infra"]}}' through A
     And it answers 201
     And the answer's id names "probe"
@@ -274,7 +274,7 @@ Feature: Bitbucket Data Center integrations
 
   @op:bitbucketDatacenterIntegrationRegenerateWebhookSecret @op:bitbucketDatacenterWebhooksEndpoint @case:denial @webhook-controls
   Scenario: A Bitbucket Data Center space reader cannot rotate a secret or read the delivery URL
-    Given the member key is space-reader on the space "acme"
+    Given the noRole key is space-reader on the space "acme"
     And token "h" sends "POST /api/v1/bitbucket-datacenter-integrations" with '{"apiHost":"{bitbucketDCHost}","userFacingHost":"{bitbucketDCHost}","accessToken":"{tok}","username":"dev","customInput":{"name":"Protected webhook","spaceID":"acme","isDefault":true}}' through A
     And it answers 201
     And the answer's id names "hookIntegration"
@@ -292,7 +292,7 @@ Feature: Bitbucket Data Center integrations
 
   @op:bitbucketDatacenterIntegrationRegenerateWebhookSecret @op:bitbucketDatacenterWebhooksEndpoint @case:failure @webhook-controls
   Scenario: Bitbucket Data Center webhook controls refuse missing defaults and missing or hidden integrations
-    Given the member key is space-reader on the space "{team}"
+    Given the noRole key is space-reader on the space "{team}"
     When token "h" sends "GET /api/v1/bitbucket-datacenter-webhooks-endpoint" through A
     Then it answers a 404 problem "not-found"
     When token "h" sends "POST /api/v1/bitbucket-datacenter-integrations/missing-integration/regenerate-webhook-secret" through B
