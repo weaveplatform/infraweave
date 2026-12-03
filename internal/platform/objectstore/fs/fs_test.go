@@ -265,46 +265,63 @@ func TestUnitFSLayout(t *testing.T) {
 }
 
 // TestUnitFSMovingTransfers checks, on a listener whose read and write
-// timeouts are far shorter than the transfers, that an upload trickled
-// past them and a download read slowly past them both complete while
-// they keep moving, and that an upload that stalls for longer than its stall
-// loses its connection and stores nothing.
+// timeouts are far shorter than the transfers, that an upload paused past
+// them and a download read slowly past them both complete while they keep
+// moving, and that an upload that stops moving loses its connection once
+// it stalls and stores nothing.
 func TestUnitFSMovingTransfers(t *testing.T) {
-	r := chi.NewRouter()
-	srv := httptest.NewUnstartedServer(r)
-	srv.Config.ReadTimeout, srv.Config.WriteTimeout = 300*time.Millisecond, 300*time.Millisecond
-	srv.Start()
-	t.Cleanup(srv.Close)
-	b, err := fs.New(objectstore.FSConfig{
-		Root: filepath.Join(t.TempDir(), "objects"), URL: srv.URL,
-	}, keys{active: 2})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = b.Close() })
-	fs.SetStall(b, time.Second)
-	b.Routes(r)
+	const timeout = 300 * time.Millisecond
 	ctx := t.Context()
-	sign := func(method, key string, size int64) string {
+	// serve serves a bucket on a listener with the read and write timeouts
+	// timeout, zero for none. It sends on started as each PUT's handler
+	// starts, by when the listener has set the request's read deadline,
+	// and on finished once the handler has returned.
+	serve := func(timeout time.Duration) (b *fs.Bucket, started, finished <-chan struct{}) {
+		r := chi.NewRouter()
+		start, finish := make(chan struct{}, 1), make(chan struct{}, 1)
+		signal := func(c chan struct{}) {
+			select {
+			case c <- struct{}{}:
+			default:
+			}
+		}
+		r.Use(func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				if req.Method != http.MethodPut {
+					next.ServeHTTP(w, req)
+					return
+				}
+				signal(start)
+				defer signal(finish)
+				next.ServeHTTP(w, req)
+			})
+		})
+		srv := httptest.NewUnstartedServer(r)
+		srv.Config.ReadTimeout, srv.Config.WriteTimeout = timeout, timeout
+		srv.Start()
+		t.Cleanup(srv.Close)
+		b, err := fs.New(objectstore.FSConfig{
+			Root: filepath.Join(t.TempDir(), "objects"), URL: srv.URL,
+		}, keys{active: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = b.Close() })
+		b.Routes(r)
+		return b, start, finish
+	}
+	sign := func(b *fs.Bucket, method, key string, size int64) string {
 		s, err := b.SignURL(ctx, method, key, time.Minute, objectstore.Constraints{Size: size})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return s.URL
 	}
-	// upload sends size bytes in chunks, each after wait.
-	upload := func(key string, size, chunks int, wait time.Duration) (int, error) {
+	// upload PUTs size bytes to key, which send writes to its body.
+	upload := func(b *fs.Bucket, key string, size int, send func(*io.PipeWriter)) (int, error) {
 		pr, pw := io.Pipe()
-		go func() {
-			for range chunks {
-				<-time.After(wait)
-				if _, err := pw.Write(bytes.Repeat([]byte("x"), size/chunks)); err != nil {
-					return
-				}
-			}
-			_ = pw.Close()
-		}()
-		req, _ := http.NewRequestWithContext(ctx, http.MethodPut, sign(http.MethodPut, key,
+		go send(pw)
+		req, _ := http.NewRequestWithContext(ctx, http.MethodPut, sign(b, http.MethodPut, key,
 			int64(size)), pr)
 		req.ContentLength = int64(size)
 		resp, err := http.DefaultClient.Do(req)
@@ -315,23 +332,62 @@ func TestUnitFSMovingTransfers(t *testing.T) {
 		_ = resp.Body.Close()
 		return resp.StatusCode, nil
 	}
-	if code, err := upload("s/trickled", 6<<10, 6, 150*time.Millisecond); err != nil ||
-		code != http.StatusOK {
-		t.Errorf("a trickled upload = %d, %v", code, err)
+	chunk := bytes.Repeat([]byte("x"), 1<<10)
+
+	// Each pause outlasts the listener's read deadline, and the transfer's
+	// stall is moving.Stall, so a client that runs late only lengthens
+	// pauses the upload survives anyway.
+	b, started, _ := serve(timeout)
+	code, err := upload(b, "s/paused", 3*len(chunk), func(pw *io.PipeWriter) {
+		select {
+		case <-started:
+		case <-ctx.Done():
+			return
+		}
+		for i := range 3 {
+			if i > 0 {
+				<-time.After(2 * timeout)
+			}
+			if _, err := pw.Write(chunk); err != nil {
+				return
+			}
+		}
+		_ = pw.Close()
+	})
+	if err != nil || code != http.StatusOK {
+		t.Errorf("a paused upload = %d, %v", code, err)
 	}
-	if code, err := upload("s/stalled", 2<<10, 2, 2*time.Second); err == nil &&
-		code == http.StatusOK {
+
+	// The listener has no timeouts, so only the stall ends an upload whose
+	// rest never comes. The client holds the rest back until the handler
+	// has returned, since net/http's client answers only once the body it
+	// is sending ends.
+	stalled, _, finished := serve(0)
+	fs.SetStall(stalled, 100*time.Millisecond)
+	code, err = upload(stalled, "s/stalled", 2*len(chunk), func(pw *io.PipeWriter) {
+		if _, err := pw.Write(chunk); err != nil {
+			return
+		}
+		select {
+		case <-finished:
+		case <-ctx.Done():
+		}
+		_ = pw.CloseWithError(io.ErrUnexpectedEOF)
+	})
+	if err == nil && code == http.StatusOK {
 		t.Error("a stalled upload completed")
 	}
-	if _, err := b.Head(ctx, "s/stalled"); !errors.Is(err, objectstore.ErrNotFound) {
+	if _, err := stalled.Head(ctx, "s/stalled"); !errors.Is(err, objectstore.ErrNotFound) {
 		t.Errorf("a stalled upload stored: %v", err)
 	}
 
+	// Reading 64 KiB every 5ms keeps the download moving for longer than
+	// the listener's write deadline.
 	const size = 16 << 20
 	if _, err := b.Put(ctx, "s/large", bytes.NewReader(make([]byte, size)), size); err != nil {
 		t.Fatal(err)
 	}
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, sign(http.MethodGet, "s/large", 0),
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, sign(b, http.MethodGet, "s/large", 0),
 		nil)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

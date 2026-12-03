@@ -3,6 +3,7 @@ package entrafake_test
 import (
 	"crypto/tls"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -52,6 +53,31 @@ func (f *fixture) do(t *testing.T, method, path, token, body string) (int, map[s
 	var out map[string]any
 	_ = json.NewDecoder(resp.Body).Decode(&out) // a 204 has no body
 	return resp.StatusCode, out
+}
+
+// abandon sends the raw HTTP/1.1 request and closes its side of the TLS
+// connection, as a client giving up does, then reads on until the fake
+// closes its side, returning what the fake sent meanwhile. The
+// close_notify reaches the fake after the request, so a hanging fault
+// always sees its client leave.
+func (f *fixture) abandon(t *testing.T, request string) string {
+	t.Helper()
+	host := strings.TrimPrefix(f.srv.URL, "https://")
+	d := tls.Dialer{Config: &tls.Config{RootCAs: f.srv.Pool(), MinVersion: tls.VersionTLS12}}
+	nc, err := d.DialContext(t.Context(), "tcp", host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn := nc.(*tls.Conn) //nolint:forcetypeassert // tls.Dialer's own type
+	defer conn.Close()     //nolint:errcheck // a test's connection
+	if _, err := io.WriteString(conn, request); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.CloseWrite(); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := io.ReadAll(conn) // a dropped connection may end in a reset
+	return string(got)
 }
 
 func (f *fixture) token(t *testing.T, form url.Values) (int, map[string]any) {
