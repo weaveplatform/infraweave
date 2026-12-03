@@ -98,7 +98,7 @@ jobs:
           # First publication needs the documented one-time package-admin
           # visibility change. Retry leaves time to perform that setup.
           public=false
-          for attempt in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             if gh api orgs/weaveplatform/packages/container/infraweave \
               --jq '.visibility == "public" and .repository.full_name == "weaveplatform/infraweave"' | grep -qx true; then
               public=true
