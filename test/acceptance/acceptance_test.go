@@ -66,3 +66,5 @@ func TestMain(m *testing.M) {
 }
 
 func TestAccFeatures(t *testing.T) { harness.Features(t, areas) }
+
+func TestE2EFeatures(t *testing.T) { harness.E2EFeatures(t, areas) }

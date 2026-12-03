@@ -89,8 +89,8 @@ type controllerSteps struct {
 func (c *controllerSteps) register(sc *godog.ScenarioContext) {
 	c.namespaces, c.kept = map[string]string{}, map[string][]string{}
 	sc.Step(`^a controller namespace "(\w+)" holds the (home|member) management key$`, c.namespace)
-	sc.Step(`^(\d+) worker controllers? watch the controller namespaces$`, c.start)
-	sc.Step(`^the leading worker controller is replaced$`, c.replace)
+	harness.ProcessOnly(sc, `^(\d+) worker controllers? watch the controller namespaces$`, c.start)
+	harness.ProcessOnly(sc, `^the leading worker controller is replaced$`, c.replace)
 	c.registerRecovery(sc)
 	c.registerChart(sc)
 	sc.Step(`^the Managed WorkerPool "(\w+)" of capacity (\d+) in the space "(\w+)" is applied in "(\w+)"( for another account)?$`, c.managed)
@@ -108,7 +108,7 @@ func (c *controllerSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the credential Secret of "(\w+)" holds a private key that is not PEM$`, c.corrupt)
 	sc.Step(`^the management Secret of "(\w+)" is removed$`, c.dropManagement)
 	sc.Step(`^the management Secret of "(\w+)" holds the (home|member) management key$`, c.management)
-	sc.Step(`^run Pods reach the scenario's servers, and the objects they sign, through the HTTPS front$`, c.signedThroughFront)
+	harness.ProcessOnly(sc, `^run Pods reach the scenario's servers, and the objects they sign, through the HTTPS front$`, c.signedThroughFront)
 	sc.Step(`^the run "(\w+)" ran in Pods of the WorkerPool "(\w+)" from the image "([^"]+)", each hardened and holding no "([^"]+)"$`, c.ran)
 	sc.Step(`^no run Pod, Worker resource or worker controller log line holds "([^"]+)"$`, c.clean)
 	sc.Step(`^the run "(\w+)" eventually has no Pod$`, c.noPod)

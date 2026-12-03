@@ -31,8 +31,8 @@ type giteaSteps struct {
 }
 
 func (g *giteaSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^a Gitea repository "([^"]+)" with the files:$`, g.repository)
-	sc.Step(`^a commit to "([^"]+)" of "([^"]+)" changing "([^"]+)"$`, g.commit)
+	harness.ProcessOnly(sc, `^a Gitea repository "([^"]+)" with the files:$`, g.repository)
+	harness.ProcessOnly(sc, `^a commit to "([^"]+)" of "([^"]+)" changing "([^"]+)"$`, g.commit)
 	sc.Step(`^a commit to "([^"]+)" of "([^"]+)" writing "([^"]+)":$`, g.writeFile)
 	sc.Step(`^a commit to "([^"]+)" of "([^"]+)" writing the files:$`, g.writeFiles)
 	sc.Step(`^the head of "([^"]+)" of "([^"]+)" is kept as "([^"]+)"$`, g.keepHead)

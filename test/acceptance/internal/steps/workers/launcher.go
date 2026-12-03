@@ -99,50 +99,50 @@ func (l *launcherSteps) register(sc *godog.ScenarioContext) {
 		func(engine, timeout string, body *godog.DocString) {
 			l.initializationEngine, l.initializationPolicy, l.initializationTimeout = engine, body.Content, timeout
 		})
-	sc.Step(`^the run "(\w+)" eventually runs an initialization command$`, l.commandRuns)
-	sc.Step(`^the run "(\w+)" still has an initialization command container$`, l.commandLeft)
-	sc.Step(`^the run "(\w+)" eventually has no initialization command container$`, l.noCommand)
+	harness.ProcessOnly(sc, `^the run "(\w+)" eventually runs an initialization command$`, l.commandRuns)
+	harness.ProcessOnly(sc, `^the run "(\w+)" still has an initialization command container$`, l.commandLeft)
+	harness.ProcessOnly(sc, `^the run "(\w+)" eventually has no initialization command container$`, l.noCommand)
 	sc.Step(`^the launcher "(\w+)" is stopped$`, l.stop)
-	sc.Step(`^the run "(\w+)" has no run container$`, l.noContainer)
+	harness.ProcessOnly(sc, `^the run "(\w+)" has no run container$`, l.noContainer)
 	sc.Step(`^the launcher "(\w+)" masked its initialization token in print and reports$`, l.initializationMasked)
-	sc.Step(`^the run "(\w+)" never started a container$`, l.noRunContainer)
+	harness.ProcessOnly(sc, `^the run "(\w+)" never started a container$`, l.noRunContainer)
 	l.registerPhaseInputs(sc)
 	l.registerHostFiles(sc)
 	l.signed(sc)
 	sc.After(l.end)
 	sc.Step(`^two infraweave servers, A and B, on one database, with the settings '([^']*)'$`,
 		l.servers)
-	sc.Step(`^two infraweave servers, A and B, on one database, with an operator key and the settings '([^']*)'$`,
+	harness.ProcessOnly(sc, `^two infraweave servers, A and B, on one database, with an operator key and the settings '([^']*)'$`,
 		func(ctx context.Context, raw string) error {
 			l.w.Settings["auth"] = harness.OperatorAuth()
 			return l.servers(ctx, raw)
 		})
-	sc.Step(`^server (A|B) restarts$`, l.restartServer)
-	sc.Step(`^token "(\w+)" starts the public launcher "(\w+)" of the pool "(\w+)" with the key of "(\w+)" through ([AB])$`,
+	harness.ProcessOnly(sc, `^server (A|B) restarts$`, l.restartServer)
+	harness.ProcessOnly(sc, `^token "(\w+)" starts the public launcher "(\w+)" of the pool "(\w+)" with the key of "(\w+)" through ([AB])$`,
 		func(ctx context.Context, token, name, pool, csr, replica string) error {
 			l.publicPools[pool] = true
 			return l.startWithImage(ctx, token, name, pool, csr, harness.RunnerTerraform, replica)
 		})
 	sc.Step(`^the launchers started from now on set the run request limits to (\d+) per second and a burst of (\d+)$`,
 		func(rate, burst int) { l.maxRequestsPerSecond, l.maxRequestsBurst = rate, burst })
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^token "(\w+)" starts the launcher "(\w+)" of the pool "(\w+)" with the key of "(\w+)"`+
 			`(, which keeps sensitive outputs' values,)?(?:, whose no-log timeout is (\d+s),)? through ([AB])$`,
 		l.start,
 	)
-	sc.Step(`^token "(\w+)" starts the launcher "(\w+)" of the pool "(\w+)" with the key of "(\w+)", without a default runner image through ([AB])$`,
+	harness.ProcessOnly(sc, `^token "(\w+)" starts the launcher "(\w+)" of the pool "(\w+)" with the key of "(\w+)", without a default runner image through ([AB])$`,
 		func(ctx context.Context, token, name, pool, csr, replica string) error {
 			return l.startWithImage(ctx, token, name, pool, csr, "", replica)
 		})
-	sc.Step(`^token "(\w+)" starts the launcher "(\w+)" of the pool "(\w+)" with the key of "(\w+)", whose default runner image is "([^"]+)" through ([AB])$`,
+	harness.ProcessOnly(sc, `^token "(\w+)" starts the launcher "(\w+)" of the pool "(\w+)" with the key of "(\w+)", whose default runner image is "([^"]+)" through ([AB])$`,
 		l.startWithImage)
-	sc.Step(`^the run "(\w+)"'s container started from the image "([^"]+)"$`, l.runImage)
+	harness.ProcessOnly(sc, `^the run "(\w+)"'s container started from the image "([^"]+)"$`, l.runImage)
 	sc.Step(`^the launchers started from now on download (\w+)'s build altered$`,
 		func(tool string) { l.tampered = tool })
-	sc.Step(`^the tool mirror serves the pinned previous (Terraform|OpenTofu) release kept as "(\w+)"$`,
+	harness.ProcessOnly(sc, `^the tool mirror serves the pinned previous (Terraform|OpenTofu) release kept as "(\w+)"$`,
 		l.previousRelease)
 	sc.Step(`^the launcher "(\w+)" is killed$`, l.kill)
-	sc.Step(`^the launcher "(\w+)" starts again and resumes its worker$`, l.restart)
+	harness.ProcessOnly(sc, `^the launcher "(\w+)" starts again and resumes its worker$`, l.restart)
 	sc.Step(`^the relay holds the runners' reports$`, func() { l.relay.Hold() })
 	sc.Step(`^the relay releases the runners' reports$`, func() { l.relay.Release() })
 	sc.Step(`^the relay holds a report of the run "(\w+)"$`, l.holds)

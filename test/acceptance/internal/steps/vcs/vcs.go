@@ -32,7 +32,7 @@ func (v *vcsSteps) register(sc *godog.ScenarioContext) {
 		`^token "(\w+)" eventually reads the stack "([a-z0-9-]+)" tracking the commit kept as "(\w+)" through ([AB])$`,
 		v.eventually,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^an? ([A-Z_]+) integration "([^"]+)" in the space "([^"]+)"( as the default)? is kept as "(\w+)"$`,
 		v.integration,
 	)

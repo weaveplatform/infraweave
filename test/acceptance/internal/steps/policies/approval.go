@@ -44,7 +44,7 @@ func registerApproval(sc *godog.ScenarioContext, w *harness.World) {
 		}
 		return fmt.Errorf("%w: no safe approval error receipt", harness.ErrStep)
 	})
-	sc.Step(`^token "(\w+)" reviews run "([^"]+)" once and replays the same key through the other server$`, func(ctx context.Context, token, run string) error {
+	harness.ProcessOnly(sc, `^token "(\w+)" reviews run "([^"]+)" once and replays the same key through the other server$`, func(ctx context.Context, token, run string) error {
 		path := "/api/v1/stacks/infra/runs/review"
 		body := harness.Body(w.Resolve(`{"run":"{` + run + `}","decision":"APPROVE","note":"One immutable request","stateVersion":1}`))
 		header := sdk.Header{Name: sdk.IdempotencyKeyHeader, Value: "approval-one-request"}
@@ -91,7 +91,7 @@ func registerApproval(sc *godog.ScenarioContext, w *harness.World) {
 		}
 		return nil
 	})
-	sc.Step(`^tokens "(\w+)" and "(\w+)" concurrently approve run "([^"]+)" through different servers$`, func(ctx context.Context, first, second, run string) error {
+	harness.ProcessOnly(sc, `^tokens "(\w+)" and "(\w+)" concurrently approve run "([^"]+)" through different servers$`, func(ctx context.Context, first, second, run string) error {
 		names := []string{first, second}
 		clients := make([]*sdk.Client, 2)
 		for i, name := range names {

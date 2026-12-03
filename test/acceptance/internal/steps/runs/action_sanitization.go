@@ -20,7 +20,7 @@ import (
 
 func registerActionSanitization(sc *godog.ScenarioContext, w *harness.World) {
 	registerDevelopmentDeferredActions(sc, w)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the opened action plan of the run "(\w+)" uses "(DEFAULT|SMART|NONE)" and stays artifact-only$`,
 		func(ctx context.Context, run, mode string) error {
 			plain, stored, err := w.ReadPlanArtifact(ctx, run)
@@ -136,7 +136,7 @@ func registerActionSanitization(sc *godog.ScenarioContext, w *harness.World) {
 			return nil
 		},
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the opened deferred-resource compatibility plan of the run "(\w+)" uses "(DEFAULT|SMART|NONE)" and stays artifact-only$`,
 		func(ctx context.Context, run, mode string) error {
 			plain, stored, err := w.ReadPlanArtifact(ctx, run)

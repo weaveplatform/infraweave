@@ -22,7 +22,7 @@ type labSteps struct {
 }
 
 func (l *labSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^the vcs-lab lab's repository$`, l.repository)
+	harness.ProcessOnly(sc, `^the vcs-lab lab's repository$`, l.repository)
 	(&liveLabSteps{w: l.w}).register(sc)
 }
 

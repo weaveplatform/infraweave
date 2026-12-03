@@ -26,27 +26,27 @@ type importSteps struct {
 
 func (i *importSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the state downloaded from the URL "(\w+)" is put with no credential at the URL "(\w+)" through ([AB])$`, i.downloadPut)
-	sc.Step(`^the current state version of the stack "(\w+)" is imported by the (home|member) key, client-encrypted, `+
+	harness.ProcessOnly(sc, `^the current state version of the stack "(\w+)" is imported by the (home|member) key, client-encrypted, `+
 		`with the serial and lineage of the last output of the run "(\w+)"$`, i.importedEncryptedState)
-	sc.Step(`^the answer's objectId names "(\w+)"$`, i.names)
+	harness.ProcessOnly(sc, `^the answer's objectId names "(\w+)"$`, i.names)
 	sc.Step(
 		`^the last output of the run "(\w+)" is put with no credential at the URL "(\w+)" through ([AB])$`,
 		i.put,
 	)
-	sc.Step(`^the upload of the URL "(\w+)" is gone from the uploads store$`, i.gone)
-	sc.Step(
+	harness.ProcessOnly(sc, `^the upload of the URL "(\w+)" is gone from the uploads store$`, i.gone)
+	harness.ProcessOnly(sc,
 		`^the current state version of the stack "(\w+)" is imported by the (home|member) key, `+
 			`with the serial and lineage of the last output of the run "(\w+)"$`,
 		i.importedState,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the current state version of the stack "(\w+)" is imported by the (home|member) key, `+
 			`client-encrypted$`,
 		i.importedEncrypted,
 	)
-	sc.Step(`^the stack "(\w+)" has (\d+) imported state versions?$`, i.count)
+	harness.ProcessOnly(sc, `^the stack "(\w+)" has (\d+) imported state versions?$`, i.count)
 	sc.Step(`^the problem's detail names the run "(\w+)"$`, i.namesRun)
-	sc.Step(`^the audit trail holds (\d+) imports? into the stack "(\w+)" by the (home|member) key$`,
+	harness.ProcessOnly(sc, `^the audit trail holds (\d+) imports? into the stack "(\w+)" by the (home|member) key$`,
 		i.audited)
 }
 

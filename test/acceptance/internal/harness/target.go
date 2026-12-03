@@ -1,0 +1,462 @@
+package harness
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"net/http"
+	"net/url"
+	"reflect"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/weaveplatform/infraweave/pkg/sdk"
+	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/suite"
+)
+
+// ErrProcessOnly is returned on a deployed target for what only a server
+// the scenario starts gives it: its database, its settings and other
+// process modes, its admin listener, and its restart.
+var ErrProcessOnly = errors.New("needs the process target")
+
+// The names every scenario's {name} placeholders resolve before its first
+// step: PrefixID is the prefix of every name a scenario creates, RootID
+// the home account's top space, and each tenant's API key ID is
+// <tenant>.key.
+const (
+	PrefixID = "prefix"
+	RootID   = "root"
+	keyID    = ".key"
+)
+
+// Target is what a run's scenarios reach infraweave through. Process, the
+// default, starts the build's infraweave on each scenario's own database
+// and seeds its tenants there. A Deployed target reaches one server the
+// run did not start, through its public URL alone.
+type Target interface {
+	// Name is the target as a suite file names it.
+	Name() suite.Target
+	// server gives w one more server, which steps address as A, then B.
+	server(ctx context.Context, w *World, settings map[string]any) (*Server, error)
+	// tenant is the named tenant, whose key exchanges on w's servers.
+	tenant(ctx context.Context, w *World, name string) (Tenant, error)
+	// begin prepares w before the scenario's first step.
+	begin(ctx context.Context, w *World) error
+	// end removes what the scenario left on the target.
+	end(ctx context.Context, w *World) error
+}
+
+// Process is the target that starts the build's infraweave as
+// subprocesses.
+var Process Target = process{}
+
+type process struct{}
+
+func (process) Name() suite.Target { return suite.TargetProcess }
+
+func (process) server(ctx context.Context, w *World, settings map[string]any) (*Server, error) {
+	return w.startProcess(ctx, settings)
+}
+
+func (process) tenant(ctx context.Context, w *World, name string) (Tenant, error) {
+	t, ok := Tenants[name]
+	if !ok {
+		return Tenant{}, fmt.Errorf("%w: no tenant %q", ErrStep, name)
+	}
+	db, err := w.Querier(ctx)
+	if err != nil {
+		return Tenant{}, err
+	}
+	if err := t.Seed(ctx, db); err != nil {
+		return Tenant{}, fmt.Errorf("seed the %s tenant: %w", name, err)
+	}
+	return t, nil
+}
+
+// begin keeps every name a scenario creates as written: each scenario has
+// a database of its own.
+func (process) begin(_ context.Context, w *World) error {
+	w.IDs[PrefixID], w.IDs[RootID] = "", Home.Slug
+	for name, t := range Tenants {
+		w.IDs[name+keyID] = t.Key
+	}
+	return nil
+}
+
+// end leaves the scenario's database to its drop.
+func (process) end(context.Context, *World) error { return nil }
+
+// Deployed is a server the run did not start, at its public URL, with the
+// tenants onboarding created on it. Every scenario prefixes the names it
+// creates and deletes what it created through the API, so scenarios share
+// the server concurrently and leave it as they found it.
+type Deployed struct {
+	// URL is the server's public HTTPS origin.
+	URL string
+	// Tenants are the onboarded tenants by name, each with its key's
+	// secret.
+	Tenants map[string]Tenant
+	// transport verifies the server's certificate against the system
+	// roots and the run's own certificate authority, when it has one.
+	transport http.RoundTripper
+
+	rootOnce sync.Once
+	root     string
+	rootErr  error
+}
+
+// NewDeployed is the deployed target at the HTTPS origin publicURL, whose
+// certificate the system roots or the PEM certificates in roots verify,
+// with the tenants whose key files keyFiles names.
+func NewDeployed(publicURL string, roots []byte, keyFiles map[string]string) (*Deployed, error) {
+	u, err := url.Parse(publicURL)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return nil, fmt.Errorf("%w: the deployed server's URL %q is not an HTTPS origin", deps.ErrLab, publicURL)
+	}
+	pool, err := x509.SystemCertPool()
+	if err != nil {
+		pool = x509.NewCertPool()
+	}
+	if len(roots) > 0 && !pool.AppendCertsFromPEM(roots) {
+		return nil, fmt.Errorf("%w: the deployed server's certificate authority holds no certificate", deps.ErrLab)
+	}
+	d := &Deployed{
+		URL:     u.Scheme + "://" + u.Host,
+		Tenants: map[string]Tenant{},
+		transport: &http.Transport{
+			TLSClientConfig:   &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
+			ForceAttemptHTTP2: true,
+		},
+	}
+	if _, ok := keyFiles["home"]; !ok {
+		return nil, fmt.Errorf("%w: no key file of the home tenant", deps.ErrLab)
+	}
+	for name, file := range keyFiles {
+		t, err := readKeyFile(file)
+		if err != nil {
+			return nil, fmt.Errorf("%w: the %s tenant's key file: %w", deps.ErrLab, name, err)
+		}
+		d.Tenants[name] = t
+	}
+	return d, nil
+}
+
+// keyFileLimit bounds a key file, which holds one ID and one secret.
+const keyFileLimit = 4 << 10
+
+// readKeyFile reads a tenant's private key file: a JSON object of the
+// key's id and secret, readable and writable by its owner alone.
+func readKeyFile(file string) (Tenant, error) {
+	info, err := os.Stat(file)
+	if err != nil {
+		return Tenant{}, fmt.Errorf("read: %w", err)
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || info.Size() > keyFileLimit {
+		return Tenant{}, errors.New("not a private (0600) regular file of at most 4 KiB")
+	}
+	raw, err := os.ReadFile(file) //nolint:gosec // the deployment manifest names it
+	if err != nil {
+		return Tenant{}, fmt.Errorf("read: %w", err)
+	}
+	var key struct {
+		ID     string `json:"id"`
+		Secret string `json:"secret"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&key) != nil || key.ID == "" || key.Secret == "" {
+		return Tenant{}, errors.New("not a JSON object of a key's id and secret")
+	}
+	return Tenant{Key: key.ID, secret: key.Secret}, nil
+}
+
+func (*Deployed) Name() suite.Target { return suite.TargetDeployed }
+
+// server gives every step that starts a server the deployed one, so the
+// steps that address A and B both reach it. A server of the scenario's own
+// settings, or reaching the scenario's fakes, is the process target's.
+func (d *Deployed) server(ctx context.Context, w *World, settings map[string]any) (*Server, error) {
+	// A setting of nil, such as Start's rate_limit when the scenario sets
+	// no budget, leaves the server's default.
+	configured := slices.ContainsFunc(slices.Collect(maps.Values(settings)), func(v any) bool {
+		r := reflect.ValueOf(v)
+		return r.IsValid() && !(r.Kind() == reflect.Map && r.IsNil())
+	})
+	if configured || len(w.Settings) > 0 || len(w.Fakes) > 0 {
+		return nil, fmt.Errorf("%w: a server with the scenario's own settings", ErrProcessOnly)
+	}
+	srv := &Server{URL: d.URL}
+	if w.API == nil {
+		home, err := d.tenant(ctx, w, "home")
+		if err != nil {
+			return nil, err
+		}
+		if w.API, w.homeToken, err = d.client(ctx, w.client, home); err != nil {
+			return nil, err
+		}
+	}
+	w.Servers = append(w.Servers, srv)
+	w.APIs, w.APITokens = append(w.APIs, w.API), append(w.APITokens, w.homeToken)
+	return srv, nil
+}
+
+// client is a client of the server through doer holding a token of t's
+// key, and the token.
+func (d *Deployed) client(ctx context.Context, doer sdk.Doer, t Tenant) (*sdk.Client, string, error) {
+	anon, err := sdk.New(d.URL, sdk.WithRetry(sdk.NoRetry), sdk.WithHTTPClient(doer))
+	if err != nil {
+		return nil, "", fmt.Errorf("sdk: %w", err)
+	}
+	tok, err := t.Exchange(ctx, anon)
+	if err != nil {
+		return nil, "", err
+	}
+	c, err := sdk.New(d.URL, sdk.WithRetry(sdk.NoRetry), sdk.WithToken(tok), sdk.WithHTTPClient(doer))
+	if err != nil {
+		return nil, "", fmt.Errorf("sdk: %w", err)
+	}
+	return c, tok, nil
+}
+
+func (d *Deployed) tenant(_ context.Context, _ *World, name string) (Tenant, error) {
+	t, ok := d.Tenants[name]
+	if !ok {
+		return Tenant{}, fmt.Errorf("%w: the deployment onboarded no %s tenant", ErrStep, name)
+	}
+	return t, nil
+}
+
+// begin gives w a client that records what the scenario creates, a fresh
+// prefix and the home account's top space.
+func (d *Deployed) begin(ctx context.Context, w *World) error {
+	w.client = &http.Client{Transport: &ledger{base: d.transport, w: w}, Timeout: deployedTimeout}
+	var random [4]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return fmt.Errorf("scenario prefix: %w", err)
+	}
+	w.IDs[PrefixID] = scenarioPrefix + hex.EncodeToString(random[:]) + "-"
+	root, err := d.topSpace(ctx)
+	if err != nil {
+		return err
+	}
+	w.IDs[RootID] = root
+	for name, t := range d.Tenants {
+		w.IDs[name+keyID] = t.Key
+	}
+	return nil
+}
+
+// deployedTimeout bounds one request to the deployed server, as the
+// scenario's servers' own clients are bounded.
+const deployedTimeout = 60 * time.Second
+
+// topSpace is the ID of the one space the home key reads without a
+// parent: the account's top space.
+func (d *Deployed) topSpace(ctx context.Context) (string, error) {
+	d.rootOnce.Do(func() {
+		c, _, err := d.client(ctx, &http.Client{Transport: d.transport, Timeout: deployedTimeout}, d.Tenants["home"])
+		if err != nil {
+			d.rootErr = fmt.Errorf("the deployed server's top space: %w", err)
+			return
+		}
+		resp, err := c.Do(ctx, http.MethodGet, "/api/v1/spaces", nil)
+		if err != nil {
+			d.rootErr = fmt.Errorf("the deployed server's top space: %w", err)
+			return
+		}
+		var page struct {
+			Items []struct {
+				ID          string  `json:"id"`
+				ParentSpace *string `json:"parentSpace"`
+			} `json:"items"`
+		}
+		var roots []string
+		if json.Unmarshal(resp.Body, &page) == nil {
+			for _, s := range page.Items {
+				if s.ParentSpace == nil {
+					roots = append(roots, s.ID)
+				}
+			}
+		}
+		if len(roots) != 1 {
+			d.rootErr = fmt.Errorf("%w: the home key reads %d top spaces on the deployed server", ErrStep, len(roots))
+			return
+		}
+		d.root = roots[0]
+	})
+	return d.root, d.rootErr
+}
+
+// end deletes, newest first, everything the scenario created through the
+// deployed server, with the home key's token, and reads each back as not
+// found.
+func (d *Deployed) end(ctx context.Context, w *World) error {
+	created := w.created()
+	if len(created) == 0 {
+		return nil
+	}
+	c := w.API
+	if c == nil {
+		return fmt.Errorf("%w: the scenario created %d resources and holds no token to delete them", ErrStep, len(created))
+	}
+	var err error
+	for _, path := range slices.Backward(created) {
+		err = errors.Join(err, deleteCreated(ctx, c, path))
+	}
+	return err
+}
+
+// deleteCreated deletes the resource at path, which a scenario may have
+// deleted already, and reads it back as not found.
+func deleteCreated(ctx context.Context, c *sdk.Client, path string) error {
+	resp, err := c.Do(ctx, http.MethodDelete, path, nil)
+	if resp == nil {
+		return fmt.Errorf("cleanup: DELETE %s: %w", path, err)
+	}
+	if resp.Status >= 300 && resp.Status != http.StatusNotFound {
+		return fmt.Errorf("%w: cleanup: DELETE %s answered %d: %s", ErrStep, path, resp.Status, resp.Body)
+	}
+	resp, err = c.Do(ctx, http.MethodGet, path, nil)
+	if resp == nil {
+		return fmt.Errorf("cleanup: GET %s: %w", path, err)
+	}
+	if resp.Status != http.StatusNotFound {
+		return fmt.Errorf("%w: cleanup left %s behind: GET answered %d", ErrStep, path, resp.Status)
+	}
+	return nil
+}
+
+// cleaned are the collections whose members a scenario creates by a POST
+// answered 201 with the member's id, and deletes at /<collection>/<id>.
+var cleaned = regexp.MustCompile(`^/api/v1/(spaces|stacks|worker-pools|contexts|api-key-role-bindings)$`)
+
+// ledger is the transport of a scenario's requests to the deployed server,
+// which records each member of a cleaned collection it creates.
+type ledger struct {
+	base http.RoundTripper
+	w    *World
+}
+
+func (l *ledger) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := l.base.RoundTrip(req)
+	if err != nil || req.Method != http.MethodPost || resp.StatusCode != http.StatusCreated ||
+		!cleaned.MatchString(req.URL.Path) {
+		return resp, err //nolint:wrapcheck // the transport's own error
+	}
+	body, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	resp.Body = io.NopCloser(bytes.NewReader(body))
+	if err != nil {
+		return nil, fmt.Errorf("read the answer to POST %s: %w", req.URL.Path, err)
+	}
+	var created struct {
+		ID string `json:"id"`
+	}
+	if json.Unmarshal(body, &created) == nil && created.ID != "" {
+		l.w.create(req.URL.Path + "/" + url.PathEscape(created.ID))
+	}
+	return resp, nil
+}
+
+// scenarioPrefix begins every prefix a deployed target gives a scenario.
+const scenarioPrefix = "acc-"
+
+// Leftovers are what the home key reads on the deployed server that a
+// scenario created and its cleanup left: the spaces, stacks, worker pools
+// and contexts whose names carry a scenario's prefix, and the member key's
+// role bindings, which only a scenario gives it.
+func (d *Deployed) Leftovers(ctx context.Context) ([]string, error) {
+	c, _, err := d.client(ctx, &http.Client{Transport: d.transport, Timeout: deployedTimeout}, d.Tenants["home"])
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, collection := range []string{"spaces", "stacks", "worker-pools", "contexts"} {
+		resp, err := c.Do(ctx, http.MethodGet, "/api/v1/"+collection, nil)
+		if err != nil {
+			return nil, fmt.Errorf("list the %s: %w", collection, err)
+		}
+		var page struct {
+			Items []struct {
+				Name string `json:"name"`
+			} `json:"items"`
+		}
+		if err := json.Unmarshal(resp.Body, &page); err != nil {
+			return nil, fmt.Errorf("list the %s: %w", collection, err)
+		}
+		for _, item := range page.Items {
+			if strings.HasPrefix(item.Name, scenarioPrefix) {
+				out = append(out, collection+": "+item.Name)
+			}
+		}
+	}
+	if member, ok := d.Tenants["member"]; ok {
+		path := "/api/v1/api-keys/" + url.PathEscape(member.Key) + "/api-key-role-bindings"
+		resp, err := c.Do(ctx, http.MethodGet, path, nil)
+		if err != nil {
+			return nil, fmt.Errorf("list the member key's role bindings: %w", err)
+		}
+		var bindings []json.RawMessage
+		if err := json.Unmarshal(resp.Body, &bindings); err != nil {
+			return nil, fmt.Errorf("list the member key's role bindings: %w", err)
+		}
+		for range bindings {
+			out = append(out, "a role binding of the member key")
+		}
+	}
+	return out, nil
+}
+
+// LabTarget is the target the suite file of the infraweave-lab run whose
+// deployment manifest is file names.
+func LabTarget(file string) (Target, error) {
+	m, err := deps.ReadDeployment(file)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // names the manifest's section
+	}
+	catalog, err := suite.Load()
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", deps.ErrLab, err)
+	}
+	s, err := catalog.Suite(m.Suite)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", deps.ErrLab, err)
+	}
+	return labTarget(m, s)
+}
+
+// labTarget is the target suite s names, of the deployment m. A deployed
+// target is m's platform: its public URL, verified against the system
+// roots and the certificate authority of the run's services, which issues
+// the certificates of what the run deploys on Docker, and its tenants' key
+// files.
+func labTarget(m *deps.Deployment, s suite.Suite) (Target, error) {
+	if s.Target != suite.TargetDeployed {
+		return Process, nil
+	}
+	if m.Platform == nil {
+		return nil, fmt.Errorf("%w: deployment manifest platform: suite %s targets a deployed server, and the run deployed none",
+			deps.ErrLab, s.Name)
+	}
+	var roots []byte
+	if m.Services != nil {
+		var err error
+		if roots, err = os.ReadFile(m.Services.Gitea.CAFile); err != nil {
+			return nil, fmt.Errorf("%w: the run's certificate authority: %w", deps.ErrLab, err)
+		}
+	}
+	return NewDeployed(m.Platform.PublicURL, roots, m.Platform.KeyFiles)
+}

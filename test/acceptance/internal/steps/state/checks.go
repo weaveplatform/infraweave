@@ -22,35 +22,35 @@ import (
 )
 
 func (b *backendSteps) registerChecks(sc *godog.ScenarioContext) {
-	sc.Step(`^the relay (holds|releases) the state backend's unlocks$`, b.unlocks)
-	sc.Step(`^the relay holds (\d+) unlocks? of the state `+ofWorkspace+`of the run "(\w+)"$`,
+	harness.ProcessOnly(sc, `^the relay (holds|releases) the state backend's unlocks$`, b.unlocks)
+	harness.ProcessOnly(sc, `^the relay holds (\d+) unlocks? of the state `+ofWorkspace+`of the run "(\w+)"$`,
 		b.heldUnlocks)
-	sc.Step(`^the relay (holds|releases) the state backend's writes$`, b.writes)
-	sc.Step(`^the relay holds (\d+) writes? of the state `+ofWorkspace+`of the run "(\w+)"$`,
+	harness.ProcessOnly(sc, `^the relay (holds|releases) the state backend's writes$`, b.writes)
+	harness.ProcessOnly(sc, `^the relay holds (\d+) writes? of the state `+ofWorkspace+`of the run "(\w+)"$`,
 		b.heldWrites)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the relay passed an? (GET|POST|LOCK|UNLOCK) of the state `+ofWorkspace+
 			`of the run "(\w+)" answered (\d+)$`,
 		b.passed,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the relay passed a LOCK of the state of the run "(\w+)" answered 423 with the LockInfo of its exclusive lock$`,
 		b.refused,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the state of the run "(\w+)" is held by the (shared|exclusive) locks of the runs "([^"]*)"$`,
 		b.locked,
 	)
-	sc.Step(`^the run "(\w+)" wrote (\d+) state versions?$`, b.wrote)
-	sc.Step(`^the state workspaces of the run "(\w+)"'s stack are "([^"]*)", each at a `+
+	harness.ProcessOnly(sc, `^the run "(\w+)" wrote (\d+) state versions?$`, b.wrote)
+	harness.ProcessOnly(sc, `^the state workspaces of the run "(\w+)"'s stack are "([^"]*)", each at a `+
 		`version the run wrote$`, b.workspaces)
-	sc.Step(`^the unit state workspaces of the run "(\w+)"'s stack are "([^"]*)", each at a `+
+	harness.ProcessOnly(sc, `^the unit state workspaces of the run "(\w+)"'s stack are "([^"]*)", each at a `+
 		`version the run wrote$`, b.unitWorkspaces)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the current state version is the run "(\w+)"'s, with the serial and lineage of its last output$`,
 		b.current,
 	)
-	sc.Step(`^no object in the scenario's bucket holds "([^"]+)", of at least (\d+) objects?$`,
+	harness.ProcessOnly(sc, `^no object in the scenario's bucket holds "([^"]+)", of at least (\d+) objects?$`,
 		b.sealed)
 }
 

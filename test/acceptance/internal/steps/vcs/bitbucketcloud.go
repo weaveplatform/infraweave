@@ -24,11 +24,11 @@ type bitbucketCloudSteps struct {
 
 func (b *bitbucketCloudSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^a Bitbucket Cloud account "([^"]+)" with an API token kept as "(\w+)"$`, b.account)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^a Bitbucket Cloud repository "([^"]+)" that "([^"]+)" administers, its head of "main" kept as "(\w+)"$`,
 		b.repository,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^a commit to "([\w./-]+)" of the Bitbucket Cloud repository "([^"]+)" is kept as "(\w+)"$`,
 		b.commit,
 	)

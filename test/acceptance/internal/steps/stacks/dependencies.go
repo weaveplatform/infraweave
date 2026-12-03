@@ -19,7 +19,7 @@ type stackDependencySteps struct {
 }
 
 func (st *stackDependencySteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^the run "(\w+)" kept its stack's output "(\w+)" as '([^']*)'( sensitive)?$`, st.keep)
+	harness.ProcessOnly(sc, `^the run "(\w+)" kept its stack's output "(\w+)" as '([^']*)'( sensitive)?$`, st.keep)
 	sc.Step(`^the answer's runtimeConfig lists "([^"]+)" as computed from the dependency on "([a-z0-9-]+)"$`,
 		st.computed)
 }

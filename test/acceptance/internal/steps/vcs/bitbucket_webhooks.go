@@ -45,16 +45,16 @@ type bitbucketWebhookSteps struct {
 }
 
 func (s *bitbucketWebhookSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^the Bitbucket (Cloud|Data Center) webhook secret is kept privately$`, s.keepSecret)
-	sc.Step(`^Bitbucket sends an? "([^"]+)" delivery "(\w+)" for integration "(\w+)" with "(current|wrong|missing)" signature through ([AB])$`, s.send)
+	harness.ProcessOnly(sc, `^the Bitbucket (Cloud|Data Center) webhook secret is kept privately$`, s.keepSecret)
+	harness.ProcessOnly(sc, `^Bitbucket sends an? "([^"]+)" delivery "(\w+)" for integration "(\w+)" with "(current|wrong|missing)" signature through ([AB])$`, s.send)
 	sc.Step(`^Bitbucket explicitly resends delivery "(\w+)" for integration "(\w+)" through ([AB])$`, s.resend)
-	sc.Step(`^Bitbucket delivery "(\w+)" belongs to integration "(\w+)" with its exact signed bytes and one processing job$`, s.stored)
-	sc.Step(`^Bitbucket delivery "(\w+)" is eventually dispatched$`, s.dispatched)
-	sc.Step(`^Bitbucket delivery "(\w+)" eventually records a safe parse failure$`, s.parseFailure)
-	sc.Step(`^Bitbucket integration "(\w+)" retains exactly (\d+) deliver(?:y|ies)$`, s.count)
+	harness.ProcessOnly(sc, `^Bitbucket delivery "(\w+)" belongs to integration "(\w+)" with its exact signed bytes and one processing job$`, s.stored)
+	harness.ProcessOnly(sc, `^Bitbucket delivery "(\w+)" is eventually dispatched$`, s.dispatched)
+	harness.ProcessOnly(sc, `^Bitbucket delivery "(\w+)" eventually records a safe parse failure$`, s.parseFailure)
+	harness.ProcessOnly(sc, `^Bitbucket integration "(\w+)" retains exactly (\d+) deliver(?:y|ies)$`, s.count)
 	sc.Step(`^Bitbucket made exactly (\d+) webhook attempts$`, s.attempts)
-	sc.Step(`^Bitbucket webhook processing starts no run or evaluation job and makes no provider request$`, s.noEffects)
-	sc.Step(`^no Bitbucket webhook secret or malformed payload reaches server logs$`, s.noLeaks)
+	harness.ProcessOnly(sc, `^Bitbucket webhook processing starts no run or evaluation job and makes no provider request$`, s.noEffects)
+	harness.ProcessOnly(sc, `^no Bitbucket webhook secret or malformed payload reaches server logs$`, s.noLeaks)
 }
 
 func (s *bitbucketWebhookSteps) keepSecret(provider string) error {

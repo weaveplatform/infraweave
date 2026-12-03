@@ -26,6 +26,17 @@
 // "@op:a or (@op:b and not @quarantine)"; godog's ",", "&&" and "~" mean
 // or, and and not there too. A narrowed run that selects no scenario
 // fails, naming the expression.
+// TestE2EFeatures runs the same features against the deployment of an
+// infraweave-lab suite run, which INFRAWEAVE_LAB_MANIFEST names, on the
+// target its suite file names; without the manifest it fails, naming it,
+// and never skips. On a deployed target the @target:deployed scenarios run
+// against one server at its public URL; a selected scenario that uses a
+// process-only step is refused, naming the step, before any starts.
+// TestUnitDeployedFeaturesUseNoProcessOnlyStep holds every
+// @target:deployed scenario to that, and
+// TestAccDeployedServerImagePassesTheDeployedFeaturesAndKeepsNothing runs
+// them against a container of the server image and reads back that they
+// left nothing.
 // INFRAWEAVE_ACCEPT_PROGRESS=1 also writes incremental, body-free progress to
 // out/progress.jsonl, retaining completed boundaries if the process times out.
 //

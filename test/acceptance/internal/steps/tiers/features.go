@@ -19,7 +19,7 @@ import (
 type featureSteps struct{ w *harness.World }
 
 func (s *featureSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^a running infraweave server whose features\.disabled is "([^"]+)"$`,
 		s.runningSwitchedOff,
 	)
@@ -32,7 +32,7 @@ func (s *featureSteps) register(sc *godog.ScenarioContext) {
 		s.apiBodyProblem,
 	)
 	sc.Step(`^the tier features read on the API listener (hold|lack) "([a-z-]+)"$`, s.tierFeatures)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the home organization is on the (Free|Starter) tier with billing on, its (\d+) seats taken$`,
 		s.seatsTaken,
 	)

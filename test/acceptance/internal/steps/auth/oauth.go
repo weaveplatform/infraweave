@@ -65,19 +65,19 @@ func (s *oauthSteps) register(sc *godog.ScenarioContext) {
 		`^the registration answers invalid_redirect_uri naming "([^"]+)"$`,
 		s.registrationRefused,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the client asks through ([AB]) to authorize "([^"]*)" for "([^"]+)" with (an S256|a plain) challenge, redirecting to "([^"]+)"$`,
 		s.authorize,
 	)
 	sc.Step(`^it is sent to the console's consent page for the request$`, s.toConsent)
-	sc.Step(`^it is sent to "([^"]+)" with the error "([a-z_]+)"$`, s.toError)
+	harness.ProcessOnly(sc, `^it is sent to "([^"]+)" with the error "([a-z_]+)"$`, s.toError)
 	sc.Step(`^the browser reads the request through ([AB])$`, s.readRequest)
 	sc.Step(`^the request names the redirect host "([^"]+)" and the scopes "([^"]+)"$`, s.requestIs)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the browser (approves|denies) the request(?: for the (home|sibling) account)? through ([AB])$`,
 		s.decide,
 	)
-	sc.Step(`^the browser is sent to "([^"]+)" with a code and the client's state$`, s.withCode)
+	harness.ProcessOnly(sc, `^the browser is sent to "([^"]+)" with a code and the client's state$`, s.withCode)
 	sc.Step(`^the client redeems the code through ([AB])$`, s.redeem)
 	sc.Step(`^the client redeems the code again through ([AB])$`, s.redeem)
 	sc.Step(
@@ -95,8 +95,8 @@ func (s *oauthSteps) register(sc *godog.ScenarioContext) {
 		`^the home account's sessions through ([AB]) with token "(\w+)" (list|leave out) the grant$`,
 		s.sessionsList,
 	)
-	sc.Step(`^the OAuth grant retains original LOGIN facts and its own account-scoped permissions$`, s.loginGrant)
-	sc.Step(`^the OAuth refusal leaves the code unspent and no grant exists$`, s.unspentLoginCode)
+	harness.ProcessOnly(sc, `^the OAuth grant retains original LOGIN facts and its own account-scoped permissions$`, s.loginGrant)
+	harness.ProcessOnly(sc, `^the OAuth refusal leaves the code unspent and no grant exists$`, s.unspentLoginCode)
 }
 
 // base is the named replica's URL.

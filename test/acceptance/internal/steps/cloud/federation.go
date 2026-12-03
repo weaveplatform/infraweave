@@ -53,7 +53,7 @@ func (f *federationSteps) register(sc *godog.ScenarioContext) {
 		}
 		return ctx, nil
 	})
-	sc.Step(`^the cloud token services verify federation tokens against the issuer through ([AB])$`, f.serve)
+	harness.ProcessOnly(sc, `^the cloud token services verify federation tokens against the issuer through ([AB])$`, f.serve)
 	sc.Step(`^AWS IAM holds the OIDC provider of the fixture "([^"]+)" in the account "(\d{12})"$`, f.awsProvider)
 	sc.Step(`^the AWS role "([^"]+)" trusts web identities as the fixture "([^"]+)" says$`, f.awsRole)
 	sc.Step(`^Google holds the workload identity provider of the fixture "([^"]+)"$`, f.gcpProvider)

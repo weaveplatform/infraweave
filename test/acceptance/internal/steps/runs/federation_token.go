@@ -61,7 +61,7 @@ func (f *federationSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer's federation token is kept as "(\w+)"$`, f.answered)
 	sc.Step(`^the federation token "(\w+)" expires after the federation token "(\w+)"$`, f.later)
 	sc.Step(`^the federation token "(\w+)" is signed by the federation key "([\w.]+)"$`, f.signedBy)
-	sc.Step(`^no object in the scenario's bucket holds the federation token "(\w+)"$`, f.unstored)
+	harness.ProcessOnly(sc, `^no object in the scenario's bucket holds the federation token "(\w+)"$`, f.unstored)
 	sc.Step(`^token "(\w+)" gives the home organization a copy of the tier "([^"]+)" without "([a-z-]+)", with billing on, through ([AB])$`,
 		f.tierWithout)
 }

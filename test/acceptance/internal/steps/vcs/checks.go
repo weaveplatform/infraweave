@@ -51,9 +51,9 @@ type nativeCheck struct {
 }
 
 func (s *checkSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^GitLab pushes a changed commit to the check repository$`, s.push)
-	sc.Step(`^the check push's tracked run is kept as "(\w+)"$`, s.keepPush)
-	sc.Step(`^the check push records (\d+) native cap failures naming limit (\d+)$`, func(ctx context.Context, count, limit int) error { return s.capFailures(ctx, limit, count) })
+	harness.ProcessOnly(sc, `^GitLab pushes a changed commit to the check repository$`, s.push)
+	harness.ProcessOnly(sc, `^the check push's tracked run is kept as "(\w+)"$`, s.keepPush)
+	harness.ProcessOnly(sc, `^the check push records (\d+) native cap failures naming limit (\d+)$`, func(ctx context.Context, count, limit int) error { return s.capFailures(ctx, limit, count) })
 
 	sc.Before(func(ctx context.Context, scenario *godog.Scenario) (context.Context, error) {
 		if strings.HasPrefix(scenario.Name, "Operator-disabled aggregate") {
@@ -61,9 +61,9 @@ func (s *checkSteps) register(sc *godog.ScenarioContext) {
 		}
 		return ctx, nil
 	})
-	sc.Step(`^a "(GitHub|GitLab|Bitbucket Cloud|Bitbucket DC|Azure DevOps)" check integration using individual mode$`, s.integrationFixture)
-	sc.Step(`^the check integration requests "(POST|PUT|PATCH)" with mode "(AGGREGATED|ALL)"$`, s.requestMode)
-	sc.Step(`^the refused check mode leaves the integration unchanged$`, s.unchangedIntegration)
+	harness.ProcessOnly(sc, `^a "(GitHub|GitLab|Bitbucket Cloud|Bitbucket DC|Azure DevOps)" check integration using individual mode$`, s.integrationFixture)
+	harness.ProcessOnly(sc, `^the check integration requests "(POST|PUT|PATCH)" with mode "(AGGREGATED|ALL)"$`, s.requestMode)
+	harness.ProcessOnly(sc, `^the refused check mode leaves the integration unchanged$`, s.unchangedIntegration)
 
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if s.repo != nil {
@@ -72,7 +72,7 @@ func (s *checkSteps) register(sc *godog.ScenarioContext) {
 		return ctx, nil
 	})
 
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^a "(GitHub|GitLab|Bitbucket Cloud|Bitbucket DC|Azure DevOps)" check stack "([^"]+)" using "(terraform|opentofu)" with mode "(INDIVIDUAL|AGGREGATED|ALL)" and options '([^']*)'$`,
 		s.stack,
 	)
@@ -81,17 +81,17 @@ func (s *checkSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the check repository releases authenticated uploads$`, s.release)
 	sc.Step(`^the check "([^"]+)" for run "(\w+)" and stack "([^"]+)" has summary containing "([^"]+)"$`, s.metadata)
 	sc.Step(`^no native check belongs to run "(\w+)"$`, s.noRun)
-	sc.Step(`^a check report "([^"]+)" for run "(\w+)" succeeded after retry$`, s.retried)
+	harness.ProcessOnly(sc, `^a check report "([^"]+)" for run "(\w+)" succeeded after retry$`, s.retried)
 	sc.Step(`^the check stack "([^"]+)" sets GitHub promotion to "(true|false)"$`, s.promotion)
 	sc.Step(`^the GitHub check "([^"]+)" for run "(\w+)" has actions "([^"]*)"$`, s.actions)
-	sc.Step(`^check events for run "(\w+)" have settled$`, s.settled)
+	harness.ProcessOnly(sc, `^check events for run "(\w+)" have settled$`, s.settled)
 	sc.Step(`^the "(GitHub|GitLab|Bitbucket Cloud|Bitbucket DC|Azure DevOps)" check "([^"]+)" for run "(\w+)" on commit "(\w+)" has states "([^"]+)"$`, s.states)
 	sc.Step(`^the check repository contains no check named "([^"]+)"$`, s.absent)
 	sc.Step(`^the check repository contains a "([^"]+)" check in native state "([^"]+)" with summary containing "([^"]+)"$`, s.aggregate)
 	sc.Step(`^the check repository loses its next successful check response$`, s.lose)
 	sc.Step(`^the check repository changes to a failing configuration as commit "(\w+)"$`, s.failCommit)
 	sc.Step(`^the check stack "([^"]+)" fails before planning$`, s.failStack)
-	sc.Step(`^the check integration uses mode "(INDIVIDUAL|AGGREGATED|ALL)" and options '([^']*)'$`, s.policy)
+	harness.ProcessOnly(sc, `^the check integration uses mode "(INDIVIDUAL|AGGREGATED|ALL)" and options '([^']*)'$`, s.policy)
 }
 
 func (s *checkSteps) create(ctx context.Context, path string, body any) (string, error) {

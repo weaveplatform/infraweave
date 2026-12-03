@@ -78,14 +78,14 @@ func (r *relyingPartySteps) register(sc *godog.ScenarioContext) {
 		}
 		return ctx, errors.Join(err, r.cluster.Terminate(ctx))
 	})
-	sc.Step(`^two infraweave servers, A and B, on one database, with an operator key and the federation issuer `+
+	harness.ProcessOnly(sc, `^two infraweave servers, A and B, on one database, with an operator key and the federation issuer `+
 		`at an HTTPS front relying parties reach$`, r.servers)
-	sc.Step(`^Vault's jwt auth method trusts the issuer$`, r.vaultTrusts)
+	harness.ProcessOnly(sc, `^Vault's jwt auth method trusts the issuer$`, r.vaultTrusts)
 	sc.Step(`^Vault's jwt auth method holds the role "([\w-]+)" of the fixture "([^"]+)"$`, r.vaultRole)
-	sc.Step(`^a token of a proposed run of the stack "(\w+)" in the space "(\w+)", signed by the active `+
+	harness.ProcessOnly(sc, `^a token of a proposed run of the stack "(\w+)" in the space "(\w+)", signed by the active `+
 		`(federation|api-token) key(, expired an hour ago)?, is kept as "(\w+)"$`, r.sign)
 	sc.Step(`^Vault's role "([\w-]+)" (admits|refuses) the token "(\w+)"(?:, answering "([^"]+)")?$`, r.vaultLogin)
-	sc.Step(`^a Kubernetes API server authenticates the issuer's tokens for the audience "([^"]+)" as their sub$`,
+	harness.ProcessOnly(sc, `^a Kubernetes API server authenticates the issuer's tokens for the audience "([^"]+)" as their sub$`,
 		r.kubernetes)
 	sc.Step(`^the Kubernetes ConfigMap "([\w-]+)" holds "([^"]+)"$`, r.configMap)
 	sc.Step(`^a Kubernetes RoleBinding lets the user "([^"]+)" get the ConfigMap "([\w-]+)"$`, r.roleBinding)

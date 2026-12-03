@@ -14,9 +14,9 @@ import (
 
 func registerWorkflowRecovery(sc *godog.ScenarioContext, w *harness.World) {
 	s := workflowRecovery{w: w}
-	sc.Step(`^the workflow fixture pauses the native PLAN projection$`, s.pause)
-	sc.Step(`^the actual PLAN report for run "(\w+)" waits without committed policy effects$`, s.observe)
-	sc.Step(`^the workflow fixture aborts that report transaction and releases the real worker retry$`, s.abort)
+	harness.ProcessOnly(sc, `^the workflow fixture pauses the native PLAN projection$`, s.pause)
+	harness.ProcessOnly(sc, `^the actual PLAN report for run "(\w+)" waits without committed policy effects$`, s.observe)
+	harness.ProcessOnly(sc, `^the workflow fixture aborts that report transaction and releases the real worker retry$`, s.abort)
 }
 
 type workflowRecovery struct {

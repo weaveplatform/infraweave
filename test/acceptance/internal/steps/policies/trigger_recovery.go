@@ -13,10 +13,10 @@ import (
 
 func registerTriggerRecovery(sc *godog.ScenarioContext, w *harness.World) {
 	s := triggerRecovery{w: w}
-	sc.Step(`^the trigger fixture pauses queue (claim|completion)$`, s.pause)
-	sc.Step(`^both trigger replicas die at the queue boundary for source "(\w+)" without partial fan-out$`, s.crash)
-	sc.Step(`^replacement trigger replicas recover the durable job for source "(\w+)"$`, s.restart)
-	sc.Step(`^the durable trigger job for source "(\w+)" has completed once$`, s.completed)
+	harness.ProcessOnly(sc, `^the trigger fixture pauses queue (claim|completion)$`, s.pause)
+	harness.ProcessOnly(sc, `^both trigger replicas die at the queue boundary for source "(\w+)" without partial fan-out$`, s.crash)
+	harness.ProcessOnly(sc, `^replacement trigger replicas recover the durable job for source "(\w+)"$`, s.restart)
+	harness.ProcessOnly(sc, `^the durable trigger job for source "(\w+)" has completed once$`, s.completed)
 }
 
 type triggerRecovery struct {

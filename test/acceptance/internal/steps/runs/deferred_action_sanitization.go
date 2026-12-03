@@ -19,7 +19,7 @@ import (
 )
 
 func registerDevelopmentDeferredActions(sc *godog.ScenarioContext, w *harness.World) {
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the opened development deferred-action compatibility plan of the run "(\w+)" uses "(DEFAULT|SMART|NONE)" and stays artifact-only$`,
 		func(ctx context.Context, run, mode string) error {
 			plain, err := developmentDeferredArtifact(ctx, w, run, mode)

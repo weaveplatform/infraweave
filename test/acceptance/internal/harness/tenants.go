@@ -13,15 +13,20 @@ import (
 	"github.com/weaveplatform/infraweave/pkg/sdk"
 )
 
-// Tenant is an account seeded through SQL with one secret API key, its
-// first: no credential exists before it to create one through the API
-// with. The key is space-admin on the account's top space, as an
-// account's first admin is, unless member. The IDs are fixed so feature
-// files can name the key's caller, api_key:<key>.
+// Tenant is an account with one secret API key. On the process target it
+// is seeded through SQL, the key its first: no credential exists before it
+// to create one through the API with. The key is space-admin on the
+// account's top space, as an account's first admin is, unless member. The
+// IDs are fixed so feature files can name the key's caller,
+// api_key:<key>. On a deployed target onboarding created it, and only its
+// key's ID and secret are known.
 type Tenant struct {
 	Org, Account, Key string
 	OrgSlug, Slug     string
 	member            bool
+	// secret is the key's secret when onboarding minted it rather than
+	// Secret deriving it.
+	secret string
 }
 
 // The scenario's tenants: home, whose key every SDK client authenticates
@@ -30,36 +35,33 @@ type Tenant struct {
 // organization.
 var (
 	Home = Tenant{
-		"01KACME0000000000000000001",
-		"01KACME0000000000000000002",
-		"01KACME0000000000000000003",
-		"acme",
-		"acme",
-		false,
+		Org:     "01KACME0000000000000000001",
+		Account: "01KACME0000000000000000002",
+		Key:     "01KACME0000000000000000003",
+		OrgSlug: "acme",
+		Slug:    "acme",
 	}
 	Member = Tenant{
-		"01KACME0000000000000000001",
-		"01KACME0000000000000000002",
-		"01KACME000000000000000000A",
-		"acme",
-		"acme",
-		true,
+		Org:     "01KACME0000000000000000001",
+		Account: "01KACME0000000000000000002",
+		Key:     "01KACME000000000000000000A",
+		OrgSlug: "acme",
+		Slug:    "acme",
+		member:  true,
 	}
 	Sibling = Tenant{
-		"01KACME0000000000000000001",
-		"01KACME0000000000000000004",
-		"01KACME0000000000000000005",
-		"acme",
-		"acme-dev",
-		false,
+		Org:     "01KACME0000000000000000001",
+		Account: "01KACME0000000000000000004",
+		Key:     "01KACME0000000000000000005",
+		OrgSlug: "acme",
+		Slug:    "acme-dev",
 	}
 	stranger = Tenant{
-		"01KG10BEX00000000000000001",
-		"01KG10BEX00000000000000002",
-		"01KG10BEX00000000000000003",
-		"globex",
-		"globex",
-		false,
+		Org:     "01KG10BEX00000000000000001",
+		Account: "01KG10BEX00000000000000002",
+		Key:     "01KG10BEX00000000000000003",
+		OrgSlug: "globex",
+		Slug:    "globex",
 	}
 	Tenants = map[string]Tenant{
 		"home": Home, "member": Member, "sibling": Sibling, "stranger": stranger,
@@ -72,6 +74,9 @@ var (
 //
 // ref: decision 0006
 func (t Tenant) Secret() string {
+	if t.secret != "" {
+		return t.secret
+	}
 	h := sha256.Sum256([]byte("acceptance:" + t.Key))
 	return "iwk_" + base64.RawURLEncoding.EncodeToString(h[:])
 }

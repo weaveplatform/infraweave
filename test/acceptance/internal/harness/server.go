@@ -75,11 +75,16 @@ func Migrate(ctx context.Context, bin, coverDir, dsn string) error {
 // Server is one infraweave process mode run as a subprocess. It binds its
 // listeners on loopback port 0 and reports the ports it took in its
 // "listening" log line, so concurrent scenarios never contend for a port.
+// On a deployed target it is the deployed server, which no scenario starts
+// or stops, at its public URL alone.
 type Server struct {
 	cmd *exec.Cmd
 	// API and Admin are the listeners' host:port; API is "" for a mode
-	// that serves no API.
+	// that serves no API. Both are "" for a deployed server.
 	API, Admin string
+	// URL is the base URL of the API listener: http:// and API, or a
+	// deployed server's public URL.
+	URL string
 	// Config is the configuration file the process was given.
 	Config         []byte
 	stdout, stderr lockedBuffer
@@ -176,6 +181,9 @@ func start(ctx context.Context, bin, dir, coverDir, mode string, config []byte, 
 	if err != nil {
 		return nil, errors.Join(err, s.Stop(ctx))
 	}
+	if s.API != "" {
+		s.URL = "http://" + s.API
+	}
 	return s, nil
 }
 
@@ -223,7 +231,7 @@ func (s *Server) live(ctx context.Context) (bool, error) {
 // to exit so its coverage counters are flushed; a server that outlives the
 // wait is killed.
 func (s *Server) Stop(ctx context.Context) error {
-	if s.exited() {
+	if s.cmd == nil || s.exited() {
 		return nil
 	}
 	if err := s.cmd.Process.Signal(
@@ -284,6 +292,9 @@ func (s *Server) ExitCode(ctx context.Context) (int, error) {
 
 // Evidence writes the server's output and configuration into dir.
 func (s *Server) Evidence(dir string) error {
+	if s.cmd == nil {
+		return nil
+	}
 	var err error
 	for name, data := range map[string][]byte{
 		"server.stdout": s.stdout.Bytes(),

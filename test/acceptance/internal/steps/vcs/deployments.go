@@ -25,11 +25,11 @@ type deploymentSteps struct {
 }
 
 func (s *deploymentSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^a "(GitHub|GitLab)" deployment stack "([^"]+)" using "(terraform|opentofu)" with labels '([^']*)'$`, s.stack)
+	harness.ProcessOnly(sc, `^a "(GitHub|GitLab)" deployment stack "([^"]+)" using "(terraform|opentofu)" with labels '([^']*)'$`, s.stack)
 	sc.Step(`^the "(GitHub|GitLab)" deployment API loses its next successful create response$`, s.loseCreate)
 	sc.Step(`^the deployment repository changes its resource input to "([^"]+)" as commit "(\w+)"$`, s.change)
-	sc.Step(`^deployment events for run "(\w+)" have settled$`, s.settled)
-	sc.Step(`^a deployment report for run "(\w+)" succeeded after retry$`, s.retried)
+	harness.ProcessOnly(sc, `^deployment events for run "(\w+)" have settled$`, s.settled)
+	harness.ProcessOnly(sc, `^a deployment report for run "(\w+)" succeeded after retry$`, s.retried)
 	sc.Step(`^the "(GitHub|GitLab)" repository has exactly (\d+) native deployments and (\d+) environments$`, s.counts)
 	sc.Step(`^the "(GitHub|GitLab)" deployment for run "(\w+)" on commit "(\w+)" in environment "([^"]+)" has statuses "([^"]+)"$`, s.statuses)
 }

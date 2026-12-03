@@ -15,11 +15,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek"
 	"github.com/weaveplatform/infraweave/pkg/sdk"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
 // ErrStep is the failure of a step whose check does not hold, which each
@@ -99,6 +101,65 @@ type World struct {
 	// run with beyond that: the AWS identity and STS endpoint a worker
 	// assumes cloud roles with, which SetLauncherEnv adds.
 	launcherEnv []string
+	// client is how the scenario reaches a deployed server, recording what
+	// it creates there; nil on the process target, whose servers listen on
+	// loopback HTTP.
+	client *http.Client
+	// homeToken is the home key's token that API holds on a deployed
+	// server.
+	homeToken string
+	// createdMu guards createdPaths, the API paths of what the scenario
+	// created on a deployed server, oldest first.
+	createdMu    sync.Mutex
+	createdPaths []string
+}
+
+// target is what the scenario's servers and tenants come from.
+func (w *World) target() Target {
+	if w.Suite == nil || w.Suite.target == nil {
+		return Process
+	}
+	return w.Suite.target
+}
+
+// Deployed reports whether the scenario reaches a server the run did not
+// start.
+func (w *World) Deployed() bool { return w.target().Name() == suite.TargetDeployed }
+
+// Tenant is the named tenant, home, member, sibling or stranger, ready for
+// its key to be exchanged on the scenario's servers: seeded in the
+// scenario's database on the process target, onboarded on a deployed one.
+func (w *World) Tenant(ctx context.Context, name string) (Tenant, error) {
+	return w.target().tenant(ctx, w, name)
+}
+
+// Origin is the public URL a browser's page of the scenario's servers is
+// served from.
+func (w *World) Origin() string {
+	if d, ok := w.target().(*Deployed); ok {
+		return d.URL
+	}
+	return PublicURL
+}
+
+// processOnly is ErrProcessOnly naming what, on a deployed target.
+func (w *World) processOnly(what string) error {
+	if w.Deployed() {
+		return fmt.Errorf("%w: %s", ErrProcessOnly, what)
+	}
+	return nil
+}
+
+func (w *World) create(path string) {
+	w.createdMu.Lock()
+	defer w.createdMu.Unlock()
+	w.createdPaths = append(w.createdPaths, path)
+}
+
+func (w *World) created() []string {
+	w.createdMu.Lock()
+	defer w.createdMu.Unlock()
+	return slices.Clone(w.createdPaths)
 }
 
 // Ports are the ports on the host's loopback that the scenario's
@@ -160,6 +221,9 @@ func (w *World) evidence(ctx context.Context) error {
 
 // Database returns the scenario's own database, creating it on first use.
 func (w *World) Database(ctx context.Context) (*deps.Database, error) {
+	if err := w.processOnly("the scenario's database"); err != nil {
+		return nil, err
+	}
 	if w.db != nil {
 		return w.db, nil
 	}
@@ -174,6 +238,9 @@ func (w *World) Database(ctx context.Context) (*deps.Database, error) {
 // Querier is the scenario's database: its own PostgreSQL's when it has
 // one, else its database in the shared container.
 func (w *World) Querier(ctx context.Context) (Querier, error) {
+	if err := w.processOnly("the scenario's database"); err != nil {
+		return nil, err
+	}
 	if w.OwnPG != nil {
 		return w.OwnPG, nil
 	}
@@ -198,9 +265,17 @@ func (w *World) Objects() string { return filepath.Join(w.Dir, "objects") }
 // server, which needs the scenario's database.
 var errNeedsPostgres = errors.New("a scenario that starts infraweave needs @postgres")
 
-// StartServer runs one more infraweave all on the scenario's database, with
-// settings over ServerConfig's server settings.
+// StartServer gives the scenario one more server from its target: on the
+// process target, one more infraweave all on the scenario's database, with
+// settings over ServerConfig's server settings; on a deployed target, the
+// deployed server again.
 func (w *World) StartServer(ctx context.Context, settings map[string]any) (*Server, error) {
+	return w.target().server(ctx, w, settings)
+}
+
+// startProcess runs one more infraweave all on the scenario's database,
+// with settings over ServerConfig's server settings.
+func (w *World) startProcess(ctx context.Context, settings map[string]any) (*Server, error) {
 	if !slices.Contains(w.Tags, "@postgres") {
 		return nil, errNeedsPostgres
 	}
@@ -367,6 +442,9 @@ func (w *World) LauncherEnvironment() []string { return slices.Clone(w.launcherE
 // Launch runs one more infraweave process mode with config and gives the
 // scenario SDK clients for its listeners.
 func (w *World) Launch(ctx context.Context, mode string, config []byte) (*Server, error) {
+	if err := w.processOnly("infraweave " + mode + " of the scenario's own configuration"); err != nil {
+		return nil, err
+	}
 	bin, err := Binary(ctx)
 	if err != nil {
 		return nil, err

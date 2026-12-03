@@ -24,14 +24,14 @@ type deliverySteps struct {
 }
 
 func (s *deliverySteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^two infraweave servers, A and B, with inbox workers paused$`, func(ctx context.Context) error {
+	harness.ProcessOnly(sc, `^two infraweave servers, A and B, with inbox workers paused$`, func(ctx context.Context) error {
 		s.w.Settings["queue"] = map[string]any{"queues": map[string]any{"vcs-inbox": map[string]any{"workers": 0}}}
 		return s.w.TwoReplicas(ctx)
 	})
 	sc.Step(`^GitLab source requests fail before event run creation$`, func() { s.gitlab.fake.FailPath("/projects/", gitlabfake.ServerError, 0) })
 	sc.Step(`^GitLab source requests recover$`, func() { s.gitlab.fake.Fail(gitlabfake.None, 0) })
-	sc.Step(`^delivery "(\w+)" of integration "(\w+)" is kept as "(\w+)"$`, s.keep)
-	sc.Step(`^delivery "(\w+)" exhausts processing before creating runs$`, s.failed)
+	harness.ProcessOnly(sc, `^delivery "(\w+)" of integration "(\w+)" is kept as "(\w+)"$`, s.keep)
+	harness.ProcessOnly(sc, `^delivery "(\w+)" exhausts processing before creating runs$`, s.failed)
 	sc.Step(`^token "(\w+)" lists integration "(\w+)" deliveries with page size (\d+) after "([^"]*)" through ([AB])$`, s.list)
 	sc.Step(`^the delivery page contains only "(\w+)" in state "(RECEIVED|DISPATCHED|FAILED|EXPIRED)" and keeps cursor "(\w+)"$`, s.page)
 	sc.Step(`^token "(\w+)" replays delivery "(\w+)" of integration "(\w+)" with key "([^"]*)" through ([AB])$`, s.replay)
@@ -41,11 +41,11 @@ func (s *deliverySteps) register(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^delivery "(\w+)" generation (\d+) settles with (\d+) newly created runs$`, s.settled)
-	sc.Step(`^the home account has (\d+) caller-attributed delivery replay audits$`, s.audits)
+	harness.ProcessOnly(sc, `^delivery "(\w+)" generation (\d+) settles with (\d+) newly created runs$`, s.settled)
+	harness.ProcessOnly(sc, `^the home account has (\d+) caller-attributed delivery replay audits$`, s.audits)
 	sc.Step(`^GitLab sends a large retained push "(\w+)" for integration "(\w+)" through ([AB])$`, s.large)
-	sc.Step(`^delivery "(\w+)" has an elapsed but unswept inbox body$`, s.expire)
-	sc.Step(`^delivery "(\w+)" keeps replay generation (\d+)$`, s.generation)
+	harness.ProcessOnly(sc, `^delivery "(\w+)" has an elapsed but unswept inbox body$`, s.expire)
+	harness.ProcessOnly(sc, `^delivery "(\w+)" keeps replay generation (\d+)$`, s.generation)
 }
 
 func (s *deliverySteps) keep(ctx context.Context, name, integration, key string) error {

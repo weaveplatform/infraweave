@@ -79,18 +79,18 @@ Feature: Stacks
     When token "h" sends "PUT /api/v1/stacks/gone/star" with '{"star":true}' through B
     Then it answers a 404 problem "not-found"
 
-  @op:stackDelete @op:spaceDelete @case:failure
+  @op:stackDelete @op:spaceDelete @case:failure @target:deployed
   Scenario: A protected stack is not deleted, nor is the space that holds it
-    Given token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":false,"parentSpace":"acme"}' through A
+    Given token "h" sends "POST /api/v1/spaces" with '{"name":"{prefix}Team","description":"","inheritEntities":false,"parentSpace":"{root}"}' through A
     And the answer's id is the space "team"
-    And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"{team}","protectFromDeletion":true},"manageState":false}' through A
-    When token "h" sends "DELETE /api/v1/stacks/infra" through B
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"{prefix}Infra","repository":"infra","branch":"main","space":"{team}","protectFromDeletion":true},"manageState":false}' through A
+    When token "h" sends "DELETE /api/v1/stacks/{prefix}infra" through B
     Then it answers a 422 problem "validation-failed"
     When token "h" sends "DELETE /api/v1/spaces/{team}" through A
     Then it answers a 422 problem "validation-failed"
     And the problem's detail names "still holds entities"
-    When token "h" sends "PUT /api/v1/stacks/infra" with '{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"{team}"}' through B
-    And token "h" sends "DELETE /api/v1/stacks/infra" through A
+    When token "h" sends "PUT /api/v1/stacks/{prefix}infra" with '{"provider":"GIT","name":"{prefix}Infra","repository":"infra","branch":"main","space":"{team}"}' through B
+    And token "h" sends "DELETE /api/v1/stacks/{prefix}infra" through A
     Then it answers 200
     When token "h" sends "DELETE /api/v1/spaces/{team}" through B
     Then it answers 200
@@ -238,14 +238,14 @@ Feature: Stacks
     When token "h" sends "GET /api/v1/stacks/missing/runs" through B
     Then it answers a 404 problem "not-found"
 
-  @op:stackRuns @op:stackRunsInRange @op:stackProposedRuns @op:stackTasks @case:failure
+  @op:stackRuns @op:stackRunsInRange @op:stackProposedRuns @op:stackTasks @case:failure @target:deployed
   Scenario: An altered cursor on a stack's runs or tasks answers 400
-    Given token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
-    When token "h" sends "GET /api/v1/stacks/infra/runs?cursor=nope" through A
+    Given token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"{prefix}Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
+    When token "h" sends "GET /api/v1/stacks/{prefix}infra/runs?cursor=nope" through A
     Then it answers a 400 problem "invalid-cursor"
-    When token "h" sends "GET /api/v1/stacks/infra/runs-in-range?start=1700000000&end=1700000001&cursor=nope" through B
+    When token "h" sends "GET /api/v1/stacks/{prefix}infra/runs-in-range?start=1700000000&end=1700000001&cursor=nope" through B
     Then it answers a 400 problem "invalid-cursor"
-    When token "h" sends "GET /api/v1/stacks/infra/proposed-runs?cursor=nope" through A
+    When token "h" sends "GET /api/v1/stacks/{prefix}infra/proposed-runs?cursor=nope" through A
     Then it answers a 400 problem "invalid-cursor"
-    When token "h" sends "GET /api/v1/stacks/infra/tasks?cursor=nope" through B
+    When token "h" sends "GET /api/v1/stacks/{prefix}infra/tasks?cursor=nope" through B
     Then it answers a 400 problem "invalid-cursor"

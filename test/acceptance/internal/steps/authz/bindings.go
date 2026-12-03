@@ -40,7 +40,7 @@ func (s *bindingSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer lists (\d+) bindings?$`, s.count)
 	sc.Step(`^the answer's binding of the role "([a-z0-9-]+)" names "(\w+)"$`, s.keep)
 	sc.Step(`^the problem refuses the field "([^"]+)"$`, s.refuses)
-	sc.Step(`^the home account holds (\d+) stack role bindings?$`, s.stackRows)
+	harness.ProcessOnly(sc, `^the home account holds (\d+) stack role bindings?$`, s.stackRows)
 }
 
 // listed are the bindings of the last answer: a list, or a page's items.
