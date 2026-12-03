@@ -77,7 +77,7 @@ func TestUnitDomain(t *testing.T) {
 // fixture serves the recorded index name with serve.
 func fixture(t *testing.T, name string, serve func([]byte) http.Handler) string {
 	t.Helper()
-	f, err := indextest.Load("../internal/index/testdata/" + name + ".json")
+	f, err := indextest.Load(t, "internal/vendors/internal/index/testdata/"+name+".json")
 	if err != nil {
 		t.Fatal(err)
 	}

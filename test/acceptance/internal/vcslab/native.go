@@ -11,10 +11,12 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
+	"testing"
 	"time"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // ErrNative reports only operation and status; provider response bodies, URLs
@@ -41,7 +43,8 @@ func (Native) Format(s fmt.State, _ rune)       { _, _ = s.Write([]byte("[native
 
 // NewNative validates identity and trusts only the job's explicit extra CA.
 // Redirects are refused so an unexpected Location cannot forward credentials.
-func NewNative(in NativeConfig) (*Native, error) {
+func NewNative(tb testing.TB, in NativeConfig) (*Native, error) {
+	tb.Helper()
 	if in.Namespace == "" || in.Repository == "" || in.Token == "" {
 		return nil, ErrNative
 	}
@@ -61,7 +64,7 @@ func NewNative(in NativeConfig) (*Native, error) {
 	}
 	tr := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert // Standard library default transport.
 	if in.CAFile != "" {
-		pem, err := os.ReadFile(in.CAFile)
+		pem, err := repofiles.Read(tb, in.CAFile)
 		if err != nil {
 			return nil, ErrNative
 		}

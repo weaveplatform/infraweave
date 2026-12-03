@@ -4,14 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
+	"path"
 	"strings"
+	"testing"
 
 	"github.com/cucumber/godog"
 
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 type simulationExchange struct {
@@ -31,7 +32,7 @@ type simulationExchange struct {
 
 func registerSimulationFixtures(sc *godog.ScenarioContext, w *harness.World) {
 	sc.Step(`^recorded policy simulations "([^"]+)" agree through the public endpoint$`, func(ctx context.Context, name string) error {
-		rows, err := simulationExchanges(name)
+		rows, err := simulationExchanges(w.Suite.T, name)
 		if err != nil {
 			return err
 		}
@@ -94,7 +95,8 @@ func registerSimulationFixtures(sc *godog.ScenarioContext, w *harness.World) {
 	})
 }
 
-func simulationExchanges(name string) ([]simulationExchange, error) {
+func simulationExchanges(tb testing.TB, name string) ([]simulationExchange, error) {
+	tb.Helper()
 	files := map[string]string{
 		"preambles":           "rego/preamble-simulations.json",
 		"roles":               "rego/login-role-forms.json",
@@ -106,7 +108,7 @@ func simulationExchanges(name string) ([]simulationExchange, error) {
 	if !ok {
 		return nil, fmt.Errorf("%w: unknown simulation recording", harness.ErrStep)
 	}
-	raw, err := os.ReadFile(filepath.Join(harness.RepoRoot, "test/fixtures", file))
+	raw, err := repofiles.Read(tb, path.Join("test/fixtures", file))
 	if err != nil {
 		return nil, fmt.Errorf("read recorded simulation: %w", err)
 	}
@@ -124,7 +126,7 @@ func simulationExchanges(name string) ([]simulationExchange, error) {
 		if err := json.Unmarshal(raw, &single.Response); err != nil {
 			return nil, fmt.Errorf("decode recorded hash decision: %w", err)
 		}
-		request, err := os.ReadFile(filepath.Join(harness.RepoRoot, "test/fixtures/captures/policy-simulation/request.graphql"))
+		request, err := repofiles.Read(tb, "test/fixtures/captures/policy-simulation/request.graphql")
 		if err != nil {
 			return nil, fmt.Errorf("read recorded hash request: %w", err)
 		}

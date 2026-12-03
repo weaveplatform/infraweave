@@ -58,7 +58,7 @@ func Merge(dir, commit string) (*Map, error) {
 		if filepath.Ext(e.Name()) != ".jsonl" {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		raw, err := os.ReadFile(filepath.Join(dir, e.Name())) //nolint:forbidigo // this is the helper
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", ErrRecording, err)
 		}

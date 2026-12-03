@@ -25,6 +25,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // launcherSteps run real launchers of a @docker scenario's pools: each an
@@ -450,7 +451,7 @@ func (l *launcherSteps) run(ctx context.Context, name string) error {
 
 // cached is the worker the launcher name's cache names.
 func (l *launcherSteps) cached(name string) (string, error) {
-	b, err := os.ReadFile(filepath.Join(l.launchers[name].dir, "cache", "worker.json"))
+	b, err := repofiles.Read(l.w.Suite.T, filepath.Join(l.launchers[name].dir, "cache", "worker.json"))
 	if err != nil {
 		return "", fmt.Errorf("the launcher's cache: %w", err)
 	}

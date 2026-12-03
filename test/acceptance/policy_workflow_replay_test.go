@@ -21,7 +21,7 @@ import (
 )
 
 func TestUnitPolicyApprovalRejectionsHasExecutableRESTReplay(t *testing.T) {
-	captures, err := harness.LoadCaptures(capturesRoot, captureEntries(t))
+	captures, err := harness.LoadCaptures(t, capturesRoot, captureEntries(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ Feature: Recorded policy simulation
 }
 
 func TestUnitPolicySimulationHasExecutableRESTReplay(t *testing.T) {
-	captures, err := harness.LoadCaptures(capturesRoot, captureEntries(t))
+	captures, err := harness.LoadCaptures(t, capturesRoot, captureEntries(t))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -139,7 +139,7 @@ func (c *controllerSteps) executes(ctx context.Context, settings map[string]any)
 	if err != nil {
 		return err //nolint:wrapcheck // names the release
 	}
-	image, err := host.BootstrapImage(ctx, c.cluster)
+	image, err := host.BootstrapImage(ctx, c.w.Suite.T, c.cluster)
 	if err != nil {
 		return err //nolint:wrapcheck // names the import
 	}
