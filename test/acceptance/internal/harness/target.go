@@ -145,6 +145,23 @@ type Deployed struct {
 // certificate the system roots or the PEM certificates in roots verify,
 // with the tenants whose key files keyFiles names.
 func NewDeployed(publicURL string, roots []byte, keyFiles map[string]string) (*Deployed, error) {
+	if _, ok := keyFiles[AccountAdmin]; !ok {
+		return nil, fmt.Errorf("%w: no key file of the %s tenant", deps.ErrLab, AccountAdmin)
+	}
+	tenants := map[string]Tenant{}
+	for name, file := range keyFiles {
+		t, err := readKeyFile(file)
+		if err != nil {
+			return nil, fmt.Errorf("%w: the %s tenant's key file: %w", deps.ErrLab, name, err)
+		}
+		tenants[name] = t
+	}
+	return newDeployed(publicURL, roots, tenants)
+}
+
+// newDeployed is the deployed target at publicURL, verified as NewDeployed
+// says, with tenants.
+func newDeployed(publicURL string, roots []byte, tenants map[string]Tenant) (*Deployed, error) {
 	u, err := url.Parse(publicURL)
 	if err != nil || u.Scheme != "https" || u.Host == "" {
 		return nil, fmt.Errorf("%w: the deployed server's URL %q is not an HTTPS origin", deps.ErrLab, publicURL)
@@ -156,32 +173,23 @@ func NewDeployed(publicURL string, roots []byte, keyFiles map[string]string) (*D
 	if len(roots) > 0 && !pool.AppendCertsFromPEM(roots) {
 		return nil, fmt.Errorf("%w: the deployed server's certificate authority holds no certificate", deps.ErrLab)
 	}
-	d := &Deployed{
+	return &Deployed{
 		URL:     u.Scheme + "://" + u.Host,
-		Tenants: map[string]Tenant{},
+		Tenants: tenants,
 		transport: &http.Transport{
 			TLSClientConfig:   &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
 			ForceAttemptHTTP2: true,
 		},
-	}
-	if _, ok := keyFiles[AccountAdmin]; !ok {
-		return nil, fmt.Errorf("%w: no key file of the %s tenant", deps.ErrLab, AccountAdmin)
-	}
-	for name, file := range keyFiles {
-		t, err := readKeyFile(file)
-		if err != nil {
-			return nil, fmt.Errorf("%w: the %s tenant's key file: %w", deps.ErrLab, name, err)
-		}
-		d.Tenants[name] = t
-	}
-	return d, nil
+	}, nil
 }
 
 // keyFileLimit bounds a key file, which holds one ID and one secret.
 const keyFileLimit = 4 << 10
 
 // readKeyFile reads a tenant's private key file: a JSON object of the
-// key's id and secret, readable and writable by its owner alone.
+// key's id and secret, readable and writable by its owner alone. Windows
+// reports no owner-only mode, so there every key file is refused, as
+// test/deps refuses the manifest.
 func readKeyFile(file string) (Tenant, error) {
 	info, err := os.Stat(file)
 	if err != nil {

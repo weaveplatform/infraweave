@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -110,6 +111,11 @@ func TestUnitADeployedRunRefusesAProcessOnlyStepBeforeAnyScenarioStarts(t *testi
 	out, passed := rerun(t, "TestUnitDeployedRunProbe", probe+"=1", harness.EnvNoDocker+"=1",
 		harness.EnvFeatures+"="+filepath.Join("testdata", "deployed"), harness.EnvOut+"="+t.TempDir())
 	want := `uses the process-only step "two infraweave servers, A and B, on one database, with an operator key"`
+	if runtime.GOOS == "windows" {
+		// Windows reports no owner-only mode, so the probe's key file is
+		// refused before its run.
+		want = "not a private (0600) regular file"
+	}
 	if passed || !strings.Contains(out, want) || strings.Contains(out, "scenario order seed") {
 		t.Errorf("a deployed run of a process-only step:\n%s\nwant it refused before any scenario, naming %q", out, want)
 	}

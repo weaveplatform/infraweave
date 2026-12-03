@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -102,17 +103,12 @@ func deployedFixture(t *testing.T, api *deployedAPI) *Deployed {
 	t.Helper()
 	srv := httptest.NewTLSServer(api.router())
 	t.Cleanup(srv.Close)
-	dir := t.TempDir()
-	files := map[string]string{}
+	tenants := map[string]Tenant{}
 	for _, name := range []string{AccountAdmin, NoRole} {
-		files[name] = filepath.Join(dir, name+".json")
-		key := `{"id":"` + name + `-key","secret":"secret-` + name + `-key"}`
-		if err := os.WriteFile(files[name], []byte(key), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		tenants[name] = Tenant{Key: name + "-key", secret: "secret-" + name + "-key"}
 	}
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
-	d, err := NewDeployed(srv.URL+"/", ca, files)
+	d, err := newDeployed(srv.URL+"/", ca, tenants)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,10 +316,20 @@ func TestUnitNewDeployedRefusesAnUnusableDeployment(t *testing.T) {
 		}
 	}
 	d, err := NewDeployed("https://infraweave.test:8443/", nil, map[string]string{AccountAdmin: good})
+	if !ownerOnlyFiles {
+		if !errors.Is(err, deps.ErrLab) {
+			t.Errorf("Windows has no owner-only mode, yet a key file was read: %v", err)
+		}
+		return
+	}
 	if err != nil || d.URL != "https://infraweave.test:8443" || d.Tenants[AccountAdmin].Secret() != "s" {
 		t.Errorf("a usable deployment: %+v, %v", d, err)
 	}
 }
+
+// ownerOnlyFiles is whether the file system reports an owner-only mode,
+// which every key file needs.
+var ownerOnlyFiles = runtime.GOOS != "windows"
 
 func TestUnitATopSpaceTheHomeKeyCannotReadFailsTheScenario(t *testing.T) {
 	r := chi.NewRouter()
@@ -331,19 +337,16 @@ func TestUnitATopSpaceTheHomeKeyCannotReadFailsTheScenario(t *testing.T) {
 	r.Get("/api/v1/spaces", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"items":[]}`)) })
 	srv := httptest.NewTLSServer(r)
 	t.Cleanup(srv.Close)
-	key := filepath.Join(t.TempDir(), "admin.json")
-	if err := os.WriteFile(key, []byte(`{"id":"k","secret":"s"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	tenants := map[string]Tenant{AccountAdmin: {Key: "k", secret: "s"}}
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
-	d, err := NewDeployed(srv.URL, ca, map[string]string{AccountAdmin: key})
+	d, err := newDeployed(srv.URL, ca, tenants)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := d.begin(t.Context(), newWorld(&Suite{target: d})); !errors.Is(err, ErrStep) {
 		t.Errorf("no top space: %v", err)
 	}
-	untrusted, err := NewDeployed(srv.URL, nil, map[string]string{AccountAdmin: key})
+	untrusted, err := newDeployed(srv.URL, nil, tenants)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -376,8 +379,11 @@ func TestUnitALabRunTargetsWhatItsSuiteFileNames(t *testing.T) {
 		Platform: &deps.DeployedPlatform{PublicURL: "https://infraweave.test", CAFile: ca, KeyFiles: map[string]string{AccountAdmin: key}},
 	}
 	got, err := labTarget(m, deployed)
-	if d, ok := got.(*Deployed); err != nil || !ok || d.URL != "https://infraweave.test" {
+	if d, ok := got.(*Deployed); ownerOnlyFiles && (err != nil || !ok || d.URL != "https://infraweave.test") {
 		t.Errorf("a deployed suite: %v, %v", got, err)
+	}
+	if !ownerOnlyFiles && !errors.Is(err, deps.ErrLab) {
+		t.Errorf("Windows has no owner-only mode, yet a key file was read: %v", err)
 	}
 	m.Platform.CAFile = filepath.Join(dir, "absent.pem")
 	if _, err := labTarget(m, deployed); !errors.Is(err, deps.ErrLab) {
