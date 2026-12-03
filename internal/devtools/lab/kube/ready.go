@@ -101,7 +101,8 @@ type Readiness struct {
 // owner. A probe follows no redirect, so no other endpoint receives the
 // client identity. Only then does it write the kubeconfig, pointed at the
 // manifest's endpoint and namespace. An oversized kubeconfig or a
-// namespace of another owner fails at once; anything else is retried.
+// namespace of another owner fails at once; anything else is retried, and
+// a wait that reaches its bound names the check that last failed.
 func (r *Readiness) Wait(ctx context.Context) error {
 	if err := r.checkContainer(ctx); err != nil {
 		return err
@@ -123,7 +124,7 @@ func (r *Readiness) Wait(ctx context.Context) error {
 			return fmt.Errorf("kubernetes readiness: %w", context.Cause(ctx))
 		}
 		if !time.Now().Before(deadline) {
-			return fmt.Errorf("%w within %s", ErrNotReady, seconds(bound))
+			return fmt.Errorf("%w within %s; the last check failed: %w", ErrNotReady, seconds(bound), err)
 		}
 		if err := sleep(ctx, interval); err != nil {
 			return fmt.Errorf("kubernetes readiness: %w", err)

@@ -19,6 +19,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -360,8 +361,8 @@ func TestUnitMalformedBootstrapFailsAtTheBoundWithoutExport(t *testing.T) {
 			r.Interval = 0
 			synctest.Test(t, func(t *testing.T) {
 				err := r.Wait(t.Context())
-				if !errors.Is(err, kube.ErrNotReady) ||
-					err.Error() != "Terraform Kubernetes did not become ready within 180 seconds" {
+				if !errors.Is(err, kube.ErrNotReady) || !errors.Is(err, kube.ErrIncomplete) ||
+					!strings.HasPrefix(err.Error(), "Terraform Kubernetes did not become ready within 180 seconds; the last check failed: ") {
 					t.Errorf("Wait = %v", err)
 				}
 			})
@@ -399,6 +400,18 @@ func TestUnitANonReadyNodeIsNotExportedAsAReadyCluster(t *testing.T) {
 	}
 }
 
+func TestUnitAClusterThatNeverBecomesReadyNamesTheFailedCheck(t *testing.T) {
+	id := newIdentity(t)
+	notReady := `{"items":[{"status":{"conditions":[{"type":"Ready","status":"False"}]}}]}`
+	srv := serve(t, id, &api{annotated: owner, nodes: slices.Repeat([]string{notReady}, 1000)})
+	r, _ := readiness(t, srv.URL, &docker{labels: ownedLabels(), exports: documents(t, id.bootstrap())})
+	r.Bound = 50 * time.Millisecond
+	err := r.Wait(t.Context())
+	if !errors.Is(err, kube.ErrNotReady) || !strings.HasSuffix(err.Error(), "the last check failed: kubernetes probe: Kubernetes node is not Ready") {
+		t.Errorf("Wait = %v", err)
+	}
+}
+
 func TestUnitAnOversizedKubeconfigRetainsItsHardLimit(t *testing.T) {
 	if _, _, err := kube.Credentials([]byte(strings.Repeat(" ", 65537)), kube.Local{}); !errors.Is(err, kube.ErrOversized) ||
 		err.Error() != "Kubernetes kubeconfig exceeds 64 KiB" {
@@ -429,7 +442,7 @@ func TestUnitAnInvalidTLSIdentityCannotExportAReadyConfig(t *testing.T) {
 			r, _ := readiness(t, srv.URL, &docker{labels: ownedLabels(), exports: documents(t, config)})
 			r.Bound = 50 * time.Millisecond
 			if err := r.Wait(t.Context()); !errors.Is(err, kube.ErrNotReady) ||
-				err.Error() != "Terraform Kubernetes did not become ready within 0.05 seconds" {
+				!strings.HasPrefix(err.Error(), "Terraform Kubernetes did not become ready within 0.05 seconds; the last check failed: ") {
 				t.Errorf("Wait = %v", err)
 			}
 			if len(a.requests()) != 0 || exists(r.Cluster.Kubeconfig) {

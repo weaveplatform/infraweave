@@ -20,7 +20,8 @@
 // refuses a container without the run's owner labels, validates the
 // kubeconfig the cluster exports through Credentials before writing any
 // of it, and probes the API with the exported identity, following no
-// redirect.
+// redirect; a cluster not ready within the bound fails naming the check
+// that last failed.
 //
 // # Input and output
 //
