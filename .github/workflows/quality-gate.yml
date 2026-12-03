@@ -326,6 +326,7 @@ jobs:
       # fails, without blocking the gate, when the two lists differ.
       - name: Compare the cucumber census
         run: |
+          # shellcheck disable=SC2016 # $uri is a jq variable, expanded by jq, not the shell.
           census='[.[] | .uri as $uri | .elements[]? | select(.type == "scenario") | "\($uri): \(.name)"] | sort'
           jq -r "$census | .[]" "$RUNNER_TEMP/make-cucumber.json" > "$RUNNER_TEMP/make.txt"
           jq -r "$census | .[]" cover/accept/cucumber.json > "$RUNNER_TEMP/lab.txt"
