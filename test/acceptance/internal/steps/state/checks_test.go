@@ -21,7 +21,7 @@ func TestUnitContaining(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(root, "directory"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	keys, n, err := containing(root, []byte("needle"))
+	keys, n, err := containing(t, root, []byte("needle"))
 	if err != nil || n != 2 || !slices.Equal(keys, []string{filepath.Join(root, "secret")}) {
 		t.Fatalf("containing = %v, %d, %v; want secret, 2, nil", keys, n, err)
 	}
@@ -29,7 +29,7 @@ func TestUnitContaining(t *testing.T) {
 
 func TestUnitContainingRemovedRoot(t *testing.T) {
 	t.Parallel()
-	keys, n, err := containing(filepath.Join(t.TempDir(), "removed"), []byte("needle"))
+	keys, n, err := containing(t, filepath.Join(t.TempDir(), "removed"), []byte("needle"))
 	if err != nil || n != 0 || len(keys) != 0 {
 		t.Fatalf("containing = %v, %d, %v; want empty, 0, nil", keys, n, err)
 	}

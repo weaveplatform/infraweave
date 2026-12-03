@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"testing"
 	"time"
 
 	git "github.com/go-git/go-git/v5"
@@ -20,6 +21,8 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	githttp "github.com/go-git/go-git/v5/plumbing/transport/http"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // GitCredentials are the run's already-existing seed credentials; they are
@@ -48,8 +51,8 @@ func (n *Native) cloneURL() string {
 // Push creates a genuine Git commit and push, letting the provider generate and
 // sign its delivery. Source tests run before these mutations; Terraform destroys
 // the disposable repository afterwards. No synthetic webhook replaces this path.
-func (n *Native) Push(ctx context.Context, parent, branch, marker string, credential GitCredentials) (string, error) {
-	return n.push(ctx, parent, branch, credential, func(dir string, _ *git.Repository, work *git.Worktree) (plumbing.Hash, error) {
+func (n *Native) Push(ctx context.Context, tb testing.TB, parent, branch, marker string, credential GitCredentials) (string, error) {
+	return n.push(ctx, tb, parent, branch, credential, func(dir string, _ *git.Repository, work *git.Worktree) (plumbing.Hash, error) {
 		body := []byte("resource \"terraform_data\" \"lab\" {\n  input = \"" + marker + "\"\n}\n")
 		return commitNativeFile(dir, work, body)
 	})
@@ -61,15 +64,15 @@ type NativeRange struct{ Before, After string }
 
 // PushRoundTrip edits and restores main.tf in one genuine push. Equal endpoint
 // trees cannot stand in for the paths touched by its newly reachable commits.
-func (n *Native) PushRoundTrip(ctx context.Context, parent, branch, marker string, credential GitCredentials) (NativeRange, error) {
+func (n *Native) PushRoundTrip(ctx context.Context, tb testing.TB, parent, branch, marker string, credential GitCredentials) (NativeRange, error) {
 	var before string
-	after, err := n.push(ctx, parent, branch, credential, func(dir string, repo *git.Repository, work *git.Worktree) (plumbing.Hash, error) {
+	after, err := n.push(ctx, tb, parent, branch, credential, func(dir string, repo *git.Repository, work *git.Worktree) (plumbing.Hash, error) {
 		head, err := repo.Head()
 		if err != nil {
 			return plumbing.ZeroHash, ErrNative
 		}
 		before = head.Hash().String()
-		body, err := os.ReadFile(filepath.Join(dir, "main.tf"))
+		body, err := repofiles.Read(tb, filepath.Join(dir, "main.tf"))
 		if err != nil {
 			return plumbing.ZeroHash, ErrNative
 		}
@@ -86,6 +89,7 @@ func (n *Native) PushRoundTrip(ctx context.Context, parent, branch, marker strin
 
 func (n *Native) push(
 	ctx context.Context,
+	tb testing.TB,
 	parent, branch string,
 	credential GitCredentials,
 	edit func(string, *git.Repository, *git.Worktree) (plumbing.Hash, error),
@@ -100,7 +104,7 @@ func (n *Native) push(
 	defer func() { _ = os.RemoveAll(dir) }()
 	var ca []byte
 	if credential.CAFile != "" {
-		ca, err = os.ReadFile(credential.CAFile)
+		ca, err = repofiles.Read(tb, credential.CAFile)
 		if err != nil {
 			return "", ErrNative
 		}

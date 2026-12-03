@@ -1,6 +1,8 @@
-// Package repofiles is how tests read files: Read, Open, FS and Walk
-// stand in for os.ReadFile, os.Open, os.DirFS and filepath.WalkDir, which
-// forbidigo rejects in _test.go files, and Root returns the module root.
+// Package repofiles is how tests and test-support code read files: Read,
+// Open, FS and Walk stand in for os.ReadFile, os.Open, os.DirFS and
+// filepath.WalkDir, which forbidigo rejects in _test.go files, under test/
+// and in packages whose name ends in test, and Root returns the module
+// root.
 // A relative path is relative to the module root, not to the test's
 // package directory.
 //

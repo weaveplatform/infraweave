@@ -5,8 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -16,6 +14,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/iac/sanitize"
 	"github.com/weaveplatform/infraweave/internal/policies/policytest"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func registerActionSanitization(sc *godog.ScenarioContext, w *harness.World) {
@@ -147,7 +146,7 @@ func registerActionSanitization(sc *godog.ScenarioContext, w *harness.World) {
 			if !bytes.HasPrefix(stored, []byte("IWSB")) || bytes.Contains(stored, []byte(secret)) || bytes.Contains(plain, []byte(secret)) != (mode == "NONE") {
 				return fmt.Errorf("%w: deferred compatibility values or sealing differ", harness.ErrStep)
 			}
-			source, err := os.ReadFile(filepath.Join(harness.RepoRoot, "test", "fixtures", "plan-payloads", "terraform-deferred", "plan.json"))
+			source, err := repofiles.Read(w.Suite.T, "test/fixtures/plan-payloads/terraform-deferred/plan.json")
 			if err != nil {
 				return err
 			}

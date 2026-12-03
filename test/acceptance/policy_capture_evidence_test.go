@@ -15,7 +15,7 @@ import (
 )
 
 func TestUnitPolicyCaptureEvidence(t *testing.T) {
-	if _, err := harness.LoadCaptures(capturesRoot, captureEntries(t)); err != nil {
+	if _, err := harness.LoadCaptures(t, capturesRoot, captureEntries(t)); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range policyCaptures {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"path"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -200,7 +201,7 @@ var refused = map[string]struct {
 // plans their scenarios must parse to.
 func TestUnitPlanChanges(t *testing.T) {
 	for _, tool := range []string{"terraform", "tofu"} {
-		cases, err := iactest.Recorded(filepath.Join("testdata", tool))
+		cases, err := iactest.Recorded(t, path.Join("internal/iac/plan/testdata", tool))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -216,7 +217,7 @@ func TestUnitPlanChanges(t *testing.T) {
 
 // vendorDocuments is test/fixtures/vendor-documents, the documents each
 // vendor's tool recorded.
-var vendorDocuments = filepath.Join("..", "..", "..", "test", "fixtures", "vendor-documents")
+const vendorDocuments = "test/fixtures/vendor-documents"
 
 // TestUnitPlanDrift checks each tool's recorded drift plans against the
 // plans they must parse to, and that a recorded plan without
@@ -225,7 +226,7 @@ func TestUnitPlanDrift(t *testing.T) {
 	for dir, registry := range map[string]string{
 		"terraform": "registry.terraform.io", "opentofu": "registry.opentofu.org",
 	} {
-		cases, err := iactest.Drifted(filepath.Join(vendorDocuments, dir), registry)
+		cases, err := iactest.Drifted(t, path.Join(vendorDocuments, dir), registry)
 		if err != nil {
 			t.Fatal(err)
 		}

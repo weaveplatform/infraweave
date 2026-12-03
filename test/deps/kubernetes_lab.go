@@ -59,7 +59,7 @@ func (d *Dependencies) Kubernetes(ctx context.Context) (*Kubernetes, error) {
 }
 
 func labKubernetesClient(m *Deployment) (*Kubernetes, error) {
-	f, err := os.Open(m.Kubernetes.Kubeconfig)
+	f, err := os.Open(m.Kubernetes.Kubeconfig) //nolint:forbidigo // runs from infraweave-lab without a test; reads the lab's kubeconfig, outside the module
 	if err != nil {
 		return nil, fmt.Errorf("%w: read private Kubernetes configuration", ErrLab)
 	}
