@@ -16,11 +16,14 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/bootstrap"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/drift"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/featuremap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/githubapp"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/misses"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/password"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/repo"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
 )
@@ -55,6 +58,8 @@ type Config struct {
 	Password password.Settings `mapstructure:"password"`
 	// Maps holds the maps commands' settings.
 	Maps featuremap.Settings `mapstructure:"maps"`
+	// Misses holds the misses command's settings.
+	Misses misses.Settings `mapstructure:"misses"`
 	// Bootstrap holds bootstrap's settings: INFRAWEAVE_LAB_BOOTSTRAP_REPO
 	// sets bootstrap.repo.
 	Bootstrap bootstrap.Settings `mapstructure:"bootstrap"`
@@ -63,7 +68,7 @@ type Config struct {
 // sections are the commands whose flags are settings of the section of
 // the command's name: tunnel url's --session-directory is
 // tunnel.session-directory.
-var sections = []string{"tunnel", "app", "tls", "password", "maps", "bootstrap"}
+var sections = []string{"tunnel", "app", "tls", "password", "maps", "misses", "bootstrap"}
 
 // Execute runs infraweave-lab with the process's arguments, cancelling the
 // command's context on an interrupt or SIGTERM, and returns its exit code.
@@ -127,7 +132,7 @@ func newRoot(t tools) *cobra.Command {
 		RunE:          func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	root.PersistentFlags().String("config", "", "YAML file of settings: fips at the top, and the sections plan, run, tunnel,\n"+
-		"app, tls, password, maps and bootstrap, whose keys are their commands' flag names.\n"+
+		"app, tls, password, maps, misses and bootstrap, whose keys are their commands' flag names.\n"+
 		"Values: the path of a YAML file. A key that names no setting fails the command.\n"+
 		"Default: none; the settings come from flags and INFRAWEAVE_LAB_* variables alone.\n"+
 		"When: to keep settings across commands, such as run.root and run.terraform for\n"+
@@ -144,7 +149,8 @@ func newRoot(t tools) *cobra.Command {
 		githubapp.NewCommand(section(func(c *Config) githubapp.Settings { return c.App }), os.Getenv, githubapp.NewAppHooks),
 		pki.NewCommand(section(func(c *Config) pki.Settings { return c.TLS })),
 		password.NewCommand(section(func(c *Config) password.Settings { return c.Password })),
-		featuremap.NewCommand(section(func(c *Config) featuremap.Settings { return c.Maps })),
+		newMaps(),
+		misses.NewCommand(section(func(c *Config) misses.Settings { return c.Misses })),
 		bootstrap.NewCommand(section(func(c *Config) bootstrap.Settings { return c.Bootstrap }),
 			bootstrap.DefaultTools(func() (string, error) { return repositoryRoot(t.dir) })),
 	)
@@ -210,4 +216,25 @@ func load(cmd *cobra.Command) (*Config, error) {
 		return nil, fmt.Errorf("%w: %w", ErrConfig, err)
 	}
 	return &c, nil
+}
+
+// newMaps returns maps with features and reads from featuremap, reads
+// listing the tested packages of the repository holding the working
+// directory, and check from drift; the three share the maps section.
+func newMaps() *cobra.Command {
+	load := section(func(c *Config) featuremap.Settings { return c.Maps })
+	checker := drift.Default()
+	tested := func(ctx context.Context) ([]string, error) {
+		r, err := repo.Open(ctx, checker.Git, checker.Dir)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // repo names the failure
+		}
+		return checker.Tested(ctx, r.Root)
+	}
+	cmd := featuremap.NewCommand(load, tested)
+	cmd.AddCommand(drift.NewCommand(func(cmd *cobra.Command) (drift.Settings, error) {
+		s, err := load(cmd)
+		return drift.Settings{Directory: s.Directory, MaxAge: s.MaxAge}, err
+	}, checker))
+	return cmd
 }

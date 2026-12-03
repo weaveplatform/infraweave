@@ -216,6 +216,8 @@ the next `down` can finish it; a second `down` verifies absence again.
 | [`progress`](#infraweave-lab-progress) | prints a running suite's progress | no | no | no |
 | [`maps features`](#infraweave-lab-maps-features) | joins the partitions' feature maps | no | no | no |
 | [`maps reads`](#infraweave-lab-maps-reads) | merges the recorded reads into the read map | no | no | no |
+| [`maps check`](#infraweave-lab-maps-check) | fails when main's newest maps drift | no | no | `gh`, for the maps |
+| [`misses`](#infraweave-lab-misses) | reports the queue's failures no plan selected | no | no | no |
 | [`tunnel`](#infraweave-lab-tunnel) | runs the VCS lab's quick tunnel | a tunnel | the tunnel, on `stop` | Cloudflare |
 | [`app`](#infraweave-lab-app) | sets up, checks and restores the GitHub App | no | no | GitHub, for `restore` |
 | [`tls issue`](#infraweave-lab-tls-issue) | writes a TLS fixture | no | no | no |
@@ -563,7 +565,11 @@ ref: UNIT-05 #1055
 the JSON lines each test binary appended to the directory
 `INFRAWEAVE_TEST_READS` named into the read map `reads.json`, through
 `test/repofiles`' merge: each package directory with the files its tests
-read outside it and the directories they walked. The merge queue's unit
+read outside it and the directories they walked. Every package with
+TestUnit or native TestAcc tests that `go list` finds gets an entry, an
+empty one when its tests read nothing outside it, so `maps check` can
+tell a package the map never saw from one that reads nothing. The merge
+queue's unit
 runs on three systems and its native run write into separate
 directories, which its `maps` job downloads into one, since each binary's
 recording has a name of its own. A line that does not decode, or a path
@@ -574,6 +580,52 @@ not a full hash.
 |---|---|---|
 | `--output`, `-o` | `maps.output` | file the read map is written to; required |
 | `--commit` | `maps.commit` | the commit the recorded runs tested; required |
+
+### `infraweave-lab maps check`
+
+`maps check` is the nightly drift check on main. It fetches the newest
+`selection-maps-<commit>` artifact of `HEAD` or its 50 first parents with
+`gh`, or reads `--directory`, and fails when:
+
+- the maps' commit is more than `--max-age` older than `HEAD`, which
+  means the merge queue's `maps` job stopped publishing;
+- a package of `HEAD` with TestUnit or native TestAcc tests has no entry
+  in `reads.json`;
+- a feature file under `test/acceptance/features` has no entry in
+  `features.json`.
+
+It prints the commits it compared and each problem as Markdown, for the
+job summary. With no maps at all it fails too, as a plan without maps
+runs everything.
+
+| Flag | Setting | Meaning |
+|---|---|---|
+| `--directory` | `maps.directory` | directory holding `reads.json` and `features.json`; by default the newest artifact |
+| `--max-age` | `maps.max-age` | how much older than `HEAD` the maps may be; `24h` |
+
+### `infraweave-lab misses`
+
+`misses --plans <directory> --results <directory>` is the merge queue's
+miss report. A pull request runs only what its plan selects, and the
+queue runs everything, so a test that fails in the queue outside every
+grouped pull request's plan would have passed unseen on the pull
+request: a selector bug. `misses` reads each grouped pull request's plan,
+recomputed against its parent in the queue, and the results the run's
+jobs left: go test output, as `-json` events or text, whose failed
+packages it takes, and the partitions' `cucumber.json`, whose features
+with a failed or undefined step it takes. It prints each failure, the
+jobs it failed in and the plans that selected it, and a failure no plan
+selected is a miss. A plan that selects everything selects every
+failure.
+
+It exits 0 whatever failed, and 1 only when it cannot read the plans or
+results; the queue's own jobs decide whether the group merges.
+
+| Flag | Setting | Meaning |
+|---|---|---|
+| `--plans` | `misses.plans` | directory of `<label>.json` plans; required |
+| `--results` | `misses.results` | directory with a subdirectory of results per job; required |
+| `--output` | `misses.output` | file the misses are written to as JSON |
 
 ### `infraweave-lab bootstrap`
 
@@ -671,6 +723,11 @@ passwords are never settings.
 | `password.scheme` | `--scheme` | `INFRAWEAVE_LAB_PASSWORD_SCHEME` | required | `password hash` |
 | `maps.output` | `--output`, `-o` | `INFRAWEAVE_LAB_MAPS_OUTPUT` | required | `maps features`, `maps reads` |
 | `maps.commit` | `--commit` | `INFRAWEAVE_LAB_MAPS_COMMIT` | required | `maps reads` |
+| `maps.directory` | `--directory` | `INFRAWEAVE_LAB_MAPS_DIRECTORY` | the newest artifact | `maps check` |
+| `maps.max-age` | `--max-age` | `INFRAWEAVE_LAB_MAPS_MAX_AGE` | `24h0m0s` | `maps check` |
+| `misses.plans` | `--plans` | `INFRAWEAVE_LAB_MISSES_PLANS` | required | `misses` |
+| `misses.results` | `--results` | `INFRAWEAVE_LAB_MISSES_RESULTS` | required | `misses` |
+| `misses.output` | `--output` | `INFRAWEAVE_LAB_MISSES_OUTPUT` | none | `misses` |
 | `bootstrap.directory` | `--directory` | `INFRAWEAVE_LAB_BOOTSTRAP_DIRECTORY` | a new private temporary directory | `bootstrap` |
 | `bootstrap.repo` | `--repo` | `INFRAWEAVE_LAB_BOOTSTRAP_REPO` | `weaveplatform/infraweave` | `bootstrap` |
 | `bootstrap.terraform` | `--terraform` | `INFRAWEAVE_LAB_BOOTSTRAP_TERRAFORM` | `terraform` on the `PATH` | `bootstrap` |

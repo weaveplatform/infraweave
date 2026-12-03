@@ -1,10 +1,13 @@
 name: go | Nightly acceptance
 
-# Every acceptance partition on main, each night. The job is informational,
-# so a newer Terraform or OpenTofu release that breaks a case never stops a
-# merge: a failure opens an issue, or comments on the open one. Terraform and
-# OpenTofu scenarios run against the newest tool releases; other scenarios use
-# the quality gate's dependency configuration.
+# What pull requests and the merge queue never run, on main each night:
+# the sqltest suites, accept-core and accept-identity on the next
+# PostgreSQL major, and the selection map drift check. The merge queue runs
+# every partition in full, so the nightly does not run them again. Every
+# job is informational, so an upstream regression never stops a merge: a
+# failure opens an issue, or comments on the open one. The VCS labs
+# (infraweave-lab.yml) and the real-cloud object store
+# (objectstore-cloud.yml) run nightly in workflows of their own.
 #
 # Once a week, and on demand, the stress jobs run terraform-plans,
 # terraform-vcs, terraform, run-credentials and runs under make
@@ -20,11 +23,11 @@ on:
   workflow_dispatch:
     inputs:
       force-failure:
-        description: 'Fail accept-core on purpose, to exercise the issue report'
+        description: 'Fail the map drift check on purpose, to exercise the issue report'
         type: boolean
         default: false
       stress:
-        description: 'Run the terraform-plans, terraform-vcs, terraform, run-credentials and runs partitions under stress instead of every partition'
+        description: 'Run the terraform-plans, terraform-vcs, terraform, run-credentials and runs partitions under stress instead of the nightly jobs'
         type: boolean
         default: false
       stress-settings:
@@ -49,13 +52,18 @@ env:
   TESTCONTAINERS_RYUK_DISABLED: 'true'
 
 jobs:
-  accept:
-    name: 'nightly accept-${{ matrix.partition }}'
+  # The sqltest suites and accept-core on the next PostgreSQL major, its
+  # beta or release candidate until it is generally available. It reports
+  # and never blocks, and its coverage is not merged, so a floor raise is
+  # never a surprise.
+  # ref: decisions 0005 and 0016
+  postgres-next:
+    name: 'postgres-next (${{ matrix.partition }})'
     if: ${{ !inputs.stress && github.event.schedule != '17 5 * * 6' }}
     strategy:
       fail-fast: false
       matrix:
-        partition: [core, identity, terraform-plans, terraform-vcs, terraform, run-credentials, runs, integrations]
+        partition: [core, identity, native]
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
@@ -77,78 +85,19 @@ jobs:
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
 
-      - name: Fail on purpose
-        if: ${{ inputs.force-failure && matrix.partition == 'core' }}
-        run: |
-          echo "force-failure is set"
-          exit 1
-
-      - name: Acceptance partition ${{ matrix.partition }}
+      # Preserve both feature cohorts and every native SQL contract.
+      - name: Acceptance on the next major
+        id: accept
         env:
+          INFRAWEAVE_POSTGRES: next
           INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
-        run: make accept PARTITION=${{ matrix.partition }}
-
-      # go test shows a passing test's output only with -v, so the count
-      # comes from the partition's report, to the log and the job summary.
-      - name: Report the partition's scenarios
-        if: success()
-        env:
           PARTITION: ${{ matrix.partition }}
         run: |
-          n=$(jq '[.[].elements[]?] | length' cover/accept/cucumber.json)
-          if [ "$n" -eq 0 ]; then
-            line="accept-${PARTITION} has no scenarios yet."
+          if [ "$PARTITION" = native ]; then
+            make accept-native
           else
-            line="accept-${PARTITION} ran ${n} scenarios."
+            make accept PARTITION="$PARTITION"
           fi
-          echo "$line"
-          echo "$line" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload failed-scenario evidence
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: nightly-evidence-${{ matrix.partition }}
-          path: test/acceptance/out
-          retention-days: 14
-
-  native:
-    name: nightly accept-native
-    if: ${{ !inputs.stress && github.event.schedule != '17 5 * * 6' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 75
-    steps:
-      - name: Harden Runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
-        with:
-          egress-policy: audit
-
-      - name: Check Out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: 'go.mod'
-
-      - name: Download Go modules
-        uses: ./.github/actions/go-mod-download
-
-      - name: Native acceptance and capture replays
-        env:
-          INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
-          INFRAWEAVE_ACCEPT_PROGRESS: '1'
-        run: make accept-native
-
-      - name: Upload failed native evidence
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: nightly-evidence-native
-          path: test/acceptance/out
-          retention-days: 7
 
       - name: Record tested revision
         if: always()
@@ -168,18 +117,72 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: validation-native
+          name: validation-postgres-next-${{ matrix.partition }}
           path: ${{ runner.temp }}/validation/revision.json
           retention-days: 7
 
-      - name: Upload native coverage and capture reports
+      - name: Report the PostgreSQL version
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        env:
+          OUTCOME: ${{ steps.accept.outcome }}
+        run: |
+          img=$(sed -nE 's/^[[:space:]]*ImagePostgresNext = "([^"]+)"/\1/p' test/deps/images.go)
+          version=$(docker run --rm --entrypoint postgres "$img" -V)
+          line="postgres-next ran on ${version} (${img%@*}): ${OUTCOME}."
+          echo "$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+
+  # The plan selects a pull request's tests from the maps the merge queue
+  # publishes, so maps that stop being published, or that leave out a
+  # package or feature, would make it select too little without failing.
+  # maps check fails when main's newest maps are more than a day older than
+  # main, or miss a tested package or a feature of main's tree.
+  # ref: docs/testing/README.md
+  maps-drift:
+    name: selection map drift
+    if: ${{ !inputs.stress && github.event.schedule != '17 5 * * 6' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # maps check fetches the selection-maps-<commit> artifact.
+      actions: read
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
-          name: nightly-native
-          path: cover/native
-          include-hidden-files: true
-          retention-days: 7
+          egress-policy: audit
+
+      # maps check walks main's first parents for the newest maps.
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      - name: Fail on purpose
+        if: ${{ inputs.force-failure }}
+        run: |
+          echo "force-failure is set"
+          exit 1
+
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
+      - name: Check the maps against main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/bin/infraweave-lab" maps check | tee -a "$GITHUB_STEP_SUMMARY"
 
   stress:
     name: 'stress accept-${{ matrix.partition }}'
@@ -247,12 +250,12 @@ jobs:
           path: test/acceptance/out
           retention-days: 14
 
-  # One open issue tracks a failing nightly, and another a failing stress
-  # run: the first failure opens it, and each later one comments on it until
-  # a person closes it.
+  # One open issue tracks a failing postgres-next, one the map drift, and
+  # another a failing stress run: the first failure opens it, and each
+  # later one comments on it until a person closes it.
   report:
     name: 'Report a failed nightly'
-    needs: [accept, native, stress]
+    needs: [postgres-next, maps-drift, stress]
     if: ${{ failure() }}
     runs-on: ubuntu-latest
     permissions:
@@ -270,19 +273,52 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SHA: ${{ github.sha }}
           STRESS: ${{ needs.stress.result }}
+          POSTGRES_NEXT: ${{ needs.postgres-next.result }}
+          DRIFT: ${{ needs.maps-drift.result }}
         run: |
           set -euo pipefail
+          report() {
+            local title=$1 body=$2 number
+            number=$(gh issue list --state open --search "\"${title}\" in:title" --json number,title \
+              -q ".[] | select(.title == \"${title}\") | .number" | head -n 1)
+            if [ -z "$number" ]; then
+              gh issue create --title "$title" --body "$body"
+            else
+              gh issue comment "$number" --body "$body"
+            fi
+          }
           if [ "$STRESS" = "failure" ]; then
-            title="Stress acceptance failed"
-            body="A terraform-plans, terraform-vcs, terraform, run-credentials or runs partition failed under stress on ${SHA}: ${RUN_URL}. Each failed partition's scenarios' evidence, with each object store call, is an artefact of the run; triage each failure as a product defect or a harness assumption."
-          else
-            title="Nightly acceptance failed"
-            body="The nightly acceptance run failed on ${SHA}: ${RUN_URL}. Each failed partition uploads its scenarios' evidence as an artefact of the run."
+            report "Stress acceptance failed" "A terraform-plans, terraform-vcs, terraform, run-credentials or runs partition failed under stress on ${SHA}: ${RUN_URL}. Each failed partition's scenarios' evidence, with each object store call, is an artefact of the run; triage each failure as a product defect or a harness assumption."
           fi
-          number=$(gh issue list --state open --search "\"${title}\" in:title" --json number,title \
-            -q ".[] | select(.title == \"${title}\") | .number" | head -n 1)
-          if [ -z "$number" ]; then
-            gh issue create --title "$title" --body "$body"
-          else
-            gh issue comment "$number" --body "$body"
+          if [ "$POSTGRES_NEXT" = "failure" ]; then
+            report "Nightly acceptance failed" "postgres-next failed on ${SHA}: ${RUN_URL}. The job summary names the PostgreSQL version each partition ran on."
           fi
+          if [ "$DRIFT" = "failure" ]; then
+            report "Selection maps drift" "The selection map drift check failed on ${SHA}: ${RUN_URL}. Its summary names the maps it compared and each stale entry or missing package or feature; until the merge queue publishes current maps, pull request plans select from older ones or run everything."
+          fi
+
+  # Each job's wait for a runner and running time, in the run's summary,
+  # after every other job, whatever its result.
+  timings:
+    name: timings
+    needs: [postgres-next, maps-drift, stress, report]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+
+      - name: Write the queue and run times
+        uses: ./.github/actions/job-timings

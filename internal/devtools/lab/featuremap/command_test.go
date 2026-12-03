@@ -1,6 +1,7 @@
 package featuremap_test
 
 import (
+	"context"
 	"errors"
 	"io"
 	"path/filepath"
@@ -35,9 +36,14 @@ func runMaps(t *testing.T, output string, args ...string) (string, error) {
 
 func runMapsWith(t *testing.T, s featuremap.Settings, args ...string) (string, error) {
 	t.Helper()
+	return runMapsTested(t, s, nil, args...)
+}
+
+func runMapsTested(t *testing.T, s featuremap.Settings, tested featuremap.Tested, args ...string) (string, error) {
+	t.Helper()
 	cmd := featuremap.NewCommand(func(*cobra.Command) (featuremap.Settings, error) {
 		return s, nil
-	})
+	}, tested)
 	var out strings.Builder
 	cmd.SetOut(&out)
 	cmd.SetErr(io.Discard)
@@ -90,7 +96,7 @@ func TestUnitMapsFeaturesRefusesWhatItCannotJoin(t *testing.T) {
 		t.Error("maps features without a fragment succeeded")
 	}
 	loadErr := errors.New("settings")
-	cmd := featuremap.NewCommand(func(*cobra.Command) (featuremap.Settings, error) { return featuremap.Settings{}, loadErr })
+	cmd := featuremap.NewCommand(func(*cobra.Command) (featuremap.Settings, error) { return featuremap.Settings{}, loadErr }, nil)
 	cmd.SetArgs([]string{"features", good})
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
@@ -121,6 +127,18 @@ func TestUnitMapsReadsMergesTheRecordings(t *testing.T) {
 	}
 	if a := m.Reads["internal/a"]; !slices.Equal(a.Files, []string{"docs/x.md"}) || !slices.Equal(m.Reads["internal/b"].Dirs, []string{"docs"}) {
 		t.Errorf("reads = %+v", m.Reads)
+	}
+	tested := func(context.Context) ([]string, error) { return []string{"internal/a", "internal/quiet"}, nil }
+	if _, err := runMapsTested(t, featuremap.Settings{Output: output, Commit: commit}, tested, "reads", recordings); err != nil {
+		t.Fatal(err)
+	}
+	if m, err = selection.Load(dir); err != nil || len(m.Reads) != 3 || len(m.Reads["internal/quiet"].Files) != 0 ||
+		!slices.Equal(m.Reads["internal/a"].Files, []string{"docs/x.md"}) {
+		t.Errorf("reads with the tested packages = %+v, %v", m, err)
+	}
+	failing := func(context.Context) ([]string, error) { return nil, errors.New("go list failed") }
+	if _, err := runMapsTested(t, featuremap.Settings{Output: output, Commit: commit}, failing, "reads", recordings); !errors.Is(err, featuremap.ErrRecord) {
+		t.Errorf("a failing package list: %v", err)
 	}
 	for name, c := range map[string]struct {
 		s    featuremap.Settings

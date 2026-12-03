@@ -26,7 +26,12 @@
 //   - maps features -o features.json <fragment>... joins the partitions'
 //     recorded feature maps into one, and maps reads -o reads.json
 //     --commit <commit> <directory> merges the reads recorded runs wrote
-//     into the read map (the subpackage featuremap);
+//     into the read map, with an entry for every tested package (the
+//     subpackage featuremap); maps check fails when the newest maps are
+//     stale or miss a package or feature of HEAD (the subpackage drift);
+//   - misses --plans <directory> --results <directory> lists the merge
+//     queue's failures and which grouped plans selected each, a failure
+//     none selected being a selector miss (the subpackage misses);
 //   - up <suite> provisions the suite's platform, or --platform's, into a
 //     new or empty --directory and writes its deployment manifest,
 //     removing what it applied when it fails; down --directory removes
@@ -60,7 +65,7 @@
 // Settings come from flag > INFRAWEAVE_LAB_* environment > the --config
 // YAML file, decoded strictly; plan's sit under plan, so --base,
 // INFRAWEAVE_LAB_PLAN_BASE and plan.base in the file are one setting, and
-// the flags of tunnel, app, tls, password and maps sit under their command's
+// the flags of tunnel, app, tls, password, maps and misses sit under their command's
 // name, so tunnel url's --session-directory is tunnel.session-directory.
 // up, down, verify and controls kubernetes share run's section: their
 // --directory and --platform are run.directory and run.platform, and the
@@ -98,16 +103,19 @@
 // files. The tunnel, app and tls commands write the
 // owner-only files their subpackages describe; tunnel install downloads
 // the pinned cloudflared, tunnel run starts it, and app restore calls the
-// GitHub API. bootstrap runs Terraform and gh and calls AWS and the
-// GitHub API, as its subpackage describes.
+// GitHub API. maps check runs git, go and gh, and misses reads the plans
+// and results it is given; neither writes anything but misses' --output.
+// bootstrap runs Terraform and gh and calls AWS and the GitHub API, as
+// its subpackage describes.
 //
 // # Dependencies
 //
 // cobra and viper for the command line and its settings, yaml.v3 to print
 // a suite, test/lab/suite for the suites and partitions, the subpackages
-// plan, scenario, featuremap, platform, containers, dockerservices,
-// kubecluster, journal, evidence, trace, tunnel, githubapp, pki,
-// password and bootstrap for their commands, test/deps for the deployment manifest, and
+// plan, scenario, featuremap, drift, misses, platform, containers,
+// dockerservices, kubecluster, journal, evidence, trace, tunnel,
+// githubapp, pki, password and bootstrap for their commands, test/deps
+// for the deployment manifest, and
 // internal/platform/buildinfo for the
 // version. tools/infraweave-lab runs
 // Execute. It may import test/deps and test/lab/suite and nothing else
