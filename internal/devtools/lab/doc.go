@@ -98,15 +98,16 @@
 // files. The tunnel, app and tls commands write the
 // owner-only files their subpackages describe; tunnel install downloads
 // the pinned cloudflared, tunnel run starts it, and app restore calls the
-// GitHub API.
+// GitHub API. bootstrap runs Terraform and gh and calls AWS and the
+// GitHub API, as its subpackage describes.
 //
 // # Dependencies
 //
 // cobra and viper for the command line and its settings, yaml.v3 to print
 // a suite, test/lab/suite for the suites and partitions, the subpackages
 // plan, scenario, featuremap, platform, containers, dockerservices,
-// kubecluster, journal, evidence, trace, tunnel, githubapp, pki and
-// password for their commands, test/deps for the deployment manifest, and
+// kubecluster, journal, evidence, trace, tunnel, githubapp, pki,
+// password and bootstrap for their commands, test/deps for the deployment manifest, and
 // internal/platform/buildinfo for the
 // version. tools/infraweave-lab runs
 // Execute. It may import test/deps and test/lab/suite and nothing else

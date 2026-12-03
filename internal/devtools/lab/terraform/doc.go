@@ -5,7 +5,8 @@
 // configuration without changing its lock file; Plan writes the variables
 // and a saved plan; Apply applies exactly that plan, refusing one that
 // changed since; PlanSummary names what the plan changes, redacted, and no
-// value; Output reads an output; Up runs them in order with the stage's
+// value; Output reads an output and Outputs every output, keeping the
+// values out of the log; Up runs them in order with the stage's
 // progress lines. Destroy destroys a stage only once VerifyStateOwner
 // shows that every owner its state and variables name is the journal's.
 // Version reads Terraform's version and refuses one that is not a stable

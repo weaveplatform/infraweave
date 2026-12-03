@@ -1,0 +1,18 @@
+# The mapping of the fixture repository the command tests bootstrap.
+state:
+  bucket: iw-lab-fixture-state
+  region: eu-north-1
+  profile: infraweave-lab
+  operator: infraweave-lab-operator
+
+roots:
+  - name: base/aws
+    key: base/aws/terraform.tfstate
+  - name: fixture/aws
+    key: fixture/aws/terraform.tfstate
+    requires: [base/aws]
+    environment: fixture-cloud
+    secrets:
+      FIXTURE_BUCKET: bucket
+      FIXTURE_WRITER_ROLE: roles.writer
+    manual: [FIXTURE_INPUTS]

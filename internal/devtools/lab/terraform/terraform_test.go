@@ -17,6 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 const owner = "iw-lab-owned"
@@ -286,5 +287,32 @@ func TestUnitACommandPastItsBoundNamesTheStageAndTheBound(t *testing.T) {
 	s.Directory = filepath.Join(s.Directory, "missing")
 	if err := s.Init(t.Context()); err == nil || !strings.Contains(err.Error(), "terraform log") {
 		t.Errorf("Init without its directory = %v", err)
+	}
+}
+
+func TestUnitOutputsReadsEveryOutputValueAndKeepsThemOutOfTheLog(t *testing.T) {
+	const value = "outputs-only-value-42"
+	f := &fake{answer: planning(`{"bucket":{"sensitive":true,"type":"string","value":"` + value + `"},"roles":{"sensitive":false,"value":{"writer":"w"}}}`)}
+	s, _ := stage(t, f)
+	got, err := s.Outputs(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got["bucket"]) != `"`+value+`"` || string(got["roles"]) != `{"writer":"w"}` || len(got) != 2 {
+		t.Errorf("outputs = %s", got)
+	}
+	if want := []string{"-chdir=/roots/cluster", "output", "-no-color", "-json"}; !slices.Equal(f.calls[0].args, want) {
+		t.Errorf("args = %v, want %v", f.calls[0].args, want)
+	}
+	if log, err := repofiles.Read(t, filepath.Join(s.Directory, terraform.LogFile)); err != nil || strings.Contains(string(log), value) {
+		t.Errorf("log = %q, %v; want no output value", log, err)
+	}
+	f.answer = planning("not json")
+	if _, err := s.Outputs(t.Context()); !errors.Is(err, terraform.ErrNotJSON) {
+		t.Errorf("outputs of non-JSON = %v, want ErrNotJSON", err)
+	}
+	f.answer = func([]string, io.Writer, io.Writer) int { return 1 }
+	if _, err := s.Outputs(t.Context()); !errors.Is(err, terraform.ErrFailed) {
+		t.Errorf("failed outputs = %v, want ErrFailed", err)
 	}
 }

@@ -262,6 +262,27 @@ func (s *Stage) Output(ctx context.Context, name string) (json.RawMessage, error
 	return json.RawMessage(bytes.TrimSpace(out)), nil
 }
 
+// Outputs returns every output of the stage's state, sensitive ones
+// included, as JSON values by name. Terraform's standard output, which
+// holds the values, is captured and never reaches the log.
+func (s *Stage) Outputs(ctx context.Context) (map[string]json.RawMessage, error) {
+	out, err := s.run(ctx, s.timeout(), true, "output", "-no-color", "-json")
+	if err != nil {
+		return nil, err
+	}
+	var all map[string]struct {
+		Value json.RawMessage `json:"value"`
+	}
+	if err := json.Unmarshal(out, &all); err != nil {
+		return nil, fmt.Errorf("terraform outputs of %s %s: %w", s.where(), s.name(), ErrNotJSON)
+	}
+	values := make(map[string]json.RawMessage, len(all))
+	for name, o := range all {
+		values[name] = o.Value
+	}
+	return values, nil
+}
+
 // Up is what Stage.Up applies.
 type Up struct {
 	// Variables are the stage's variables; nil writes no variables file.
