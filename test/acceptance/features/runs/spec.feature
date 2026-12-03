@@ -13,7 +13,7 @@ Feature: A run's specification names its source, tool and masking
   A run ID longer than any run's is refused 400 at its path, as any value
   its schema refuses is, before the run token is compared with it; a
   well-formed ID of another run answers 401.
-  The release indexes serve the recorded fixtures. The home key is
+  The release indexes serve the recorded fixtures. The accountAdmin key is
   space-admin on the account's top space. Stacks live in legacy and run on
   the pool.
   ref: decision 0008
@@ -22,7 +22,7 @@ Feature: A run's specification names its source, tool and masking
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:

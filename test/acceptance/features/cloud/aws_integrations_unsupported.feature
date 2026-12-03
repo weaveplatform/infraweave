@@ -12,7 +12,7 @@ Feature: AWS integrations without AWS credentials
   Scenario: Without AWS credentials the server serves only what a private worker assumes
     Given the servers hold no AWS credentials
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"acme"},"manageState":false}' through A
     When token "h" sends "GET /api/v1/installation-aws-account-id" through A
     Then it answers a 403 problem "installation-unsupported"
@@ -31,7 +31,7 @@ Feature: AWS integrations without AWS credentials
   @op:awsIntegrationsEnabled @op:awsIntegrations @case:failure
   Scenario: An installation that switches cloud integrations off answers that they are off
     Given a running infraweave server whose features.disabled is "cloud-integrations"
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "GET /api/v1/aws-integrations-enabled" through A
     Then the answer is 'false'
     When token "h" sends "GET /api/v1/aws-integrations" through A

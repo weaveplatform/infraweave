@@ -8,15 +8,15 @@ Feature: Managed cloud worker hosting under one application control plane
   the process target. They run only in a managed cloud batch; ordinary
   partitions exclude them, and an absent or foreign workers manifest fails
   the background rather than skipping. Every name a scenario creates
-  carries its prefix, and the home key is space-admin on the account's top
+  carries its prefix, and the accountAdmin key is space-admin on the account's top
   space.
   ref: decision 0016
 
   Background:
     Given the attached managed cloud worker hosting belongs to this batch
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through B for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through B for token "m"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"{prefix}Team","description":"","inheritEntities":true,"parentSpace":"{root}"}' through A
     And the answer's id is the space "team"
     And a certificate signing request for a P-256 key is kept as "csr"

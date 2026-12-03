@@ -152,7 +152,7 @@ func (l *launcherSteps) rotate(ctx context.Context, replica, key string) error {
 	}
 	//nolint:wrapcheck // names what it waited for
 	return deps.Eventually(ctx, "a token signed by the promoted key", func(ctx context.Context) (bool, error) {
-		raw, err := harness.Home.Exchange(ctx, c)
+		raw, err := harness.AccountAdmin.Exchange(ctx, c)
 		if err != nil {
 			return false, err
 		}

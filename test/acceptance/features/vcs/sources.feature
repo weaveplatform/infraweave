@@ -8,8 +8,8 @@ Feature: A stack's tracked commit
   leaves the head where it is. A space writer syncs and sets; a space
   reader is refused, and a stack the caller cannot read answers as one
   that does not exist. A commit the repository lacks is refused at /sha,
-  and a repository whose host does not answer is unavailable. The home key
-  is space-admin on the account's top space; the member key holds only the
+  and a repository whose host does not answer is unavailable. The accountAdmin key
+  is space-admin on the account's top space; the noRole key holds only the
   bindings a scenario gives it. Stack infra lives in legacy and stack
   hidden in team. A raw Git repository's branches list by its URL.
 
@@ -21,8 +21,8 @@ Feature: A stack's tracked commit
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And a Gitea repository "infra" with the files:
@@ -50,7 +50,7 @@ Feature: A stack's tracked commit
 
   @op:stackSyncCommit @op:stackSetCurrentCommit @case:denial
   Scenario: A space reader is refused, and a stack the caller cannot read does not exist
-    Given the member key is space-reader on the space "legacy"
+    Given the noRole key is space-reader on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/sync-commit" through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"STACK_SYNC_COMMIT"'
@@ -61,7 +61,7 @@ Feature: A stack's tracked commit
     Then it answers a 404 problem "not-found"
     When token "m" sends "POST /api/v1/stacks/hidden/set-current-commit" with '{"sha":"{seed}"}' through B
     Then it answers a 404 problem "not-found"
-    Given the member key is space-writer on the space "legacy"
+    Given the noRole key is space-writer on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/sync-commit" through A
     Then it answers 200
 

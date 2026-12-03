@@ -15,7 +15,7 @@ Feature: Scheduled runs, tasks and deletes fire once per scheduled time
   scheduling fires nothing, and after an upgrade fires from the next time
   on, catching nothing up. A schedule "falls due" when its next fire time
   is set to now, so a scenario reaches a cron time without waiting for it.
-  The home key is space-admin on the account's top space. Stacks infra and
+  The accountAdmin key is space-admin on the account's top space. Stacks infra and
   web run on the private pool "pool", which no launcher serves, so their
   runs wait; stack pub selects the public pool.
   ref: decision 0011
@@ -24,7 +24,7 @@ Feature: Scheduled runs, tasks and deletes fire once per scheduled time
   Background:
     Given two infraweave servers, A and B, on one database, with an operator key and the settings '{"worker":{"public_pool":{"enabled":true}}}'
     And the operator key is exchanged through A for token "op"
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:
       | main.tf | terraform {} |
@@ -167,7 +167,7 @@ Feature: Scheduled runs, tasks and deletes fire once per scheduled time
     When token "h" sends "POST /api/v1/stacks/infra/scheduled-tasks" with '{"command":"make","cronSchedule":["0 0 1 1 *"]}' through A
     Then it answers 201
     And the answer's id names "yearly"
-    When token "op" gives the home organization the tier "Starter" through B
+    When token "op" gives the accountAdmin organization the tier "Starter" through B
     And token "op" turns billing on through A
     Then "GET /api/v1/stacks/infra/scheduled-task?id=01JBQ6Q4V2ZK5Y3W8N7M6P5R4T" through A with token "h" eventually answers a 403 problem "feature-not-in-tier"
     And "GET /api/v1/stacks/infra/scheduled-task?id=01JBQ6Q4V2ZK5Y3W8N7M6P5R4T" through B with token "h" eventually answers a 403 problem "feature-not-in-tier"
@@ -175,7 +175,7 @@ Feature: Scheduled runs, tasks and deletes fire once per scheduled time
     Then the schedule "yearly" eventually fired 1 time
     And the schedule "yearly" created 0 runs
     And a server logged "job skipped: feature outside the account's entitlement"
-    When token "op" gives the home organization the tier "Business" through A
+    When token "op" gives the accountAdmin organization the tier "Business" through A
     Then "GET /api/v1/stacks/infra/scheduled-task?id=01JBQ6Q4V2ZK5Y3W8N7M6P5R4T" through A with token "h" eventually answers a 404 problem "not-found"
     And "GET /api/v1/stacks/infra/scheduled-task?id=01JBQ6Q4V2ZK5Y3W8N7M6P5R4T" through B with token "h" eventually answers a 404 problem "not-found"
     And the schedule "yearly" created 0 runs

@@ -27,7 +27,7 @@ type orgSteps struct {
 
 func (o *orgSteps) register(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^the organization "([a-z-]+)" has the active members "([^"]+)"$`, o.members)
-	harness.ProcessOnly(sc, `^the home account's member holds organization-admin$`, o.homeAdmin)
+	harness.ProcessOnly(sc, `^the accountAdmin account's member holds organization-admin$`, o.homeAdmin)
 	sc.Step(`^the answer lists the accounts "([^"]*)"$`, o.listsAccounts)
 	sc.Step(`^the answer sets the account's limit "([a-z-]+)" to (\d+)$`, o.limitSet)
 	sc.Step(`^the browser creates the organization key "(\w+)" through ([AB])$`, o.createKey)
@@ -75,12 +75,12 @@ func (o *orgSteps) members(ctx context.Context, slug, names string) error {
 	return err
 }
 
-// homeAdmin grants the home organization's seeded member the organization
+// homeAdmin grants the accountAdmin organization's seeded member the organization
 // role, as an organization admin would.
 func (o *orgSteps) homeAdmin(ctx context.Context) error {
 	_, err := o.w.Query(ctx, fmt.Sprintf(`INSERT INTO organization_admins
 		(organization_id, member_id, created_by) VALUES ('%s', '%s', 'acceptance')`,
-		harness.UUIDOf(harness.Home.Org), harness.UUIDOf(harness.MemberID)))
+		harness.UUIDOf(harness.AccountAdmin.Org), harness.UUIDOf(harness.MemberID)))
 	return err
 }
 

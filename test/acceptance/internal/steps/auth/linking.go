@@ -19,8 +19,8 @@ import (
 // and the sign-ins through each member's provider that prove it, from the
 // scenario's browser or from another one.
 func (s *ssoSteps) registerLinking(sc *godog.ScenarioContext) {
-	harness.ProcessOnly(sc, `^the home organization's live members are counted$`, s.countMembers)
-	harness.ProcessOnly(sc, `^the home organization has (\d+) more live members? than counted$`, s.moreMembers)
+	harness.ProcessOnly(sc, `^the accountAdmin organization's live members are counted$`, s.countMembers)
+	harness.ProcessOnly(sc, `^the accountAdmin organization has (\d+) more live members? than counted$`, s.moreMembers)
 	harness.ProcessOnly(sc, `^the member "([^"]+)" is kept as "(\w+)"$`, s.keepMember)
 	harness.ProcessOnly(sc, `^the member "([^"]+)" also holds the identity "([^"]+)" at the provider "(\w+)" as "([^"]*)"$`,
 		s.holdsIdentity)
@@ -31,10 +31,10 @@ func (s *ssoSteps) registerLinking(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^the link "(\w+)" expires$`, s.expireLink)
 }
 
-// liveMembers counts the home organization's members that take a seat.
+// liveMembers counts the accountAdmin organization's members that take a seat.
 func (s *ssoSteps) liveMembers(ctx context.Context) (int, error) {
 	return s.w.Number(ctx, fmt.Sprintf(`SELECT count(*) FROM members
-		WHERE organization_id = '%s' AND status <> 'deactivated'`, harness.UUIDOf(harness.Home.Org)))
+		WHERE organization_id = '%s' AND status <> 'deactivated'`, harness.UUIDOf(harness.AccountAdmin.Org)))
 }
 
 func (s *ssoSteps) countMembers(ctx context.Context) error {
@@ -54,11 +54,11 @@ func (s *ssoSteps) moreMembers(ctx context.Context, more int) error {
 	return nil
 }
 
-// memberID is the ID of the home organization's member login.
+// memberID is the ID of the accountAdmin organization's member login.
 func (s *ssoSteps) memberID(ctx context.Context, login string) (kernel.ULID, error) {
 	var id kernel.ULID
 	err := s.w.Row(ctx, `SELECT id FROM members WHERE organization_id = $1 AND login = $2`,
-		[]any{harness.UUIDOf(harness.Home.Org), login}, &id)
+		[]any{harness.UUIDOf(harness.AccountAdmin.Org), login}, &id)
 	return id, err //nolint:wrapcheck // names the query
 }
 
@@ -82,7 +82,7 @@ func (s *ssoSteps) holdsIdentity(ctx context.Context, login, subject, name, asse
 			identity_provider_id, subject, login)
 		SELECT organization_id, id, '%s', %s, %s FROM members WHERE organization_id = '%s' AND login = %s`,
 		harness.UUIDOf(p.id), harness.Literal(subject), harness.Literal(asserted),
-		harness.UUIDOf(harness.Home.Org), harness.Literal(login)))
+		harness.UUIDOf(harness.AccountAdmin.Org), harness.Literal(login)))
 	return err //nolint:wrapcheck // names the query
 }
 

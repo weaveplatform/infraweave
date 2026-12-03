@@ -51,7 +51,7 @@ func TestUnitProcessOnlyStepsIncludeTheOperatorKeyAndTheDatabase(t *testing.T) {
 	steps := harness.ProcessOnlySteps(areas)
 	for _, want := range []string{
 		`^two infraweave servers, A and B, on one database, with an operator key$`,
-		`^the member key is ([a-z0-9-]+) on the space "([^"]+)"(, with no message)?$`,
+		`^the noRole key is ([a-z0-9-]+) on the space "([^"]+)"(, with no message)?$`,
 		`^the scenario's PostgreSQL database$`,
 		`^the answer's pool token names the pool "(\w+)" and chains to the pool CA, its serial kept as "(\w+)"$`,
 	} {
@@ -61,7 +61,7 @@ func TestUnitProcessOnlyStepsIncludeTheOperatorKeyAndTheDatabase(t *testing.T) {
 	}
 	for _, generic := range []string{
 		`^two infraweave servers, A and B, on one database$`,
-		`^the (home|member|sibling|stranger) key is exchanged through ([AB]) for token "(\w+)"$`,
+		`^the (accountAdmin|noRole|otherAccount|otherOrg) key is exchanged through ([AB]) for token "(\w+)"$`,
 	} {
 		if slices.Contains(steps, generic) {
 			t.Errorf("%s is process-only", generic)

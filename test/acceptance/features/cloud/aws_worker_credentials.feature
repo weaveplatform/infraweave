@@ -7,7 +7,7 @@ Feature: A run's specification names the AWS roles its worker assumes
   otherwise, the run's session name, the integration's duration and
   region, and the run, stack and space as session tags when the
   integration tags its sessions; neither part sets an AWS variable. The
-  servers hold no AWS credentials; the home key is space-admin on the
+  servers hold no AWS credentials; the accountAdmin key is space-admin on the
   account's top space; stacks live in legacy and run on the pool.
   ref: decision 0006
   ref: decision 0008
@@ -16,7 +16,7 @@ Feature: A run's specification names the AWS roles its worker assumes
     Given the servers hold no AWS credentials
     And the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:

@@ -10,14 +10,14 @@ Feature: Stacks
   space that holds a stack is not either. A stack in a space the caller
   cannot read answers as one that does not exist. A stack with no runs
   lists empty pages of runs and tasks and finds no run by ID, each read
-  decided on the stack's space. The home key is
-  space-admin on the account's top space; the member key holds only the
+  decided on the stack's space. The accountAdmin key is
+  space-admin on the account's top space; the noRole key holds only the
   bindings a scenario gives it.
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
 
   @op:stackCreate @op:stack @op:stackUpdate @op:stacks @op:stackReslug @op:stackDelete @case:success
   Scenario: An account admin creates, reads, changes, moves, reslugs and deletes a stack
@@ -101,7 +101,7 @@ Feature: Stacks
     And the answer's id is the space "team"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Other","repository":"other","branch":"main","space":"{team}"},"manageState":false}' through A
-    And the member key is space-reader on the space "legacy"
+    And the noRole key is space-reader on the space "legacy"
     When token "m" sends "GET /api/v1/stacks" through B
     Then the answer lists the stacks "infra"
     When token "h" sends "GET /api/v1/stacks" through B
@@ -138,7 +138,7 @@ Feature: Stacks
   @op:stackLock @op:stackUnlock @case:success @case:denial @case:failure
   Scenario: A lock is lifted by its holder or forced by an admin, and refuses every other lock
     Given token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
-    And the member key is space-writer on the space "legacy"
+    And the noRole key is space-writer on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/lock" with '{"note":"mine"}' through B
     Then it answers 200
     And the answer's lockNote is '"mine"'
@@ -160,7 +160,7 @@ Feature: Stacks
   @op:starSet @op:stackDisable @op:stackEnable @op:stack @case:success
   Scenario: Each caller's stars are its own, and an admin disables and enables a stack
     Given token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
-    And the member key is space-reader on the space "legacy"
+    And the noRole key is space-reader on the space "legacy"
     When token "m" sends "PUT /api/v1/stacks/infra/star" with '{"star":true}' through B
     Then it answers 200
     And the answer's starred is 'true'
@@ -197,7 +197,7 @@ Feature: Stacks
   @op:stackRuns @op:stackRunsInRange @op:stackProposedRuns @op:stackTasks @op:stackRun @case:success @case:failure
   Scenario: A stack with no runs lists empty pages of runs and tasks, and finds no run by ID
     Given token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
-    And the member key is space-reader on the space "legacy"
+    And the noRole key is space-reader on the space "legacy"
     When token "m" sends "GET /api/v1/stacks/infra/runs" through A
     Then it answers 200
     And the answer's items is '[]'
@@ -224,7 +224,7 @@ Feature: Stacks
     Given token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":false,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Other","repository":"other","branch":"main","space":"{team}"},"manageState":false}' through A
-    And the member key is space-reader on the space "legacy"
+    And the noRole key is space-reader on the space "legacy"
     When token "m" sends "GET /api/v1/stacks/other/runs" through A
     Then it answers a 404 problem "not-found"
     When token "m" sends "GET /api/v1/stacks/other/runs-in-range?start=1700000000&end=1700000001" through B

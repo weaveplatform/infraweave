@@ -16,47 +16,49 @@ import (
 // Tenant is an account with one secret API key. On the process target it
 // is seeded through SQL, the key its first: no credential exists before it
 // to create one through the API with. The key is space-admin on the
-// account's top space, as an account's first admin is, unless member. The
+// account's top space, as an account's first admin is, unless noRole is set. The
 // IDs are fixed so feature files can name the key's caller,
 // api_key:<key>. On a deployed target onboarding created it, and only its
 // key's ID and secret are known.
 type Tenant struct {
 	Org, Account, Key string
 	OrgSlug, Slug     string
-	member            bool
+	noRole            bool
 	// secret is the key's secret when onboarding minted it rather than
 	// Secret deriving it.
 	secret string
 }
 
-// The scenario's tenants: home, whose key every SDK client authenticates
-// with; member, a key of home's account with no binding; sibling, another
-// account of home's organization; and stranger, an account of another
-// organization.
+// The scenario's tenants: accountAdmin, whose key every SDK client
+// authenticates with; noRole, a key of accountAdmin's account with no
+// binding; otherAccount, another account of accountAdmin's organization;
+// and otherOrg, an account of another organization. Each is named in
+// feature files, and in a deployment manifest's keyFiles, by its key in
+// Tenants.
 var (
-	Home = Tenant{
+	AccountAdmin = Tenant{
 		Org:     "01KACME0000000000000000001",
 		Account: "01KACME0000000000000000002",
 		Key:     "01KACME0000000000000000003",
 		OrgSlug: "acme",
 		Slug:    "acme",
 	}
-	Member = Tenant{
+	NoRole = Tenant{
 		Org:     "01KACME0000000000000000001",
 		Account: "01KACME0000000000000000002",
 		Key:     "01KACME000000000000000000A",
 		OrgSlug: "acme",
 		Slug:    "acme",
-		member:  true,
+		noRole:  true,
 	}
-	Sibling = Tenant{
+	OtherAccount = Tenant{
 		Org:     "01KACME0000000000000000001",
 		Account: "01KACME0000000000000000004",
 		Key:     "01KACME0000000000000000005",
 		OrgSlug: "acme",
 		Slug:    "acme-dev",
 	}
-	stranger = Tenant{
+	OtherOrg = Tenant{
 		Org:     "01KG10BEX00000000000000001",
 		Account: "01KG10BEX00000000000000002",
 		Key:     "01KG10BEX00000000000000003",
@@ -64,7 +66,7 @@ var (
 		Slug:    "globex",
 	}
 	Tenants = map[string]Tenant{
-		"home": Home, "member": Member, "sibling": Sibling, "stranger": stranger,
+		"accountAdmin": AccountAdmin, "noRole": NoRole, "otherAccount": OtherAccount, "otherOrg": OtherOrg,
 	}
 )
 
@@ -114,7 +116,7 @@ func (t Tenant) Seed(ctx context.Context, db Querier) error {
 			SELECT '%[1]s', gen_random_uuid(), 'api_key', '%[2]s', id, '%[1]s', 'binding', 'acceptance'
 			FROM roles WHERE account_id = '%[1]s' AND slug = 'space-admin'
 			ON CONFLICT DO NOTHING;%[3]s`, UUIDOf(t.Account), UUIDOf(t.Key), AuthzChanged(t.Account))
-	if t.member {
+	if t.noRole {
 		binding = ""
 	}
 	_, err := db.Query(ctx, fmt.Sprintf(`
@@ -201,7 +203,7 @@ func Authenticated(ctx context.Context, db Querier, base string, t Tenant) (*sdk
 	return c, tok, nil
 }
 
-// MemberID and MemberSession are the home account's member and their
+// MemberID and MemberSession are the accountAdmin account's member and their
 // browser session, seeded as #171's sign-in will create them.
 const (
 	MemberID      = "01KACME0000000000000000006"

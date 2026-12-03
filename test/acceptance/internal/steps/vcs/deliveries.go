@@ -42,7 +42,7 @@ func (s *deliverySteps) register(sc *godog.ScenarioContext) {
 		return nil
 	})
 	harness.ProcessOnly(sc, `^delivery "(\w+)" generation (\d+) settles with (\d+) newly created runs$`, s.settled)
-	harness.ProcessOnly(sc, `^the home account has (\d+) caller-attributed delivery replay audits$`, s.audits)
+	harness.ProcessOnly(sc, `^the accountAdmin account has (\d+) caller-attributed delivery replay audits$`, s.audits)
 	sc.Step(`^GitLab sends a large retained push "(\w+)" for integration "(\w+)" through ([AB])$`, s.large)
 	harness.ProcessOnly(sc, `^delivery "(\w+)" has an elapsed but unswept inbox body$`, s.expire)
 	harness.ProcessOnly(sc, `^delivery "(\w+)" keeps replay generation (\d+)$`, s.generation)
@@ -184,7 +184,7 @@ func (s *deliverySteps) audits(ctx context.Context, want int) error {
 	err := s.w.Row(
 		ctx,
 		`SELECT count(*),coalesce(bool_and(actor_username=$2 AND actor_run IS NULL AND event_type='UPDATE' AND affected_type='VCS_INTEGRATION' AND coalesce(remote_ip,'')<>'' AND body IS NULL),true) FROM audit_trail_entries WHERE account_id=$1 AND action='vcs_integration.replay_delivery'`,
-		[]any{harness.UUIDOf(harness.Home.Account), harness.Home.Key},
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.AccountAdmin.Key},
 		&count,
 		&good,
 	)

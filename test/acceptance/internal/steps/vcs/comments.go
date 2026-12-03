@@ -294,7 +294,7 @@ func (c *commentSteps) sendRequest(ctx context.Context, id int, action, commit, 
 		err := c.w.Row(
 			ctx,
 			`SELECT state='dispatched' FROM vcs_deliveries WHERE account_id=$1 AND integration_id=$2 AND delivery_id=$3`,
-			[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(c.fixture.integration), deliveryID},
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(c.fixture.integration), deliveryID},
 			&dispatched,
 		)
 		return dispatched, err
@@ -306,7 +306,7 @@ func (c *commentSteps) eligible(ctx context.Context, want []string, _ string) er
 		var raw []byte
 		err := c.w.Row(ctx, `SELECT coalesce(jsonb_agg(provider_id ORDER BY provider_id),'[]'::jsonb)
    FROM pull_requests WHERE account_id=$1 AND integration_id=$2 AND namespace=$3 AND repository='infra' AND state='open' AND head_sha=$4`,
-			[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(c.fixture.integration), c.fixture.namespace, c.w.IDs["seed"]}, &raw)
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(c.fixture.integration), c.fixture.namespace, c.w.IDs["seed"]}, &raw)
 		if err != nil {
 			return false, err
 		}
@@ -384,7 +384,7 @@ func (c *commentSteps) settled(ctx context.Context, run string) error {
    SELECT 1 FROM event_consumptions c WHERE c.account_id=e.account_id AND c.event_id=e.id AND c.consumer='events.sinks')),false),
    (SELECT count(*) FROM jobs j WHERE j.account_id=$1 AND j.state<>'succeeded' AND
     ((j.kind='events.consume' AND j.payload->>'consumer'='events.sinks') OR j.kind LIKE 'vcs.report_%'))
-   FROM events e WHERE e.account_id=$1 AND e.kind='run_updated' AND e.subject_kind='run' AND e.subject_id=$2`, []any{harness.UUIDOf(harness.Home.Account), c.w.IDs[run]}, &events, &consumed, &pending)
+   FROM events e WHERE e.account_id=$1 AND e.kind='run_updated' AND e.subject_kind='run' AND e.subject_id=$2`, []any{harness.UUIDOf(harness.AccountAdmin.Account), c.w.IDs[run]}, &events, &consumed, &pending)
 		return events > 0 && consumed && pending == 0, err
 	})
 }
@@ -394,7 +394,7 @@ func (c *commentSteps) retried(ctx context.Context, run string) error {
 	if err := c.w.Row(ctx, `SELECT count(*) FROM jobs j JOIN vcs_pr_comments c
   ON c.account_id=j.account_id AND j.payload->>'id'=c.binding->>'id'
   WHERE c.account_id=$1 AND c.run_id=$2 AND j.kind='vcs.report_comment' AND j.state='succeeded' AND j.attempt>=2
-  AND c.reported_revision=c.revision AND c.reference->>'id'<>''`, []any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(c.w.IDs[run])}, &count); err != nil {
+  AND c.reported_revision=c.revision AND c.reference->>'id'<>''`, []any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(c.w.IDs[run])}, &count); err != nil {
 		return err
 	}
 	if count == 0 {
@@ -541,7 +541,7 @@ func (c *commentSteps) silent(ctx context.Context, run string) error {
 	if err := c.w.Row(
 		ctx,
 		`SELECT count(*) FROM vcs_pr_comments WHERE account_id=$1 AND run_id=$2`,
-		[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(c.w.IDs[run])},
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(c.w.IDs[run])},
 		&count,
 	); err != nil {
 		return err

@@ -17,8 +17,8 @@ Feature: Azure integrations
   Background:
     Given the installation registers an Entra application for Azure integrations
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"{team}"},"manageState":false}' through A
@@ -37,7 +37,7 @@ Feature: Azure integrations
     And the answer's labels is '["a","b"]'
     And the answer's attached stacks are ""
     And Microsoft Graph holds the Entra application of the Azure integration "prod" of the account "acme"
-    And the home account's audit trail holds "azure_integration.create"
+    And the accountAdmin account's audit trail holds "azure_integration.create"
     When token "h" sends "GET /api/v1/azure-integrations/{prod}" through B
     Then it answers 200
     And the answer's space is '"{team}"'
@@ -60,7 +60,7 @@ Feature: Azure integrations
     And the answer's tenantId is '"9a9b9c9d-0000-1111-2222-333344445555"'
     And the answer's defaultSubscriptionId is '"11111111-2222-3333-4444-000000000001"'
     And the answer's ETag differs from "first"
-    And the home account's audit trail holds "azure_integration.update"
+    And the accountAdmin account's audit trail holds "azure_integration.update"
     When token "h" sends "PATCH /api/v1/azure-integrations/{prod}" with '{"labels":["x"]}' through B
     Then it answers 200
     And the answer's labels is '["x"]'
@@ -68,18 +68,18 @@ Feature: Azure integrations
     When token "h" sends "POST /api/v1/azure-integrations/{prod}/consent-confirm" through A
     Then it answers 200
     And the answer's adminConsentProvided is 'true'
-    And the home account's audit trail holds "azure_integration.confirm_consent"
+    And the accountAdmin account's audit trail holds "azure_integration.confirm_consent"
     When token "h" sends "GET /api/v1/azure-integrations/{prod}" through B
     Then the answer's adminConsentProvided is 'true'
     When token "h" sends "POST /api/v1/azure-integrations/{prod}/consent-clear" through B
     Then it answers 200
     And the answer's adminConsentProvided is 'false'
-    And the home account's audit trail holds "azure_integration.clear_consent"
+    And the accountAdmin account's audit trail holds "azure_integration.clear_consent"
     When token "h" sends "DELETE /api/v1/azure-integrations/{prod}" through A
     Then it answers 200
     And the answer's name is '"Production"'
     And Microsoft Graph holds 0 Entra applications
-    And the home account's audit trail holds "azure_integration.delete"
+    And the accountAdmin account's audit trail holds "azure_integration.delete"
     When token "h" sends "GET /api/v1/azure-integrations/{prod}" through B
     Then it answers a 404 problem "not-found"
 
@@ -93,12 +93,12 @@ Feature: Azure integrations
     And the answer's stackId is '"infra"'
     And the answer's subscriptionId is '"11111111-2222-3333-4444-000000000002"'
     And the answer's isModule is 'false'
-    And the home account's audit trail holds "azure_integration.attach"
+    And the accountAdmin account's audit trail holds "azure_integration.attach"
     When token "h" sends "PUT /api/v1/azure-integration-attachments/{att}" with '{"read":true,"write":true}' through A
     Then it answers 200
     And the answer's write is 'true'
     And the answer leaves out "subscriptionId"
-    And the home account's audit trail holds "azure_integration.update_attachment"
+    And the accountAdmin account's audit trail holds "azure_integration.update_attachment"
     When token "h" sends "GET /api/v1/azure-integrations/{deploy}/attached-stack?id={att}" through B
     Then it answers 200
     And the answer's stackName is '"Infra"'
@@ -112,7 +112,7 @@ Feature: Azure integrations
     Then the answer lists the Azure integrations ""
     When token "h" sends "DELETE /api/v1/azure-integration-attachments/{att}" through A
     Then it answers 200
-    And the home account's audit trail holds "azure_integration.detach"
+    And the accountAdmin account's audit trail holds "azure_integration.detach"
     When token "h" sends "GET /api/v1/azure-integrations/{deploy}/attached-stack?id={att}" through B
     Then it answers a 404 problem "not-found"
     Given token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Web","repository":"web","branch":"main","space":"{team}","labels":["prod"]},"manageState":false}' through B
@@ -129,7 +129,7 @@ Feature: Azure integrations
     And the answer's id names "closed"
     And token "h" sends "PUT /api/v1/stacks/web/azure-integrations/{open}" with '{"read":true,"write":true}' through B
     And the answer's id names "att"
-    And the member key is space-reader on the space "legacy"
+    And the noRole key is space-reader on the space "legacy"
     When token "m" sends "GET /api/v1/azure-integrations" through A
     Then the answer lists the Azure integrations "Open"
     When token "m" sends "GET /api/v1/azure-integrations/{open}" through B

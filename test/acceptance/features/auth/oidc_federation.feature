@@ -21,7 +21,7 @@ Feature: Vault accepts a run's OIDC federation token
   reading the JWKS again for the new key. Vault's roles are fixtures of
   test/fixtures/federation/vault. The hooks print the token with its dots
   replaced by commas, which the masker does not match, so the scenario
-  reads it. The home key is space-admin on the account's top space; the
+  reads it. The accountAdmin key is space-admin on the account's top space; the
   repository's configuration has a terraform_data resource alone, so no
   provider is downloaded. The pool lives in the top space, and legacy and
   the spaces the scenarios create inherit from their parents.
@@ -33,7 +33,7 @@ Feature: Vault accepts a run's OIDC federation token
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database, with an operator key and the federation issuer at an HTTPS front relying parties reach
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And Vault's jwt auth method trusts the issuer
     And a certificate signing request for a P-256 key is kept as "csr"

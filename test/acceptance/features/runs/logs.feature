@@ -16,8 +16,8 @@ Feature: A run's log is read by state, and downloaded whole once the run leaves 
   recorded fixtures, so the run's specification names a Terraform release.
   An account's space admin deletes a run's logs ahead of their
   retention once the run has ended, after which each state's log, read
-  or downloaded, answers deleted. The home key is space-admin on the
-  account's top space; the member key holds only the bindings a scenario
+  or downloaded, answers deleted. The accountAdmin key is space-admin on the
+  account's top space; the noRole key holds only the bindings a scenario
   gives it. Stack infra lives in legacy and runs on the pool.
   ref: decision 0007
   ref: decision 0008
@@ -26,9 +26,9 @@ Feature: A run's log is read by state, and downloaded whole once the run leaves 
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
-    And the member key is exchanged through A for token "m"
+    And the noRole key is exchanged through A for token "m"
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:
       | main.tf | terraform {} |
@@ -229,7 +229,7 @@ Feature: A run's log is read by state, and downloaded whole once the run leaves 
     When token "m" sends "POST /api/v1/stacks/infra/runs/{run}/logs-delete" through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"SPACE_ADMIN"'
-    Given the member key is space-admin on the space "legacy"
+    Given the noRole key is space-admin on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/runs/{run}/logs-delete" through B
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"SPACE_ADMIN"'

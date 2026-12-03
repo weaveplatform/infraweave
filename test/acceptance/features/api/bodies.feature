@@ -7,13 +7,13 @@ Feature: Every API surface bounds a request body
   refuses its one member, which no schema names. A body declared as any
   media but the operation's, JSON or a merge patch for a PATCH, answers 415
   unsupported-media-type before its handler; the media's parameters, such as
-  charset, are ignored. The home key is exchanged for token "h".
+  charset, are ignored. The accountAdmin key is exchanged for token "h".
   ref: decision 0003
   ref: decision 0022
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
 
   @op:stackCreate @case:failure
   Scenario: A body over the bound answers 413 on every surface, and one at the bound is read

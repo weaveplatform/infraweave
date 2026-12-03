@@ -27,11 +27,11 @@ func (r *rollbackSteps) register(sc *godog.ScenarioContext) {
 		`through ([AB])$`, r.search)
 	harness.ProcessOnly(sc, `^the answer's state versions are "([^"]*)"$`, r.are)
 	harness.ProcessOnly(sc, `^the answer's (\d+)(?:st|nd|rd|th) state version names "(\w+)"$`, r.names)
-	sc.Step(`^the answer is a rollback by the (home|member) key to `+
-		`(?:a version of the run "(\w+)"|an import by the (home|member) key)$`, r.answered)
+	sc.Step(`^the answer is a rollback by the (accountAdmin|noRole) key to `+
+		`(?:a version of the run "(\w+)"|an import by the (accountAdmin|noRole) key)$`, r.answered)
 	harness.ProcessOnly(sc, `^the current state version of the stack "(\w+)" is a rollback to "(\w+)"$`,
 		r.current)
-	harness.ProcessOnly(sc, `^the audit trail holds (\d+) rollbacks? of the stack "(\w+)" by the (home|member) key$`,
+	harness.ProcessOnly(sc, `^the audit trail holds (\d+) rollbacks? of the stack "(\w+)" by the (accountAdmin|noRole) key$`,
 		r.audited)
 }
 
@@ -175,7 +175,7 @@ func (r *rollbackSteps) answered(tenant, run, importer string) error {
 	return nil
 }
 
-// current checks that the current version of the home account's stack
+// current checks that the current version of the accountAdmin account's stack
 // slug's default workspace is a rollback to the version kept as target:
 // the target's state, serial and lineage resealed into a live object of
 // its own in the states store.
@@ -201,7 +201,7 @@ func (r *rollbackSteps) current(ctx context.Context, slug, target string) error 
 				ON c.account_id = w.account_id AND c.id = w.current_version_id
 			JOIN managed_state_versions t ON t.account_id = c.account_id AND t.id = $3
 		WHERE s.account_id = $1 AND s.slug = $2 AND c.rollback AND c.rolled_back_from = $3`,
-		[]any{harness.UUIDOf(harness.Home.Account), slug, harness.UUIDOf(id)},
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), slug, harness.UUIDOf(id)},
 		&same, &live); err != nil {
 		return err
 	}
@@ -212,11 +212,11 @@ func (r *rollbackSteps) current(ctx context.Context, slug, target string) error 
 	return nil
 }
 
-// audited checks that the home account's audit trail holds n rollbacks
+// audited checks that the accountAdmin account's audit trail holds n rollbacks
 // of the stack slug, each by the tenant's API key from the caller's
 // address and naming the version it made and the one it copied.
 func (r *rollbackSteps) audited(ctx context.Context, n int, slug, tenant string) error {
-	acct := harness.UUIDOf(harness.Home.Account)
+	acct := harness.UUIDOf(harness.AccountAdmin.Account)
 	var stack kernel.ULID
 	if err := r.w.Row(ctx, `SELECT id FROM stacks WHERE account_id = $1 AND slug = $2`,
 		[]any{acct, slug}, &stack); err != nil {

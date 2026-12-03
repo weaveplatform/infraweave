@@ -8,7 +8,7 @@ Feature: A run's secrets reach its log masked, and its plan reaches the store se
   only sealed, so no object holds a value of the plan in the clear, even
   one the configuration marks sensitive. A real launcher of a private pool
   runs the run with the newest OpenTofu the version catalogue lists. The
-  release indexes serve the recorded fixtures; the home key is
+  release indexes serve the recorded fixtures; the accountAdmin key is
   space-admin on the account's top space. Stack infra lives in legacy,
   keeps its state in infraweave and runs on the pool; the repository's
   configuration has a terraform_data resource, so no provider is
@@ -19,7 +19,7 @@ Feature: A run's secrets reach its log masked, and its plan reaches the store se
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:

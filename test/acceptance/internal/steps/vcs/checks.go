@@ -229,7 +229,7 @@ func (s *checkSteps) stack(ctx context.Context, provider, slug, vendor, mode, ra
 		return err
 	}
 	var stackID kernel.ULID
-	if err := s.w.Row(ctx, `SELECT id FROM stacks WHERE account_id=$1 AND slug=$2`, []any{harness.UUIDOf(harness.Home.Account), slug}, &stackID); err != nil {
+	if err := s.w.Row(ctx, `SELECT id FROM stacks WHERE account_id=$1 AND slug=$2`, []any{harness.UUIDOf(harness.AccountAdmin.Account), slug}, &stackID); err != nil {
 		return err
 	}
 	s.w.IDs["checkStack:"+slug] = stackID.String()
@@ -449,7 +449,7 @@ func (s *checkSteps) settled(ctx context.Context, run string) error {
 		err := s.w.Row(
 			ctx,
 			`SELECT count(*),coalesce(bool_and(e.fanned_out_at IS NOT NULL AND EXISTS(SELECT 1 FROM event_consumptions c WHERE c.account_id=e.account_id AND c.event_id=e.id AND c.consumer='events.sinks')),false),(SELECT count(*) FROM jobs j WHERE j.account_id=$1 AND j.state<>'succeeded' AND ((j.kind='events.consume' AND j.payload->>'consumer'='events.sinks') OR j.kind IN ('vcs.report_check','vcs.report_deployment'))) FROM events e WHERE e.account_id=$1 AND e.kind='run_updated' AND e.subject_kind='run' AND e.subject_id=$2`,
-			[]any{harness.UUIDOf(harness.Home.Account), s.w.IDs[run]},
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), s.w.IDs[run]},
 			&count,
 			&fanned,
 			&pending,
@@ -512,7 +512,7 @@ func (s *checkSteps) retried(ctx context.Context, name, run string) error {
 			ctx,
 			`SELECT count(*) FROM jobs WHERE account_id=$1 AND kind='vcs.report_check' AND payload->'binding'->>'run'=$2 AND payload->>'name'=$3 AND payload->>'aggregate'='false'
             AND state='succeeded' AND generation>=2 AND last_error='VCS commit check report failed'`,
-			[]any{harness.UUIDOf(harness.Home.Account), s.w.IDs[run], name},
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), s.w.IDs[run], name},
 			&count,
 		)
 		if err != nil || count == 0 {
@@ -630,7 +630,7 @@ func (s *checkSteps) unchangedIntegration(ctx context.Context) error {
 		return fmt.Errorf("%w: refused option mutated stored integration", harness.ErrStep)
 	}
 	var count int
-	if err := s.w.Row(ctx, `SELECT count(*) FROM vcs_integrations WHERE account_id=$1`, []any{harness.UUIDOf(harness.Home.Account)}, &count); err != nil {
+	if err := s.w.Row(ctx, `SELECT count(*) FROM vcs_integrations WHERE account_id=$1`, []any{harness.UUIDOf(harness.AccountAdmin.Account)}, &count); err != nil {
 		return err
 	}
 	if count != 1 {
@@ -679,7 +679,7 @@ func (s *checkSteps) keepPush(ctx context.Context, key string) error {
 	if err := s.w.Row(
 		ctx,
 		`SELECT s.slug FROM runs r JOIN stacks s ON s.account_id=r.account_id AND s.id=r.stack_id WHERE r.account_id=$1 AND r.id=$2`,
-		[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(s.w.IDs[key])},
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(s.w.IDs[key])},
 		&slug,
 	); err != nil {
 		return err
@@ -696,7 +696,7 @@ func (s *checkSteps) capFailures(ctx context.Context, limit, count int) error {
 		err := s.w.Row(
 			ctx,
 			`SELECT coalesce(jsonb_agg(DISTINCT payload->'binding'->>'slug'),'[]')::text FROM jobs WHERE account_id=$1 AND kind='vcs.report_check' AND state='succeeded' AND payload->'binding'->>'commit'=$2 AND payload->'binding'->>'cap'='true'`,
-			[]any{harness.UUIDOf(harness.Home.Account), s.w.IDs["checkPushCommit"]},
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), s.w.IDs["checkPushCommit"]},
 			&raw,
 		)
 		if err != nil {
@@ -712,7 +712,7 @@ func (s *checkSteps) capFailures(ctx context.Context, limit, count int) error {
 		err = s.w.Row(
 			ctx,
 			`SELECT count(*) FROM runs WHERE account_id=$1 AND commit->>'hash'=$2 AND triggered_by='vcs/commit'`,
-			[]any{harness.UUIDOf(harness.Home.Account), s.w.IDs["checkPushCommit"]},
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), s.w.IDs["checkPushCommit"]},
 			&runs,
 		)
 		if err != nil {

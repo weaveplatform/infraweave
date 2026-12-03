@@ -33,24 +33,24 @@ type authSteps struct {
 
 func (a *authSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(
-		`^the (home|member|sibling|stranger) key is exchanged through ([AB]) for token "(\w+)"$`,
+		`^the (accountAdmin|noRole|otherAccount|otherOrg) key is exchanged through ([AB]) for token "(\w+)"$`,
 		a.exchange,
 	)
 	sc.Step(
-		`^token "(\w+)" carries the claims of an API token of the (home|sibling|stranger) key$`,
+		`^token "(\w+)" carries the claims of an API token of the (accountAdmin|otherAccount|otherOrg) key$`,
 		a.claims,
 	)
 	sc.Step(
-		`^the viewer through ([AB]) with token "(\w+)" is the (home|sibling|stranger) key$`,
+		`^the viewer through ([AB]) with token "(\w+)" is the (accountAdmin|otherAccount|otherOrg) key$`,
 		a.viewer,
 	)
 	harness.ProcessOnly(
 		sc,
-		`^exchanging (the home key with a wrong secret|an unknown key|the home key once it is disabled|the home key once it has expired|the home key once it is deleted) answers a 401 problem "unauthenticated"$`,
+		`^exchanging (the accountAdmin key with a wrong secret|an unknown key|the accountAdmin key once it is disabled|the accountAdmin key once it has expired|the accountAdmin key once it is deleted) answers a 401 problem "unauthenticated"$`,
 		a.refused,
 	)
 	sc.Step(`^every refused exchange answered the same problem$`, a.sameProblem)
-	harness.ProcessOnly(sc, `^the home account has a member's browser session$`, a.memberSession)
+	harness.ProcessOnly(sc, `^the accountAdmin account has a member's browser session$`, a.memberSession)
 	sc.Step(
 		`^the sessions listed through ([AB]) with token "(\w+)" are (\d+), its own current, the member's browser session among them$`,
 		a.listedWithMember,
@@ -75,7 +75,7 @@ func (a *authSteps) register(sc *godog.ScenarioContext) {
 		a.answersProblem,
 	)
 	sc.Step(
-		`^exchanging the (home|member) key through ([AB]) answers a (\d+) problem "([a-z-]+)"$`,
+		`^exchanging the (accountAdmin|noRole) key through ([AB]) answers a (\d+) problem "([a-z-]+)"$`,
 		a.exchangeProblem,
 	)
 	sc.Step(
@@ -180,29 +180,29 @@ func (a *authSteps) refused(ctx context.Context, how string) error {
 	if err != nil {
 		return err
 	}
-	if err := harness.Home.Seed(ctx, db); err != nil {
+	if err := harness.AccountAdmin.Seed(ctx, db); err != nil {
 		return err
 	}
-	body := map[string]string{"id": harness.Home.Key, "secret": harness.Home.Secret()}
+	body := map[string]string{"id": harness.AccountAdmin.Key, "secret": harness.AccountAdmin.Secret()}
 	change := map[string]string{
-		"the home key once it is disabled": "disabled_at = now(), disabled_reason = 'ADMIN'",
-		"the home key once it has expired": "expires_at = now()",
-		"the home key once it is deleted":  "deleted_at = now()",
+		"the accountAdmin key once it is disabled": "disabled_at = now(), disabled_reason = 'ADMIN'",
+		"the accountAdmin key once it has expired": "expires_at = now()",
+		"the accountAdmin key once it is deleted":  "deleted_at = now()",
 	}[how]
 	switch how {
-	case "the home key with a wrong secret":
-		body["secret"] = harness.Sibling.Secret()
+	case "the accountAdmin key with a wrong secret":
+		body["secret"] = harness.OtherAccount.Secret()
 	case "an unknown key":
 		body["id"] = kernel.NewULID().String()
 	default:
 		if _, err := db.Query(ctx, fmt.Sprintf(`UPDATE api_keys SET %s WHERE id = '%s'`,
-			change, harness.UUIDOf(harness.Home.Key))); err != nil {
+			change, harness.UUIDOf(harness.AccountAdmin.Key))); err != nil {
 			return err
 		}
 		defer func() {
 			_, _ = db.Query(context.WithoutCancel(ctx), fmt.Sprintf(`UPDATE api_keys
 				SET disabled_at = NULL, disabled_reason = NULL, expires_at = NULL, deleted_at = NULL
-				WHERE id = '%s'`, harness.UUIDOf(harness.Home.Key)))
+				WHERE id = '%s'`, harness.UUIDOf(harness.AccountAdmin.Key)))
 		}()
 	}
 	c, err := a.w.Client("A", "")
@@ -244,7 +244,7 @@ func (a *authSteps) memberSession(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := harness.Home.Seed(ctx, db); err != nil {
+	if err := harness.AccountAdmin.Seed(ctx, db); err != nil {
 		return err
 	}
 	_, err = db.Query(ctx, fmt.Sprintf(
@@ -258,10 +258,10 @@ func (a *authSteps) memberSession(ctx context.Context) error {
 			VALUES ('%[1]s', '%[3]s', '%[4]s', 'WEB', 'user', '%[2]s', '%[2]s', 'alice', 'Alice',
 				'alice@example.com', '192.0.2.44', now() + interval '10 hours', now() + interval '10 hours');`,
 		harness.UUIDOf(
-			harness.Home.Org,
+			harness.AccountAdmin.Org,
 		),
 		harness.UUIDOf(harness.MemberID),
-		harness.UUIDOf(harness.Home.Account),
+		harness.UUIDOf(harness.AccountAdmin.Account),
 		harness.UUIDOf(harness.MemberSession),
 	))
 	return err

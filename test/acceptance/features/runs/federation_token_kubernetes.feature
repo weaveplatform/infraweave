@@ -11,7 +11,7 @@ Feature: A long phase's OIDC federation token is refreshed in a Kubernetes Pod
   first one's claims and a later exp, and no object, Pod, Worker resource
   or controller log line holds either. The stack's hooks print a token
   with its dots replaced by commas, which the masker does not match, so
-  the scenario reads it. Repositories are Gitea's; the home key is
+  the scenario reads it. Repositories are Gitea's; the accountAdmin key is
   space-admin on the account's top space.
   ref: decision 0006
   ref: decision 0008
@@ -19,11 +19,11 @@ Feature: A long phase's OIDC federation token is refreshed in a Kubernetes Pod
   Background:
     Given the owned Terraform Kubernetes API and namespace are ready
     And the canonical worker CRDs are established in the owned cluster
-    And a controller namespace "home" holds the home management key
+    And a controller namespace "home" holds the accountAdmin management key
     And run Pods reach the scenario's servers, and the objects they sign, through the HTTPS front
     And the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database, with an operator key and federation tokens lasting "15m15s"
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And a Gitea repository "infra" with the files:

@@ -29,7 +29,7 @@ func (s *ignoredSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the ignored-trigger answer has (\d+) records and keeps cursor "(\w+)"$`, s.page)
 	harness.ProcessOnly(sc, `^stack "([\w-]+)" has exactly (\d+) stored ignored triggers$`, s.stored)
 	harness.ProcessOnly(sc, `^the deleted stack "([\w-]+)" has no ignored triggers$`, s.deleted)
-	harness.ProcessOnly(sc, `^the home account has no retained ignored triggers$`, s.purged)
+	harness.ProcessOnly(sc, `^the accountAdmin account has no retained ignored triggers$`, s.purged)
 	harness.ProcessOnly(sc, `^the only capped tracked stack is kept as "(\w+)"$`, s.capped)
 }
 
@@ -118,7 +118,12 @@ func (s *ignoredSteps) page(want int, key string) error {
 
 func (s *ignoredSteps) stored(ctx context.Context, stack string, want int) error {
 	var id string
-	if err := s.w.Row(ctx, `SELECT id::text FROM stacks WHERE account_id=$1 AND slug=$2`, []any{harness.UUIDOf(harness.Home.Account), s.w.Resolve(stack)}, &id); err != nil {
+	if err := s.w.Row(
+		ctx,
+		`SELECT id::text FROM stacks WHERE account_id=$1 AND slug=$2`,
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), s.w.Resolve(stack)},
+		&id,
+	); err != nil {
 		return err
 	}
 	if s.stacks == nil {
@@ -126,7 +131,12 @@ func (s *ignoredSteps) stored(ctx context.Context, stack string, want int) error
 	}
 	s.stacks[stack] = id
 	var count int
-	if err := s.w.Row(ctx, `SELECT count(*) FROM vcs_ignored_triggers WHERE account_id=$1 AND stack_id=$2`, []any{harness.UUIDOf(harness.Home.Account), id}, &count); err != nil {
+	if err := s.w.Row(
+		ctx,
+		`SELECT count(*) FROM vcs_ignored_triggers WHERE account_id=$1 AND stack_id=$2`,
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), id},
+		&count,
+	); err != nil {
 		return err
 	}
 	if count != want {
@@ -145,7 +155,7 @@ func (s *ignoredSteps) deleted(ctx context.Context, stack string) error {
 		err := s.w.Row(
 			ctx,
 			`SELECT (SELECT count(*) FROM vcs_ignored_triggers WHERE account_id=$1 AND stack_id=$2),(SELECT count(*) FROM stacks WHERE account_id=$1 AND id=$2)`,
-			[]any{harness.UUIDOf(harness.Home.Account), id},
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), id},
 			&rows,
 			&stacks,
 		)
@@ -156,7 +166,7 @@ func (s *ignoredSteps) deleted(ctx context.Context, stack string) error {
 func (s *ignoredSteps) purged(ctx context.Context) error {
 	return deps.Eventually(ctx, "account purge removes ignored history", func(ctx context.Context) (bool, error) {
 		var count int
-		err := s.w.Row(ctx, `SELECT count(*) FROM vcs_ignored_triggers WHERE account_id=$1`, []any{harness.UUIDOf(harness.Home.Account)}, &count)
+		err := s.w.Row(ctx, `SELECT count(*) FROM vcs_ignored_triggers WHERE account_id=$1`, []any{harness.UUIDOf(harness.AccountAdmin.Account)}, &count)
 		return count == 0, err
 	})
 }
@@ -166,7 +176,7 @@ func (s *ignoredSteps) capped(ctx context.Context, key string) error {
 	if err := s.w.Row(
 		ctx,
 		`SELECT s.slug FROM vcs_ignored_triggers i JOIN stacks s ON s.account_id=i.account_id AND s.id=i.stack_id WHERE i.account_id=$1 AND i.reason='RUN_LIMIT_REACHED'`,
-		[]any{harness.UUIDOf(harness.Home.Account)},
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account)},
 		&slug,
 	); err != nil {
 		return err

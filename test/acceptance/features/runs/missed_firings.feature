@@ -6,14 +6,14 @@ Feature: A schedule missed while no scheduler ran fires once
   time after now, so the times it missed are coalesced into one run and
   none is caught up. The scenario stops both servers, sets each
   schedule's next fire time to 1 January 2024, so the yearly times of
-  2024, 2025 and 2026 pass unfired, and starts them again. The home key is
+  2024, 2025 and 2026 pass unfired, and starts them again. The accountAdmin key is
   space-admin on the account's top space; stack infra runs on the private
   pool "pool", which no launcher serves, so its runs wait.
   ref: decision 0011
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:
       | main.tf | terraform {} |

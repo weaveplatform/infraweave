@@ -72,7 +72,7 @@ func captureReplayRegistry(parent *testing.T) (map[string]func(*testing.T, *sdk.
 Feature: Recorded policy simulation
   Scenario: ` + name + `
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And the simulation's evaluation and workflow state is recorded
     When recorded policy simulations "policy-simulation" agree through the public endpoint
     Then the simulation leaves evaluation, workflow and object storage unchanged
@@ -362,7 +362,7 @@ Feature: Captured policy workflows
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:

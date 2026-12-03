@@ -57,7 +57,7 @@ func registerSampling(sc *godog.ScenarioContext, w *harness.World) {
 		defer pool.Close()
 		return tx.Do(ctx, pool, tx.Options{}, func(ctx context.Context) error {
 			tag, err := tx.Q(ctx, pool).Exec(ctx, `UPDATE policy_input_objects i SET expires_at=statement_timestamp()-interval '1 minute'
-    FROM policy_evaluations e WHERE e.account_id=$1 AND e.run_id=$2 AND e.sample_input_id=i.id AND i.account_id=e.account_id`, harness.UUIDOf(harness.Home.Account), harness.UUIDOf(w.IDs[run]))
+    FROM policy_evaluations e WHERE e.account_id=$1 AND e.run_id=$2 AND e.sample_input_id=i.id AND i.account_id=e.account_id`, harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(w.IDs[run]))
 			if err != nil {
 				return fmt.Errorf("age run sample ceiling: %w", err)
 			}
@@ -91,7 +91,7 @@ func registerSampling(sc *godog.ScenarioContext, w *harness.World) {
     count(*) FILTER (WHERE i.staging_sealed IS NOT NULL OR b.key IS NOT NULL)
     FROM policy_evaluations e JOIN policy_input_objects i ON i.account_id=e.account_id AND i.id=e.sample_input_id
     LEFT JOIN blob_objects b ON b.store='policy-inputs' AND b.key=i.object_key WHERE e.account_id=$1 AND e.run_id=$2`,
-				[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(w.IDs[run])}, &expired, &private)
+				[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(w.IDs[run])}, &expired, &private)
 			return expired > 0 && private == 0, err
 		})
 	})
@@ -102,7 +102,7 @@ func registerSampling(sc *godog.ScenarioContext, w *harness.World) {
                 ON i.account_id=e.account_id AND i.id=e.sample_input_id
                 WHERE e.account_id=$1 AND e.policy_id=$2 AND e.type='TASK'
                 AND i.state='live' AND e.blob_key IS NOT NULL`,
-				[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(w.IDs[name])}, &count)
+				[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(w.IDs[name])}, &count)
 			return count == expected, err
 		})
 	})
@@ -113,7 +113,7 @@ func registerSampling(sc *godog.ScenarioContext, w *harness.World) {
 			JOIN blob_objects b ON b.store='policy-inputs' AND b.key=e.blob_key AND b.state='live'
 			JOIN policy_input_objects i ON i.account_id=e.account_id AND i.id=e.sample_input_id
 			WHERE e.account_id=$1 AND e.policy_id=$2 AND i.staging_sealed IS NULL ORDER BY e.created_at DESC LIMIT 1`,
-			[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(w.IDs[name])}, &key, &contentKey); err != nil {
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(w.IDs[name])}, &key, &contentKey); err != nil {
 			return err
 		}
 		store, err := w.Suite.Deps.ObjectStore(ctx)
@@ -173,7 +173,7 @@ func registerSampling(sc *godog.ScenarioContext, w *harness.World) {
 			var count int
 			err := w.Row(ctx, `SELECT count(*) FROM policy_input_capture_heads h JOIN policy_input_objects i
     ON i.account_id=h.account_id AND i.id=h.current_input_id
-    WHERE h.account_id=$1 AND h.capture_kind='TASK' AND i.state='live'`, []any{harness.UUIDOf(harness.Home.Account)}, &count)
+    WHERE h.account_id=$1 AND h.capture_kind='TASK' AND i.state='live'`, []any{harness.UUIDOf(harness.AccountAdmin.Account)}, &count)
 			return count == 1, err
 		}); err != nil {
 			return err
@@ -181,7 +181,7 @@ func registerSampling(sc *godog.ScenarioContext, w *harness.World) {
 		if err := w.Row(ctx, `SELECT i.object_key,b.content_key_sealed FROM policy_input_capture_heads h
    JOIN policy_input_objects i ON i.account_id=h.account_id AND i.id=h.current_input_id
    JOIN blob_objects b ON b.store='policy-inputs' AND b.key=i.object_key AND b.state='live'
-   WHERE h.account_id=$1 AND h.capture_kind='TASK'`, []any{harness.UUIDOf(harness.Home.Account)}, &key, &sealed); err != nil {
+   WHERE h.account_id=$1 AND h.capture_kind='TASK'`, []any{harness.UUIDOf(harness.AccountAdmin.Account)}, &key, &sealed); err != nil {
 			return err
 		}
 		store, err := w.Suite.Deps.ObjectStore(ctx)

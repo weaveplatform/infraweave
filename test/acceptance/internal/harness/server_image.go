@@ -224,8 +224,8 @@ func (s *ServerImage) onboard(ctx context.Context, tb testing.TB, dir string) er
 		if err != nil {
 			return fmt.Errorf("the %s tenant's key file: %w", name, err)
 		}
-		file := filepath.Join(dir, tenantName(name)+".json")
-		files[tenantName(name)] = file
+		file := filepath.Join(dir, name+".json")
+		files[name] = file
 		if err := os.WriteFile(file, key, 0o600); err != nil {
 			return fmt.Errorf("the %s tenant's key file: %w", name, err)
 		}

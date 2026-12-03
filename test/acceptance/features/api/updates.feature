@@ -7,12 +7,12 @@ Feature: A PUT replaces an entity and a PATCH changes what it names
   Every read and write of one entity answers its ETag. A PUT, PATCH or
   DELETE whose If-Match names a version the entity has moved past answers
   412 and changes nothing. A PUT to an item's own path creates it, 201,
-  or replaces it, 200. The home key is space-admin on its account's top
+  or replaces it, 200. The accountAdmin key is space-admin on its account's top
   space.
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
 
   @op:stackCreate @op:stackPatch @op:stackUpdate @case:success
   Scenario: On a stack, a PATCH keeps what it leaves out and a PUT resets it

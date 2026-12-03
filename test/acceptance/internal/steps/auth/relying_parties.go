@@ -114,7 +114,7 @@ func (r *relyingPartySteps) evidence(ctx context.Context) error {
 // servers binds the HTTPS front, starts the scenario's two servers with
 // the operator key and the front as their federation issuer, and serves
 // the front to both. It keeps the issuer as issuer, its host as
-// issuer.host, and the audiences of the home and sibling accounts'
+// issuer.host, and the audiences of the accountAdmin and otherAccount accounts'
 // tokens as audience and audience.other.
 func (r *relyingPartySteps) servers(ctx context.Context) error {
 	listen, err := harness.ContainerListenHost(ctx)
@@ -139,8 +139,8 @@ func (r *relyingPartySteps) servers(ctx context.Context) error {
 	}
 	host := r.front.Host()
 	r.w.IDs["issuer"], r.w.IDs["issuer.host"] = r.front.URL, host
-	r.w.IDs["audience"] = host + "/" + harness.Home.Slug
-	r.w.IDs["audience.other"] = host + "/" + harness.Sibling.Slug
+	r.w.IDs["audience"] = host + "/" + harness.AccountAdmin.Slug
+	r.w.IDs["audience.other"] = host + "/" + harness.OtherAccount.Slug
 	return nil
 }
 
@@ -235,20 +235,20 @@ func (r *relyingPartySteps) vaultRole(ctx context.Context, name, path string) er
 }
 
 // proposedRun is the claims of a token of a proposed run of the stack in
-// space, a space directly below the home account's top one, under the
+// space, a space directly below the accountAdmin account's top one, under the
 // default subject template, issued at iat for an hour.
 func proposedRun(issuer, audience, stack, space string, iat time.Time) map[string]any {
 	return map[string]any{
 		"iss": issuer, "aud": audience, "sub": "space:" + space + ":stack:" + stack + ":run_type:PROPOSED:scope:read",
 		"exp": iat.Add(time.Hour).Unix(), "iat": iat.Unix(), "nbf": iat.Unix(), "jti": kernel.NewULID().String(),
-		"spaceId": space, "spacePath": "/" + harness.Home.Slug + "/" + space,
+		"spaceId": space, "spacePath": "/" + harness.AccountAdmin.Slug + "/" + space,
 		"callerType": "stack", "callerId": stack, "runType": "PROPOSED", "runId": kernel.NewULID().String(),
 		"scope": "read",
 	}
 }
 
 // sign signs a token of a proposed run's claims, for the issuer and the
-// home account's audience, with the active key of purpose, issued now or,
+// accountAdmin account's audience, with the active key of purpose, issued now or,
 // when expired, two hours ago, and keeps it as name.
 func (r *relyingPartySteps) sign(ctx context.Context, stack, space, purpose, expired, name string) error {
 	front, err := r.issuer()

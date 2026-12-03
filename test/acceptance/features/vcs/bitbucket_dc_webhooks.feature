@@ -7,7 +7,7 @@ Feature: Verified Bitbucket Data Center webhook intake
   # ref: decisions 0003, 0012, 0013 and 0016
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a Bitbucket Data Center user "dev" with an access token kept as "tok"
     And token "h" sends "POST /api/v1/bitbucket-datacenter-integrations" with '{"apiHost":"{bitbucketDCHost}","userFacingHost":"{bitbucketDCHost}","accessToken":"{tok}","customInput":{"name":"DC hooks","spaceID":"acme","isDefault":true}}' through A
     And it answers 201

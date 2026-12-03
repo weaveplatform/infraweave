@@ -10,17 +10,17 @@ Feature: Live sessions follow changes of their grants
   the member's next request on either replica even when its message never
   arrives. An ACTIVE managed user with no binding signs in with empty
   grants: the session is valid and reads the viewer and the account, and
-  every space answers 404. The home account's member, alice, has a browser
-  session; the member key's sessions report the group "acceptance".
+  every space answers 404. The accountAdmin account's member, alice, has a browser
+  session; the noRole key's sessions report the group "acceptance".
 
   ref: decisions 0005 and 0007, DV-023
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
-    And the home account's member has a browser session, admitted to home alone
-    And the home account's member is "alice"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the accountAdmin account's member is "alice"
     And token "h" sends "GET /api/v1/managed-users/{alice}/user-role-bindings" through A
     And the answer's binding of the role "space-admin" names "admin"
     And token "h" sends "DELETE /api/v1/user-role-bindings/{admin}" through B
@@ -62,7 +62,7 @@ Feature: Live sessions follow changes of their grants
     Then it answers a 404 problem "not-found"
     When token "m" sends "GET /api/v1/spaces/legacy" through B
     Then it answers a 404 problem "not-found"
-    Given the member key is space-reader on the space "legacy", with no message
+    Given the noRole key is space-reader on the space "legacy", with no message
     When token "m" sends "GET /api/v1/spaces/legacy" through A
     Then it answers 200
     When token "m" sends "GET /api/v1/spaces/legacy" through B
@@ -70,7 +70,7 @@ Feature: Live sessions follow changes of their grants
     When token "m" sends "POST /api/v1/stacks/infra/lock" through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"STACK_LOCK"'
-    Given the member key is space-writer on the space "legacy", with no message
+    Given the noRole key is space-writer on the space "legacy", with no message
     When token "m" sends "POST /api/v1/stacks/infra/lock" through B
     Then it answers 200
 
@@ -83,7 +83,7 @@ Feature: Live sessions follow changes of their grants
     And the browser's read of the space "acme" through A is not found
     And the browser's read of the space "acme" through B is not found
     And the viewer through B in the browser answers 200
-    And the account read through A in the browser is the home account
+    And the account read through A in the browser is the accountAdmin account
     When the browser sends "GET /api/v1/spaces" through B
     Then the answer lists the spaces ""
     When the browser sends "GET /api/v1/spaces/legacy" through A

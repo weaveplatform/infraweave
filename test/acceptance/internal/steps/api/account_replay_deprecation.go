@@ -44,7 +44,7 @@ func registerReplayDeprecation(sc *godog.ScenarioContext, w *harness.World) {
 			if err := w.Row(
 				ctx,
 				`SELECT count(*) FROM policies WHERE account_id=$1 AND name='Replay dated notice'`,
-				[]any{harness.UUIDOf(harness.Home.Account)},
+				[]any{harness.UUIDOf(harness.AccountAdmin.Account)},
 				&count,
 			); err != nil {
 				return err

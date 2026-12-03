@@ -209,9 +209,9 @@ func (s *pushSteps) matchingRuns(ctx context.Context, stack, commit, kind string
 	if err != nil {
 		return nil, err
 	}
-	account, err := kernel.ParseULID(harness.Home.Account)
+	account, err := kernel.ParseULID(harness.AccountAdmin.Account)
 	if err != nil {
-		return nil, fmt.Errorf("home account: %w", err)
+		return nil, fmt.Errorf("accountAdmin account: %w", err)
 	}
 	db, err := s.w.Querier(ctx)
 	if err != nil {

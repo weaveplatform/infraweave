@@ -10,7 +10,7 @@ Feature: Public reviews retain safe policy execution failures
   Scenario Outline: A review retains <failure> without partial flags
     Given the workflow policy input budget is <limit> bytes
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a Gitea repository "infra" with the files:
       | main.tf | terraform {} |
     And the head of "main" of "infra" is kept as "seed"

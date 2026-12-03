@@ -27,12 +27,12 @@ nothing.
   the process target: a deployed run refuses a selected scenario that
   uses one, naming the step, before any scenario starts.
 - Before a scenario's first step, `{prefix}` resolves to `acc-<8 hex>-`,
-  `{root}` to the home account's top space and `{<tenant>.key}` to each
+  `{root}` to the accountAdmin account's top space and `{<tenant>.key}` to each
   key's ID, the tenant named as its key file is; on the process target they are empty, `acme` and the seeded
   keys, so tagged scenarios behave there as before.
 - Every POST to `/api/v1/{spaces,stacks,worker-pools,contexts,api-key-role-bindings}`
   answered 201 is recorded; after the scenario the target deletes each,
-  newest first, with the home key's token and reads it back as 404.
+  newest first, with the accountAdmin key's token and reads it back as 404.
 
 ## What it proves
 

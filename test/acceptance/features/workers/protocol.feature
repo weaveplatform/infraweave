@@ -16,7 +16,7 @@ Feature: The worker protocol end to end
   and fails the run it held with the note "worker lost"; a launcher that
   starts again before then resumes its worker and its run. The release
   indexes serve the recorded fixtures, so a run's specification names a
-  Terraform release. The home key is space-admin on the account's top
+  Terraform release. The accountAdmin key is space-admin on the account's top
   space. Stack infra lives in legacy and runs on the pool, in the runner
   image, and skips the vendor's binary, so the launcher downloads no
   tool.
@@ -26,7 +26,7 @@ Feature: The worker protocol end to end
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database, with the settings '{"worker":{"poll_timeout_max":"5s","offline_after":"8s"},"run":{"lost_after":"45s"}}'
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:

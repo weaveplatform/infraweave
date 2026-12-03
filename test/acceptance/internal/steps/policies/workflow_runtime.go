@@ -19,7 +19,7 @@ func registerWorkflowRuntime(sc *godog.ScenarioContext, w *harness.World) {
 		func(ctx context.Context, count, limit int, policy, run string) error {
 			var raw []byte
 			if err := w.Row(ctx, `SELECT decision FROM run_policy_receipts WHERE account_id=$1 AND run_id=$2 AND policy_id=$3
- ORDER BY ordinal DESC LIMIT 1`, []any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(w.IDs[run]), harness.UUIDOf(w.IDs[policy])}, &raw); err != nil {
+ ORDER BY ordinal DESC LIMIT 1`, []any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(w.IDs[run]), harness.UUIDOf(w.IDs[policy])}, &raw); err != nil {
 				return err
 			}
 			var decision struct {

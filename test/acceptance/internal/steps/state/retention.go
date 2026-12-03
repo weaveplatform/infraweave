@@ -34,7 +34,7 @@ func (r *retentionSteps) register(sc *godog.ScenarioContext) {
 		r.kept)
 }
 
-// age moves the creation of every version of the home account's stack
+// age moves the creation of every version of the accountAdmin account's stack
 // slug back by passing.
 func (r *retentionSteps) age(ctx context.Context, passing, slug string) error {
 	var n int
@@ -45,7 +45,7 @@ func (r *retentionSteps) age(ctx context.Context, passing, slug string) error {
 				AND v.account_id = s.account_id AND v.stack_id = s.id
 			RETURNING 1)
 		SELECT count(*) FROM v`,
-		[]any{harness.UUIDOf(harness.Home.Account), slug, passing}, &n); err != nil {
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), slug, passing}, &n); err != nil {
 		return err //nolint:wrapcheck // names the query
 	}
 	if n == 0 {

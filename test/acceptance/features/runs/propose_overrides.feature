@@ -14,8 +14,8 @@ Feature: A proposed run sets environment variables over its stack's
   exist. An override with no name, a name holding =, a name given twice,
   and a name infraweave sets for the run, TF_VAR_infraweave_* or
   INFRAWEAVE_*, are refused at the override's key. The release indexes
-  serve the recorded fixtures. The home key is space-admin on the
-  account's top space; the member key holds only the bindings a scenario
+  serve the recorded fixtures. The accountAdmin key is space-admin on the
+  account's top space; the noRole key holds only the bindings a scenario
   gives it. Stack infra lives in legacy and runs on the pool, and sets
   REGION in the clear and TOKEN write-only; stack hidden lives in team.
   ref: decision 0008
@@ -24,9 +24,9 @@ Feature: A proposed run sets environment variables over its stack's
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
-    And the member key is exchanged through A for token "m"
+    And the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And a certificate signing request for a P-256 key is kept as "csr"
@@ -81,8 +81,8 @@ Feature: A proposed run sets environment variables over its stack's
 
   @op:proposeWithOverrides @case:denial
   Scenario: A space reader is refused, and a stack the caller cannot read does not exist
-    Given the member key is space-reader on the space "legacy"
-    And the sibling key is exchanged through A for token "sib"
+    Given the noRole key is space-reader on the space "legacy"
+    And the otherAccount key is exchanged through A for token "sib"
     When token "m" sends "POST /api/v1/stacks/infra/proposed-runs" with '{"environmentVarsOverrides":[{"key":"REGION","value":"us"}]}' through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"RUN_PROPOSE_WITH_OVERRIDES"'
@@ -90,7 +90,7 @@ Feature: A proposed run sets environment variables over its stack's
     Then it answers a 404 problem "not-found"
     When token "sib" sends "POST /api/v1/stacks/infra/proposed-runs" with '{"environmentVarsOverrides":[{"key":"REGION","value":"us"}]}' through A
     Then it answers a 404 problem "not-found"
-    Given the member key is space-writer on the space "legacy"
+    Given the noRole key is space-writer on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/proposed-runs" with '{"environmentVarsOverrides":[{"key":"REGION","value":"us"}]}' through B
     Then it answers 201
     And the answer's type is '"PROPOSED"'

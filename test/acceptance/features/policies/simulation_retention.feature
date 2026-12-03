@@ -8,7 +8,7 @@ Feature: Simulation preserves existing retained policy evidence and permissions
   Scenario: A simulated LOGIN grant and true sample leave real evidence and member permissions unchanged
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a Gitea repository "infra" with the files:
       | main.tf | terraform {} |
     And the head of "main" of "infra" is kept as "seed"
@@ -24,8 +24,8 @@ Feature: Simulation preserves existing retained policy evidence and permissions
     And it answers a 403 problem "forbidden"
     And policy "guard" eventually has 1 retained TASK sample
     And the latest TASK capture has a sanitized command and no "simulation-existing-private-command"
-    And the member key is space-reader on the space "legacy"
-    And the member key is exchanged through A for token "m"
+    And the noRole key is space-reader on the space "legacy"
+    And the noRole key is exchanged through A for token "m"
     And the simulation's evaluation and workflow state is recorded
     When token "m" sends "POST /api/v1/policies/simulate" with '{"type":"LOGIN","body":"package infraweave\nallow := true\nadmin := true\nsample := true\nflag contains \"simulation-private-print\" if { print(\"simulation-private-print\") }\n","input":"{}"}' through B
     Then it answers 200

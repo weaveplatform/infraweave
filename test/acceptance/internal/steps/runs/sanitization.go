@@ -38,7 +38,7 @@ func registerSanitization(sc *godog.ScenarioContext, w *harness.World) {
 			if err != nil {
 				return err
 			}
-			account, err := kernel.ParseAccountID(harness.Home.Account)
+			account, err := kernel.ParseAccountID(harness.AccountAdmin.Account)
 			if err != nil {
 				return err
 			}
@@ -159,7 +159,7 @@ func registerSanitization(sc *godog.ScenarioContext, w *harness.World) {
 		if err := w.Row(
 			ctx,
 			`SELECT count(*) FROM run_artifacts WHERE account_id=$1 AND run_id=$2 AND kind='artifact' AND name='plan.json'`,
-			[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(w.IDs[run])},
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(w.IDs[run])},
 			&count,
 		); err != nil {
 			return err

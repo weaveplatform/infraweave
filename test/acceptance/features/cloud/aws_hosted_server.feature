@@ -14,7 +14,7 @@ Feature: Servers hosted on AWS sign in to Entra ID with no client secret
   integration and Entra's code, never a token. The servers hold a
   session of the role arn:aws:iam::111111111111:role/infraweave from a
   fake container credentials endpoint, and the account's outbound
-  issuer is kept as aws.issuer. The home key is space-admin on the
+  issuer is kept as aws.issuer. The accountAdmin key is space-admin on the
   account's top space.
   ref: decision 0006
   ref: decision 0020
@@ -25,7 +25,7 @@ Feature: Servers hosted on AWS sign in to Entra ID with no client secret
     And the installation registers an Entra application for Azure integrations, which the servers sign in to with their AWS role's web identity tokens
     And the installation's Entra application trusts the subject "arn:aws:iam::111111111111:role/infraweave" of the issuer "{aws.issuer}" for the audience "api://AzureADTokenExchange"
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "POST /api/v1/azure-integrations" with '{"name":"Deploy","space":"legacy","tenantID":"9a9b9c9d-0000-1111-2222-333344445555","labels":[]}' through B
     Then it answers 201
     And the answer's id names "deploy"
@@ -40,7 +40,7 @@ Feature: Servers hosted on AWS sign in to Entra ID with no client secret
     And the installation registers an Entra application for Azure integrations, which the servers sign in to with their AWS role's web identity tokens
     And the installation's Entra application trusts the subject "arn:aws:iam::111111111111:role/other" of the issuer "{aws.issuer}" for the audience "api://AzureADTokenExchange"
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "POST /api/v1/azure-integrations" with '{"name":"Deploy","space":"legacy","tenantID":"9a9b9c9d-0000-1111-2222-333344445555","labels":[]}' through A
     Then it answers a 503 problem "service-unavailable"
     And the problem's detail names "Azure integration Deploy: Entra ID refused the installation's own sign-in: AADSTS700213."
@@ -57,7 +57,7 @@ Feature: Servers hosted on AWS sign in to Entra ID with no client secret
     And the installation registers an Entra application for Azure integrations, which the servers sign in to with assertions of their own federation issuer
     And the installation's Entra application trusts the subject "infraweave.server" of the issuer "http://infraweave.test" for the audience "api://AzureADTokenExchange"
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "POST /api/v1/azure-integrations" with '{"name":"Deploy","space":"legacy","tenantID":"9a9b9c9d-0000-1111-2222-333344445555","labels":[]}' through B
     Then it answers 201
     And the answer's id names "deploy"
@@ -71,7 +71,7 @@ Feature: Servers hosted on AWS sign in to Entra ID with no client secret
     And the installation registers an Entra application for Azure integrations, which the servers sign in to with assertions of their own federation issuer
     And the installation's Entra application trusts the subject "space:legacy:stack:infra:run_type:TRACKED:scope:write" of the issuer "http://infraweave.test" for the audience "api://AzureADTokenExchange"
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "POST /api/v1/azure-integrations" with '{"name":"Deploy","space":"legacy","tenantID":"9a9b9c9d-0000-1111-2222-333344445555","labels":[]}' through A
     Then it answers a 503 problem "service-unavailable"
     And the problem's detail names "Azure integration Deploy: Entra ID refused the installation's own sign-in: AADSTS700213."

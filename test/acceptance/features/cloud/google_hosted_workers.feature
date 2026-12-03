@@ -14,7 +14,7 @@ Feature: Workers hosted on Google Cloud sign in to AWS and Azure as their servic
   scenario keeps as identity.google, with no managed identity endpoint;
   AWS STS takes that issuer as Google's, and their own role is in the
   account 333333333333. The hooks exchange the token at the fake Entra
-  ID as the azurerm provider does. The home key is space-admin on the
+  ID as the azurerm provider does. The accountAdmin key is space-admin on the
   account's top space; stacks live in legacy, keep their state in
   infraweave and run on the pool, whose launcher is real.
   ref: decision 0020
@@ -26,7 +26,7 @@ Feature: Workers hosted on Google Cloud sign in to AWS and Azure as their servic
     And the launchers' AWS identity is the role "arn:aws:iam::333333333333:role/gcp-workers", which their Google service account assumes
     And the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And Entra ID serves the run containers too, verifying federation tokens against the issuer through B
     And a certificate signing request for a P-256 key is kept as "csr"

@@ -8,15 +8,15 @@ Feature: Private worker pools
   leaves registrations under the old one behind. A pool in a space the
   caller cannot read, or of another account, answers as one that does not
   exist. Private pools need the private-worker-pools capability, which
-  Business and above hold. The home key is space-admin on the account's
-  top space; the member key holds only the bindings a scenario gives it.
+  Business and above hold. The accountAdmin key is space-admin on the account's
+  top space; the noRole key holds only the bindings a scenario gives it.
   Team inherits from acme.
   ref: decision 0008
 
   Background:
     Given two infraweave servers, A and B, on one database, with an operator key
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through B for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through B for token "m"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And a certificate signing request for a P-256 key is kept as "csr"
@@ -88,7 +88,7 @@ Feature: Private worker pools
     And the answer's id names "open"
     And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Closed","space":"{team}","certificateSigningRequest":"{csr}"}' through B
     And the answer's id names "closed"
-    And the member key is space-reader on the space "legacy"
+    And the noRole key is space-reader on the space "legacy"
     When token "m" sends "GET /api/v1/worker-pools" through A
     Then the answer lists the worker pools "{open}"
     When token "m" sends "POST /api/v1/worker-pools/search" with '{}' through B
@@ -114,7 +114,7 @@ Feature: Private worker pools
     When token "m" sends "DELETE /api/v1/worker-pools/{open}" through B
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"WORKER_POOL_DELETE"'
-    When the sibling key is exchanged through A for token "s"
+    When the otherAccount key is exchanged through A for token "s"
     And token "s" sends "GET /api/v1/worker-pools/{open}" through A
     Then it answers a 404 problem "not-found"
     When token "s" sends "GET /api/v1/worker-pools" through B
@@ -124,8 +124,8 @@ Feature: Private worker pools
   Scenario: Moving a pool needs WORKER_POOL_CREATE on the space it moves to
     Given token "h" sends "POST /api/v1/worker-pools" with '{"name":"Open","space":"legacy","certificateSigningRequest":"{csr}"}' through A
     And the answer's id names "open"
-    And the member key is space-admin on the space "legacy"
-    And the member key is space-reader on the space "{team}"
+    And the noRole key is space-admin on the space "legacy"
+    And the noRole key is space-reader on the space "{team}"
     When token "m" sends "PUT /api/v1/worker-pools/{open}" with '{"name":"Open","space":"{team}"}' through B
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"WORKER_POOL_CREATE"'
@@ -181,7 +181,7 @@ Feature: Private worker pools
   @op:workerPools @op:workerPoolCreate @op:searchWorkerPools @case:denial
   Scenario: An organization on Starter or Free is refused private worker pools, and one on Business is not
     Given the operator key is exchanged through A for token "op"
-    When token "op" gives the home organization the tier "Starter" through A
+    When token "op" gives the accountAdmin organization the tier "Starter" through A
     And token "op" turns billing on through A
     Then "GET /api/v1/worker-pools" through B with token "h" eventually answers a 403 problem "feature-not-in-tier"
     And the problem names the feature "private-worker-pools"
@@ -190,9 +190,9 @@ Feature: Private worker pools
     Then it answers a 403 problem "feature-not-in-tier"
     When token "h" sends "POST /api/v1/worker-pools/search" with '{}' through B
     Then it answers a 403 problem "feature-not-in-tier"
-    When token "op" gives the home organization the tier "Business" through A
+    When token "op" gives the accountAdmin organization the tier "Business" through A
     Then "GET /api/v1/worker-pools" through B with token "h" eventually answers 200
-    When token "op" gives the home organization the tier "Free" through A
+    When token "op" gives the accountAdmin organization the tier "Free" through A
     Then "GET /api/v1/worker-pools" through A with token "h" eventually answers a 403 problem "feature-not-in-tier"
     And the problem names the feature "private-worker-pools"
     And the answer's tiers is '["Business","Enterprise"]'
@@ -260,7 +260,7 @@ Feature: Private worker pools
     And the answer's id names "teampool"
     And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Legacy","space":"legacy","certificateSigningRequest":"{csr}"}' through A
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"{team}"},"manageState":false}' through B
-    And the member key is space-reader on the space "{team}"
+    And the noRole key is space-reader on the space "{team}"
     When token "m" sends "GET /api/v1/attachable-worker-pools-in-space?id={team}" through B
     Then the answer lists the worker pools "{teampool}"
     When token "m" sends "GET /api/v1/stacks/infra/attachable-worker-pools" through A
@@ -285,7 +285,7 @@ Feature: Private worker pools
 
   @op:accountUpdateDefaultWorkerPoolRunnerImages @case:denial
   Scenario: Only an account admin sets the default runner images
-    Given the member key is space-admin on the space "{team}"
+    Given the noRole key is space-admin on the space "{team}"
     When token "m" sends "POST /api/v1/account/update-default-worker-pool-runner-images" with '{"privateWorkerPoolRunnerImage":"ghcr.io/acme/runner:1"}' through B
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"ACCOUNT_ADMIN"'
@@ -337,7 +337,7 @@ Feature: Private worker pools
   @op:workerDrainSet @op:workerPoolCycle @op:workerPoolSearchWorkers @op:workerPoolSearchWorkersSuggestions @case:denial
   Scenario: The worker API refuses a user token, a replayed registration and a replaced certificate, and a registration beyond private-workers
     Given the operator key is exchanged through A for token "op"
-    And token "op" gives the home organization the tier "Business" through A
+    And token "op" gives the accountAdmin organization the tier "Business" through A
     And token "op" turns billing on through A
     And "GET /api/v1/worker-pools" through B with token "h" eventually answers 200
     And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"{team}","certificateSigningRequest":"{csr}"}' through B

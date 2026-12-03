@@ -26,7 +26,7 @@ type ctlSteps struct {
 
 func (c *ctlSteps) register(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc,
-		`^infraweavectl's profile "(\w+)" holds ([AB])'s endpoint and the (operator|home|member) key$`,
+		`^infraweavectl's profile "(\w+)" holds ([AB])'s endpoint and the (operator|accountAdmin|noRole) key$`,
 		c.profile,
 	)
 	harness.ProcessOnly(sc, `^infraweavectl's profile "(\w+)" holds ([AB])'s endpoint and token "(\w+)"$`,
@@ -36,7 +36,7 @@ func (c *ctlSteps) register(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^infraweavectl "([^"]+)" prints JSON holding '([^']*)'$`, c.prints)
 	harness.ProcessOnly(sc, `^infraweavectl "([^"]+)" prints '([^']*)'$`, c.printsExactly)
 	harness.ProcessOnly(sc,
-		`^infraweavectl "([^"]+)"( with the home key)? fails with a (\d+) problem "([a-z-]+)"(?: naming the action "([A-Z_]+)")?$`,
+		`^infraweavectl "([^"]+)"( with the accountAdmin key)? fails with a (\d+) problem "([a-z-]+)"(?: naming the action "([A-Z_]+)")?$`,
 		c.fails,
 	)
 }
@@ -183,8 +183,8 @@ func (c *ctlSteps) fails(ctx context.Context, command, homeKey, code, slug, acti
 	var env []string
 	if homeKey != "" {
 		env = []string{
-			"INFRAWEAVECTL_API_KEY=" + harness.Home.Key,
-			"INFRAWEAVECTL_API_KEY_SECRET=" + harness.Home.Secret(),
+			"INFRAWEAVECTL_API_KEY=" + harness.AccountAdmin.Key,
+			"INFRAWEAVECTL_API_KEY_SECRET=" + harness.AccountAdmin.Secret(),
 		}
 	}
 	out, runErr := c.run(ctx, "", env, strings.Fields(command)...)

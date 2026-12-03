@@ -10,7 +10,7 @@ Feature: Concurrent public reviews keep independent Rego execution state
   @op:runReview @case:success
   Scenario: Concurrent programs retain their input, helper and private print state
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a Gitea repository "infra" with the files:
       | main.tf | terraform {} |
     And the head of "main" of "infra" is kept as "seed"

@@ -5,8 +5,8 @@ Feature: The route table decides every API operation
   the action there. A space or entity that the account lacks answers 404,
   and so does one whose space the caller cannot read, with one body for
   both, so a 404 does not say which. An action the caller may not perform
-  answers 403 forbidden, and the problem names the action. The home key is
-  space-admin on its account's top space; the member key is a key of the
+  answers 403 forbidden, and the problem names the action. The accountAdmin key is
+  space-admin on its account's top space; the noRole key is a key of the
   same account with no binding. A view lists the actions the rules of its
   operations let the caller perform, so an API key that holds every action
   on API keys lists only their read while the account lets only people
@@ -15,8 +15,8 @@ Feature: The route table decides every API operation
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
 
   @op:managedUserRequestRoleChange @case:denial
   Scenario: A space the caller cannot read answers as one the account lacks

@@ -48,24 +48,11 @@ const (
 // them: the account's admin key, a key of the account bound to no role,
 // another account of the organization, and another organization's.
 const (
-	AccountAdmin = "accountAdmin"
-	NoRole       = "noRole"
-	OtherAccount = "otherAccount"
-	OtherOrg     = "otherOrg"
+	accountAdminName = "accountAdmin"
+	noRoleName       = "noRole"
+	otherAccountName = "otherAccount"
+	otherOrgName     = "otherOrg"
 )
-
-// stepTenants is the tenant each name a step gives a tenant by is.
-var stepTenants = map[string]string{
-	"home": AccountAdmin, "member": NoRole, "sibling": OtherAccount, "stranger": OtherOrg,
-}
-
-// tenantName is the tenant a step names, as the key files name it.
-func tenantName(step string) string {
-	if name, ok := stepTenants[step]; ok {
-		return name
-	}
-	return step
-}
 
 // Target is what a run's scenarios reach infraweave through. Process, the
 // default, starts the build's infraweave on each scenario's own database
@@ -114,9 +101,9 @@ func (process) tenant(ctx context.Context, w *World, name string) (Tenant, error
 // begin keeps every name a scenario creates as written: each scenario has
 // a database of its own.
 func (process) begin(_ context.Context, w *World) error {
-	w.IDs[PrefixID], w.IDs[RootID] = "", Home.Slug
+	w.IDs[PrefixID], w.IDs[RootID] = "", AccountAdmin.Slug
 	for name, t := range Tenants {
-		w.IDs[tenantName(name)+keyID] = t.Key
+		w.IDs[name+keyID] = t.Key
 	}
 	return nil
 }
@@ -147,8 +134,8 @@ type Deployed struct {
 // certificate the system roots or the PEM certificates in roots verify,
 // with the tenants whose key files keyFiles names.
 func NewDeployed(tb testing.TB, publicURL string, roots []byte, keyFiles map[string]string) (*Deployed, error) {
-	if _, ok := keyFiles[AccountAdmin]; !ok {
-		return nil, fmt.Errorf("%w: no key file of the %s tenant", deps.ErrLab, AccountAdmin)
+	if _, ok := keyFiles[accountAdminName]; !ok {
+		return nil, fmt.Errorf("%w: no key file of the %s tenant", deps.ErrLab, accountAdminName)
 	}
 	tenants := map[string]Tenant{}
 	for name, file := range keyFiles {
@@ -244,7 +231,7 @@ func (d *Deployed) server(ctx context.Context, w *World, settings map[string]any
 	}
 	srv := &Server{URL: d.URL}
 	if w.API == nil {
-		home, err := d.tenant(ctx, w, AccountAdmin)
+		home, err := d.tenant(ctx, w, accountAdminName)
 		if err != nil {
 			return nil, err
 		}
@@ -276,7 +263,6 @@ func (d *Deployed) client(ctx context.Context, doer sdk.Doer, t Tenant) (*sdk.Cl
 }
 
 func (d *Deployed) tenant(_ context.Context, _ *World, name string) (Tenant, error) {
-	name = tenantName(name)
 	t, ok := d.Tenants[name]
 	if !ok {
 		return Tenant{}, fmt.Errorf("%w: the deployment onboarded no %s tenant", ErrStep, name)
@@ -312,7 +298,7 @@ const deployedTimeout = 60 * time.Second
 // parent: the account's top space.
 func (d *Deployed) topSpace(ctx context.Context) (string, error) {
 	d.rootOnce.Do(func() {
-		c, _, err := d.client(ctx, &http.Client{Transport: d.transport, Timeout: deployedTimeout}, d.Tenants[AccountAdmin])
+		c, _, err := d.client(ctx, &http.Client{Transport: d.transport, Timeout: deployedTimeout}, d.Tenants[accountAdminName])
 		if err != nil {
 			d.rootErr = fmt.Errorf("the deployed server's top space: %w", err)
 			return
@@ -424,7 +410,7 @@ const scenarioPrefix = "acc-"
 // and contexts whose names carry a scenario's prefix, and the member key's
 // role bindings, which only a scenario gives it.
 func (d *Deployed) Leftovers(ctx context.Context) ([]string, error) {
-	c, _, err := d.client(ctx, &http.Client{Transport: d.transport, Timeout: deployedTimeout}, d.Tenants[AccountAdmin])
+	c, _, err := d.client(ctx, &http.Client{Transport: d.transport, Timeout: deployedTimeout}, d.Tenants[accountAdminName])
 	if err != nil {
 		return nil, err
 	}
@@ -448,7 +434,7 @@ func (d *Deployed) Leftovers(ctx context.Context) ([]string, error) {
 			}
 		}
 	}
-	if member, ok := d.Tenants[NoRole]; ok {
+	if member, ok := d.Tenants[noRoleName]; ok {
 		path := "/api/v1/api-keys/" + url.PathEscape(member.Key) + "/api-key-role-bindings"
 		resp, err := c.Do(ctx, http.MethodGet, path, nil)
 		if err != nil {

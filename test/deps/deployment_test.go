@@ -49,6 +49,27 @@ func TestUnitDeploymentDecodesTheLabWritersFixtures(t *testing.T) {
 	}
 }
 
+func TestUnitDeploymentPlatformCarriesTheRunSpaceWhenOnboardingNamedIt(t *testing.T) {
+	if space := fixtureDeployment(t, "deployment-multicloud.json").Platform.RunSpace; space != "" {
+		t.Fatalf("a manifest without a run space decoded one: %q", space)
+	}
+	m := asMap(t, fixtureDeployment(t, "deployment-multicloud.json"))
+	m["platform"].(map[string]any)["runSpace"] = "iw-lab-0123456789abcdef0123456789abcdef"
+	d, err := DecodeDeployment(encodeDeployment(t, m))
+	if err != nil || d.Platform.RunSpace != "iw-lab-0123456789abcdef0123456789abcdef" {
+		t.Fatalf("runSpace = %+v, %v", d, err)
+	}
+	if again := asMap(t, d); again["platform"].(map[string]any)["runSpace"] != d.Platform.RunSpace {
+		t.Fatalf("re-encoded platform = %v", again["platform"])
+	}
+	d.Platform.RunSpace = ""
+	if _, present := asMap(t, d)["platform"].(map[string]any)["runSpace"]; present {
+		t.Fatal("an empty run space was written")
+	}
+	m["platform"].(map[string]any)["runSpace"] = 7
+	refuses(t, encodeDeployment(t, m), "platform")
+}
+
 func encodeDeployment(t *testing.T, value any) []byte {
 	t.Helper()
 	raw, err := json.Marshal(value)

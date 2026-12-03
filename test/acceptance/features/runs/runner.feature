@@ -22,7 +22,7 @@ Feature: The runner executes a run's phases and their hooks in one shell session
   has hooks before initialization, after planning and after the run; its
   configuration has a terraform_data resource, so no provider is
   downloaded. The release indexes serve the recorded fixtures, so the
-  run's specification names a release. The home key is space-admin on
+  run's specification names a release. The accountAdmin key is space-admin on
   the account's top space.
   ref: decision 0008
   ref: decision 0010
@@ -32,7 +32,7 @@ Feature: The runner executes a run's phases and their hooks in one shell session
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"

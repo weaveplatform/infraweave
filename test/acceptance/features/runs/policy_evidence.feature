@@ -7,9 +7,9 @@ Feature: Historical run policy evidence
   @op:run @case:success @case:denial @case:failure
   Scenario: Two servers expose historical evidence without leaking raw decisions or deleted policy source
     Given two infraweave servers, A and B, on one database, that run no default-queue jobs
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through B for token "m"
-    And the sibling key is exchanged through A for token "sib"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through B for token "m"
+    And the otherAccount key is exchanged through A for token "sib"
     And a Gitea repository "infra" with the files:
       | main.tf | terraform {} |
     And the head of "main" of "infra" is kept as "seed"

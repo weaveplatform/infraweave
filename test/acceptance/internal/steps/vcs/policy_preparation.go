@@ -33,7 +33,7 @@ func (s *eventSteps) heldPolicyChild(ctx context.Context, name string) error {
 		if err := w.Row(
 			ctx,
 			`SELECT id,state='dispatched' FROM vcs_deliveries WHERE account_id=$1 AND integration_id=$2 AND delivery_id=$3`,
-			[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(s.comments.fixture.integration), s.deliveries[name]},
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(s.comments.fixture.integration), s.deliveries[name]},
 			&delivery,
 			&dispatched,
 		); err != nil {
@@ -70,7 +70,7 @@ func (s *eventSteps) failedPolicyCheck(ctx context.Context, name string) error {
 	if err := w.Row(
 		ctx,
 		`SELECT id FROM vcs_deliveries WHERE account_id=$1 AND integration_id=$2 AND delivery_id=$3`,
-		[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(s.comments.fixture.integration), s.deliveries[name]},
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(s.comments.fixture.integration), s.deliveries[name]},
 		&delivery,
 	); err != nil {
 		return err
@@ -81,7 +81,7 @@ func (s *eventSteps) failedPolicyCheck(ctx context.Context, name string) error {
 		err := w.Row(
 			ctx,
 			`SELECT EXISTS(SELECT 1 FROM jobs j WHERE j.kind='vcs.report_check' AND j.account_id=$1 AND j.payload#>>'{binding,push,failed}'='true' AND j.payload#>>'{binding,integration}'=$2 AND j.payload#>>'{binding,commit}'=$3),EXISTS(SELECT 1 FROM jobs j WHERE j.kind='vcs.evaluate_event' AND j.account_id=$1 AND j.payload->>'delivery'=$4 AND j.state='dead')`,
-			[]any{harness.UUIDOf(harness.Home.Account), s.comments.fixture.integration, w.IDs["seed"], delivery.String()},
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), s.comments.fixture.integration, w.IDs["seed"], delivery.String()},
 			&queued,
 			&dead,
 		)

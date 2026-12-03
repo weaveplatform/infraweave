@@ -6,7 +6,7 @@ Feature: Environment templates rendered into a run's specification
   reads a write-only variable is itself a secret: it arrives write-only,
   by name alone, and its value only in the sealed part, which the pool's
   private key opens for the run's state version, with the in-run API token
-  and the run's artifact key. The home key is space-admin on the account's
+  and the run's artifact key. The accountAdmin key is space-admin on the account's
   top space. Stack infra lives in legacy and runs on the pool, with the
   variables REGION, URL, the write-only TOKEN and AUTH, which reads it.
   infraweave's own metadata variables arrive beside them: a run triggered
@@ -24,7 +24,7 @@ Feature: Environment templates rendered into a run's specification
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:

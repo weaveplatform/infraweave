@@ -43,9 +43,9 @@ func (s *settingsSteps) register(sc *godog.ScenarioContext) {
 		s.keyed,
 	)
 	sc.Step(`^the problem's detail names "([^"]+)"$`, s.detailNames)
-	harness.ProcessOnly(sc, `^the (home) account's audit trail holds "([a-z_.]+)"$`, s.trailHolds)
+	harness.ProcessOnly(sc, `^the (accountAdmin) account's audit trail holds "([a-z_.]+)"$`, s.trailHolds)
 	harness.ProcessOnly(sc,
-		`^the (sibling) account no longer exists, and its organization's trail holds its deletion$`,
+		`^the (otherAccount) account no longer exists, and its organization's trail holds its deletion$`,
 		s.gone,
 	)
 }

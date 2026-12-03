@@ -161,7 +161,7 @@ func TestAccCaptures(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	api, _, err := harness.Authenticated(t.Context(), db, "http://"+srv.API, harness.Home)
+	api, _, err := harness.Authenticated(t.Context(), db, "http://"+srv.API, harness.AccountAdmin)
 	if err != nil {
 		t.Fatal(err)
 	}

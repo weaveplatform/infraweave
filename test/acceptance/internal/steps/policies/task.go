@@ -36,7 +36,7 @@ func registerTask(sc *godog.ScenarioContext, w *harness.World) {
 		var tasks, evaluations int
 		if err := w.Row(ctx, `SELECT (SELECT count(*) FROM runs WHERE account_id=$1 AND type='TASK'),
 			(SELECT count(*) FROM events WHERE account_id=$1 AND kind='policy.evaluated' AND document->>'type'='TASK')`,
-			[]any{harness.UUIDOf(harness.Home.Account)}, &tasks, &evaluations); err != nil {
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account)}, &tasks, &evaluations); err != nil {
 			return err
 		}
 		if tasks != 1 || evaluations != 1 {
@@ -68,7 +68,7 @@ func registerTask(sc *godog.ScenarioContext, w *harness.World) {
 				(SELECT count(*) FROM events WHERE account_id=$1 AND kind='policy.evaluated'
 					AND document->>'policy'=$2 AND document->>'type'='TASK' AND document->>'outcome'='DENY'
 					AND NOT document ? 'run')`,
-				[]any{harness.UUIDOf(harness.Home.Account), w.IDs[policy]}, &tasks, &transitions, &schedules, &assignments, &flags, &evidence); err != nil {
+				[]any{harness.UUIDOf(harness.AccountAdmin.Account), w.IDs[policy]}, &tasks, &transitions, &schedules, &assignments, &flags, &evidence); err != nil {
 				return err
 			}
 			if tasks != 0 || transitions != 0 || schedules != 0 || assignments != 0 || flags != 0 || evidence != expected {
