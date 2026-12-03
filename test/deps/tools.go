@@ -353,7 +353,7 @@ func (d *Dependencies) release(ctx context.Context, t Tool, archive string) (map
 
 // lists reports whether the SHA256SUMS at path lists sum for file.
 func lists(path, file, sum string) bool {
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) //nolint:forbidigo // runs from infraweave-lab and planfixtures without a test; reads the tool cache, outside the module
 	if err != nil {
 		return false
 	}
@@ -403,7 +403,7 @@ func (d *Dependencies) toolsDir() (string, error) {
 
 // fileSHA256 is the hex SHA-256 of the file at path.
 func fileSHA256(path string) (string, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:forbidigo // runs from infraweave-lab and planfixtures without a test; reads the tool cache, outside the module
 	if err != nil {
 		return "", fmt.Errorf("tool cache: %w", err)
 	}
@@ -513,7 +513,7 @@ func transientStatus(status int) bool {
 
 // copyBinary writes the binary at path to bin, executable.
 func copyBinary(path, bin string) error {
-	src, err := os.Open(path)
+	src, err := os.Open(path) //nolint:forbidigo // runs from infraweave-lab and planfixtures without a test; reads the tool cache, outside the module
 	if err != nil {
 		return fmt.Errorf("tools: %w", err)
 	}

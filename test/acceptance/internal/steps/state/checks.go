@@ -7,11 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
+	"testing"
 
 	"github.com/cucumber/godog"
 
@@ -19,6 +19,7 @@ import (
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func (b *backendSteps) registerChecks(sc *godog.ScenarioContext) {
@@ -358,7 +359,7 @@ func (b *backendSteps) sealed(ctx context.Context, secret string, n int) error {
 		}
 		keys, read, err = store.Containing(ctx, b.w.Bucket, []byte(secret))
 	} else {
-		keys, read, err = containing(b.w.Objects(), []byte(secret))
+		keys, read, err = containing(b.w.Suite.T, b.w.Objects(), []byte(secret))
 	}
 	switch {
 	case err != nil:
@@ -374,8 +375,9 @@ func (b *backendSteps) sealed(ctx context.Context, secret string, n int) error {
 
 // containing is the files under root that hold secret, and how many files
 // it read.
-func containing(root string, secret []byte) ([]string, int, error) {
-	keys, read, err := containingFiles(os.DirFS(root), secret)
+func containing(tb testing.TB, root string, secret []byte) ([]string, int, error) {
+	tb.Helper()
+	keys, read, err := containingFiles(repofiles.FS(tb, root), secret)
 	for i, key := range keys {
 		keys[i] = filepath.Join(root, key)
 	}

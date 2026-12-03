@@ -71,14 +71,14 @@ func TestUnitLoad(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	if f, err := indextest.Load(path); err != nil || f.Source != "s" || string(f.Body) != "[1]" {
+	if f, err := indextest.Load(t, path); err != nil || f.Source != "s" || string(f.Body) != "[1]" {
 		t.Errorf("Load = %+v, %v", f, err)
 	}
 	if err := os.WriteFile(path, []byte(`[`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{path, filepath.Join(dir, "none.json")} {
-		if _, err := indextest.Load(p); err == nil {
+		if _, err := indextest.Load(t, p); err == nil {
 			t.Errorf("Load(%s) read a fixture", p)
 		}
 	}

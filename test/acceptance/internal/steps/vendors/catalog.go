@@ -7,12 +7,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/cucumber/godog"
@@ -21,10 +21,11 @@ import (
 	"github.com/weaveplatform/infraweave/internal/iac/version"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // fixtures is where make vendors-fixtures records the vendors' indexes.
-const fixtures = "../../internal/vendors/internal/index/testdata/"
+const fixtures = "internal/vendors/internal/index/testdata/"
 
 // catalogSteps drive the Version Catalog over a chi server that serves
 // the recorded indexes as the vendors serve them: HashiCorp's a page at a
@@ -113,7 +114,7 @@ func (c *catalogSteps) serve(without string) error {
 		Body json.RawMessage `json:"body"`
 	}
 	for name, into := range map[string]any{"terraform": &tf, "opentofu": &tofu, "terragrunt": &tg} {
-		raw, err := os.ReadFile(fixtures + name + ".json")
+		raw, err := repofiles.Read(c.w.Suite.T, fixtures+name+".json")
 		if err != nil {
 			return fmt.Errorf("%w: %w", harness.ErrStep, err)
 		}
@@ -134,10 +135,10 @@ func (c *catalogSteps) serve(without string) error {
 		c.withheld, newest = newest[0], newest[1:]
 	}
 	c.w.IDs["terraform.newest"] = newest[0]
-	if c.w.IDs["opentofu.newest"], err = Newest("opentofu"); err != nil {
+	if c.w.IDs["opentofu.newest"], err = Newest(c.w.Suite.T, "opentofu"); err != nil {
 		return err
 	}
-	if c.w.IDs["terragrunt.newest"], err = Newest("terragrunt"); err != nil {
+	if c.w.IDs["terragrunt.newest"], err = Newest(c.w.Suite.T, "terragrunt"); err != nil {
 		return err
 	}
 
@@ -222,8 +223,9 @@ func (c *catalogSteps) stop() error {
 // Newest is the newest stable release the recorded index name,
 // terraform, opentofu or terragrunt, lists: the release a stack that sets
 // no version runs.
-func Newest(name string) (string, error) {
-	raw, err := os.ReadFile(fixtures + name + ".json")
+func Newest(tb testing.TB, name string) (string, error) {
+	tb.Helper()
+	raw, err := repofiles.Read(tb, fixtures+name+".json")
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", harness.ErrStep, err)
 	}

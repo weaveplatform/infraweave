@@ -32,7 +32,7 @@ const (
 
 // TestUnitGCPKMS runs the contract against Cloud KMS's recorded answers.
 func TestUnitGCPKMS(t *testing.T) {
-	srv := kektest.Replay(t, fixture, false)
+	srv := kektest.Replay(t, "internal/platform/crypt/kek/gcpkms/"+fixture, false)
 	p, err := gcpkms.New(t.Context(), kek.GCPKMSConfig{KeyName: recorded},
 		option.WithEndpoint(srv.URL), option.WithoutAuthentication())
 	if err != nil {

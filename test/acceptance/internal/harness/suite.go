@@ -68,6 +68,9 @@ type Suite struct {
 	// target is what the scenarios' servers and tenants come from.
 	target Target
 	Deps   *deps.Dependencies
+	// T is the test that runs the features; steps read files through
+	// test/repofiles with it.
+	T testing.TB
 	// Stress is the stress EnvStress puts the run under.
 	Stress Stress
 
@@ -86,6 +89,7 @@ type Suite struct {
 func newSuite(t *testing.T) *Suite {
 	t.Helper()
 	s := &Suite{
+		T:             t,
 		features:      FeaturePaths(),
 		Out:           envOr(EnvOut, "out"),
 		requireDocker: os.Getenv(EnvRequireDocker) == "1",

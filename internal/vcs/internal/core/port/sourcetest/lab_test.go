@@ -60,10 +60,10 @@ func TestUnitLabRoots(t *testing.T) {
 	if err := os.WriteFile(empty, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := labRoots(empty); !errors.Is(err, ErrNoCertificate) {
+	if _, err := labRoots(t, empty); !errors.Is(err, ErrNoCertificate) {
 		t.Errorf("a file with no certificate = %v", err)
 	}
-	if _, err := labRoots(filepath.Join(t.TempDir(), "gone.pem")); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := labRoots(t, filepath.Join(t.TempDir(), "gone.pem")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("a missing file = %v", err)
 	}
 }

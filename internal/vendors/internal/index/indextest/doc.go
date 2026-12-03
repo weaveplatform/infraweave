@@ -15,11 +15,14 @@
 //
 // # Input and output
 //
-// Load reads a fixture file; HashiCorp, OpenTofu and GitHub answer HTTP
-// requests from a fixture's body; Check reads the index it is given.
+// Load reads a fixture file, relative to the module root, through
+// test/repofiles under the caller's test; HashiCorp, OpenTofu and GitHub
+// answer HTTP requests from a fixture's body; Check reads the index it is
+// given.
 //
 // # Dependencies
 //
-// It imports chi for the fixture servers, iac/version and the domain's
-// index package. The index package's and the domain's tests import it.
+// It imports chi for the fixture servers, iac/version, the domain's index
+// package and test/repofiles. The index package's and the domain's tests
+// import it.
 package indextest
