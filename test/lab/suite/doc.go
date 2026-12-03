@@ -12,7 +12,9 @@
 // tag expression it runs, its features, and for a managed cloud suite its
 // clouds, platform cloud and bounds within Limits. A platform that runs
 // entirely on the runner (containers, dockerservices, kubecluster) is
-// runner-local: only such a suite runs on a pull request. Optional names the providers whose missing prerequisites skip
+// runner-local: only such a suite runs on a pull request. A suite of kind
+// packages, native, names its platform alone: it runs the TestAcc tests
+// beside the code rather than features. Optional names the providers whose missing prerequisites skip
 // rather than fail. Decoding is strict: an unknown key, a second document
 // or a value outside the schema refuses the file.
 //

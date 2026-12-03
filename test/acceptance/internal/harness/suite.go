@@ -28,7 +28,9 @@ const (
 	EnvRequireDocker = "INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"
 	EnvPartition     = "INFRAWEAVE_ACCEPT_PARTITION"
 	envSeed          = "INFRAWEAVE_ACCEPT_SEED"
-	EnvFeatures      = "INFRAWEAVE_ACCEPT_FEATURES"
+	// EnvFeatures lists the feature directories and files a run reads,
+	// relative to test/acceptance and joined by the path list separator.
+	EnvFeatures = "INFRAWEAVE_ACCEPT_FEATURES"
 	// EnvTags narrows the partition's scenarios to those matching a
 	// further tag expression, such as one provider's @lab: tag, in
 	// Cucumber's syntax or godog's (GodogTags). A run it narrows to no
@@ -54,9 +56,10 @@ var RepoRoot = filepath.Join("..", "..")
 // Suite is what every scenario of one test binary shares: the settings, the
 // lazily started dependencies, the built binary and the skip record.
 type Suite struct {
-	features, Out, cucumber, CoverDir string
-	requireDocker                     bool
-	dockerErr                         error
+	features                []string
+	Out, cucumber, CoverDir string
+	requireDocker           bool
+	dockerErr               error
 	// labErr is why the EnvLabManifest deployment cannot be borrowed;
 	// the first scenario fails with it, so the run's report names the
 	// manifest's section.
@@ -80,7 +83,7 @@ type Suite struct {
 func newSuite(t *testing.T) *Suite {
 	t.Helper()
 	s := &Suite{
-		features:      envOr(EnvFeatures, "features"),
+		features:      FeaturePaths(),
 		Out:           envOr(EnvOut, "out"),
 		requireDocker: os.Getenv(EnvRequireDocker) == "1",
 		Deps:          &deps.Dependencies{},
@@ -239,8 +242,31 @@ func MainWithBuild(m *testing.M) int {
 // scenario with the steps areas register.
 func Features(t *testing.T, areas []func(*godog.ScenarioContext, *World)) {
 	t.Helper()
+	runFeatures(t, areas, false)
+}
+
+// E2EFeatures runs the features as Features does, against the lab
+// deployment EnvLabManifest names. A missing or unusable manifest, or no
+// Docker daemon, fails the run before any scenario starts.
+func E2EFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World)) {
+	t.Helper()
+	if os.Getenv(deps.EnvLabManifest) == "" {
+		t.Fatalf("%s is not set: TestE2EFeatures runs against an infraweave-lab suite run's deployment", deps.EnvLabManifest)
+	}
+	runFeatures(t, areas, true)
+}
+
+// runFeatures runs the features; e2e makes every lab prerequisite required.
+func runFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World), e2e bool) {
+	t.Helper()
 	s := newSuite(t)
 	s.areas = areas
+	if e2e {
+		if s.labErr != nil {
+			t.Fatal(s.labErr)
+		}
+		s.requireDocker = true
+	}
 	// A selection of no scenario fails before the Docker daemon is asked
 	// for, so it fails the same way on a host without one.
 	tags, err := Selection(s.features, os.Getenv(EnvPartition), os.Getenv(EnvTags))
@@ -282,7 +308,7 @@ func Features(t *testing.T, areas []func(*godog.ScenarioContext, *World)) {
 		ScenarioInitializer: s.initScenario,
 		Options: &godog.Options{
 			Format:      format,
-			Paths:       []string{s.features},
+			Paths:       s.features,
 			Tags:        tags,
 			Strict:      true,
 			Randomize:   seed,

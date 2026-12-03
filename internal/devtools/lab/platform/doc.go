@@ -1,0 +1,20 @@
+// Package platform is what infraweave-lab runs a suite on. A Platform
+// checks its prerequisites (Preflight), provisions what the scenarios run
+// against (Up), hands it to them as a deployment manifest (Attach),
+// retains evidence of a failed run (Diagnostics) and removes everything
+// the run owns (Down). A Registry maps each suite platform of
+// test/lab/suite to the Platform that provides it; a platform without an
+// entry cannot run.
+//
+// # Input and output
+//
+// The package defines the interface and the registry and does no I/O of
+// its own; each Platform reads and writes below the run directory Run
+// names.
+//
+// # Dependencies
+//
+// test/lab/suite for the suites and their platforms, test/deps for the
+// deployment manifest, internal/devtools/lab/journal for the journal and
+// cleanup records, and internal/devtools/lab/evidence for progress lines.
+package platform

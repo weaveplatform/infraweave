@@ -1,0 +1,43 @@
+// Package scenario runs a suite's tests: Build turns a suite of
+// test/lab/suite and the run's options into one go test command, and
+// Lab.Run takes the suite through its platform around it.
+//
+// A features suite on platform containers runs TestAccFeatures with make
+// accept PARTITION=<partition>'s flags, its coverage and cucumber.json in
+// cover/accept. A features suite on any other platform, its own or the
+// one the run names, runs TestE2EFeatures with labctl.py run's flags and
+// variables, against the deployment manifest its platform hands over, its
+// coverage, cucumber report and evidence below the run directory. The
+// native suite, of kind packages, runs make accept-native's command, over
+// every package or over the acc packages of a plan, its coverage in
+// cover/native. A run hands the acceptance suite the suite's partition,
+// its tags narrowed by the run's focus, the listed feature files joined
+// by ";", and FIPS and stress settings as the
+// Makefile sets them; every variable it sets replaces the inherited one,
+// and the rest of the environment passes through.
+//
+// Lab.Run asks git for the revision, runs the platform's Preflight, Up
+// and Attach, writes the manifest, runs the command into an emptied
+// coverage directory while copying its output to evidence/acceptance.log,
+// and reads the cucumber census. A features run on any platform passes
+// only with at least one scenario and every step passed, so a skipped or
+// undefined step fails it where make accept passes, and a run of listed
+// features only when every scenario came from the list. Diagnostics
+// follows a failure and Down every exit once Up provisioned anything;
+// result.json records the outcome with labctl.py's keys.
+//
+// # Input and output
+//
+// Build reads nothing. Lab.Run runs git, go list and go test through a
+// command.Runner, writes the manifest, the log and result.json into the
+// run directory, empties and fills the coverage directory, and reads the
+// cucumber report. PlanPackages reads one plan file. ReadCensus reads one
+// cucumber report. Nothing touches the network but what the tests do.
+//
+// # Dependencies
+//
+// test/lab/suite for the suites, test/deps for the manifest and the image
+// pins, and internal/devtools/lab's platform, command, journal, evidence
+// and plan for the platform interface, the bounded commands, result.json,
+// the progress lines and the plan's acc section.
+package scenario

@@ -48,7 +48,7 @@ func TestUnitSuiteListCoversEverySuite(t *testing.T) {
 		t.Fatalf("suite list (%d):\n%s", code, out)
 	}
 	for i, s := range c.Suites() {
-		if fields := strings.Fields(lines[i+1]); fields[0] != s.Name || fields[1] != string(s.Target) {
+		if fields := strings.Fields(lines[i+1]); fields[0] != s.Name || fields[1] != dash(string(s.Target)) {
 			t.Errorf("line %q; want suite %s, target %s", lines[i+1], s.Name, s.Target)
 		}
 	}
@@ -70,6 +70,10 @@ func TestUnitSuiteShowPrintsTheTarget(t *testing.T) {
 	out, _, _ = run(t, "suite", "show", "vcs")
 	if !strings.Contains(out, "optional:\n  - bitbucketdc\n") || strings.Contains(out, "bounds") {
 		t.Errorf("suite show vcs:\n%s", out)
+	}
+	out, _, _ = run(t, "suite", "show", "native")
+	if !strings.Contains(out, "name: native\nkind: packages\npartition: \"\"\ntags: \"\"\nplatform: containers\n") {
+		t.Errorf("suite show native:\n%s", out)
 	}
 	_, errOut, code := run(t, "suite", "show", "nothing")
 	if code != 1 || !strings.Contains(errOut, `infraweave-lab: show: unknown suite "nothing"`) {
