@@ -3,6 +3,7 @@ package tunnel
 import (
 	"fmt"
 	"runtime"
+	"time"
 
 	"github.com/spf13/cobra"
 )
@@ -18,6 +19,9 @@ type Settings struct {
 	Origin string `mapstructure:"origin"`
 	// SessionDirectory is the fresh private directory of one session.
 	SessionDirectory string `mapstructure:"session-directory"`
+	// Wait is how long tunnel url waits for the tunnel to open; 0 checks
+	// once.
+	Wait time.Duration `mapstructure:"wait"`
 }
 
 // NewCommand returns the tunnel command and its install, run, url and stop
@@ -70,15 +74,19 @@ func NewCommand(load func(*cobra.Command) (Settings, error), tool Tool) *cobra.C
 	url := &cobra.Command{
 		Use:   "url",
 		Short: "Wait for the session's tunnel to open and print its URL",
-		Long: "url waits for the session's tunnel to open and prints its URL. It fails, naming\n" +
-			"the bound, when the tunnel does not open within " + OpenBound.String() + ".",
+		Long: "url waits up to --wait for the session's tunnel to open and prints its URL; a\n" +
+			"--wait of 0 checks once. It fails, naming the bound, when the tunnel does not\n" +
+			"open within " + OpenBound.String() + " or within the wait.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			s, err := session(cmd, load)
+			s, err := load(cmd)
 			if err != nil {
 				return err
 			}
-			value, err := URL(cmd.Context(), s)
+			if s.SessionDirectory == "" {
+				return fmt.Errorf("%w: --session-directory is required", ErrTunnel)
+			}
+			value, err := URL(cmd.Context(), s.SessionDirectory, s.Wait)
 			if err != nil {
 				return err
 			}
@@ -98,6 +106,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), tool Tool) *cobra.C
 			return Stop(cmd.Context(), s)
 		},
 	}
+	url.Flags().Duration("wait", DefaultWait, "how long to wait for the tunnel to open; 0 checks once")
 	for _, c := range []*cobra.Command{run, url, stop} {
 		c.Flags().String("session-directory", "", "private directory of the tunnel session")
 	}
