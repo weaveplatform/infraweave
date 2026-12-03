@@ -1,0 +1,171 @@
+package lab
+
+import (
+	"context"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/spf13/cobra"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/containers"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/kubecluster"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
+	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/suite"
+)
+
+// controlRun records the controls it was asked to run and fails when
+// fail is set.
+type controlRun struct {
+	base     kubecluster.Controls
+	settings *Config
+	fail     bool
+}
+
+func (c *controlRun) Run(context.Context) (kubecluster.Record, error) {
+	if c.fail {
+		return kubecluster.Record{Revision: c.base.Revision}, errStep
+	}
+	return kubecluster.Record{Passed: true, Revision: c.base.Revision, Controls: []string{kubecluster.ControlAttached}}, nil
+}
+
+func controlTools(t *testing.T, run *controlRun) tools {
+	t.Helper()
+	tl, _ := labTools(t, repository(t))
+	tl.controls = func(c *Config, _ string, base kubecluster.Controls) controller {
+		run.base, run.settings = base, c
+		return run
+	}
+	return tl
+}
+
+func TestUnitControlsPrintsItsHelp(t *testing.T) {
+	out, errOut, code := runWith(t, controlTools(t, &controlRun{}), "controls")
+	if code != 0 || !strings.Contains(out, "controls kubernetes --directory") {
+		t.Errorf("controls: %d\n%s\n%s", code, out, errOut)
+	}
+}
+
+func TestUnitControlsRunTheClusterControlsInANewDirectory(t *testing.T) {
+	run := &controlRun{}
+	dir := filepath.Join(t.TempDir(), "controls")
+	out, errOut, code := runWith(t, controlTools(t, run), "controls", "kubernetes", "--directory", dir, "--docker", "/bin/docker")
+	if code != 0 || !strings.Contains(out, `"passed":true`) || !strings.Contains(out, kubecluster.ControlAttached) {
+		t.Fatalf("controls: %d\n%s\n%s", code, out, errOut)
+	}
+	if run.base.Directory != dir || run.base.Suite.Name != "kubernetes" || run.base.Revision != "0123456789abcdef0123456789abcdef01234567" ||
+		run.base.Progress == nil || run.settings.Run.Docker != "/bin/docker" {
+		t.Errorf("controls ran %+v with %+v", run.base, run.settings.Run)
+	}
+	out, errOut, code = runWith(t, controlTools(t, &controlRun{fail: true}), "controls", "kubernetes", "--directory", filepath.Join(t.TempDir(), "failing"))
+	if code != 1 || !strings.Contains(out, `"passed":false`) || !strings.Contains(errOut, errStep.Error()) {
+		t.Errorf("failing controls: %d\n%s\n%s", code, out, errOut)
+	}
+}
+
+func TestUnitControlsRefuseWhatTheyCannotProve(t *testing.T) {
+	used := t.TempDir()
+	if err := os.WriteFile(filepath.Join(used, "run"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"controls", "kubernetes"}, "--directory is required"},
+		{[]string{"controls", "policies"}, `unknown command "policies"`},
+		{[]string{"controls", "kubernetes", "--directory", used}, "is not empty"},
+	} {
+		if _, errOut, code := runWith(t, controlTools(t, &controlRun{}), tc.args...); code != 1 || !strings.Contains(errOut, tc.want) {
+			t.Errorf("%v: %d %s; want %q", tc.args, code, errOut, tc.want)
+		}
+	}
+	for suiteName, want := range map[string]string{"missing": "missing", "policies": "controls prove platform kubecluster"} {
+		tl := controlTools(t, &controlRun{})
+		root := newRoot(tl)
+		cmd, _, err := root.Find([]string{"controls", "kubernetes"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd.RunE = func(cmd *cobra.Command, _ []string) error { return tl.controlsRun(cmd, suiteName) }
+		root.SetArgs([]string{"controls", "kubernetes", "--directory", t.TempDir()})
+		root.SetOut(io.Discard)
+		root.SetErr(io.Discard)
+		if err := root.ExecuteContext(context.Background()); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("controls of suite %s: %v; want %q", suiteName, err, want)
+		}
+	}
+	tl := controlTools(t, &controlRun{})
+	tl.dir = t.TempDir()
+	if _, errOut, code := runWith(t, tl, "controls", "kubernetes", "--directory", t.TempDir()); code != 1 || !strings.Contains(errOut, "go.mod") {
+		t.Errorf("controls outside the repository: %d %s", code, errOut)
+	}
+	tl = controlTools(t, &controlRun{})
+	tl.commands = failing{}
+	if _, errOut, code := runWith(t, tl, "controls", "kubernetes", "--directory", t.TempDir()); code != 1 || !strings.Contains(errOut, "git rev-parse HEAD") {
+		t.Errorf("controls without git: %d %s", code, errOut)
+	}
+}
+
+// failing starts no command.
+type failing struct{}
+
+func (failing) Start(command.Spec) (command.Process, error) { return nil, os.ErrNotExist }
+
+func TestUnitTheShippedControlsRunOnTheKubeClusterPlatform(t *testing.T) {
+	c := clusterControls(&Config{Run: RunSettings{Root: "roots/services"}}, "/repo", kubecluster.Controls{Directory: "/run"})
+	k, ok := c.(*kubecluster.Controls)
+	if !ok || k.Platform == nil || k.Platform.Name() != suite.PlatformKubeCluster || k.Cluster == nil || k.Cluster.Services != k.Platform ||
+		k.Directory != "/run" || k.Platform.Root != filepath.Join("/repo", "roots", "services") {
+		t.Errorf("controls %+v", c)
+	}
+}
+
+func TestUnitDownAndVerifyUseThePlatformTheManifestNames(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows reports no owner-only file mode, so deps.ReadDeployment refuses every manifest")
+	}
+	dir := t.TempDir()
+	owner := journal.NewOwner()
+	if err := journal.Write(dir, &journal.Deployment{Schema: journal.Schema, Owner: owner, Suite: "kubernetes"}); err != nil {
+		t.Fatal(err)
+	}
+	d := dockerservices.Manifest(dockerservices.Services{
+		Owner: owner, Suite: "kubernetes",
+		Postgres:    deps.DeployedPostgres{Container: strings.Repeat("a", 64), DSN: "postgres://infraweave@127.0.0.1:5432/infraweave"},
+		ObjectStore: deps.DeployedObjectStore{Container: strings.Repeat("b", 64), Endpoint: "http://127.0.0.1:9000"},
+		Gitea:       deps.DeployedGitea{Container: strings.Repeat("c", 64), URL: "https://127.0.0.1:3000", CAFile: "/lab/pki/gitea-ca.pem"},
+		Kubernetes: &deps.DeployedKubernetes{
+			Container: strings.Repeat("d", 64), Endpoint: "https://127.0.0.1:6443",
+			Namespace: deps.KubernetesNamespace(owner), Kubeconfig: "/lab/pki/kubernetes.json",
+		},
+	}, suite.PlatformKubeCluster)
+	if err := deps.WriteDeployment(filepath.Join(dir, scenario.ManifestFile), &d); err != nil {
+		t.Fatal(err)
+	}
+	services, cluster := &services{}, &services{}
+	tl, _ := labTools(t, repository(t))
+	tl.platforms = func(*Config, string) *platform.Registry {
+		var r platform.Registry
+		r.Register(suite.PlatformContainers, containers.Platform{})
+		r.Register(suite.PlatformDockerServices, services)
+		r.Register(suite.PlatformKubeCluster, cluster)
+		return &r
+	}
+	for _, verb := range []string{"verify", "down"} {
+		if out, errOut, code := runWith(t, tl, verb, "--directory", dir); code != 0 {
+			t.Fatalf("%s: %d\n%s\n%s", verb, code, out, errOut)
+		}
+	}
+	if len(services.steps) != 0 || strings.Join(cluster.steps, ",") != "verify,down" {
+		t.Errorf("dockerservices ran %v, kubecluster %v", services.steps, cluster.steps)
+	}
+}

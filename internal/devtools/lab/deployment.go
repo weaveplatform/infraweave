@@ -33,30 +33,33 @@ func setting(cmd *cobra.Command, name, key, usage string) {
 // suite platform, and which of them the Registry provides.
 const platformValues = "Values: containers provisions nothing, and testcontainers starts what each\n" +
 	"scenario needs; dockerservices applies Terraform-owned PostgreSQL, RustFS and TLS\n" +
-	"Gitea on the runner's Docker. kubecluster, vcs, aws, azure, google and multicloud\n" +
-	"are platforms a suite file may name that this build does not provide yet, and\n" +
-	"are refused.\n"
+	"Gitea on the runner's Docker; kubecluster applies those services and a k3s\n" +
+	"cluster beside them. vcs, aws, azure, google and multicloud are platforms a suite\n" +
+	"file may name that this build does not provide yet, and are refused.\n"
 
-// dockerServicesFlags adds the dockerservices platform's settings to cmd.
+// dockerServicesFlags adds the dockerservices and kubecluster platforms'
+// settings to cmd.
 func dockerServicesFlags(cmd *cobra.Command) {
 	cmd.Flags().String("root", "", "")
 	setting(cmd, "root", "run.root",
-		"Terraform root the dockerservices platform applies; other platforms ignore it.\n"+
+		"Terraform root the dockerservices and kubecluster platforms apply; other\n"+
+			"platforms ignore it.\n"+
 			"Values: a directory, relative to the repository or absolute.\n"+
 			"Default: "+dockerservices.DefaultRoot+".\n"+
 			"When: to try a changed copy of the services root. up, verify and down of one\n"+
 			"deployment must name the same root.")
 	cmd.Flags().String("terraform", "", "")
 	setting(cmd, "terraform", "run.terraform",
-		"Terraform executable the dockerservices platform runs. Preflight requires the\n"+
-			"release test/deps pins, and fails naming both versions when it differs.\n"+
+		"Terraform executable the dockerservices and kubecluster platforms run.\n"+
+			"Preflight requires the release test/deps pins, and fails naming both versions\n"+
+			"when it differs.\n"+
 			"Values: a path, or a name looked up on the PATH.\n"+
 			"Default: terraform on the PATH.\n"+
 			"When: when the terraform on your PATH is not the pinned release.")
 	cmd.Flags().String("docker", "", "")
 	setting(cmd, "docker", "run.docker",
-		"Docker CLI the dockerservices platform runs. Preflight requires it to reach a\n"+
-			"daemon.\n"+
+		"Docker CLI the dockerservices and kubecluster platforms run. Preflight requires\n"+
+			"it to reach a daemon.\n"+
 			"Values: a path, or a name looked up on the PATH.\n"+
 			"Default: docker on the PATH.\n"+
 			"When: when the Docker CLI is not on your PATH.")
@@ -64,8 +67,9 @@ func dockerServicesFlags(cmd *cobra.Command) {
 
 // deploymentDirectory is the usage of down's and verify's --directory.
 const deploymentDirectory = "Directory of the deployment that up provisioned.\n" +
-	"Values: a directory holding a dockerservices journal, deployment.json, and its\n" +
-	"manifest, acceptance.json; any other journal is refused.\n" +
+	"Values: a directory holding the journal of a dockerservices or kubecluster\n" +
+	"deployment, deployment.json, and its manifest, acceptance.json, whose deployedOn\n" +
+	"names the platform to act through; any other journal is refused.\n" +
 	"Default: none; it is required.\n" +
 	"When: always: name the directory you passed to up."
 
@@ -133,9 +137,12 @@ func newVerify(t tools) *cobra.Command {
 			"destroying nothing, checks the deployment's controls in order: the manifest is\n" +
 			"the journal's, every service passes readiness, the Terraform state holds\n" +
 			"resources the journal's owner owns, and Docker lists the owner-labelled\n" +
-			"containers, volumes and networks. It writes verify.json, prints it, and fails\n" +
-			"naming the first control that fails.\n\n" +
-			"verify only reads; it never provisions or destroys.",
+			"containers, volumes and networks. A deployment with a cluster adds the cluster\n" +
+			"control: its containers running, labelled and publishing their ports, and its\n" +
+			"kubeconfig reaching a ready API with one Ready node and the owner's namespace.\n" +
+			"It writes verify.json, prints it, and fails naming the first control that fails.\n\n" +
+			"verify only reads; it never provisions or destroys. controls kubernetes proves\n" +
+			"the cluster's two-owner controls.",
 		Example: "  infraweave-lab up policies --directory /tmp/lab-policies\n" +
 			"  infraweave-lab verify --directory /tmp/lab-policies",
 		Args: cobra.NoArgs,
@@ -228,7 +235,9 @@ func provision(ctx context.Context, p platform.Platform, r platform.Run) (deps.D
 
 // deployed returns the platform and the run of the deployment in the
 // directory the settings of cmd name: the journal there must be a local
-// platform's, which the dockerservices platform reads.
+// platform's. The platform is the one its manifest names as having
+// deployed it; without a manifest, as after a failed up, it is
+// dockerservices, whose cleanup is kubecluster's too.
 func (t tools) deployed(cmd *cobra.Command) (platform.Platform, platform.Run, error) {
 	c, err := load(cmd)
 	if err != nil {
@@ -252,12 +261,16 @@ func (t tools) deployed(cmd *cobra.Command) (platform.Platform, platform.Run, er
 	if err != nil {
 		return nil, platform.Run{}, err
 	}
-	p, err := t.platforms(c, root).Lookup(suite.PlatformDockerServices)
+	on := suite.PlatformDockerServices
+	if d, err := deps.ReadDeployment(filepath.Join(directory, scenario.ManifestFile)); err == nil && d.DeployedOn != "" {
+		on = d.DeployedOn
+	}
+	p, err := t.platforms(c, root).Lookup(on)
 	if err != nil {
 		return nil, platform.Run{}, fmt.Errorf("%w: %w", ErrDeployment, err)
 	}
 	return p, platform.Run{
-		Platform: suite.PlatformDockerServices, Directory: directory,
+		Platform: on, Directory: directory,
 		Progress: evidence.NewProgress(cmd.ErrOrStderr(), &evidence.Redactor{}),
 	}, nil
 }
@@ -269,7 +282,7 @@ func (t tools) verify(cmd *cobra.Command) error {
 	}
 	v, ok := p.(verifier)
 	if !ok {
-		return fmt.Errorf("%w: platform %s has no controls to verify", ErrDeployment, suite.PlatformDockerServices)
+		return fmt.Errorf("%w: platform %s has no controls to verify", ErrDeployment, r.Platform)
 	}
 	result, err := v.Verify(cmd.Context(), r)
 	if perr := printJSON(cmd, result); err == nil {

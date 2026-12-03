@@ -133,7 +133,7 @@ func newRoot(t tools) *cobra.Command {
 		}
 		return c.Plan, nil
 	}, plan.Default()),
-		newRun(t), newUp(t), newDown(t), newVerify(t), newProgress(),
+		newRun(t), newUp(t), newDown(t), newVerify(t), newControls(t), newProgress(),
 		tunnel.NewCommand(section(func(c *Config) tunnel.Settings { return c.Tunnel }), tunnel.Pinned),
 		githubapp.NewCommand(section(func(c *Config) githubapp.Settings { return c.App }), os.Getenv, githubapp.NewAppHooks),
 		pki.NewCommand(section(func(c *Config) pki.Settings { return c.TLS })),

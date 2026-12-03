@@ -20,8 +20,15 @@
 // verifies absence again. Verify checks a deployment's controls without
 // provisioning or destroying anything: its manifest is the journal's,
 // every service passes readiness, the Terraform state holds resources the
-// journal's owner owns, and Docker lists the owner-labelled resources. It
-// stops at the first control that fails and records them in verify.json.
+// journal's owner owns, Docker lists the owner-labelled resources and, for
+// a deployment with a cluster, test/deps attaches it as the acceptance
+// suite does. It stops at the first control that fails and records them
+// in verify.json.
+//
+// A Cluster makes the platform kubecluster: Up applies the root with the
+// k3s cluster enabled and waits for it through the Cluster once the
+// services are ready, Attach's manifest carries the cluster and names the
+// platform that deployed it, and Diagnostics adds the cluster's.
 //
 // # Input and output
 //

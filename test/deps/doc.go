@@ -52,11 +52,13 @@
 // Deployment is the one manifest a suite run of test/terraform/lab hands
 // the acceptance suite, the INFRAWEAVE_LAB_MANIFEST file: its owner and
 // suite, and the services, kubernetes, workers, platform and vcs sections
-// the suite's platform deploys. ReadDeployment reads it strictly from an
+// the platform deployedOn names deploys, by default the suite's.
+// ReadDeployment reads it strictly from an
 // owner-only file, refusing an unknown key, another schema, a foreign owner
 // or a missing section with an error naming the section, and
-// WriteDeployment writes a new owner-only file. UseLab verifies the
-// manifest's containers and cluster and borrows its PostgreSQL, object
+// WriteDeployment writes a new owner-only file. VerifyDeployment checks
+// the manifest's containers and cluster through a given Docker CLI, and
+// UseLab verifies them so and borrows its PostgreSQL, object
 // storage and TLS Gitea without starting replacements. Each borrowing
 // process owns its database template and fixture namespace; Terraform owns
 // and verifies infrastructure destruction. Kubernetes, WorkerHosting,

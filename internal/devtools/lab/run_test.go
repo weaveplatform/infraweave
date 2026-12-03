@@ -237,13 +237,15 @@ func TestUnitProgressPrintsOneSnapshot(t *testing.T) {
 	}
 }
 
-func TestUnitTheShippedRegistryRunsContainersAndDockerServices(t *testing.T) {
+func TestUnitTheShippedRegistryRunsContainersDockerServicesAndKubeCluster(t *testing.T) {
 	r := defaultTools().platforms(&Config{Run: RunSettings{Root: "roots/services"}}, "/repo")
-	if got := r.Names(); !slices.Equal(got, []suite.Platform{suite.PlatformContainers, suite.PlatformDockerServices}) {
+	if got := r.Names(); !slices.Equal(got, []suite.Platform{suite.PlatformContainers, suite.PlatformDockerServices, suite.PlatformKubeCluster}) {
 		t.Errorf("platforms %v", got)
 	}
-	p, err := r.Lookup(suite.PlatformDockerServices)
-	if ds, ok := p.(*dockerservices.Platform); err != nil || !ok || ds.Root != filepath.Join("/repo", "roots", "services") {
-		t.Errorf("dockerservices = %+v, %v", p, err)
+	for _, name := range []suite.Platform{suite.PlatformDockerServices, suite.PlatformKubeCluster} {
+		p, err := r.Lookup(name)
+		if ds, ok := p.(*dockerservices.Platform); err != nil || !ok || ds.Root != filepath.Join("/repo", "roots", "services") || ds.Name() != name {
+			t.Errorf("%s = %+v, %v", name, p, err)
+		}
 	}
 }
