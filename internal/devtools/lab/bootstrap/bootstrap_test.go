@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -83,7 +84,8 @@ func TestUnitBootstrapAppliesAfterTheTypedNameAndWritesTheMappedSecrets(t *testi
 	if _, err := os.Stat(filepath.Join(h.directory, terraform.PlanFile)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("saved plan remains: %v", err)
 	}
-	if info, err := os.Stat(h.directory); err != nil || info.Mode().Perm() != 0o700 {
+	// Windows reports no owner-only mode.
+	if info, err := os.Stat(h.directory); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o700) {
 		t.Errorf("directory mode = %v, %v", info, err)
 	}
 	r := h.record(t)
@@ -327,7 +329,10 @@ func TestUnitBootstrapRefusesAnUnknownRootAndAMissingArgument(t *testing.T) {
 
 func TestUnitBootstrapDefaultsToANewPrivateTemporaryDirectory(t *testing.T) {
 	h := newHarness(t)
-	t.Setenv("TMPDIR", t.TempDir())
+	temp := t.TempDir()
+	for _, v := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(v, temp)
+	}
 	cmd := bootstrap.NewCommand(func(*cobra.Command) (bootstrap.Settings, error) { return bootstrap.Settings{}, nil }, h.tools)
 	cmd.SetArgs([]string{"base/aws"})
 	cmd.SetIn(strings.NewReader("base/aws\n"))
@@ -338,10 +343,10 @@ func TestUnitBootstrapDefaultsToANewPrivateTemporaryDirectory(t *testing.T) {
 	}
 	line, _, _ := strings.Cut(h.stderr.String(), "\n")
 	dir, ok := strings.CutPrefix(line, "bootstrap base/aws in ")
-	if !ok || !strings.HasPrefix(dir, os.Getenv("TMPDIR")) {
+	if !ok || !strings.HasPrefix(dir, os.TempDir()) {
 		t.Fatalf("first line = %q", line)
 	}
-	if info, err := os.Stat(filepath.Join(dir, bootstrap.RecordFile)); err != nil || info.Mode().Perm() != 0o600 {
+	if info, err := os.Stat(filepath.Join(dir, bootstrap.RecordFile)); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 		t.Errorf("record = %v, %v", info, err)
 	}
 }
