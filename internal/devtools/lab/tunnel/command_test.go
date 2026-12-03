@@ -25,6 +25,13 @@ func execute(t *testing.T, tool Tool, args ...string) (string, error) {
 				*field = f.Value.String()
 			}
 		}
+		if c.Flags().Lookup("wait") != nil {
+			wait, err := c.Flags().GetDuration("wait")
+			if err != nil {
+				return s, err
+			}
+			s.Wait = wait
+		}
 		return s, nil
 	}
 	cmd := NewCommand(load, tool)
@@ -63,7 +70,7 @@ func TestUnitTunnelURLWaitsForTheTunnelToOpen(t *testing.T) {
 	trigger := filepath.Join(t.TempDir(), "exit")
 	done := make(chan error, 1)
 	go func() { done <- Run(ctx, tunnelFixture(ctx, "ready", trigger), dir) }()
-	if got, err := URL(t.Context(), dir); err != nil || got != "https://unit-proof.trycloudflare.com" {
+	if got, err := URL(t.Context(), dir, DefaultWait); err != nil || got != "https://unit-proof.trycloudflare.com" {
 		t.Fatalf("URL = %q, %v", got, err)
 	}
 	if err := Stop(t.Context(), dir); err != nil {
@@ -83,9 +90,41 @@ func TestUnitTunnelURLFailsNamingTheBoundWhenTheTunnelDoesNotOpen(t *testing.T) 
 	if !errors.Is(err, ErrTunnel) || !strings.Contains(err.Error(), "did not open within its 45s bound") {
 		t.Errorf("tunnel url = %v", err)
 	}
-	empty := t.TempDir()
-	if _, err := waitURL(t.Context(), empty, 50*time.Millisecond); !errors.Is(err, ErrTunnel) || !strings.Contains(err.Error(), "45s bound") {
-		t.Errorf("URL of a session that never starts = %v", err)
+}
+
+func TestUnitTunnelURLWaitsSixtySecondsByDefault(t *testing.T) {
+	url, _, err := NewCommand(nil, nil).Find([]string{"url"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := url.Flags().GetDuration("wait"); err != nil || got != DefaultWait || DefaultWait != 60*time.Second {
+		t.Errorf("--wait defaults to %s, %v; DefaultWait is %s", got, err, DefaultWait)
+	}
+}
+
+func TestUnitTunnelURLFailsNamingAnExplicitWait(t *testing.T) {
+	start := time.Now()
+	_, err := execute(t, nil, "url", "--session-directory", t.TempDir(), "--wait", "100ms")
+	if !errors.Is(err, ErrTunnel) || !strings.Contains(err.Error(), "did not open within the 100ms wait") {
+		t.Errorf("tunnel url --wait 100ms = %v", err)
+	}
+	if elapsed := time.Since(start); elapsed < 100*time.Millisecond || elapsed > 10*time.Second {
+		t.Errorf("tunnel url --wait 100ms took %s", elapsed)
+	}
+}
+
+func TestUnitTunnelURLWithAZeroWaitChecksOnce(t *testing.T) {
+	out, err := execute(t, nil, "url", "--session-directory", readySession(t), "--wait", "0")
+	if err != nil || out != "https://unit-proof.trycloudflare.com\n" {
+		t.Errorf("tunnel url --wait 0 of an open tunnel = %q, %v", out, err)
+	}
+	if _, err := execute(t, nil, "url", "--session-directory", t.TempDir(), "--wait", "0"); !errors.Is(err, ErrTunnel) ||
+		!strings.Contains(err.Error(), "did not open within the 0s wait") {
+		t.Errorf("tunnel url --wait 0 of an unopened tunnel = %v", err)
+	}
+	if _, err := execute(t, nil, "url", "--session-directory", t.TempDir(), "--wait", "-1s"); !errors.Is(err, ErrTunnel) ||
+		!strings.Contains(err.Error(), "negative") {
+		t.Errorf("tunnel url --wait -1s = %v", err)
 	}
 }
 
@@ -95,7 +134,7 @@ func TestUnitTunnelURLFailsWhenTheTunnelEnded(t *testing.T) {
 	if err := writePrivateJSON(filepath.Join(dir, "result.json"), tunnelResult{ID: id, Ready: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := URL(t.Context(), dir); !errors.Is(err, ErrTunnel) || !strings.Contains(err.Error(), "opened and then ended") {
+	if _, err := URL(t.Context(), dir, DefaultWait); !errors.Is(err, ErrTunnel) || !strings.Contains(err.Error(), "opened and then ended") {
 		t.Errorf("URL of an ended tunnel = %v", err)
 	}
 	if err := os.Remove(filepath.Join(dir, "result.json")); err != nil {
@@ -108,7 +147,7 @@ func TestUnitTunnelURLFailsWhenTheTunnelEnded(t *testing.T) {
 		t.Fatal(err)
 	}
 	if runtime.GOOS != "windows" {
-		if _, err := URL(t.Context(), dir); !errors.Is(err, ErrTunnel) {
+		if _, err := URL(t.Context(), dir, DefaultWait); !errors.Is(err, ErrTunnel) {
 			t.Errorf("URL of a shared result = %v", err)
 		}
 	}
@@ -255,7 +294,7 @@ func TestUnitTunnelStoppedBeforeItOpensDidNotOpen(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatalf("a requested stop before opening = %v", err)
 	}
-	if _, err := URL(t.Context(), dir); !errors.Is(err, ErrTunnel) || !strings.Contains(err.Error(), "did not open") {
+	if _, err := URL(t.Context(), dir, DefaultWait); !errors.Is(err, ErrTunnel) || !strings.Contains(err.Error(), "did not open") {
 		t.Errorf("URL of a tunnel stopped before it opened = %v", err)
 	}
 }

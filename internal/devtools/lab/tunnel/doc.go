@@ -9,13 +9,15 @@
 // publishes the tunnel's URL once cloudflared prints one, stops a child
 // that has not opened within OpenBound, and records how the session ended
 // only after the child and its output reader are joined. ReadURL reads the
-// session's URL as it stands; URL waits for it and fails, naming
-// OpenBound, when the tunnel does not open. Stop asks the session's Run to
-// stop and verifies the recorded end: a tunnel that opened and then
-// exited on its own is a failure.
+// session's URL as it stands; URL waits for it up to a wait, checking once
+// for a wait of 0, and fails, naming OpenBound or the wait, when the
+// tunnel does not open. Stop asks the session's Run to stop and verifies
+// the recorded end: a tunnel that opened and then exited on its own is a
+// failure.
 //
 // NewCommand serves these as infraweave-lab's tunnel install, run, url and
-// stop.
+// stop; url waits DefaultWait unless --wait, the setting tunnel.wait, says
+// otherwise.
 //
 // # Input and output
 //
