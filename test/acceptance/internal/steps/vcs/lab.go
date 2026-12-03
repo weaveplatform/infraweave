@@ -7,11 +7,13 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"testing"
 
 	"github.com/cucumber/godog"
 
 	"github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // labSteps reach the lab a @vcs-lab scenario's @lab: tag names: the
@@ -57,7 +59,7 @@ func (l *labSteps) repository() error {
 // servers need to reach its lab.
 func (*labSteps) VCS(_ context.Context, w *harness.World) (map[string]any, []byte, error) {
 	vcs := map[string]any{}
-	ca, err := labVCS(w.Dir, w.Tags, vcs)
+	ca, err := labVCS(w.Suite.T, w.Tags, vcs)
 	return vcs, ca, err
 }
 
@@ -68,7 +70,8 @@ func (*labSteps) Stop() {}
 // reach its lab, and returns the certificates they must trust beyond the
 // system's. Every lab's servers trust its CA file when it names one;
 // each scenario registers its account's integration through the API.
-func labVCS(_ string, tags []string, _ map[string]any) ([]byte, error) {
+func labVCS(tb testing.TB, tags []string, _ map[string]any) ([]byte, error) {
+	tb.Helper()
 	if !slices.Contains(tags, "@vcs-lab") {
 		return nil, nil
 	}
@@ -76,7 +79,7 @@ func labVCS(_ string, tags []string, _ map[string]any) ([]byte, error) {
 	if f == "" {
 		return nil, nil
 	}
-	ca, err := os.ReadFile(f)
+	ca, err := repofiles.Read(tb, f)
 	if err != nil {
 		return nil, fmt.Errorf("lab CA: %w", err)
 	}

@@ -175,7 +175,7 @@ func (s *liveLabSteps) setup(ctx context.Context, provider, comments string) err
 	if provider == "github" {
 		nativeToken = os.Getenv("SEED_TOKEN")
 	}
-	s.native, err = lab.NewNative(
+	s.native, err = lab.NewNative(s.w.Suite.T,
 		lab.NativeConfig{Provider: provider, Host: l.Host, Namespace: l.Namespace, Repository: l.Repository, User: l.User, Token: nativeToken, CAFile: l.CAFile},
 	)
 	if err != nil {
@@ -256,6 +256,7 @@ func (s *liveLabSteps) push(ctx context.Context, kind string) error {
 	s.w.Relay.Hold()
 	head, err := s.native.Push(
 		ctx,
+		s.w.Suite.T,
 		s.w.Dir,
 		branch,
 		kernel.NewULID().String(),

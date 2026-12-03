@@ -1,9 +1,9 @@
 package entrafake_test
 
 import (
-	"context"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -155,16 +155,13 @@ func TestUnitTokenFaults(t *testing.T) {
 		t.Fatalf("after the faults: %d", status)
 	}
 	f.fake.FailTokens(entrafake.FaultTimeout, 1)
-	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, f.srv.URL+"/"+tenant+"/oauth2/v2.0/token", strings.NewReader(grant.Encode()))
-	if err != nil {
-		t.Fatal(err)
+	form := grant.Encode()
+	if got := f.abandon(t, "POST /"+tenant+"/oauth2/v2.0/token HTTP/1.1\r\nHost: entra\r\n"+
+		"Content-Type: application/x-www-form-urlencoded\r\nContent-Length: "+strconv.Itoa(len(form))+"\r\n\r\n"+form); got != "" {
+		t.Fatalf("a timeout answered %q", got)
 	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	if resp, err := f.http.Do(req); err == nil {
-		_ = resp.Body.Close()
-		t.Fatal("a timeout answered")
+	if calls := f.fake.Calls(); calls[len(calls)-1].Status != 0 {
+		t.Fatalf("the timeout's call: %+v", calls[len(calls)-1])
 	}
 	f.fake.FailTokens(entrafake.FaultThrottle, 3)
 	f.fake.Reset()
@@ -183,15 +180,10 @@ func TestUnitGraphMalformedAndTimeout(t *testing.T) {
 		t.Errorf("malformed: %d %v", status, body)
 	}
 	f.fake.FailNext(entrafake.FaultTimeout, 1)
-	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.srv.URL+"/v1.0/applications/x", nil)
-	if err != nil {
-		t.Fatal(err)
+	if got := f.abandon(t, "GET /v1.0/applications/x HTTP/1.1\r\nHost: graph\r\nAuthorization: Bearer "+token+"\r\n\r\n"); got != "" {
+		t.Fatalf("a timeout answered %q", got)
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	if resp, err := f.http.Do(req); err == nil {
-		_ = resp.Body.Close()
-		t.Fatal("a timeout answered")
+	if calls := f.fake.Calls(); calls[len(calls)-1].Status != 0 {
+		t.Fatalf("the timeout's call: %+v", calls[len(calls)-1])
 	}
 }

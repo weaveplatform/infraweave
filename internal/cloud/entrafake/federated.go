@@ -150,10 +150,14 @@ func malformed(w http.ResponseWriter) int {
 	return http.StatusOK
 }
 
-// hang answers nothing until the request's context ends; its call is
-// recorded with status zero. It reads the body first, since the server
-// notices the client has gone only once the body is read.
+// hang answers nothing until the request's context ends, then drops the
+// connection; its call is recorded with status zero. It reads the body
+// first, since the server notices the client has gone only once the body
+// is read. Returning instead of aborting would let the server write an
+// empty 200, which a client still reading after its TLS close_notify
+// receives as an answer.
 func hang(r *http.Request) {
 	_, _ = io.Copy(io.Discard, r.Body) // a body cut short ends the wait as the client does
 	<-r.Context().Done()
+	panic(http.ErrAbortHandler)
 }

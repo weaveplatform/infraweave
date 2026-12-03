@@ -5,14 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
+	"testing"
 
 	"github.com/cucumber/godog"
 
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func (b *backendSteps) registerEncryption(sc *godog.ScenarioContext) {
@@ -24,8 +24,9 @@ func (b *backendSteps) registerEncryption(sc *godog.ScenarioContext) {
 	sc.Step(`^the last standard error of the run "(\w+)" holds '([^']*)'$`, b.errorHolds)
 }
 
-func fixtureBody(path string) ([]byte, error) {
-	b, err := os.ReadFile(filepath.Join(harness.RepoRoot, path))
+func fixtureBody(tb testing.TB, path string) ([]byte, error) {
+	tb.Helper()
+	b, err := repofiles.Read(tb, path)
 	if err != nil {
 		return nil, fmt.Errorf("fixture %s: %w", path, err)
 	}
@@ -39,7 +40,7 @@ func (b *backendSteps) fixtureEnv(run, name, path string) error {
 	if err != nil {
 		return err
 	}
-	value, err := fixtureBody(path)
+	value, err := fixtureBody(b.w.Suite.T, path)
 	if err != nil {
 		return err
 	}
@@ -80,7 +81,7 @@ func (b *backendSteps) postFixture(ctx context.Context, path, run, credential, r
 	if err != nil {
 		return err
 	}
-	body, err := fixtureBody(path)
+	body, err := fixtureBody(b.w.Suite.T, path)
 	if err != nil {
 		return err
 	}
@@ -152,7 +153,7 @@ func (b *backendSteps) advanced(run, previous string) error {
 // fixturePut uploads recorded vendor bytes, allowing the same denial
 // scenario to exercise plain and encrypted state without inventing one.
 func (u *urlSteps) fixturePut(ctx context.Context, path, name, replica string) error {
-	body, err := fixtureBody(path)
+	body, err := fixtureBody(u.w.Suite.T, path)
 	if err != nil {
 		return err
 	}

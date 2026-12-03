@@ -41,7 +41,7 @@ func (token) GetToken(context.Context, policy.TokenRequestOptions) (azcore.Acces
 // over TLS since the SDK sends a bearer token only over https.
 func replayed(t *testing.T, c kek.AzureKVConfig) *azurekv.Provider {
 	t.Helper()
-	srv := kektest.Replay(t, fixture, true)
+	srv := kektest.Replay(t, "internal/platform/crypt/kek/azurekv/"+fixture, true)
 	c.VaultURL = srv.URL
 	p, err := azurekv.New(c, azurekv.Options{
 		Credential: token{},

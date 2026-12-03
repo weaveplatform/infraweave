@@ -8,11 +8,11 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
+	"testing"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -21,6 +21,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // federationSteps read the OIDC federation tokens runs receive from their
@@ -299,7 +300,7 @@ func (f *federationSteps) unstored(ctx context.Context, name string) error {
 		}
 		keys, read, err = store.Containing(ctx, f.w.Bucket, []byte(raw))
 	} else {
-		keys, read, err = filesHolding(f.w.Objects(), []byte(raw))
+		keys, read, err = filesHolding(f.w.Suite.T, f.w.Objects(), []byte(raw))
 	}
 	switch {
 	case err != nil:
@@ -314,14 +315,15 @@ func (f *federationSteps) unstored(ctx context.Context, name string) error {
 
 // filesHolding is the files under root that hold secret, and how many
 // files it read.
-func filesHolding(root string, secret []byte) ([]string, int, error) {
+func filesHolding(tb testing.TB, root string, secret []byte) ([]string, int, error) {
+	tb.Helper()
 	var keys []string
 	read := 0
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || !d.Type().IsRegular() {
 			return err
 		}
-		b, err := os.ReadFile(path)
+		b, err := repofiles.Read(tb, path)
 		if err != nil {
 			return err //nolint:wrapcheck // names the path
 		}

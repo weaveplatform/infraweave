@@ -149,7 +149,7 @@ func (s *session) read(tb testing.TB, p string) ([]byte, error) {
 	if in {
 		s.record(tb, rel, KindFile)
 	}
-	return os.ReadFile(abs)
+	return os.ReadFile(abs) //nolint:forbidigo // this is the helper
 }
 
 func (s *session) open(tb testing.TB, p string) (*os.File, error) {
@@ -158,16 +158,16 @@ func (s *session) open(tb testing.TB, p string) (*os.File, error) {
 	if in {
 		s.record(tb, rel, KindFile)
 	}
-	return os.Open(abs)
+	return os.Open(abs) //nolint:forbidigo // this is the helper
 }
 
 func (s *session) fs(tb testing.TB, dir string) fs.FS {
 	tb.Helper()
 	abs, rel, in := s.resolve(dir)
 	if !in {
-		return os.DirFS(abs)
+		return os.DirFS(abs) //nolint:forbidigo // this is the helper
 	}
-	return &recordingFS{tb: tb, s: s, base: rel, fsys: os.DirFS(abs)}
+	return &recordingFS{tb: tb, s: s, base: rel, fsys: os.DirFS(abs)} //nolint:forbidigo // this is the helper
 }
 
 func (s *session) walk(tb testing.TB, dir string, fn fs.WalkDirFunc) error {

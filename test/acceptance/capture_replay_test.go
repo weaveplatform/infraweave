@@ -106,7 +106,7 @@ var awaited = map[string][]string{
 // a database of its own. A failure is a parity bug in infraweave, named by
 // its capture.
 func TestAccCaptures(t *testing.T) {
-	captures, err := harness.LoadCaptures(capturesRoot, captureEntries(t))
+	captures, err := harness.LoadCaptures(t, capturesRoot, captureEntries(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -292,7 +292,7 @@ func TestUnitAwaitedCaptures(t *testing.T) {
 // here rather than committed, so no credential-shaped string sits in the
 // repository for a secret scanner to report.
 func TestUnitCaptureRedaction(t *testing.T) {
-	found, err := harness.Leaks(capturesRoot)
+	found, err := harness.Leaks(t, capturesRoot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -319,7 +319,7 @@ func TestUnitCaptureRedaction(t *testing.T) {
 			); err != nil {
 				t.Fatal(err)
 			}
-			found, err := harness.Leaks(dir)
+			found, err := harness.Leaks(t, dir)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -345,7 +345,7 @@ func containsSuffix(found []string, suffix string) bool {
 // TestUnitLoadCaptures holds a capture directory to the layout: every file
 // present, both YAML files strict, and the entry a register record.
 func TestUnitLoadCaptures(t *testing.T) {
-	captures, err := harness.LoadCaptures(capturesRoot, captureEntries(t))
+	captures, err := harness.LoadCaptures(t, capturesRoot, captureEntries(t))
 	if err != nil || len(captures) == 0 || captures[0].Name != harness.ExampleCapture {
 		t.Fatalf("LoadCaptures = %v, %v", captures, err)
 	}
@@ -421,7 +421,7 @@ func TestUnitLoadCaptures(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			_, err := harness.LoadCaptures(filepath.Dir(dir), map[string]bool{"C7": true})
+			_, err := harness.LoadCaptures(t, filepath.Dir(dir), map[string]bool{"C7": true})
 			if !errors.Is(err, harness.ErrCapture) || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("LoadCaptures = %v, want %q", err, tc.want)
 			}
@@ -454,7 +454,7 @@ func TestUnitLoadCapturesRefusesSharedEntry(t *testing.T) {
 			}
 		}
 	}
-	_, err = harness.LoadCaptures(root, map[string]bool{"C7": true})
+	_, err = harness.LoadCaptures(t, root, map[string]bool{"C7": true})
 	if !errors.Is(err, harness.ErrCapture) || !strings.Contains(err.Error(), "entry C7 is also first-capture's") {
 		t.Errorf("LoadCaptures = %v, want the shared entry refused", err)
 	}

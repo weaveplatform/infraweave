@@ -27,6 +27,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // relyingPartySteps stand up the generic relying parties a run's OIDC
@@ -64,7 +65,7 @@ type relyingPartySteps struct {
 const vaultSecret = "opened through federation"
 
 // fixtures is where the relying parties' configuration is committed.
-var fixtures = filepath.Join(harness.RepoRoot, "test", "fixtures", "federation")
+const fixtures = "test/fixtures/federation"
 
 func (r *relyingPartySteps) register(sc *godog.ScenarioContext) {
 	sc.After(func(ctx context.Context, _ *godog.Scenario, failed error) (context.Context, error) {
@@ -223,7 +224,7 @@ func (r *relyingPartySteps) vaultRole(ctx context.Context, name, path string) er
 	if r.mount == "" {
 		return fmt.Errorf("%w: Vault does not trust the issuer yet", harness.ErrStep)
 	}
-	b, err := os.ReadFile(filepath.Join(fixtures, filepath.FromSlash(path)))
+	b, err := repofiles.Read(r.w.Suite.T, fixtures+"/"+path)
 	if err != nil {
 		return fmt.Errorf("%w: the fixture %s: %w", harness.ErrStep, path, err)
 	}

@@ -7,20 +7,21 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
+	"path"
 	"slices"
 	"strings"
+	"testing"
 
 	"github.com/cucumber/godog"
 
 	"github.com/weaveplatform/infraweave/internal/iac/plan"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // plans is the directory of internal/iac's recorded plans, by tool.
-const plans = "../../internal/iac/plan/testdata/"
+const plans = "internal/iac/plan/testdata"
 
 // changeSteps commit a run's changes document as its worker does after
 // planning: sealed with the run's artifact key, uploaded through a
@@ -48,7 +49,7 @@ func (c *changeSteps) register(sc *godog.ScenarioContext) {
 // specification names, and key keeps the artifact key in hex. The
 // commit's answer is the last.
 func (c *changeSteps) commit(ctx context.Context, token, tool, name, key, run, acct string, version int64, replica string) error {
-	doc, err := changesDocument(tool, name)
+	doc, err := changesDocument(c.w.Suite.T, tool, name)
 	if err != nil {
 		return err
 	}
@@ -70,8 +71,9 @@ func (c *changeSteps) commit(ctx context.Context, token, tool, name, key, run, a
 
 // changesDocument is the changes document of the recorded plan name of
 // tool, as a runner writes it from the plan.
-func changesDocument(tool, name string) ([]byte, error) {
-	b, err := os.ReadFile(filepath.Join(plans, tool, name+".json"))
+func changesDocument(tb testing.TB, tool, name string) ([]byte, error) {
+	tb.Helper()
+	b, err := repofiles.Read(tb, path.Join(plans, tool, name+".json"))
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", harness.ErrStep, err)
 	}
@@ -123,7 +125,7 @@ type v3 []struct {
 // attribute changes, and changes-v2 on one page, each entity split from
 // its address.
 func (c *changeSteps) lists(tool, name string) error {
-	doc, err := changesDocument(tool, name)
+	doc, err := changesDocument(c.w.Suite.T, tool, name)
 	if err != nil {
 		return err
 	}

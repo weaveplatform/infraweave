@@ -43,6 +43,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // controllerCluster is the cluster ID every scenario's controllers name.
@@ -227,7 +228,7 @@ func (c *controllerSteps) reserve(ctx context.Context) error {
 func (c *controllerSteps) trust() error {
 	bundle := slices.Clone(c.ca)
 	if f := c.w.CAFile(); f != "" {
-		fakes, err := os.ReadFile(f)
+		fakes, err := repofiles.Read(c.w.Suite.T, f)
 		if err != nil {
 			return fmt.Errorf("read the scenario's CA: %w", err)
 		}

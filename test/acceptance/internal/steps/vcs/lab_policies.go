@@ -29,7 +29,7 @@ func (s *liveLabSteps) rangePush(ctx context.Context) error {
 		return harness.ErrStep
 	}
 	s.w.Relay.Hold()
-	r, err := s.native.PushRoundTrip(ctx, s.w.Dir, "main", "policy-655", lab.GitCredentials{
+	r, err := s.native.PushRoundTrip(ctx, s.w.Suite.T, s.w.Dir, "main", "policy-655", lab.GitCredentials{
 		User: os.Getenv("SEED_USER"), Token: os.Getenv("SEED_TOKEN"), CAFile: os.Getenv(sourcelab.EnvCAFile),
 	})
 	if err != nil {

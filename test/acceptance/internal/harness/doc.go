@@ -62,5 +62,7 @@
 // scenario's tags name. pkg/sdk is every request's client, and
 // platform/crypt/kek the Vault KEK settings a rewrap leaves. It imports no
 // step package; each area registers itself through the function Features
-// is given.
+// is given. Suite.T is the test that runs the features; the harness and
+// the steps read files through test/repofiles under it, and LoadCaptures
+// and Leaks read the captures under their caller's test.
 package harness

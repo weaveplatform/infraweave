@@ -19,9 +19,11 @@
 // It reads through the Source under test and writes nothing. Failures are
 // errors wrapping ErrContract, reported on the testing.T by Run. Reads
 // sends one GET for a repository's smart-HTTP ref advertisement.
+// LabRoots reads the lab's CA file through test/repofiles.
 //
 // # Dependencies
 //
-// It imports the standard library, the domain's port package and
-// labrepo. The providers' tests run it; no production code imports it.
+// It imports the standard library, the domain's port package, labrepo
+// and test/repofiles. The providers' tests run it; no production code
+// imports it.
 package sourcetest

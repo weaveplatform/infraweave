@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strconv"
 
@@ -12,6 +11,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // giteaSteps seed and read the scenario's repositories on the @vcs Gitea.
@@ -54,7 +54,7 @@ func (g *giteaSteps) VCS(ctx context.Context, w *harness.World) (map[string]any,
 	if err := g.start(ctx); err != nil {
 		return nil, nil, err
 	}
-	ca, err := os.ReadFile(g.gitea.CAFile)
+	ca, err := repofiles.Read(w.Suite.T, g.gitea.CAFile)
 	if err != nil {
 		return nil, nil, fmt.Errorf("gitea CA: %w", err)
 	}

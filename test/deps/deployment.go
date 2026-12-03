@@ -393,7 +393,7 @@ func ReadDeployment(file string) (*Deployment, error) {
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || info.Size() > deploymentLimit {
 		return nil, fmt.Errorf("%w: deployment manifest must be a private (0600) regular file of at most 64 KiB", ErrLab)
 	}
-	raw, err := os.ReadFile(file) //nolint:gosec // the lab names its own manifest
+	raw, err := os.ReadFile(file) //nolint:gosec,forbidigo // runs from infraweave-lab without a test; reads the manifest the lab names, outside the module
 	if err != nil {
 		return nil, fmt.Errorf("%w: read deployment manifest: %w", ErrLab, err)
 	}
