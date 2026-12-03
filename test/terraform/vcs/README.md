@@ -3,7 +3,7 @@
 The repositories that decision 0016's scheduled `vcs-lab` job
 (`.github/workflows/vcs-lab.yml`) runs against, as one Terraform root per
 VCS provider. Each run applies its provider's root, runs that provider's
-`TestAcc<Provider>Lab`, then its `@vcs-lab` source, webhook and feedback
+`TestE2E<Provider>Lab`, then its `@vcs-lab` source, webhook and feedback
 scenarios in that order, and destroys the root, pass or fail. Each source,
 webhook and feedback batch also provisions and destroys its backing services
 through [the shared Terraform services root](../lab/README.md). Nothing here
@@ -229,7 +229,7 @@ description names its variable.
 
 ```sh
 INFRAWEAVE_TEST_VCS_HOST=… INFRAWEAVE_TEST_VCS_TOKEN=… … \
-  go test -run '^TestAccGitLabLab$' ./internal/vcs/internal/adapters/gitlab
+  go test -run '^TestE2EGitLabLab$' ./internal/vcs/internal/adapters/gitlab
 terraform destroy -var suffix=…
 docker rm -f gitlab
 ```
