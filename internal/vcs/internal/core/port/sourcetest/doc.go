@@ -10,8 +10,8 @@
 // describes what the repository under test holds, and Lab what a
 // repository holds once labrepo's history is pushed to it.
 //
-// For the scheduled vcs-lab job, LabEnv reads the lab a provider's test
-// runs against, and Reads and Scope check which repositories a run's
+// For the vcs suite, LabEnv reads the lab a provider's TestE2E test runs
+// against, failing the test when a variable is unset, and Reads and Scope check which repositories a run's
 // credential may fetch, the way git does.
 //
 // # Input and output

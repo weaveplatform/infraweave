@@ -16,15 +16,15 @@ import (
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-// LabEnv returns the lab the vcs-lab job names, skipping t unless every
-// one of need, which are labrepo's Env names, is set: only that job sets
-// them, and it fails a provider whose variables are missing before any
-// test runs.
-func LabEnv(t *testing.T, need ...string) labrepo.Lab {
+// LabEnv returns the lab the vcs suite names, failing t, naming each
+// variable, unless every one of need, which are labrepo's Env names, is
+// set. A TestE2E test runs only inside the vcs suite, which sets them, so
+// an unset one is a missing prerequisite, never a reason to skip.
+func LabEnv(t testing.TB, need ...string) labrepo.Lab {
 	t.Helper()
 	lab, err := labrepo.FromEnv(need...)
 	if err != nil {
-		t.Skipf("%v: the vcs-lab job runs this test", err)
+		t.Fatalf("%v: infraweave-lab run vcs --provider <provider> sets them", err)
 	}
 	return lab
 }
