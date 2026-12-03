@@ -45,13 +45,13 @@ func (s *scimSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer is the SCIM client "(\w+)", without its secret$`, s.withoutSecret)
 	sc.Step(`^the SCIM client "(\w+)" is granted token "(\w+)" through ([AB])(?: with (Basic|the form) credentials)?$`,
 		s.grant)
-	sc.Step(`^the SCIM client "(\w+)" asking for a token through ([AB]) with (Basic|the form|both) credentials is refused with "([a-z_]+)"$`,
+	harness.ProcessOnly(sc, `^the SCIM client "(\w+)" asking for a token through ([AB]) with (Basic|the form|both) credentials is refused with "([a-z_]+)"$`,
 		s.refused)
 	sc.Step(`^token "(\w+)" is the SCIM client "(\w+)"'s, for an hour, to the SCIM base URL$`, s.isSCIMToken)
 	sc.Step(`^it answers a (\d+) SCIM error(?: "(\w+)")?$`, s.scimError)
 	sc.Step(`^it answers (\d+) as SCIM$`, s.scimAnswer)
-	sc.Step(`^no member "([^"]+)" exists$`, s.noMember)
-	sc.Step(`^the identity provider "(\w+)"'s ID is "(\w+)"$`, s.nameProvider)
+	harness.ProcessOnly(sc, `^no member "([^"]+)" exists$`, s.noMember)
+	harness.ProcessOnly(sc, `^the identity provider "(\w+)"'s ID is "(\w+)"$`, s.nameProvider)
 	sc.Step(`^scim2-tester's compliance checks of /scim/v2 pass through ([AB]) with token "(\w+)"$`, s.compliance)
 }
 
@@ -265,7 +265,7 @@ func (s *scimSteps) scimAnswer(status int) error {
 
 func (s *scimSteps) noMember(ctx context.Context, login string) error {
 	n, err := s.w.Number(ctx, fmt.Sprintf(`SELECT count(*) FROM members WHERE organization_id = '%s' AND login = %s`,
-		harness.UUIDOf(harness.Home.Org), harness.Literal(login)))
+		harness.UUIDOf(harness.AccountAdmin.Org), harness.Literal(login)))
 	if err != nil {
 		return err //nolint:wrapcheck // names the query
 	}
@@ -275,12 +275,12 @@ func (s *scimSteps) noMember(ctx context.Context, login string) error {
 	return nil
 }
 
-// nameProvider names the home organization's identity provider as
+// nameProvider names the accountAdmin organization's identity provider as
 // {name}, for the identity provider operations.
 func (s *scimSteps) nameProvider(ctx context.Context, provider, name string) error {
 	var id kernel.ULID
 	if err := s.w.Row(ctx, `SELECT id FROM identity_providers WHERE organization_id = $1 AND name = $2`,
-		[]any{harness.UUIDOf(harness.Home.Org), provider}, &id); err != nil {
+		[]any{harness.UUIDOf(harness.AccountAdmin.Org), provider}, &id); err != nil {
 		return err //nolint:wrapcheck // names the query
 	}
 	s.w.IDs[name] = id.String()

@@ -7,14 +7,14 @@ Feature: Roles
   action: the service refuses a disabled one with 422, and the request's
   validation refuses a deprecated one with 400 at its pointer, since the
   Action enum leaves it out. A role with bindings is not deleted. Any principal of the
-  account reads the roles; only an account admin changes them. The home
-  key is space-admin on the account's top space; the member key holds
+  account reads the roles; only an account admin changes them. The accountAdmin
+  key is space-admin on the account's top space; the noRole key holds
   only the bindings a scenario gives it.
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
 
   @op:roles @op:role @case:success
   Scenario: A new account lists its five system roles, space-admin holding every assignable action
@@ -55,7 +55,7 @@ Feature: Roles
   @op:roles @op:role @op:roleCreate @op:roleUpdate @op:rolePatch @op:roleDelete @case:denial
   Scenario: A member who is not an account admin reads the roles but changes none
     Given token "h" sends "POST /api/v1/roles" with '{"name":"Ops","actions":["SPACE_READ"]}' through A
-    And the member key is space-admin on the space "legacy"
+    And the noRole key is space-admin on the space "legacy"
     When token "m" sends "GET /api/v1/roles" through B
     Then it answers 200
     And the answer lists the roles "drift-detection-manager, ops, space-admin, space-reader, space-writer, worker-pool-controller"
@@ -95,7 +95,7 @@ Feature: Roles
     Then it answers a 404 problem "not-found"
     When token "h" sends "GET /api/v1/roles?cursor=nonsense" through B
     Then it answers a 400 problem "invalid-cursor"
-    Given the member key is ops on the space "legacy"
+    Given the noRole key is ops on the space "legacy"
     When token "m" sends "GET /api/v1/spaces/legacy" through A
     Then it answers 200
     When token "h" sends "DELETE /api/v1/roles/ops" through B

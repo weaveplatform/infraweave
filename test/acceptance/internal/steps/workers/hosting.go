@@ -46,7 +46,7 @@ func (w *workerSteps) hosting(sc *godog.ScenarioContext) {
 			defer func() { w.slot = nil }()
 			return w.registerLauncher(ctx, launcher, key, cert, "", replica)
 		})
-	sc.Step(`^token "(\w+)" sends "([A-Z]+) ([^"]+)" with '([^']*)' and the Idempotency-Key "([^"]+)" through ([AB])$`,
+	harness.ProcessOnly(sc, `^token "(\w+)" sends "([A-Z]+) ([^"]+)" with '([^']*)' and the Idempotency-Key "([^"]+)" through ([AB])$`,
 		func(ctx context.Context, token, method, path, raw, key, replica string) error {
 			r, err := w.w.Do(ctx, replica, token, method, w.w.Resolve(path), harness.Body(w.w.Resolve(raw)),
 				sdk.Header{Name: "Idempotency-Key", Value: key})

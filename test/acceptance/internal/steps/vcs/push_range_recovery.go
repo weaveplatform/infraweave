@@ -55,7 +55,7 @@ func (s *eventSteps) refuseRangeSource(mode string) {
 func (s *eventSteps) rangeDelivery(ctx context.Context, name string) (kernel.ULID, error) {
 	var id kernel.ULID
 	err := s.comments.w.Row(ctx, `SELECT id FROM vcs_deliveries WHERE account_id=$1 AND integration_id=$2 AND delivery_id=$3`,
-		[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(s.comments.fixture.integration), s.deliveries[name]}, &id)
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(s.comments.fixture.integration), s.deliveries[name]}, &id)
 	return id, err
 }
 
@@ -73,7 +73,7 @@ func (s *eventSteps) rangeWaiting(ctx context.Context, name string) error {
 		 AND j.state='pending' AND j.run_at>now() AND ((j.attempt=0 AND $4='rate limit' AND coalesce(j.last_error,'')='')
 		 OR (j.attempt>0 AND $4='server failure' AND j.last_error='vcs: delivery preparation failed')))
 		 FROM vcs_deliveries d WHERE d.account_id=$1 AND d.id=$2`,
-			[]any{harness.UUIDOf(harness.Home.Account), id.UUID(), id.String(), s.rangeFault}, &safe, &waiting)
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), id.UUID(), id.String(), s.rangeFault}, &safe, &waiting)
 		return safe && waiting, err
 	})
 }
@@ -105,7 +105,7 @@ func (s *eventSteps) resumeRangeSource(ctx context.Context, name string) error {
 	// still claims, prepares, fences and commits the entire retry itself.
 	err = s.comments.w.Row(ctx, `WITH changed AS (UPDATE jobs SET run_at=now() WHERE account_id=$1 AND kind='vcs.process_delivery'
 	 AND payload->>'id'=$2 AND state='pending' RETURNING 1) SELECT count(*)=1 FROM changed`,
-		[]any{harness.UUIDOf(harness.Home.Account), id.String()}, &due)
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), id.String()}, &due)
 	if err == nil && !due {
 		return fmt.Errorf("%w: range retry was not pending", harness.ErrStep)
 	}
@@ -120,7 +120,7 @@ func (s *eventSteps) expireRangeSource(ctx context.Context, name string) error {
 	var expired bool
 	err = s.comments.w.Row(ctx, `WITH changed AS (UPDATE vcs_deliveries SET deadline=now()-interval '1 second'
 	 WHERE account_id=$1 AND id=$2 AND state='received' RETURNING 1) SELECT count(*)=1 FROM changed`,
-		[]any{harness.UUIDOf(harness.Home.Account), id.UUID()}, &expired)
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), id.UUID()}, &expired)
 	if err != nil {
 		return err
 	}
@@ -136,7 +136,7 @@ func (s *eventSteps) expireRangeSource(ctx context.Context, name string) error {
 		 AND NOT EXISTS(SELECT 1 FROM vcs_prepared_events p WHERE p.account_id=d.account_id AND p.delivery_id=d.id)
 		 AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.account_id=d.account_id AND j.kind='vcs.evaluate_event' AND j.payload->>'delivery'=$3)
 		 FROM vcs_deliveries d WHERE account_id=$1 AND id=$2`,
-			[]any{harness.UUIDOf(harness.Home.Account), id.UUID(), id.String()}, &safe)
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), id.UUID(), id.String()}, &safe)
 		return safe, err
 	})
 }

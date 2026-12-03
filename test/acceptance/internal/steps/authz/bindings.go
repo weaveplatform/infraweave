@@ -40,7 +40,7 @@ func (s *bindingSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer lists (\d+) bindings?$`, s.count)
 	sc.Step(`^the answer's binding of the role "([a-z0-9-]+)" names "(\w+)"$`, s.keep)
 	sc.Step(`^the problem refuses the field "([^"]+)"$`, s.refuses)
-	sc.Step(`^the home account holds (\d+) stack role bindings?$`, s.stackRows)
+	harness.ProcessOnly(sc, `^the accountAdmin account holds (\d+) stack role bindings?$`, s.stackRows)
 }
 
 // listed are the bindings of the last answer: a list, or a page's items.
@@ -59,11 +59,11 @@ func (s *bindingSteps) listed() ([]json.RawMessage, bool) {
 	return nil, false
 }
 
-// stackRows checks that the home account's role_bindings hold n rows of
+// stackRows checks that the accountAdmin account's role_bindings hold n rows of
 // stacks, whichever stack each names.
 func (s *bindingSteps) stackRows(ctx context.Context, n int) error {
 	out, err := s.w.Query(ctx, fmt.Sprintf(`SELECT count(*) FROM role_bindings
-		WHERE account_id = '%s' AND actor_kind = 'stack'`, harness.UUIDOf(harness.Tenants["home"].Account)))
+		WHERE account_id = '%s' AND actor_kind = 'stack'`, harness.UUIDOf(harness.AccountAdmin.Account)))
 	if err != nil {
 		return err
 	}

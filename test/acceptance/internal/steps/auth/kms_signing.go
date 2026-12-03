@@ -28,24 +28,24 @@ type kmsSteps struct {
 }
 
 func (k *kmsSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^two infraweave servers, A and B, on one database, signing with an ecdsa-p256 Transit key$`,
 		k.twoOnTransit,
 	)
-	sc.Step(`^the signing key's row names the Transit key and holds no private half$`, k.row)
-	sc.Step(
+	harness.ProcessOnly(sc, `^the signing key's row names the Transit key and holds no private half$`, k.row)
+	harness.ProcessOnly(sc,
 		`^signing_keys holds no federation key, since no federation token has been signed$`,
 		k.noFederationRow,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^an infraweave server signing with an aes256-gcm96 Transit key is started$`,
 		k.wrongType,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^an infraweave server signing federation tokens with an (ecdsa-p256|rsa-2048) Transit key is started$`,
 		k.wrongFederationType,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^an infraweave server signing with an ecdsa-p256 Transit key and no federation key is started$`,
 		k.noFederationKey,
 	)

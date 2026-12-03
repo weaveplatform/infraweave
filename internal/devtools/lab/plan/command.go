@@ -69,10 +69,25 @@ func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.
 		Use:   "plan",
 		Short: "Print the tests, features, suites and images a change selects",
 		Long: "plan diffs the working tree, or --head, against the merge-base of HEAD and " + Mainline + ",\n" +
-			"or --base, and prints the unit and acc packages, acceptance features, runner-local\n" +
-			"suites and images the change selects, each with its reasons, or everything with\n" +
-			"the rule that forced it. --explain prints the chain of reasons for one package,\n" +
-			"feature, suite, image or changed path instead.",
+			"or --base, and prints what the change selects, each entry with its reasons: the\n" +
+			"unit packages, the native acc packages, the acceptance features by partition, the\n" +
+			"runner-local suites and the images. It reads the selection maps of the base, or\n" +
+			"of the newest of its first parents that has them, to learn which packages each\n" +
+			"feature covers and which files each package's tests read.\n\n" +
+			"A change it cannot attribute selects everything rather than nothing, naming the\n" +
+			"rule: base or head that does not resolve, a path that forces everything (go.mod,\n" +
+			"the Makefile, the workflows, the suite files, the selector itself), a go list\n" +
+			"failure, a feature it cannot place, or maps it cannot load. None of these is an\n" +
+			"error: plan fails only outside a repository or when the suite files do not load.\n\n" +
+			"plan runs git and go list, and gh to fetch the maps unless --maps names them. It\n" +
+			"writes nothing and provisions nothing. --explain prints the chain of reasons for\n" +
+			"one package, feature, suite, image or changed path instead of the plan.",
+		Example: "  # The plan for the working tree against origin/main, for a reader\n" +
+			"  infraweave-lab plan --format text\n\n" +
+			"  # Why does this change select the stack destroy feature?\n" +
+			"  infraweave-lab plan --explain features/stacks/destroy.feature\n\n" +
+			"  # CI: a pull request's head against its merge-base, with maps already downloaded\n" +
+			"  infraweave-lab plan --head \"$GITHUB_SHA\" --maps selection-maps > plan.json",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := load(cmd)
@@ -99,11 +114,33 @@ func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.
 		cmd.Flags().String(name, value, usage)
 		_ = cmd.Flags().SetAnnotation(name, SettingKey, []string{"plan." + name})
 	}
-	setting("base", "", "revision to diff from (default: the merge-base of HEAD and "+Mainline+")")
-	setting("head", "", "commit to plan, which must be checked out (default: the working tree)")
-	setting("maps", "", "directory holding reads.json and features.json (default: fetch selection-maps-<commit>)")
-	setting("format", FormatJSON, "output format: json or text")
-	cmd.Flags().String("explain", "", "print the chain of reasons for a package, feature, suite, image or path")
+	setting("base", "", "Revision to diff from.\n"+
+		"Values: any revision git resolves: a commit, a branch or a tag. One that does not\n"+
+		"resolve selects everything, with rule base.\n"+
+		"Default: the merge-base of HEAD and "+Mainline+".\n"+
+		"When: to plan against something other than main, such as a stacked branch's\n"+
+		"parent.")
+	setting("head", "", "Commit to plan. go list reads the checked-out packages, so it must be HEAD.\n"+
+		"Values: a revision that resolves to the checked-out commit; any other selects\n"+
+		"everything, with rule head.\n"+
+		"Default: the working tree, uncommitted changes included.\n"+
+		"When: in CI, so the plan names the commit it planned rather than worktree.")
+	setting("maps", "", "Directory holding the selection maps reads.json and features.json.\n"+
+		"Values: a directory. Maps that do not load select everything, with rule maps.\n"+
+		"Default: none; plan fetches the selection-maps-<commit> artifact with gh for the\n"+
+		"base, or the newest of its first parents that has one.\n"+
+		"When: offline, in CI after downloading the artifact, or to try maps you recorded.")
+	setting("format", FormatJSON, "Output format.\n"+
+		"Values: json prints the plan, schema 1, for CI to fan out from; text prints the\n"+
+		"same entries and reasons for a reader.\n"+
+		"When: text at a terminal, json in CI.")
+	cmd.Flags().String("explain", "", "Print the chain of reasons behind one entry instead of the plan.\n"+
+		"Values: a package, as an import path or a directory; a feature, relative to\n"+
+		"test/acceptance or to the repository; a suite; an image; or any other path, for\n"+
+		"every entry a change to it selected.\n"+
+		"Default: none; the plan prints.\n"+
+		"When: to learn why a change selects something. It is no setting, so no variable\n"+
+		"or file key sets it.")
 	return cmd
 }
 

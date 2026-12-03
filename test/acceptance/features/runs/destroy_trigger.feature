@@ -15,8 +15,8 @@ Feature: A destroy run destroys a stack's resources and leaves it disabled
   {runner.terraform} with the newest Terraform the version catalogue
   lists. The repository's configuration has a terraform_data resource
   whose input changes on every plan and an output, so every tracked plan
-  changes something and no provider is downloaded. The home key is
-  space-admin on the account's top space; the member key holds only the
+  changes something and no provider is downloaded. The accountAdmin key is
+  space-admin on the account's top space; the noRole key holds only the
   bindings a scenario gives it. Stacks live in legacy and keep their state
   in infraweave.
   ref: decision 0008
@@ -25,8 +25,8 @@ Feature: A destroy run destroys a stack's resources and leaves it disabled
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:
@@ -75,7 +75,7 @@ Feature: A destroy run destroys a stack's resources and leaves it disabled
 
   @op:runDestroyTrigger @op:runConfirm @case:failure
   Scenario: A plan policy denies a destroy run or holds it for confirmation, and a disabled or locked stack is refused
-    Given the member key is space-admin on the space "legacy"
+    Given the noRole key is space-admin on the space "legacy"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","autodeploy":true,"vendorConfig":{"terraform":{}}},"manageState":true}' through B
     And token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through A
     And the answer's id names "run"
@@ -170,7 +170,7 @@ Feature: A destroy run destroys a stack's resources and leaves it disabled
 
   @op:runDestroyTrigger @case:denial
   Scenario: A caller without RUN_DESTROY_TRIGGER is refused, and the stack runs nothing
-    Given the member key is space-writer on the space "legacy"
+    Given the noRole key is space-writer on the space "legacy"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"terraform":{}}},"manageState":true}' through B
     When token "m" sends "POST /api/v1/stacks/infra/destroy-runs" through A
     Then it answers a 403 problem "forbidden"

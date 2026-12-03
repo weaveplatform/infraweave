@@ -20,7 +20,7 @@ func registerTask(sc *godog.ScenarioContext, w *harness.World) {
 		}
 		return nil
 	})
-	sc.Step(`^token "(\w+)" creates and replays one policy-admitted task through both replicas$`, func(ctx context.Context, token string) error {
+	harness.ProcessOnly(sc, `^token "(\w+)" creates and replays one policy-admitted task through both replicas$`, func(ctx context.Context, token string) error {
 		header := sdk.Header{Name: sdk.IdempotencyKeyHeader, Value: "one-policy-admitted-task"}
 		body := harness.Body(`{"command":"terraform output -json"}`)
 		first, err := w.Do(ctx, "A", token, http.MethodPost, "/api/v1/stacks/infra/tasks", body, header)
@@ -36,7 +36,7 @@ func registerTask(sc *godog.ScenarioContext, w *harness.World) {
 		var tasks, evaluations int
 		if err := w.Row(ctx, `SELECT (SELECT count(*) FROM runs WHERE account_id=$1 AND type='TASK'),
 			(SELECT count(*) FROM events WHERE account_id=$1 AND kind='policy.evaluated' AND document->>'type'='TASK')`,
-			[]any{harness.UUIDOf(harness.Home.Account)}, &tasks, &evaluations); err != nil {
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account)}, &tasks, &evaluations); err != nil {
 			return err
 		}
 		if tasks != 1 || evaluations != 1 {
@@ -55,7 +55,7 @@ func registerTask(sc *godog.ScenarioContext, w *harness.World) {
 		}
 		return nil
 	})
-	sc.Step(`^policy "([^"]+)" has (\d+) committed TASK refusals and no task creation effects$`,
+	harness.ProcessOnly(sc, `^policy "([^"]+)" has (\d+) committed TASK refusals and no task creation effects$`,
 		func(ctx context.Context, policy string, expected int) error {
 			var tasks, transitions, schedules, assignments, flags, evidence int
 			if err := w.Row(ctx, `SELECT
@@ -68,7 +68,7 @@ func registerTask(sc *godog.ScenarioContext, w *harness.World) {
 				(SELECT count(*) FROM events WHERE account_id=$1 AND kind='policy.evaluated'
 					AND document->>'policy'=$2 AND document->>'type'='TASK' AND document->>'outcome'='DENY'
 					AND NOT document ? 'run')`,
-				[]any{harness.UUIDOf(harness.Home.Account), w.IDs[policy]}, &tasks, &transitions, &schedules, &assignments, &flags, &evidence); err != nil {
+				[]any{harness.UUIDOf(harness.AccountAdmin.Account), w.IDs[policy]}, &tasks, &transitions, &schedules, &assignments, &flags, &evidence); err != nil {
 				return err
 			}
 			if tasks != 0 || transitions != 0 || schedules != 0 || assignments != 0 || flags != 0 || evidence != expected {

@@ -21,7 +21,7 @@ Feature: Runs receive the Azure credentials of their stack's Azure integration
   token and the SHA-256 of a client secret, which the scenario compares
   with the password Graph holds; the customer's tenant is
   9a9b9c9d-0000-1111-2222-333344445555, whose admin consents to the
-  application. The home key is space-admin on the account's top space;
+  application. The accountAdmin key is space-admin on the account's top space;
   stacks live in legacy, keep their state in infraweave and run on the
   pool, whose launcher is real. A client secret's daily rotation runs on
   a clock no scenario controls, so the domain's tests cover it.
@@ -34,7 +34,7 @@ Feature: Runs receive the Azure credentials of their stack's Azure integration
     Given the installation registers an Entra application for Azure integrations
     And the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And Entra ID serves the run containers too, verifying federation tokens against the issuer through B
     And a certificate signing request for a P-256 key is kept as "csr"

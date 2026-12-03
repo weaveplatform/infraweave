@@ -10,7 +10,7 @@ Feature: Native range failures preserve retry and deadline boundaries
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
 
   Scenario Outline: <provider> recovers a <fault> without provisional effects or duplicate admission
     Given a "<provider>" plan-comment stack "infra" using "terraform" with labels '[]'

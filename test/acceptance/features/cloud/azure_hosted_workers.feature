@@ -12,7 +12,7 @@ Feature: Workers hosted on Azure assume AWS roles as their managed identity
   launcher's role, never a token. The launchers run as the managed
   identity 7d7d7d7d-0000-4000-8000-000000000001 on a fake Azure whose
   issuer the scenario keeps as identity.azure, with no metadata server,
-  and their own role is in the account 333333333333. The home key is
+  and their own role is in the account 333333333333. The accountAdmin key is
   space-admin on the account's top space; stacks live in legacy, keep
   their state in infraweave and run on the pool, whose launcher is real.
   ref: decision 0020
@@ -24,7 +24,7 @@ Feature: Workers hosted on Azure assume AWS roles as their managed identity
     And the launchers' AWS identity is the role "arn:aws:iam::333333333333:role/azure-workers", which their managed identity assumes for the Entra application "8e8e8e8e-0000-4000-8000-000000000001"
     And the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:

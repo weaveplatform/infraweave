@@ -19,16 +19,16 @@ Feature: A state file is imported at a stack's creation or into an existing stac
   applies its configuration, a terraform_data resource and outputs, and
   the tool pulls the state it wrote, which the scenario uploads and
   imports into other stacks, whose tracked runs then plan no change
-  against it. The home key is space-admin on the account's top space; the
-  member key holds only the bindings a scenario gives it.
+  against it. The accountAdmin key is space-admin on the account's top space; the
+  noRole key holds only the bindings a scenario gives it.
   ref: decision 0010
   ref: decision 0016
 
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:
@@ -68,9 +68,9 @@ Feature: A state file is imported at a stack's creation or into an existing stac
     Then it answers 200
     When token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Copy","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}"},"manageState":true,"stackObjectID":"{obj}"}' through B
     Then it answers 201
-    And the current state version of the stack "copy" is imported by the home key, with the serial and lineage of the last output of the run "run"
+    And the current state version of the stack "copy" is imported by the accountAdmin key, with the serial and lineage of the last output of the run "run"
     And the upload of the URL "up" is gone from the uploads store
-    And the audit trail holds 1 import into the stack "copy" by the home key
+    And the audit trail holds 1 import into the stack "copy" by the accountAdmin key
     When token "h" sends "POST /api/v1/stacks/copy/runs" with '{"commitSha":"{seed}"}' through A
     And the answer's id names "copied"
     And token "h" eventually reads the run "copied" in the state "READY" through B
@@ -95,9 +95,9 @@ Feature: A state file is imported at a stack's creation or into an existing stac
     Then it answers 200
     When token "h" sends "POST /api/v1/stacks/later/managed-state-import" with '{"state":"{obj2}"}' through A
     Then the answer is 'true'
-    And the current state version of the stack "later" is imported by the home key, with the serial and lineage of the last output of the run "run"
+    And the current state version of the stack "later" is imported by the accountAdmin key, with the serial and lineage of the last output of the run "run"
     And the upload of the URL "again" is gone from the uploads store
-    And the audit trail holds 1 import into the stack "later" by the home key
+    And the audit trail holds 1 import into the stack "later" by the accountAdmin key
     When token "h" sends "POST /api/v1/stacks/later/unlock" through B
     Then it answers 200
     When token "h" sends "POST /api/v1/stacks/later/runs" with '{"commitSha":"{seed}"}' through B
@@ -166,7 +166,7 @@ Feature: A state file is imported at a stack's creation or into an existing stac
     Then it answers 200
     When token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Sealed","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"opentofu":{}}},"manageState":true,"stackObjectID":"{obj}"}' through A
     Then it answers 201
-    And the current state version of the stack "sealed" is imported by the home key, client-encrypted, with the serial and lineage of the last output of the run "encrypted"
+    And the current state version of the stack "sealed" is imported by the accountAdmin key, client-encrypted, with the serial and lineage of the last output of the run "encrypted"
     And the upload of the URL "up" is gone from the uploads store
     When token "h" sends "POST /api/v1/stacks/sealed/runs" with '{"commitSha":"{seed}"}' through B
     And the answer's id names "copied"
@@ -193,7 +193,7 @@ Feature: A state file is imported at a stack's creation or into an existing stac
     Then it answers 200
     When token "h" sends "POST /api/v1/stacks/later/managed-state-import" with '{"state":"{existing}"}' through A
     Then the answer is 'true'
-    And the current state version of the stack "later" is imported by the home key, client-encrypted, with the serial and lineage of the last output of the run "encrypted"
+    And the current state version of the stack "later" is imported by the accountAdmin key, client-encrypted, with the serial and lineage of the last output of the run "encrypted"
     And the upload of the URL "existing" is gone from the uploads store
     When token "h" sends "POST /api/v1/stacks/later/unlock" through B
     Then it answers 200
@@ -222,9 +222,9 @@ Feature: A state file is imported at a stack's creation or into an existing stac
     Then it answers 200
     When token "h" sends "POST /api/v1/stacks/sealed/managed-state-import" with '{"state":"{obj2}"}' through B
     Then the answer is 'true'
-    And the current state version of the stack "sealed" is imported by the home key, client-encrypted
+    And the current state version of the stack "sealed" is imported by the accountAdmin key, client-encrypted
     And the stack "sealed" has 2 imported state versions
-    And the audit trail holds 2 imports into the stack "sealed" by the home key
+    And the audit trail holds 2 imports into the stack "sealed" by the accountAdmin key
 
   @op:stackCreate @op:stackManagedStateImport @case:denial
   Scenario Outline: A caller without STACK_MANAGED_STATE_IMPORT creates no stack from an upload and imports into none
@@ -233,7 +233,7 @@ Feature: A state file is imported at a stack's creation or into an existing stac
     And the answer's objectId names "obj"
     And the fixture "<fixture>" is put with no credential at the URL "up" through B
     And token "h" sends "POST /api/v1/roles" with '{"name":"Stack Creators","actions":["SPACE_READ","STACK_CREATE","STACK_LOCK"]}' through A
-    And the member key is stack-creators on the space "legacy"
+    And the noRole key is stack-creators on the space "legacy"
     When token "m" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Copy","repository":"infra","branch":"main","space":"legacy"},"manageState":true,"stackObjectID":"{obj}"}' through B
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"STACK_MANAGED_STATE_IMPORT"'
@@ -293,7 +293,7 @@ Feature: A state file is imported at a stack's creation or into an existing stac
     And the answer's objectId names "obj"
     And '{"version":4,"serial":1,"lineage":"l","outputs":{},"resources":[]}' is put with no credential at the URL "up" through A
     And token "h" sends "POST /api/v1/roles" with '{"name":"Importers","actions":["SPACE_READ","STACK_LOCK","STACK_UNLOCK","STACK_MANAGED_STATE_IMPORT"]}' through B
-    And the member key is importers on the space "legacy"
+    And the noRole key is importers on the space "legacy"
     When token "h" sends "POST /api/v1/stacks/plain/managed-state-import" with '{"state":"{obj}"}' through A
     Then it answers a 409 problem "invalid-state"
     And the problem's detail names "not managed by infraweave"

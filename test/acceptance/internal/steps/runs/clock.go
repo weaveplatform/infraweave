@@ -27,9 +27,9 @@ type clockSteps struct {
 const passing = `(\d+ (?:minutes?|hours?|days?))`
 
 func (c *clockSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^`+passing+` pass(?:es)? for the run "(\w+)"$`, c.run)
-	sc.Step(`^`+passing+` pass(?:es)? for the worker "(\w+)"$`, c.worker)
-	sc.Step(`^the outbox's run_updated event of the run "(\w+)" in the state "([A-Z_]+)" names `+
+	harness.ProcessOnly(sc, `^`+passing+` pass(?:es)? for the run "(\w+)"$`, c.run)
+	harness.ProcessOnly(sc, `^`+passing+` pass(?:es)? for the worker "(\w+)"$`, c.worker)
+	harness.ProcessOnly(sc, `^the outbox's run_updated event of the run "(\w+)" in the state "([A-Z_]+)" names `+
 		`the timer "(\w+)"$`, c.timer)
 }
 

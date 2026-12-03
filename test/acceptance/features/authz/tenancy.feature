@@ -5,7 +5,7 @@ Feature: Spaces and their stacks stay within their account
   organization or another. A binding grants only in its own account. A new
   account starts with its top space, named by its slug, legacy below it,
   its system roles and its first admin, space-admin on its top space. The
-  home and sibling accounts are of one organization, and the stranger
+  accountAdmin and otherAccount accounts are of one organization, and the otherOrg
   account of another; each key is space-admin on its account's top space.
   A stack, in its account's space, is the same: another account's answers
   as one that does not exist, and a slug is taken only within its account,
@@ -13,9 +13,9 @@ Feature: Spaces and their stacks stay within their account
 
   Background:
     Given two infraweave servers, A and B, on one database, with an operator key
-    And the home key is exchanged through A for token "h"
-    And the sibling key is exchanged through B for token "s"
-    And the stranger key is exchanged through A for token "x"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the otherAccount key is exchanged through B for token "s"
+    And the otherOrg key is exchanged through A for token "x"
 
   @op:spaces @case:success
   Scenario: Each account sees only its own spaces

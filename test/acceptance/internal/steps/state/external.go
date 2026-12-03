@@ -40,7 +40,7 @@ func (b *backendSteps) registerExternal(sc *godog.ScenarioContext) {
 	sc.Step(`^"GET ([^"]+)" sent to the state backend as "(\w+)" with `+cred+
 		` through ([AB]) answers (\d+) within 30 seconds$`, b.revoked)
 	sc.Step(`^the answer challenges with '([^']*)'$`, b.challenges)
-	sc.Step(`^a workspace "(\w+)" reads the output "(\w+)" of the stack "([^"]+)" with `+
+	harness.ProcessOnly(sc, `^a workspace "(\w+)" reads the output "(\w+)" of the stack "([^"]+)" with `+
 		`(the \w+ key|token "\w+") through ([AB])$`, b.userWorkspace)
 	sc.Step(`^the workspace of the run "(\w+)" reads the output "(\w+)" of the stack "([^"]+)" `+
 		`as "(\w+)"$`, b.runReads)

@@ -9,14 +9,14 @@ Feature: Expressions editor
   stack; run, the run a handover renders for, comes only from a sample,
   since a stack has no run until one is handed over. A stack the caller
   cannot read answers as one that does not
-  exist. The home key is space-admin on the account's top space; the
-  member key holds only the bindings a scenario gives it. Stack infra
+  exist. The accountAdmin key is space-admin on the account's top space; the
+  noRole key holds only the bindings a scenario gives it. Stack infra
   lives in legacy, with the variable REGION and the write-only TOKEN.
 
   @op:expressionCheck @op:expressionComplete @op:expressionEvaluate @case:success
   Scenario: A template is checked, completed and evaluated against a stack's environment, its secret masked
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
     And token "h" sends "POST /api/v1/stacks/infra/configs" with '{"id":"REGION","type":"ENVIRONMENT_VARIABLE","value":"eu","writeOnly":false}' through B
     And token "h" sends "POST /api/v1/stacks/infra/configs" with '{"id":"TOKEN","type":"ENVIRONMENT_VARIABLE","value":"s3cret","writeOnly":true}' through A
@@ -48,7 +48,7 @@ Feature: Expressions editor
     On the workflow surface a context is a vendor, which every member
     reads, with sample run parameters; the surface has no now.
     Given two infraweave servers, A and B, on one database
-    And the member key is exchanged through A for token "m"
+    And the noRole key is exchanged through A for token "m"
     When token "m" sends "POST /api/v1/expressions/check" with '{"surface":"workflow","ref":"opentofu","form":"template","source":"tofu plan -lock=${{ lock }} -out=${{ planFileName }} ${{ targets.map(t, \"-target=\" + t) }}"}' through A
     Then it answers 200
     And the answer's diagnostics is '[]'
@@ -68,8 +68,8 @@ Feature: Expressions editor
   @op:expressionCheck @op:expressionComplete @op:expressionEvaluate @case:denial
   Scenario: A stack in a space the caller cannot read answers 404 until the caller reads the space
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
     When token "m" sends "POST /api/v1/expressions/check" with '{"surface":"environment","ref":"infra","form":"expression","source":"stack.id"}' through A
     Then it answers a 404 problem "not-found"
@@ -79,7 +79,7 @@ Feature: Expressions editor
     Then it answers a 404 problem "not-found"
     When token "m" sends "POST /api/v1/expressions/check" with '{"surface":"environment","ref":"missing","form":"expression","source":"stack.id"}' through B
     Then it answers a 404 problem "not-found"
-    Given the member key is space-reader on the space "legacy"
+    Given the noRole key is space-reader on the space "legacy"
     When token "m" sends "POST /api/v1/expressions/evaluate" with '{"surface":"environment","ref":"infra","form":"expression","source":"stack.id"}' through B
     Then it answers 200
     And the answer's value is '"infra"'
@@ -88,7 +88,7 @@ Feature: Expressions editor
   Scenario: With expressions switched off for the installation, each operation answers 403
     Given the installation switches off the features "expressions"
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "POST /api/v1/expressions/check" with '{"surface":"environment","ref":"infra","form":"expression","source":"1"}' through A
     Then it answers a 403 problem "feature-disabled"
     When token "h" sends "POST /api/v1/expressions/complete" with '{"surface":"environment","ref":"infra","form":"expression","source":"1","position":{"line":1,"column":1}}' through B
@@ -99,7 +99,7 @@ Feature: Expressions editor
   @op:expressionCheck @op:expressionComplete @op:expressionEvaluate @case:failure
   Scenario: A misspelt variable is flagged with its range, and a source, cursor or surface the endpoints cannot use is refused
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
     And token "h" sends "POST /api/v1/stacks/infra/configs" with '{"id":"REGION","type":"ENVIRONMENT_VARIABLE","value":"eu","writeOnly":false}' through B
     When token "h" sends "POST /api/v1/expressions/check" with '{"surface":"environment","ref":"infra","form":"template","source":"${{ env.REGOIN }}"}' through A

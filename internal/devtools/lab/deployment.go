@@ -29,33 +29,81 @@ func setting(cmd *cobra.Command, name, key, usage string) {
 	cmd.Flags().Lookup(name).Usage = usage
 }
 
+// platformValues describes the values of run's and up's --platform: every
+// suite platform, and which of them the Registry provides.
+const platformValues = "Values: containers provisions nothing, and testcontainers starts what each\n" +
+	"scenario needs; dockerservices applies Terraform-owned PostgreSQL, RustFS and TLS\n" +
+	"Gitea on the runner's Docker; kubecluster applies those services and a k3s\n" +
+	"cluster beside them. vcs, aws, azure, google and multicloud are platforms a suite\n" +
+	"file may name that this build does not provide yet, and are refused.\n"
+
 // dockerServicesFlags adds the dockerservices and kubecluster platforms'
 // settings to cmd.
 func dockerServicesFlags(cmd *cobra.Command) {
 	cmd.Flags().String("root", "", "")
 	setting(cmd, "root", "run.root",
-		"Terraform root the dockerservices and kubecluster platforms apply, relative to the repository (default: "+dockerservices.DefaultRoot+")")
+		"Terraform root the dockerservices and kubecluster platforms apply; other\n"+
+			"platforms ignore it.\n"+
+			"Values: a directory, relative to the repository or absolute.\n"+
+			"Default: "+dockerservices.DefaultRoot+".\n"+
+			"When: to try a changed copy of the services root. up, verify and down of one\n"+
+			"deployment must name the same root.")
 	cmd.Flags().String("terraform", "", "")
-	setting(cmd, "terraform", "run.terraform", "Terraform executable (default: terraform on the PATH)")
+	setting(cmd, "terraform", "run.terraform",
+		"Terraform executable the dockerservices and kubecluster platforms run.\n"+
+			"Preflight requires the release test/deps pins, and fails naming both versions\n"+
+			"when it differs.\n"+
+			"Values: a path, or a name looked up on the PATH.\n"+
+			"Default: terraform on the PATH.\n"+
+			"When: when the terraform on your PATH is not the pinned release.")
 	cmd.Flags().String("docker", "", "")
-	setting(cmd, "docker", "run.docker", "Docker CLI executable (default: docker on the PATH)")
+	setting(cmd, "docker", "run.docker",
+		"Docker CLI the dockerservices and kubecluster platforms run. Preflight requires\n"+
+			"it to reach a daemon.\n"+
+			"Values: a path, or a name looked up on the PATH.\n"+
+			"Default: docker on the PATH.\n"+
+			"When: when the Docker CLI is not on your PATH.")
 }
+
+// deploymentDirectory is the usage of down's and verify's --directory.
+const deploymentDirectory = "Directory of the deployment that up provisioned.\n" +
+	"Values: a directory holding the journal of a dockerservices or kubecluster\n" +
+	"deployment, deployment.json, and its manifest, acceptance.json, whose deployedOn\n" +
+	"names the platform to act through; any other journal is refused.\n" +
+	"Default: none; it is required.\n" +
+	"When: always: name the directory you passed to up."
 
 func newUp(t tools) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "up <suite>",
 		Short: "Provision a suite's platform and write its deployment manifest",
-		Long: "up provisions the platform of a suite of test/lab/suites, or --platform, into a new\n" +
-			"or empty --directory: its journal, the owned resources and the deployment manifest\n" +
-			"acceptance.json the scenarios read. A failed up destroys what it applied. down\n" +
-			"removes the deployment.",
+		Long: "up provisions the platform of a suite of test/lab/suites, or --platform's, into\n" +
+			"a new or empty --directory and runs no scenario. Preflight first checks the\n" +
+			"platform's prerequisites and applies nothing when one is missing. up then writes\n" +
+			"the journal deployment.json, which names the run's owner, before anything\n" +
+			"exists; applies the owned resources; waits for each service; and writes the\n" +
+			"deployment manifest acceptance.json, which it also prints. A failed up keeps\n" +
+			"its diagnostics in evidence/ and destroys what it applied. A platform that\n" +
+			"provisions nothing, containers, is refused.\n\n" +
+			"up provisions; verify reads the deployment, and down destroys it.",
+		Example: "  infraweave-lab up policies --directory /tmp/lab-policies\n" +
+			"  infraweave-lab verify --directory /tmp/lab-policies\n" +
+			"  infraweave-lab down --directory /tmp/lab-policies",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error { return t.up(cmd, args[0]) },
 	}
 	cmd.Flags().String("directory", "", "")
-	setting(cmd, "directory", "run.directory", "new or empty directory for the deployment (required)")
+	setting(cmd, "directory", "run.directory", "Directory to provision into: the journal, the platform's records and the\n"+
+		"deployment manifest.\n"+
+		"Values: a new or empty directory. One with anything in it is refused, so an\n"+
+		"earlier deployment is never adopted.\n"+
+		"Default: none; it is required.\n"+
+		"When: always; pass the same directory to verify and down.")
 	cmd.Flags().String("platform", "", "")
-	setting(cmd, "platform", "run.platform", "platform to provision (default: the suite's)")
+	setting(cmd, "platform", "run.platform", "Platform to provision, in place of the one the suite's file names.\n"+platformValues+
+		"Default: the suite's platform.\n"+
+		"When: to provision Terraform-owned services for a suite whose own platform is\n"+
+		"containers.")
 	dockerServicesFlags(cmd)
 	return cmd
 }
@@ -64,14 +112,19 @@ func newDown(t tools) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "down",
 		Short: "Remove the deployment in a directory and verify its absence",
-		Long: "down destroys what the journal in --directory owns, then verifies an empty state and\n" +
-			"no resource carrying its owner label, and writes cleanup.json. Running it again\n" +
-			"verifies absence again.",
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error { return t.down(cmd) },
+		Long: "down destroys what the journal in --directory owns, once the Terraform state and\n" +
+			"variables name the journal's owner, then reads back an empty state and no\n" +
+			"container, volume or network carrying the owner's io.infraweave.lab.owner label.\n" +
+			"Only after that does it delete the private inputs: the keys, the saved plan and\n" +
+			"the state backup. It writes cleanup.json and prints it, and fails when anything the run\n" +
+			"owned remains, keeping the journal. Running it again verifies absence again.\n\n" +
+			"down destroys; it never provisions.",
+		Example: "  infraweave-lab down --directory /tmp/lab-policies",
+		Args:    cobra.NoArgs,
+		RunE:    func(cmd *cobra.Command, _ []string) error { return t.down(cmd) },
 	}
 	cmd.Flags().String("directory", "", "")
-	setting(cmd, "directory", "run.directory", "directory of the deployment (required)")
+	setting(cmd, "directory", "run.directory", deploymentDirectory)
 	dockerServicesFlags(cmd)
 	return cmd
 }
@@ -81,17 +134,22 @@ func newVerify(t tools) *cobra.Command {
 		Use:   "verify",
 		Short: "Check the controls of the deployment in a directory without provisioning",
 		Long: "verify reads the journal and manifest in --directory and, provisioning and\n" +
-			"destroying nothing, checks that the manifest is the journal's, that every service\n" +
-			"passes readiness, that the Terraform state is the journal's owner's, and that its\n" +
-			"owner-labelled Docker resources are present. A deployment with a cluster adds the\n" +
-			"cluster control: its containers running, labelled and publishing their ports, and\n" +
-			"its kubeconfig reaching a ready API with one Ready node and the owner's namespace.\n" +
-			"It writes verify.json and fails naming the first control that fails.",
+			"destroying nothing, checks the deployment's controls in order: the manifest is\n" +
+			"the journal's, every service passes readiness, the Terraform state holds\n" +
+			"resources the journal's owner owns, and Docker lists the owner-labelled\n" +
+			"containers, volumes and networks. A deployment with a cluster adds the cluster\n" +
+			"control: its containers running, labelled and publishing their ports, and its\n" +
+			"kubeconfig reaching a ready API with one Ready node and the owner's namespace.\n" +
+			"It writes verify.json, prints it, and fails naming the first control that fails.\n\n" +
+			"verify only reads; it never provisions or destroys. controls kubernetes proves\n" +
+			"the cluster's two-owner controls.",
+		Example: "  infraweave-lab up policies --directory /tmp/lab-policies\n" +
+			"  infraweave-lab verify --directory /tmp/lab-policies",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return t.verify(cmd) },
 	}
 	cmd.Flags().String("directory", "", "")
-	setting(cmd, "directory", "run.directory", "directory of the deployment (required)")
+	setting(cmd, "directory", "run.directory", deploymentDirectory)
 	dockerServicesFlags(cmd)
 	return cmd
 }

@@ -9,15 +9,15 @@ Feature: A stack's drift detection configuration
   Each answers the next time it fires, and the stack's view shows it under
   integrations.driftDetection. A stack on the public worker pool takes a
   configuration as any other. Each write is audited, and a stack's delete
-  takes its configuration with it. The home key is space-admin on the
-  account's top space; the member key holds only the bindings a scenario
+  takes its configuration with it. The accountAdmin key is space-admin on the
+  account's top space; the noRole key holds only the bindings a scenario
   gives it. Stack infra lives in legacy and selects the public pool.
 
   Background:
     Given two infraweave servers, A and B, on one database, with an operator key and the settings '{"worker":{"public_pool":{"enabled":true}}}'
     And the operator key is exchanged through A for token "op"
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
 
   @op:stackIntegrationDriftDetectionCreate @op:stackIntegrationDriftDetectionUpdate @op:stackIntegrationDriftDetectionPatch @op:stackIntegrationDriftDetectionDelete @op:stack @op:stackDelete @case:success
@@ -30,7 +30,7 @@ Feature: A stack's drift detection configuration
     And the answer's ignoreState is 'false'
     And the answer's deleted is 'false'
     And the answer's nextSchedule is the first time after now of '*/5 * * * *' in "UTC"
-    And the home account's audit trail holds "drift_detection_integration.create"
+    And the accountAdmin account's audit trail holds "drift_detection_integration.create"
     When token "h" sends "GET /api/v1/stacks/infra" through B
     Then it answers 200
     And the answer's drift detection, its nextSchedule aside, is '{"schedule":["*/5 * * * *"],"timezone":"UTC","reconcile":false,"ignoreState":false,"deleted":false}'
@@ -49,7 +49,7 @@ Feature: A stack's drift detection configuration
     Then it answers 200
     And the answer's deleted is 'true'
     And the answer leaves out "nextSchedule"
-    And the home account's audit trail holds "drift_detection_integration.delete"
+    And the accountAdmin account's audit trail holds "drift_detection_integration.delete"
     When token "h" sends "GET /api/v1/stacks/infra" through A
     Then it answers 200
     And the answer leaves out "driftDetection"
@@ -66,7 +66,7 @@ Feature: A stack's drift detection configuration
     Given token "h" sends "POST /api/v1/stacks/infra/drift-detection" with '{"reconcile":false,"schedule":["0 2 * * *"]}' through A
     When token "m" sends "DELETE /api/v1/stacks/infra/drift-detection" through B
     Then it answers a 404 problem "not-found"
-    Given the member key is space-reader on the space "legacy"
+    Given the noRole key is space-reader on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/drift-detection" with '{"reconcile":false,"schedule":["0 2 * * *"]}' through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"DRIFT_DETECTION_INTEGRATION_CREATE"'
@@ -79,7 +79,7 @@ Feature: A stack's drift detection configuration
     When token "m" sends "DELETE /api/v1/stacks/infra/drift-detection" through B
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"DRIFT_DETECTION_INTEGRATION_DELETE"'
-    Given the member key is drift-detection-manager on the space "legacy"
+    Given the noRole key is drift-detection-manager on the space "legacy"
     When token "m" sends "PUT /api/v1/stacks/infra/drift-detection" with '{"reconcile":false,"schedule":["0 3 * * *"]}' through B
     Then it answers 200
 
@@ -118,7 +118,7 @@ Feature: A stack's drift detection configuration
 
   @op:stackIntegrationDriftDetectionCreate @case:denial
   Scenario: An organization whose tier lacks drift detection is refused the configuration
-    When token "op" gives the home organization the tier "Starter" through B
+    When token "op" gives the accountAdmin organization the tier "Starter" through B
     And token "op" turns billing on through A
     Then "POST /api/v1/stacks/infra/drift-detection" through A with token "h" eventually answers a 403 problem "feature-not-in-tier"
     And "POST /api/v1/stacks/infra/drift-detection" through B with token "h" eventually answers a 403 problem "feature-not-in-tier"

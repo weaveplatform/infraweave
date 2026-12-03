@@ -27,7 +27,7 @@ func (g *gitlabSteps) register(sc *godog.ScenarioContext) {
 		`^a GitLab project "([^"]+)" that "(\w+)" maintains, its head of "main" kept as "(\w+)"$`,
 		g.project,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^a commit to "([\w./-]+)" of the GitLab project "([^"]+)" is kept as "(\w+)"$`,
 		g.commit,
 	)

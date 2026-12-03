@@ -11,15 +11,15 @@ Feature: A private worker pool declares the platform identity of its workers
   none, and a merge patch of null drops it. The issuer is an http or
   https URL; a managed identity's subject is a GUID, which the pool keeps
   in lower case, as Entra writes it, and a service account's a run of
-  decimal numerals. The home key is space-admin on the account's top
-  space; the member key holds only the bindings a scenario gives it.
+  decimal numerals. The accountAdmin key is space-admin on the account's top
+  space; the noRole key holds only the bindings a scenario gives it.
   ref: decision 0006
   ref: decision 0008
 
   Background:
     Given two infraweave servers, A and B, on one database, with an operator key
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through B for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through B for token "m"
     And a certificate signing request for a P-256 key is kept as "csr"
 
   @op:workerPoolCreate @op:workerPool @op:workerPools @op:workerPoolUpdate @op:workerPoolPatch @case:success
@@ -53,7 +53,7 @@ Feature: A private worker pool declares the platform identity of its workers
   Scenario: A space reader declares no pool's identity
     Given token "h" sends "POST /api/v1/worker-pools" with '{"name":"Open","space":"legacy","certificateSigningRequest":"{csr}"}' through A
     And the answer's id names "open"
-    And the member key is space-reader on the space "legacy"
+    And the noRole key is space-reader on the space "legacy"
     When token "m" sends "POST /api/v1/worker-pools" with '{"name":"Mine","space":"legacy","certificateSigningRequest":"{csr}","identity":{"provider":"GOOGLE_SERVICE_ACCOUNT","issuer":"https://accounts.google.com","subject":"1"}}' through B
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"WORKER_POOL_CREATE"'

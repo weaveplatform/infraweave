@@ -18,8 +18,8 @@ import (
 func (b *backendSteps) registerEncryption(sc *godog.ScenarioContext) {
 	sc.Step(`^the tool environment of the run "(\w+)" sets "([A-Z_]+)" from fixture "([^"]+)"$`, b.fixtureEnv)
 	sc.Step(`^the tool environment of the run "(\w+)" unsets "([A-Z_]+)"$`, b.unsetEnv)
-	sc.Step(`^the fixture "([^"]+)" is posted to the state of the run "(\w+)" with (its run token|the (?:home|member) key) through ([AB])$`, b.postFixture)
-	sc.Step(`^the current state version of the run "(\w+)" is client-encrypted$`, b.encrypted)
+	sc.Step(`^the fixture "([^"]+)" is posted to the state of the run "(\w+)" with (its run token|the (?:accountAdmin|noRole) key) through ([AB])$`, b.postFixture)
+	harness.ProcessOnly(sc, `^the current state version of the run "(\w+)" is client-encrypted$`, b.encrypted)
 	sc.Step(`^the version of the run "(\w+)" has the next serial and the same lineage as the run "(\w+)"$`, b.advanced)
 	sc.Step(`^the last standard error of the run "(\w+)" holds '([^']*)'$`, b.errorHolds)
 }

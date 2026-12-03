@@ -34,21 +34,41 @@ func clusterControls(c *Config, root string, base kubecluster.Controls) controll
 
 func newControls(t tools) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "controls <suite>",
-		Short: "Prove a cluster suite's ownership and readiness failure controls on two deployments",
-		Long: "controls provisions two owners' deployments of a suite on platform kubecluster\n" +
-			"into a new or empty --directory and requires: both verify; a manifest naming the\n" +
-			"other owner fails attachment; a cleanup journal naming the other owner is refused\n" +
-			"before anything is destroyed; a paused cluster fails verify and, resumed, the same\n" +
-			"cluster verifies again; and destroying the first owner, then cleaning it again,\n" +
-			"verifies absence while the second still verifies. It destroys both owners on every\n" +
-			"exit path and writes controls.json.",
-		Args: cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error { return t.controlsRun(cmd, args[0]) },
+		Use:   "controls",
+		Short: "Prove a platform's two-owner failure controls",
+		Long: "controls provisions two owners' deployments of a suite and proves the failure\n" +
+			"controls verify cannot, since they provision and destroy: one owner's records\n" +
+			"never reach the other's resources, and cleanup removes each owner alone. It\n" +
+			"prints the help of kubernetes, the one platform with such controls.",
+		Example: "  infraweave-lab controls kubernetes --directory /tmp/lab-controls",
+		Args:    cobra.NoArgs,
+		RunE:    func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.Flags().String("directory", "", "")
-	setting(cmd, "directory", "run.directory", "new or empty directory for both deployments (required)")
-	dockerServicesFlags(cmd)
+	kubernetes := &cobra.Command{
+		Use:   "kubernetes",
+		Short: "Prove the kubernetes suite's cluster ownership and readiness controls",
+		Long: "kubernetes provisions two owners' deployments of the kubernetes suite on platform\n" +
+			"kubecluster into a new or empty --directory and requires: both verify; a manifest\n" +
+			"naming the other owner fails attachment; a cleanup journal naming the other owner\n" +
+			"is refused before anything is destroyed; a paused cluster fails verify and,\n" +
+			"resumed, the same cluster verifies again; and destroying the first owner, then\n" +
+			"cleaning it again, verifies absence while the second still verifies. It destroys\n" +
+			"both owners on every exit path, writes controls.json, prints it, and fails naming\n" +
+			"the first control that fails.\n\n" +
+			"verify reads one deployment; controls kubernetes provisions and destroys two.",
+		Example: "  infraweave-lab controls kubernetes --directory /tmp/lab-controls",
+		Args:    cobra.NoArgs,
+		RunE:    func(cmd *cobra.Command, _ []string) error { return t.controlsRun(cmd, "kubernetes") },
+	}
+	kubernetes.Flags().String("directory", "", "")
+	setting(kubernetes, "directory", "run.directory", "Directory to provision both owners' deployments into, one subdirectory each,\n"+
+		"with controls.json beside them.\n"+
+		"Values: a new or empty directory. One with anything in it is refused, so an\n"+
+		"earlier deployment is never adopted.\n"+
+		"Default: none; it is required.\n"+
+		"When: always.")
+	dockerServicesFlags(kubernetes)
+	cmd.AddCommand(kubernetes)
 	return cmd
 }
 

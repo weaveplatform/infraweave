@@ -43,16 +43,16 @@ type harnessSteps struct {
 }
 
 func (h *harnessSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^the scenario's PostgreSQL database$`, h.postgres)
+	harness.ProcessOnly(sc, `^the scenario's PostgreSQL database$`, h.postgres)
 	sc.Step(`^the owned Terraform Kubernetes API and namespace are ready$`, h.kubernetes)
 	sc.Step(`^the attached managed cloud worker hosting belongs to this batch$`, h.workerHosting)
-	sc.Step(`^it answers "([^"]+)" with "([^"]*)"$`, h.query)
+	harness.ProcessOnly(sc, `^it answers "([^"]+)" with "([^"]*)"$`, h.query)
 	sc.Step(`^the shared object store$`, h.objectStore)
 	sc.Step(`^its health endpoint answers 200$`, h.storeHealthy)
 	sc.Step(`^the shared OIDC issuer$`, h.oidc)
 	sc.Step(`^a token it mints for subject "([^"]+)" verifies against its JWKS$`, h.verifies)
 	sc.Step(`^the fixture features in "([^"]+)"$`, h.fixtureFeatures)
-	sc.Step(`^the suite runs them nested( without Docker)?( requiring it)?$`, h.runNested)
+	harness.ProcessOnly(sc, `^the suite runs them nested( without Docker)?( requiring it)?$`, h.runNested)
 	sc.Step(`^the nested run (passes|fails)$`, h.nestedResult)
 	sc.Step(`^its output says "([^"]+)"$`, h.outputSays)
 	sc.Step(`^it left "([^"]+)" in the evidence of "([^"]+)"$`, h.leftEvidence)

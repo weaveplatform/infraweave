@@ -9,7 +9,7 @@ Feature: Actual workflow decisions retain bounded messages and private prints
   @op:runReview @case:success
   Scenario: A real review bounds oversized notes without exposing private prints
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a Gitea repository "infra" with the files:
       | main.tf | terraform {} |
     And the head of "main" of "infra" is kept as "seed"

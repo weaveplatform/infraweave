@@ -9,7 +9,7 @@ Feature: API keys while PostgreSQL is down
   @op:apiKeys @op:apiKeyCreate @op:apiKey @op:apiKeyUpdate @op:apiKeyReset @op:apiKeyDelete @op:apiKeyEnableNonAdminManagers @case:failure
   Scenario: Every API key operation answers 503 while PostgreSQL is down
     Given a running infraweave server on a PostgreSQL of its own
-    When the home key is exchanged through A for token "admin"
+    When the accountAdmin key is exchanged through A for token "admin"
     Then the viewer through A with token "admin" answers 200
     When its PostgreSQL stops
     Then "GET /api/v1/api-keys" through A with token "admin" answers a 503 problem "service-unavailable"

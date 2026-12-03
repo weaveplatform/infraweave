@@ -56,7 +56,7 @@ func (c *catalogSteps) register(sc *godog.ScenarioContext) {
 		}
 		return ctx, nil
 	})
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the release indexes serve the recorded fixtures(, Terraform's without its newest release)?$`,
 		c.serve,
 	)
@@ -77,7 +77,7 @@ func (c *catalogSteps) register(sc *godog.ScenarioContext) {
 	)
 	sc.Step(`^the answer is the version "([^"]+)"$`, c.isVersion)
 	sc.Step(`^the fixture's previous (Terraform|OpenTofu) release is kept as "(\w+)"$`, c.keepPrevious)
-	sc.Step(`^the installation switches off the features "([^"]+)"$`, c.switchOff)
+	harness.ProcessOnly(sc, `^the installation switches off the features "([^"]+)"$`, c.switchOff)
 }
 
 // keepPrevious names the stable release immediately before the newest

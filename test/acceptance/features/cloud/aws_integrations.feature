@@ -18,8 +18,8 @@ Feature: AWS integrations
   Background:
     Given the servers hold AWS credentials of the account "111111111111"
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through A for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"{team}"},"manageState":false}' through A
@@ -125,7 +125,7 @@ Feature: AWS integrations
     And the answer's id names "closed"
     And token "h" sends "PUT /api/v1/stacks/web/aws-integrations/{open}" with '{"read":true,"write":true}' through B
     And the answer's id names "att"
-    And the member key is space-reader on the space "legacy"
+    And the noRole key is space-reader on the space "legacy"
     When token "m" sends "GET /api/v1/aws-integrations" through A
     Then the answer lists the AWS integrations "Open"
     When token "m" sends "GET /api/v1/aws-integrations/{open}" through B

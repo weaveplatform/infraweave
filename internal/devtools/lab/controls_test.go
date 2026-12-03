@@ -3,10 +3,13 @@ package lab
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/containers"
@@ -44,6 +47,13 @@ func controlTools(t *testing.T, run *controlRun) tools {
 	return tl
 }
 
+func TestUnitControlsPrintsItsHelp(t *testing.T) {
+	out, errOut, code := runWith(t, controlTools(t, &controlRun{}), "controls")
+	if code != 0 || !strings.Contains(out, "controls kubernetes --directory") {
+		t.Errorf("controls: %d\n%s\n%s", code, out, errOut)
+	}
+}
+
 func TestUnitControlsRunTheClusterControlsInANewDirectory(t *testing.T) {
 	run := &controlRun{}
 	dir := filepath.Join(t.TempDir(), "controls")
@@ -71,12 +81,26 @@ func TestUnitControlsRefuseWhatTheyCannotProve(t *testing.T) {
 		want string
 	}{
 		{[]string{"controls", "kubernetes"}, "--directory is required"},
-		{[]string{"controls", "missing", "--directory", t.TempDir()}, "missing"},
-		{[]string{"controls", "policies", "--directory", t.TempDir()}, "controls prove platform kubecluster"},
+		{[]string{"controls", "policies"}, `unknown command "policies"`},
 		{[]string{"controls", "kubernetes", "--directory", used}, "is not empty"},
 	} {
 		if _, errOut, code := runWith(t, controlTools(t, &controlRun{}), tc.args...); code != 1 || !strings.Contains(errOut, tc.want) {
 			t.Errorf("%v: %d %s; want %q", tc.args, code, errOut, tc.want)
+		}
+	}
+	for suiteName, want := range map[string]string{"missing": "missing", "policies": "controls prove platform kubecluster"} {
+		tl := controlTools(t, &controlRun{})
+		root := newRoot(tl)
+		cmd, _, err := root.Find([]string{"controls", "kubernetes"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd.RunE = func(cmd *cobra.Command, _ []string) error { return tl.controlsRun(cmd, suiteName) }
+		root.SetArgs([]string{"controls", "kubernetes", "--directory", t.TempDir()})
+		root.SetOut(io.Discard)
+		root.SetErr(io.Discard)
+		if err := root.ExecuteContext(context.Background()); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("controls of suite %s: %v; want %q", suiteName, err, want)
 		}
 	}
 	tl := controlTools(t, &controlRun{})

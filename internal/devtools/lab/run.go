@@ -40,6 +40,9 @@ type RunSettings struct {
 	Directory string `mapstructure:"directory"`
 	// Plan is a plan file whose acc section the native suite runs.
 	Plan string `mapstructure:"plan"`
+	// RecordFeatures records each feature's coverage apart and writes the
+	// run's feature map, features.json, into the run directory.
+	RecordFeatures bool `mapstructure:"record-features"`
 	// Root is the Terraform root the dockerservices and kubecluster
 	// platforms apply; a relative path is relative to the repository, and
 	// empty is dockerservices.DefaultRoot.
@@ -100,13 +103,33 @@ func newRun(t tools) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "run <suite>",
 		Short: "Run a suite's scenarios or packages",
-		Long: "run runs a suite of test/lab/suites on its platform, or on --platform: a suite on\n" +
-			"platform containers through TestAccFeatures, as make accept PARTITION=<partition>\n" +
-			"does, with coverage and cucumber.json in cover/accept; a suite on any other platform\n" +
-			"through TestE2EFeatures, against the deployment its platform provisions; and the\n" +
-			"native suite, of kind packages, as make accept-native does, or over the acc\n" +
-			"packages of --plan. --features runs exactly the listed feature files of the\n" +
-			"suite's partition. The run's log and result.json go to --directory.",
+		Long: "run runs one suite of test/lab/suites and fails unless it passes:\n\n" +
+			"  - a features suite on platform containers runs TestAccFeatures, as make accept\n" +
+			"    PARTITION=<partition> does: testcontainers starts what each scenario needs,\n" +
+			"    and the coverage and cucumber.json go to cover/accept;\n" +
+			"  - a features suite on any other platform, its own or --platform's, runs\n" +
+			"    TestE2EFeatures: the platform provisions a deployment, the scenarios run\n" +
+			"    against its manifest acceptance.json, and the platform removes the deployment\n" +
+			"    and verifies its absence on every exit; the coverage goes to coverage/ in the\n" +
+			"    run directory;\n" +
+			"  - the native suite, of kind packages, runs every TestAcc test but\n" +
+			"    TestAccFeatures, as make accept-native does, or only the acc packages of\n" +
+			"    --plan, with the coverage in cover/native.\n\n" +
+			"--features runs exactly the listed feature files of the suite's partition.\n" +
+			"--record-features gives each feature its own GOCOVERDIR, writes the feature map,\n" +
+			"features.json, into the run directory, and merges the coverage into cover/accept.\n\n" +
+			"A features run passes only when at least one scenario ran and every step passed,\n" +
+			"so a skipped or undefined step fails it. The run directory receives the platform's\n" +
+			"records, evidence/acceptance.log and result.json, which run also prints to\n" +
+			"standard output; progress lines go to standard error.",
+		Example: "  # The core partition, as make accept PARTITION=core runs it\n" +
+			"  infraweave-lab run core\n\n" +
+			"  # The policies suite on Terraform-owned Docker services, under FIPS\n" +
+			"  infraweave-lab run policies --fips --directory /tmp/lab-policies\n\n" +
+			"  # Two feature files of the core partition, narrowed to one tag\n" +
+			"  infraweave-lab run core --features features/stacks/destroy.feature,features/stacks/dependencies.feature --tags @case:success\n\n" +
+			"  # The native packages a plan selects\n" +
+			"  infraweave-lab plan > plan.json && infraweave-lab run native --plan plan.json",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error { return t.run(cmd, args[0]) },
 	}
@@ -115,19 +138,60 @@ func newRun(t tools) *cobra.Command {
 		cmd.Flags().Lookup(name).Usage = usage
 	}
 	cmd.Flags().String("platform", "", "")
-	setting("platform", "platform to run on (default: the suite's)")
+	setting("platform", "Platform to run the suite on, in place of the one its file names.\n"+platformValues+
+		"Default: the suite's platform.\n"+
+		"When: to run a containers suite's scenarios against Terraform-owned services,\n"+
+		"such as run core --platform dockerservices.")
 	cmd.Flags().String("tags", "", "")
-	setting("tags", "Cucumber tag expression that narrows the suite's scenarios (default: INFRAWEAVE_ACCEPT_TAGS)")
+	setting("tags", "Cucumber tag expression that narrows the suite's scenarios: the run takes the\n"+
+		"scenarios that match both the suite's tags and this expression.\n"+
+		"Values: a tag expression, such as '@case:success and not @vcs'.\n"+
+		"Default: INFRAWEAVE_ACCEPT_TAGS from the environment, or no narrowing.\n"+
+		"When: to run a few scenarios of a suite while you work on them.")
 	cmd.Flags().StringSlice("features", nil, "")
-	setting("features", "feature files, relative to test/acceptance, to run instead of the suite's features")
+	setting("features", "Feature files to run instead of the suite's features; the run fails unless\n"+
+		"every scenario came from these files.\n"+
+		"Values: paths relative to test/acceptance below the suite's features, comma\n"+
+		"separated or repeated, such as features/stacks/destroy.feature. A path outside\n"+
+		"the suite's features is refused.\n"+
+		"Default: the suite's features.\n"+
+		"When: to run the feature files a plan selects, or the one you are writing.")
 	cmd.Flags().String("stress", "", "")
 	cmd.Flags().Lookup("stress").NoOptDefVal = scenario.DefaultStress
-	setting("stress", "INFRAWEAVE_ACCEPT_STRESS for the run; alone, "+scenario.DefaultStress)
+	setting("stress", "Host stress the acceptance suite applies, as INFRAWEAVE_ACCEPT_STRESS.\n"+
+		"Values: --stress=<list> of refuse=<share of signed uploads the object store\n"+
+		"refuses, 0 to 1>, latency=<delay on each object store request> and\n"+
+		"cpus=<CPUs for each run container>, each optional; --stress alone is\n"+
+		scenario.DefaultStress+", make accept-stress's default.\n"+
+		"Default: none; INFRAWEAVE_ACCEPT_STRESS from the environment, if set, applies.\n"+
+		"When: to reproduce the weekly stress run, or a timing failure on a busy host.")
 	cmd.Flags().String("directory", "", "")
-	setting("directory", "new or empty run directory (default: "+DefaultRunDirectory+"/<suite>, emptied)")
+	setting("directory", "Run directory: the platform's records, the deployment manifest, the evidence\n"+
+		"and result.json, and the coverage of a run on any platform but containers.\n"+
+		"Values: a new or empty directory. One with anything in it is refused, so an\n"+
+		"earlier run is never adopted.\n"+
+		"Default: "+DefaultRunDirectory+"/<suite> in the repository, emptied first.\n"+
+		"When: in CI, to place the run under the runner's temporary directory; locally,\n"+
+		"to keep two runs' records side by side.")
 	cmd.Flags().String("plan", "", "")
-	setting("plan", "plan file whose acc packages the native suite runs")
-	cmd.Flags().Bool("fips", false, "build and run under the certified FIPS 140-3 module, fips140=only")
+	setting("plan", "Plan file whose acc section the native suite runs.\n"+
+		"Values: the JSON file infraweave-lab plan printed. Only a suite of kind\n"+
+		"packages takes it; an empty acc section prints \"nothing selected\" and exits 0.\n"+
+		"Default: none; the native suite runs every package.\n"+
+		"When: in CI, to run only the native packages a change selects.")
+	cmd.Flags().Bool("record-features", false, "")
+	setting("record-features", "Give each feature its own GOCOVERDIR and write features.json, the feature map,\n"+
+		"into the run directory, then merge the coverage into cover/accept.\n"+
+		"Values: true or false. A working tree with uncommitted changes is refused,\n"+
+		"because the map is keyed by the commit.\n"+
+		"Default: false.\n"+
+		"When: on merge-queue and main runs that refresh the selection maps.")
+	cmd.Flags().Bool("fips", false, "Build and run under the certified FIPS 140-3 module: GOFIPS140=certified\n"+
+		"and GODEBUG=fips140=only, as the Makefile's FIPS=1 sets.\n"+
+		"Values: true or false.\n"+
+		"Default: false.\n"+
+		"When: to reproduce a FIPS shard; it is the fips setting, so INFRAWEAVE_LAB_FIPS\n"+
+		"or fips in --config sets it too.")
 	dockerServicesFlags(cmd)
 	return cmd
 }
@@ -147,7 +211,7 @@ func (t tools) run(cmd *cobra.Command, name string) error {
 	}
 	o := scenario.Options{
 		Suite: s, Platform: suite.Platform(c.Run.Platform), Tags: c.Run.Tags, Features: c.Run.Features,
-		FIPS: c.FIPS, Stress: c.Run.Stress, Environ: t.environ(),
+		FIPS: c.FIPS, Stress: c.Run.Stress, Environ: t.environ(), RecordFeatures: c.Run.RecordFeatures,
 	}
 	if o.Platform == "" {
 		o.Platform = s.Platform
@@ -263,9 +327,17 @@ func newProgress() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "progress <directory>",
 		Short: "Print the acceptance progress traces under a directory every 30 seconds",
-		Long: "progress prints the newest record of each progress.jsonl under the directory,\n" +
-			"bounded and without request bodies or errors, as one JSON line, at once and every\n" +
-			"30 seconds, while go test buffers a test's output.",
+		Long: "progress prints the newest record of the first eight progress.jsonl files under\n" +
+			"the directory as one line, \"acceptance progress\" and JSON, at once and every 30\n" +
+			"seconds until it is interrupted. go test buffers a test's output until the test\n" +
+			"ends, and the acceptance suite appends to progress.jsonl as each scenario and\n" +
+			"step runs, so progress shows where a running suite is. Each record keeps only\n" +
+			"bounded scalar fields, never a request body or an error. It reads the trace\n" +
+			"files alone and writes nothing.",
+		Example: "  # Beside a running suite\n" +
+			"  infraweave-lab progress test/acceptance/out\n\n" +
+			"  # One snapshot\n" +
+			"  infraweave-lab progress test/acceptance/out --once",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if _, err := load(cmd); err != nil {
@@ -275,6 +347,10 @@ func newProgress() *cobra.Command {
 			return trace.Watch(cmd.Context(), args[0], cmd.OutOrStdout(), trace.Interval, once) //nolint:wrapcheck // the trace names it
 		},
 	}
-	cmd.Flags().Bool("once", false, "print one snapshot and exit")
+	cmd.Flags().Bool("once", false, "Print one snapshot and exit.\n"+
+		"Values: true or false.\n"+
+		"Default: false: print a snapshot every 30 seconds until interrupted.\n"+
+		"When: in a script that wants the progress as it stands; it is no setting, so no\n"+
+		"variable or file key sets it.")
 	return cmd
 }

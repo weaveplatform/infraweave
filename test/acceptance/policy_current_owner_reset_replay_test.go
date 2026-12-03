@@ -113,7 +113,7 @@ func (s *captureWorkflowSteps) flagReset(ctx context.Context, name string) error
 	if err := s.w.Row(ctx, `SELECT
 		(SELECT count(*) FROM run_flags WHERE account_id=$1 AND run_id=$2),
 		(SELECT count(*) FROM run_policy_receipts WHERE account_id=$1 AND run_id=$2 AND policy_id=$3 AND reset_flags @> ARRAY['capture-643-reset'])`,
-		[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(run.Id), harness.UUIDOf(s.w.IDs["resetPolicy"])}, &owners, &resets); err != nil {
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(run.Id), harness.UUIDOf(s.w.IDs["resetPolicy"])}, &owners, &resets); err != nil {
 		return err
 	}
 	if owners != 0 || resets == 0 {

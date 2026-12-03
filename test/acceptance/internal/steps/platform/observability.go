@@ -37,14 +37,14 @@ type observeSteps struct {
 }
 
 func (s *observeSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^a running infraweave server on a PostgreSQL of its own$`, s.ownPostgres)
-	sc.Step(`^a running infraweave server whose shutdown ready delay is (\S+)$`, s.readyDelay)
-	sc.Step(`^a running infraweave scheduler$`, s.scheduler)
+	harness.ProcessOnly(sc, `^a running infraweave server on a PostgreSQL of its own$`, s.ownPostgres)
+	harness.ProcessOnly(sc, `^a running infraweave server whose shutdown ready delay is (\S+)$`, s.readyDelay)
+	harness.ProcessOnly(sc, `^a running infraweave scheduler$`, s.scheduler)
 	sc.Step(`^it bound no API listener$`, s.noAPI)
-	sc.Step(`^its PostgreSQL stops answering$`, s.pause)
-	sc.Step(`^its PostgreSQL answers again$`, s.unpause)
-	sc.Step(`^its PostgreSQL stops$`, s.stopPostgres)
-	sc.Step(`^its PostgreSQL starts again$`, s.startPostgres)
+	harness.ProcessOnly(sc, `^its PostgreSQL stops answering$`, s.pause)
+	harness.ProcessOnly(sc, `^its PostgreSQL answers again$`, s.unpause)
+	harness.ProcessOnly(sc, `^its PostgreSQL stops$`, s.stopPostgres)
+	harness.ProcessOnly(sc, `^its PostgreSQL starts again$`, s.startPostgres)
 	sc.Step(
 		`^"POST ([^"]+)" with an Idempotency-Key answers a (\d+) problem "([a-z-]+)" with Retry-After$`,
 		s.postAnswers,
@@ -60,8 +60,8 @@ func (s *observeSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the server logs a (\d+) for a POST$`, s.loggedStatus)
 	sc.Step(`^the request sent with the default retries is answered a (\d+) problem "([a-z-]+)"$`,
 		s.retriedAnswer)
-	sc.Step(`^"GET ([^"]+)" on the admin listener eventually answers (\d+)$`, s.eventuallyAnswers)
-	sc.Step(
+	harness.ProcessOnly(sc, `^"GET ([^"]+)" on the admin listener eventually answers (\d+)$`, s.eventuallyAnswers)
+	harness.ProcessOnly(sc,
 		`^"GET ([^"]+)" on the admin listener eventually reports the check "([^"]+)" as (ok|fail)$`,
 		s.reportsCheck,
 	)

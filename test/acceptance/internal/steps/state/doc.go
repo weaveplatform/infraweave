@@ -12,7 +12,7 @@
 // process asks for it, or its writes, so a tool holds its lock with its
 // write still to come. The scenario reads the stack's Tofu workspaces,
 // whose locks those are, through the API, as a search's, a release's or
-// one workspace's answer, and the releases the home account's audit
+// one workspace's answer, and the releases the accountAdmin account's audit
 // trail records with the caller's address, and the state workspaces of
 // a run's stack, one per Terragrunt unit, each at a version the run
 // wrote, from the database. The unit-only check omits the stack's unwritten

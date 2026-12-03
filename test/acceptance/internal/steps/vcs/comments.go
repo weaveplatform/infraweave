@@ -44,20 +44,24 @@ type commentSteps struct {
 func (c *commentSteps) register(sc *godog.ScenarioContext) {
 	c.fixture = &deploymentSteps{w: c.w, github: c.github, gitlab: c.gitlab}
 	c.created = map[int]time.Time{}
-	sc.Step(`^a "(GitHub|GitLab|Bitbucket Cloud|Bitbucket DC|Azure DevOps)" plan-comment stack "([^"]+)" using "(terraform|opentofu)" with labels '([^']*)'$`, c.stack)
-	sc.Step(`^the comment fixture sends shared, moved and closed requests through ([AB])$`, c.requests)
-	sc.Step(`^the comment fixture opens request (\d+) at the current head through ([AB])$`, c.open)
-	sc.Step(`^comment request (\d+) moves to another real commit through ([AB])$`, c.move)
+	harness.ProcessOnly(
+		sc,
+		`^a "(GitHub|GitLab|Bitbucket Cloud|Bitbucket DC|Azure DevOps)" plan-comment stack "([^"]+)" using "(terraform|opentofu)" with labels '([^']*)'$`,
+		c.stack,
+	)
+	harness.ProcessOnly(sc, `^the comment fixture sends shared, moved and closed requests through ([AB])$`, c.requests)
+	harness.ProcessOnly(sc, `^the comment fixture opens request (\d+) at the current head through ([AB])$`, c.open)
+	harness.ProcessOnly(sc, `^comment request (\d+) moves to another real commit through ([AB])$`, c.move)
 	sc.Step(`^the comment API loses its next successful create response$`, c.loseCreate)
-	sc.Step(`^a real "(PROPOSED|TRACKED)" plan of comment stack "([^"]+)" is run as "(\w+)" with "(masked|oversized|plain)" output through ([AB])$`, c.run)
-	sc.Step(`^comment events for run "(\w+)" have settled$`, c.settled)
-	sc.Step(`^a comment report for run "(\w+)" recovered after a lost create$`, c.retried)
+	harness.ProcessOnly(sc, `^a real "(PROPOSED|TRACKED)" plan of comment stack "([^"]+)" is run as "(\w+)" with "(masked|oversized|plain)" output through ([AB])$`, c.run)
+	harness.ProcessOnly(sc, `^comment events for run "(\w+)" have settled$`, c.settled)
+	harness.ProcessOnly(sc, `^a comment report for run "(\w+)" recovered after a lost create$`, c.retried)
 	sc.Step(`^run "(\w+)" has one masked native plan comment on each request "([^"]+)"$`, c.masked)
 	sc.Step(`^run "(\w+)" has a native plan comment result "(FINISHED|UNCONFIRMED)" on request (\d+)$`, c.native)
 	sc.Step(`^comment request (\d+) has (\d+) comments and its previous plan is "(outdated|unchanged)"$`, c.previous)
 	sc.Step(`^run "(\w+)" has no native comment on request (\d+)$`, c.noRunComment)
 	sc.Step(`^comment requests "([^"]+)" have no native comments$`, c.absent)
-	sc.Step(`^unlabelled run "(\w+)" has real stored planning output and no native comment$`, c.silent)
+	harness.ProcessOnly(sc, `^unlabelled run "(\w+)" has real stored planning output and no native comment$`, c.silent)
 	sc.Step(`^run "(\w+)" has an oversized native comment tail on request (\d+)$`, c.oversized)
 }
 
@@ -290,7 +294,7 @@ func (c *commentSteps) sendRequest(ctx context.Context, id int, action, commit, 
 		err := c.w.Row(
 			ctx,
 			`SELECT state='dispatched' FROM vcs_deliveries WHERE account_id=$1 AND integration_id=$2 AND delivery_id=$3`,
-			[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(c.fixture.integration), deliveryID},
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(c.fixture.integration), deliveryID},
 			&dispatched,
 		)
 		return dispatched, err
@@ -302,7 +306,7 @@ func (c *commentSteps) eligible(ctx context.Context, want []string, _ string) er
 		var raw []byte
 		err := c.w.Row(ctx, `SELECT coalesce(jsonb_agg(provider_id ORDER BY provider_id),'[]'::jsonb)
    FROM pull_requests WHERE account_id=$1 AND integration_id=$2 AND namespace=$3 AND repository='infra' AND state='open' AND head_sha=$4`,
-			[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(c.fixture.integration), c.fixture.namespace, c.w.IDs["seed"]}, &raw)
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(c.fixture.integration), c.fixture.namespace, c.w.IDs["seed"]}, &raw)
 		if err != nil {
 			return false, err
 		}
@@ -380,7 +384,7 @@ func (c *commentSteps) settled(ctx context.Context, run string) error {
    SELECT 1 FROM event_consumptions c WHERE c.account_id=e.account_id AND c.event_id=e.id AND c.consumer='events.sinks')),false),
    (SELECT count(*) FROM jobs j WHERE j.account_id=$1 AND j.state<>'succeeded' AND
     ((j.kind='events.consume' AND j.payload->>'consumer'='events.sinks') OR j.kind LIKE 'vcs.report_%'))
-   FROM events e WHERE e.account_id=$1 AND e.kind='run_updated' AND e.subject_kind='run' AND e.subject_id=$2`, []any{harness.UUIDOf(harness.Home.Account), c.w.IDs[run]}, &events, &consumed, &pending)
+   FROM events e WHERE e.account_id=$1 AND e.kind='run_updated' AND e.subject_kind='run' AND e.subject_id=$2`, []any{harness.UUIDOf(harness.AccountAdmin.Account), c.w.IDs[run]}, &events, &consumed, &pending)
 		return events > 0 && consumed && pending == 0, err
 	})
 }
@@ -390,7 +394,7 @@ func (c *commentSteps) retried(ctx context.Context, run string) error {
 	if err := c.w.Row(ctx, `SELECT count(*) FROM jobs j JOIN vcs_pr_comments c
   ON c.account_id=j.account_id AND j.payload->>'id'=c.binding->>'id'
   WHERE c.account_id=$1 AND c.run_id=$2 AND j.kind='vcs.report_comment' AND j.state='succeeded' AND j.attempt>=2
-  AND c.reported_revision=c.revision AND c.reference->>'id'<>''`, []any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(c.w.IDs[run])}, &count); err != nil {
+  AND c.reported_revision=c.revision AND c.reference->>'id'<>''`, []any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(c.w.IDs[run])}, &count); err != nil {
 		return err
 	}
 	if count == 0 {
@@ -537,7 +541,7 @@ func (c *commentSteps) silent(ctx context.Context, run string) error {
 	if err := c.w.Row(
 		ctx,
 		`SELECT count(*) FROM vcs_pr_comments WHERE account_id=$1 AND run_id=$2`,
-		[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(c.w.IDs[run])},
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(c.w.IDs[run])},
 		&count,
 	); err != nil {
 		return err

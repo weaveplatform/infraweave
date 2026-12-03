@@ -15,7 +15,7 @@ Feature: A long phase's OIDC federation token is refreshed
   and 403 feature-not-in-tier once the account's tier no longer includes
   oidc-federation. Each stack's hooks print a token with its dots
   replaced by commas, which the masker does not match, so the scenario
-  reads it. The home key is space-admin on the account's top space.
+  reads it. The accountAdmin key is space-admin on the account's top space.
   Stacks live in legacy; the repository's configuration has a
   terraform_data resource alone, so no provider is downloaded.
   ref: decision 0006
@@ -25,7 +25,7 @@ Feature: A long phase's OIDC federation token is refreshed
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database, with an operator key and federation tokens lasting "15m15s"
     And the operator key is exchanged through A for token "op"
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:
@@ -139,6 +139,6 @@ Feature: A long phase's OIDC federation token is refreshed
     And it answers 200
     And token "rt" sends "POST /worker/v1/runs/{run}/reports" with '{"event":"started","state":"INITIALIZING","stateVersion":3}' through B
     And it answers 200
-    When token "op" gives the home organization a copy of the tier "Business" without "oidc-federation", with billing on, through A
+    When token "op" gives the accountAdmin organization a copy of the tier "Business" without "oidc-federation", with billing on, through A
     And token "rt" sends "POST /worker/v1/runs/{run}/oidc-token" through A
     Then it answers a 403 problem "feature-not-in-tier"

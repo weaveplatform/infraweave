@@ -36,11 +36,11 @@ func (s *grantViewSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^(the browser|token "\w+") asks for the suggestions of the `+views+
 		` with access to the space "([^"]+)"`+mode+` through ([AB])$`, s.suggest)
 	sc.Step(`^the answer lists (\d+) holders?$`, s.count)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the holder "([^"]+)" holds the role "([a-z0-9-]+)" on the space "([^"]+)" as (RESIDENT|PROPAGATED|INHERITED)(?: (by its own read|through the binding "[^"]+"))?$`,
 		s.holds,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the holder "([^"]+)" holds the role "([a-z0-9-]+)" through (\d+) live sessions?$`,
 		s.sessions,
 	)

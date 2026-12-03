@@ -1,25 +1,10 @@
 {
   "base": "alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf",
   "cohorts": {
-    "ansible": [
-      {
-        "version": "2.20.12"
-      },
-      {
-        "version": "2.21.7"
-      }
-    ],
-    "opentofu": [
-      {
-        "sha256": {
-          "tofu_1.12.13_linux_amd64.zip": "4414965d848085690a5fde0a22a5d5d66eb02023054ac70f8d4bbf4c65f1ef69",
-          "tofu_1.12.13_linux_arm64.zip": "ac8c3ebbd13d9ccdeaa76b10a1116d709b7e393c54d90f06b3e753b5fb7098c4"
-        },
-        "version": "1.12.13"
-      }
-    ]
+    "pulumi": [],
+    "terraform": []
   },
-  "revision": 6,
+  "revision": 7,
   "schema": 1,
   "tools": {
     "ansible": {
@@ -41,10 +26,10 @@
     },
     "pulumi": {
       "sha256": {
-        "pulumi-v3.278.0-linux-arm64.tar.gz": "35de8596e629caf1556ac7560cdbd5b09a07a096dda0e0dd035d09bb5a3287cb",
-        "pulumi-v3.278.0-linux-x64.tar.gz": "bc1b25c6ae82793ba1f0b890b2a6c0d380652694e42e8a2556736071eda9f583"
+        "pulumi-v3.279.0-linux-arm64.tar.gz": "b7072aee58e0310bcd71cd848f8d2340258199d07b4e65657aa2d22ab598fbd9",
+        "pulumi-v3.279.0-linux-x64.tar.gz": "4aefe85aec249a7bfe6b6e49b89563cad2405b67eae91e2e45c6b1ce735d54b0"
       },
-      "version": "3.278.0"
+      "version": "3.279.0"
     },
     "terraform": {
       "previous": {
@@ -55,10 +40,10 @@
         "version": "1.6.6"
       },
       "sha256": {
-        "terraform_1.17.2_linux_amd64.zip": "e6f16b2f0b137ee5729caa8c4e79a3bae4ee261acd198a1fcfa8584a6296605b",
-        "terraform_1.17.2_linux_arm64.zip": "858e08c181a76b6b223e8c767a8e983922eebe2d062db949a2de66ce040c368c"
+        "terraform_1.17.3_linux_amd64.zip": "c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510",
+        "terraform_1.17.3_linux_arm64.zip": "f776c79bfd8ab9c2ddef36a2a2c27b8b44f9cd0ab56f7e6ce1e39e5884a985db"
       },
-      "version": "1.17.2"
+      "version": "1.17.3"
     },
     "terragrunt": {
       "sha256": {

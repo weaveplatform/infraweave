@@ -55,24 +55,24 @@ type discoverySteps struct {
 }
 
 func (d *discoverySteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^two infraweave servers, A and B, on one database, with the federation issuer "([^"]+)"(?: and the JWKS URI "([^"]+)")?$`,
+	harness.ProcessOnly(sc, `^two infraweave servers, A and B, on one database, with the federation issuer "([^"]+)"(?: and the JWKS URI "([^"]+)")?$`,
 		d.withIssuer)
-	sc.Step(`^two infraweave servers, A and B, on one database, with oidc-federation switched off$`, d.switchedOff)
-	sc.Step(`^two infraweave servers, A and B, on one database, with a standard budget of (\d+)$`, d.withBudget)
+	harness.ProcessOnly(sc, `^two infraweave servers, A and B, on one database, with oidc-federation switched off$`, d.switchedOff)
+	harness.ProcessOnly(sc, `^two infraweave servers, A and B, on one database, with a standard budget of (\d+)$`, d.withBudget)
 	sc.Step(`^"(GET|HEAD) ([^"]+)" with no credential through ([AB]) answers cacheable JSON$`, d.cacheable)
 	sc.Step(`^the discovery document names the issuer "([^"]+)", the JWKS URI "([^"]+)" and the algorithm "([A-Z0-9]+)"$`,
 		d.document)
-	sc.Step(`^the JWKS holds exactly the published federation keys and no api-token key$`, d.exactKeys)
+	harness.ProcessOnly(sc, `^the JWKS holds exactly the published federation keys and no api-token key$`, d.exactKeys)
 	sc.Step(`^the JWKS's one federation key is kept as "([\w.]+)"$`, d.keepOnly)
-	sc.Step(`^go-oidc discovers the issuer "([^"]+)" through ([AB])$`, d.discover)
-	sc.Step(`^a token signed by the active (federation|api-token) key (verifies|fails) against the discovered keys$`,
+	harness.ProcessOnly(sc, `^go-oidc discovers the issuer "([^"]+)" through ([AB])$`, d.discover)
+	harness.ProcessOnly(sc, `^a token signed by the active (federation|api-token) key (verifies|fails) against the discovered keys$`,
 		d.verify)
-	sc.Step(`^the active federation key is aged past its lifetime, and authn\.keys\.rotate publishes a next key, kept as "([\w.]+)"$`,
+	harness.ProcessOnly(sc, `^the active federation key is aged past its lifetime, and authn\.keys\.rotate publishes a next key, kept as "([\w.]+)"$`,
 		d.publishNext)
-	sc.Step(`^the next federation key is aged past its publication, and authn\.keys\.rotate promotes it$`, d.promote)
-	sc.Step(`^the retiring federation key's tokens have expired, and authn\.keys\.rotate retires it$`, d.retire)
+	harness.ProcessOnly(sc, `^the next federation key is aged past its publication, and authn\.keys\.rotate promotes it$`, d.promote)
+	harness.ProcessOnly(sc, `^the retiring federation key's tokens have expired, and authn\.keys\.rotate retires it$`, d.retire)
 	sc.Step(`^the JWKS through ([AB]) eventually holds the federation keys "([^"]*)"$`, d.eventuallyHolds)
-	sc.Step(`^the federation key "([\w.]+)" is (next|active|retiring|retired)$`, d.inState)
+	harness.ProcessOnly(sc, `^the federation key "([\w.]+)" is (next|active|retiring|retired)$`, d.inState)
 	sc.Step(`^the federation documents are read with no credential through A and B in turn until the standard budget of (\d+) is spent$`,
 		d.spend)
 }

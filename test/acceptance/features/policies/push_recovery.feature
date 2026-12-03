@@ -11,7 +11,7 @@ Feature: Push policy creation and cancellation recover atomically
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
 
   Scenario Outline: <provider> raced native request and branch push recover one atomic replacement
     Given a "<provider>" plan-comment stack "infra" using "terraform" with labels '[]'

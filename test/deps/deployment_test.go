@@ -49,6 +49,27 @@ func TestUnitDeploymentDecodesTheLabWritersFixtures(t *testing.T) {
 	}
 }
 
+func TestUnitDeploymentPlatformCarriesTheRunSpaceWhenOnboardingNamedIt(t *testing.T) {
+	if space := fixtureDeployment(t, "deployment-multicloud.json").Platform.RunSpace; space != "" {
+		t.Fatalf("a manifest without a run space decoded one: %q", space)
+	}
+	m := asMap(t, fixtureDeployment(t, "deployment-multicloud.json"))
+	m["platform"].(map[string]any)["runSpace"] = "iw-lab-0123456789abcdef0123456789abcdef"
+	d, err := DecodeDeployment(encodeDeployment(t, m))
+	if err != nil || d.Platform.RunSpace != "iw-lab-0123456789abcdef0123456789abcdef" {
+		t.Fatalf("runSpace = %+v, %v", d, err)
+	}
+	if again := asMap(t, d); again["platform"].(map[string]any)["runSpace"] != d.Platform.RunSpace {
+		t.Fatalf("re-encoded platform = %v", again["platform"])
+	}
+	d.Platform.RunSpace = ""
+	if _, present := asMap(t, d)["platform"].(map[string]any)["runSpace"]; present {
+		t.Fatal("an empty run space was written")
+	}
+	m["platform"].(map[string]any)["runSpace"] = 7
+	refuses(t, encodeDeployment(t, m), "platform")
+}
+
 func encodeDeployment(t *testing.T, value any) []byte {
 	t.Helper()
 	raw, err := json.Marshal(value)
@@ -196,6 +217,8 @@ func TestUnitDeploymentRefusesForeignOrIncompleteSections(t *testing.T) {
 		"plain platform URL":    {"deployment-multicloud.json", "platform", func(d *Deployment) { d.Platform.PublicURL = "http://aws.lab.example.test" }},
 		"platform URL path":     {"deployment-multicloud.json", "platform", func(d *Deployment) { d.Platform.PublicURL += "/secret" }},
 		"platform credentials":  {"deployment-multicloud.json", "platform", func(d *Deployment) { d.Platform.PublicURL = "https://secret@aws.example.test" }},
+		"no platform CA":        {"deployment-multicloud.json", "platform", func(d *Deployment) { d.Platform.CAFile = "" }},
+		"relative platform CA":  {"deployment-multicloud.json", "platform", func(d *Deployment) { d.Platform.CAFile = "pki/ca.pem" }},
 		"no organization":       {"deployment-multicloud.json", "platform", func(d *Deployment) { d.Platform.Organization = "" }},
 		"no key files":          {"deployment-multicloud.json", "platform", func(d *Deployment) { d.Platform.KeyFiles = nil }},
 		"relative key file":     {"deployment-multicloud.json", "platform", func(d *Deployment) { d.Platform.KeyFiles["admin"] = "admin.json" }},

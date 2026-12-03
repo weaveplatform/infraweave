@@ -23,7 +23,7 @@ type workerLiveness struct {
 func (w *workerSteps) workerLiveness(ctx context.Context, name string) (workerLiveness, error) {
 	var out workerLiveness
 	err := w.w.Row(ctx, `SELECT last_seen_at,available_at,busy,offline,serial FROM workers
-		WHERE account_id=$1 AND id=$2`, []any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(w.w.IDs[name])},
+		WHERE account_id=$1 AND id=$2`, []any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(w.w.IDs[name])},
 		&out.seen, &out.available, &out.busy, &out.offline, &out.serial)
 	return out, err
 }

@@ -5,8 +5,8 @@ Feature: Runs wait on the external dependencies their push policy names
   one FAILED fails it with a note naming the dependency. One mark resolves
   every run of the account that carries the ID, and needs SPACE_WRITE in the
   space of each one's stack. An ID no run carries is marked too, and once an
-  ID is completed every later mark is refused. The home key is space-admin
-  on the account's top space; the member key holds only the bindings a
+  ID is completed every later mark is refused. The accountAdmin key is space-admin
+  on the account's top space; the noRole key holds only the bindings a
   scenario gives it.
   ref: decision 0008
   ref: decision 0009
@@ -14,7 +14,7 @@ Feature: Runs wait on the external dependencies their push policy names
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a "GitHub" plan-comment stack "infra" using "terraform" with labels '[]'
     And token "h" sends "POST /api/v1/policies" with '{"name":"Wait for CI","type":"GIT_PUSH","body":"package infraweave\ntrack := true\nexternal_dependency contains \"ci-build\"\nexternal_dependency contains \"ci-tests\"\n"}' through A
     And it answers 201
@@ -75,8 +75,8 @@ Feature: Runs wait on the external dependencies their push policy names
 
   @op:runExternalDependencyMarkAsCompleted @case:denial
   Scenario: A caller without write access to a carrying run's space is refused and nothing changes
-    Given the member key is exchanged through A for token "m"
-    And the member key is space-writer on the space "legacy"
+    Given the noRole key is exchanged through A for token "m"
+    And the noRole key is space-writer on the space "legacy"
     When token "m" sends "POST /api/v1/run-external-dependencies/ci-build/complete" with '{"status":"FINISHED"}' through B
     Then it answers a 403 problem "forbidden"
     When token "h" sends "GET /api/v1/runs/{run}" through A

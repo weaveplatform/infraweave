@@ -23,15 +23,15 @@ type purgeSteps struct {
 }
 
 func (p *purgeSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the account "([a-z0-9-]+)" holds a stack with a run, a context with elements attached to it, and an account limit$`,
 		p.holds,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^no stack, run, context or limit of the account "([a-z0-9-]+)" remains, and its organization's entitlement does$`,
 		p.accountPurged,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^no stack, run, context, limit or entitlement of the account "([a-z0-9-]+)" or its organization remains$`,
 		p.organizationPurged,
 	)

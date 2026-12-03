@@ -14,9 +14,9 @@ Feature: Personal API keys
 
   Background:
     Given two infraweave servers, A and B, on one database, with an operator key
-    And the home key is exchanged through A for token "h"
-    And the home account's member has a browser session, admitted to home alone
-    And the home account's member is "alice"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the accountAdmin account's member is "alice"
 
   @op:personalApiKeyCreate @op:personalApiKeys @op:personalApiKeysCount @op:personalApiKeyDisable @op:managedUserPersonalApiKeys @case:success @case:failure
   Scenario: A member creates a personal key, which the account lists, counts and disables
@@ -50,7 +50,7 @@ Feature: Personal API keys
 
   @op:personalApiKeys @op:personalApiKeysCount @op:personalApiKeyDisable @case:denial
   Scenario: Another account sees none of an account's personal keys, and only people disable them
-    Given the sibling key is exchanged through A for token "s"
+    Given the otherAccount key is exchanged through A for token "s"
     When the browser sends "POST /api/v1/personal-api-keys" with '{"name":"laptop"}' through A
     Then the answer's key is the key "laptop"
     When token "s" sends "GET /api/v1/personal-api-keys" through B
@@ -64,7 +64,7 @@ Feature: Personal API keys
 
   @op:personalApiKeyCreate @op:managedUserDelete @case:success @case:denial
   Scenario: A personal key's token acts as its owner in its account alone, until the owner is removed
-    Given the sibling key is exchanged through A for token "s"
+    Given the otherAccount key is exchanged through A for token "s"
     When the browser sends "POST /api/v1/personal-api-keys" with '{"name":"laptop"}' through A
     Then the answer's key is the key "laptop"
     And the key "laptop" exchanges through B for token "p"

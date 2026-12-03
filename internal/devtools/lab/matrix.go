@@ -38,8 +38,13 @@ func newMatrix() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "matrix",
 		Short: "Print the acceptance CI matrix as compact JSON",
-		Long: "matrix prints the GitHub Actions matrix of the acceptance shards, native and\n" +
-			"every pull request partition, as test/acceptance/cmd/fips-matrix prints it.",
+		Long: "matrix prints the GitHub Actions matrix of the acceptance shards as one line of\n" +
+			"JSON, {\"include\": [...]}: native first, then every pull request partition of\n" +
+			"test/lab/suites/partitions.yaml in placement order, each with a 75-minute job\n" +
+			"budget, byte for byte as test/acceptance/cmd/fips-matrix prints it. It reads the\n" +
+			"embedded suite files alone and writes nothing.",
+		Example: "  infraweave-lab matrix\n" +
+			"  infraweave-lab matrix --fips",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := catalog(cmd)
@@ -54,6 +59,10 @@ func newMatrix() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().Bool("fips", false, "print the matrix of the certified FIPS jobs")
+	cmd.Flags().Bool("fips", false, "Print the matrix of the certified FIPS jobs.\n"+
+		"Values: true or false. The FIPS jobs run the same shards, so the matrix is the same.\n"+
+		"Default: false.\n"+
+		"When: where a workflow builds the FIPS jobs; it is the fips setting, so\n"+
+		"INFRAWEAVE_LAB_FIPS or fips in --config sets it too.")
 	return cmd
 }

@@ -9,7 +9,7 @@ Feature: Push policy locks join new run creation
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
 
   Scenario Outline: <provider> commits a policy lock and matching unlock with its runs
     Given a "<provider>" plan-comment stack "infra" using "terraform" with labels '[]'

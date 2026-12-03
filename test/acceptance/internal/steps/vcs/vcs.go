@@ -32,13 +32,13 @@ func (v *vcsSteps) register(sc *godog.ScenarioContext) {
 		`^token "(\w+)" eventually reads the stack "([a-z0-9-]+)" tracking the commit kept as "(\w+)" through ([AB])$`,
 		v.eventually,
 	)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^an? ([A-Z_]+) integration "([^"]+)" in the space "([^"]+)"( as the default)? is kept as "(\w+)"$`,
 		v.integration,
 	)
 }
 
-// integration writes an integration of the home account as the vcs
+// integration writes an integration of the accountAdmin account as the vcs
 // domain stores one, its credential and webhook secret sealed, since no
 // operation creates one yet, and keeps its ID as key.
 func (v *vcsSteps) integration(ctx context.Context, provider, name, space, isDefault, key string) error {
@@ -47,7 +47,7 @@ func (v *vcsSteps) integration(ctx context.Context, provider, name, space, isDef
 		return err
 	}
 	defer pool.Close()
-	acct, id := harness.UUIDOf(harness.Tenants["home"].Account), kernel.NewULID()
+	acct, id := harness.UUIDOf(harness.AccountAdmin.Account), kernel.NewULID()
 	sealed := make([][]byte, 2)
 	for i, col := range []string{"credentials_sealed", "webhook_secret_sealed"} {
 		c := crypt.Column{Table: "vcs_integrations", Name: col, Key: []string{"account_id", "id"}}

@@ -44,7 +44,7 @@ func (w *workerSteps) spec() (wire.RunSpec, error) {
 }
 
 // account checks that the last answer, a run's specification, names the
-// run kept as run and its account, the home account, and keeps the
+// run kept as run and its account, the accountAdmin account, and keeps the
 // account's ID as name, for a step that builds the key of an object the
 // run stores as a runner does.
 func (w *workerSteps) account(run, name string) error {
@@ -52,9 +52,9 @@ func (w *workerSteps) account(run, name string) error {
 	if err != nil {
 		return err
 	}
-	if s.Run.Id != w.w.IDs[run] || s.Run.Account != harness.Home.Account {
+	if s.Run.Id != w.w.IDs[run] || s.Run.Account != harness.AccountAdmin.Account {
 		return fmt.Errorf("%w: the specification names the run %s of the account %q, want %s of %s",
-			harness.ErrStep, s.Run.Id, s.Run.Account, w.w.IDs[run], harness.Home.Account)
+			harness.ErrStep, s.Run.Id, s.Run.Account, w.w.IDs[run], harness.AccountAdmin.Account)
 	}
 	w.w.IDs[name] = s.Run.Account
 	return nil

@@ -36,24 +36,24 @@ type operatorSteps struct {
 }
 
 func (o *operatorSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^two infraweave servers, A and B, on one database, with an operator key$`, o.servers)
-	sc.Step(`^two infraweave servers, A and B, on one database, with an operator key and worker sessions lasting "([^"]+)"$`,
+	harness.ProcessOnly(sc, `^two infraweave servers, A and B, on one database, with an operator key$`, o.servers)
+	harness.ProcessOnly(sc, `^two infraweave servers, A and B, on one database, with an operator key and worker sessions lasting "([^"]+)"$`,
 		func(ctx context.Context, lifetime string) error {
 			auth := harness.OperatorAuth()
 			auth["tokens"] = map[string]any{"worker": map[string]any{"ttl": lifetime}}
 			o.w.Settings["auth"] = auth
 			return o.w.TwoReplicas(ctx)
 		})
-	sc.Step(`^two infraweave servers, A and B, on one database, with an operator key and federation tokens lasting "([^"]+)"$`,
+	harness.ProcessOnly(sc, `^two infraweave servers, A and B, on one database, with an operator key and federation tokens lasting "([^"]+)"$`,
 		func(ctx context.Context, lifetime string) error {
 			auth := harness.OperatorAuth()
 			auth["tokens"] = map[string]any{"federation": map[string]any{"ttl": lifetime}}
 			o.w.Settings["auth"] = auth
 			return o.w.TwoReplicas(ctx)
 		})
-	sc.Step(`^the password "([^"]+)" hashed by infraweave auth hash-password$`, o.hashPassword)
+	harness.ProcessOnly(sc, `^the password "([^"]+)" hashed by infraweave auth hash-password$`, o.hashPassword)
 	sc.Step(`^the hash verifies "([^"]+)" and not "([^"]+)"$`, o.verifies)
-	sc.Step(`^the operator key is exchanged through ([AB]) for token "(\w+)"$`, o.exchange)
+	harness.ProcessOnly(sc, `^the operator key is exchanged through ([AB]) for token "(\w+)"$`, o.exchange)
 	sc.Step(
 		`^token "(\w+)" creates the organization "([a-z-]+)" with the account "([a-z-]+)" and the break-glass login "([^"]+)" through ([AB])$`,
 		o.create,
@@ -73,7 +73,7 @@ func (o *operatorSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^token "(\w+)" removes the break-glass credential of "([a-z-]+)" through ([AB])$`,
 		o.deleteBreakGlass)
 	sc.Step(`^token "(\w+)" deletes the organization "([a-z-]+)" through ([AB])$`, o.delete)
-	sc.Step(
+	harness.ProcessOnly(sc,
 		`^the trail of "([a-z-]+)" holds "([a-z_.]+)", "([a-z_.]+)", "([a-z_.]+)" and "([a-z_.]+)" by the operator$`,
 		func(ctx context.Context, slug, a, b, c, d string) error { return o.trail(ctx, slug, a, b, c, d) },
 	)
@@ -102,7 +102,7 @@ func (o *operatorSteps) hashPassword(ctx context.Context, password string) error
 		return err
 	}
 	cmd := exec.CommandContext(ctx, bin, "auth", "hash-password")
-	cmd.Env = append(os.Environ(), "GOCOVERDIR="+o.w.Suite.CoverDir, "GODEBUG=fips140=only")
+	cmd.Env = append(os.Environ(), "GOCOVERDIR="+o.w.CoverDir, "GODEBUG=fips140=only")
 	cmd.Stdin = strings.NewReader(password + "\n")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

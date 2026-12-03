@@ -11,13 +11,13 @@ Feature: A stack's non-current state versions are deleted once their retention h
   server's clock cannot be moved, so time passes for a stack's versions by
   moving their creation back, and the task then falls due. The scenario
   is the worker of stack infra's runs, as in the backend feature, and the
-  home key is space-admin on the account's top space.
+  accountAdmin key is space-admin on the account's top space.
   ref: decisions 0010, 0011 and 0016, DV-036
 
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database, with the settings '{"state":{"noncurrent_retention":"1h"}}'
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:
@@ -97,4 +97,4 @@ Feature: A stack's non-current state versions are deleted once their retention h
     Then it answers a 404 problem "not-found"
     When token "h" sends "POST /api/v1/stacks/infra/managed-state-rollback" with '{"managedStateVersionId":"{r1}"}' through A
     Then it answers a 404 problem "not-found"
-    And the audit trail holds 0 rollbacks of the stack "infra" by the home key
+    And the audit trail holds 0 rollbacks of the stack "infra" by the accountAdmin key

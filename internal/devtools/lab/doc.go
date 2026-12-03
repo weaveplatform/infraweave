@@ -19,8 +19,11 @@
 //     its platform's deployment, and native, of kind packages, as make
 //     accept-native does or over the acc packages of --plan; --features
 //     runs exactly the listed feature files, --tags narrows the scenarios,
-//     and --fips and --stress set what the Makefile sets (the subpackage
-//     scenario);
+//     --record-features writes the run's feature map, features.json, into
+//     the run directory (the subpackage featuremap), and --fips and
+//     --stress set what the Makefile sets (the subpackage scenario);
+//   - maps features -o features.json <fragment>... joins the partitions'
+//     recorded feature maps into one (the subpackage featuremap);
 //   - up <suite> provisions the suite's platform, or --platform's, into a
 //     new or empty --directory and writes its deployment manifest,
 //     removing what it applied when it fails; down --directory removes
@@ -31,8 +34,9 @@
 //     the first that fails, and, for a deployment with a cluster, the
 //     cluster control the acceptance suite attaches with; down and verify
 //     use the platform the manifest names as having deployed it;
-//   - controls <suite> provisions two owners' deployments of a kubecluster
-//     suite into a new or empty --directory and proves its ownership and
+//   - controls prints its help; controls kubernetes provisions two
+//     owners' deployments of the kubernetes suite on platform kubecluster
+//     into a new or empty --directory and proves its ownership and
 //     readiness failure controls, destroying both on every exit path and
 //     writing controls.json (the subpackage kubecluster);
 //   - progress <directory> prints the acceptance progress traces under the
@@ -53,10 +57,10 @@
 // Settings come from flag > INFRAWEAVE_LAB_* environment > the --config
 // YAML file, decoded strictly; plan's sit under plan, so --base,
 // INFRAWEAVE_LAB_PLAN_BASE and plan.base in the file are one setting, and
-// the flags of tunnel, app, tls and password sit under their command's
+// the flags of tunnel, app, tls, password and maps sit under their command's
 // name, so tunnel url's --session-directory is tunnel.session-directory.
-// up, down, verify and controls share run's section: their --directory
-// and --platform are run.directory and run.platform, and the
+// up, down, verify and controls kubernetes share run's section: their
+// --directory and --platform are run.directory and run.platform, and the
 // dockerservices and kubecluster platforms' --root, --terraform and
 // --docker, which all five take, are run.root, run.terraform and
 // run.docker.
@@ -65,9 +69,15 @@
 // and evidence hold the run directory's records and what may be published
 // from it; command runs an external command within its bound, terraform
 // runs one owned Terraform stage, and kube reads, diagnoses and cleans a
-// suite's Kubernetes cluster. platform is what a suite runs on, and run's
-// Registry holds containers, dockerservices and kubecluster, the
-// subpackages of those names.
+// suite's Kubernetes cluster. onboard creates and removes a deployed
+// platform's lab organizations, accounts, run space and keys through its
+// public API. platform is what a suite runs on, and run's Registry holds
+// containers, dockerservices and kubecluster, the subpackages of those
+// names. Every command's help says what each flag does, its values, its
+// default and when to use it, and the design document describes every
+// command; help_test.go holds both to the command tree.
+//
+// ref: docs/testing/infraweave-lab.md
 //
 // # Input and output
 //
@@ -79,7 +89,7 @@
 // holding the working directory, writes coverage to cover/accept or
 // cover/native, or below the run directory, and the log and result.json
 // to the run directory, by default test/acceptance/out/lab/<suite>; on a
-// platform that provisions, run, up, down, verify and controls run
+// platform that provisions, run, up, down, verify and controls kubernetes run
 // Terraform and Docker, and kubectl after a cluster's failure, and write
 // the platform's records to that directory; progress reads trace
 // files. The tunnel, app and tls commands write the
@@ -91,10 +101,10 @@
 //
 // cobra and viper for the command line and its settings, yaml.v3 to print
 // a suite, test/lab/suite for the suites and partitions, the subpackages
-// plan, scenario, platform, containers, dockerservices, kubecluster,
-// journal, evidence,
-// trace, tunnel, githubapp, pki and password for their commands, test/deps
-// for the deployment manifest, and internal/platform/buildinfo for the
+// plan, scenario, featuremap, platform, containers, dockerservices,
+// kubecluster, journal, evidence, trace, tunnel, githubapp, pki and
+// password for their commands, test/deps for the deployment manifest, and
+// internal/platform/buildinfo for the
 // version. tools/infraweave-lab runs
 // Execute. It may import test/deps and test/lab/suite and nothing else
 // under test/.

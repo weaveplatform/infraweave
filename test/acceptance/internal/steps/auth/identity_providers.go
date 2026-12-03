@@ -15,7 +15,7 @@ import (
 )
 
 // providerSteps drive the Organization tag's identity providers as the
-// browser of the home organization's member, and read what the database
+// browser of the accountAdmin organization's member, and read what the database
 // holds of them. A provider the scenario names is {name} in a path or
 // body once its creation's answer names its ID.
 type providerSteps struct{ w *harness.World }
@@ -23,16 +23,16 @@ type providerSteps struct{ w *harness.World }
 func (p *providerSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer is the identity provider "(\w+)"$`, p.remember)
 	sc.Step(`^the answer lists the identity providers "([^"]*)"$`, p.lists)
-	sc.Step(`^the answer's settings hold "([^"]+)" as '([^']*)'$`, p.setting)
-	sc.Step(
+	harness.ProcessOnly(sc, `^the answer's settings hold "([^"]+)" as '([^']*)'$`, p.setting)
+	harness.ProcessOnly(sc,
 		`^the browser's session signed in through the identity provider "(\w+)" as "([^"]+)"$`,
 		p.signedIn,
 	)
-	sc.Step(`^the identity provider "(\w+)" holds (\d+) identit(?:y|ies)$`, p.identities)
-	sc.Step(`^the browser's session is refused through ([AB]) within a second$`, p.refused)
-	sc.Step(`^the identity provider "(\w+)"'s secret is sealed, never "([^"]+)"$`, p.sealed)
+	harness.ProcessOnly(sc, `^the identity provider "(\w+)" holds (\d+) identit(?:y|ies)$`, p.identities)
+	harness.ProcessOnly(sc, `^the browser's session is refused through ([AB]) within a second$`, p.refused)
+	harness.ProcessOnly(sc, `^the identity provider "(\w+)"'s secret is sealed, never "([^"]+)"$`, p.sealed)
 	sc.Step(`^no answer of the scenario names "([^"]+)"$`, p.namesNot)
-	sc.Step(`^the home organization's trail holds (\d+) "([a-z_.]+)" entr(?:y|ies)$`, p.trail)
+	harness.ProcessOnly(sc, `^the accountAdmin organization's trail holds (\d+) "([a-z_.]+)" entr(?:y|ies)$`, p.trail)
 	sc.Step(
 		`^the browser's "([A-Z]+) ([^"]+)" with '([^']*)' through ([AB]) eventually answers a (\d+) problem "([a-z-]+)"$`,
 		p.eventually,
@@ -101,7 +101,7 @@ func (p *providerSteps) setting(name, want string) error {
 	return nil
 }
 
-// signedIn makes the browser's session, the home account's member's, one
+// signedIn makes the browser's session, the accountAdmin account's member's, one
 // signed in through the provider as subject, with the member's identity at
 // the provider, as a sign-in through it writes them.
 func (p *providerSteps) signedIn(ctx context.Context, name, subject string) error {
@@ -110,7 +110,7 @@ func (p *providerSteps) signedIn(ctx context.Context, name, subject string) erro
 			VALUES ('%[1]s', '%[2]s', '%[3]s', %[4]s);
 		UPDATE sessions SET identity_provider_id = '%[3]s', idp_subject = %[4]s
 			WHERE id = '%[5]s'`,
-		harness.UUIDOf(harness.Home.Org), harness.UUIDOf(harness.MemberID),
+		harness.UUIDOf(harness.AccountAdmin.Org), harness.UUIDOf(harness.MemberID),
 		harness.UUIDOf(p.w.IDs[name]), harness.Literal(subject),
 		harness.UUIDOf(harness.MemberSession)))
 	return err
@@ -169,12 +169,12 @@ func (p *providerSteps) namesNot(text string) error {
 	return nil
 }
 
-// trail checks how many entries of action the home organization's trail
+// trail checks how many entries of action the accountAdmin organization's trail
 // holds.
 func (p *providerSteps) trail(ctx context.Context, want int, action string) error {
 	n, err := p.w.Number(ctx, fmt.Sprintf(`SELECT count(*) FROM organization_audit_trail_entries
 		WHERE organization_id = '%s' AND action = %s`,
-		harness.UUIDOf(harness.Home.Org), harness.Literal(action)))
+		harness.UUIDOf(harness.AccountAdmin.Org), harness.Literal(action)))
 	if err != nil {
 		return err
 	}

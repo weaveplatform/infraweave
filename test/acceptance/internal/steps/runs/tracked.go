@@ -20,12 +20,12 @@ type trackedSteps struct {
 }
 
 func (t *trackedSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^the outbox holds the run "(\w+)"'s run_updated events of the states "([^"]*)"$`,
+	harness.ProcessOnly(sc, `^the outbox holds the run "(\w+)"'s run_updated events of the states "([^"]*)"$`,
 		t.events)
-	sc.Step(`^the current state version is the run "(\w+)"'s, with the serial and lineage its `+
+	harness.ProcessOnly(sc, `^the current state version is the run "(\w+)"'s, with the serial and lineage its `+
 		`([A-Z_]+) log names after "`+pulled+`", as token "(\w+)" reads it through ([AB])$`,
 		t.current)
-	sc.Step(`^the run "(\w+)" kept its stack's output "(\w+)" with (a|no) sealed value$`, t.kept)
+	harness.ProcessOnly(sc, `^the run "(\w+)" kept its stack's output "(\w+)" with (a|no) sealed value$`, t.kept)
 }
 
 // kept checks whether the output name the run kept as run wrote to its

@@ -19,7 +19,7 @@ Feature: A worker assumes its runs' AWS roles itself
   arn:aws:iam::333333333333:role/launcher; the launcher reaches it
   through AWS_ENDPOINT_URL_STS. Each hook prints the SHA-256 of the four
   variables, which the scenario compares with the credentials the fake
-  issued. The home key is space-admin on the account's top space; stacks
+  issued. The accountAdmin key is space-admin on the account's top space; stacks
   live in legacy, keep their state in infraweave and run on the pool,
   whose launcher is real.
   ref: decision 0006
@@ -30,7 +30,7 @@ Feature: A worker assumes its runs' AWS roles itself
     And the launchers hold AWS credentials of the identity "arn:aws:iam::333333333333:role/launcher"
     And the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:

@@ -8,7 +8,7 @@ Feature: OAuth consent and grants follow the account's LOGIN admission
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" sends "POST /api/v1/policies" with '{"name":"OAuth entry","type":"LOGIN","body":"package infraweave\nallow if { not input.session.member; input.session.teams == [\"upstream\"] }\nroles[\"legacy\"][\"space-reader\"] if { true }\nteam contains \"effective\" if { true }\n"}' through A
     And it answers 201
     And the answer's id names "guard"
@@ -21,7 +21,7 @@ Feature: OAuth consent and grants follow the account's LOGIN admission
 
   @op:authOAuthRequestApprove @case:success
   Scenario: LOGIN admits an unmanaged organization member through consent, redemption and refresh
-    When the browser approves the request for the home account through A
+    When the browser approves the request for the accountAdmin account through A
     Then the browser is sent to "http://127.0.0.1/callback" with a code and the client's state
     When the browser logs out through B
     When the client redeems the code through B
@@ -34,7 +34,7 @@ Feature: OAuth consent and grants follow the account's LOGIN admission
 
   @op:authOAuthRequestApprove @case:denial
   Scenario: A policy changed after consent refuses redemption without consuming the code
-    When the browser approves the request for the home account through B
+    When the browser approves the request for the accountAdmin account through B
     Then the browser is sent to "http://127.0.0.1/callback" with a code and the client's state
     When token "h" sends "PUT /api/v1/policies/{guard}" with '{"name":"OAuth now refused","body":"package infraweave\ndeny := true\n"}' through A
     Then it answers 200

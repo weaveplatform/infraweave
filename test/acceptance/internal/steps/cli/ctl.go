@@ -25,18 +25,18 @@ type ctlSteps struct {
 }
 
 func (c *ctlSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(
-		`^infraweavectl's profile "(\w+)" holds ([AB])'s endpoint and the (operator|home|member) key$`,
+	harness.ProcessOnly(sc,
+		`^infraweavectl's profile "(\w+)" holds ([AB])'s endpoint and the (operator|accountAdmin|noRole) key$`,
 		c.profile,
 	)
-	sc.Step(`^infraweavectl's profile "(\w+)" holds ([AB])'s endpoint and token "(\w+)"$`,
+	harness.ProcessOnly(sc, `^infraweavectl's profile "(\w+)" holds ([AB])'s endpoint and token "(\w+)"$`,
 		c.tokenProfile)
-	sc.Step(`^infraweavectl whoami prints the claims of an operator token$`, c.whoami)
-	sc.Step(`^infraweavectl version names infraweavectl$`, c.version)
-	sc.Step(`^infraweavectl "([^"]+)" prints JSON holding '([^']*)'$`, c.prints)
-	sc.Step(`^infraweavectl "([^"]+)" prints '([^']*)'$`, c.printsExactly)
-	sc.Step(
-		`^infraweavectl "([^"]+)"( with the home key)? fails with a (\d+) problem "([a-z-]+)"(?: naming the action "([A-Z_]+)")?$`,
+	harness.ProcessOnly(sc, `^infraweavectl whoami prints the claims of an operator token$`, c.whoami)
+	harness.ProcessOnly(sc, `^infraweavectl version names infraweavectl$`, c.version)
+	harness.ProcessOnly(sc, `^infraweavectl "([^"]+)" prints JSON holding '([^']*)'$`, c.prints)
+	harness.ProcessOnly(sc, `^infraweavectl "([^"]+)" prints '([^']*)'$`, c.printsExactly)
+	harness.ProcessOnly(sc,
+		`^infraweavectl "([^"]+)"( with the accountAdmin key)? fails with a (\d+) problem "([a-z-]+)"(?: naming the action "([A-Z_]+)")?$`,
 		c.fails,
 	)
 }
@@ -56,7 +56,7 @@ func (c *ctlSteps) run(ctx context.Context, stdin string, env []string, args ...
 			cmd.Env = append(cmd.Env, e)
 		}
 	}
-	cmd.Env = append(append(cmd.Env, "GOCOVERDIR="+w.Suite.CoverDir), env...)
+	cmd.Env = append(append(cmd.Env, "GOCOVERDIR="+w.CoverDir), env...)
 	cmd.Stdin = strings.NewReader(stdin)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -183,8 +183,8 @@ func (c *ctlSteps) fails(ctx context.Context, command, homeKey, code, slug, acti
 	var env []string
 	if homeKey != "" {
 		env = []string{
-			"INFRAWEAVECTL_API_KEY=" + harness.Home.Key,
-			"INFRAWEAVECTL_API_KEY_SECRET=" + harness.Home.Secret(),
+			"INFRAWEAVECTL_API_KEY=" + harness.AccountAdmin.Key,
+			"INFRAWEAVECTL_API_KEY_SECRET=" + harness.AccountAdmin.Secret(),
 		}
 	}
 	out, runErr := c.run(ctx, "", env, strings.Fields(command)...)

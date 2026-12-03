@@ -104,14 +104,22 @@ type WorkerHosting struct {
 }
 
 // DeployedPlatform is the platform a managed cloud suite deployed and the
-// organization and account onboarding created on it. KeyFiles names each
-// tenant's private API key file; a key never appears in the manifest.
+// organization and account onboarding created on it. CAFile is the
+// certificate authority its public URL is verified against beside the
+// system roots. KeyFiles names each tenant's private API key file; a key
+// never appears in the manifest.
 type DeployedPlatform struct {
 	Provider     string            `json:"provider"`
 	PublicURL    string            `json:"publicUrl"`
+	CAFile       string            `json:"caFile"`
 	Organization string            `json:"organization"`
 	Account      string            `json:"account"`
 	KeyFiles     map[string]string `json:"keyFiles"`
+	// RunSpace is the ID of the space onboarding created under the
+	// account's top space for the run; every stack, pool and context the
+	// run creates goes in it. A manifest without one leaves the harness to
+	// take the top space the API lists.
+	RunSpace string `json:"runSpace,omitempty"`
 }
 
 // VCSLab is where a vcs suite's provider delivers webhooks to the run:
@@ -339,6 +347,9 @@ func (d *Deployment) validatePlatform(cloud string) error {
 	u, err := url.Parse(p.PublicURL)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
 		return sectionError(sectionPlatform, "public URL is not an HTTPS origin")
+	}
+	if !absolute(p.CAFile) {
+		return sectionError(sectionPlatform, "CA file is not an absolute path")
 	}
 	if p.Organization == "" || p.Account == "" {
 		return sectionError(sectionPlatform, "organization or account is missing")

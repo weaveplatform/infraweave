@@ -21,7 +21,7 @@ Feature: Scheduling, drift detection and stack dependencies deliver together
   detection, whose fires create nothing and move to the next cron time. A
   schedule or drift detection "falls due" when its next fire time is set
   to now, so a scenario reaches a cron time without waiting for it. The
-  release indexes serve the recorded fixtures; the home key is
+  release indexes serve the recorded fixtures; the accountAdmin key is
   space-admin on the account's top space.
   ref: decision 0011
   ref: decision 0016
@@ -31,7 +31,7 @@ Feature: Scheduling, drift detection and stack dependencies deliver together
   Background:
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database, with an operator key and the settings '{"worker":{"public_pool":{"enabled":true}}}'
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
     And a Gitea repository "infra" with the files:

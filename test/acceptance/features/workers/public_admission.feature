@@ -6,8 +6,8 @@ Feature: Public execution admission preserves shared pool restrictions
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
-    And the member key is exchanged through B for token "m"
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through B for token "m"
     And a Gitea repository "infra" with the files:
       | main.tf | terraform {} |
     And the head of "main" of "infra" is kept as "seed"
@@ -26,7 +26,7 @@ Feature: Public execution admission preserves shared pool restrictions
 
   @op:runPrioritySet @case:denial
   Scenario: Public priority restrictions preserve authorization before validation
-    Given the member key is space-reader on the space "legacy"
+    Given the noRole key is space-reader on the space "legacy"
     When token "m" sends "POST /api/v1/stacks/infra/runs/{publicrun}/priority-set" with '{"preset":"high"}' through B
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"RUN_PRIORITIZE_SET"'

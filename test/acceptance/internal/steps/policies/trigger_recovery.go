@@ -13,10 +13,10 @@ import (
 
 func registerTriggerRecovery(sc *godog.ScenarioContext, w *harness.World) {
 	s := triggerRecovery{w: w}
-	sc.Step(`^the trigger fixture pauses queue (claim|completion)$`, s.pause)
-	sc.Step(`^both trigger replicas die at the queue boundary for source "(\w+)" without partial fan-out$`, s.crash)
-	sc.Step(`^replacement trigger replicas recover the durable job for source "(\w+)"$`, s.restart)
-	sc.Step(`^the durable trigger job for source "(\w+)" has completed once$`, s.completed)
+	harness.ProcessOnly(sc, `^the trigger fixture pauses queue (claim|completion)$`, s.pause)
+	harness.ProcessOnly(sc, `^both trigger replicas die at the queue boundary for source "(\w+)" without partial fan-out$`, s.crash)
+	harness.ProcessOnly(sc, `^replacement trigger replicas recover the durable job for source "(\w+)"$`, s.restart)
+	harness.ProcessOnly(sc, `^the durable trigger job for source "(\w+)" has completed once$`, s.completed)
 }
 
 type triggerRecovery struct {
@@ -91,7 +91,7 @@ func (s *triggerRecovery) noPartial(ctx context.Context, source string) error {
  AND NOT EXISTS(SELECT 1 FROM runs WHERE account_id=$1 AND triggered_by=$5)
  AND NOT EXISTS(SELECT 1 FROM run_policy_receipts WHERE account_id=$1 AND run_id=$2 AND policy_type='TRIGGER')`,
 		[]any{
-			harness.UUIDOf(harness.Home.Account),
+			harness.UUIDOf(harness.AccountAdmin.Account),
 			harness.UUIDOf(s.w.IDs[source]),
 			s.w.IDs[source],
 			map[string]string{"claim": "pending", "completion": "running"}[s.phase],
@@ -141,7 +141,7 @@ func (s *triggerRecovery) completed(ctx context.Context, source string) error {
 		err := s.w.Row(
 			ctx,
 			`SELECT count(*)=1 AND bool_and(state='succeeded') AND bool_and(generation >= $3) FROM jobs WHERE account_id=$1 AND kind='policy.trigger' AND payload->>'run'=$2`,
-			[]any{harness.UUIDOf(harness.Home.Account), s.w.IDs[source], map[string]int{"claim": 1, "completion": 2}[s.phase]},
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), s.w.IDs[source], map[string]int{"claim": 1, "completion": 2}[s.phase]},
 			&complete,
 		)
 		return complete, err

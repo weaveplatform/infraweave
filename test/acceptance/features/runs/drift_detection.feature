@@ -33,7 +33,7 @@ Feature: Drift detection fires proposed drift runs on a schedule and reconciles 
   so a server that restarts answers them as before. An
   organization whose tier lacks drift detection fires nothing. A
   configuration "falls due" when its next fire time is set to now, so a
-  scenario reaches a cron time without waiting for it. The home key is
+  scenario reaches a cron time without waiting for it. The accountAdmin key is
   space-admin on the account's top space.
   ref: decision 0008
   ref: decision 0011
@@ -44,7 +44,7 @@ Feature: Drift detection fires proposed drift runs on a schedule and reconciles 
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database, with an operator key and the settings '{"worker":{"public_pool":{"enabled":true}}}'
     And the operator key is exchanged through A for token "op"
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And a certificate signing request for a P-256 key is kept as "csr"
     And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
     And the answer's id names "pool"
@@ -135,7 +135,7 @@ Feature: Drift detection fires proposed drift runs on a schedule and reconciles 
     And token "h" eventually reads the stack "infra" tracking the commit kept as "seed" through A
     When token "h" sends "POST /api/v1/stacks/infra/drift-detection" with '{"schedule":["0 0 1 1 *"],"reconcile":false,"ignoreState":true}' through A
     Then it answers 200
-    When token "op" gives the home organization the tier "Starter" through B
+    When token "op" gives the accountAdmin organization the tier "Starter" through B
     And token "op" turns billing on through A
     Then "POST /api/v1/stacks/infra/drift-detection" through A with token "h" eventually answers a 403 problem "feature-not-in-tier"
     And "POST /api/v1/stacks/infra/drift-detection" through B with token "h" eventually answers a 403 problem "feature-not-in-tier"

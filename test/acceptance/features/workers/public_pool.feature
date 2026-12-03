@@ -7,7 +7,7 @@ Feature: Installation public pool credentials
   Background:
     Given two infraweave servers, A and B, on one database, with an operator key
     And the operator key is exchanged through A for token "op"
-    And the home key is exchanged through B for token "h"
+    And the accountAdmin key is exchanged through B for token "h"
     And a certificate signing request for a P-256 key is kept as "csr"
     And a certificate signing request for a P-256 key is kept as "csr2"
 

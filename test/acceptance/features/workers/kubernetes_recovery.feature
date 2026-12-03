@@ -16,7 +16,7 @@ Feature: Kubernetes run recovery
   claims no other until it is undrained; while it holds the run its
   availableAt is absent, and once it reports itself idle availableAt is no
   earlier than the read that saw it busy. Run Pods reach the servers only
-  through the scenario's HTTPS front. The home key is space-admin on the
+  through the scenario's HTTPS front. The accountAdmin key is space-admin on the
   account's top space.
   ref: decision 0008
   ref: decision 0016
@@ -24,11 +24,11 @@ Feature: Kubernetes run recovery
   Background:
     Given the owned Terraform Kubernetes API and namespace are ready
     And the canonical worker CRDs are established in the owned cluster
-    And a controller namespace "home" holds the home management key
+    And a controller namespace "home" holds the accountAdmin management key
     And run Pods reach the scenario's servers, and the objects they sign, through the HTTPS front
     And the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And a Gitea repository "infra" with the files:

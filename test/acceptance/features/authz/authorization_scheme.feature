@@ -7,7 +7,7 @@ Feature: An account changes its authorization strategy without losing saved conf
 
   Background:
     Given two infraweave servers, A and B, on one database
-    And the home key is exchanged through A for token "h"
+    And the accountAdmin key is exchanged through A for token "h"
 
   @op:authorizationScheme @case:success
   Scenario: An account with no changed settings uses managed users on both replicas
@@ -35,7 +35,7 @@ Feature: An account changes its authorization strategy without losing saved conf
 
   @op:accountUpdateAuthorizationScheme @case:denial
   Scenario: An authenticated key without account administration cannot change the strategy
-    Given the member key is exchanged through B for token "m"
+    Given the noRole key is exchanged through B for token "m"
     When token "m" sends "GET /api/v1/authorization-scheme" through B
     Then it answers 200
     And the answer is '"MANAGED_USERS"'
@@ -56,9 +56,9 @@ Feature: An account changes its authorization strategy without losing saved conf
 
   @op:accountUpdateAuthorizationScheme @case:success
   Scenario: A switch revokes cached peer sessions across replicas while other accounts stay usable
-    Given the home key is exchanged through B for token "peer"
-    And the sibling key is exchanged through B for token "other"
-    And the home account's member has a browser session, admitted to home alone
+    Given the accountAdmin key is exchanged through B for token "peer"
+    And the otherAccount key is exchanged through B for token "other"
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
     And the viewer through B with token "peer" answers 200
     And the viewer through B in the browser answers 200
     When token "h" sends "POST /api/v1/account/update-authorization-scheme" with '{"schema":"LOGIN_POLICIES"}' through A
@@ -67,7 +67,7 @@ Feature: An account changes its authorization strategy without losing saved conf
     And the viewer through A with token "peer" answers 401 within a second
     And the viewer through B in the browser answers 401
     And the viewer through A with token "other" answers 200
-    And the home account has exactly 1 live sessions and 1 retained scheme grants
+    And the accountAdmin account has exactly 1 live sessions and 1 retained scheme grants
     And the account records exactly 1 credential-free scheme audit and outbox events
     When token "other" sends "GET /api/v1/authorization-scheme" through B
     Then it answers 200
@@ -75,9 +75,9 @@ Feature: An account changes its authorization strategy without losing saved conf
 
   @op:accountUpdateAuthorizationScheme @case:success
   Scenario: Switching in both directions preserves saved policy and managed authorization rows
-    Given the home account's member has a browser session, admitted to home alone
-    And the member key is exchanged through B for token "ordinary"
-    And the member key is space-reader on the space "acme"
+    Given the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the noRole key is exchanged through B for token "ordinary"
+    And the noRole key is space-reader on the space "acme"
     And token "h" sends "POST /api/v1/managed-user-groups" with '{"groupName":"acceptance","roleBindings":[]}' through B
     And it answers 201
     And the answer's id names "team"
@@ -100,7 +100,7 @@ Feature: An account changes its authorization strategy without losing saved conf
     When token "h" sends "POST /api/v1/account/update-authorization-scheme" with '{"schema":"MANAGED_USERS"}' through B
     Then it answers 200
     And the saved authorization configuration is unchanged
-    Given the member key is exchanged through B for token "m"
+    Given the noRole key is exchanged through B for token "m"
     Then token "m"'s read of the space "legacy" through A allows exactly the role "space-writer"'s actions
     And the account records exactly 2 credential-free scheme audit and outbox events
     When token "h" sends "POST /api/v1/account/update-authorization-scheme" with '{"schema":"LOGIN_POLICIES"}' through A
@@ -109,12 +109,12 @@ Feature: An account changes its authorization strategy without losing saved conf
 
   @op:accountUpdateAuthorizationScheme @case:success @case:failure
   Scenario: Two simultaneous administrators cannot preserve two sessions through one switch
-    Given the home key is exchanged through B for token "peer"
+    Given the accountAdmin key is exchanged through B for token "peer"
     And the viewer through A with token "h" answers 200
     And the viewer through B with token "peer" answers 200
     When tokens "h" and "peer" concurrently select LOGIN_POLICIES through A and B
     Then exactly one scheme switch succeeds and the other caller is refused
-    And the home account has exactly 1 live sessions and 1 retained scheme grants
+    And the accountAdmin account has exactly 1 live sessions and 1 retained scheme grants
     And the account records exactly 1 credential-free scheme audit and outbox events
 
   @op:accountUpdateAuthorizationScheme @case:success
@@ -139,7 +139,7 @@ Feature: An account changes its authorization strategy without losing saved conf
     And the answer's binding of the role "space-admin" names "admin"
     When token "h" sends "DELETE /api/v1/api-key-role-bindings/{admin}" through B
     Then it answers 200
-    Given the existing home key is exchanged without reseeding through B for token "new"
+    Given the existing accountAdmin key is exchanged without reseeding through B for token "new"
     When token "new" sends "POST /api/v1/account/update-authorization-scheme" with '{"schema":"LOGIN_POLICIES"}' through A
     Then it answers a 403 problem "forbidden"
     When token "h" sends "POST /api/v1/account/update-authorization-scheme" with '{"schema":"LOGIN_POLICIES"}' through B
@@ -148,7 +148,7 @@ Feature: An account changes its authorization strategy without losing saved conf
 
   @op:authorizationScheme @op:accountUpdateAuthorizationScheme @case:success
   Scenario: A different organization changes only its own account and sessions
-    Given the stranger key is exchanged through B for token "stranger"
+    Given the otherOrg key is exchanged through B for token "stranger"
     When token "stranger" sends "POST /api/v1/account/update-authorization-scheme" with '{"schema":"LOGIN_POLICIES"}' through A
     Then it answers 200
     When token "h" sends "GET /api/v1/authorization-scheme" through B
@@ -178,7 +178,7 @@ Feature: An account changes its authorization strategy without losing saved conf
 
   @op:accountUpdateAuthorizationScheme @case:success
   Scenario: A real browser session remains administrative while switching in both directions
-    Given the home account's member has a browser session, admitted to home alone
+    Given the accountAdmin account's member has a browser session, admitted to accountAdmin alone
     When the browser sends "POST /api/v1/account/update-authorization-scheme" with '{"schema":"LOGIN_POLICIES"}' through A
     Then it answers 200
     And the viewer through B with token "h" answers 401 within a second

@@ -79,7 +79,7 @@ Feature: The federation issuer's discovery document and JWKS
   @case:success
   Scenario: The documents answer without the oidc-federation feature, which still gates the subject template
     Given two infraweave servers, A and B, on one database, with oidc-federation switched off
-    And the home key is exchanged through A for token "admin"
+    And the accountAdmin key is exchanged through A for token "admin"
     When "GET /.well-known/openid-configuration" with no credential through A answers cacheable JSON
     Then the discovery document names the issuer "http://infraweave.test", the JWKS URI "http://infraweave.test/.well-known/jwks" and the algorithm "RS256"
     And "GET /.well-known/jwks" with no credential through B answers cacheable JSON

@@ -44,16 +44,16 @@ func (s *liveLabSteps) register(sc *godog.ScenarioContext) {
 	s.pending = map[string]string{}
 	sc.Before(s.before)
 	sc.After(s.after)
-	sc.Step(`^a live "(github|gitlab|bitbucket-cloud|bitbucket-dc|azure-devops)" lab integration and stack with plan comments "(enabled|disabled)"$`, s.setup)
-	sc.Step(`^the live lab pushes a "(TRACKED|PROPOSED)" commit$`, s.push)
-	sc.Step(`^the live signed push creates exactly one "(TRACKED|PROPOSED)" run kept as "(\w+)"$`, s.run)
-	sc.Step(`^the live native check for run "(\w+)" is pending before its worker reports$`, s.pendingCheck)
-	sc.Step(`^the live native check for run "(\w+)" reaches success in its original resource$`, s.successCheck)
-	sc.Step(`^the live lab opens its pull request without another run$`, s.open)
-	sc.Step(`^the live request has the current pushed head before planning completes$`, s.requestHead)
+	harness.ProcessOnly(sc, `^a live "(github|gitlab|bitbucket-cloud|bitbucket-dc|azure-devops)" lab integration and stack with plan comments "(enabled|disabled)"$`, s.setup)
+	harness.ProcessOnly(sc, `^the live lab pushes a "(TRACKED|PROPOSED)" commit$`, s.push)
+	harness.ProcessOnly(sc, `^the live signed push creates exactly one "(TRACKED|PROPOSED)" run kept as "(\w+)"$`, s.run)
+	harness.ProcessOnly(sc, `^the live native check for run "(\w+)" is pending before its worker reports$`, s.pendingCheck)
+	harness.ProcessOnly(sc, `^the live native check for run "(\w+)" reaches success in its original resource$`, s.successCheck)
+	harness.ProcessOnly(sc, `^the live lab opens its pull request without another run$`, s.open)
+	harness.ProcessOnly(sc, `^the live request has the current pushed head before planning completes$`, s.requestHead)
 	sc.Step(`^the live request has exactly one native plan comment for run "(\w+)"$`, s.planComment)
 	sc.Step(`^the live request keeps both runs "(\w+)" and "(\w+)" with its earlier GitHub plan minimized$`, s.previousComment)
-	sc.Step(`^an ordinary live pull request comment is stored and starts no run$`, s.ordinaryComment)
+	harness.ProcessOnly(sc, `^an ordinary live pull request comment is stored and starts no run$`, s.ordinaryComment)
 	s.registerPolicies(sc)
 }
 
@@ -212,7 +212,7 @@ func (s *liveLabSteps) setup(ctx context.Context, provider, comments string) err
 		return fmt.Errorf("%w: create live stack status%d", harness.ErrStep, response.Status)
 	}
 	var id kernel.ULID
-	if err := s.w.Row(ctx, `SELECT id FROM stacks WHERE account_id=$1 AND slug='lab'`, []any{harness.UUIDOf(harness.Home.Account)}, &id); err != nil {
+	if err := s.w.Row(ctx, `SELECT id FROM stacks WHERE account_id=$1 AND slug='lab'`, []any{harness.UUIDOf(harness.AccountAdmin.Account)}, &id); err != nil {
 		return err
 	}
 	s.stack = id.String()
@@ -277,7 +277,7 @@ func (s *liveLabSteps) run(ctx context.Context, kind, name string) error {
 		err := s.w.Row(
 			ctx,
 			`SELECT count(*),coalesce(min(id::text),'') FROM runs WHERE account_id=$1 AND stack_id=$2 AND type=$3 AND commit->>'hash'=$4`,
-			[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(s.stack), kind, head},
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(s.stack), kind, head},
 			&count,
 			&id,
 		)
@@ -311,7 +311,12 @@ func (s *liveLabSteps) run(ctx context.Context, kind, name string) error {
 
 func (s *liveLabSteps) checkName(ctx context.Context, run string) (string, error) {
 	var kind string
-	if err := s.w.Row(ctx, `SELECT type FROM runs WHERE account_id=$1 AND id=$2`, []any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(s.w.IDs[run])}, &kind); err != nil {
+	if err := s.w.Row(
+		ctx,
+		`SELECT type FROM runs WHERE account_id=$1 AND id=$2`,
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(s.w.IDs[run])},
+		&kind,
+	); err != nil {
 		return "", err
 	}
 	name := "infraweave/lab"
@@ -388,7 +393,7 @@ func (s *liveLabSteps) settledFeedback(ctx context.Context, run string) error {
 		err := s.w.Row(
 			ctx,
 			`SELECT count(*),coalesce(bool_and(e.fanned_out_at IS NOT NULL AND EXISTS(SELECT 1 FROM event_consumptions c WHERE c.account_id=e.account_id AND c.event_id=e.id AND c.consumer='events.sinks')),false),(SELECT count(*) FROM jobs j WHERE j.account_id=$1 AND j.state<>'succeeded' AND ((j.kind='events.consume' AND j.payload->>'consumer'='events.sinks') OR j.kind LIKE 'vcs.report_%')) FROM events e WHERE e.account_id=$1 AND e.kind='run_updated' AND e.subject_kind='run' AND e.subject_id=$2`,
-			[]any{harness.UUIDOf(harness.Home.Account), s.w.IDs[run]},
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), s.w.IDs[run]},
 			&events,
 			&consumed,
 			&pending,
@@ -399,7 +404,7 @@ func (s *liveLabSteps) settledFeedback(ctx context.Context, run string) error {
 
 func (s *liveLabSteps) runCount(ctx context.Context) (int, error) {
 	var count int
-	err := s.w.Row(ctx, `SELECT count(*) FROM runs WHERE account_id=$1 AND stack_id=$2`, []any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(s.stack)}, &count)
+	err := s.w.Row(ctx, `SELECT count(*) FROM runs WHERE account_id=$1 AND stack_id=$2`, []any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(s.stack)}, &count)
 	return count, err
 }
 
@@ -431,7 +436,7 @@ func (s *liveLabSteps) requestHead(ctx context.Context) error {
 		err := s.w.Row(
 			ctx,
 			`SELECT EXISTS(SELECT 1 FROM pull_requests WHERE account_id=$1 AND integration_id=$2 AND provider_id=$3 AND state='open' AND head_sha=$4)`,
-			[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(s.integration), strconv.Itoa(s.request), s.w.IDs["liveHead"]},
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(s.integration), strconv.Itoa(s.request), s.w.IDs["liveHead"]},
 			&found,
 		)
 		return found, err
@@ -444,7 +449,7 @@ func (s *liveLabSteps) settledDeliveries(ctx context.Context) error {
 		err := s.w.Row(
 			ctx,
 			`SELECT count(*) FROM jobs WHERE account_id=$1 AND kind IN ('vcs.process_delivery','vcs.evaluate_event') AND state<>'succeeded'`,
-			[]any{harness.UUIDOf(harness.Home.Account)},
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account)},
 			&pending,
 		)
 		return pending == 0, err
@@ -511,7 +516,7 @@ func (s *liveLabSteps) ordinaryComment(ctx context.Context) error {
 		err := s.w.Row(
 			ctx,
 			`SELECT body,signature FROM vcs_deliveries WHERE account_id=$1 AND integration_id=$2 AND state='dispatched' AND position(convert_to($3,'UTF8') IN body)>0 ORDER BY received_at DESC LIMIT 1`,
-			[]any{harness.UUIDOf(harness.Home.Account), harness.UUIDOf(s.integration), marker},
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(s.integration), marker},
 			&body,
 			&signature,
 		)

@@ -27,14 +27,14 @@ type retentionSteps struct{ w *harness.World }
 const span = `(\d+ (?:minutes?|hours?|days?))`
 
 func (r *retentionSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^`+span+` pass(?:es)? for the state versions of the stack "(\w+)"$`, r.age)
-	sc.Step(`^the state versions? "([^"]+)" (?:is|are) deleted, with (?:its|their) objects?$`,
+	harness.ProcessOnly(sc, `^`+span+` pass(?:es)? for the state versions of the stack "(\w+)"$`, r.age)
+	harness.ProcessOnly(sc, `^the state versions? "([^"]+)" (?:is|are) deleted, with (?:its|their) objects?$`,
 		r.deleted)
-	sc.Step(`^the state versions? "([^"]+)" (?:is|are) kept, with (?:its|their) objects?$`,
+	harness.ProcessOnly(sc, `^the state versions? "([^"]+)" (?:is|are) kept, with (?:its|their) objects?$`,
 		r.kept)
 }
 
-// age moves the creation of every version of the home account's stack
+// age moves the creation of every version of the accountAdmin account's stack
 // slug back by passing.
 func (r *retentionSteps) age(ctx context.Context, passing, slug string) error {
 	var n int
@@ -45,7 +45,7 @@ func (r *retentionSteps) age(ctx context.Context, passing, slug string) error {
 				AND v.account_id = s.account_id AND v.stack_id = s.id
 			RETURNING 1)
 		SELECT count(*) FROM v`,
-		[]any{harness.UUIDOf(harness.Home.Account), slug, passing}, &n); err != nil {
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), slug, passing}, &n); err != nil {
 		return err //nolint:wrapcheck // names the query
 	}
 	if n == 0 {

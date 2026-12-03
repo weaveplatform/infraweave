@@ -129,7 +129,7 @@ func registerEvidenceReaders(sc *godog.ScenarioContext, w *harness.World) {
 			return nil
 		},
 	)
-	sc.Step(`^the evidence replicas restart with policies disabled$`, func(ctx context.Context) error {
+	harness.ProcessOnly(sc, `^the evidence replicas restart with policies disabled$`, func(ctx context.Context) error {
 		var err error
 		for _, server := range w.Servers[:2] {
 			err = errors.Join(err, server.Stop(ctx))
@@ -147,7 +147,7 @@ func registerEvidenceReaders(sc *godog.ScenarioContext, w *harness.World) {
 		w.Servers[1], w.Servers[3] = w.Servers[3], w.Servers[1]
 		return nil
 	})
-	sc.Step(`^all retained public policy evidence expires$`, func(ctx context.Context) error {
+	harness.ProcessOnly(sc, `^all retained public policy evidence expires$`, func(ctx context.Context) error {
 		_, pool, err := w.Keyring(ctx)
 		if err != nil {
 			return err
@@ -156,7 +156,7 @@ func registerEvidenceReaders(sc *godog.ScenarioContext, w *harness.World) {
 		tag, err := pool.Exec(
 			ctx,
 			`UPDATE policy_input_objects SET expires_at=statement_timestamp()-interval '1 minute' WHERE account_id=$1 AND published_at IS NOT NULL`,
-			harness.UUIDOf(harness.Home.Account),
+			harness.UUIDOf(harness.AccountAdmin.Account),
 		)
 		if err != nil {
 			return fmt.Errorf("expire real evidence: %w", err)

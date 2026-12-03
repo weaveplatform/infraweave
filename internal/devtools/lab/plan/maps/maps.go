@@ -84,20 +84,30 @@ func Parse(reads, features []byte) (*Maps, error) {
 	if err := decode(ReadsFile, reads, &r); err != nil {
 		return nil, err
 	}
-	var f Features
-	if err := decode(FeaturesFile, features, &f); err != nil {
-		return nil, err
-	}
 	if err := r.validate(); err != nil {
 		return nil, err
 	}
-	if err := f.validate(); err != nil {
+	f, err := ParseFeatures(features)
+	if err != nil {
 		return nil, err
 	}
 	if r.Commit != f.Commit {
 		return nil, fmt.Errorf("%w: %s records commit %s and %s commit %s", ErrMaps, ReadsFile, r.Commit, FeaturesFile, f.Commit)
 	}
 	return &Maps{Commit: r.Commit, Reads: r.Reads, Features: f.Features}, nil
+}
+
+// ParseFeatures decodes and validates features.json alone, as a recorded
+// run writes it before the partitions' maps are joined.
+func ParseFeatures(raw []byte) (*Features, error) {
+	var f Features
+	if err := decode(FeaturesFile, raw, &f); err != nil {
+		return nil, err
+	}
+	if err := f.validate(); err != nil {
+		return nil, err
+	}
+	return &f, nil
 }
 
 // Load reads and parses the two maps in dir.

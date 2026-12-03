@@ -48,19 +48,19 @@ func (g *googleSteps) register(sc *godog.ScenarioContext) {
 		}
 		return ctx, nil
 	})
-	sc.Step(`^the servers run on Google Cloud as the service account "(\d+)"$`, g.serversHost)
-	sc.Step(`^the servers' AWS identity is the role "(arn:aws:iam::(\d{12}):role/[^"]+)", which their service account assumes$`,
+	harness.ProcessOnly(sc, `^the servers run on Google Cloud as the service account "(\d+)"$`, g.serversHost)
+	harness.ProcessOnly(sc, `^the servers' AWS identity is the role "(arn:aws:iam::(\d{12}):role/[^"]+)", which their service account assumes$`,
 		g.serversRole)
-	sc.Step(`^the installation registers an Entra application for Azure integrations, which the servers sign in to as `+
+	harness.ProcessOnly(sc, `^the installation registers an Entra application for Azure integrations, which the servers sign in to as `+
 		`their service account$`, g.serversApplication)
 	sc.Step(`^the installation's AWS role and Entra application trust the service account "(\d+)" for the audiences `+
 		`"([^"]+)" and "([^"]+)"$`, g.trustServers)
 	sc.Step(`^every AWS STS call the servers signed was signed by a session their service account opened$`, g.signedByServers)
 	sc.Step(`^Entra ID signed the installation in as its service account alone$`, g.signedInAsServers)
-	sc.Step(`^no AWS or Azure secret is in the servers' configuration or environment$`, g.noSecrets)
-	sc.Step(`^no token of the servers' service account is in an answer, a server's log or the database$`, g.serverTokensNowhere)
-	sc.Step(`^the launchers hold only the Google service account "(\d+)"$`, g.launchersHost)
-	sc.Step(`^the launchers' AWS identity is the role "(arn:aws:iam::\d{12}:role/[^"]+)", which their Google service `+
+	harness.ProcessOnly(sc, `^no AWS or Azure secret is in the servers' configuration or environment$`, g.noSecrets)
+	harness.ProcessOnly(sc, `^no token of the servers' service account is in an answer, a server's log or the database$`, g.serverTokensNowhere)
+	harness.ProcessOnly(sc, `^the launchers hold only the Google service account "(\d+)"$`, g.launchersHost)
+	harness.ProcessOnly(sc, `^the launchers' AWS identity is the role "(arn:aws:iam::\d{12}:role/[^"]+)", which their Google service `+
 		`account assumes$`, g.launchersRole)
 	sc.Step(`^the launchers' AWS role trusts the service account "(\d+)" for the audience "([^"]+)"$`, g.trustLaunchers)
 	sc.Step(`^each assumption that issued the run "(\w+)" credentials was signed by a session the launchers' Google `+
