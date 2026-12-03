@@ -136,10 +136,17 @@ func featureDirs(root string) (map[string]string, error) {
 // hasCoverage reports whether dir holds a coverage meta-data file, which
 // every process that wrote coverage there leaves.
 func hasCoverage(dir string) (bool, error) {
-	entries, err := os.ReadDir(dir)
+	info, err := os.Stat(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
+	if err == nil && !info.IsDir() {
+		err = fmt.Errorf("%s is not a directory", dir)
+	}
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", ErrRecord, err)
+	}
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return false, fmt.Errorf("%w: %w", ErrRecord, err)
 	}

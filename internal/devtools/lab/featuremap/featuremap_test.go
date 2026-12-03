@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -25,6 +26,9 @@ const commit = "0123456789abcdef0123456789abcdef01234567"
 func coverBinary(t *testing.T) string {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "cov")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
 	build := exec.CommandContext(t.Context(), "go", "build", "-cover", "-covermode=atomic",
 		"-coverpkg=example.com/cov/...", "-o", bin, ".")
 	build.Dir = filepath.Join(repofiles.Root(t), "internal", "devtools", "lab", "featuremap", "testdata", "cov")
