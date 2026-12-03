@@ -36,7 +36,7 @@ func TestUnitDeploymentDecodesTheLabWritersFixtures(t *testing.T) {
 		t.Fatalf("services = %+v", services)
 	}
 	cluster := fixtureDeployment(t, "deployment-kubernetes.json")
-	if cluster.Kubernetes == nil || cluster.Kubernetes.Namespace != labKubernetesNamespace(cluster.Owner) {
+	if cluster.Kubernetes == nil || cluster.Kubernetes.Namespace != KubernetesNamespace(cluster.Owner) {
 		t.Fatalf("kubernetes = %+v", cluster.Kubernetes)
 	}
 	vcs := fixtureDeployment(t, "deployment-vcs.json")
@@ -82,13 +82,15 @@ func refuses(t *testing.T, raw []byte, section string) {
 
 func TestUnitDeploymentRefusesAWrongEnvelope(t *testing.T) {
 	for name, mutate := range map[string]func(map[string]any){
-		"schema":        func(m map[string]any) { m["schema"] = 1 },
-		"schema type":   func(m map[string]any) { m["schema"] = "2" },
-		"foreign owner": func(m map[string]any) { m["owner"] = "secret-user" },
-		"no owner":      func(m map[string]any) { delete(m, "owner") },
-		"suite type":    func(m map[string]any) { m["suite"] = 1 },
-		"unknown suite": func(m map[string]any) { m["suite"] = "secret-suite" },
-		"unknown key":   func(m map[string]any) { m["kubeconfig"] = "secret" },
+		"schema":             func(m map[string]any) { m["schema"] = 1 },
+		"schema type":        func(m map[string]any) { m["schema"] = "2" },
+		"foreign owner":      func(m map[string]any) { m["owner"] = "secret-user" },
+		"no owner":           func(m map[string]any) { delete(m, "owner") },
+		"suite type":         func(m map[string]any) { m["suite"] = 1 },
+		"unknown suite":      func(m map[string]any) { m["suite"] = "secret-suite" },
+		"unknown key":        func(m map[string]any) { m["kubeconfig"] = "secret" },
+		"unknown deployedOn": func(m map[string]any) { m["deployedOn"] = "secret-platform" },
+		"deployedOn type":    func(m map[string]any) { m["deployedOn"] = 1 },
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := asMap(t, fixtureDeployment(t, "deployment-services.json"))
@@ -100,6 +102,32 @@ func TestUnitDeploymentRefusesAWrongEnvelope(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			refuses(t, []byte(raw), "envelope")
 		})
+	}
+}
+
+func TestUnitDeploymentSectionsFollowThePlatformThatDeployedIt(t *testing.T) {
+	m := asMap(t, fixtureDeployment(t, "deployment-kubernetes.json"))
+	m["suite"] = "policies"
+	refuses(t, encodeDeployment(t, m), "kubernetes")
+	m["deployedOn"] = "kubecluster"
+	d, err := DecodeDeployment(encodeDeployment(t, m))
+	if err != nil || d.DeployedOn != "kubecluster" || d.Kubernetes == nil {
+		t.Fatalf("policies deployed on kubecluster = %+v, %v", d, err)
+	}
+	m = asMap(t, fixtureDeployment(t, "deployment-kubernetes.json"))
+	m["deployedOn"] = "dockerservices"
+	refuses(t, encodeDeployment(t, m), "kubernetes")
+	delete(m, "kubernetes")
+	services, err := DecodeDeployment(encodeDeployment(t, m))
+	if err != nil || services.Kubernetes != nil {
+		t.Fatalf("kubernetes deployed on dockerservices = %+v, %v", services, err)
+	}
+	file := filepath.Join(t.TempDir(), "acceptance.json")
+	if err := WriteDeployment(file, services); err != nil {
+		t.Fatal(err)
+	}
+	if read, err := ReadDeployment(file); err != nil || read.DeployedOn != "dockerservices" {
+		t.Fatalf("ReadDeployment = %+v, %v", read, err)
 	}
 }
 

@@ -24,7 +24,7 @@ func fixtureKubernetes(t *testing.T) (*Deployment, map[string]any, *httptest.Ser
 	m.Suite = "kubernetes"
 	m.Kubernetes = &DeployedKubernetes{
 		Container:  strings.Repeat("d", 64),
-		Namespace:  labKubernetesNamespace(m.Owner),
+		Namespace:  KubernetesNamespace(m.Owner),
 		Kubeconfig: filepath.Join(filepath.Dir(m.Services.Gitea.CAFile), "kubernetes.json"),
 	}
 	router := chi.NewRouter()

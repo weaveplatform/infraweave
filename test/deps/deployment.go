@@ -37,6 +37,10 @@ type Deployment struct {
 	Schema int    `json:"schema"`
 	Owner  string `json:"owner"`
 	Suite  string `json:"suite"`
+	// DeployedOn is the platform that deployed the manifest, whose
+	// sections it carries; empty is the suite's platform. Its key differs
+	// from the managed cloud section's, platform.
+	DeployedOn suite.Platform `json:"deployedOn,omitempty"`
 	// Services are the Terraform-owned PostgreSQL, object store and TLS
 	// Gitea on the runner's Docker.
 	Services *Services `json:"services,omitempty"`
@@ -142,7 +146,7 @@ const (
 var (
 	labOwner     = regexp.MustCompile(`^iw-lab-[a-z0-9-]{1,60}$`)
 	labContainer = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	envelopeKeys = []string{"schema", "owner", "suite"}
+	envelopeKeys = []string{"schema", "owner", "suite", "deployedOn"}
 	sectionKeys  = []string{sectionServices, sectionKubernetes, sectionWorkers, sectionPlatform, sectionVCS}
 )
 
@@ -168,8 +172,10 @@ func sections(platform suite.Platform) []string {
 
 // DecodeDeployment decodes and validates a manifest: one JSON object of
 // the current schema, no unknown key in any section, an owner of the lab's
-// pattern, a suite the catalog defines, and exactly the sections its
-// platform deploys, each owned by that owner and suite. It reads no file
+// pattern, a suite the catalog defines, and exactly the sections the
+// platform deployedOn names deploys, or its suite's platform when it names
+// none,
+// each owned by that owner and suite. It reads no file
 // the manifest names and asks no daemon.
 func DecodeDeployment(data []byte) (*Deployment, error) {
 	var keys map[string]json.RawMessage
@@ -203,7 +209,14 @@ func DecodeDeployment(data []byte) (*Deployment, error) {
 	if err != nil {
 		return nil, sectionError("envelope", "suite is not in the catalog")
 	}
-	deployed := sections(s.Platform)
+	deployedBy := s.Platform
+	if raw, present := keys["deployedOn"]; present {
+		if strict(raw, &d.DeployedOn) != nil || !slices.Contains(suite.Platforms, d.DeployedOn) {
+			return nil, sectionError("envelope", "deployedOn is not a platform")
+		}
+		deployedBy = d.DeployedOn
+	}
+	deployed := sections(deployedBy)
 	targets := map[string]any{
 		sectionServices: &d.Services, sectionKubernetes: &d.Kubernetes, sectionWorkers: &d.Workers,
 		sectionPlatform: &d.Platform, sectionVCS: &d.VCS,
@@ -212,9 +225,9 @@ func DecodeDeployment(data []byte) (*Deployment, error) {
 		raw, present := keys[section]
 		switch {
 		case present && !slices.Contains(deployed, section):
-			return nil, sectionError(section, "suite "+s.Name+" does not deploy it")
+			return nil, sectionError(section, "platform "+string(deployedBy)+" does not deploy it")
 		case !present && slices.Contains(deployed, section):
-			return nil, sectionError(section, "missing; suite "+s.Name+" deploys it")
+			return nil, sectionError(section, "missing; platform "+string(deployedBy)+" deploys it")
 		case present && strict(raw, targets[section]) != nil:
 			return nil, sectionError(section, "malformed or unknown key")
 		}
@@ -289,7 +302,7 @@ func (d *Deployment) validateKubernetes() error {
 	if !absolute(cluster.Kubeconfig) || filepath.Dir(cluster.Kubeconfig) != filepath.Dir(d.Services.Gitea.CAFile) {
 		return sectionError(sectionKubernetes, "kubeconfig is not in the run's private PKI directory")
 	}
-	if cluster.Namespace != labKubernetesNamespace(d.Owner) {
+	if cluster.Namespace != KubernetesNamespace(d.Owner) {
 		return sectionError(sectionKubernetes, "namespace belongs to another owner")
 	}
 	return nil
