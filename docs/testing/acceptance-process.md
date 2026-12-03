@@ -84,6 +84,7 @@ infraweave-lab run core            # one partition, as make accept PARTITION=cor
 infraweave-lab run core --fips     # the same under certified FIPS
 infraweave-lab run identity --features features/auth/sessions_unavailable.feature   # exactly these feature files of the partition
 infraweave-lab run identity --record-features   # also write the partition's feature map, features.json
+infraweave-lab maps features -o features.json out/*/features.json   # join the partitions' maps into one
 infraweave-lab run native [--plan plan.json]   # a suite of kind packages: every TestAcc except TestAccFeatures
 infraweave-lab progress test/acceptance/out    # the bounded progress trace while go test buffers output
 make accept                        # the plan's features and native packages
@@ -107,7 +108,9 @@ narrows the run. Unlike
 `--stress` alone sets `make accept-stress`'s default stress, and `--fips`
 sets `GOFIPS140=certified` and `GODEBUG=fips140=only`, as `FIPS=1` does.
 
-`--record-features`, on platform `containers` alone, sets
+`--record-features`, on platform `containers` alone, refuses a working
+tree that differs from the checked-out commit, naming the changed paths,
+since the map is keyed by that commit. It sets
 `INFRAWEAVE_ACCEPT_FEATURE_COVERAGE=1`. The harness then gives every
 process a scenario starts, servers, the operator, the CLI, secrets
 tooling and launchers among them, the `GOCOVERDIR`
@@ -161,8 +164,10 @@ the job summary, and `out/progress.jsonl`. A failed scenario leaves its
 logs, configuration and database dump in `test/acceptance/out/<scenario>/`,
 uploaded as `accept-evidence-<partition>`. The queue's run writes one
 `GOCOVERDIR` per feature, from which main publishes the coverage map: each
-partition's `features.json`, joined by `featuremap.Join` into one map whose
-features cover what every partition that runs them recorded.
+partition's `features.json`, joined by `infraweave-lab maps features` into
+one map whose features cover the union of what every partition that runs
+them recorded. The join refuses maps of two commits and a feature that
+covers no package.
 
 ## Cleanup and readback
 

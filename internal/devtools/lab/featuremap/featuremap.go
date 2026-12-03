@@ -243,7 +243,8 @@ func (r Recorder) Merge(ctx context.Context, cover string) error {
 
 // Join joins the maps of several partitions' runs at one commit: a
 // feature whose scenarios run in several partitions covers what each run
-// recorded.
+// recorded. A feature that covers no package is refused: the plan would
+// select it only when its own file or steps change.
 func Join(parts ...*selection.Features) (*selection.Features, error) {
 	if len(parts) == 0 {
 		return nil, fmt.Errorf("%w: no map to join", ErrRecord)
@@ -256,6 +257,11 @@ func Join(parts ...*selection.Features) (*selection.Features, error) {
 		for name, f := range p.Features {
 			had := out.Features[name]
 			out.Features[name] = selection.Feature{Packages: union(had.Packages, f.Packages), Steps: union(had.Steps, f.Steps)}
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(out.Features)) {
+		if len(out.Features[name].Packages) == 0 {
+			return nil, fmt.Errorf("%w: %s covers no package in any map", ErrRecord, name)
 		}
 	}
 	if err := check(out); err != nil {

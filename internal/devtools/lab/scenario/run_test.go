@@ -175,10 +175,35 @@ func TestUnitEveryListedFeatureMustRun(t *testing.T) {
 	}
 }
 
-func TestUnitARecordedRunWritesTheFeatureMapBesideItsResult(t *testing.T) {
+// clean makes c answer git status with a clean working tree.
+func clean(c *commands) *commands {
+	answer := c.answer
+	c.answer = func(s command.Spec, out io.Writer) int {
+		if slices.Contains(s.Args, "status") {
+			return 0
+		}
+		return answer(s, out)
+	}
+	return c
+}
+
+func TestUnitARecordedRunRefusesADirtyWorkingTree(t *testing.T) {
 	o, progress := newRun(t, "identity")
 	o.RecordFeatures = true
 	c := goTest(passed, 0)
+	_, err := labOf(c, nil, progress).Run(t.Context(), containers.Platform{}, o)
+	if !errors.Is(err, scenario.ErrOptions) || !strings.Contains(err.Error(), "the working tree changes go.mod") {
+		t.Errorf("Run = %v", err)
+	}
+	if c.test() != nil {
+		t.Error("go test ran on a dirty working tree")
+	}
+}
+
+func TestUnitARecordedRunWritesTheFeatureMapBesideItsResult(t *testing.T) {
+	o, progress := newRun(t, "identity")
+	o.RecordFeatures = true
+	c := clean(goTest(passed, 0))
 	answer := c.answer
 	c.answer = func(s command.Spec, out io.Writer) int {
 		if s.Args[0] == "test" {
@@ -211,7 +236,7 @@ func TestUnitARecordedRunWritesTheFeatureMapBesideItsResult(t *testing.T) {
 func TestUnitARecordedRunWithoutItsStepsRecordFails(t *testing.T) {
 	o, progress := newRun(t, "identity")
 	o.RecordFeatures = true
-	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), containers.Platform{}, o); !errors.Is(err, featuremap.ErrRecord) {
+	if _, err := labOf(clean(goTest(passed, 0)), nil, progress).Run(t.Context(), containers.Platform{}, o); !errors.Is(err, featuremap.ErrRecord) {
 		t.Errorf("Run = %v, want ErrRecord", err)
 	}
 }

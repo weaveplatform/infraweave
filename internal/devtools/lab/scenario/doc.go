@@ -24,7 +24,8 @@
 // undefined step fails it where make accept passes, and a run of listed
 // features only when every scenario came from the list and, without a tag
 // expression, every listed feature ran. A run that records features, on
-// platform containers alone, sets INFRAWEAVE_ACCEPT_FEATURE_COVERAGE=1,
+// platform containers alone and from a clean working tree, as the map is
+// keyed by the commit, sets INFRAWEAVE_ACCEPT_FEATURE_COVERAGE=1,
 // and after the census writes features.json into the run directory and
 // merges the per-feature coverage into cover/accept (the subpackage
 // featuremap). Diagnostics

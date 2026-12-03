@@ -70,6 +70,20 @@ func TestUnitCommandFlagsAreSettingsOfTheirSection(t *testing.T) {
 	}
 }
 
+func TestUnitMapsOutputAndRecordFeaturesAreSettings(t *testing.T) {
+	if c, err := commandSettings(t, []string{"maps", "features"}, "-o", "/maps/features.json", "a.json"); err != nil ||
+		c.Maps.Output != "/maps/features.json" {
+		t.Errorf("maps features -o = %+v, %v", c, err)
+	}
+	t.Setenv("INFRAWEAVE_LAB_MAPS_OUTPUT", "/environment.json")
+	if c, err := commandSettings(t, []string{"maps", "features"}, "a.json"); err != nil || c.Maps.Output != "/environment.json" {
+		t.Errorf("INFRAWEAVE_LAB_MAPS_OUTPUT = %+v, %v", c, err)
+	}
+	if c, err := commandSettings(t, []string{"run"}, "--record-features", "identity"); err != nil || !c.Run.RecordFeatures {
+		t.Errorf("run --record-features = %+v, %v", c, err)
+	}
+}
+
 func TestUnitTunnelWaitIsASetting(t *testing.T) {
 	if c, err := commandSettings(t, []string{"tunnel", "url"}); err != nil || c.Tunnel.Wait != tunnel.DefaultWait {
 		t.Errorf("default = %+v, %v", c, err)

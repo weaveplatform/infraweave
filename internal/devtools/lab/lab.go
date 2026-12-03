@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/featuremap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/githubapp"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/password"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
@@ -46,12 +47,14 @@ type Config struct {
 	TLS pki.Settings `mapstructure:"tls"`
 	// Password holds the password commands' settings.
 	Password password.Settings `mapstructure:"password"`
+	// Maps holds the maps commands' settings.
+	Maps featuremap.Settings `mapstructure:"maps"`
 }
 
 // sections are the commands whose flags are settings of the section of
 // the command's name: tunnel url's --session-directory is
 // tunnel.session-directory.
-var sections = []string{"tunnel", "app", "tls", "password"}
+var sections = []string{"tunnel", "app", "tls", "password", "maps"}
 
 // Execute runs infraweave-lab with the process's arguments, cancelling the
 // command's context on an interrupt or SIGTERM, and returns its exit code.
@@ -105,6 +108,7 @@ func newRoot(t tools) *cobra.Command {
 		githubapp.NewCommand(section(func(c *Config) githubapp.Settings { return c.App }), os.Getenv, githubapp.NewAppHooks),
 		pki.NewCommand(section(func(c *Config) pki.Settings { return c.TLS })),
 		password.NewCommand(section(func(c *Config) password.Settings { return c.Password })),
+		featuremap.NewCommand(section(func(c *Config) featuremap.Settings { return c.Maps })),
 	)
 	return root
 }

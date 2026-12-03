@@ -22,6 +22,8 @@
 //     --record-features writes the run's feature map, features.json, into
 //     the run directory (the subpackage featuremap), and --fips and
 //     --stress set what the Makefile sets (the subpackage scenario);
+//   - maps features -o features.json <fragment>... joins the partitions'
+//     recorded feature maps into one (the subpackage featuremap);
 //   - progress <directory> prints the acceptance progress traces under the
 //     directory every 30 seconds, or --once (the subpackage trace).
 //   - tunnel install, run, url and stop install, run, read and stop the
@@ -40,7 +42,7 @@
 // Settings come from flag > INFRAWEAVE_LAB_* environment > the --config
 // YAML file, decoded strictly; plan's sit under plan, so --base,
 // INFRAWEAVE_LAB_PLAN_BASE and plan.base in the file are one setting, and
-// the flags of tunnel, app, tls and password sit under their command's
+// the flags of tunnel, app, tls, password and maps sit under their command's
 // name, so tunnel url's --session-directory is tunnel.session-directory.
 // Credentials and passwords are no setting: the App's come from the
 // environment and a password from standard input. The subpackages journal
