@@ -24,5 +24,6 @@
 // # Dependencies
 //
 // It imports the standard library, the domain's port package, labrepo
-// and test/repofiles. The providers' tests run it; no production code imports it.
+// and test/repofiles. The providers' tests run it; no production code
+// imports it.
 package sourcetest

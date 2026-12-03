@@ -63,11 +63,11 @@ var planContract = []PlanCase{
 }
 
 // Recorded are the plan cases of a vendor's recorded plans in dir, one of
-// internal/iac/plan/testdata's directories relative to the module root, each with the plan its
-// scenario must parse to: all.json one change of every type the tools
-// plan, none.json none, and outputs.json an output's change alone. The
-// state before each held the seven resources of test/planfixtures' first
-// configuration.
+// internal/iac/plan/testdata's directories relative to the module root,
+// each with the plan its scenario must parse to: all.json one change of
+// every type the tools plan, none.json none, and outputs.json an output's
+// change alone. The state before each held the seven resources of
+// test/planfixtures' first configuration.
 func Recorded(tb testing.TB, dir string) ([]PlanCase, error) {
 	tb.Helper()
 	all := planned(
@@ -130,12 +130,12 @@ func builtin(name string, actions ...string) plan.Changed {
 
 // Drifted are the plan cases of a vendor's recorded drift plans in dir,
 // its directory of test/fixtures/vendor-documents relative to the module
-// root, whose providers come
-// from registry, such as registry.terraform.io. The state before each held
-// eight resources, and local_file.rendered's file was deleted outside the
-// tool: plan-drift.json finds that drift beside the change that creates
-// the file again, and plan-refresh-only.json, of `plan -refresh-only`,
-// finds it with no resource_changes.
+// root, whose providers come from registry, such as registry.terraform.io.
+// The state before each held eight resources, and local_file.rendered's
+// file was deleted outside the tool: plan-drift.json finds that drift
+// beside the change that creates the file again, and
+// plan-refresh-only.json, of `plan -refresh-only`, finds it with no
+// resource_changes.
 func Drifted(tb testing.TB, dir, registry string) ([]PlanCase, error) {
 	tb.Helper()
 	drift := []plan.Drifted{{
