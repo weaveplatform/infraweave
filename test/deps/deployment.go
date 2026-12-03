@@ -108,6 +108,11 @@ type DeployedPlatform struct {
 	Organization string            `json:"organization"`
 	Account      string            `json:"account"`
 	KeyFiles     map[string]string `json:"keyFiles"`
+	// RunSpace is the ID of the space onboarding created under the
+	// account's top space for the run; every stack, pool and context the
+	// run creates goes in it. A manifest without one leaves the harness to
+	// take the top space the API lists.
+	RunSpace string `json:"runSpace,omitempty"`
 }
 
 // VCSLab is where a vcs suite's provider delivers webhooks to the run:
