@@ -29,7 +29,7 @@ func readMakefile(t *testing.T) makefile {
 	}
 	m := makefile{vars: map[string]string{}, recipes: map[string][]string{}}
 	target := ""
-	for line := range strings.SplitSeq(string(raw), "\n") {
+	for line := range strings.SplitSeq(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n") {
 		switch {
 		case strings.HasPrefix(line, "\t") && target != "":
 			m.recipes[target] = append(m.recipes[target], strings.TrimSpace(line))
