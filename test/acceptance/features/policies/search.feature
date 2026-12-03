@@ -6,7 +6,7 @@ Feature: Search persisted policies within the caller's readable spaces
     And the accountAdmin key is exchanged through A for token "h"
 
   @op:policies @op:policy @op:policyUpdatev2 @op:policyUpdatev2Patch @op:policyDelete @op:searchPolicies @op:searchPoliciesSuggestions @case:failure
-  Scenario: A sibling account cannot read or change a known policy ID
+  Scenario: An otherAccount account cannot read or change a known policy ID
     Given the otherAccount key is exchanged through B for token "s"
     And token "h" sends "POST /api/v1/policies" with '{"name":"Private guard","type":"PLAN","labels":["private"],"body":"package infraweave\n"}' through A
     And it answers 201
