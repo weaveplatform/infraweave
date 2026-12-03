@@ -2,8 +2,10 @@ package plan
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 )
 
@@ -82,6 +84,25 @@ type FeaturesSection struct {
 type Partition struct {
 	Name    string  `json:"name"`
 	Entries []Entry `json:"entries"`
+}
+
+// ErrRead is returned for a plan file that does not decode as schema 1.
+var ErrRead = errors.New("plan file")
+
+// Read decodes the plan file that plan wrote.
+func Read(file string) (*Plan, error) {
+	raw, err := os.ReadFile(file) //nolint:gosec // the plan file the caller names
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRead, err)
+	}
+	var p Plan
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return nil, fmt.Errorf("%w: %s: %w", ErrRead, file, err)
+	}
+	if p.Schema != Schema {
+		return nil, fmt.Errorf("%w: %s is of schema %d, want %d", ErrRead, file, p.Schema, Schema)
+	}
+	return &p, nil
 }
 
 // WriteJSON writes the plan as indented JSON.

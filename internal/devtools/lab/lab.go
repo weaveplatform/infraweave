@@ -35,6 +35,9 @@ type Config struct {
 	FIPS bool `mapstructure:"fips"`
 	// Plan holds plan's settings: INFRAWEAVE_LAB_PLAN_BASE sets plan.base.
 	Plan plan.Settings `mapstructure:"plan"`
+	// Matrix holds matrix's settings: INFRAWEAVE_LAB_MATRIX_PLAN sets
+	// matrix.plan.
+	Matrix MatrixSettings `mapstructure:"matrix"`
 	// Run holds the settings of run, up, down and verify:
 	// INFRAWEAVE_LAB_RUN_TAGS sets run.tags, INFRAWEAVE_LAB_RUN_ROOT
 	// run.root.

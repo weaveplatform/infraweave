@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
@@ -21,19 +22,82 @@ func run(t *testing.T, args ...string) (string, string, int) {
 	return out.String(), errOut.String(), code
 }
 
-// matrix and matrix --fips print, byte for byte, what
-// test/acceptance/cmd/fips-matrix prints, which its own test holds to the
-// same golden file.
-func TestUnitMatrixMatchesFIPSMatrixGolden(t *testing.T) {
-	golden, err := repofiles.Read(t, filepath.Join("internal/devtools/lab/testdata", "matrix.json"))
+// matrix prints every pull request partition, and matrix --fips the
+// native shard before them, byte for byte as the golden files hold them.
+func TestUnitMatrixMatchesTheGoldenFiles(t *testing.T) {
+	for golden, args := range map[string][]string{
+		"matrix-partitions.json": {"matrix"},
+		"matrix-fips.json":       {"matrix", "--fips"},
+	} {
+		want, err := repofiles.Read(t, filepath.Join("internal/devtools/lab/testdata", golden))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, errOut, code := run(t, args...)
+		if code != 0 || out != string(want) {
+			t.Errorf("%v printed %q (%d, %s); want %q", args, out, code, errOut, want)
+		}
+	}
+}
+
+// writePlan writes p as the plan file matrix --plan reads.
+func writePlan(t *testing.T, p plan.Plan) string {
+	t.Helper()
+	p.Schema = plan.Schema
+	file := filepath.Join(t.TempDir(), "plan.json")
+	var b bytes.Buffer
+	if err := p.WriteJSON(&b); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, b.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
+// --plan keeps each partition with a selected feature, listing those
+// features, and native under --fips only when the acc section names a
+// package; a plan that selects everything keeps every shard.
+func TestUnitMatrixKeepsWhatThePlanSelects(t *testing.T) {
+	entry := func(name string) plan.Entry { return plan.Entry{Name: name, Reasons: []string{"changed"}} }
+	narrow := writePlan(t, plan.Plan{
+		Acc: plan.Section{Entries: []plan.Entry{entry("github.com/weaveplatform/infraweave/internal/x")}},
+		Features: plan.FeaturesSection{Partitions: []plan.Partition{
+			{Name: "core", Entries: []plan.Entry{entry("features/a/one.feature"), entry("features/a/two.feature")}},
+			{Name: "runs", Entries: []plan.Entry{entry("features/runs/r.feature")}},
+			{Name: "identity"},
+		}},
+	})
+	out, errOut, code := run(t, "matrix", "--plan", narrow)
+	want := `{"include":[{"shard":"runs","partition":"runs","timeout":75,"features":"features/runs/r.feature"},` +
+		`{"shard":"core","partition":"core","timeout":75,"features":"features/a/one.feature,features/a/two.feature"}]}` + "\n"
+	if code != 0 || out != want {
+		t.Errorf("matrix --plan = %q (%d, %s); want %q", out, code, errOut, want)
+	}
+	out, _, _ = run(t, "matrix", "--fips", "--plan", narrow)
+	if !strings.HasPrefix(out, `{"include":[{"shard":"native","partition":"","timeout":75},{"shard":"runs"`) {
+		t.Errorf("matrix --fips --plan = %q", out)
+	}
+	none := writePlan(t, plan.Plan{})
+	for _, args := range [][]string{{"matrix", "--plan", none}, {"matrix", "--fips", "--plan", none}} {
+		if out, _, code := run(t, args...); code != 0 || out != `{"include":[]}`+"\n" {
+			t.Errorf("%v = %q (%d)", args, out, code)
+		}
+	}
+	all := writePlan(t, plan.Plan{Everything: &plan.Everything{Rule: plan.RulePath, Detail: "changed go.mod"}})
+	golden, err := repofiles.Read(t, filepath.Join("internal/devtools/lab/testdata", "matrix-fips.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"matrix"}, {"matrix", "--fips"}} {
-		out, errOut, code := run(t, args...)
-		if code != 0 || out != string(golden) {
-			t.Errorf("%v printed %q (%d, %s); want %q", args, out, code, errOut, golden)
-		}
+	if out, _, _ := run(t, "matrix", "--fips", "--plan", all); out != string(golden) {
+		t.Errorf("matrix --fips with everything = %q", out)
+	}
+	t.Setenv("INFRAWEAVE_LAB_MATRIX_PLAN", narrow)
+	if out, _, _ := run(t, "matrix"); !strings.Contains(out, `"features":"features/runs/r.feature"`) {
+		t.Errorf("INFRAWEAVE_LAB_MATRIX_PLAN is not matrix.plan: %q", out)
+	}
+	if _, errOut, code := run(t, "matrix", "--plan", filepath.Join(t.TempDir(), "missing.json")); code != 1 || !strings.Contains(errOut, "plan file") {
+		t.Errorf("a missing plan: %d %s", code, errOut)
 	}
 }
 

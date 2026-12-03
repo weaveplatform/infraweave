@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -485,3 +486,25 @@ func mustCatalog(t *testing.T) *suiteCatalog {
 type failing struct{}
 
 func (failing) Write([]byte) (int, error) { return 0, os.ErrClosed }
+
+// Read decodes what WriteJSON wrote, and refuses another schema, a file
+// that is no JSON and a missing file.
+func TestUnitPlanRead(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		f := filepath.Join(dir, name)
+		if err := os.WriteFile(f, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	p, err := Read(write("ok.json", `{"schema":1,"base":"b","head":"h","acc":{"entries":[{"name":"x","reasons":["r"]}]}}`))
+	if err != nil || p.Base != "b" || len(p.Acc.Entries) != 1 {
+		t.Errorf("Read = %+v, %v", p, err)
+	}
+	for _, f := range []string{write("v2.json", `{"schema":2}`), write("bad.json", "{"), filepath.Join(dir, "missing.json")} {
+		if _, err := Read(f); !errors.Is(err, ErrRead) {
+			t.Errorf("Read(%s) = %v", f, err)
+		}
+	}
+}

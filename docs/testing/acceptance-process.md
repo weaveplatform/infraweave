@@ -1,6 +1,6 @@
 # Acceptance against the process target
 
-Status: target strategy, owned by LAB-01 #1020, LAB-04 #1023, LAB-14 #1033 UNIT-05 #1055 and UNIT-06 #1056; today `make accept PARTITION=<name>` runs every scenario of all eight partitions, native `TestAcc` and every FIPS shard on every pull request, partitions are defined in `test/lab/suites` and read through `test/lab/suite`, and postgres-next runs on every pull request.
+Status: target strategy, owned by LAB-01 #1020, LAB-04 #1023, LAB-14 #1033 UNIT-05 #1055 and UNIT-06 #1056; today a pull request's `accept` and FIPS jobs run `infraweave-lab run <partition> --features <selected>` for each partition the plan selects a feature in and `infraweave-lab run native --plan plan.json`, and the merge queue runs every partition with `--record-features`, native and every FIPS shard in full; partitions are defined in `test/lab/suites` and read through `test/lab/suite`; postgres-next still runs on every pull request, outside the gate's needs, until it moves to nightly in #1056's second part.
 
 ## What it proves
 

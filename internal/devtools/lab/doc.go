@@ -8,9 +8,10 @@
 //     tags and clouds;
 //   - suite show <suite> prints one suite's definition as YAML, with its
 //     partition's selecting tags, its platform cloud and its file's digest;
-//   - matrix prints the acceptance CI matrix as compact JSON, native and
-//     every pull request partition, byte for byte as
-//     test/acceptance/cmd/fips-matrix prints it;
+//   - matrix prints the acceptance CI matrix as compact JSON, every pull
+//     request partition, with the native shard first under --fips, and
+//     only what a plan selects under --plan, each partition listing its
+//     selected features;
 //   - plan prints the tests, features, suites and images a change selects
 //     (the subpackage plan);
 //   - run <suite> runs a suite on its platform, or on --platform: a suite
@@ -23,7 +24,9 @@
 //     the run directory (the subpackage featuremap), and --fips and
 //     --stress set what the Makefile sets (the subpackage scenario);
 //   - maps features -o features.json <fragment>... joins the partitions'
-//     recorded feature maps into one (the subpackage featuremap);
+//     recorded feature maps into one, and maps reads -o reads.json
+//     --commit <commit> <directory> merges the reads recorded runs wrote
+//     into the read map (the subpackage featuremap);
 //   - up <suite> provisions the suite's platform, or --platform's, into a
 //     new or empty --directory and writes its deployment manifest,
 //     removing what it applied when it fails; down --directory removes
@@ -75,8 +78,8 @@
 //
 // The commands read the embedded suite files and print to standard output;
 // errors and run's progress lines go to standard error, prefixed
-// infraweave-lab:. --config names a YAML file to read. suite and matrix
-// write nothing; plan runs git, go and gh, and reaches the network to
+// infraweave-lab:. --config names a YAML file to read; matrix reads the
+// plan file --plan names. suite and matrix write nothing; plan runs git, go and gh, and reaches the network to
 // fetch the selection maps. run runs git and go from the repository
 // holding the working directory, writes coverage to cover/accept or
 // cover/native, or below the run directory, and the log and result.json

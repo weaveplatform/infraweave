@@ -206,6 +206,7 @@ the next `down` can finish it; a second `down` verifies absence again.
 | [`down`](#infraweave-lab-down) | removes a deployment | no | yes | no |
 | [`progress`](#infraweave-lab-progress) | prints a running suite's progress | no | no | no |
 | [`maps features`](#infraweave-lab-maps-features) | joins the partitions' feature maps | no | no | no |
+| [`maps reads`](#infraweave-lab-maps-reads) | merges the recorded reads into the read map | no | no | no |
 | [`tunnel`](#infraweave-lab-tunnel) | runs the VCS lab's quick tunnel | a tunnel | the tunnel, on `stop` | Cloudflare |
 | [`app`](#infraweave-lab-app) | sets up, checks and restores the GitHub App | no | no | GitHub, for `restore` |
 | [`tls issue`](#infraweave-lab-tls-issue) | writes a TLS fixture | no | no | no |
@@ -248,13 +249,25 @@ clouds. Use it to find the suite to run and the platform it provisions.
 
 ### `infraweave-lab matrix`
 
-Prints the GitHub Actions matrix of the acceptance shards as one line of
-JSON, `{"include": [...]}`: `native` first, then each pull request
-partition in placement order, each with a 75-minute job budget, so the Go
-deadline of 60 minutes fires first and names the test still running. The
-output is byte for byte what `test/acceptance/cmd/fips-matrix` prints.
-`--fips` prints the FIPS jobs' matrix, which has the same shards; the flag
-is the `fips` setting.
+Prints the GitHub Actions matrix of the acceptance partitions as one line
+of JSON, `{"include": [...]}`: each pull request partition in placement
+order, each with a 75-minute job budget, so the Go deadline of 60 minutes
+fires first and names the test still running. The quality gate's `plan`
+job prints it for the `accept` jobs. `--fips` prints the FIPS jobs'
+matrix, which puts the `native` shard first; the flag is the `fips`
+setting.
+
+`--plan <plan.json>` (`matrix.plan`) keeps what a plan selects: each
+partition with a selected feature, whose shard lists those features
+comma separated in `features`, which `run --features` takes, and, under
+`--fips`, `native` when the plan's `acc` section names a package. A plan
+that selects everything keeps every shard, with no `features`; one that
+selects nothing prints `{"include":[]}`, and the workflow starts no job.
+
+| Flag | Setting | Meaning |
+|---|---|---|
+| `--fips` | `fips` | the FIPS jobs' matrix, `native` first |
+| `--plan` | `matrix.plan` | plan file whose selection the matrix keeps; default every shard |
 
 ### `infraweave-lab plan`
 
@@ -488,6 +501,24 @@ package.
 
 ref: UNIT-05 #1055
 
+### `infraweave-lab maps reads`
+
+`maps reads -o reads.json --commit <commit> <recording directory>` merges
+the JSON lines each test binary appended to the directory
+`INFRAWEAVE_TEST_READS` named into the read map `reads.json`, through
+`test/repofiles`' merge: each package directory with the files its tests
+read outside it and the directories they walked. The merge queue's unit
+runs on three systems and its native run write into separate
+directories, which its `maps` job downloads into one, since each binary's
+recording has a name of its own. A line that does not decode, or a path
+that is not clean and relative, is refused, and so is a commit that is
+not a full hash.
+
+| Flag | Setting | Meaning |
+|---|---|---|
+| `--output`, `-o` | `maps.output` | file the read map is written to; required |
+| `--commit` | `maps.commit` | the commit the recorded runs tested; required |
+
 ### Planned commands and commands that do not exist
 
 - `infraweave-lab controls kubernetes` checks the `kubecluster`
@@ -521,6 +552,7 @@ credentials and passwords are never settings.
 | Key | Flag | Environment | Default | Commands |
 |---|---|---|---|---|
 | `fips` | `--fips` | `INFRAWEAVE_LAB_FIPS` | `false` | `matrix`, `run` |
+| `matrix.plan` | `--plan` | `INFRAWEAVE_LAB_MATRIX_PLAN` | none | `matrix` |
 | `plan.base` | `--base` | `INFRAWEAVE_LAB_PLAN_BASE` | merge-base of `HEAD` and `origin/main` | `plan` |
 | `plan.head` | `--head` | `INFRAWEAVE_LAB_PLAN_HEAD` | the working tree | `plan` |
 | `plan.maps` | `--maps` | `INFRAWEAVE_LAB_PLAN_MAPS` | fetch `selection-maps-<commit>` | `plan` |
@@ -543,6 +575,8 @@ credentials and passwords are never settings.
 | `app.journal-directory` | `--journal-directory` | `INFRAWEAVE_LAB_APP_JOURNAL_DIRECTORY` | required | `app restore` |
 | `tls.directory` | `--directory` | `INFRAWEAVE_LAB_TLS_DIRECTORY` | required | `tls issue` |
 | `password.scheme` | `--scheme` | `INFRAWEAVE_LAB_PASSWORD_SCHEME` | required | `password hash` |
+| `maps.output` | `--output`, `-o` | `INFRAWEAVE_LAB_MAPS_OUTPUT` | required | `maps features`, `maps reads` |
+| `maps.commit` | `--commit` | `INFRAWEAVE_LAB_MAPS_COMMIT` | required | `maps reads` |
 
 A file that keeps a local deployment's settings:
 

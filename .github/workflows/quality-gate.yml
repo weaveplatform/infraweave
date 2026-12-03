@@ -1,24 +1,32 @@
 name: go | Quality gate
 
-# Every pull request passes vet, blocking lint, unit tests on Linux, macOS and
-# Windows, govulncheck, a cross-compile of every cmd/* binary, and the merged
-# coverage gate (>=95% total, >=90% per package), the acceptance partitions
-# against real dependencies in Docker, the unit tests and every partition
-# again in FIPS 140-only mode, the parity check over their results, and the
-# runner images when their definitions change. The merge queue runs the same
-# jobs on the merge commit of each group, every one in full: the runner
-# images always, every FIPS shard and the coverage gate. The `gate` job is
-# the single required status check of the merge queue ruleset on main, and
-# it reports under the same name on pull_request and merge_group, so a
-# renamed job or a merge_group run that skips it leaves the queue waiting
-# until its check timeout. Every required job is in its `needs` and, when it
-# produces coverage, in the coverage job's.
+# A pull request runs what its change selects: the plan job runs
+# infraweave-lab plan against the merge-base, and the unit tests on Linux,
+# macOS and Windows, the native TestAcc packages, the acceptance partitions,
+# their FIPS 140-only twins, the lab batches and the images fan out from
+# it, each job starting only when the plan selects something for it. A
+# change the plan cannot attribute selects everything. Vet, lint,
+# govulncheck, the cross-compile, the generated code and reference checks
+# and the worker artifacts run on every pull request.
+#
+# The merge queue runs every job in full on the merge commit of each group:
+# every unit package, partition and FIPS shard, both lab batches, the
+# images, parity and the merged coverage gate (>=95% total, >=90% per
+# package), which only the queue enforces. Its unit and native runs record
+# the repository files their tests read, its partitions each feature's
+# coverage, and the maps job publishes both as selection-maps-<commit>,
+# which later plans read. The `gate` job is the required status check of
+# the merge queue ruleset on main, and it reports under the same name on
+# pull_request and merge_group: it passes a job the plan skipped only on a
+# pull request and only when the plan selected nothing for it, so a renamed
+# job or a merge_group run that skips one leaves the queue waiting until
+# its check timeout, or fails. Push to main reruns nothing:
+# selection-maps.yml re-publishes the queue's maps there.
 # ref: decision 0016
+# ref: docs/testing/README.md
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
   pull_request:
   merge_group:
     types: [checks_requested]
@@ -40,8 +48,179 @@ env:
   TESTCONTAINERS_RYUK_DISABLED: 'true'
 
 jobs:
+  # What the change selects. On a pull request, infraweave-lab plan diffs
+  # the merge commit against its merge-base with main, reading the
+  # selection maps recorded there or at the newest older commit, and every
+  # output narrows to the plan; without maps, or when a run-everything path
+  # changed, the plan selects everything. Any other event selects
+  # everything. Its budget counts in the queue's 120-minute check timeout:
+  # plan 10, fips-unit 20, a FIPS shard 75 and fips-only 5.
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # plan fetches the selection-maps-<commit> artifact of a main commit.
+      actions: read
+    outputs:
+      everything: ${{ steps.plan.outputs.everything }}
+      unit: ${{ steps.plan.outputs.unit }}
+      packages: ${{ steps.plan.outputs.packages }}
+      native: ${{ steps.plan.outputs.native }}
+      accept: ${{ steps.plan.outputs.accept }}
+      accept-any: ${{ steps.plan.outputs.accept-any }}
+      fips: ${{ steps.plan.outputs.fips }}
+      fips-any: ${{ steps.plan.outputs.fips-any }}
+      labs: ${{ steps.plan.outputs.labs }}
+      labs-any: ${{ steps.plan.outputs.labs-any }}
+      identity: ${{ steps.plan.outputs.identity }}
+      runner-images: ${{ steps.plan.outputs.runner-images }}
+      server-image: ${{ steps.plan.outputs.server-image }}
+      image-matrix: ${{ steps.plan.outputs.image-matrix }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      - name: Check progress reporting and fail-closed receipts
+        run: python3 -m unittest discover -s .github -p 'test_*.py'
+
+      - name: Check the runner image tooling
+        run: python3 -m unittest discover -s tools/runnerimages -p 'test_*.py'
+
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
+      # GITHUB_SHA is the pull request's merge commit, whose merge-base
+      # with origin/main is the main commit it merges into. Each output is
+      # what one job reads: unit packages as directories, matrices as
+      # compact JSON and the rest as true or false.
+      - name: Plan the change
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          lab="$RUNNER_TEMP/bin/infraweave-lab"
+          plan="$RUNNER_TEMP/plan/plan.json"
+          mkdir -p "$RUNNER_TEMP/plan"
+          if [ "$EVENT" = pull_request ]; then
+            "$lab" plan --head "$GITHUB_SHA" > "$plan"
+          else
+            echo '{"everything": {"rule": "event", "detail": "a '"$EVENT"' run selects everything"}}' > "$plan"
+          fi
+          everything=$(jq '.everything != null' "$plan")
+          narrow=()
+          if [ "$everything" = false ]; then
+            narrow=(--plan "$plan")
+          fi
+          accept=$("$lab" matrix "${narrow[@]}")
+          fips=$("$lab" matrix --fips "${narrow[@]}")
+          batches='[{"batch":"policies","label":"policy"},{"batch":"kubernetes","label":"Kubernetes"}]'
+          if [ "$everything" = true ]; then
+            packages=./...
+            native=true
+            labs="{\"include\":$batches}"
+            identity=true
+            runner=true
+            server=true
+          else
+            module=$(go list -m)
+            packages=$(jq -r --arg m "$module" '[.unit.entries[].name | "." + ltrimstr($m)] | join(" ")' "$plan")
+            native=$(jq '.acc.entries | length > 0' "$plan")
+            labs=$(jq -c --argjson all "$batches" '. as $p | {include: [$all[] | select(.batch as $b | any($p.suites.entries[]; .name == $b))]}' "$plan")
+            identity=$(jq 'any(.features.partitions[]; .name == "identity")' "$plan")
+            runner=$(jq 'any(.images.entries[]; .name == "runner-images")' "$plan")
+            server=$(jq 'any(.images.entries[]; .name == "server-image")' "$plan")
+          fi
+          unit=false
+          if [ -n "$packages" ]; then
+            unit=true
+          fi
+          any() { jq '.include | length > 0' <<<"$1"; }
+          {
+            echo "everything=$everything"
+            echo "unit=$unit"
+            echo "packages=$packages"
+            echo "native=$native"
+            echo "accept=$accept"
+            echo "accept-any=$(any "$accept")"
+            echo "fips=$fips"
+            echo "fips-any=$(any "$fips")"
+            echo "labs=$labs"
+            echo "labs-any=$(any "$labs")"
+            echo "identity=$identity"
+            echo "runner-images=$runner"
+            echo "server-image=$server"
+            echo "image-matrix=$(python3 deploy/images/imagectl.py matrix)"
+          } | tee -a "$GITHUB_OUTPUT"
+          {
+            echo "### Plan"
+            echo
+            if [ "$everything" = true ]; then
+              echo "Everything runs: $(jq -r '.everything | "\(.rule): \(.detail)"' "$plan")."
+            else
+              echo "Maps recorded at $(jq -r '.maps // "none"' "$plan")."
+            fi
+            echo
+            echo "| Section | Selected |"
+            echo "|---|---|"
+            if [ "$everything" = true ]; then
+              echo "| unit packages | all |"
+            else
+              jq -r '"| unit packages | \(.unit.entries | length) |",
+                "| native acc packages | \(.acc.entries | length) |",
+                "| features | \([.features.partitions[].entries[]] | length), in \(.features.partitions | length) partitions |",
+                "| suites | \([.suites.entries[].name] | join(", ")) |",
+                "| images | \([.images.entries[].name] | join(", ")) |"' "$plan"
+            fi
+            echo "| accept jobs | $(jq '.include | length' <<<"$accept") |"
+            echo "| FIPS shards | $(jq '.include | length' <<<"$fips") |"
+            echo "| lab batches | $(jq '.include | length' <<<"$labs") |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # A changed runner image recipe must advance the image revision past
+      # the base's.
+      - name: Check the runner image revision
+        if: steps.plan.outputs.runner-images == 'true'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            python3 deploy/images/imagectl.py validate-revision --base "$BASE"
+          fi
+
+      - name: Upload the plan
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plan
+          path: ${{ runner.temp }}/plan/plan.json
+          retention-days: 7
+
+  # In the merge queue the run records each repository file the tests read
+  # outside their package, for the read map.
   unit:
     name: 'Unit tests (${{ matrix.os }})'
+    needs: [plan]
+    if: needs.plan.outputs.unit == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -67,11 +246,24 @@ jobs:
         uses: ./.github/actions/go-mod-download
 
       - name: Vet
-        run: go vet ./...
+        shell: bash
+        env:
+          PACKAGES: ${{ needs.plan.outputs.packages }}
+        run: |
+          read -ra packages <<<"$PACKAGES"
+          go vet "${packages[@]}"
 
       - name: Unit tests (race, shuffle, coverage)
         shell: bash
-        run: make test
+        env:
+          PACKAGES: ${{ needs.plan.outputs.packages }}
+          RECORD: ${{ github.event_name == 'merge_group' }}
+        run: |
+          if [ "$RECORD" = true ]; then
+            export INFRAWEAVE_TEST_READS="$RUNNER_TEMP/reads"
+            mkdir -p "$INFRAWEAVE_TEST_READS"
+          fi
+          make test PACKAGES="$PACKAGES"
 
       - name: Record tested revision
         if: always()
@@ -103,33 +295,28 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
+      - name: Upload recorded reads
+        if: github.event_name == 'merge_group'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reads-unit-${{ matrix.os }}
+          path: ${{ runner.temp }}/reads
+          retention-days: 7
+
   # A scenario runs in the first of terraform-plans, terraform-vcs, terraform,
   # run-credentials, runs, integrations, identity and core that lists one of its tags; TestUnitFeaturePartitions
   # fails a tag no partition lists. A partition near its timeout splits by
-  # tag into two jobs; scenarios are never dropped to fit.
+  # tag into two jobs; scenarios are never dropped to fit. A shard the plan
+  # narrows lists its features, and runs only those; in the merge queue
+  # each partition runs in full and records each feature's coverage.
   # ref: decision 0016
   accept:
     name: 'accept-${{ matrix.partition }}'
+    needs: [plan]
+    if: needs.plan.outputs.accept-any == 'true'
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - partition: core
-            timeout: 75
-          - partition: identity
-            timeout: 75
-          - partition: terraform
-            timeout: 75
-          - partition: terraform-vcs
-            timeout: 75
-          - partition: terraform-plans
-            timeout: 75
-          - partition: run-credentials
-            timeout: 75
-          - partition: runs
-            timeout: 75
-          - partition: integrations
-            timeout: 75
+      matrix: ${{ fromJSON(needs.plan.outputs.accept) }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
     steps:
@@ -151,13 +338,27 @@ jobs:
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
 
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
       # The runner has Docker, so a scenario skipped for want of a daemon
       # fails the job rather than passing unseen.
       - name: Acceptance partition ${{ matrix.partition }}
         env:
           INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
           INFRAWEAVE_ACCEPT_PROGRESS: '1'
-        run: make accept PARTITION=${{ matrix.partition }}
+          PARTITION: ${{ matrix.partition }}
+          FEATURES: ${{ matrix.features }}
+          RECORD: ${{ github.event_name == 'merge_group' }}
+        run: |
+          args=(run "$PARTITION" --directory "$RUNNER_TEMP/lab")
+          if [ -n "$FEATURES" ]; then
+            args+=(--features "$FEATURES")
+          fi
+          if [ "$RECORD" = true ]; then
+            args+=(--record-features)
+          fi
+          "$RUNNER_TEMP/bin/infraweave-lab" "${args[@]}"
 
       # go test shows a passing test's output only with -v, so the count
       # comes from the partition's report, to the log and the job summary.
@@ -167,11 +368,7 @@ jobs:
           PARTITION: ${{ matrix.partition }}
         run: |
           n=$(jq '[.[].elements[]?] | length' cover/accept/cucumber.json)
-          if [ "$n" -eq 0 ]; then
-            line="accept-${PARTITION} has no scenarios yet."
-          else
-            line="accept-${PARTITION} ran ${n} scenarios."
-          fi
+          line="accept-${PARTITION} ran ${n} scenarios."
           echo "$line"
           echo "$line" >> "$GITHUB_STEP_SUMMARY"
 
@@ -180,7 +377,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: accept-evidence-${{ matrix.partition }}
-          path: test/acceptance/out
+          path: |
+            test/acceptance/out
+            ${{ runner.temp }}/lab
           retention-days: 7
 
       # cover/accept also holds the partition's cucumber.json, which the
@@ -215,8 +414,19 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
+      - name: Upload the partition's feature map
+        if: github.event_name == 'merge_group'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: features-${{ matrix.partition }}
+          path: ${{ runner.temp }}/lab/features.json
+          if-no-files-found: error
+          retention-days: 7
+
   native:
     name: accept-native
+    needs: [plan]
+    if: needs.plan.outputs.native == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
@@ -238,18 +448,43 @@ jobs:
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
 
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
+      - name: Download the plan
+        if: needs.plan.outputs.everything == 'false'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan
+          path: ${{ runner.temp }}/plan
+
+      # Every TestAcc but TestAccFeatures, or the plan's acc packages; in
+      # the merge queue every package, recording its tests' reads.
       - name: Native acceptance and capture replays
         env:
           INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
           INFRAWEAVE_ACCEPT_PROGRESS: '1'
-        run: make accept-native
+          EVERYTHING: ${{ needs.plan.outputs.everything }}
+          RECORD: ${{ github.event_name == 'merge_group' }}
+        run: |
+          args=(run native --directory "$RUNNER_TEMP/lab")
+          if [ "$EVERYTHING" = false ]; then
+            args+=(--plan "$RUNNER_TEMP/plan/plan.json")
+          fi
+          if [ "$RECORD" = true ]; then
+            export INFRAWEAVE_TEST_READS="$RUNNER_TEMP/reads"
+            mkdir -p "$INFRAWEAVE_TEST_READS"
+          fi
+          "$RUNNER_TEMP/bin/infraweave-lab" "${args[@]}"
 
       - name: Upload failed native evidence
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: accept-evidence-native
-          path: test/acceptance/out
+          path: |
+            test/acceptance/out
+            ${{ runner.temp }}/lab
           retention-days: 7
 
       - name: Record tested revision
@@ -283,11 +518,21 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
+      - name: Upload recorded reads
+        if: github.event_name == 'merge_group'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reads-native
+          path: ${{ runner.temp }}/reads
+          retention-days: 7
+
   # Report only: infraweave-lab run identity beside make accept
-  # PARTITION=identity, comparing the scenarios each ran. Neither the gate
-  # nor coverage reads it.
+  # PARTITION=identity, comparing the scenarios each ran, when the plan
+  # selects an identity feature. Neither the gate nor coverage reads it.
   lab-run-parity:
     name: infraweave-lab run identity beside make accept
+    needs: [plan]
+    if: needs.plan.outputs.identity == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     continue-on-error: true
@@ -340,18 +585,16 @@ jobs:
           echo "$line" >> "$GITHUB_STEP_SUMMARY"
           cmp -s "$RUNNER_TEMP/make.txt" "$RUNNER_TEMP/lab.txt"
 
+  # The policies and kubernetes suites, each when the plan selects it.
   lab-batch:
     name: Terraform ${{ matrix.label }} acceptance batch
+    needs: [plan]
+    if: needs.plan.outputs.labs-any == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - batch: policies
-            label: policy
-          - batch: kubernetes
-            label: Kubernetes
+      matrix: ${{ fromJSON(needs.plan.outputs.labs) }}
     env:
       GOFLAGS: '-p=1'
       GOMAXPROCS: '2'
@@ -436,15 +679,17 @@ jobs:
           retention-days: 7
 
   # Each complete suite has its own package deadline and runner. The stable
-  # fips-only check requires every catalogue job's successful execution receipt.
-  # FIPS repeats the ordinary tests, so its coverage is not merged again.
+  # fips-only check requires the execution receipt of every job the plan
+  # selects: the unit packages and the FIPS matrix the plan job prints, which
+  # in the merge queue is every shard. FIPS repeats the ordinary tests, so
+  # its coverage is not merged again.
   # ref: decision 0016
   fips-unit:
     name: fips-unit
+    needs: [plan]
+    if: needs.plan.outputs.unit == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    outputs:
-      matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -476,21 +721,13 @@ jobs:
           restore-keys: |
             ${{ steps.fips_cache.outputs.prefix }}-${{ github.sha }}-${{ github.run_id }}-
             ${{ steps.fips_cache.outputs.prefix }}-
-      - name: Check progress reporting and fail-closed receipts
-        run: python3 -m unittest discover -s .github -p 'test_*.py'
-      - name: Read the complete acceptance catalogue
-        id: matrix
-        env:
-          GOFIPS140: certified
-          GODEBUG: fips140=only
-        run: |
-          matrix=$(go run ./test/acceptance/cmd/fips-matrix)
-          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
       - name: Unit tests in fips140=only mode
         id: suite
+        env:
+          PACKAGES: ${{ needs.plan.outputs.packages }}
         run: |
           date +%s > "$RUNNER_TEMP/fips-started"
-          make test FIPS=1
+          make test FIPS=1 PACKAGES="$PACKAGES"
       - name: Record execution and tested revision
         if: always()
         shell: bash
@@ -523,12 +760,18 @@ jobs:
           path: ${{ steps.fips_cache.outputs.path }}
           key: ${{ steps.fips_cache.outputs.prefix }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}-unit
 
+  # The shards wait for fips-unit, when it runs, to restore the certified
+  # builds it saves; when the plan selects no unit package it is skipped,
+  # and they start at once.
   fips-tests:
     name: fips-${{ matrix.shard }}
-    needs: [fips-unit]
+    needs: [plan, fips-unit]
+    if: >-
+      always() && needs.plan.result == 'success' && needs.plan.outputs.fips-any == 'true' &&
+      (needs.fips-unit.result == 'success' || needs.fips-unit.result == 'skipped')
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.fips-unit.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.fips) }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
     steps:
@@ -562,6 +805,14 @@ jobs:
           restore-keys: |
             ${{ steps.fips_cache.outputs.prefix }}-${{ github.sha }}-${{ github.run_id }}-
             ${{ steps.fips_cache.outputs.prefix }}-
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+      - name: Download the plan
+        if: needs.plan.outputs.everything == 'false'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan
+          path: ${{ runner.temp }}/plan
       - name: Execute one complete certified FIPS suite
         id: suite
         env:
@@ -569,6 +820,8 @@ jobs:
           INFRAWEAVE_ACCEPT_PROGRESS: '1'
           SHARD: ${{ matrix.shard }}
           PARTITION: ${{ matrix.partition }}
+          FEATURES: ${{ matrix.features }}
+          EVERYTHING: ${{ needs.plan.outputs.everything }}
         run: |
           set -euo pipefail
           date +%s > "$RUNNER_TEMP/fips-started"
@@ -576,16 +829,25 @@ jobs:
           progress=$!
           trap 'kill "$progress" 2>/dev/null || true; wait "$progress" 2>/dev/null || true' EXIT
           if [ "$SHARD" = native ]; then
-            make accept-native FIPS=1
+            args=(run native --fips --directory "$RUNNER_TEMP/lab")
+            if [ "$EVERYTHING" = false ]; then
+              args+=(--plan "$RUNNER_TEMP/plan/plan.json")
+            fi
           else
-            make accept FIPS=1 PARTITION="$PARTITION"
+            args=(run "$PARTITION" --fips --directory "$RUNNER_TEMP/lab")
+            if [ -n "$FEATURES" ]; then
+              args+=(--features "$FEATURES")
+            fi
           fi
+          "$RUNNER_TEMP/bin/infraweave-lab" "${args[@]}"
       - name: Upload failed-scenario evidence
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: accept-evidence-fips-${{ matrix.shard }}-${{ github.run_attempt }}
-          path: test/acceptance/out
+          path: |
+            test/acceptance/out
+            ${{ runner.temp }}/lab
           retention-days: 7
       - name: Record execution and tested revision
         if: always()
@@ -622,7 +884,7 @@ jobs:
   fips-only:
     name: fips-only
     if: always()
-    needs: [fips-unit, fips-tests]
+    needs: [plan, fips-unit, fips-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -634,21 +896,28 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # A plan that selects no FIPS job leaves no receipt to download; the
+      # check below refuses a missing receipt of a selected one.
       - name: Download every FIPS attempt receipt
+        continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: fips-result-*
           path: ${{ runner.temp }}/fips-results
-      - name: Require every declared suite to pass on the exact tested source
+      - name: Require every selected suite to pass on the exact tested source
         shell: bash
         env:
           FIPS_CHILDREN: ${{ toJSON(needs) }}
-          FIPS_MATRIX: ${{ needs.fips-unit.outputs.matrix }}
+          FIPS_MATRIX: ${{ needs.plan.outputs.fips }}
+          FIPS_UNIT: ${{ needs.plan.outputs.unit }}
+          EVERYTHING: ${{ needs.plan.outputs.everything }}
           PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
           PR_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
         run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/fips-results"
           python3 .github/fips_gate.py check --directory "$RUNNER_TEMP/fips-results" --matrix "$FIPS_MATRIX" \
-            | tee -a "$GITHUB_STEP_SUMMARY"
+            --unit "$FIPS_UNIT" --everything "$EVERYTHING" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Retain aggregate timings and receipt provenance
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -738,10 +1007,12 @@ jobs:
           echo "$line" >> "$GITHUB_STEP_SUMMARY"
 
   # A recorded capability state is a claim that the acceptance results must
-  # back, so parity runs on the merged results of every partition.
+  # back, so parity runs on the merged results of every partition, which
+  # only a run that selects everything has.
   parity:
     name: 'parity'
-    needs: [accept]
+    needs: [plan, accept]
+    if: needs.plan.outputs.everything == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -957,9 +1228,12 @@ jobs:
       - name: Build every cmd/* binary for every release platform (CGO disabled)
         run: make build
 
+  # Only the merge queue enforces the gate, on the merge commit; a pull
+  # request skips it under the same name.
   coverage:
     name: 'Coverage gate (≥95% total, ≥90% per package)'
     needs: [unit, accept, native, lab-batch]
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -990,18 +1264,18 @@ jobs:
       - name: Merge and enforce the gate
         run: make cover
 
-  # Which of the path-dependent jobs the change needs: images when it
-  # touches deploy/images/ or this workflow. A merge queue run needs them
-  # all, since it is the full gate on the merge commit, and so does a run with
-  # no base commit to compare against, a dispatch or a branch's first push.
-  # The queue's base still checks that a changed recipe advances the image
-  # revision.
-  changes:
-    name: changes
+
+  # The merge queue's selection maps: the reads the unit and native runs
+  # recorded, merged into reads.json, and each partition's feature map,
+  # joined into features.json, both keyed by the merge commit, which main
+  # takes unchanged. selection-maps.yml re-publishes them when main moves.
+  # ref: docs/testing/unit.md
+  maps:
+    name: selection maps
+    needs: [unit, native, accept]
+    if: github.event_name == 'merge_group'
     runs-on: ubuntu-latest
-    outputs:
-      images: ${{ steps.diff.outputs.images }}
-      image_matrix: ${{ steps.diff.outputs.image_matrix }}
+    timeout-minutes: 10
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -1012,43 +1286,71 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
 
-      - name: Diff against the base
-        id: diff
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
-          EVENT: ${{ github.event_name }}
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
+      # Each test binary's recording has a name of its own, so the runs'
+      # recordings share one directory.
+      - name: Download the recorded reads
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: reads-*
+          path: ${{ runner.temp }}/reads
+          merge-multiple: true
+
+      - name: Download the partitions' feature maps
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: features-*
+          path: ${{ runner.temp }}/features
+
+      - name: Merge the maps
         run: |
-          images=true
-          if [ "$EVENT" != merge_group ] && [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null &&
-            git diff --quiet "$BASE" HEAD -- deploy/images .github/workflows/quality-gate.yml \
-              ':(exclude)deploy/images/images.lock.json' \
-              ':(exclude)deploy/images/upstream.json' \
-              ':(exclude)deploy/images/README.md' \
-              ':(exclude)deploy/images/IMPLEMENTATION.md'; then
-            images=false
-          fi
-          echo "images=$images" | tee -a "$GITHUB_OUTPUT"
-          echo "image_matrix=$(python3 deploy/images/imagectl.py matrix)" >> "$GITHUB_OUTPUT"
-          python3 -m unittest discover -s tools/runnerimages -p 'test_*.py'
-          if [ "$images" = true ] && [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            python3 deploy/images/imagectl.py validate-revision --base "$BASE"
-          fi
+          set -euo pipefail
+          lab="$RUNNER_TEMP/bin/infraweave-lab"
+          mkdir -p "$RUNNER_TEMP/reads" "$RUNNER_TEMP/selection-maps"
+          "$lab" maps reads -o "$RUNNER_TEMP/selection-maps/reads.json" --commit "$GITHUB_SHA" "$RUNNER_TEMP/reads"
+          "$lab" maps features -o "$RUNNER_TEMP/selection-maps/features.json" "$RUNNER_TEMP"/features/*/features.json
+          {
+            echo "### Selection maps"
+            echo
+            echo "$(jq '.reads | length' "$RUNNER_TEMP/selection-maps/reads.json") packages read outside their directory;"
+            echo "$(jq '.features | length' "$RUNNER_TEMP/selection-maps/features.json") features mapped, at $GITHUB_SHA."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the selection maps
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: selection-maps-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/selection-maps/reads.json
+            ${{ runner.temp }}/selection-maps/features.json
+          if-no-files-found: error
+          retention-days: 14
 
   # infraweave's runner images, each built for both platforms a worker runs
   # on, arm64 under QEMU, and held to the runner image contract by
-  # deploy/images/contract.sh in a container of each. gate requires it when
-  # it runs.
+  # deploy/images/contract.sh in a container of each, when the plan selects
+  # runner-images: a change under deploy/images/ other than its lock,
+  # upstream and notes files.
   # ref: decision 0008 § "Runner images"
   images:
     name: 'Runner image (${{ matrix.candidate.id }}, ${{ matrix.platform }})'
-    needs: [changes]
-    if: needs.changes.outputs.images == 'true'
+    needs: [plan]
+    if: needs.plan.outputs.runner-images == 'true'
     strategy:
       fail-fast: false
       matrix:
-        candidate: ${{ fromJSON(needs.changes.outputs.image_matrix).include }}
+        candidate: ${{ fromJSON(needs.plan.outputs.image-matrix).include }}
         platform: [linux/amd64, linux/arm64]
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -1088,6 +1390,7 @@ jobs:
           python3 deploy/images/imagectl.py smoke "$IMAGE" \
             "infraweave-image-check:$IMAGE_ID-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --platform "$PLATFORM" --version "$VERSION"
           echo "$IMAGE ($PLATFORM): real tool contract passed (ARM64 uses QEMU)" >> "$GITHUB_STEP_SUMMARY"
+
 
   # The worker image and chart worker-artifacts.yml publishes, built from
   # this revision without pushing: the certified FIPS binaries, each
@@ -1141,13 +1444,18 @@ jobs:
           helm template check "$chart" --namespace workers --set clusterID=check --set 'watchNamespaces={workers}' \
             | grep -q "image: \"$image\""
 
+
   # The server image server-image.yml publishes, built from this revision
   # without pushing: the certified FIPS binaries, and each platform's image
   # (arm64 under QEMU) started with only --config on a read-only root file
-  # system against PostgreSQL, until /readyz answers on the admin port.
+  # system against PostgreSQL, until /readyz answers on the admin port,
+  # when the plan selects server-image: a change under
+  # deploy/infraweave-image/ or to a package cmd/infraweave links.
   # ref: decision 0020
   server-image:
     name: 'Server image'
+    needs: [plan]
+    if: needs.plan.outputs.server-image == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1179,19 +1487,28 @@ jobs:
               --platform "$platform" --version 0.0.0-check | tee -a "$GITHUB_STEP_SUMMARY"
           done
 
-  # images is the one job that may be skipped: it is when the change leaves
-  # the image definitions alone.
+
+  # A job may be skipped only on a pull request whose plan selects nothing
+  # for it; in the merge queue and on a dispatch every job must succeed.
+  # coverage runs everywhere but on a pull request, maps only in the queue.
   gate:
     name: 'Quality gate'
     if: always()
-    needs: [unit, accept, native, lab-batch, fips-only, postgres-next, parity, reference, generated, lint, vuln, build, coverage, changes, images, worker-artifacts, server-image]
+    needs: [plan, unit, accept, native, lab-batch, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, images, worker-artifacts, server-image]
     runs-on: ubuntu-latest
     steps:
       - name: Every gate job passed
         env:
           NEEDS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
-          jq -e '.changes.outputs.images as $images | to_entries | all(.value.result == "success"
-            or (.key == "images" and $images == "false" and .value.result == "skipped"))' \
+          jq -e --arg event "$EVENT" '
+            (.plan.outputs // {}) as $p
+            | {unit: $p.unit, accept: $p["accept-any"], native: $p.native, "lab-batch": $p["labs-any"],
+               parity: $p.everything, images: $p["runner-images"], "server-image": $p["server-image"],
+               coverage: ($event != "pull_request" | tostring), maps: ($event == "merge_group" | tostring)} as $selected
+            | to_entries | all(.value.result == "success"
+              or (.value.result == "skipped" and $event == "pull_request" and $selected[.key] == "false")
+              or (.value.result == "skipped" and (.key == "coverage" or .key == "maps") and $selected[.key] == "false"))' \
             <<<"$NEEDS" >/dev/null || { echo "a gate job did not succeed"; exit 1; }
