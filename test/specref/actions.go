@@ -175,6 +175,7 @@ func actionConst(name string) string {
 // directory dir's introspection and the catalogue at catalogue, or with
 // check fails with ErrDrift when the committed out differs.
 func ActionsFile(dir, catalogue, out string, check bool) error {
+	//nolint:forbidigo // The actions command reads its sources and generated output.
 	data, err := os.ReadFile(dir + "/" + FileIntrospection)
 	if err != nil {
 		return fmt.Errorf("specref: %w", err)
@@ -183,6 +184,7 @@ func ActionsFile(dir, catalogue, out string, check bool) error {
 	if err != nil {
 		return err
 	}
+	//nolint:forbidigo // The actions command reads its sources and generated output.
 	if data, err = os.ReadFile(catalogue); err != nil {
 		return fmt.Errorf("specref: %w", err)
 	}
@@ -195,6 +197,7 @@ func ActionsFile(dir, catalogue, out string, check bool) error {
 		return err
 	}
 	if check {
+		//nolint:forbidigo // The actions command reads its sources and generated output.
 		if got, err := os.ReadFile(out); err != nil || !bytes.Equal(got, gen) {
 			return fmt.Errorf("%w: %s (run make generate)", ErrDrift, out)
 		}

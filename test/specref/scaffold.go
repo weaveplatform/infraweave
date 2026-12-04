@@ -460,10 +460,12 @@ func ScaffoldFile(spec, catalogue, tag, out string, force bool) (*Scaffolded, er
 	if _, err := os.Stat(out); err == nil && !force {
 		return nil, fmt.Errorf("%w: %s", ErrFragmentExists, out)
 	}
+	//nolint:forbidigo // The scaffold command reads the specification and fragment paths it receives.
 	ref, err := os.ReadFile(spec)
 	if err != nil {
 		return nil, fmt.Errorf("specref: %w", err)
 	}
+	//nolint:forbidigo // The scaffold command reads the specification and fragment paths it receives.
 	data, err := os.ReadFile(catalogue)
 	if err != nil {
 		return nil, fmt.Errorf("specref: %w", err)
@@ -500,6 +502,7 @@ func ReadDefined(dir, skip string) (Defined, error) {
 		if e.IsDir() || !strings.HasSuffix(n, ".yaml") || n == "info.yaml" || n == skip {
 			continue
 		}
+		//nolint:forbidigo // The scaffold command reads the specification and fragment paths it receives.
 		data, err := os.ReadFile(filepath.Join(dir, n))
 		if err != nil {
 			return d, fmt.Errorf("specref: %w", err)

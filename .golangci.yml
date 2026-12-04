@@ -492,7 +492,6 @@ linters:
             # the parity and reference tests check the committed documents
             # against specref
             - "!**/api/*_test.go"
-            - "!**/test/acceptance/cmd/infraweave-lab/**"
           deny:
             - pkg: github.com/weaveplatform/infraweave/internal/devtools
               desc: only tools/ and internal/devtools build on the developer tooling

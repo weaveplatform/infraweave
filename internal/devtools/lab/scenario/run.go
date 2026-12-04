@@ -140,7 +140,7 @@ func (l Lab) scenarios(ctx context.Context, p platform.Platform, j journal.Deplo
 		return nil
 	}
 	file := filepath.Join(o.Directory, selection.FeaturesFile)
-	r := featuremap.Recorder{Commands: l.Commands, Go: l.Go, Dir: o.Root}
+	r := featuremap.Recorder{Commands: l.Commands, Go: l.Go, Dir: o.Root, Keep: true}
 	m, err := r.Record(ctx, inv.Cover, result.Revision, file)
 	if err != nil {
 		return err //nolint:wrapcheck // featuremap names the map
@@ -230,7 +230,7 @@ func (l Lab) query(ctx context.Context, dir, executable string, args ...string) 
 	return out.String(), nil
 }
 
-// Images are the service images result.json records, with labctl.py's
+// Images are the service images result.json records, with the
 // keys: the digests test/deps pins.
 func Images() map[string]string {
 	return map[string]string{

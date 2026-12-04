@@ -40,13 +40,16 @@ const JobBudget = 75
 // first under FIPS, where it is a shard of the matrix (the non-FIPS native
 // suite is a job of its own), then every pull request partition in
 // placement order. With a plan that does not select everything, it keeps
-// native only when the plan's acc section names a package, and each
+// native when FIPS is selected, and each
 // partition only with the features the plan selects in it, which the
 // shard lists.
 func Matrix(p *suite.Partitions, fips bool, pl *plan.Plan) map[string][]Shard {
+	if fips && pl != nil && !pl.FIPS.Selected {
+		return map[string][]Shard{"include": {}}
+	}
 	narrow := pl != nil && pl.Everything == nil
 	jobs := make([]Shard, 0, 1+len(p.PullRequest))
-	if fips && (!narrow || len(pl.Acc.Entries) > 0) {
+	if fips {
 		jobs = append(jobs, Shard{Shard: "native", Timeout: JobBudget})
 	}
 	for _, q := range p.PullRequest {
@@ -77,7 +80,7 @@ func newMatrix() *cobra.Command {
 			"budget. --fips prints the certified FIPS jobs' matrix, which puts the native\n" +
 			"shard first. --plan keeps only what a plan selects: each partition with a\n" +
 			"selected feature, listing those features, and under --fips the native shard\n" +
-			"when the plan's acc section names a package; a plan that selects everything\n" +
+			"when the plan selects FIPS; otherwise there are no FIPS jobs. A full plan\n" +
 			"keeps every shard, and one that selects nothing prints {\"include\":[]}. It reads\n" +
 			"the embedded suite files and the plan alone, and writes nothing.",
 		Example: "  infraweave-lab matrix\n" +

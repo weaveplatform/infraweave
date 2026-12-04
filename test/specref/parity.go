@@ -787,10 +787,12 @@ func (r *ParityResult) Passed() bool { return len(r.Report.Failures) == 0 && r.D
 
 // ParityCheck compares the files f name.
 func ParityCheck(f ParityFiles) (*ParityResult, error) {
+	//nolint:forbidigo // The parity command reads its declared report and baseline paths.
 	ref, err := os.ReadFile(f.Reference)
 	if err != nil {
 		return nil, fmt.Errorf("specref: %w", err)
 	}
+	//nolint:forbidigo // The parity command reads its declared report and baseline paths.
 	served, err := os.ReadFile(f.Served)
 	if err != nil {
 		return nil, fmt.Errorf("specref: %w", err)
@@ -804,6 +806,7 @@ func ParityCheck(f ParityFiles) (*ParityResult, error) {
 		return nil, err
 	}
 	b := &ParityBaseline{}
+	//nolint:forbidigo // The parity command reads its declared report and baseline paths.
 	data, err := os.ReadFile(f.Baseline)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
@@ -822,6 +825,7 @@ func readRegisters(f ParityFiles) (*ParityRegisters, error) {
 		if p == "" {
 			return []byte("{}"), nil
 		}
+		//nolint:forbidigo // The parity command reads its declared report and baseline paths.
 		data, err := os.ReadFile(p)
 		if err != nil {
 			return nil, fmt.Errorf("specref: %w", err)

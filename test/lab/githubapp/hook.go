@@ -155,6 +155,7 @@ func RestoreHook(ctx context.Context, client AppHooks, journal string) error {
 	if err := private.Check(journal); err != nil {
 		return fmt.Errorf("%w: shared cleanup journal", ErrHook)
 	}
+	//nolint:forbidigo // The lab reads the webhook journal it created for this run.
 	data, err := os.ReadFile(journal)
 	if err != nil {
 		return fmt.Errorf("%w: read cleanup journal", ErrHook)

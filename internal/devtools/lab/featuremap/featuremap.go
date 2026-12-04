@@ -48,6 +48,8 @@ type Recorder struct {
 	Go string
 	// Dir is where go runs: the repository.
 	Dir string
+	// Keep retains separately recorded counters for the coverage baseline.
+	Keep bool
 }
 
 // Record writes the map of the recorded run whose coverage is in cover,
@@ -61,8 +63,10 @@ func (r Recorder) Record(ctx context.Context, cover, commit, file string) (*sele
 	if err := Write(file, m); err != nil {
 		return nil, err
 	}
-	if err := r.Merge(ctx, cover); err != nil {
-		return nil, err
+	if !r.Keep {
+		if err := r.Merge(ctx, cover); err != nil {
+			return nil, err
+		}
 	}
 	return m, nil
 }

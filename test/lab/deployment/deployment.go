@@ -23,7 +23,7 @@ import (
 const EnvLabManifest = "INFRAWEAVE_LAB_MANIFEST"
 
 // DeploymentSchema is the manifest version this package reads and writes.
-// test/terraform/lab/labctl.py writes the same number.
+// The managed cloud coordinator writes the same schema version.
 const DeploymentSchema = 2
 
 // deploymentLimit bounds the manifest read; the largest, a multicloud
@@ -225,6 +225,9 @@ func DecodeDeployment(data []byte) (*Deployment, error) {
 		deployedBy = d.DeployedOn
 	}
 	deployed := sections(deployedBy)
+	if s.Platform == suite.PlatformVCS && deployedBy == suite.PlatformDockerServices {
+		deployed = append(deployed, sectionVCS)
+	}
 	targets := map[string]any{
 		sectionServices: &d.Services, sectionKubernetes: &d.Kubernetes, sectionWorkers: &d.Workers,
 		sectionPlatform: &d.Platform, sectionVCS: &d.VCS,
@@ -365,6 +368,24 @@ func (d *Deployment) validatePlatform(cloud string) error {
 	return nil
 }
 
+// ReadVCSSettings reads the private webhook and hook settings of a VCS suite
+// that uses Docker services for its local dependencies.
+func ReadVCSSettings(file string) (*VCSLab, error) {
+	data, err := readPrivate(file, "VCS settings")
+	if err != nil {
+		return nil, err
+	}
+	var settings VCSLab
+	if err := strict(data, &settings); err != nil {
+		return nil, sectionError(sectionVCS, "malformed settings or unknown key")
+	}
+	d := Deployment{VCS: &settings}
+	if err := d.validateVCS(); err != nil {
+		return nil, err
+	}
+	return &settings, nil
+}
+
 func (d *Deployment) validateVCS() error {
 	v := d.VCS
 	if v == nil {
@@ -405,18 +426,26 @@ func absolute(p string) bool {
 // only its owner may read or write, and decodes it with DecodeDeployment.
 // Windows reports no owner-only mode, so there every file is refused.
 func ReadDeployment(file string) (*Deployment, error) {
+	raw, err := readPrivate(file, "deployment manifest")
+	if err != nil {
+		return nil, err
+	}
+	return DecodeDeployment(raw)
+}
+
+func readPrivate(file, name string) ([]byte, error) {
 	info, err := os.Stat(file)
 	if err != nil {
-		return nil, fmt.Errorf("%w: read deployment manifest: %w", ErrLab, err)
+		return nil, fmt.Errorf("%w: read %s: %w", ErrLab, name, err)
 	}
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || info.Size() > deploymentLimit {
-		return nil, fmt.Errorf("%w: deployment manifest must be a private (0600) regular file of at most 64 KiB", ErrLab)
+		return nil, fmt.Errorf("%w: %s must be a private (0600) regular file of at most 64 KiB", ErrLab, name)
 	}
 	raw, err := os.ReadFile(file) //nolint:gosec,forbidigo // runs from infraweave-lab without a test; reads the manifest the lab names, outside the module
 	if err != nil {
-		return nil, fmt.Errorf("%w: read deployment manifest: %w", ErrLab, err)
+		return nil, fmt.Errorf("%w: read %s: %w", ErrLab, name, err)
 	}
-	return DecodeDeployment(raw)
+	return raw, nil
 }
 
 // WriteDeployment validates d and writes it to a new file only its owner

@@ -22,12 +22,17 @@ on:
   schedule:
     - cron: '43 3 * * *'
   workflow_dispatch:
+    inputs:
+      provider:
+        description: VCS provider to verify
+        type: choice
+        options: [all, github, gitlab, bitbucket-cloud, azure-devops, bitbucket-dc]
+        default: all
 
 permissions:
   contents: read
 
 concurrency:
-  # Shared with the preceding workflow name during migration.
   group: vcs-lab
   cancel-in-progress: false
 
@@ -35,29 +40,34 @@ env:
   GOWORK: 'off'
 
 jobs:
+  select:
+    runs-on: ubuntu-latest
+    outputs:
+      providers: ${{ steps.select.outputs.providers }}
+    steps:
+      - name: Select providers
+        id: select
+        env:
+          SELECTED: ${{ inputs.provider || 'all' }}
+        run: |
+          providers='[
+            {"provider":"github","root":"github","test":"TestAccGitHubLab"},
+            {"provider":"gitlab","root":"gitlab","test":"TestAccGitLabLab"},
+            {"provider":"bitbucket-cloud","root":"bitbucketcloud","test":"TestAccBitbucketCloudLab"},
+            {"provider":"azure-devops","root":"azuredevops","test":"TestAccAzureDevOpsLab"},
+            {"provider":"bitbucket-dc","root":"bitbucketdc","test":"TestAccBitbucketDCLab"}
+          ]'
+          matrix=$(jq -ce --arg selected "$SELECTED" \
+            '{include: map(select($selected == "all" or .provider == $selected))} | select(.include | length > 0)' <<< "$providers")
+          echo "providers=$matrix" >> "$GITHUB_OUTPUT"
   provider:
     name: 'infraweave-lab VCS ${{ matrix.provider }}'
+    needs: [select]
     # The environment's branch rule admits only main.
     if: ${{ github.ref == 'refs/heads/main' }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - provider: github
-            root: github
-            test: TestAccGitHubLab
-          - provider: gitlab
-            root: gitlab
-            test: TestAccGitLabLab
-          - provider: bitbucket-cloud
-            root: bitbucketcloud
-            test: TestAccBitbucketCloudLab
-          - provider: azure-devops
-            root: azuredevops
-            test: TestAccAzureDevOpsLab
-          - provider: bitbucket-dc
-            root: bitbucketdc
-            test: TestAccBitbucketDCLab
+      matrix: ${{ fromJSON(needs.select.outputs.providers) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: vcs-lab
@@ -96,6 +106,11 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha || github.sha }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -256,14 +271,14 @@ jobs:
       - name: Build the verification-only lab helper
         id: helper
         if: ${{ steps.config.outputs.configured == 'true' }}
-        run: go build -o "$RUNNER_TEMP/infraweave-lab" ./test/acceptance/cmd/infraweave-lab
+        run: go build -o "$RUNNER_TEMP/infraweave-lab" ./tools/infraweave-lab
 
       - name: Validate the dedicated App setup attestation
         if: ${{ steps.config.outputs.configured == 'true' && matrix.provider == 'github' }}
-        run: '"$RUNNER_TEMP/infraweave-lab" app-readiness'
+        run: '"$RUNNER_TEMP/infraweave-lab" app check'
 
       # The delivery path becomes the vcs section of each suite run's
-      # deployment manifest, through the private file labctl.py --vcs reads.
+      # deployment manifest, through the private file infraweave-lab --vcs-settings reads.
       - name: Open the run's webhook delivery path
         id: delivery
         if: ${{ steps.config.outputs.configured == 'true' }}
@@ -283,18 +298,18 @@ jobs:
               listen='0.0.0.0:8765'
               ;;
             *)
-              "$RUNNER_TEMP/infraweave-lab" install-tunnel --destination "$lab/cloudflared"
-              "$RUNNER_TEMP/infraweave-lab" tunnel --binary "$lab/cloudflared" \
+              "$RUNNER_TEMP/infraweave-lab" tunnel install --destination "$lab/cloudflared"
+              "$RUNNER_TEMP/infraweave-lab" tunnel run --binary "$lab/cloudflared" \
                 --origin http://127.0.0.1:8765 --session-directory "$lab" > "$lab/process.log" 2>&1 &
               tunnel_job=$!
               ready=false
               for _ in $(seq 120); do
-                if public=$("$RUNNER_TEMP/infraweave-lab" tunnel-url --session-directory "$lab" 2>/dev/null); then ready=true; break; fi
+                if public=$("$RUNNER_TEMP/infraweave-lab" tunnel url --wait=0s --session-directory "$lab" 2>/dev/null); then ready=true; break; fi
                 [ ! -f "$lab/result.json" ] || break
                 sleep 0.5
               done
               if [ "$ready" != true ]; then
-                "$RUNNER_TEMP/infraweave-lab" stop-tunnel --session-directory "$lab"
+                "$RUNNER_TEMP/infraweave-lab" tunnel stop --session-directory "$lab"
                 wait "$tunnel_job" 2>/dev/null || true
                 echo 'available=false' >> "$GITHUB_OUTPUT"
                 line="vcs-lab $PROVIDER is skipped: its account-free quick tunnel did not open."
@@ -402,8 +417,8 @@ jobs:
           run_feature() {
             local suite_name="$1" feature_path="$2" outcome=0
             local deployment="$RUNNER_TEMP/infraweave-lab-platform/$PROVIDER/$suite_name"
-            python3 test/terraform/lab/labctl.py run --batch vcs --directory "$deployment" \
-              --helper "$RUNNER_TEMP/infraweave-lab" --features "$feature_path" --vcs "$RUNNER_TEMP/vcs-lab.json" \
+            "$RUNNER_TEMP/infraweave-lab" run vcs --platform dockerservices --directory "$deployment" \
+              --features "$feature_path" --vcs-settings "$RUNNER_TEMP/vcs-lab.json" \
               --tags "$INFRAWEAVE_ACCEPT_TAGS" 2>&1 | tee -a cloud.log || outcome=$?
             mkdir -p "$results/$suite_name"
             for report in cucumber.json progress.jsonl acceptance.log terraform.log; do
@@ -430,13 +445,13 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           for journal in "$RUNNER_TEMP/infraweave-lab-platform/$PROVIDER"/*/deployment.json; do
-            python3 test/terraform/lab/labctl.py down --directory "$(dirname "$journal")"
+            "$RUNNER_TEMP/infraweave-lab" down --directory "$(dirname "$journal")"
           done
 
       - name: Restore the dedicated App's parked webhook
         id: restore_app
         if: ${{ always() && matrix.provider == 'github' && steps.helper.outcome == 'success' }}
-        run: '"$RUNNER_TEMP/infraweave-lab" restore-app --journal-directory "$RUNNER_TEMP/vcs-lab-hooks"'
+        run: '"$RUNNER_TEMP/infraweave-lab" app restore --journal-directory "$RUNNER_TEMP/vcs-lab-hooks"'
 
       - name: Detach run-owned repository hooks
         id: detach_hooks
@@ -466,7 +481,7 @@ jobs:
         if: ${{ always() && steps.helper.outcome == 'success' && matrix.provider != 'gitlab' && matrix.provider != 'bitbucket-dc' }}
         run: |
           if [ -n "${INFRAWEAVE_LAB_TUNNEL_SESSION:-}" ]; then
-            "$RUNNER_TEMP/infraweave-lab" stop-tunnel --session-directory "$INFRAWEAVE_LAB_TUNNEL_SESSION"
+            "$RUNNER_TEMP/infraweave-lab" tunnel stop --session-directory "$INFRAWEAVE_LAB_TUNNEL_SESSION"
           fi
 
       - name: Stop the run's local VCS container

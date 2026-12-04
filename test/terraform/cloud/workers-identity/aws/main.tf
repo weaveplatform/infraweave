@@ -37,7 +37,7 @@ locals {
   stage_roles    = "${local.iam}:role${var.iam_path}${var.name_prefix}*"
   stage_policies = "${local.iam}:policy${var.iam_path}${var.name_prefix}*"
 
-  # lab.OWNER_LABEL in test/terraform/lab/labctl.py; cleanup's tag search
+  # OWNER_LABEL in test/terraform/lab/cloudlab.py; cleanup's tag search
   # finds what carries it.
   owner_tag = "io.infraweave.lab.owner"
 

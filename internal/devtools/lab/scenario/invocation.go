@@ -60,7 +60,7 @@ var FIPSEnv = []string{"GOFIPS140=certified", "GODEBUG=fips140=only"}
 // The layout of a run. Coverage of a features suite on platform containers
 // and its cucumber report go where make accept writes them, the native
 // suite's where make accept-native does; every other suite's below its run
-// directory, as labctl.py run writes them.
+// directory shared by the suite and the harness.
 const (
 	CoverAccept  = "cover/accept"
 	CoverNative  = "cover/native"
@@ -92,7 +92,9 @@ type Options struct {
 	// Packages are the import paths a suite of kind packages runs; nil runs
 	// every package.
 	Packages []string
-	FIPS     bool
+	// Full disables result caching and shuffles tests for a local full run.
+	Full bool
+	FIPS bool
 	// Stress is INFRAWEAVE_ACCEPT_STRESS; empty leaves Environ's.
 	Stress string
 	// Root is the repository, absolute; Directory the run directory.
@@ -128,7 +130,7 @@ type Invocation struct {
 	// Listed is set when Features are the files --features named.
 	Listed bool
 	// Lab is set for a run against a lab platform's deployment, which
-	// runs labctl.py run's command and variables.
+	// uses the manifest-backed entry point.
 	Lab bool
 	// Record is set when the run records each feature's coverage apart.
 	Record bool
@@ -136,7 +138,7 @@ type Invocation struct {
 
 // owned are the variables a run sets itself; Environ's values are dropped.
 var owned = []string{
-	EnvPartition, EnvTags, EnvFeatures, EnvCucumber, EnvOut, EnvBinary, deployment.EnvLabManifest, "GOWORK", EnvFeatureCoverage,
+	EnvPartition, EnvTags, EnvFeatures, EnvCucumber, EnvOut, EnvBinary, deployment.EnvLabManifest, "GOWORK", EnvFeatureCoverage, "INFRAWEAVE_ACCEPT_COVERDIR",
 }
 
 // Entry is the test function that runs a features suite on platform p.
@@ -149,7 +151,7 @@ func Entry(p suite.Platform) string {
 
 // Build returns the go test command that runs o: for a features suite on
 // platform containers, make accept PARTITION=<partition>'s; on any other
-// platform, labctl.py run's, through TestE2EFeatures; for the suite of
+// platform through TestE2EFeatures; for the suite of
 // kind packages, make accept-native's.
 func Build(o Options) (Invocation, error) {
 	if o.Platform == "" {
@@ -180,15 +182,14 @@ func Build(o Options) (Invocation, error) {
 	if o.RecordFeatures {
 		// A lab deployment's servers are not the harness's subprocesses,
 		// so only a run on platform containers can attribute coverage.
-		if inv.Lab {
-			return Invocation{}, fmt.Errorf("%w: suite %s on platform %s cannot record features; only platform %s runs the servers as the harness's subprocesses",
-				ErrOptions, o.Suite.Name, o.Platform, suite.PlatformContainers)
+		if o.Suite.Target == suite.TargetDeployed {
+			return Invocation{}, fmt.Errorf("%w: a deployed server cannot record coverage per feature", ErrOptions)
 		}
 		inv.Record = true
 		set[EnvFeatureCoverage] = "1"
 	}
 	if inv.Lab {
-		inv.Args = []string{"test", "-v", "-count=1", "-run", "^" + inv.Entry + "$", "-timeout=20m"}
+		inv.Args = []string{"test", "-v", "-run", "^" + inv.Entry + "$", "-timeout=20m"}
 		inv.Cover = filepath.Join(o.Directory, CoverLab)
 		inv.Cucumber = filepath.Join(o.Directory, evidence.Directory, CucumberFile)
 		set[EnvCucumber] = inv.Cucumber
@@ -199,12 +200,15 @@ func Build(o Options) (Invocation, error) {
 				ErrOptions, o.Suite.Name, o.Platform)
 		}
 	} else {
-		inv.Args = []string{"test", "-count=1", "-timeout", "60m", "-run", "^" + inv.Entry + "$"}
+		inv.Args = []string{"test", "-timeout", "60m", "-run", "^" + inv.Entry + "$"}
 		inv.Cover = filepath.Join(o.Root, filepath.FromSlash(CoverAccept))
 		inv.Cucumber = filepath.Join(inv.Cover, CucumberFile)
 	}
 	if o.Manifest != "" {
 		set[deployment.EnvLabManifest] = o.Manifest
+	}
+	if o.Full {
+		inv.Args = append(inv.Args, "-count=1", "-shuffle=on")
 	}
 	inv.Args = append(inv.Args, coverArgs("./"+FeaturesRoot, inv.Cover)...)
 	inv.Log = filepath.Join(o.Directory, evidence.Directory, LogFile)
@@ -225,9 +229,15 @@ func buildPackages(o Options) (Invocation, error) {
 		Entry: "TestAcc", Dir: o.Root, Cover: filepath.Join(o.Root, filepath.FromSlash(CoverNative)),
 		Log: filepath.Join(o.Directory, evidence.Directory, LogFile),
 	}
-	inv.Args = append([]string{"test", "-count=1", "-timeout", "60m", "-run", "^TestAcc", "-skip", "^" + FeaturesOnContainers + "$"},
-		coverArgs(strings.Join(packages, " "), inv.Cover)...)
-	inv.Env = o.environ(map[string]string{"GOWORK": "off", EnvPartition: ""})
+	inv.Args = []string{
+		"test", "-json", "-timeout", "60m", "-run", "^TestAcc", "-skip", "^" + FeaturesOnContainers + "$",
+		"-covermode=atomic", "-coverpkg=" + Module + "/...", "-coverprofile=" + filepath.Join(inv.Cover, "coverage.out"),
+	}
+	if o.Full {
+		inv.Args = append(inv.Args, "-count=1", "-shuffle=on")
+	}
+	inv.Args = append(inv.Args, packages...)
+	inv.Env = o.environ(map[string]string{"GOWORK": "off", EnvPartition: "", "INFRAWEAVE_ACCEPT_COVERDIR": inv.Cover})
 	return inv, nil
 }
 
@@ -240,7 +250,7 @@ func coverArgs(packages, cover string) []string {
 }
 
 // tags is the suite's tag expression narrowed by the run's focus, as
-// labctl.py run joins them.
+// the scenario selection evaluates it.
 func (o Options) tags() string {
 	focus := o.Tags
 	if focus == "" {

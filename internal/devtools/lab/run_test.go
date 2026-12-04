@@ -3,6 +3,8 @@ package lab
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -15,10 +17,71 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/containers"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
+
+type vcsAttachPlatform struct {
+	platform.Platform
+	err error
+}
+
+func (p vcsAttachPlatform) Attach(context.Context, journal.Deployment) (deployment.Deployment, error) {
+	return deployment.Deployment{Schema: 1, Owner: "iw-lab-vcs-test"}, p.err
+}
+
+func TestUnitVCSBridgeAddsPrivateSettingsWhenAttaching(t *testing.T) {
+	dir := t.TempDir()
+	settings := deployment.VCSLab{
+		PublicURL: "https://hooks.example.test", WebhookListen: "127.0.0.1:8080",
+		HookJournals: filepath.Join(dir, "hooks"), TerraformRoot: filepath.Join(dir, "terraform"),
+	}
+	file := filepath.Join(dir, "vcs.json")
+	raw, err := json.Marshal(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	vcs := suite.Suite{Platform: suite.PlatformVCS}
+	local := suite.Suite{Platform: suite.PlatformDockerServices}
+	base := vcsAttachPlatform{}
+	if p, err := withVCSSettings(base, local, suite.PlatformDockerServices, ""); err != nil || p != base {
+		t.Fatalf("ordinary Docker services = %v, %v", p, err)
+	}
+	for _, tc := range []struct {
+		suite suite.Suite
+		file  string
+	}{
+		{vcs, ""},
+		{vcs, filepath.Join(dir, "missing.json")},
+		{local, file},
+	} {
+		if _, err := withVCSSettings(base, tc.suite, suite.PlatformDockerServices, tc.file); err == nil {
+			t.Errorf("accepted VCS settings %q for %s", tc.file, tc.suite.Platform)
+		}
+	}
+	p, err := withVCSSettings(base, vcs, suite.PlatformDockerServices, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := p.Attach(t.Context(), journal.Deployment{})
+	if err != nil || d.Owner != "iw-lab-vcs-test" || d.VCS == nil || *d.VCS != settings {
+		t.Fatalf("bridge attached %+v, %v", d, err)
+	}
+	attachFailure := errors.New("Docker services unavailable")
+	p, err = withVCSSettings(vcsAttachPlatform{err: attachFailure}, vcs, suite.PlatformDockerServices, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Attach(t.Context(), journal.Deployment{}); !errors.Is(err, attachFailure) {
+		t.Fatalf("bridge hid the attachment failure: %v", err)
+	}
+}
 
 // fakeGo answers git and go list, and passes every go test with a report
 // of one passed scenario.
@@ -39,7 +102,10 @@ func (f *fakeGo) Start(s command.Spec) (command.Process, error) {
 		f.tests = append(f.tests, s)
 		f.mu.Unlock()
 		_, _ = io.WriteString(out, "ok\n")
-		cover := strings.TrimPrefix(s.Args[len(s.Args)-1], "-test.gocoverdir=")
+		cover, feature := strings.CutPrefix(s.Args[len(s.Args)-1], "-test.gocoverdir=")
+		if !feature {
+			return done{}, nil
+		}
 		report := `[{"uri": "features/a.feature", "elements": [{"type": "scenario", "steps": [{"result": {"status": "passed"}}]}]}]`
 		if err := os.WriteFile(filepath.Join(cover, scenario.CucumberFile), []byte(report), 0o600); err != nil {
 			return nil, err
@@ -160,7 +226,7 @@ func TestUnitRunNativeOverAPlan(t *testing.T) {
 	}
 	empty := plan(`{"schema": 1, "acc": {"entries": [], "reason": "no changed path is in a package with TestAcc tests"}}`)
 	if out, _, code := runWith(t, tl, "run", "native", "--plan", empty); code != 0 ||
-		out != "native: nothing selected: no changed path is in a package with TestAcc tests\n" || len(f.tests) != 0 {
+		out != "native: nothing selected\n" || len(f.tests) != 0 {
 		t.Errorf("an empty plan: %d %q, %d tests", code, out, len(f.tests))
 	}
 	selected := plan(`{"schema": 1, "acc": {"entries": [{"name": "` + scenario.Module + `/internal/platform/sql"}]}}`)
@@ -168,8 +234,8 @@ func TestUnitRunNativeOverAPlan(t *testing.T) {
 		!slices.Contains(f.tests[0].Args, scenario.Module+"/internal/platform/sql") || slices.Contains(f.tests[0].Args, "./...") {
 		t.Errorf("a plan of one package: %d %s %v", code, errOut, f.tests)
 	}
-	if _, errOut, code := runWith(t, tl, "run", "core", "--plan", selected); code != 1 || !strings.Contains(errOut, "--plan selects the packages") {
-		t.Errorf("--plan for a features suite: %d %s", code, errOut)
+	if out, _, code := runWith(t, tl, "run", "core", "--plan", selected); code != 0 || out != "core: nothing selected\n" {
+		t.Errorf("--plan for a features suite: %d %s", code, out)
 	}
 	if _, errOut, code := runWith(t, tl, "run", "native", "--plan", plan("{")); code != 1 || !strings.Contains(errOut, "plan") {
 		t.Errorf("an unreadable plan: %d %s", code, errOut)

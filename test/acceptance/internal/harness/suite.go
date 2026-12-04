@@ -161,6 +161,9 @@ func envOr(key, fallback string) string {
 // otherwise a directory that is thrown away. given reports which.
 func CoverDir(t *testing.T) (dir string, given bool) {
 	t.Helper()
+	if dir := os.Getenv("INFRAWEAVE_ACCEPT_COVERDIR"); dir != "" {
+		return dir, true
+	}
 	if f := flag.Lookup("test.gocoverdir"); f != nil && f.Value.String() != "" {
 		return f.Value.String(), true
 	}

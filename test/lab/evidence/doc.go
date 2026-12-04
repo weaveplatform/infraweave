@@ -5,8 +5,7 @@
 // Scrub also removes every PEM private key block, and ScrubError scrubs an
 // error's message. Publish writes redacted evidence; Progress prints
 // scrubbed, timestamped lifecycle lines and GitHub Actions log groups. It
-// ports the redaction and reporting of test/terraform/lab/cloudlab.py and
-// labctl.py with the same text.
+// uses the same output conventions as the managed cloud coordinator.
 //
 // Private files are their owner's alone: WritePrivate creates files with
 // mode 0600 and Publish an evidence directory with 0700, and ReadPrivate

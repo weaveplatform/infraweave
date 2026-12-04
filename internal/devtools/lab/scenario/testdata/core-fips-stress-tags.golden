@@ -2,7 +2,6 @@ entry: TestAccFeatures
 dir: /repo
 args:
   test
-  -count=1
   -timeout
   60m
   -run

@@ -46,6 +46,7 @@ func flowsInventory(dir string, out InventoryOutputs, check bool) error {
 		}
 		return nil
 	}
+	//nolint:forbidigo // The inventory command compares its generated register on disk.
 	got, err := os.ReadFile(filepath.Clean(out.Register))
 	if err != nil || !bytes.Equal(got, want) {
 		return fmt.Errorf("%w: %s (run specref inventory --product flows)", ErrDrift, out.Register)

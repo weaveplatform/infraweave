@@ -66,6 +66,7 @@ type input struct {
 	goList      *Everything
 	features    []feature
 	featErr     *Everything
+	fips        FIPSSelection
 	maps        *selection.Maps
 	mapsErr     *Everything
 	catalog     *suite.Catalog
@@ -111,7 +112,7 @@ func choose(in input) *Plan {
 	p := &Plan{
 		Schema: Schema, Base: in.base, Head: in.head,
 		Unit: Section{Entries: []Entry{}}, Acc: Section{Entries: []Entry{}}, Suites: Section{Entries: []Entry{}},
-		Images: Section{Entries: []Entry{}}, Features: FeaturesSection{Partitions: []Partition{}},
+		Images: Section{Entries: []Entry{}}, Features: FeaturesSection{Partitions: []Partition{}}, FIPS: in.fips,
 		causes: map[string][]cause{},
 	}
 	if in.maps != nil {
@@ -286,6 +287,11 @@ func (s *selected) selectFeatures() {
 		if !ok {
 			cs = append(cs, cause{text: "absent from the feature map recorded at " + m.Commit})
 		}
+		for _, input := range mf.Inputs {
+			if slices.Contains(s.in.changed, input) {
+				cs = append(cs, cause{text: "confirmed selection dependency " + input, files: []string{input}})
+			}
+		}
 		for _, c := range mf.Packages {
 			if files, ok := s.src[c]; ok {
 				cs = append(cs, cause{text: "covers " + c + " (recorded)", chain: []string{c}, files: files})
@@ -322,6 +328,20 @@ func (s *selected) suites() {
 			}
 			if runs, _ := f.runs(st, p); runs {
 				cs = append(cs, cause{text: "runs selected feature " + f.path, via: "feature:" + f.path})
+			}
+		}
+		if s.in.maps != nil {
+			for _, input := range s.in.maps.SuiteInputs[st.Name] {
+				if slices.Contains(s.in.changed, input) {
+					cs = append(cs, cause{text: "confirmed selection dependency " + input, files: []string{input}})
+				}
+			}
+		}
+		for _, file := range s.in.changed {
+			prefix := "internal/devtools/lab/" + string(st.Platform)
+			docker := st.Platform == suite.PlatformKubeCluster && under(file, "internal/devtools/lab/dockerservices")
+			if under(file, prefix) || docker {
+				cs = append(cs, cause{text: "changed " + file + " in the suite's platform", files: []string{file}})
 			}
 		}
 		for _, r := range st.Roots {

@@ -1,6 +1,6 @@
 # Coverage gate: >=95% total, >=90% per package, blocking in CI.
 # The profile is produced by `make cover`, which merges every cover/*
-# directory (unit tests on each OS, acceptance runs) with `go tool covdata`.
+# profile and converts runtime counters with `go tool covdata`.
 profile: cover/coverage.out
 threshold:
   file: 0

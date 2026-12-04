@@ -61,7 +61,8 @@ func writePlan(t *testing.T, p plan.Plan) string {
 func TestUnitMatrixKeepsWhatThePlanSelects(t *testing.T) {
 	entry := func(name string) plan.Entry { return plan.Entry{Name: name, Reasons: []string{"changed"}} }
 	narrow := writePlan(t, plan.Plan{
-		Acc: plan.Section{Entries: []plan.Entry{entry("github.com/weaveplatform/infraweave/internal/x")}},
+		FIPS: plan.FIPSSelection{Selected: true},
+		Acc:  plan.Section{Entries: []plan.Entry{entry("github.com/weaveplatform/infraweave/internal/x")}},
 		Features: plan.FeaturesSection{Partitions: []plan.Partition{
 			{Name: "core", Entries: []plan.Entry{entry("features/a/one.feature"), entry("features/a/two.feature")}},
 			{Name: "runs", Entries: []plan.Entry{entry("features/runs/r.feature")}},
@@ -84,7 +85,7 @@ func TestUnitMatrixKeepsWhatThePlanSelects(t *testing.T) {
 			t.Errorf("%v = %q (%d)", args, out, code)
 		}
 	}
-	all := writePlan(t, plan.Plan{Everything: &plan.Everything{Rule: plan.RulePath, Detail: "changed go.mod"}})
+	all := writePlan(t, plan.Plan{Everything: &plan.Everything{Rule: plan.RulePath, Detail: "changed go.mod"}, FIPS: plan.FIPSSelection{Selected: true}})
 	golden, err := repofiles.Read(t, filepath.Join("internal/devtools/lab/testdata", "matrix-fips.json"))
 	if err != nil {
 		t.Fatal(err)

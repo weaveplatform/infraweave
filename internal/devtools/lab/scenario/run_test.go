@@ -226,8 +226,8 @@ func TestUnitARecordedRunWritesTheFeatureMapBesideItsResult(t *testing.T) {
 	if f, ok := m.Features["features/auth/sessions_unavailable.feature"]; m.Commit != revision || !ok || !slices.Equal(f.Steps, []string{"example.com/steps/auth"}) {
 		t.Errorf("features.json = %+v", m)
 	}
-	if _, err := os.Stat(filepath.Join(o.Root, "cover", "accept", featuremap.FeatureStepsFile)); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the steps record remains in cover/accept: %v", err)
+	if _, err := os.Stat(filepath.Join(o.Root, "cover", "accept", featuremap.FeatureStepsFile)); err != nil {
+		t.Errorf("the steps record is missing from cover/accept: %v", err)
 	}
 	if !strings.Contains(progress.String(), "recorded 1 features in") {
 		t.Errorf("progress %q", progress.String())
@@ -248,7 +248,9 @@ func TestUnitTheNativeSuiteReadsNoCucumberReport(t *testing.T) {
 	if _, err := labOf(c, nil, progress).Run(t.Context(), containers.Platform{}, o); err != nil {
 		t.Fatal(err)
 	}
-	if test := c.test(); test == nil || !strings.HasSuffix(filepath.ToSlash(test.Args[len(test.Args)-1]), "/cover/native") {
+	if test := c.test(); test == nil || !slices.ContainsFunc(test.Args, func(arg string) bool {
+		return strings.HasPrefix(arg, "-coverprofile=") && strings.HasSuffix(filepath.ToSlash(arg), "/cover/native/coverage.out")
+	}) {
 		t.Errorf("go test ran as %+v", test)
 	}
 	if got := readResult(t, o.Directory); !got.Passed || got.Census != nil || got.Features != "" {

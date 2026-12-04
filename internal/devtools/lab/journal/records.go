@@ -9,7 +9,7 @@ const (
 )
 
 // Result is result.json: what a suite run ran, against which checkout, and
-// whether it passed with its cleanup verified. Its keys are labctl.py's run
+// whether it passed with its cleanup verified. It preserves the journal fixtures' run
 // record.
 type Result struct {
 	// Suite is the suite name; the record calls it the batch.
@@ -73,7 +73,7 @@ type Cleanup struct {
 }
 
 // MarshalJSON writes an empty list for each kind without resources, as
-// labctl.py's owned_resources does.
+// the Docker owner filter reports them.
 func (r Resources) MarshalJSON() ([]byte, error) {
 	type plain Resources
 	p := plain(r)

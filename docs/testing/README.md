@@ -16,20 +16,20 @@ it.
 
 | Component | Target | Today | Ticket |
 |---|---|---|---|
-| Acceptance entry point | `infraweave-lab run` starts every suite; `make accept` calls it | The Go lab runs the `containers`, `dockerservices` and `kubecluster` suites, but the required `lab-suite` job still runs `test/terraform/lab/labctl.py` with the older helper binary `test/acceptance/cmd/infraweave-lab`, and `make accept` runs `go test` directly | #1033 |
-| Parity jobs | none | `lab-run-parity` (`identity`) and `lab-kubecluster-parity` run the Go lab beside the Python, and block nothing | #1033 |
-| Pull request selection | Go's cache decides packages; the plan decides features, suites, images and FIPS | `infraweave-lab plan` runs on every pull request, but no selection maps have been published, so it selects everything: 48 jobs, 40 to 50 minutes | #1033 |
-| Go test cache | restored from `main` in every job | `make test` runs with `-count=1 -shuffle=on`, so no result is cached | #1033 |
-| Coverage gate | every pull request, merged with `main`'s baseline | `coverage` runs only on `merge_group`, and the merge queue is off, so no run enforces 95/90 | #1033 |
+| Acceptance entry point | Unified Go entry point | `make accept` and `lab-suite` call `infraweave-lab run`. Manifest-backed features use `TestE2EFeatures`. | #1033 |
+| Local acceptance | Required Go suites | The required job runs `policies`, `kubernetes`, and the Kubernetes controls. | #1033 |
+| Pull request selection | Go cache for packages and plan for features, suites, images and FIPS | The PR gate reads the last published baseline. The first run with no baseline selects all ordinary workloads. | #1033 |
+| Go test cache | Restore from `main` | The PR jobs retain the three systems' caches and the publisher transfers them to `main`. | #1033 |
+| Coverage gate | Enforce 95/90 on pull requests | The PR gate combines fresh profiles with the prior baseline for skipped workloads. | #1033 |
 | Ruleset | branches up to date, no merge queue | ruleset 28655565 requires a merge queue and is disabled; a maintainer merges by squash | #1033 |
-| FIPS selection | only when a change touches `go.mod`, a cryptographic package or the build flags | every FIPS shard the plan selects runs, which is every shard | #1033 |
-| Scheduled runs | nightly only for the VCS providers, the newest tools and postgres-next; weekly for stress and the approved cloud suites; each only when what it covers changed since its last pass | the nightly acceptance rerun is gone; `nightly.yml` runs postgres-next, the map drift check and Saturday's stress every night or week, changed or not | #1033 |
-| Names and paths | `test/terraform/cloud`, `test/terraform/dockerservices`, `vcs-lab.yml`, `{space}`, suites | `test/terraform/cloud`, `test/terraform/dockerservices`, `vcs-lab.yml`, and suite definitions still in `test/terraform/lab/batches` | #1033 |
-| Layering | the manifest in `test/lab/deployment`; the App client in `test/lab/githubapp`; no `test/` package imports `internal/devtools` | the manifest types are in `test/deps`; the App client is `test/lab/githubapp` | #1033 |
+| FIPS selection | Crypto, module and build inputs | The plan selects FIPS separately from the ordinary fallback. | #1033 |
+| Scheduled runs | Run on changed inputs | Postgres-next, vendor index contracts and stress check their inputs. VCS and cloud scheduling follow their cut-overs. | #1033 |
+| Names and paths | `test/terraform/cloud`, `test/terraform/dockerservices`, `vcs-lab.yml`, `{space}`, suites | The Terraform roots, workflow and placeholder use those names. | #1033 |
+| Layering | Shared contracts under `test/lab` | The manifest is in `test/lab/deployment`. The App client is in `test/lab/githubapp`. Depguard enforces both import boundaries. | #1033 |
 | Deployed suite | `deployed` on Docker services with Dex, on the pull requests that select it | no suite uses `target: deployed`; no Dex container in the Docker services root | #1046 |
 | Onboarding | Go onboarding through the runner's one Dex creates the deployed tenants; the clouds reach that Dex through the run's tunnel | `internal/devtools/lab/onboard` exists, but nothing calls it; the clouds use `onboard.py` | #1046, #1028 |
 | Deployed and cloud coverage | images built with `-cover`; each platform copies `GOCOVERDIR` out before Down | not collected | #1046, #1028 |
-| VCS providers | the Go `vcs` platform, nightly when what it covers changed | no Go platform: `labctl.py` and workflow shell in `vcs-lab.yml`, every night | #1027 |
+| VCS providers | the Go `vcs` platform, nightly when what it covers changed | The workflow provisions repositories and hooks and runs the features on the Go Docker services platform. | #1027 |
 | Cloud platforms | the Go `aws`, `azure`, `google` and `multicloud` platforms, weekly when what they cover changed, and before each release | no Go platform: `cloudlab.py`, `onboard.py` and workflow shell in `managed-cloud-workers.yml` | #1028 |
 | Real-cloud object store and KEK | the `objectstore-cloud` and `kek-cloud` suites, on the cloud suites' weekly cadence | `objectstore-cloud.yml` runs `go test` directly every night; the KEK and signer tests have no CI path | #1028 |
 | One-time cloud roots | remote, locked state; `infraweave-lab bootstrap` | `bootstrap` exists; the roots' state has not moved to the remote state bucket | #1028 |
@@ -163,9 +163,8 @@ plan, and a developer runs the same command locally.
   `tools/infraweave-lab`), or the selection maps. Anything the plan
   cannot attribute also selects everything: a base or head that does not
   resolve, a `go list` failure, a feature it cannot parse or place.
-  Everything is every feature, every runner-local suite, every image and
-  FIPS, each with the rule as its reason; Go's cache still decides the
-  packages. None of these is an error exit.
+  The fallback selects every feature, runner-local suite and image. The FIPS
+  rule applies independently, and Go's cache still decides the packages. None of these is an error exit.
 
 The plan is JSON, `schema: 1`:
 
@@ -288,7 +287,7 @@ the title, which the squash commit takes.
   gating run.
 - **Push to `main`.** No tests. `release-please.yml` and the publishing
   it calls, `runner-images.yml` when the image definitions change, and
-  `publish` (`selection-maps.yml`): the selection maps, the coverage
+  `publish` (`publish.yml`): the selection maps, the coverage
   baseline and the Go caches of the landed pull request's passing run,
   then `infraweave-lab maps check`.
 - **Nightly.** Only what pull requests never run: the VCS providers

@@ -195,6 +195,7 @@ func validate(data []byte) error {
 }
 
 func readNode(path string) (*yaml.Node, error) {
+	//nolint:forbidigo // The bundle command reads the fragment paths it receives.
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("openapibundle: %w", err)

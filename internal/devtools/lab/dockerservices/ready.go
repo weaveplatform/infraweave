@@ -18,7 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/test/lab/evidence"
 )
 
-// ReadyBound bounds the wait for every service to answer, as labctl.py's
+// ReadyBound bounds the wait for every service to answer, including the
 // ready does.
 const ReadyBound = 90 * time.Second
 

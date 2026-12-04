@@ -21,7 +21,7 @@ const PrivateFileLimit = 16384
 var ErrNotPrivate = errors.New("not a private input")
 
 // WritePrivate writes data to path, creating the file readable by its owner
-// alone. An existing file keeps its mode, as labctl.py's write_json opener
+// alone. An existing file keeps its mode, as the cloud coordinator's opener
 // does.
 func WritePrivate(path string, data []byte) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
@@ -38,7 +38,7 @@ func WritePrivate(path string, data []byte) error {
 	return nil
 }
 
-// MarshalJSON renders value as labctl.py's write_json does: indented by two
+// MarshalJSON renders value as JSON indented by two
 // spaces, without HTML escaping, with a final newline.
 func MarshalJSON(value any) ([]byte, error) { return marshal(value) }
 
@@ -75,7 +75,7 @@ func ReadPrivate(path, where string) (map[string]string, error) {
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || info.Size() > PrivateFileLimit {
 		return nil, fmt.Errorf("%w: %s must be a private (0600) regular file of at most 16 KiB", ErrNotPrivate, where)
 	}
-	raw, err := os.ReadFile(path) //nolint:gosec // the caller names its own private input
+	raw, err := os.ReadFile(path) //nolint:gosec,forbidigo // the lab reads its private input outside the module
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s is unreadable", ErrNotPrivate, where)
 	}

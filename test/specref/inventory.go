@@ -284,6 +284,7 @@ func CheckInventory(dir string, out InventoryOutputs) error {
 	}
 	var drift error
 	for _, p := range []string{out.Report, out.Register} {
+		//nolint:forbidigo // The inventory command compares its generated output on disk.
 		got, err := os.ReadFile(p)
 		if err != nil || !bytes.Equal(got, files[p]) {
 			drift = errors.Join(

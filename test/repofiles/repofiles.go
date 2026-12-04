@@ -122,7 +122,7 @@ func newSession(cwd, dir string) (*session, error) {
 		}
 		root = parent
 	}
-	if dir != "" && !filepath.IsAbs(dir) {
+	if dir != "" && dir != "stdout" && !filepath.IsAbs(dir) {
 		return nil, fmt.Errorf("repofiles: %s=%q is not an absolute directory", EnvVar, dir)
 	}
 	pkg, _ := filepath.Rel(root, filepath.Clean(cwd))
@@ -206,6 +206,13 @@ func (s *session) record(tb testing.TB, rel string, kind Kind) {
 	defer s.mu.Unlock()
 	r := Record{Package: s.pkg, Path: rel, Kind: kind}
 	if s.seen[r] || s.own(rel, kind) {
+		return
+	}
+	if s.dir == "stdout" {
+		line, _ := json.Marshal(r)
+		if _, err := fmt.Fprintln(os.Stdout, "infraweave-repo-read "+string(line)); err != nil {
+			tb.Errorf("repofiles: recording reads: %v", err)
+		}
 		return
 	}
 	if s.out == nil {

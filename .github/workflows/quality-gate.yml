@@ -1,39 +1,11 @@
 name: go | Quality gate
 
-# A pull request runs what its change selects: the plan job runs
-# infraweave-lab plan against the merge-base, and the unit tests on Linux,
-# macOS and Windows, the native TestAcc packages, the acceptance partitions,
-# their FIPS 140-only twins, the lab batches and the images fan out from
-# it, each job starting only when the plan selects something for it. A
-# change the plan cannot attribute selects everything. Vet, lint,
-# govulncheck, the cross-compile, the generated code and reference checks
-# and the worker artifacts run on every pull request.
-#
-# The merge queue runs every job in full on the merge commit of each group:
-# every unit package, partition and FIPS shard, both lab batches, the
-# images, parity and the merged coverage gate (>=95% total, >=90% per
-# package), which only the queue enforces. Its unit and native runs record
-# the repository files their tests read, its partitions each feature's
-# coverage, and the maps job publishes both as selection-maps-<commit>,
-# which later plans read. The `gate` job is the required status check of
-# the merge queue ruleset on main, and it reports under the same name on
-# pull_request and merge_group: it passes a job the plan skipped only on a
-# pull request and only when the plan selected nothing for it, so a renamed
-# job or a merge_group run that skips one leaves the queue waiting until
-# its check timeout, or fails. Push to main reruns nothing:
-# selection-maps.yml re-publishes the queue's maps there. A queue run with
-# a failure also runs the miss report, which lists every failure outside
-# each grouped pull request's plan and opens a selector-miss issue for it.
-# The timings job writes each job's wait for a runner and running time to
-# the run's summary.
+# The pull request's merge tree is the only gating run. Go's test cache
+# handles packages and the plan fans out features, suites, images and FIPS.
+# Coverage combines this run with the latest published baseline.
 # ref: decision 0016
-# ref: docs/testing/README.md
-
 on:
-  workflow_dispatch:
   pull_request:
-  merge_group:
-    types: [checks_requested]
 
 permissions:
   contents: read
@@ -52,13 +24,6 @@ env:
   TESTCONTAINERS_RYUK_DISABLED: 'true'
 
 jobs:
-  # What the change selects. On a pull request, infraweave-lab plan diffs
-  # the merge commit against its merge-base with main, reading the
-  # selection maps recorded there or at the newest older commit, and every
-  # output narrows to the plan; without maps, or when a run-everything path
-  # changed, the plan selects everything. Any other event selects
-  # everything. Its budget counts in the queue's 120-minute check timeout:
-  # plan 10, fips-unit 20, a FIPS shard 75 and fips-only 5.
   plan:
     name: plan
     runs-on: ubuntu-latest
@@ -69,9 +34,8 @@ jobs:
       actions: read
     outputs:
       everything: ${{ steps.plan.outputs.everything }}
-      unit: ${{ steps.plan.outputs.unit }}
-      packages: ${{ steps.plan.outputs.packages }}
-      native: ${{ steps.plan.outputs.native }}
+      baseline: ${{ steps.plan.outputs.baseline }}
+      fips-unit: ${{ steps.plan.outputs.fips-unit }}
       accept: ${{ steps.plan.outputs.accept }}
       accept-any: ${{ steps.plan.outputs.accept-any }}
       fips: ${{ steps.plan.outputs.fips }}
@@ -98,12 +62,14 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha || github.sha }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
-
-      - name: Check progress reporting and fail-closed receipts
-        run: python3 -m unittest discover -s .github -p 'test_*.py'
 
       - name: Check the runner image tooling
         run: python3 -m unittest discover -s tools/runnerimages -p 'test_*.py'
@@ -118,52 +84,38 @@ jobs:
       - name: Plan the change
         id: plan
         env:
-          EVENT: ${{ github.event_name }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           lab="$RUNNER_TEMP/bin/infraweave-lab"
           plan="$RUNNER_TEMP/plan/plan.json"
           mkdir -p "$RUNNER_TEMP/plan"
-          if [ "$EVENT" = pull_request ]; then
-            "$lab" plan --head "$GITHUB_SHA" > "$plan"
-          else
-            echo '{"everything": {"rule": "event", "detail": "a '"$EVENT"' run selects everything"}}' > "$plan"
+          "$lab" plan --head "$GITHUB_SHA" > "$plan"
+          baseline=$(jq -r '.maps // ""' "$plan")
+          if [ -n "$baseline" ]; then
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/publish.yml/runs?event=push&branch=main&head_sha=$baseline" \
+              --jq '.workflow_runs | map(select(.conclusion == "success")) | first.id // empty' || true)
+            if [ -z "$run" ] || ! gh run download "$run" --name "coverage-baseline-$baseline" --dir "$RUNNER_TEMP/baseline/profiles" ||
+               ! gh run download "$run" --name "selection-maps-$baseline" --dir "$RUNNER_TEMP/baseline/maps"; then
+              "$lab" plan --head "$GITHUB_SHA" --maps "$RUNNER_TEMP/missing-baseline" > "$plan"
+              baseline=
+            fi
           fi
           everything=$(jq '.everything != null' "$plan")
-          narrow=()
-          if [ "$everything" = false ]; then
-            narrow=(--plan "$plan")
-          fi
+          fips_unit=$(jq '.fips.selected' "$plan")
+          narrow=(--plan "$plan")
           accept=$("$lab" matrix "${narrow[@]}")
           fips=$("$lab" matrix --fips "${narrow[@]}")
-          batches='[{"batch":"policies","label":"policy"},{"batch":"kubernetes","label":"Kubernetes"}]'
-          if [ "$everything" = true ]; then
-            packages=./...
-            native=true
-            labs="{\"include\":$batches}"
-            identity=true
-            runner=true
-            server=true
-          else
-            module=$(go list -m)
-            packages=$(jq -r --arg m "$module" '[.unit.entries[].name | "." + ltrimstr($m)] | join(" ")' "$plan")
-            native=$(jq '.acc.entries | length > 0' "$plan")
-            labs=$(jq -c --argjson all "$batches" '. as $p | {include: [$all[] | select(.batch as $b | any($p.suites.entries[]; .name == $b))]}' "$plan")
-            identity=$(jq 'any(.features.partitions[]; .name == "identity")' "$plan")
-            runner=$(jq 'any(.images.entries[]; .name == "runner-images")' "$plan")
-            server=$(jq 'any(.images.entries[]; .name == "server-image")' "$plan")
-          fi
-          unit=false
-          if [ -n "$packages" ]; then
-            unit=true
-          fi
+          suites='[{"suite":"policies","label":"policy","platform":"dockerservices"},{"suite":"kubernetes","label":"Kubernetes","platform":"kubecluster"}]'
+          labs=$(jq -c --argjson all "$suites" '. as $p | {include: [$all[] | select(.suite as $s | any($p.suites.entries[]; .name == $s))]}' "$plan")
+          identity=$(jq 'any(.features.partitions[]; .name == "identity")' "$plan")
+          runner=$(jq 'any(.images.entries[]; .name == "runner-images")' "$plan")
+          server=$(jq 'any(.images.entries[]; .name == "server-image")' "$plan")
           any() { jq '.include | length > 0' <<<"$1"; }
           {
             echo "everything=$everything"
-            echo "unit=$unit"
-            echo "packages=$packages"
-            echo "native=$native"
+            echo "baseline=$baseline"
+            echo "fips-unit=$fips_unit"
             echo "accept=$accept"
             echo "accept-any=$(any "$accept")"
             echo "fips=$fips"
@@ -197,7 +149,15 @@ jobs:
             fi
             echo "| accept jobs | $(jq '.include | length' <<<"$accept") |"
             echo "| FIPS shards | $(jq '.include | length' <<<"$fips") |"
-            echo "| lab batches | $(jq '.include | length' <<<"$labs") |"
+            echo "| lab suites | $(jq '.include | length' <<<"$labs") |"
+            echo
+            echo '<details><summary>Selection reasons</summary>'
+            echo
+            echo '```json'
+            jq . "$plan"
+            echo '```'
+            echo
+            echo '</details>'
           } >> "$GITHUB_STEP_SUMMARY"
 
       # A changed runner image recipe must advance the image revision past
@@ -205,26 +165,32 @@ jobs:
       - name: Check the runner image revision
         if: steps.plan.outputs.runner-images == 'true'
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             python3 deploy/images/imagectl.py validate-revision --base "$BASE"
           fi
 
+      - name: Upload previous baseline inputs
+        if: steps.plan.outputs.baseline != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: previous-baseline
+          path: ${{ runner.temp }}/baseline
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload the plan
-        if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plan
           path: ${{ runner.temp }}/plan/plan.json
           retention-days: 7
 
-  # In the merge queue the run records each repository file the tests read
-  # outside their package, for the read map.
+  # Record repository reads in the test output so cache hits replay them.
   unit:
     name: 'Unit tests (${{ matrix.os }})'
     needs: [plan]
-    if: needs.plan.outputs.unit == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -240,52 +206,44 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha || github.sha }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
 
+      - name: Restore the tracked files' commit times
+        run: go run ./tools/checkout-mtime
       - name: Vet
+        run: go vet ./...
+      - name: Unit tests (race and coverage)
         shell: bash
         env:
-          PACKAGES: ${{ needs.plan.outputs.packages }}
+          INFRAWEAVE_TEST_READS: stdout
         run: |
-          read -ra packages <<<"$PACKAGES"
-          go vet "${packages[@]}"
-
-      # In the queue the tests also record their reads, for the maps, and
-      # keep go test's JSON events, for the miss report. cygpath gives
-      # Windows' temporary directory the D:/a/_temp form that bash's tee
-      # and Go both open.
-      - name: Unit tests (race, shuffle, coverage)
-        shell: bash
-        env:
-          PACKAGES: ${{ needs.plan.outputs.packages }}
-          RECORD: ${{ github.event_name == 'merge_group' }}
-        run: |
-          json=()
-          if [ "$RECORD" = true ]; then
-            export INFRAWEAVE_TEST_READS="$RUNNER_TEMP/reads"
-            mkdir -p "$INFRAWEAVE_TEST_READS"
-            results="$RUNNER_TEMP/results"
-            if command -v cygpath >/dev/null; then
-              results=$(cygpath -m "$results")
-            fi
-            mkdir -p "$results"
-            json=(TEST_JSON="$results/go-test.json")
-          fi
-          make test PACKAGES="$PACKAGES" "${json[@]}"
+          results="$RUNNER_TEMP/results"
+          reads="$RUNNER_TEMP/reads"
+          mkdir -p "$results" "$reads"
+          if command -v cygpath >/dev/null; then results=$(cygpath -m "$results"); fi
+          make test PACKAGES=./... TEST_JSON="$results/go-test.json"
+          jq -Rr 'fromjson? | .Output // empty | select(startswith("infraweave-repo-read ")) | ltrimstr("infraweave-repo-read ") | rtrimstr("\n")' \
+            "$results/go-test.json" > "$reads/unit-$RUNNER_OS.jsonl"
 
       - name: Record tested revision
         if: always()
         shell: bash
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           mkdir -p "$RUNNER_TEMP/validation"
           jq -n --arg head "$PR_HEAD" --arg base "$PR_BASE" \
@@ -302,6 +260,11 @@ jobs:
           path: ${{ runner.temp }}/validation/revision.json
           retention-days: 7
 
+      - name: Archive the tested Go cache for publication
+        uses: ./.github/actions/archive-go-cache
+        with:
+          name: go-cache-unit-${{ matrix.os }}
+
       - name: Upload unit coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -311,7 +274,6 @@ jobs:
           retention-days: 7
 
       - name: Upload recorded reads
-        if: github.event_name == 'merge_group'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: reads-unit-${{ matrix.os }}
@@ -319,7 +281,7 @@ jobs:
           retention-days: 7
 
       - name: Upload the results for the miss report
-        if: always() && github.event_name == 'merge_group'
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: results-unit-${{ matrix.os }}
@@ -331,8 +293,7 @@ jobs:
   # run-credentials, runs, integrations, identity and core that lists one of its tags; TestUnitFeaturePartitions
   # fails a tag no partition lists. A partition near its timeout splits by
   # tag into two jobs; scenarios are never dropped to fit. A shard the plan
-  # narrows lists its features, and runs only those; in the merge queue
-  # each partition runs in full and records each feature's coverage.
+  # narrows lists its features, and runs only those, recording coverage per file.
   # ref: decision 0016
   accept:
     name: 'accept-${{ matrix.partition }}'
@@ -358,6 +319,11 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha || github.sha }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -373,14 +339,11 @@ jobs:
           INFRAWEAVE_ACCEPT_PROGRESS: '1'
           PARTITION: ${{ matrix.partition }}
           FEATURES: ${{ matrix.features }}
-          RECORD: ${{ github.event_name == 'merge_group' }}
         run: |
           args=(run "$PARTITION" --directory "$RUNNER_TEMP/lab")
+          args+=(--record-features)
           if [ -n "$FEATURES" ]; then
             args+=(--features "$FEATURES")
-          fi
-          if [ "$RECORD" = true ]; then
-            args+=(--record-features)
           fi
           "$RUNNER_TEMP/bin/infraweave-lab" "${args[@]}"
 
@@ -412,8 +375,8 @@ jobs:
         if: always()
         shell: bash
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           mkdir -p "$RUNNER_TEMP/validation"
           jq -n --arg head "$PR_HEAD" --arg base "$PR_BASE" \
@@ -442,7 +405,7 @@ jobs:
       # test/acceptance package, which no plan's acc entry selects for a
       # feature.
       - name: Upload the results for the miss report
-        if: always() && github.event_name == 'merge_group'
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: results-accept-${{ matrix.partition }}
@@ -451,7 +414,6 @@ jobs:
           retention-days: 7
 
       - name: Upload the partition's feature map
-        if: github.event_name == 'merge_group'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: features-${{ matrix.partition }}
@@ -462,7 +424,6 @@ jobs:
   native:
     name: accept-native
     needs: [plan]
-    if: needs.plan.outputs.native == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
@@ -475,11 +436,17 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha || github.sha }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -487,31 +454,18 @@ jobs:
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
 
-      - name: Download the plan
-        if: needs.plan.outputs.everything == 'false'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: plan
-          path: ${{ runner.temp }}/plan
-
-      # Every TestAcc but TestAccFeatures, or the plan's acc packages; in
-      # the merge queue every package, recording its tests' reads.
+      - name: Restore the tracked files' commit times
+        run: go run ./tools/checkout-mtime
       - name: Native acceptance and capture replays
         env:
           INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
           INFRAWEAVE_ACCEPT_PROGRESS: '1'
-          EVERYTHING: ${{ needs.plan.outputs.everything }}
-          RECORD: ${{ github.event_name == 'merge_group' }}
+          INFRAWEAVE_TEST_READS: stdout
         run: |
-          args=(run native --directory "$RUNNER_TEMP/lab")
-          if [ "$EVERYTHING" = false ]; then
-            args+=(--plan "$RUNNER_TEMP/plan/plan.json")
-          fi
-          if [ "$RECORD" = true ]; then
-            export INFRAWEAVE_TEST_READS="$RUNNER_TEMP/reads"
-            mkdir -p "$INFRAWEAVE_TEST_READS"
-          fi
-          "$RUNNER_TEMP/bin/infraweave-lab" "${args[@]}"
+          "$RUNNER_TEMP/bin/infraweave-lab" run native --directory "$RUNNER_TEMP/lab"
+          mkdir -p "$RUNNER_TEMP/reads"
+          jq -Rr 'fromjson? | .Output // empty | select(startswith("infraweave-repo-read ")) | ltrimstr("infraweave-repo-read ") | rtrimstr("\n")' \
+            "$RUNNER_TEMP/lab/evidence/acceptance.log" > "$RUNNER_TEMP/reads/native.jsonl"
 
       - name: Upload failed native evidence
         if: failure()
@@ -527,8 +481,8 @@ jobs:
         if: always()
         shell: bash
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           mkdir -p "$RUNNER_TEMP/validation"
           jq -n --arg head "$PR_HEAD" --arg base "$PR_BASE" \
@@ -545,6 +499,11 @@ jobs:
           path: ${{ runner.temp }}/validation/revision.json
           retention-days: 7
 
+      - name: Archive the tested Go cache for publication
+        uses: ./.github/actions/archive-go-cache
+        with:
+          name: go-cache-native
+
       - name: Upload native coverage and capture reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -555,7 +514,6 @@ jobs:
           retention-days: 7
 
       - name: Upload recorded reads
-        if: github.event_name == 'merge_group'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: reads-native
@@ -563,7 +521,7 @@ jobs:
           retention-days: 7
 
       - name: Upload the results for the miss report
-        if: always() && github.event_name == 'merge_group'
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: results-native
@@ -571,166 +529,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Report only: infraweave-lab run identity beside make accept
-  # PARTITION=identity, comparing the scenarios each ran, when the plan
-  # selects an identity feature. Neither the gate nor coverage reads it.
-  lab-run-parity:
-    name: infraweave-lab run identity beside make accept
-    needs: [plan]
-    if: needs.plan.outputs.identity == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 150
-    continue-on-error: true
-    steps:
-      - name: Harden Runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
-        with:
-          egress-policy: audit
-
-      - name: Check Out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: 'go.mod'
-
-      - name: Download Go modules
-        uses: ./.github/actions/go-mod-download
-
-      - name: make accept PARTITION=identity
-        env:
-          INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
-        run: |
-          make accept PARTITION=identity
-          mv cover/accept/cucumber.json "$RUNNER_TEMP/make-cucumber.json"
-
-      - name: infraweave-lab run identity
-        env:
-          INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
-        run: go run ./tools/infraweave-lab run identity --directory "$RUNNER_TEMP/lab-identity"
-
-      # Each side's scenarios as "<feature>: <scenario>", sorted; the job
-      # fails, without blocking the gate, when the two lists differ.
-      - name: Compare the cucumber census
-        run: |
-          # shellcheck disable=SC2016 # $uri is a jq variable, expanded by jq, not the shell.
-          census='[.[] | .uri as $uri | .elements[]? | select(.type == "scenario") | "\($uri): \(.name)"] | sort'
-          jq -r "$census | .[]" "$RUNNER_TEMP/make-cucumber.json" > "$RUNNER_TEMP/make.txt"
-          jq -r "$census | .[]" cover/accept/cucumber.json > "$RUNNER_TEMP/lab.txt"
-          line="make accept ran $(wc -l < "$RUNNER_TEMP/make.txt") identity scenarios; infraweave-lab run $(wc -l < "$RUNNER_TEMP/lab.txt")."
-          if diff -u "$RUNNER_TEMP/make.txt" "$RUNNER_TEMP/lab.txt"; then
-            line="$line The census matches."
-          else
-            line="$line The census differs."
-          fi
-          echo "$line"
-          echo "$line" >> "$GITHUB_STEP_SUMMARY"
-          cmp -s "$RUNNER_TEMP/make.txt" "$RUNNER_TEMP/lab.txt"
-
-  # Report only: infraweave-lab's kubecluster platform beside labctl.py's
-  # kubernetes batch on one runner, when the plan selects a lab batch.
-  # It runs the cluster's failure controls, then the suite on each
-  # side, and compares their result.json. Neither the gate nor coverage
-  # reads it.
-  lab-kubecluster-parity:
-    name: infraweave-lab run kubernetes beside the Terraform Kubernetes batch
-    needs: [plan]
-    if: needs.plan.outputs.labs-any == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    continue-on-error: true
-    env:
-      GOFLAGS: '-p=1'
-      GOMAXPROCS: '2'
-    steps:
-      - name: Harden Runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
-        with:
-          egress-policy: audit
-      - name: Check Out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: 'go.mod'
-      - name: Download Go modules
-        uses: ./.github/actions/go-mod-download
-      - name: Read the pinned Terraform release
-        id: pins
-        run: |
-          version=$(sed -n '/^var Terraform = /,/^}/ s/.*Version: *"\([^"]*\)".*/\1/p' test/deps/tools.go)
-          test -n "$version"
-          echo "terraform=$version" >> "$GITHUB_OUTPUT"
-      - name: Set up Terraform
-        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        with:
-          terraform_wrapper: false
-          terraform_version: ${{ steps.pins.outputs.terraform }}
-      - name: Build infraweave-lab and the verification-only lab helper
-        run: |
-          go build -o "$RUNNER_TEMP/infraweave-lab-go" ./tools/infraweave-lab
-          GOFIPS140=certified GODEBUG=fips140=only go build -o "$RUNNER_TEMP/infraweave-lab" ./test/acceptance/cmd/infraweave-lab
-      - name: infraweave-lab controls kubernetes
-        run: |
-          "$RUNNER_TEMP/infraweave-lab-go" controls kubernetes --directory "$RUNNER_TEMP/go-controls"
-      - name: labctl.py run --batch kubernetes
-        run: |
-          python3 test/terraform/lab/labctl.py run --batch kubernetes --fips \
-            --directory "$RUNNER_TEMP/python-kubernetes" --helper "$RUNNER_TEMP/infraweave-lab"
-      - name: infraweave-lab run kubernetes
-        if: always()
-        run: |
-          "$RUNNER_TEMP/infraweave-lab-go" run kubernetes --fips --directory "$RUNNER_TEMP/go-kubernetes"
-      # Each side's result.json as its keys and the values both must share;
-      # the job fails, without blocking the gate, when they differ.
-      - name: Compare result.json
-        if: always()
-        run: |
-          shared='{keys: (keys - ["error", "cleanupError"]), passed, scenarios, steps, partition, tags, fips, images, opa, terraformVersion, cleanup: .cleanup.passed}'
-          jq -S "$shared" "$RUNNER_TEMP/python-kubernetes/result.json" > "$RUNNER_TEMP/python.json"
-          jq -S "$shared" "$RUNNER_TEMP/go-kubernetes/result.json" > "$RUNNER_TEMP/go.json"
-          line="labctl.py: $(jq -c '{passed, scenarios, steps}' "$RUNNER_TEMP/python.json"); infraweave-lab: $(jq -c '{passed, scenarios, steps}' "$RUNNER_TEMP/go.json")."
-          if diff -u "$RUNNER_TEMP/python.json" "$RUNNER_TEMP/go.json"; then
-            line="$line result.json matches."
-          else
-            line="$line result.json differs."
-          fi
-          echo "$line"
-          echo "$line" >> "$GITHUB_STEP_SUMMARY"
-          cmp -s "$RUNNER_TEMP/python.json" "$RUNNER_TEMP/go.json"
-      - name: Verify cleanup even after interruption
-        if: always()
-        run: |
-          outcome=0
-          if [ -f "$RUNNER_TEMP/python-kubernetes/deployment.json" ]; then
-            python3 test/terraform/lab/labctl.py down --directory "$RUNNER_TEMP/python-kubernetes" || outcome=$?
-          fi
-          for directory in "$RUNNER_TEMP/go-kubernetes" "$RUNNER_TEMP/go-controls/a" "$RUNNER_TEMP/go-controls/b"; do
-            if [ -f "$directory/deployment.json" ]; then
-              "$RUNNER_TEMP/infraweave-lab-go" down --directory "$directory" || outcome=$?
-            fi
-          done
-          exit "$outcome"
-      - name: Retain both sides' records
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: lab-kubecluster-parity
-          path: |
-            ${{ runner.temp }}/python-kubernetes/result.json
-            ${{ runner.temp }}/go-kubernetes/result.json
-            ${{ runner.temp }}/go-kubernetes/evidence
-            ${{ runner.temp }}/go-controls/controls.json
-          retention-days: 7
-
   # The policies and kubernetes suites, each when the plan selects it.
   lab-suite:
-    name: Terraform ${{ matrix.label }} acceptance batch
+    name: Terraform ${{ matrix.label }} acceptance suite
     needs: [plan]
     if: needs.plan.outputs.labs-any == 'true'
     runs-on: ubuntu-latest
@@ -754,6 +555,11 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha || github.sha }}
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
       - name: Read the pinned Terraform release
@@ -767,36 +573,35 @@ jobs:
         with:
           terraform_wrapper: false
           terraform_version: ${{ steps.pins.outputs.terraform }}
-      - name: Verify batch lifecycle controls
-        run: python3 -m unittest discover -s test/terraform/lab -p 'test_*.py'
-      - name: Build the verification-only lab helper
-        # Scope FIPS to infraweave. The provisioning CLI authenticates provider
-        # releases with OpenPGP, whose key IDs require legacy SHA-1 hashing.
+      - name: Check the managed cloud coordinator with local fixtures
+        if: matrix.suite == 'policies'
+        run: |
+          python3 -m unittest discover -s test/terraform/lab -p test_cloudlab.py
+          python3 -m unittest discover -s test/terraform/lab -p test_onboard.py
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/infraweave-lab" ./tools/infraweave-lab
+      - name: Prove Kubernetes ownership and readiness failure controls
+        if: matrix.suite == 'kubernetes'
+        run: |
+          "$RUNNER_TEMP/infraweave-lab" controls kubernetes \
+            --directory "$RUNNER_TEMP/infraweave-kubernetes-controls"
+      - name: Run the acceptance suite
+        id: suite
         env:
-          GOFIPS140: certified
-          GODEBUG: fips140=only
-        run: go build -o "$RUNNER_TEMP/infraweave-lab" ./test/acceptance/cmd/infraweave-lab
-      - name: Prove real Kubernetes ownership and readiness failure controls
-        if: matrix.batch == 'kubernetes'
+          SUITE: ${{ matrix.suite }}
+          PLATFORM: ${{ matrix.platform }}
         run: |
-          python3 test/terraform/lab/verify_kubernetes.py \
-            --directory "$RUNNER_TEMP/infraweave-kubernetes-controls" --helper "$RUNNER_TEMP/infraweave-lab"
-      - name: Run real OPA and worker scenarios on Terraform infrastructure
-        id: batch
-        run: |
-          python3 test/terraform/lab/labctl.py run --batch "${{ matrix.batch }}" --fips \
-            --directory "$RUNNER_TEMP/infraweave-lab-${{ matrix.batch }}" --helper "$RUNNER_TEMP/infraweave-lab"
+          "$RUNNER_TEMP/infraweave-lab" run "$SUITE" --platform "$PLATFORM" --fips --record-features \
+            --directory "$RUNNER_TEMP/infraweave-lab-$SUITE"
       - name: Verify Terraform cleanup even after interruption
         if: always()
+        env:
+          SUITE: ${{ matrix.suite }}
         run: |
           outcome=0
-          directory="$RUNNER_TEMP/infraweave-lab-${{ matrix.batch }}"
-          if [ -f "$directory/deployment.json" ]; then
-            python3 test/terraform/lab/labctl.py down --directory "$directory" || outcome=$?
-          fi
-          for controls in "$RUNNER_TEMP/infraweave-kubernetes-controls"/a "$RUNNER_TEMP/infraweave-kubernetes-controls"/b; do
-            if [ -f "$controls/deployment.json" ]; then
-              python3 test/terraform/lab/labctl.py down --directory "$controls" || outcome=$?
+          for directory in "$RUNNER_TEMP/infraweave-lab-$SUITE" "$RUNNER_TEMP/infraweave-kubernetes-controls"/a "$RUNNER_TEMP/infraweave-kubernetes-controls"/b; do
+            if [ -f "$directory/deployment.json" ]; then
+              "$RUNNER_TEMP/infraweave-lab" down --directory "$directory" || outcome=$?
             fi
           done
           exit "$outcome"
@@ -804,33 +609,48 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: terraform-${{ matrix.batch }}-lab-evidence
+          name: terraform-${{ matrix.suite }}-lab-evidence
           path: |
-            ${{ runner.temp }}/infraweave-lab-${{ matrix.batch }}/evidence
-            ${{ runner.temp }}/infraweave-lab-${{ matrix.batch }}/result.json
-            ${{ runner.temp }}/infraweave-lab-${{ matrix.batch }}/readiness.json
-            ${{ runner.temp }}/infraweave-lab-${{ matrix.batch }}/cleanup.json
+            ${{ runner.temp }}/infraweave-lab-${{ matrix.suite }}/evidence
+            ${{ runner.temp }}/infraweave-lab-${{ matrix.suite }}/result.json
+            ${{ runner.temp }}/infraweave-lab-${{ matrix.suite }}/readiness.json
+            ${{ runner.temp }}/infraweave-lab-${{ matrix.suite }}/cleanup.json
             ${{ runner.temp }}/infraweave-kubernetes-controls/controls.json
           retention-days: 7
-      - name: Upload Terraform lab coverage
-        if: steps.batch.outcome == 'success'
+      - name: Upload runner-local suite feature map
+        if: steps.suite.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cover-lab-${{ matrix.batch }}
-          path: ${{ runner.temp }}/infraweave-lab-${{ matrix.batch }}/coverage
+          name: features-${{ matrix.suite }}
+          path: ${{ runner.temp }}/infraweave-lab-${{ matrix.suite }}/features.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload runner-local suite outcome
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-lab-${{ matrix.suite }}
+          path: ${{ runner.temp }}/infraweave-lab-${{ matrix.suite }}/result.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload Terraform lab coverage
+        if: steps.suite.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cover-lab-${{ matrix.suite }}
+          path: ${{ runner.temp }}/infraweave-lab-${{ matrix.suite }}/coverage
           include-hidden-files: true
           retention-days: 7
 
   # Each complete suite has its own package deadline and runner. The stable
   # fips-only check requires the execution receipt of every job the plan
-  # selects: the unit packages and the FIPS matrix the plan job prints, which
-  # in the merge queue is every shard. FIPS repeats the ordinary tests, so
+  # selects: the unit job and the suite matrix. FIPS repeats the ordinary tests, so
   # its coverage is not merged again.
   # ref: decision 0016
   fips-unit:
     name: fips-unit
     needs: [plan]
-    if: needs.plan.outputs.unit == 'true'
+    if: needs.plan.outputs.fips-unit == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -842,12 +662,21 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha }}
+          variant: fips
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
+      - name: Restore the tracked files' commit times
+        run: go run ./tools/checkout-mtime
       - name: Name the certified FIPS build cache
         id: fips_cache
         env:
@@ -866,20 +695,18 @@ jobs:
             ${{ steps.fips_cache.outputs.prefix }}-
       - name: Unit tests in fips140=only mode
         id: suite
-        env:
-          PACKAGES: ${{ needs.plan.outputs.packages }}
         run: |
           date +%s > "$RUNNER_TEMP/fips-started"
-          make test FIPS=1 PACKAGES="$PACKAGES"
+          make test FIPS=1 PACKAGES=./...
       - name: Record execution and tested revision
         if: always()
         shell: bash
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
           SUITE_STATUS: ${{ steps.suite.outcome }}
         run: |
-          python3 .github/fips_gate.py record --shard "unit" --status "$SUITE_STATUS" \
+          go run ./tools/infraweave-lab fips-only record --shard "unit" --status "$SUITE_STATUS" \
             --started "$RUNNER_TEMP/fips-started" --directory "$RUNNER_TEMP/validation"
       - name: Upload tested revision
         if: always()
@@ -896,6 +723,11 @@ jobs:
           path: ${{ runner.temp }}/validation/result.json
           if-no-files-found: error
           retention-days: 7
+      - name: Archive the tested Go cache for publication
+        uses: ./.github/actions/archive-go-cache
+        with:
+          name: go-cache-fips
+
       - name: Save passing certified FIPS builds
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -926,12 +758,21 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha }}
+          variant: fips
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
+      - name: Restore the tracked files' commit times
+        run: go run ./tools/checkout-mtime
       - name: Name the certified FIPS build cache
         id: fips_cache
         env:
@@ -950,12 +791,6 @@ jobs:
             ${{ steps.fips_cache.outputs.prefix }}-
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
-      - name: Download the plan
-        if: needs.plan.outputs.everything == 'false'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: plan
-          path: ${{ runner.temp }}/plan
       - name: Execute one complete certified FIPS suite
         id: suite
         env:
@@ -964,18 +799,14 @@ jobs:
           SHARD: ${{ matrix.shard }}
           PARTITION: ${{ matrix.partition }}
           FEATURES: ${{ matrix.features }}
-          EVERYTHING: ${{ needs.plan.outputs.everything }}
         run: |
           set -euo pipefail
           date +%s > "$RUNNER_TEMP/fips-started"
-          python3 .github/accept_progress.py test/acceptance/out &
+          "$RUNNER_TEMP/bin/infraweave-lab" progress test/acceptance/out &
           progress=$!
           trap 'kill "$progress" 2>/dev/null || true; wait "$progress" 2>/dev/null || true' EXIT
           if [ "$SHARD" = native ]; then
             args=(run native --fips --directory "$RUNNER_TEMP/lab")
-            if [ "$EVERYTHING" = false ]; then
-              args+=(--plan "$RUNNER_TEMP/plan/plan.json")
-            fi
           else
             args=(run "$PARTITION" --fips --directory "$RUNNER_TEMP/lab")
             if [ -n "$FEATURES" ]; then
@@ -983,6 +814,9 @@ jobs:
             fi
           fi
           "$RUNNER_TEMP/bin/infraweave-lab" "${args[@]}"
+          if [ "$SHARD" = native ]; then
+            cp "$RUNNER_TEMP/lab/evidence/acceptance.log" cover/native/fips-output.jsonl
+          fi
       - name: Upload failed-scenario evidence
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -996,11 +830,11 @@ jobs:
         if: always()
         shell: bash
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
           SUITE_STATUS: ${{ steps.suite.outcome }}
         run: |
-          python3 .github/fips_gate.py record --shard "${{ matrix.shard }}" --status "$SUITE_STATUS" \
+          go run ./tools/infraweave-lab fips-only record --shard "${{ matrix.shard }}" --status "$SUITE_STATUS" \
             --started "$RUNNER_TEMP/fips-started" --directory "$RUNNER_TEMP/validation"
       - name: Upload tested revision
         if: always()
@@ -1039,6 +873,15 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha || github.sha }}
       # A plan that selects no FIPS job leaves no receipt to download; the
       # check below refuses a missing receipt of a selected one.
       - name: Download every FIPS attempt receipt
@@ -1052,15 +895,15 @@ jobs:
         env:
           FIPS_CHILDREN: ${{ toJSON(needs) }}
           FIPS_MATRIX: ${{ needs.plan.outputs.fips }}
-          FIPS_UNIT: ${{ needs.plan.outputs.unit }}
+          FIPS_UNIT: ${{ needs.plan.outputs.fips-unit }}
           EVERYTHING: ${{ needs.plan.outputs.everything }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -o pipefail
           mkdir -p "$RUNNER_TEMP/fips-results"
-          python3 .github/fips_gate.py check --directory "$RUNNER_TEMP/fips-results" --matrix "$FIPS_MATRIX" \
-            --unit "$FIPS_UNIT" --everything "$EVERYTHING" | tee -a "$GITHUB_STEP_SUMMARY"
+          go run ./tools/infraweave-lab fips-only check --directory "$RUNNER_TEMP/fips-results" --matrix "$FIPS_MATRIX" \
+            --unit="$FIPS_UNIT" --everything="$([ "$FIPS_UNIT" = true ] && echo "$EVERYTHING" || echo false)" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Retain aggregate timings and receipt provenance
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1093,6 +936,11 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha || github.sha }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1131,6 +979,11 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha || github.sha }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1161,6 +1014,11 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha || github.sha }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1189,6 +1047,11 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha || github.sha }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1259,6 +1122,11 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha || github.sha }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1284,6 +1152,11 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha || github.sha }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1291,12 +1164,11 @@ jobs:
       - name: Build every cmd/* binary for every release platform (CGO disabled)
         run: make build
 
-  # Only the merge queue enforces the gate, on the merge commit; a pull
-  # request skips it under the same name.
+  # Merge the PR's coverage with the last published baseline.
   coverage:
     name: 'Coverage gate (≥95% total, ≥90% per package)'
-    needs: [unit, accept, native, lab-suite]
-    if: github.event_name != 'pull_request'
+    needs: [plan, unit, accept, native, lab-suite]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -1309,11 +1181,17 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha || github.sha }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1324,19 +1202,36 @@ jobs:
           pattern: cover-*
           path: cover
 
-      - name: Merge and enforce the gate
-        run: make cover
+      - name: Download the corresponding baseline
+        if: needs.plan.outputs.baseline != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: previous-baseline
+          path: ${{ runner.temp }}/baseline
+      - name: Merge and enforce coverage
+        env:
+          BASELINE: ${{ needs.plan.outputs.baseline }}
+        run: |
+          args=()
+          if [ -n "$BASELINE" ]; then
+            args+=(-previous "$RUNNER_TEMP/baseline/profiles" -base "$BASELINE")
+          fi
+          go run ./tools/lab-coverage -collect cover -profiles "$RUNNER_TEMP/coverage-baseline" "${args[@]}"
+          go tool go-test-coverage --config=.testcoverage.yml
+      - name: Upload coverage baseline
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-baseline-${{ github.sha }}
+          path: ${{ runner.temp }}/coverage-baseline
+          if-no-files-found: error
+          retention-days: 14
 
 
-  # The merge queue's selection maps: the reads the unit and native runs
-  # recorded, merged into reads.json, and each partition's feature map,
-  # joined into features.json, both keyed by the merge commit, which main
-  # takes unchanged. selection-maps.yml re-publishes them when main moves.
-  # ref: docs/testing/unit.md
+  # Merge repository reads and recorded features for the publisher.
   maps:
     name: selection maps
-    needs: [unit, native, accept]
-    if: github.event_name == 'merge_group'
+    needs: [plan, unit, native, accept, lab-suite]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -1354,6 +1249,11 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha || github.sha }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1370,25 +1270,51 @@ jobs:
           path: ${{ runner.temp }}/reads
           merge-multiple: true
 
-      - name: Download the partitions' feature maps
+      - name: Download the selected features' maps
+        if: needs.plan.outputs.accept-any == 'true' || needs.plan.outputs.labs-any == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: features-*
           path: ${{ runner.temp }}/features
-
+      - name: Download the corresponding prior maps
+        if: needs.plan.outputs.baseline != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: previous-baseline
+          path: ${{ runner.temp }}/baseline
       - name: Merge the maps
         run: |
           set -euo pipefail
           lab="$RUNNER_TEMP/bin/infraweave-lab"
           mkdir -p "$RUNNER_TEMP/reads" "$RUNNER_TEMP/selection-maps"
-          "$lab" maps reads -o "$RUNNER_TEMP/selection-maps/reads.json" --commit "$GITHUB_SHA" "$RUNNER_TEMP/reads"
-          "$lab" maps features -o "$RUNNER_TEMP/selection-maps/features.json" "$RUNNER_TEMP"/features/*/features.json
-          {
-            echo "### Selection maps"
-            echo
-            echo "$(jq '.reads | length' "$RUNNER_TEMP/selection-maps/reads.json") packages read outside their directory;"
-            echo "$(jq '.features | length' "$RUNNER_TEMP/selection-maps/features.json") features mapped, at $GITHUB_SHA."
-          } >> "$GITHUB_STEP_SUMMARY"
+          out="$RUNNER_TEMP/selection-maps"
+          "$lab" maps reads -o "$out/reads.json" --commit "$GITHUB_SHA" "$RUNNER_TEMP/reads"
+          shopt -s nullglob
+          fragments=("$RUNNER_TEMP"/features/*/features.json)
+          if (( ${#fragments[@]} > 0 )); then
+            "$lab" maps features -o "$RUNNER_TEMP/fresh-features.json" "${fragments[@]}"
+          else
+            echo '{"features":{}}' > "$RUNNER_TEMP/fresh-features.json"
+          fi
+          previous="$RUNNER_TEMP/baseline/maps/features.json"
+          if [ ! -f "$previous" ]; then
+            previous="$RUNNER_TEMP/empty-features.json"
+            echo '{"features":{}}' > "$previous"
+          fi
+          git ls-files -z -- 'test/acceptance/features/*.feature' \
+            | jq -Rs 'split("\u0000") | map(select(length > 0) | ltrimstr("test/acceptance/"))' > "$RUNNER_TEMP/features.json"
+          jq -s --arg sha "$GITHUB_SHA" --slurpfile names "$RUNNER_TEMP/features.json" '
+            .[0] as $prior | .[1] as $fresh
+            | ($prior.features + $fresh.features)
+            | with_entries(
+                select(.key as $name | $names[0] | index($name))
+                | .key as $name
+                | .value.packages = (((($prior.features[$name].packages // []) + .value.packages)) | unique)
+                | .value.steps = (((($prior.features[$name].steps // []) + .value.steps)) | unique)
+                | if $prior.features[$name].inputs then .value.inputs = $prior.features[$name].inputs else . end)
+            | {schema: 1, commit: $sha, features: ., suites: ($prior.suites // {})}
+          ' "$previous" "$RUNNER_TEMP/fresh-features.json" > "$out/features.json"
+          "$lab" maps check --directory "$out" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the selection maps
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1400,20 +1326,12 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # The miss report. A pull request runs what its plan selects and the
-  # queue runs everything, so a failure here that no grouped pull request's
-  # plan selected would have passed unseen on its pull request: a selector
-  # bug. The job plans each grouped pull request again, as the commit the
-  # queue made of it against that commit's parent, reads the failed
-  # packages of the unit and native runs and the failed features of the
-  # partitions, lists every failure in its summary, and opens or updates a
-  # selector-miss issue per miss. gate does not need it and it never fails
-  # the run itself, so it never decides whether a group merges.
-  # ref: docs/testing/README.md
+  # Confirm failures by rerunning the corresponding feature or suite on the base.
+  # ref: decision 0016
   misses:
     name: miss report
-    needs: [plan, unit, native, accept]
-    if: always() && github.event_name == 'merge_group' && contains(needs.*.result, 'failure')
+    needs: [plan, accept, lab-suite]
+    if: always() && needs.plan.result == 'success' && contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     continue-on-error: true
@@ -1438,6 +1356,11 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha || github.sha }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1451,58 +1374,84 @@ jobs:
           pattern: results-*
           path: ${{ runner.temp }}/results
 
-      # The queue squashes each pull request into one first-parent commit
-      # of the group, whose subject ends (#<number>). plan reads go list
-      # of the checked-out tree, so each commit is checked out in turn.
-      - name: Plan each grouped pull request
+      - name: Download the PR plan
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan
+          path: ${{ runner.temp }}/plans
+      - name: Read the pinned Terraform release
+        id: terraform
+        run: |
+          version=$(sed -n '/^var Terraform = /,/^}/ s/.*Version: *"\([^"]*\)".*/\1/p' test/deps/tools.go)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Set up Terraform for suite reruns
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+          terraform_version: ${{ steps.terraform.outputs.version }}
+      - name: Rerun failing workloads on the base
         env:
-          BASE: ${{ github.event.merge_group.base_sha }}
-          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          BASELINE: ${{ needs.plan.outputs.baseline }}
+          INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
         run: |
           set -euo pipefail
           lab="$RUNNER_TEMP/bin/infraweave-lab"
-          mkdir -p "$RUNNER_TEMP/plans" "$RUNNER_TEMP/results"
-          for commit in $(git rev-list --reverse --first-parent "$BASE..$GITHUB_SHA"); do
-            label=$(git log -1 --format=%s "$commit" | sed -nE 's/.*\(#([0-9]+)\)$/pr-\1/p')
-            label=${label:-${commit:0:12}}
-            git checkout -q --detach "$commit"
-            "$lab" plan --base "$commit^" --head "$commit" > "$RUNNER_TEMP/plans/$label.json"
-            echo "$label: $(jq -r 'if .everything then "everything, \(.everything.detail)" else "\(.unit.entries | length) unit, \(.acc.entries | length) native packages" end' "$RUNNER_TEMP/plans/$label.json")"
-          done
-          git checkout -q --detach "$GITHUB_SHA"
-
-      - name: Report the misses
-        run: |
-          set -euo pipefail
-          "$RUNNER_TEMP/bin/infraweave-lab" misses --plans "$RUNNER_TEMP/plans" --results "$RUNNER_TEMP/results" \
-            --output "$RUNNER_TEMP/misses.json" | tee -a "$GITHUB_STEP_SUMMARY"
-
-      # One open issue per missed package or feature: the first miss opens
-      # it, and each later one comments on it until a person closes it.
-      - name: Open or update a selector-miss issue per miss
+          mkdir -p "$RUNNER_TEMP/results" "$RUNNER_TEMP/base-results"
+          "$lab" misses --plans "$RUNNER_TEMP/plans" --results "$RUNNER_TEMP/results" \
+            --candidates --output "$RUNNER_TEMP/candidates.json"
+          git checkout --detach "$BASE"
+          jq -c '.[] | select(.kind != "package") | . as $f | .sources[] | {source: ., name: $f.name, kind: $f.kind}' \
+            "$RUNNER_TEMP/candidates.json" | while read -r item; do
+              kind=$(jq -r .kind <<<"$item")
+              name=$(jq -r .name <<<"$item")
+              source=$(jq -r .source <<<"$item")
+              directory=$(mktemp -d "$RUNNER_TEMP/base-workload.XXXXXXXX")
+              if [ "$kind" = feature ] && [[ "$source" == results-accept-* ]]; then
+                [ -f "test/acceptance/$name" ] || continue
+                "$lab" run "${source#results-accept-}" --features "$name" --directory "$directory" || true
+                if [ -f cover/accept/cucumber.json ]; then
+                  # Keep separate reports for multiple features in one cohort.
+                  mkdir -p "$RUNNER_TEMP/base-results/$source/${directory##*/}"
+                  mv cover/accept/cucumber.json "$RUNNER_TEMP/base-results/$source/${directory##*/}/"
+                fi
+              elif [ "$kind" = suite ]; then
+                "$lab" run "$name" --fips --directory "$directory" || true
+                if [ -f "$directory/result.json" ]; then
+                  mkdir -p "$RUNNER_TEMP/base-results/$source"
+                  cp "$directory/result.json" "$RUNNER_TEMP/base-results/$source/"
+                fi
+              fi
+            done
+          "$lab" misses --plans "$RUNNER_TEMP/plans" --results "$RUNNER_TEMP/results" \
+            --base-results "$RUNNER_TEMP/base-results" --output "$RUNNER_TEMP/misses.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          oldest="${BASELINE:-$BASE}"
+          if [ "$oldest" = "$BASE" ]; then oldest="$BASE^"; fi
+          git diff --no-renames --name-only -z "$oldest" "$BASE" -- \
+            | jq -Rs 'split("\u0000") | map(select(length > 0))' > "$RUNNER_TEMP/miss-paths.json"
+      - name: Report each confirmed selector miss
+        if: github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          BASE: ${{ github.event.pull_request.base.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          if [ "$(jq length "$RUNNER_TEMP/misses.json")" -eq 0 ]; then
-            exit 0
-          fi
-          if ! gh label list --limit 500 --json name --jq '.[].name' | grep -qx selector-miss; then
-            gh label create selector-miss --color D93F0B \
-              --description "A merge queue failure that no grouped pull request's plan selected"
-          fi
-          jq -c '.[]' "$RUNNER_TEMP/misses.json" | while read -r miss; do
-            kind=$(jq -r .kind <<<"$miss")
-            name=$(jq -r .name <<<"$miss")
-            sources=$(jq -r '.sources | join(", ")' <<<"$miss")
+          if [ "$(jq length "$RUNNER_TEMP/misses.json")" -eq 0 ]; then exit 0; fi
+          gh label create selector-miss --color D93F0B --description "A failed workload reproduced on the PR base" --force
+          jq -c '.[]' "$RUNNER_TEMP/misses.json" | while read -r failure; do
+            name=$(jq -r .name <<<"$failure")
             title="Selector miss: $name"
-            body="The merge queue run $RUN_URL on $GITHUB_SHA failed the $kind \`$name\` in $sources, and no grouped pull request's plan selected it, so it would have passed unseen on its pull request. Find the import, repository read or feature coverage the plan or the selection maps leave out."
-            number=$(gh issue list --state open --label selector-miss --search "\"$title\" in:title" --json number,title \
+            marker=$(jq -c --arg base "$BASE" --slurpfile paths "$RUNNER_TEMP/miss-paths.json" \
+              '{kind, name, base: $base, paths: $paths[0]}' <<<"$failure")
+            body="$RUN_URL reproduced $name on the PR base $BASE.
+
+          <!-- infraweave-selection-miss: $marker -->"
+            number=$(gh issue list --state open --label selector-miss --json number,title \
               | jq -r --arg title "$title" '.[] | select(.title == $title) | .number' | head -n 1)
             if [ -z "$number" ]; then
-              gh issue create --title "$title" --body "$body" --label selector-miss --label area:testing --label bug
+              gh issue create --title "$title" --body "$body" --label selector-miss
             else
               gh issue comment "$number" --body "$body"
             fi
@@ -1585,6 +1534,11 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha || github.sha }}
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
       - name: Set up QEMU
@@ -1642,6 +1596,11 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha || github.sha }}
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
       - name: Set up QEMU
@@ -1659,36 +1618,30 @@ jobs:
           done
 
 
-  # A job may be skipped only on a pull request whose plan selects nothing
-  # for it; in the merge queue and on a dispatch every job must succeed.
-  # coverage runs everywhere but on a pull request, maps only in the queue.
   gate:
     name: 'Quality gate'
     if: always()
     needs: [plan, unit, accept, native, lab-suite, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, images, worker-artifacts, server-image]
     runs-on: ubuntu-latest
     steps:
-      - name: Every gate job passed
+      - name: Every required job passed
         env:
           NEEDS: ${{ toJSON(needs) }}
-          EVENT: ${{ github.event_name }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
-          jq -e --arg event "$EVENT" '
+          jq -e '
             (.plan.outputs // {}) as $p
-            | {unit: $p.unit, accept: $p["accept-any"], native: $p.native, "lab-suite": $p["labs-any"],
-               parity: $p.everything, images: $p["runner-images"], "server-image": $p["server-image"],
-               coverage: ($event != "pull_request" | tostring), maps: ($event == "merge_group" | tostring)} as $selected
+            | {accept: $p["accept-any"], "lab-suite": $p["labs-any"],
+               parity: $p.everything, images: $p["runner-images"], "server-image": $p["server-image"]} as $selected
             | to_entries | all(.value.result == "success"
-              or (.value.result == "skipped" and $event == "pull_request" and $selected[.key] == "false")
-              or (.value.result == "skipped" and (.key == "coverage" or .key == "maps") and $selected[.key] == "false"))' \
-            <<<"$NEEDS" >/dev/null || { echo "a gate job did not succeed"; exit 1; }
+              or (.value.result == "skipped" and $selected[.key] == "false"))' \
+            <<<"$NEEDS" >/dev/null || { echo "a required job did not succeed"; exit 1; }
 
   # Each job's wait for a runner and running time, in the run's summary,
   # after every other job, whatever its result.
   timings:
     name: timings
-    needs: [plan, unit, accept, native, lab-run-parity, lab-kubecluster-parity, lab-suite, fips-unit, fips-tests, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, misses, images, worker-artifacts, server-image, gate]
+    needs: [plan, unit, accept, native, lab-suite, fips-unit, fips-tests, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, misses, images, worker-artifacts, server-image, gate]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1705,7 +1658,15 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: .github
 
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha || github.sha }}
       - name: Write the queue and run times
         uses: ./.github/actions/job-timings

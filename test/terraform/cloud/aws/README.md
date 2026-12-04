@@ -81,7 +81,7 @@ head. The image is `ghcr.io/weaveplatform/infraweave` for linux/amd64 and
 linux/arm64, so either `cpu_architecture` runs it, with `infraweave all` as
 its entrypoint. Both images must be public, because the execution role holds
 no registry credential. In a managed cloud worker batch the lab coordinator sets `image` from
-`labctl.py --server-image`, so the batch's inputs file leaves it out.
+`cloudlab.py --server-image`, so the batch's inputs file leaves it out.
 
 The zone must be in this account; a lab subdomain delegated from the
 organization's own domain is enough.

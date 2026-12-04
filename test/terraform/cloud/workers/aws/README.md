@@ -107,7 +107,7 @@ The coordinator sets:
 - `module_revision`: this checkout's `HEAD` commit.
 - `artifacts`: `revision`, `controller_image`, `bootstrap_image`,
   `runner_images` and `chart` of the `worker-artifacts.json` that
-  `labctl.py --artifacts` names: a release's asset
+  `cloudlab.py --artifacts` names: a release's asset
   (`gh release download v<version> --pattern worker-artifacts.json`), or the
   `worker-artifacts` artifact of a `worker-artifacts.yml` run on `main`.
   `managed-cloud-workers.yml` downloads the run of the checkout's commit, or
@@ -161,7 +161,7 @@ kubectl -n iw-workers create secret generic deploy-credentials --from-file=priva
 The coordinator runs both stages under one owner:
 
 ```sh
-python3 test/terraform/lab/labctl.py run --batch workers-aws --fips \
+python3 test/terraform/lab/cloudlab.py run --suite workers-aws --fips \
   --helper /private/tmp/infraweave-lab --directory /private/tmp/new-eks-batch \
   --artifacts /private/tmp/worker-artifacts.json --server-image "$server_image" \
   --inputs aws=/private/tmp/aws.json
