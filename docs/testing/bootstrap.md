@@ -1,18 +1,16 @@
 # Cloud bootstrap
 
-Status: built by LAB-15 #1058: every one-time root names the state bucket as its backend, and `infraweave-lab bootstrap` applies a root and writes its secrets; until a maintainer runs the runbook's migration, the roots' state stays local on one machine and their secrets are the ones copied by hand.
-
 ## What it proves
 
 That the cloud suites' foundations exist, match the committed roots, and
 feed the suites' secrets. The one-time roots under
-`test/terraform/platform` are:
+`test/terraform/cloud` are:
 
 | Root | Creates | Feeds |
 |---|---|---|
 | `state/aws` | the state bucket every other root keeps its state in | every root's backend |
 | `landing-zone/<cloud>` | the dedicated AWS account in the Organization, Azure subscription or Google project | every other root's account input |
-| `dns/<cloud>` | the lab zones under `infraweave-lab.weaveplatform.run` | the platform roots' zone inputs |
+| `dns/<cloud>` | the DNS zones under `infraweave-lab.weaveplatform.run` | the cloud deployments' zone inputs |
 | `workers-identity/<cloud>` | the CI identity the `workers-cloud` environment federates to | the `WORKERS_*` secrets |
 | `objectstore/<cloud>` | the bucket and the writer and deleter identities | the `OBJECTSTORE_*` secrets of `objectstore-cloud` |
 | `kek/<cloud>` | the KEK and signing keys | the `kek-cloud` environment's `INFRAWEAVE_TEST_*` secrets |
@@ -26,13 +24,13 @@ changes. The weekly and pre-release cloud suites depend on it.
 
 | Where | What runs |
 |---|---|
-| Pull request, merge queue | `make labs-cloud`: `terraform validate` of every root against its committed lock file, without its backend; `TestUnit` tests of `internal/devtools/lab/bootstrap` with a fake runner, a fixture root and fake AWS and GitHub APIs on chi |
-| Nightly, weekly | nothing applies; the cloud suites' preflight fails when a root's output or secret is missing |
+| Pull request | `make labs-cloud`: `terraform validate` of every root against its committed lock file, without its backend; `TestUnit` tests of `internal/devtools/lab/bootstrap` with a fake runner, a fixture root and fake AWS and GitHub APIs on chi |
+| Push to `main`, nightly, weekly | nothing applies; the cloud suites' preflight fails when a root's output or secret is missing |
 
 ## Platform and prerequisites
 
 - **State.** `state/aws` creates the S3 bucket `infraweave-lab-tfstate`
-  in `eu-north-1`, in the AWS lab management account: versioned,
+  in `eu-north-1`, in the AWS management account: versioned,
   encrypted, with public access blocked, and a policy that denies every
   principal but the `infraweave-lab-operator` user and the
   `admin_principal_arns` its `terraform.tfvars` names, and every request
@@ -44,7 +42,7 @@ changes. The weekly and pre-release cloud suites depend on it.
 - **Order.** `state/aws` first; then `landing-zone`; then `dns/azure` and
   `dns/google`, then `dns/aws` with their name servers; then
   `workers-identity`, `objectstore` and `kek` in the account the landing
-  zone creates. `test/terraform/platform/bootstrap.yaml` lists each
+  zone creates. `test/terraform/cloud/bootstrap.yaml` lists each
   root's prerequisites, and preflight checks their state is in the
   bucket.
 - **Credentials.** The maintainer's own: the management account's
@@ -83,11 +81,11 @@ argument.
 
 `bootstrap.yaml` maps every value to an environment secret, never a
 variable, because the public repository's logs print variables and the
-values name the labs' accounts. `landing-zone` and `dns` write no
+values name the dedicated cloud accounts. `landing-zone` and `dns` write no
 secret; their outputs are the next roots' `terraform.tfvars`, read with
 `terraform output` by hand. `WORKERS_<CLOUD>_INPUTS` is assembled by
-hand from `workers-identity`'s bounds (see the
-[platform README](../../test/terraform/platform/README.md)): `--check`
+hand from `workers-identity`'s bounds (see
+`test/terraform/cloud/README.md`): `--check`
 checks it, and `bootstrap` never writes it.
 
 `--check` applies nothing. It lists, per environment, the mapped and
@@ -100,11 +98,11 @@ These steps stay manual:
 - the organization's registrar delegates `infraweave-lab.weaveplatform.run`
   to `dns/aws`'s name servers, once;
 - the `infraweave-lab-operator` IAM user in the management account, with
-  only `sts:AssumeRole` and `sts:TagSession` on the lab account's
+  only `sts:AssumeRole` and `sts:TagSession` on the dedicated AWS account's
   `OrganizationAccountAccessRole`, and its one access key in the
   maintainer's local profile;
-- the GitHub App of the VCS lab organization;
-- the `kek-cloud` environment.
+- the GitHub App of the VCS test organization;
+- the GitHub environments.
 
 **1. The operator.** In the management account, as its administrator,
 create the user and its key before the state bucket, whose policy names
@@ -116,12 +114,12 @@ aws iam create-access-key --user-name infraweave-lab-operator   # into the profi
 aws configure --profile infraweave-lab
 ```
 
-Once `landing-zone/aws` exists, give it `assume-lab`, with the lab
+Once `landing-zone/aws` exists, give it `assume-lab`, with the dedicated
 account's ID from `terraform output account_id`:
 
 ```sh
 aws iam put-user-policy --user-name infraweave-lab-operator --policy-name assume-lab \
-  --policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["sts:AssumeRole","sts:TagSession"],"Resource":"arn:aws:iam::<lab account>:role/OrganizationAccountAccessRole"}]}'
+  --policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["sts:AssumeRole","sts:TagSession"],"Resource":"arn:aws:iam::<dedicated account>:role/OrganizationAccountAccessRole"}]}'
 ```
 
 **2. The state bucket.** `state/aws` applies on a local backend first,
@@ -130,7 +128,7 @@ names the management account's administrators, wildcards allowed, such
 as `arn:aws:iam::<management account>:role/aws-reserved/sso.amazonaws.com/*/AWSReservedSSO_AdministratorAccess_*`:
 
 ```sh
-cd test/terraform/platform/state/aws
+cd test/terraform/cloud/state/aws
 printf 'admin_principal_arns = ["<administrator ARN>"]\n' > terraform.tfvars
 printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf
 AWS_PROFILE=<management administrator> terraform init
@@ -142,13 +140,14 @@ AWS_PROFILE=<management administrator> terraform plan                  # No chan
 rm terraform.tfstate terraform.tfstate.backup
 ```
 
-**3. Moving a root's local state into the bucket.** On the machine that
-holds a root's `terraform.tfstate`, once, in the order above. The root's
+**3. Moving a root's local state into the bucket.** A root applied on a
+local backend moves its state on the machine that holds its
+`terraform.tfstate`, in the order above. The root's
 backend block makes `init` offer to copy the local state; then the plan
 must show no changes before the local copy goes:
 
 ```sh
-cd test/terraform/platform/<root>/<cloud>
+cd test/terraform/cloud/<root>/<cloud>
 terraform init -migrate-state        # answer yes; the backend signs in as the infraweave-lab profile
 terraform plan -detailed-exitcode    # exit 0: no changes
 rm terraform.tfstate terraform.tfstate.backup
@@ -163,14 +162,15 @@ with the provider's credentials of each root:
 | `landing-zone/azure`, `dns/azure`, `workers-identity/azure`, `objectstore/azure`, `kek/azure` | `az login` |
 | `landing-zone/google`, `dns/google`, `workers-identity/google`, `objectstore/google`, `kek/google` | `gcloud auth application-default login` |
 
-**4. The environments.** `workers-cloud` and `objectstore-cloud` exist.
-Create `kek-cloud`, admitting only `main`:
+**4. The environments.** `workers-cloud`, `objectstore-cloud` and
+`kek-cloud` each admit only `main`. A maintainer creates each one that is
+missing:
 
 ```sh
-gh api -X PUT repos/weaveplatform/infraweave/environments/kek-cloud \
+gh api -X PUT repos/weaveplatform/infraweave/environments/<environment> \
   -F 'deployment_branch_policy[protected_branches]=false' \
   -F 'deployment_branch_policy[custom_branch_policies]=true'
-gh api -X POST repos/weaveplatform/infraweave/environments/kek-cloud/deployment-branch-policies \
+gh api -X POST repos/weaveplatform/infraweave/environments/<environment>/deployment-branch-policies \
   -f name=main -f type=branch
 ```
 
@@ -192,7 +192,7 @@ WORKERS_AWS_INPUTS --env workers-cloud < inputs.json`.
 destroys a root by hand, in the reverse of the order above:
 
 ```sh
-cd test/terraform/platform/<root>/<cloud>
+cd test/terraform/cloud/<root>/<cloud>
 terraform plan -destroy -out=destroy.tfplan
 terraform apply destroy.tfplan
 ```
@@ -228,11 +228,13 @@ hand, as the runbook says.
 
 ## Cost and approval
 
-The standing resources: the state bucket, the lab zones, the buckets and
+The standing resources: the state bucket, the DNS zones, the buckets and
 the keys. The maintainer confirms every apply.
 
 ## Owning tickets
 
-- LAB-02 #1021: bounded commands and owned Terraform stages.
-- LAB-15 #1058: remote state, `infraweave-lab bootstrap <root>`, secrets from
-  outputs, and the runbook.
+- #1033: the `test/terraform/cloud` paths.
+- #1028: the cloud suites the one-time roots feed. It is frozen until
+  #1033 has landed and `main` is green. Where the cloud suites keep and
+  lock their run state, and the `kek-cloud` environment and its secrets,
+  are among its [open questions](managed-cloud-platform.md#open-questions-before-1028-starts).

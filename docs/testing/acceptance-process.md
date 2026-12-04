@@ -1,7 +1,5 @@
 # Acceptance against the process target
 
-Status: target strategy, owned by LAB-01 #1020, LAB-04 #1023, LAB-14 #1033 UNIT-05 #1055 and UNIT-06 #1056; today a pull request's `accept` and FIPS jobs run `infraweave-lab run <partition> --features <selected>` for each partition the plan selects a feature in and `infraweave-lab run native --plan plan.json`, and the merge queue runs every partition with `--record-features`, native and every FIPS shard in full; partitions are defined in `test/lab/suites` and read through `test/lab/suite`; postgres-next runs nightly; a queue run with a failure reports each failed feature or native package outside every grouped pull request's plan as a selector miss.
-
 ## What it proves
 
 The served API and its behaviour against real dependencies: the godog
@@ -12,22 +10,27 @@ contracts, and `TestAccCaptures`).
 
 **Kind.** `TestAcc`: the tests need only Docker on the runner, for
 testcontainers, the binary built from the checkout and the emulators.
-`TestAccFeatures` runs the features against the process target; every
-other `TestAcc` function is a native package test.
+`TestAccFeatures` runs the features against the process target, for
+suites on platform `containers` only, and refuses to start when
+`INFRAWEAVE_LAB_MANIFEST` is set: every run against a deployment manifest
+goes through `TestE2EFeatures`. Every other `TestAcc` function is a
+native package test.
 
 ## Trigger and cadence
 
-Every pull request, every merge queue run, and locally. postgres-next
-runs nightly. Stress runs on Saturdays and on demand.
+Every pull request, and locally. postgres-next runs nightly when its
+inputs changed. Stress runs weekly and on dispatch, with no approval;
+the weekly run is skipped when nothing it covers changed since its last
+pass.
 
 ## Selection
 
 | Where | What runs |
 |---|---|
-| Pull request | the feature files `infraweave-lab plan` selects, grouped into their partitions' jobs, and the native packages in the plan's `acc` section; FIPS shards follow the same selection |
-| Merge queue | every partition, native and every FIPS shard |
-| Nightly | postgres-next on `core`, `identity` and native (`nightly.yml`); the queue runs every partition, so the nightly does not |
-| Weekly | stress on `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and `runs` |
+| Pull request | the feature files `infraweave-lab plan` selects, grouped into their partitions' jobs, and every native package on Go's cache from `main`; the FIPS shards when the plan selects FIPS, with the same selection |
+| Push to `main` | nothing |
+| Nightly | postgres-next on `core`, `identity` and native (`nightly.yml`), when the store packages or the next major's image changed |
+| Weekly, dispatch | stress on `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and `runs`; the weekly run only when something it covers changed |
 
 - **Features.** Main's coverage map records which packages each feature
   covers. A changed package selects the features that cover it; a changed
@@ -58,9 +61,15 @@ runs nightly. Stress runs on Saturdays and on demand.
   `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials`,
   `runs`, `integrations`, `identity` and `core` that lists one of its
   tags. A partition with no selected feature does not start.
-- **Native `TestAcc`.** Selected through the import graph, as unit
-  packages are, into the plan's `acc` section. `infraweave-lab run native`
-  runs them as one suite of kind `packages`.
+- **Native `TestAcc`.** Selected by Go's test cache, as unit packages
+  are: `infraweave-lab run native` runs every package as one suite of kind
+  `packages`, with only the flags the cache accepts and a coverage
+  profile, and Go skips each package whose test binary, files read and
+  environment are unchanged. A cached package's result and coverage are
+  replayed.
+- **FIPS.** The plan selects the FIPS shards only when a change touches
+  `go.mod` or `go.sum`, a package that imports a `crypto/...` or
+  `golang.org/x/crypto/...` package directly, or the build flags.
 
 Partitions and suites are YAML files in `test/lab/suites`. Both
 `infraweave-lab` and the harness read them through the public package
@@ -85,27 +94,28 @@ infraweave-lab run core --fips     # the same under certified FIPS
 infraweave-lab run identity --features features/auth/sessions_unavailable.feature   # exactly these feature files of the partition
 infraweave-lab run identity --record-features   # also write the partition's feature map, features.json
 infraweave-lab maps features -o features.json out/*/features.json   # join the partitions' maps into one
-infraweave-lab run native [--plan plan.json]   # a suite of kind packages: every TestAcc except TestAccFeatures
+infraweave-lab run native         # a suite of kind packages: every TestAcc except TestAccFeatures, on the cache
 infraweave-lab progress test/acceptance/out    # the bounded progress trace while go test buffers output
-make accept                        # the plan's features and native packages
-make accept ALL=1                  # every partition and native
+make accept                        # infraweave-lab run for the plan's features, and native on the cache
+make accept ALL=1                  # every partition, and native with the cache off and shuffled
 ```
 
 `INFRAWEAVE_ACCEPT_TAGS`, or `--tags`, narrows a run with a Cucumber tag
-expression. `infraweave-lab run <partition>` runs the `go test` command
-`make accept PARTITION=<partition>` runs, with the same variables, and
-writes coverage and `cucumber.json` to `cover/accept`; `run native` runs
-`make accept-native`'s, with coverage in `cover/native`. Its log and
+expression. `make accept` and `make accept PARTITION=<partition>` call
+`infraweave-lab run`, which is the only entry point to the acceptance
+suites. `run <partition>` writes coverage and `cucumber.json` to
+`cover/accept`; `run native` writes its coverage profile to
+`cover/native`. Its log and
 `result.json` go to `--directory`, by default
 `test/acceptance/out/lab/<suite>`. `--features` takes feature files
 relative to `test/acceptance`, joined into `INFRAWEAVE_ACCEPT_FEATURES`
 with ";" on every operating system; a list that selects no scenario in the
 partition fails, as a focus expression that selects none does, and so does
 a listed feature none of whose scenarios ran when no tag expression
-narrows the run. Unlike
-`make accept`, `infraweave-lab run` fails a features run whose
-`cucumber.json` shows no scenario, or any step skipped or undefined.
-`--stress` alone sets `make accept-stress`'s default stress, and `--fips`
+narrows the run. `infraweave-lab run` fails a features run whose `cucumber.json` shows no
+scenario, or any step skipped or undefined.
+`--stress` alone sets the default stress,
+`refuse=0.2,latency=500ms,cpus=0.5`, and `--fips`
 sets `GOFIPS140=certified` and `GODEBUG=fips140=only`, as `FIPS=1` does.
 
 `--record-features`, on platform `containers` alone, refuses a working
@@ -140,27 +150,34 @@ store prefix and server. Steps drive the API through `pkg/sdk`.
 
 Each FIPS shard runs the same selection with the binary built with
 `GOFIPS140=certified` and every process run with `GODEBUG=fips140=only`.
-The required aggregate, which `.github/fips_gate.py` checks today, is an
-`infraweave-lab` command. FIPS coverage is not merged.
+The required aggregate, `fips-only`, is an `infraweave-lab` command.
+FIPS coverage is not merged. The shards run only when the plan selects
+FIPS (see [Selection](#selection)).
 
 ### postgres-next
 
 `INFRAWEAVE_POSTGRES=next` runs `core`, `identity` and native on the next
-PostgreSQL major. It runs nightly in `nightly.yml`, never on a pull
-request or in the queue, and never blocks a merge; a failure opens an
-issue, or comments on the open one.
+PostgreSQL major. It runs nightly in `nightly.yml` when the store
+packages or the next major's image changed since its last pass, never on
+a pull request, and never blocks a merge; a failure opens an issue, or
+comments on the open one.
 
 ## Evidence
 
 Per partition: `cover/accept` with `cucumber.json`, the scenario count in
 the job summary, and `out/progress.jsonl`. A failed scenario leaves its
 logs, configuration and database dump in `test/acceptance/out/<scenario>/`,
-uploaded as `accept-evidence-<partition>`. The queue's run writes one
-`GOCOVERDIR` per feature, from which main publishes the coverage map: each
-partition's `features.json`, joined by `infraweave-lab maps features` into
-one map whose features cover the union of what every partition that runs
-them recorded. The join refuses maps of two commits and a feature that
-covers no package.
+uploaded as `accept-evidence-<partition>`. Every pull request's run writes
+one `GOCOVERDIR` per feature it runs. Each partition's `features.json` is
+joined by `infraweave-lab maps features` into one map whose features
+cover the union of what every partition that runs them recorded, and the
+`maps` job keeps `main`'s entries for the features the run skipped; a
+push to `main` publishes the result. The join refuses maps of two commits
+and a feature that covers no package.
+
+The `coverage` job merges the partitions' and native coverage with
+`main`'s coverage baseline for every feature the run skipped, and
+enforces 95% in total and 90% per package.
 
 ## Cleanup and readback
 
@@ -181,9 +198,10 @@ with the runner.
   issue, counted apart from passes.
 - postgres-next and stress failures open an issue and never block a
   merge.
-- In the merge queue, a failed feature or native package that no grouped
-  pull request's plan selected opens a `selector-miss` issue; see
-  [README.md](README.md#what-runs-where).
+- A failed feature that also fails on the pull request's base is a
+  confirmed selection miss: `main` is red and is fixed first, and the
+  miss opens a `selector-miss` issue; see
+  [README.md](README.md#selection).
 
 ## Cost and approval
 
@@ -191,9 +209,7 @@ Free GitHub-hosted runners. No approval.
 
 ## Owning tickets
 
-- LAB-01 #1020: suite files and `test/lab/suite`.
-- LAB-04 #1023: `infraweave-lab run <partition>`, `run native` as a suite
-  of kind `packages`, and `TestUnitTestNames` accepting `TestE2E`.
-- LAB-14 #1033: the FIPS aggregate moves into `infraweave-lab`.
-- UNIT-05 #1055: the feature coverage map and feature-level selection.
-- UNIT-06 #1056: pull requests run the plan; postgres-next moves to nightly.
+- #1033: `make accept` through `infraweave-lab run`, `TestAccFeatures`
+  refusing a deployment manifest, native packages on the Go cache, the
+  coverage baseline, FIPS selection, and the FIPS aggregate in
+  `infraweave-lab`.

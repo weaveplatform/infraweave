@@ -1,7 +1,5 @@
 # Unit tests
 
-Status: target strategy, owned by UNIT-01 #1034, UNIT-03 #1036 UNIT-04 #1054, UNIT-06 #1056 and UNIT-07 #1057; today a pull request's unit jobs run `make test PACKAGES=<the plan's unit packages>` on ubuntu, macOS and Windows, and are skipped when the plan selects none; the merge queue runs every package with `INFRAWEAVE_TEST_READS` set, publishes the read map and keeps `go test -json` for the miss report, which opens a `selector-miss` issue for a failed package outside every grouped pull request's plan; locally `make test` still runs every package until UNIT-07 #1057.
-
 ## What it proves
 
 Each package's decision logic, parsing, encoding and error paths, without
@@ -12,21 +10,35 @@ systems feeds the merged coverage gate.
 
 ## Trigger and cadence
 
-Every pull request, every merge queue run, and locally.
+Every pull request, and locally. Nothing reruns them on `main` or on a
+schedule.
 
 ## Selection
 
 | Where | What runs |
 |---|---|
-| Pull request | the packages `infraweave-lab plan` selects, on ubuntu, macOS and Windows |
-| Merge queue | every package on all three |
-| Nightly, weekly | nothing |
-| Local | `make test` runs the plan for the working tree against `origin/main`; `ALL=1` runs every package |
+| Pull request | every package on ubuntu, macOS and Windows, each on its own system's Go cache from `main`, which skips the packages whose inputs are unchanged |
+| Push to `main`, nightly, weekly | nothing |
+| Local | `make test` runs every package on the local Go cache; `ALL=1` runs every package with the cache off and the tests shuffled |
 
-A changed Go file selects its package and every package that imports it.
-Build-tagged and OS-suffixed files count as their package. A non-Go file
-selects the packages whose tests read it, as main's read map records. The
-run-everything paths are in [README.md](README.md#selection).
+Go's test cache is the selector for unit packages. `go test` skips a
+package whose test binary, the files its tests opened and the environment
+variables they read are unchanged since a cached run, and replays its
+result and its coverage profile. A change to a Go file reruns every
+package whose test binary links it; a change to a file a test read reruns
+that package. Build-tagged and OS-suffixed files count as their package.
+The three systems run the same packages, `./...`, each on its own cache.
+
+The cache keys an opened file by its size and modification time, not its
+content. CI therefore sets each checked-out file's modification time to
+the time of the last commit that changed it before `make test` runs; with
+the checkout's own times, every test that opens a file would run again.
+
+`make test` uses only flags the cache accepts: `-race`, `-run`,
+`-coverprofile` and `-timeout`. `-count=1` or `-shuffle` turn the cache
+off for the whole run, so only the local full runs, `ALL=1` and
+`make gate`, add them, and a full run still shows a test that depends on
+order. CI never shuffles, so the cache stays on.
 
 ## Platform and prerequisites
 
@@ -36,14 +48,15 @@ Go at the `go.mod` version on `ubuntu-latest`, `macos-latest` and
 ## Entry point
 
 ```sh
-make test            # the plan's packages
-make test ALL=1      # every package
-make test FIPS=1     # the same under certified FIPS 140-3
-make test PACKAGES='./internal/x ./pkg/y'   # these packages, as a pull request's unit jobs run the plan's
+make test            # every package, on the Go cache
+make test ALL=1      # every package, cache off, -count=1 -shuffle=on
+make test FIPS=1     # the same under certified FIPS 140-3, on its own cache
+make test PACKAGES='./internal/x ./pkg/y'   # these packages only
 ```
 
-`make test` runs `go test -race -shuffle=on -count=1 -run '^TestUnit'`
-with coverage to `cover/unit`.
+`make test` runs `go test -race -run '^TestUnit'` with a coverage profile
+of every module package to `cover/unit`. A cached package's profile is
+the one Go replays.
 
 ## System under test
 
@@ -74,8 +87,8 @@ reaches, and the helper itself keep a direct read with an inline
 `//nolint:forbidigo` that names why; the rule has no path exclusion.
 `make lint-fixtures` proves it fires and where it does not.
 
-When `INFRAWEAVE_TEST_READS` names an absolute directory, as on the
-queue's full unit and native runs, each test binary appends a JSON line
+When `INFRAWEAVE_TEST_READS` names an absolute directory, as on every
+pull request's unit and native runs, each test binary appends a JSON line
 of `{package, path, kind}` there for each repository read outside its
 package, `kind` being `file` or `dir`. The package is the binary's
 starting directory relative to the module root. A package's own
@@ -110,13 +123,18 @@ a path directly at the root, either side of a rename included. An edit of
 an existing top-level file, or any change below a subdirectory, does not
 match `.`; those match the package's other recorded paths. It travels with `features.json`
 in the `selection-maps-<commit>` artifact, and both must name the same
-commit.
+commit. A run records only the packages it ran; the `maps` job keeps
+`main`'s entries for the packages the cache skipped.
+
+Go's cache already reruns a package when a file its tests read changes,
+so the plan reads the read map only for the acceptance test binary: a
+file it read selects every feature.
 
 ## Evidence
 
-The `go test` log and `cover/unit` per OS, uploaded as
-`cover-unit-<os>`. The plan, with each package's reason, is in the job
-summary, beside the job's queue and run times.
+The `go test -json` log and `cover/unit` per system, uploaded as
+`cover-unit-<os>`. The job summary counts the packages that ran and the
+packages the cache skipped, beside the job's queue and run times.
 
 ## Cleanup and readback
 
@@ -129,8 +147,6 @@ None: a unit test starts nothing outside its process.
 - Fail: any test fails, or a top-level `Test` function is not
   `TestUnit…`, `TestAcc…` or `TestE2E…` (`TestUnitTestNames`).
 - A unit test never skips for a missing dependency.
-- A queue failure in a package the PR's plan did not select is a selector
-  bug.
 
 ## Cost and approval
 
@@ -138,13 +154,5 @@ Free GitHub-hosted runners. No approval.
 
 ## Owning tickets
 
-- UNIT-01 #1034: `infraweave-lab plan`, the import graph and the
-  run-everything rules.
-- UNIT-03 #1036: the merge queue and its full run.
-- UNIT-04 #1054: the read helper, the forbidigo rule and the migration of
-  existing readers.
-- UNIT-06 #1056: pull requests run the plan on three operating systems.
-- UNIT-07 #1057: `make test` runs the plan, with `ALL=1`.
-- UNIT-08 #1076: the root's listing, `.`, in the read map and the plan.
-- UNIT-09 #1077: test-support helpers read through the helper, and the
-  read ban covers test-support packages.
+- #1033: the Go cache restored from `main` in every unit job, the
+  cacheable flags, the modification times, and `make test` on the cache.

@@ -1,16 +1,16 @@
 # infraweave-lab
 
-Status: describes the commands, flags and settings of `infraweave-lab` on
-`main`. Behaviour that open tickets add is marked *planned*, with the
-ticket on a `ref:` line. `TestUnitDesignDocumentDescribesEveryCommand`
-holds this file to the command tree and `TestUnitHelpDescribesEveryCommandAndFlag`
-holds `--help` to the same standard (`internal/devtools/lab/help_test.go`).
+`TestUnitDesignDocumentDescribesEveryCommand` holds this file to the
+command tree and `TestUnitHelpDescribesEveryCommandAndFlag` holds `--help`
+to the same standard (`internal/devtools/lab/help_test.go`).
 
 `infraweave-lab` (`tools/infraweave-lab`, logic in `internal/devtools/lab`)
-is the one entry point to the acceptance suites, locally and in CI. It
-plans what a change selects, runs a suite on the platform it needs,
-provisions and removes those platforms on their own, and prepares the VCS
-lab's fixtures. This file is its design: the model it works in, every
+is the one entry point to the acceptance suites, locally and in CI:
+`make accept` calls it, and no workflow or Make target runs
+`go test ./test/acceptance` or a cloud test directly. It plans what a
+change selects, runs a suite on the platform it needs,
+provisions and removes those platforms on their own, and prepares the
+`vcs` platform's fixtures. This file is its design: the model it works in, every
 command, every setting, when to use what, and the rules the maintainer has
 decided. The scenario files in this directory say what each suite proves;
 this file says how the tool runs them.
@@ -47,9 +47,10 @@ with its SHA-256 digest, which a deployment journal records.
 ### Partitions
 
 `test/lab/suites/partitions.yaml` is no suite: it places each scenario in
-one partition, the first that lists one of its tags. The lab partitions
-(`vcs-lab`, `kubernetes-lab`, `managed-cloud-workers`, `scim-compliance`)
-come first and never run in a pull request job; then the pull request
+one partition, the first that lists one of its tags. The partitions only
+a suite on another platform runs (`vcs-lab`, `kubernetes-lab`,
+`managed-cloud-workers`, `scim-compliance`) come first and never run in a
+partition job; then the pull request
 partitions, each one CI job (`terraform-plans`, `terraform-vcs`,
 `terraform`, `run-credentials`, `runs`, `integrations`, `identity`, and
 `core`, which takes every scenario no other partition lists). `matrix`
@@ -61,30 +62,30 @@ prints the pull request partitions as the CI matrix.
 A suite's platform is what `infraweave-lab` provisions before its
 scenarios start, and so whether a pull request may run it at all.
 
-| Platform | What it provisions | Runs on the runner | Provided on `main` |
-|---|---|---|---|
-| `containers` | nothing: testcontainers starts what each scenario's tags name | yes | yes |
-| `dockerservices` | Terraform-owned PostgreSQL, RustFS and TLS Gitea on the runner's Docker | yes | yes |
-| `kubecluster` | the Docker services and a privileged k3s cluster beside them | yes | yes |
-| `vcs` | repositories on the hosted VCS providers | no | planned |
-| `aws`, `azure`, `google` | the platform and worker pools on one managed cloud | no | planned |
-| `multicloud` | every cloud's pools against one platform | no | planned |
-
-ref: LAB-06 #1025 (`kubecluster`), LAB-08 #1027 (`vcs`), LAB-09 #1028 to
-LAB-12 #1031 (the clouds)
+| Platform | What it provisions | Runs on the runner |
+|---|---|---|
+| `containers` | nothing: testcontainers starts what each scenario's tags name | yes |
+| `dockerservices` | Terraform-owned PostgreSQL, RustFS, TLS Gitea and Dex on the runner's Docker, from `test/terraform/dockerservices`, and for the `deployed` suite the server image beside them | yes |
+| `kubecluster` | the Docker services and a privileged k3s cluster beside them | yes |
+| `vcs` | repositories on the hosted VCS providers, from `test/terraform/vcs` | no |
+| `aws`, `azure`, `google` | the platform and worker pools on one managed cloud, from `test/terraform/cloud` | no |
+| `multicloud` | every cloud's pools against one platform | no |
 
 The Registry (`registry` in `internal/devtools/lab/run.go`) maps each
 platform to the package that provides it: `containers`,
-`dockerservices` and `kubecluster` today. A platform without an entry is refused by `run`
+`dockerservices`, `kubecluster`, `vcsplatform`, and `cloudplatform` with
+its `aws`, `azure` and `google` providers for the clouds and
+`multicloud`. A platform without an entry is refused by `run`
 and `up`, naming it. Every provided platform does the same five things in
 order: Preflight checks the prerequisites and applies nothing when one is
 missing; Up provisions; Attach writes the deployment manifest; Diagnostics
 keeps evidence of a failure; Down removes everything the run owns and
 verifies its absence.
 
-A suite on `containers` runs `TestAccFeatures`; a suite on any other
-platform runs the same feature files through `TestE2EFeatures` against the
-deployment. `--platform` on `run` and `up` replaces the suite's platform.
+A suite on `containers` runs `TestAccFeatures`, which refuses a
+deployment manifest; a suite on any other platform runs the same feature
+files through `TestE2EFeatures` against the deployment. That is the only
+path from a manifest to the scenarios. `--platform` on `run` and `up` replaces the suite's platform.
 
 ### Providers
 
@@ -140,9 +141,11 @@ variables and TLS keys never leave the runner.
 
 The deployment manifest, `acceptance.json`, is the one file a platform
 hands the scenarios: `TestE2EFeatures` reads the file
-`INFRAWEAVE_LAB_MANIFEST` names, and `run` sets that variable. Its types
-and its decoder are `test/deps`'s `Deployment` and `DecodeDeployment`. It
-is strict JSON, schema 2:
+`INFRAWEAVE_LAB_MANIFEST` names, and `run` sets that variable. Its type,
+its decoder and its validation are in the public package
+`test/lab/deployment`, which `infraweave-lab` writes through and the
+harness reads through; `test/deps` only starts dependencies. It is strict
+JSON, schema 2:
 
 ```json
 {
@@ -161,9 +164,8 @@ The envelope is `schema`, `owner`, `suite` and, optionally, `deployedOn`,
 the platform that deployed the manifest. `platform` is a section, the
 deployed infraweave, so the platform that deployed it has a key of its
 own. The platform `deployedOn` names, or the suite's platform when it is
-absent, decides exactly which sections the manifest carries, and
-`DecodeDeployment` and `WriteDeployment` refuse any other section and any
-unknown key:
+absent, decides exactly which sections the manifest carries, and the
+decoder and writer refuse any other section and any unknown key:
 
 | Section | Platforms | Holds |
 |---|---|---|
@@ -171,14 +173,15 @@ unknown key:
 | `kubernetes` | `kubecluster` | the k3s container, API endpoint, the owned namespace and the private kubeconfig file |
 | `vcs` | `vcs` | the public webhook URL, the ingress's listen address, the hook journal directory, the provider's Terraform root and, for GitHub, the App's readiness and parked URL |
 | `workers` | the clouds | each cloud's worker installation: cluster, namespace and pools |
-| `platform` | the clouds | the deployed infraweave: provider, public URL, organization, account, and `keyFiles`, each tenant's private API key file; a key never appears in the manifest |
+| `platform` | `dockerservices` for the `deployed` suite, and the clouds | the deployed infraweave: provider, public URL, organization, account, and `keyFiles`, each tenant's private API key file; a key never appears in the manifest |
 
 The `platform` section also holds `caFile`, the absolute path of the CA
-the harness trusts beside the system roots, required whenever the section
-is present, and `runSpace`, the run space onboarding creates, optional
-until the quality gate moves to `infraweave-lab`. The schema is 2.
-
-ref: ACC-02 #1045 (`platform.caFile`), LAB-13 #1032 (`platform.runSpace`)
+the harness trusts beside the system roots, and `runSpace`, the run space
+onboarding creates, which feature files write as `{space}`; both are
+required whenever the section is present. Onboarding signs the test user
+in through Dex to create the organization, the account, the run space
+and the tenants' keys, as a customer would; the scenarios then use only
+the key files. The schema is 2.
 
 `kubecluster`'s Attach sets `deployedOn` to `kubecluster`, so a
 `kubernetes` deployment carries `services` and `kubernetes` even when
@@ -186,8 +189,6 @@ ref: ACC-02 #1045 (`platform.caFile`), LAB-13 #1032 (`platform.runSpace`)
 platform it names; a manifest without it, or no manifest, as after a
 failed `up`, is acted on through `dockerservices`, whose cleanup is the
 cluster's too.
-
-ref: LAB-06 #1025 (`deployedOn`)
 
 ### Ownership
 
@@ -207,7 +208,7 @@ the next `down` can finish it; a second `down` verifies absence again.
 |---|---|---|---|---|
 | [`suite list`, `suite show`](#infraweave-lab-suite) | prints the suites | no | no | no |
 | [`matrix`](#infraweave-lab-matrix) | prints the CI matrix | no | no | no |
-| [`plan`](#infraweave-lab-plan) | prints what a change selects | no | no | `gh`, for the maps |
+| [`plan`](#infraweave-lab-plan) | prints the features, suites, images and FIPS a change selects | no | no | `gh`, for the maps |
 | [`run`](#infraweave-lab-run) | runs a suite | on a provisioning platform | what it provisioned, on every exit | what the scenarios reach |
 | [`up`](#infraweave-lab-up) | provisions a platform | yes | what it applied, when it fails | image pulls |
 | [`verify`](#infraweave-lab-verify) | checks a deployment's controls | no | no | the services' and the cluster's loopback ports |
@@ -216,9 +217,9 @@ the next `down` can finish it; a second `down` verifies absence again.
 | [`progress`](#infraweave-lab-progress) | prints a running suite's progress | no | no | no |
 | [`maps features`](#infraweave-lab-maps-features) | joins the partitions' feature maps | no | no | no |
 | [`maps reads`](#infraweave-lab-maps-reads) | merges the recorded reads into the read map | no | no | no |
-| [`maps check`](#infraweave-lab-maps-check) | fails when main's newest maps drift | no | no | `gh`, for the maps |
-| [`misses`](#infraweave-lab-misses) | reports the queue's failures no plan selected | no | no | no |
-| [`tunnel`](#infraweave-lab-tunnel) | runs the VCS lab's quick tunnel | a tunnel | the tunnel, on `stop` | Cloudflare |
+| [`maps check`](#infraweave-lab-maps-check) | fails when the maps `main` published are stale or incomplete | no | no | `gh`, for the maps |
+| [`misses`](#infraweave-lab-misses) | confirms a pull request's failures as selection misses | no | no | no |
+| [`tunnel`](#infraweave-lab-tunnel) | runs a run's quick tunnel | a tunnel | the tunnel, on `stop` | Cloudflare |
 | [`app`](#infraweave-lab-app) | sets up, checks and restores the GitHub App | no | no | GitHub, for `restore` |
 | [`tls issue`](#infraweave-lab-tls-issue) | writes a TLS fixture | no | no | no |
 | [`password hash`](#infraweave-lab-password-hash) | hashes a password | no | no | no |
@@ -272,9 +273,10 @@ setting.
 `--plan <plan.json>` (`matrix.plan`) keeps what a plan selects: each
 partition with a selected feature, whose shard lists those features
 comma separated in `features`, which `run --features` takes, and, under
-`--fips`, `native` when the plan's `acc` section names a package. A plan
-that selects everything keeps every shard, with no `features`; one that
-selects nothing prints `{"include":[]}`, and the workflow starts no job.
+`--fips`, `native`, which runs on Go's cache. Under `--fips`, a plan
+that does not select FIPS keeps no shard. A plan that selects everything
+keeps every shard, with no `features`; one that selects nothing prints
+`{"include":[]}`, and the workflow starts no job.
 
 | Flag | Setting | Meaning |
 |---|---|---|
@@ -284,9 +286,10 @@ selects nothing prints `{"include":[]}`, and the workflow starts no job.
 ### `infraweave-lab plan`
 
 Diffs the working tree, or `--head`, against the merge-base of `HEAD` and
-`origin/main`, or `--base`, and prints the unit packages, the native `acc`
-packages, the features by partition, the runner-local suites and the
-images the change selects, each with its reasons. It reads the selection
+`origin/main`, or `--base`, and prints the features by partition, the
+runner-local suites, the images and whether FIPS is selected, each with
+its reasons. Go packages are not in the plan: Go's test cache restored
+from `main` decides which of them run. It reads the selection
 maps (`reads.json`, `features.json`) recorded at the base, or at the
 newest of its first parents that has them, from the
 `selection-maps-<commit>` artifact through `gh`, or from `--maps`.
@@ -303,7 +306,7 @@ and writes nothing.
 | `--head` | `plan.head` | commit to plan, which must be the checked-out one; default the working tree |
 | `--maps` | `plan.maps` | directory of `reads.json` and `features.json`; default fetch the artifact |
 | `--format` | `plan.format` | `json` (default, schema 1, for CI) or `text` (for a reader) |
-| `--explain` | none | print the chain of reasons for one package, feature, suite, image or path instead |
+| `--explain` | none | print the chain of reasons for one feature, suite, image or path instead |
 
 The plan's JSON and the selection rules are in the
 [README's Selection section](README.md#selection).
@@ -316,23 +319,25 @@ does. A features suite on any other platform runs `TestE2EFeatures`: the
 platform's Preflight, Up and Attach, then the scenarios against the
 manifest, then Down on every exit once Up provisioned anything, then
 Diagnostics after a failure. The native suite runs every `TestAcc` test
-but `TestAccFeatures`, as `make accept-native` does, or only the `acc`
-packages of `--plan`. A features run passes only when at least one
+but `TestAccFeatures` on Go's test cache, with only the flags the cache
+accepts, so Go runs only the packages whose inputs changed. With
+`--plan`, a features suite runs only the features the plan selects in its
+partition, and a runner-local suite runs only when the plan lists it. A features run passes only when at least one
 scenario ran and every step passed, so a skipped or undefined step fails
 it, and with `--features` only when every scenario came from the list.
 `run` prints `result.json` on standard output.
 
 | Flag | Setting | Meaning |
 |---|---|---|
-| `--platform` | `run.platform` | platform to run on instead of the suite's; `containers`, `dockerservices` or `kubecluster` today |
+| `--platform` | `run.platform` | platform to run on instead of the suite's; any platform the Registry provides |
 | `--tags` | `run.tags` | tag expression ANDed with the suite's; default `INFRAWEAVE_ACCEPT_TAGS` |
 | `--features` | `run.features` | feature files, relative to `test/acceptance`, below the suite's features |
 | `--stress` | `run.stress` | `INFRAWEAVE_ACCEPT_STRESS` for the run; `--stress` alone is `refuse=0.2,latency=500ms,cpus=0.5`; give a value as `--stress=<list>` |
 | `--directory` | `run.directory` | new or empty run directory; default `test/acceptance/out/lab/<suite>`, emptied |
-| `--plan` | `run.plan` | plan file whose `acc` section the native suite runs; an empty section prints `nothing selected` and exits 0 |
+| `--plan` | `run.plan` | plan file whose selection the suite runs; a suite the plan selects nothing for prints `nothing selected` and exits 0 |
 | `--record-features` | `run.record-features` | give each feature its own GOCOVERDIR and write `features.json` beside `result.json`; refuses a working tree with uncommitted changes |
 | `--fips` | `fips` | build with `GOFIPS140=certified` and run with `GODEBUG=fips140=only`, as `FIPS=1` |
-| `--root`, `--terraform`, `--docker` | `run.root`, `run.terraform`, `run.docker` | the `dockerservices` and `kubecluster` platforms' Terraform root and executables |
+| `--root`, `--terraform`, `--docker` | `run.root`, `run.terraform`, `run.docker` | the `dockerservices` and `kubecluster` platforms' Terraform root, `test/terraform/dockerservices` by default, and executables |
 
 The variables `run` sets for the acceptance suite (`INFRAWEAVE_ACCEPT_PARTITION`,
 `_TAGS`, `_FEATURES`, `_CUCUMBER`, `_OUT`, `_BINARY`, `INFRAWEAVE_LAB_MANIFEST`
@@ -344,8 +349,6 @@ commit, beside `result.json`, recording each feature's covered packages
 and steps; it refuses a working tree that differs from the commit and
 names the changed paths. The per-feature coverage is merged back into
 `cover/accept`, so its totals equal an unrecorded run's.
-
-ref: UNIT-05 #1055
 
 ### `infraweave-lab up`
 
@@ -431,10 +434,8 @@ required), one in `a` and one in `b`, and requires, in order:
 Whatever happens, it then destroys each owner whose journal is still its
 own, writes `controls.json` and prints it, and fails naming the first
 control that fails; a failed cleanup keeps that owner's journal for
-`down`. `--root`, `--terraform` and `--docker` are as for `run`. These are
-`verify_kubernetes.py`'s controls; CI runs them before the suite.
-
-ref: LAB-06 #1025, LAB-14 #1033
+`down`. `--root`, `--terraform` and `--docker` are as for `run`. CI runs
+them before the `kubernetes` suite.
 
 ### `infraweave-lab progress`
 
@@ -449,10 +450,12 @@ it is no setting.
 
 ### `infraweave-lab tunnel`
 
-Runs the VCS lab's webhook path: a cloudflared quick tunnel, which needs
-no account, from a public `trycloudflare.com` URL to the lab's local
-ingress, so GitHub, Bitbucket Cloud and Azure DevOps can reach a run on
-the runner. A session directory, readable by its owner alone, holds one
+Runs a cloudflared quick tunnel, which needs no account, from a public
+`trycloudflare.com` URL to a local origin on the runner. The `vcs`
+platform's tunnel is its webhook path, so GitHub, Bitbucket Cloud and
+Azure DevOps can reach a run's ingress; a cloud platform's tunnel
+exposes the runner's Dex, which the cloud deployment trusts for
+onboarding. A session directory, readable by its owner alone, holds one
 session's `session.json`, `ready.json`, `stop.json` and `result.json`.
 
 #### `infraweave-lab tunnel install`
@@ -484,7 +487,7 @@ own rather than on request.
 
 ### `infraweave-lab app`
 
-Manages the GitHub App the VCS lab's github provider receives webhooks
+Manages the GitHub App the `vcs` platform's github provider receives webhooks
 through. Between runs its hook is parked at a fixed URL; a run leases the
 hook to its own tunnel after journaling how to restore it. The App's
 credentials come from the environment alone, never a flag or a file, and
@@ -557,8 +560,6 @@ package.
 |---|---|---|
 | `--output`, `-o` | `maps.output` | file the joined map is written to; required |
 
-ref: UNIT-05 #1055
-
 ### `infraweave-lab maps reads`
 
 `maps reads -o reads.json --commit <commit> <recording directory>` merges
@@ -568,11 +569,11 @@ the JSON lines each test binary appended to the directory
 read outside it and the directories they walked. Every package with
 TestUnit or native TestAcc tests that `go list` finds gets an entry, an
 empty one when its tests read nothing outside it, so `maps check` can
-tell a package the map never saw from one that reads nothing. The merge
-queue's unit
-runs on three systems and its native run write into separate
-directories, which its `maps` job downloads into one, since each binary's
-recording has a name of its own. A line that does not decode, or a path
+tell a package the map never saw from one that reads nothing. A pull
+request's unit runs on three systems and its native run write into
+separate directories, which its `maps` job downloads into one, since each
+binary's recording has a name of its own; the job keeps `main`'s entries
+for the packages Go's cache skipped. A line that does not decode, or a path
 that is not clean and relative, is refused, and so is a commit that is
 not a full hash.
 
@@ -583,12 +584,13 @@ not a full hash.
 
 ### `infraweave-lab maps check`
 
-`maps check` is the nightly drift check on main. It fetches the newest
+`maps check` checks the maps `main` published; the `publish` job runs it
+on every push to `main`, after publishing. It fetches the newest
 `selection-maps-<commit>` artifact of `HEAD` or its 50 first parents with
 `gh`, or reads `--directory`, and fails when:
 
 - the maps' commit is more than `--max-age` older than `HEAD`, which
-  means the merge queue's `maps` job stopped publishing;
+  means publishing stopped;
 - a package of `HEAD` with TestUnit or native TestAcc tests has no entry
   in `reads.json`;
 - a feature file under `test/acceptance/features` has no entry in
@@ -605,35 +607,36 @@ runs everything.
 
 ### `infraweave-lab misses`
 
-`misses --plans <directory> --results <directory>` is the merge queue's
-miss report. A pull request runs only what its plan selects, and the
-queue runs everything, so a test that fails in the queue outside every
-grouped pull request's plan would have passed unseen on the pull
-request: a selector bug. `misses` reads each grouped pull request's plan,
-recomputed against its parent in the queue, and the results the run's
-jobs left: go test output, as `-json` events or text, whose failed
-packages it takes, and the partitions' `cucumber.json`, whose features
-with a failed or undefined step it takes. It prints each failure, the
-jobs it failed in and the plans that selected it, and a failure no plan
-selected is a miss. A plan that selects everything selects every
-failure.
+`misses --plans <directory> --results <directory>` confirms selection
+misses. A pull request runs only what its plan selects, so a feature an
+earlier change broke without selecting it passes unseen until a later
+plan selects it. When a job of a pull request fails, CI runs each failed
+feature and suite again on the pull request's base, and `misses` reads
+the plans and both sets of results: go test output, as `-json` events or
+text, whose failed packages it takes, and the partitions' `cucumber.json`,
+whose features with a failed or undefined step it takes. It prints each
+failure, the jobs it failed in and the plans that selected it. A failure
+that also fails on the base is a confirmed miss of an earlier change:
+`main` is red. Each confirmed miss names the feature, and the paths of
+the change that broke it join that feature's entry in the next maps
+`main` publishes, so the plan selects it when they change again.
 
 It exits 0 whatever failed, and 1 only when it cannot read the plans or
-results; the queue's own jobs decide whether the group merges.
+results; the pull request's own jobs decide whether it can merge.
 
 | Flag | Setting | Meaning |
 |---|---|---|
-| `--plans` | `misses.plans` | directory of `<label>.json` plans; required |
-| `--results` | `misses.results` | directory with a subdirectory of results per job; required |
+| `--plans` | `misses.plans` | directory of `<label>.json` plans, the pull request's and its base's; required |
+| `--results` | `misses.results` | directory with a subdirectory of results per job, the base's rerun among them; required |
 | `--output` | `misses.output` | file the misses are written to as JSON |
 
 ### `infraweave-lab bootstrap`
 
 `bootstrap <root>/<cloud>` applies one of the one-time roots under
-`test/terraform/platform`, such as `landing-zone/aws` or
-`objectstore/google`, whose state lives in the lab state bucket, and
+`test/terraform/cloud`, such as `landing-zone/aws` or
+`objectstore/google`, whose state lives in the state bucket, and
 writes the GitHub environment secrets that
-`test/terraform/platform/bootstrap.yaml` maps from its outputs. The
+`test/terraform/cloud/bootstrap.yaml` maps from its outputs. The
 mapping is strict YAML: the bucket, its region, the backend profile and
 the operator user, then each root's state key, the roots it requires, its
 environment, `secrets` (secret name to output, then a key path into the
@@ -669,16 +672,14 @@ The directory keeps the log, scrubbed of every output value, and
 names of the secrets written. The saved plan, which holds the plan's
 values, is deleted when the command ends.
 
-### Planned commands and commands that do not exist
+### Commands that do not exist
 
-- There is no `onboard` or `offboard` command: the cloud platform calls
-  onboarding and offboarding through its hooks. ref: LAB-13 #1032
+- There is no `onboard` or `offboard` command: a platform that deploys
+  infraweave calls onboarding and offboarding through its hooks.
 - There is no `pki` command: `tls issue` writes the TLS fixture.
-
-`test/acceptance/cmd/infraweave-lab` is a different binary of the same
-name: the helper `test/terraform/lab/labctl.py` and `cloudlab.py` call,
-with commands such as `install-tunnel` and `hash-password`. It goes with
-the Python. ref: LAB-14 #1033
+- There is no other binary of this name and no Python coordinator:
+  `tunnel install` and `password hash` are the only way to install the
+  tunnel and hash a password.
 
 ## Settings
 
@@ -709,7 +710,7 @@ passwords are never settings.
 | `run.stress` | `--stress` | `INFRAWEAVE_LAB_RUN_STRESS` | none | `run` |
 | `run.directory` | `--directory` | `INFRAWEAVE_LAB_RUN_DIRECTORY` | `test/acceptance/out/lab/<suite>` for `run`; required for `up`, `verify`, `down`, `controls kubernetes` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
 | `run.plan` | `--plan` | `INFRAWEAVE_LAB_RUN_PLAN` | none | `run` |
-| `run.root` | `--root` | `INFRAWEAVE_LAB_RUN_ROOT` | `test/terraform/lab/services` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
+| `run.root` | `--root` | `INFRAWEAVE_LAB_RUN_ROOT` | `test/terraform/dockerservices` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
 | `run.terraform` | `--terraform` | `INFRAWEAVE_LAB_RUN_TERRAFORM` | `terraform` on the `PATH` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
 | `run.docker` | `--docker` | `INFRAWEAVE_LAB_RUN_DOCKER` | `docker` on the `PATH` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
 | `tunnel.destination` | `--destination` | `INFRAWEAVE_LAB_TUNNEL_DESTINATION` | required | `tunnel install` |
@@ -766,31 +767,34 @@ infraweave-lab down --config lab.yaml
 - `infraweave-lab progress test/acceptance/out` in a second terminal while
   a long suite runs.
 
-**CI on a pull request.** `plan` decides what runs. Each selected
-partition runs `run <partition>`, the native packages `run native --plan
-plan.json`, and a selected runner-local suite `run <suite> --directory
-"$RUNNER_TEMP/..."`; CI uploads the run directory's evidence. Today the
-quality gate still runs every partition through `make accept` and the
-`policies` and `kubernetes` batches through `labctl.py`, with a
-report-only job comparing `run identity` against `make accept` and
-another running `controls kubernetes` and comparing `run kubernetes
---fips` against `labctl.py`'s `kubernetes` batch, until the gate moves to
-`infraweave-lab`. See [README.md](README.md#what-runs-where).
+**CI on a pull request.** Go's cache, restored from `main`, decides the
+packages: `make test` on three systems and `run native` run every package
+and Go skips the unchanged. `plan` decides the rest: each selected
+partition runs `run <partition>` with the plan's features, a selected
+runner-local suite runs `run <suite> --directory "$RUNNER_TEMP/..."`,
+and the FIPS shards run with `--fips` when the plan selects FIPS. CI
+uploads each run directory's evidence. A job that fails runs `misses`.
+This run is the only gating run. See
+[README.md](README.md#what-runs-where).
 
-ref: LAB-14 #1033, UNIT-06 #1056
+**Push to `main`.** No suite runs. The `publish` job publishes the landed
+run's maps, coverage baseline and Go caches, and runs `maps check`.
 
-**Merge queue.** Every partition, `run native`, every FIPS shard
-(`run --fips`) and both runner-local suites, in full: the queue ignores
-selection and enforces the coverage gate.
+**Nightly.** Only what pull requests never run, each only when something
+it covers changed since its last pass: postgres-next, the newest tool
+releases, and the VCS providers, whose runs need the tunnel and, for
+GitHub, the App that `tunnel` and `app` manage.
 
-**Nightly.** The suites pull requests never run: every partition and
-native on the newest tool releases, postgres-next, `objectstore-cloud`
-and the VCS providers, whose runs need the tunnel and, for GitHub, the
-App that `tunnel` and `app` manage.
+**Weekly, before a release and on dispatch.** `run --stress` on the
+stress partitions, weekly and on dispatch with no approval; and,
+approved once per run, the cloud suites (`objectstore-cloud`,
+`kek-cloud`, `federation-<cloud>`, `workers-<cloud>`,
+`workers-multicloud`). A weekly run is skipped when nothing it covers
+changed since its last pass; a pre-release or dispatched run always
+runs.
 
-**Weekly and before a release.** `run --stress` on the stress partitions,
-and, approved once per run, the cloud suites (`workers-<cloud>`,
-`workers-multicloud`, `federation-<cloud>`, `kek-cloud`).
+**Once per cloud.** `bootstrap <root>/<cloud>` from a maintainer's
+machine, never from CI, when a one-time root changes.
 
 ## Decisions
 
@@ -800,18 +804,21 @@ The maintainer's decisions so far, as the tool's rules.
 provision on the named platform instead of the one the suite file names;
 the suite's scenarios and partition stay the same.
 
-ref: LAB-04 #1023 (PR #1083), decision 2
+**An empty plan runs nothing and passes.** `run --plan` with nothing
+selected for the suite prints `nothing selected` and exits 0.
 
-**An empty plan runs nothing and passes.** `run native --plan` with an
-empty `acc` section prints `nothing selected` and exits 0.
+**One entry point, one path per target.** `infraweave-lab` starts every
+acceptance run; `make accept` calls `run`. `TestAccFeatures` serves
+`containers` alone and refuses `INFRAWEAVE_LAB_MANIFEST`; every run
+against a manifest goes through `TestE2EFeatures`.
 
-ref: LAB-04 #1023 (PR #1083), decision 1
+**Go's cache decides the packages.** The unit and native runs use only
+flags Go's test cache accepts and restore the cache from `main`; `plan`
+covers features, suites, images and FIPS alone.
 
 **The census is strict on every platform.** A features run passes only
 when at least one scenario ran and every step passed, on `containers` as
 on every other platform, so a skipped or undefined step fails it.
-
-ref: LAB-04 #1023 (PR #1083), decision 5
 
 **`verify` is read-only.** It reads the journal and manifest and
 provisions and destroys nothing; it checks readiness, Terraform state
@@ -824,64 +831,56 @@ provision and destroy, are a command of their own, `controls kubernetes`,
 never `verify`; it writes `controls.json` and cleans up both owners on
 every exit path.
 
-ref: LAB-05 #1024 (PR #1095), decision 2; LAB-06 #1025, decision 1
-
 **Preflight pins Terraform exactly.** Preflight requires the exact
 Terraform release `test/deps` pins and, on a mismatch, fails naming both
 versions. It returns the version it found, which `result.json`'s
 `terraformVersion` records. The cluster platform's preflight is the same
 as the Docker services', with no further k3s check.
 
-ref: LAB-05 #1024 (PR #1095), decisions 3 and 4; LAB-06 #1025, decision 3
-
 **The services root is a setting.** `run.root` names the Terraform root
 the `dockerservices` platform applies, by default
-`test/terraform/lab/services`, and `run.terraform` and `run.docker` the
+`test/terraform/dockerservices`, and `run.terraform` and `run.docker` the
 executables, beside it.
-
-ref: LAB-05 #1024 (PR #1095), decision 4
 
 **The manifest names the platform that deployed it.** The optional
 envelope key `deployedOn` names it; `platform` is already the cloud
-section. When it is present, `DecodeDeployment` and `WriteDeployment`
+section. When it is present, `test/lab/deployment`'s decoder and writer
 require that platform's sections; when it is absent, the suite's platform
 decides. `kubecluster`'s Attach sets it, and `down` and `verify` act
 through the platform it names.
-
-ref: LAB-06 #1025, decision 2
 
 **Recorded feature maps go beside `result.json`.** `run --record-features`
 writes `features.json` beside `result.json` in the run directory, keyed by
 the checked-out commit, and refuses a dirty tree; `maps features` joins
 the partitions' fragments into one map.
 
-ref: UNIT-05 #1055 (PR #1096), decisions 1, 2 and 4
-
 **The tenants.** The deployed platform's tenants are `accountAdmin`,
 `noRole`, `otherAccount` and `otherOrg`, the keys of the manifest's
-`platform.keyFiles`. The manifest's `platform.runSpace` is optional until
-the quality gate moves to `infraweave-lab`, and `platform.caFile` is
-required whenever the `platform` section is present. There is no
-`onboard` or `offboard` command.
+`platform.keyFiles`. The manifest's `platform.runSpace` and
+`platform.caFile` are required whenever the `platform` section is
+present. Scenarios create everything in the run space, `{space}`, and
+authenticate with the key files alone; Dex serves onboarding only. There
+is no `onboard` or `offboard` command.
 
-ref: LAB-13 #1032 (PR #1093), decisions 1, 6 and 10; ACC-02 #1045 (PR #1092), decisions 3 and 6
+**Imports point one way.** `internal/devtools/lab` may import packages
+under `test/`, and nothing under `test/` imports `internal/devtools`:
+the manifest is `test/lab/deployment`, the GitHub App client
+`test/lab/githubapp`, and `test/deps` only starts dependencies.
+
+**A miss widens the maps, never the schedule.** A confirmed miss adds the
+paths of the change that broke a feature to its entry in the maps; no
+scheduled run reruns unchanged code to look for misses.
 
 **`TestE2E` fails, never skips.** A missing prerequisite fails an
 end-to-end run; only a provider the suite file lists under `optional`
 reports as skipped.
 
-ref: decision 0016; PR #1067
-
 **A watch ends cleanly.** An interrupt ends `progress` with exit 0, and
 nothing prints after it.
-
-ref: PR #1091, decision 2
 
 **Repository reads are recorded.** Tests read repository files only
 through `test/repofiles`, which records each read for the selection maps;
 this file's completeness test reads it that way.
-
-ref: UNIT-09 #1077 (PR #1086)
 
 **`bootstrap` applies only what the maintainer confirms.** It takes one
 `<root>/<cloud>` and no `--cloud` flag; `state/aws` is no target, and its
@@ -890,15 +889,11 @@ first apply and migration stay in the runbook. It refuses under `CI` or
 typed, and skips the prompt for an empty plan. There is no destroy
 command: the runbook destroys a root by hand.
 
-ref: LAB-15 #1058, decisions 4, 5 and 9
-
 **Preflight checks the operator through the backend's profile.** STS
 `GetCallerIdentity` as the `infraweave-lab` profile must end in
 `:user/infraweave-lab-operator`; then `HeadBucket` on the state bucket and
 `HeadObject` on each prerequisite's state key. The provider's account
 stays Terraform's own check.
-
-ref: LAB-15 #1058, decision 3
 
 **Every mapped value is an environment secret.** The public repository's
 logs print variables, and the values name the labs' accounts. `landing-zone`
@@ -906,8 +901,6 @@ and `dns` write none; `WORKERS_<CLOUD>_INPUTS` is manual, which `--check`
 checks and `bootstrap` never writes; a missing environment is refused,
 named. The token is `gh auth token`'s, captured in memory, and the values
 are `terraform output -json`'s, sealed to the environment's public key.
-
-ref: LAB-15 #1058, decisions 6 and 7
 
 ## Keeping this file current
 
