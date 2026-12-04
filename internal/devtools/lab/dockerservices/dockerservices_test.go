@@ -103,6 +103,17 @@ func TestUnitPreflightReturnsThePinnedTerraform(t *testing.T) {
 	}
 }
 
+func TestUnitManifestIncludesDexWhenTerraformSuppliesIt(t *testing.T) {
+	dex := &deployment.DeployedDex{
+		Container: strings.Repeat("d", 64), Endpoint: "https://127.0.0.1:5556",
+		Issuer: "https://dex.example.test/dex", CAFile: filepath.Join(t.TempDir(), "dex-ca.pem"),
+	}
+	manifest := dockerservices.Manifest(dockerservices.Services{Dex: dex}, suite.PlatformDockerServices)
+	if got := manifest.Services.Dex; got == nil || *got != *dex {
+		t.Fatalf("manifest Dex = %+v, want %+v", got, dex)
+	}
+}
+
 func TestUnitUpWritesTheManifestTestDepsDecodes(t *testing.T) {
 	h := newHost(t)
 	p := h.platform(root(t))

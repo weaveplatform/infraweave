@@ -24,6 +24,16 @@ variable "pki_directory" { type = string }
 variable "postgres_image" { type = string }
 variable "objectstore_image" { type = string }
 variable "gitea_image" { type = string }
+variable "dex" {
+  description = "Dex configuration for a Docker services deployment that runs onboarding."
+  type = object({
+    image       = string
+    config_file = string
+    hostname    = string
+    issuer      = string
+  })
+  default = null
+}
 variable "kubernetes_enabled" {
   type    = bool
   default = false
@@ -166,6 +176,54 @@ resource "docker_container" "service" {
   }
 }
 
+resource "docker_image" "dex" {
+  count        = var.dex == null ? 0 : 1
+  name         = var.dex.image
+  keep_locally = true
+  lifecycle {
+    precondition {
+      condition     = can(regex("@sha256:[0-9a-f]{64}$", var.dex.image))
+      error_message = "Dex must use its committed immutable digest."
+    }
+  }
+}
+
+resource "docker_container" "dex" {
+  count        = var.dex == null ? 0 : 1
+  name         = "${var.owner}-dex"
+  image        = docker_image.dex[0].image_id
+  command      = ["dex", "serve", "/etc/dex/infraweave.yaml"]
+  stop_timeout = 10
+  ports {
+    internal = 5556
+    external = 0
+    ip       = "127.0.0.1"
+  }
+  networks_advanced {
+    name    = docker_network.batch.name
+    aliases = [var.dex.hostname]
+  }
+  dynamic "labels" {
+    for_each = merge(local.labels, { "io.infraweave.lab.service" = "dex" })
+    content {
+      label = labels.key
+      value = labels.value
+    }
+  }
+  dynamic "upload" {
+    for_each = {
+      "infraweave.yaml" = var.dex.config_file
+      "tls.crt"         = "${var.pki_directory}/dex-cert.pem"
+      "tls.key"         = "${var.pki_directory}/dex-key.pem"
+    }
+    content {
+      file        = "/etc/dex/${upload.key}"
+      content     = sensitive(file(upload.value))
+      permissions = "0444"
+    }
+  }
+}
+
 resource "docker_volume" "kubernetes" {
   count = var.kubernetes_enabled ? 1 : 0
   name  = "${var.owner}-kubernetes"
@@ -255,6 +313,13 @@ output "acceptance" {
       container = docker_container.service["gitea"].id
       url       = "https://127.0.0.1:${docker_container.service["gitea"].ports[0].external}"
       caFile    = "${var.pki_directory}/gitea-ca.pem"
+    }
+    }, var.dex == null ? {} : {
+    dex = {
+      container = docker_container.dex[0].id
+      endpoint  = "https://127.0.0.1:${docker_container.dex[0].ports[0].external}"
+      issuer    = var.dex.issuer
+      caFile    = "${var.pki_directory}/dex-ca.pem"
     }
     }, var.kubernetes_enabled ? {
     kubernetes = {

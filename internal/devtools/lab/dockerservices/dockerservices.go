@@ -168,6 +168,7 @@ type Services struct {
 	Postgres    deployment.DeployedPostgres    `json:"postgres"`
 	ObjectStore deployment.DeployedObjectStore `json:"objectstore"`
 	Gitea       deployment.DeployedGitea       `json:"gitea"`
+	Dex         *deployment.DeployedDex        `json:"dex,omitempty"`
 	Kubernetes  *deployment.DeployedKubernetes `json:"kubernetes,omitempty"`
 }
 
@@ -375,7 +376,7 @@ func (p *Platform) Attach(_ context.Context, j journal.Deployment) (deployment.D
 func Manifest(s Services, on suite.Platform) deployment.Deployment {
 	return deployment.Deployment{
 		Schema: deployment.DeploymentSchema, Owner: s.Owner, Suite: s.Suite, DeployedOn: on,
-		Services:   &deployment.Services{Postgres: s.Postgres, ObjectStore: s.ObjectStore, Gitea: s.Gitea},
+		Services:   &deployment.Services{Postgres: s.Postgres, ObjectStore: s.ObjectStore, Gitea: s.Gitea, Dex: s.Dex},
 		Kubernetes: s.Kubernetes,
 	}
 }
