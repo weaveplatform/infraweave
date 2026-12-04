@@ -16,6 +16,13 @@ const (
 	CA          = "gitea-ca.pem"
 	Certificate = "gitea-cert.pem"
 	Key         = "gitea-key.pem"
+	// DexCA and DexKey name the issuer's trust and private key files.
+	DexCA  = "dex-ca.pem"
+	DexKey = "dex-key.pem"
+	// ServerCA, ServerCertificate and ServerKey name the ingress TLS files.
+	ServerCA          = "server-ca.pem"
+	ServerCertificate = "server-cert.pem"
+	ServerKey         = "server-key.pem"
 )
 
 // ErrTLS is returned when the fixture cannot be issued.
@@ -25,13 +32,23 @@ var ErrTLS = errors.New("tls issue")
 // fixture's CA, certificate and key in it. An existing directory is
 // refused, so a fixture is never replaced.
 func Issue(directory string) error {
+	return issue(directory, deps.WriteFixturePKI)
+}
+
+// IssueDeployed adds HTTPS fixtures for Dex and the server ingress. Dex
+// and Gitea answer at their Docker aliases as well as their mapped ports.
+func IssueDeployed(directory, dexHost string) error {
+	return issue(directory, func(dir string) error { return deps.WriteDeployedFixturePKI(dir, dexHost) })
+}
+
+func issue(directory string, write func(string) error) error {
 	if directory == "" {
 		return fmt.Errorf("%w: --directory is required", ErrTLS)
 	}
 	if err := os.Mkdir(directory, 0o700); err != nil {
 		return fmt.Errorf("%w: create the fixture directory: %w", ErrTLS, err)
 	}
-	if err := deps.WriteFixturePKI(directory); err != nil {
+	if err := write(directory); err != nil {
 		return fmt.Errorf("%w: %w", ErrTLS, err)
 	}
 	return nil

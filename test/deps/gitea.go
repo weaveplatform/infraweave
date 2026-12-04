@@ -148,16 +148,20 @@ func (d *Dependencies) startGitea(ctx context.Context) (*Gitea, error) {
 	}, nil
 }
 
-// giteaPKI is the run's CA and Gitea's key pair, as PEM files.
-type giteaPKI struct {
+// serverPKI is the run's CA and one server's key pair, as PEM files.
+type serverPKI struct {
 	ca, cert, key string
 	pool          *x509.CertPool
 }
 
-// newGiteaPKI makes a CA and a server certificate it signs for the names
-// the host reaches a mapped port by. ECDSA P-256 is approved under
+func newGiteaPKI(dir string) (*serverPKI, error) {
+	return newServerPKI(dir, "gitea", nil)
+}
+
+// newServerPKI signs a certificate valid at both the host's loopback
+// binding and the names the service answers on inside Docker. ECDSA P-256 is approved under
 // fips140=only, so the fips-only job runs the fixture unchanged.
-func newGiteaPKI(dir string) (*giteaPKI, error) {
+func newServerPKI(dir, service string, names []string) (*serverPKI, error) {
 	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, fmt.Errorf("CA key: %w", err)
@@ -187,7 +191,7 @@ func newGiteaPKI(dir string) (*giteaPKI, error) {
 	der, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{
 		SerialNumber: big.NewInt(2),
 		Subject:      pkix.Name{CommonName: "localhost"},
-		DNSNames:     []string{"localhost"},
+		DNSNames:     append([]string{"localhost"}, names...),
 		IPAddresses:  []net.IP{net.IPv4(127, 0, 0, 1), net.IPv6loopback},
 		NotBefore:    now.Add(-time.Hour),
 		NotAfter:     now.Add(24 * time.Hour),
@@ -201,10 +205,10 @@ func newGiteaPKI(dir string) (*giteaPKI, error) {
 	if err != nil {
 		return nil, fmt.Errorf("server key: %w", err)
 	}
-	p := &giteaPKI{
-		ca:   filepath.Join(dir, "gitea-ca.pem"),
-		cert: filepath.Join(dir, "gitea-cert.pem"),
-		key:  filepath.Join(dir, "gitea-key.pem"),
+	p := &serverPKI{
+		ca:   filepath.Join(dir, service+"-ca.pem"),
+		cert: filepath.Join(dir, service+"-cert.pem"),
+		key:  filepath.Join(dir, service+"-key.pem"),
 		pool: x509.NewCertPool(),
 	}
 	p.pool.AddCert(caCert)

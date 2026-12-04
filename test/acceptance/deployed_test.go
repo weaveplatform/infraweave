@@ -1,7 +1,6 @@
 package acceptance
 
 import (
-	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,7 +13,6 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
-	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
@@ -40,7 +38,8 @@ func TestUnitDeployedFeaturesUseNoProcessOnlyStep(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"features/authz/spaces.feature", "features/stacks/stacks.feature", "features/workers/managed_cloud_workers.feature",
+		"features/authz/spaces.feature", "features/stacks/stacks.feature", "features/runs/tracked_repository.feature",
+		"features/workers/private_pool.feature", "features/workers/managed_cloud_workers.feature",
 	} {
 		if !slices.Contains(files, want) {
 			t.Errorf("%s holds no %s scenario; the tagged features are %v", want, deployedTag, files)
@@ -153,36 +152,5 @@ func TestUnitE2EFeaturesFailNamingTheMissingManifest(t *testing.T) {
 		harness.EnvNoDocker+"=1")
 	if passed || !strings.Contains(out, "read deployment manifest") || strings.Contains(out, "--- SKIP") {
 		t.Errorf("TestE2EFeatures with an absent manifest:\n%s\nwant a failure naming the manifest", out)
-	}
-}
-
-func TestAccDeployedServerImagePassesTheDeployedFeaturesAndKeepsNothing(t *testing.T) {
-	ctx := t.Context()
-	if err := deps.DockerReachable(ctx); err != nil {
-		if os.Getenv(harness.EnvRequireDocker) == "1" {
-			t.Fatalf("%s=1, and no Docker daemon answers: %v", harness.EnvRequireDocker, err)
-		}
-		t.Skipf("no Docker daemon: %v", err)
-	}
-	root, err := filepath.Abs(harness.RepoRoot)
-	if err != nil {
-		t.Fatal(err)
-	}
-	server, err := harness.StartServerImage(ctx, t, root, t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := server.Close(context.WithoutCancel(ctx)); err != nil {
-			t.Error(err)
-		}
-	})
-	harness.RunFeatures(t, areas, harness.Run{Target: server.Target, Tags: deployedTag, Report: "-"})
-	left, err := server.Target.Leftovers(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(left) > 0 {
-		t.Errorf("the deployed features left %v", left)
 	}
 }

@@ -24,6 +24,28 @@ variable "pki_directory" { type = string }
 variable "postgres_image" { type = string }
 variable "objectstore_image" { type = string }
 variable "gitea_image" { type = string }
+variable "dex" {
+  description = "Dex configuration for a Docker services deployment that runs onboarding."
+  type = object({
+    image       = string
+    config_file = string
+    hostname    = string
+    issuer      = string
+  })
+  default = null
+}
+variable "server" {
+  description = "Covered server image and configuration for a deployed suite."
+  type = object({
+    image       = string
+    config_file = string
+  })
+  default = null
+  validation {
+    condition     = var.server == null || can(regex("^sha256:[a-f0-9]{64}$", var.server.image))
+    error_message = "The server must name the locally built image by content ID."
+  }
+}
 variable "kubernetes_enabled" {
   type    = bool
   default = false
@@ -166,6 +188,108 @@ resource "docker_container" "service" {
   }
 }
 
+resource "docker_image" "dex" {
+  count        = var.dex == null ? 0 : 1
+  name         = var.dex.image
+  keep_locally = true
+  lifecycle {
+    precondition {
+      condition     = can(regex("@sha256:[0-9a-f]{64}$", var.dex.image))
+      error_message = "Dex must use its committed immutable digest."
+    }
+  }
+}
+
+resource "docker_container" "dex" {
+  count        = var.dex == null ? 0 : 1
+  name         = "${var.owner}-dex"
+  image        = docker_image.dex[0].image_id
+  command      = ["dex", "serve", "/etc/dex/infraweave.yaml"]
+  stop_timeout = 10
+  ports {
+    internal = 5556
+    external = 0
+    ip       = "127.0.0.1"
+  }
+  networks_advanced {
+    name    = docker_network.batch.name
+    aliases = [var.dex.hostname]
+  }
+  dynamic "labels" {
+    for_each = merge(local.labels, { "io.infraweave.lab.service" = "dex" })
+    content {
+      label = labels.key
+      value = labels.value
+    }
+  }
+  dynamic "upload" {
+    for_each = {
+      "infraweave.yaml" = var.dex.config_file
+      "tls.crt"         = "${var.pki_directory}/dex-cert.pem"
+      "tls.key"         = "${var.pki_directory}/dex-key.pem"
+    }
+    content {
+      file        = "/etc/dex/${upload.key}"
+      content     = sensitive(file(upload.value))
+      permissions = "0444"
+    }
+  }
+}
+
+resource "docker_container" "server" {
+  count   = var.server == null ? 0 : 1
+  name    = "${var.owner}-server"
+  image   = var.server.image
+  command = ["--config", "/etc/infraweave/config.yaml"]
+
+  # The platform starts the server after PostgreSQL answers and it creates
+  # the suite's object store bucket.
+  start        = false
+  must_run     = false
+  stop_timeout = 30
+  env = [
+    "AWS_ACCESS_KEY_ID=infraweave",
+    "AWS_SECRET_ACCESS_KEY=infraweave-secret",
+    "AWS_EC2_METADATA_DISABLED=true",
+    "GOCOVERDIR=/tmp",
+    "SSL_CERT_FILE=/etc/infraweave/lab-ca.pem",
+  ]
+  dynamic "ports" {
+    for_each = [8080, 9090]
+    content {
+      internal = ports.value
+      external = 0
+      ip       = "127.0.0.1"
+    }
+  }
+  networks_advanced {
+    name    = docker_network.batch.name
+    aliases = ["infraweave"]
+  }
+  dynamic "labels" {
+    for_each = merge(local.labels, { "io.infraweave.lab.service" = "server" })
+    content {
+      label = labels.key
+      value = labels.value
+    }
+  }
+  upload {
+    file        = "/etc/infraweave/config.yaml"
+    content     = sensitive(file(var.server.config_file))
+    permissions = "0444"
+  }
+  upload {
+    file        = "/etc/infraweave/lab-ca.pem"
+    content     = join("\n", [file("${var.pki_directory}/dex-ca.pem"), file("${var.pki_directory}/gitea-ca.pem")])
+    permissions = "0444"
+  }
+  upload {
+    file        = "/etc/infraweave/kek"
+    content     = sensitive(file("${var.pki_directory}/server-kek"))
+    permissions = "0444"
+  }
+}
+
 resource "docker_volume" "kubernetes" {
   count = var.kubernetes_enabled ? 1 : 0
   name  = "${var.owner}-kubernetes"
@@ -251,10 +375,22 @@ output "acceptance" {
       container = docker_container.service["objectstore"].id
       endpoint  = "http://127.0.0.1:${docker_container.service["objectstore"].ports[0].external}"
     }
-    gitea = {
+    gitea = merge({
       container = docker_container.service["gitea"].id
       url       = "https://127.0.0.1:${docker_container.service["gitea"].ports[0].external}"
       caFile    = "${var.pki_directory}/gitea-ca.pem"
+    }, var.server == null ? {} : { networkUrl = "https://gitea:3000" })
+    }, var.dex == null ? {} : {
+    dex = {
+      container = docker_container.dex[0].id
+      endpoint  = "https://127.0.0.1:${docker_container.dex[0].ports[0].external}"
+      issuer    = var.dex.issuer
+      caFile    = "${var.pki_directory}/dex-ca.pem"
+    }
+    }, var.server == null ? {} : {
+    server = {
+      container = docker_container.server[0].id
+      image     = var.server.image
     }
     }, var.kubernetes_enabled ? {
     kubernetes = {
