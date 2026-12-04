@@ -11,8 +11,12 @@ runs:
       shell: bash
       run: |
         cache=$(go env GOCACHE)
-        if command -v cygpath >/dev/null; then cache=$(cygpath -u "$cache"); fi
-        tar -czf "$RUNNER_TEMP/go-cache.tar.gz" -C "$cache" .
+        temporary="$RUNNER_TEMP"
+        if command -v cygpath >/dev/null; then
+          cache=$(cygpath -u "$cache")
+          temporary=$(cygpath -u "$temporary")
+        fi
+        tar -czf "$temporary/go-cache.tar.gz" -C "$cache" .
     - name: Upload Go cache
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:

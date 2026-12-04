@@ -123,13 +123,17 @@ jobs:
         run: |
           set -euo pipefail
           cache=$(go env GOCACHE)
-          if command -v cygpath >/dev/null; then cache=$(cygpath -u "$cache"); fi
+          temporary="$RUNNER_TEMP"
+          if command -v cygpath >/dev/null; then
+            cache=$(cygpath -u "$cache")
+            temporary=$(cygpath -u "$temporary")
+          fi
           mkdir -p "$cache"
-          gh run download "$SOURCE_RUN" --name "$ARTIFACT" --dir "$RUNNER_TEMP/unit-cache"
-          tar -xzf "$RUNNER_TEMP/unit-cache/go-cache.tar.gz" -C "$cache"
+          gh run download "$SOURCE_RUN" --name "$ARTIFACT" --dir "$temporary/unit-cache"
+          tar -xzf "$temporary/unit-cache/go-cache.tar.gz" -C "$cache"
           if [ "$NATIVE" = true ]; then
-            gh run download "$SOURCE_RUN" --name go-cache-native --dir "$RUNNER_TEMP/native-cache"
-            tar -xzf "$RUNNER_TEMP/native-cache/go-cache.tar.gz" -C "$cache"
+            gh run download "$SOURCE_RUN" --name go-cache-native --dir "$temporary/native-cache"
+            tar -xzf "$temporary/native-cache/go-cache.tar.gz" -C "$cache"
           fi
       - name: Save cache under landed revision
         if: matrix.variant != 'fips' || needs.source.outputs.fips == 'true'
