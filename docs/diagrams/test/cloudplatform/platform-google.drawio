@@ -1,6 +1,6 @@
 <mxfile host="localhost">
   <diagram id="platform-google" name="Platform on GCP">
-    <mxGraphModel dx="4156" dy="2192" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1640" pageHeight="1010" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="1889" dy="996" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1640" pageHeight="1010" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -37,7 +37,7 @@
         <mxCell id="coord-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="infraweave-lab" vertex="1">
           <mxGeometry height="22" width="122" x="99" y="424" as="geometry" />
         </mxCell>
-        <mxCell id="coord-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="applies platform/google, then platform/workers/&amp;lt;cloud&amp;gt;; destroys them in reverse" vertex="1">
+        <mxCell id="coord-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="applies cloud/google, then cloud/workers/&amp;lt;cloud&amp;gt;; destroys them in reverse" vertex="1">
           <mxGeometry height="44" width="200" x="60" y="452" as="geometry" />
         </mxCell>
         <mxCell id="ghcr" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;dashed=1;" value="" vertex="1">
@@ -55,7 +55,7 @@
         <mxCell id="acct" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="700" width="630" x="330" y="130" as="geometry" />
         </mxCell>
-        <mxCell id="acct-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;" value="Dedicated Google project · platform/google" vertex="1">
+        <mxCell id="acct-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;" value="Dedicated Google project · cloud/google" vertex="1">
           <mxGeometry height="22" width="278" x="506" y="119" as="geometry" />
         </mxCell>
         <mxCell id="compute" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#211f35;strokeColor=#8b5cf6;strokeWidth=1.2;" value="" vertex="1">
@@ -199,7 +199,7 @@
         <mxCell id="aws" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="220" width="570" x="1040" y="130" as="geometry" />
         </mxCell>
-        <mxCell id="aws-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;" value="Dedicated AWS account · platform/workers/aws" vertex="1">
+        <mxCell id="aws-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;" value="Dedicated AWS account · cloud/workers/aws" vertex="1">
           <mxGeometry height="22" width="291" x="1179.5" y="119" as="geometry" />
         </mxCell>
         <mxCell id="aws-gw" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#ec4899;strokeWidth=1.5;" value="" vertex="1">
@@ -266,7 +266,7 @@
         <mxCell id="azure" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="220" width="570" x="1040" y="370" as="geometry" />
         </mxCell>
-        <mxCell id="azure-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;" value="Dedicated Azure subscription · platform/workers/azure" vertex="1">
+        <mxCell id="azure-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;" value="Dedicated Azure subscription · cloud/workers/azure" vertex="1">
           <mxGeometry height="22" width="346" x="1152" y="359" as="geometry" />
         </mxCell>
         <mxCell id="azure-gw" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#ec4899;strokeWidth=1.5;" value="" vertex="1">
@@ -333,7 +333,7 @@
         <mxCell id="google" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="220" width="570" x="1040" y="610" as="geometry" />
         </mxCell>
-        <mxCell id="google-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;" value="Dedicated Google project · platform/workers/google · beside the platform" vertex="1">
+        <mxCell id="google-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;" value="Dedicated Google project · cloud/workers/google · beside the platform" vertex="1">
           <mxGeometry height="22" width="463" x="1093.5" y="599" as="geometry" />
         </mxCell>
         <mxCell id="google-gw" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#ec4899;strokeWidth=1.5;" value="" vertex="1">
@@ -400,13 +400,13 @@
         <mxCell id="cap0" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Paths&lt;/b&gt;&lt;br&gt;The runner and every cluster call the load balancer origin, server.public_url: /api/v1 for the scenarios, /worker/v1 and /state/v1 for workers. Signed object URLs are GCS V4 signed URLs that Pods fetch from GCS directly." vertex="1">
           <mxGeometry height="100" width="383" x="30" y="860" as="geometry" />
         </mxCell>
-        <mxCell id="cap1" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Trust anchors and egress&lt;/b&gt;&lt;br&gt;Everyone trusts system roots: the Google-managed certificate on the lab domain and the GCS endpoint. Each cluster egresses through its own NAT. The service account signs its own URLs and signs in to Cloud SQL with IAM." vertex="1">
+        <mxCell id="cap1" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Trust anchors and egress&lt;/b&gt;&lt;br&gt;Everyone trusts system roots: the Google-managed certificate on the test domain and the GCS endpoint. Each cluster egresses through its own NAT. The service account signs its own URLs and signs in to Cloud SQL with IAM." vertex="1">
           <mxGeometry height="100" width="383" x="429" y="860" as="geometry" />
         </mxCell>
         <mxCell id="cap2" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;For&lt;/b&gt;&lt;br&gt;Managed services with no hosts: Cloud SQL IAM authentication, Cloud KMS keys and V4 signed URLs exercise the Google drivers end to end." vertex="1">
           <mxGeometry height="100" width="383" x="828" y="860" as="geometry" />
         </mxCell>
-        <mxCell id="cap3" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Against&lt;/b&gt;&lt;br&gt;Cloud Run pulls only through Artifact Registry, and the scheduler needs CPU always allocated with fixed instances. The managed certificate needs a domain and time to provision. Remote server coverage needs its own collection." vertex="1">
+        <mxCell id="cap3" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Against&lt;/b&gt;&lt;br&gt;Cloud Run pulls only through Artifact Registry, and the scheduler needs CPU always allocated with fixed instances. The managed certificate needs a domain and time to provision. The image is built with -cover; its coverage is copied out before down and merged into main&#39;s baseline." vertex="1">
           <mxGeometry height="100" width="383" x="1227" y="860" as="geometry" />
         </mxCell>
         <mxCell id="lg0" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#8b5cf6;" value="" vertex="1">
@@ -430,7 +430,7 @@
         <mxCell id="lg3" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#64748b;dashed=1;" value="" vertex="1">
           <mxGeometry height="14" width="16" x="666" y="975" as="geometry" />
         </mxCell>
-        <mxCell id="lg3t" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="GitHub or lab tooling" vertex="1">
+        <mxCell id="lg3t" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="GitHub or infraweave-lab" vertex="1">
           <mxGeometry height="16" width="138" x="694" y="975" as="geometry" />
         </mxCell>
         <mxCell id="lg4" edge="1" parent="1" style="endArrow=block;endFill=1;endSize=5;strokeColor=#2ee6c5;strokeWidth=1.6;" value="">

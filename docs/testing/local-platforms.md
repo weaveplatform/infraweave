@@ -1,7 +1,5 @@
 # Local platforms
 
-Status: target strategy, owned by LAB-02 #1021, LAB-03 #1022, LAB-05 #1024, LAB-06 #1025 and LAB-14 #1033; today the quality gate's `lab-batch` job runs the `policies` and `kubernetes` batches on every pull request through `test/terraform/lab/labctl.py`, against the `test/terraform/lab/services` root. `infraweave-lab run <suite>`, `up`, `down` and `verify` run the `dockerservices` platform (LAB-05 #1024) and the `kubecluster` platform (LAB-06 #1025) in Go against the same root, which `--root` or `run.root` names until LAB-14 moves it, and `infraweave-lab controls kubernetes` runs the cluster's failure controls; a report-only quality-gate job runs the `kubernetes` suite through the binary beside the Python batch and compares their census; the quality gate moves to them in LAB-14.
-
 ## What it proves
 
 That the scenarios pass against Terraform-owned services rather than
@@ -17,40 +15,43 @@ testcontainers, and that Kubernetes workers run real runs in Pods:
 **Kind.** `TestE2E`, on the runner: `infraweave-lab` provisions each
 platform on the runner's Docker, and nothing outside the runner is
 needed. `TestE2EFeatures` runs the suites' feature files against servers
-started from the build; a missing lab prerequisite fails it.
+started from the build; a missing prerequisite fails it.
 
 ## Trigger and cadence
 
-Pull requests when selected, every merge queue run, and locally.
+Pull requests when selected, and locally. A push to `main` runs no tests.
 
 ## Selection
 
 | Where | What runs |
 |---|---|
 | Pull request | a suite `infraweave-lab plan` selects: one whose covered packages, suite file, Terraform root or features change |
-| Merge queue | both suites, always |
-| Nightly, weekly | nothing |
+| Push to `main`, nightly, weekly | nothing |
 
 ## Platform and prerequisites
 
 `ubuntu-latest` with Docker, and Terraform at the release
 `test/deps/tools.go` pins. `dockerservices` applies the Docker services
-root (`test/terraform/dockerservices`, today `test/terraform/lab/services`)
-with the `kreuzwerker/docker` provider: PostgreSQL, RustFS and TLS Gitea
-on an owned network, each published to a random `127.0.0.1` port.
-`kubecluster` adds k3s at the `ImageK3s` digest, privileged, with its
-image-pulling add-ons off. Nothing is optional.
+root, `test/terraform/dockerservices`, with the `kreuzwerker/docker`
+provider: PostgreSQL, RustFS, TLS Gitea and Dex on an owned network, each
+published to a random `127.0.0.1` port. Only onboarding on a deployed
+target signs in through Dex; these suites' scenarios use the seeded
+tenant keys. `kubecluster` adds k3s at the `ImageK3s` digest, privileged,
+with its image-pulling add-ons off. Nothing is optional.
 
 ## Entry point
 
 ```sh
 infraweave-lab run policies --platform dockerservices --fips --directory <new dir>
+infraweave-lab run kubernetes --platform kubecluster --fips --directory <new dir>
 infraweave-lab up policies --directory <new dir>   # provision and write acceptance.json
 infraweave-lab down --directory <dir>              # destroy and read back; safe to repeat
-infraweave-lab run kubernetes --platform kubecluster --fips --directory <new dir>
 infraweave-lab verify --directory <dir>    # readiness, state ownership and owned resources, without provisioning
 infraweave-lab controls kubernetes --directory <new dir>   # the cluster's failure controls on two owners
 ```
+
+The quality gate and `make accept` call `infraweave-lab run`;
+`TestE2EFeatures` runs the features.
 
 `verify` checks a deployment on the platform its manifest names; on
 `kubecluster` it adds the cluster control the acceptance suite attaches
@@ -73,18 +74,20 @@ missing services root, or a suite file that declares a provider optional.
 
 Servers A and B, launchers and worker controllers built from the checkout
 with `-cover`, started by the harness as host processes against the
-deployment manifest the platform writes. Run Pods reach the servers
-through the scenario's HTTPS front.
+deployment manifest the platform writes. Scenarios create everything in
+the run space; on this process target `{space}` is the top space. Run
+Pods reach the servers through the scenario's HTTPS front.
 
 ## Evidence
 
 The run directory's `result.json`, `readiness.json`, `cleanup.json`, the
 reports under `evidence/`, among them a failed `kubecluster` run's
 `kubecluster-kubernetes-failure.log` read with `kubectl`, and covered
-profiles under `coverage/`. CI
-uploads them as `terraform-<suite>-lab-evidence` and the coverage as
-`cover-lab-<suite>`. Terraform state, plans, private variables and TLS keys
-never leave the runner.
+profiles under `coverage/`. CI uploads them as
+`terraform-<suite>-lab-evidence` and the coverage as `cover-lab-<suite>`,
+which merges with the rest of the pull request's coverage for the gate.
+Terraform state, plans, private variables and TLS keys never leave the
+runner.
 
 ## Cleanup and readback
 
@@ -108,9 +111,7 @@ Free GitHub-hosted runners. No approval.
 
 ## Owning tickets
 
-- LAB-02 #1021: bounded commands and owned Terraform stages.
-- LAB-03 #1022: reading, diagnosing and cleaning a Kubernetes cluster.
-- LAB-05 #1024: the `dockerservices` platform.
-- LAB-06 #1025: the `kubecluster` platform.
-- LAB-14 #1033: the quality gate calls `infraweave-lab`, and the Python
-  goes.
+- #1033: the quality gate and `make accept` call `infraweave-lab run`,
+  the `test/terraform/dockerservices` root, `{space}`, and the old helper
+  and Python go.
+- #1046: Dex in the `dockerservices` root.

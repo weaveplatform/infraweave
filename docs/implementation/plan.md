@@ -2141,7 +2141,7 @@ a source credential for its repository.
 8. The VCS lab: Terraform roots under `test/terraform/vcs/` that create
    a repository per run on GitHub, GitLab, Bitbucket Cloud and Azure DevOps,
    a Bitbucket Data Center container the job starts with a licence from its
-   secrets, and the scheduled `infraweave-lab.yml` that applies them, runs
+   secrets, and the scheduled `vcs-lab.yml` that applies them, runs
    `sourcetest` and the `@vcs-lab` scenarios against them, and destroys
    them.
 
@@ -2590,8 +2590,8 @@ unproven until their hosting proof.
    public slots 1/2/2; a four-worker lab uses an explicit grant. Terraform
    provisioner, scoped controller management, pool protocol and run credentials
    stay distinct. Workload credentials and full server deployment stay later.
-   Acceptance roots are `test/terraform/platform/workers/{aws,azure,google}` using
-   the existing `test/terraform/lab` ownership/evidence/cleanup lifecycle.
+   Acceptance roots are `test/terraform/cloud/workers/{aws,azure,google}` using
+   `infraweave-lab`'s ownership, evidence and cleanup lifecycle.
 
 **Exit criteria**
 - Every requirement in the ownership matrix has its executed proof, exact tested

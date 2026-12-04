@@ -1,9 +1,10 @@
 # Managed Kubernetes worker hosting contract
 
-Status: specified; the lab coordinator for the cloud roots is implemented and
-controller-tested. The AWS, Azure and Google modules and acceptance roots
-are committed (`deploy/terraform/modules/workers/{aws,azure,google}`,
-`test/terraform/platform/workers/{aws,azure,google}`) without live cloud
+Status: specified. The coordinator for the cloud roots is
+`infraweave-lab`'s cloud platforms, whose state the
+[Today](../testing/README.md#today) table records. The AWS, Azure and
+Google modules and acceptance roots are committed (`deploy/terraform/modules/workers/{aws,azure,google}`,
+`test/terraform/cloud/workers/{aws,azure,google}`) without live cloud
 evidence yet. This is the shared interface required by [#754](https://github.com/weaveplatform/infraweave/issues/754),
 under [ADR 0020](../research/decisions/0020-reference-deployments-and-packaging.md#worker-hosting-subset)
 and the [worker protocol/chart contract](worker-pool-contracts.md). The
@@ -20,11 +21,11 @@ a skipped cloud job cannot complete that delivery.
 | Owner | Module or artifact | Acceptance responsibility |
 |---|---|---|
 | [#748](https://github.com/weaveplatform/infraweave/issues/748) | `deploy/helm/infraweave-workers` | One strict values schema, CRDs, controller, scoped RBAC, resources and Pod security contract across clouds; install/upgrade/finalizer proof |
-| [#755](https://github.com/weaveplatform/infraweave/issues/755) | `deploy/terraform/modules/workers/aws` | Ship `test/terraform/platform/workers/aws`, EKS Auto Mode create and explicit existing EKS cases, exact pins, cloud cleanup/readback |
-| [#756](https://github.com/weaveplatform/infraweave/issues/756) | `deploy/terraform/modules/workers/azure` | Ship `test/terraform/platform/workers/azure`, AKS create and explicit existing AKS cases, exact pins, cloud cleanup/readback |
-| [#757](https://github.com/weaveplatform/infraweave/issues/757) | `deploy/terraform/modules/workers/google` | Ship `test/terraform/platform/workers/google`, GKE Standard create with an explicit node pool and explicit existing GKE cases, exact pins, cloud cleanup/readback |
-| [#741](https://github.com/weaveplatform/infraweave/issues/741) | `test/terraform/lab` Kubernetes extension | Local Kubernetes lifecycle and real application execution; supplies no managed-cloud evidence |
-| [#758](https://github.com/weaveplatform/infraweave/issues/758) | Existing lab lifecycle extended to cloud roots | Common manifest validation, private journals, failure/interruption cleanup, two-owner isolation and evidence retention |
+| [#755](https://github.com/weaveplatform/infraweave/issues/755) | `deploy/terraform/modules/workers/aws` | Ship `test/terraform/cloud/workers/aws`, EKS Auto Mode create and explicit existing EKS cases, exact pins, cloud cleanup/readback |
+| [#756](https://github.com/weaveplatform/infraweave/issues/756) | `deploy/terraform/modules/workers/azure` | Ship `test/terraform/cloud/workers/azure`, AKS create and explicit existing AKS cases, exact pins, cloud cleanup/readback |
+| [#757](https://github.com/weaveplatform/infraweave/issues/757) | `deploy/terraform/modules/workers/google` | Ship `test/terraform/cloud/workers/google`, GKE Standard create with an explicit node pool and explicit existing GKE cases, exact pins, cloud cleanup/readback |
+| [#741](https://github.com/weaveplatform/infraweave/issues/741) | the `kubecluster` lab platform on `test/terraform/dockerservices` | Local Kubernetes lifecycle and real application execution; supplies no managed-cloud evidence |
+| [#758](https://github.com/weaveplatform/infraweave/issues/758) | `infraweave-lab` lifecycle extended to cloud roots | Common manifest validation, private journals, failure/interruption cleanup, two-owner isolation and evidence retention |
 | [#759](https://github.com/weaveplatform/infraweave/issues/759) | Concurrent acceptance through those roots | Distinct stable pools executing simultaneously on all three clouds, selected-pool loss with no fallback, complete cleanup |
 
 Cloud owners implement the same semantic fields below, exact Terraform type
@@ -57,7 +58,7 @@ an instruction to discover credentials, clusters or another pool.
 
 | Input shape | Required meaning and validation |
 |---|---|
-| `ownership = {owner: string, batch: string, expires_at: RFC3339, labels: map(string)}` | Unique lab owner, existing batch name and explicit future UTC TTL. Preserve `io.infraweave.lab.owner`, `.batch` and `.managed-by=terraform` semantics. Owner is immutable per deployment; names/tag encodings must not collide. Provider-specific expiry tag/label encoding maps back to this timestamp. TTL marks sweep eligibility; it does not prove deletion. |
+| `ownership = {owner: string, suite: string, expires_at: RFC3339, labels: map(string)}` | Unique run owner, existing suite name and explicit future UTC TTL. Preserve `io.infraweave.lab.owner`, `.suite` and `.managed-by=terraform` semantics. Owner is immutable per deployment; names/tag encodings must not collide. Provider-specific expiry tag/label encoding maps back to this timestamp. TTL marks sweep eligibility; it does not prove deletion. |
 | `cloud = {provider: aws\|azure\|google, identifiers: object}` | Exactly that cloud's explicit identifiers in the mapping below. Verify credentials resolve to these IDs before mutation. A mismatch fails closed. |
 | `cluster = {mode: create\|existing, name: string, cluster_id: string, kubernetes_version: string, existing_id: string\|null, managed_profile: string}` | `cluster_id` is the installation-assigned immutable 1..63-character DNS label from the controller contract; it is not the provider resource ID. Create forbids `existing_id`; existing requires it and verifies name/location/profile/version against cloud readback. Kubernetes version is explicit and supported at implementation time; record resolved patch/build. |
 | `network = {mode: create\|existing, existing: object\|null, create: object\|null, api_access: object, egress: object}` | Exactly one existing-ID or new-CIDR branch, as mapped below. `cluster.mode=existing` requires `network.mode=existing` and the expected existing network IDs; no import or takeover. `api_access={private: bool, authorized_cidrs: list(string)}` states pipeline reachability. `egress={https_hosts: list(string), cidrs: list(string), dns: object}` states required server/store/source/tool/verifier/registry and DNS paths. No unrestricted access is inferred from a missing field. |
@@ -197,7 +198,7 @@ pool private keys or plaintext run inputs. The deployment's common output is
 
 | Field | Shape and source |
 |---|---|
-| `schema`, `kind`, `owner`, `batch`, `expires_at` | `1`, `worker-hosting`, exact ownership input |
+| `schema`, `kind`, `owner`, `suite`, `expires_at` | `1`, `worker-hosting`, exact ownership input |
 | `cloud` | `{provider, identifiers}` as above, with verified cloud IDs |
 | `cluster` | `{id, name, cluster_id, kubernetes_version, managed_profile, owned: bool, network_ids: list(string)}`; provider ID separate from controller ID |
 | `namespace` | `{name, uid, owned: bool}`; UID is observed after setup and ownership matches `namespace.setup_owned` |
@@ -232,7 +233,7 @@ The server HTTPS endpoint, store and source must actually be reachable from
 remote Pods, with declared TLS/egress; loopback endpoints from the local
 manifest are not usable remotely by assumption. The cloud tests run against the
 platform scenario deployed in one cloud's dedicated account
-(`test/terraform/platform/<cloud>`), whose public HTTPS endpoint, object store
+(`test/terraform/cloud/<cloud>`), whose public HTTPS endpoint, object store
 and source the worker Pods on every cloud reach.
 
 ## Apply, run and destroy procedure
@@ -327,10 +328,10 @@ separate cleanup phase rather than relying on unordered chart uninstall.
 ## Lab coordinator interface
 
 [#758](https://github.com/weaveplatform/infraweave/issues/758) implements the
-lifecycle above in `test/terraform/lab/cloudlab.py`, selected through the
-`workers-aws`, `workers-azure`, `workers-google` and `workers-multicloud`
-batches; the [lab README](../../test/terraform/lab/README.md#managed-cloud-worker-batches)
-is its runnable reference. The cloud roots meet it as follows:
+lifecycle above in `infraweave-lab`'s `aws`, `azure`, `google` and
+`multicloud` platforms (package `cloudplatform`), which the `workers-aws`,
+`workers-azure`, `workers-google` and `workers-multicloud` suites run on; [infraweave-lab.md](../testing/infraweave-lab.md) is its
+runnable reference. The cloud roots meet it as follows:
 
 - Each stage declares `backend "local" {}`; the coordinator supplies an
   owner-private state path, `TF_DATA_DIR`, plan and log per stage, with
@@ -343,7 +344,7 @@ is its runnable reference. The cloud roots meet it as follows:
   pool's `account` and `space` from onboarding, and the platform stage's
   server `image`.
 - `cluster/` outputs `cluster = {schema: 1, kind: "worker-cluster", owner,
-  batch, provider, id, name, endpoint, ca_certificate, owned, inventory}`. The
+  suite, provider, id, name, endpoint, ca_certificate, owned, inventory}`. The
   coordinator requires the explicit cluster's provider ID from the mapping
   above and a verified TLS handshake with `endpoint` before `deployment/`.
 - `deployment/` outputs `hosting` exactly as specified above; its owner, TTL,

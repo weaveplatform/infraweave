@@ -318,7 +318,7 @@ the annotation through `serviceAccount.annotations`; a
 principal identifier alone gets access tokens but no ID token. Each
 process reads the metadata server at `169.254.169.254:80`, which a
 network policy must admit, and refreshes its AWS session hourly.
-`test/terraform/platform/google`, `workers-identity/aws` and
+`test/terraform/cloud/google`, `workers-identity/aws` and
 `workers-identity/azure` create this trust for the lab.
 
 ### Hosting across AWS and Azure
@@ -393,7 +393,7 @@ reachable from Entra ID, which a run's federation already needs. Which
 of `aws` and `platform` the AWS reference deployment uses is settled by
 the real-cloud proof (RV-30); both ship, and `aws` is the default the
 module documents.
-`test/terraform/platform/workers-identity/aws` and
+`test/terraform/cloud/workers-identity/aws` and
 `workers-identity/azure` create the cross-cloud trust for the lab.
 
 ### Worker hosting subset
@@ -405,7 +405,7 @@ chart/config/CRD/secret-reference contract is [worker pool contracts](../../impl
 The [managed Kubernetes hosting contract](../../implementation/worker-hosting-contracts.md)
 settles shared semantic inputs/outputs, explicit cloud IDs, secret transport,
 managed-profile compatibility and cleanup ownership. Every cloud delivery ships
-its `test/terraform/platform/workers/{aws,azure,google}` acceptance root calling the
+its `test/terraform/cloud/workers/{aws,azure,google}` acceptance root calling the
 shared module in the same PR; modules alone do not complete cloud delivery.
 Cluster infrastructure and worker deployment use separate state so finalizers,
 protocol deregistration and ownership release finish before cluster teardown.
@@ -427,8 +427,8 @@ work, rather than becoming prerequisites of worker hosting. Keep published
 runner CLIs and explicit version overrides; Terraform acceptance infrastructure
 is not a replacement tool-image build.
 
-Local Kubernetes infrastructure extends `test/terraform/lab`; real-cloud roots
-are `test/terraform/platform/workers/{aws,azure,google}`. Retain isolated owner/state,
+Local Kubernetes infrastructure extends `test/terraform/dockerservices`; real-cloud roots
+are `test/terraform/cloud/workers/{aws,azure,google}`. Retain isolated owner/state,
 exact version evidence and destroy plus real cloud absence checks, including
 another owner's survival. k3s success cannot stand in for managed-cloud proof.
 

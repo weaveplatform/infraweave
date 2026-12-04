@@ -1,13 +1,12 @@
 # Multicloud workers
 
-Status: target strategy, owned by ACC-04 #1047 and HOST-06 #759; today `workers-multicloud` exists as a `labctl.py` batch on dispatch and has never run.
-
 ## What it proves
 
-That one platform scenario serves pools on EKS, AKS and GKE at the same
-time. ACC-04 delivers the suite: the same scenario on each cloud,
-concurrently, with one cloud's pool unavailable leaving its work queued
-while the others complete. HOST-06 adds the product proof on top:
+That one cloud deployment serves pools on EKS, AKS and GKE at the same
+time. The `workers-multicloud` suite runs the same scenario on each
+cloud, concurrently, with one cloud's pool unavailable leaving its work
+queued while the others complete. The HOST-06 product proof builds on
+it:
 
 - the operator API grants the test organization four private workers,
   and the unchanged Business default of three refuses a fourth;
@@ -23,22 +22,24 @@ while the others complete. HOST-06 adds the product proof on top:
 
 ## Trigger and cadence
 
-Weekly on a schedule and before every release, approved once by a
-maintainer. On dispatch.
+Weekly on a schedule, approved once by a maintainer, and skipped when
+nothing the suite covers changed since its last pass. Before every
+release and on dispatch, it always runs.
 
 ## Selection
 
 | Where | What runs |
 |---|---|
-| Pull request, merge queue | never |
-| Nightly | nothing |
-| Weekly, release | `workers-multicloud` |
+| Pull request | never |
+| Push to `main`, nightly | nothing |
+| Weekly when changed, release, dispatch | `workers-multicloud` |
 
 ## Platform and prerequisites
 
-The `cloudplatform` applies the platform scenario in the cloud the suite
-file names (`aws` today), then all three clouds' `platform/workers/<cloud>`
-stages in parallel: `cluster/`, a TLS check, `deployment/`. Everything in
+The `multicloud` platform applies the cloud deployment,
+`test/terraform/cloud/<cloud>`, in the cloud the suite file's `hostCloud`
+names (`aws`), then all three clouds' `cloud/workers/<cloud>` stages in
+parallel: `cluster/`, a TLS check, `deployment/`. Everything in
 [managed-cloud-platform.md](managed-cloud-platform.md#platform-and-prerequisites)
 applies to each cloud. Bounds: parallelism 3, a 300-minute TTL, pool
 capacity 4 and 16 vCPUs of headroom per cloud. No cloud is optional.
@@ -51,9 +52,10 @@ infraweave-lab run workers-multicloud --fips
 
 ## System under test
 
-The deployed platform scenario at its public URL, with the EKS, AKS and
-GKE pools attached concurrently under one owner. Sign-in goes through
-the lab's Dex, and each run gets one run space under the root space.
+The cloud deployment at its public URL, with the EKS, AKS and GKE pools
+attached concurrently under one owner. Onboarding alone signs in through
+the runner's Dex, over the tunnel, and writes the tenants' key files; scenarios authenticate with those
+key files and create everything in the run space.
 
 ## Evidence
 
@@ -61,10 +63,15 @@ The redacted review, result and cleanup records, each run's pool, worker
 and cluster, provider deliveries, cloud resource inventories and the
 post-destroy absence checks, at exact revisions and image and chart pins.
 
+The coverage the platform copies out of the server's containers and the
+workers' Pods before destroying them merges into `main`'s coverage
+baseline.
+
 ## Cleanup and readback
 
-Per cloud, in parallel: `deployment/`, then `cluster/`, then owner
-readback; the platform last. A failed cleanup fails the run.
+Per cloud, in parallel: coverage copied out, `deployment/`, then
+`cluster/`, then owner readback; the cloud deployment last. A failed
+cleanup fails the run.
 
 ## Pass, skip and fail rules
 
@@ -78,11 +85,14 @@ readback; the platform last. A failed cleanup fails the run.
 
 ## Cost and approval
 
-Billable: the platform scenario and three clusters for up to 300
+Billable: the cloud deployment and three clusters for up to 300
 minutes. The `workers-cloud` environment's required reviewers approve
 each run once.
 
 ## Owning tickets
 
-- ACC-04 #1047: the suite and its deployed scenarios.
-- HOST-06 #759: the product proof, blocked by #1047.
+- #1028: the `multicloud` platform and the `workers-multicloud` suite on
+  the deployed target. It is frozen until #1033 has landed and `main` is
+  green; its open questions are in
+  [managed-cloud-platform.md](managed-cloud-platform.md#open-questions-before-1028-starts).
+- HOST-06 #759: the product proof, which builds on #1028.

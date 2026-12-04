@@ -1,13 +1,13 @@
 <mxfile host="localhost">
-  <diagram id="multicloud-worker-batch" name="Concurrent three-cloud worker batch">
-    <mxGraphModel dx="1732" dy="913" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1590" pageHeight="900" background="#161823" math="0" shadow="0" adaptiveColors="none">
+  <diagram id="workers-multicloud" name="Concurrent three-cloud workers suite">
+    <mxGraphModel dx="4156" dy="2192" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1590" pageHeight="900" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="Concurrent three-cloud worker batch" vertex="1">
+        <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="Concurrent three-cloud workers suite" vertex="1">
           <mxGeometry height="24" width="1530" x="30" y="24" as="geometry" />
         </mxCell>
-        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="One platform scenario, in the cloud the batch chooses, serves pools on EKS, AKS and GKE at the same time. The batch provisions all three clouds in parallel, runs real work on every pool, disrupts one cloud without falling back, and publishes redacted evidence before verified cleanup." vertex="1">
+        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="One platform scenario, in the cloud the suite chooses, serves pools on EKS, AKS and GKE at the same time. The suite provisions all three clouds in parallel, runs real work on every pool, disrupts one cloud without falling back, and publishes redacted evidence before verified cleanup." vertex="1">
           <mxGeometry height="32" width="1530" x="30" y="52" as="geometry" />
         </mxCell>
         <mxCell id="flow" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#64748b;strokeWidth=1.2;dashed=1;" value="" vertex="1">
@@ -22,7 +22,7 @@
         <mxCell id="s0-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">
           <mxGeometry height="8" width="8" x="50" y="189" as="geometry" />
         </mxCell>
-        <mxCell id="s1" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="2 · platform/&amp;lt;cloud&amp;gt; in the chosen cloud: one platform under one owner" vertex="1">
+        <mxCell id="s1" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="2 · cloud/&amp;lt;cloud&amp;gt; in the chosen cloud: one platform under one owner" vertex="1">
           <mxGeometry height="50" width="330" x="66" y="232" as="geometry" />
         </mxCell>
         <mxCell id="s1-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">
@@ -392,7 +392,7 @@
         <mxCell id="lg4" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#64748b;dashed=1;" value="" vertex="1">
           <mxGeometry height="14" width="16" x="728" y="860" as="geometry" />
         </mxCell>
-        <mxCell id="lg4t" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="Lab tooling" vertex="1">
+        <mxCell id="lg4t" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="infraweave-lab" vertex="1">
           <mxGeometry height="16" width="78" x="756" y="860" as="geometry" />
         </mxCell>
         <mxCell id="lg5" edge="1" parent="1" style="endArrow=block;endFill=1;endSize=5;strokeColor=#2ee6c5;strokeWidth=1.6;" value="">
