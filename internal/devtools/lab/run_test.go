@@ -101,6 +101,35 @@ func runWith(t *testing.T, tl tools, args ...string) (string, string, int) {
 	return out.String(), errOut.String(), code
 }
 
+func TestUnitVCSMissingProviderPrerequisitesAreRecorded(t *testing.T) {
+	tl, fake := labTools(t, repository(t))
+	for _, tt := range []struct {
+		provider, missing string
+		skip              bool
+	}{
+		{provider: "github", missing: "VCS_GITHUB_ADMIN_TOKEN"},
+		{provider: "bitbucket-dc", missing: "VCS_BITBUCKET_DC_LICENSE", skip: true},
+	} {
+		t.Run(tt.provider, func(t *testing.T) {
+			directory := filepath.Join(t.TempDir(), "vcs")
+			out, errOut, exit := runWith(t, tl, "run", "vcs", "--provider", tt.provider,
+				"--features", "features/vcs/sources.feature", "--directory", directory)
+			if (exit == 0) != tt.skip || !strings.Contains(out, `"passed":false`) || !strings.Contains(out, tt.missing) {
+				t.Fatalf("run exit %d, result %s, error %s", exit, out, errOut)
+			}
+			if strings.Contains(out, `"skipped":true`) != tt.skip {
+				t.Errorf("run did not record the expected skip: %s", out)
+			}
+			if _, err := os.Stat(filepath.Join(directory, "deployment.json")); !os.IsNotExist(err) {
+				t.Errorf("preflight unexpectedly started a deployment: %v", err)
+			}
+		})
+	}
+	if len(fake.tests) != 0 {
+		t.Error("preflight invoked tests without the provider's credentials")
+	}
+}
+
 func TestUnitRunNativeDefaultsToAllPackages(t *testing.T) {
 	tl, goTool := labTools(t, repository(t))
 	if _, out, exit := runWith(t, tl, "run", "native"); exit != 0 {

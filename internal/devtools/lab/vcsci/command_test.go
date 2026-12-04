@@ -2,14 +2,99 @@ package vcsci
 
 import (
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
+
+func TestUnitVCSNightlyWithTheSameRevisionReportsNothingToRun(t *testing.T) {
+	root, err := filepath.Abs("../../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	git := exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD")
+	git.Dir = root
+	actual, err := git.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path != "/repos/weave/infraweave/actions/workflows/vcs-lab.yml/runs" ||
+			req.URL.Query().Get("event") != "schedule" || req.URL.Query().Get("branch") != "main" || req.URL.Query().Get("status") != "success" {
+			t.Errorf("nightly selection queried %s", req.URL)
+		}
+		if req.Header.Get("Authorization") != "Bearer fixture-token" {
+			t.Error("nightly selection omitted the workflow token")
+		}
+		_, _ = fmt.Fprintf(w, `{"workflow_runs":[{"head_sha":%q}]}`, strings.TrimSpace(string(actual)))
+	}))
+	t.Cleanup(server.Close)
+	dir := t.TempDir()
+	output, summary := filepath.Join(dir, "output"), filepath.Join(dir, "summary")
+	env := map[string]string{
+		"GITHUB_OUTPUT": output, "GITHUB_STEP_SUMMARY": summary, "GITHUB_EVENT_NAME": "schedule",
+		"GITHUB_REPOSITORY": "weave/infraweave", "GITHUB_API_URL": server.URL, "GH_TOKEN": "fixture-token",
+	}
+	if err := planRun(t.Context(), root, "all", func(key string) string { return env[key] }); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{output: "run=false", summary: "No covered VCS inputs changed"} {
+		data, err := repofiles.Read(t, name)
+		if err != nil || !strings.Contains(string(data), want) {
+			t.Fatalf("nightly output is %q, %v, want %q", data, err, want)
+		}
+	}
+}
+
+func TestUnitFailedVCSRunOpensOrCommentsOnItsIssue(t *testing.T) {
+	for _, issueExists := range []bool{false, true} {
+		t.Run(fmt.Sprint(issueExists), func(t *testing.T) {
+			var posted atomic.Bool
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				const issues = "/repos/weave/infraweave/issues"
+				switch {
+				case req.Method == http.MethodGet && req.URL.Path == issues:
+					if issueExists {
+						_, _ = fmt.Fprint(w, `[{"title":"vcs-lab failed on gitlab","number":42}]`)
+						return
+					}
+					_, _ = fmt.Fprint(w, `[]`)
+				case req.Method == http.MethodPost && (req.URL.Path == issues && !issueExists || req.URL.Path == issues+"/42/comments" && issueExists):
+					posted.Store(true)
+					w.WriteHeader(http.StatusCreated)
+					_, _ = fmt.Fprint(w, `{}`)
+				default:
+					t.Errorf("unexpected issue request %s %s", req.Method, req.URL.Path)
+					w.WriteHeader(http.StatusBadRequest)
+				}
+			}))
+			t.Cleanup(server.Close)
+			dir := t.TempDir()
+			summary := filepath.Join(dir, "summary")
+			env := map[string]string{
+				"GITHUB_REPOSITORY": "weave/infraweave", "GITHUB_API_URL": server.URL,
+				"GH_TOKEN": "fixture-token", "GITHUB_STEP_SUMMARY": summary,
+			}
+			if err := reportRun(t.Context(), "gitlab", dir, "failure", func(key string) string { return env[key] }); err == nil {
+				t.Fatal("report accepted a failed provider")
+			}
+			data, err := repofiles.Read(t, summary)
+			if err != nil || !strings.Contains(string(data), "gitlab failed") || !posted.Load() {
+				t.Errorf("summary = %q, %v, issue written = %t", data, err, posted.Load())
+			}
+		})
+	}
+}
 
 func TestUnitVCSDispatchSelectsEvenWithoutANightlyBaseline(t *testing.T) {
 	output := filepath.Join(t.TempDir(), "output")
@@ -17,7 +102,7 @@ func TestUnitVCSDispatchSelectsEvenWithoutANightlyBaseline(t *testing.T) {
 	if err := planRun(t.Context(), t.TempDir(), "gitlab", func(key string) string { return env[key] }); err != nil {
 		t.Fatal(err)
 	}
-	content, err := os.ReadFile(output)
+	content, err := repofiles.Read(t, output)
 	if err != nil || !strings.Contains(string(content), "run=true\nproviders=[\"gitlab\"]\nterraform=") {
 		t.Fatalf("dispatch produced %q, %v", content, err)
 	}

@@ -9,9 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
@@ -22,8 +24,8 @@ import (
 )
 
 const (
-	origin   = "https://localhost:7990"
-	keystore = "bitbucket.p12"
+	defaultPort = 7990
+	keystore    = "bitbucket.p12"
 )
 
 var errBitbucket = errors.New("Bitbucket Data Center") //nolint:staticcheck // the provider's name is a proper noun
@@ -33,6 +35,7 @@ type Settings struct {
 	Docker, License string
 	Runner          command.Runner
 	Env             []string
+	Port            uint16
 }
 
 // Provider owns a Bitbucket instance, its certificate and administrator.
@@ -40,6 +43,7 @@ type Provider struct {
 	*localcontainer.Container
 	settings  Settings
 	directory string
+	origin    string
 	password  string
 }
 
@@ -55,7 +59,14 @@ func New(r platform.Run, s Settings) (*Provider, error) {
 	if s.Env == nil {
 		s.Env = os.Environ()
 	}
-	return &Provider{Container: container, settings: s, directory: filepath.Join(r.Directory, "bitbucket-tls")}, nil
+	if s.Port == 0 {
+		s.Port = defaultPort
+	}
+	port := strconv.Itoa(int(s.Port))
+	return &Provider{
+		Container: container, settings: s, directory: filepath.Join(r.Directory, "bitbucket-tls"),
+		origin: "https://" + net.JoinHostPort("localhost", port),
+	}, nil
 }
 
 // Check verifies the pinned image's keystore tool is present.
@@ -92,12 +103,13 @@ func (p *Provider) Up(ctx context.Context) error {
 	}
 	env = append(append([]string(nil), p.settings.Env...), "SERVER_SSL_KEY_STORE_PASSWORD="+pass,
 		"SERVER_SSL_KEY_PASSWORD="+pass, "SETUP_LICENSE="+p.settings.License, "SETUP_SYSADMIN_PASSWORD="+p.password)
-	if err := p.Container.Up(ctx, env, "--publish", "127.0.0.1:7990:7990",
+	port := strconv.Itoa(int(p.settings.Port))
+	if err := p.Container.Up(ctx, env, "--publish", "127.0.0.1:"+port+":7990",
 		"--mount", "type=bind,src="+store+",dst=/opt/lab.p12,readonly",
 		"--env", "SERVER_SSL_ENABLED=true", "--env", "SERVER_SSL_KEY_STORE=/opt/lab.p12",
 		"--env", "SERVER_SSL_KEY_STORE_TYPE=PKCS12", "--env", "SERVER_SSL_KEY_ALIAS=bitbucket",
 		"--env", "SERVER_SSL_KEY_STORE_PASSWORD", "--env", "SERVER_SSL_KEY_PASSWORD",
-		"--env", "SEARCH_ENABLED=false", "--env", "SETUP_DISPLAYNAME=infraweave lab", "--env", "SETUP_BASEURL="+origin,
+		"--env", "SEARCH_ENABLED=false", "--env", "SETUP_DISPLAYNAME=infraweave lab", "--env", "SETUP_BASEURL="+p.origin,
 		"--env", "SETUP_LICENSE", "--env", "SETUP_SYSADMIN_USERNAME=admin", "--env", "SETUP_SYSADMIN_PASSWORD",
 		"--env", "SETUP_SYSADMIN_DISPLAYNAME=infraweave lab", "--env", "SETUP_SYSADMIN_EMAILADDRESS=lab@infraweave.invalid",
 		deps.ImageBitbucketDC,
@@ -124,7 +136,7 @@ func (p *Provider) ready(ctx context.Context) error {
 	defer client.CloseIdleConnections()
 	bounded, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	return waitRunning(bounded, client, origin+"/status", 5*time.Second)
+	return waitRunning(bounded, client, p.origin+"/status", 5*time.Second)
 }
 
 func waitRunning(ctx context.Context, client *http.Client, endpoint string, interval time.Duration) error {
@@ -157,7 +169,7 @@ func waitRunning(ctx context.Context, client *http.Client, endpoint string, inte
 func (p *Provider) RepositoryEnv() []string {
 	ca := filepath.Join(p.directory, pki.CA)
 	return []string{
-		"TF_VAR_host=" + origin, "TF_VAR_ca_file=" + ca,
+		"TF_VAR_host=" + p.origin, "TF_VAR_ca_file=" + ca,
 		"TF_VAR_admin_password=" + p.password, "SEED_USER=admin", "SEED_TOKEN=" + p.password,
 		"GIT_SSL_CAINFO=" + ca, "INFRAWEAVE_TEST_VCS_CA_FILE=" + ca,
 	}

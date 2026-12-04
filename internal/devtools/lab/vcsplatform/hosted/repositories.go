@@ -28,6 +28,7 @@ type Repositories struct {
 	list, remove, purge *url.URL
 	user, token         string
 	decode              func(*http.Response) ([]repository, string, error)
+	client              *http.Client
 }
 
 // GitHubRepos reads and removes repositories of one GitHub organization.
@@ -125,9 +126,12 @@ func (r *Repositories) request(ctx context.Context, method string, endpoint *url
 		req.SetBasicAuth(r.user, r.token)
 	}
 	req.Header.Set("Accept", "application/json")
-	client := http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
-		return http.ErrUseLastResponse
-	}}
+	client := r.client
+	if client == nil {
+		client = &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		}}
+	}
 	response, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s request failed", errRepository, method)

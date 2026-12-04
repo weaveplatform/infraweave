@@ -9,9 +9,10 @@ import (
 	"strings"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/azuredevops"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/bitbucketcloud"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/bitbucketdc"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/github"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/hosted"
 	"github.com/weaveplatform/infraweave/test/lab/evidence"
 )
 
@@ -94,10 +95,10 @@ func githubService(r platform.Run, s Settings) (Provider, error) {
 }
 
 func bitbucketCloudService(r platform.Run, s Settings) (Provider, error) {
-	repos := hosted.BitbucketRepos(providerValue(s.Env, "LAB_BITBUCKET_CLOUD_WORKSPACE"),
-		providerValue(s.Env, "LAB_BITBUCKET_CLOUD_PROJECT_KEY"), providerValue(s.Env, "LAB_BITBUCKET_CLOUD_EMAIL"),
-		providerValue(s.Env, "LAB_BITBUCKET_CLOUD_API_TOKEN"))
-	return &hosted.Provider{Tunnel: hosted.NewTunnel(r.Directory, nil), Repositories: repos}, nil
+	return bitbucketcloud.New(r.Directory, bitbucketcloud.Settings{
+		Workspace: providerValue(s.Env, "LAB_BITBUCKET_CLOUD_WORKSPACE"), Project: providerValue(s.Env, "LAB_BITBUCKET_CLOUD_PROJECT_KEY"),
+		Email: providerValue(s.Env, "LAB_BITBUCKET_CLOUD_EMAIL"), Token: providerValue(s.Env, "LAB_BITBUCKET_CLOUD_API_TOKEN"),
+	}), nil
 }
 
 func bitbucketDCService(r platform.Run, s Settings) (Provider, error) {
@@ -111,12 +112,14 @@ func bitbucketDCService(r platform.Run, s Settings) (Provider, error) {
 }
 
 func azureDevOpsService(r platform.Run, s Settings) (Provider, error) {
-	repos, err := hosted.AzureRepos(providerValue(s.Env, "LAB_AZURE_DEVOPS_ORGANIZATION_URL"),
-		providerValue(s.Env, "LAB_AZURE_DEVOPS_PROJECT"), providerValue(s.Env, "LAB_AZURE_DEVOPS_PAT"))
+	fixture, err := azuredevops.New(r.Directory, azuredevops.Settings{
+		Organization: providerValue(s.Env, "LAB_AZURE_DEVOPS_ORGANIZATION_URL"),
+		Project:      providerValue(s.Env, "LAB_AZURE_DEVOPS_PROJECT"), Token: providerValue(s.Env, "LAB_AZURE_DEVOPS_PAT"),
+	})
 	if err != nil {
-		return nil, fmt.Errorf("configure Azure DevOps repository scope: %w", err)
+		return nil, fmt.Errorf("construct hosted provider fixture: %w", err)
 	}
-	return &hosted.Provider{Tunnel: hosted.NewTunnel(r.Directory, nil), Repositories: repos}, nil
+	return fixture, nil
 }
 
 func (p provider) environment(name string, base, optional []string, redactor *evidence.Redactor) ([]string, error) {

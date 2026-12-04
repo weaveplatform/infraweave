@@ -112,20 +112,20 @@ jobs:
         env:
           INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
           INFRAWEAVE_ACCEPT_PROGRESS: '1'
-          LAB_GITHUB_ORGANIZATION: ${{ secrets.VCS_GITHUB_ORGANIZATION }}
-          LAB_GITHUB_ADMIN_TOKEN: ${{ secrets.VCS_GITHUB_ADMIN_TOKEN }}
-          LAB_GITHUB_APP_ID: ${{ secrets.VCS_GITHUB_APP_ID }}
-          LAB_GITHUB_APP_PRIVATE_KEY: ${{ secrets.VCS_GITHUB_APP_PRIVATE_KEY }}
-          LAB_GITHUB_HOOK_READY: ${{ vars.VCS_GITHUB_HOOK_READY }}
-          LAB_GITHUB_HOOK_PARKED_URL: ${{ vars.VCS_GITHUB_HOOK_PARKED_URL }}
-          LAB_BITBUCKET_CLOUD_WORKSPACE: ${{ secrets.VCS_BITBUCKET_CLOUD_WORKSPACE }}
-          LAB_BITBUCKET_CLOUD_PROJECT_KEY: ${{ secrets.VCS_BITBUCKET_CLOUD_PROJECT_KEY }}
-          LAB_BITBUCKET_CLOUD_EMAIL: ${{ secrets.VCS_BITBUCKET_CLOUD_EMAIL }}
-          LAB_BITBUCKET_CLOUD_API_TOKEN: ${{ secrets.VCS_BITBUCKET_CLOUD_API_TOKEN }}
-          LAB_AZURE_DEVOPS_ORGANIZATION_URL: ${{ secrets.VCS_AZURE_DEVOPS_ORGANIZATION_URL }}
-          LAB_AZURE_DEVOPS_PROJECT: ${{ secrets.VCS_AZURE_DEVOPS_PROJECT }}
-          LAB_AZURE_DEVOPS_PAT: ${{ secrets.VCS_AZURE_DEVOPS_PAT }}
-          LAB_BITBUCKET_DC_LICENSE: ${{ secrets.VCS_BITBUCKET_DC_LICENSE }}
+          LAB_GITHUB_ORGANIZATION: ${{ matrix.provider == 'github' && secrets.VCS_GITHUB_ORGANIZATION || '' }}
+          LAB_GITHUB_ADMIN_TOKEN: ${{ matrix.provider == 'github' && secrets.VCS_GITHUB_ADMIN_TOKEN || '' }}
+          LAB_GITHUB_APP_ID: ${{ matrix.provider == 'github' && secrets.VCS_GITHUB_APP_ID || '' }}
+          LAB_GITHUB_APP_PRIVATE_KEY: ${{ matrix.provider == 'github' && secrets.VCS_GITHUB_APP_PRIVATE_KEY || '' }}
+          LAB_GITHUB_HOOK_READY: ${{ matrix.provider == 'github' && vars.VCS_GITHUB_HOOK_READY || '' }}
+          LAB_GITHUB_HOOK_PARKED_URL: ${{ matrix.provider == 'github' && vars.VCS_GITHUB_HOOK_PARKED_URL || '' }}
+          LAB_BITBUCKET_CLOUD_WORKSPACE: ${{ matrix.provider == 'bitbucket-cloud' && secrets.VCS_BITBUCKET_CLOUD_WORKSPACE || '' }}
+          LAB_BITBUCKET_CLOUD_PROJECT_KEY: ${{ matrix.provider == 'bitbucket-cloud' && secrets.VCS_BITBUCKET_CLOUD_PROJECT_KEY || '' }}
+          LAB_BITBUCKET_CLOUD_EMAIL: ${{ matrix.provider == 'bitbucket-cloud' && secrets.VCS_BITBUCKET_CLOUD_EMAIL || '' }}
+          LAB_BITBUCKET_CLOUD_API_TOKEN: ${{ matrix.provider == 'bitbucket-cloud' && secrets.VCS_BITBUCKET_CLOUD_API_TOKEN || '' }}
+          LAB_AZURE_DEVOPS_ORGANIZATION_URL: ${{ matrix.provider == 'azure-devops' && secrets.VCS_AZURE_DEVOPS_ORGANIZATION_URL || '' }}
+          LAB_AZURE_DEVOPS_PROJECT: ${{ matrix.provider == 'azure-devops' && secrets.VCS_AZURE_DEVOPS_PROJECT || '' }}
+          LAB_AZURE_DEVOPS_PAT: ${{ matrix.provider == 'azure-devops' && secrets.VCS_AZURE_DEVOPS_PAT || '' }}
+          LAB_BITBUCKET_DC_LICENSE: ${{ matrix.provider == 'bitbucket-dc' && secrets.VCS_BITBUCKET_DC_LICENSE || '' }}
         run: '"$RUNNER_TEMP/infraweave-lab" run vcs --provider "$PROVIDER" --directory "$RUNNER_TEMP/vcs-provider"'
 
       - name: Upload VCS run evidence

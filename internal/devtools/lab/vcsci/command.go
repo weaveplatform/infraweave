@@ -22,7 +22,7 @@ func NewCommand(root func() (string, error)) *cobra.Command {
 	cmd.AddCommand(&cobra.Command{
 		Use:     "plan <provider|all>",
 		Short:   "Select the VCS workflow's providers",
-		Long:    "plan writes the provider matrix and Terraform pin to GITHUB_OUTPUT. A schedule compares the checkout with the last completed nightly VCS coverage run on main. A dispatch always runs the selected providers.",
+		Long:    "plan writes the provider matrix and Terraform pin to GITHUB_OUTPUT. A schedule compares the checkout with the last successful nightly run on main. A dispatch always runs the selected providers.",
 		Example: "  infraweave-lab vcs plan all",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

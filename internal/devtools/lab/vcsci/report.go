@@ -2,6 +2,7 @@ package vcsci
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -80,7 +81,8 @@ func mergeCoverage(ctx context.Context, artifacts, output, revision string) erro
 		if err := journal.ReadJSON(file, &result); err != nil {
 			return fmt.Errorf("read %s coverage result: %w", provider, err)
 		}
-		usable := result.Passed && result.Cleanup != nil && !result.Skipped
+		var cleanup journal.Cleanup
+		usable := result.Passed && !result.Skipped && result.Cleanup != nil && json.Unmarshal(*result.Cleanup, &cleanup) == nil && cleanup.Passed
 		optionalSkip := provider == "bitbucket-dc" && result.Skipped && !result.Passed
 		valid := usable || optionalSkip
 		if result.Revision != revision || result.Dirty || !valid {

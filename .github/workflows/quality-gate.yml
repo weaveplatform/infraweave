@@ -1307,8 +1307,9 @@ jobs:
             args+=(-previous "$RUNNER_TEMP/baseline/profiles" -base "$BASELINE")
           fi
           vcs="$RUNNER_TEMP/vcs-coverage"
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/vcs-lab.yml/runs?event=schedule&branch=main&status=success&per_page=30" \
-            --jq '.workflow_runs[] | "\(.id) \(.head_sha)"' || true)
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=vcs-coverage&per_page=30" \
+            --jq '.artifacts | sort_by(.created_at) | reverse | .[] | select(.expired == false) | .workflow_run |
+                  select(.head_branch == "main" and .head_repository_id == .repository_id) | "\(.id) \(.head_sha)"' || true)
           while read -r id revision; do
             if [[ -z "$id" || ! "$revision" =~ ^[a-f0-9]{40}$ ]] || ! git merge-base --is-ancestor "$revision" HEAD; then
               continue

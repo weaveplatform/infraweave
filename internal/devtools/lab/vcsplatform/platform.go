@@ -251,6 +251,14 @@ func (p *Platform) ScenarioEnvironment(owner string) []string {
 	return nil
 }
 
+// ScenarioRedactor removes the run's private provider inputs from published logs.
+func (p *Platform) ScenarioRedactor(owner string) *evidence.Redactor {
+	if r := p.deployment(owner); r != nil && r.stage != nil {
+		return r.stage.stage.Redactor
+	}
+	return nil
+}
+
 // Attach adds the VCS delivery configuration to the Docker service manifest.
 func (p *Platform) Attach(ctx context.Context, j journal.Deployment) (deployment.Deployment, error) {
 	d, err := p.settings.Local.Attach(ctx, j)

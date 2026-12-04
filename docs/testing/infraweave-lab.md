@@ -354,7 +354,9 @@ names the changed paths. The per-feature coverage is merged back into
 `cover/accept`, so its totals equal an unrecorded run's.
 
 `run vcs --provider <name>` provisions one local Docker services deployment
-and the provider's repositories. Its process tests check the provider's source
+and the provider's repositories. Without `--directory`, it creates a fresh
+directory under `test/acceptance/out/lab/vcs/`, preserving earlier runs for
+cleanup. Its process tests check the provider's source
 contract before starting the `@vcs-lab` features. Each feature runs in its own
 process, with the source checks before the webhook and feedback tests that
 push changes. The run collects their coverage and uses its journal to resume
@@ -375,8 +377,8 @@ workflow context from the runner's environment.
 #### `infraweave-lab vcs plan`
 
 `plan <provider|all>` writes the provider matrix and Terraform pin to
-`GITHUB_OUTPUT`. A scheduled plan compares against the last nightly that
-produced coverage, and reports when no covered input changed. Dispatch
+`GITHUB_OUTPUT`. A scheduled plan compares against the last successful
+nightly and reports when no covered input changed. Dispatch
 selects the requested provider or every provider.
 
 #### `infraweave-lab vcs report`

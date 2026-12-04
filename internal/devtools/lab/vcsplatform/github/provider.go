@@ -16,6 +16,7 @@ type Provider struct {
 	*hosted.Provider
 	directory string
 	getenv    func(string) string
+	hooks     githubapp.Hooks
 }
 
 // New binds the provider and its App to this deployment's directory.
@@ -25,7 +26,7 @@ func New(directory string, getenv func(string) string) *Provider {
 			Tunnel:       hosted.NewTunnel(directory, nil),
 			Repositories: hosted.GitHubRepos(getenv("LAB_GITHUB_ORGANIZATION"), getenv("LAB_GITHUB_ADMIN_TOKEN")),
 		},
-		directory: directory, getenv: getenv,
+		directory: directory, getenv: getenv, hooks: githubapp.NewAppHooks,
 	}
 }
 
@@ -35,10 +36,14 @@ func (p *Provider) Check(ctx context.Context) error {
 	if err := p.Tunnel.Check(ctx); err != nil {
 		return fmt.Errorf("check GitHub delivery: %w", err)
 	}
+	return p.checkApp(ctx)
+}
+
+func (p *Provider) checkApp(ctx context.Context) error {
 	if err := githubapp.Check(p.getenv); err != nil {
 		return fmt.Errorf("check the dedicated App's attestation: %w", err)
 	}
-	hooks, err := githubapp.NewAppHooks(p.getenv(githubapp.EnvAppID), []byte(p.getenv(githubapp.EnvAppKey)))
+	hooks, err := p.hooks(p.getenv(githubapp.EnvAppID), []byte(p.getenv(githubapp.EnvAppKey)))
 	if err != nil {
 		return fmt.Errorf("configure the App's hook client: %w", err)
 	}
@@ -63,7 +68,7 @@ func (p *Provider) Manifest(vcs *deployment.VCSLab) {
 
 // RestoreHooks restores any App hook lease a failed scenario left behind.
 func (p *Provider) RestoreHooks(ctx context.Context) error {
-	if err := githubapp.RestoreAll(ctx, filepath.Join(p.directory, "hooks"), githubapp.NewAppHooks,
+	if err := githubapp.RestoreAll(ctx, filepath.Join(p.directory, "hooks"), p.hooks,
 		p.getenv(githubapp.EnvAppID), []byte(p.getenv(githubapp.EnvAppKey))); err != nil {
 		return fmt.Errorf("restore the dedicated App's hooks: %w", err)
 	}

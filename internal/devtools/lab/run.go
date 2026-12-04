@@ -283,6 +283,9 @@ func (t tools) suitePlatform(c *Config, o *scenario.Options) (platform.Platform,
 		//nolint:wrapcheck // the caller adds the suite name to the registry's error
 		return t.platforms(c, o.Root).Lookup(o.Platform)
 	}
+	if o.Suite.Platform != suite.PlatformVCS {
+		return nil, fmt.Errorf("%w: the vcs platform runs the vcs suite", ErrRun)
+	}
 	if c.Run.Provider == "" {
 		return nil, fmt.Errorf("%w: --provider is required for the vcs platform", ErrRun)
 	}
@@ -397,6 +400,16 @@ func module(file string) string {
 func runDirectory(root, named, suiteName string) (string, error) {
 	if named == "" {
 		dir := filepath.Join(root, filepath.FromSlash(DefaultRunDirectory), suiteName)
+		if suiteName == "vcs" {
+			if err := mkdir(dir); err != nil {
+				return "", err
+			}
+			run, err := os.MkdirTemp(dir, "run-")
+			if err != nil {
+				return "", fmt.Errorf("%w: create VCS run in %s: %w", ErrRun, dir, err)
+			}
+			return run, nil
+		}
 		if err := os.RemoveAll(dir); err != nil {
 			return "", fmt.Errorf("%w: empty %s: %w", ErrRun, dir, err)
 		}

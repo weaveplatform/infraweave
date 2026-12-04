@@ -21,9 +21,10 @@ import (
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
-const baselineArtifact = "vcs-coverage"
-
-var commit = regexp.MustCompile(`^[a-f0-9]{40}$`)
+var (
+	commit = regexp.MustCompile(`^[a-f0-9]{40}$`)
+	vcsTag = regexp.MustCompile(`(?m)^[\t ]*(?:@\S+[\t ]+)*@vcs-lab(?:[\t ]|$)`)
+)
 
 func githubActions(getenv func(string) string) (*github.Client, string, string, error) {
 	owner, repo, ok := strings.Cut(getenv("GITHUB_REPOSITORY"), "/")
@@ -31,7 +32,11 @@ func githubActions(getenv func(string) string) (*github.Client, string, string, 
 	if !ok || owner == "" || repo == "" || token == "" {
 		return nil, "", "", fmt.Errorf("%w: GITHUB_REPOSITORY and GH_TOKEN are required", errWorkflow)
 	}
-	client, err := github.NewClient(github.WithHTTPClient(&http.Client{Timeout: 20 * time.Second}), github.WithAuthToken(token))
+	options := []github.ClientOptionsFunc{github.WithHTTPClient(&http.Client{Timeout: 20 * time.Second}), github.WithAuthToken(token)}
+	if api := getenv("GITHUB_API_URL"); api != "" {
+		options = append(options, github.WithURLs(&api, &api))
+	}
+	client, err := github.NewClient(options...)
 	if err != nil {
 		return nil, "", "", fmt.Errorf("configure VCS workflow's GitHub client: %w", err)
 	}
@@ -82,19 +87,13 @@ func lastNightly(ctx context.Context, getenv func(string) string) (string, error
 		return "", err
 	}
 	runs, _, err := client.Actions.ListWorkflowRunsByFileName(ctx, owner, repo, "vcs-lab.yml", &github.ListWorkflowRunsOptions{
-		Branch: "main", Event: "schedule", Status: "success", ListOptions: github.ListOptions{PerPage: 30},
+		Branch: "main", Event: "schedule", Status: "success", ListOptions: github.ListOptions{PerPage: 1},
 	})
 	if err != nil {
 		return "", fmt.Errorf("find previous VCS workflow: %w", err)
 	}
-	for _, run := range runs.WorkflowRuns {
-		artifacts, _, err := client.Actions.ListWorkflowRunArtifacts(ctx, owner, repo, run.GetID(), &github.ListOptions{PerPage: 30})
-		if err != nil {
-			return "", fmt.Errorf("find previous VCS coverage: %w", err)
-		}
-		if slices.ContainsFunc(artifacts.Artifacts, func(artifact *github.Artifact) bool { return artifact.GetName() == baselineArtifact }) {
-			return run.GetHeadSHA(), nil
-		}
+	if len(runs.WorkflowRuns) > 0 {
+		return runs.WorkflowRuns[0].GetHeadSHA(), nil
 	}
 	return "", nil
 }
@@ -135,6 +134,17 @@ func changed(ctx context.Context, root, base string) (bool, error) {
 			return true, nil
 		}
 	}
+	for _, file := range paths {
+		if !strings.HasPrefix(file, plan.AcceptanceDir+"/features/") || !strings.HasSuffix(file, ".feature") {
+			continue
+		}
+		//nolint:gosec // the argument starts with a validated commit and names a changed checkout path
+		previous := exec.CommandContext(ctx, "git", "show", base+":"+file)
+		previous.Dir = root
+		if raw, err := previous.Output(); err == nil && vcsTag.Match(raw) {
+			return true, nil
+		}
+	}
 	if !slices.ContainsFunc(paths, func(file string) bool { return strings.HasSuffix(file, ".go") }) {
 		return false, nil
 	}
@@ -153,7 +163,7 @@ func vcsInput(file string) bool {
 }
 
 func packagesChanged(ctx context.Context, root string, changed []string) (bool, error) {
-	cmd := exec.CommandContext(ctx, "go", "list", "-deps", "-f", "{{if .Module}}{{if .Module.Main}}{{.Dir}}{{end}}{{end}}",
+	cmd := exec.CommandContext(ctx, "go", "list", "-deps", "-test", "-f", "{{if .Module}}{{if .Module.Main}}{{.Dir}}{{end}}{{end}}",
 		"./cmd/infraweave", "./test/acceptance", "./internal/vcs/internal/adapters/...")
 	cmd.Dir = root
 	raw, err := cmd.Output()
