@@ -145,10 +145,10 @@ accept:
 	if [ -n "$(PACKAGES)" ] && ! grep -Fxq native <<< "$$suites"; then suites="$$suites native"; fi; \
 	if [ -z "$$suites" ]; then echo "nothing selected"; exit 0; fi; \
 	for suite in $$suites; do \
-		args=(); \
+		args=(run "$$suite"); \
 		if [ "$(ALL)" != 1 ]; then args+=(--plan "$$plan"); fi; \
 		if [ "$$suite" = native ] && [ -n "$(PACKAGES)" ]; then args+=(--packages "$(subst $(space),$(comma),$(strip $(PACKAGES)))"); fi; \
-		$(LAB) run "$$suite" "$${args[@]}" $(FULL_LAB_FLAG) $(if $(filter 1,$(FIPS)),--fips); \
+		$(LAB) "$${args[@]}" $(FULL_LAB_FLAG) $(if $(filter 1,$(FIPS)),--fips); \
 		case "$$suite" in \
 			native) ;; \
 			policies|kubernetes) \
@@ -160,10 +160,11 @@ accept:
 			*) if [ -d "$(COVER_DIR)/accept" ]; then \
 				rm -rf "$(COVER_DIR)/accept-$$suite"; mv "$(COVER_DIR)/accept" "$(COVER_DIR)/accept-$$suite"; \
 				if [ -f "$(COVER_DIR)/accept-$$suite/cucumber.json" ]; then cp "$(COVER_DIR)/accept-$$suite/cucumber.json" "$$tmp/$$suite.json"; fi; \
+			fi;; \
 			esac; \
 	done; \
 	shopt -s nullglob; reports=("$$tmp/"*.json); \
-	if [ "$${#reports[@]}" -gt 0 ]; then \
+	if [ -n "$${reports[0]:-}" ]; then \
 		mkdir -p "$(COVER_DIR)/accept"; jq -s 'add' "$${reports[@]}" > "$(COVER_DIR)/accept/cucumber.json"; \
 	fi
 
