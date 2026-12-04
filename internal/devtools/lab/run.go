@@ -22,6 +22,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/trace"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/evidence"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
@@ -32,6 +33,8 @@ import (
 type RunSettings struct {
 	// Platform runs the suite on another platform than its file names.
 	Platform string `mapstructure:"platform"`
+	// Provider selects the VCS suite's provider.
+	Provider string `mapstructure:"provider"`
 	// VCSSettings is the private webhook configuration of the VCS workflow.
 	VCSSettings string `mapstructure:"vcs-settings"`
 	// Tags narrows the suite's scenarios with a Cucumber tag expression.
@@ -154,6 +157,11 @@ func newRun(t tools) *cobra.Command {
 		"Values: path to an owner-only JSON file.\n"+
 		"Default: none; required when run vcs uses --platform dockerservices.\n"+
 		"When: in the VCS workflow, after the provider's webhook delivery is ready.")
+	cmd.Flags().String("provider", "", "")
+	setting("provider", "VCS provider to provision.\n"+
+		"Values: a provider supported by the vcs platform.\n"+
+		"Default: none.\n"+
+		"When: required for run vcs on the vcs platform.")
 	cmd.Flags().String("tags", "", "")
 	setting("tags", "Cucumber tag expression that narrows the suite's scenarios: the run takes the\n"+
 		"scenarios that match both the suite's tags and this expression.\n"+
@@ -252,7 +260,7 @@ func (t tools) run(cmd *cobra.Command, name string) error {
 	if o.Root, err = repositoryRoot(t.dir); err != nil {
 		return err
 	}
-	p, err := t.platforms(c, o.Root).Lookup(o.Platform)
+	p, err := t.suitePlatform(c, &o)
 	if err != nil {
 		return fmt.Errorf("%w: suite %s: %w", ErrRun, s.Name, err)
 	}
@@ -280,6 +288,31 @@ func (t tools) run(cmd *cobra.Command, name string) error {
 		return fmt.Errorf("%s: %w", s.Name, err)
 	}
 	return nil
+}
+
+func (t tools) suitePlatform(c *Config, o *scenario.Options) (platform.Platform, error) {
+	if o.Platform != suite.PlatformVCS {
+		if c.Run.Provider != "" {
+			return nil, fmt.Errorf("%w: --provider is only for the vcs platform", ErrRun)
+		}
+		return t.platforms(c, o.Root).Lookup(o.Platform)
+	}
+	if c.Run.Provider == "" {
+		return nil, fmt.Errorf("%w: --provider is required for the vcs platform", ErrRun)
+	}
+	p, err := vcsplatform.New(vcsplatform.Settings{
+		Repository: o.Root, Terraform: c.Run.Terraform, Docker: c.Run.Docker, Go: t.goTool,
+		Local: dockerservices.New(c.Run.services(), o.Root), Provider: c.Run.Provider, Runner: t.commands, Env: t.environ(),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRun, err)
+	}
+	tags := "@lab:" + c.Run.Provider
+	if o.Tags != "" {
+		tags += " and (" + o.Tags + ")"
+	}
+	o.Tags = tags
+	return p, nil
 }
 
 func applyRunPlan(file string, o *scenario.Options) (bool, error) {

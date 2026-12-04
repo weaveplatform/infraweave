@@ -110,6 +110,9 @@ func (l Lab) scenarios(ctx context.Context, p platform.Platform, j journal.Deplo
 			return fmt.Errorf("attach: %w", err)
 		}
 	}
+	if provider, ok := p.(interface{ ScenarioEnvironment(string) []string }); ok {
+		o.Environ = provider.ScenarioEnvironment(j.Owner)
+	}
 	inv, err := Build(o)
 	if err != nil {
 		return err

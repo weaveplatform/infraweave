@@ -133,6 +133,10 @@ type VCSLab struct {
 	HookJournals  string     `json:"hookJournals"`
 	TerraformRoot string     `json:"terraformRoot"`
 	GitHub        *GitHubApp `json:"github,omitempty"`
+	// TerraformDataDirectory and TerraformVariables bind hook changes to
+	// the run's isolated repository stage.
+	TerraformDataDirectory string `json:"terraformDataDirectory,omitempty"`
+	TerraformVariables     string `json:"terraformVariables,omitempty"`
 }
 
 // GitHubApp is the dedicated App's setup readiness attestation and the URL
@@ -400,6 +404,11 @@ func (d *Deployment) validateVCS() error {
 	}
 	if !absolute(v.HookJournals) || !absolute(v.TerraformRoot) {
 		return sectionError(sectionVCS, "hook journals and Terraform root must be absolute paths")
+	}
+	if v.TerraformDataDirectory != "" || v.TerraformVariables != "" {
+		if !absolute(v.TerraformDataDirectory) || !absolute(v.TerraformVariables) {
+			return sectionError(sectionVCS, "the repository stage's data and variables must be absolute paths")
+		}
 	}
 	if v.GitHub != nil && (v.GitHub.Ready == "" || v.GitHub.ParkedURL == "") {
 		return sectionError(sectionVCS, "github readiness or parked URL is missing")
