@@ -171,7 +171,7 @@ decoder and writer refuse any other section and any unknown key:
 |---|---|---|
 | `services` | every platform | the Docker services: PostgreSQL's DSN, the object store's endpoint, Gitea's URL and the file of the CA that issued its certificate (`caFile`) |
 | `kubernetes` | `kubecluster` | the k3s container, API endpoint, the owned namespace and the private kubeconfig file |
-| `vcs` | `vcs` | the public webhook URL, the ingress's listen address, the hook journal directory, the provider's Terraform root and, for GitHub, the App's readiness and parked URL |
+| `vcs` | `vcs` | the public webhook URL, the ingress's listen address, the hook journal directory, the repository stage's Terraform root, executable, data directory and variable file, and, for GitHub, the App's readiness and parked URL |
 | `workers` | the clouds | each cloud's worker installation: cluster, namespace and pools |
 | `platform` | `dockerservices` for the `deployed` suite, and the clouds | the deployed infraweave: provider, public URL, organization, account, and `keyFiles`, each tenant's private API key file; a key never appears in the manifest |
 
@@ -356,7 +356,8 @@ names the changed paths. The per-feature coverage is merged back into
 `run vcs --provider <name>` provisions one local Docker services deployment
 and the provider's repositories. Without `--directory`, it creates a fresh
 directory under `test/acceptance/out/lab/vcs/`, preserving earlier runs for
-cleanup. Its process tests check the provider's source
+cleanup. `--terraform` selects the executable for repository provisioning,
+hook changes and cleanup. Its process tests check the provider's source
 contract before starting the `@vcs-lab` features. Each feature runs in its own
 process, with the source checks before the webhook and feedback tests that
 push changes. The run collects their coverage and uses its journal to resume

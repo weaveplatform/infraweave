@@ -97,3 +97,62 @@ func TestUnitHostedPaginationRefusesCredentialsOnAnotherOrigin(t *testing.T) {
 		})
 	}
 }
+
+func TestUnitHostedSweepFailsOnUnreadableOrUnremovableRepositories(t *testing.T) {
+	for _, tt := range []struct {
+		name, body, page, want string
+		status, deleteStatus   int
+	}{
+		{name: "credentials rejected", status: http.StatusUnauthorized, want: "HTTP 401"},
+		{name: "malformed inventory", status: http.StatusOK, body: "invalid", want: "decode"},
+		{name: "invalid next page", status: http.StatusOK, body: `[]`, page: `<https://%>; rel="next"`, want: "invalid next page"},
+		{
+			name: "deletion denied", status: http.StatusOK, deleteStatus: http.StatusForbidden,
+			body: `[{"name":"infraweave-lab-1700000000-42"}]`, want: "delete: HTTP 403",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				if req.Method == http.MethodDelete {
+					if tt.deleteStatus == 0 || req.URL.Path != "/repositories/infraweave-lab-1700000000-42" {
+						t.Errorf("unexpected deletion of %s", req.URL.Path)
+						w.WriteHeader(http.StatusBadRequest)
+						return
+					}
+					w.WriteHeader(tt.deleteStatus)
+					return
+				}
+				w.Header().Set("Link", tt.page)
+				w.WriteHeader(tt.status)
+				_, _ = fmt.Fprint(w, tt.body)
+			}))
+			defer server.Close()
+			endpoint, err := url.Parse(server.URL + "/repositories")
+			if err != nil {
+				t.Fatal(err)
+			}
+			p := GitHubRepos("fixture", "test-token")
+			p.list, p.remove, p.client = endpoint, endpoint, server.Client()
+			if err := p.delete(t.Context(), p.remove, "encoded%2Fpath"); !errors.Is(err, errRepository) {
+				t.Errorf("a provider returned a noncanonical repository identifier: %v", err)
+			}
+			if err := p.Sweep(t.Context(), time.Unix(1700100000, 0)); !errors.Is(err, errRepository) || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("sweep returned %v, want %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestUnitHostedRepositoryClientVerifiesServerCertificates(t *testing.T) {
+	server := httptest.NewTLSServer(http.NotFoundHandler())
+	defer server.Close()
+	endpoint, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := GitHubRepos("fixture", "test-token")
+	p.list = endpoint
+	if err := p.Sweep(t.Context(), time.Now()); !errors.Is(err, errRepository) || !strings.Contains(err.Error(), "GET request failed") {
+		t.Errorf("an untrusted HTTPS endpoint was accepted: %v", err)
+	}
+}

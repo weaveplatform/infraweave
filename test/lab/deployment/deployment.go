@@ -137,6 +137,8 @@ type VCSLab struct {
 	// the run's isolated repository stage.
 	TerraformDataDirectory string `json:"terraformDataDirectory,omitempty"`
 	TerraformVariables     string `json:"terraformVariables,omitempty"`
+	// TerraformExecutable uses the repository stage's tool for hook changes.
+	TerraformExecutable string `json:"terraformExecutable,omitempty"`
 }
 
 // GitHubApp is the dedicated App's setup readiness attestation and the URL

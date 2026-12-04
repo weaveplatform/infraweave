@@ -108,10 +108,14 @@ func changed(ctx context.Context, root, base string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("compare VCS baseline: %w", err)
 	}
-	paths := strings.Split(strings.TrimSuffix(string(raw), "\x00"), "\x00")
 	if len(raw) == 0 {
 		return false, nil
 	}
+	paths := strings.Split(strings.TrimSuffix(string(raw), "\x00"), "\x00")
+	return relevantChanges(ctx, root, base, paths)
+}
+
+func relevantChanges(ctx context.Context, root, base string, paths []string) (bool, error) {
 	for _, file := range paths {
 		if vcsInput(file) {
 			return true, nil

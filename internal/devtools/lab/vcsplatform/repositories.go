@@ -47,6 +47,7 @@ type RepositorySettings struct {
 	Runner     command.Runner
 	Env        []string
 	Redactor   *evidence.Redactor
+	resume     bool
 }
 
 // RepositoryStage applies a provider root with a run-specific state file.
@@ -61,6 +62,11 @@ func NewRepositoryStage(name string, r platform.Run, settings RepositorySettings
 	p, ok := providers[name]
 	if !ok {
 		return nil, fmt.Errorf("%w %q", ErrProvider, name)
+	}
+	if settings.resume && name == "bitbucket-dc" {
+		// The running instance already holds its licence. Repository cleanup
+		// uses the administrator credentials from this run's private inputs.
+		p.required = nil
 	}
 	if err := journal.CheckOwner(r.Owner); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrRepositories, err)

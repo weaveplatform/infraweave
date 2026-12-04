@@ -62,6 +62,9 @@ func TestUnitContainerDownOnlyRemovesTheExactOwnedID(t *testing.T) {
 	if url, address, err := c.Delivery(t.Context()); err != nil || url != wantURL || address != "0.0.0.0:8765" {
 		t.Errorf("webhook delivery = %s, %s, %v", url, address, err)
 	}
+	if url, address, err := c.bridgeDelivery(t.Context()); err != nil || url != "http://172.18.0.1:8765" || address != "0.0.0.0:8765" {
+		t.Errorf("bridge delivery = %s, %s, %v", url, address, err)
+	}
 	inventory = id + "\n" + id + "\n"
 	if err := c.Down(t.Context()); !errors.Is(err, errContainer) || !running {
 		t.Fatalf("unsafe inventory cleanup = %v, running = %t", err, running)
@@ -70,6 +73,28 @@ func TestUnitContainerDownOnlyRemovesTheExactOwnedID(t *testing.T) {
 	for range 2 {
 		if err := c.Down(t.Context()); err != nil || running {
 			t.Fatalf("owned cleanup = %v, running = %t", err, running)
+		}
+	}
+}
+
+func TestUnitContainerCleanupFailsWhileTheOwnedContainerStillExists(t *testing.T) {
+	owner := journal.NewOwner()
+	const dockerError = "Docker removal failed"
+	for _, removeErr := range []error{nil, errors.New(dockerError)} {
+		runner := vcsplatformtest.Runner(func(spec command.Spec) error {
+			if spec.Args[0] == "ps" {
+				_, _ = io.WriteString(spec.Stdout, strings.Repeat("e", 64)+"\n")
+				return nil
+			}
+			return removeErr
+		})
+		c, err := New(owner, "fixture", "docker", runner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = c.Down(t.Context())
+		if removeErr == nil && !errors.Is(err, errContainer) || removeErr != nil && !errors.Is(err, removeErr) {
+			t.Errorf("cleanup returned %v with Docker remove error %v", err, removeErr)
 		}
 	}
 }

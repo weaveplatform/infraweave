@@ -2,6 +2,7 @@ package gitlab
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -16,6 +17,34 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/vcsplatformtest"
 )
+
+func TestUnitGitLabFailuresKeepTheFixtureAndCredentialsPrivate(t *testing.T) {
+	unavailable := errors.New("Docker is unavailable")
+	r := platform.Run{Directory: t.TempDir(), Owner: journal.NewOwner()}
+	runner := vcsplatformtest.Runner(func(command.Spec) error { return unavailable })
+	fixture, err := New(r, Settings{Runner: runner})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.waitReady(t.Context()); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("readiness without a CA = %v", err)
+	}
+	if err := fixture.Up(t.Context()); !errors.Is(err, unavailable) {
+		t.Errorf("start without Docker = %v", err)
+	}
+	if err := fixture.Up(t.Context()); !errors.Is(err, os.ErrExist) {
+		t.Errorf("start did not refuse the existing TLS fixture: %v", err)
+	}
+	if err := fixture.mintToken(t.Context()); !errors.Is(err, unavailable) {
+		t.Errorf("mint token without Docker = %v", err)
+	}
+	if err := fixture.Down(t.Context()); !errors.Is(err, unavailable) {
+		t.Errorf("cleanup without Docker = %v", err)
+	}
+	if fixture.String() != "[GitLab lab service]" || fmt.Sprintf("%+v", fixture) != fixture.String() {
+		t.Error("formatting the fixture exposed its internal state")
+	}
+}
 
 func TestUnitGitLabFixtureOwnsItsTLSAndTokenThroughCleanup(t *testing.T) {
 	port, start := vcsplatformtest.TLS(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

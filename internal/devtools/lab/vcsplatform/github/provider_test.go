@@ -7,8 +7,12 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
 	"testing"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/githubapp"
 )
@@ -33,6 +37,9 @@ func TestUnitGitHubPreflightReadsAndVerifiesTheParkedHook(t *testing.T) {
 	if err := p.checkApp(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	if err := p.Check(t.Context()); runtime.GOOS == "linux" && err != nil || runtime.GOOS != "linux" && !errors.Is(err, tunnel.ErrTunnel) {
+		t.Errorf("delivery prerequisites: %v", err)
+	}
 	var manifest deployment.VCSLab
 	p.Manifest(&manifest)
 	if manifest.GitHub == nil || manifest.GitHub.ParkedURL != address || manifest.GitHub.Ready != setup.Readiness {
@@ -42,6 +49,15 @@ func TestUnitGitHubPreflightReadsAndVerifiesTheParkedHook(t *testing.T) {
 	if err := p.checkApp(t.Context()); !errors.Is(err, githubapp.ErrHook) {
 		t.Errorf("unparked App check = %v", err)
 	}
+	client.err = errors.New("the fixture has no live hook")
+	if err := p.checkApp(t.Context()); !errors.Is(err, client.err) {
+		t.Errorf("unreadable App hook check = %v", err)
+	}
+	p.hooks = func(string, []byte) (githubapp.AppHooks, error) { return nil, client.err }
+	if err := p.checkApp(t.Context()); !errors.Is(err, client.err) {
+		t.Errorf("unavailable App client = %v", err)
+	}
+	p.hooks = func(string, []byte) (githubapp.AppHooks, error) { return client, nil }
 	delete(env, githubapp.EnvReady)
 	if err := p.checkApp(t.Context()); !errors.Is(err, githubapp.ErrNotReady) {
 		t.Errorf("unattested App check = %v", err)
@@ -49,11 +65,23 @@ func TestUnitGitHubPreflightReadsAndVerifiesTheParkedHook(t *testing.T) {
 	if err := p.RestoreHooks(t.Context()); err != nil {
 		t.Fatalf("cleanup of an App without leases: %v", err)
 	}
+	dir := filepath.Join(p.directory, "hooks")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "app-hook-invalid.json"), []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.RestoreHooks(t.Context()); !errors.Is(err, githubapp.ErrHook) {
+		t.Fatalf("invalid restoration journal was accepted: %v", err)
+	}
 }
 
 type hookFixture struct {
 	githubapp.AppHooks
 	current githubapp.HookConfig
+	err     error
 }
 
-func (h *hookFixture) Get(context.Context) (githubapp.HookConfig, error) { return h.current, nil }
+func (h *hookFixture) Identity() string                                  { return "fixture-app" }
+func (h *hookFixture) Get(context.Context) (githubapp.HookConfig, error) { return h.current, h.err }

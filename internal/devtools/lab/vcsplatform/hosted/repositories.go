@@ -14,7 +14,10 @@ import (
 	"time"
 )
 
-var errRepository = errors.New("hosted VCS repositories")
+var (
+	errRepository = errors.New("hosted VCS repositories")
+	repositoryID  = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+)
 
 type repository struct {
 	ID   string `json:"id"`
@@ -171,7 +174,7 @@ func (r *Repositories) read(ctx context.Context, start *url.URL) ([]repository, 
 }
 
 func (r *Repositories) delete(ctx context.Context, base *url.URL, id string) error {
-	if id == "" || id == "." || id == ".." || strings.ContainsAny(id, "/\\") {
+	if id == "." || id == ".." || !repositoryID.MatchString(id) {
 		return fmt.Errorf("%w: invalid repository identifier from the API", errRepository)
 	}
 	endpoint := base.JoinPath(id)

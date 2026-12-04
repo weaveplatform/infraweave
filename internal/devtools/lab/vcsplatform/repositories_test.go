@@ -29,6 +29,9 @@ func TestUnitRepositoriesUsePrivateStateAndRefuseForeignCleanup(t *testing.T) {
 	if err != nil || got.Namespace != "group" || got.Repository != "one" || got.Other != "two" {
 		t.Fatalf("apply repositories = %v, %v", got, err)
 	}
+	if strings.Contains(fmt.Sprintf("%+v", got), got.Token) || strings.Contains(got.String(), got.Token) {
+		t.Error("formatting repository outputs exposed the integration token")
+	}
 	if _, err := stage.Up(t.Context(), time.Now()); !errors.Is(err, ErrRepositories) {
 		t.Errorf("second apply = %v, want the stage to refuse adoption", err)
 	}
@@ -40,6 +43,27 @@ func TestUnitRepositoriesUsePrivateStateAndRefuseForeignCleanup(t *testing.T) {
 	fake.owner = run.Owner
 	if err := stage.Down(t.Context()); err != nil || fake.applied {
 		t.Fatalf("owned cleanup = %v, applied = %v", err, fake.applied)
+	}
+}
+
+func TestUnitRepositoryReadbackRefusesNamesFromAForeignOwner(t *testing.T) {
+	r := platform.Run{Directory: t.TempDir(), Owner: journal.NewOwner()}
+	stage, err := NewRepositoryStage("gitlab", r, RepositorySettings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := stage.repositoryNames(); err != nil || found {
+		t.Fatalf("a never-applied stage claims repository names: %t, %v", found, err)
+	}
+	if err := os.Mkdir(stage.stage.Directory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	vars := map[string]string{"owner": journal.NewOwner(), "suffix": "1700000000-" + strings.TrimPrefix(r.Owner, "iw-lab-")}
+	if err := journal.WriteJSON(filepath.Join(stage.stage.Directory, terraform.VariablesFile), vars); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := stage.repositoryNames(); !errors.Is(err, ErrRepositories) {
+		t.Errorf("foreign variable owner = %v", err)
 	}
 }
 
@@ -59,6 +83,16 @@ func TestUnitRepositoriesRefuseUnknownProvidersAndIncompleteOutputs(t *testing.T
 		if _, err := readRepositories(raw); !errors.Is(err, ErrRepositories) {
 			t.Error("malformed provider output passed")
 		}
+	}
+}
+
+func TestUnitBitbucketCleanupUsesTheRunCredentialsWithoutASetupLicence(t *testing.T) {
+	r := platform.Run{Owner: journal.NewOwner(), Directory: t.TempDir()}
+	s, err := NewRepositoryStage("bitbucket-dc", r, RepositorySettings{
+		Env: []string{"TF_VAR_admin_password=test-admin"}, resume: true,
+	})
+	if err != nil || providerValue(s.stage.Env, "TF_VAR_admin_password") != "test-admin" {
+		t.Fatalf("resume without a Bitbucket licence: %v", err)
 	}
 }
 

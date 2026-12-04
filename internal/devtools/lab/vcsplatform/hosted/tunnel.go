@@ -18,6 +18,8 @@ const listen = "127.0.0.1:8765"
 type Tunnel struct {
 	directory string
 	tool      tunnel.Tool
+	goos      string
+	arch      string
 	cancel    context.CancelFunc
 	done      chan error
 }
@@ -27,12 +29,12 @@ func NewTunnel(directory string, tool tunnel.Tool) *Tunnel {
 	if tool == nil {
 		tool = tunnel.Pinned
 	}
-	return &Tunnel{directory: filepath.Join(directory, "tunnel"), tool: tool}
+	return &Tunnel{directory: filepath.Join(directory, "tunnel"), tool: tool, goos: runtime.GOOS, arch: runtime.GOARCH}
 }
 
 // Check rejects platforms for which the pinned quick tunnel is unavailable.
-func (*Tunnel) Check(context.Context) error {
-	if runtime.GOOS != "linux" || (runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64") {
+func (t *Tunnel) Check(context.Context) error {
+	if t.goos != "linux" || (t.arch != "amd64" && t.arch != "arm64") {
 		return fmt.Errorf("%w: the pinned cloudflared requires Linux amd64 or arm64", tunnel.ErrTunnel)
 	}
 	return nil
@@ -47,7 +49,7 @@ func (t *Tunnel) Up(ctx context.Context) error {
 	install, cancelInstall := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancelInstall()
 	binary := filepath.Join(t.directory, "cloudflared")
-	if err := tunnel.Install(install, t.tool, runtime.GOOS, runtime.GOARCH, binary); err != nil {
+	if err := tunnel.Install(install, t.tool, t.goos, t.arch, binary); err != nil {
 		return fmt.Errorf("install VCS tunnel: %w", err)
 	}
 	process, cancel := context.WithCancel(context.WithoutCancel(ctx))

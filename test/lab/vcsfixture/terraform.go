@@ -17,6 +17,7 @@ import (
 type TerraformHooks struct {
 	Root, Directory              string
 	DataDirectory, BaseVariables string
+	Executable                   string
 }
 
 // Set supplies the current integration destination; an empty destination removes
@@ -58,7 +59,12 @@ func (t TerraformHooks) Set(ctx context.Context, destination, secret string) err
 		args = append(args, "-var-file="+t.BaseVariables)
 	}
 	args = append(args, "-var-file="+name)
-	cmd := exec.CommandContext(ctx, "terraform", args...)
+	executable := t.Executable
+	if executable == "" {
+		executable = "terraform"
+	}
+	//nolint:gosec // the executable is the lab's configured Terraform tool
+	cmd := exec.CommandContext(ctx, executable, args...)
 	if t.DataDirectory != "" {
 		cmd.Env = append(os.Environ(), "TF_DATA_DIR="+t.DataDirectory)
 	}

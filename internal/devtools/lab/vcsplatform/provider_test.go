@@ -6,8 +6,29 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/test/lab/evidence"
 )
+
+func TestUnitRegisteredProvidersCanBeConstructedWithoutContactingTheirServices(t *testing.T) {
+	for _, name := range Names() {
+		t.Run(name, func(t *testing.T) {
+			run := platform.Run{Owner: journal.NewOwner(), Directory: t.TempDir()}
+			s := Settings{Env: []string{"LAB_AZURE_DEVOPS_ORGANIZATION_URL=https://azure.example.test/organization"}}
+			fixture, err := providers[name].newService(run, s)
+			if err != nil || fixture == nil {
+				t.Fatalf("construct %s fixture: %v", name, err)
+			}
+		})
+	}
+	run := platform.Run{Owner: "invalid"}
+	for _, name := range []string{"gitlab", "bitbucket-dc", "azure-devops"} {
+		if _, err := providers[name].newService(run, Settings{}); err == nil {
+			t.Errorf("%s accepted malformed fixture settings", name)
+		}
+	}
+}
 
 func TestUnitProviderPrerequisitesOnlySkipOptionalBitbucketDataCenter(t *testing.T) {
 	for name, p := range providers {

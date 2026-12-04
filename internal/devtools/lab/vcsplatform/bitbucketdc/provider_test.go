@@ -20,6 +20,30 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/vcsplatformtest"
 )
 
+func TestUnitBitbucketRefusesToProceedWithoutOpenSSL(t *testing.T) {
+	unavailable := errors.New("the fixture tool is unavailable")
+	r := platform.Run{Directory: t.TempDir(), Owner: journal.NewOwner()}
+	p, err := New(r, Settings{Runner: vcsplatformtest.Runner(func(command.Spec) error { return unavailable })})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Check(t.Context()); !errors.Is(err, unavailable) {
+		t.Errorf("preflight without OpenSSL = %v", err)
+	}
+	if err := p.ready(t.Context()); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("readiness without a CA = %v", err)
+	}
+	if err := p.Up(t.Context()); !errors.Is(err, unavailable) {
+		t.Errorf("provisioning without OpenSSL = %v", err)
+	}
+	if err := p.Up(t.Context()); !errors.Is(err, os.ErrExist) {
+		t.Errorf("startup did not refuse an existing TLS fixture: %v", err)
+	}
+	if err := p.Down(t.Context()); !errors.Is(err, unavailable) {
+		t.Errorf("cleanup without Docker = %v", err)
+	}
+}
+
 func TestUnitBitbucketFixtureKeepsCredentialsOutOfCommandArguments(t *testing.T) {
 	port, start := vcsplatformtest.TLS(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/status" {

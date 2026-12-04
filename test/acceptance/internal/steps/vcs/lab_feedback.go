@@ -170,6 +170,7 @@ func (s *liveLabSteps) setup(ctx context.Context, provider, comments string) err
 		s.hooks = &lab.TerraformHooks{
 			Root: s.vcs.TerraformRoot, Directory: directory,
 			DataDirectory: s.vcs.TerraformDataDirectory, BaseVariables: s.vcs.TerraformVariables,
+			Executable: s.vcs.TerraformExecutable,
 		}
 		if err := s.hooks.Set(ctx, integration.URL, secret); err != nil {
 			return err

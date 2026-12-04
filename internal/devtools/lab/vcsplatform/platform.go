@@ -198,7 +198,7 @@ func (p *Platform) upProvider(ctx context.Context, r platform.Run) error {
 	run.manifest = &deployment.VCSLab{
 		PublicURL: public, WebhookListen: listen, HookJournals: hooks,
 		TerraformRoot: run.stage.stage.Root, TerraformDataDirectory: filepath.Join(run.stage.stage.Directory, terraform.DataDirectory),
-		TerraformVariables: filepath.Join(run.stage.stage.Directory, terraform.VariablesFile),
+		TerraformVariables: filepath.Join(run.stage.stage.Directory, terraform.VariablesFile), TerraformExecutable: run.stage.stage.Terraform,
 	}
 	if configure, ok := service.(interface{ Manifest(*deployment.VCSLab) }); ok {
 		configure.Manifest(run.manifest)
@@ -362,6 +362,7 @@ func (p *Platform) resume(r platform.Run) (*providerRun, error) {
 	redactInputs(redactor, record.Env)
 	run.stage, err = NewRepositoryStage(p.settings.Provider, r, RepositorySettings{
 		Repository: p.settings.Repository, Terraform: p.settings.Terraform, Runner: p.settings.Runner, Env: env, Redactor: redactor,
+		resume: true,
 	})
 	return run, err
 }

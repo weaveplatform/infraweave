@@ -67,6 +67,10 @@ func (c *Container) Delivery(ctx context.Context) (publicURL, listen string, err
 	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
 		return "http://host.docker.internal:8765", "0.0.0.0:8765", nil
 	}
+	return c.bridgeDelivery(ctx)
+}
+
+func (c *Container) bridgeDelivery(ctx context.Context) (publicURL, listen string, err error) {
 	raw, err := c.Docker(ctx, dockerBound, nil, "inspect", "--format", "{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}", c.name)
 	if err != nil {
 		return "", "", err
