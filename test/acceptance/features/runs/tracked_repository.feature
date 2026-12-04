@@ -15,8 +15,12 @@ Feature: A tracked run reads the deployment's Git repository
     And it answers 201
     And token "h" eventually reads the stack "{prefix}infra" tracking the commit kept as "seed" through B
     When token "h" sends "POST /api/v1/stacks/{prefix}infra/runs" with '{"commitSha":"{seed}"}' through A
-    Then it answers 201
+    Then it answers 200
+    And the answer's state is '"QUEUED"'
     And the answer's id names "run"
-    And token "h" eventually reads the run "run" in the state "READY" through B
+    When token "h" sends "GET /api/v1/stacks/{prefix}infra/runs/{run}" through B
+    Then it answers 200
+    And the answer's commits is '["{seed}"]'
     When token "h" sends "POST /api/v1/stacks/{prefix}infra/runs/{run}/cancel" with '{}' through A
     Then it answers 200
+    And the answer's state is '"CANCELED"'
