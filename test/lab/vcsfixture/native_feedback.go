@@ -1,5 +1,5 @@
 //nolint:tagliatelle // Native provider readback schemas define their wire field names.
-package vcslab
+package vcsfixture
 
 import (
 	"context"

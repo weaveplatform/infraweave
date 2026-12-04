@@ -1,4 +1,4 @@
-package vcslab
+package vcsfixture
 
 import (
 	"encoding/json"

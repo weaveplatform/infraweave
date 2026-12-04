@@ -1,4 +1,4 @@
-// Package vcslab owns the scheduled VCS lab's verification resources: the
+// Package vcsfixture owns the scheduled VCS lab's verification resources: the
 // webhook ingress, the repository hooks Terraform sets on the providers
 // without an App, Git access to the lab's repositories and the native
 // feedback the providers show. It is not part of infraweave's provider
@@ -17,4 +17,4 @@
 // reads CA files and a clone's main.tf under the caller's test. Calls have
 // caller-owned deadlines. Cleanup uses an independent bounded context, and
 // a failed restore remains a failure rather than a skipped lab.
-package vcslab
+package vcsfixture
