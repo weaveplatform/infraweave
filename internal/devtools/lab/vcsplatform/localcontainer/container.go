@@ -3,9 +3,11 @@ package localcontainer
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 
@@ -16,6 +18,8 @@ import (
 const dockerBound = time.Minute
 
 var containerID = regexp.MustCompile(`^[a-f0-9]{64}$`)
+
+var errContainer = errors.New("VCS container") //nolint:staticcheck // VCS is an initialism
 
 // Container holds the identity and Docker CLI of an owned fixture.
 type Container struct {
@@ -60,13 +64,16 @@ func (c *Container) Docker(ctx context.Context, bound time.Duration, env []strin
 
 // Delivery returns the webhook gateway of the provider's bridge network.
 func (c *Container) Delivery(ctx context.Context) (publicURL, listen string, err error) {
+	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+		return "http://host.docker.internal:8765", "0.0.0.0:8765", nil
+	}
 	raw, err := c.Docker(ctx, dockerBound, nil, "inspect", "--format", "{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}", c.name)
 	if err != nil {
 		return "", "", err
 	}
 	address := strings.TrimSpace(raw)
 	if net.ParseIP(address) == nil {
-		return "", "", fmt.Errorf("VCS container has no Docker bridge gateway")
+		return "", "", fmt.Errorf("%w: missing Docker bridge gateway", errContainer)
 	}
 	return "http://" + net.JoinHostPort(address, "8765"), "0.0.0.0:8765", nil
 }
@@ -80,7 +87,7 @@ func (c *Container) ID(ctx context.Context) (string, error) {
 	}
 	id := strings.TrimSpace(output)
 	if id != "" && !containerID.MatchString(id) {
-		return "", fmt.Errorf("VCS container: Docker returned an invalid owner inventory")
+		return "", fmt.Errorf("%w: Docker returned an invalid owner inventory", errContainer)
 	}
 	return id, nil
 }
@@ -100,7 +107,7 @@ func (c *Container) Down(ctx context.Context) error {
 		return err
 	}
 	if remaining != "" {
-		return fmt.Errorf("VCS container: the owned container is still present")
+		return fmt.Errorf("%w: the owned container is still present", errContainer)
 	}
 	return nil
 }

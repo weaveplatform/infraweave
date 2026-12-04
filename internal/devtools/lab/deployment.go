@@ -35,8 +35,8 @@ func setting(cmd *cobra.Command, name, key, usage string) {
 const platformValues = "Values: containers provisions nothing, and testcontainers starts what each\n" +
 	"scenario needs; dockerservices applies Terraform-owned PostgreSQL, RustFS and TLS\n" +
 	"Gitea on the runner's Docker; kubecluster applies those services and a k3s\n" +
-	"cluster beside them. vcs, aws, azure, google and multicloud are platforms a suite\n" +
-	"file may name that this build does not provide yet, and are refused.\n"
+	"cluster beside them. vcs provisions the selected provider through run vcs\n" +
+	"--provider. aws, azure, google and multicloud require the managed-cloud lab.\n"
 
 // dockerServicesFlags adds the dockerservices and kubecluster platforms'
 // settings to cmd.

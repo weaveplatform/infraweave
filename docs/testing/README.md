@@ -29,7 +29,7 @@ it.
 | Deployed suite | `deployed` on Docker services with Dex, on the pull requests that select it | no suite uses `target: deployed`; no Dex container in the Docker services root | #1046 |
 | Onboarding | Go onboarding through the runner's one Dex creates the deployed tenants; the clouds reach that Dex through the run's tunnel | `internal/devtools/lab/onboard` exists, but nothing calls it; the clouds use `onboard.py` | #1046, #1028 |
 | Deployed and cloud coverage | images built with `-cover`; each platform copies `GOCOVERDIR` out before Down | not collected | #1046, #1028 |
-| VCS providers | the Go `vcs` platform, nightly when what it covers changed | The workflow provisions repositories and hooks and runs the features on the Go Docker services platform. | #1027 |
+| VCS providers | the Go `vcs` platform, nightly when what it covers changed | `infraweave-lab run vcs --provider` owns the provider repositories and webhook delivery and runs the scenarios against one Docker services deployment. | #1027 |
 | Cloud platforms | the Go `aws`, `azure`, `google` and `multicloud` platforms, weekly when what they cover changed, and before each release | no Go platform: `cloudlab.py`, `onboard.py` and workflow shell in `managed-cloud-workers.yml` | #1028 |
 | Real-cloud object store and KEK | the `objectstore-cloud` and `kek-cloud` suites, on the cloud suites' weekly cadence | `objectstore-cloud.yml` runs `go test` directly every night; the KEK and signer tests have no CI path | #1028 |
 | One-time cloud roots | remote, locked state; `infraweave-lab bootstrap` | `bootstrap` exists; the roots' state has not moved to the remote state bucket | #1028 |

@@ -143,7 +143,7 @@ func (l Lab) vcsPhases(ctx context.Context, o Options, result *journal.Result) e
 		err := l.executeScenarios(ctx, phase, &receipt)
 		if receipt.Run != nil {
 			result.Run = receipt.Run
-			result.Run.Features = strings.Join(o.Features, FeatureSeparator)
+			result.Features = strings.Join(o.Features, FeatureSeparator)
 		}
 		phaseCover := filepath.Join(phase.Directory, CoverLab)
 		if moveErr := os.Rename(phaseCover, filepath.Join(coverage, name)); moveErr != nil && !errors.Is(moveErr, os.ErrNotExist) {
@@ -152,8 +152,8 @@ func (l Lab) vcsPhases(ctx context.Context, o Options, result *journal.Result) e
 		if err != nil {
 			return fmt.Errorf("VCS feature %s: %w", file, err)
 		}
-		census.Scenarios += receipt.Census.Scenarios
-		census.Steps += receipt.Census.Steps
+		census.Scenarios += receipt.Scenarios
+		census.Steps += receipt.Steps
 	}
 	result.Census = &census
 	return nil

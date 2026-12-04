@@ -1299,12 +1299,27 @@ jobs:
       - name: Merge and enforce coverage
         env:
           BASELINE: ${{ needs.plan.outputs.baseline }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p cover
           args=()
           if [ -n "$BASELINE" ]; then
             args+=(-previous "$RUNNER_TEMP/baseline/profiles" -base "$BASELINE")
           fi
+          vcs="$RUNNER_TEMP/vcs-coverage"
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/vcs-lab.yml/runs?event=schedule&branch=main&status=success&per_page=30" \
+            --jq '.workflow_runs[] | "\(.id) \(.head_sha)"' || true)
+          while read -r id revision; do
+            if [[ -z "$id" || ! "$revision" =~ ^[a-f0-9]{40}$ ]] || ! git merge-base --is-ancestor "$revision" HEAD; then
+              continue
+            fi
+            if gh run download "$id" --name vcs-coverage --dir "$vcs" &&
+               jq -e --arg revision "$revision" '.revision == $revision' "$vcs/revision.json" >/dev/null; then
+              args+=(-vcs "$vcs")
+              break
+            fi
+            rm -rf "$vcs"
+          done <<< "$runs"
           go run ./tools/lab-coverage -collect cover -profiles "$RUNNER_TEMP/coverage-baseline" "${args[@]}"
           go tool go-test-coverage --config=.testcoverage.yml
       - name: Upload coverage baseline

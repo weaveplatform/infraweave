@@ -21,8 +21,12 @@ import (
 	"github.com/weaveplatform/infraweave/test/deps"
 )
 
-const origin = "https://localhost:7990"
-const keystore = "bitbucket.p12"
+const (
+	origin   = "https://localhost:7990"
+	keystore = "bitbucket.p12"
+)
+
+var errBitbucket = errors.New("Bitbucket Data Center") //nolint:staticcheck // the provider's name is a proper noun
 
 // Settings are the local executables and the fixture's licensed input.
 type Settings struct {
@@ -43,7 +47,7 @@ type Provider struct {
 func New(r platform.Run, s Settings) (*Provider, error) {
 	container, err := localcontainer.New(r.Owner, "bitbucket", s.Docker, s.Runner)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", errBitbucket, err)
 	}
 	if s.Runner == nil {
 		s.Runner = command.Exec{}
@@ -56,7 +60,10 @@ func New(r platform.Run, s Settings) (*Provider, error) {
 
 // Check verifies the pinned image's keystore tool is present.
 func (p *Provider) Check(ctx context.Context) error {
-	return command.Run(ctx, p.settings.Runner, command.Spec{Path: "openssl", Args: []string{"version"}, Bound: 15 * time.Second})
+	if err := command.Run(ctx, p.settings.Runner, command.Spec{Path: "openssl", Args: []string{"version"}, Bound: 15 * time.Second}); err != nil {
+		return fmt.Errorf("%w: check OpenSSL: %w", errBitbucket, err)
+	}
+	return nil
 }
 
 // Up starts the owned container with a run-private TLS key and licence.
@@ -70,9 +77,11 @@ func (p *Provider) Up(ctx context.Context) error {
 	env := append(append([]string(nil), p.settings.Env...), "VCS_KEYSTORE_PASSWORD="+pass)
 	if err := command.Run(ctx, p.settings.Runner, command.Spec{
 		Path: "openssl", Env: env, Bound: 15 * time.Second,
-		Args: []string{"pkcs12", "-export", "-name", "bitbucket", "-inkey", filepath.Join(p.directory, pki.Key),
+		Args: []string{
+			"pkcs12", "-export", "-name", "bitbucket", "-inkey", filepath.Join(p.directory, pki.Key),
 			"-in", filepath.Join(p.directory, pki.Certificate), "-certfile", filepath.Join(p.directory, pki.CA),
-			"-out", store, "-passout", "env:VCS_KEYSTORE_PASSWORD"},
+			"-out", store, "-passout", "env:VCS_KEYSTORE_PASSWORD",
+		},
 	}); err != nil {
 		return fmt.Errorf("encode Bitbucket TLS keystore: %w", err)
 	}
@@ -93,7 +102,7 @@ func (p *Provider) Up(ctx context.Context) error {
 		"--env", "SETUP_SYSADMIN_DISPLAYNAME=infraweave lab", "--env", "SETUP_SYSADMIN_EMAILADDRESS=lab@infraweave.invalid",
 		deps.ImageBitbucketDC,
 	); err != nil {
-		return err
+		return fmt.Errorf("%w: %w", errBitbucket, err)
 	}
 	return p.ready(ctx)
 }
@@ -105,9 +114,10 @@ func (p *Provider) ready(ctx context.Context) error {
 	}
 	roots := x509.NewCertPool()
 	if !roots.AppendCertsFromPEM(ca) {
-		return fmt.Errorf("Bitbucket Data Center CA holds no certificate")
+		return fmt.Errorf("%w: CA holds no certificate", errBitbucket)
 	}
-	client := &http.Client{Timeout: 3 * time.Second,
+	client := &http.Client{
+		Timeout:       3 * time.Second,
 		Transport:     &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
@@ -137,7 +147,7 @@ func waitRunning(ctx context.Context, client *http.Client, endpoint string, inte
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("Bitbucket Data Center did not reach RUNNING: %w", context.Cause(ctx))
+			return fmt.Errorf("%w: did not reach RUNNING: %w", errBitbucket, context.Cause(ctx))
 		case <-ticker.C:
 		}
 	}
@@ -146,15 +156,17 @@ func waitRunning(ctx context.Context, client *http.Client, endpoint string, inte
 // RepositoryEnv supplies the Terraform credentials and CA for this instance.
 func (p *Provider) RepositoryEnv() []string {
 	ca := filepath.Join(p.directory, pki.CA)
-	return []string{"TF_VAR_host=" + origin, "TF_VAR_ca_file=" + ca,
+	return []string{
+		"TF_VAR_host=" + origin, "TF_VAR_ca_file=" + ca,
 		"TF_VAR_admin_password=" + p.password, "SEED_USER=admin", "SEED_TOKEN=" + p.password,
-		"GIT_SSL_CAINFO=" + ca, "INFRAWEAVE_TEST_VCS_CA_FILE=" + ca}
+		"GIT_SSL_CAINFO=" + ca, "INFRAWEAVE_TEST_VCS_CA_FILE=" + ca,
+	}
 }
 
 // Down removes the fixture and its TLS secrets after Docker readback.
 func (p *Provider) Down(ctx context.Context) error {
 	if err := p.Container.Down(ctx); err != nil {
-		return err
+		return fmt.Errorf("%w: %w", errBitbucket, err)
 	}
 	for _, file := range []string{pki.Key, keystore} {
 		if err := os.Remove(filepath.Join(p.directory, file)); err != nil && !errors.Is(err, os.ErrNotExist) {

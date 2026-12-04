@@ -37,7 +37,7 @@ type provider struct {
 }
 
 var providers = map[string]provider{
-	"github": {
+	"github": { //nolint:gosec // credentials are read by environment variable name
 		root: "github", sourceTest: "TestE2EGitHubLab", newService: githubService,
 		hosted:     true,
 		sourceUser: "LAB_GITHUB_APP_ID", sourceToken: "LAB_GITHUB_APP_PRIVATE_KEY",
@@ -48,7 +48,7 @@ var providers = map[string]provider{
 		seedUser: "x-access-token", credentials: []string{"GITHUB_ADMIN_TOKEN", "GITHUB_APP_PRIVATE_KEY"},
 	},
 	"gitlab": {root: "gitlab", sourceTest: "TestE2EGitLabLab", newService: gitLabService},
-	"bitbucket-cloud": {
+	"bitbucket-cloud": { //nolint:gosec // credentials are read by environment variable name
 		root: "bitbucketcloud", sourceTest: "TestE2EBitbucketCloudLab", newService: bitbucketCloudService,
 		hosted:     true,
 		sourceUser: "LAB_BITBUCKET_CLOUD_EMAIL", sourceToken: "LAB_BITBUCKET_CLOUD_API_TOKEN",
@@ -64,7 +64,7 @@ var providers = map[string]provider{
 		root: "bitbucketdc", sourceTest: "TestE2EBitbucketDCLab", newService: bitbucketDCService,
 		required: []string{"BITBUCKET_DC_LICENSE"}, credentials: []string{"BITBUCKET_DC_LICENSE"},
 	},
-	"azure-devops": {
+	"azure-devops": { //nolint:gosec // credentials are read by environment variable name
 		root: "azuredevops", sourceTest: "TestE2EAzureDevOpsLab", newService: azureDevOpsService,
 		hosted:     true,
 		sourceHost: "LAB_AZURE_DEVOPS_ORGANIZATION_URL", sourceToken: "LAB_AZURE_DEVOPS_PAT",
@@ -76,6 +76,9 @@ var providers = map[string]provider{
 		seedUser: "pat", credentials: []string{"AZURE_DEVOPS_PAT"},
 	},
 }
+
+// Names returns the provider names the Go VCS platform can run.
+func Names() []string { return slices.Sorted(maps.Keys(providers)) }
 
 func providerValue(env []string, name string) string {
 	for i := len(env) - 1; i >= 0; i-- {
@@ -98,16 +101,20 @@ func bitbucketCloudService(r platform.Run, s Settings) (Provider, error) {
 }
 
 func bitbucketDCService(r platform.Run, s Settings) (Provider, error) {
-	return bitbucketdc.New(r, bitbucketdc.Settings{
+	fixture, err := bitbucketdc.New(r, bitbucketdc.Settings{
 		Docker: s.Docker, License: providerValue(s.Env, "LAB_BITBUCKET_DC_LICENSE"), Runner: s.Runner, Env: s.Env,
 	})
+	if err != nil {
+		return nil, fmt.Errorf("construct local provider fixture: %w", err)
+	}
+	return fixture, nil
 }
 
 func azureDevOpsService(r platform.Run, s Settings) (Provider, error) {
 	repos, err := hosted.AzureRepos(providerValue(s.Env, "LAB_AZURE_DEVOPS_ORGANIZATION_URL"),
 		providerValue(s.Env, "LAB_AZURE_DEVOPS_PROJECT"), providerValue(s.Env, "LAB_AZURE_DEVOPS_PAT"))
 	if err != nil {
-		return nil, fmt.Errorf("Azure DevOps repository scope: %w", err)
+		return nil, fmt.Errorf("configure Azure DevOps repository scope: %w", err)
 	}
 	return &hosted.Provider{Tunnel: hosted.NewTunnel(r.Directory, nil), Repositories: repos}, nil
 }

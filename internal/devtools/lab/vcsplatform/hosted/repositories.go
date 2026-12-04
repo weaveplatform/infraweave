@@ -3,6 +3,7 @@ package hosted
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,8 @@ import (
 	"strings"
 	"time"
 )
+
+var errRepository = errors.New("hosted VCS repositories")
 
 type repository struct {
 	ID   string `json:"id"`
@@ -50,7 +53,10 @@ func GitHubRepos(organization, token string) *Repositories {
 					next = strings.TrimPrefix(target, "<")
 				}
 			}
-			return repos, next, err
+			if err != nil {
+				return nil, "", fmt.Errorf("decode GitHub repositories: %w", err)
+			}
+			return repos, next, nil
 		},
 	}
 }
@@ -72,7 +78,10 @@ func BitbucketRepos(workspace, project, user, token string) *Repositories {
 			for i := range page.Values {
 				page.Values[i].ID = page.Values[i].Slug
 			}
-			return page.Values, page.Next, err
+			if err != nil {
+				return nil, "", fmt.Errorf("decode Bitbucket repositories: %w", err)
+			}
+			return page.Values, page.Next, nil
 		},
 	}
 }
@@ -81,7 +90,7 @@ func BitbucketRepos(workspace, project, user, token string) *Repositories {
 func AzureRepos(organization, project, token string) (*Repositories, error) {
 	base, err := url.Parse(organization)
 	if err != nil || base.Scheme != "https" || base.Host == "" || base.User != nil || base.RawQuery != "" || base.Fragment != "" {
-		return nil, fmt.Errorf("Azure DevOps organization URL must be HTTPS without credentials, query or fragment")
+		return nil, fmt.Errorf("%w: Azure DevOps organization URL must be HTTPS without credentials, query or fragment", errRepository)
 	}
 	git := base.JoinPath(project, "_apis", "git")
 	remove := git.JoinPath("repositories")
@@ -94,18 +103,21 @@ func AzureRepos(organization, project, token string) (*Repositories, error) {
 				Value []repository `json:"value"`
 			}
 			err := json.NewDecoder(response.Body).Decode(&page)
-			return page.Value, "", err
+			if err != nil {
+				return nil, "", fmt.Errorf("decode Azure DevOps repositories: %w", err)
+			}
+			return page.Value, "", nil
 		},
 	}, nil
 }
 
 func (r *Repositories) request(ctx context.Context, method string, endpoint *url.URL) (*http.Response, error) {
 	if endpoint.Scheme != r.list.Scheme || endpoint.Host != r.list.Host || endpoint.User != nil {
-		return nil, fmt.Errorf("VCS repositories API returned a different origin")
+		return nil, fmt.Errorf("%w: the API returned a different origin", errRepository)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, endpoint.String(), nil)
 	if err != nil {
-		return nil, fmt.Errorf("construct VCS repositories request")
+		return nil, fmt.Errorf("%w: construct API request", errRepository)
 	}
 	if r.user == "" {
 		req.Header.Set("Authorization", "Bearer "+r.token)
@@ -118,7 +130,7 @@ func (r *Repositories) request(ctx context.Context, method string, endpoint *url
 	}}
 	response, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("%s VCS repositories API request failed", method)
+		return nil, fmt.Errorf("%w: %s request failed", errRepository, method)
 	}
 	return response, nil
 }
@@ -127,7 +139,7 @@ func (r *Repositories) read(ctx context.Context, start *url.URL) ([]repository, 
 	var repos []repository
 	for page, endpoint := 0, start; endpoint != nil; page++ {
 		if page >= 100 {
-			return nil, fmt.Errorf("VCS repositories API exceeded 100 pages")
+			return nil, fmt.Errorf("%w: the API exceeded 100 pages", errRepository)
 		}
 		response, err := r.request(ctx, http.MethodGet, endpoint)
 		if err != nil {
@@ -135,12 +147,12 @@ func (r *Repositories) read(ctx context.Context, start *url.URL) ([]repository, 
 		}
 		if response.StatusCode != http.StatusOK {
 			_ = response.Body.Close()
-			return nil, fmt.Errorf("list VCS repositories: HTTP %d", response.StatusCode)
+			return nil, fmt.Errorf("%w: list: HTTP %d", errRepository, response.StatusCode)
 		}
 		items, next, err := r.decode(response)
 		_ = response.Body.Close()
 		if err != nil {
-			return nil, fmt.Errorf("decode VCS repositories response")
+			return nil, fmt.Errorf("%w: decode API response", errRepository)
 		}
 		repos = append(repos, items...)
 		if next == "" {
@@ -148,7 +160,7 @@ func (r *Repositories) read(ctx context.Context, start *url.URL) ([]repository, 
 		}
 		endpoint, err = url.Parse(next)
 		if err != nil {
-			return nil, fmt.Errorf("invalid VCS repositories next page")
+			return nil, fmt.Errorf("%w: invalid next page", errRepository)
 		}
 	}
 	return repos, nil
@@ -156,7 +168,7 @@ func (r *Repositories) read(ctx context.Context, start *url.URL) ([]repository, 
 
 func (r *Repositories) delete(ctx context.Context, base *url.URL, id string) error {
 	if id == "" || id == "." || id == ".." || strings.ContainsAny(id, "/\\") {
-		return fmt.Errorf("VCS repositories API returned an invalid repository identifier")
+		return fmt.Errorf("%w: invalid repository identifier from the API", errRepository)
 	}
 	endpoint := base.JoinPath(id)
 	if r.purge != nil {
@@ -169,7 +181,7 @@ func (r *Repositories) delete(ctx context.Context, base *url.URL, id string) err
 	defer func() { _ = response.Body.Close() }()
 	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4096))
 	if response.StatusCode != http.StatusNoContent && response.StatusCode != http.StatusNotFound && response.StatusCode != http.StatusOK {
-		return fmt.Errorf("delete VCS repository: HTTP %d", response.StatusCode)
+		return fmt.Errorf("%w: delete: HTTP %d", errRepository, response.StatusCode)
 	}
 	return nil
 }
@@ -217,7 +229,7 @@ func (r *Repositories) VerifyRemoved(ctx context.Context, names [2]string) error
 	}
 	for _, repo := range repos {
 		if matches(repo.Name) {
-			return fmt.Errorf("an owned VCS repository remains after Terraform destroy")
+			return fmt.Errorf("%w: an owned repository remains after Terraform destroy", errRepository)
 		}
 	}
 	if r.purge != nil {
@@ -246,7 +258,7 @@ func (r *Repositories) purgeMatching(ctx context.Context, match func(string) boo
 	}
 	for _, repo := range remaining {
 		if match(repo.Name) {
-			return fmt.Errorf("an owned VCS repository remains in the Azure DevOps recycle bin")
+			return fmt.Errorf("%w: an owned repository remains in the Azure DevOps recycle bin", errRepository)
 		}
 	}
 	return nil

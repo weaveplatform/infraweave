@@ -25,6 +25,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/repo"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsci"
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
 	"github.com/weaveplatform/infraweave/test/lab/githubapp"
 )
@@ -152,6 +153,7 @@ func newRoot(t tools) *cobra.Command {
 		password.NewCommand(section(func(c *Config) password.Settings { return c.Password })),
 		newMaps(),
 		misses.NewCommand(section(func(c *Config) misses.Settings { return c.Misses })),
+		vcsci.NewCommand(func() (string, error) { return repositoryRoot(t.dir) }),
 		bootstrap.NewCommand(section(func(c *Config) bootstrap.Settings { return c.Bootstrap }),
 			bootstrap.DefaultTools(func() (string, error) { return repositoryRoot(t.dir) })),
 	)

@@ -37,9 +37,10 @@ type Settings struct {
 
 // Platform provisions a VCS provider beside one run of Docker services.
 type Platform struct {
-	settings Settings
-	mu       sync.Mutex
-	runs     map[string]*providerRun
+	settings   Settings
+	definition provider
+	mu         sync.Mutex
+	runs       map[string]*providerRun
 }
 
 // Provider starts a run's VCS fixture and opens its webhook delivery path.
@@ -62,7 +63,8 @@ var _ platform.Platform = (*Platform)(nil)
 
 // New binds the provider to the suite's runtime.
 func New(settings Settings) (*Platform, error) {
-	if providers[settings.Provider].newService == nil {
+	definition := providers[settings.Provider]
+	if definition.newService == nil {
 		return nil, fmt.Errorf("%w %q", ErrProvider, settings.Provider)
 	}
 	if settings.Local == nil {
@@ -77,7 +79,7 @@ func New(settings Settings) (*Platform, error) {
 	if settings.Env == nil {
 		settings.Env = os.Environ()
 	}
-	return &Platform{settings: settings, runs: make(map[string]*providerRun)}, nil
+	return &Platform{settings: settings, definition: definition, runs: make(map[string]*providerRun)}, nil
 }
 
 func localRun(r platform.Run) platform.Run {
@@ -87,7 +89,7 @@ func localRun(r platform.Run) platform.Run {
 
 // Preflight verifies the configured provider's root and Docker services.
 func (p *Platform) Preflight(ctx context.Context, r platform.Run) (platform.Prerequisites, error) {
-	provider := providers[p.settings.Provider]
+	provider := p.definition
 	if _, err := provider.environment(p.settings.Provider, p.settings.Env, r.Suite.Optional, &evidence.Redactor{}); err != nil {
 		if errors.Is(err, ErrOptionalProvider) {
 			return platform.Prerequisites{SkipReason: err.Error()}, nil
@@ -129,11 +131,15 @@ func (p *Platform) Up(ctx context.Context, r platform.Run) (journal.Deployment, 
 }
 
 func gitLabService(r platform.Run, s Settings) (Provider, error) {
-	return gitlab.New(r, gitlab.Settings{Docker: s.Docker, Runner: s.Runner, Env: s.Env})
+	fixture, err := gitlab.New(r, gitlab.Settings{Docker: s.Docker, Runner: s.Runner, Env: s.Env})
+	if err != nil {
+		return nil, fmt.Errorf("construct local provider fixture: %w", err)
+	}
+	return fixture, nil
 }
 
 func (p *Platform) upProvider(ctx context.Context, r platform.Run) error {
-	service, err := providers[p.settings.Provider].newService(r, p.settings)
+	service, err := p.definition.newService(r, p.settings)
 	if err != nil {
 		return fmt.Errorf("VCS provider: %w", err)
 	}
@@ -166,7 +172,7 @@ func (p *Platform) upProvider(ctx context.Context, r platform.Run) error {
 	if err != nil {
 		return err
 	}
-	provider := providers[p.settings.Provider]
+	provider := p.definition
 	if provider.sourceHost != "" {
 		repos.Host = providerValue(p.settings.Env, provider.sourceHost)
 	}
@@ -207,7 +213,7 @@ func (p *Platform) sourceContract(ctx context.Context, r platform.Run, run *prov
 	}
 	defer func() { _ = log.Close() }()
 	defer func() { _ = os.Remove(log.Name()) }()
-	provider := providers[p.settings.Provider]
+	provider := p.definition
 	label := p.settings.Provider + " source contract"
 	runErr := command.Run(ctx, p.settings.Runner, command.Spec{
 		Path: p.settings.Go, Dir: p.settings.Repository, Env: run.environment,
@@ -292,7 +298,7 @@ func (p *Platform) Down(ctx context.Context, r platform.Run) (journal.Cleanup, e
 			}
 			providerErr = errors.Join(providerErr, stageErr)
 		}
-		if providerErr == nil || providers[p.settings.Provider].hosted {
+		if providerErr == nil || p.definition.hosted {
 			providerErr = errors.Join(providerErr, run.service.Down(ctx))
 		}
 		if providerErr == nil {
@@ -325,7 +331,7 @@ func redactInputs(redactor *evidence.Redactor, env []string) {
 }
 
 func (p *Platform) resume(r platform.Run) (*providerRun, error) {
-	service, err := providers[p.settings.Provider].newService(r, p.settings)
+	service, err := p.definition.newService(r, p.settings)
 	if err != nil {
 		return nil, fmt.Errorf("resume VCS provider: %w", err)
 	}

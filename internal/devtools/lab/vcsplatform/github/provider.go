@@ -33,18 +33,18 @@ func New(directory string, getenv func(string) string) *Provider {
 // the run changes repositories or hooks. Scenarios verify signed delivery.
 func (p *Provider) Check(ctx context.Context) error {
 	if err := p.Tunnel.Check(ctx); err != nil {
-		return err
+		return fmt.Errorf("check GitHub delivery: %w", err)
 	}
 	if err := githubapp.Check(p.getenv); err != nil {
-		return err
+		return fmt.Errorf("check the dedicated App's attestation: %w", err)
 	}
 	hooks, err := githubapp.NewAppHooks(p.getenv(githubapp.EnvAppID), []byte(p.getenv(githubapp.EnvAppKey)))
 	if err != nil {
-		return err
+		return fmt.Errorf("configure the App's hook client: %w", err)
 	}
 	expected, err := githubapp.ParkingConfig(p.getenv(githubapp.EnvParkedURL))
 	if err != nil {
-		return err
+		return fmt.Errorf("read the parked App configuration: %w", err)
 	}
 	current, err := hooks.Get(ctx)
 	if err != nil {
@@ -63,6 +63,9 @@ func (p *Provider) Manifest(vcs *deployment.VCSLab) {
 
 // RestoreHooks restores any App hook lease a failed scenario left behind.
 func (p *Provider) RestoreHooks(ctx context.Context) error {
-	return githubapp.RestoreAll(ctx, filepath.Join(p.directory, "hooks"), githubapp.NewAppHooks,
-		p.getenv(githubapp.EnvAppID), []byte(p.getenv(githubapp.EnvAppKey)))
+	if err := githubapp.RestoreAll(ctx, filepath.Join(p.directory, "hooks"), githubapp.NewAppHooks,
+		p.getenv(githubapp.EnvAppID), []byte(p.getenv(githubapp.EnvAppKey))); err != nil {
+		return fmt.Errorf("restore the dedicated App's hooks: %w", err)
+	}
+	return nil
 }

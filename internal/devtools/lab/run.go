@@ -2,7 +2,6 @@ package lab
 
 import (
 	"bufio"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,14 +16,12 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/containers"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/kubecluster"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/trace"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform"
-	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/evidence"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
@@ -36,8 +33,6 @@ type RunSettings struct {
 	Platform string `mapstructure:"platform"`
 	// Provider selects the VCS suite's provider.
 	Provider string `mapstructure:"provider"`
-	// VCSSettings is the private webhook configuration of the VCS workflow.
-	VCSSettings string `mapstructure:"vcs-settings"`
 	// Tags narrows the suite's scenarios with a Cucumber tag expression.
 	Tags string `mapstructure:"tags"`
 	// Features are the feature files, relative to test/acceptance, the run
@@ -153,11 +148,6 @@ func newRun(t tools) *cobra.Command {
 		"Default: the suite's platform.\n"+
 		"When: to run a containers suite's scenarios against Terraform-owned services,\n"+
 		"such as run core --platform dockerservices.")
-	cmd.Flags().String("vcs-settings", "", "")
-	setting("vcs-settings", "Private webhook and hook settings for the vcs suite on Docker services.\n"+
-		"Values: path to an owner-only JSON file.\n"+
-		"Default: none; required when run vcs uses --platform dockerservices.\n"+
-		"When: in the VCS workflow, after the provider's webhook delivery is ready.")
 	cmd.Flags().String("provider", "", "")
 	setting("provider", "VCS provider to provision.\n"+
 		"Values: github, gitlab, bitbucket-cloud, bitbucket-dc, azure-devops.\n"+
@@ -265,15 +255,6 @@ func (t tools) run(cmd *cobra.Command, name string) error {
 	if err != nil {
 		return fmt.Errorf("%w: suite %s: %w", ErrRun, s.Name, err)
 	}
-	p, err = withVCSSettings(p, o.Suite, o.Platform, c.Run.VCSSettings)
-	if err != nil {
-		return err
-	}
-	if c.Run.VCSSettings != "" {
-		// The VCS workflow resolves optional provider credentials before the
-		// runner-local platform receives the suite.
-		o.Suite.Optional = nil
-	}
 	if o.Directory, err = runDirectory(o.Root, c.Run.Directory, s.Name); err != nil {
 		return err
 	}
@@ -292,10 +273,14 @@ func (t tools) run(cmd *cobra.Command, name string) error {
 }
 
 func (t tools) suitePlatform(c *Config, o *scenario.Options) (platform.Platform, error) {
+	if o.Suite.Platform == suite.PlatformVCS && o.Platform != suite.PlatformVCS {
+		return nil, fmt.Errorf("%w: run vcs uses the vcs platform and requires --provider", ErrRun)
+	}
 	if o.Platform != suite.PlatformVCS {
 		if c.Run.Provider != "" {
 			return nil, fmt.Errorf("%w: --provider is only for the vcs platform", ErrRun)
 		}
+		//nolint:wrapcheck // the caller adds the suite name to the registry's error
 		return t.platforms(c, o.Root).Lookup(o.Platform)
 	}
 	if c.Run.Provider == "" {
@@ -370,35 +355,6 @@ func applyRunPlan(file string, o *scenario.Options) (bool, error) {
 	return slices.ContainsFunc(selection.Suites.Entries, func(entry plan.Entry) bool {
 		return entry.Name == o.Suite.Name
 	}), nil
-}
-
-func withVCSSettings(p platform.Platform, s suite.Suite, on suite.Platform, file string) (platform.Platform, error) {
-	bridged := s.Platform == suite.PlatformVCS && on == suite.PlatformDockerServices
-	if !bridged && file == "" {
-		return p, nil
-	}
-	if !bridged || file == "" {
-		return nil, fmt.Errorf("%w: --vcs-settings is required for a VCS suite on dockerservices and only accepted there", ErrRun)
-	}
-	settings, err := deployment.ReadVCSSettings(file)
-	if err != nil {
-		return nil, fmt.Errorf("read VCS settings: %w", err)
-	}
-	return vcsServices{Platform: p, settings: settings}, nil
-}
-
-type vcsServices struct {
-	platform.Platform
-	settings *deployment.VCSLab
-}
-
-func (p vcsServices) Attach(ctx context.Context, j journal.Deployment) (deployment.Deployment, error) {
-	d, err := p.Platform.Attach(ctx, j)
-	if err != nil {
-		return d, fmt.Errorf("attach VCS services: %w", err)
-	}
-	d.VCS = p.settings
-	return d, nil
 }
 
 // repositoryRoot is the nearest directory at or above dir whose go.mod

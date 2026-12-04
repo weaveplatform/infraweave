@@ -80,7 +80,7 @@ func (f *repositoryTerraform) Start(spec command.Spec) (command.Process, error) 
 		if err := journal.ReadJSON(filepath.Join(f.directory, terraform.VariablesFile), &vars); err != nil {
 			return nil, err
 		}
-		if vars["owner"] != f.owner || !strings.HasPrefix(vars["suffix"], "1700000000-") {
+		if vars["owner"] != f.owner || !runSuffix.MatchString(vars["suffix"]) || !strings.HasSuffix(vars["suffix"], strings.TrimPrefix(f.owner, "iw-lab-")) {
 			f.t.Error("Terraform did not receive this run's owner and suffix")
 		}
 		if err := os.WriteFile(filepath.Join(f.directory, terraform.PlanFile), []byte("plan"), 0o600); err != nil {
@@ -95,7 +95,10 @@ func (f *repositoryTerraform) Start(spec command.Spec) (command.Process, error) 
 		if args[len(args)-1] == "namespace" {
 			_, _ = io.WriteString(spec.Stdout, `"group"`)
 		} else {
-			_, _ = io.WriteString(spec.Stdout, `{"namespace":{"value":"group"},"repository":{"value":"one"},"other":{"value":"two"}}`)
+			_, _ = io.WriteString(
+				spec.Stdout,
+				`{"namespace":{"value":"group"},"repository":{"value":"one"},"other":{"value":"two"},"host":{"value":"https://fixture.test"},"token":{"value":"temporary-source-token"}}`,
+			)
 		}
 	case "state":
 		if f.applied {

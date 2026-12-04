@@ -372,24 +372,6 @@ func (d *Deployment) validatePlatform(cloud string) error {
 	return nil
 }
 
-// ReadVCSSettings reads the private webhook and hook settings of a VCS suite
-// that uses Docker services for its local dependencies.
-func ReadVCSSettings(file string) (*VCSLab, error) {
-	data, err := readPrivate(file, "VCS settings")
-	if err != nil {
-		return nil, err
-	}
-	var settings VCSLab
-	if err := strict(data, &settings); err != nil {
-		return nil, sectionError(sectionVCS, "malformed settings or unknown key")
-	}
-	d := Deployment{VCS: &settings}
-	if err := d.validateVCS(); err != nil {
-		return nil, err
-	}
-	return &settings, nil
-}
-
 func (d *Deployment) validateVCS() error {
 	v := d.VCS
 	if v == nil {
