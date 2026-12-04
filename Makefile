@@ -250,7 +250,7 @@ verify-parity:
 parity-baseline:
 	@for p in $(PRODUCTS); do $(GO) run ./tools/specref parity --product $$p --write-baseline || exit 1; done
 
-## labs-cloud: terraform validate each cloud-platform lab root under test/terraform/platform (the landing zones, objectstore-cloud, the KMS live tests, the managed cloud worker identities and each managed cloud worker stage)
+## labs-cloud: terraform validate each cloud-platform lab root under test/terraform/cloud (the landing zones, objectstore-cloud, the KMS live tests, the managed cloud worker identities and each managed cloud worker stage)
 ## labs-vcs: terraform validate each VCS lab root under test/terraform/vcs (vcs-lab)
 # Each root initializes without its backend and against its committed lock
 # file, which init must not change, so a provider bump missing from a lock
@@ -259,7 +259,7 @@ parity-baseline:
 # host refuses a provider download for a moment now and then, so init tries
 # three times, 5 s then 15 s apart; validate does not retry, so a
 # configuration error fails at once.
-LAB_ROOTS_CLOUD = $(sort $(dir $(wildcard test/terraform/platform/*/versions.tf test/terraform/platform/*/*/versions.tf test/terraform/platform/workers/*/*/versions.tf)))
+LAB_ROOTS_CLOUD = $(sort $(dir $(wildcard test/terraform/cloud/*/versions.tf test/terraform/cloud/*/*/versions.tf test/terraform/cloud/workers/*/*/versions.tf)))
 LAB_ROOTS_VCS = $(sort $(dir $(wildcard test/terraform/vcs/*/versions.tf)))
 TF_PLUGIN_CACHE_DIR ?= $(CURDIR)/.terraform.d/plugin-cache
 export TF_PLUGIN_CACHE_DIR

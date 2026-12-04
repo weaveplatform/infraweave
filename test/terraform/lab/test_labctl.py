@@ -28,7 +28,7 @@ VCS = {"publicUrl": "https://lab.trycloudflare.com", "webhookListen": "127.0.0.1
 
 
 def services_output(owner, batch, pki, kubernetes=False):
-    """The services root's acceptance output, as test/terraform/lab/services/main.tf declares it."""
+    """The services root's acceptance output, as test/terraform/dockerservices/main.tf declares it."""
     output = {"schema": 1, "owner": owner, "batch": batch,
               "postgres": {"container": "a" * 64,
                            "dsn": "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable"},

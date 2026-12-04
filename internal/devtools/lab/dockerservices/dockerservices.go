@@ -24,7 +24,7 @@ import (
 
 // DefaultRoot is the services root, relative to the repository, that a run
 // applies unless its settings name another.
-const DefaultRoot = "test/terraform/lab/services"
+const DefaultRoot = "test/terraform/dockerservices"
 
 // Output is the services root's output the platform reads.
 const Output = "acceptance"

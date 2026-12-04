@@ -129,7 +129,7 @@ func TestUnitTheProcessTargetKeepsNamesAsWritten(t *testing.T) {
 	if err := Process.begin(t.Context(), w); err != nil || Process.end(t.Context(), w) != nil {
 		t.Fatal(err)
 	}
-	if w.IDs[PrefixID] != "" || w.IDs[RootID] != "acme" || w.IDs[noRoleName+keyID] != NoRole.Key {
+	if w.IDs[PrefixID] != "" || w.IDs[SpaceID] != "acme" || w.IDs[noRoleName+keyID] != NoRole.Key {
 		t.Errorf("the process target's names = %v", w.IDs)
 	}
 	if w.Deployed() || w.Origin() != PublicURL || Process.Name() != suite.TargetProcess {
@@ -146,7 +146,7 @@ func TestUnitTheProcessTargetKeepsNamesAsWritten(t *testing.T) {
 func TestUnitADeployedTargetGivesEveryServerStepTheDeployedServer(t *testing.T) {
 	d := deployedFixture(t, &deployedAPI{kept: map[string][]string{}})
 	w := deployedWorld(t, d)
-	if !strings.HasPrefix(w.IDs[PrefixID], scenarioPrefix) || w.IDs[RootID] != "top" || w.IDs[noRoleName+keyID] != noRoleName+"-key" {
+	if !strings.HasPrefix(w.IDs[PrefixID], scenarioPrefix) || w.IDs[SpaceID] != "top" || w.IDs[noRoleName+keyID] != noRoleName+"-key" {
 		t.Errorf("the deployed target's names = %v", w.IDs)
 	}
 	if err := w.TwoReplicas(t.Context()); err != nil {

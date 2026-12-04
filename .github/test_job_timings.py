@@ -19,7 +19,7 @@ class JobTimingsTest(unittest.TestCase):
         self.jobs = [
             job("unit (ubuntu-latest)", "success", "2026-12-03T10:00:10Z", "2026-12-03T10:00:40Z", "2026-12-03T10:12:40Z"),
             job("plan", "success", "2026-12-03T10:00:00Z", "2026-12-03T10:00:05Z", "2026-12-03T10:00:09Z"),
-            job("lab-batch", "skipped", "2026-12-03T10:00:10Z", "2026-12-03T10:00:10Z", "2026-12-03T10:00:10Z"),
+            job("lab-suite", "skipped", "2026-12-03T10:00:10Z", "2026-12-03T10:00:10Z", "2026-12-03T10:00:10Z"),
             job("timings", None, "2026-12-03T11:00:00Z", "2026-12-03T12:00:03Z", None, status="in_progress"),
         ]
 
@@ -27,7 +27,7 @@ class JobTimingsTest(unittest.TestCase):
         out = markdown(self.jobs)
         self.assertIn("| plan | success | 5s | 4s |", out)
         self.assertIn("| unit (ubuntu-latest) | success | 30s | 12m 0s |", out)
-        self.assertIn("| lab-batch | skipped | – | – |", out)
+        self.assertIn("| lab-suite | skipped | – | – |", out)
         self.assertIn("| timings | in_progress | 1h 0m 3s | – |", out)
         self.assertLess(out.index("| plan "), out.index("| unit "))
         self.assertIn("3 of 4 jobs took a runner; the longest wait was 1h 0m 3s, and the finished jobs ran for 12m 4s in all.", out)
@@ -55,7 +55,7 @@ class JobTimingsTest(unittest.TestCase):
             self.assertIn("| plan |", out.getvalue())
         with patch.object(sys, "stdin", io.StringIO(json.dumps(self.jobs))), patch.object(sys, "stdout", io.StringIO()) as out:
             main(["-"])
-        self.assertIn("| lab-batch |", out.getvalue())
+        self.assertIn("| lab-suite |", out.getvalue())
 
 
 if __name__ == "__main__":

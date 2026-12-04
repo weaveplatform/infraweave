@@ -81,7 +81,7 @@ Feature: Stacks
 
   @op:stackDelete @op:spaceDelete @case:failure @target:deployed
   Scenario: A protected stack is not deleted, nor is the space that holds it
-    Given token "h" sends "POST /api/v1/spaces" with '{"name":"{prefix}Team","description":"","inheritEntities":false,"parentSpace":"{root}"}' through A
+    Given token "h" sends "POST /api/v1/spaces" with '{"name":"{prefix}Team","description":"","inheritEntities":false,"parentSpace":"{space}"}' through A
     And the answer's id is the space "team"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"{prefix}Infra","repository":"infra","branch":"main","space":"{team}","protectFromDeletion":true},"manageState":false}' through A
     When token "h" sends "DELETE /api/v1/stacks/{prefix}infra" through B

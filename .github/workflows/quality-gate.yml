@@ -729,7 +729,7 @@ jobs:
           retention-days: 7
 
   # The policies and kubernetes suites, each when the plan selects it.
-  lab-batch:
+  lab-suite:
     name: Terraform ${{ matrix.label }} acceptance batch
     needs: [plan]
     if: needs.plan.outputs.labs-any == 'true'
@@ -1295,7 +1295,7 @@ jobs:
   # request skips it under the same name.
   coverage:
     name: 'Coverage gate (≥95% total, ≥90% per package)'
-    needs: [unit, accept, native, lab-batch]
+    needs: [unit, accept, native, lab-suite]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1665,7 +1665,7 @@ jobs:
   gate:
     name: 'Quality gate'
     if: always()
-    needs: [plan, unit, accept, native, lab-batch, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, images, worker-artifacts, server-image]
+    needs: [plan, unit, accept, native, lab-suite, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, images, worker-artifacts, server-image]
     runs-on: ubuntu-latest
     steps:
       - name: Every gate job passed
@@ -1676,7 +1676,7 @@ jobs:
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
           jq -e --arg event "$EVENT" '
             (.plan.outputs // {}) as $p
-            | {unit: $p.unit, accept: $p["accept-any"], native: $p.native, "lab-batch": $p["labs-any"],
+            | {unit: $p.unit, accept: $p["accept-any"], native: $p.native, "lab-suite": $p["labs-any"],
                parity: $p.everything, images: $p["runner-images"], "server-image": $p["server-image"],
                coverage: ($event != "pull_request" | tostring), maps: ($event == "merge_group" | tostring)} as $selected
             | to_entries | all(.value.result == "success"
@@ -1688,7 +1688,7 @@ jobs:
   # after every other job, whatever its result.
   timings:
     name: timings
-    needs: [plan, unit, accept, native, lab-run-parity, lab-kubecluster-parity, lab-batch, fips-unit, fips-tests, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, misses, images, worker-artifacts, server-image, gate]
+    needs: [plan, unit, accept, native, lab-run-parity, lab-kubecluster-parity, lab-suite, fips-unit, fips-tests, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, misses, images, worker-artifacts, server-image, gate]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

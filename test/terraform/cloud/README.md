@@ -68,7 +68,7 @@ platform creates and deletes only its own records in its zone.
 
 ```sh
 infraweave-lab bootstrap landing-zone/aws   # then objectstore/aws and the rest
-cd test/terraform/platform/landing-zone/aws
+cd test/terraform/cloud/landing-zone/aws
 terraform output                            # the next roots' variables
 ```
 

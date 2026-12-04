@@ -6,7 +6,7 @@ name: go | Nightly acceptance
 # every partition in full, so the nightly does not run them again. Every
 # job is informational, so an upstream regression never stops a merge: a
 # failure opens an issue, or comments on the open one. The VCS labs
-# (infraweave-lab.yml) and the real-cloud object store
+# (vcs-lab.yml) and the real-cloud object store
 # (objectstore-cloud.yml) run nightly in workflows of their own.
 #
 # Once a week, and on demand, the stress jobs run terraform-plans,

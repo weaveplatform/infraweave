@@ -43,7 +43,7 @@ and fixture namespace, including nested capture replays.
 | `policies` | `@policies` across partitions: real Rego V0/V1, approvals, warnings, flags, isolation and limits |
 | `core`, `terraform-plans`, `terraform-vcs`, `terraform`, `runs`, `integrations` | The named existing Cucumber partition |
 | `vcs` | The existing real-provider partition, narrowed with `--tags '@lab:github'` and `--features features/vcs/feedback.feature` |
-| `workers-aws`, `workers-azure`, `workers-google` | Required `managed-cloud-workers` partition against one cloud's committed `test/terraform/platform/workers/<cloud>` root and the local platform's control plane |
+| `workers-aws`, `workers-azure`, `workers-google` | Required `managed-cloud-workers` partition against one cloud's committed `test/terraform/cloud/workers/<cloud>` root and the local platform's control plane |
 | `workers-multicloud` | The same partition with all three clouds attached concurrently under one owner and one control plane |
 
 The `kubernetes` batch runs at most one scenario per CPU of its k3s node (two
@@ -111,7 +111,7 @@ paths to owner-only files. The shared fixtures in `test/deps/testdata/` are
 the shape these writers' tests produce for a services, Kubernetes, VCS and
 multicloud run, and the Go tests decode them, so neither side changes alone.
 
-The renamed `.github/workflows/infraweave-lab.yml` applies each real provider's
+The renamed `.github/workflows/vcs-lab.yml` applies each real provider's
 existing Terraform repository/hook root, then uses a fresh platform deployment
 for each source, webhook and feedback batch. The protected `vcs-lab` environment,
 main-only rule, stable concurrency key, provider-specific cleanup and historical
@@ -233,11 +233,11 @@ API behavior, leaving controller/executor delivery to its implementation work.
 
 The `workers-*` batches attach Terraform-managed EKS Auto Mode, AKS and GKE
 Standard worker hosting to the same lab, each in its cloud's dedicated
-account, subscription or project, which [`landing-zone`](../platform/README.md)
+account, subscription or project, which [`landing-zone`](../cloud/README.md)
 creates. Each selects the `@managed-cloud-workers` scenarios in
 `features/workers/managed_cloud_workers.feature`, which ordinary and other
 lab partitions exclude. The pools register with one infraweave platform the
-batch applies in its platform cloud, `test/terraform/platform/<cloud>`, and
+batch applies in its platform cloud, `test/terraform/cloud/<cloud>`, and
 onboards through that platform's public origin alone. The committed
 definition fixes the clouds, the platform cloud (`platform`, which a
 single-cloud batch may leave out, and `workers-multicloud` sets to `aws`) and
@@ -274,7 +274,7 @@ provisioned unless every selected cloud passes:
 
 | Check | Fails when |
 |---|---|
-| Root | `test/terraform/platform/workers/<cloud>/{cluster,deployment}`, or the platform cloud's `test/terraform/platform/<cloud>`, lacks `versions.tf` or a committed `.terraform.lock.hcl` |
+| Root | `test/terraform/cloud/workers/<cloud>/{cluster,deployment}`, or the platform cloud's `test/terraform/cloud/<cloud>`, lacks `versions.tf` or a committed `.terraform.lock.hcl` |
 | Release | No `--artifacts` file, one that is not a schema 1 `worker-artifacts.json` with a 40-hex revision, `@sha256` images and a chart with its `oci://` source and digests, no `--server-image` pinned by `@sha256`, or a checkout whose `HEAD` cannot be read |
 | Inputs | No `--inputs` file, a file readable by group or others, over 64 KiB, carrying private key text, naming another cloud, missing or malformed explicit identifiers, setting a coordinator variable, or requesting pool capacity above the bound |
 | Credentials | The provider CLI's current identity is absent or resolves to another AWS account, Azure tenant/subscription or Google project number |
@@ -495,7 +495,7 @@ of the `worker-artifacts.yml` and `server-image.yml` runs of the dispatched
 commit, or of their latest successful runs on `main` when it has none, and
 passes them as `--artifacts` and `--server-image`. The AWS role must
 allow four-hour sessions. The `workers-identity` roots of
-[the cloud labs](../platform/README.md) provision these identities and map
+[the cloud labs](../cloud/README.md) provision these identities and map
 their outputs to the secrets. A selected cloud without its secrets fails
 preflight. Only `evidence/` is uploaded.
 
@@ -516,5 +516,5 @@ manifest mismatch and an untrusted cluster API failing before any scenario;
 a foreign journal refused before destroy; unknown or remaining cloud resources,
 unlabelled Google ones included, never reported absent; interruption stopping owned Terraform; and an existing
 directory never adopted. They are controller evidence, not cloud evidence.
-Each `test/terraform/platform/workers/<cloud>` root ships with its cloud's
+Each `test/terraform/cloud/workers/<cloud>` root ships with its cloud's
 delivery: `aws`, `azure` and `google`.

@@ -41,7 +41,7 @@ def cloud_journal(directory):
         "schema": 1, "kind": "managed-cloud-workers", "owner": OWNER, "batch": "workers-multicloud", "terraform": "terraform",
         "definitionSHA256": "ab" * 32, "parallelism": 3, "cleanupSeconds": 3600, "expiresAt": "2026-12-02T12:00:00Z",
         "platform": "aws",
-        "clouds": {name: {"root": "/lab/test/terraform/platform/workers/" + name,
+        "clouds": {name: {"root": "/lab/test/terraform/cloud/workers/" + name,
                           "stages": {stage: "pending" for stage in (("platform",) if name == "aws" else ()) + cloud.STAGES},
                           "identifiers": IDS[name], "cluster": {"name": "lab-workers", "owned": True},
                           "inventory": []} for name in cloud.CLOUDS}})

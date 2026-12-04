@@ -51,7 +51,7 @@ func cloudJournal(t *testing.T, dir string) {
 			stages["platform"] = "pending"
 		}
 		d.Clouds[name] = &journal.Cloud{
-			Root: "/lab/test/terraform/platform/workers/" + name, Stages: stages, Identifiers: ids[name],
+			Root: "/lab/test/terraform/cloud/workers/" + name, Stages: stages, Identifiers: ids[name],
 			Cluster: raw(`{"name": "lab-workers", "owned": true}`),
 		}
 	}

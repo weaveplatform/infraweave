@@ -1,10 +1,10 @@
 """Managed cloud worker batches: owned per-cloud Terraform stages around one cloud platform.
 
-The batch's platform cloud first applies `test/terraform/platform/<cloud>`, the
+The batch's platform cloud first applies `test/terraform/cloud/<cloud>`, the
 infraweave server and its lab identity provider at a public HTTPS origin, and
 onboards the batch's organization, account and pool keys through that origin
 alone (onboard.py). Each selected cloud then applies its committed
-`test/terraform/platform/workers/<cloud>` `cluster/` then `deployment/` root,
+`test/terraform/cloud/workers/<cloud>` `cluster/` then `deployment/` root,
 whose pools register with that server. Every stage has an independent private
 state, provider directory, variables file and log. The local platform
 deployment of labctl.py still supplies the acceptance runner's own services.
@@ -33,8 +33,8 @@ import labctl as lab
 import onboard as onboarding
 
 CLOUDS = ("aws", "azure", "google")
-ROOTS = lab.REPO / "test/terraform/platform/workers"
-PLATFORM_ROOTS = lab.REPO / "test/terraform/platform"
+ROOTS = lab.REPO / "test/terraform/cloud/workers"
+PLATFORM_ROOTS = lab.REPO / "test/terraform/cloud"
 STAGES = ("cluster", "deployment")
 STAGE_OUTPUTS = {"cluster": "cluster", "deployment": "hosting", "platform": "platform"}
 # Platform variables only the coordinator sets: the batch's ownership, the

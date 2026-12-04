@@ -31,7 +31,7 @@ const (
 	// KeyEnv names the EC P-256 key version the live test signs ES256
 	// with, and RSAKeyEnv the RSA 3072 one it signs RS256 and PS256 with,
 	// each by its key ID, https://<vault>/keys/<name>/<version>, which
-	// test/terraform/platform/kek/azure creates.
+	// test/terraform/cloud/kek/azure creates.
 	KeyEnv    = "INFRAWEAVE_TEST_AZUREKV_SIGNING_KEY"
 	RSAKeyEnv = "INFRAWEAVE_TEST_AZUREKV_FEDERATION_KEY"
 	// RecordEnv set to 1 makes the live test write the fixture.

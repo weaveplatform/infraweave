@@ -35,12 +35,12 @@ import (
 var ErrProcessOnly = errors.New("needs the process target")
 
 // The names every scenario's {name} placeholders resolve before its first
-// step: PrefixID is the prefix of every name a scenario creates, RootID
+// step: PrefixID is the prefix of every name a scenario creates, SpaceID
 // the home account's top space, and each tenant's API key ID is
 // <tenant>.key, the tenant named as a deployment's key files name it.
 const (
 	PrefixID = "prefix"
-	RootID   = "root"
+	SpaceID  = "space"
 	keyID    = ".key"
 )
 
@@ -101,7 +101,7 @@ func (process) tenant(ctx context.Context, w *World, name string) (Tenant, error
 // begin keeps every name a scenario creates as written: each scenario has
 // a database of its own.
 func (process) begin(_ context.Context, w *World) error {
-	w.IDs[PrefixID], w.IDs[RootID] = "", AccountAdmin.Slug
+	w.IDs[PrefixID], w.IDs[SpaceID] = "", AccountAdmin.Slug
 	for name, t := range Tenants {
 		w.IDs[name+keyID] = t.Key
 	}
@@ -283,7 +283,7 @@ func (d *Deployed) begin(ctx context.Context, w *World) error {
 	if err != nil {
 		return err
 	}
-	w.IDs[RootID] = root
+	w.IDs[SpaceID] = root
 	for name, t := range d.Tenants {
 		w.IDs[name+keyID] = t.Key
 	}
