@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/test/lab/evidence"
 )
 
 // Settings are the misses command's settings, the misses section of

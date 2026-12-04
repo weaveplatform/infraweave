@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/test/lab/evidence"
 )
 
 // File is the deployment journal's name in a suite run's directory.

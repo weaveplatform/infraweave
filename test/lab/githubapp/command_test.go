@@ -21,7 +21,7 @@ import (
 
 func syntheticKey(t *testing.T) []byte {
 	t.Helper()
-	encoded, err := repofiles.Read(t, "internal/devtools/lab/githubapp/testdata/synthetic-app-key.pem")
+	encoded, err := repofiles.Read(t, "test/lab/githubapp/testdata/synthetic-app-key.pem")
 	if err != nil {
 		t.Fatal(err)
 	}

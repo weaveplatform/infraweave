@@ -11,7 +11,7 @@ server in `internal/platform/gen/api` whose operations answer 501 through
 `UnimplementedStrict`, a generated client in `pkg/client/api`, problem
 details in `internal/platform/httpkit/problem`, the `serve` process mode
 composed in `internal/app`, and the tooling that builds the Spacelift
-reference (`internal/devtools/specref`, `internal/devtools/openapibundle`,
+reference (`test/specref`, `test/openapibundle`,
 `internal/devtools/stubgen`, `internal/devtools/docscheck`).
 
 The scope ([report 26](../reference/26-scope-and-tiers.md#14-provisional-phase-spine))

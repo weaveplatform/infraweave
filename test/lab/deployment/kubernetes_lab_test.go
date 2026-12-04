@@ -1,4 +1,4 @@
-package deps
+package deployment
 
 import (
 	"crypto/x509"
@@ -88,15 +88,15 @@ func TestUnitKubernetesConfigurationAndLiveTLSReadiness(t *testing.T) {
 	if err := cluster.Ready(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	d := &Dependencies{lab: m}
-	if _, err := d.Kubernetes(t.Context()); err != nil {
+	d := m
+	if _, err := d.OpenKubernetes(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	server.Close()
-	if _, err := d.Kubernetes(t.Context()); !errors.Is(err, ErrLab) {
+	if _, err := d.OpenKubernetes(t.Context()); !errors.Is(err, ErrLab) {
 		t.Fatalf("unreachable cluster accepted: %v", err)
 	}
-	if _, err := (&Dependencies{}).Kubernetes(t.Context()); !errors.Is(err, ErrLab) {
+	if _, err := (*Deployment)(nil).OpenKubernetes(t.Context()); !errors.Is(err, ErrLab) {
 		t.Fatalf("missing cluster replaced: %v", err)
 	}
 }

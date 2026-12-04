@@ -13,7 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
-	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
 // VerifyFile is the record Verify writes in the run directory.
@@ -74,13 +74,13 @@ func (p *Platform) Verify(ctx context.Context, r platform.Run) (Verification, er
 	}
 	r.Suite.Name = j.Suite
 	v := Verification{Owner: j.Owner}
-	var d *deps.Deployment
+	var d *deployment.Deployment
 	controls := []struct {
 		name  string
 		check func() error
 	}{
 		{ControlManifest, func() error {
-			d, err = deps.ReadDeployment(filepath.Join(r.Directory, scenario.ManifestFile))
+			d, err = deployment.ReadDeployment(filepath.Join(r.Directory, scenario.ManifestFile))
 			if err == nil && (d.Owner != j.Owner || d.Services == nil) {
 				err = fmt.Errorf("%w: the manifest names owner %s", ErrForeign, d.Owner)
 			}
@@ -91,7 +91,7 @@ func (p *Platform) Verify(ctx context.Context, r platform.Run) (Verification, er
 		}},
 		{ControlStateOwnership, func() error { return p.stateOwnership(ctx, r, *j) }},
 		{ControlOwnedResources, func() error { return p.present(ctx, j.Owner, d.Services) }},
-		{ControlCluster, func() error { return deps.VerifyDeployment(ctx, d, p.DockerCommand) }},
+		{ControlCluster, func() error { return deployment.VerifyDeployment(ctx, d, p.DockerCommand) }},
 	}
 	var failed error
 	for _, c := range controls {
@@ -144,7 +144,7 @@ func (p *Platform) stateOwnership(ctx context.Context, r platform.Run, j journal
 
 // present requires Docker to list each of the manifest's containers, and
 // at least one volume and network, with the owner's label.
-func (p *Platform) present(ctx context.Context, owner string, s *deps.Services) error {
+func (p *Platform) present(ctx context.Context, owner string, s *deployment.Services) error {
 	owned, err := p.Owned(ctx, owner)
 	if err != nil {
 		return err

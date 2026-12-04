@@ -36,7 +36,7 @@ func common(extra ...string) Defined {
 
 func goldenReference(t *testing.T) []byte {
 	t.Helper()
-	ref, err := repofiles.Read(t, filepath.Join("internal/devtools/specref/testdata/golden", FileSpec))
+	ref, err := repofiles.Read(t, filepath.Join("test/specref/testdata/golden", FileSpec))
 	if err != nil {
 		t.Fatal(err)
 	}

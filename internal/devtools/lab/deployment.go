@@ -11,12 +11,12 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
-	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
+	"github.com/weaveplatform/infraweave/test/lab/evidence"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -206,20 +206,20 @@ func (t tools) up(cmd *cobra.Command, name string) error {
 // provision runs Preflight, Up and Attach and writes the manifest. After a
 // failure once Up has provisioned anything it retains the diagnostics and
 // removes the deployment.
-func provision(ctx context.Context, p platform.Platform, r platform.Run) (deps.Deployment, error) {
+func provision(ctx context.Context, p platform.Platform, r platform.Run) (deployment.Deployment, error) {
 	if _, err := p.Preflight(ctx, r); err != nil {
-		return deps.Deployment{}, fmt.Errorf("preflight: %w", err)
+		return deployment.Deployment{}, fmt.Errorf("preflight: %w", err)
 	}
 	j, err := p.Up(ctx, r)
 	if j.Owner == "" && err == nil {
-		return deps.Deployment{}, fmt.Errorf("%w: platform %s provisions nothing; its scenarios start their own dependencies", ErrDeployment, r.Platform)
+		return deployment.Deployment{}, fmt.Errorf("%w: platform %s provisions nothing; its scenarios start their own dependencies", ErrDeployment, r.Platform)
 	}
-	var d deps.Deployment
+	var d deployment.Deployment
 	if err == nil {
 		d, err = p.Attach(ctx, j)
 	}
 	if err == nil {
-		err = deps.WriteDeployment(filepath.Join(r.Directory, scenario.ManifestFile), &d)
+		err = deployment.WriteDeployment(filepath.Join(r.Directory, scenario.ManifestFile), &d)
 	}
 	if err != nil && j.Owner == r.Owner {
 		cleanup := context.WithoutCancel(ctx)
@@ -228,7 +228,7 @@ func provision(ctx context.Context, p platform.Platform, r platform.Run) (deps.D
 		err = errors.Join(err, downErr)
 	}
 	if err != nil {
-		return deps.Deployment{}, fmt.Errorf("up: %w", err)
+		return deployment.Deployment{}, fmt.Errorf("up: %w", err)
 	}
 	return d, nil
 }
@@ -262,7 +262,7 @@ func (t tools) deployed(cmd *cobra.Command) (platform.Platform, platform.Run, er
 		return nil, platform.Run{}, err
 	}
 	on := suite.PlatformDockerServices
-	if d, err := deps.ReadDeployment(filepath.Join(directory, scenario.ManifestFile)); err == nil && d.DeployedOn != "" {
+	if d, err := deployment.ReadDeployment(filepath.Join(directory, scenario.ManifestFile)); err == nil && d.DeployedOn != "" {
 		on = d.DeployedOn
 	}
 	p, err := t.platforms(c, root).Lookup(on)

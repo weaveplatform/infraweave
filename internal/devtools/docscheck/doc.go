@@ -60,7 +60,7 @@
 // # Dependencies
 //
 // It imports jsonschema/v6 to validate the registers, yaml.v3 to read the
-// reference specs' tags, and internal/devtools/specref for the list of
+// reference specs' tags, and test/specref for the list of
 // products and where each one's spec lives. make docs-check runs its
 // TestUnitDocs over the repository root; no command imports it.
 package docscheck

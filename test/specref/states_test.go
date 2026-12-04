@@ -40,7 +40,7 @@ const statesTerraform = `{
 
 func readStates(t *testing.T) []CapabilityState {
 	t.Helper()
-	data, err := repofiles.Read(t, filepath.Join("internal/devtools/specref/testdata/states", "cucumber.json"))
+	data, err := repofiles.Read(t, filepath.Join("test/specref/testdata/states", "cucumber.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func readStates(t *testing.T) []CapabilityState {
 }
 
 func TestUnitReadCucumber(t *testing.T) {
-	data, err := repofiles.Read(t, filepath.Join("internal/devtools/specref/testdata/states", "cucumber.json"))
+	data, err := repofiles.Read(t, filepath.Join("test/specref/testdata/states", "cucumber.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

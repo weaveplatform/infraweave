@@ -15,6 +15,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -51,12 +52,12 @@ func (s *services) Up(_ context.Context, r platform.Run) (journal.Deployment, er
 	return j, s.step("up")
 }
 
-func (s *services) Attach(_ context.Context, j journal.Deployment) (deps.Deployment, error) {
+func (s *services) Attach(_ context.Context, j journal.Deployment) (deployment.Deployment, error) {
 	return dockerservices.Manifest(dockerservices.Services{
 		Owner: j.Owner, Suite: j.Suite,
-		Postgres:    deps.DeployedPostgres{Container: strings.Repeat("a", 64), DSN: "postgres://infraweave@127.0.0.1:5432/infraweave"},
-		ObjectStore: deps.DeployedObjectStore{Container: strings.Repeat("b", 64), Endpoint: "http://127.0.0.1:9000"},
-		Gitea:       deps.DeployedGitea{Container: strings.Repeat("c", 64), URL: "https://127.0.0.1:3000", CAFile: "/lab/pki/gitea-ca.pem"},
+		Postgres:    deployment.DeployedPostgres{Container: strings.Repeat("a", 64), DSN: "postgres://infraweave@127.0.0.1:5432/infraweave"},
+		ObjectStore: deployment.DeployedObjectStore{Container: strings.Repeat("b", 64), Endpoint: "http://127.0.0.1:9000"},
+		Gitea:       deployment.DeployedGitea{Container: strings.Repeat("c", 64), URL: "https://127.0.0.1:3000", CAFile: "/lab/pki/gitea-ca.pem"},
 	}, suite.PlatformDockerServices), s.step("attach")
 }
 
@@ -94,7 +95,7 @@ func TestUnitUpWritesTheManifestAndDownRemovesIt(t *testing.T) {
 	if p.settings.Run.Root != "roots/services" || p.settings.Run.Terraform != "/bin/terraform" {
 		t.Errorf("settings %+v", p.settings.Run)
 	}
-	if _, err := deps.ReadDeployment(filepath.Join(dir, scenario.ManifestFile)); err != nil && !errors.Is(err, deps.ErrLab) {
+	if _, err := deployment.ReadDeployment(filepath.Join(dir, scenario.ManifestFile)); err != nil && !errors.Is(err, deployment.ErrLab) {
 		t.Errorf("acceptance.json: %v", err)
 	}
 	if p.run.Platform != suite.PlatformDockerServices || p.run.Directory != dir {

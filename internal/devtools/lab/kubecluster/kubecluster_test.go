@@ -11,13 +11,14 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/kube"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/kubecluster"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/test/deps"
+	manifest "github.com/weaveplatform/infraweave/test/lab/deployment"
+	"github.com/weaveplatform/infraweave/test/lab/evidence"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
@@ -77,7 +78,7 @@ func TestUnitAKubernetesRunDeploysTheServicesAndTheCluster(t *testing.T) {
 			t.Errorf("%s: %v %v", file, info, err)
 		}
 	}
-	if err := deps.WriteDeployment(filepath.Join(r.Directory, scenario.ManifestFile), &d); err != nil {
+	if err := manifest.WriteDeployment(filepath.Join(r.Directory, scenario.ManifestFile), &d); err != nil {
 		t.Fatal(err)
 	}
 	v, err := p.Verify(t.Context(), platform.Run{Directory: r.Directory})
@@ -134,7 +135,7 @@ func TestUnitDiagnosticsReadTheClusterThroughTheRunsKubeconfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	namespace := deps.KubernetesNamespace(r.Owner)
+	namespace := manifest.KubernetesNamespace(r.Owner)
 	if !strings.Contains(string(raw), "kubectl --kubeconfig "+filepath.Join(r.Directory, "pki", kubecluster.KubeconfigFile)) ||
 		!strings.Contains(string(raw), namespace) || !strings.Contains(progress.String(), "namespace "+namespace) {
 		t.Errorf("evidence:\n%s\nprogress:\n%s", raw, progress)

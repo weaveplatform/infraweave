@@ -8,8 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
+	"github.com/weaveplatform/infraweave/test/lab/evidence"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 

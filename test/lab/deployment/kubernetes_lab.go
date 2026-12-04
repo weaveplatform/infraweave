@@ -1,4 +1,4 @@
-package deps
+package deployment
 
 import (
 	"context"
@@ -44,13 +44,13 @@ func (k *Kubernetes) HTTPClient() *http.Client {
 	return &http.Client{Transport: k.client.Transport, CheckRedirect: k.client.CheckRedirect, Timeout: k.client.Timeout}
 }
 
-// Kubernetes borrows the explicitly provisioned cluster or fails; ordinary
+// OpenKubernetes borrows the explicitly provisioned cluster or fails; ordinary
 // acceptance never creates an untracked replacement for a missing lab.
-func (d *Dependencies) Kubernetes(ctx context.Context) (*Kubernetes, error) {
-	if d.lab == nil || d.lab.Kubernetes == nil {
+func (d *Deployment) OpenKubernetes(ctx context.Context) (*Kubernetes, error) {
+	if d == nil || d.Kubernetes == nil {
 		return nil, sectionError(sectionKubernetes, "this run deployed no Kubernetes cluster")
 	}
-	cluster, err := labKubernetesClient(d.lab)
+	cluster, err := labKubernetesClient(d)
 	if err != nil {
 		return nil, err
 	}

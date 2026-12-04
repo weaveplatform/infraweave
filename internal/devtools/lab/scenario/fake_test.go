@@ -12,7 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
-	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
 // commands stands in for go and git: answer writes a command's output and
@@ -72,7 +72,7 @@ func env(s *command.Spec, key string) string {
 // lab is a platform that provisions a journal of owner and hands the
 // scenarios manifest, failing the step fail names.
 type lab struct {
-	manifest deps.Deployment
+	manifest deployment.Deployment
 	fail     string
 	steps    []string
 	owned    bool
@@ -103,7 +103,7 @@ func (l *lab) Up(_ context.Context, r platform.Run) (journal.Deployment, error) 
 	return j, l.step("up")
 }
 
-func (l *lab) Attach(context.Context, journal.Deployment) (deps.Deployment, error) {
+func (l *lab) Attach(context.Context, journal.Deployment) (deployment.Deployment, error) {
 	return l.manifest, l.step("attach")
 }
 

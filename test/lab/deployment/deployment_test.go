@@ -1,4 +1,4 @@
-package deps
+package deployment
 
 import (
 	"encoding/json"
@@ -18,7 +18,7 @@ import (
 // output has the same shape.
 func fixtureDeployment(t *testing.T, name string) *Deployment {
 	t.Helper()
-	raw, err := repofiles.Read(t, filepath.Join("test/deps/testdata", name))
+	raw, err := repofiles.Read(t, filepath.Join("test/lab/deployment/testdata", name))
 	if err != nil {
 		t.Fatal(err)
 	}

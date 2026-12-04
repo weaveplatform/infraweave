@@ -14,9 +14,9 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/githubapp"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/internal/platform/private"
+	"github.com/weaveplatform/infraweave/test/lab/githubapp"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -60,7 +60,7 @@ func noTool(t *testing.T) tunnel.Tool {
 
 func syntheticKey(t *testing.T) string {
 	t.Helper()
-	data, err := repofiles.Read(t, "internal/devtools/lab/githubapp/testdata/synthetic-app-key.pem")
+	data, err := repofiles.Read(t, "test/lab/githubapp/testdata/synthetic-app-key.pem")
 	if err != nil {
 		t.Fatal(err)
 	}

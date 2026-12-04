@@ -332,8 +332,8 @@ with no behaviour change.
 | `internal/server` `GET /livez` | `internal/platform/observe` | |
 | `internal/server` routing and `operations.go` | `internal/app/router.go`, `internal/app/operations.go` | `apiServer` composition and its assertion |
 | `internal/app/config.go` | `internal/app/config` | keys, flags and strictness unchanged |
-| `internal/specref` | `internal/devtools/specref` | `tools/specref` import path |
-| `internal/openapibundle` | `internal/devtools/openapibundle` | `tools/openapi-bundle` import path |
+| `internal/specref` | `test/specref` | `tools/specref` import path |
+| `internal/openapibundle` | `test/openapibundle` | `tools/openapi-bundle` import path |
 | `internal/stubgen` | `internal/devtools/stubgen` | `tools/stubgen` import path; `make generate` stub input path |
 | `internal/docscheck` | `internal/devtools/docscheck` | `make docs-check` package path |
 | `internal/dataview` | `internal/devtools/dataview` | `tools/dataview` import path |

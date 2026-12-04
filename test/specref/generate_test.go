@@ -48,7 +48,7 @@ func writeFixtureDir(t *testing.T) string {
 
 func golden(t *testing.T, name string, got []byte) {
 	t.Helper()
-	path := filepath.Join("internal/devtools/specref/testdata/golden", name)
+	path := filepath.Join("test/specref/testdata/golden", name)
 	if *update {
 		out := filepath.Join(repofiles.Root(t), path)
 		if err := os.MkdirAll(filepath.Dir(out), 0o750); err != nil {
@@ -64,7 +64,7 @@ func golden(t *testing.T, name string, got []byte) {
 	}
 	if !bytes.Equal(want, got) {
 		t.Errorf(
-			"%s differs from golden; run go test ./internal/devtools/specref -update and review the diff",
+			"%s differs from golden; run go test ./test/specref -update and review the diff",
 			name,
 		)
 	}

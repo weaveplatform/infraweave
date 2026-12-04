@@ -11,8 +11,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/kube"
+	"github.com/weaveplatform/infraweave/test/lab/evidence"
 )
 
 const finalizer = "Some content in the namespace has finalizers remaining: workers.infraweave.io/pool in 1 resource instances"

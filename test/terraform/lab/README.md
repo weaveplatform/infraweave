@@ -107,7 +107,7 @@ Decoding is strict: an unknown key in any section, another schema, an owner
 outside `iw-lab-*`, a suite the catalog in `test/lab/suites` does not define,
 or a section missing from or added to what the suite's platform deploys fails
 the first scenario with a message naming the section. Secrets appear only as
-paths to owner-only files. The shared fixtures in `test/deps/testdata/` are
+paths to owner-only files. The shared fixtures in `test/lab/deployment/testdata/` are
 the shape these writers' tests produce for a services, Kubernetes, VCS and
 multicloud run, and the Go tests decode them, so neither side changes alone.
 

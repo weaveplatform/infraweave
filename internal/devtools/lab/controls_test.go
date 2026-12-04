@@ -18,7 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/kubecluster"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
-	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -131,7 +131,7 @@ func TestUnitTheShippedControlsRunOnTheKubeClusterPlatform(t *testing.T) {
 
 func TestUnitDownAndVerifyUseThePlatformTheManifestNames(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("Windows reports no owner-only file mode, so deps.ReadDeployment refuses every manifest")
+		t.Skip("Windows reports no owner-only file mode, so deployment.ReadDeployment refuses every manifest")
 	}
 	dir := t.TempDir()
 	owner := journal.NewOwner()
@@ -140,15 +140,15 @@ func TestUnitDownAndVerifyUseThePlatformTheManifestNames(t *testing.T) {
 	}
 	d := dockerservices.Manifest(dockerservices.Services{
 		Owner: owner, Suite: "kubernetes",
-		Postgres:    deps.DeployedPostgres{Container: strings.Repeat("a", 64), DSN: "postgres://infraweave@127.0.0.1:5432/infraweave"},
-		ObjectStore: deps.DeployedObjectStore{Container: strings.Repeat("b", 64), Endpoint: "http://127.0.0.1:9000"},
-		Gitea:       deps.DeployedGitea{Container: strings.Repeat("c", 64), URL: "https://127.0.0.1:3000", CAFile: "/lab/pki/gitea-ca.pem"},
-		Kubernetes: &deps.DeployedKubernetes{
+		Postgres:    deployment.DeployedPostgres{Container: strings.Repeat("a", 64), DSN: "postgres://infraweave@127.0.0.1:5432/infraweave"},
+		ObjectStore: deployment.DeployedObjectStore{Container: strings.Repeat("b", 64), Endpoint: "http://127.0.0.1:9000"},
+		Gitea:       deployment.DeployedGitea{Container: strings.Repeat("c", 64), URL: "https://127.0.0.1:3000", CAFile: "/lab/pki/gitea-ca.pem"},
+		Kubernetes: &deployment.DeployedKubernetes{
 			Container: strings.Repeat("d", 64), Endpoint: "https://127.0.0.1:6443",
-			Namespace: deps.KubernetesNamespace(owner), Kubeconfig: "/lab/pki/kubernetes.json",
+			Namespace: deployment.KubernetesNamespace(owner), Kubeconfig: "/lab/pki/kubernetes.json",
 		},
 	}, suite.PlatformKubeCluster)
-	if err := deps.WriteDeployment(filepath.Join(dir, scenario.ManifestFile), &d); err != nil {
+	if err := deployment.WriteDeployment(filepath.Join(dir, scenario.ManifestFile), &d); err != nil {
 		t.Fatal(err)
 	}
 	services, cluster := &services{}, &services{}

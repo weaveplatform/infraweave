@@ -313,7 +313,7 @@ Planned:
 ## References
 
 - `api/reference/spacelift/sources.lock.yaml` (pins).
-- `internal/devtools/specref/rest.go` (rules).
+- `test/specref/rest.go` (rules).
 - `api/oapi-client-api.yaml` (generated client configuration).
 - [`api/reference/spacelift/terraform-schema.json`](../../../api/reference/spacelift/terraform-schema.json)
   (provider parity oracle).

@@ -9,7 +9,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
-	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -23,8 +23,8 @@ func (named) Up(context.Context, platform.Run) (journal.Deployment, error) {
 	return journal.Deployment{}, nil
 }
 
-func (named) Attach(context.Context, journal.Deployment) (deps.Deployment, error) {
-	return deps.Deployment{}, nil
+func (named) Attach(context.Context, journal.Deployment) (deployment.Deployment, error) {
+	return deployment.Deployment{}, nil
 }
 func (named) Diagnostics(context.Context, platform.Run) error { return nil }
 func (named) Down(context.Context, platform.Run) (journal.Cleanup, error) {

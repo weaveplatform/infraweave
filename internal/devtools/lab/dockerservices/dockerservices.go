@@ -13,12 +13,13 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
+	"github.com/weaveplatform/infraweave/test/lab/evidence"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -161,13 +162,13 @@ func (p *Platform) environ() []string {
 // Services is the services root's output: what it applied for the owner
 // and suite it names.
 type Services struct {
-	Schema      int                      `json:"schema"`
-	Owner       string                   `json:"owner"`
-	Suite       string                   `json:"batch"`
-	Postgres    deps.DeployedPostgres    `json:"postgres"`
-	ObjectStore deps.DeployedObjectStore `json:"objectstore"`
-	Gitea       deps.DeployedGitea       `json:"gitea"`
-	Kubernetes  *deps.DeployedKubernetes `json:"kubernetes,omitempty"`
+	Schema      int                            `json:"schema"`
+	Owner       string                         `json:"owner"`
+	Suite       string                         `json:"batch"`
+	Postgres    deployment.DeployedPostgres    `json:"postgres"`
+	ObjectStore deployment.DeployedObjectStore `json:"objectstore"`
+	Gitea       deployment.DeployedGitea       `json:"gitea"`
+	Kubernetes  *deployment.DeployedKubernetes `json:"kubernetes,omitempty"`
 }
 
 // Variables are the services root's variables: the image pins of
@@ -359,22 +360,22 @@ func (p *Platform) environment(ctx context.Context) ([]string, error) {
 
 // Attach returns the services section of the deployment manifest for the
 // journal Up returned.
-func (p *Platform) Attach(_ context.Context, j journal.Deployment) (deps.Deployment, error) {
+func (p *Platform) Attach(_ context.Context, j journal.Deployment) (deployment.Deployment, error) {
 	p.mu.Lock()
 	s, ok := p.services[j.Owner]
 	p.mu.Unlock()
 	if !ok {
-		return deps.Deployment{}, fmt.Errorf("%w: %s", ErrNotUp, j.Owner)
+		return deployment.Deployment{}, fmt.Errorf("%w: %s", ErrNotUp, j.Owner)
 	}
 	return Manifest(s, p.Name()), nil
 }
 
 // Manifest is the deployment manifest of the services s, which the
 // platform on applied: its services and, on kubecluster, its cluster.
-func Manifest(s Services, on suite.Platform) deps.Deployment {
-	return deps.Deployment{
-		Schema: deps.DeploymentSchema, Owner: s.Owner, Suite: s.Suite, DeployedOn: on,
-		Services:   &deps.Services{Postgres: s.Postgres, ObjectStore: s.ObjectStore, Gitea: s.Gitea},
+func Manifest(s Services, on suite.Platform) deployment.Deployment {
+	return deployment.Deployment{
+		Schema: deployment.DeploymentSchema, Owner: s.Owner, Suite: s.Suite, DeployedOn: on,
+		Services:   &deployment.Services{Postgres: s.Postgres, ObjectStore: s.ObjectStore, Gitea: s.Gitea},
 		Kubernetes: s.Kubernetes,
 	}
 }

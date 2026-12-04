@@ -18,6 +18,6 @@
 //
 // # Dependencies
 //
-// internal/devtools/lab/evidence for owner-only files and the JSON layout,
+// test/lab/evidence for owner-only files and the JSON layout,
 // and the redactor of a journal's account identifiers.
 package journal

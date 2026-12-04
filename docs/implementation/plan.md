@@ -403,12 +403,12 @@ collection and the Terraform provider, with a coverage report that accounts for
 every field ([#5](https://github.com/weaveplatform/infraweave/issues/5)).
 
 **Tasks**
-1. `internal/devtools/specref` and `tools/specref`: `fetch`, `generate` and `check`
+1. `test/specref` and `tools/specref`: `fetch`, `generate` and `check`
    over the snapshots in `api/reference/spacelift/` (`introspection.json`,
    `bruno.json`, `terraform-schema.json`, `terraform-operations.json`,
    `sources.lock.yaml`), producing `spacelift.openapi.yaml`,
    `rest-mapping.yaml` and `coverage.md`. Tests: the golden spec in
-   `internal/devtools/specref/testdata/golden/`.
+   `test/specref/testdata/golden/`.
 2. `make reference-fetch`, `make reference` and `make verify-reference`, and
    the weekly `openapi-spec-update.yml` refresh.
 3. `specref inventory`, which generates the register
@@ -439,7 +439,7 @@ in which every operation answers `501` until a family implements it (epic
 sit where P1b places them; the paths below are those.
 
 **Tasks**
-1. Done: [#9](https://github.com/weaveplatform/infraweave/issues/9) `internal/devtools/openapibundle` and `tools/openapi-bundle` bundle
+1. Done: [#9](https://github.com/weaveplatform/infraweave/issues/9) `test/openapibundle` and `tools/openapi-bundle` bundle
    `api/src/api/*.yaml`; [#12](https://github.com/weaveplatform/infraweave/issues/12) `specref scaffold` and `make scaffold`
    seed `api/src/api/paths-stacks.yaml` (69 Stacks and 3 Runs
    operations); [#13](https://github.com/weaveplatform/infraweave/issues/13) `make generate` writes the strict server and
@@ -467,7 +467,7 @@ sit where P1b places them; the paths below are those.
    `-race` test of concurrent reservations, limiter refill with an injected
    clock, cursor tamper cases, `api/served.feature` scenarios for `429`,
    replay and the disabled caller. Records DV-003 to DV-007.
-4. Done: [#11](https://github.com/weaveplatform/infraweave/issues/11) `specref parity` in `internal/devtools/specref` with `make parity` and
+4. Done: [#11](https://github.com/weaveplatform/infraweave/issues/11) `specref parity` in `test/specref` with `make parity` and
    `make parity-baseline`: present, missing, moved and infraweave-only
    operations by tag, against `api/parity-baseline.deploy.json`; the `api/` test
    fails on a regression and on an entry that is now present.
@@ -624,7 +624,7 @@ passing success, denial and failure scenarios.
    pins every image by digest. `deps.Eventually` is the only wait.
    Feature: `suite/harness.feature` (skip without Docker, failure with
    `INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1`, evidence on failure).
-3. `internal/devtools/specref`: `specref parity` decides served, served with
+3. `test/specref`: `specref parity` decides served, served with
    divergence (`x-infraweave-divergence`), superseded (report 26 section 7)
    and missing for each of the 731 Deploy and 50 Flows reference
    operations, failing on an unrecorded divergence or a served superseded
@@ -693,13 +693,13 @@ the renamed served document, not the acceptance harness, so it runs beside
 P1c.
 
 **Tasks**
-1. The product seam in `internal/devtools/specref`: one reference per
+1. The product seam in `test/specref`: one reference per
    Spacelift product, each with its own fetch, sources, build, entries in
    its own `sources.lock.yaml`, document title and report text. The Deploy
    reference, `api/reference/spacelift/`, regenerates byte for byte, and
    `specref scaffold` reads either product's tags, so
    `make verify-reference` and the golden files under
-   `internal/devtools/specref/testdata/golden/` show no diff.
+   `test/specref/testdata/golden/` show no diff.
 2. The Flows reference, `api/reference/spacelift-flows/`, beside
    `api/reference/spacelift/`
    ([02](../research/reference/02-graphql-to-rest-mapping.md#flows-rpc-to-rest)):

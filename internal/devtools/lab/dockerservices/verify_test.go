@@ -13,7 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
-	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
 // deployed brings the services up and writes their manifest, as up does.
@@ -27,7 +27,7 @@ func deployed(t *testing.T, h *host, p *dockerservices.Platform) platform.Run {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := deps.WriteDeployment(filepath.Join(r.Directory, scenario.ManifestFile), &d); err != nil {
+	if err := deployment.WriteDeployment(filepath.Join(r.Directory, scenario.ManifestFile), &d); err != nil {
 		t.Fatal(err)
 	}
 	return r

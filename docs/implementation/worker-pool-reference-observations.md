@@ -101,7 +101,7 @@ Supporting primary sources remain useful without changing that classification:
 
 1. Use an authorized logged-in test account and Chrome DevTools MCP. Record the
    current tier, capture time and account schema fingerprint using the repository
-   standard `internal/devtools/specref/introspection.graphql` query.
+   standard `test/specref/introspection.graphql` query.
 2. Navigate to the pool overview, open and cancel the create form without
    submitting, and inspect the public queue and used-by tabs. Wait for actual
    empty-state/table responses; do not preserve a loading skeleton as a result.

@@ -9,9 +9,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/featuremap"
-	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
+	"github.com/weaveplatform/infraweave/test/lab/evidence"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -136,7 +136,7 @@ type Invocation struct {
 
 // owned are the variables a run sets itself; Environ's values are dropped.
 var owned = []string{
-	EnvPartition, EnvTags, EnvFeatures, EnvCucumber, EnvOut, EnvBinary, deps.EnvLabManifest, "GOWORK", EnvFeatureCoverage,
+	EnvPartition, EnvTags, EnvFeatures, EnvCucumber, EnvOut, EnvBinary, deployment.EnvLabManifest, "GOWORK", EnvFeatureCoverage,
 }
 
 // Entry is the test function that runs a features suite on platform p.
@@ -204,7 +204,7 @@ func Build(o Options) (Invocation, error) {
 		inv.Cucumber = filepath.Join(inv.Cover, CucumberFile)
 	}
 	if o.Manifest != "" {
-		set[deps.EnvLabManifest] = o.Manifest
+		set[deployment.EnvLabManifest] = o.Manifest
 	}
 	inv.Args = append(inv.Args, coverArgs("./"+FeaturesRoot, inv.Cover)...)
 	inv.Log = filepath.Join(o.Directory, evidence.Directory, LogFile)

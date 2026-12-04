@@ -23,7 +23,7 @@ func TestUnitBundleGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join("internal/devtools/openapibundle/testdata/golden", "ok.openapi.yaml")
+	path := filepath.Join("test/openapibundle/testdata/golden", "ok.openapi.yaml")
 	if *update {
 		if err := os.WriteFile(filepath.Join(repofiles.Root(t), path), got, filePerm); err != nil {
 			t.Fatal(err)
@@ -35,7 +35,7 @@ func TestUnitBundleGolden(t *testing.T) {
 	}
 	if !bytes.Equal(want, got) {
 		t.Errorf(
-			"bundle differs from %s; run go test ./internal/devtools/openapibundle -update and review the diff",
+			"bundle differs from %s; run go test ./test/openapibundle -update and review the diff",
 			path,
 		)
 	}
@@ -92,7 +92,7 @@ func TestUnitBundleDeterministic(t *testing.T) {
 func copyFixture(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "svc")
-	if err := os.CopyFS(dir, repofiles.FS(t, "internal/devtools/openapibundle/"+fixture)); err != nil {
+	if err := os.CopyFS(dir, repofiles.FS(t, "test/openapibundle/"+fixture)); err != nil {
 		t.Fatal(err)
 	}
 	for name, body := range files {
@@ -240,10 +240,10 @@ func TestUnitBundleUnreadable(t *testing.T) {
 
 func TestUnitBundleAll(t *testing.T) {
 	root := t.TempDir()
-	if err := os.CopyFS(filepath.Join(root, "beta"), repofiles.FS(t, "internal/devtools/openapibundle/"+fixture)); err != nil {
+	if err := os.CopyFS(filepath.Join(root, "beta"), repofiles.FS(t, "test/openapibundle/"+fixture)); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.CopyFS(filepath.Join(root, "alpha"), repofiles.FS(t, "internal/devtools/openapibundle/"+fixture)); err != nil {
+	if err := os.CopyFS(filepath.Join(root, "alpha"), repofiles.FS(t, "test/openapibundle/"+fixture)); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("x"), filePerm); err != nil {

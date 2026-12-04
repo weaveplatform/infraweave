@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
-	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -232,7 +232,7 @@ func TestUnitLabPlatformRunsLabctlsCommand(t *testing.T) {
 		t.Fatal("labctl.py run builds no go test environment")
 	}
 	keys := labctlKey.FindAllStringSubmatch(environment[1], -1)
-	keys = append(keys, []string{"", deps.EnvLabManifest})
+	keys = append(keys, []string{"", deployment.EnvLabManifest})
 	for _, k := range keys {
 		if !slices.ContainsFunc(inv.Env, func(kv string) bool { return strings.HasPrefix(kv, k[1]+"=") }) {
 			t.Errorf("labctl.py run sets %s; the lab's environment %v", k[1], inv.Env)

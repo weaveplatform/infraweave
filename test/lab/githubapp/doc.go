@@ -31,7 +31,7 @@
 // # Dependencies
 //
 // cobra for the commands, go-github and ghinstallation for the App's hook
-// configuration, internal/devtools/lab/evidence to scrub errors,
+// configuration, test/lab/evidence to scrub errors,
 // internal/vcs/labrepo for the lab's variables, and
 // internal/platform/private for the owner-only files.
 package githubapp
