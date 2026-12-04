@@ -247,14 +247,16 @@ infraweave/
 │   │   ├── features/              <area>/<topic>.feature, tagged with dependencies and @op:<operationId>
 │   │   ├── internal/harness/      runs the scenarios: World, servers, requests, tenants, captures; places them by test/lab/suite
 │   │   ├── internal/vcslab/       verification-only live-provider ingress, repository hooks and native feedback
-│   │   ├── cmd/infraweave-lab/           thin lab setup/cleanup command; never linked into product binaries
 │   │   ├── internal/steps/<area>/ the area's steps; Register adds them to every scenario
 │   │   └── out/<scenario>/        logs and database dump of a failed scenario; CI artefact, not committed
-│   ├── deps/                      the Docker dependencies of every TestAcc test; images.go pins each by digest
+│   ├── deps/                      starts the Docker dependencies of every TestAcc test; images.go pins each by digest
 │   ├── lab/
 │   │   ├── suites/                the suite files and partitions.yaml, embedded; the one definition of both
-│   │   └── suite/                 public reader of suites/: the harness places scenarios by it, infraweave-lab
-│   │                              runs suites by it; TestUnitFeaturePartitions
+│   │   ├── suite/                 public reader of suites/: the harness places scenarios by it, infraweave-lab
+│   │   │                          runs suites by it; TestUnitFeaturePartitions
+│   │   ├── deployment/            the deployment manifest's type and validation, the Kubernetes namespace rule,
+│   │   │                          owner-label verification and the worker-hosting schema
+│   │   └── githubapp/             the GitHub App client infraweave-lab and the VCS steps share
 │   ├── depguard/                  a module of its own breaking each depguard rule once; make lint-fixtures
 │   ├── fixtures/                  Terraform and OpenTofu projects, Git repositories, policy corpus (P9)
 │   │   ├── captures/<behavior>/    meta.yaml, request.graphql, response.json, expect.yaml (report 30 captures; P1c)
@@ -262,8 +264,9 @@ infraweave/
 │   │   └── vendor-documents/      what Pulumi, kubectl and ansible-core write when driven; read by P20's and P20b's vendors
 │   └── terraform/
 │       ├── <resource>/            provider acceptance configurations, translated from Spacelift's (P24)
-│       ├── cloud/<job>/<cloud>/   the cloud platforms' labs: objectstore-cloud's buckets and identities
-│       │                          (P2b) and the KMS live tests' keys; local state, locked providers
+│       ├── cloud/                 the cloud roots: the platform scenario, worker pools and the one-time roots
+│       │                          (landing zone, DNS, identities, objectstore-cloud's buckets, kek-cloud's keys)
+│       ├── dockerservices/        the dockerservices and kubecluster platforms' Docker services, Dex and k3s
 │       └── vcs/<provider>/        vcs-lab's repositories on every VCS provider (P12), seeded by
 │                                  seed.sh and swept by sweep.sh; local state, locked providers
 ├── web/console/                   the console: React and TypeScript, built by Vite into platform/httpkit/console/dist (P24c)
@@ -518,13 +521,13 @@ only refuses more.
 | `shared-below-domains` (rule 6) | `**/internal/platform/**`, `**/internal/kernel/**`, `**/internal/iac/**` | deny | the 19 domain roots, `$m/internal/agent`, `$m/internal/app` |
 | `agent-isolation` (rule 7) | `**/internal/agent/**`, `**/cmd/infraweave/agent.go`, `**/cmd/infraweave-agent/**`, except `**/internal/agent/cloudauth/*_test.go` | lax: deny, then allow | deny `$m/internal`, `$m/pkg` and `github.com/jackc/pgx`; allow `$m/pkg/flows/app/v1$`, `$m/internal/agent/`, `$m/internal/kernel$` and `/`, `$m/internal/iac$` and `/`, and `$m/internal/platform/{buildinfo,observe,rego,httpkit/client,httpkit/serve,seal,expr,mask}$` |
 | `agent-cloud-fakes` (rule 7a) | `**/internal/agent/cloudauth/*_test.go` | lax: deny, then allow | deny `$m/internal` and `$m/pkg`; allow `$m/internal/agent/` and `$m/internal/cloud/awsfake$`: `cloudauth`'s tests assume roles at the AWS STS fake, which links into the test binary alone |
-| `devtools` (rule 8) | everything except `**/tools/**`, `**/internal/devtools/**`, and the tests of `api/` and `test/acceptance/`, which check the committed documents with `specref` | deny | `$m/internal/devtools` |
+| `devtools` (rule 8) | everything except `**/tools/**`, `**/internal/devtools/**`, and the tests of `api/`, which check the committed documents with `specref`; no package under `test/` imports `internal/devtools` | deny | `$m/internal/devtools` |
 | `public-packages` (rule 9) | `**/pkg/**` | deny | `$m/internal` |
 | `ctl` (rule 10) | `**/internal/ctl/**`, `**/cmd/infraweavectl/**` | lax: deny, then allow | deny `$m/internal` and `$m/pkg/client`; allow `$m/internal/ctl$`, `$m/internal/platform/buildinfo$` and `$m/internal/platform/private$` |
 | `iac-pure` (rule 11) | `**/internal/iac/**` | lax: deny, then allow | deny `$m/internal`, `$m/pkg` and `github.com/jackc/pgx`; allow `$m/internal/iac$` and `/`, and `$m/internal/kernel$` and `/` |
 | `acceptance-areas` (rule 12) | `**/test/acceptance/internal/**` | deny | `$m/test/acceptance/internal/steps`: an area's steps share a scenario only through `harness.World`, and the suite's root alone registers the areas |
-| `test-deps` (rule 13) | `**/test/deps/**` | deny | `$m/test/acceptance` |
-| `lab` (rule 14) | `**/internal/devtools/lab/**` | lax: deny, then allow | deny `$m/test`; allow `$m/test/deps$`, `$m/test/lab/suite$`, `$m/test/repofiles$` and `$m/internal/app$`: infraweave-lab reads the suites through `test/lab/suite`, hands the acceptance suite its deployment through `test/deps`, and prints the break-glass hash through `internal/app`, the only product wiring it imports |
+| `test-deps` (rule 13) | `**/test/deps/**` | deny | `$m/test/acceptance` and `$m/test/lab`: `test/deps` only starts dependencies |
+| `lab` (rule 14) | `**/internal/devtools/lab/**` | lax: deny, then allow | deny `$m/test`; allow `$m/test/deps$`, `$m/test/lab/`, `$m/test/repofiles$` and `$m/internal/app$`: infraweave-lab reads the suites through `test/lab/suite`, hands the acceptance suite its deployment through `test/lab/deployment`, drives the GitHub App through `test/lab/githubapp`, and prints the break-glass hash through `internal/app`, the only product wiring it imports |
 | `lab-suites` (rule 15) | `**/test/lab/**` | deny | `$m/test/acceptance` and `$m/internal`: the suite definitions the harness and infraweave-lab share import neither. The compiler already stops any import of `test/acceptance/internal/...` from outside `test/acceptance` |
 
 Rule 2 is the declared graph below: one rule per domain, which allows
