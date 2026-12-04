@@ -222,7 +222,7 @@ func buildPackages(o Options) (Invocation, error) {
 			ErrOptions, o.Suite.Name, suite.PlatformContainers)
 	}
 	packages := []string{"./..."}
-	if o.Packages != nil {
+	if len(o.Packages) != 0 {
 		packages = o.Packages
 	}
 	inv := Invocation{

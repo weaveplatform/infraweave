@@ -164,6 +164,20 @@ func runWith(t *testing.T, tl tools, args ...string) (string, string, int) {
 	return out.String(), errOut.String(), code
 }
 
+func TestUnitRunNativeDefaultsToAllPackages(t *testing.T) {
+	tl, goTool := labTools(t, repository(t))
+	if _, out, exit := runWith(t, tl, "run", "native"); exit != 0 {
+		t.Fatalf("run native failed: %s", out)
+	}
+	if len(goTool.tests) != 1 {
+		t.Fatalf("native suite started %d Go test commands", len(goTool.tests))
+	}
+	args := goTool.tests[0].Args
+	if args[len(args)-1] != "./..." {
+		t.Errorf("native suite ran go %q, want all packages", args)
+	}
+}
+
 func TestUnitRunCoreAsMakeAcceptDoes(t *testing.T) {
 	repo := repository(t)
 	tl, f := labTools(t, filepath.Join(repo, "test"))
