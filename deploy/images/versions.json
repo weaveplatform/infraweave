@@ -1,10 +1,9 @@
 {
   "base": "alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf",
   "cohorts": {
-    "pulumi": [],
-    "terraform": []
+    "terragrunt": []
   },
-  "revision": 7,
+  "revision": 8,
   "schema": 1,
   "tools": {
     "ansible": {
@@ -47,10 +46,10 @@
     },
     "terragrunt": {
       "sha256": {
-        "terragrunt_linux_amd64": "f55f5943f7a5976b1a3675bbbe540cf81bbba3e415c18e980203f0fd664dae6b",
-        "terragrunt_linux_arm64": "ac27de1383e298a91a4268b5f300852a9ef96bf2b07b4603b5784fd790b9dc05"
+        "terragrunt_linux_amd64": "333353b0cf5de257062f8794028f6dafe3c321782776b3ae8462954afa740bf7",
+        "terragrunt_linux_arm64": "4dcd248653a7570030e2c8ef9df81473ed0fb22854cc792a39710a43567d5539"
       },
-      "version": "1.2.3"
+      "version": "1.2.4"
     }
   }
 }
