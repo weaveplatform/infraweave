@@ -294,6 +294,13 @@ jobs:
           path: ${{ runner.temp }}/validation/revision.json
           retention-days: 7
 
+      # Each test package's profile repeats covered dependency blocks.
+      - name: Compact the unit coverage profile
+        shell: bash
+        run: |
+          go run ./tools/lab-coverage -profiles cover/unit/coverage.out -output cover/unit/coverage.compact.out
+          mv cover/unit/coverage.compact.out cover/unit/coverage.out
+
       - name: Archive the tested Go cache for publication
         uses: ./.github/actions/archive-go-cache
         with:
@@ -533,6 +540,11 @@ jobs:
           name: validation-native
           path: ${{ runner.temp }}/validation/revision.json
           retention-days: 7
+
+      - name: Compact the native package coverage profile
+        run: |
+          go run ./tools/lab-coverage -profiles cover/native/coverage.out -output cover/native/coverage.compact.out
+          mv cover/native/coverage.compact.out cover/native/coverage.out
 
       - name: Archive the tested Go cache for publication
         uses: ./.github/actions/archive-go-cache
@@ -1243,7 +1255,8 @@ jobs:
     needs: [plan, unit, accept, native, lab-suite]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # The first baseline converts the counters of every recorded feature.
+    timeout-minutes: 25
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0

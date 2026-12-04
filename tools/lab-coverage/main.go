@@ -22,7 +22,7 @@ func run() error {
 	previous := flag.String("previous", "", "Directory of baseline profiles to retain")
 	base := flag.String("base", "", "Commit of the retained profiles")
 	module := flag.String("module", "github.com/weaveplatform/infraweave", "Covered Go module path")
-	profiles := flag.String("profiles", "cover", "Directory of Go profiles and counters")
+	profiles := flag.String("profiles", "cover", "Go profile or directory of profiles and counters")
 	out := flag.String("output", "cover/coverage.out", "Merged Go profile")
 	flag.Parse()
 	ctx := context.Background()
