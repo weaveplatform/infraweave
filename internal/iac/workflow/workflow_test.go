@@ -53,6 +53,7 @@ func TestUnitWorkflowParseRefuses(t *testing.T) {
 		"empty":         {data: "", want: "it is empty"},
 		"only comments": {data: "# nothing\n", want: "it is empty"},
 		"not YAML":      {data: "init: [\n", want: "did not find expected node content"},
+		"a scalar":      {data: "init\n", want: "line 1: it is not a mapping of keys to commands"},
 		"a list":        {data: "- init\n", want: "line 1: it is not a mapping of keys to commands"},
 		"over the size": {
 			data: strings.Repeat("#", workflow.MaxSize+1),

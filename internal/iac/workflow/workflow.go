@@ -20,7 +20,7 @@ const File = ".infraweave/workflow.yml"
 
 // MaxSize is the largest workflow file read, in bytes: nine templates of
 // expressions.max_source's default 16 KiB each, with room for comments.
-const MaxSize = 256 << 10
+const MaxSize = 256 * 1024
 
 // Surface names the expression surface of the templates.
 const Surface = "workflow"
