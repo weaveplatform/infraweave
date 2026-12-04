@@ -130,6 +130,64 @@ func TestUnitVCSMissingProviderPrerequisitesAreRecorded(t *testing.T) {
 	}
 }
 
+func TestUnitVCSRunSelectsTheProvidersFeaturesInOrder(t *testing.T) {
+	repo := repository(t)
+	directory := filepath.Join(repo, "test", "acceptance", "features", "vcs")
+	if err := os.MkdirAll(directory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{"sources", "webhooks", "feedback", "other"} {
+		provider := "gitlab"
+		if file == "other" {
+			provider = "github"
+		}
+		feature := "@vcs-lab @lab:" + provider + " @case:fixture\nFeature: " + file + "\nScenario: fixture\nGiven a fixture\n"
+		if err := os.WriteFile(filepath.Join(directory, file+".feature"), []byte(feature), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tl, _ := labTools(t, repo)
+	catalog, err := suite.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := catalog.Suite("vcs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := scenario.Options{Suite: s, Platform: suite.PlatformVCS, Root: repo, Tags: "@case:fixture"}
+	config := &Config{Run: RunSettings{Provider: "gitlab"}}
+	p, err := tl.suitePlatform(config, &o)
+	want := []string{"features/vcs/sources.feature", "features/vcs/webhooks.feature", "features/vcs/feedback.feature"}
+	if err != nil || p == nil || !slices.Equal(o.Features, want) || o.Tags != "@lab:gitlab and (@case:fixture)" {
+		t.Fatalf("VCS feature selection = %v, tags %q, error %v", o.Features, o.Tags, err)
+	}
+	o.Features, o.Tags = nil, "unterminated and"
+	if _, err := tl.suitePlatform(config, &o); err == nil {
+		t.Fatal("an invalid tag expression passed")
+	}
+}
+
+func TestUnitVCSRunDirectoryPreservesEarlierRunState(t *testing.T) {
+	repo := repository(t)
+	first, err := runDirectory(repo, "", "vcs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(first, "state")
+	if err := os.WriteFile(state, []byte("owned"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	second, err := runDirectory(repo, "", "vcs")
+	if err != nil || second == first {
+		t.Fatalf("second directory = %q, %v", second, err)
+	}
+	info, err := os.Stat(state)
+	if err != nil || info.Size() != int64(len("owned")) {
+		t.Fatalf("earlier run state changed: %v, %v", info, err)
+	}
+}
+
 func TestUnitRunNativeDefaultsToAllPackages(t *testing.T) {
 	tl, goTool := labTools(t, repository(t))
 	if _, out, exit := runWith(t, tl, "run", "native"); exit != 0 {
@@ -243,6 +301,11 @@ func TestUnitRunRefusesWhatCannotStart(t *testing.T) {
 		{tl, []string{"run", "core", "--platform", "laptop"}, `platform "laptop" is not one of`},
 		{tl, []string{"run", "policies"}, "suite policies: the platform is not available to infraweave-lab: dockerservices"},
 		{tl, []string{"run", "core", "--platform", "kubecluster"}, "kubecluster (available: [containers])"},
+		{tl, []string{"run", "vcs"}, "--provider is required"},
+		{tl, []string{"run", "vcs", "--provider", "unknown"}, `"unknown"`},
+		{tl, []string{"run", "vcs", "--platform", "dockerservices"}, "run vcs uses the vcs platform"},
+		{tl, []string{"run", "core", "--platform", "vcs"}, "the vcs platform runs the vcs suite"},
+		{tl, []string{"run", "core", "--provider", "gitlab"}, "--provider is only for the vcs platform"},
 		{tl, []string{"run", "core", "--directory", used}, "is not empty; an existing run is never adopted"},
 		{tl, []string{"run", "core", "--directory", notDir}, "run:"},
 		{outside, []string{"run", "core"}, "holds the go.mod of " + scenario.Module},
