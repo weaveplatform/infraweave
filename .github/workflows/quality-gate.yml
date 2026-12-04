@@ -732,13 +732,17 @@ jobs:
       - name: Build infraweave-lab with coverage for the deployment driver
         run: |
           go build -cover -covermode=atomic \
-            -coverpkg=./internal/devtools/lab/dockerservices,./internal/devtools/lab/onboard,./internal/devtools/lab/pki,./test/deps \
+            -coverpkg=./tools/infraweave-lab,./internal/devtools/lab/dockerservices,./internal/devtools/lab/onboard,./internal/devtools/lab/pki,./test/deps \
             -o "$RUNNER_TEMP/infraweave-lab" ./tools/infraweave-lab
       - name: Onboard and run the deployed suite
         run: |
           driver_counters="$RUNNER_TEMP/infraweave-deployed-driver"
           mkdir -p "$driver_counters"
           GOCOVERDIR="$driver_counters" "$RUNNER_TEMP/infraweave-lab" run deployed --directory "$RUNNER_TEMP/infraweave-deployed"
+          if ! compgen -G "$driver_counters/covcounters.*" >/dev/null; then
+            echo "::error::The deployment driver did not write coverage counters"
+            exit 1
+          fi
           mv "$driver_counters" "$RUNNER_TEMP/infraweave-deployed/coverage/driver"
       - name: Verify Terraform cleanup even after interruption
         if: always()
