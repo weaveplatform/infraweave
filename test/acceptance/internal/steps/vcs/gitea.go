@@ -46,10 +46,10 @@ func (g *giteaSteps) register(sc *godog.ScenarioContext) {
 // scenario has not made, or a head that is not the one expected.
 var ErrGiteaStep = errors.New("gitea step")
 
-// VCS starts the scenario's Gitea for a @vcs scenario, whose CA every
-// server of the scenario trusts.
+// VCS configures the process server's trust for a @vcs scenario. A
+// deployed server already trusts the deployment's Gitea CA.
 func (g *giteaSteps) VCS(ctx context.Context, w *harness.World) (map[string]any, []byte, error) {
-	if !slices.Contains(w.Tags, "@vcs") {
+	if w.Deployed() || !slices.Contains(w.Tags, "@vcs") {
 		return nil, nil, nil
 	}
 	if err := g.start(ctx); err != nil {
