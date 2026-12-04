@@ -14,6 +14,8 @@ locals {
 }
 
 resource "gitlab_group" "lab" {
+  depends_on = [terraform_data.owner]
+
   name             = "infraweave lab"
   path             = var.group
   visibility_level = "private"
