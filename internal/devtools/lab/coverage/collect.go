@@ -42,6 +42,20 @@ func Collect(ctx context.Context, artifacts, previous, out, base, module string)
 	return nil
 }
 
+// OverlayVCS replaces the VCS suite's baseline with the latest passing
+// nightly profile, retaining blocks only for unchanged Go source files.
+func OverlayVCS(ctx context.Context, file, out, revision, module string) error {
+	changed, err := changedSources(ctx, revision, module)
+	if err != nil {
+		return err
+	}
+	p := profile{}
+	if err := p.readFile(file, changed); err != nil {
+		return fmt.Errorf("read nightly VCS coverage: %w", err)
+	}
+	return p.writeFile(filepath.Join(out, "suite", "vcs.out"))
+}
+
 func changedSources(ctx context.Context, base, module string) (map[string]bool, error) {
 	files := map[string]bool{}
 	if base == "" {

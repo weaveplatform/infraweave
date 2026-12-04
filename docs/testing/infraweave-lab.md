@@ -67,7 +67,7 @@ scenarios start, and so whether a pull request may run it at all.
 | `containers` | nothing: testcontainers starts what each scenario's tags name | yes |
 | `dockerservices` | Terraform-owned PostgreSQL, RustFS, TLS Gitea and Dex on the runner's Docker, from `test/terraform/dockerservices`, and for the `deployed` suite the server image beside them | yes |
 | `kubecluster` | the Docker services and a privileged k3s cluster beside them | yes |
-| `vcs` | repositories on the hosted VCS providers, from `test/terraform/vcs` | no |
+| `vcs` | repositories on the selected VCS provider from `test/terraform/vcs`, with local Docker services and a webhook delivery path | `run` |
 | `aws`, `azure`, `google` | the platform and worker pools on one managed cloud, from `test/terraform/cloud` | no |
 | `multicloud` | every cloud's pools against one platform | no |
 
@@ -171,7 +171,7 @@ decoder and writer refuse any other section and any unknown key:
 |---|---|---|
 | `services` | every platform | the Docker services: PostgreSQL's DSN, the object store's endpoint, Gitea's URL and the file of the CA that issued its certificate (`caFile`) |
 | `kubernetes` | `kubecluster` | the k3s container, API endpoint, the owned namespace and the private kubeconfig file |
-| `vcs` | `vcs` | the public webhook URL, the ingress's listen address, the hook journal directory, the provider's Terraform root and, for GitHub, the App's readiness and parked URL |
+| `vcs` | `vcs` | the public webhook URL, the ingress's listen address, the hook journal directory, the repository stage's Terraform root, executable, data directory and variable file, and, for GitHub, the App's readiness and parked URL |
 | `workers` | the clouds | each cloud's worker installation: cluster, namespace and pools |
 | `platform` | `dockerservices` for the `deployed` suite, and the clouds | the deployed infraweave: provider, public URL, organization, account, and `keyFiles`, each tenant's private API key file; a key never appears in the manifest |
 
@@ -330,8 +330,8 @@ it, and with `--features` only when every scenario came from the list.
 | Flag | Setting | Meaning |
 |---|---|---|
 | `--platform` | `run.platform` | platform to run on instead of the suite's; any platform the Registry provides |
+| `--provider` | `run.provider` | provider for `run vcs`: `github`, `gitlab`, `bitbucket-cloud`, `bitbucket-dc` or `azure-devops` |
 | `--tags` | `run.tags` | tag expression ANDed with the suite's; default `INFRAWEAVE_ACCEPT_TAGS` |
-| `--vcs-settings` | `run.vcs-settings` | private webhook and hook settings JSON for `run vcs --platform dockerservices` |
 | `--features` | `run.features` | feature files, relative to `test/acceptance`, below the suite's features |
 | `--stress` | `run.stress` | `INFRAWEAVE_ACCEPT_STRESS` for the run; `--stress` alone is `refuse=0.2,latency=500ms,cpus=0.5`; give a value as `--stress=<list>` |
 | `--directory` | `run.directory` | new or empty run directory; default `test/acceptance/out/lab/<suite>`, emptied |
@@ -352,6 +352,47 @@ commit, beside `result.json`, recording each feature's covered packages
 and steps; it refuses a working tree that differs from the commit and
 names the changed paths. The per-feature coverage is merged back into
 `cover/accept`, so its totals equal an unrecorded run's.
+
+`run vcs --provider <name>` provisions one local Docker services deployment
+and the provider's repositories. Without `--directory`, it creates a fresh
+directory under `test/acceptance/out/lab/vcs/`, preserving earlier runs for
+cleanup. `--terraform` selects the executable for repository provisioning,
+hook changes and cleanup. Its process tests check the provider's source
+contract before starting the `@vcs-lab` features. Each feature runs in its own
+process, with the source checks before the webhook and feedback tests that
+push changes. The run collects their coverage and uses its journal to resume
+cleanup after an interruption. A missing optional prerequisite sets `skipped`
+and `skipReason` in `result.json` and leaves `passed` false.
+
+Register a provider in `internal/devtools/lab/vcsplatform/provider.go` with
+its Terraform root, required environment inputs, source test and a package
+that implements `vcsplatform.Provider`. The provider opens its delivery path
+and supplies the inputs for its owned Terraform stage. Give its scenarios
+the `@lab:<provider>` tag and list the root in the VCS suite.
+
+### `infraweave-lab vcs`
+
+Coordinates VCS provider jobs in GitHub Actions. The commands take the
+workflow context from the runner's environment.
+
+#### `infraweave-lab vcs plan`
+
+`plan <provider|all>` writes the provider matrix and Terraform pin to
+`GITHUB_OUTPUT`. A scheduled plan compares against the last successful
+nightly and reports when no covered input changed. Dispatch
+selects the requested provider or every provider.
+
+#### `infraweave-lab vcs report`
+
+`report <provider> <directory> <outcome>` reads the run's `result.json`,
+writes the job summary and opens or updates the provider's failure issue.
+
+#### `infraweave-lab vcs coverage`
+
+`coverage <artifacts> <output>` joins the passing nightly's provider coverage
+into `vcs.out` and writes `revision.json` alongside it. The pull request's
+coverage job retains blocks from unchanged source files, then publishes
+the VCS suite profile with the rest of the tested tree's coverage baseline.
 
 ### `infraweave-lab up`
 
@@ -722,8 +763,8 @@ passwords are never settings.
 | `plan.maps` | `--maps` | `INFRAWEAVE_LAB_PLAN_MAPS` | fetch `selection-maps-<commit>` | `plan` |
 | `plan.format` | `--format` | `INFRAWEAVE_LAB_PLAN_FORMAT` | `json` | `plan` |
 | `run.platform` | `--platform` | `INFRAWEAVE_LAB_RUN_PLATFORM` | the suite's | `run`, `up` |
+| `run.provider` | `--provider` | `INFRAWEAVE_LAB_RUN_PROVIDER` | none | `run vcs` |
 | `run.tags` | `--tags` | `INFRAWEAVE_LAB_RUN_TAGS` | `INFRAWEAVE_ACCEPT_TAGS`, or none | `run` |
-| `run.vcs-settings` | `--vcs-settings` | `INFRAWEAVE_LAB_RUN_VCS_SETTINGS` | none | `run` |
 | `run.packages` | `--packages` | `INFRAWEAVE_LAB_RUN_PACKAGES` | all | `run` |
 | `run.full` | `--full` | `INFRAWEAVE_LAB_RUN_FULL` | `false` | `run` |
 | `run.features` | `--features` | `INFRAWEAVE_LAB_RUN_FEATURES` | the suite's features | `run` |

@@ -17,6 +17,8 @@ type Result struct {
 	Revision         string `json:"revision"`
 	Dirty            bool   `json:"dirty"`
 	Passed           bool   `json:"passed"`
+	Skipped          bool   `json:"skipped,omitempty"`
+	SkipReason       string `json:"skipReason,omitempty"`
 	TerraformVersion string `json:"terraformVersion"`
 	// Run is set once the platform is up and the scenarios start.
 	*Run

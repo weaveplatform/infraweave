@@ -13,6 +13,8 @@ locals {
 }
 
 resource "restapi_object" "project" {
+  depends_on = [terraform_data.owner]
+
   path         = "/rest/api/1.0/projects"
   id_attribute = "key"
   data = jsonencode({

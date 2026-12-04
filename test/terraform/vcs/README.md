@@ -3,11 +3,9 @@
 The repositories that decision 0016's scheduled `vcs-lab` job
 (`.github/workflows/vcs-lab.yml`) runs against, as one Terraform root per
 VCS provider. Each run applies its provider's root, runs that provider's
-`TestAcc<Provider>Lab`, then its `@vcs-lab` source, webhook and feedback
-scenarios in that order, and destroys the root, pass or fail. Each source,
-webhook and feedback batch also provisions and destroys its backing services
-through [the shared Terraform services root](../lab/README.md). Nothing here
-is part of infraweave or its reference deployments.
+`TestE2E<Provider>Lab`, then its `@vcs-lab` source, webhook and feedback
+scenarios in that order, and destroys the root, pass or fail. All phases share one owned deployment of the
+[Terraform Docker services](../dockerservices).
 
 | Root | Creates |
 |---|---|
@@ -31,9 +29,8 @@ the first:
 - **Bitbucket Cloud, Azure DevOps:** these mint no narrower token, so a
   run borrows the integration's, which reaches both.
 
-Before applying, the job runs `sweep.sh`. It deletes any lab repository
-more than a day old that a run whose destroy never ran left behind,
-reading the age from the name.
+Before applying, the Go provider removes stale lab repositories more than a
+day old, reading the creation time from their names.
 
 ## The lab accounts
 
@@ -51,8 +48,8 @@ repositories.
     organization's repositories; the lab holds nothing else for it to
     reach.
 - **GitLab:** nothing. GitLab.com offers group and project access tokens
-  only on paid tiers, so the job starts GitLab Community Edition
-  (`start-gitlab.sh`), which offers them on every tier, and makes its
+  only on paid tiers, so the Go fixture starts GitLab Community Edition,
+  which offers them on every tier, and makes its
   administrator's token and HTTPS certificate for each run.
 - **Bitbucket Cloud:** a workspace with a project, and an Atlassian
   account's API token with repository admin/delete/read/write and pull request
@@ -123,7 +120,7 @@ value. Its separate PATCH document contains only URL, content type and TLS
 verification. A private cleanup journal precedes mutation; uncertain responses
 still attempt restoration using fresh bounded cleanup time. Cleanup refuses a
 current configuration belonging to another session and keeps its journal for
-the workflow's always-cleanup step. Workflow concurrency serializes the App;
+`infraweave-lab down`. Workflow concurrency serializes the App;
 GitHub provides no atomic compare-and-swap for this endpoint. Abrupt runner loss
 can prevent both in-process and workflow cleanup, so the parking baseline and
 retained private journal remain the recovery contract.
@@ -132,9 +129,9 @@ retained private journal remain the recovery contract.
 
 They are the `vcs-lab` environment's secrets, set with
 `gh secret set --env vcs-lab`. Give the environment a deployment branch
-rule that admits only `main`. A provider with any of its secrets unset
-is skipped: its job passes having run nothing, and the run's summary
-names the secrets it lacks.
+rule that admits only `main`. Missing required credentials fail the provider
+before it provisions anything. A missing Bitbucket Data Center licence
+produces a skipped run with the reason in its summary.
 
 | Provider | Secret | What it holds |
 |---|---|---|
@@ -186,10 +183,9 @@ logical named context, so the lab asserts the latest context's owner and result,
 never an older successful history row or a fabricated one-row-per-run guarantee.
 GitHub reads filter the current App and reject duplicate owned check resources.
 
-Only missing configured secrets, the absent optional Data Center licence, and a
-fully joined tunnel startup failure are skips, with an explicit summary reason.
-Configured authentication, permissions, native assertions and cleanup failures
-fail and use the existing provider-issue reporting. An established tunnel's
+Only an absent Bitbucket Data Center licence skips a provider. Tunnel startup,
+authentication, permissions, native assertions and cleanup failures fail the run
+and update the provider's failure issue. An established tunnel's
 unexpected exit also fails. A fresh private session has a random identity and
 complete readiness/stop/result receipts: cleanup asks the owning helper to stop
 its actual child, then checks the terminal result written after both process
@@ -197,9 +193,9 @@ and stream-reader joins. It never signals a persisted PID or adopts stale files.
 
 After each scenario the hook is removed, or the permanent App hook is restored
 to its attested parking baseline. Independent cleanup deadlines bound Terraform
-and App restoration. Workflow `always()` steps retry owned App cleanup, detach
-repository hooks, destroy the disposable repositories and close the run's
-tunnel/local containers even after failure. Variable files, local Terraform
+and App restoration. The Go platform restores owned App hooks, destroys the
+disposable repositories and removes the tunnel or local provider container.
+`infraweave-lab down --directory <run>` resumes recovery using the run journal. Variable files, local Terraform
 state, captured tool diagnostics and cleanup journals are private; no secret or
 masked secret is copied into an App PATCH or public failure message.
 
@@ -208,54 +204,16 @@ In that case the code PR references the ticket rather than closing it: a new
 successful main lab run on every configured provider is still required evidence,
 and the earlier source-only run does not satisfy these webhook/feedback proofs.
 
-### Manual source contract
+### Run locally
 
-State is local and ignored, and the provider lock files are committed.
-Each root reads its provider's credentials as the comment in its
-`versions.tf` says; the GitHub root reads its token from `TF_VAR_token`.
-`seed.sh` reads `SEED_USER` and `SEED_TOKEN`.
+Select one provider and a new run directory. GitLab creates its own credentials.
 
 ```sh
-image=$(sed -nE 's/^[[:space:]]*ImageGitLabCE = "([^"]+)"/\1/p' test/acceptance/images.go)
-test/terraform/vcs/start-gitlab.sh "$image" /tmp/gitlab-lab
-set -a; . /tmp/gitlab-lab/env; set +a
-cd test/terraform/vcs/gitlab
-terraform init
-terraform apply -var suffix="$(date +%s)-local"
+GOWORK=off go run ./tools/infraweave-lab run vcs --provider gitlab --directory /tmp/vcs-gitlab
 ```
 
-Then set the tests' variables from `terraform output`. Each output's
-description names its variable.
+The hosted providers use the workflow's `LAB_` environment inputs and the
+pinned Linux quick tunnel. Terraform stores private state and provider data
+inside each run directory. The provider lock files are committed.
 
-```sh
-INFRAWEAVE_TEST_VCS_HOST=… INFRAWEAVE_TEST_VCS_TOKEN=… … \
-  go test -run '^TestAccGitLabLab$' ./internal/vcs/internal/adapters/gitlab
-INFRAWEAVE_ACCEPT_FEATURES=features/vcs/sources.feature INFRAWEAVE_ACCEPT_TAGS=@lab:gitlab … make accept PARTITION=vcs-lab
-terraform destroy -var suffix=…
-docker rm -f gitlab
-```
-
-For the full webhook/feedback proof, configure the delivery listener, public
-origin, private hook-journal directory and absolute Terraform root exactly as
-the workflow does, then select **one provider and one feature per process**:
-
-```sh
-for topic in sources webhooks feedback; do
-  INFRAWEAVE_ACCEPT_FEATURES="features/vcs/${topic}.feature" \
-    INFRAWEAVE_ACCEPT_TAGS=@lab:gitlab make accept PARTITION=vcs-lab || exit 1
-done
-```
-
-The generic combined lab corpus is not the manual recipe: the harness runs
-scenarios concurrently and in randomized order. Combining these features can
-race the single hook listener and run source-history assertions after mutations.
-For a local container, `LAB_GITLAB_CONTAINER` and `LAB_GITLAB_PORT` optionally
-name its run-owned container and host port; CI keeps the default name/port.
-`LAB_CA_BUNDLE` can explicitly select the host trust bundle; on macOS use
-`/etc/ssl/cert.pem`. The script refuses an unreadable bundle before creating
-resources, with the existing Linux bundle remaining the default. On
-Docker Desktop, a direct webhook URL uses `host.docker.internal` to reach the
-host's webhook-only listener; Linux runners use their Docker bridge gateway.
-
-`make labs-vcs` validates every root against its lock file;
-`make labs-cloud` does the same for `test/terraform/cloud`.
+`make labs-vcs` validates each root against its lock file.

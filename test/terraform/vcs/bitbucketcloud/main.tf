@@ -11,6 +11,8 @@ locals {
 }
 
 resource "bitbucket_repository" "lab" {
+  depends_on = [terraform_data.owner]
+
   for_each = local.names
 
   owner       = var.workspace

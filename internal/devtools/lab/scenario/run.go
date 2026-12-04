@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/evidence"
+	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
 // ErrFailed is returned for a run whose tests failed.
@@ -65,6 +67,11 @@ func (l Lab) Run(ctx context.Context, p platform.Platform, o Options) (journal.R
 		if err != nil {
 			return fmt.Errorf("preflight on %s: %w", r.Platform, err)
 		}
+		if pre.SkipReason != "" {
+			result.Skipped, result.SkipReason = true, pre.SkipReason
+			l.line(r.Suite.Name, pre.SkipReason)
+			return nil
+		}
 		result.TerraformVersion = pre.TerraformVersion
 		j, err := p.Up(ctx, r)
 		owned = j.Owner != "" && j.Owner == r.Owner
@@ -90,7 +97,7 @@ func (l Lab) Run(ctx context.Context, p platform.Platform, o Options) (journal.R
 			err = errors.Join(err, downErr, p.Diagnostics(context.WithoutCancel(ctx), r))
 		}
 	}
-	result.Passed = err == nil
+	result.Passed = err == nil && !result.Skipped
 	if werr := journal.WriteJSON(filepath.Join(o.Directory, journal.ResultFile), result); werr != nil {
 		result.Passed = false
 		err = errors.Join(err, werr)
@@ -110,6 +117,55 @@ func (l Lab) scenarios(ctx context.Context, p platform.Platform, j journal.Deplo
 			return fmt.Errorf("attach: %w", err)
 		}
 	}
+	if provider, ok := p.(interface{ ScenarioEnvironment(string) []string }); ok {
+		o.Environ = provider.ScenarioEnvironment(j.Owner)
+	}
+	if provider, ok := p.(interface {
+		ScenarioRedactor(string) *evidence.Redactor
+	}); ok {
+		o.Redactor = provider.ScenarioRedactor(j.Owner)
+	}
+	if o.Platform == suite.PlatformVCS && len(o.Features) > 1 {
+		return l.vcsPhases(ctx, o, result)
+	}
+	return l.executeScenarios(ctx, o, result)
+}
+
+// vcsPhases runs each feature in order against the same deployment. Each
+// phase has its own test process and evidence so Godog's scenario shuffle
+// cannot reorder the source checks and the scenarios that push new commits.
+func (l Lab) vcsPhases(ctx context.Context, o Options, result *journal.Result) error {
+	coverage := filepath.Join(o.Directory, CoverLab)
+	if err := os.Mkdir(coverage, 0o750); err != nil {
+		return fmt.Errorf("VCS coverage directory: %w", err)
+	}
+	census := journal.Census{}
+	for i, file := range o.Features {
+		name := fmt.Sprintf("%02d-%s", i+1, strings.TrimSuffix(filepath.Base(file), ".feature"))
+		phase := o
+		phase.Directory = filepath.Join(o.Directory, "phases", name)
+		phase.Features = []string{file}
+		receipt := journal.Result{Revision: result.Revision}
+		err := l.executeScenarios(ctx, phase, &receipt)
+		if receipt.Run != nil {
+			result.Run = receipt.Run
+			result.Features = strings.Join(o.Features, FeatureSeparator)
+		}
+		phaseCover := filepath.Join(phase.Directory, CoverLab)
+		if moveErr := os.Rename(phaseCover, filepath.Join(coverage, name)); moveErr != nil && !errors.Is(moveErr, os.ErrNotExist) {
+			return errors.Join(err, fmt.Errorf("collect VCS phase coverage: %w", moveErr))
+		}
+		if err != nil {
+			return fmt.Errorf("VCS feature %s: %w", file, err)
+		}
+		census.Scenarios += receipt.Scenarios
+		census.Steps += receipt.Steps
+	}
+	result.Census = &census
+	return nil
+}
+
+func (l Lab) executeScenarios(ctx context.Context, o Options, result *journal.Result) error {
 	inv, err := Build(o)
 	if err != nil {
 		return err
@@ -175,12 +231,35 @@ func (l Lab) test(ctx context.Context, inv Invocation, o Options) error {
 	if l.Out != nil {
 		out = io.MultiWriter(l.Out, log)
 	}
+	var private *os.File
+	var privateReport string
+	if o.Redactor != nil {
+		private, err = os.CreateTemp(o.Directory, "acceptance-private-")
+		if err != nil {
+			return fmt.Errorf("create private acceptance log: %w", err)
+		}
+		defer func() { _ = os.Remove(private.Name()) }()
+		out = private
+		if inv.Cucumber != "" {
+			privateReport = filepath.Join(o.Directory, "cucumber-private.json")
+			defer func() { _ = os.Remove(privateReport) }()
+			inv.Env = slices.DeleteFunc(inv.Env, func(entry string) bool { return strings.HasPrefix(entry, EnvCucumber+"=") })
+			inv.Env = append(inv.Env, EnvCucumber+"="+privateReport)
+		}
+	}
 	started := time.Now()
 	l.line(o.Suite.Name, inv.Entry+" started; output in "+inv.Log)
 	err = command.Run(ctx, l.Commands, command.Spec{
 		Path: l.Go, Args: inv.Args, Env: inv.Env, Dir: inv.Dir, Stdout: out, Stderr: out,
 		Label: "go test " + o.Suite.Name, Progress: l.Progress, Where: o.Suite.Name,
 	})
+	if private != nil {
+		public := io.Writer(log)
+		if l.Out != nil {
+			public = io.MultiWriter(log, l.Out)
+		}
+		err = errors.Join(err, o.publishOutput(private, privateReport, inv.Cucumber, public))
+	}
 	if errors.Is(err, command.ErrExit) {
 		l.line(o.Suite.Name, inv.Entry+" failed after "+evidence.Duration(time.Since(started)))
 		return fmt.Errorf("%w; complete evidence retained in %s", ErrFailed, filepath.Dir(inv.Log))
@@ -189,6 +268,33 @@ func (l Lab) test(ctx context.Context, inv Invocation, o Options) error {
 		return fmt.Errorf("run %s: %w", o.Suite.Name, err)
 	}
 	l.line(o.Suite.Name, inv.Entry+" passed after "+evidence.Duration(time.Since(started)))
+	return nil
+}
+
+func (o Options) publishOutput(raw *os.File, privateReport, cucumber string, out io.Writer) error {
+	if err := raw.Close(); err != nil {
+		return fmt.Errorf("close private acceptance log: %w", err)
+	}
+	text, err := os.ReadFile(raw.Name()) //nolint:gosec // the private log written by this run
+	if err != nil {
+		return fmt.Errorf("read private acceptance log: %w", err)
+	}
+	if _, err := io.WriteString(out, o.Redactor.Scrub(string(text))); err != nil {
+		return fmt.Errorf("publish acceptance log: %w", err)
+	}
+	if privateReport == "" {
+		return nil
+	}
+	report, err := os.ReadFile(privateReport) //nolint:gosec // the run's private Cucumber report
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read private Cucumber report: %w", err)
+	}
+	if err := evidence.WritePrivate(cucumber, []byte(o.Redactor.Scrub(string(report)))); err != nil {
+		return fmt.Errorf("publish Cucumber report: %w", err)
+	}
 	return nil
 }
 

@@ -9,11 +9,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
+
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/containers"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform"
 	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
@@ -30,6 +33,43 @@ type services struct {
 }
 
 var errStep = errors.New("the platform step failed")
+
+func TestUnitDownRecoversTheVCSProviderFromTheJournal(t *testing.T) {
+	directory := t.TempDir()
+	j := &journal.Deployment{
+		Schema: journal.Schema, Owner: journal.NewOwner(), Suite: "vcs",
+		Platform: string(suite.PlatformVCS), Provider: "gitlab",
+	}
+	if err := journal.Write(directory, j); err != nil {
+		t.Fatal(err)
+	}
+	tl, _ := labTools(t, repository(t))
+	root := newRoot(tl)
+	args := []string{"down", "--directory", directory}
+	down, _, err := root.Find(args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	down.RunE = func(cmd *cobra.Command, _ []string) error {
+		p, run, err := tl.deployed(cmd)
+		if _, ok := p.(*vcsplatform.Platform); err == nil && (!ok || run.Platform != suite.PlatformVCS ||
+			run.Owner != j.Owner || run.Directory != directory || run.Suite.Name != j.Suite) {
+			t.Errorf("recovered platform %T and run %+v", p, run)
+		}
+		return err
+	}
+	root.SetArgs(args)
+	if err := root.ExecuteContext(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	j.Provider = "unknown"
+	if err := journal.Write(directory, j); err != nil {
+		t.Fatal(err)
+	}
+	if _, stderr, exit := runWith(t, tl, args...); exit != 1 || !strings.Contains(stderr, `"unknown"`) {
+		t.Fatalf("down accepted an unknown provider: exit %d, %s", exit, stderr)
+	}
+}
 
 func (s *services) step(name string) error {
 	s.steps = append(s.steps, name)

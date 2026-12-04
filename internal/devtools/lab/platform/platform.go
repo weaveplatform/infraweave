@@ -31,6 +31,8 @@ type Prerequisites struct {
 	// TerraformVersion is the version of the Terraform the platform
 	// applies its roots with; empty for a platform that applies none.
 	TerraformVersion string
+	// SkipReason names the missing prerequisite of an optional provider.
+	SkipReason string
 }
 
 // Platform provisions what a suite's scenarios run against, hands it to

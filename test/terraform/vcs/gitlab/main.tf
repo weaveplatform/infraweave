@@ -14,6 +14,8 @@ locals {
 }
 
 resource "gitlab_group" "lab" {
+  depends_on = [terraform_data.owner]
+
   name             = "infraweave lab"
   path             = var.group
   visibility_level = "private"
@@ -34,10 +36,14 @@ resource "gitlab_project" "lab" {
 }
 
 resource "time_offset" "token" {
+  depends_on = [terraform_data.owner]
+
   offset_days = 2
 }
 
 resource "gitlab_user" "integration" {
+  depends_on = [terraform_data.owner]
+
   name                  = "infraweave lab"
   username              = "infraweave-lab"
   email                 = "lab@infraweave.invalid"

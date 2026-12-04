@@ -3,12 +3,17 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/coverage"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 )
+
+var errVCSRevision = errors.New("the nightly VCS coverage receipt has no revision")
 
 func main() {
 	if err := run(); err != nil {
@@ -21,6 +26,7 @@ func run() error {
 	collect := flag.String("collect", "", "Directory of coverage artifacts from this run")
 	previous := flag.String("previous", "", "Directory of baseline profiles to retain")
 	base := flag.String("base", "", "Commit of the retained profiles")
+	vcs := flag.String("vcs", "", "Directory of the latest verified nightly VCS profile")
 	module := flag.String("module", "github.com/weaveplatform/infraweave", "Covered Go module path")
 	profiles := flag.String("profiles", "cover", "Go profile or directory of profiles and counters")
 	out := flag.String("output", "cover/coverage.out", "Merged Go profile")
@@ -28,6 +34,20 @@ func run() error {
 	ctx := context.Background()
 	if *collect != "" {
 		if err := coverage.Collect(ctx, *collect, *previous, *profiles, *base, *module); err != nil {
+			return err
+		}
+	}
+	if *vcs != "" {
+		var receipt struct {
+			Revision string `json:"revision"`
+		}
+		if err := journal.ReadJSON(filepath.Join(*vcs, "revision.json"), &receipt); err != nil {
+			return err
+		}
+		if receipt.Revision == "" {
+			return errVCSRevision
+		}
+		if err := coverage.OverlayVCS(ctx, filepath.Join(*vcs, "vcs.out"), *profiles, receipt.Revision, *module); err != nil {
 			return err
 		}
 	}
