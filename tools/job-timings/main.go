@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -18,10 +19,12 @@ type job struct {
 	Name       string    `json:"name"`
 	Status     string    `json:"status"`
 	Conclusion string    `json:"conclusion"`
-	Created    time.Time `json:"created_at"`
-	Started    time.Time `json:"started_at"`
-	Completed  time.Time `json:"completed_at"`
+	Created    time.Time `json:"created_at"`   //nolint:tagliatelle // GitHub's response fields
+	Started    time.Time `json:"started_at"`   //nolint:tagliatelle // GitHub's response fields
+	Completed  time.Time `json:"completed_at"` //nolint:tagliatelle // GitHub's response fields
 }
+
+var errUsage = errors.New("usage: job-timings [jobs.json|-]")
 
 func main() {
 	if err := run(os.Args[1:], os.Stdin, os.Stdout); err != nil {
@@ -35,7 +38,7 @@ func run(args []string, in io.Reader, out io.Writer) error {
 		return timings(in, out)
 	}
 	if len(args) != 1 {
-		return fmt.Errorf("usage: job-timings [jobs.json|-]")
+		return errUsage
 	}
 	file, err := os.Open(args[0]) //nolint:gosec // the requested jobs file
 	if err != nil {

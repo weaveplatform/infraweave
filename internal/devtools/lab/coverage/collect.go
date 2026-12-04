@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/weaveplatform/infraweave/test/lab/suite"
@@ -69,7 +70,7 @@ func inherit(previous, out string, changed map[string]bool) error {
 		}
 		key, err := filepath.Rel(previous, name)
 		if err != nil {
-			return err
+			return fmt.Errorf("resolve baseline profile path: %w", err)
 		}
 		keep, err := retained(filepath.ToSlash(key), catalog)
 		if !keep || err != nil {
@@ -96,7 +97,10 @@ func retained(key string, catalog *suite.Catalog) (bool, error) {
 		if os.IsNotExist(err) {
 			return false, nil
 		}
-		return err == nil, err
+		if err != nil {
+			return false, fmt.Errorf("inspect feature %s: %w", file, err)
+		}
+		return true, nil
 	case "suite":
 		_, err := catalog.Suite(strings.TrimSuffix(name, ".out"))
 		return err == nil, nil
@@ -138,7 +142,7 @@ func collectFeatures(ctx context.Context, artifact, out, partition string) error
 		}
 		feature, err := filepath.Rel(root, name)
 		if err != nil {
-			return err
+			return fmt.Errorf("resolve feature profile path: %w", err)
 		}
 		return writeCounters(ctx, name, filepath.Join(out, "feature", partition, feature+".out"), false)
 	})
@@ -161,9 +165,15 @@ func collectProfile(ctx context.Context, dir, out string, required bool) error {
 }
 
 func runtimeProfile(ctx context.Context, dir string) (profile, error) {
-	counters, err := filepath.Glob(filepath.Join(dir, "covmeta.*"))
-	if err != nil || len(counters) == 0 {
-		return nil, err
+	entries, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return profile{}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("list coverage counters: %w", err)
+	}
+	if !slices.ContainsFunc(entries, func(e os.DirEntry) bool { return !e.IsDir() && strings.HasPrefix(e.Name(), "covmeta.") }) {
+		return profile{}, nil
 	}
 	output, err := os.CreateTemp("", "infraweave-coverage-*.out")
 	if err != nil {
@@ -173,6 +183,7 @@ func runtimeProfile(ctx context.Context, dir string) (profile, error) {
 	if err := output.Close(); err != nil {
 		return nil, fmt.Errorf("close runtime coverage output: %w", err)
 	}
+	//nolint:gosec // Run Go's converter with path arguments from the coverage run.
 	cmd := exec.CommandContext(ctx, "go", "tool", "covdata", "textfmt", "-i="+dir, "-o="+output.Name())
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -191,7 +202,7 @@ func writeCounters(ctx context.Context, dir, out string, required bool) error {
 	if err != nil {
 		return err
 	}
-	if p == nil {
+	if len(p) == 0 {
 		if required {
 			return fmt.Errorf("%w: no coverage for %s", errProfile, dir)
 		}

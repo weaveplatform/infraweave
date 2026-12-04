@@ -41,7 +41,7 @@ func restore(ctx context.Context) error {
 		}
 		t, ok := dates[string(name)]
 		if !ok {
-			return fmt.Errorf("no commit time for %q in the checkout history", name)
+			return fmt.Errorf("%w: no commit time for %q", errLog, name)
 		}
 		file := filepath.FromSlash(string(name))
 		info, err := os.Lstat(file)

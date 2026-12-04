@@ -23,13 +23,6 @@ import (
 // day's gap means its maps job stopped publishing.
 const DefaultMaxAge = 24 * time.Hour
 
-// featuresDir is the directory, relative to the repository, of the feature
-// files, whose paths the feature map records relative to test/acceptance.
-const (
-	acceptanceDir = "test/acceptance"
-	featuresDir   = acceptanceDir + "/features"
-)
-
 // ErrDrift is returned when the maps are stale or miss a package or
 // feature of the head commit.
 var ErrDrift = errors.New("selection maps drift")

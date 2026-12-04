@@ -175,8 +175,8 @@ func nativeMode() (string, error) {
 	scan.Buffer(make([]byte, 4096), 1<<20)
 	for scan.Scan() {
 		var report struct {
-			Test   string `json:"Test"`
-			Output string `json:"Output"`
+			Test   string `json:"Test"`   //nolint:tagliatelle // go test's event fields
+			Output string `json:"Output"` //nolint:tagliatelle // go test's event fields
 		}
 		if json.Unmarshal(scan.Bytes(), &report) != nil || report.Test != "TestAccRuntimeCryptoMode" {
 			continue
@@ -222,18 +222,23 @@ func checkReceipts(cmd *cobra.Command, directory, rawMatrix string, src source, 
 }
 
 func readReceipts(directory string) ([]receipt, error) {
+	root, err := os.OpenRoot(directory)
+	if err != nil {
+		return nil, fmt.Errorf("open FIPS receipt directory: %w", err)
+	}
+	defer root.Close()
 	var results []receipt
-	err := filepath.WalkDir(directory, func(path string, entry fs.DirEntry, err error) error {
+	err = fs.WalkDir(root.FS(), ".", func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() || entry.Name() != "result.json" {
 			return err
 		}
-		raw, err := os.ReadFile(path) //nolint:gosec // the downloaded receipt
+		raw, err := root.ReadFile(filepath.FromSlash(path))
 		if err != nil {
-			return err
+			return fmt.Errorf("open receipt %s: %w", path, err)
 		}
 		var r receipt
 		if err := json.Unmarshal(raw, &r); err != nil {
-			return err
+			return fmt.Errorf("decode receipt %s: %w", path, err)
 		}
 		results = append(results, r)
 		return nil
