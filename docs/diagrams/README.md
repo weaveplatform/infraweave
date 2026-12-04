@@ -52,12 +52,14 @@ The four worker configurations differ in who runs the workers, where the launche
 The [test strategy](../testing/README.md) describes each scenario these diagrams show: what selects it, where and when it runs, and its pass, skip and fail rules.
 
 - [architecture-matrix](test/architecture-matrix.drawio.svg): the target test architecture. It follows unit tests and each kind of acceptance run (process target, local platforms, live VCS providers, managed clouds, the cloud object store and KEK contracts, and federation). For each, it shows the trigger and where the tests run, the entry point (`make test` or `infraweave-lab`), what the run deploys, what kind of tests run and the infraweave under test. It ends with the lifecycle every `infraweave-lab` run shares.
-- [architecture-components](test/architecture-components.drawio.svg): the target test architecture's components. It shows the triggers and the two entry points (the Makefile and `infraweave-lab`). It also shows the test code, `infraweave-lab`'s packages, the Terraform roots, and where tests run against the infraweave under test.
+- [architecture-components](test/architecture-components.drawio.svg): the target test architecture's components. It shows the triggers and the one acceptance entry point, `infraweave-lab`, which the Makefile calls. It also shows the test code, `infraweave-lab`'s packages, the Terraform roots, and where tests run against the infraweave under test.
+- [scheduling-and-selection](test/scheduling-and-selection.drawio.svg): when each kind of test runs (pull request, push to `main`, nightly, weekly, pre-release and dispatch), with what decides each run overlaid: Go's test cache, the plan's feature map, suite selection or FIPS rule, a change since the last pass, or always. Above the grid, the selection flow from a change to the coverage gate.
 - [terraform-layout](test/terraform-layout.drawio.svg): the `test/terraform` tree in its target state.
-  - It covers the `dockerservices` root, the VCS labs and the per-cloud roots under `platform/`, with the landing zone that every other cloud root applies into.
+  - It covers the `dockerservices` root, the VCS provider roots under `vcs/` and the per-cloud roots under `cloud/`, with the landing zone that every other cloud root applies into.
   - `infraweave-lab` applies every per-run root, and its suites are defined in `test/lab/suites`.
-- [kubecluster/lab](test/kubecluster/lab.drawio.svg): the local platform lab and the k3s lab on a runner, with the suite lifecycle.
+- [kubecluster/lab](test/kubecluster/lab.drawio.svg): the `dockerservices` and `kubecluster` platforms on a runner: the Docker services root, the owned k3s cluster and the `kubernetes` suite's lifecycle.
 - [vcsplatform/providers](test/vcsplatform/providers.drawio.svg): the five VCS providers, their roots, and the webhook paths through the tunnel or the Docker bridge gateway, as `infraweave-lab run vcs` runs them.
+
 The platform scenario is one infraweave platform behind public HTTPS in a cloud's dedicated account, with worker clusters on all three clouds attached. There is one diagram per cloud:
 
 - [AWS: ALB, ECS Fargate, RDS for PostgreSQL, S3](test/cloudplatform/platform-aws.drawio.svg)
