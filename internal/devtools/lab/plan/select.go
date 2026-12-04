@@ -128,8 +128,8 @@ func choose(in input) *Plan {
 	}
 	s.packages()
 	s.selectFeatures()
-	s.suites()
 	s.images()
+	s.suites()
 	s.emptyReasons()
 	return p
 }
@@ -322,6 +322,10 @@ func (s *selected) suites() {
 			continue
 		}
 		var cs []cause
+		if st.Target == suite.TargetDeployed && st.Platform == suite.PlatformDockerServices &&
+			slices.ContainsFunc(s.plan.Images.Entries, func(e Entry) bool { return e.Name == ServerImage }) {
+			cs = append(cs, cause{text: "runs the selected server image", via: "image:" + ServerImage})
+		}
 		for _, f := range s.in.features {
 			if !s.featured[f.path] {
 				continue

@@ -176,6 +176,9 @@ func (t tools) up(cmd *cobra.Command, name string) error {
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrDeployment, err)
 	}
+	if s.Target == suite.TargetDeployed && s.Platform == suite.PlatformDockerServices {
+		return fmt.Errorf("%w: use infraweave-lab run %s to keep its TLS ingress running through cleanup", ErrDeployment, s.Name)
+	}
 	r := platform.Run{
 		Suite: s, Platform: suite.Platform(c.Run.Platform), Owner: journal.NewOwner(),
 		Progress: evidence.NewProgress(cmd.ErrOrStderr(), &evidence.Redactor{}),

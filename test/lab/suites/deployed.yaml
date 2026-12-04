@@ -1,0 +1,7 @@
+# Local acceptance through the pull request's covered server image.
+target: deployed
+platform: dockerservices
+roots:
+  - test/terraform/dockerservices
+tags: "@target:deployed and not @managed-cloud-workers"
+features: features
