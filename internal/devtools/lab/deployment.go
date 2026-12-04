@@ -15,6 +15,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/evidence"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
@@ -235,9 +236,8 @@ func provision(ctx context.Context, p platform.Platform, r platform.Run) (deploy
 
 // deployed returns the platform and the run of the deployment in the
 // directory the settings of cmd name: the journal there must be a local
-// platform's. The platform is the one its manifest names as having
-// deployed it; without a manifest, as after a failed up, it is
-// dockerservices, whose cleanup is kubecluster's too.
+// platform's. VCS runs record their provider before applying it. Other
+// platforms use the manifest and fall back to the Docker services cleanup.
 func (t tools) deployed(cmd *cobra.Command) (platform.Platform, platform.Run, error) {
 	c, err := load(cmd)
 	if err != nil {
@@ -261,6 +261,20 @@ func (t tools) deployed(cmd *cobra.Command) (platform.Platform, platform.Run, er
 	if err != nil {
 		return nil, platform.Run{}, err
 	}
+	progress := evidence.NewProgress(cmd.ErrOrStderr(), &evidence.Redactor{})
+	if j.Platform == string(suite.PlatformVCS) {
+		p, err := vcsplatform.New(vcsplatform.Settings{
+			Repository: root, Terraform: j.Terraform, Docker: c.Run.Docker, Go: t.goTool,
+			Local: dockerservices.New(c.Run.services(), root), Provider: j.Provider, Runner: t.commands, Env: t.environ(),
+		})
+		if err != nil {
+			return nil, platform.Run{}, fmt.Errorf("%w: %w", ErrDeployment, err)
+		}
+		return p, platform.Run{
+			Suite: suite.Suite{Name: j.Suite}, Owner: j.Owner, Platform: suite.PlatformVCS,
+			Directory: directory, Progress: progress,
+		}, nil
+	}
 	on := suite.PlatformDockerServices
 	if d, err := deployment.ReadDeployment(filepath.Join(directory, scenario.ManifestFile)); err == nil && d.DeployedOn != "" {
 		on = d.DeployedOn
@@ -271,7 +285,7 @@ func (t tools) deployed(cmd *cobra.Command) (platform.Platform, platform.Run, er
 	}
 	return p, platform.Run{
 		Platform: on, Directory: directory,
-		Progress: evidence.NewProgress(cmd.ErrOrStderr(), &evidence.Redactor{}),
+		Progress: progress,
 	}, nil
 }
 

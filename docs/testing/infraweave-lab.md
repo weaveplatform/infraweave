@@ -330,6 +330,7 @@ it, and with `--features` only when every scenario came from the list.
 | Flag | Setting | Meaning |
 |---|---|---|
 | `--platform` | `run.platform` | platform to run on instead of the suite's; any platform the Registry provides |
+| `--provider` | `run.provider` | provider for `run vcs`; the Go GitLab fixture uses `gitlab` |
 | `--tags` | `run.tags` | tag expression ANDed with the suite's; default `INFRAWEAVE_ACCEPT_TAGS` |
 | `--vcs-settings` | `run.vcs-settings` | private webhook and hook settings JSON for `run vcs --platform dockerservices` |
 | `--features` | `run.features` | feature files, relative to `test/acceptance`, below the suite's features |
@@ -722,6 +723,7 @@ passwords are never settings.
 | `plan.maps` | `--maps` | `INFRAWEAVE_LAB_PLAN_MAPS` | fetch `selection-maps-<commit>` | `plan` |
 | `plan.format` | `--format` | `INFRAWEAVE_LAB_PLAN_FORMAT` | `json` | `plan` |
 | `run.platform` | `--platform` | `INFRAWEAVE_LAB_RUN_PLATFORM` | the suite's | `run`, `up` |
+| `run.provider` | `--provider` | `INFRAWEAVE_LAB_RUN_PROVIDER` | none | `run vcs` |
 | `run.tags` | `--tags` | `INFRAWEAVE_LAB_RUN_TAGS` | `INFRAWEAVE_ACCEPT_TAGS`, or none | `run` |
 | `run.vcs-settings` | `--vcs-settings` | `INFRAWEAVE_LAB_RUN_VCS_SETTINGS` | none | `run` |
 | `run.packages` | `--packages` | `INFRAWEAVE_LAB_RUN_PACKAGES` | all | `run` |

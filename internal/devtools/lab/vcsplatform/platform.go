@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -18,6 +19,12 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/gitlab"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/evidence"
+	"github.com/weaveplatform/infraweave/test/lab/suite"
+)
+
+const (
+	providerInputs = "vcs-provider.json"
+	sourceCoverage = "vcs-source.out"
 )
 
 // Settings name the repository, tools, and local services VCS scenarios use.
@@ -91,6 +98,10 @@ func (p *Platform) Up(ctx context.Context, r platform.Run) (journal.Deployment, 
 	if err != nil {
 		return j, fmt.Errorf("VCS Docker services: %w", err)
 	}
+	j.Platform, j.Provider = string(suite.PlatformVCS), p.settings.Provider
+	if err := journal.Write(r.Directory, &j); err != nil {
+		return j, fmt.Errorf("write VCS deployment journal: %w", err)
+	}
 	return j, p.upGitLab(ctx, r)
 }
 
@@ -110,9 +121,16 @@ func (p *Platform) upGitLab(ctx context.Context, r platform.Run) error {
 	if err != nil {
 		return fmt.Errorf("VCS webhook path: %w", err)
 	}
-	env := append(append([]string(nil), p.settings.Env...), local.RepositoryEnv()...)
+	inputs := local.RepositoryEnv()
+	record := privateInputs{Owner: r.Owner, Provider: p.settings.Provider, Env: inputs}
+	if err := journal.WriteJSON(filepath.Join(r.Directory, providerInputs), record); err != nil {
+		return fmt.Errorf("write private VCS inputs: %w", err)
+	}
+	env := append(append([]string(nil), p.settings.Env...), inputs...)
+	redactor := &evidence.Redactor{}
+	redactInputs(redactor, inputs)
 	run.stage, err = NewRepositoryStage(p.settings.Provider, r, RepositorySettings{
-		Repository: p.settings.Repository, Terraform: p.settings.Terraform, Runner: p.settings.Runner, Env: env,
+		Repository: p.settings.Repository, Terraform: p.settings.Terraform, Runner: p.settings.Runner, Env: env, Redactor: redactor,
 	})
 	if err != nil {
 		return err
@@ -121,6 +139,10 @@ func (p *Platform) upGitLab(ctx context.Context, r platform.Run) error {
 	if err != nil {
 		return err
 	}
+	if repos.Host == "" || repos.Token == "" {
+		return fmt.Errorf("%w: GitLab must provide its host and integration credential", ErrRepositories)
+	}
+	run.stage.stage.Redactor.Secret(repos.Token, "[redacted VCS credential]")
 	run.environment = append(run.stage.stage.Env,
 		"GOWORK=off", "INFRAWEAVE_TEST_VCS_NAMESPACE="+repos.Namespace, "INFRAWEAVE_TEST_VCS_REPOSITORY="+repos.Repository,
 		"INFRAWEAVE_TEST_VCS_OTHER="+repos.Other, "INFRAWEAVE_TEST_VCS_HOST="+repos.Host, "INFRAWEAVE_TEST_VCS_TOKEN="+repos.Token,
@@ -138,28 +160,31 @@ func (p *Platform) upGitLab(ctx context.Context, r platform.Run) error {
 }
 
 func (p *Platform) sourceContract(ctx context.Context, r platform.Run, run *gitLabRun) error {
-	dir := filepath.Join(r.Directory, evidence.Directory)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("VCS evidence directory: %w", err)
-	}
-	log, err := os.OpenFile(filepath.Join(dir, "vcs-source.log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) //nolint:gosec // the run owns the directory
+	log, err := os.CreateTemp(r.Directory, "vcs-source-log-")
 	if err != nil {
 		return fmt.Errorf("VCS source log: %w", err)
 	}
 	defer func() { _ = log.Close() }()
-	if err := command.Run(ctx, p.settings.Runner, command.Spec{
+	defer func() { _ = os.Remove(log.Name()) }()
+	runErr := command.Run(ctx, p.settings.Runner, command.Spec{
 		Path: p.settings.Go, Dir: p.settings.Repository, Env: run.environment,
 		Args: []string{
 			"test", "-count=1", "-v", "-run", "^TestE2EGitLabLab$",
 			"-covermode=atomic", "-coverpkg=" + scenario.Module + "/...",
-			"-coverprofile=" + filepath.Join(r.Directory, "vcs-source.out"), "./internal/vcs/internal/adapters/gitlab",
+			"-coverprofile=" + filepath.Join(r.Directory, sourceCoverage), "./internal/vcs/internal/adapters/gitlab",
 		},
 		Stdout: log, Stderr: log, Bound: 15 * time.Minute, Progress: r.Progress, Where: r.Suite.Name,
 		Label: "GitLab source contract",
-	}); err != nil {
-		return fmt.Errorf("GitLab source contract: %w", err)
+	})
+	if runErr != nil {
+		runErr = fmt.Errorf("GitLab source contract: %w", runErr)
 	}
-	return nil
+	closeErr := log.Close()
+	raw, readErr := os.ReadFile(log.Name()) //nolint:gosec // the private log written above
+	if closeErr != nil || readErr != nil {
+		return errors.Join(runErr, fmt.Errorf("read private VCS source log: %w", errors.Join(closeErr, readErr)))
+	}
+	return errors.Join(runErr, evidence.Publish(r.Directory, "vcs-source.log", string(raw), run.stage.stage.Redactor))
 }
 
 func (p *Platform) deployment(owner string) *gitLabRun {
@@ -187,7 +212,7 @@ func (p *Platform) Attach(ctx context.Context, j journal.Deployment) (deployment
 	if run == nil || run.manifest == nil {
 		return deployment.Deployment{}, fmt.Errorf("%w: no VCS deployment for this owner", ErrRepositories)
 	}
-	d.DeployedOn, d.VCS = "vcs", run.manifest
+	d.DeployedOn, d.VCS = suite.PlatformVCS, run.manifest
 	return d, nil
 }
 
@@ -202,15 +227,103 @@ func (p *Platform) Diagnostics(ctx context.Context, r platform.Run) error {
 // Down removes the repositories before their provider container. Docker
 // services are removed even after a provider-stage failure.
 func (p *Platform) Down(ctx context.Context, r platform.Run) (journal.Cleanup, error) {
-	var err error
-	if run := p.deployment(r.Owner); run != nil {
+	run := p.deployment(r.Owner)
+	var providerErr error
+	if run == nil {
+		run, providerErr = p.resume(r)
+	}
+	if providerErr == nil {
 		if run.stage != nil {
-			err = run.stage.Down(ctx)
+			providerErr = run.stage.Down(ctx)
 		}
-		if err == nil {
-			err = run.service.Down(ctx)
+		if providerErr == nil {
+			providerErr = run.service.Down(ctx)
+		}
+		if providerErr == nil {
+			providerErr = p.removeProviderInputs(r)
 		}
 	}
 	local, localErr := p.settings.Local.Down(ctx, r)
-	return local, errors.Join(err, localErr)
+	if providerErr != nil && local.Owner != "" {
+		local.Passed = false
+		local.PrivateInputsRemoved = false
+		local.Error = providerErr.Error()
+		localErr = errors.Join(localErr, journal.WriteJSON(filepath.Join(r.Directory, journal.CleanupFile), local))
+	}
+	return local, errors.Join(providerErr, localErr, collectSourceCoverage(r.Directory))
+}
+
+type privateInputs struct {
+	Owner    string   `json:"owner"`
+	Provider string   `json:"provider"`
+	Env      []string `json:"env"`
+}
+
+func redactInputs(redactor *evidence.Redactor, env []string) {
+	for _, entry := range env {
+		key, value, _ := strings.Cut(entry, "=")
+		if key == "GITLAB_TOKEN" || key == "SEED_TOKEN" {
+			redactor.Secret(value, "[redacted VCS credential]")
+		}
+	}
+}
+
+func (p *Platform) resume(r platform.Run) (*gitLabRun, error) {
+	service, err := gitlab.New(r, gitlab.Settings{Docker: p.settings.Docker, Runner: p.settings.Runner, Env: p.settings.Env})
+	if err != nil {
+		return nil, fmt.Errorf("resume VCS provider: %w", err)
+	}
+	run := &gitLabRun{service: service}
+	state := filepath.Join(r.Directory, "repositories", terraform.StateFile)
+	if _, err := os.Stat(state); errors.Is(err, os.ErrNotExist) {
+		return run, nil
+	} else if err != nil {
+		return nil, fmt.Errorf("inspect VCS state: %w", err)
+	}
+	var record privateInputs
+	if err := journal.ReadJSON(filepath.Join(r.Directory, providerInputs), &record); err != nil {
+		return nil, fmt.Errorf("resume private VCS inputs: %w", err)
+	}
+	if record.Owner != r.Owner || record.Provider != p.settings.Provider {
+		return nil, fmt.Errorf("%w: the VCS inputs name another owner or provider", ErrRepositories)
+	}
+	env := append(append([]string(nil), p.settings.Env...), record.Env...)
+	redactor := &evidence.Redactor{}
+	redactInputs(redactor, record.Env)
+	run.stage, err = NewRepositoryStage(p.settings.Provider, r, RepositorySettings{
+		Repository: p.settings.Repository, Terraform: p.settings.Terraform, Runner: p.settings.Runner, Env: env, Redactor: redactor,
+	})
+	return run, err
+}
+
+func (p *Platform) removeProviderInputs(r platform.Run) error {
+	for _, file := range []string{
+		filepath.Join("repositories", terraform.PlanFile), filepath.Join("repositories", terraform.StateFile+".backup"),
+		filepath.Join("repositories", terraform.StateFile), providerInputs,
+	} {
+		if err := os.Remove(filepath.Join(r.Directory, file)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("remove VCS private input: %w", err)
+		}
+	}
+	p.mu.Lock()
+	delete(p.runs, r.Owner)
+	p.mu.Unlock()
+	return nil
+}
+
+func collectSourceCoverage(directory string) error {
+	source := filepath.Join(directory, sourceCoverage)
+	if _, err := os.Stat(source); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("VCS source coverage: %w", err)
+	}
+	coverage := filepath.Join(directory, scenario.CoverLab)
+	if err := os.MkdirAll(coverage, 0o750); err != nil {
+		return fmt.Errorf("VCS source coverage: %w", err)
+	}
+	if err := os.Rename(source, filepath.Join(coverage, sourceCoverage)); err != nil {
+		return fmt.Errorf("VCS source coverage: %w", err)
+	}
+	return nil
 }

@@ -79,6 +79,7 @@ type Deployment struct {
 	// ExpiresAt is in UTC, to the second.
 	ExpiresAt time.Time         `json:"expiresAt,omitzero"`
 	Platform  string            `json:"platform,omitempty"`
+	Provider  string            `json:"provider,omitempty"`
 	Clouds    map[string]*Cloud `json:"clouds,omitempty"`
 }
 
