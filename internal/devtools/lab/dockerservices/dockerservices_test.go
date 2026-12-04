@@ -294,14 +294,18 @@ func TestUnitReadinessWaitsForPostgreSQL(t *testing.T) {
 }
 
 func TestUnitReadinessWaitsForDexDiscoveryWithTheConfiguredIssuer(t *testing.T) {
-	const issuer = "https://dex.infraweave.test:5556/idp"
-	const discovery = "/idp/.well-known/openid-configuration"
-	h := newHost(t)
-	h.dexIssuer = issuer
-	h.services = &services{answers: []string{"disconnect", "503", "200"}, discoveredIssuer: issuer}
-	up(t, h, h.platform(root(t)))
-	if got := h.services.counts()[discovery]; got != 3 {
-		t.Errorf("Dex discovery probes = %d, want three", got)
+	for name, prefix := range map[string]string{"root issuer": "", "issuer with path": "/idp"} {
+		t.Run(name, func(t *testing.T) {
+			issuer := "https://dex.infraweave.test:5556" + prefix
+			discovery := prefix + "/.well-known/openid-configuration"
+			h := newHost(t)
+			h.dexIssuer = issuer
+			h.services = &services{answers: []string{"disconnect", "503", "200"}, discoveredIssuer: issuer}
+			up(t, h, h.platform(root(t)))
+			if got := h.services.counts()[discovery]; got != 3 {
+				t.Errorf("Dex discovery probes = %d, want three", got)
+			}
+		})
 	}
 }
 
@@ -315,6 +319,9 @@ func TestUnitReadinessRejectsADifferentDexIssuer(t *testing.T) {
 	_, err := p.Up(t.Context(), r)
 	if !errors.Is(err, dockerservices.ErrNotReady) || !strings.Contains(err.Error(), "Dex discovery") {
 		t.Fatalf("Up = %v, want Dex readiness error", err)
+	}
+	if h.services.counts()["/.well-known/openid-configuration"] == 0 {
+		t.Error("the probe did not read the discovery document")
 	}
 }
 

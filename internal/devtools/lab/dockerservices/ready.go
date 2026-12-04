@@ -125,7 +125,13 @@ func dexReady(ctx context.Context, w wait, dex *deployment.DeployedDex) error {
 	if err != nil {
 		return fmt.Errorf("%w: Dex issuer: %w", ErrOutput, err)
 	}
-	probe := dex.Endpoint + issuer.JoinPath(".well-known/openid-configuration").EscapedPath()
+	endpoint, err := url.Parse(dex.Endpoint)
+	if err != nil {
+		return fmt.Errorf("%w: Dex endpoint: %w", ErrOutput, err)
+	}
+	discovery := issuer.JoinPath(".well-known/openid-configuration")
+	endpoint.Path, endpoint.RawPath = discovery.Path, discovery.RawPath
+	probe := endpoint.String()
 	return w.until(ctx, "Dex discovery at "+probe, func() bool {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, probe, nil)
 		if err != nil {
