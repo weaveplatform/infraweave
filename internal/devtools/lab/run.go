@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -159,7 +160,7 @@ func newRun(t tools) *cobra.Command {
 		"When: in the VCS workflow, after the provider's webhook delivery is ready.")
 	cmd.Flags().String("provider", "", "")
 	setting("provider", "VCS provider to provision.\n"+
-		"Values: a provider supported by the vcs platform.\n"+
+		"Values: github, gitlab, bitbucket-cloud, bitbucket-dc, azure-devops.\n"+
 		"Default: none.\n"+
 		"When: required for run vcs on the vcs platform.")
 	cmd.Flags().String("tags", "", "")
@@ -312,7 +313,31 @@ func (t tools) suitePlatform(c *Config, o *scenario.Options) (platform.Platform,
 		tags += " and (" + o.Tags + ")"
 	}
 	o.Tags = tags
+	if len(o.Features) == 0 {
+		selected := o.Suite
+		selected.Tags = o.Tags
+		if o.Suite.Tags != "" {
+			selected.Tags = "(" + o.Suite.Tags + ") and (" + o.Tags + ")"
+		}
+		o.Features, err = plan.SuiteFeatures(o.Root, selected)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrRun, err)
+		}
+		// Source scenarios see the fixed history. Webhook and feedback
+		// scenarios then push new commits to the same repositories.
+		order := []string{"features/vcs/sources.feature", "features/vcs/webhooks.feature", "features/vcs/feedback.feature"}
+		sort.SliceStable(o.Features, func(i, j int) bool {
+			return featureOrder(order, o.Features[i]) < featureOrder(order, o.Features[j])
+		})
+	}
 	return p, nil
+}
+
+func featureOrder(order []string, feature string) int {
+	if i := slices.Index(order, feature); i >= 0 {
+		return i
+	}
+	return len(order)
 }
 
 func applyRunPlan(file string, o *scenario.Options) (bool, error) {

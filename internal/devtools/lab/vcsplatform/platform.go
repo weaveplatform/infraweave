@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,11 +39,20 @@ type Settings struct {
 type Platform struct {
 	settings Settings
 	mu       sync.Mutex
-	runs     map[string]*gitLabRun
+	runs     map[string]*providerRun
 }
 
-type gitLabRun struct {
-	service     *gitlab.Service
+// Provider starts a run's VCS fixture and opens its webhook delivery path.
+// Construction is side-effect free so an interrupted run can resume Down.
+type Provider interface {
+	Up(context.Context) error
+	RepositoryEnv() []string
+	Delivery(context.Context) (publicURL, listen string, err error)
+	Down(context.Context) error
+}
+
+type providerRun struct {
+	service     Provider
 	stage       *RepositoryStage
 	manifest    *deployment.VCSLab
 	environment []string
@@ -52,10 +60,9 @@ type gitLabRun struct {
 
 var _ platform.Platform = (*Platform)(nil)
 
-// New binds the provider to the suite's runtime. The Go GitLab service is
-// the first provider that uses these hooks.
+// New binds the provider to the suite's runtime.
 func New(settings Settings) (*Platform, error) {
-	if settings.Provider != "gitlab" {
+	if providers[settings.Provider].newService == nil {
 		return nil, fmt.Errorf("%w %q", ErrProvider, settings.Provider)
 	}
 	if settings.Local == nil {
@@ -70,7 +77,7 @@ func New(settings Settings) (*Platform, error) {
 	if settings.Env == nil {
 		settings.Env = os.Environ()
 	}
-	return &Platform{settings: settings, runs: make(map[string]*gitLabRun)}, nil
+	return &Platform{settings: settings, runs: make(map[string]*providerRun)}, nil
 }
 
 func localRun(r platform.Run) platform.Run {
@@ -80,9 +87,25 @@ func localRun(r platform.Run) platform.Run {
 
 // Preflight verifies the configured provider's root and Docker services.
 func (p *Platform) Preflight(ctx context.Context, r platform.Run) (platform.Prerequisites, error) {
-	root := filepath.Join(p.settings.Repository, "test", "terraform", "vcs", providers[p.settings.Provider].root)
+	provider := providers[p.settings.Provider]
+	if _, err := provider.environment(p.settings.Provider, p.settings.Env, r.Suite.Optional, &evidence.Redactor{}); err != nil {
+		if errors.Is(err, ErrOptionalProvider) {
+			return platform.Prerequisites{SkipReason: err.Error()}, nil
+		}
+		return platform.Prerequisites{}, err
+	}
+	root := filepath.Join(p.settings.Repository, "test", "terraform", "vcs", provider.root)
 	if _, err := os.Stat(filepath.Join(root, "main.tf")); err != nil {
 		return platform.Prerequisites{}, fmt.Errorf("%w: %s root: %w", ErrPrerequisite, p.settings.Provider, err)
+	}
+	service, err := provider.newService(r, p.settings)
+	if err != nil {
+		return platform.Prerequisites{}, fmt.Errorf("%w: %w", ErrPrerequisite, err)
+	}
+	if check, ok := service.(interface{ Check(context.Context) error }); ok {
+		if err := check.Check(ctx); err != nil {
+			return platform.Prerequisites{}, fmt.Errorf("%w: %w", ErrPrerequisite, err)
+		}
 	}
 	pre, err := p.settings.Local.Preflight(ctx, localRun(r))
 	if err != nil {
@@ -102,26 +125,30 @@ func (p *Platform) Up(ctx context.Context, r platform.Run) (journal.Deployment, 
 	if err := journal.Write(r.Directory, &j); err != nil {
 		return j, fmt.Errorf("write VCS deployment journal: %w", err)
 	}
-	return j, p.upGitLab(ctx, r)
+	return j, p.upProvider(ctx, r)
 }
 
-func (p *Platform) upGitLab(ctx context.Context, r platform.Run) error {
-	local, err := gitlab.New(r, gitlab.Settings{Docker: p.settings.Docker, Runner: p.settings.Runner, Env: p.settings.Env})
+func gitLabService(r platform.Run, s Settings) (Provider, error) {
+	return gitlab.New(r, gitlab.Settings{Docker: s.Docker, Runner: s.Runner, Env: s.Env})
+}
+
+func (p *Platform) upProvider(ctx context.Context, r platform.Run) error {
+	service, err := providers[p.settings.Provider].newService(r, p.settings)
 	if err != nil {
 		return fmt.Errorf("VCS provider: %w", err)
 	}
-	run := &gitLabRun{service: local}
+	run := &providerRun{service: service}
 	p.mu.Lock()
 	p.runs[r.Owner] = run
 	p.mu.Unlock()
-	if err := local.Up(ctx); err != nil {
+	if err := service.Up(ctx); err != nil {
 		return fmt.Errorf("VCS provider startup: %w", err)
 	}
-	gateway, err := local.Gateway(ctx)
+	public, listen, err := service.Delivery(ctx)
 	if err != nil {
 		return fmt.Errorf("VCS webhook path: %w", err)
 	}
-	inputs := local.RepositoryEnv()
+	inputs := service.RepositoryEnv()
 	record := privateInputs{Owner: r.Owner, Provider: p.settings.Provider, Env: inputs}
 	if err := journal.WriteJSON(filepath.Join(r.Directory, providerInputs), record); err != nil {
 		return fmt.Errorf("write private VCS inputs: %w", err)
@@ -139,45 +166,61 @@ func (p *Platform) upGitLab(ctx context.Context, r platform.Run) error {
 	if err != nil {
 		return err
 	}
-	if repos.Host == "" || repos.Token == "" {
-		return fmt.Errorf("%w: GitLab must provide its host and integration credential", ErrRepositories)
+	provider := providers[p.settings.Provider]
+	if provider.sourceHost != "" {
+		repos.Host = providerValue(p.settings.Env, provider.sourceHost)
+	}
+	if provider.sourceUser != "" {
+		repos.User = providerValue(p.settings.Env, provider.sourceUser)
+	}
+	if provider.sourceToken != "" {
+		repos.Token = providerValue(p.settings.Env, provider.sourceToken)
+	}
+	if repos.Token == "" {
+		return fmt.Errorf("%w: %s did not provide an integration credential", ErrRepositories, p.settings.Provider)
 	}
 	run.stage.stage.Redactor.Secret(repos.Token, "[redacted VCS credential]")
-	run.environment = append(run.stage.stage.Env,
+	run.environment = append(append([]string(nil), run.stage.stage.Env...),
 		"GOWORK=off", "INFRAWEAVE_TEST_VCS_NAMESPACE="+repos.Namespace, "INFRAWEAVE_TEST_VCS_REPOSITORY="+repos.Repository,
-		"INFRAWEAVE_TEST_VCS_OTHER="+repos.Other, "INFRAWEAVE_TEST_VCS_HOST="+repos.Host, "INFRAWEAVE_TEST_VCS_TOKEN="+repos.Token,
+		"INFRAWEAVE_TEST_VCS_OTHER="+repos.Other, "INFRAWEAVE_TEST_VCS_HOST="+repos.Host,
+		"INFRAWEAVE_TEST_VCS_USER="+repos.User, "INFRAWEAVE_TEST_VCS_TOKEN="+repos.Token,
 	)
 	hooks := filepath.Join(r.Directory, "hooks")
 	if err := os.Mkdir(hooks, 0o700); err != nil {
 		return fmt.Errorf("VCS hook journals: %w", err)
 	}
 	run.manifest = &deployment.VCSLab{
-		PublicURL: "http://" + net.JoinHostPort(gateway, "8765"), WebhookListen: "0.0.0.0:8765", HookJournals: hooks,
+		PublicURL: public, WebhookListen: listen, HookJournals: hooks,
 		TerraformRoot: run.stage.stage.Root, TerraformDataDirectory: filepath.Join(run.stage.stage.Directory, terraform.DataDirectory),
 		TerraformVariables: filepath.Join(run.stage.stage.Directory, terraform.VariablesFile),
+	}
+	if configure, ok := service.(interface{ Manifest(*deployment.VCSLab) }); ok {
+		configure.Manifest(run.manifest)
 	}
 	return p.sourceContract(ctx, r, run)
 }
 
-func (p *Platform) sourceContract(ctx context.Context, r platform.Run, run *gitLabRun) error {
+func (p *Platform) sourceContract(ctx context.Context, r platform.Run, run *providerRun) error {
 	log, err := os.CreateTemp(r.Directory, "vcs-source-log-")
 	if err != nil {
 		return fmt.Errorf("VCS source log: %w", err)
 	}
 	defer func() { _ = log.Close() }()
 	defer func() { _ = os.Remove(log.Name()) }()
+	provider := providers[p.settings.Provider]
+	label := p.settings.Provider + " source contract"
 	runErr := command.Run(ctx, p.settings.Runner, command.Spec{
 		Path: p.settings.Go, Dir: p.settings.Repository, Env: run.environment,
 		Args: []string{
-			"test", "-count=1", "-v", "-run", "^TestE2EGitLabLab$",
+			"test", "-count=1", "-v", "-run", "^" + provider.sourceTest + "$",
 			"-covermode=atomic", "-coverpkg=" + scenario.Module + "/...",
-			"-coverprofile=" + filepath.Join(r.Directory, sourceCoverage), "./internal/vcs/internal/adapters/gitlab",
+			"-coverprofile=" + filepath.Join(r.Directory, sourceCoverage), "./internal/vcs/internal/adapters/" + provider.root,
 		},
 		Stdout: log, Stderr: log, Bound: 15 * time.Minute, Progress: r.Progress, Where: r.Suite.Name,
-		Label: "GitLab source contract",
+		Label: label,
 	})
 	if runErr != nil {
-		runErr = fmt.Errorf("GitLab source contract: %w", runErr)
+		runErr = fmt.Errorf("%s: %w", label, runErr)
 	}
 	closeErr := log.Close()
 	raw, readErr := os.ReadFile(log.Name()) //nolint:gosec // the private log written above
@@ -187,7 +230,7 @@ func (p *Platform) sourceContract(ctx context.Context, r platform.Run, run *gitL
 	return errors.Join(runErr, evidence.Publish(r.Directory, "vcs-source.log", string(raw), run.stage.stage.Redactor))
 }
 
-func (p *Platform) deployment(owner string) *gitLabRun {
+func (p *Platform) deployment(owner string) *providerRun {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.runs[owner]
@@ -233,11 +276,24 @@ func (p *Platform) Down(ctx context.Context, r platform.Run) (journal.Cleanup, e
 		run, providerErr = p.resume(r)
 	}
 	if providerErr == nil {
-		if run.stage != nil {
-			providerErr = run.stage.Down(ctx)
+		if hooks, ok := run.service.(interface{ RestoreHooks(context.Context) error }); ok {
+			providerErr = hooks.RestoreHooks(ctx)
 		}
-		if providerErr == nil {
-			providerErr = run.service.Down(ctx)
+		if run.stage != nil {
+			stageErr := run.stage.Down(ctx)
+			if verify, ok := run.service.(interface {
+				VerifyRemoved(context.Context, [2]string) error
+			}); ok && stageErr == nil {
+				names, ok, err := run.stage.repositoryNames()
+				stageErr = err
+				if err == nil && ok {
+					stageErr = verify.VerifyRemoved(ctx, names)
+				}
+			}
+			providerErr = errors.Join(providerErr, stageErr)
+		}
+		if providerErr == nil || providers[p.settings.Provider].hosted {
+			providerErr = errors.Join(providerErr, run.service.Down(ctx))
 		}
 		if providerErr == nil {
 			providerErr = p.removeProviderInputs(r)
@@ -262,18 +318,18 @@ type privateInputs struct {
 func redactInputs(redactor *evidence.Redactor, env []string) {
 	for _, entry := range env {
 		key, value, _ := strings.Cut(entry, "=")
-		if key == "GITLAB_TOKEN" || key == "SEED_TOKEN" {
+		if key == "GITLAB_TOKEN" || key == "SEED_TOKEN" || key == "TF_VAR_admin_password" {
 			redactor.Secret(value, "[redacted VCS credential]")
 		}
 	}
 }
 
-func (p *Platform) resume(r platform.Run) (*gitLabRun, error) {
-	service, err := gitlab.New(r, gitlab.Settings{Docker: p.settings.Docker, Runner: p.settings.Runner, Env: p.settings.Env})
+func (p *Platform) resume(r platform.Run) (*providerRun, error) {
+	service, err := providers[p.settings.Provider].newService(r, p.settings)
 	if err != nil {
 		return nil, fmt.Errorf("resume VCS provider: %w", err)
 	}
-	run := &gitLabRun{service: service}
+	run := &providerRun{service: service}
 	state := filepath.Join(r.Directory, "repositories", terraform.StateFile)
 	if _, err := os.Stat(state); errors.Is(err, os.ErrNotExist) {
 		return run, nil

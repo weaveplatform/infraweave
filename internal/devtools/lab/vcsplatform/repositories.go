@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -141,4 +142,22 @@ func (s *RepositoryStage) Down(ctx context.Context) error {
 		return fmt.Errorf("%w: Terraform state is still populated", ErrRepositories)
 	}
 	return nil
+}
+
+var runSuffix = regexp.MustCompile(`^[0-9]+-[0-9a-f]{32}$`)
+
+func (s *RepositoryStage) repositoryNames() ([2]string, bool, error) {
+	file := filepath.Join(s.stage.Directory, terraform.VariablesFile)
+	var vars map[string]string
+	if err := journal.ReadJSON(file, &vars); errors.Is(err, os.ErrNotExist) {
+		return [2]string{}, false, nil
+	} else if err != nil {
+		return [2]string{}, false, fmt.Errorf("read VCS repository names: %w", err)
+	}
+	suffix := vars["suffix"]
+	if vars["owner"] != s.owner || !runSuffix.MatchString(suffix) || !strings.HasSuffix(suffix, strings.TrimPrefix(s.owner, "iw-lab-")) {
+		return [2]string{}, false, fmt.Errorf("%w: repository names do not match the run's owner", ErrRepositories)
+	}
+	name := "infraweave-lab-" + suffix
+	return [2]string{name, name + "-other"}, true, nil
 }

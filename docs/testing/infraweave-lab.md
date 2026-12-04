@@ -330,7 +330,7 @@ it, and with `--features` only when every scenario came from the list.
 | Flag | Setting | Meaning |
 |---|---|---|
 | `--platform` | `run.platform` | platform to run on instead of the suite's; any platform the Registry provides |
-| `--provider` | `run.provider` | provider for `run vcs`; the Go GitLab fixture uses `gitlab` |
+| `--provider` | `run.provider` | provider for `run vcs`: `github`, `gitlab`, `bitbucket-cloud`, `bitbucket-dc` or `azure-devops` |
 | `--tags` | `run.tags` | tag expression ANDed with the suite's; default `INFRAWEAVE_ACCEPT_TAGS` |
 | `--vcs-settings` | `run.vcs-settings` | private webhook and hook settings JSON for `run vcs --platform dockerservices` |
 | `--features` | `run.features` | feature files, relative to `test/acceptance`, below the suite's features |

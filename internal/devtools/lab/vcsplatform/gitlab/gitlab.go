@@ -138,18 +138,18 @@ func (s *Service) RepositoryEnv() []string {
 	}
 }
 
-// Gateway reads the bridge address the local provider uses for webhooks.
-func (s *Service) Gateway(ctx context.Context) (string, error) {
+// Delivery reads the bridge address the local provider uses for webhooks.
+func (s *Service) Delivery(ctx context.Context) (publicURL, listen string, err error) {
 	raw, err := s.docker(ctx, dockerBound, nil, "inspect", "--format",
 		"{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}", s.name)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	address := strings.TrimSpace(raw)
 	if net.ParseIP(address) == nil {
-		return "", fmt.Errorf("%w: no Docker bridge gateway", ErrGitLab)
+		return "", "", fmt.Errorf("%w: no Docker bridge gateway", ErrGitLab)
 	}
-	return address, nil
+	return "http://" + net.JoinHostPort(address, "8765"), "0.0.0.0:8765", nil
 }
 
 // Down removes the labelled GitLab container and verifies its absence.

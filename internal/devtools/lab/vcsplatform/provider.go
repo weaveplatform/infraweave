@@ -8,6 +8,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/bitbucketdc"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/github"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/hosted"
 	"github.com/weaveplatform/infraweave/test/lab/evidence"
 )
 
@@ -20,6 +24,12 @@ var ErrOptionalProvider = errors.New("optional VCS provider skipped")
 
 type provider struct {
 	root        string
+	sourceTest  string
+	newService  func(platform.Run, Settings) (Provider, error)
+	sourceHost  string
+	sourceUser  string
+	sourceToken string
+	hosted      bool
 	required    []string
 	terraform   map[string]string
 	seedUser    string
@@ -28,16 +38,20 @@ type provider struct {
 
 var providers = map[string]provider{
 	"github": {
-		root:     "github",
+		root: "github", sourceTest: "TestE2EGitHubLab", newService: githubService,
+		hosted:     true,
+		sourceUser: "LAB_GITHUB_APP_ID", sourceToken: "LAB_GITHUB_APP_PRIVATE_KEY",
 		required: []string{"GITHUB_ORGANIZATION", "GITHUB_ADMIN_TOKEN", "GITHUB_APP_ID", "GITHUB_APP_PRIVATE_KEY"},
 		terraform: map[string]string{ //nolint:gosec // names of environment variables, not their values
 			"TF_VAR_organization": "GITHUB_ORGANIZATION", "TF_VAR_token": "GITHUB_ADMIN_TOKEN", "SEED_TOKEN": "GITHUB_ADMIN_TOKEN",
 		},
 		seedUser: "x-access-token", credentials: []string{"GITHUB_ADMIN_TOKEN", "GITHUB_APP_PRIVATE_KEY"},
 	},
-	"gitlab": {root: "gitlab"},
+	"gitlab": {root: "gitlab", sourceTest: "TestE2EGitLabLab", newService: gitLabService},
 	"bitbucket-cloud": {
-		root:     "bitbucketcloud",
+		root: "bitbucketcloud", sourceTest: "TestE2EBitbucketCloudLab", newService: bitbucketCloudService,
+		hosted:     true,
+		sourceUser: "LAB_BITBUCKET_CLOUD_EMAIL", sourceToken: "LAB_BITBUCKET_CLOUD_API_TOKEN",
 		required: []string{"BITBUCKET_CLOUD_WORKSPACE", "BITBUCKET_CLOUD_PROJECT_KEY", "BITBUCKET_CLOUD_EMAIL", "BITBUCKET_CLOUD_API_TOKEN"},
 		terraform: map[string]string{
 			"BITBUCKET_USERNAME": "BITBUCKET_CLOUD_EMAIL", "BITBUCKET_PASSWORD": "BITBUCKET_CLOUD_API_TOKEN",
@@ -47,10 +61,13 @@ var providers = map[string]provider{
 		seedUser: "x-bitbucket-api-token-auth", credentials: []string{"BITBUCKET_CLOUD_API_TOKEN"},
 	},
 	"bitbucket-dc": {
-		root: "bitbucketdc", required: []string{"BITBUCKET_DC_LICENSE"}, credentials: []string{"BITBUCKET_DC_LICENSE"},
+		root: "bitbucketdc", sourceTest: "TestE2EBitbucketDCLab", newService: bitbucketDCService,
+		required: []string{"BITBUCKET_DC_LICENSE"}, credentials: []string{"BITBUCKET_DC_LICENSE"},
 	},
 	"azure-devops": {
-		root:     "azuredevops",
+		root: "azuredevops", sourceTest: "TestE2EAzureDevOpsLab", newService: azureDevOpsService,
+		hosted:     true,
+		sourceHost: "LAB_AZURE_DEVOPS_ORGANIZATION_URL", sourceToken: "LAB_AZURE_DEVOPS_PAT",
 		required: []string{"AZURE_DEVOPS_ORGANIZATION_URL", "AZURE_DEVOPS_PROJECT", "AZURE_DEVOPS_PAT"},
 		terraform: map[string]string{ //nolint:gosec // names of environment variables, not their values
 			"AZDO_ORG_SERVICE_URL": "AZURE_DEVOPS_ORGANIZATION_URL", "TF_VAR_project": "AZURE_DEVOPS_PROJECT",
@@ -58,6 +75,41 @@ var providers = map[string]provider{
 		},
 		seedUser: "pat", credentials: []string{"AZURE_DEVOPS_PAT"},
 	},
+}
+
+func providerValue(env []string, name string) string {
+	for i := len(env) - 1; i >= 0; i-- {
+		if value, ok := strings.CutPrefix(env[i], name+"="); ok {
+			return value
+		}
+	}
+	return ""
+}
+
+func githubService(r platform.Run, s Settings) (Provider, error) {
+	return github.New(r.Directory, func(name string) string { return providerValue(s.Env, name) }), nil
+}
+
+func bitbucketCloudService(r platform.Run, s Settings) (Provider, error) {
+	repos := hosted.BitbucketRepos(providerValue(s.Env, "LAB_BITBUCKET_CLOUD_WORKSPACE"),
+		providerValue(s.Env, "LAB_BITBUCKET_CLOUD_PROJECT_KEY"), providerValue(s.Env, "LAB_BITBUCKET_CLOUD_EMAIL"),
+		providerValue(s.Env, "LAB_BITBUCKET_CLOUD_API_TOKEN"))
+	return &hosted.Provider{Tunnel: hosted.NewTunnel(r.Directory, nil), Repositories: repos}, nil
+}
+
+func bitbucketDCService(r platform.Run, s Settings) (Provider, error) {
+	return bitbucketdc.New(r, bitbucketdc.Settings{
+		Docker: s.Docker, License: providerValue(s.Env, "LAB_BITBUCKET_DC_LICENSE"), Runner: s.Runner, Env: s.Env,
+	})
+}
+
+func azureDevOpsService(r platform.Run, s Settings) (Provider, error) {
+	repos, err := hosted.AzureRepos(providerValue(s.Env, "LAB_AZURE_DEVOPS_ORGANIZATION_URL"),
+		providerValue(s.Env, "LAB_AZURE_DEVOPS_PROJECT"), providerValue(s.Env, "LAB_AZURE_DEVOPS_PAT"))
+	if err != nil {
+		return nil, fmt.Errorf("Azure DevOps repository scope: %w", err)
+	}
+	return &hosted.Provider{Tunnel: hosted.NewTunnel(r.Directory, nil), Repositories: repos}, nil
 }
 
 func (p provider) environment(name string, base, optional []string, redactor *evidence.Redactor) ([]string, error) {

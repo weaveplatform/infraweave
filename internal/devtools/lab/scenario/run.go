@@ -20,6 +20,7 @@ import (
 	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/evidence"
+	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
 // ErrFailed is returned for a run whose tests failed.
@@ -65,6 +66,11 @@ func (l Lab) Run(ctx context.Context, p platform.Platform, o Options) (journal.R
 		if err != nil {
 			return fmt.Errorf("preflight on %s: %w", r.Platform, err)
 		}
+		if pre.SkipReason != "" {
+			result.Skipped, result.SkipReason = true, pre.SkipReason
+			l.line(r.Suite.Name, pre.SkipReason)
+			return nil
+		}
 		result.TerraformVersion = pre.TerraformVersion
 		j, err := p.Up(ctx, r)
 		owned = j.Owner != "" && j.Owner == r.Owner
@@ -90,7 +96,7 @@ func (l Lab) Run(ctx context.Context, p platform.Platform, o Options) (journal.R
 			err = errors.Join(err, downErr, p.Diagnostics(context.WithoutCancel(ctx), r))
 		}
 	}
-	result.Passed = err == nil
+	result.Passed = err == nil && !result.Skipped
 	if werr := journal.WriteJSON(filepath.Join(o.Directory, journal.ResultFile), result); werr != nil {
 		result.Passed = false
 		err = errors.Join(err, werr)
@@ -113,6 +119,47 @@ func (l Lab) scenarios(ctx context.Context, p platform.Platform, j journal.Deplo
 	if provider, ok := p.(interface{ ScenarioEnvironment(string) []string }); ok {
 		o.Environ = provider.ScenarioEnvironment(j.Owner)
 	}
+	if o.Platform == suite.PlatformVCS && len(o.Features) > 1 {
+		return l.vcsPhases(ctx, o, result)
+	}
+	return l.executeScenarios(ctx, o, result)
+}
+
+// vcsPhases runs each feature in order against the same deployment. Each
+// phase has its own test process and evidence so Godog's scenario shuffle
+// cannot reorder the source checks and the scenarios that push new commits.
+func (l Lab) vcsPhases(ctx context.Context, o Options, result *journal.Result) error {
+	coverage := filepath.Join(o.Directory, CoverLab)
+	if err := os.Mkdir(coverage, 0o750); err != nil {
+		return fmt.Errorf("VCS coverage directory: %w", err)
+	}
+	census := journal.Census{}
+	for i, file := range o.Features {
+		name := fmt.Sprintf("%02d-%s", i+1, strings.TrimSuffix(filepath.Base(file), ".feature"))
+		phase := o
+		phase.Directory = filepath.Join(o.Directory, "phases", name)
+		phase.Features = []string{file}
+		var receipt journal.Result
+		err := l.executeScenarios(ctx, phase, &receipt)
+		if receipt.Run != nil {
+			result.Run = receipt.Run
+			result.Run.Features = strings.Join(o.Features, FeatureSeparator)
+		}
+		phaseCover := filepath.Join(phase.Directory, CoverLab)
+		if moveErr := os.Rename(phaseCover, filepath.Join(coverage, name)); moveErr != nil && !errors.Is(moveErr, os.ErrNotExist) {
+			return errors.Join(err, fmt.Errorf("collect VCS phase coverage: %w", moveErr))
+		}
+		if err != nil {
+			return fmt.Errorf("VCS feature %s: %w", file, err)
+		}
+		census.Scenarios += receipt.Census.Scenarios
+		census.Steps += receipt.Census.Steps
+	}
+	result.Census = &census
+	return nil
+}
+
+func (l Lab) executeScenarios(ctx context.Context, o Options, result *journal.Result) error {
 	inv, err := Build(o)
 	if err != nil {
 		return err
