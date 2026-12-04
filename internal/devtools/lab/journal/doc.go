@@ -2,7 +2,7 @@
 // directory: deployment.json, the journal of who owns the run's resources,
 // and result.json and cleanup.json, what the run did and whether its
 // cleanup verified that nothing it owned remains. The formats, the keys and
-// the owner pattern are those of test/terraform/lab/labctl.py and
+// the owner pattern are those of the journal fixtures and
 // cloudlab.py, so a journal one writes the other reads.
 //
 // NewOwner makes a run's owner, iw-lab- and 32 hexadecimal digits, and
@@ -18,6 +18,6 @@
 //
 // # Dependencies
 //
-// internal/devtools/lab/evidence for owner-only files and the JSON layout,
+// test/lab/evidence for owner-only files and the JSON layout,
 // and the redactor of a journal's account identifiers.
 package journal

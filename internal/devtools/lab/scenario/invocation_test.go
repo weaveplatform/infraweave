@@ -139,8 +139,9 @@ func TestUnitBuildRefusesWhatASuiteCannotRun(t *testing.T) {
 		"the packages suite on a lab":       {Suite: suiteNamed(t, "native"), Platform: suite.PlatformDockerServices},
 		"a manifest for the packages suite": {Suite: suiteNamed(t, "native"), Manifest: "/run/acceptance.json"},
 		"a feature record of packages":      {Suite: suiteNamed(t, "native"), RecordFeatures: true},
-		"a feature record on a lab": {
-			Suite: suiteNamed(t, "core"), Platform: suite.PlatformDockerServices, Manifest: "/run/acceptance.json", RecordFeatures: true,
+		"a feature record of deployed servers": {
+			Suite:    suite.Suite{Name: "deployed", Platform: suite.PlatformDockerServices, Target: suite.TargetDeployed},
+			Manifest: "/run/acceptance.json", RecordFeatures: true,
 		},
 		"a feature outside the features": {Suite: suiteNamed(t, "core"), Features: []string{"features/../go.mod"}},
 		"a directory":                    {Suite: suiteNamed(t, "core"), Features: []string{"features/auth"}},

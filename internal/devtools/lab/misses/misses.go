@@ -22,6 +22,7 @@ import (
 const (
 	KindPackage = "package"
 	KindFeature = "feature"
+	KindSuite   = "suite"
 )
 
 // CucumberFile is the name of a features run's report among the results.
@@ -95,6 +96,18 @@ func Build(plans, results string) (*Report, error) {
 		if err != nil {
 			return err //nolint:wrapcheck // wrapped below with ErrInput
 		}
+		if name, isSuite := strings.CutPrefix(source, "results-lab-"); isSuite && d.Name() == "result.json" {
+			var outcome struct {
+				Passed *bool `json:"passed"`
+			}
+			if err := json.Unmarshal(raw, &outcome); err != nil || outcome.Passed == nil {
+				return fmt.Errorf("%w: malformed suite outcome in %s", ErrInput, rel)
+			}
+			if !*outcome.Passed {
+				add(KindSuite, name, source)
+			}
+			return nil
+		}
 		if d.Name() == CucumberFile {
 			features, err := failedFeatures(raw)
 			if err != nil {
@@ -163,6 +176,9 @@ func readPlans(dir string) ([]labelledPlan, error) {
 // selects both, a package is selected through its unit or acc entry, and
 // a feature through any partition's.
 func selects(p *plan.Plan, kind, name string) bool {
+	if kind == KindSuite {
+		return slices.ContainsFunc(p.Suites.Entries, func(item plan.Entry) bool { return item.Name == name })
+	}
 	if p.Everything != nil {
 		return true
 	}

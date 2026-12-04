@@ -25,6 +25,6 @@
 //
 // # Dependencies
 //
-// internal/devtools/lab/evidence for the progress lines and their
+// test/lab/evidence for the progress lines and their
 // durations; os/exec and syscall start and signal the process groups.
 package command

@@ -1,17 +1,18 @@
 """Managed cloud worker batches: owned per-cloud Terraform stages around one cloud platform.
 
-The batch's platform cloud first applies `test/terraform/platform/<cloud>`, the
+The batch's platform cloud first applies `test/terraform/cloud/<cloud>`, the
 infraweave server and its lab identity provider at a public HTTPS origin, and
 onboards the batch's organization, account and pool keys through that origin
 alone (onboard.py). Each selected cloud then applies its committed
-`test/terraform/platform/workers/<cloud>` `cluster/` then `deployment/` root,
+`test/terraform/cloud/workers/<cloud>` `cluster/` then `deployment/` root,
 whose pools register with that server. Every stage has an independent private
 state, provider directory, variables file and log. The local platform
-deployment of labctl.py still supplies the acceptance runner's own services.
+deployment on Docker supplies the acceptance runner's own services.
 Required clouds are never skipped: missing roots, inputs, credentials, quota
 or an inaccessible cluster fail preflight before any billable apply.
 """
 
+import argparse
 import base64
 import concurrent.futures
 import datetime
@@ -22,19 +23,31 @@ from pathlib import Path
 import re
 import secrets as tokens
 import socket
+import signal
 import ssl
 import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
+import urllib.request
+import uuid
 
-import labctl as lab
 import onboard as onboarding
 
 CLOUDS = ("aws", "azure", "google")
-ROOTS = lab.REPO / "test/terraform/platform/workers"
-PLATFORM_ROOTS = lab.REPO / "test/terraform/platform"
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[2]
+ROOT = REPO / "test/terraform/dockerservices"
+OWNER_LABEL = "io.infraweave.lab.owner"
+OWNER_PATTERN = re.compile(r"iw-lab-[a-z0-9-]{1,60}\Z")
+TERRAFORM_TIMEOUT = 600
+MANIFEST_SCHEMA = 2
+MANIFEST = "acceptance.json"
+
+ROOTS = REPO / "test/terraform/cloud/workers"
+PLATFORM_ROOTS = REPO / "test/terraform/cloud"
 STAGES = ("cluster", "deployment")
 STAGE_OUTPUTS = {"cluster": "cluster", "deployment": "hosting", "platform": "platform"}
 # Platform variables only the coordinator sets: the batch's ownership, the
@@ -66,7 +79,7 @@ IDENTIFIERS = {
 REDACTED = ("account_id", "tenant_id", "subscription_id", "project_id", "project_number")
 # Google label keys admit no dots, so its roots encode the owner key with
 # underscores; every other provider keeps the lab's Docker label key.
-OWNER_KEYS = (lab.OWNER_LABEL, "io_infraweave_lab_owner")
+OWNER_KEYS = (OWNER_LABEL, "io_infraweave_lab_owner")
 # Inclusive ranges a committed batch definition may request. They cap what a
 # reviewer approves before billable provisioning.
 BOUND_LIMITS = {"parallelism": (1, 3), "ttl_minutes": (30, 720), "vcpus": (2, 64), "pool_capacity": (1, 4),
@@ -104,7 +117,7 @@ class Unavailable(RuntimeError):
 
 def definition(name):
     """Return the validated cloud batch definition and its content digest."""
-    result = lab.batch(name)
+    result = suite_file(name)
     clouds, bounds = result.get("clouds"), result.get("bounds")
     if (not isinstance(clouds, list) or not clouds or len(set(clouds)) != len(clouds) or
             any(cloud not in CLOUDS for cloud in clouds)):
@@ -122,7 +135,7 @@ def definition(name):
     platform = result.get("platform", clouds[0] if len(clouds) == 1 else None)
     if platform not in clouds:
         raise ValueError("a cloud batch's platform must be one of its clouds")
-    digest = hashlib.sha256((lab.HERE / "batches" / (name + ".json")).read_bytes()).hexdigest()
+    digest = hashlib.sha256((HERE / "batches" / (name + ".json")).read_bytes()).hexdigest()
     return dict(result, platform=platform, digest=digest)
 
 
@@ -253,7 +266,7 @@ def read_release(artifacts, server_image):
         raise ValueError("no --server-image was supplied")
     text(server_image, "--server-image, an @sha256 server image reference,", DIGEST.pattern)
     try:
-        revision = lab.output("git", "-C", str(lab.REPO), "rev-parse", "HEAD")
+        revision = output("git", "-C", str(REPO), "rev-parse", "HEAD")
     except (OSError, subprocess.SubprocessError):
         raise ValueError("the checkout's HEAD commit could not be read") from None
     text(revision, "the checkout's HEAD commit", r"[0-9a-f]{40}")
@@ -407,10 +420,10 @@ def owner_search(cloud, ids, owner):
     """List cloud resources still carrying the owner's tag or label."""
     if cloud == "aws":
         found = cloud_json("aws", "resourcegroupstaggingapi", "get-resources", "--region", ids["region"],
-                           "--tag-filters", "Key=" + lab.OWNER_LABEL + ",Values=" + owner, "--output", "json")
+                           "--tag-filters", "Key=" + OWNER_LABEL + ",Values=" + owner, "--output", "json")
         return [entry["ResourceARN"] for entry in found.get("ResourceTagMappingList", [])]
     if cloud == "azure":
-        tag = ("--subscription", ids["subscription_id"], "--tag", lab.OWNER_LABEL + "=" + owner, "--output", "json")
+        tag = ("--subscription", ids["subscription_id"], "--tag", OWNER_LABEL + "=" + owner, "--output", "json")
         return [entry["id"] for entry in cloud_json("az", "resource", "list", *tag) + cloud_json("az", "group", "list", *tag)]
     found = cloud_json("gcloud", "asset", "search-all-resources", "--scope=projects/" + ids["project_id"],
                        "--query=labels." + OWNER_KEYS[1] + "=" + owner, "--format=json")
@@ -609,7 +622,7 @@ class Processes:
             processes = list(self.active)
         for process in processes:
             if process.poll() is None:
-                lab.terminate_process_group(process)
+                terminate_process_group(process)
 
 
 class Journal:
@@ -619,19 +632,19 @@ class Journal:
         self.path = directory / "deployment.json"
         self.value = value
         self.lock = threading.Lock()
-        lab.write_json(self.path, value)
+        write_json(self.path, value)
 
     def record(self, cloud, **fields):
         with self.lock:
             self.value["clouds"][cloud].update(fields)
-            lab.write_json(self.path, self.value)
+            write_json(self.path, self.value)
 
     def stage(self, cloud, stage, status, **fields):
         with self.lock:
             entry = self.value["clouds"][cloud]
             entry["stages"][stage] = status
             entry.update(fields)
-            lab.write_json(self.path, self.value)
+            write_json(self.path, self.value)
 
 
 def terraform(stage_directory, root, executable, *args, timeout, processes=None, capture=False):
@@ -653,7 +666,7 @@ def terraform(stage_directory, root, executable, *args, timeout, processes=None,
                 try:
                     stdout = heartbeat(process, timeout, started, where, label, log_path)
                 except BaseException:
-                    lab.terminate_process_group(process)
+                    terminate_process_group(process)
                     raise
         finally:
             processes.finish(process)
@@ -700,7 +713,7 @@ def last_activity(log_path):
 
 def ownership(journal):
     return {"owner": journal["owner"], "batch": journal["batch"], "expires_at": journal["expiresAt"],
-            "labels": {lab.OWNER_LABEL: journal["owner"], "io.infraweave.lab.batch": journal["batch"],
+            "labels": {OWNER_LABEL: journal["owner"], "io.infraweave.suite_file": journal["batch"],
                        "io.infraweave.lab.managed-by": "terraform"}}
 
 
@@ -854,21 +867,21 @@ def apply_stage(directory, cloud, stage, journal, config, executable, bounds, pr
     stage_directory.mkdir(mode=0o700, parents=True, exist_ok=stage == "platform")
     if variables is None:
         variables = dict(config[stage], ownership=ownership(journal.value), cloud=config["cloud"], **(extra or {}))
-    lab.write_json(stage_directory / "variables.tfvars.json", variables)
+    write_json(stage_directory / "variables.tfvars.json", variables)
     step = lambda *args, **kwargs: terraform(stage_directory, root, executable, *args, processes=processes, **kwargs)
     started = time.monotonic()
     progress(cloud, stage + ": init and plan")
     step("init", "-input=false", "-no-color", "-lockfile=readonly",
-         "-backend-config=path=" + str(stage_directory / "terraform.tfstate"), timeout=lab.TERRAFORM_TIMEOUT)
+         "-backend-config=path=" + str(stage_directory / "terraform.tfstate"), timeout=TERRAFORM_TIMEOUT)
     step("plan", "-input=false", "-no-color", "-var-file=" + str(stage_directory / "variables.tfvars.json"),
-         "-out=" + str(stage_directory / "deployment.tfplan"), timeout=lab.TERRAFORM_TIMEOUT)
+         "-out=" + str(stage_directory / "deployment.tfplan"), timeout=TERRAFORM_TIMEOUT)
     # Written before apply so cleanup reads the cloud back after any partial apply.
     journal.stage(cloud, stage, "applying")
     progress(cloud, stage + ": apply (bound " + duration(bounds["provision_seconds"]) + ")")
     step("apply", "-input=false", "-no-color", str(stage_directory / "deployment.tfplan"), timeout=bounds["provision_seconds"])
     journal.stage(cloud, stage, "applied")
     progress(cloud, stage + ": applied in " + duration(time.monotonic() - started))
-    return json.loads(step("output", "-no-color", "-json", STAGE_OUTPUTS[stage], capture=True, timeout=lab.TERRAFORM_TIMEOUT))
+    return json.loads(step("output", "-no-color", "-json", STAGE_OUTPUTS[stage], capture=True, timeout=TERRAFORM_TIMEOUT))
 
 
 def ulid():
@@ -881,7 +894,7 @@ def ulid():
 def hash_password(helper, scheme, password):
     """Hash password with infraweave-lab, which reads it on standard input."""
     try:
-        completed = subprocess.run([helper, "hash-password", "--scheme", scheme], input=password + "\n",
+        completed = subprocess.run([helper, "password", "hash", "--scheme", scheme], input=password + "\n",
                                    capture_output=True, text=True, timeout=COMMAND_TIMEOUT)
     except (FileNotFoundError, PermissionError, subprocess.TimeoutExpired):
         raise RuntimeError("infraweave-lab could not hash a " + scheme + " password") from None
@@ -906,7 +919,7 @@ def generate_secrets(stage_directory, helper):
         "idp": {"client_id": "infraweave-lab", "client_secret": tokens.token_urlsafe(32), "user_email": LAB_USER,
                 "user_password": user, "user_password_bcrypt": hash_password(helper, "dex", user)},
     }
-    lab.write_json(stage_directory / "secrets.json", value)
+    write_json(stage_directory / "secrets.json", value)
     (stage_directory / "secrets.json").chmod(0o600)
     return value
 
@@ -917,7 +930,7 @@ def platform_variables(config, journal, value, image):
     return dict(config["platform"], ownership=ownership(journal), image=image,
                 operator_keys=[{"id": operator["id"], "secret_sha256": hashlib.sha256(operator["secret"].encode()).hexdigest()}],
                 idp={key: idp[key] for key in ("client_id", "client_secret", "user_email", "user_password_bcrypt")},
-                idp_image=lab.image("ImageDex"))
+                idp_image=pinned_image("ImageDex"))
 
 
 def validate_platform(cloud, output, journal):
@@ -946,7 +959,7 @@ def host_platform(directory, cloud, journal, config, executable, helper, bounds,
     platform = validate_platform(cloud, output, journal.value)
     inventory = json.loads(terraform(stage_directory, stage_root(journal.value, cloud, "platform"), executable, "output",
                                      "-no-color", "-json", "inventory", processes=processes, capture=True,
-                                     timeout=lab.TERRAFORM_TIMEOUT))
+                                     timeout=TERRAFORM_TIMEOUT))
     check_inventory(inventory, journal.value["owner"], cloud + " platform")
     journal.record(cloud, platform=platform, platformInventory=inventory)
     progress(cloud, "platform: waiting for its public origins (bound " + duration(bounds["readiness_seconds"]) + ")")
@@ -1010,7 +1023,7 @@ def kubeconfig(stage_directory, cloud, config, cluster):
     user = {"exec": dict(command, apiVersion="client.authentication.k8s.io/v1beta1", interactiveMode="Never")}
     authority = base64.b64encode(cluster["ca_certificate"].encode()).decode()
     path = stage_directory / "kubeconfig"
-    lab.write_json(path, {"apiVersion": "v1", "kind": "Config", "current-context": "lab",
+    write_json(path, {"apiVersion": "v1", "kind": "Config", "current-context": "lab",
                           "clusters": [{"name": "lab", "cluster": {"server": cluster["endpoint"],
                                                                    "certificate-authority-data": authority}}],
                           "users": [{"name": "lab", "user": user}],
@@ -1065,7 +1078,7 @@ def setup(directory, cloud, journal, config, cluster):
     keys.mkdir(mode=0o700)
     deployment, inputs = config["deployment"], config["setup"]
     namespace = deployment["namespace"]
-    labels = {lab.OWNER_LABEL: journal.value["owner"], "io.infraweave.lab.batch": journal.value["batch"],
+    labels = {OWNER_LABEL: journal.value["owner"], "io.infraweave.suite_file": journal.value["batch"],
               "io.infraweave.lab.managed-by": "infraweave-lab"}
     config_path = kubeconfig(stage_directory, cloud, config, cluster)
     # Recorded first, so cleanup removes a partial setup.
@@ -1340,14 +1353,14 @@ def up(directory, name, executable, helper, owner, inputs, processes=None, artif
                                        if cloud in configs else {}),
                            "inventory": []} for cloud in batch["clouds"]}})
     SCRUB[0] = lambda value: redact(value, journal.value)
-    lab.write_json(directory / "review.json", review)
+    write_json(directory / "review.json", review)
     publish(directory, "review.json", review, journal.value)
     if not review["passed"]:
         progress("batch", "preflight failed")
         raise preflight_error(review)
     progress("batch", name + ": preflight passed; owner " + owner + ", clouds " + ", ".join(batch["clouds"]) +
              ", platform on " + batch["platform"])
-    services = lab.up(directory / "platform", name, executable, helper, owner, manifest=False)
+    services = services_up(directory / "platform", name, executable, helper, owner)
     host = batch["platform"]
     platform = host_platform(directory, host, journal, configs[host], executable, helper, batch["bounds"], processes,
                              release["image"])
@@ -1360,13 +1373,13 @@ def up(directory, name, executable, helper, owner, inputs, processes=None, artif
     if errors:
         raise RuntimeError("Managed cloud provisioning failed; every owned cloud enters cleanup. " +
                            "; ".join(cloud + ": " + error for cloud, error in sorted(errors.items())))
-    manifest = dict(lab.deployment(services), workers=[worker_hosting(hosting[cloud]) for cloud in batch["clouds"]],
+    manifest = dict(services_manifest(services), workers=[worker_hosting(hosting[cloud]) for cloud in batch["clouds"]],
                     platform={"provider": host, "publicUrl": platform["public_url"],
                               "caFile": services["gitea"]["caFile"],
                               "organization": record["organization"], "account": record["account"],
                               "keyFiles": {"admin": str(directory / "onboarding" / "admin.json")}})
-    lab.write_json(directory / lab.MANIFEST, manifest)
-    verify_manifest(directory / lab.MANIFEST, journal.value)
+    write_json(directory / MANIFEST, manifest)
+    verify_manifest(directory / MANIFEST, journal.value)
     return manifest
 
 
@@ -1379,11 +1392,11 @@ def worker_hosting(entry):
 
 def verify_manifest(path, journal):
     """The deployment manifest carries each required cloud exactly once for this owner."""
-    manifest = exact(lab.read_json(path), ("schema", "owner", "suite", "services", "workers", "platform"),
+    manifest = exact(read_json(path), ("schema", "owner", "suite", "services", "workers", "platform"),
                      "deployment manifest")
     if manifest["platform"].get("provider") != journal["platform"]:
         raise ValueError("deployment manifest names another platform")
-    if manifest["schema"] != lab.MANIFEST_SCHEMA or manifest["owner"] != journal["owner"] or \
+    if manifest["schema"] != MANIFEST_SCHEMA or manifest["owner"] != journal["owner"] or \
             manifest["suite"] != journal["batch"]:
         raise ValueError("deployment manifest belongs to another owner or suite")
     if [entry.get("provider") for entry in manifest["workers"]] != list(journal["clouds"]):
@@ -1423,11 +1436,11 @@ def verify_state_owner(stage_directory, root, journal):
     rejects; ownership evidence is what Terraform applied to resources.
     """
     shown = json.loads(terraform(stage_directory, root, journal["terraform"], "show", "-no-color", "-json",
-                                 capture=True, timeout=lab.TERRAFORM_TIMEOUT))
+                                 capture=True, timeout=TERRAFORM_TIMEOUT))
     owners = set(state_owners(list(managed_values(shown.get("values", {}).get("root_module", {})))))
     variables = stage_directory / "variables.tfvars.json"
     if variables.exists():
-        owners.add(lab.read_json(variables).get("ownership", {}).get("owner"))
+        owners.add(read_json(variables).get("ownership", {}).get("owner"))
     if owners - {journal["owner"]}:
         raise RuntimeError("Terraform state ownership differs from the cleanup journal; refusing destroy")
 
@@ -1438,7 +1451,7 @@ def destroy_stage(directory, cloud, stage, journal):
     if not (stage_directory / "terraform.tfstate").exists():
         return {"state": "never-applied", "emptyState": True}
     step = lambda *args, **kwargs: terraform(stage_directory, root, journal["terraform"], *args, **kwargs)
-    listed = step("state", "list", capture=True, timeout=lab.TERRAFORM_TIMEOUT).strip()
+    listed = step("state", "list", capture=True, timeout=TERRAFORM_TIMEOUT).strip()
     if not listed:
         return {"state": "empty", "emptyState": True}
     verify_state_owner(stage_directory, root, journal)
@@ -1449,7 +1462,7 @@ def destroy_stage(directory, cloud, stage, journal):
     started = time.monotonic()
     step("destroy", "-input=false", "-auto-approve", "-no-color", "-var-file=" + str(variables),
          timeout=journal["cleanupSeconds"])
-    listed = step("state", "list", capture=True, timeout=lab.TERRAFORM_TIMEOUT).strip()
+    listed = step("state", "list", capture=True, timeout=TERRAFORM_TIMEOUT).strip()
     progress(cloud, stage + ": destroyed in " + duration(time.monotonic() - started) +
              ("" if not listed else "; " + str(len(listed.splitlines())) + " resources remain in state"))
     return {"state": "destroyed", "emptyState": not listed}
@@ -1519,7 +1532,7 @@ def cleanup_cloud(directory, cloud, journal, read_back=True):
             if stage == "deployment":
                 result["setup"] = teardown_setup(directory, cloud, journal)
                 with CLEANUP_JOURNAL:
-                    lab.write_json(directory / "deployment.json", journal)
+                    write_json(directory / "deployment.json", journal)
     except Exception as error:
         result["error"] = type(error).__name__ + ": " + str(error)
         return result
@@ -1553,11 +1566,11 @@ def teardown_platform(directory, cloud, journal, outcome):
     elif record and platform and secrets_path.exists():
         try:
             progress(cloud, "offboarding: keys and organization")
-            outcome["offboarding"] = onboarding.offboard(platform, lab.read_json(secrets_path), record, TLS_CONTEXT)
+            outcome["offboarding"] = onboarding.offboard(platform, read_json(secrets_path), record, TLS_CONTEXT)
             # A repeated teardown, after the secrets are removed, finds it done.
             record["status"] = "offboarded"
             with CLEANUP_JOURNAL:
-                lab.write_json(directory / "deployment.json", journal)
+                write_json(directory / "deployment.json", journal)
         except Exception as error:
             outcome["offboarding"] = {"passed": False, "error": type(error).__name__ + ": " + str(error)}
     else:
@@ -1580,7 +1593,7 @@ def teardown_platform(directory, cloud, journal, outcome):
 
 def down(directory):
     """Clean every owned cloud and the platform independently; verify absence."""
-    journal = lab.read_json(directory / "deployment.json")
+    journal = read_json(directory / "deployment.json")
     SCRUB[0] = lambda value: redact(value, journal)
     clouds = list(journal["clouds"])
     host = journal.get("platform")
@@ -1595,7 +1608,7 @@ def down(directory):
     result = {"owner": journal["owner"], "clouds": {cloud: outcomes[cloud] for cloud in clouds}}
     if (directory / "platform" / "deployment.json").exists():
         try:
-            result["platform"] = lab.down(directory / "platform")
+            result["platform"] = services_down(directory / "platform")
         except Exception as error:
             result["platform"] = {"passed": False, "error": type(error).__name__ + ": " + str(error)}
     result["passed"] = all(outcome["passed"] for outcome in result["clouds"].values()) and \
@@ -1611,7 +1624,7 @@ def down(directory):
         for relative in ("controller.json", "admin.json"):
             (directory / "onboarding" / relative).unlink(missing_ok=True)
         result["privateInputsRemoved"] = True
-    lab.write_json(directory / "cleanup.json", result)
+    write_json(directory / "cleanup.json", result)
     publish(directory, "cleanup.json", result, journal)
     for cloud in clouds:
         outcome = result["clouds"][cloud]
@@ -1629,7 +1642,7 @@ def retain_diagnostics(directory):
     Before cleanup they show why provisioning failed; after a failed cleanup,
     what the cluster still holds.
     """
-    journal = lab.read_json(directory / "deployment.json")
+    journal = read_json(directory / "deployment.json")
     SCRUB[0] = lambda value: redact(value, journal)
     phase = "cleanup" if (directory / "cleanup.json").exists() else "provision"
     for cloud, entry in journal["clouds"].items():
@@ -1640,11 +1653,11 @@ def retain_diagnostics(directory):
                                                                                           source.read_text()), journal)
         kubernetes_diagnostics(directory, cloud, journal, phase)
     if (directory / "platform" / "deployment.json").exists():
-        lab.retain_diagnostics(directory / "platform")
+        retain_services_diagnostics(directory / "platform")
 
 
 class Lifecycle:
-    """The labctl.run hooks for a managed cloud batch."""
+    """Provision and clean up a managed cloud suite run."""
 
     def __init__(self, args):
         self.args = args
@@ -1660,10 +1673,350 @@ class Lifecycle:
         return down(directory)
 
     def environment(self, directory):
-        return {"INFRAWEAVE_LAB_MANIFEST": str(directory / lab.MANIFEST)}
+        return {"INFRAWEAVE_LAB_MANIFEST": str(directory / MANIFEST)}
 
     def diagnostics(self, directory):
         retain_diagnostics(directory)
 
     def record(self, directory, result):
-        publish(directory, "result.json", result, lab.read_json(directory / "deployment.json"))
+        publish(directory, "result.json", result, read_json(directory / "deployment.json"))
+
+
+def write_json(path, value):
+    with open(path, "w", opener=lambda name, flags: os.open(name, flags, 0o600)) as output:
+        json.dump(value, output, indent=2)
+        output.write("\n")
+
+
+def read_json(path):
+    return json.loads(path.read_text())
+
+
+def output(*args, **kwargs):
+    kwargs.setdefault("timeout", 60)
+    return subprocess.check_output(args, text=True, **kwargs).strip()
+
+
+def suite_file(name):
+    if not re.fullmatch(r"[a-z0-9-]+", name):
+        raise ValueError("invalid batch name")
+    try:
+        result = read_json(HERE / "batches" / (name + ".json"))
+    except FileNotFoundError as error:
+        raise ValueError("unknown managed cloud suite: " + name) from error
+    selection = {"partition", "tags", "features"}
+    # Managed cloud batches add their clouds, reviewed bounds and optionally
+    # the platform cloud, which cloudlab.definition validates.
+    if set(result) not in (selection, selection | {"clouds", "bounds"}, selection | {"clouds", "bounds", "platform"}) or \
+            not all(isinstance(result[key], str) for key in selection):
+        raise ValueError("invalid batch definition")
+    return result
+
+
+def pinned_image(constant):
+    """The digest-pinned image test/deps/images.go names constant."""
+    source = (REPO / "test/deps/images.go").read_text()
+    match = re.search(r"\b" + constant + r'\s*=\s*"([^\"]+@sha256:[0-9a-f]{64})"', source)
+    if not match:
+        raise ValueError("missing immutable service image: " + constant)
+    return match[1]
+
+
+def pins():
+    return {key: pinned_image(constant) for key, constant in (("postgres_image", "ImagePostgres"), ("objectstore_image", "ImageObjectStore"),
+                                                        ("gitea_image", "ImageGitea"), ("k3s_image", "ImageK3s"))}
+
+
+def docker_environment(directory):
+    env = dict(os.environ, TF_IN_AUTOMATION="1", TF_DATA_DIR=str(directory / "terraform-data"))
+    # Match the Docker CLI's selected daemon, including Docker Desktop contexts.
+    if not env.get("DOCKER_HOST"):
+        env["DOCKER_HOST"] = output("docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}")
+    return env
+
+
+def services_terraform(directory, executable, *args, capture=False):
+    command = [executable, "-chdir=" + str(ROOT), *args]
+    with open(directory / "terraform.log", "a", opener=lambda name, flags: os.open(name, flags, 0o600)) as log:
+        with subprocess.Popen(command, env=docker_environment(directory), text=True, start_new_session=True,
+                              stdout=subprocess.PIPE if capture else log, stderr=log) as process:
+            try:
+                stdout, _stderr = process.communicate(timeout=TERRAFORM_TIMEOUT)
+            except BaseException:
+                terminate_process_group(process)
+                raise
+    if process.returncode:
+        raise RuntimeError("Terraform " + args[0] + " failed; private diagnostics retained")
+    return stdout if capture else None
+
+
+def owned_resources(owner):
+    if not OWNER_PATTERN.fullmatch(owner):
+        raise ValueError("invalid deployment owner")
+    result = {}
+    for kind, args in (("containers", ("ps", "-aq")), ("volumes", ("volume", "ls", "-q")), ("networks", ("network", "ls", "-q"))):
+        result[kind] = output("docker", *args, "--filter", "label=" + OWNER_LABEL + "=" + owner).splitlines()
+    return result
+
+
+def absent(resources):
+    return all(not items for items in resources.values())
+
+
+def services_ready(directory, manifest):
+    targets = [(manifest["objectstore"]["endpoint"] + "/health/ready", None),
+               (manifest["gitea"]["url"] + "/api/healthz", ssl.create_default_context(cafile=manifest["gitea"]["caFile"]))]
+    deadline = time.monotonic() + 90
+    for url, context in targets:
+        while True:
+            try:
+                with urllib.request.urlopen(url, context=context, timeout=2) as response:
+                    if response.status == 200:
+                        break
+            except urllib.error.HTTPError as error:
+                error.close()
+            except (urllib.error.URLError, TimeoutError, ConnectionError):
+                pass
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Terraform lab services did not become ready")
+            time.sleep(0.25)
+    container = manifest["postgres"]["container"]
+    while subprocess.run(["docker", "exec", container, "pg_isready", "-U", "infraweave", "-d", "infraweave"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5).returncode:
+        if time.monotonic() >= deadline:
+            raise RuntimeError("Terraform PostgreSQL did not become ready")
+        time.sleep(0.25)
+    with open(directory / "bootstrap.log", "w", opener=lambda name, flags: os.open(name, flags, 0o600)) as log:
+        subprocess.run(["docker", "exec", "--user", "git", manifest["gitea"]["container"],
+                        "gitea", "--config", "/data/gitea/conf/app.ini", "admin", "user", "create", "--admin",
+                        "--username", "infraweave", "--password", "infraweave-gitea",
+                        "--email", "infraweave@example.invalid", "--must-change-password=false"],
+                       check=True, stdout=log, stderr=log, timeout=30)
+
+
+def verify_services_owner(directory, config):
+    state = json.loads(services_terraform(directory, config["terraform"], "show", "-json", capture=True))
+    for resource in state.get("values", {}).get("root_module", {}).get("resources", []):
+        if resource["type"] not in ("docker_container", "docker_volume", "docker_network"):
+            continue
+        labels = {entry["label"]: entry["value"] for entry in resource["values"].get("labels", [])}
+        if labels.get(OWNER_LABEL) != config["owner"]:
+            raise RuntimeError("Terraform state ownership differs from the cleanup journal; refusing destroy")
+
+
+def services_manifest(services):
+    """Build the local services sections of the cloud suite's manifest."""
+    return {"schema": MANIFEST_SCHEMA, "owner": services["owner"], "suite": services["batch"],
+            "services": {"postgres": services["postgres"], "objectStore": services["objectstore"],
+                         "gitea": services["gitea"]}}
+
+
+def services_up(directory, name, executable, helper, owner):
+    """Apply Docker services for the same owner as the cloud suite."""
+    suite_file(name)
+    directory.mkdir(mode=0o700, parents=True, exist_ok=False)
+    config = {"schema": 1, "owner": owner, "batch": name, "terraform": executable}
+    write_json(directory / "deployment.json", config)
+    subprocess.run([helper, "tls", "issue", "--directory", str(directory / "pki")], check=True, timeout=30)
+    variables = dict(pins(), owner=owner, batch=name, pki_directory=str(directory / "pki"),
+                     kubernetes_enabled=False)
+    write_json(directory / "variables.tfvars.json", variables)
+    services_terraform(directory, executable, "init", "-input=false", "-no-color", "-lockfile=readonly",
+              "-backend-config=path=" + str(directory / "terraform.tfstate"))
+    services_terraform(directory, executable, "plan", "-input=false", "-no-color", "-var-file=" + str(directory / "variables.tfvars.json"),
+              "-out=" + str(directory / "deployment.tfplan"))
+    services_terraform(directory, executable, "apply", "-input=false", "-no-color", str(directory / "deployment.tfplan"))
+    services = json.loads(services_terraform(directory, executable, "output", "-json", "acceptance", capture=True))
+    services_ready(directory, services)
+    write_json(directory / "readiness.json", {"passed": True, "resources": owned_resources(owner)})
+    return services
+
+
+def services_down(directory):
+    config = read_json(directory / "deployment.json")
+    owner = config["owner"]
+    before = owned_resources(owner)
+    state = ""
+    if (directory / "terraform.tfstate").exists():
+        state = services_terraform(directory, config["terraform"], "state", "list", capture=True).strip()
+        if state:
+            verify_services_owner(directory, config)
+            services_terraform(directory, config["terraform"], "destroy", "-input=false", "-auto-approve", "-no-color",
+                      "-var-file=" + str(directory / "variables.tfvars.json"))
+            state = services_terraform(directory, config["terraform"], "state", "list", capture=True).strip()
+    after = owned_resources(owner)
+    result = {"owner": owner, "before": before, "after": after, "emptyState": not state,
+              "passed": not state and absent(after)}
+    if result["passed"]:
+        for relative in ("pki/gitea-key.pem", "pki/kubernetes.json", "pki/kubernetes-key.pem",
+                         "pki/kubernetes-cert.pem", "pki/kubernetes-ca.pem", "deployment.tfplan", "terraform.tfstate.backup"):
+            (directory / relative).unlink(missing_ok=True)
+        result["privateInputsRemoved"] = True
+    write_json(directory / "cleanup.json", result)
+    if not result["passed"]:
+        raise RuntimeError("Terraform lab cleanup could not verify absence; deployment journal retained")
+    return result
+
+
+def census(path):
+    report = read_json(path)
+    scenarios = [case for feature in report for case in feature.get("elements", []) if case.get("type") == "scenario"]
+    steps = [step for case in scenarios for step in case.get("steps", [])]
+    if not scenarios or not steps or any(not case.get("steps") for case in scenarios) or any(s.get("result", {}).get("status") != "passed" for s in steps):
+        raise RuntimeError("Acceptance must execute nonempty scenarios with every step passed")
+    return {"scenarios": len(scenarios), "steps": len(steps), "passed": True}
+
+
+def terraform_version(executable):
+    version = json.loads(output(executable, "version", "-json"))["terraform_version"]
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise ValueError("the control-plane Terraform must be an official stable release")
+    return version
+
+
+def retain_services_diagnostics(directory):
+    source = directory / "terraform.log"
+    if not source.exists():
+        return
+    text = source.read_text()
+    key = directory / "pki/gitea-key.pem"
+    if key.exists():
+        value = key.read_text()
+        for representation in (value, json.dumps(value)[1:-1], base64.b64encode(value.encode()).decode()):
+            text = text.replace(representation, "[redacted lab private key]")
+    text = re.sub(r"-----BEGIN [^-]*PRIVATE KEY-----.*?-----END [^-]*PRIVATE KEY-----",
+                  "[redacted lab private key]", text, flags=re.DOTALL)
+    evidence = directory / "evidence"
+    evidence.mkdir(mode=0o700, exist_ok=True)
+    with open(evidence / "terraform.log", "w", opener=lambda name, flags: os.open(name, flags, 0o600)) as log:
+        log.write(text)
+
+
+def terminate_process_group(process, grace=30, kill_grace=10):
+    # A provider can outlive Terraform itself. Wait for the entire private
+    # session to stop before a caller starts destroy against the same state.
+    for action, budget in ((signal.SIGTERM, grace), (signal.SIGKILL, kill_grace)):
+        try:
+            os.killpg(process.pid, action)
+        except ProcessLookupError:
+            process.wait(timeout=kill_grace)
+            return
+        deadline = time.monotonic() + budget
+        while time.monotonic() < deadline:
+            process.poll()
+            try:
+                os.killpg(process.pid, 0)
+            except ProcessLookupError:
+                process.wait(timeout=kill_grace)
+                return
+            except PermissionError:
+                # Darwin can refuse a group probe while its leader exits.
+                # Keep polling; refusal is not evidence that the group is gone.
+                pass
+            time.sleep(0.05)
+    raise RuntimeError("The owned command process group did not terminate")
+
+
+def stream_command(command, cwd, env, log):
+    with subprocess.Popen(command, cwd=cwd, env=env, text=True, start_new_session=True,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as process:
+        try:
+            for line in process.stdout:
+                log.write(line)
+                print(line, end="", flush=True)
+            return process.wait()
+        except BaseException:
+            terminate_process_group(process)
+            raise
+
+
+def run(args):
+    directory = Path(args.directory).resolve()
+    definition = suite_file(args.batch)
+    features = args.features or definition["features"]
+    feature_path = (REPO / "test/acceptance" / features).resolve()
+    if not feature_path.is_relative_to(REPO / "test/acceptance/features") or not feature_path.exists():
+        raise ValueError("acceptance features must exist under test/acceptance/features")
+    owner = "iw-lab-" + uuid.uuid4().hex
+    lifecycle = Lifecycle(args)
+    result = {"batch": args.batch, "revision": output("git", "-C", str(REPO), "rev-parse", "HEAD"),
+              "dirty": bool(output("git", "-C", str(REPO), "status", "--porcelain")), "passed": False,
+              "terraformVersion": terraform_version(args.terraform)}
+    try:
+        lifecycle.up(directory, owner)
+        evidence = directory / "evidence"
+        coverage = directory / "coverage"
+        evidence.mkdir(mode=0o700, exist_ok=True); coverage.mkdir()
+        tags = definition["tags"]
+        if args.tags:
+            tags = "(" + tags + ") and (" + args.tags + ")" if tags else args.tags
+        env = dict(os.environ, GOWORK="off", INFRAWEAVE_ACCEPT_REQUIRE_DOCKER="1", **lifecycle.environment(directory),
+                   INFRAWEAVE_ACCEPT_PARTITION=definition["partition"], INFRAWEAVE_ACCEPT_TAGS=tags,
+                   INFRAWEAVE_ACCEPT_FEATURES=features, INFRAWEAVE_ACCEPT_CUCUMBER=str(evidence / "cucumber.json"),
+                   INFRAWEAVE_ACCEPT_OUT=str(evidence))
+        env.pop("INFRAWEAVE_ACCEPT_BINARY", None)
+        if args.fips:
+            env.update(GOFIPS140="certified", GODEBUG="fips140=only")
+        command = ["go", "test", "-v", "-run", "^TestE2EFeatures$", "-timeout=20m",
+                   "-covermode=atomic", "-cover", "-coverpkg=github.com/weaveplatform/infraweave/...",
+                   "./test/acceptance", "-args", "-test.gocoverdir=" + str(coverage)]
+        result.update(features=features, tags=tags, partition=definition["partition"], fips=args.fips,
+                      images=pins(), opa=output("go", "list", "-m", "-f", "{{.Version}}", "github.com/open-policy-agent/opa", cwd=REPO))
+        with (evidence / "acceptance.log").open("w") as log:
+            status = stream_command(command, cwd=REPO, env=env, log=log)
+        if status:
+            raise RuntimeError("Acceptance failed; complete evidence retained in " + str(evidence))
+        result.update(census(evidence / "cucumber.json"))
+    except BaseException as error:
+        result["error"] = type(error).__name__ + ": " + str(error)
+        if (directory / "deployment.json").exists() and read_json(directory / "deployment.json")["owner"] == owner:
+            lifecycle.diagnostics(directory)
+        raise
+    finally:
+        if (directory / "deployment.json").exists() and read_json(directory / "deployment.json")["owner"] == owner:
+            try:
+                result["cleanup"] = lifecycle.down(directory)
+            except BaseException as error:
+                result["passed"] = False
+                result["cleanupError"] = type(error).__name__ + ": " + str(error)
+                lifecycle.diagnostics(directory)
+                raise
+            finally:
+                write_json(directory / "result.json", result)
+                lifecycle.record(directory, result)
+    return result
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for verb in ("preflight", "run"):
+        cmd = commands.add_parser(verb)
+        cmd.add_argument("--suite", dest="batch", required=True)
+        cmd.add_argument("--inputs", action="append", metavar="CLOUD=PATH")
+        cmd.add_argument("--artifacts", metavar="WORKER_ARTIFACTS_JSON")
+        cmd.add_argument("--server-image", metavar="REPOSITORY@SHA256:DIGEST")
+        if verb == "run":
+            cmd.add_argument("--directory", required=True)
+            cmd.add_argument("--terraform", default="terraform")
+            cmd.add_argument("--helper", default="infraweave-lab")
+            cmd.add_argument("--features")
+            cmd.add_argument("--tags")
+            cmd.add_argument("--fips", action="store_true")
+    cleanup = commands.add_parser("down")
+    cleanup.add_argument("--directory", required=True)
+    args = parser.parse_args()
+    if args.command == "preflight":
+        result, _, _, _ = preflight(args.batch, parse_inputs(args.inputs), args.artifacts, args.server_image)
+        print(json.dumps(result))
+        if not result["passed"]:
+            raise preflight_error(result)
+        return
+    if args.command == "run":
+        result = run(args)
+    else:
+        result = down(Path(args.directory).resolve())
+    print(json.dumps(result))
+
+
+if __name__ == "__main__":
+    main()

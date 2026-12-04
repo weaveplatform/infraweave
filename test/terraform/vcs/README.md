@@ -1,7 +1,7 @@
 # VCS test labs
 
 The repositories that decision 0016's scheduled `vcs-lab` job
-(`.github/workflows/infraweave-lab.yml`) runs against, as one Terraform root per
+(`.github/workflows/vcs-lab.yml`) runs against, as one Terraform root per
 VCS provider. Each run applies its provider's root, runs that provider's
 `TestAcc<Provider>Lab`, then its `@vcs-lab` source, webhook and feedback
 scenarios in that order, and destroys the root, pass or fail. Each source,
@@ -99,7 +99,7 @@ On a trusted local machine, put the existing App ID and PEM key into
 then run:
 
 ```sh
-GOWORK=off go run ./test/acceptance/cmd/infraweave-lab app-setup --secret-file /private/local/lab-hook-secret
+GOWORK=off go run ./tools/infraweave-lab app secret --secret-file /private/local/lab-hook-secret
 ```
 
 The requested file must not exist: files and symlinks are refused. It is created
@@ -258,4 +258,4 @@ Docker Desktop, a direct webhook URL uses `host.docker.internal` to reach the
 host's webhook-only listener; Linux runners use their Docker bridge gateway.
 
 `make labs-vcs` validates every root against its lock file;
-`make labs-cloud` does the same for `test/terraform/platform`.
+`make labs-cloud` does the same for `test/terraform/cloud`.

@@ -30,7 +30,7 @@
 // # Dependencies
 //
 // internal/devtools/lab/command to run Terraform within its bounds,
-// internal/devtools/lab/evidence for the redaction and progress lines, and
+// test/lab/evidence for the redaction and progress lines, and
 // internal/devtools/lab/journal for the owner label keys and the private
 // JSON files.
 package terraform

@@ -1,6 +1,6 @@
 target: process
 platform: dockerservices
 roots:
-  - test/terraform/lab/services
+  - test/terraform/dockerservices
 tags: "@policies"
 features: features

@@ -29,7 +29,6 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cloudlab as cloud  # noqa: E402
-import labctl as lab  # noqa: E402
 
 TERRAFORM = shutil.which("terraform")
 IDS = {
@@ -41,7 +40,7 @@ IDS = {
 IMAGE = "ghcr.io/weaveplatform/fixture@sha256:" + "a" * 64
 SERVER_IMAGE = "ghcr.io/weaveplatform/infraweave@sha256:" + "b" * 64
 REVISION = "0123456789abcdef0123456789abcdef01234567"
-DEPLOYMENT_FIXTURE = Path(__file__).resolve().parents[2] / "deps" / "testdata" / "deployment-multicloud.json"
+DEPLOYMENT_FIXTURE = Path(__file__).resolve().parents[2] / "lab" / "deployment" / "testdata" / "deployment-multicloud.json"
 # worker-artifacts.json as worker-artifacts.yml publishes it; the fields
 # besides cloud.ARTIFACT_KEYS never reach a stage.
 ARTIFACTS = {"schema": 1, "kind": "worker-artifacts", "version": "0.0.0-main.0123456789ab", "revision": REVISION,
@@ -227,9 +226,9 @@ def answers(overrides=()):
         {"cli": "kubectl", "match": ["delete"]},
         {"cli": "kubectl", "match": ["get", "--ignore-not-found"], "stdout": ""},
         {"cli": "kubectl", "match": ["get namespace"], "stdout": "namespace/iw-workers\n"},
-        {"cli": "infraweave-lab", "match": ["hash-password --scheme break-glass"],
+        {"cli": "infraweave-lab", "match": ["password hash --scheme break-glass"],
          "stdout": "$pbkdf2-sha256$i=600000$c2FsdA$aGFzaA\n"},
-        {"cli": "infraweave-lab", "match": ["hash-password --scheme dex"], "stdout": "$2a$12$" + "a" * 53 + "\n"},
+        {"cli": "infraweave-lab", "match": ["password hash --scheme dex"], "stdout": "$2a$12$" + "a" * 53 + "\n"},
     ]
     return rules
 
@@ -368,10 +367,9 @@ class Lab:
             yield
 
 
-def platform_up(directory, name, _executable, _helper, owner, manifest=True):
-    assert not manifest
+def platform_up(directory, name, _executable, _helper, owner):
     directory.mkdir(mode=0o700)
-    lab.write_json(directory / "deployment.json", {"owner": owner})
+    cloud.write_json(directory / "deployment.json", {"owner": owner})
     pki = directory / "pki"
     return {"schema": 1, "owner": owner, "batch": name,
             "postgres": {"container": "a" * 64, "dsn": "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable"},
@@ -386,11 +384,11 @@ def arguments(directory, batch, inputs, release):
 
 def passing_report(_command, **kwargs):
     environment = kwargs["env"]
-    manifest = lab.read_json(Path(environment["INFRAWEAVE_LAB_MANIFEST"]))
+    manifest = cloud.read_json(Path(environment["INFRAWEAVE_LAB_MANIFEST"]))
     assert not any(key.startswith("INFRAWEAVE_LAB_") and key != "INFRAWEAVE_LAB_MANIFEST" for key in environment)
     assert environment["INFRAWEAVE_ACCEPT_PARTITION"] == "managed-cloud-workers"
     assert all(entry["owner"] == manifest["owner"] for entry in manifest["workers"])
-    lab.write_json(Path(environment["INFRAWEAVE_ACCEPT_CUCUMBER"]),
+    cloud.write_json(Path(environment["INFRAWEAVE_ACCEPT_CUCUMBER"]),
                    [{"elements": [{"type": "scenario", "steps": [{"result": {"status": "passed"}}]}]}])
     return 0
 
@@ -402,7 +400,7 @@ def states(directory, clouds):
         for stage in cloud.STAGES:
             state = directory / "clouds" / name / stage / "terraform.tfstate"
             if state.exists():
-                result[name + "/" + stage] = len(lab.read_json(state)["resources"])
+                result[name + "/" + stage] = len(cloud.read_json(state)["resources"])
     return result
 
 
@@ -420,13 +418,13 @@ class CloudBatchTests(unittest.TestCase):
 
     def run_batch(self, workspace, batch, inputs, report=passing_report):
         directory = self.root / "batch"
-        with workspace.active(), patch.object(lab, "up", side_effect=platform_up), \
-                patch.object(lab, "down", return_value={"passed": True}) as platform_down, \
-                patch.object(lab, "output", return_value=REVISION), \
-                patch.object(lab, "terraform_version", return_value="1.17.2"), \
-                patch.object(lab, "stream_command", side_effect=report) as acceptance:
+        with workspace.active(), patch.object(cloud, "services_up", side_effect=platform_up), \
+                patch.object(cloud, "services_down", return_value={"passed": True}) as platform_down, \
+                patch.object(cloud, "output", return_value=REVISION), \
+                patch.object(cloud, "terraform_version", return_value="1.17.2"), \
+                patch.object(cloud, "stream_command", side_effect=report) as acceptance:
             try:
-                return directory, lab.run(arguments(directory, batch, inputs, workspace.release)), acceptance, platform_down
+                return directory, cloud.run(arguments(directory, batch, inputs, workspace.release)), acceptance, platform_down
             except BaseException as error:  # noqa: BLE001 - the caller asserts on the failure
                 return directory, error, acceptance, platform_down
 
@@ -438,7 +436,7 @@ class CloudBatchTests(unittest.TestCase):
                 self.assertEqual(definition["clouds"], clouds)
                 self.assertEqual(definition["partition"], "managed-cloud-workers")
                 self.assertRegex(definition["digest"], r"^[0-9a-f]{64}$")
-                feature = lab.REPO / "test/acceptance" / definition["features"]
+                feature = cloud.REPO / "test/acceptance" / definition["features"]
                 self.assertTrue(feature.is_file())
                 self.assertIn("@managed-cloud-workers", feature.read_text().splitlines()[0])
         self.assertEqual(cloud.definition("workers-aws")["platform"], "aws")
@@ -447,7 +445,7 @@ class CloudBatchTests(unittest.TestCase):
             cloud.definition("policies")
         batches = self.root / "batches"
         batches.mkdir()
-        valid = lab.read_json(lab.HERE / "batches/workers-aws.json")
+        valid = cloud.read_json(cloud.HERE / "batches/workers-aws.json")
         for name, mutate in (("unbounded", lambda d: d["bounds"].update(vcpus=1000)),
                              ("missing-bound", lambda d: d["bounds"].pop("ttl_minutes")),
                              ("unknown-cloud", lambda d: d.update(clouds=["other"])),
@@ -460,8 +458,8 @@ class CloudBatchTests(unittest.TestCase):
             with self.subTest(definition=name):
                 candidate = json.loads(json.dumps(valid))
                 mutate(candidate)
-                lab.write_json(batches / (name + ".json"), candidate)
-                with patch.object(lab, "HERE", self.root), self.assertRaises(ValueError):
+                cloud.write_json(batches / (name + ".json"), candidate)
+                with patch.object(cloud, "HERE", self.root), self.assertRaises(ValueError):
                     cloud.definition(name)
 
     def test_inputs_are_private_explicit_and_secret_free(self):
@@ -524,9 +522,9 @@ class CloudBatchTests(unittest.TestCase):
 
     def test_release_pins_the_checkout_and_the_published_artifacts(self):
         workspace = Lab(self.root)
-        with patch.object(lab, "output", return_value=REVISION) as git:
+        with patch.object(cloud, "output", return_value=REVISION) as git:
             release = cloud.read_release(**workspace.release)
-        git.assert_called_once_with("git", "-C", str(lab.REPO), "rev-parse", "HEAD")
+        git.assert_called_once_with("git", "-C", str(cloud.REPO), "rev-parse", "HEAD")
         self.assertEqual(release["module_revision"], REVISION)
         self.assertEqual(release["image"], SERVER_IMAGE)
         self.assertEqual(release["artifacts"], {key: ARTIFACTS[key] for key in cloud.ARTIFACT_KEYS})
@@ -551,11 +549,11 @@ class CloudBatchTests(unittest.TestCase):
                     mutate(candidate)
                     path = str(self.root / "candidate.json")
                     Path(path).write_text(json.dumps(candidate))
-                with patch.object(lab, "output", return_value=REVISION), self.assertRaisesRegex(ValueError, message):
+                with patch.object(cloud, "output", return_value=REVISION), self.assertRaisesRegex(ValueError, message):
                     cloud.read_release(path, image)
-        with patch.object(lab, "output", return_value="dirty"), self.assertRaisesRegex(ValueError, "HEAD commit"):
+        with patch.object(cloud, "output", return_value="dirty"), self.assertRaisesRegex(ValueError, "HEAD commit"):
             cloud.read_release(**workspace.release)
-        with patch.object(lab, "output", side_effect=subprocess.CalledProcessError(128, "git")), \
+        with patch.object(cloud, "output", side_effect=subprocess.CalledProcessError(128, "git")), \
                 self.assertRaisesRegex(ValueError, "HEAD commit could not be read"):
             cloud.read_release(**workspace.release)
 
@@ -629,19 +627,19 @@ class CloudBatchTests(unittest.TestCase):
         self.assertTrue(result["passed"])
         acceptance.assert_called_once()
         platform_down.assert_called_once_with(directory / "platform")
-        journal = lab.read_json(directory / "deployment.json")
+        journal = cloud.read_json(directory / "deployment.json")
         self.assertEqual(journal["kind"], "managed-cloud-workers")
         self.assertEqual(journal["definitionSHA256"], cloud.definition("workers-multicloud")["digest"])
-        manifest = lab.read_json(directory / lab.MANIFEST)
-        self.assertEqual(oct((directory / lab.MANIFEST).stat().st_mode & 0o777), oct(0o600))
+        manifest = cloud.read_json(directory / cloud.MANIFEST)
+        self.assertEqual(oct((directory / cloud.MANIFEST).stat().st_mode & 0o777), oct(0o600))
         self.assertEqual([entry["provider"] for entry in manifest["workers"]], list(cloud.CLOUDS))
         self.assertEqual(manifest["platform"]["keyFiles"], {"admin": str(directory / "onboarding" / "admin.json")})
         self.assertEqual(manifest["platform"]["caFile"], str(directory / "platform" / "pki" / "gitea-ca.pem"))
-        self.assertFalse((directory / "platform" / lab.MANIFEST).exists())
+        self.assertFalse((directory / "platform" / cloud.MANIFEST).exists())
         # test/deps decodes this fixture; a manifest of another shape would
         # fail the acceptance suite's first scenario.
-        self.assertEqual(shape(manifest), shape(lab.read_json(DEPLOYMENT_FIXTURE)))
-        cleanup = lab.read_json(directory / "cleanup.json")
+        self.assertEqual(shape(manifest), shape(cloud.read_json(DEPLOYMENT_FIXTURE)))
+        cleanup = cloud.read_json(directory / "cleanup.json")
         self.assertTrue(cleanup["passed"] and cleanup["privateInputsRemoved"])
         for name in cloud.CLOUDS:
             outcome = cleanup["clouds"][name]
@@ -655,7 +653,7 @@ class CloudBatchTests(unittest.TestCase):
                     self.assertFalse((stage_directory / private).exists())
         self.assertEqual(set(states(directory, cloud.CLOUDS).values()), {0})
         self.assertEqual((directory / "deployment.json").stat().st_mode & 0o777, 0o600)
-        self.assertTrue(lab.read_json(directory / "evidence/result.json")["passed"])
+        self.assertTrue(cloud.read_json(directory / "evidence/result.json")["passed"])
         published = "".join(path.read_text() for path in (directory / "evidence").iterdir())
         # The cleanup inventory names each cluster by an ID that embeds its account.
         self.assertIn("arn:aws:eks:eu-west-1:[account_id]:cluster/lab-workers", published)
@@ -672,7 +670,7 @@ class CloudBatchTests(unittest.TestCase):
         self.assertEqual(cleanup["clouds"]["aws"]["stages"]["platform"]["state"], "destroyed")
         self.assertEqual(cleanup["clouds"]["aws"]["offboarding"], {"organization": "absent"})
         self.assertNotIn("platform", cleanup["clouds"]["azure"]["stages"])
-        self.assertEqual(len(lab.read_json(directory / "clouds/aws/platform/terraform.tfstate")["resources"]), 0)
+        self.assertEqual(len(cloud.read_json(directory / "clouds/aws/platform/terraform.tfstate")["resources"]), 0)
         for private in cloud.PRIVATE_FILES:
             self.assertFalse((directory / "clouds/aws/platform" / private).exists())
         self.assertEqual(list((directory / "onboarding").iterdir()), [])
@@ -715,14 +713,14 @@ class CloudBatchTests(unittest.TestCase):
         self.assertEqual(config["deployment"]["module_revision"], REVISION)
         self.assertEqual(config["deployment"]["artifacts"], {key: ARTIFACTS[key] for key in cloud.ARTIFACT_KEYS})
         self.assertEqual(staged.call_args_list[0].kwargs["variables"]["image"], SERVER_IMAGE)
-        review = lab.read_json(directory / "evidence/review.json")
+        review = cloud.read_json(directory / "evidence/review.json")
         self.assertEqual(review["release"], {"problems": [], "moduleRevision": REVISION, "artifactsRevision": REVISION,
                                              "serverImage": SERVER_IMAGE})
         self.assertEqual(config["setup"]["management_credentials"], str(directory / "onboarding/controller.json"))
         calls = workspace.calls.read_text()
         # The helper hashes both passwords from standard input alone.
-        self.assertIn("infraweave-lab hash-password --scheme break-glass", calls)
-        self.assertIn("infraweave-lab hash-password --scheme dex", calls)
+        self.assertIn("infraweave-lab password hash --scheme break-glass", calls)
+        self.assertIn("infraweave-lab password hash --scheme dex", calls)
         self.assertNotIn(workspace.onboarded[0]["secrets"]["break_glass"]["password"], calls)
 
     def test_platform_variables_carry_hashes_and_the_pinned_identity_provider(self):
@@ -736,7 +734,7 @@ class CloudBatchTests(unittest.TestCase):
         self.assertEqual(variables["operator_keys"], [{"id": "01JABCDEFGHJKMNPQRSTVWXYZ0",
                                                         "secret_sha256": __import__("hashlib").sha256(b"operator-secret").hexdigest()}])
         self.assertNotIn("user_password", variables["idp"])
-        self.assertEqual(variables["idp_image"], lab.image("ImageDex"))
+        self.assertEqual(variables["idp_image"], cloud.pinned_image("ImageDex"))
         self.assertEqual(variables["domain_name"], "lab.example.test")
         for output, message in (({"schema": 1, "kind": "platform", "provider": "azure", "owner": "iw-lab-owner",
                                   "batch": "workers-aws"}, "another"),
@@ -762,7 +760,7 @@ class CloudBatchTests(unittest.TestCase):
         self.assertIsInstance(error, RuntimeError)
         self.assertIn("account claim", str(error))
         acceptance.assert_not_called()
-        cleanup = lab.read_json(directory / "cleanup.json")
+        cleanup = cloud.read_json(directory / "cleanup.json")
         self.assertTrue(cleanup["passed"], cleanup)
         self.assertEqual(len(workspace.offboarded), 1)
         self.assertEqual(workspace.offboarded[0]["record"]["status"], "creating")
@@ -773,13 +771,13 @@ class CloudBatchTests(unittest.TestCase):
         workspace = Lab(self.root)
         directory = self.root / "owned"
         with cluster_api(workspace.cert, workspace.key) as endpoint, workspace.active(), \
-                patch.object(lab, "up", side_effect=platform_up), patch.object(lab, "down", return_value={"passed": True}):
+                patch.object(cloud, "services_up", side_effect=platform_up), patch.object(cloud, "services_down", return_value={"passed": True}):
             cloud.up(directory, "workers-aws", TERRAFORM, "infraweave-lab", "iw-lab-owned",
                      cloud.parse_inputs(workspace.inputs(["aws"], endpoint)), **workspace.release)
             with patch.object(cloud.onboarding, "offboard", side_effect=RuntimeError("organization delete answered 503")):
                 with self.assertRaisesRegex(RuntimeError, "could not verify absence"):
                     cloud.down(directory)
-            failed = lab.read_json(directory / "cleanup.json")["clouds"]["aws"]
+            failed = cloud.read_json(directory / "cleanup.json")["clouds"]["aws"]
             self.assertFalse(failed["passed"])
             self.assertIn("503", failed["offboarding"]["error"])
             self.assertEqual(failed["stages"]["platform"]["state"], "destroyed")
@@ -815,7 +813,7 @@ class CloudBatchTests(unittest.TestCase):
         self.assertIn(base64.b64encode(b"-----BEGIN EC PRIVATE KEY-----").decode()[:20], documents)
         self.assertIn("kubectl --kubeconfig", calls)
         self.assertRegex(calls, r"kubectl .* delete namespace iw-workers")
-        cleanup = lab.read_json(directory / "cleanup.json")
+        cleanup = cloud.read_json(directory / "cleanup.json")
         self.assertEqual(cleanup["clouds"]["aws"]["setup"], {"state": "removed", "namespace": "iw-workers",
                                                              "namespaceOwned": True, "secrets": 2})
         self.assertEqual(cleanup["clouds"]["aws"]["stages"]["cluster"]["state"], "destroyed")
@@ -825,7 +823,7 @@ class CloudBatchTests(unittest.TestCase):
         kubeconfig = (setup / "kubeconfig").read_text()
         self.assertIn("get-token", kubeconfig)
         self.assertNotIn("m4nagement", kubeconfig)
-        self.assertEqual(lab.read_json(directory / "deployment.json")["clouds"]["aws"]["setup"]["status"], "removed")
+        self.assertEqual(cloud.read_json(directory / "deployment.json")["clouds"]["aws"]["setup"]["status"], "removed")
         published = "".join(path.read_text() for path in (directory / "evidence").iterdir())
         self.assertNotIn("m4nagement", published)
 
@@ -856,7 +854,7 @@ class CloudBatchTests(unittest.TestCase):
         self.assertEqual(base64.b64decode(kubeconfig["clusters"][0]["cluster"]["certificate-authority-data"]).decode(),
                          workspace.cert.read_text())
         self.assertNotIn(IDS["azure"]["subscription_id"], json.dumps(kubeconfig))
-        cleanup = lab.read_json(directory / "cleanup.json")
+        cleanup = cloud.read_json(directory / "cleanup.json")
         self.assertEqual(cleanup["clouds"]["azure"]["setup"], {"state": "removed", "namespace": "iw-workers",
                                                                "namespaceOwned": True, "secrets": 2})
         self.assertEqual(cleanup["clouds"]["azure"]["stages"]["cluster"]["state"], "destroyed")
@@ -871,7 +869,7 @@ class CloudBatchTests(unittest.TestCase):
             directory, error, _acceptance, _down = self.run_batch(workspace, "workers-aws",
                                                                  self.setup_inputs(workspace, endpoint))
         self.assertIsInstance(error, RuntimeError)
-        cleanup = lab.read_json(directory / "cleanup.json")
+        cleanup = cloud.read_json(directory / "cleanup.json")
         self.assertFalse(cleanup["passed"])
         self.assertIn("could not be deleted", cleanup["clouds"]["aws"]["error"])
         self.assertEqual(cleanup["clouds"]["aws"]["stages"]["deployment"]["state"], "destroyed")
@@ -891,7 +889,7 @@ class CloudBatchTests(unittest.TestCase):
             directory, error, _acceptance, _down = self.run_batch(workspace, "workers-google",
                                                                  workspace.inputs(["google"], endpoint))
         self.assertIsInstance(error, RuntimeError)
-        result = lab.read_json(directory / "result.json")
+        result = cloud.read_json(directory / "result.json")
         self.assertIn("Terraform apply failed in google cluster: local-exec provisioner error", result["error"])
         output = printed.getvalue()
         for line in ("google   cluster: apply (bound ", "google   cluster apply failed after ",
@@ -939,7 +937,7 @@ class CloudBatchTests(unittest.TestCase):
             directory, error, _acceptance, _down = self.run_batch(workspace, "workers-aws",
                                                                  self.setup_inputs(workspace, endpoint))
         self.assertIsInstance(error, RuntimeError)
-        cleanup = lab.read_json(directory / "cleanup.json")
+        cleanup = cloud.read_json(directory / "cleanup.json")
         self.assertIn("finalizers remaining: workers.infraweave.io/release", cleanup["clouds"]["aws"]["error"])
         evidence = (directory / "evidence/aws-kubernetes-cleanup.log").read_text()
         self.assertIn("==== nodes", evidence)
@@ -1008,7 +1006,7 @@ class CloudBatchTests(unittest.TestCase):
         calls = workspace.calls.read_text()
         self.assertNotIn("m4nagement", calls)
         self.assertRegex(calls, r"kubectl .* delete namespace iw-workers")
-        cleanup = lab.read_json(directory / "cleanup.json")
+        cleanup = cloud.read_json(directory / "cleanup.json")
         self.assertEqual(cleanup["clouds"]["google"]["setup"]["state"], "removed")
         self.assertEqual(cleanup["clouds"]["google"]["stages"]["cluster"]["state"], "destroyed")
         published = "".join(path.read_text() for path in (directory / "evidence").iterdir())
@@ -1104,10 +1102,10 @@ class CloudBatchTests(unittest.TestCase):
         self.assertIsInstance(error, RuntimeError)
         self.assertIn("google", str(error))
         acceptance.assert_not_called()
-        result = lab.read_json(directory / "result.json")
+        result = cloud.read_json(directory / "result.json")
         self.assertFalse(result["passed"])
         self.assertIn("google: RuntimeError: Terraform apply failed", result["error"])
-        cleanup = lab.read_json(directory / "cleanup.json")
+        cleanup = cloud.read_json(directory / "cleanup.json")
         self.assertTrue(cleanup["passed"])
         self.assertEqual(cleanup["clouds"]["google"]["stages"]["deployment"]["state"], "never-applied")
         self.assertEqual(cleanup["clouds"]["google"]["stages"]["cluster"]["state"], "destroyed")
@@ -1123,8 +1121,8 @@ class CloudBatchTests(unittest.TestCase):
         self.assertIsInstance(error, RuntimeError)
         self.assertIn("ownership differs", str(error))
         acceptance.assert_not_called()
-        self.assertFalse((directory / lab.MANIFEST).exists())
-        self.assertTrue(lab.read_json(directory / "cleanup.json")["passed"])
+        self.assertFalse((directory / cloud.MANIFEST).exists())
+        self.assertTrue(cloud.read_json(directory / "cleanup.json")["passed"])
         self.assertEqual(set(states(directory, ["aws"]).values()), {0})
 
     def test_untrusted_cluster_api_is_never_attached(self):
@@ -1141,7 +1139,7 @@ class CloudBatchTests(unittest.TestCase):
             directory, error, acceptance, _down = self.run_batch(workspace, "workers-aws", inputs)
         self.assertIn("TLS identity", str(error))
         acceptance.assert_not_called()
-        self.assertTrue(lab.read_json(directory / "cleanup.json")["passed"])
+        self.assertTrue(cloud.read_json(directory / "cleanup.json")["passed"])
         with socket.create_server(("127.0.0.1", 0)) as closed:
             port = closed.getsockname()[1]
         with self.assertRaisesRegex(RuntimeError, "unreachable"):
@@ -1151,20 +1149,20 @@ class CloudBatchTests(unittest.TestCase):
         workspace = Lab(self.root)
         directory = self.root / "owned"
         with cluster_api(workspace.cert, workspace.key) as endpoint, workspace.active(), \
-                patch.object(lab, "up", side_effect=platform_up), patch.object(lab, "down", return_value={"passed": True}):
+                patch.object(cloud, "services_up", side_effect=platform_up), patch.object(cloud, "services_down", return_value={"passed": True}):
             inputs = cloud.parse_inputs(workspace.inputs(["aws"], endpoint))
             cloud.up(directory, "workers-aws", TERRAFORM, "infraweave-lab", "iw-lab-owned", inputs, **workspace.release)
             with self.assertRaises(FileExistsError):
                 cloud.up(directory, "workers-aws", TERRAFORM, "infraweave-lab", "iw-lab-adopter", inputs, **workspace.release)
-            journal = lab.read_json(directory / "deployment.json")
-            lab.write_json(directory / "deployment.json", dict(journal, owner="iw-lab-foreign"))
+            journal = cloud.read_json(directory / "deployment.json")
+            cloud.write_json(directory / "deployment.json", dict(journal, owner="iw-lab-foreign"))
             with self.assertRaisesRegex(RuntimeError, "could not verify absence"):
                 cloud.down(directory)
-            refused = lab.read_json(directory / "cleanup.json")
+            refused = cloud.read_json(directory / "cleanup.json")
             self.assertIn("refusing destroy", refused["clouds"]["aws"]["error"])
             self.assertEqual(states(directory, ["aws"]), {"aws/deployment": 1, "aws/cluster": 1})
             self.assertTrue((directory / "clouds/aws/cluster/variables.tfvars.json").exists())
-            lab.write_json(directory / "deployment.json", journal)
+            cloud.write_json(directory / "deployment.json", journal)
             self.assertTrue(cloud.down(directory)["passed"])
         self.assertEqual(set(states(directory, ["aws"]).values()), {0})
 
@@ -1172,19 +1170,19 @@ class CloudBatchTests(unittest.TestCase):
         workspace = Lab(self.root)
         directory = self.root / "owned"
         with cluster_api(workspace.cert, workspace.key) as endpoint, workspace.active(), \
-                patch.object(lab, "up", side_effect=platform_up), patch.object(lab, "down", return_value={"passed": True}):
+                patch.object(cloud, "services_up", side_effect=platform_up), patch.object(cloud, "services_down", return_value={"passed": True}):
             inputs = cloud.parse_inputs(workspace.inputs(["azure"], endpoint))
             cloud.up(directory, "workers-azure", TERRAFORM, "infraweave-lab", "iw-lab-owned", inputs, **workspace.release)
             workspace.answer([{"cli": "az", "match": ["resource list"], "exit": 1, "stderr": "AuthorizationFailed"}])
             with self.assertRaisesRegex(RuntimeError, "could not verify absence"):
                 cloud.down(directory)
-            unknown = lab.read_json(directory / "cleanup.json")["clouds"]["azure"]["readback"]
+            unknown = cloud.read_json(directory / "cleanup.json")["clouds"]["azure"]["readback"]
             self.assertEqual(unknown["checks"][-1]["outcome"], "unknown")
             # State is empty, but the private journal and inputs stay for a retry.
             self.assertTrue((directory / "clouds/azure/deployment/variables.tfvars.json").exists())
             cluster = cloud.cluster_id("azure", IDS["azure"], "lab-workers")
             workspace.answer([{"cli": "az", "match": ["resource list"], "stdout": json.dumps([{"id": cluster}])}])
-            remaining = cloud.readback("azure", lab.read_json(directory / "deployment.json"), deadline=0)
+            remaining = cloud.readback("azure", cloud.read_json(directory / "deployment.json"), deadline=0)
             self.assertFalse(remaining["passed"])
             self.assertEqual(remaining["checks"][0], {"check": "owner-search", "outcome": "present", "remaining": 1})
             self.assertEqual({item["kind"]: item["outcome"] for item in remaining["inventory"]},
@@ -1218,13 +1216,13 @@ class CloudBatchTests(unittest.TestCase):
         directory = self.root / "batch"
         directory.mkdir()
         journal = {"owner": "iw-lab-another-invocation", "kind": "managed-cloud-workers"}
-        lab.write_json(directory / "deployment.json", journal)
+        cloud.write_json(directory / "deployment.json", journal)
         inputs = workspace.inputs(["aws"], "https://127.0.0.1:1")
         directory, error, acceptance, platform_down = self.run_batch(workspace, "workers-aws", inputs)
         self.assertIsInstance(error, FileExistsError)
         acceptance.assert_not_called()
         platform_down.assert_not_called()
-        self.assertEqual(lab.read_json(directory / "deployment.json"), journal)
+        self.assertEqual(cloud.read_json(directory / "deployment.json"), journal)
         self.assertFalse((directory / "result.json").exists())
 
 

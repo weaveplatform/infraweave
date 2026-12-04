@@ -484,7 +484,7 @@
         <mxCell id="pushmain-i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLXdvcmtmbG93IgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiM2NDc0OGIiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cmVjdCB3aWR0aD0iOCIgaGVpZ2h0PSI4IiB4PSIzIiB5PSIzIiByeD0iMiIgLz4KICA8cGF0aCBkPSJNNyAxMXY0YTIgMiAwIDAgMCAyIDJoNCIgLz4KICA8cmVjdCB3aWR0aD0iOCIgaGVpZ2h0PSI4IiB4PSIxMyIgeT0iMTMiIHJ4PSIyIiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="28" width="28" x="616" y="174" as="geometry" />
         </mxCell>
-        <mxCell id="pushmain-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="selection-maps.yml" vertex="1">
+        <mxCell id="pushmain-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="publish.yml" vertex="1">
           <mxGeometry height="22" width="125" x="567.5" y="224" as="geometry" />
         </mxCell>
         <mxCell id="pushmain-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="push to main · no tests · publishes the landed run&#39;s maps, coverage baseline and Go caches, then maps check" vertex="1">

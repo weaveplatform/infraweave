@@ -9,7 +9,7 @@
 # Partitions outside the pull request's required jobs: the scheduled VCS
 # providers' repositories of test/terraform/vcs, the local Kubernetes suite,
 # the managed cloud worker suites, which attach the
-# test/terraform/platform/workers roots, and the SCIM compliance run, which
+# test/terraform/cloud/workers roots, and the SCIM compliance run, which
 # needs scim2-cli installed. Every pull request partition, and a run of
 # none, excludes their scenarios.
 labs:

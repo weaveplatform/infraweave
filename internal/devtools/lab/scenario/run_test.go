@@ -14,12 +14,13 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/containers"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/featuremap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
+	"github.com/weaveplatform/infraweave/test/lab/evidence"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -225,8 +226,8 @@ func TestUnitARecordedRunWritesTheFeatureMapBesideItsResult(t *testing.T) {
 	if f, ok := m.Features["features/auth/sessions_unavailable.feature"]; m.Commit != revision || !ok || !slices.Equal(f.Steps, []string{"example.com/steps/auth"}) {
 		t.Errorf("features.json = %+v", m)
 	}
-	if _, err := os.Stat(filepath.Join(o.Root, "cover", "accept", featuremap.FeatureStepsFile)); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the steps record remains in cover/accept: %v", err)
+	if _, err := os.Stat(filepath.Join(o.Root, "cover", "accept", featuremap.FeatureStepsFile)); err != nil {
+		t.Errorf("the steps record is missing from cover/accept: %v", err)
 	}
 	if !strings.Contains(progress.String(), "recorded 1 features in") {
 		t.Errorf("progress %q", progress.String())
@@ -247,7 +248,9 @@ func TestUnitTheNativeSuiteReadsNoCucumberReport(t *testing.T) {
 	if _, err := labOf(c, nil, progress).Run(t.Context(), containers.Platform{}, o); err != nil {
 		t.Fatal(err)
 	}
-	if test := c.test(); test == nil || !strings.HasSuffix(filepath.ToSlash(test.Args[len(test.Args)-1]), "/cover/native") {
+	if test := c.test(); test == nil || !slices.ContainsFunc(test.Args, func(arg string) bool {
+		return strings.HasPrefix(arg, "-coverprofile=") && strings.HasSuffix(filepath.ToSlash(arg), "/cover/native/coverage.out")
+	}) {
 		t.Errorf("go test ran as %+v", test)
 	}
 	if got := readResult(t, o.Directory); !got.Passed || got.Census != nil || got.Features != "" {
@@ -255,13 +258,13 @@ func TestUnitTheNativeSuiteReadsNoCucumberReport(t *testing.T) {
 	}
 }
 
-func servicesManifest(t *testing.T) deps.Deployment {
+func servicesManifest(t *testing.T) deployment.Deployment {
 	t.Helper()
-	raw, err := repofiles.Read(t, "test/deps/testdata/deployment-services.json")
+	raw, err := repofiles.Read(t, "test/lab/deployment/testdata/deployment-services.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := deps.DecodeDeployment(raw)
+	d, err := deployment.DecodeDeployment(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,12 +279,12 @@ func TestUnitALabRunHandsOverItsManifestAndCleansUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	manifest := filepath.Join(o.Directory, scenario.ManifestFile)
-	if test := c.test(); env(test, deps.EnvLabManifest) != manifest || !slices.Contains(test.Args, "^TestE2EFeatures$") {
+	if test := c.test(); env(test, deployment.EnvLabManifest) != manifest || !slices.Contains(test.Args, "^TestE2EFeatures$") {
 		t.Errorf("go test ran as %+v", test)
 	}
-	d, err := deps.ReadDeployment(manifest)
+	d, err := deployment.ReadDeployment(manifest)
 	if runtime.GOOS == "windows" {
-		if !errors.Is(err, deps.ErrLab) {
+		if !errors.Is(err, deployment.ErrLab) {
 			t.Errorf("Windows has no owner-only mode, yet the manifest was read: %v", err)
 		}
 	} else if err != nil || d.Owner != p.manifest.Owner {
@@ -343,8 +346,8 @@ func TestUnitPlatformFailuresAreRecorded(t *testing.T) {
 
 func TestUnitAManifestTheSuiteCannotReadFailsTheRun(t *testing.T) {
 	o, progress := newRun(t, "policies")
-	p := &lab{manifest: deps.Deployment{Schema: deps.DeploymentSchema, Suite: "policies"}, owned: true}
-	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), p, o); !errors.Is(err, deps.ErrLab) {
+	p := &lab{manifest: deployment.Deployment{Schema: deployment.DeploymentSchema, Suite: "policies"}, owned: true}
+	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), p, o); !errors.Is(err, deployment.ErrLab) {
 		t.Errorf("Run = %v", err)
 	}
 	o, progress = newRun(t, "policies")

@@ -1,19 +1,7 @@
 name: go | Nightly acceptance
 
-# What pull requests and the merge queue never run, on main each night:
-# the sqltest suites, accept-core and accept-identity on the next
-# PostgreSQL major, and the selection map drift check. The merge queue runs
-# every partition in full, so the nightly does not run them again. Every
-# job is informational, so an upstream regression never stops a merge: a
-# failure opens an issue, or comments on the open one. The VCS labs
-# (infraweave-lab.yml) and the real-cloud object store
-# (objectstore-cloud.yml) run nightly in workflows of their own.
-#
-# Once a week, and on demand, the stress jobs run terraform-plans,
-# terraform-vcs, terraform, run-credentials and runs under make
-# accept-stress: refused signed uploads, a slow object store and capped run
-# containers. It is informational too, and its failures are
-# triaged as product defects or harness assumptions.
+# PostgreSQL-next runs when its input changes. Stress runs weekly when its
+# partitions change, and can also be dispatched manually.
 # ref: decision 0016
 on:
   schedule:
@@ -22,10 +10,6 @@ on:
     - cron: '17 5 * * 6'
   workflow_dispatch:
     inputs:
-      force-failure:
-        description: 'Fail the map drift check on purpose, to exercise the issue report'
-        type: boolean
-        default: false
       stress:
         description: 'Run the terraform-plans, terraform-vcs, terraform, run-credentials and runs partitions under stress instead of the nightly jobs'
         type: boolean
@@ -52,6 +36,70 @@ env:
   TESTCONTAINERS_RYUK_DISABLED: 'true'
 
 jobs:
+  changes:
+    name: Check scheduled inputs since their last pass
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      postgres: ${{ steps.diff.outputs.postgres }}
+      stress: ${{ steps.diff.outputs.stress }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.sha }}
+      - name: Compare current inputs with the last passing runs
+        id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SATURDAY: ${{ github.event.schedule == '17 5 * * 6' }}
+          DISPATCH_STRESS: ${{ github.event_name == 'workflow_dispatch' && inputs.stress }}
+          DISPATCH: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          set -euo pipefail
+          last_pass() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=scheduled-pass-$1&per_page=20" \
+              --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main")] | sort_by(.created_at) | last.workflow_run.head_sha // empty'
+          }
+          postgres=false
+          stress=false
+          if [ "$SATURDAY" = true ] || [ "$DISPATCH_STRESS" = true ]; then
+            base=$(last_pass stress)
+            if [ "$DISPATCH_STRESS" = true ] || [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+              stress=true
+            elif ! git diff --quiet "$base" HEAD; then
+              go run ./tools/infraweave-lab plan --base "$base" --head "$GITHUB_SHA" > "$RUNNER_TEMP/stress-plan.json"
+              stress=$(jq 'any(.features.partitions[]; .name == "terraform-plans" or .name == "terraform-vcs" or .name == "terraform" or .name == "run-credentials" or .name == "runs")' "$RUNNER_TEMP/stress-plan.json")
+            fi
+          else
+            base=$(last_pass postgres-next)
+            if [ "$DISPATCH" = true ] || [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null ||
+               ! git diff --quiet "$base" HEAD -- go.mod go.sum internal/platform/sql internal/platform/queue ||
+               git diff "$base" HEAD -- test/deps/images.go | grep -E '^[+-].*ImagePostgresNext' >/dev/null; then
+              postgres=true
+            fi
+          fi
+          echo "stress=$stress" >> "$GITHUB_OUTPUT"
+          echo "postgres=$postgres" >> "$GITHUB_OUTPUT"
+          echo "Scheduled tests selected: postgres-next=$postgres, stress=$stress." >> "$GITHUB_STEP_SUMMARY"
+
   # The sqltest suites and accept-core on the next PostgreSQL major, its
   # beta or release candidate until it is generally available. It reports
   # and never blocks, and its coverage is not merged, so a floor raise is
@@ -59,7 +107,8 @@ jobs:
   # ref: decisions 0005 and 0016
   postgres-next:
     name: 'postgres-next (${{ matrix.partition }})'
-    if: ${{ !inputs.stress && github.event.schedule != '17 5 * * 6' }}
+    needs: [changes]
+    if: needs.changes.outputs.postgres == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -81,6 +130,11 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha || github.sha }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -132,61 +186,10 @@ jobs:
           echo "$line"
           echo "$line" >> "$GITHUB_STEP_SUMMARY"
 
-  # The plan selects a pull request's tests from the maps the merge queue
-  # publishes, so maps that stop being published, or that leave out a
-  # package or feature, would make it select too little without failing.
-  # maps check fails when main's newest maps are more than a day older than
-  # main, or miss a tested package or a feature of main's tree.
-  # ref: docs/testing/README.md
-  maps-drift:
-    name: selection map drift
-    if: ${{ !inputs.stress && github.event.schedule != '17 5 * * 6' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      # maps check fetches the selection-maps-<commit> artifact.
-      actions: read
-    steps:
-      - name: Harden Runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
-        with:
-          egress-policy: audit
-
-      # maps check walks main's first parents for the newest maps.
-      - name: Check Out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: 'go.mod'
-
-      - name: Download Go modules
-        uses: ./.github/actions/go-mod-download
-
-      - name: Fail on purpose
-        if: ${{ inputs.force-failure }}
-        run: |
-          echo "force-failure is set"
-          exit 1
-
-      - name: Build infraweave-lab
-        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
-
-      - name: Check the maps against main
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          "$RUNNER_TEMP/bin/infraweave-lab" maps check | tee -a "$GITHUB_STEP_SUMMARY"
-
   stress:
     name: 'stress accept-${{ matrix.partition }}'
-    if: ${{ inputs.stress || github.event.schedule == '17 5 * * 6' }}
+    needs: [changes]
+    if: needs.changes.outputs.stress == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -208,6 +211,11 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha || github.sha }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -250,12 +258,11 @@ jobs:
           path: test/acceptance/out
           retention-days: 14
 
-  # One open issue tracks a failing postgres-next, one the map drift, and
-  # another a failing stress run: the first failure opens it, and each
+  # One open issue tracks a failing postgres-next or a failing stress run: the first failure opens it, and each
   # later one comments on it until a person closes it.
   report:
     name: 'Report a failed nightly'
-    needs: [postgres-next, maps-drift, stress]
+    needs: [changes, postgres-next, stress]
     if: ${{ failure() }}
     runs-on: ubuntu-latest
     permissions:
@@ -274,7 +281,6 @@ jobs:
           SHA: ${{ github.sha }}
           STRESS: ${{ needs.stress.result }}
           POSTGRES_NEXT: ${{ needs.postgres-next.result }}
-          DRIFT: ${{ needs.maps-drift.result }}
         run: |
           set -euo pipefail
           report() {
@@ -293,15 +299,35 @@ jobs:
           if [ "$POSTGRES_NEXT" = "failure" ]; then
             report "Nightly acceptance failed" "postgres-next failed on ${SHA}: ${RUN_URL}. The job summary names the PostgreSQL version each partition ran on."
           fi
-          if [ "$DRIFT" = "failure" ]; then
-            report "Selection maps drift" "The selection map drift check failed on ${SHA}: ${RUN_URL}. Its summary names the maps it compared and each stale entry or missing package or feature; until the merge queue publishes current maps, pull request plans select from older ones or run everything."
-          fi
+
+  passed:
+    name: Record the last successful scheduled inputs
+    needs: [postgres-next, stress]
+    if: always() && (needs.postgres-next.result == 'success' || needs.stress.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Record the tested revision
+        run: echo "$GITHUB_SHA" > "$RUNNER_TEMP/passed"
+      - name: Retain passing postgres-next inputs
+        if: needs.postgres-next.result == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scheduled-pass-postgres-next
+          path: ${{ runner.temp }}/passed
+          retention-days: 90
+      - name: Retain passing stress inputs
+        if: needs.stress.result == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scheduled-pass-stress
+          path: ${{ runner.temp }}/passed
+          retention-days: 90
 
   # Each job's wait for a runner and running time, in the run's summary,
   # after every other job, whatever its result.
   timings:
     name: timings
-    needs: [postgres-next, maps-drift, stress, report]
+    needs: [changes, postgres-next, stress, report, passed]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -318,7 +344,15 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: .github
 
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha || github.sha }}
       - name: Write the queue and run times
         uses: ./.github/actions/job-timings

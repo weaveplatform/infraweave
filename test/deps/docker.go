@@ -227,7 +227,7 @@ type Dependencies struct {
 	// outlives the test binary.
 	ToolCache string
 
-	lab          *Deployment
+	lab          *BorrowedServices
 	labNamespace string
 
 	pgOnce, storeOnce, oidcOnce, mockOnce, vaultOnce, giteaOnce sync.Once
@@ -290,7 +290,7 @@ func (d *Dependencies) startPostgres(ctx context.Context) (*Database, error) {
 	var db *Database
 	template := pgTemplate
 	if d.lab != nil {
-		db = &Database{labID: d.lab.Services.Postgres.Container, name: pgDatabase, DSN: d.lab.Services.Postgres.DSN}
+		db = &Database{labID: d.lab.PostgresContainer, name: pgDatabase, DSN: d.lab.PostgresDSN}
 		template += "_" + d.labNamespace
 	} else {
 		c, dsn, err := runPostgres(ctx, testcontainers.WithCmdArgs("-c", "max_connections="+pgMaxConnections()))
@@ -505,7 +505,7 @@ func (p *OwnPostgres) docker(ctx context.Context, f func(*testcontainers.DockerC
 func (d *Dependencies) ObjectStore(ctx context.Context) (*ObjectStore, error) {
 	d.storeOnce.Do(func() {
 		if d.lab != nil {
-			d.store = &ObjectStore{Endpoint: d.lab.Services.ObjectStore.Endpoint, AccessKey: storeAccessKey, SecretKey: storeSecretKey}
+			d.store = &ObjectStore{Endpoint: d.lab.ObjectStoreEndpoint, AccessKey: storeAccessKey, SecretKey: storeSecretKey}
 			return
 		}
 		c, err := testcontainers.Run(ctx, ImageObjectStore,

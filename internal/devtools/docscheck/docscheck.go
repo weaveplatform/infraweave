@@ -15,7 +15,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/specref"
+	"github.com/weaveplatform/infraweave/test/specref"
 )
 
 const (

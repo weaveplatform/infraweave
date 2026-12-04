@@ -15,8 +15,8 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
+	"github.com/weaveplatform/infraweave/test/lab/evidence"
 )
 
 // ApplyBound bounds an apply: landing-zone's account and subscription

@@ -13,12 +13,13 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/featuremap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
+	"github.com/weaveplatform/infraweave/test/lab/evidence"
 )
 
 // ErrFailed is returned for a run whose tests failed.
@@ -105,7 +106,7 @@ func (l Lab) scenarios(ctx context.Context, p platform.Platform, j journal.Deplo
 	}
 	if d.Schema != 0 {
 		o.Manifest = filepath.Join(o.Directory, ManifestFile)
-		if err := deps.WriteDeployment(o.Manifest, &d); err != nil {
+		if err := deployment.WriteDeployment(o.Manifest, &d); err != nil {
 			return fmt.Errorf("attach: %w", err)
 		}
 	}
@@ -139,7 +140,7 @@ func (l Lab) scenarios(ctx context.Context, p platform.Platform, j journal.Deplo
 		return nil
 	}
 	file := filepath.Join(o.Directory, selection.FeaturesFile)
-	r := featuremap.Recorder{Commands: l.Commands, Go: l.Go, Dir: o.Root}
+	r := featuremap.Recorder{Commands: l.Commands, Go: l.Go, Dir: o.Root, Keep: true}
 	m, err := r.Record(ctx, inv.Cover, result.Revision, file)
 	if err != nil {
 		return err //nolint:wrapcheck // featuremap names the map
@@ -229,7 +230,7 @@ func (l Lab) query(ctx context.Context, dir, executable string, args ...string) 
 	return out.String(), nil
 }
 
-// Images are the service images result.json records, with labctl.py's
+// Images are the service images result.json records, with the
 // keys: the digests test/deps pins.
 func Images() map[string]string {
 	return map[string]string{

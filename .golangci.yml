@@ -492,7 +492,6 @@ linters:
             # the parity and reference tests check the committed documents
             # against specref
             - "!**/api/*_test.go"
-            - "!**/test/acceptance/**"
           deny:
             - pkg: github.com/weaveplatform/infraweave/internal/devtools
               desc: only tools/ and internal/devtools build on the developer tooling
@@ -509,9 +508,13 @@ linters:
           deny:
             - pkg: github.com/weaveplatform/infraweave/test/acceptance
               desc: test/deps serves the acceptance suite and the tests beside the code, and imports neither
+            - pkg: github.com/weaveplatform/infraweave/test/lab/suite
+              desc: test/deps starts dependencies independently of suite definitions
+            - pkg: github.com/weaveplatform/infraweave/test/lab/deployment
+              desc: test/deps borrows verified service endpoints independently of the deployment manifest
         # infraweave-lab reads the suites and partitions through the public
         # test/lab/suite, which the acceptance harness reads too, and hands
-        # the acceptance suite its deployment through test/deps. Of the
+        # the acceptance suite its deployment through test/lab/deployment. Of the
         # product's wiring it imports internal/app alone, for the break-glass
         # hash that password hash prints.
         # ref: decision 0004
@@ -522,15 +525,16 @@ linters:
             - "**/internal/devtools/lab/**"
           deny:
             - pkg: github.com/weaveplatform/infraweave/test
-              desc: infraweave-lab imports only test/deps, test/lab/suite and test/repofiles from test/
+              desc: infraweave-lab imports only the shared lab contracts, dependency starters and repository readers
           allow:
             - github.com/weaveplatform/infraweave/internal/app$
             - github.com/weaveplatform/infraweave/test/deps$
-            - github.com/weaveplatform/infraweave/test/lab/suite$
+            - github.com/weaveplatform/infraweave/test/lab/
             - github.com/weaveplatform/infraweave/test/repofiles$
         lab-suites:
           files:
-            - "**/test/lab/**"
+            - "**/test/lab/suite/**"
+            - "**/test/lab/suites/**"
           deny:
             - pkg: github.com/weaveplatform/infraweave/test/acceptance
               desc: test/lab/suite is the harness's and the lab's shared definition and imports neither

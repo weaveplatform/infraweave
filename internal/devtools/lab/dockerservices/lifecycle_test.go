@@ -13,11 +13,12 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
+	"github.com/weaveplatform/infraweave/test/lab/evidence"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -102,7 +103,7 @@ func TestUnitFailedAndSuccessfulRunsAlwaysCleanUp(t *testing.T) {
 		test := <-g.started
 		for _, want := range []string{
 			"GOFIPS140=certified", "GODEBUG=fips140=only", scenario.EnvRequireDocker + "=1",
-			deps.EnvLabManifest + "=" + filepath.Join(directory, scenario.ManifestFile),
+			deployment.EnvLabManifest + "=" + filepath.Join(directory, scenario.ManifestFile),
 		} {
 			if !slices.Contains(test.Env, want) {
 				t.Errorf("go test's environment lacks %s: %v", want, test.Env)

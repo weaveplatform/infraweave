@@ -48,6 +48,8 @@ type Package struct {
 	// TestImports are the module packages its in-package and external
 	// tests import, beside Imports.
 	TestImports []string
+	// Crypto reports whether the package or its tests import Go cryptography directly.
+	Crypto bool
 	// Unit, Acc and E2E report whether the tests declare a TestUnit, a
 	// TestAcc other than TestAccFeatures, or a TestE2E function.
 	Unit, Acc, E2E bool
@@ -165,6 +167,8 @@ func (g *Graph) add(root, goos string, out []byte, tests map[string][]string) er
 		} {
 			p.Sources = append(p.Sources, files...)
 		}
+		p.Crypto = p.Crypto || slices.ContainsFunc(l.Imports, Cryptographic) ||
+			slices.ContainsFunc(l.TestImports, Cryptographic) || slices.ContainsFunc(l.XTestImports, Cryptographic)
 		p.Imports = append(p.Imports, l.Imports...)
 		p.TestImports = append(p.TestImports, l.TestImports...)
 		p.TestImports = append(p.TestImports, l.XTestImports...)
@@ -175,6 +179,12 @@ func (g *Graph) add(root, goos string, out []byte, tests map[string][]string) er
 		p.Sources = slices.Compact(p.Sources)
 	}
 	return nil
+}
+
+// Cryptographic reports whether an import uses the standard or extended Go
+// cryptography packages.
+func Cryptographic(name string) bool {
+	return strings.HasPrefix(name, "crypto/") || strings.HasPrefix(name, "golang.org/x/crypto/")
 }
 
 // inModule keeps the module packages of imports other than self, sorted

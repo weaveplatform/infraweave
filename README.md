@@ -15,7 +15,7 @@ for why infraweave is REST-first.
 
 | Piece | What |
 |---|---|
-| `internal/devtools/specref` | Builds one REST reference per Spacelift product. Deploy: parses the GraphQL introspection snapshot, the spacelift-api-bruno collection and the Terraform provider schema and maps root fields to REST routes. Flows: reads the RPC calls of `terraform-provider-flows` and `flowctl` and maps RPC paths to REST routes. Builds and validates each OpenAPI 3.0.3 document |
+| `test/specref` | Builds one REST reference per Spacelift product. Deploy: parses the GraphQL introspection snapshot, the spacelift-api-bruno collection and the Terraform provider schema and maps root fields to REST routes. Flows: reads the RPC calls of `terraform-provider-flows` and `flowctl` and maps RPC paths to REST routes. Builds and validates each OpenAPI 3.0.3 document |
 | `tools/specref` | `fetch` (network; terraform for Deploy); `generate`, `check`, `scaffold`, `inventory` and `parity` (offline). `--product` picks the Spacelift product, `deploy` by default or `flows`, and with it the default `--dir`, parity `--baseline` and inventory outputs |
 | `api/reference/spacelift/` | Pinned snapshots, `sources.lock.yaml`, the hand-curated `rest-mapping.yaml`, and the generated spec and `coverage.md` |
 | `docs/research/` | Research reports in `reference/` (landscape, mapping rules, provider), decision records in `decisions/`; see its [README](docs/research/README.md) |
@@ -37,7 +37,7 @@ infraweave's own API is authored as fragments in `api/src/api/`:
 - `info.yaml` holds the document head;
 - `components-*.yaml` and `paths-<family>.yaml` hold only `paths` and `components`.
 
-`make bundle` (`tools/openapi-bundle` over `internal/devtools/openapibundle`)
+`make bundle` (`tools/openapi-bundle` over `test/openapibundle`)
 merges the fragments into `api/api.openapi.yaml`, served under `/api/v1`. The
 operator API's fragments in `api/src/operator/` bundle the same way into
 `api/operator.openapi.yaml`, served under `/operator/v1`; it is
@@ -472,8 +472,8 @@ each night against real Amazon S3, Google Cloud Storage and Azure Blob
 Storage, as `serve`'s writer identity, whose delete the cloud must refuse,
 and as the `scheduler`'s deleter, through GitHub's OIDC token with no
 stored key; the issue is per cloud.
-[`test/terraform/platform`](test/terraform/platform/README.md) provisions the
-buckets and the trust. `infraweave-lab.yml` makes private repositories on
+[`test/terraform/cloud`](test/terraform/cloud/README.md) provisions the
+buckets and the trust. `vcs-lab.yml` makes private repositories on
 GitHub, GitLab, Bitbucket Cloud, Azure DevOps and a Bitbucket Data Center
 container each night, runs every provider's source contract and a stack
 through `infraweave` against them, and destroys them; the issue is per

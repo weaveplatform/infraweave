@@ -61,7 +61,8 @@ func writePlan(t *testing.T, p plan.Plan) string {
 func TestUnitMatrixKeepsWhatThePlanSelects(t *testing.T) {
 	entry := func(name string) plan.Entry { return plan.Entry{Name: name, Reasons: []string{"changed"}} }
 	narrow := writePlan(t, plan.Plan{
-		Acc: plan.Section{Entries: []plan.Entry{entry("github.com/weaveplatform/infraweave/internal/x")}},
+		FIPS: plan.FIPSSelection{Selected: true},
+		Acc:  plan.Section{Entries: []plan.Entry{entry("github.com/weaveplatform/infraweave/internal/x")}},
 		Features: plan.FeaturesSection{Partitions: []plan.Partition{
 			{Name: "core", Entries: []plan.Entry{entry("features/a/one.feature"), entry("features/a/two.feature")}},
 			{Name: "runs", Entries: []plan.Entry{entry("features/runs/r.feature")}},
@@ -84,7 +85,7 @@ func TestUnitMatrixKeepsWhatThePlanSelects(t *testing.T) {
 			t.Errorf("%v = %q (%d)", args, out, code)
 		}
 	}
-	all := writePlan(t, plan.Plan{Everything: &plan.Everything{Rule: plan.RulePath, Detail: "changed go.mod"}})
+	all := writePlan(t, plan.Plan{Everything: &plan.Everything{Rule: plan.RulePath, Detail: "changed go.mod"}, FIPS: plan.FIPSSelection{Selected: true}})
 	golden, err := repofiles.Read(t, filepath.Join("internal/devtools/lab/testdata", "matrix-fips.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +126,7 @@ func TestUnitSuiteShowPrintsTheTarget(t *testing.T) {
 	out, _, code := run(t, "suite", "show", "workers-aws")
 	for _, want := range []string{
 		"name: workers-aws\n", "target: process\n", "partition: managed-cloud-workers\n", "partitionTags:\n  - '@managed-cloud-workers'\n",
-		"platform: aws\n", "roots:\n  - test/terraform/platform/aws\n", "platformCloud: aws\n", "  ttlMinutes: 240\n", "digest: ",
+		"platform: aws\n", "roots:\n  - test/terraform/cloud/aws\n", "platformCloud: aws\n", "  ttlMinutes: 240\n", "digest: ",
 	} {
 		if code != 0 || !strings.Contains(out, want) {
 			t.Errorf("suite show lacks %q (%d):\n%s", want, code, out)

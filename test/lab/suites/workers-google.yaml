@@ -4,8 +4,8 @@
 target: process
 platform: google
 roots:
-  - test/terraform/platform/google
-  - test/terraform/platform/workers/google
+  - test/terraform/cloud/google
+  - test/terraform/cloud/workers/google
 partition: managed-cloud-workers
 features: features/workers/managed_cloud_workers.feature
 clouds:

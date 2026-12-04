@@ -23,7 +23,7 @@ const owner = "iw-lab-0123456789abcdef0123456789abcdef"
 
 const clusterID = "arn:aws:eks:eu-west-1:123456789012:cluster/lab-workers"
 
-// ids are test_journals.py's IDS.
+// ids are the cloud journal fixture's provider identifiers.
 var ids = map[string]map[string]string{
 	"aws": {"account_id": "123456789012", "region": "eu-west-1"},
 	"azure": {
@@ -35,7 +35,7 @@ var ids = map[string]map[string]string{
 
 func raw(s string) json.RawMessage { return json.RawMessage(s) }
 
-// cloudJournal builds, through Journal, the journal test_journals.py's
+// cloudJournal builds, through Journal, the journal for the Python fixture's
 // cloud_journal builds through cloudlab.Journal.
 func cloudJournal(t *testing.T, dir string) {
 	t.Helper()
@@ -51,7 +51,7 @@ func cloudJournal(t *testing.T, dir string) {
 			stages["platform"] = "pending"
 		}
 		d.Clouds[name] = &journal.Cloud{
-			Root: "/lab/test/terraform/platform/workers/" + name, Stages: stages, Identifiers: ids[name],
+			Root: "/lab/test/terraform/cloud/workers/" + name, Stages: stages, Identifiers: ids[name],
 			Cluster: raw(`{"name": "lab-workers", "owned": true}`),
 		}
 	}
@@ -97,7 +97,7 @@ func decoded(t *testing.T, path string) any {
 }
 
 // A journal this package writes is byte for byte its golden file, which
-// test_journals.py hands labctl.py down; and it means what labctl.py writes
+// the Python fixture records on teardown and what it writes
 // for the same run.
 func TestUnitGoJournalsMatchTheirGoldenAndPythonsMeaning(t *testing.T) {
 	for kind, build := range map[string]func(*testing.T, string){"local": localJournal, "cloud": cloudJournal} {
@@ -130,7 +130,7 @@ func TestUnitGoJournalsMatchTheirGoldenAndPythonsMeaning(t *testing.T) {
 	}
 }
 
-// A journal labctl.py wrote reads strictly and writes back with nothing
+// A Python journal reads strictly and writes back with nothing
 // lost.
 func TestUnitPythonJournalsRoundTrip(t *testing.T) {
 	for _, kind := range []string{"local", "cloud"} {
@@ -250,7 +250,7 @@ func TestUnitOwnership(t *testing.T) {
 	}
 }
 
-// The outcome records carry labctl.py's keys in its order, with an empty
+// The outcome records carry the Python fixture's keys in its order, with an empty
 // list for each kind of resource none remains of.
 func TestUnitRecords(t *testing.T) {
 	dir := t.TempDir()

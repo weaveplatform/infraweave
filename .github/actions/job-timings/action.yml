@@ -2,8 +2,8 @@ name: Job timings
 description: >-
   Writes every job of this run attempt to the job summary with the time it
   waited for a runner and the time it ran, read from the jobs API by
-  .github/job_timings.py. The job needs actions: read and the repository's
-  .github directory checked out, and runs last, after every job it times.
+  the Go job-timings tool. The job needs actions: read and the
+  repository checked out, and runs last, after every job it times.
 
 runs:
   using: composite
@@ -18,4 +18,4 @@ runs:
         set -euo pipefail
         gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100" \
           --jq '.jobs[]' | jq -s . > "$RUNNER_TEMP/jobs.json"
-        python3 .github/job_timings.py "$RUNNER_TEMP/jobs.json" | tee -a "$GITHUB_STEP_SUMMARY"
+        go run ./tools/job-timings "$RUNNER_TEMP/jobs.json" | tee -a "$GITHUB_STEP_SUMMARY"

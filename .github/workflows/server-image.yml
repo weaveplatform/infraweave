@@ -7,7 +7,7 @@ name: images | Publish the server image
 # publishes a preview of main's head. The image is pinned by digest, signed
 # with this workflow's identity on main, and recorded in server-image.json,
 # the contract a deployment's image input reads, such as
-# test/terraform/platform/<cloud>'s image variable.
+# test/terraform/cloud/<cloud>'s image variable.
 # ref: decision 0020
 
 on:

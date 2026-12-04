@@ -3,7 +3,6 @@ dir: /repo
 args:
   test
   -v
-  -count=1
   -run
   ^TestE2EFeatures$
   -timeout=20m

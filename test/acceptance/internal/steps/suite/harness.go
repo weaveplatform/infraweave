@@ -204,6 +204,7 @@ func (h *harnessSteps) runNested(ctx context.Context, without, requiring string)
 		harness.EnvOut+"="+h.nested.out,
 		harness.EnvBinary+"="+bin,
 		harness.EnvCucumber+"=",
+		harness.EnvFeatureCoverage+"=",
 		harness.EnvPartition+"=",
 		harness.EnvTags+"=",
 	)
@@ -268,11 +269,11 @@ func (h *harnessSteps) failOnPurpose() error {
 }
 
 func (h *harnessSteps) kubernetes(ctx context.Context) error {
-	_, err := h.w.Suite.Deps.Kubernetes(ctx)
+	_, err := h.w.Suite.Manifest.OpenKubernetes(ctx)
 	return err
 }
 
 func (h *harnessSteps) workerHosting() error {
-	_, err := h.w.Suite.Deps.WorkerHosting()
+	_, err := h.w.Suite.Manifest.WorkerHosting()
 	return err
 }

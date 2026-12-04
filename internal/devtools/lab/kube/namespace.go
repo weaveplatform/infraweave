@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/test/lab/evidence"
 )
 
 // The intervals of a namespace deletion's wait.

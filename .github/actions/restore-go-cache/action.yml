@@ -1,0 +1,41 @@
+name: Restore Go cache
+description: Restore the build and test cache published from the default branch.
+inputs:
+  revision:
+    description: The default branch revision the build follows.
+    required: true
+  variant:
+    description: Cache name for ordinary or certified FIPS builds.
+    default: standard
+outputs:
+  path:
+    description: Path to Go's build and test cache.
+    value: ${{ steps.key.outputs.path }}
+  key:
+    description: Architecture and dependency-specific default-branch key.
+    value: ${{ steps.key.outputs.key }}
+  restored:
+    description: The exact or older key restored, empty when the cache was cold.
+    value: ${{ steps.restore.outputs.cache-matched-key }}
+runs:
+  using: composite
+  steps:
+    - name: Determine cache key
+      id: key
+      shell: bash
+      env:
+        DEPS: ${{ hashFiles('go.mod', 'go.sum') }}
+        REVISION: ${{ inputs.revision }}
+        VARIANT: ${{ inputs.variant }}
+      run: |
+        prefix="main-go-v1-${RUNNER_OS}-${RUNNER_ARCH}-${VARIANT}-${DEPS}-"
+        echo "path=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+        echo "key=${prefix}${REVISION}" >> "$GITHUB_OUTPUT"
+        echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+    - name: Restore build and test cache
+      id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.key.outputs.path }}
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.prefix }}

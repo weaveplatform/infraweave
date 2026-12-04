@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/test/lab/evidence"
 )
 
 // The bounds of what diagnostics read and print.

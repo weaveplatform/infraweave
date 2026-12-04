@@ -192,3 +192,43 @@ func TestUnitCommandReportsAndWritesTheMisses(t *testing.T) {
 		t.Errorf("no plans: %v", err)
 	}
 }
+
+func TestUnitCommandConfirmsOnlyFailuresReproducedInTheSameBaseCohort(t *testing.T) {
+	plans, results := fixture(t)
+	base := t.TempDir()
+	const feature = `[{"uri":"features/a/y.feature","elements":[{"steps":[{"result":{"status":"failed"}}]}]}]`
+	const other = `[{"uri":"features/a/z.feature","elements":[{"steps":[{"result":{"status":"failed"}}]}]}]`
+	write(t, filepath.Join(base, "results-accept-core", misses.CucumberFile), feature)
+	write(t, filepath.Join(base, "results-accept-identity", misses.CucumberFile), other)
+	for _, dir := range []string{results, base} {
+		write(t, filepath.Join(dir, "results-lab-policies", "result.json"), `{"passed":false}`)
+		write(t, filepath.Join(dir, "results-lab-kubernetes", "result.json"), `{"passed":true}`)
+	}
+	write(t, filepath.Join(plans, "pr-3.json"), `{"schema":1,"suites":{"entries":[{"name":"policies","reasons":["changed"]}]}}`)
+	output := filepath.Join(t.TempDir(), "misses.json")
+	s := misses.Settings{Plans: plans, Results: results, Output: output, Candidates: true}
+	if _, err := runCommand(t, s); err != nil {
+		t.Fatalf("list candidates: %v", err)
+	}
+	if raw, err := repofiles.Read(t, output); err != nil || !strings.Contains(string(raw), "features/a/z.feature") {
+		t.Fatalf("candidates: %s, %v", raw, err)
+	}
+	s.Candidates, s.BaseResults = false, base
+	out, err := runCommand(t, s)
+	if err != nil || !strings.Contains(out, "2 failed features or suites") || strings.Contains(out, "features/a/z.feature") {
+		t.Fatalf("confirmed misses: %v\n%s", err, out)
+	}
+	raw, err := repofiles.Read(t, output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var confirmed []misses.Failure
+	if err := json.Unmarshal(raw, &confirmed); err != nil || len(confirmed) != 2 ||
+		confirmed[0].Name != "features/a/y.feature" || confirmed[1].Name != "policies" || !slices.Equal(confirmed[1].SelectedBy, []string{"pr-3"}) {
+		t.Fatalf("confirmed misses: %s, %v", raw, err)
+	}
+	write(t, filepath.Join(base, "results-lab-kubernetes", "result.json"), `{}`)
+	if _, err := runCommand(t, s); !errors.Is(err, misses.ErrInput) {
+		t.Fatalf("malformed base result: %v", err)
+	}
+}

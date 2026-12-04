@@ -35,6 +35,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/test/deps"
+	manifest "github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -237,7 +238,7 @@ func (h *host) output(d *deployment) map[string]any {
 		},
 		"kubernetes": map[string]any{
 			"container": d.containers["kubernetes"], "endpoint": "https://127.0.0.1:" + d.ports["kubernetes"],
-			"namespace": deps.KubernetesNamespace(d.owner()), "kubeconfig": filepath.Join(pkiDirectory, kubecluster.KubeconfigFile),
+			"namespace": manifest.KubernetesNamespace(d.owner()), "kubeconfig": filepath.Join(pkiDirectory, kubecluster.KubeconfigFile),
 		},
 	}
 }
@@ -277,7 +278,7 @@ func (h *host) api(d *deployment) http.Handler {
 	})
 	r.Get("/api/v1/namespaces/{namespace}", func(w http.ResponseWriter, req *http.Request) {
 		ns := chi.URLParam(req, "namespace")
-		if ns != deps.KubernetesNamespace(d.owner()) {
+		if ns != manifest.KubernetesNamespace(d.owner()) {
 			http.NotFound(w, req)
 			return
 		}

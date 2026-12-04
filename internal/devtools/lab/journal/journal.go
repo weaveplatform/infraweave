@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/test/lab/evidence"
 )
 
 // File is the deployment journal's name in a suite run's directory.
@@ -33,7 +33,7 @@ const OwnerLabel = "io.infraweave.lab.owner"
 // dots.
 const GoogleOwnerLabel = "io_infraweave_lab_owner"
 
-// ownerPattern is labctl.py's OWNER_PATTERN.
+// ownerPattern is shared by the cloud coordinator and local suites.
 var ownerPattern = regexp.MustCompile(`^iw-lab-[a-z0-9-]{1,60}$`)
 
 var (
@@ -45,7 +45,7 @@ var (
 )
 
 // NewOwner returns a fresh owner, iw-lab- and 32 hexadecimal digits, as
-// labctl.py's "iw-lab-" + uuid4().hex does.
+// the cloud coordinator uses.
 func NewOwner() string {
 	b := make([]byte, 16)
 	// crypto/rand.Read never returns an error.
@@ -64,7 +64,7 @@ func CheckOwner(owner string) error {
 
 // Deployment is deployment.json: who owns a suite run's resources and, for
 // a managed cloud suite, each cloud's stages and inventory. Its keys and
-// their order are labctl.py's and cloudlab.py's.
+// their order are shared with the managed cloud coordinator.
 type Deployment struct {
 	Schema int    `json:"schema"`
 	Kind   string `json:"kind,omitempty"`
@@ -125,7 +125,7 @@ func (d *Deployment) Ownership() Ownership {
 	}
 }
 
-// WriteJSON writes value to path as labctl.py's write_json does: indented
+// WriteJSON writes value to path as JSON indented
 // JSON with a final newline, in a file its owner alone reads.
 func WriteJSON(path string, value any) error {
 	raw, err := evidence.MarshalJSON(value)
