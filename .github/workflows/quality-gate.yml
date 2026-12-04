@@ -1417,7 +1417,7 @@ jobs:
   misses:
     name: miss report
     needs: [plan, accept, lab-suite]
-    if: always() && needs.plan.result == 'success' && contains(needs.*.result, 'failure')
+    if: ${{ !cancelled() && needs.plan.result == 'success' && contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     continue-on-error: true
