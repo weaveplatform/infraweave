@@ -10,13 +10,14 @@ runs:
     - name: Archive cached Go builds and test results
       shell: bash
       run: |
+        set -euo pipefail
         cache=$(go env GOCACHE)
         temporary="$RUNNER_TEMP"
         if command -v cygpath >/dev/null; then
           cache=$(cygpath -u "$cache")
           temporary=$(cygpath -u "$temporary")
         fi
-        tar -czf "$temporary/go-cache.tar.gz" -C "$cache" .
+        tar -cf - -C "$cache" . | gzip -1 > "$temporary/go-cache.tar.gz"
     - name: Upload Go cache
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
