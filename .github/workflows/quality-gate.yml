@@ -35,6 +35,9 @@ jobs:
     outputs:
       everything: ${{ steps.plan.outputs.everything }}
       baseline: ${{ steps.plan.outputs.baseline }}
+      verification: ${{ steps.plan.outputs.verification }}
+      unit-any: ${{ steps.plan.outputs.unit-any }}
+      native-any: ${{ steps.plan.outputs.native-any }}
       fips-unit: ${{ steps.plan.outputs.fips-unit }}
       accept: ${{ steps.plan.outputs.accept }}
       accept-any: ${{ steps.plan.outputs.accept-any }}
@@ -71,9 +74,6 @@ jobs:
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
 
-      - name: Check the runner image tooling
-        run: python3 -m unittest discover -s tools/runnerimages -p 'test_*.py'
-
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
 
@@ -102,7 +102,10 @@ jobs:
             fi
           fi
           everything=$(jq '.everything != null' "$plan")
-          fips_unit=$(jq '.fips.selected' "$plan")
+          module=$(go list -m)
+          standard_unit=$(jq --arg docs "$module/internal/devtools/docscheck" '.everything != null or any(.unit.entries[]; .name != $docs)' "$plan")
+          native=$(jq '.everything != null or (.acc.entries | length > 0)' "$plan")
+          fips_unit=$(jq --argjson unit "$standard_unit" '.fips.selected and $unit' "$plan")
           narrow=(--plan "$plan")
           accept=$("$lab" matrix "${narrow[@]}")
           fips=$("$lab" matrix --fips "${narrow[@]}")
@@ -112,9 +115,19 @@ jobs:
           runner=$(jq 'any(.images.entries[]; .name == "runner-images")' "$plan")
           server=$(jq 'any(.images.entries[]; .name == "server-image")' "$plan")
           any() { jq '.include | length > 0' <<<"$1"; }
+          verification=none
+          if [ "$standard_unit" = true ] || [ "$native" = true ] || [ "$(any "$accept")" = true ] ||
+             [ "$(any "$labs")" = true ] || [ "$runner" = true ] || [ "$server" = true ]; then
+            verification=code
+          elif jq -e --arg docs "$module/internal/devtools/docscheck" 'any(.unit.entries[]; .name == $docs)' "$plan" >/dev/null; then
+            verification=docs
+          fi
           {
             echo "everything=$everything"
             echo "baseline=$baseline"
+            echo "verification=$verification"
+            echo "unit-any=$standard_unit"
+            echo "native-any=$native"
             echo "fips-unit=$fips_unit"
             echo "accept=$accept"
             echo "accept-any=$(any "$accept")"
@@ -125,7 +138,7 @@ jobs:
             echo "identity=$identity"
             echo "runner-images=$runner"
             echo "server-image=$server"
-            echo "image-matrix=$(python3 deploy/images/imagectl.py matrix)"
+            if [ "$runner" = true ]; then echo "image-matrix=$(python3 deploy/images/imagectl.py matrix)"; fi
           } | tee -a "$GITHUB_OUTPUT"
           {
             echo "### Plan"
@@ -160,6 +173,26 @@ jobs:
             echo '</details>'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Record the revision shared by the gate jobs
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/validation"
+          jq -n --arg head "$PR_HEAD" --arg base "$PR_BASE" \
+            --arg checkout "$(git rev-parse HEAD)" --arg tree "$(git rev-parse 'HEAD^{tree}')" \
+            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+            '{head:$head,base:$base,checkout:$checkout,tree:$tree,run:$run,attempt:$attempt}' \
+            > "$RUNNER_TEMP/validation/revision.json"
+      - name: Upload the gate revision
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: validation-plan
+          path: ${{ runner.temp }}/validation/revision.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
       # A changed runner image recipe must advance the image revision past
       # the base's.
       - name: Check the runner image revision
@@ -191,6 +224,7 @@ jobs:
   unit:
     name: 'Unit tests (${{ matrix.os }})'
     needs: [plan]
+    if: needs.plan.outputs.unit-any == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -424,6 +458,7 @@ jobs:
   native:
     name: accept-native
     needs: [plan]
+    if: needs.plan.outputs.native-any == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
@@ -961,8 +996,38 @@ jobs:
       - name: Parity outcomes and the state check
         run: make verify-parity
 
+  docs-check:
+    name: 'Documentation'
+    needs: [plan]
+    if: needs.plan.outputs.verification == 'docs'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha }}
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+      - name: Check documentation
+        run: make docs-check
+
   reference:
     name: 'Spacelift reference up to date'
+    needs: [plan]
+    if: needs.plan.outputs.verification == 'code'
     runs-on: ubuntu-latest
     steps:
       - name: Harden Runner
@@ -998,6 +1063,8 @@ jobs:
 
   generated:
     name: 'Generated code up to date'
+    needs: [plan]
+    if: needs.plan.outputs.verification == 'code'
     runs-on: ubuntu-latest
     steps:
       - name: Harden Runner
@@ -1031,6 +1098,8 @@ jobs:
 
   lint:
     name: 'Lint (blocking)'
+    needs: [plan]
+    if: needs.plan.outputs.verification == 'code'
     runs-on: ubuntu-latest
     steps:
       - name: Harden Runner
@@ -1106,6 +1175,8 @@ jobs:
 
   vuln:
     name: 'govulncheck'
+    needs: [plan]
+    if: needs.plan.outputs.verification == 'code'
     runs-on: ubuntu-latest
     steps:
       - name: Harden Runner
@@ -1136,6 +1207,8 @@ jobs:
 
   build:
     name: 'Cross-compile'
+    needs: [plan]
+    if: needs.plan.outputs.verification == 'code'
     runs-on: ubuntu-latest
     steps:
       - name: Harden Runner
@@ -1197,6 +1270,7 @@ jobs:
         uses: ./.github/actions/go-mod-download
 
       - name: Download every coverage directory
+        if: needs.plan.outputs.unit-any == 'true' || needs.plan.outputs.native-any == 'true' || needs.plan.outputs.accept-any == 'true' || needs.plan.outputs.labs-any == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: cover-*
@@ -1212,6 +1286,7 @@ jobs:
         env:
           BASELINE: ${{ needs.plan.outputs.baseline }}
         run: |
+          mkdir -p cover
           args=()
           if [ -n "$BASELINE" ]; then
             args+=(-previous "$RUNNER_TEMP/baseline/profiles" -base "$BASELINE")
@@ -1264,6 +1339,7 @@ jobs:
       # Each test binary's recording has a name of its own, so the runs'
       # recordings share one directory.
       - name: Download the recorded reads
+        if: needs.plan.outputs.unit-any == 'true' || needs.plan.outputs.native-any == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: reads-*
@@ -1289,6 +1365,16 @@ jobs:
           mkdir -p "$RUNNER_TEMP/reads" "$RUNNER_TEMP/selection-maps"
           out="$RUNNER_TEMP/selection-maps"
           "$lab" maps reads -o "$out/reads.json" --commit "$GITHUB_SHA" "$RUNNER_TEMP/reads"
+          prior_reads="$RUNNER_TEMP/baseline/maps/reads.json"
+          if [ -f "$prior_reads" ]; then
+            jq --slurpfile prior "$prior_reads" '
+              .reads |= with_entries(
+                ($prior[0].reads[.key] // {}) as $old
+                | .value.files = (($old.files // []) + (.value.files // []) | unique)
+                | .value.dirs = (($old.dirs // []) + (.value.dirs // []) | unique))
+            ' "$out/reads.json" > "$out/reads.json.new"
+            mv "$out/reads.json.new" "$out/reads.json"
+          fi
           shopt -s nullglob
           fragments=("$RUNNER_TEMP"/features/*/features.json)
           if (( ${#fragments[@]} > 0 )); then
@@ -1519,6 +1605,8 @@ jobs:
   # ref: decision 0020
   worker-artifacts:
     name: 'Worker artifacts'
+    needs: [plan]
+    if: needs.plan.outputs.verification == 'code'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1553,6 +1641,7 @@ jobs:
         run: python3 deploy/infraweave-image/build.py binaries --version 0.0.0-check --out dist
       - name: Build and run each platform's image
         run: |
+          python3 -m unittest discover -s tools/runnerimages -p 'test_*.py'
           for platform in linux/amd64 linux/arm64; do
             tag="check-${platform#linux/}"
             python3 deploy/infraweave-image/build.py build --repository infraweave.test/worker --tag "$tag" \
@@ -1621,7 +1710,7 @@ jobs:
   gate:
     name: 'Quality gate'
     if: always()
-    needs: [plan, unit, accept, native, lab-suite, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, images, worker-artifacts, server-image]
+    needs: [plan, unit, accept, native, lab-suite, fips-only, parity, docs-check, reference, generated, lint, vuln, build, coverage, maps, images, worker-artifacts, server-image]
     runs-on: ubuntu-latest
     steps:
       - name: Every required job passed
@@ -1631,8 +1720,11 @@ jobs:
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
           jq -e '
             (.plan.outputs // {}) as $p
-            | {accept: $p["accept-any"], "lab-suite": $p["labs-any"],
-               parity: $p.everything, images: $p["runner-images"], "server-image": $p["server-image"]} as $selected
+            | ($p.verification == "code" | tostring) as $code
+            | {unit: $p["unit-any"], native: $p["native-any"], accept: $p["accept-any"], "lab-suite": $p["labs-any"],
+               parity: $p.everything, "docs-check": ($p.verification == "docs" | tostring),
+               reference: $code, generated: $code, lint: $code, vuln: $code, build: $code, "worker-artifacts": $code,
+               images: $p["runner-images"], "server-image": $p["server-image"]} as $selected
             | to_entries | all(.value.result == "success"
               or (.value.result == "skipped" and $selected[.key] == "false"))' \
             <<<"$NEEDS" >/dev/null || { echo "a required job did not succeed"; exit 1; }
@@ -1641,7 +1733,7 @@ jobs:
   # after every other job, whatever its result.
   timings:
     name: timings
-    needs: [plan, unit, accept, native, lab-suite, fips-unit, fips-tests, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, misses, images, worker-artifacts, server-image, gate]
+    needs: [plan, unit, accept, native, lab-suite, fips-unit, fips-tests, fips-only, parity, docs-check, reference, generated, lint, vuln, build, coverage, maps, misses, images, worker-artifacts, server-image, gate]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -28,6 +28,8 @@ jobs:
     outputs:
       run: ${{ steps.source.outputs.run }}
       checkout: ${{ steps.source.outputs.checkout }}
+      unit: ${{ steps.source.outputs.unit }}
+      native: ${{ steps.source.outputs.native }}
       fips: ${{ steps.source.outputs.fips }}
     steps:
       - name: Harden Runner
@@ -56,7 +58,7 @@ jobs:
               --jq '.workflow_runs[] | select(.conclusion == "success") | .id')
             for id in $runs; do
               rm -f "$RUNNER_TEMP/validation/revision.json"
-              if gh run download "$id" --name validation-unit-ubuntu-latest --dir "$RUNNER_TEMP/validation" &&
+              if gh run download "$id" --name validation-plan --dir "$RUNNER_TEMP/validation" &&
                  jq -e --arg tree "$tree" --arg run "$id" --arg head "$head" \
                    '.tree == $tree and .run == $run and .head == $head' "$RUNNER_TEMP/validation/revision.json"; then
                 run=$id
@@ -70,11 +72,17 @@ jobs:
             exit 1
           fi
           checkout=$(jq -er .checkout "$RUNNER_TEMP/validation/revision.json")
-          fips=$(gh api "repos/$gh_repo/actions/runs/$run/artifacts?name=go-cache-fips" \
-            --jq 'any(.artifacts[]; .expired == false)')
+          cache_exists() {
+            gh api "repos/$gh_repo/actions/runs/$run/artifacts?name=$1" --jq 'any(.artifacts[]; .expired == false)'
+          }
+          unit=$(cache_exists go-cache-unit-ubuntu-latest)
+          native=$(cache_exists go-cache-native)
+          fips=$(cache_exists go-cache-fips)
           {
             echo "run=$run"
             echo "checkout=$checkout"
+            echo "unit=$unit"
+            echo "native=$native"
             echo "fips=$fips"
           } >> "$GITHUB_OUTPUT"
           echo "Publishing the tested tree from [run $run]($GITHUB_SERVER_URL/$gh_repo/actions/runs/$run)." >> "$GITHUB_STEP_SUMMARY"
@@ -113,12 +121,13 @@ jobs:
           revision: ${{ github.sha }}
           variant: ${{ matrix.variant }}
       - name: Download the landed run's Go caches
-        if: matrix.variant != 'fips' || needs.source.outputs.fips == 'true'
+        if: (matrix.variant == 'fips' && needs.source.outputs.fips == 'true') || (matrix.variant == 'standard' && (needs.source.outputs.unit == 'true' || (matrix.os == 'ubuntu-latest' && needs.source.outputs.native == 'true')))
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN: ${{ needs.source.outputs.run }}
           ARTIFACT: ${{ matrix.variant == 'fips' && 'go-cache-fips' || format('go-cache-unit-{0}', matrix.os) }}
-          NATIVE: ${{ matrix.os == 'ubuntu-latest' && matrix.variant == 'standard' }}
+          SHARD: ${{ matrix.variant == 'fips' && needs.source.outputs.fips == 'true' || matrix.variant == 'standard' && needs.source.outputs.unit == 'true' }}
+          NATIVE: ${{ matrix.os == 'ubuntu-latest' && matrix.variant == 'standard' && needs.source.outputs.native == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -129,14 +138,16 @@ jobs:
             temporary=$(cygpath -u "$temporary")
           fi
           mkdir -p "$cache"
-          gh run download "$SOURCE_RUN" --name "$ARTIFACT" --dir "$temporary/unit-cache"
-          tar -xzf "$temporary/unit-cache/go-cache.tar.gz" -C "$cache"
+          if [ "$SHARD" = true ]; then
+            gh run download "$SOURCE_RUN" --name "$ARTIFACT" --dir "$temporary/unit-cache"
+            tar -xzf "$temporary/unit-cache/go-cache.tar.gz" -C "$cache"
+          fi
           if [ "$NATIVE" = true ]; then
             gh run download "$SOURCE_RUN" --name go-cache-native --dir "$temporary/native-cache"
             tar -xzf "$temporary/native-cache/go-cache.tar.gz" -C "$cache"
           fi
       - name: Save cache under landed revision
-        if: matrix.variant != 'fips' || needs.source.outputs.fips == 'true'
+        if: steps.cache.outputs.restored != '' || (matrix.variant == 'fips' && needs.source.outputs.fips == 'true') || (matrix.variant == 'standard' && (needs.source.outputs.unit == 'true' || (matrix.os == 'ubuntu-latest' && needs.source.outputs.native == 'true')))
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.cache.outputs.path }}

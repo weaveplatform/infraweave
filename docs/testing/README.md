@@ -213,7 +213,8 @@ merge-base with `main`, uploads the plan as the `plan` artifact and hands
 each job its part:
 
 - `unit`, on three systems, and `native` run every package on the cache
-  restored from `main`;
+  restored from `main` when the plan selects their workloads;
+- `docs-check` handles plans that select only the documentation checker;
 - `accept` and `fips-tests` take the matrix
   `infraweave-lab matrix [--fips] --plan plan.json` prints;
 - `lab-suite` runs the plan's `policies` and `kubernetes` suites, and
