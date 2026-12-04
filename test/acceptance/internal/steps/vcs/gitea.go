@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/cucumber/godog"
 
@@ -31,7 +32,7 @@ type giteaSteps struct {
 }
 
 func (g *giteaSteps) register(sc *godog.ScenarioContext) {
-	harness.ProcessOnly(sc, `^a Gitea repository "([^"]+)" with the files:$`, g.repository)
+	sc.Step(`^a Gitea repository "([^"]+)" with the files:$`, g.repository)
 	harness.ProcessOnly(sc, `^a commit to "([^"]+)" of "([^"]+)" changing "([^"]+)"$`, g.commit)
 	sc.Step(`^a commit to "([^"]+)" of "([^"]+)" writing "([^"]+)":$`, g.writeFile)
 	sc.Step(`^a commit to "([^"]+)" of "([^"]+)" writing the files:$`, g.writeFiles)
@@ -68,6 +69,12 @@ func (g *giteaSteps) start(ctx context.Context) error {
 	if g.gitea != nil {
 		return nil
 	}
+	if g.w.Deployed() {
+		m := g.w.Suite.Manifest
+		if m == nil || m.Services == nil || m.Services.Gitea.NetworkURL == "" {
+			return fmt.Errorf("%w: the deployed target has no Gitea URL for its server", ErrGiteaStep)
+		}
+	}
 	gt, err := g.w.Suite.Deps.Gitea(ctx)
 	if err != nil {
 		return err //nolint:wrapcheck // names @vcs
@@ -95,7 +102,11 @@ func (g *giteaSteps) repository(ctx context.Context, name string, table *godog.T
 	}
 	g.repos[name], g.last[name] = repo, sha
 	if g.w.IDs != nil {
-		g.w.IDs[name+".url"] = g.gitea.CloneURL(repo)
+		cloneURL := g.gitea.CloneURL(repo)
+		if g.w.Deployed() {
+			cloneURL = g.w.Suite.Manifest.Services.Gitea.NetworkURL + strings.TrimPrefix(cloneURL, g.gitea.URL)
+		}
+		g.w.IDs[name+".url"] = cloneURL
 	}
 	return nil
 }

@@ -82,6 +82,8 @@ type DeployedGitea struct {
 	Container string `json:"container"`
 	URL       string `json:"url"`
 	CAFile    string `json:"caFile"`
+	// NetworkURL is the origin reachable from the server container.
+	NetworkURL string `json:"networkUrl,omitempty"`
 }
 
 // DeployedDex is the Terraform-owned identity provider used by onboarding.
@@ -236,6 +238,9 @@ func DecodeDeployment(data []byte) (*Deployment, error) {
 		deployedBy = d.DeployedOn
 	}
 	deployed := sections(deployedBy)
+	if s.Target == suite.TargetDeployed && deployedBy == suite.PlatformDockerServices {
+		deployed = append(deployed, sectionPlatform)
+	}
 	if s.Platform == suite.PlatformVCS && deployedBy == suite.PlatformDockerServices {
 		deployed = append(deployed, sectionVCS)
 	}
@@ -281,7 +286,11 @@ func (d *Deployment) validate(section string, s suite.Suite) error {
 	case sectionWorkers:
 		return d.validateWorkers(s.Clouds)
 	case sectionPlatform:
-		return d.validatePlatform(s.PlatformCloud())
+		provider := s.PlatformCloud()
+		if d.DeployedOn == suite.PlatformDockerServices || s.Platform == suite.PlatformDockerServices {
+			provider = string(suite.PlatformDockerServices)
+		}
+		return d.validatePlatform(provider)
 	case sectionVCS:
 		return d.validateVCS()
 	}
@@ -307,6 +316,13 @@ func (d *Deployment) validateServices() error {
 	}
 	if !absolute(sv.Gitea.CAFile) {
 		return sectionError(sectionServices, "absolute Gitea CA path required")
+	}
+	if sv.Gitea.NetworkURL != "" {
+		u, err := url.Parse(sv.Gitea.NetworkURL)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
+			u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery {
+			return sectionError(sectionServices, "Gitea network URL is not an HTTPS origin")
+		}
 	}
 	if sv.Dex != nil {
 		return sv.Dex.validate()

@@ -334,7 +334,7 @@ func TestUnitCIPullRequestGatesAndMainPublishes(t *testing.T) {
 	if gate.Name != "Quality gate" || gate.If != "always()" {
 		t.Errorf("the required check must report after any outcome: %q %q", gate.Name, gate.If)
 	}
-	for _, name := range []string{"plan", "unit", "accept", "native", "lab-suite", "fips-only", "parity", "coverage", "maps", "images", "server-image"} {
+	for _, name := range []string{"plan", "unit", "accept", "native", "lab-suite", "deployed", "fips-only", "parity", "coverage", "maps", "images", "server-image"} {
 		if !slices.Contains(gate.Needs, name) {
 			t.Errorf("the required check passes without %s", name)
 		}
