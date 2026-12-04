@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -66,6 +67,12 @@ func TestUnitVCSBridgeAddsPrivateSettingsWhenAttaching(t *testing.T) {
 		}
 	}
 	p, err := withVCSSettings(base, vcs, suite.PlatformDockerServices, file)
+	if runtime.GOOS == "windows" {
+		if !errors.Is(err, deployment.ErrLab) || !strings.Contains(err.Error(), "private (0600)") {
+			t.Fatalf("owner-only VCS settings cannot be verified on Windows: %v", err)
+		}
+		return
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
