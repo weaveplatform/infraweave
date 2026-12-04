@@ -35,14 +35,63 @@ gives each capability an availability state
 
 ## Decision
 
+### The testing decisions
+
+The maintainer's testing decisions, each restated as the rule it sets.
+The sections below apply them; a section cites a decision by its label.
+
+| Decision | Rule |
+|---|---|
+| D-A | A failed required check blocks a merge, with no exceptions. A red `main` is fixed before anything else merges. Pull requests merge by squash only. |
+| D-L | There is no merge queue. The ruleset requires a branch to be up to date with `main`, so a pull request's run tests exactly the tree that lands. That run is the only gating run. A push to `main` runs no tests: it publishes the landed run's selection maps, coverage baseline and Go caches, and checks the maps. |
+| D-P | Nothing reruns unchanged code on a schedule. A confirmed selection miss widens the plan's maps; it adds no rerun. The nightly keeps only what pull requests never run (the VCS providers, the newest tool releases and postgres-next), each only when something it covers changed. |
+| D-K | Every CI job restores Go's build and test cache from `main`, and `go test` skips any package whose code, files read and environment are unchanged. `infraweave-lab plan` covers only what the cache cannot see: feature scenarios, suites, images and FIPS. |
+| D-M | The coverage gate (95% in total, 90% per package) runs on every pull request. It merges the coverage of what the run ran with `main`'s baseline for everything it skipped. |
+| D-N | The FIPS shards run only when a change touches `go.mod` or `go.sum`, a package that imports a cryptographic package, or the build flags. |
+| D-O | The Windows and macOS unit jobs run the same packages as Linux, each on its own system's cache from `main`. |
+| D-R | The server and worker images are built with `-cover`. Each platform copies `GOCOVERDIR` out of its containers and pods before Down. The deployed suite on Docker services feeds a pull request's gate; the cloud suites and the VCS providers' nightly run feed `main`'s baseline when they run. |
+| D-E | One harness path per target. `TestAccFeatures` serves platform `containers` only and refuses `INFRAWEAVE_LAB_MANIFEST`; every run against a deployment manifest goes through `TestE2EFeatures`. `infraweave-lab` is the only acceptance entry point, and `make accept` calls `infraweave-lab run`. |
+| D-G | Dex is used only by onboarding: it signs the test user in to create the organization and the account, as a customer would. Scenarios on a deployed target authenticate with tenant key files only. Dex is a container in the `test/terraform/dockerservices` root. |
+| D-Y | One Dex serves every platform. Cloud onboarding uses the runner's Dex container, which the run's `cloudflared` tunnel exposes, and the cloud deployment trusts that issuer. No cloud root runs Dex. |
+| D-H | Scenarios create everything in the run space, `{space}`: the run space the manifest names on a deployed target, the top space on a process target. |
+| D-J | "Lab" names only the `infraweave-lab` tool and its runs. A suite is what a run runs; "platform" names only a suite's lab platform: `containers`, `dockerservices`, `kubecluster`, `vcs`, `aws`, `azure`, `google` or `multicloud`. The cloud roots live in `test/terraform/cloud`, the Docker services root in `test/terraform/dockerservices`, and the VCS providers' workflow is `vcs-lab.yml`. |
+| D-X | `test/deps` only starts dependencies. The deployment manifest's type and validation, the Kubernetes namespace rule, owner-label verification and the worker-hosting schema are in the public package `test/lab/deployment`. `test/deps` does not import `test/lab/suite`. |
+| D-U | Imports point one way: `internal/devtools/lab` may import `test/...`, and no package under `test/` imports `internal/devtools`. The GitHub App client is `test/lab/githubapp`. Lint enforces both. |
+| D-T | A migration ticket closes only when CI runs the new path and the same pull request deletes the old path and any parity job; every acceptance criterion is ticked with a link to the CI job that proves it; every required check is green on the merged commit; and the documentation, diagrams and ticket text match the code. |
+| D-Z | The cloud suites (`workers-<cloud>`, `workers-multicloud`, `federation-<cloud>`, `objectstore-cloud`, `kek-cloud`) run weekly, approved once per run, and are skipped when nothing they cover changed since their last pass. Before each release and on dispatch they always run. |
+| D-AA | `-shuffle` and `-count=1` run only in local full runs (`make test ALL=1`, `make gate`). CI never shuffles, so Go's test cache stays on. |
+| D-AB | The stress run stays: weekly and on dispatch, with no approval, skipped when nothing it covers changed since its last pass. |
+| D-C | The VCS and cloud cut-overs start only after the local cut-over has landed and `main` is green. |
+| D1 | Anything the plan cannot attribute selects everything. |
+| D4 | One selector, `infraweave-lab plan`, prints one plan with a reason for each entry. CI and developers use the same command. |
+| D5 | After a merge, `main` runs release-please and publishing, and no test. |
+| D6 | There is no documentation rule: a non-Go file selects what reads it. |
+| D7 | The deployed suite on Docker services runs on the pull requests the plan selects it for. The cloud suites run on D-Z's cadence. |
+| D8 | A missing prerequisite fails a suite unless its suite file declares that provider optional; an optional provider's skip is reported as skipped, never as passed. Bitbucket Data Center is the one optional provider. |
+| D9 | Tests read repository files only through `test/repofiles`, which records each read for the read map. |
+| D10 | Selection has no report-only period. Every confirmed miss is a selector bug. |
+| D11 | The unit tests run on Linux, macOS and Windows. |
+| D13 | Features are selected by file, through a coverage map recorded with one `GOCOVERDIR` per feature, and run in their partitions' jobs. A partition with nothing selected does not start. |
+| D14 | Suites and partitions are strict YAML files in `test/lab/suites`, read by `infraweave-lab` and the harness through the public package `test/lab/suite`. |
+| D15 | The one-time cloud roots keep remote, versioned, locked state in the AWS management account, and `infraweave-lab bootstrap <root>` applies them. |
+| D16 | The deployed-target scenarios on each cloud come first; the product proofs (the multicloud worker grant, federation) build on them. |
+| D17 | The plan diffs a pull request's head against its merge-base with `main`, using the maps recorded at that merge-base or the newest older ones. The run-everything list is closed. Build-tagged and OS-suffixed files count as their package. |
+| D19 | The real-cloud object store and KEK tests are the suites `objectstore-cloud` and `kek-cloud`. |
+| D20 | This record is amended in place. |
+| D21 | Locally, `make test` and `make accept` run the plan for the working tree against `origin/main`; `ALL=1` runs everything, and `make gate` always does. |
+| D22 | All test tooling is Go; Python baked into images stays. |
+| D23 | Every job's summary records its queue and run times. Larger runners are a separate decision. |
+| D26 | `docs/testing/` is the source of truth for each scenario's trigger, prerequisites, entry point and pass, skip and fail rules. |
+| D27 | A test's kind is its name's prefix, set by what it needs (below). |
+
 ### Test kinds
 
-A test's kind is what it needs to run:
+A test's kind is what it needs to run (D27):
 
 | Kind | Name | Needs | Runs on | On a pull request |
 |---|---|---|---|---|
-| Unit | `TestUnit<Name>` | nothing outside the test process | ubuntu, macOS and Windows | selected through the import graph |
-| Acceptance | `TestAcc<Name>` | only Docker on the runner: containers through testcontainers-go, the binary built from the checkout, and emulators | ubuntu only | native packages selected through the import graph; `TestAccFeatures`, on platform `containers`, selected per feature file |
+| Unit | `TestUnit<Name>` | nothing outside the test process | ubuntu, macOS and Windows | every package, on Go's test cache from `main`, which skips a package whose inputs are unchanged |
+| Acceptance | `TestAcc<Name>` | only Docker on the runner: containers through testcontainers-go, the binary built from the checkout, and emulators | ubuntu only | native packages as unit packages are, on the cache; `TestAccFeatures`, on platform `containers`, per feature file the plan selects |
 | End-to-end | `TestE2E<Name>` | infrastructure `infraweave-lab` provisions, or a live service | ubuntu only | only a suite whose platform runs entirely on the runner, when the plan selects it |
 
 The kind belongs to the test function, not the package. A guard test,
@@ -55,43 +104,48 @@ and an end-to-end suite `-run '^TestE2E'`.
   subprocess it did not build in the test. It never skips for a missing
   dependency.
 - **Native acceptance.** A `TestAcc` function beside the code, such as a
-  contract suite or `TestAccCaptures`, is selected through the import graph
-  into the plan's `acc` section. `infraweave-lab run native [--plan
-  plan.json]` runs them as one suite of kind `packages`, every package
-  without a plan and the plan's `acc` section with one.
+  contract suite or `TestAccCaptures`. `infraweave-lab run native` runs
+  every one as one suite of kind `packages`, on the cache, so Go runs only
+  the packages whose inputs changed.
 - **Feature acceptance.** `TestAccFeatures` runs the godog features for
   suites on platform `containers` only, against the process target, and
-  the plan selects it per feature file. Each suite file declares its
-  platform and Terraform roots (`platform:`, `roots:`; UNIT-01 #1034).
+  the plan selects it per feature file. It refuses to start when
+  `INFRAWEAVE_LAB_MANIFEST` is set (D-E). Each suite file declares its
+  platform and Terraform roots (`platform:`, `roots:`).
 - **End-to-end.** A `TestE2E` test runs against a platform `infraweave-lab`
   provisions, or a live service. It fails, and never skips, when a
   prerequisite is missing; a provider its suite file declares optional is
-  reported as skipped, never as passed. Every suite on any platform
+  reported as skipped, never as passed (D8). Every suite on a platform
   other than `containers` (`dockerservices`, `kubecluster`, `vcs` and the
   clouds) runs the same feature files through `TestE2EFeatures`, whether
-  its server is a process from the build or a deployed image, and a
-  missing lab prerequisite fails it. LAB-04 #1023 adds the process-target
-  entry point and ACC-02 #1045 the deployed one. Where a suite runs
-  depends on its platform:
+  its server is a process from the build or a deployed image. Where a
+  suite runs depends on its platform:
   - a suite whose platform runs entirely on the runner (`dockerservices`,
     `kubecluster`, or the `deployed` suite on Docker services) runs on a
-    pull request when the plan selects it, and always in the merge queue;
+    pull request when the plan selects it;
   - a suite that needs outside infrastructure (managed clouds, live VCS
-    providers, real buckets and keys) never runs on a pull request or in
-    the merge queue. It runs on its own cadence: the VCS providers and
-    `objectstore-cloud` nightly, and `kek-cloud` and the cloud platforms
-    weekly, approved once per run, and before each release.
+    providers, real buckets and keys) never runs on a pull request. The
+    VCS providers run nightly when something they cover changed;
+    `objectstore-cloud`, `kek-cloud` and the cloud platforms run weekly,
+    approved once per run, when something they cover changed, and always
+    before each release and on dispatch (D-Z).
 
   The end-to-end tests are `TestE2E<Provider>Lab`, each VCS provider's
-  source contract (LAB-08 #1027); the real-cloud object store, KEK and
-  signer tests, as LAB-16 #1059 names them; and `TestE2EFeatures`, which
-  runs the feature files for every suite not on `containers`.
+  source contract; the real-cloud object store, KEK and signer tests
+  (`TestE2ES3Cloud`, `TestE2EGCSCloud`, `TestE2EAzureBlobCloud` and the
+  `TestE2E…Live` KEK and signer tests); and `TestE2EFeatures`, which runs
+  the feature files for every suite not on `containers`.
 
 ### Unit tests
 
 - Standard library plus `go-cmp`; no assertion library. Table-driven, with
   hand-written fakes behind narrow interfaces.
-- Always `-race -shuffle=on -count=1` (the existing `make test`).
+- Always `-race`, and otherwise only the flags Go's test cache accepts
+  (`-run`, `-coverprofile`, `-timeout`, `-v`): `-count=1` and `-shuffle`
+  turn the cache off for the whole run (D-K). Only the local full runs,
+  `make test ALL=1` and `make gate`, add `-count=1 -shuffle=on`, so a
+  full run still shows a test that depends on order; CI never shuffles
+  (D-AA).
 - Time comes from an injected clock (`internal/clock`, indicative; decision
   0004 owns placement). Code that waits uses `testing/synctest`, so timers,
   backoff and lease expiry run in virtual time.
@@ -134,7 +188,7 @@ once per container, so cases run in parallel without sharing rows.
 **The object store contract against emulators.** The suite covers decision
 0005's contract: put, get, head, delete, multipart, checksums, signed URLs
 and lifecycle. The emulators cover most of it; what one cannot show runs
-against the real service in the nightly cloud job (below). Capabilities are
+against the real service in the `objectstore-cloud` suite (below). Capabilities are
 as each project documents them at RustFS 1.0.4, fake-gcs-server 1.56.1 and
 Azurite 3.37.0:
 
@@ -142,12 +196,12 @@ Azurite 3.37.0:
 |---|---|---|---|
 | [RustFS](https://github.com/rustfs/rustfs) (Apache-2.0; 1.0.0 released 2026-09-16) | `s3` | Object put, get, head and delete; multipart create, upload, complete and abort; presigned `GET` and `PUT`; SHA-256 checksum validation on `PutObject` and on multipart uploads; each checked by its s3-tests lane ([S3 compatibility matrix](https://github.com/rustfs/rustfs/blob/main/docs/architecture/s3-compatibility-matrix.md)) | Checksums on POST-form uploads do not yet pass, which infraweave does not use. AWS KMS server-side encryption and EKS Pod Identity credentials exist only on AWS |
 | [fake-gcs-server](https://github.com/fsouza/fake-gcs-server) (BSD-2-Clause) | `gcs` | Media, multipart and resumable uploads, compose, delete, and verification of a declared MD5 or CRC32C (`fakestorage/upload.go`) | It accepts signed URLs without validating their signature, expiry, method or signed `Content-Length` ([README](https://github.com/fsouza/fake-gcs-server#using-with-signed-urls)), so the expired, altered, other-method and oversized URL cases run only against GCS. It has no IAM `signBlob`, so in CI the driver signs with a test service-account key, and the keyless path runs only against GCS |
-| [Azurite](https://github.com/Azure/Azurite) (MIT) | `azureblob` | Block blobs with Put Block and Put Block List, account and service SAS, CRC-64 transactional checksums, and OAuth bearer tokens over HTTPS (`--oauth basic`) ([support matrix](https://github.com/Azure/Azurite#support-matrix)) | User delegation SAS, which the driver signs, is implemented in Azurite's source (`ServiceHandler.getUserDelegationKey`, `BlobSASAuthenticator`) but absent from its support matrix, and issue [#2420](https://github.com/Azure/Azurite/issues/2420) reports the key call failing. At `basic`, Azurite checks a token's issuer, audience and expiry but not its signature. So in CI the driver signs service SAS with Azurite's account key, which Azurite verifies with the SAS's permissions and expiry, a unit test covers the delegation key's reuse, and user delegation SAS runs against Azure nightly |
+| [Azurite](https://github.com/Azure/Azurite) (MIT) | `azureblob` | Block blobs with Put Block and Put Block List, account and service SAS, CRC-64 transactional checksums, and OAuth bearer tokens over HTTPS (`--oauth basic`) ([support matrix](https://github.com/Azure/Azurite#support-matrix)) | User delegation SAS, which the driver signs, is implemented in Azurite's source (`ServiceHandler.getUserDelegationKey`, `BlobSASAuthenticator`) but absent from its support matrix, and issue [#2420](https://github.com/Azure/Azurite/issues/2420) reports the key call failing. At `basic`, Azurite checks a token's issuer, audience and expiry but not its signature. So in CI the driver signs service SAS with Azurite's account key, which Azurite verifies with the SAS's permissions and expiry, a unit test covers the delegation key's reuse, and user delegation SAS runs against Azure in `objectstore-cloud` |
 | local disk | `fs` | Everything; it is infraweave's own | none |
 
 A case the emulator cannot decide is skipped on that emulator by name, with
 the reason, and `TestUnitObjectstoreGaps` fails when a skipped case has no
-counterpart in the nightly cloud job. A case the service itself cannot
+counterpart in `objectstore-cloud`. A case the service itself cannot
 bind, such as a SHA-256 in a Cloud Storage or Azure signed URL, is skipped
 everywhere, and the reason names where the contract checks it instead.
 
@@ -157,10 +211,34 @@ everywhere, and the reason names where the contract checks it instead.
   `test/acceptance/features/<area>/<topic>.feature` with `Strict: true`
   for suites on platform `containers`, against the process target.
   `TestE2EFeatures` runs the same feature files for suites on every other
-  platform, against a process from the build or a deployed image.
+  platform, against a process from the build or a deployed image, and is
+  the only test that reads a deployment manifest: `TestAccFeatures`
+  refuses to start when `INFRAWEAVE_LAB_MANIFEST` is set (D-E).
   Steps that drive the API use the SDK, `pkg/sdk`
   ([0001](0001-rest-first-spacelift-surface.md)), so every scenario also
   exercises it.
+- **One entry point.** `infraweave-lab` starts every acceptance run,
+  locally and in CI: `make accept` calls `infraweave-lab run`, and no
+  workflow or Make target runs `go test ./test/acceptance` or a cloud
+  test directly (D-E).
+- **Tenants and sign-in on a deployed target.** Onboarding creates the
+  deployed platform's organization, account and tenants through the
+  public API, as a customer would: Dex, the OIDC provider of
+  `infraweave-lab`'s runs, signs the test user in for it. Dex runs as a
+  container in the `test/terraform/dockerservices` root on the runner; a
+  cloud deployment reaches the same container through the run's
+  `cloudflared` tunnel and trusts it as an issuer, and no cloud root runs
+  Dex (D-Y). Onboarding writes each
+  tenant's API key to a private file that the manifest names. Scenarios
+  on a deployed target authenticate with those key files only; none
+  signs in through Dex, seeds data through SQL or holds the operator key
+  (D-G).
+- **The run space.** A scenario creates everything inside the run space,
+  which feature files write as `{space}`: on a deployed target, the run
+  space the manifest's `platform.runSpace` names; on the process target,
+  the top space. Every name a scenario creates carries a per-scenario
+  prefix, so concurrent scenarios on one deployment never share a space
+  or a pool (D-H).
 - **Layout.** An area's steps live in `test/acceptance/internal/steps/<area>`,
   beside its `features/<area>/` directory, and its `Register` adds them to
   every scenario. `test/acceptance/internal/harness` runs the scenarios
@@ -170,12 +248,23 @@ everywhere, and the reason names where the contract checks it instead.
   harness imports none; depguard's `acceptance-areas` rule holds both.
   The containers come from `test/deps`, which the tests beside the code
   share and which imports nothing of the suite (`test-deps`).
+- **Layering.** `test/deps` only starts dependencies and does not import
+  `test/lab/suite` (D-X). The deployment manifest's type and validation,
+  the Kubernetes namespace rule, owner-label verification and the
+  worker-hosting schema are in the public package `test/lab/deployment`,
+  which `infraweave-lab` writes through and the harness reads through.
+  `internal/devtools/lab` may import packages under `test/`; no package
+  under `test/` imports `internal/devtools`, and the GitHub App client
+  both use is `test/lab/githubapp` (D-U). depguard enforces both rules.
 - **The binary under test.** The harness builds `cmd/infraweave` once with
   `-cover -covermode=atomic` and runs it as a subprocess with `GOCOVERDIR`
   set to `cover/accept`, so `infraweave serve`, `scheduler`, `launcher` and `runner` all
   contribute coverage to the merge. In-process servers are not used for
   acceptance: they would skip flag parsing, config decoding and signal
-  handling.
+  handling. The server and worker images a deployed suite runs are built
+  with `-cover` too, and each platform copies `GOCOVERDIR` out of its
+  containers and pods before Down, so a deployed run's coverage joins the
+  merge (D-R).
 - **Isolation.** Each scenario gets a fresh database (template copy),
   object storage of its own (an `fs` root, or with `@objectstore` a RustFS
   bucket its servers reach through the `s3` driver) and its own
@@ -300,7 +389,9 @@ everywhere, and the reason names where the contract checks it instead.
   triaged as a product defect or a harness assumption, with its evidence.
   `make accept-stress PARTITION=runs` runs a partition under the stress,
   by default `refuse=0.2,latency=500ms,cpus=0.5`. Stress is a further run
-  of a partition, not a partition of its own.
+  of a partition, not a partition of its own. The `stress` job runs it
+  weekly and on dispatch, with no approval, and the weekly run is skipped
+  when nothing it covers changed since its last pass (D-AB).
 
 ### Docker: skip locally, never in CI
 
@@ -456,7 +547,7 @@ decision 0009 as `TestUnitPolicyLibrary`.
 | Unit tests use virtual time | `internal/clock` and `testing/synctest` |
 | An acceptance scenario reaches a server's timer without waiting for it: time passes for one run, worker, stack's state versions or upload by moving its timestamps back, and for a signed URL by signing its token again with an earlier expiry, and the periodic task that reads them falls due | review; the runs and state steps age a run's, worker's, stack's versions' or upload's rows, and sign a URL's token again under the scenario's keyring, since a real server's clock cannot be moved |
 | A stopped server's state locks are seeded directly | `state/force_unlock.feature` seeds lock rows: a live run releases its locks when its terminal event is read, so no live path leaves one for a task to break; the former holder's writable phase is arranged to reach the broken-lock checks |
-| No test depends on order | `-shuffle=on`; godog runs scenarios in random order with a printed seed |
+| No test depends on order | `-shuffle=on` in every local full run (`make test ALL=1`, `make gate`), which bypasses the cache, and never in CI (D-AA); godog runs scenarios in random order with a printed seed on every run |
 | No shared mutable state across scenarios | per-scenario database, bucket prefix and server |
 | No network beyond the containers | Terraform, OpenTofu and providers come from checksummed caches; Gitea serves raw Git; provider fakes send signed HTTP deliveries and record feedback |
 | A failing scenario leaves evidence | the harness writes the server's and launcher's logs and the database dump of that scenario to `test/acceptance/out/<scenario>/`, uploaded as a CI artefact on failure |
@@ -467,89 +558,144 @@ coverage it would contribute is not waived.
 
 ### Coverage
 
-- Unit coverage comes from each OS job; acceptance coverage from every
-  partition, the native suite and the local platform suites. The merge
-  queue runs everything on the merge commit, and there `make cover`
-  merges them with `go tool covdata` and enforces `.testcoverage.yml`:
-  95% in total, 90% per package. A pull request runs only its selected
-  set and enforces no coverage gate.
-- The queue's run also records one `GOCOVERDIR` per feature and each
-  test's repository reads. Main publishes them, keyed by commit, as the
-  coverage and read maps the selector reads.
-- Exclusions cover `cmd/`, `tools/` and generated code only: the strict
-  servers under `internal/platform/gen/`, the worker protocol client in
-  `internal/agent/wire/`, `pkg/client/` and the `App` stubs in
+- **What feeds it.** Unit coverage comes from each system's job, and
+  acceptance coverage from every partition, the native suite, the
+  runner-local suites and the `deployed` suite. Unit and native packages
+  write `-coverprofile`, which Go's test cache replays for a package it
+  skips; feature and suite runs write `GOCOVERDIR`.
+- **On every pull request (D-M).** `coverage` merges what the run
+  produced with `main`'s baseline for everything the run skipped: each
+  feature and suite the plan left out keeps the coverage it recorded when
+  it last ran. `make cover` merges them with `go tool
+  covdata` and enforces `.testcoverage.yml`: 95% in total, 90% per
+  package. A pull request whose plan selects everything needs no
+  baseline.
+- **The baseline.** The baseline holds one entry per unit system, per
+  feature and per suite. A run replaces the entries of what it ran; a
+  deleted feature or suite drops out. A push to `main` publishes the
+  landed pull request's merged coverage as `main`'s new baseline, beside
+  the selection maps, keyed by the commit. A plan that finds no baseline
+  at its merge-base, or within its 50 first parents, selects everything,
+  so a run without a baseline is a complete run.
+- **Deployed and cloud runs (D-R).** The server and worker images are
+  built with `-cover`. Each lab platform copies `GOCOVERDIR` out of its
+  containers and pods before Down, and the run's coverage joins the merge
+  like a process run's. The `deployed` suite on Docker services runs on
+  the pull requests that select it and feeds their gate. The cloud suites
+  and the VCS providers' nightly run feed `main`'s baseline when they
+  run.
+- **FIPS.** The FIPS shards run the same tests under a stricter runtime,
+  so their coverage adds nothing and is not merged.
+- **Exclusions** cover `cmd/`, `tools/` and generated code only: the
+  strict servers under `internal/platform/gen/`, the worker protocol
+  client in `internal/agent/wire/`, `pkg/client/` and the `App` stubs in
   `pkg/flows/app/`. Adding one needs an amendment to this record.
 - Unreachable defensive branches are removed, not excluded.
 
 ### Selection
 
 The [test strategy](../../testing/README.md#selection) records the
-selection model scenario by scenario; these are its rules.
+selection model scenario by scenario; these are its rules. A test whose
+inputs did not change is not run again.
 
-- **One selector.** `infraweave-lab plan` diffs the pull request's head
-  against its merge-base with `main` and prints one plan: unit packages,
-  native `TestAcc` packages in its `acc` section, feature files, the
-  end-to-end suites that run on the runner, and images, each with its
-  reason. No end-to-end suite that needs outside infrastructure is ever in
-  a pull request's plan. CI fans out from the plan, and `make test` and `make accept`
+- **Go's cache first (D-K).** Every CI job restores Go's build and test
+  cache from `main` for its own system. `go test` skips a package whose
+  test binary, the files its tests opened and the environment variables
+  they read are unchanged, and replays its result and coverage. That
+  decides every unit package and every native `TestAcc` package, on every
+  system (D-O). Go keys an opened file by its size and modification
+  time, not its content, so CI sets each checked-out file's modification
+  time to the time of the last commit that changed it; with the checkout's
+  own times, every test that opens a file would run again.
+- **One selector for the rest (D4).** `infraweave-lab plan` covers what
+  the cache cannot see: the feature files `TestAccFeatures` runs, the
+  suites, the images and FIPS. It diffs the pull request's head against
+  its merge-base with `main`, reads the maps recorded at that merge-base
+  or the newest older ones (D17), and prints one plan with a reason for
+  each entry. CI fans out from the plan, and `make test` and `make accept`
   run it for a working tree against `origin/main`; `ALL=1` runs
-  everything, and `make gate` always does.
-- **Go packages.** A changed Go file selects its package and every
-  package that imports it; build-tagged and OS-suffixed files count as
-  their package. Unit tests and native `TestAcc` suites select alike.
-- **Features.** Main's coverage map records which packages each feature
-  covers. A changed package selects those features, and a changed feature
-  file or step package selects its own. Selected features run in their
-  partitions' jobs, and a partition with nothing selected does not start.
-- **Other files.** A non-Go file selects the packages whose tests read it,
-  as the read map records. Tests read repository files only through one
-  helper, which records each read; forbidigo rejects `os.ReadFile`,
-  `os.Open` and `os.DirFS` on paths outside the package in `_test.go`
-  files. A diagram-only change runs docscheck. A path no test reads
-  selects nothing.
-- **Everything.** `go.mod`, `go.sum`, the `Makefile`, the workflows,
-  `.golangci.yml`, `.testcoverage.yml`, the suite files, the selector and
-  the maps select everything when they change or are missing, and so does
-  anything the plan cannot attribute.
-- **Misses.** The merge queue reports each test that failed outside the
-  pull request's selection; each one is a selector bug. Selection has no
-  report-only period.
+  everything, and `make gate` always does (D21).
+- **Features (D13).** Main's coverage map records which packages each
+  feature covers. A changed package selects those features, and a changed
+  feature file or step package selects its own. Selected features run in
+  their partitions' jobs, and a partition with nothing selected does not
+  start.
+- **Other files (D6, D9).** Tests read repository files only through
+  `test/repofiles`, which records each read; forbidigo rejects
+  `os.ReadFile`, `os.Open` and `os.DirFS` in test code. A package whose
+  tests read a changed file runs again through the cache. A file the
+  acceptance test binary read selects every feature, as the read map
+  records. A diagram-only change reruns docscheck, whose tests read the
+  diagrams. A path nothing reads selects nothing.
+- **Suites.** A suite whose platform runs on the runner is selected when
+  it runs a selected feature, or when its suite file, a listed root or its
+  platform package changes. A suite that needs outside infrastructure is
+  never selected.
+- **FIPS (D-N).** The FIPS shards run only when a change touches `go.mod`
+  or `go.sum`, a package that imports a `crypto/...` or
+  `golang.org/x/crypto/...` package directly, or the build flags (the
+  `Makefile`, the workflows). They then run the same selection as their
+  non-FIPS jobs.
+- **Everything (D1, D17).** `go.mod`, `go.sum`, the `Makefile`, the
+  workflows, `.golangci.yml`, `.testcoverage.yml`, the suite files, the
+  selector and the maps select everything when they change or are
+  missing, and so does anything the plan cannot attribute. Everything is
+  every feature, every runner-local suite, every image and every FIPS
+  shard; Go's cache still decides the packages.
+- **Misses (D10, D-P).** Selection has no report-only period. When a job
+  of a pull request fails, `infraweave-lab misses` runs each failed
+  feature and suite again on the pull request's base. One that fails on
+  the base too is a confirmed miss of an earlier change: `main` is red and
+  is fixed before anything else merges (D-A), and the paths of the change
+  that broke it join that feature's entry in the maps `main` publishes
+  next, so the plan selects it when they change again. Nothing reruns on a
+  schedule to look for misses.
 
 ### CI
 
 What runs where and when, scenario by scenario, is in
-[the test strategy](../../testing/README.md#what-runs-where). A GitHub
-merge queue gates every merge: it groups up to three pull requests, runs
-the full suite on the merge commit, and splits the group when it fails.
-A maintainer adds each pull request to the queue, dependency updates
-included; nothing merges on its own. Push to `main` runs only
-release-please, publishing and the map refresh from the queue's run.
+[the test strategy](../../testing/README.md#what-runs-where).
 
-| Job | Runner | Runs | Pull request | Merge queue | Required |
-|---|---|---|---|---|---|
-| `unit` | `ubuntu-latest`, `macos-latest`, `windows-latest` | `make test` | selected packages | every package | yes |
-| `accept-<partition>` | `ubuntu-latest` | `infraweave-lab run <partition>` for `core`, `identity`, `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials`, `runs` and `integrations` | selected features | every scenario | yes |
-| `accept-native` | `ubuntu-latest` | `infraweave-lab run native --plan plan.json`, a suite of kind `packages`: every `TestAcc` but `TestAccFeatures`, captures and contract suites included | the plan's `acc` section | every package | yes |
-| local platform suites | `ubuntu-latest` | `infraweave-lab run policies` on `dockerservices` and `run kubernetes` on `kubecluster`: `TestE2EFeatures` against servers from the build, end-to-end suites on the runner | when selected | both | yes |
-| `deployed` | `ubuntu-latest` | `infraweave-lab run deployed`: `TestE2EFeatures` runs the `@target:deployed` features against the server image on `dockerservices` | when selected | yes | yes |
-| `provider-parity` | `ubuntu-latest` | `specref provider-parity` and `TestAccProvider`; the job joins the gate when the provider exists in `weaveplatform/terraform-provider-infraweave` ([0001](0001-rest-first-spacelift-surface.md)) | when selected | yes | yes |
-| `parity` | `ubuntu-latest` | `make verify-parity` and the state check | decided in #1034 | yes | yes |
-| `fips-unit`, `fips-native` and `fips-<partition>` | `ubuntu-latest` | the same tests with the binary under test built with `GOFIPS140=certified` and every process run with `GODEBUG=fips140=only` ([0013](0013-secrets-at-rest.md#fips-140-3)) | as the non-FIPS selection | every shard | yes, through `fips-only` |
-| `fips-only` | `ubuntu-latest` | stable required aggregate: every shard the plan or the queue names must pass on the exact tested source | yes | yes | yes |
-| `console` | `ubuntu-latest` | `npm ci`, `tsc --strict`, ESLint, Vitest with its coverage thresholds and the production build in `web/console/`; the job joins the gate when `web/console/` exists ([0023](0023-console.md)) | when selected | yes | yes |
-| `console-e2e` | `ubuntu-latest` | the Playwright journeys against a real `infraweave all` built with `-cover`; the job joins the gate when `web/console/` exists ([0023](0023-console.md)) | when selected | yes | yes |
-| `coverage` | `ubuntu-latest` | `make cover` over every job above except `fips-only` and `console`, whose TypeScript coverage has its own thresholds | no | yes | yes |
-| `postgres-next` | `ubuntu-latest`, scheduled nightly | the `sqltest` suites, `queuetest`, `core` and `identity` on the next PostgreSQL major, its beta or release candidate until it is generally available ([0005](0005-persistence-postgresql.md#engine-and-versions)), selected by `INFRAWEAVE_POSTGRES=next` | no | no | no |
-| `stress` | `ubuntu-latest`, scheduled weekly and on demand | `make accept-stress` on `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and `runs`, reporting the relay's refusals and uploading a failed scenario's evidence | no | no | no |
-| `objectstore-cloud` | `ubuntu-latest`, scheduled nightly | `infraweave-lab run objectstore-cloud`: the `TestE2E` object store tests, `objectstoretest` against real Amazon S3, Google Cloud Storage and Azure Blob Storage | no | no | no |
-| `kek-cloud` | `ubuntu-latest`, scheduled weekly and before each release, approved once per run | `infraweave-lab run kek-cloud`: the `TestE2E` KEK and signer tests against AWS KMS, Cloud KMS and Key Vault | no | no | no |
-| `vendors-upstream` | `ubuntu-latest`, scheduled nightly | `indextest` against HashiCorp's, OpenTofu's, Terragrunt's and kubectl's real release indexes, which every pull request runs against fixtures recorded from them | no | no | no |
-| `vcs-lab` | `ubuntu-latest`, scheduled nightly | `infraweave-lab run vcs` per provider: `TestE2E<Provider>Lab` through `sourcetest`, and the `@vcs-lab` scenarios through `TestE2EFeatures` against GitHub, GitLab, Bitbucket Cloud, Bitbucket Data Center and Azure DevOps repositories created for the run and destroyed after it | no | no | no |
-| cloud suites | `ubuntu-latest`, scheduled weekly and before each release, approved once per run | `infraweave-lab run` for `workers-aws`, `workers-azure`, `workers-google`, `workers-multicloud` and `federation-<cloud>` | no | no | no |
-| map drift | `ubuntu-latest`, scheduled nightly | `infraweave-lab maps check`: fails when main's newest coverage and read maps are more than a day older than main, or have no entry for a tested package or a feature file of main's tree | no | no | no |
-| miss report | `ubuntu-latest`, in a merge queue run with a failed job | `infraweave-lab misses`: each failed package or feature that no grouped pull request's plan selected, in the job summary and as a `selector-miss` issue | no | no | no |
-| `timings` | `ubuntu-latest`, last in `quality-gate.yml` and `nightly.yml` | each job's queue and run time, in the run's summary | no | no | no |
+- **The gate (D-A, D-L).** The default branch's ruleset requires
+  `Quality gate` and `✅ Validate PR Title` and a branch up to date with
+  `main`, so a pull request's run tests exactly the tree that lands, and
+  that run is the only gating run. There is no merge queue. A failed
+  required check blocks the merge, with no exceptions, and a red `main` is
+  fixed before anything else merges. A maintainer merges each pull
+  request by squash, dependency updates included; nothing merges on its
+  own.
+- **A push to `main`** runs no tests. It runs release-please and the
+  publishing it calls, and `publish`, which takes the landed pull
+  request's last passing run on a tree equal to the pushed commit's and
+  publishes, keyed by that commit: the selection maps, the coverage
+  baseline and the Go build and test caches of each system (D5, D-L).
+  It then runs `infraweave-lab maps check` on the maps it published.
+
+| Job | Runner | Runs | Pull request | Required |
+|---|---|---|---|---|
+| `plan` | `ubuntu-latest` | `infraweave-lab plan --head <merge commit>`: the features, suites, images and FIPS the change selects | always | yes |
+| `unit` | `ubuntu-latest`, `macos-latest`, `windows-latest` | `make test` on the system's cache from `main` | every package; the cache skips the unchanged | yes |
+| `accept-<partition>` | `ubuntu-latest` | `infraweave-lab run <partition>` for `core`, `identity`, `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials`, `runs` and `integrations` | selected features | yes |
+| `accept-native` | `ubuntu-latest` | `infraweave-lab run native`, a suite of kind `packages`: every `TestAcc` but `TestAccFeatures`, captures and contract suites included, on the cache | every package; the cache skips the unchanged | yes |
+| `lab-suite` | `ubuntu-latest` | `infraweave-lab run policies` on `dockerservices` and `run kubernetes` on `kubecluster`: `TestE2EFeatures` against servers from the build | when selected | yes |
+| `deployed` | `ubuntu-latest` | `infraweave-lab run deployed`: `TestE2EFeatures` runs the `@target:deployed` features against the server image on `dockerservices` | when selected | yes |
+| `provider-parity` | `ubuntu-latest` | `specref provider-parity` and `TestAccProvider`; the job joins the gate when the provider exists in `weaveplatform/terraform-provider-infraweave` ([0001](0001-rest-first-spacelift-surface.md)) | when selected | yes |
+| `parity` | `ubuntu-latest` | `make verify-parity` and the state check | when the plan selects everything | yes |
+| `fips-unit`, `fips-native` and `fips-<partition>` | `ubuntu-latest` | the same tests with the binary under test built with `GOFIPS140=certified` and every process run with `GODEBUG=fips140=only` ([0013](0013-secrets-at-rest.md#fips-140-3)) | when the plan selects FIPS, as the non-FIPS selection | yes, through `fips-only` |
+| `fips-only` | `ubuntu-latest` | stable required aggregate: every shard the plan names must pass on the exact tested source | yes | yes |
+| `console` | `ubuntu-latest` | `npm ci`, `tsc --strict`, ESLint, Vitest with its coverage thresholds and the production build in `web/console/`; the job joins the gate when `web/console/` exists ([0023](0023-console.md)) | when selected | yes |
+| `console-e2e` | `ubuntu-latest` | the Playwright journeys against a real `infraweave all` built with `-cover`; the job joins the gate when `web/console/` exists ([0023](0023-console.md)) | when selected | yes |
+| `coverage` | `ubuntu-latest` | `make cover` over every job above except `fips-only` and `console`, whose TypeScript coverage has its own thresholds, merged with `main`'s baseline for what the run skipped | yes | yes |
+| miss report | `ubuntu-latest`, in a pull request run with a failed job | `infraweave-lab misses`: each failed feature or suite run again on the base; a confirmed miss in the job summary and as a `selector-miss` issue | when a job fails | no |
+| `timings` | `ubuntu-latest`, last in `quality-gate.yml` and `nightly.yml` | each job's queue and run time, in the run's summary | yes | no |
+| `publish` | `ubuntu-latest`, on a push to `main` | the landed run's selection maps, coverage baseline and Go caches, keyed by the commit; then `infraweave-lab maps check` on what it published | no | no |
+| `postgres-next` | `ubuntu-latest`, nightly when the store packages or the next major's image changed | the `sqltest` suites, `queuetest`, `core` and `identity` on the next PostgreSQL major, its beta or release candidate until it is generally available ([0005](0005-persistence-postgresql.md#engine-and-versions)), selected by `INFRAWEAVE_POSTGRES=next` | no | no |
+| `vendors-upstream` | `ubuntu-latest`, nightly when a release index changed | `indextest` against HashiCorp's, OpenTofu's, Terragrunt's and kubectl's real release indexes, which every pull request runs against fixtures recorded from them | no | no |
+| `vcs-lab` | `ubuntu-latest`, nightly when something the `vcs` suite covers changed | `infraweave-lab run vcs` per provider: `TestE2E<Provider>Lab` through `sourcetest`, and the `@vcs-lab` scenarios through `TestE2EFeatures` against GitHub, GitLab, Bitbucket Cloud, Bitbucket Data Center and Azure DevOps repositories created for the run and destroyed after it | no | no |
+| `stress` | `ubuntu-latest`, weekly when something it covers changed since its last pass, and on dispatch; no approval | `infraweave-lab run --stress` on `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and `runs`, reporting the relay's refusals and uploading a failed scenario's evidence | no | no |
+| `objectstore-cloud` | `ubuntu-latest`, weekly when something it covers changed since its last pass, approved once per run; always before each release and on dispatch | `infraweave-lab run objectstore-cloud`: the `TestE2E` object store tests, `objectstoretest` against real Amazon S3, Google Cloud Storage and Azure Blob Storage | no | no |
+| `kek-cloud` | `ubuntu-latest`, as `objectstore-cloud` | `infraweave-lab run kek-cloud`: the `TestE2E` KEK and signer tests against AWS KMS, Cloud KMS and Key Vault | no | no |
+| cloud suites | `ubuntu-latest`, as `objectstore-cloud` | `infraweave-lab run` for `workers-aws`, `workers-azure`, `workers-google`, `workers-multicloud` and `federation-<cloud>` | no | no |
 
 Each `accept-<partition>` job takes the scenarios its tags select:
 
@@ -567,11 +713,12 @@ Each `accept-<partition>` job takes the scenarios its tags select:
 
 - **`fips-only` and coverage.** Its children run the same tests as the jobs above
   under a stricter runtime, so their coverage adds nothing and is not merged.
-  Native/component/capture acceptance uses `make accept-native FIPS=1`;
-  scenario jobs use explicit `make accept FIPS=1 PARTITION=...` selectors.
+  The native shard runs `infraweave-lab run native --fips` and each
+  scenario shard `infraweave-lab run <partition> --fips` with the plan's
+  features.
   The matrix comes from the suite files through `infraweave-lab`, plus one
-  native job, narrowed on a pull request to the plan's selection. The
-  aggregate is an `infraweave-lab` command.
+  native job, narrowed to the plan's selection. The aggregate is an
+  `infraweave-lab` command.
   The unit prerequisite seeds the incremental certified compiler cache; each
   suite retains independent cache saves, bounded progress and failed-scenario
   evidence. The always-run aggregate rejects failed, cancelled, skipped or
@@ -583,7 +730,7 @@ Each `accept-<partition>` job takes the scenarios its tags select:
   such as a cloud's or a provider's secret, a quota or a tunnel, fails and
   never skips, unless its suite file declares that provider optional. An
   optional provider's skip is reported as skipped, never as passed.
-  Bitbucket Data Center is the one optional provider.
+  Bitbucket Data Center is the one optional provider (D8).
 - **The cloud object store suite**
   ([test strategy](../../testing/objectstore-kek-cloud.md)).
   - **Credentials.** GitHub's OIDC token is federated to an AWS IAM role, a
@@ -610,20 +757,22 @@ Each `accept-<partition>` job takes the scenarios its tags select:
 - **The KEK suite.** `kek-cloud` runs the `TestE2E` KEK and signer tests
   (the `gcpkms` and `azurekv` KEK providers, RSA included, and the
   `awskms`, `gcpkms` and `azurekv` signers) against the keys the
-  `kek/<cloud>` roots hold, weekly and before each release, each run
+  `kek/<cloud>` roots hold, on the cloud suites' cadence (D-Z), each run
   approved once by a maintainer, with failures reported as the object
   store suite's are.
 - **The cloud suites** ([test strategy](../../testing/managed-cloud-platform.md)).
   Each deploys the platform scenario and its worker pools in the cloud's
   dedicated account, runs the `@target:deployed` features against it, and
-  destroys everything with owner readback. They need the one-time roots,
-  whose state is remote and which `infraweave-lab bootstrap` applies
-  ([bootstrap](../../testing/bootstrap.md)).
+  destroys everything with owner readback. Onboarding signs in through
+  the runner's Dex over the run's tunnel (D-Y). They need the one-time roots
+  under `test/terraform/cloud`, whose state is remote and which
+  `infraweave-lab bootstrap` applies (D15;
+  [bootstrap](../../testing/bootstrap.md)).
 
-- **The VCS lab job.**
+- **The `vcs-lab` job.**
   - **Repositories.** A Terraform root per provider under
     `test/terraform/vcs/` creates, for each run, two private repositories
-    named `infraweave-lab-<Unix time>-<run>`. A script pushes one fixed
+    named `infraweave-lab-<Unix time>-<run>`. The `vcs` platform pushes one fixed
     history to each: a base commit no ref points at, an annotated tag,
     `main`'s head and a second branch. Every date in it is fixed, so its
     commit hashes are constants the tests compare against. The
@@ -638,20 +787,21 @@ Each `accept-<partition>` job takes the scenarios its tags select:
       them on every tier.
 
     The job destroys everything when the run ends, pass or fail. Before
-    applying, it deletes any hosted lab repository more than a day old,
+    applying, it deletes any hosted test repository more than a day old,
     reading the age from the name, since Azure DevOps records none.
   - **Credentials.** None of these providers federates an OIDC token that
     can create repositories. The job's credentials are therefore
     environment secrets of a `vcs-lab` environment that only `main` may
-    use, each reaching only its lab, which holds nothing else:
+    use, each reaching only its own test organization, workspace or
+    project, which holds nothing else:
     - an owner's token on a test GitHub organization, and a GitHub App
       the organization owns, installed on all its repositories and registered
-      as the lab account's GitHub App integration;
+      as the test account's GitHub App integration;
     - an Atlassian account's API token on a Bitbucket Cloud test workspace;
     - a personal access token on an Azure DevOps test project;
     - the Bitbucket Data Center licence. The job makes the containers'
       administrator credentials and certificates for each run.
-  - **Delivery paths (D21).** GitLab CE and optional Bitbucket Data Center
+  - **Delivery paths.** GitLab CE and optional Bitbucket Data Center
     deliver directly from their job containers. GitHub, Bitbucket Cloud
     and Azure DevOps use a short-lived, account-free `cloudflared` quick
     tunnel, opened before the server starts and closed when the job ends.
@@ -660,14 +810,14 @@ Each `accept-<partition>` job takes the scenarios its tags select:
     A tunnel that cannot open fails the affected provider, and the summary
     names why. Repository hooks on the first repository use the
     integration's URL, secret and consumed event list. For GitHub, the job
-    sets the lab App's hook through `PATCH /app/hook/config` with its JWT
+    sets the test App's hook through `PATCH /app/hook/config` with its JWT
     and restores it afterward.
-  - **Lab reach.** The lab App asks for checks, pull requests, issues and
+  - **Provider reach.** The test App asks for checks, pull requests, issues and
     deployments write and organization members read. It subscribes to
     `push`, `pull_request`, `pull_request_review`, `issue_comment`,
     `check_run`, `repository` and `organization`; installation events
     arrive without subscription. Bitbucket Cloud's token also has pull
-    request and repository write scopes. The lab setup documents these
+    request and repository write scopes. The `vcs` platform's setup documents these
     one-time requirements without publishing account, organization or
     cloud account IDs.
   - **What it covers.** That the fakes still match the real services:
@@ -723,13 +873,14 @@ Each `accept-<partition>` job takes the scenarios its tags select:
   run selection, and that `accept-run-credentials` holds exactly its run
   scenarios that carry `@oidc` or live under `features/cloud/`.
   `TestUnitCIPartitionsRunAndCollectEveryRegisteredWorkload` checks the
-  suite files against the merge queue's and the stress matrices and the
+  suite files against the `accept` and the stress matrices and the
   aggregate artifact gates, so adding a selector without a required job
   cannot silently lose work.
 - Every required job is in the `needs` of the `Quality gate` job and, when
-  it produces coverage, of `coverage`. The merge queue requires the
-  `Quality gate`. On a pull request, a job the plan leaves out does not
-  start; how the gate accepts it is decided in UNIT-06 #1056.
+  it produces coverage, of `coverage`. The ruleset requires the
+  `Quality gate`. A job the plan leaves out does not start, and
+  `Quality gate` passes it as skipped only when the plan selected nothing
+  for it.
 - When a partition approaches its timeout, it splits by tag into two
   required jobs; scenarios are never dropped to fit.
   The Terraform plan-artifact workload, native VCS workflows, other Terraform
@@ -740,8 +891,8 @@ Each `accept-<partition>` job takes the scenarios its tags select:
   The Go deadline includes test cleanup: each partition needs margin for
   container teardown and coverage/report flushing after its scenario
   assertions finish. Their profiles and Cucumber results all join the
-  same gates. The merge queue and weekly or requested stress include all
-  five workloads. Certified FIPS runs the same complete partitions and the native
+  same gates. A run that selects everything, and every stress run, includes
+  all five workloads. Certified FIPS runs the same complete partitions and the native
   suite in separate jobs with independent sixty-minute package deadlines;
   unrelated suites cannot consume one another's alarm budget. The unit job
   has twenty minutes, and every native and partition job seventy-five
@@ -755,8 +906,29 @@ Each `accept-<partition>` job takes the scenarios its tags select:
   Cucumber report. Request bodies, step text, policy source and raw errors are
   excluded; a suite-end record follows normal test and dependency cleanup.
 - Every job's summary records its queue time and run time. Larger runners
-  are a separate decision, a month after selection is on.
+  are a separate decision, a month after selection is on (D23).
 
+
+### Migration to the Go lab and the done rule
+
+The open testing work is four tickets, one pull request each, in this
+order: the local cut-over, speed and gate (the Go lab runs every
+runner-local suite, the Python coordinator and the older helper binary
+go, the renames, the Go cache, the coverage baseline, FIPS and system
+selection, the import rules and the ruleset); then, in parallel, the
+deployed suite on Docker services with Dex and the VCS cut-over; then the
+cloud cut-over. The VCS and cloud cut-overs start only once the local
+cut-over has landed and `main` is green (D-C). The image tooling is
+tracked apart.
+
+A ticket closes only when (D-T):
+
+- CI runs the new path, and the same pull request deletes the old path
+  and any parity job;
+- every acceptance criterion is ticked with a link to the CI job that
+  proves it;
+- every required check is green on the merged commit;
+- the documentation, diagrams and ticket text match the code.
 
 ### Policy phase evidence
 
@@ -768,7 +940,7 @@ resolve an observed behavior gate. P13 requires the existing real-provider
 vcs-lab walkthrough on GitHub, GitLab, Bitbucket Cloud and Azure DevOps; Bitbucket
 Data Center is optional only without a licence. Real tools/PostgreSQL/storage
 and every provider fake also remain required. P13b follows P13 and RBAC #235;
-its shared-runtime changes rerun affected lab scenarios. Each ticket keeps fixes
+its shared-runtime changes rerun the affected `@vcs-lab` scenarios. Each ticket keeps fixes
 in one open PR through acceptance.
 
 ## Rationale
@@ -794,14 +966,31 @@ in one open PR through acceptance.
 - **Every driver in the blocking gate.** The maintainer's rule is that
   infraweave is not locked to Amazon S3, so the `gcs` and `azureblob`
   drivers carry the same weight as `s3`. Emulators keep every pull request
-  hermetic and fast; the nightly cloud job checks what an emulator cannot,
+  hermetic and fast; `objectstore-cloud` checks what an emulator cannot,
   and stays out of the gate because real-cloud flakiness and credentials
   should not block merges.
-- **Selection on pull requests, the full gate in the merge queue.** A
-  pull request waits only for the tests its change can affect; the queue
-  runs everything on the merge commit, so the coverage gate and every
-  FIPS shard stay exact without merging a baseline from `main`, and a
-  selector miss shows as a queue failure rather than an untested merge.
+- **Unchanged inputs are not run again, and there is no merge queue.**
+  Go's test cache keys a package on its test binary, the files its tests
+  opened and the environment they read, so a package it skips is one
+  whose result cannot differ; the plan covers only what that key cannot
+  see. With branches required up to date, a pull request's run tests the
+  tree that lands, so a merge queue would only run the same tree again.
+  Merging `main`'s baseline for what a run skipped keeps the 95/90 gate
+  exact without running everything. A scheduled rerun of unchanged code
+  can only find flakiness, so the schedules keep only the suites whose
+  inputs are outside the repository.
+- **FIPS by what it can change.** The certified mode changes which
+  algorithms a process may use. A change that touches no package
+  importing a cryptographic package, no module version and no build flag
+  cannot change what that mode refuses, so it does not pay for every FIPS
+  shard.
+- **One harness path per target.** Two entry points into one target
+  drift apart; one, and one tool that starts every run, means a suite
+  passes in CI exactly as it passes locally.
+- **Dex only for onboarding.** Onboarding is the one place a deployed
+  platform meets a person signing in. Scenarios that sign in through an
+  identity provider would test the provider; tenant key files test the
+  API.
 - **Kinds by what a test needs.** The name tells a reader, the guard and
   the selector what a test needs before it runs: nothing, Docker on the
   runner, or infrastructure beyond it. A pull request can then run every
@@ -836,8 +1025,9 @@ in one open PR through acceptance.
   availability and rate limits would make the blocking gate flaky. Gitea
   serves raw Git, while each provider's chi fake sends signed deliveries
   over HTTP and records received feedback in the `integrations` partition; the nightly `vcs-lab` job proves the
-  fakes against repositories Terraform creates, so a provider that changes
-  its API opens an issue within a day.
+  fakes against repositories Terraform creates on the night after a change
+  to what they cover, so a change that breaks a provider opens an issue
+  within a day.
 - **Rejected: acceptance on macOS and Windows.** The macOS runners have no
   Docker daemon and the Windows runners cannot run Linux containers; the
   server's behaviour does not depend on the OS, and unit tests
@@ -865,15 +1055,15 @@ in one open PR through acceptance.
   copied verbatim, where they reference Spacelift-only resources; the
   translation is recorded in `provider-parity.yaml`.
 - The `stress`, `postgres-next`, `objectstore-cloud`, `kek-cloud`,
-  `vendors-upstream`, `vcs-lab`, map drift and cloud suite jobs are
+  `vendors-upstream`, `vcs-lab` and cloud suite jobs are
   informational: a newer PostgreSQL release, a real cloud or VCS provider,
   or a release index that changes its format, that breaks a case opens an
   issue rather than blocking merges.
-- The cloud suites need one lab account or project per cloud, its OIDC
+- The cloud suites need one dedicated account or project per cloud, its OIDC
   trust and its bucket, keys or identity, which the maintainer applies
   once through `infraweave-lab bootstrap`; until they exist the suite
   fails for that cloud, so a missing prerequisite never reads as a pass.
-  The VCS lab job likewise needs each hosted provider's test organization
+  The `vcs-lab` job likewise needs each hosted provider's test organization
   or workspace, the GitHub App, which the maintainer provides once.
   Bitbucket Data Center is optional and runs only when a licence is
   configured; without one it is reported as skipped.
@@ -888,7 +1078,7 @@ in one open PR through acceptance.
   push-created runs, checks and plan comments with each provider's fake.
   Their `@vcs-lab` examples verify signed deliveries and native feedback
   against the configured real providers in the `vcs-lab` workflow. Those
-  examples belong only to the lab partition; Bitbucket Data Center is
+  examples belong only to the `vcs-lab` partition; Bitbucket Data Center is
   skipped, with a named reason, when no licence is configured.
 - `TestUnitTestNames`, `TestUnitFeaturePartitions` and
   `TestUnitCaptureRedaction` guard the rules above.
@@ -951,9 +1141,22 @@ in one open PR through acceptance.
   existing `api/reference_spec.feature` and `api/bundle.feature` keep running
   in `accept-core`.
 - The `Quality gate` job lists every required job above in its `needs`, and
-  none of the informational ones.
-- `TestUnitObjectstoreGaps` ties each emulator skip to a case of the cloud
-  job.
+  none of the informational ones. The default branch's ruleset requires
+  `Quality gate` and `✅ Validate PR Title` with branches up to date, and
+  has no merge queue rule.
+- `make test` uses only the flags Go's test cache accepts, so a second
+  run of an unchanged tree reports every package `(cached)`; the job
+  summary of `unit` counts the packages that ran and those the cache
+  skipped.
+- `coverage` passes on a pull request that runs one feature, with every
+  other feature's coverage taken from `main`'s baseline, and fails when
+  the baseline is replaced by an empty one.
+- `TestAccFeatures` fails before the first scenario when
+  `INFRAWEAVE_LAB_MANIFEST` is set.
+- depguard fails a package under `test/` that imports
+  `internal/devtools`, and `test/deps` importing `test/lab/suite`.
+- `TestUnitObjectstoreGaps` ties each emulator skip to a case of
+  `objectstore-cloud`.
 
 ## References
 
