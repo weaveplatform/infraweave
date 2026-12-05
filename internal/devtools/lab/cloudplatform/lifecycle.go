@@ -156,6 +156,12 @@ func (p *Platform) resume(ctx context.Context, r platform.Run, executable string
 		return stages, nil, fmt.Errorf("read the remote worker journal: %w", err)
 	}
 	if j != nil {
+		if j.Revision != r.Revision {
+			return stages, nil, fmt.Errorf("%w: the worker receipt and remote journal name different revisions", ErrStage)
+		}
+		if err := checkWorkerJournal(j, r.Suite); err != nil {
+			return stages, nil, err
+		}
 		stages.Redactor = j.Redactor()
 	}
 	return stages, nil, nil
@@ -231,8 +237,11 @@ func (p *Platform) RecoverReceipt(ctx context.Context, owner, directory string) 
 		return fmt.Errorf("load the worker suites: %w", err)
 	}
 	selected, err := catalog.Suite(remote.Suite)
-	if err != nil || selected.PlatformCloud() != remote.Platform || selected.Digest != remote.DefinitionSHA256 || selected.Bounds == nil {
+	if err != nil {
 		return fmt.Errorf("%w: the checkout must contain the recorded worker suite", ErrStage)
+	}
+	if err := checkWorkerJournal(remote, selected); err != nil {
+		return err
 	}
 	receipt := &journal.Deployment{
 		Schema: journal.Schema, Kind: journal.KindManagedCloudWorkers, Owner: owner,
@@ -241,6 +250,19 @@ func (p *Platform) RecoverReceipt(ctx context.Context, owner, directory string) 
 	}
 	if err := journal.Write(directory, receipt); err != nil {
 		return fmt.Errorf("write the recovered worker run receipt: %w", err)
+	}
+	return nil
+}
+
+func checkWorkerJournal(j *journal.Deployment, selected suite.Suite) error {
+	if j.Kind != journal.KindManagedCloudWorkers || j.Suite != selected.Name || selected.Bounds == nil ||
+		j.Platform != selected.PlatformCloud() || j.DefinitionSHA256 != selected.Digest || len(j.Clouds) != len(selected.Clouds) {
+		return fmt.Errorf("%w: the remote journal must match the recorded worker suite and its clouds", ErrStage)
+	}
+	for _, cloud := range selected.Clouds {
+		if j.Clouds[cloud] == nil {
+			return fmt.Errorf("%w: the remote worker journal is missing %s", ErrStage, cloud)
+		}
 	}
 	return nil
 }

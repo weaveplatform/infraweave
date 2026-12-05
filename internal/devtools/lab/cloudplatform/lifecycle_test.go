@@ -2,6 +2,7 @@ package cloudplatform
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/cloudplatform/runstate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -67,7 +69,10 @@ func TestUnitWorkerRecoveryRestoresOnlyTheLocalReceipt(t *testing.T) {
 		Schema: journal.Schema, Kind: journal.KindManagedCloudWorkers, Owner: owner,
 		Suite: selected.Name, Platform: selected.PlatformCloud(), DefinitionSHA256: selected.Digest,
 		Revision: strings.Repeat("a", 40), Terraform: "terraform",
-		Clouds: map[string]*journal.Cloud{selected.PlatformCloud(): {Identifiers: map[string]string{"account_id": "fixture-private"}}},
+		Clouds: make(map[string]*journal.Cloud),
+	}
+	for _, cloud := range selected.Clouds {
+		remote.Clouds[cloud] = &journal.Cloud{Identifiers: map[string]string{"account_id": "fixture-private"}}
 	}
 	storage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		want := "/state-fixture/" + runstate.Prefix + owner + "/" + journal.File
@@ -97,6 +102,63 @@ func TestUnitWorkerRecoveryRestoresOnlyTheLocalReceipt(t *testing.T) {
 	}
 	if err := p.RecoverReceipt(t.Context(), journal.NewOwner(), recovery); err == nil {
 		t.Fatal("an unrelated owner replaced the recovery receipt")
+	}
+	run := platform.Run{Suite: selected, Owner: owner, Revision: remote.Revision, Directory: recovery}
+	if _, host, err := p.resume(t.Context(), run, "terraform"); err != nil || host != nil {
+		t.Fatalf("replacement runner could not resume the same suite: %v", err)
+	}
+	run.Revision = strings.Repeat("b", 40)
+	if _, _, err := p.resume(t.Context(), run, "terraform"); !errors.Is(err, ErrStage) || !strings.Contains(err.Error(), "different revisions") {
+		t.Fatalf("replacement runner accepted another revision: %v", err)
+	}
+	run.Revision = remote.Revision
+	run.Suite, err = catalog.Suite("workers-aws")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := p.resume(t.Context(), run, "terraform"); !errors.Is(err, ErrStage) {
+		t.Fatalf("replacement runner accepted a different suite on the same hosting cloud: %v", err)
+	}
+}
+
+func TestUnitWorkerJournalRequiresTheExactMulticloudSelection(t *testing.T) {
+	t.Parallel()
+	catalog, err := suite.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected, err := catalog.Suite("workers-multicloud")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		change func(*journal.Deployment)
+	}{
+		{"fixture journal", func(j *journal.Deployment) { j.Kind = journal.KindCloudFixture }},
+		{"different host", func(j *journal.Deployment) { j.Platform = "azure" }},
+		{"different suite definition", func(j *journal.Deployment) { j.DefinitionSHA256 = "other" }},
+		{"missing cloud", func(j *journal.Deployment) { delete(j.Clouds, "google") }},
+		{"different cloud set", func(j *journal.Deployment) {
+			delete(j.Clouds, "google")
+			j.Clouds["unknown"] = &journal.Cloud{}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			j := &journal.Deployment{
+				Kind: journal.KindManagedCloudWorkers, Suite: selected.Name,
+				Platform: selected.PlatformCloud(), DefinitionSHA256: selected.Digest,
+				Clouds: make(map[string]*journal.Cloud),
+			}
+			for _, cloud := range selected.Clouds {
+				j.Clouds[cloud] = &journal.Cloud{}
+			}
+			tc.change(j)
+			if err := checkWorkerJournal(j, selected); !errors.Is(err, ErrStage) {
+				t.Fatalf("accepted an unrelated remote worker journal: %v", err)
+			}
+		})
 	}
 }
 

@@ -467,8 +467,10 @@ as for `run`, using the same settings as `up`.
 For a cloud worker or fixture suite, use the run's checkout and the matching
 `--state-bucket`, `--state-region` and `--state-profile`. From a replacement
 runner, pass `--owner` and a new or empty `--directory` to restore the
-receipt from the private journal. The run checks provider readback before
-retiring its state and journal.
+receipt from the private journal. Worker recovery checks that the journal
+matches the recorded revision, suite definition, hosting cloud and cloud
+selection. The run checks provider readback before retiring its state and
+journal.
 
 If Terraform died while holding a state lock, `down` reports its cloud,
 root and lock ID. Confirm the original Terraform process has stopped,
