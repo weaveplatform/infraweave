@@ -2,6 +2,7 @@ package scenario_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -11,12 +12,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/containers"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/featuremap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
@@ -399,6 +402,43 @@ func TestUnitPlatformFailuresAreRecorded(t *testing.T) {
 			t.Errorf("%s failing: result.json = %+v", tc.fail, got)
 		}
 	}
+}
+
+func TestUnitInterruptedWorkerProvisioningStillRunsCleanup(t *testing.T) {
+	t.Parallel()
+	o, progress := newRun(t, "workers-aws")
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	p := &interruptedPlatform{lab: lab{owned: true}, interrupt: cancel}
+	commands := goTest("", 0)
+	_, err := labOf(commands, nil, progress).Run(ctx, p, o)
+	if !errors.Is(err, context.Canceled) || commands.test() != nil ||
+		!slices.Equal(p.steps, []string{"preflight", "up", "diagnostics", "down"}) {
+		t.Fatalf("interrupted worker run reached %v and returned %v", p.steps, err)
+	}
+	got := readResult(t, o.Directory)
+	var cleanup journal.Cleanup
+	if got.Passed || got.Cleanup == nil || json.Unmarshal(*got.Cleanup, &cleanup) != nil || !cleanup.Passed {
+		t.Fatalf("worker run did not record its successful cleanup after interruption: %+v", got)
+	}
+}
+
+type interruptedPlatform struct {
+	lab
+	interrupt context.CancelFunc
+}
+
+func (p *interruptedPlatform) Up(ctx context.Context, r platform.Run) (journal.Deployment, error) {
+	j, err := p.lab.Up(ctx, r)
+	p.interrupt()
+	return j, errors.Join(err, ctx.Err())
+}
+
+func (p *interruptedPlatform) Down(ctx context.Context, r platform.Run) (journal.Cleanup, error) {
+	if _, deadline := ctx.Deadline(); deadline || ctx.Err() != nil {
+		return journal.Cleanup{}, errors.New("cleanup inherited the interrupted work context")
+	}
+	return p.lab.Down(ctx, r)
 }
 
 func TestUnitAManifestTheSuiteCannotReadFailsTheRun(t *testing.T) {

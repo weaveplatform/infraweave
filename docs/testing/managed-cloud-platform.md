@@ -128,17 +128,22 @@ to replace that suite's profile in `main`'s coverage baseline.
 
 ## Cleanup and readback
 
+The four-hour worker job counts setup and test execution against its first
+165 minutes. At that deadline CI interrupts the lab, which stops its
+child processes and starts cleanup while the runner and cloud credentials
+are still available.
+
 Every exit path collects coverage, destroys each worker `deployment/`,
 removes its Kubernetes setup, then destroys its `cluster/` stage. Once
 every pool has detached, the run offboards the tenants and records the
 verified deletion before destroying the hosting cloud deployment. A retry
 can finish destroying the host after its public API has gone away.
-Provider readback searches by owner tag or label and directly checks worker
-clusters and resources that require separate queries. Before destroying a
-host, the lab checkpoints storage, key, and AWS ingress IDs from Terraform
-state, including after an interrupted apply
-with no outputs. `cloud-readback.json` records remaining resources and
-confirmed scheduled deletions after redaction.
+Provider readback runs in parallel across the selected clouds. It searches
+by owner tag or label and directly checks worker clusters and resources that
+require separate queries. Before destroying a host, the lab checkpoints
+storage, key, and AWS ingress IDs from Terraform state, including after an
+interrupted apply with no outputs. `cloud-readback.json` records remaining
+resources and confirmed scheduled deletions after redaction.
 
 Kubernetes setup records the intended objects before creation and their
 UIDs afterward. Terraform must report the same namespace UID before the

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -61,6 +62,45 @@ func TestUnitReadbackRejectsUnavailableOrUnrecordedClouds(t *testing.T) {
 	if !errors.Is(err, context.DeadlineExceeded) || !slices.Equal(result.Remaining, []string{"cluster lab-workers"}) {
 		t.Fatalf("expected a deadline with the cluster retained, got %+v, %v", result, err)
 	}
+}
+
+func TestUnitMulticloudReadbackWaitsForEveryProviderWithoutSerializingThem(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	googleStarted := make(chan struct{})
+	providers := map[string]ReadbackProvider{
+		"aws": &readbackBarrier{search: func(ctx context.Context) error {
+			select {
+			case <-googleStarted:
+				return nil
+			case <-ctx.Done():
+				return context.Cause(ctx)
+			}
+		}},
+		"google": &readbackBarrier{search: func(context.Context) error {
+			close(googleStarted)
+			return errors.New("resource inventory denied")
+		}},
+	}
+	j := &journal.Deployment{Owner: journal.NewOwner(), CleanupSeconds: 60, Clouds: make(map[string]*journal.Cloud)}
+	for name := range providers {
+		j.Clouds[name] = &journal.Cloud{Cluster: json.RawMessage(`{"name":"lab-workers","owned":false}`)}
+	}
+	report, err := readClouds(ctx, j, providers)
+	if len(report) != len(providers) || report["aws"].Error != "" || report["google"].Error == "" ||
+		!errors.Is(err, ErrReadback) || !strings.Contains(err.Error(), "google: owner search: resource inventory denied") {
+		t.Fatalf("expected every provider's result with only Google failing, got %+v, %v", report, err)
+	}
+}
+
+type readbackBarrier struct {
+	fakeReadback
+	search func(context.Context) error
+}
+
+func (p *readbackBarrier) FindOwned(ctx context.Context, _ map[string]string, _ string) ([]string, error) {
+	return nil, p.search(ctx)
 }
 
 func resourceJSON(owner, kind, id string, owned bool) json.RawMessage {

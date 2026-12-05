@@ -27,7 +27,7 @@ jobs:
     name: 'infraweave-lab ${{ inputs.suite }}'
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # The suite bounds allow an hour to provision and an hour to clean up.
+    # Leave time in the job for the lab to clean up after interrupting a suite.
     timeout-minutes: 240
     environment: workers-cloud
     permissions:
@@ -44,6 +44,11 @@ jobs:
       GOOGLE_PROVIDER: ${{ secrets.WORKERS_GOOGLE_WORKLOAD_IDENTITY_PROVIDER }}
       INFRAWEAVE_LAB_RUN_STATE_PROFILE: worker-run-state
     steps:
+      - name: Record the worker execution deadline
+        id: deadline
+        # Reserve the final 75 minutes for teardown and evidence upload.
+        run: echo "work_ends=$(($(date +%s) + 165 * 60))" >> "$GITHUB_OUTPUT"
+
       - name: Harden Runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
@@ -215,13 +220,20 @@ jobs:
         env:
           ARTIFACTS: ${{ steps.release.outputs.artifacts }}
           SERVER_IMAGE: ${{ steps.release.outputs.server_image }}
+          WORK_ENDS: ${{ steps.deadline.outputs.work_ends }}
         run: |
           set -euo pipefail
+          remaining=$((WORK_ENDS - $(date +%s)))
+          if [ "$remaining" -le 0 ]; then
+            echo '::error::Worker setup exhausted the execution budget before any resources were provisioned'
+            exit 1
+          fi
           mapfile -t inputs < "$RUNNER_TEMP/workers-inputs/arguments"
           owner=$(printf '%s\n' "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$SUITE" | sha256sum | cut -c1-32)
           owner="iw-lab-$owner"
           printf 'Worker run owner %s at checkout %s\n' "$owner" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-          "$RUNNER_TEMP/infraweave-lab" run "$SUITE" --fips --owner "$owner" \
+          # Interrupt the lab so it can stop its children and finish teardown.
+          timeout --foreground --signal=INT "${remaining}s" "$RUNNER_TEMP/infraweave-lab" run "$SUITE" --fips --owner "$owner" \
             --directory "$RUNNER_TEMP/infraweave-lab-workers" \
             --worker-artifacts "$ARTIFACTS" --server-image "$SERVER_IMAGE" "${inputs[@]}"
 

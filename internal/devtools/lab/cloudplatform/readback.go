@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
@@ -66,29 +67,39 @@ func (w WorkerStages) Retire(ctx context.Context, providers map[string]ReadbackP
 }
 
 func readClouds(ctx context.Context, j *journal.Deployment, providers map[string]ReadbackProvider) (map[string]CloudReadback, error) {
-	report := make(map[string]CloudReadback, len(j.Clouds))
+	names := slices.Sorted(maps.Keys(j.Clouds))
+	results := make([]CloudReadback, len(names))
+	var group sync.WaitGroup
+	for i, name := range names {
+		group.Go(func() {
+			results[i] = readProvider(ctx, j, j.Clouds[name], providers[name])
+		})
+	}
+	group.Wait()
+	report := make(map[string]CloudReadback, len(names))
 	var failures []error
-	for _, name := range slices.Sorted(maps.Keys(j.Clouds)) {
-		cloud := j.Clouds[name]
-		var result CloudReadback
-		provider := providers[name]
-		if provider == nil || cloud == nil || j.CleanupSeconds <= 0 {
-			result.Error = "readback needs a provider, a cloud journal and a cleanup bound"
-		} else if err := provider.CheckIdentity(ctx, cloud.Identifiers); err != nil {
-			result.Error = err.Error()
-		} else {
-			var err error
-			result, err = waitForReadback(ctx, provider, j.Owner, cloud, time.Duration(j.CleanupSeconds)*time.Second, j.Kind != journal.KindCloudFixture)
-			if err != nil {
-				result.Error = err.Error()
-			}
-		}
+	for i, name := range names {
+		result := results[i]
 		if result.Error != "" {
 			failures = append(failures, fmt.Errorf("%w: %s: %s", ErrReadback, name, result.Error))
 		}
 		report[name] = result
 	}
 	return report, errors.Join(failures...)
+}
+
+func readProvider(ctx context.Context, j *journal.Deployment, cloud *journal.Cloud, provider ReadbackProvider) CloudReadback {
+	if provider == nil || cloud == nil || j.CleanupSeconds <= 0 {
+		return CloudReadback{Error: "readback needs a provider, a cloud journal and a cleanup bound"}
+	}
+	if err := provider.CheckIdentity(ctx, cloud.Identifiers); err != nil {
+		return CloudReadback{Error: err.Error()}
+	}
+	result, err := waitForReadback(ctx, provider, j.Owner, cloud, time.Duration(j.CleanupSeconds)*time.Second, j.Kind != journal.KindCloudFixture)
+	if err != nil {
+		result.Error = err.Error()
+	}
+	return result
 }
 
 func waitForReadback(ctx context.Context, provider ReadbackProvider, owner string, cloud *journal.Cloud, bound time.Duration, requireCluster bool) (CloudReadback, error) {
