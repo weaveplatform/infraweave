@@ -28,11 +28,13 @@ func (p Provider) FindOwned(ctx context.Context, ids map[string]string, owner st
 	}
 	var owned []string
 	kinds := []string{"resource", "group"}
+	scope := "/subscriptions/" + ids["subscription_id"] + "/"
 	if p.FixtureResourceGroup {
 		if !resourceGroup.MatchString(ids["resource_group_name"]) {
 			return nil, fmt.Errorf("%w: an exact resource group is required for fixture readback", cloudcli.ErrReply)
 		}
 		kinds = []string{"resource"}
+		scope += "resourcegroups/" + strings.ToLower(ids["resource_group_name"]) + "/"
 	}
 	for _, kind := range kinds {
 		var reply []struct {
@@ -49,7 +51,7 @@ func (p Provider) FindOwned(ctx context.Context, ids map[string]string, owner st
 			return nil, fmt.Errorf("%w: incomplete Azure owner search", cloudcli.ErrReply)
 		}
 		for _, resource := range reply {
-			if !strings.HasPrefix(strings.ToLower(resource.ID), "/subscriptions/"+ids["subscription_id"]+"/") {
+			if !strings.HasPrefix(strings.ToLower(resource.ID), scope) {
 				return nil, fmt.Errorf("%w: unexpected resource in Azure owner search", cloudcli.ErrReply)
 			}
 			owned = append(owned, resource.ID)

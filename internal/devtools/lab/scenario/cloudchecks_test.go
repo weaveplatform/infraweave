@@ -56,6 +56,7 @@ func TestUnitAzureFixturePassesOnlyItsTestIdentity(t *testing.T) {
 	env := fixtureEnvironment([]string{
 		"ARM_CLIENT_ID=provisioner", "ARM_CLIENT_SECRET=fixture-secret", "ARM_OIDC_TOKEN=fixture-assertion",
 		"AZURE_CONFIG_DIR=/provisioner", "ACTIONS_ID_TOKEN_REQUEST_TOKEN=fixture-runner-token", "PATH=/usr/bin",
+		"AWS_CONFIG_FILE=/provisioner/config", "AWS_SHARED_CREDENTIALS_FILE=/provisioner/credentials",
 	}, "azure", "tester", "/test-cli", nil)
 	want := []string{
 		"PATH=/usr/bin", "GOWORK=off", "INFRAWEAVE_TEST_CLOUD_IDENTITY=tester",

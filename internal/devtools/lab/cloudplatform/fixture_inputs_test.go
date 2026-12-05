@@ -33,6 +33,10 @@ func TestUnitFixtureInputsRequireIndependentPrivateIdentityReferences(t *testing
 	if err := os.Mkdir(cli, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	adcAlias := filepath.Join(dir, "alias.json")
+	if err := os.Link(adc, adcAlias); err != nil {
+		t.Fatal(err)
+	}
 	credentials := map[string]func(string) bool{
 		"aws":    (aws.Provider{}).ValidFixtureCredential,
 		"azure":  (azure.Provider{}).ValidFixtureCredential,
@@ -52,6 +56,8 @@ func TestUnitFixtureInputsRequireIndependentPrivateIdentityReferences(t *testing
 		{name: "relative path", cloud: "azure", region: "test-region", writer: "cli", problem: "distinct azure"},
 		{name: "profile command args", cloud: "aws", region: "test-region", writer: "--profile writer", problem: "distinct aws"},
 		{name: "same role", cloud: "aws", region: "test-region", writer: "writer", deleter: "writer", problem: "for deleter"},
+		{name: "same ADC file through a hard link", cloud: "google", region: "test-region", writer: adc, deleter: adcAlias, problem: "distinct google credential path for deleter"},
+		{name: "same Azure CLI directory through an alias", cloud: "azure", region: "test-region", writer: cli, deleter: cli + "/.", problem: "distinct azure credential path for deleter"},
 		{name: "unregistered validator", region: "test-region", writer: "writer", problem: "no credential validator"},
 		{name: "identifier mismatch", cloud: "aws", region: "wrong", writer: "writer", problem: "identifier region"},
 		{

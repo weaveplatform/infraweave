@@ -3,6 +3,8 @@ package cloudplatform
 import (
 	jsonv2 "encoding/json/v2"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -44,10 +46,18 @@ func ReadFixtureInputs(path, cloud string, required map[string]*regexp.Regexp, i
 		return FixtureInputs{}, err
 	}
 	var refs []string
+	var paths []os.FileInfo
 	for _, identity := range identities {
 		ref := doc.Identities[identity]
 		if ref == "" || strings.ContainsAny(ref, "\x00\r\n") || !validCredential(ref) || slices.Contains(refs, ref) {
 			return FixtureInputs{}, fmt.Errorf("%w: provide a distinct %s credential reference for %s", ErrInputs, cloud, identity)
+		}
+		if filepath.IsAbs(ref) {
+			info, err := os.Stat(ref)
+			if err != nil || slices.ContainsFunc(paths, func(previous os.FileInfo) bool { return os.SameFile(previous, info) }) {
+				return FixtureInputs{}, fmt.Errorf("%w: provide a distinct %s credential path for %s", ErrInputs, cloud, identity)
+			}
+			paths = append(paths, info)
 		}
 		refs = append(refs, ref)
 	}

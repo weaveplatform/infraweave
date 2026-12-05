@@ -101,6 +101,52 @@ func TestUnitProviderReadbackChecksOwnerAndClusterIndependently(t *testing.T) {
 	}
 }
 
+func TestUnitAWSOwnerReadbackRejectsAnUnavailableOrForeignInventory(t *testing.T) {
+	t.Parallel()
+	const owner = "iw-lab-0123456789abcdef0123456789abcdef"
+	const call = "aws resourcegroupstaggingapi get-resources --region eu-north-1 --tag-filters Key=" + journal.OwnerLabel + ",Values=" + owner
+	ids := map[string]string{"account_id": "123456789012", "region": "eu-north-1"}
+	for _, body := range []string{`null`, `{"ResourceTagMappingList":[{"ResourceARN":"arn:aws:eks:eu-north-1:000000000000:cluster/other"}]}`} {
+		runner := &replyRunner{t: t, replies: []probeReply{{call, body, ""}}}
+		provider := aws.Provider{Runner: runner}
+		if found, err := provider.FindOwned(t.Context(), ids, owner); err == nil || len(found) != 0 || len(runner.replies) != 0 {
+			t.Fatalf("accepted an incomplete or foreign inventory: %v, %v", found, err)
+		}
+	}
+}
+
+func TestUnitAzureFixtureOwnerReadbackRequiresTheExactResourceGroup(t *testing.T) {
+	t.Parallel()
+	const owner = "iw-lab-0123456789abcdef0123456789abcdef"
+	const subscription = "97507e1c-12ad-4826-bc44-6d043bd32889"
+	const group = "Lab_Group"
+	const call = "az resource list --subscription " + subscription + " --tag " + journal.OwnerLabel + "=" + owner + " --resource-group " + group
+	const resource = "/subscriptions/" + subscription + "/resourceGroups/lab_group/providers/Microsoft.Storage/storageAccounts/fixture"
+	for _, tc := range []struct {
+		name, group string
+		want        []string
+		replies     []probeReply
+	}{
+		{"matching group", group, []string{resource}, []probeReply{{call, `[{"id":"` + resource + `"}]`, ""}}},
+		{"empty group", group, []string{}, []probeReply{{call, `[]`, ""}}},
+		{"missing group", "", nil, nil},
+		{"incomplete result", group, nil, []probeReply{{call, `null`, ""}}},
+		{"unavailable result", group, nil, []probeReply{{call, `{}`, ""}}},
+		{"sibling group", group, nil, []probeReply{{call, `[{"id":"` + strings.Replace(resource, "lab_group/", "lab_group_other/", 1) + `"}]`, ""}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runner := &replyRunner{t: t, replies: tc.replies}
+			provider := azure.Provider{Runner: runner, FixtureResourceGroup: true}
+			ids := map[string]string{"subscription_id": subscription, "resource_group_name": tc.group}
+			owned, err := provider.FindOwned(t.Context(), ids, owner)
+			if !slices.Equal(owned, tc.want) || (err != nil) != (tc.want == nil) || len(runner.replies) != 0 {
+				t.Fatalf("owner search = %v, %v, want %v after all provider calls", owned, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestUnitAWSReadbackSeparatesScheduledFromIndefiniteDeletion(t *testing.T) {
 	t.Parallel()
 	const key = "arn:aws:kms:eu-north-1:123456789012:key/example-key"

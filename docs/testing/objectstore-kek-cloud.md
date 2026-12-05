@@ -69,7 +69,9 @@ The input file is a mode-0600 JSON object with `identifiers`, `variables`
 and `identities`. The fields in `identifiers` select where the fixture is
 created and verified. The `variables` identify which standing principals
 receive grants. The `identities` values reference credentials already
-configured for those principals.
+configured for those principals. Each identity must reference its own
+profile, file, or directory. Two paths to the same file or directory fail
+preflight.
 
 | Cloud | Identifiers | Object-store variables | KEK and signer variables | Credential reference |
 |---|---|---|---|---|

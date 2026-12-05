@@ -84,6 +84,9 @@ func fixtureEnvironment(base []string, cloud, identity, ref string, fixture map[
 		key, _, _ := strings.Cut(entry, "=")
 		switch key {
 		case "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE":
+			if cloud != "aws" {
+				continue
+			}
 		case "GOWORK", "GOFLAGS", "GOFIPS140", "GODEBUG", "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_URL", "GH_TOKEN", "GITHUB_TOKEN":
 			continue
 		default:
