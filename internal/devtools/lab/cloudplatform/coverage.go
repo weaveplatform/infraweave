@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"k8s.io/apimachinery/pkg/util/validation"
@@ -57,15 +58,27 @@ func (w WorkerStages) collectRuntimeCoverage(ctx context.Context, j *journal.Dep
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(j.CleanupSeconds)*time.Second)
 	defer cancel()
 	root := filepath.Join(w.Directory, "coverage")
-	result := w.serverCoverage(ctx, j, filepath.Join(root, "server"))
-	for _, cloud := range slices.Sorted(maps.Keys(j.Clouds)) {
-		if j.Clouds[cloud].Stages[string(Deployment)] == "applied" {
-			if err := w.controllerCoverage(ctx, j, cloud, providers[cloud], filepath.Join(root, cloud)); err != nil {
-				result = errors.Join(result, fmt.Errorf("%s controller coverage: %w", cloud, err))
-			}
+	clouds := slices.Sorted(maps.Keys(j.Clouds))
+	var serverErr error
+	var snapshots sync.WaitGroup
+	// Start each source under the same deadline so an unreachable host or
+	// cluster cannot consume another source's collection time.
+	snapshots.Go(func() {
+		serverErr = w.serverCoverage(ctx, j, filepath.Join(root, "server"))
+	})
+	controllerErrs := make([]error, len(clouds))
+	for i, cloud := range clouds {
+		if j.Clouds[cloud].Stages[string(Deployment)] != "applied" {
+			continue
 		}
+		snapshots.Go(func() {
+			if err := w.controllerCoverage(ctx, j, cloud, providers[cloud], filepath.Join(root, cloud)); err != nil {
+				controllerErrs[i] = fmt.Errorf("%s controller coverage: %w", cloud, err)
+			}
+		})
 	}
-	return result
+	snapshots.Wait()
+	return errors.Join(serverErr, errors.Join(controllerErrs...))
 }
 
 func (w WorkerStages) serverCoverage(ctx context.Context, j *journal.Deployment, directory string) error {

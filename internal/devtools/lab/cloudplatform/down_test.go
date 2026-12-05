@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/cloudplatform/runstate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
@@ -262,9 +264,21 @@ func TestUnitReplacementRunnerResumesAfterTheHostAPIHasBeenDestroyed(t *testing.
 }
 
 func TestUnitReplacementWorkerDownCollectsAvailableCoverageBeforeDestroy(t *testing.T) {
-	ctx := t.Context()
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
 	bucket := &fixtureStateBucket{objects: make(map[string]fixtureStateObject)}
-	server := httptest.NewServer(bucket)
+	controllerCaptured := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/operator-recovery.json") {
+			// Delay the missing server credential until controller collection runs.
+			select {
+			case <-controllerCaptured:
+			case <-r.Context().Done():
+				return
+			}
+		}
+		bucket.ServeHTTP(w, r)
+	}))
 	t.Cleanup(server.Close)
 	settings := testStateSettings(t, t.TempDir(), server.URL)
 	store, err := runstate.Open(ctx, settings)
@@ -320,6 +334,7 @@ func TestUnitReplacementWorkerDownCollectsAvailableCoverageBeforeDestroy(t *test
 				`"labels":{"app.kubernetes.io/instance":"lab-controller","app.kubernetes.io/component":"worker-controller"}},`+
 				`"spec":{"containers":[{"name":"worker-controller","image":%q}]}}]}`, image), nil
 		case args == "--namespace lab-workers exec pod/controller-0 --container worker-controller -- /usr/local/bin/infraweave worker-controller lab-coverage":
+			close(controllerCaptured)
 			return archive, nil
 		case args == "--namespace lab-workers get pod controller-0 -o jsonpath={.metadata.uid}":
 			return "pod-uid\n", nil
