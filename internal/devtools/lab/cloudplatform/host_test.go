@@ -153,12 +153,38 @@ func TestUnitWorkerHostOffboardsAPartiallyCreatedTenantBeforeDestroy(t *testing.
 	if err := host.Offboard(ctx, "other-cloud", entry); !errors.Is(err, ErrStage) || tenant.deleted.Load() {
 		t.Fatalf("tenant offboarding accepted a different cloud: %v", err)
 	}
-	result, err := stages.Down(ctx, WorkerCleanup{Offboard: host.Offboard, Providers: map[string]ReadbackProvider{cloud: &fakeReadback{}}})
-	if err != nil || !result.Passed || runner.destroys != 1 || !tenant.deleted.Load() || tenant.readsAfterDelete.Load() != 1 {
-		t.Fatalf("partial tenant or host did not verify teardown: %+v, %v", result, err)
+	verifyOffboard := runner.beforeDestroy
+	runner.beforeDestroy = func(path string) error {
+		if err := verifyOffboard(path); err != nil {
+			return err
+		}
+		return &command.ExitError{Code: 1}
+	}
+	providers := map[string]ReadbackProvider{cloud: &fakeReadback{}}
+	result, err := stages.Down(ctx, WorkerCleanup{Offboard: host.Offboard, Providers: providers})
+	if !errors.Is(err, terraform.ErrFailed) || result.Passed || runner.destroys != 0 || !tenant.deleted.Load() || tenant.readsAfterDelete.Load() != 1 {
+		t.Fatalf("expected the host destroy to fail after verifying offboarding: %+v, %v", result, err)
+	}
+	current, _, err = state.LoadJournal(ctx)
+	if err != nil || !current.Clouds[cloud].Offboarded || current.TeardownVerified {
+		t.Fatalf("failed Terraform destroy lost the recorded offboarding: %v", err)
 	}
 	if err := host.Close(ctx); err != nil || services.applied {
 		t.Fatalf("the original runner did not remove its Dex services: %v", err)
+	}
+	public.Close()
+	resumed, err := store.Run(owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stages.State, stages.Directory = resumed, t.TempDir()
+	runner.beforeDestroy = verifyOffboard
+	result, err = stages.Down(ctx, WorkerCleanup{Providers: providers})
+	if err != nil || !result.Passed || runner.destroys != 1 {
+		t.Fatalf("the replacement runner did not finish host teardown without the public API: %+v, %v", result, err)
+	}
+	if _, _, err := resumed.LoadJournal(ctx); !errors.Is(err, runstate.ErrMissing) {
+		t.Fatalf("verified teardown retained the private journal: %v", err)
 	}
 }
 
