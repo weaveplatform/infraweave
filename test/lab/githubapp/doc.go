@@ -12,26 +12,20 @@
 // how to restore it; Restore and RestoreHook put it back, verifying every
 // changed property, and RestoreAll resumes every journal a failed run
 // left. A PATCH never carries a secret, so GitHub's established secret
-// stays. NewCommand serves these as infraweave-lab's app secret, check and
-// restore.
+// stays.
 //
 // # Input and output
 //
-// The App's credentials come from the environment alone: app secret and
-// app restore read the App ID and private key from
-// INFRAWEAVE_TEST_VCS_USER and INFRAWEAVE_TEST_VCS_TOKEN, and app check
-// reads LAB_GITHUB_APP_ID, LAB_GITHUB_APP_PRIVATE_KEY,
-// LAB_GITHUB_HOOK_READY and LAB_GITHUB_HOOK_PARKED_URL. The
-// secret file and the cleanup journals are created new and readable by
-// their owner alone. Only the hook clients reach the network: the App's
-// hook configuration on the GitHub API, with the App's JWT. Errors name
-// what failed, never a credential or a provider response, and the
-// commands scrub them of every credential through evidence.
+// The App's ID and private key are arguments; Check reads
+// LAB_GITHUB_APP_ID, LAB_GITHUB_APP_PRIVATE_KEY, LAB_GITHUB_HOOK_READY and
+// LAB_GITHUB_HOOK_PARKED_URL through the getenv it is given. The secret
+// file and the cleanup journals are created new and readable by their
+// owner alone. Only the hook clients reach the network: the App's hook
+// configuration on the GitHub API, with the App's JWT. Errors name what
+// failed, never a credential or a provider response.
 //
 // # Dependencies
 //
-// cobra for the commands, go-github and ghinstallation for the App's hook
-// configuration, internal/devtools/lab/evidence to scrub errors,
-// internal/vcs/labrepo for the lab's variables, and
+// go-github and ghinstallation for the App's hook configuration and
 // internal/platform/private for the owner-only files.
 package githubapp

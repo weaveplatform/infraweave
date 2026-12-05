@@ -509,11 +509,15 @@ linters:
           deny:
             - pkg: github.com/weaveplatform/infraweave/test/acceptance
               desc: test/deps serves the acceptance suite and the tests beside the code, and imports neither
+            - pkg: github.com/weaveplatform/infraweave/test/lab
+              desc: test/deps only starts and borrows dependencies; the suites and the deployment manifest build on it
         # infraweave-lab reads the suites and partitions through the public
-        # test/lab/suite, which the acceptance harness reads too, and hands
-        # the acceptance suite its deployment through test/deps. Of the
-        # product's wiring it imports internal/app alone, for the break-glass
-        # hash that password hash prints.
+        # test/lab/suite, which the acceptance harness reads too, writes the
+        # deployment manifest through test/lab/deployment, which the harness
+        # borrows through, and leases the GitHub App's hook through
+        # test/lab/githubapp, as the VCS scenarios do. Of the product's
+        # wiring it imports internal/app alone, for the break-glass hash
+        # that password hash prints.
         # ref: decision 0004
         # ref: decision 0016
         lab:
@@ -522,20 +526,34 @@ linters:
             - "**/internal/devtools/lab/**"
           deny:
             - pkg: github.com/weaveplatform/infraweave/test
-              desc: infraweave-lab imports only test/deps, test/lab/suite and test/repofiles from test/
+              desc: infraweave-lab imports only test/deps, test/lab and test/repofiles from test/
           allow:
             - github.com/weaveplatform/infraweave/internal/app$
             - github.com/weaveplatform/infraweave/test/deps$
-            - github.com/weaveplatform/infraweave/test/lab/suite$
+            - github.com/weaveplatform/infraweave/test/lab/
             - github.com/weaveplatform/infraweave/test/repofiles$
         lab-suites:
           files:
             - "**/test/lab/**"
+            - "!**/test/lab/githubapp/**"
           deny:
             - pkg: github.com/weaveplatform/infraweave/test/acceptance
-              desc: test/lab/suite is the harness's and the lab's shared definition and imports neither
+              desc: test/lab is the harness's and the lab's shared definition and imports neither
             - pkg: github.com/weaveplatform/infraweave/internal
-              desc: test/lab/suite is the harness's and the lab's shared definition and imports neither
+              desc: test/lab is the harness's and the lab's shared definition and imports neither
+        # The App client keeps its owner-only files through the platform's
+        # private package, as every private file of the product is kept.
+        lab-githubapp:
+          list-mode: lax
+          files:
+            - "**/test/lab/githubapp/**"
+          deny:
+            - pkg: github.com/weaveplatform/infraweave/test/acceptance
+              desc: test/lab/githubapp is the harness's and the lab's shared App client and imports neither
+            - pkg: github.com/weaveplatform/infraweave/internal
+              desc: test/lab/githubapp imports internal/platform/private alone
+          allow:
+            - github.com/weaveplatform/infraweave/internal/platform/private$
         # any package's tests may import test/repofiles
         # ref: docs/testing/unit.md
         test-repofiles:

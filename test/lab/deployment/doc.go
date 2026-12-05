@@ -1,0 +1,35 @@
+// Package deployment is the deployment manifest a suite run hands the
+// acceptance suite, the file EnvManifest names: its owner and suite, and
+// the services, kubernetes, workers, platform and vcs sections the
+// platform deployedOn names deploys, by default the suite's.
+//
+// Decode validates a manifest strictly, refusing an unknown key, another
+// schema, an owner outside iw-lab-*, a suite the catalog lacks, or a
+// section missing from or added to what the platform deploys, with an
+// error naming the section and echoing no value. KubernetesNamespace is
+// the namespace a cluster run's owner owns. Verify proves, provisioning
+// nothing, that the services the manifest names are the ones its owner
+// runs: each container running, labelled with the owner, the suite, the
+// service and Terraform, and publishing its endpoint's port on loopback,
+// and a cluster Ready with its namespace annotated with the owner.
+// Borrowed is what test/deps borrows of a manifest, and Borrow reads,
+// verifies and lends one to a Dependencies. WorkerHosting,
+// DeployedPlatform and DeployedVCS return copies of their sections and
+// fail when the run deployed none.
+//
+// ref: decision 0016
+//
+// # Input and output
+//
+// Read reads a manifest from a regular file only its owner may read or
+// write, of at most 64 KiB, and Write writes a new one so, never replacing
+// a file. Verify runs docker inspect through the DockerCommand it is given,
+// and for a cluster reads the kubeconfig the manifest names and calls the
+// cluster's API. Nothing here calls a cloud API.
+//
+// # Dependencies
+//
+// test/lab/suite for the suite whose sections a manifest must carry,
+// test/deps for the services it lends and the cluster client, and the moby
+// API types to read docker inspect.
+package deployment

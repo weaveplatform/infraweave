@@ -15,6 +15,7 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
 func TestUnitLiveLabScenariosOwnTheSharedIngressSequentially(t *testing.T) {
@@ -127,14 +128,14 @@ func TestUnitLabNodeCPUsRoundUpItsDockerLimit(t *testing.T) {
 		}
 	}
 	for _, nano := range []string{"", "two", "-1"} {
-		if _, err := nodeCPUs(nano); !errors.Is(err, deps.ErrLab) {
-			t.Errorf("nodeCPUs(%q) = %v, want ErrLab", nano, err)
+		if _, err := nodeCPUs(nano); !errors.Is(err, deps.ErrBorrowed) {
+			t.Errorf("nodeCPUs(%q) = %v, want ErrBorrowed", nano, err)
 		}
 	}
 }
 
 func TestUnitAnUnusableDeploymentFailsTheScenarioWithItsSection(t *testing.T) {
-	refusal := fmt.Errorf("%w: deployment manifest kubernetes: missing", deps.ErrLab)
+	refusal := fmt.Errorf("%w: deployment manifest kubernetes: missing", deployment.ErrManifest)
 	s := &Suite{labErr: refusal, Deps: &deps.Dependencies{}, skipped: map[string][]string{}}
 	var steps atomic.Int32
 	var output bytes.Buffer

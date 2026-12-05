@@ -19,6 +19,7 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -64,13 +65,16 @@ type Suite struct {
 	// write coverage to a directory of their own.
 	recordFeatures bool
 	dockerErr      error
-	// labErr is why the EnvLabManifest deployment cannot be borrowed;
+	// labErr is why the deployment.EnvManifest deployment cannot be borrowed;
 	// the first scenario fails with it, so the run's report names the
 	// manifest's section.
 	labErr error
 	// target is what the scenarios' servers and tenants come from.
 	target Target
 	Deps   *deps.Dependencies
+	// Deployment is the verified manifest whose services Deps borrows, or
+	// nil when the run borrows none.
+	Deployment *deployment.Manifest
 	// T is the test that runs the features; steps read files through
 	// test/repofiles with it.
 	T testing.TB
@@ -114,8 +118,8 @@ func newSuite(t *testing.T) *Suite {
 	if s.Stress, err = ParseStress(os.Getenv(EnvStress)); err != nil {
 		t.Fatal(err)
 	}
-	if file := os.Getenv(deps.EnvLabManifest); file != "" {
-		s.labErr = s.Deps.UseLab(t.Context(), file)
+	if file := os.Getenv(deployment.EnvManifest); file != "" {
+		s.Deployment, s.labErr = deployment.Borrow(t.Context(), s.Deps, file)
 	}
 	s.Deps.Migrate = func(ctx context.Context, dsn string) error {
 		bin, err := Binary(ctx)
@@ -263,7 +267,7 @@ type Run struct {
 	// Partition and Tags select the scenarios as EnvPartition and EnvTags
 	// do.
 	Partition, Tags string
-	// E2E requires every prerequisite: the deployment EnvLabManifest names
+	// E2E requires every prerequisite: the deployment deployment.EnvManifest names
 	// and a Docker daemon. Without one the run fails before any scenario
 	// starts.
 	E2E bool
@@ -280,15 +284,15 @@ func Features(t *testing.T, areas []func(*godog.ScenarioContext, *World)) {
 }
 
 // E2EFeatures runs the features of the suite's settings against the
-// deployment of the infraweave-lab suite run EnvLabManifest names, on the
+// deployment of the infraweave-lab suite run deployment.EnvManifest names, on the
 // target its suite file names. A missing or unusable manifest, or no
 // Docker daemon, fails the run before any scenario starts; nothing skips.
 func E2EFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World)) {
 	t.Helper()
-	file := os.Getenv(deps.EnvLabManifest)
+	file := os.Getenv(deployment.EnvManifest)
 	if file == "" {
 		t.Fatalf("%s is not set: TestE2EFeatures runs against an infraweave-lab suite run's deployment",
-			deps.EnvLabManifest)
+			deployment.EnvManifest)
 	}
 	target, err := LabTarget(t, file)
 	if err != nil {
@@ -467,7 +471,7 @@ func (s *Suite) labNodeCPUs(ctx context.Context) (int, error) {
 func nodeCPUs(nano string) (int, error) {
 	n, err := strconv.ParseInt(strings.TrimSpace(nano), 10, 64)
 	if err != nil || n < 0 {
-		return 0, fmt.Errorf("%w: the lab node's CPU limit %q", deps.ErrLab, strings.TrimSpace(nano))
+		return 0, fmt.Errorf("%w: the borrowed node's CPU limit %q", deps.ErrBorrowed, strings.TrimSpace(nano))
 	}
 	return int((n + 1e9 - 1) / 1e9), nil
 }

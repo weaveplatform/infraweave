@@ -41,7 +41,7 @@ IDS = {
 IMAGE = "ghcr.io/weaveplatform/fixture@sha256:" + "a" * 64
 SERVER_IMAGE = "ghcr.io/weaveplatform/infraweave@sha256:" + "b" * 64
 REVISION = "0123456789abcdef0123456789abcdef01234567"
-DEPLOYMENT_FIXTURE = Path(__file__).resolve().parents[2] / "deps" / "testdata" / "deployment-multicloud.json"
+DEPLOYMENT_FIXTURE = Path(__file__).resolve().parents[2] / "lab" / "deployment" / "testdata" / "manifest-multicloud.json"
 # worker-artifacts.json as worker-artifacts.yml publishes it; the fields
 # besides cloud.ARTIFACT_KEYS never reach a stage.
 ARTIFACTS = {"schema": 1, "kind": "worker-artifacts", "version": "0.0.0-main.0123456789ab", "revision": REVISION,

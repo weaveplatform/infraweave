@@ -91,8 +91,8 @@ it excludes Terraform state, plans, private variables and TLS keys.
 
 `acceptance.json` is the run's one deployment manifest, written owner-only
 (0600) and named to the acceptance suite by `INFRAWEAVE_LAB_MANIFEST`, the only
-lab variable the suite reads. `test/deps` reads it with `ReadDeployment` and
-writes it with `WriteDeployment`; its schema is 2:
+lab variable the suite reads. `test/lab/deployment` reads it with `Read` and
+writes it with `Write`; its schema is 2:
 
 | Key | Content | Written for |
 |---|---|---|
@@ -107,7 +107,7 @@ Decoding is strict: an unknown key in any section, another schema, an owner
 outside `iw-lab-*`, a suite the catalog in `test/lab/suites` does not define,
 or a section missing from or added to what the suite's platform deploys fails
 the first scenario with a message naming the section. Secrets appear only as
-paths to owner-only files. The shared fixtures in `test/deps/testdata/` are
+paths to owner-only files. The shared fixtures in `test/lab/deployment/testdata/` are
 the shape these writers' tests produce for a services, Kubernetes, VCS and
 multicloud run, and the Go tests decode them, so neither side changes alone.
 

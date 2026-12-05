@@ -20,6 +20,7 @@ import (
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -255,13 +256,13 @@ func TestUnitTheNativeSuiteReadsNoCucumberReport(t *testing.T) {
 	}
 }
 
-func servicesManifest(t *testing.T) deps.Deployment {
+func servicesManifest(t *testing.T) deployment.Manifest {
 	t.Helper()
-	raw, err := repofiles.Read(t, "test/deps/testdata/deployment-services.json")
+	raw, err := repofiles.Read(t, "test/lab/deployment/testdata/manifest-services.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := deps.DecodeDeployment(raw)
+	d, err := deployment.Decode(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,12 +277,12 @@ func TestUnitALabRunHandsOverItsManifestAndCleansUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	manifest := filepath.Join(o.Directory, scenario.ManifestFile)
-	if test := c.test(); env(test, deps.EnvLabManifest) != manifest || !slices.Contains(test.Args, "^TestE2EFeatures$") {
+	if test := c.test(); env(test, deployment.EnvManifest) != manifest || !slices.Contains(test.Args, "^TestE2EFeatures$") {
 		t.Errorf("go test ran as %+v", test)
 	}
-	d, err := deps.ReadDeployment(manifest)
+	d, err := deployment.Read(manifest)
 	if runtime.GOOS == "windows" {
-		if !errors.Is(err, deps.ErrLab) {
+		if !errors.Is(err, deployment.ErrManifest) {
 			t.Errorf("Windows has no owner-only mode, yet the manifest was read: %v", err)
 		}
 	} else if err != nil || d.Owner != p.manifest.Owner {
@@ -343,8 +344,8 @@ func TestUnitPlatformFailuresAreRecorded(t *testing.T) {
 
 func TestUnitAManifestTheSuiteCannotReadFailsTheRun(t *testing.T) {
 	o, progress := newRun(t, "policies")
-	p := &lab{manifest: deps.Deployment{Schema: deps.DeploymentSchema, Suite: "policies"}, owned: true}
-	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), p, o); !errors.Is(err, deps.ErrLab) {
+	p := &lab{manifest: deployment.Manifest{Schema: deployment.Schema, Suite: "policies"}, owned: true}
+	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), p, o); !errors.Is(err, deployment.ErrManifest) {
 		t.Errorf("Run = %v", err)
 	}
 	o, progress = newRun(t, "policies")

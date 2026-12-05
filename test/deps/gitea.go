@@ -67,8 +67,8 @@ func (d *Dependencies) Gitea(ctx context.Context) (*Gitea, error) {
 // startGitea keeps the CA and the key pair in a directory of their own,
 // which outlives every scenario and goes with the container.
 func (d *Dependencies) startGitea(ctx context.Context) (*Gitea, error) {
-	if d.lab != nil {
-		return d.labGitea()
+	if d.borrowed != nil {
+		return d.borrowedGitea()
 	}
 	dir, err := os.MkdirTemp("", "infraweave-gitea-")
 	if err != nil {

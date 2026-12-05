@@ -14,9 +14,10 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/githubapp"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/app"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/internal/platform/private"
+	"github.com/weaveplatform/infraweave/test/lab/githubapp"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -60,7 +61,7 @@ func noTool(t *testing.T) tunnel.Tool {
 
 func syntheticKey(t *testing.T) string {
 	t.Helper()
-	data, err := repofiles.Read(t, "internal/devtools/lab/githubapp/testdata/synthetic-app-key.pem")
+	data, err := repofiles.Read(t, "test/lab/githubapp/testdata/synthetic-app-key.pem")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,9 +155,9 @@ func TestUnitAppReadinessAndAppCheckAgree(t *testing.T) {
 func TestUnitRestoreAppAndAppRestoreAgreeOnAnEmptyJournal(t *testing.T) {
 	dir := t.TempDir()
 	was := old(t, "", "restore-app", "--journal-directory", dir)
-	now := execute(githubapp.NewCommand(func(c *cobra.Command) (githubapp.Settings, error) {
+	now := execute(app.NewCommand(func(c *cobra.Command) (app.Settings, error) {
 		d, err := c.Flags().GetString("journal-directory")
-		return githubapp.Settings{JournalDirectory: d}, err
+		return app.Settings{JournalDirectory: d}, err
 	}, os.Getenv, noHooks(t)), "", "restore", "--journal-directory", dir)
 	if was.err != nil || now.err != nil || was.out != "" || now.out != "" {
 		t.Errorf("restore-app %v; app restore %v", was.err, now.err)

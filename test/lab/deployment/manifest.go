@@ -1,7 +1,9 @@
-package deps
+package deployment
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,23 +19,27 @@ import (
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
-// EnvLabManifest names the deployment manifest of the suite run whose
+// EnvManifest names the deployment manifest of the suite run whose
 // dependencies the acceptance suite borrows. It is the only lab setting
 // the suite reads from its environment.
-const EnvLabManifest = "INFRAWEAVE_LAB_MANIFEST"
+const EnvManifest = "INFRAWEAVE_LAB_MANIFEST"
 
-// DeploymentSchema is the manifest version this package reads and writes.
-// test/terraform/lab/labctl.py writes the same number.
-const DeploymentSchema = 2
+// Schema is the manifest version this package reads and writes.
+// test/terraform/lab/cloudlab.py checks the same number.
+const Schema = 2
 
-// deploymentLimit bounds the manifest read; the largest, a multicloud
-// run's, is a few kilobytes.
-const deploymentLimit = 64 << 10
+// limit bounds the manifest read; the largest, a multicloud run's, is a
+// few kilobytes.
+const limit = 64 << 10
 
-// Deployment is what a suite run deployed, handed to the acceptance suite
+// ErrManifest identifies a deployment manifest that is invalid or names
+// services its owner does not run.
+var ErrManifest = errors.New("lab deployment")
+
+// Manifest is what a suite run deployed, handed to the acceptance suite
 // as one file. Services is always present; which other sections a run
 // carries follows its suite's platform.
-type Deployment struct {
+type Manifest struct {
 	Schema int    `json:"schema"`
 	Owner  string `json:"owner"`
 	Suite  string `json:"suite"`
@@ -45,47 +51,47 @@ type Deployment struct {
 	// Gitea on the runner's Docker.
 	Services *Services `json:"services,omitempty"`
 	// Kubernetes is the k3s cluster a kubecluster suite adds.
-	Kubernetes *DeployedKubernetes `json:"kubernetes,omitempty"`
+	Kubernetes *Kubernetes `json:"kubernetes,omitempty"`
 	// Workers are a managed cloud suite's worker installations, one per
 	// cloud.
 	Workers []WorkerHosting `json:"workers,omitempty"`
 	// Platform is the deployed infraweave a managed cloud suite onboards.
-	Platform *DeployedPlatform `json:"platform,omitempty"`
+	Platform *Platform `json:"platform,omitempty"`
 	// VCS is how a vcs suite's scenarios reach and are reached by the
 	// hosted provider.
-	VCS *VCSLab `json:"vcs,omitempty"`
+	VCS *VCS `json:"vcs,omitempty"`
 }
 
 // Services are the Docker services every suite run deploys.
 type Services struct {
-	Postgres    DeployedPostgres    `json:"postgres"`
-	ObjectStore DeployedObjectStore `json:"objectStore"`
-	Gitea       DeployedGitea       `json:"gitea"`
+	Postgres    Postgres    `json:"postgres"`
+	ObjectStore ObjectStore `json:"objectStore"`
+	Gitea       Gitea       `json:"gitea"`
 }
 
-// DeployedPostgres is the run's PostgreSQL container and its loopback DSN.
-type DeployedPostgres struct {
+// Postgres is the run's PostgreSQL container and its loopback DSN.
+type Postgres struct {
 	Container string `json:"container"`
 	DSN       string `json:"dsn"`
 }
 
-// DeployedObjectStore is the run's object store container and endpoint.
-type DeployedObjectStore struct {
+// ObjectStore is the run's object store container and endpoint.
+type ObjectStore struct {
 	Container string `json:"container"`
 	Endpoint  string `json:"endpoint"`
 }
 
-// DeployedGitea is the run's Gitea container, its HTTPS URL and the file of
+// Gitea is the run's Gitea container, its HTTPS URL and the file of
 // the CA that issued its certificate.
-type DeployedGitea struct {
+type Gitea struct {
 	Container string `json:"container"`
 	URL       string `json:"url"`
 	CAFile    string `json:"caFile"`
 }
 
-// DeployedKubernetes is the run's one-node cluster: its container, API
+// Kubernetes is the run's one-node cluster: its container, API
 // endpoint, the namespace the run owns and the private kubeconfig file.
-type DeployedKubernetes struct {
+type Kubernetes struct {
 	Container  string `json:"container"`
 	Endpoint   string `json:"endpoint"`
 	Namespace  string `json:"namespace"`
@@ -103,12 +109,12 @@ type WorkerHosting struct {
 	Pools        []string `json:"pools"`
 }
 
-// DeployedPlatform is the platform a managed cloud suite deployed and the
+// Platform is the platform a managed cloud suite deployed and the
 // organization and account onboarding created on it. CAFile is the
 // certificate authority its public URL is verified against beside the
 // system roots. KeyFiles names each tenant's private API key file; a key
 // never appears in the manifest.
-type DeployedPlatform struct {
+type Platform struct {
 	Provider     string            `json:"provider"`
 	PublicURL    string            `json:"publicUrl"`
 	CAFile       string            `json:"caFile"`
@@ -122,12 +128,12 @@ type DeployedPlatform struct {
 	RunSpace string `json:"runSpace,omitempty"`
 }
 
-// VCSLab is where a vcs suite's provider delivers webhooks to the run:
+// VCS is where a vcs suite's provider delivers webhooks to the run:
 // the public URL that reaches the run's ingress, the address the ingress
 // listens on, the private directory of hook cleanup journals and the
 // provider's Terraform root. GitHub is the dedicated App's hook parking,
 // which the github provider alone needs.
-type VCSLab struct {
+type VCS struct {
 	PublicURL     string     `json:"publicUrl"`
 	WebhookListen string     `json:"webhookListen"`
 	HookJournals  string     `json:"hookJournals"`
@@ -159,7 +165,7 @@ var (
 )
 
 func sectionError(section, problem string) error {
-	return fmt.Errorf("%w: deployment manifest %s: %s", ErrLab, section, problem)
+	return fmt.Errorf("%w: deployment manifest %s: %s", ErrManifest, section, problem)
 }
 
 // sections are the sections a suite on platform deploys. A containers
@@ -178,14 +184,13 @@ func sections(platform suite.Platform) []string {
 	return []string{sectionServices, sectionWorkers, sectionPlatform}
 }
 
-// DecodeDeployment decodes and validates a manifest: one JSON object of
-// the current schema, no unknown key in any section, an owner of the lab's
-// pattern, a suite the catalog defines, and exactly the sections the
-// platform deployedOn names deploys, or its suite's platform when it names
-// none,
-// each owned by that owner and suite. It reads no file
-// the manifest names and asks no daemon.
-func DecodeDeployment(data []byte) (*Deployment, error) {
+// Decode decodes and validates a manifest: one JSON object of the current
+// schema, no unknown key in any section, an owner of the lab's pattern, a
+// suite the catalog defines, and exactly the sections the platform
+// deployedOn names deploys, or its suite's platform when it names none,
+// each owned by that owner and suite. It reads no file the manifest names
+// and asks no daemon.
+func Decode(data []byte) (*Manifest, error) {
 	var keys map[string]json.RawMessage
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	if decoder.Decode(&keys) != nil || keys == nil {
@@ -199,9 +204,9 @@ func DecodeDeployment(data []byte) (*Deployment, error) {
 			return nil, sectionError("envelope", "unknown key")
 		}
 	}
-	var d Deployment
-	if strict(keys["schema"], &d.Schema) != nil || d.Schema != DeploymentSchema {
-		return nil, sectionError("envelope", fmt.Sprintf("schema is not %d", DeploymentSchema))
+	var d Manifest
+	if strict(keys["schema"], &d.Schema) != nil || d.Schema != Schema {
+		return nil, sectionError("envelope", fmt.Sprintf("schema is not %d", Schema))
 	}
 	if strict(keys["owner"], &d.Owner) != nil || !labOwner.MatchString(d.Owner) {
 		return nil, sectionError("envelope", "owner is not a lab owner")
@@ -211,7 +216,7 @@ func DecodeDeployment(data []byte) (*Deployment, error) {
 	}
 	catalog, err := suite.Load()
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrLab, err)
+		return nil, fmt.Errorf("%w: %w", ErrManifest, err)
 	}
 	s, err := catalog.Suite(d.Suite)
 	if err != nil {
@@ -260,7 +265,7 @@ func strict(raw json.RawMessage, target any) error {
 	return nil
 }
 
-func (d *Deployment) validate(section string, s suite.Suite) error {
+func (d *Manifest) validate(section string, s suite.Suite) error {
 	switch section {
 	case sectionKubernetes:
 		return d.validateKubernetes()
@@ -274,7 +279,7 @@ func (d *Deployment) validate(section string, s suite.Suite) error {
 	return d.validateServices()
 }
 
-func (d *Deployment) validateServices() error {
+func (d *Manifest) validateServices() error {
 	if d.Services == nil {
 		return sectionError(sectionServices, "missing")
 	}
@@ -297,7 +302,7 @@ func (d *Deployment) validateServices() error {
 	return nil
 }
 
-func (d *Deployment) validateKubernetes() error {
+func (d *Manifest) validateKubernetes() error {
 	cluster := d.Kubernetes
 	if cluster == nil {
 		return sectionError(sectionKubernetes, "missing")
@@ -316,7 +321,14 @@ func (d *Deployment) validateKubernetes() error {
 	return nil
 }
 
-func (d *Deployment) validateWorkers(clouds []string) error {
+// KubernetesNamespace is the namespace a local cluster's run owns: the
+// services root names it from the owner the same way.
+func KubernetesNamespace(owner string) string {
+	sum := sha256.Sum256([]byte(owner))
+	return "iw-" + hex.EncodeToString(sum[:16])
+}
+
+func (d *Manifest) validateWorkers(clouds []string) error {
 	var providers []string
 	for _, h := range d.Workers {
 		if h.Owner != d.Owner || h.Suite != d.Suite {
@@ -336,7 +348,7 @@ func (d *Deployment) validateWorkers(clouds []string) error {
 	return nil
 }
 
-func (d *Deployment) validatePlatform(cloud string) error {
+func (d *Manifest) validatePlatform(cloud string) error {
 	p := d.Platform
 	if p == nil {
 		return sectionError(sectionPlatform, "missing")
@@ -365,7 +377,7 @@ func (d *Deployment) validatePlatform(cloud string) error {
 	return nil
 }
 
-func (d *Deployment) validateVCS() error {
+func (d *Manifest) validateVCS() error {
 	v := d.VCS
 	if v == nil {
 		return sectionError(sectionVCS, "missing")
@@ -401,44 +413,44 @@ func absolute(p string) bool {
 	return filepath.IsAbs(p) || path.IsAbs(filepath.ToSlash(p))
 }
 
-// ReadDeployment reads the manifest file, which must be a regular file
-// only its owner may read or write, and decodes it with DecodeDeployment.
-// Windows reports no owner-only mode, so there every file is refused.
-func ReadDeployment(file string) (*Deployment, error) {
+// Read reads the manifest file, which must be a regular file only its
+// owner may read or write, and decodes it with Decode. Windows reports no
+// owner-only mode, so there every file is refused.
+func Read(file string) (*Manifest, error) {
 	info, err := os.Stat(file)
 	if err != nil {
-		return nil, fmt.Errorf("%w: read deployment manifest: %w", ErrLab, err)
+		return nil, fmt.Errorf("%w: read deployment manifest: %w", ErrManifest, err)
 	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || info.Size() > deploymentLimit {
-		return nil, fmt.Errorf("%w: deployment manifest must be a private (0600) regular file of at most 64 KiB", ErrLab)
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || info.Size() > limit {
+		return nil, fmt.Errorf("%w: deployment manifest must be a private (0600) regular file of at most 64 KiB", ErrManifest)
 	}
 	raw, err := os.ReadFile(file) //nolint:gosec,forbidigo // runs from infraweave-lab without a test; reads the manifest the lab names, outside the module
 	if err != nil {
-		return nil, fmt.Errorf("%w: read deployment manifest: %w", ErrLab, err)
+		return nil, fmt.Errorf("%w: read deployment manifest: %w", ErrManifest, err)
 	}
-	return DecodeDeployment(raw)
+	return Decode(raw)
 }
 
-// WriteDeployment validates d and writes it to a new file only its owner
-// may read or write; an existing file is never replaced.
-func WriteDeployment(file string, d *Deployment) error {
+// Write validates d and writes it to a new file only its owner may read or
+// write; an existing file is never replaced.
+func Write(file string, d *Manifest) error {
 	raw, err := json.MarshalIndent(d, "", "  ")
 	if err != nil {
-		return fmt.Errorf("%w: encode deployment manifest: %w", ErrLab, err)
+		return fmt.Errorf("%w: encode deployment manifest: %w", ErrManifest, err)
 	}
-	if _, err := DecodeDeployment(raw); err != nil {
+	if _, err := Decode(raw); err != nil {
 		return err
 	}
 	f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return fmt.Errorf("%w: write deployment manifest: %w", ErrLab, err)
+		return fmt.Errorf("%w: write deployment manifest: %w", ErrManifest, err)
 	}
 	_, err = f.Write(append(raw, '\n'))
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
-		return fmt.Errorf("%w: write deployment manifest: %w", ErrLab, err)
+		return fmt.Errorf("%w: write deployment manifest: %w", ErrManifest, err)
 	}
 	return nil
 }

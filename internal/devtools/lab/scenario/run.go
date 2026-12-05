@@ -19,6 +19,7 @@ import (
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
 // ErrFailed is returned for a run whose tests failed.
@@ -105,7 +106,7 @@ func (l Lab) scenarios(ctx context.Context, p platform.Platform, j journal.Deplo
 	}
 	if d.Schema != 0 {
 		o.Manifest = filepath.Join(o.Directory, ManifestFile)
-		if err := deps.WriteDeployment(o.Manifest, &d); err != nil {
+		if err := deployment.Write(o.Manifest, &d); err != nil {
 			return fmt.Errorf("attach: %w", err)
 		}
 	}

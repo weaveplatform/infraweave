@@ -8,7 +8,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
-	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -46,7 +46,7 @@ type Platform interface {
 	// Attach returns the deployment manifest the scenarios read for the
 	// journal j. A manifest of schema 0 hands them nothing, and they start
 	// their own dependencies.
-	Attach(ctx context.Context, j journal.Deployment) (deps.Deployment, error)
+	Attach(ctx context.Context, j journal.Deployment) (deployment.Manifest, error)
 	// Diagnostics retains the evidence of a failed run.
 	Diagnostics(ctx context.Context, r Run) error
 	// Down removes everything the run owns and verifies its absence.

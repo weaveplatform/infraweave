@@ -273,6 +273,6 @@ func (h *harnessSteps) kubernetes(ctx context.Context) error {
 }
 
 func (h *harnessSteps) workerHosting() error {
-	_, err := h.w.Suite.Deps.WorkerHosting()
+	_, err := h.w.Suite.Deployment.WorkerHosting()
 	return err
 }

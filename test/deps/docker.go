@@ -64,9 +64,10 @@ func DockerReachable(ctx context.Context) error {
 
 // Database is one database in the shared @postgres container.
 type Database struct {
-	c     *postgres.PostgresContainer
-	labID string
-	name  string
+	c *postgres.PostgresContainer
+	// containerID is the borrowed container psql runs in when c is nil.
+	containerID string
+	name        string
 	// DSN reaches the database from the host.
 	DSN string
 }
@@ -96,8 +97,8 @@ func (d *Database) Drop(ctx context.Context) error {
 var ErrExec = errors.New("container command failed")
 
 func (d *Database) exec(ctx context.Context, cmd ...string) (string, error) {
-	if d.labID != "" {
-		output, err := dockerLab(ctx, append([]string{"exec", d.labID}, cmd...)...)
+	if d.containerID != "" {
+		output, err := dockerExec(ctx, append([]string{"exec", d.containerID}, cmd...)...)
 		if err != nil {
 			return string(output), fmt.Errorf("%w: %w", ErrExec, err)
 		}
@@ -227,8 +228,8 @@ type Dependencies struct {
 	// outlives the test binary.
 	ToolCache string
 
-	lab          *Deployment
-	labNamespace string
+	borrowed  *Borrowed
+	namespace string
 
 	pgOnce, storeOnce, oidcOnce, mockOnce, vaultOnce, giteaOnce sync.Once
 	tools                                                       tools
@@ -260,19 +261,19 @@ func (d *Dependencies) Postgres(ctx context.Context) (*Database, error) {
 	if d.pgErr != nil {
 		return nil, d.pgErr
 	}
-	name := fmt.Sprintf("iw_scenario_%s%d", d.labNamespace, d.pgCount.Add(1))
+	name := fmt.Sprintf("iw_scenario_%s%d", d.namespace, d.pgCount.Add(1))
 	template := pgTemplate
-	if d.lab != nil {
-		template += "_" + d.labNamespace
+	if d.borrowed != nil {
+		template += "_" + d.namespace
 	}
 	if _, err := d.pg.Query(ctx, "CREATE DATABASE "+name+" TEMPLATE "+template); err != nil {
 		return nil, fmt.Errorf("@postgres: %w", err)
 	}
 	return &Database{
-		c:     d.pg.c,
-		labID: d.pg.labID,
-		name:  name,
-		DSN:   strings.Replace(d.pg.DSN, "/"+pgDatabase+"?", "/"+name+"?", 1),
+		c:           d.pg.c,
+		containerID: d.pg.containerID,
+		name:        name,
+		DSN:         strings.Replace(d.pg.DSN, "/"+pgDatabase+"?", "/"+name+"?", 1),
 	}, nil
 }
 
@@ -289,9 +290,9 @@ func pgMaxConnections() string {
 func (d *Dependencies) startPostgres(ctx context.Context) (*Database, error) {
 	var db *Database
 	template := pgTemplate
-	if d.lab != nil {
-		db = &Database{labID: d.lab.Services.Postgres.Container, name: pgDatabase, DSN: d.lab.Services.Postgres.DSN}
-		template += "_" + d.labNamespace
+	if d.borrowed != nil {
+		db = &Database{containerID: d.borrowed.PostgresContainer, name: pgDatabase, DSN: d.borrowed.PostgresDSN}
+		template += "_" + d.namespace
 	} else {
 		c, dsn, err := runPostgres(ctx, testcontainers.WithCmdArgs("-c", "max_connections="+pgMaxConnections()))
 		if c != nil {
@@ -305,7 +306,7 @@ func (d *Dependencies) startPostgres(ctx context.Context) (*Database, error) {
 	if _, err := db.Query(ctx, "CREATE DATABASE "+template); err != nil {
 		return nil, fmt.Errorf("@postgres: %w", err)
 	}
-	if d.lab != nil {
+	if d.borrowed != nil {
 		d.OnClose(func(ctx context.Context) error {
 			_, err := db.Query(ctx, "DROP DATABASE "+template+" WITH (FORCE)")
 			return err
@@ -504,8 +505,8 @@ func (p *OwnPostgres) docker(ctx context.Context, f func(*testcontainers.DockerC
 // ObjectStore returns the shared object store, starting it on first use.
 func (d *Dependencies) ObjectStore(ctx context.Context) (*ObjectStore, error) {
 	d.storeOnce.Do(func() {
-		if d.lab != nil {
-			d.store = &ObjectStore{Endpoint: d.lab.Services.ObjectStore.Endpoint, AccessKey: storeAccessKey, SecretKey: storeSecretKey}
+		if d.borrowed != nil {
+			d.store = &ObjectStore{Endpoint: d.borrowed.ObjectStoreEndpoint, AccessKey: storeAccessKey, SecretKey: storeSecretKey}
 			return
 		}
 		c, err := testcontainers.Run(ctx, ImageObjectStore,

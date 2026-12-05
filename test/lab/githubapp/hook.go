@@ -155,7 +155,7 @@ func RestoreHook(ctx context.Context, client AppHooks, journal string) error {
 	if err := private.Check(journal); err != nil {
 		return fmt.Errorf("%w: shared cleanup journal", ErrHook)
 	}
-	data, err := os.ReadFile(journal)
+	data, err := os.ReadFile(journal) //nolint:forbidigo // runs from infraweave-lab without a test; reads the run's hook journal, outside the module
 	if err != nil {
 		return fmt.Errorf("%w: read cleanup journal", ErrHook)
 	}

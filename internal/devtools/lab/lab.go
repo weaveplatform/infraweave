@@ -15,10 +15,10 @@ import (
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/app"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/bootstrap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/drift"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/featuremap"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/githubapp"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/misses"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/password"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
@@ -26,6 +26,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/repo"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
+	"github.com/weaveplatform/infraweave/test/lab/githubapp"
 )
 
 // EnvPrefix prefixes every setting's environment variable:
@@ -51,7 +52,7 @@ type Config struct {
 	Tunnel tunnel.Settings `mapstructure:"tunnel"`
 	// App holds the app commands' settings; the App's credentials are no
 	// setting and come from the environment alone.
-	App githubapp.Settings `mapstructure:"app"`
+	App app.Settings `mapstructure:"app"`
 	// TLS holds the tls commands' settings.
 	TLS pki.Settings `mapstructure:"tls"`
 	// Password holds the password commands' settings.
@@ -146,7 +147,7 @@ func newRoot(t tools) *cobra.Command {
 	}, plan.Default()),
 		newRun(t), newUp(t), newDown(t), newVerify(t), newControls(t), newProgress(),
 		tunnel.NewCommand(section(func(c *Config) tunnel.Settings { return c.Tunnel }), tunnel.Pinned),
-		githubapp.NewCommand(section(func(c *Config) githubapp.Settings { return c.App }), os.Getenv, githubapp.NewAppHooks),
+		app.NewCommand(section(func(c *Config) app.Settings { return c.App }), os.Getenv, githubapp.NewAppHooks),
 		pki.NewCommand(section(func(c *Config) pki.Settings { return c.TLS })),
 		password.NewCommand(section(func(c *Config) password.Settings { return c.Password })),
 		newMaps(),

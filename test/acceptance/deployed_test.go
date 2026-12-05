@@ -15,6 +15,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
 // deployedTag marks the scenarios that run against a deployed target.
@@ -137,11 +138,11 @@ func TestUnitDeployedRunProbe(t *testing.T) {
 }
 
 func TestUnitE2EFeaturesFailNamingTheMissingManifest(t *testing.T) {
-	out, passed := rerun(t, "TestE2EFeatures", deps.EnvLabManifest+"=", harness.EnvNoDocker+"=1")
-	if passed || !strings.Contains(out, deps.EnvLabManifest+" is not set") || strings.Contains(out, "--- SKIP") {
-		t.Errorf("TestE2EFeatures without a manifest:\n%s\nwant a failure naming %s, never a skip", out, deps.EnvLabManifest)
+	out, passed := rerun(t, "TestE2EFeatures", deployment.EnvManifest+"=", harness.EnvNoDocker+"=1")
+	if passed || !strings.Contains(out, deployment.EnvManifest+" is not set") || strings.Contains(out, "--- SKIP") {
+		t.Errorf("TestE2EFeatures without a manifest:\n%s\nwant a failure naming %s, never a skip", out, deployment.EnvManifest)
 	}
-	out, passed = rerun(t, "TestE2EFeatures", deps.EnvLabManifest+"="+filepath.Join(t.TempDir(), "absent.json"),
+	out, passed = rerun(t, "TestE2EFeatures", deployment.EnvManifest+"="+filepath.Join(t.TempDir(), "absent.json"),
 		harness.EnvNoDocker+"=1")
 	if passed || !strings.Contains(out, "read deployment manifest") || strings.Contains(out, "--- SKIP") {
 		t.Errorf("TestE2EFeatures with an absent manifest:\n%s\nwant a failure naming the manifest", out)

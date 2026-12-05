@@ -12,11 +12,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/githubapp"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/password"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
+	"github.com/weaveplatform/infraweave/test/lab/githubapp"
 )
 
 func main() {
@@ -123,10 +124,10 @@ func newCommand(getenv func(string) string, hooks githubapp.Hooks, tool tunnel.T
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if manifest == "" {
-				return fmt.Errorf("%w: --manifest is required", deps.ErrLab)
+				return fmt.Errorf("%w: --manifest is required", deployment.ErrManifest)
 			}
-			d := &deps.Dependencies{}
-			return d.UseLab(cmd.Context(), manifest)
+			_, err := deployment.Borrow(cmd.Context(), &deps.Dependencies{}, manifest)
+			return err
 		},
 	}
 	verify.Flags().StringVar(&manifest, "manifest", "", "Private Terraform acceptance manifest")

@@ -22,7 +22,7 @@ spec = importlib.util.spec_from_file_location("labctl", Path(__file__).with_name
 lab = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lab)
 
-FIXTURES = lab.REPO / "test/deps/testdata"
+FIXTURES = lab.REPO / "test/lab/deployment/testdata"
 VCS = {"publicUrl": "https://lab.trycloudflare.com", "webhookListen": "127.0.0.1:8765",
        "hookJournals": "/lab/vcs-lab-hooks", "terraformRoot": "/lab/test/terraform/vcs/github",
        "github": {"ready": "readiness", "parkedUrl": "https://parked.example.test/hook"}}
@@ -285,9 +285,9 @@ class BatchTests(unittest.TestCase):
                 self.assertEqual(manifest["services"]["gitea"], output["gitea"])
                 self.assertEqual(manifest.get("kubernetes"), output.get("kubernetes"))
                 self.assertEqual(manifest.get("vcs"), vcs)
-                # test/deps decodes this fixture; a manifest of another
+                # test/lab/deployment decodes this fixture; a manifest of another
                 # shape would fail the acceptance suite's first scenario.
-                self.assertEqual(shape(manifest), shape(lab.read_json(FIXTURES / ("deployment-" + fixture + ".json"))))
+                self.assertEqual(shape(manifest), shape(lab.read_json(FIXTURES / ("manifest-" + fixture + ".json"))))
 
     def test_vcs_lab_file_names_exactly_the_vcs_section(self):
         refused = (["not", "an", "object"], {k: v for k, v in VCS.items() if k != "terraformRoot"},

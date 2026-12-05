@@ -11,7 +11,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/kube"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
-	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
 // KubeconfigFile is the kubeconfig the services root names in the run's
@@ -57,7 +57,7 @@ func (c *Cluster) Ready(ctx context.Context, r platform.Run, s dockerservices.Se
 
 // Wait waits for the cluster k of the run in directory, which owner and
 // suite label, as Ready does.
-func (c *Cluster) Wait(ctx context.Context, directory, owner, suiteName string, k deps.DeployedKubernetes) error {
+func (c *Cluster) Wait(ctx context.Context, directory, owner, suiteName string, k deployment.Kubernetes) error {
 	w := kube.Readiness{
 		Owner: owner, Suite: suiteName, Directory: directory,
 		Cluster: kube.Local{Container: k.Container, Endpoint: k.Endpoint, Namespace: k.Namespace, Kubeconfig: k.Kubeconfig},
@@ -84,7 +84,7 @@ func (c *Cluster) Diagnostics(ctx context.Context, r platform.Run) error {
 	}
 	_, err = k.Diagnose(ctx, kube.Diagnosis{
 		Directory: r.Directory, Where: string(c.Services.Name()), Phase: DiagnosticsPhase,
-		Namespace: deps.KubernetesNamespace(j.Owner), Redactor: &evidence.Redactor{}, Progress: r.Progress,
+		Namespace: deployment.KubernetesNamespace(j.Owner), Redactor: &evidence.Redactor{}, Progress: r.Progress,
 	})
 	return err //nolint:wrapcheck // Diagnose names the diagnostics
 }

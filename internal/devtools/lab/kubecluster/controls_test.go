@@ -13,7 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/kubecluster"
-	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -207,11 +207,11 @@ func TestUnitAForeignManifestNeverAttaches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := deps.VerifyDeployment(t.Context(), &d, p.DockerCommand); err != nil {
+	if err := deployment.Verify(t.Context(), &d, p.DockerCommand); err != nil {
 		t.Fatalf("the owner's own manifest: %v", err)
 	}
 	d.Owner = journal.NewOwner()
-	if err := deps.VerifyDeployment(t.Context(), &d, p.DockerCommand); !errors.Is(err, deps.ErrLab) {
+	if err := deployment.Verify(t.Context(), &d, p.DockerCommand); !errors.Is(err, deployment.ErrManifest) {
 		t.Errorf("a manifest naming another owner: %v", err)
 	}
 }

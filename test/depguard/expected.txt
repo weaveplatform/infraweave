@@ -38,6 +38,8 @@ test/acceptance/internal/harness/harness.go acceptance-areas github.com/weavepla
 test/acceptance/internal/steps/api/api.go acceptance-areas github.com/weaveplatform/infraweave/test/acceptance/internal/steps/auth
 test/acceptance/internal/steps/api/api.go forbidigo time.Sleep
 test/deps/deps.go test-deps github.com/weaveplatform/infraweave/test/acceptance
+test/deps/deps.go test-deps github.com/weaveplatform/infraweave/test/lab/suite
+test/lab/githubapp/githubapp.go lab-githubapp github.com/weaveplatform/infraweave/internal/kernel
 test/lab/suite/suite.go lab-suites github.com/weaveplatform/infraweave/internal/kernel
 test/lab/suite/suite.go lab-suites github.com/weaveplatform/infraweave/test/acceptance
 test/repofiles/repofiles.go forbidigo os.ReadFile

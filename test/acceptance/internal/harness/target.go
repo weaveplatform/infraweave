@@ -24,7 +24,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/pkg/sdk"
-	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
@@ -141,13 +141,13 @@ type Deployed struct {
 // with the tenants whose key files keyFiles names.
 func NewDeployed(tb testing.TB, publicURL string, roots []byte, keyFiles map[string]string) (*Deployed, error) {
 	if _, ok := keyFiles[accountAdminName]; !ok {
-		return nil, fmt.Errorf("%w: no key file of the %s tenant", deps.ErrLab, accountAdminName)
+		return nil, fmt.Errorf("%w: no key file of the %s tenant", deployment.ErrManifest, accountAdminName)
 	}
 	tenants := map[string]Tenant{}
 	for name, file := range keyFiles {
 		t, err := readKeyFile(tb, file)
 		if err != nil {
-			return nil, fmt.Errorf("%w: the %s tenant's key file: %w", deps.ErrLab, name, err)
+			return nil, fmt.Errorf("%w: the %s tenant's key file: %w", deployment.ErrManifest, name, err)
 		}
 		tenants[name] = t
 	}
@@ -159,14 +159,14 @@ func NewDeployed(tb testing.TB, publicURL string, roots []byte, keyFiles map[str
 func newDeployed(publicURL string, roots []byte, tenants map[string]Tenant) (*Deployed, error) {
 	u, err := url.Parse(publicURL)
 	if err != nil || u.Scheme != "https" || u.Host == "" {
-		return nil, fmt.Errorf("%w: the deployed server's URL %q is not an HTTPS origin", deps.ErrLab, publicURL)
+		return nil, fmt.Errorf("%w: the deployed server's URL %q is not an HTTPS origin", deployment.ErrManifest, publicURL)
 	}
 	pool, err := x509.SystemCertPool()
 	if err != nil {
 		pool = x509.NewCertPool()
 	}
 	if len(roots) > 0 && !pool.AppendCertsFromPEM(roots) {
-		return nil, fmt.Errorf("%w: the deployed server's certificate authority holds no certificate", deps.ErrLab)
+		return nil, fmt.Errorf("%w: the deployed server's certificate authority holds no certificate", deployment.ErrManifest)
 	}
 	return &Deployed{
 		URL:     u.Scheme + "://" + u.Host,
@@ -464,17 +464,17 @@ func (d *Deployed) Leftovers(ctx context.Context) ([]string, error) {
 // LabTarget is the target the suite file of the infraweave-lab run whose
 // deployment manifest is file names.
 func LabTarget(tb testing.TB, file string) (Target, error) {
-	m, err := deps.ReadDeployment(file)
+	m, err := deployment.Read(file)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // names the manifest's section
 	}
 	catalog, err := suite.Load()
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", deps.ErrLab, err)
+		return nil, fmt.Errorf("%w: %w", deployment.ErrManifest, err)
 	}
 	s, err := catalog.Suite(m.Suite)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", deps.ErrLab, err)
+		return nil, fmt.Errorf("%w: %w", deployment.ErrManifest, err)
 	}
 	return labTarget(tb, m, s)
 }
@@ -483,17 +483,17 @@ func LabTarget(tb testing.TB, file string) (Target, error) {
 // target is m's platform: its public URL, verified against the system
 // roots and the certificate authority its caFile names, and its tenants'
 // key files.
-func labTarget(tb testing.TB, m *deps.Deployment, s suite.Suite) (Target, error) {
+func labTarget(tb testing.TB, m *deployment.Manifest, s suite.Suite) (Target, error) {
 	if s.Target != suite.TargetDeployed {
 		return Process, nil
 	}
 	if m.Platform == nil {
 		return nil, fmt.Errorf("%w: deployment manifest platform: suite %s targets a deployed server, and the run deployed none",
-			deps.ErrLab, s.Name)
+			deployment.ErrManifest, s.Name)
 	}
 	roots, err := repofiles.Read(tb, m.Platform.CAFile)
 	if err != nil {
-		return nil, fmt.Errorf("%w: the platform's certificate authority: %w", deps.ErrLab, err)
+		return nil, fmt.Errorf("%w: the platform's certificate authority: %w", deployment.ErrManifest, err)
 	}
 	d, err := NewDeployed(tb, m.Platform.PublicURL, roots, m.Platform.KeyFiles)
 	if err != nil {
