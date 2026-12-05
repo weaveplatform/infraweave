@@ -189,14 +189,34 @@ func checkCheckout(ctx context.Context, runner command.Runner, git, repository, 
 		return fmt.Errorf("%w: the checkout must match the recorded revision %s", ErrStage, revision)
 	}
 	result.Reset()
-	spec.Args = append([]string{"status", "--porcelain", "--"}, roots...)
+	spec.Args = append([]string{"status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching", "--"}, roots...)
 	if err := command.Run(ctx, runner, spec); err != nil {
 		return fmt.Errorf("check the cloud run's Terraform roots: %w", err)
 	}
-	if result.Len() != 0 {
-		return fmt.Errorf("%w: commit the changes in the cloud run's Terraform roots before using them", ErrStage)
+	for row := range strings.SplitSeq(result.String(), "\x00") {
+		if row == "" {
+			continue
+		}
+		path, ignored := strings.CutPrefix(row, "!! ")
+		if !ignored {
+			return fmt.Errorf("%w: commit the changes in the cloud run's Terraform roots before using them", ErrStage)
+		}
+		if loadsTerraformInput(path) {
+			return fmt.Errorf("%w: remove ignored Terraform inputs from the cloud run's roots before using them", ErrStage)
+		}
 	}
 	return nil
+}
+
+// Terraform loads these inputs automatically, including files ignored by Git.
+func loadsTerraformInput(path string) bool {
+	if strings.HasSuffix(path, "/") {
+		return false
+	}
+	name := filepath.Base(path)
+	return name == ".terraform.lock.hcl" || name == "terraform.tfvars" || name == "terraform.tfvars.json" ||
+		strings.HasSuffix(name, ".auto.tfvars") || strings.HasSuffix(name, ".auto.tfvars.json") ||
+		strings.HasSuffix(name, ".tf") || strings.HasSuffix(name, ".tf.json")
 }
 
 // Up records the run before starting its runner-hosted Dex, the cloud host,

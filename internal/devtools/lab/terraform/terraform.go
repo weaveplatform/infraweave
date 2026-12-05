@@ -79,7 +79,7 @@ type Stage struct {
 	// Directory.
 	Backend []string
 	// FixedWorkspace confines a run-scoped backend to the default workspace
-	// and prevents ambient CLI flags from changing the backend or its locks.
+	// and keeps ambient flags and variables from changing its locked inputs.
 	FixedWorkspace bool
 	// Runner starts Terraform; nil is command.Exec.
 	Runner command.Runner
@@ -154,7 +154,7 @@ func (s *Stage) environment() []string {
 		if _, ok := set[key]; ok || slices.Contains(unloggedEnv, key) {
 			continue
 		}
-		if s.FixedWorkspace && (key == "TF_CLI_ARGS" || strings.HasPrefix(key, "TF_CLI_ARGS_")) {
+		if s.FixedWorkspace && (key == "TF_CLI_ARGS" || strings.HasPrefix(key, "TF_CLI_ARGS_") || strings.HasPrefix(key, "TF_VAR_")) {
 			continue
 		}
 		env = append(env, kv)

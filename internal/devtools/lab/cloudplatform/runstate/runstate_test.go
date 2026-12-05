@@ -401,7 +401,7 @@ func newStage(t *testing.T, runner command.Runner) *terraform.Stage {
 	t.Helper()
 	return &terraform.Stage{
 		Directory: t.TempDir(), Root: t.TempDir(), Terraform: "terraform", Runner: runner,
-		Env: []string{"TF_WORKSPACE=wrong", "TF_CLI_ARGS_apply=-lock=false", "TF_CLI_ARGS=-lock=false"},
+		Env: []string{"TF_WORKSPACE=wrong", "TF_CLI_ARGS_apply=-lock=false", "TF_CLI_ARGS=-lock=false", "TF_VAR_test_input=ambient"},
 	}
 }
 
@@ -416,8 +416,10 @@ type terraformRunner struct {
 
 func (r *terraformRunner) Start(s command.Spec) (command.Process, error) {
 	r.t.Helper()
-	if !slices.Contains(s.Env, "TF_WORKSPACE=default") || slices.ContainsFunc(s.Env, func(kv string) bool { return strings.HasPrefix(kv, "TF_CLI_ARGS") }) {
-		r.t.Fatal("Terraform can select another workspace or disable state locking")
+	if !slices.Contains(s.Env, "TF_WORKSPACE=default") || slices.ContainsFunc(s.Env, func(kv string) bool {
+		return strings.HasPrefix(kv, "TF_CLI_ARGS") || strings.HasPrefix(kv, "TF_VAR_")
+	}) {
+		r.t.Fatal("ambient Terraform settings can change the workspace, locking, or saved inputs")
 	}
 	var err error
 	switch s.Args[1] {

@@ -471,8 +471,10 @@ receipt from the private journal. Worker recovery checks that the journal
 matches the recorded revision, suite definition, hosting cloud and cloud
 selection, and rejects a different recorded state backend. Fixture recovery
 uses the Terraform executable recorded in the receipt. Pass `--terraform` if
-the replacement runner has it at a different path. The run checks provider
-readback before retiring its state and journal.
+the replacement runner has it at a different path. Cloud runs reject ignored
+files that Terraform would automatically load from their roots, and take
+variables from their private run inputs. The run checks provider readback
+before retiring its state and journal.
 
 If Terraform died while holding a state lock, `down` reports its cloud,
 root and lock ID. Confirm the original Terraform process has stopped,

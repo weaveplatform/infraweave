@@ -84,7 +84,7 @@ func verifyFixtureDown(t *testing.T, override string) {
 		case spec.Path == "git" && slices.Equal(spec.Args, []string{"rev-parse", "HEAD"}):
 			_, err := fmt.Fprintln(spec.Stdout, revision)
 			return err
-		case spec.Path == "git" && slices.Equal(spec.Args, []string{"status", "--porcelain", "--", root}):
+		case spec.Path == "git" && slices.Equal(spec.Args, []string{"status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching", "--", root}):
 			return nil
 		case spec.Path == "aws" && slices.Equal(spec.Args, []string{"sts", "get-caller-identity", "--region", region, "--output", "json", "--no-cli-pager"}):
 			_, err := fmt.Fprintf(spec.Stdout, `{"Account":%q}`, account)

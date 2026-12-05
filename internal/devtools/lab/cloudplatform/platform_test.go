@@ -41,9 +41,12 @@ func TestUnitWorkerPreflightAdmitsOnlyTheRecordedRun(t *testing.T) {
 		tools                                    []string
 		noCoverage, occupied                     bool
 	}{
-		{name: "valid preflight", tools: []string{"kubectl", "test-credential"}},
+		{name: "valid preflight", tools: []string{"kubectl", "test-credential"}, dirty: "!! test/terraform/cloud/aws/terraform.tfstate\x00"},
 		{name: "unsupported runner", platform: "darwin", problem: "requires a Linux"},
-		{name: "modified Terraform roots", dirty: " M versions.tf", problem: "commit the changes"},
+		{name: "modified Terraform roots", dirty: " M versions.tf\x00", problem: "commit the changes"},
+		{name: "ignored default variables", dirty: "!! test/terraform/cloud/aws/terraform.tfvars\x00", problem: "remove ignored Terraform inputs"},
+		{name: "ignored automatic variables", dirty: "!! test/terraform/cloud/aws/private.auto.tfvars\x00", problem: "remove ignored Terraform inputs"},
+		{name: "ignored override", dirty: "!! test/terraform/cloud/aws/local_override.tf\x00", problem: "remove ignored Terraform inputs"},
 		{name: "release has no coverage", noCoverage: true, problem: "instrumented preview"},
 		{name: "kubectl missing", problem: "kubectl is required"},
 		{name: "pool has no capacity", capacity: "0", tools: []string{"kubectl"}, problem: "worker pool with at least one slot"},
@@ -186,7 +189,7 @@ func (r workerPreflightCommands) Start(spec command.Spec) (command.Process, erro
 		output = fmt.Sprintf(`{"terraform_version":%q}`, deps.Terraform.Version)
 	case spec.Path == "git" && slices.Equal(spec.Args, []string{"rev-parse", "HEAD"}):
 		output = r.revision + "\n"
-	case spec.Path == "git" && len(spec.Args) == 8 && slices.Equal(spec.Args[:3], []string{"status", "--porcelain", "--"}):
+	case spec.Path == "git" && len(spec.Args) == 11 && slices.Equal(spec.Args[:6], []string{"status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching", "--"}):
 		output = r.modified
 	default:
 		return nil, fmt.Errorf("unexpected preflight command %s %v", spec.Path, spec.Args)
