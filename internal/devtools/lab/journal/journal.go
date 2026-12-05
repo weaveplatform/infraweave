@@ -201,6 +201,31 @@ func Write(directory string, d *Deployment) error {
 	return WriteJSON(filepath.Join(directory, File), d)
 }
 
+// Claim writes a complete initial receipt without replacing another run's receipt.
+func Claim(directory string, d Deployment) error {
+	if err := CheckOwner(d.Owner); err != nil {
+		return err
+	}
+	d.ExpiresAt = d.ExpiresAt.UTC().Truncate(time.Second)
+	raw, err := evidence.MarshalJSON(d)
+	if err != nil {
+		return fmt.Errorf("encode the run receipt: %w", err)
+	}
+	f, err := os.CreateTemp(directory, ".receipt-*")
+	if err != nil {
+		return fmt.Errorf("prepare the run receipt: %w", err)
+	}
+	defer func() { _ = os.Remove(f.Name()) }()
+	_, writeErr := f.Write(raw)
+	if err := errors.Join(writeErr, f.Close()); err != nil {
+		return fmt.Errorf("write the run receipt: %w", err)
+	}
+	if err := os.Link(f.Name(), filepath.Join(directory, File)); err != nil {
+		return fmt.Errorf("claim the run receipt: %w", err)
+	}
+	return nil
+}
+
 // ErrUnknownCloud is returned for a cloud the journal has no entry for.
 var ErrUnknownCloud = errors.New("the journal has no such cloud")
 

@@ -66,10 +66,10 @@ func (f FixtureStages) Begin(ctx context.Context, owner string, ids map[string]s
 		},
 	}
 	receipt := filepath.Join(f.Directory, journal.File)
-	if _, err := os.Lstat(receipt); !errors.Is(err, os.ErrNotExist) {
-		return journal.Deployment{}, fmt.Errorf("%w: the fixture run directory already has a deployment receipt", ErrStage)
-	}
-	if err := journal.Write(f.Directory, &j); err != nil {
+	if err := journal.Claim(f.Directory, j); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return journal.Deployment{}, fmt.Errorf("%w: the fixture run directory already has a deployment receipt", ErrStage)
+		}
 		return journal.Deployment{}, fmt.Errorf("write the local fixture receipt: %w", err)
 	}
 	if _, err := f.State.PutJournal(ctx, &j, ""); err != nil {

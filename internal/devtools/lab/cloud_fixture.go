@@ -265,7 +265,7 @@ func (t tools) downFixture(cmd *cobra.Command, unlock runstate.LockRef) (bool, e
 		if _, err := runDirectory("", dir, j.Suite); err != nil {
 			return true, err
 		}
-		if err := journal.Write(dir, j); err != nil {
+		if err := journal.Claim(dir, *j); err != nil {
 			return true, fmt.Errorf("write the recovered fixture receipt: %w", err)
 		}
 	}

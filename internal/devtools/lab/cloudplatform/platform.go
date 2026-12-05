@@ -229,9 +229,6 @@ func (p *Platform) Up(ctx context.Context, r platform.Run) (journal.Deployment, 
 		!slices.Equal(current.suite.Clouds, r.Suite.Clouds) || r.Suite.Bounds == nil || *current.suite.Bounds != *r.Suite.Bounds {
 		return journal.Deployment{}, fmt.Errorf("%w: apply requires this run's successful preflight", ErrStage)
 	}
-	if _, err := os.Lstat(filepath.Join(r.Directory, journal.File)); !errors.Is(err, os.ErrNotExist) {
-		return journal.Deployment{}, fmt.Errorf("%w: the run directory already has a deployment receipt", ErrStage)
-	}
 	location := current.stages.State.Location()
 	j := journal.Deployment{
 		Schema: journal.Schema, Kind: journal.KindManagedCloudWorkers,
@@ -239,7 +236,10 @@ func (p *Platform) Up(ctx context.Context, r platform.Run) (journal.Deployment, 
 		Platform: string(r.Platform), Terraform: current.stages.Terraform,
 		State: &location,
 	}
-	if err := journal.Write(r.Directory, &j); err != nil {
+	if err := journal.Claim(r.Directory, j); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return journal.Deployment{}, fmt.Errorf("%w: the run directory already has a deployment receipt", ErrStage)
+		}
 		return journal.Deployment{}, fmt.Errorf("write the local cloud run receipt: %w", err)
 	}
 	if err := current.stages.Begin(ctx, r.Owner, r.Suite, current.inputs); err != nil {

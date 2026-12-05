@@ -263,7 +263,7 @@ func (p *Platform) RecoverReceipt(ctx context.Context, owner, directory string) 
 		Suite: remote.Suite, Revision: remote.Revision, Terraform: remote.Terraform,
 		Platform: string(selected.Platform), State: &location,
 	}
-	if err := journal.Write(directory, receipt); err != nil {
+	if err := journal.Claim(directory, *receipt); err != nil {
 		return fmt.Errorf("write the recovered worker run receipt: %w", err)
 	}
 	return nil

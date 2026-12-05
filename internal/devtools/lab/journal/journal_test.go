@@ -224,6 +224,49 @@ func TestUnitOwners(t *testing.T) {
 	}
 }
 
+func TestUnitConcurrentCloudReceiptClaimsKeepOneCompleteReceipt(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	const claims = 12
+	type reply struct {
+		owner string
+		err   error
+	}
+	start := make(chan struct{})
+	results := make(chan reply, claims)
+	for range claims {
+		go func() {
+			id := journal.NewOwner()
+			<-start
+			err := journal.Claim(dir, journal.Deployment{
+				Schema: journal.Schema, Owner: id, Kind: journal.KindManagedCloudWorkers, Suite: "workers-aws",
+			})
+			results <- reply{owner: id, err: err}
+		}()
+	}
+	close(start)
+	var winner string
+	for range claims {
+		result := <-results
+		if result.err == nil {
+			if winner != "" {
+				t.Fatal("more than one run claimed the directory")
+			}
+			winner = result.owner
+		} else if !errors.Is(result.err, os.ErrExist) {
+			t.Fatalf("unexpected claim error: %v", result.err)
+		}
+	}
+	receipt, err := journal.Read(dir)
+	if err != nil || winner == "" || receipt.Owner != winner || receipt.Suite != "workers-aws" {
+		t.Fatalf("expected the winner's complete receipt, got %+v, %v", receipt, err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 || entries[0].Name() != journal.File {
+		t.Fatalf("expected only the canonical receipt, got %v, %v", entries, err)
+	}
+}
+
 func TestUnitJournalRefusesAnUnknownCloud(t *testing.T) {
 	j, err := journal.Create(t.TempDir(), &journal.Deployment{Schema: 1, Owner: owner, Clouds: map[string]*journal.Cloud{"aws": {}}})
 	if err != nil {
