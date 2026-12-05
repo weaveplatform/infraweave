@@ -20,23 +20,16 @@ import (
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
+const testQuickTunnelIssuer = "https://unit-proof.trycloudflare.com"
+
 func TestUnitRunnerDexKeepsTheIssuerAvailableUntilCleanup(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the cloud worker runner uses a POSIX tunnel process")
 	}
 	t.Parallel()
-	const issuer = "https://unit-proof.trycloudflare.com"
 	const discovery = "/dex/.well-known/openid-configuration"
-	const cloudflared = `#!/bin/sh
-trap 'exit 0' INT TERM
-printf '%s\n' '| https://unit-proof.trycloudflare.com |' >&2
-while :; do /bin/sleep 1; done
-`
 	dir := t.TempDir()
-	bin := filepath.Join(dir, "cloudflared")
-	if err := os.WriteFile(bin, []byte(cloudflared), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	bin := testQuickTunnelExecutable(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	dex, err := openRunnerDex(ctx, nil, platform.Run{Directory: dir}, bin)
@@ -48,7 +41,7 @@ while :; do /bin/sleep 1; done
 			t.Error(err)
 		}
 	})
-	if dex.Issuer != issuer {
+	if dex.Issuer != testQuickTunnelIssuer {
 		t.Fatalf("the runner reserved unexpected issuer %q", dex.Issuer)
 	}
 	client := &http.Client{Timeout: 3 * time.Second}
@@ -58,7 +51,7 @@ while :; do /bin/sleep 1; done
 	if err := dex.relay.attach(nil); !errors.Is(err, ErrStage) {
 		t.Fatalf("expected a missing Dex deployment to fail: %v", err)
 	}
-	if err := dex.relay.attach(&deployment.DeployedDex{Endpoint: issuer}); !errors.Is(err, ErrStage) {
+	if err := dex.relay.attach(&deployment.DeployedDex{Endpoint: testQuickTunnelIssuer}); !errors.Is(err, ErrStage) {
 		t.Fatalf("relay accepted a non-loopback target: %v", err)
 	}
 	origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -66,7 +59,7 @@ while :; do /bin/sleep 1; done
 			t.Errorf("issuer request arrived at %s with scheme %q", r.URL.Path, r.Header.Get("X-Forwarded-Proto"))
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprintf(w, `{"issuer":%q}`, issuer+"/dex")
+		_, _ = fmt.Fprintf(w, `{"issuer":%q}`, testQuickTunnelIssuer+"/dex")
 	}))
 	t.Cleanup(origin.Close)
 	ca := filepath.Join(dir, "dex-ca.pem")
@@ -81,10 +74,10 @@ while :; do /bin/sleep 1; done
 		t.Fatal(err)
 	}
 	cancel()
-	if got, err := tunnel.ReadURL(dex.tunnel); err != nil || got != issuer {
+	if got, err := tunnel.ReadURL(dex.tunnel); err != nil || got != testQuickTunnelIssuer {
 		t.Fatalf("cancelling work stopped the issuer needed by offboarding: %v", err)
 	}
-	if got := assertDexRelay(t, client, endpoint, http.StatusOK); got != `{"issuer":"`+issuer+`/dex"}` {
+	if got := assertDexRelay(t, client, endpoint, http.StatusOK); got != `{"issuer":"`+testQuickTunnelIssuer+`/dex"}` {
 		t.Fatalf("Dex discovery through the relay answered %q", got)
 	}
 	if err := dex.Close(ctx); err != nil {
@@ -93,6 +86,20 @@ while :; do /bin/sleep 1; done
 	if _, err := tunnel.ReadURL(dex.tunnel); !errors.Is(err, tunnel.ErrTunnel) {
 		t.Fatalf("cleaned-up tunnel still reported as ready: %v", err)
 	}
+}
+
+func testQuickTunnelExecutable(t *testing.T) string {
+	t.Helper()
+	const script = `#!/bin/sh
+trap 'exit 0' INT TERM
+printf '%s\n' '| ` + testQuickTunnelIssuer + ` |' >&2
+while :; do /bin/sleep 1; done
+`
+	bin := filepath.Join(t.TempDir(), "cloudflared")
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return bin
 }
 
 func assertDexRelay(t *testing.T, client *http.Client, endpoint string, status int) string {
