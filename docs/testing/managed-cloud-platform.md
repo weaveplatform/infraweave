@@ -185,9 +185,9 @@ under [`infraweave-lab down`](infraweave-lab.md#infraweave-lab-down).
 - Fail: a missing secret, credential or quota fails preflight; any failed
   step or cleanup fails the run.
 - Skip: none; a missing prerequisite fails.
-- A scheduled failure opens or updates an issue for the affected worker
-  suite. Required PR checks govern merges. Pre-release failures hold
-  publication.
+- A failed worker run opens or updates an issue for the affected suite
+  with the tested revision and a link to the run. Required PR checks
+  govern merges. Pre-release failures hold publication.
 
 ## Cost and approval
 

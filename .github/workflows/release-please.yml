@@ -137,6 +137,7 @@ jobs:
       actions: read
       contents: read
       id-token: write
+      issues: write
     uses: ./.github/workflows/cloud-workers-run.yml
     with:
       suite: ${{ matrix.suite }}

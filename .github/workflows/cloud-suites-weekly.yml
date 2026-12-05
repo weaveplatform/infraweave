@@ -154,44 +154,11 @@ jobs:
       actions: read
       contents: read
       id-token: write
+      issues: write
     uses: ./.github/workflows/cloud-workers-run.yml
     with:
       suite: ${{ matrix.suite }}
       candidate: ${{ github.sha }}
-
-  report-worker-failures:
-    needs: workers
-    if: ${{ failure() && needs.workers.result == 'failure' }}
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      issues: write
-    steps:
-      - name: Harden Runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
-        with:
-          egress-policy: audit
-      - name: Open or update issues for failed worker suites
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          suites=$(gh api --paginate \
-            "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
-            --jq '.jobs[] | select(.conclusion == "failure") | .name |
-                  capture("infraweave-lab (?<suite>workers-(aws|azure|google|multicloud))$").suite')
-          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
-          for suite in $suites; do
-            title="$suite failed"
-            body=$(printf 'The managed worker suite %s failed at %s. See the run and its evidence at %s.\n' "$suite" "$GITHUB_SHA" "$url")
-            number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number,title \
-              --jq "[.[] | select(.title == \"$title\") | .number][0] // \"\"")
-            if [ -z "$number" ]; then
-              gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
-            else
-              gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
-            fi
-          done
 
   objectstore:
     needs: changes

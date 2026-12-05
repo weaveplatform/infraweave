@@ -267,3 +267,37 @@ jobs:
             ${{ runner.temp }}/infraweave-lab-workers/coverage
           if-no-files-found: ignore
           retention-days: 7
+
+  report-failure:
+    needs: suite
+    if: ${{ failure() && needs.suite.result == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - name: Open or update the worker suite's failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUITE: ${{ inputs.suite }}
+          REVISION: ${{ inputs.candidate }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$SUITE" =~ ^workers-(aws|azure|google|multicloud)$ || ! "$REVISION" =~ ^[a-f0-9]{40}$ ]]; then
+            echo '::error::Worker failure reporting needs a known suite and its exact checkout revision'
+            exit 1
+          fi
+          title="$SUITE failed"
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          body=$(printf 'The managed worker suite %s failed at %s. See the run and its evidence at %s.\n' "$SUITE" "$REVISION" "$url")
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number,title \
+            --jq "[.[] | select(.title == \"$title\") | .number][0] // \"\"")
+          if [ -z "$number" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          else
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+          fi
