@@ -231,6 +231,102 @@ func TestUnitGoogleReadbackChecksUnlabelledResourcesAndKeyVersions(t *testing.T)
 	}
 }
 
+func TestUnitAzureReadbackChecksTheContainerAppsResourceGroup(t *testing.T) {
+	t.Parallel()
+	const subscription = "97507e1c-12ad-4826-bc44-6d043bd32889"
+	const group = "/subscriptions/" + subscription + "/resourceGroups/managed-apps"
+	const show = "az group show --subscription " + subscription + " --name managed-apps"
+	for _, tc := range []struct {
+		name, id string
+		want     cloudplatform.DeletionState
+		replies  []probeReply
+	}{
+		{"matching managed group", group, cloudplatform.Present, []probeReply{{show, `{"id":"` + group + `"}`, ""}}},
+		{"group removed", group, cloudplatform.Absent, []probeReply{{show, "", "ERROR: (ResourceGroupNotFound) The group was not found"}}},
+		{"group from another subscription", "/subscriptions/other/resourceGroups/managed-apps", "", nil},
+		{"ambiguous group lookup", group, "", []probeReply{{show, "", "ERROR: (AuthorizationFailed) The caller cannot read the group"}}},
+		{"response identifies another group", group, "", []probeReply{{show, `{"id":"` + group + `-replacement"}`, ""}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runner := &replyRunner{t: t, replies: tc.replies}
+			provider := azure.Provider{Runner: runner}
+			state, err := provider.ResourceState(t.Context(), map[string]string{"subscription_id": subscription}, "Microsoft.Resources/resourceGroups", tc.id)
+			if state != tc.want || (err != nil) != (tc.want == "") || len(runner.replies) != 0 {
+				t.Fatalf("readback = %q, %v, want %q after all provider calls", state, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestUnitGoogleReadbackScopesRegionalResourcesAndServicePeering(t *testing.T) {
+	t.Parallel()
+	const project = "projects/lab-project/"
+	const network = project + "global/networks/lab-net"
+	const peer = "servicenetworking.googleapis.com"
+	networkFound := probeReply{"gcloud compute networks describe lab-net --project lab-project", `{"name":"lab-net"}`, ""}
+	const listPeers = "gcloud services vpc-peerings list --network lab-net --service " + peer + " --project lab-project"
+	for _, tc := range []struct {
+		name, kind, id string
+		want           cloudplatform.DeletionState
+		replies        []probeReply
+	}{
+		{
+			name: "regional subnetwork exists", kind: "compute:subnetwork", id: project + "regions/europe-west1/subnetworks/lab-subnet",
+			want: cloudplatform.Present, replies: []probeReply{
+				{"gcloud compute subnets describe lab-subnet --region europe-west1 --project lab-project", `{"name":"lab-subnet"}`, ""},
+			},
+		},
+		{
+			name: "regional router removed", kind: "compute:router", id: project + "regions/europe-west1/routers/lab-router",
+			want: cloudplatform.Absent, replies: []probeReply{
+				{"gcloud compute routers describe lab-router --region europe-west1 --project lab-project", "", "ERROR: (gcloud.compute.routers.describe) NOT_FOUND: router"},
+			},
+		},
+		{name: "router in another project", kind: "compute:router", id: "projects/other/regions/europe-west1/routers/lab-router"},
+		{
+			name: "node pool missing", kind: "container:node-pool", id: project + "locations/europe-west1/clusters/lab/nodePools/main",
+			want: cloudplatform.Absent, replies: []probeReply{
+				{
+					"gcloud container node-pools describe main --location europe-west1 --cluster lab --project lab-project", "",
+					"ERROR: (gcloud.container.node-pools.describe) NOT_FOUND: node pool",
+				},
+			},
+		},
+		{name: "node pool without a cluster", kind: "container:node-pool", id: project + "locations/europe-west1/clusters//nodePools/main"},
+		{
+			name: "peering still present", kind: "service-networking-connection", id: "/" + network + ":" + peer,
+			want: cloudplatform.Present, replies: []probeReply{networkFound, {listPeers, `[{"peering":"servicenetworking-googleapis-com"}]`, ""}},
+		},
+		{
+			name: "peering removed", kind: "service-networking-connection", id: network + ":" + peer,
+			want: cloudplatform.Absent, replies: []probeReply{networkFound, {listPeers, `[]`, ""}},
+		},
+		{
+			name: "peering search incomplete", kind: "service-networking-connection", id: network + ":" + peer,
+			replies: []probeReply{networkFound, {listPeers, `null`, ""}},
+		},
+		{
+			name: "network already removed", kind: "service-networking-connection", id: network + ":" + peer,
+			want: cloudplatform.Absent, replies: []probeReply{
+				{networkFound.command, "", "ERROR: (gcloud.compute.networks.describe) NOT_FOUND: network"},
+			},
+		},
+		{name: "invalid peering service", kind: "service-networking-connection", id: network + ":other.googleapis.com"},
+		{name: "peering in another project", kind: "service-networking-connection", id: "projects/other/global/networks/lab-net:" + peer},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runner := &replyRunner{t: t, replies: tc.replies}
+			provider := google.Provider{Runner: runner}
+			state, err := provider.ResourceState(t.Context(), map[string]string{"project_id": "lab-project"}, tc.kind, tc.id)
+			if state != tc.want || (err != nil) != (tc.want == "") || len(runner.replies) != 0 {
+				t.Fatalf("readback = %q, %v, want %q after all provider calls", state, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestUnitObjectStoreReadbackRequiresExactProviderResponses(t *testing.T) {
 	t.Parallel()
 	const bucket = "iw-obj-0123456789abcdef0123456789abcdef"
