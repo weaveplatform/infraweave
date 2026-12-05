@@ -27,6 +27,9 @@ go.work.sum
 # The Terraform plugin cache make labs-cloud and labs-vcs share
 /.terraform.d/
 
+# Credentials generated in the checkout by google-github-actions/auth
+/gha-creds-*.json
+
 # Runner-image tooling
 __pycache__/
 *.pyc
