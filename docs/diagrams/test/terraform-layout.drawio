@@ -1,13 +1,13 @@
 <mxfile host="localhost">
   <diagram id="test-terraform-layout" name="Test Terraform layout">
-    <mxGraphModel dx="4156" dy="2192" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1560" pageHeight="880" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="1598" dy="843" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1560" pageHeight="880" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
         <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="test/terraform: dockerservices, vcs and the cloud tree" vertex="1">
           <mxGeometry height="24" width="1500" x="30" y="24" as="geometry" />
         </mxCell>
-        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="dockerservices/ holds the Docker services root, vcs/ the VCS provider roots, and cloud/ the cloud roots, with one directory per cloud below each. infraweave-lab applies and destroys every per-run root; suites are defined in test/lab/suites. landing-zone creates the dedicated account of a cloud; every other cloud root applies into it. The one-time roots keep their state in one remote, versioned, locked bucket." vertex="1">
+        <mxCell id="sub" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="dockerservices/ holds the Docker services root, vcs/ the VCS provider roots, and cloud/ the cloud roots, with one directory per cloud below each. infraweave-lab applies and destroys every per-run root; suites are defined in test/lab/suites. landing-zone creates the dedicated account of a cloud; every other cloud root applies into it. Every cloud root keeps its state in one remote, versioned, locked bucket, a run&#39;s roots under runs/." vertex="1">
           <mxGeometry height="32" width="1500" x="30" y="52" as="geometry" />
         </mxCell>
         <mxCell id="lab" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#3b82f6;strokeWidth=1.2;" value="" vertex="1">
@@ -115,7 +115,7 @@
         <mxCell id="wid-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="workers-identity/&amp;lt;cloud&amp;gt;" vertex="1">
           <mxGeometry height="22" width="167" x="896.5" y="259" as="geometry" />
         </mxCell>
-        <mxCell id="wid-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="CI identity trusted from workers-cloud · outputs are WORKERS_* secrets" vertex="1">
+        <mxCell id="wid-c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="CI identity and, on AWS, the run-state role, trusted from workers-cloud · outputs are WORKERS_* secrets" vertex="1">
           <mxGeometry height="56" width="180" x="890" y="287" as="geometry" />
         </mxCell>
         <mxCell id="os" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#3b82f6;strokeWidth=1.5;dashed=1;" value="" vertex="1">
@@ -169,7 +169,7 @@
         <mxCell id="pw-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="workers/&amp;lt;cloud&amp;gt;" vertex="1">
           <mxGeometry height="22" width="112" x="1354" y="409" as="geometry" />
         </mxCell>
-        <mxCell id="pw-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="worker cluster: cluster/ then deployment/ stages, each with local state" vertex="1">
+        <mxCell id="pw-c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="worker cluster: cluster/ then deployment/ stages, each with remote state under runs/" vertex="1">
           <mxGeometry height="56" width="170" x="1325" y="437" as="geometry" />
         </mxCell>
         <mxCell id="state" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;dashed=1;" value="" vertex="1">
@@ -181,7 +181,7 @@
         <mxCell id="state-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="remote state" vertex="1">
           <mxGeometry height="22" width="99" x="710.5" y="259" as="geometry" />
         </mxCell>
-        <mxCell id="state-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="versioned, locked state bucket in the AWS management account" vertex="1">
+        <mxCell id="state-c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="versioned, locked state bucket in the AWS management account · each run&#39;s state under runs/" vertex="1">
           <mxGeometry height="56" width="180" x="670" y="287" as="geometry" />
         </mxCell>
         <mxCell id="fed" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#3b82f6;strokeWidth=1.5;" value="" vertex="1">

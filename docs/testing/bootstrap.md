@@ -8,10 +8,10 @@ feed the suites' secrets. The one-time roots under
 
 | Root | Creates | Feeds |
 |---|---|---|
-| `state/aws` | the state bucket every other root keeps its state in | every root's backend |
+| `state/aws` | the state bucket every other root keeps its state in, and each cloud suite run under `runs/` | every root's backend |
 | `landing-zone/<cloud>` | the dedicated AWS account in the Organization, Azure subscription or Google project | every other root's account input |
 | `dns/<cloud>` | the DNS zones under `infraweave-lab.weaveplatform.run` | the cloud deployments' zone inputs |
-| `workers-identity/<cloud>` | the CI identity the `workers-cloud` environment federates to | the `WORKERS_*` secrets |
+| `workers-identity/<cloud>` | the CI identity the `workers-cloud` environment federates to and, on AWS, the run-state role | the `WORKERS_*` secrets |
 | `objectstore/<cloud>` | the bucket and the writer and deleter identities | the `OBJECTSTORE_*` secrets of `objectstore-cloud` |
 | `kek/<cloud>` | the KEK and signing keys | the `kek-cloud` environment's `INFRAWEAVE_TEST_*` secrets |
 
@@ -34,15 +34,21 @@ changes. The weekly and pre-release cloud suites depend on it.
   encrypted, with public access blocked, and a policy that denies every
   principal but the `infraweave-lab-operator` user and the
   `admin_principal_arns` its `terraform.tfvars` names, and every request
-  without TLS. Each root's `s3` backend names that bucket, the key
+  without TLS. The run-state role from `workers-identity/aws` is admitted
+  to `runs/*` alone; there a lifecycle rule expires noncurrent versions
+  after 14 days and aborts incomplete uploads after a day, and the cloud
+  suites keep each run's state and journal. Each root's `s3` backend
+  names that bucket, the key
   `<root>/<cloud>/terraform.tfstate`, S3-native locking (`use_lockfile`),
   encryption and the profile `infraweave-lab`, so the backend signs in
   as the operator whatever credentials the root's provider uses. The
   Azure and Google roots keep their state in the same bucket.
 - **Order.** `state/aws` first; then `landing-zone`; then `dns/azure` and
   `dns/google`, then `dns/aws` with their name servers; then
-  `workers-identity`, `objectstore` and `kek` in the account the landing
-  zone creates. `test/terraform/cloud/bootstrap.yaml` lists each
+  `workers-identity`, `objectstore` and `kek` in the account the
+  landing zone creates; then `state/aws` again, with the run-state role's
+  ARN from `workers-identity/aws`, so the bucket admits it.
+  `test/terraform/cloud/bootstrap.yaml` lists each
   root's prerequisites, and preflight checks their state is in the
   bucket.
 - **Credentials.** The maintainer's own: the management account's
@@ -102,7 +108,7 @@ These steps stay manual:
   `OrganizationAccountAccessRole`, and its one access key in the
   maintainer's local profile;
 - the GitHub App of the VCS test organization;
-- the GitHub environments.
+- the GitHub environments and their required reviewers.
 
 **1. The operator.** In the management account, as its administrator,
 create the user and its key before the state bucket, whose policy names
@@ -163,8 +169,9 @@ with the provider's credentials of each root:
 | `landing-zone/google`, `dns/google`, `workers-identity/google`, `objectstore/google`, `kek/google` | `gcloud auth application-default login` |
 
 **4. The environments.** `workers-cloud`, `objectstore-cloud` and
-`kek-cloud` each admit only `main`. A maintainer creates each one that is
-missing:
+`kek-cloud` each admit only `main` and name the maintainer as required
+reviewer, so each run is approved once. A maintainer creates each one that
+is missing, then adds the reviewer under the environment's settings:
 
 ```sh
 gh api -X PUT repos/weaveplatform/infraweave/environments/<environment> \
@@ -235,6 +242,6 @@ the keys. The maintainer confirms every apply.
 
 - #1033: the `test/terraform/cloud` paths.
 - #1028: the cloud suites the one-time roots feed. It is frozen until
-  #1033 has landed and `main` is green. Where the cloud suites keep and
-  lock their run state, and the `kek-cloud` environment and its secrets,
-  are among its [open questions](managed-cloud-platform.md#open-questions-before-1028-starts).
+  #1033 has landed and `main` is green. It adds the run-state role to
+  `workers-identity/aws`, and the role's grant and the `runs/` lifecycle
+  rule to `state/aws`.

@@ -21,7 +21,9 @@ What the emulators cannot decide, against the real services:
 
 Weekly on `main`, each run approved once by a maintainer, and skipped
 when nothing the suite covers changed since its last pass. Before every
-release and on dispatch, both always run.
+release and on dispatch, both always run; their pre-release runs post the
+statuses the release waits for
+([before a release](managed-cloud-platform.md#before-a-release)).
 
 ## Selection
 
@@ -43,7 +45,9 @@ the `INFRAWEAVE_TEST_*` secrets of the `kek-cloud` environment.
 The suites take their cloud identity from those environments' secrets:
 GitHub's OIDC token, issued in the `objectstore-cloud` or `kek-cloud`
 environment, federates to the identities the secrets name. No key is
-stored. No cloud deployment, cluster or root is applied for these
+stored. Both environments admit only `main` and name the maintainer as
+required reviewer. No cloud deployment, cluster or root is applied for
+these
 suites. No cloud is optional.
 
 ## Entry point
@@ -94,5 +98,4 @@ maintainer approves each run once in its environment.
 - #1028: the `objectstore-cloud` and `kek-cloud` suites, the names of
   their `TestE2E` tests and the `--cloud` flag, and the workflow calling
   `infraweave-lab run`. It is frozen until #1033 has landed and `main` is
-  green; the `kek-cloud` environment and its secrets are among its
-  [open questions](managed-cloud-platform.md#open-questions-before-1028-starts).
+  green.
