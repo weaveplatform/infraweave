@@ -50,3 +50,18 @@ func TestUnitFixtureCheckUsesTheSelectedProfileAndFixture(t *testing.T) {
 		}
 	}
 }
+
+func TestUnitAzureFixturePassesOnlyItsTestIdentity(t *testing.T) {
+	t.Parallel()
+	env := fixtureEnvironment([]string{
+		"ARM_CLIENT_ID=provisioner", "ARM_CLIENT_SECRET=fixture-secret", "ARM_OIDC_TOKEN=fixture-assertion",
+		"AZURE_CONFIG_DIR=/provisioner", "ACTIONS_ID_TOKEN_REQUEST_TOKEN=fixture-runner-token", "PATH=/usr/bin",
+	}, "azure", "tester", "/test-cli", nil)
+	want := []string{
+		"PATH=/usr/bin", "GOWORK=off", "INFRAWEAVE_TEST_CLOUD_IDENTITY=tester",
+		"AZURE_CONFIG_DIR=/test-cli", "AZURE_TOKEN_CREDENTIALS=AzureCLICredential",
+	}
+	if !slices.Equal(env, want) {
+		t.Fatalf("fixture tests must use only their own Azure credentials, got %v", env)
+	}
+}

@@ -42,18 +42,8 @@ func TestUnitWorkerRecoveryRestoresOnlyTheLocalReceipt(t *testing.T) {
 	}))
 	t.Cleanup(storage.Close)
 	dir := t.TempDir()
-	profile := filepath.Join(dir, "credentials")
-	credentials := []byte("[worker-fixture]\naws_access_key_id = FIXTURE\naws_secret_access_key = fixture-key\n")
-	if err := os.WriteFile(profile, credentials, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", profile)
-	t.Setenv("AWS_CONFIG_FILE", filepath.Join(dir, "no-config"))
-	t.Setenv("AWS_ENDPOINT_URL_S3", storage.URL)
-	t.Setenv("AWS_ACCESS_KEY_ID", "")
-	t.Setenv("AWS_SECRET_ACCESS_KEY", "")
-	t.Setenv("AWS_SESSION_TOKEN", "")
-	p := New(Settings{State: runstate.Settings{Bucket: "state-fixture", Region: "eu-north-1", Profile: "worker-fixture"}})
+	settings := testStateSettings(t, dir, storage.URL)
+	p := New(Settings{State: settings})
 	recovery := filepath.Join(dir, "run")
 	if err := p.RecoverReceipt(t.Context(), owner, recovery); err != nil {
 		t.Fatal(err)
@@ -63,10 +53,26 @@ func TestUnitWorkerRecoveryRestoresOnlyTheLocalReceipt(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got.Owner != owner || got.Platform != string(selected.Platform) || got.Revision != remote.Revision ||
-		got.State == nil || got.State.Bucket != "state-fixture" || len(got.Clouds) != 0 {
+		got.State == nil || got.State.Bucket != settings.Bucket || len(got.Clouds) != 0 {
 		t.Fatalf("unexpected local recovery receipt: %+v", got)
 	}
 	if err := p.RecoverReceipt(t.Context(), journal.NewOwner(), recovery); err == nil {
 		t.Fatal("an unrelated owner replaced the recovery receipt")
 	}
+}
+
+func testStateSettings(t *testing.T, dir, endpoint string) runstate.Settings {
+	t.Helper()
+	profile := filepath.Join(dir, "credentials")
+	credentials := []byte("[worker-fixture]\naws_access_key_id = FIXTURE\naws_secret_access_key = fixture-key\n")
+	if err := os.WriteFile(profile, credentials, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", profile)
+	t.Setenv("AWS_CONFIG_FILE", filepath.Join(dir, "no-config"))
+	t.Setenv("AWS_ENDPOINT_URL_S3", endpoint)
+	t.Setenv("AWS_ACCESS_KEY_ID", "")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "")
+	t.Setenv("AWS_SESSION_TOKEN", "")
+	return runstate.Settings{Bucket: "state-fixture", Region: "eu-north-1", Profile: "worker-fixture"}
 }

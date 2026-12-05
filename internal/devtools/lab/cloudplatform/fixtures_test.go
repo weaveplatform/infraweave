@@ -1,0 +1,341 @@
+package cloudplatform
+
+import (
+	"bytes"
+	"encoding/json"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/cloudplatform/runstate"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
+	"github.com/weaveplatform/infraweave/test/lab/evidence"
+	"github.com/weaveplatform/infraweave/test/repofiles"
+)
+
+func TestUnitFixtureRecoveryRequiresProviderProofBeforeRetiringState(t *testing.T) {
+	for _, interrupted := range []bool{false, true} {
+		t.Run("interrupted="+strconv.FormatBool(interrupted), func(t *testing.T) {
+			verifyFixtureRecovery(t, interrupted)
+		})
+	}
+}
+
+func verifyFixtureRecovery(t *testing.T, interrupted bool) {
+	t.Helper()
+	const (
+		cloud        = "aws"
+		suite        = "kek-cloud"
+		account      = "123456789012"
+		keyARN       = "arn:aws:kms:eu-north-1:" + account + ":key/00000000-0000-4000-8000-000000000001"
+		privateValue = "private-test-input"
+		outputName   = "INFRAWEAVE_TEST_AWSKMS_SIGNING_KEY"
+	)
+	ctx := t.Context()
+	owner := journal.NewOwner()
+	ids := map[string]string{"account_id": account, "region": "eu-north-1"}
+	bucket := &fixtureStateBucket{objects: make(map[string]fixtureStateObject)}
+	server := httptest.NewServer(bucket)
+	t.Cleanup(server.Close)
+	settings := testStateSettings(t, t.TempDir(), server.URL)
+	store, err := runstate.Open(ctx, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := store.Run(owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := state.Root(cloud, suite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefix := runstate.Prefix + owner + "/"
+	stateKey := prefix + cloud + "/" + suite + "/" + terraform.StateFile
+	var planned []byte
+	provider := &fakeReadback{found: []string{keyARN}}
+	runner := &fixtureTerraform{
+		t: t, revision: strings.Repeat("b", 40), stateKey: stateKey, keyARN: keyARN, owner: owner,
+		output: fmt.Sprintf(`{%q:%q}`, outputName, keyARN),
+	}
+	runner.apply = func() error {
+		current, _, err := state.LoadJournal(ctx)
+		if err != nil || current.Clouds[cloud].Stages[suite] != "applying" {
+			t.Fatalf("apply began without a durable applying record: %v", err)
+		}
+		planned, err = root.LoadInputs(ctx)
+		if err != nil || !bytes.Contains(planned, []byte(privateValue)) {
+			t.Fatalf("apply began without its exact private Terraform inputs: %v", err)
+		}
+		bucket.saveState(stateKey)
+		if interrupted {
+			return &command.ExitError{Code: 1}
+		}
+		return nil
+	}
+	stages := FixtureStages{
+		State: state, Repository: t.TempDir(), Directory: t.TempDir(), Revision: runner.revision,
+		Terraform: "terraform", Git: "git", Runner: runner, Providers: map[string]ReadbackProvider{cloud: provider},
+	}
+	if _, err := stages.Begin(ctx, owner, suite, cloud, ids, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	output, err := stages.Apply(ctx, Variables{"private_input": json.RawMessage(`"private-test-input"`)}, time.Minute)
+	if interrupted {
+		if !errors.Is(err, terraform.ErrFailed) || output != nil {
+			t.Fatalf("interrupted fixture output = %v, error = %v", output, err)
+		}
+	} else if err != nil || output[outputName] != keyARN {
+		t.Fatalf("fixture output = %v, error = %v", output, err)
+	}
+
+	// The replacement runner has the owner and private backend, with an empty local directory.
+	replacement, err := store.Run(owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resumed := stages
+	resumed.State, resumed.Directory = replacement, t.TempDir()
+	fresh := &fixtureTerraform{t: t, revision: runner.revision, stateKey: stateKey, keyARN: keyARN, owner: owner}
+	fresh.beforeDestroy = func(path string) {
+		current, _, err := replacement.LoadJournal(ctx)
+		if err != nil || len(current.Clouds[cloud].Inventory) != 1 {
+			t.Fatalf("destroy began without checkpointed key inventory: %v", err)
+		}
+		if restored, err := repofiles.Read(t, path); err != nil || !bytes.Equal(planned, restored) {
+			t.Fatalf("replacement runner did not restore the original variables: %v", err)
+		}
+	}
+	resumed.Runner = fresh
+	provider.err = errors.New("owner query unavailable")
+	if err := resumed.Down(ctx); !errors.Is(err, ErrReadback) {
+		t.Fatalf("an unavailable provider did not prevent retirement: %v", err)
+	}
+	current, _, err := replacement.LoadJournal(ctx)
+	if err != nil || current.TeardownVerified || current.Clouds[cloud].Stages[suite] != "destroyed" ||
+		len(current.Clouds[cloud].Inventory) != 1 || len(bucket.deletions()) != 0 {
+		t.Fatalf("failed readback did not preserve recovery state: %v", err)
+	}
+	if raw, err := root.LoadInputs(ctx); err != nil || !bytes.Equal(raw, planned) {
+		t.Fatalf("failed readback lost private inputs: %v", err)
+	}
+	provider.err = nil
+	provider.states = map[string]DeletionState{keyARN: Scheduled}
+	if err := resumed.Down(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := resumed.Down(ctx); err != nil || fresh.destroys != 1 {
+		t.Fatalf("verified teardown should be idempotent, got %d destroys and %v", fresh.destroys, err)
+	}
+	deleted := bucket.deletions()
+	if len(deleted) != 3 || deleted[2] != prefix+journal.File ||
+		!slices.Contains(deleted, stateKey) || !slices.Contains(deleted, prefix+cloud+"/"+suite+"/"+terraform.VariablesFile) {
+		t.Fatalf("recovery records were not retired with the journal last: %v", deleted)
+	}
+	file := filepath.Join(resumed.Directory, evidence.Directory, "cloud-readback.json")
+	report, err := repofiles.Read(t, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(report, []byte(account)) || bytes.Contains(report, []byte(privateValue)) ||
+		!bytes.Contains(report, []byte("[account_id]")) {
+		t.Fatalf("unsafe or unredacted readback report: %s", report)
+	}
+	var proof map[string]CloudReadback
+	if err := json.Unmarshal(report, &proof); err != nil || len(proof[cloud].Remaining) != 0 ||
+		len(proof[cloud].Scheduled) != 1 || proof[cloud].Scheduled[0].Kind != "kms:key" {
+		t.Fatalf("missing scheduled key deletion evidence: %s (%v)", report, err)
+	}
+}
+
+type fixtureTerraform struct {
+	t                                 *testing.T
+	revision, stateKey, keyARN, owner string
+	output                            string
+	apply                             func() error
+	beforeDestroy                     func(string)
+	destroys                          int
+}
+
+func (f *fixtureTerraform) Start(spec command.Spec) (command.Process, error) {
+	f.t.Helper()
+	err := f.run(spec)
+	done := make(chan struct{})
+	close(done)
+	return fixtureProcess{done: done, err: err}, nil
+}
+
+func (f *fixtureTerraform) run(spec command.Spec) error {
+	f.t.Helper()
+	if spec.Path == "git" {
+		switch spec.Args[0] {
+		case "rev-parse":
+			_, err := fmt.Fprintln(spec.Stdout, f.revision)
+			return err
+		case "status":
+			return nil
+		}
+	}
+	if spec.Path != "terraform" || !slices.Contains(spec.Env, "TF_WORKSPACE=default") {
+		f.t.Fatalf("fixture command escaped the Terraform workspace: %s %v", spec.Path, spec.Args)
+	}
+	switch spec.Args[1] {
+	case "init":
+		for _, arg := range []string{"key=" + f.stateKey, "encrypt=true", "use_lockfile=true"} {
+			if !slices.Contains(spec.Args, "-backend-config="+arg) {
+				f.t.Fatalf("missing fixed backend setting %q: %v", arg, spec.Args)
+			}
+		}
+		return nil
+	case "plan":
+		return os.WriteFile(fixtureArg(f.t, spec.Args, "-out="), []byte("plan"), 0o600)
+	case "apply":
+		return f.apply()
+	case "output":
+		_, err := io.WriteString(spec.Stdout, f.output)
+		return err
+	case "state":
+		if f.destroys > 0 {
+			return nil
+		}
+		_, err := fmt.Fprintln(spec.Stdout, "aws_kms_key.signing")
+		return err
+	case "show":
+		_, err := fmt.Fprintf(spec.Stdout, `{"values":{"root_module":{"resources":[{"mode":"managed","type":"aws_kms_key","values":{"arn":%q,"tags":{%q:%q}}}]}}}`,
+			f.keyARN, journal.OwnerLabel, f.owner)
+		return err
+	case "destroy":
+		f.beforeDestroy(fixtureArg(f.t, spec.Args, "-var-file="))
+		f.destroys++
+		return nil
+	}
+	f.t.Fatalf("unexpected fixture command: %s %v", spec.Path, spec.Args)
+	return errors.New("unexpected fixture command")
+}
+
+func fixtureArg(t *testing.T, args []string, prefix string) string {
+	t.Helper()
+	for _, arg := range args {
+		if value, ok := strings.CutPrefix(arg, prefix); ok {
+			return value
+		}
+	}
+	t.Fatalf("missing argument prefix %s in %v", prefix, args)
+	return ""
+}
+
+type fixtureProcess struct {
+	done <-chan struct{}
+	err  error
+}
+
+func (p fixtureProcess) Done() <-chan struct{}                      { return p.done }
+func (p fixtureProcess) Wait() error                                { return p.err }
+func (fixtureProcess) Terminate(time.Duration, time.Duration) error { return nil }
+
+type fixtureStateBucket struct {
+	mu      sync.Mutex
+	objects map[string]fixtureStateObject
+	deleted []string
+	version int
+}
+
+type fixtureStateObject struct {
+	Key  string `xml:"Key"`
+	Tag  string `xml:"ETag"`
+	body []byte
+}
+
+func (b *fixtureStateBucket) saveState(key string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.objects[key] = fixtureStateObject{Key: key, Tag: `"terraform"`, body: []byte("{}")}
+}
+
+func (b *fixtureStateBucket) deletions() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return slices.Clone(b.deleted)
+}
+
+func (b *fixtureStateBucket) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if r.URL.Path == "/state-fixture" || r.URL.Path == "/state-fixture/" {
+		b.list(w, r)
+		return
+	}
+	key, ok := strings.CutPrefix(r.URL.Path, "/state-fixture/")
+	if !ok || !strings.HasPrefix(key, runstate.Prefix) {
+		http.NotFound(w, r)
+		return
+	}
+	value, exists := b.objects[key]
+	switch r.Method {
+	case http.MethodGet:
+		if !exists {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, "<Error><Code>NoSuchKey</Code></Error>")
+			return
+		}
+		w.Header().Set("ETag", value.Tag)
+		w.Header().Set("X-Amz-Server-Side-Encryption", "AES256")
+		_, _ = w.Write(value.body)
+	case http.MethodPut:
+		if exists && r.Header.Get("If-Match") != value.Tag || !exists && r.Header.Get("If-None-Match") != "*" ||
+			r.Header.Get("X-Amz-Server-Side-Encryption") != "AES256" {
+			w.WriteHeader(http.StatusPreconditionFailed)
+			return
+		}
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		b.version++
+		tag := strconv.Quote(strconv.Itoa(b.version))
+		b.objects[key] = fixtureStateObject{Key: key, Tag: tag, body: raw}
+		w.Header().Set("ETag", tag)
+	case http.MethodDelete:
+		if !exists || r.Header.Get("If-Match") != value.Tag {
+			w.WriteHeader(http.StatusPreconditionFailed)
+			return
+		}
+		b.deleted = append(b.deleted, key)
+		delete(b.objects, key)
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	}
+}
+
+func (b *fixtureStateBucket) list(w http.ResponseWriter, r *http.Request) {
+	prefix := r.URL.Query().Get("prefix")
+	if r.Method != http.MethodGet || r.URL.Query().Get("list-type") != "2" || !strings.HasPrefix(prefix, runstate.Prefix) {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	result := struct {
+		XMLName xml.Name             `xml:"ListBucketResult"`
+		Objects []fixtureStateObject `xml:"Contents"`
+	}{}
+	for key, object := range b.objects {
+		if strings.HasPrefix(key, prefix) {
+			result.Objects = append(result.Objects, object)
+		}
+	}
+	_ = xml.NewEncoder(w).Encode(result)
+}

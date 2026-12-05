@@ -237,6 +237,7 @@ jobs:
           allow-no-subscriptions: true
 
       - name: Run the fixture and verify cleanup
+        id: fixture
         env:
           GOOGLE_FIRST: ${{ steps.google-first.outputs.credentials_file_path }}
           GOOGLE_SECOND: ${{ steps.google-second.outputs.credentials_file_path }}
@@ -283,6 +284,23 @@ jobs:
           "$RUNNER_TEMP/infraweave-lab" run "$SUITE" --cloud "$CLOUD" \
             --cloud-inputs "$CLOUD=$input" --state-profile fixture-state \
             --owner "iw-lab-$owner" --directory "$RUNNER_TEMP/fixture-run"
+
+      - name: Retry fixture cleanup
+        if: ${{ always() && (steps.fixture.outcome == 'failure' || steps.fixture.outcome == 'cancelled') }}
+        env:
+          AZURE_CLIENT: ${{ steps.config.outputs.provisioner }}
+          AZURE_TENANT: ${{ steps.config.outputs.tenant }}
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/fixture-run"
+          if [ ! -f "$directory/deployment.json" ]; then exit 0; fi
+          case "$CLOUD" in
+            aws) export AWS_PROFILE=fixture-provisioner ;;
+            azure)
+              export AZURE_CONFIG_DIR="$RUNNER_TEMP/az-provisioner"
+              export ARM_USE_OIDC=true ARM_CLIENT_ID="$AZURE_CLIENT" ARM_TENANT_ID="$AZURE_TENANT" ;;
+          esac
+          "$RUNNER_TEMP/infraweave-lab" down --directory "$directory" --state-profile fixture-state
 
       - name: Upload the scrubbed evidence and coverage
         if: ${{ always() }}

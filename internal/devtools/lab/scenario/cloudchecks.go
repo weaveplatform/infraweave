@@ -88,7 +88,8 @@ func fixtureEnvironment(base []string, cloud, identity, ref string, fixture map[
 			continue
 		default:
 			if strings.HasPrefix(key, "INFRAWEAVE_TEST_") || strings.HasPrefix(key, "AWS_") ||
-				strings.HasPrefix(key, "AZURE_") || strings.HasPrefix(key, "GOOGLE_") || strings.HasPrefix(key, "CLOUDSDK_") {
+				strings.HasPrefix(key, "AZURE_") || strings.HasPrefix(key, "ARM_") ||
+				strings.HasPrefix(key, "GOOGLE_") || strings.HasPrefix(key, "CLOUDSDK_") {
 				continue
 			}
 		}

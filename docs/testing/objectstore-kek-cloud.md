@@ -108,8 +108,10 @@ is gone or scheduled for automatic deletion. Google KMS retains the
 logical key metadata when Terraform schedules its versions for
 destruction.
 
-The lab retires the private recovery records after that proof. Recover
-an interrupted run from its original checkout with `infraweave-lab down
+The lab retires the private recovery records after that proof. The
+workflow retries teardown after a failure or cancellation if the run's
+receipt is still available on the runner. Recover after runner loss
+from the original checkout with `infraweave-lab down
 --owner <owner> --directory <new-or-empty-directory>`. Use the original
 state bucket and the provisioner identity for the selected cloud.
 If the runner left a lock, see the lock recovery procedure under
