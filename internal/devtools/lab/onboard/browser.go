@@ -217,11 +217,12 @@ func unsent(err error) bool {
 // URL or anything the platform said.
 func cause(err error) string {
 	var (
-		dns     *net.DNSError
-		unknown x509.UnknownAuthorityError
-		invalid x509.CertificateInvalidError
-		host    x509.HostnameError
-		netErr  net.Error
+		dns          *net.DNSError
+		verification *tls.CertificateVerificationError
+		unknown      x509.UnknownAuthorityError
+		invalid      x509.CertificateInvalidError
+		host         x509.HostnameError
+		netErr       net.Error
 	)
 	switch {
 	case errors.As(err, &dns):
@@ -230,7 +231,7 @@ func cause(err error) string {
 		return "connection refused"
 	case errors.Is(err, syscall.ECONNRESET), errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
 		return "connection reset"
-	case errors.As(err, &unknown), errors.As(err, &invalid), errors.As(err, &host):
+	case errors.As(err, &verification), errors.As(err, &unknown), errors.As(err, &invalid), errors.As(err, &host):
 		return "untrusted certificate"
 	case errors.As(err, &netErr) && netErr.Timeout():
 		return "timeout"

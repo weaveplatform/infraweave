@@ -153,6 +153,18 @@ func TestUnitWorkerHostOffboardsAPartiallyCreatedTenantBeforeDestroy(t *testing.
 	if err := host.Offboard(ctx, "other-cloud", entry); !errors.Is(err, ErrStage) || tenant.deleted.Load() {
 		t.Fatalf("tenant offboarding accepted a different cloud: %v", err)
 	}
+	providers := map[string]ReadbackProvider{cloud: &fakeReadback{}}
+	replacement := stages
+	replacement.Directory = t.TempDir()
+	denied, err := replacement.Down(ctx, WorkerCleanup{Providers: providers})
+	if err == nil || !strings.Contains(err.Error(), "untrusted certificate") || strings.Contains(err.Error(), secrets.OperatorSecret) ||
+		denied.Passed || tenant.deleted.Load() || runner.destroys != 0 {
+		t.Fatalf("cold recovery did not preserve the host when TLS verification failed: %+v, %v", denied, err)
+	}
+	current, _, err = state.LoadJournal(ctx)
+	if err != nil || current.Clouds[cloud].Offboarded || current.TeardownVerified {
+		t.Fatalf("failed offboarding changed the cleanup checkpoint: %v", err)
+	}
 	verifyOffboard := runner.beforeDestroy
 	runner.beforeDestroy = func(path string) error {
 		if err := verifyOffboard(path); err != nil {
@@ -160,7 +172,6 @@ func TestUnitWorkerHostOffboardsAPartiallyCreatedTenantBeforeDestroy(t *testing.
 		}
 		return &command.ExitError{Code: 1}
 	}
-	providers := map[string]ReadbackProvider{cloud: &fakeReadback{}}
 	result, err := stages.Down(ctx, WorkerCleanup{Offboard: host.Offboard, Providers: providers})
 	if !errors.Is(err, terraform.ErrFailed) || result.Passed || runner.destroys != 0 || !tenant.deleted.Load() || tenant.readsAfterDelete.Load() != 1 {
 		t.Fatalf("expected the host destroy to fail after verifying offboarding: %+v, %v", result, err)
