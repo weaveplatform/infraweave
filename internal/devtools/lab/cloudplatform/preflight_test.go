@@ -17,6 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/cloudplatform/azure"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/cloudplatform/google"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/kube"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
@@ -72,8 +73,14 @@ func TestUnitPreflightRequiresEverySelectedCloud(t *testing.T) {
 			problem: "google: credentials: the provider identity does not match", forbid: "gcloud compute regions describe",
 		},
 		{name: "short quota", command: "az vm list-usage", response: `[{"name":{"value":"cores"},"limit":20,"currentValue":5}]`, problem: "azure: quota: regional vCPU quota is missing or below"},
+		{name: "quota reported for a different metric", command: "az vm list-usage", response: `[{"name":{"value":"virtualMachines"},"limit":40,"currentValue":3}]`, problem: "azure: quota: regional vCPU quota is missing or below", forbid: "az aks show"},
 		{name: "unknown usage", command: "gcloud compute regions describe", response: `{"quotas":[{"metric":"CPUS","limit":32}]}`, problem: "google: quota: regional vCPU quota is missing or below"},
+		{name: "no regional CPU quota", command: "gcloud compute regions describe", response: `{"quotas":[{"metric":"DISKS_TOTAL_GB","limit":1000,"usage":20}]}`, problem: "google: quota: regional vCPU quota is missing or below", forbid: "gcloud container clusters describe"},
+		{name: "EKS cluster query denied", command: "aws eks describe-cluster", fail: true, problem: "aws: existing cluster: aws eks: provider CLI could not verify"},
+		{name: "AKS cluster stopped", command: "az aks show", response: fmt.Sprintf(`{"id":%q,"provisioningState":"Succeeded","powerState":{"code":"Stopped"}}`, azureCluster), problem: "azure: existing cluster: the existing cluster did not match the inputs or was not ready"},
+		{name: "AKS query denied", command: "az aks show", fail: true, problem: "azure: existing cluster: az aks: provider CLI could not verify"},
 		{name: "existing cluster unavailable", command: "gcloud container clusters describe", response: `{"status":"STOPPING"}`, problem: "google: existing cluster: the existing cluster did not match the inputs or was not ready"},
+		{name: "GKE query denied", command: "gcloud container clusters describe", fail: true, problem: "google: existing cluster: gcloud container: provider CLI could not verify"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -104,6 +111,36 @@ func TestUnitPreflightRequiresEverySelectedCloud(t *testing.T) {
 	}
 }
 
+func TestUnitCloudProvidersConfigureFreshKubernetesCredentials(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		provider cloudplatform.ClusterAccess
+		ids      map[string]string
+		want     kube.Credential
+	}{
+		{
+			name: "EKS", provider: aws.Provider{}, ids: map[string]string{"region": "eu-north-1"},
+			want: kube.Credential{Command: "aws", Args: []string{"eks", "get-token", "--cluster-name", "lab-workers", "--region", "eu-north-1", "--output", "json", "--no-cli-pager"}},
+		},
+		{
+			name: "AKS", provider: azure.Provider{},
+			want: kube.Credential{Command: "kubelogin", Args: []string{"get-token", "--login", "azurecli", "--server-id", "6dae42f8-4368-4678-94ff-3960e28e3630"}},
+		},
+		{
+			name: "GKE", provider: google.Provider{}, want: kube.Credential{Command: "gke-gcloud-auth-plugin", ProvideClusterInfo: true},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := tc.provider.ClusterCredential(tc.ids, "lab-workers")
+			if got.Command != tc.want.Command || !slices.Equal(got.Args, tc.want.Args) || got.ProvideClusterInfo != tc.want.ProvideClusterInfo {
+				t.Fatalf("credential plugin = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestUnitAWSCreatingAClusterRequiresQuotaHeadroom(t *testing.T) {
 	t.Parallel()
 	const (
@@ -114,16 +151,22 @@ func TestUnitAWSCreatingAClusterRequiresQuotaHeadroom(t *testing.T) {
 	for _, tc := range []struct {
 		name, command, output, problem string
 		calls                          int
+		fail                           bool
 	}{
 		{name: "room for one cluster", calls: 3},
 		{name: "insufficient vCPUs", command: ec2Quota, output: `{"Quota":{"Value":15}}`, problem: "regional vCPU quota", calls: 1},
 		{name: "unreported EKS quota", command: eksQuota, output: `{"Quota":{}}`, problem: "quota value missing", calls: 2},
 		{name: "full EKS quota", command: clusters, output: `{"clusters":["first","second"]}`, problem: "EKS cluster quota has no headroom", calls: 3},
 		{name: "unknown EKS usage", command: clusters, output: `{"clusters":null}`, problem: "EKS cluster quota has no headroom", calls: 3},
+		{name: "vCPU quota read denied", command: ec2Quota, problem: "provider CLI could not verify", calls: 1, fail: true},
+		{name: "cluster list denied", command: clusters, problem: "provider CLI could not verify", calls: 3, fail: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			runner := &cliRunner{t: t, overrides: map[string]string{tc.command: tc.output}}
+			if tc.fail {
+				runner.failPrefix = tc.command
+			}
 			p := aws.Provider{Runner: runner}
 			err := p.CheckQuota(t.Context(), map[string]string{"region": "eu-north-1"}, 16, true)
 			if tc.problem == "" && err != nil || tc.problem != "" && (err == nil || !strings.Contains(err.Error(), tc.problem)) ||
