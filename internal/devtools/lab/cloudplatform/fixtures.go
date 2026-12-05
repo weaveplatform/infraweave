@@ -125,16 +125,21 @@ func (f FixtureStages) Down(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if !j.TeardownVerified {
+	needsDestroy := !j.TeardownVerified
+	if needsDestroy || f.Unlock != (runstate.LockRef{}) {
 		if err := checkCheckout(ctx, f.Runner, f.Git, f.Repository, f.Revision, j.Clouds[j.Platform].Root); err != nil {
 			return err
 		}
+	}
+	if needsDestroy {
 		if err := f.checkIdentity(ctx, j.Platform, j.Clouds[j.Platform].Identifiers); err != nil {
 			return err
 		}
-		if err := f.State.ReleaseLock(ctx, f.Revision, f.Unlock); err != nil {
-			return fmt.Errorf("recover the fixture state lock: %w", err)
-		}
+	}
+	if err := f.State.ReleaseLock(ctx, f.Revision, f.Unlock); err != nil {
+		return fmt.Errorf("recover the fixture state lock: %w", err)
+	}
+	if needsDestroy {
 		stage.BeforeDestroy = func(ctx context.Context, resources []terraform.Resource) error {
 			return f.State.UpdateCloud(ctx, j.Platform, func(entry *journal.Cloud) error {
 				return checkpointReadbackResources(j, entry, resources)

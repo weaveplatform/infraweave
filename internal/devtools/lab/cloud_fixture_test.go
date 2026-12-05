@@ -40,6 +40,7 @@ func verifyFixtureDown(t *testing.T, override string) {
 		fixture  = "kek-cloud"
 		revision = "0123456789abcdef0123456789abcdef01234567"
 		pinned   = "pinned-terraform"
+		lockID   = "00000000-0000-4000-8000-000000000001"
 	)
 	owner := journal.NewOwner()
 	prefix := runstate.Prefix + owner + "/"
@@ -60,10 +61,12 @@ func verifyFixtureDown(t *testing.T, override string) {
 		t.Fatal(err)
 	}
 	stateKey := prefix + "aws/" + fixture + "/" + terraform.StateFile
+	lockKey := stateKey + ".tflock"
 	inputs := fmt.Sprintf(`{"ownership":{"owner":%q}}`, owner)
 	journalKey := prefix + journal.File
 	backend := &fixtureStateBackend{bucket: bucket, prefix: prefix, objects: map[string]string{
 		journalKey: string(raw), stateKey: `{}`, prefix + "aws/" + fixture + "/" + terraform.VariablesFile: inputs,
+		lockKey: fmt.Sprintf(`{"ID":%q,"Path":%q}`, lockID, bucket+"/"+stateKey),
 	}}
 	serveFixtureState(t, backend)
 	recovery := t.TempDir()
@@ -93,6 +96,12 @@ func verifyFixtureDown(t *testing.T, override string) {
 			return err
 		case spec.Path == executable && slices.Contains(spec.Args, "init") && slices.Contains(spec.Args, "-backend-config=key="+stateKey) &&
 			slices.Contains(spec.Args, "-backend-config=use_lockfile=true"):
+			backend.mu.Lock()
+			_, locked := backend.objects[lockKey]
+			backend.mu.Unlock()
+			if locked {
+				return fmt.Errorf("Terraform initialized before the recorded lock was released")
+			}
 			got, err := repofiles.Read(t, privateInputs)
 			if err != nil {
 				return fmt.Errorf("read the restored private inputs: %w", err)
@@ -138,8 +147,22 @@ func verifyFixtureDown(t *testing.T, override string) {
 	if _, err := journal.Read(occupied); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("refused recovery wrote a receipt into an occupied directory: %v", err)
 	}
+	unlock := "--unlock=aws/" + fixture + "=" + lockID
+	for _, tc := range []struct {
+		extra   []string
+		problem string
+	}{
+		{problem: unlock},
+		{extra: []string{"--unlock=aws/" + fixture + "=00000000-0000-4000-8000-000000000002"}, problem: "has a different lock"},
+		{extra: []string{"--unlock=azure/" + fixture + "=" + lockID}, problem: "requires the recorded checkout and Terraform root"},
+	} {
+		_, diagnostics, code := runWith(t, lab, append(slices.Clone(args), tc.extra...)...)
+		if code == 0 || !strings.Contains(diagnostics, tc.problem) || initialized || readback {
+			t.Fatalf("fixture recovery should refuse %v with %q before Terraform: %d, %s", tc.extra, tc.problem, code, diagnostics)
+		}
+	}
 	for range 2 {
-		out, diagnostics, code := runWith(t, lab, args...)
+		out, diagnostics, code := runWith(t, lab, append(slices.Clone(args), unlock)...)
 		var cleanup journal.Cleanup
 		if code != 0 || json.Unmarshal([]byte(out), &cleanup) != nil || !cleanup.Passed || !cleanup.PrivateInputsRemoved || cleanup.Owner != owner {
 			t.Fatalf("replacement runner cleanup: %d\n%s\n%s", code, out, diagnostics)
@@ -166,7 +189,7 @@ func verifyFixtureDown(t *testing.T, override string) {
 	}
 	backend.mu.Lock()
 	defer backend.mu.Unlock()
-	if len(backend.objects) != 0 || len(backend.deleted) != 3 || backend.deleted[2] != journalKey {
+	if len(backend.objects) != 0 || len(backend.deleted) != 4 || backend.deleted[0] != lockKey || backend.deleted[3] != journalKey {
 		t.Fatalf("cleanup left %d objects and deleted %v", len(backend.objects), backend.deleted)
 	}
 	if _, err := os.Stat(filepath.Join(recovery, evidence.Directory, "cloud-readback.json")); err != nil {

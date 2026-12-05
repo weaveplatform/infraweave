@@ -53,6 +53,7 @@ func verifyFixtureRecovery(t *testing.T, wantFailure error) {
 		keyARN       = "arn:aws:kms:eu-north-1:" + account + ":key/00000000-0000-4000-8000-000000000001"
 		privateValue = "private-test-input"
 		outputName   = "INFRAWEAVE_TEST_AWSKMS_SIGNING_KEY"
+		lockID       = "00000000-0000-4000-8000-000000000001"
 	)
 	ctx := t.Context()
 	owner := journal.NewOwner()
@@ -217,6 +218,26 @@ func verifyFixtureRecovery(t *testing.T, wantFailure error) {
 		t.Fatalf("verified readback was not stored in redacted form: %v", err)
 	}
 	resumed.Providers = nil
+	// A stopped process can leave a lock after teardown verification and before retirement.
+	lockKey := stateKey + ".tflock"
+	bucket.mu.Lock()
+	bucket.objects[lockKey] = fixtureStateObject{
+		Key: lockKey, Tag: `"fixture-lock"`, body: fmt.Appendf(nil, `{"ID":%q,"Path":%q}`, lockID, settings.Bucket+"/"+stateKey),
+	}
+	bucket.mu.Unlock()
+	selector := cloud + "/" + suite + "=" + lockID
+	if err := resumed.Down(ctx); !errors.Is(err, runstate.ErrTeardown) || !strings.Contains(err.Error(), "--unlock="+selector) || len(bucket.deletions()) != 0 {
+		t.Fatalf("verified teardown did not preserve the outstanding lock: %v", err)
+	}
+	resumed.Unlock, err = runstate.ParseLockRef(selector)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh.revision = strings.Repeat("c", 40)
+	if err := resumed.Down(ctx); !errors.Is(err, ErrStage) || len(bucket.deletions()) != 0 {
+		t.Fatalf("retirement accepted an unlock from a different checkout: %v", err)
+	}
+	fresh.revision = runner.revision
 	interruptRetirement.Store(true)
 	if err := resumed.Down(ctx); !errors.Is(err, runstate.ErrRecovery) {
 		t.Fatalf("expected the runner to stop after recording provider readback: %v", err)
@@ -230,7 +251,7 @@ func verifyFixtureRecovery(t *testing.T, wantFailure error) {
 		t.Fatalf("verified teardown should be idempotent, got %d destroys and %v", fresh.destroys, err)
 	}
 	deleted := bucket.deletions()
-	if len(deleted) != 3 || deleted[2] != prefix+journal.File ||
+	if len(deleted) != 4 || deleted[0] != lockKey || deleted[3] != prefix+journal.File ||
 		!slices.Contains(deleted, stateKey) || !slices.Contains(deleted, prefix+cloud+"/"+suite+"/"+terraform.VariablesFile) {
 		t.Fatalf("recovery records were not retired with the journal last: %v", deleted)
 	}
