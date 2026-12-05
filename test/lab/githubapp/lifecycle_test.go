@@ -63,6 +63,27 @@ func TestUnitAppHookRestoreFailsWithoutVerifiedRestoration(t *testing.T) {
 	}
 }
 
+func TestUnitAppHookRestoreFailsWhenItCannotRemoveTheJournal(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "journal")
+	f := &hookFixture{current: parkedHook}
+	l, err := LeaseHook(t.Context(), f, readyKey(), readyKey().Readiness, parkedHook, temporaryHook, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(path, "kept"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Restore(t.Context()); !errors.Is(err, ErrHook) || !strings.Contains(err.Error(), "remove cleanup journal") {
+		t.Errorf("Restore that could not remove its journal = %v", err)
+	}
+	if f.current != parkedHook {
+		t.Errorf("Restore left the hook at %+v", f.current)
+	}
+}
+
 func TestUnitAppHookJournalMustBeAPrivateRegularFileOfOneDocument(t *testing.T) {
 	f := &hookFixture{current: parkedHook}
 	if err := RestoreHook(t.Context(), f, filepath.Join(t.TempDir(), "missing")); err != nil {

@@ -15,7 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/weaveplatform/infraweave/api"
-	"github.com/weaveplatform/infraweave/internal/devtools/openapibundle"
+	"github.com/weaveplatform/infraweave/test/openapibundle"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	refgen "github.com/weaveplatform/infraweave/test/specref"
 )
 
 // actionSchema is an introspection whose Action enum has a plain value, a
@@ -26,9 +28,9 @@ API_KEY_READ: {subject: api_key, fallback: admin, infraweave: true, anywhere: tr
 API_KEY_DELETE: {subject: api_key, fallback: admin, infraweave: true}
 `
 
-func parseActionSchema(t *testing.T, data string) *Schema {
+func parseActionSchema(t *testing.T, data string) *refgen.Schema {
 	t.Helper()
-	s, err := ParseIntrospection([]byte(data))
+	s, err := refgen.ParseIntrospection([]byte(data))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,14 +137,14 @@ func TestUnitActionsFile(t *testing.T) {
 	dir := t.TempDir()
 	cat, out := filepath.Join(dir, "actions.yaml"), filepath.Join(dir, "actions.gen.go")
 	for path, data := range map[string]string{
-		filepath.Join(dir, FileIntrospection): actionSchema,
-		cat:                                   actionRows,
+		filepath.Join(dir, refgen.FileIntrospection): actionSchema,
+		cat: actionRows,
 	} {
 		if err := os.WriteFile(path, []byte(data), filePerm); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := ActionsFile(dir, cat, out, true); !errors.Is(err, ErrDrift) {
+	if err := ActionsFile(dir, cat, out, true); !errors.Is(err, refgen.ErrDrift) {
 		t.Errorf("check before writing = %v, want ErrDrift", err)
 	}
 	if err := ActionsFile(dir, cat, out, false); err != nil {
@@ -177,7 +179,7 @@ func TestUnitActionsFile(t *testing.T) {
 		t.Error("a catalogue that is not a mapping wrote")
 	}
 	if err := os.WriteFile(
-		filepath.Join(dir, FileIntrospection),
+		filepath.Join(dir, refgen.FileIntrospection),
 		[]byte("{}"),
 		filePerm,
 	); err != nil {

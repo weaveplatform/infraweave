@@ -190,7 +190,7 @@ func (p *planner) discoverResources() {
 	}
 	for _, f := range p.s.Mutations() {
 		base, _ := stripVersion(f.Name)
-		ws := words(base)
+		ws := Words(base)
 		if len(ws) < 2 || verbClass(ws[len(ws)-1]) != StyleCreate {
 			continue
 		}
@@ -491,7 +491,7 @@ func (p *planner) findParent(f Field, self, skip string) (string, string) {
 // located by its version argument, stackScheduledRun by scheduledRun).
 func itemArg(f Field, r, local string) string {
 	cands := []string{"id", r, local, r + "Id", r + "ID", local + "Id", local + "ID"}
-	ws := words(r)
+	ws := Words(r)
 	for i := 1; i < len(ws); i++ {
 		suffix := camel(ws[i:])
 		cands = append(cands, suffix, suffix+"Id", suffix+"ID")
@@ -594,7 +594,7 @@ var searchName = regexp.MustCompile(`^search([A-Z]\w*?)(Suggestions)?$`)
 func (p *planner) mutation(f Field) *Route {
 	rpc := &Route{Method: http.MethodPost, Path: "/" + kebab(f.Name), Style: StyleRPC}
 	base, _ := stripVersion(f.Name)
-	ws := words(base)
+	ws := Words(base)
 	if len(ws) < 2 {
 		return rpc
 	}
@@ -712,7 +712,7 @@ func (p *planner) addFieldRoutes() {
 			if fld.IsDeprecated || !p.isFieldRoute(fld) {
 				continue
 			}
-			id := item.Resource + upperFirst(fld.Name)
+			id := item.Resource + UpperFirst(fld.Name)
 			for used[id] {
 				id += "Field"
 			}

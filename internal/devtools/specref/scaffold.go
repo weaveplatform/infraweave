@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	refgen "github.com/weaveplatform/infraweave/test/specref"
 )
 
 // Convention names recorded in x-infraweave-divergence, one per transform
@@ -270,7 +272,7 @@ func paginate(op, responses, refComps, added ymap) (bool, error) {
 	if _, clash := lookupComponent(refComps, "schemas", name); clash {
 		return false, fmt.Errorf(
 			"%w %s: the reference already has a schema of that name",
-			ErrComponentClash,
+			refgen.ErrComponentClash,
 			name,
 		)
 	}
@@ -306,7 +308,7 @@ func pageName(op ymap, items any) string {
 		}
 	}
 	id, _ := op["operationId"].(string)
-	return upperFirst(id) + "Page"
+	return refgen.UpperFirst(id) + "Page"
 }
 
 // paramNames are the wire names of the convention parameters, which must

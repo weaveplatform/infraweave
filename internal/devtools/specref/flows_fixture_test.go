@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	refgen "github.com/weaveplatform/infraweave/test/specref"
 )
 
 // The Flows fixtures are small synthetic clients written in the upstream
@@ -356,9 +358,9 @@ func writeFlowsFixtureDir(t *testing.T) string {
 		t.Fatal(err)
 	}
 	files := map[string]string{
-		FileLock:         flowsLockFixture,
-		FileMapping:      flowsMappingFixture,
-		FileFlowsOverlay: flowsOverlayFixture,
+		refgen.FileLock:    flowsLockFixture,
+		refgen.FileMapping: flowsMappingFixture,
+		FileFlowsOverlay:   flowsOverlayFixture,
 	}
 	for name, v := range map[string]any{FileFlowsProvider: provider, FileFlowsFlowctl: flowctl, FileFlowsSDK: ids} {
 		b, err := marshalJSON(v)
@@ -375,7 +377,7 @@ func writeFlowsFixtureDir(t *testing.T) string {
 	return dir
 }
 
-func generateFlowsFixture(t *testing.T) *Generated {
+func generateFlowsFixture(t *testing.T) *refgen.Generated {
 	t.Helper()
 	g, err := Flows.GenerateDir(context.Background(), writeFlowsFixtureDir(t))
 	if err != nil {

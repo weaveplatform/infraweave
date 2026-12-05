@@ -6,12 +6,12 @@ import (
 	"unicode"
 )
 
-// words splits a camelCase or PascalCase identifier into words, keeping
+// Words splits a camelCase or PascalCase identifier into words, keeping
 // acronyms together: "githubEnterpriseIntegration" → github Enterprise
 // Integration, "VCSIntegration" → VCS Integration, "repoID" → repo ID. An
 // acronym keeps a plural s and a version suffix: "outgoingIPv6CIDRs" →
 // outgoing IPv6 CIDRs.
-func words(s string) []string {
+func Words(s string) []string {
 	r := []rune(s)
 	var out []string
 	start := 0
@@ -50,14 +50,14 @@ func camel(ws []string) string {
 	var b strings.Builder
 	b.WriteString(lowerFirst(ws[0]))
 	for _, w := range ws[1:] {
-		b.WriteString(upperFirst(w))
+		b.WriteString(UpperFirst(w))
 	}
 	return b.String()
 }
 
 // kebab renders an identifier as a lower-case, hyphenated path segment.
 func kebab(s string) string {
-	ws := words(s)
+	ws := Words(s)
 	for i, w := range ws {
 		ws[i] = strings.ToLower(w)
 	}
@@ -69,7 +69,7 @@ func kebab(s string) string {
 func snakeToCamel(s string) string {
 	parts := strings.Split(s, "_")
 	for i := 1; i < len(parts); i++ {
-		parts[i] = upperFirst(parts[i])
+		parts[i] = UpperFirst(parts[i])
 	}
 	return strings.Join(parts, "")
 }
@@ -88,7 +88,7 @@ func lowerFirst(s string) string {
 	return string(r)
 }
 
-func upperFirst(s string) string {
+func UpperFirst(s string) string {
 	if s == "" {
 		return s
 	}
@@ -103,7 +103,7 @@ func plural(name string, irregular map[string]string) string {
 	if p, ok := irregular[name]; ok {
 		return p
 	}
-	ws := words(name)
+	ws := Words(name)
 	last := ws[len(ws)-1]
 	lower := strings.ToLower(last)
 	switch {

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	refgen "github.com/weaveplatform/infraweave/test/specref"
 )
 
 func TestUnitProductNamed(t *testing.T) {
@@ -48,7 +50,7 @@ func TestUnitProductPins(t *testing.T) {
 	lock := "introspection:\n  endpoint: https://example.test/graphql\n" +
 		"bruno:\n  repository: o/bruno\n  ref: abc\n" +
 		"provider:\n  repository: o/provider\n  ref: v1.2.3\n"
-	if err := os.WriteFile(filepath.Join(dir, FileLock), []byte(lock), filePerm); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, refgen.FileLock), []byte(lock), filePerm); err != nil {
 		t.Fatal(err)
 	}
 	pins, err := Deploy.Pins(dir)
@@ -66,7 +68,7 @@ func TestUnitProductPins(t *testing.T) {
 		t.Errorf("pins %v, want %v", pins, want)
 	}
 	if err := os.WriteFile(
-		filepath.Join(dir, FileLock),
+		filepath.Join(dir, refgen.FileLock),
 		[]byte("bruno: [\n"),
 		filePerm,
 	); err != nil {
@@ -75,10 +77,10 @@ func TestUnitProductPins(t *testing.T) {
 	if _, err := Deploy.Pins(dir); err == nil {
 		t.Error("malformed lock: want error")
 	}
-	if err := os.Remove(filepath.Join(dir, FileLock)); err != nil {
+	if err := os.Remove(filepath.Join(dir, refgen.FileLock)); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(filepath.Join(dir, FileLock), 0o700); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, refgen.FileLock), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Deploy.Pins(dir); err == nil {

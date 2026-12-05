@@ -5,6 +5,8 @@ import (
 	"sort"
 
 	"github.com/getkin/kin-openapi/openapi3"
+
+	refgen "github.com/weaveplatform/infraweave/test/specref"
 )
 
 // Shape is a JSON value's type as a Flows client declares it: a Go struct of
@@ -74,7 +76,7 @@ func (s *Shape) isScalar() bool {
 // reference.
 func (s *Shape) schema() *openapi3.SchemaRef {
 	if s.Ref != "" {
-		ref := componentRef(s.Ref)
+		ref := refgen.ComponentRef(s.Ref)
 		if !s.Nullable {
 			return ref
 		}
@@ -86,7 +88,7 @@ func (s *Shape) schema() *openapi3.SchemaRef {
 	out := &openapi3.Schema{Format: s.Format, Nullable: s.Nullable}
 	if s.YAMLSchema != "" {
 		out.Description = "YAML following the " + s.YAMLSchema + " schema."
-		out.Extensions = map[string]any{"x-yaml-schema": componentRef(s.YAMLSchema).Ref}
+		out.Extensions = map[string]any{"x-yaml-schema": refgen.ComponentRef(s.YAMLSchema).Ref}
 	}
 	if s.Type != "" {
 		out.Type = &openapi3.Types{s.Type}

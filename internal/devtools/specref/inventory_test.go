@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/test/repofiles"
+	refgen "github.com/weaveplatform/infraweave/test/specref"
 )
 
 const (
@@ -130,7 +131,7 @@ func TestUnitInventoryRegisterSemantics(t *testing.T) {
 	for _, f := range stack.Fields {
 		fields[f.Name] = f
 	}
-	if stack.Kind != KindObject || stack.Fields[0].Name != "id" {
+	if stack.Kind != refgen.KindObject || stack.Fields[0].Name != "id" {
 		t.Errorf("Stack = %+v, want an object with upstream field order", stack)
 	}
 	if f := fields["labels"]; f.Type != "[String!]!" || f.Nullable || f.Deprecated {
@@ -147,16 +148,16 @@ func TestUnitInventoryRegisterSemantics(t *testing.T) {
 	if f := fields["legacy"]; !f.Deprecated || f.DeprecationReason != "gone" {
 		t.Errorf("legacy = %+v", f)
 	}
-	if u := byID["Owner"]; u.Kind != KindUnion || strings.Join(u.Members, ",") != "User,Team" {
+	if u := byID["Owner"]; u.Kind != refgen.KindUnion || strings.Join(u.Members, ",") != "User,Team" {
 		t.Errorf("Owner = %+v", u)
 	}
-	if s := byID["String"]; s.Kind != KindScalar || s.Fields != nil || s.Values != nil {
+	if s := byID["String"]; s.Kind != refgen.KindScalar || s.Fields != nil || s.Values != nil {
 		t.Errorf("String = %+v", s)
 	}
 	var sawDefault, sawDeprecatedValue bool
 	for _, r := range byID {
 		for _, f := range r.Fields {
-			if r.Kind == KindInputObject && f.Default != nil {
+			if r.Kind == refgen.KindInputObject && f.Default != nil {
 				sawDefault = sawDefault || f.Name == "autodeploy" && *f.Default == "false"
 			}
 		}
@@ -181,23 +182,23 @@ func TestUnitInventoryRegisterSemantics(t *testing.T) {
 func TestUnitInventoryEdges(t *testing.T) {
 	s := fixtureSchema()
 	s.Types = append(s.Types,
-		&Type{Kind: KindObject, Name: "__Type", Fields: []Field{field("kind", tString)}},
-		&Type{
-			Kind:          KindInterface,
+		&refgen.Type{Kind: refgen.KindObject, Name: "__Type", Fields: []refgen.Field{field("kind", tString)}},
+		&refgen.Type{
+			Kind:          refgen.KindInterface,
 			Name:          "Node",
-			Fields:        []Field{field("id", nn(tID))},
-			PossibleTypes: []TypeRef{obj("Stack")},
+			Fields:        []refgen.Field{field("id", nn(tID))},
+			PossibleTypes: []refgen.TypeRef{obj("Stack")},
 		},
 	)
 	stack := s.Type("Stack")
-	stack.Interfaces = []TypeRef{named(KindInterface, "Node")}
+	stack.Interfaces = []refgen.TypeRef{named(refgen.KindInterface, "Node")}
 	stack.Fields = append(
 		stack.Fields,
 		deprecated(
 			field(
 				"old",
 				tString,
-				InputValue{Name: "first", Type: tInt, DefaultValue: strPtr("10")},
+				refgen.InputValue{Name: "first", Type: tInt, DefaultValue: strPtr("10")},
 			),
 			"  ",
 		),
@@ -211,7 +212,7 @@ func TestUnitInventoryEdges(t *testing.T) {
 		t.Error("register escapes HTML or keeps the reason's surrounding space")
 	}
 	_, byID, _ := decodeRegister(t, b)
-	if n := byID["Node"]; n.Kind != KindInterface || strings.Join(n.ImplementedBy, ",") != "Stack" {
+	if n := byID["Node"]; n.Kind != refgen.KindInterface || strings.Join(n.ImplementedBy, ",") != "Stack" {
 		t.Errorf("Node = %+v", n)
 	}
 	got := byID["Stack"]
@@ -251,7 +252,7 @@ func TestUnitInventoryEdges(t *testing.T) {
 func TestUnitInventoryErrors(t *testing.T) {
 	dir := writeFixtureDir(t)
 	out := inventoryOutputs(t)
-	if err := CheckInventory(dir, out); !errors.Is(err, ErrDrift) ||
+	if err := CheckInventory(dir, out); !errors.Is(err, refgen.ErrDrift) ||
 		!strings.Contains(err.Error(), out.Report) || !strings.Contains(err.Error(), out.Register) {
 		t.Errorf("missing files: err = %v, want drift in both", err)
 	}
@@ -261,7 +262,7 @@ func TestUnitInventoryErrors(t *testing.T) {
 	if err := os.WriteFile(out.Register, []byte("{}\n"), filePerm); err != nil {
 		t.Fatal(err)
 	}
-	if err := CheckInventory(dir, out); !errors.Is(err, ErrDrift) ||
+	if err := CheckInventory(dir, out); !errors.Is(err, refgen.ErrDrift) ||
 		!strings.Contains(err.Error(), out.Register) || strings.Contains(err.Error(), out.Report) {
 		t.Errorf("edited register: err = %v, want drift in %s only", err, out.Register)
 	}
@@ -279,7 +280,7 @@ func TestUnitInventoryErrors(t *testing.T) {
 	if err := InventoryFile(missing, out); err == nil {
 		t.Error("InventoryFile missing dir: want error")
 	}
-	if err := CheckInventory(missing, out); err == nil || errors.Is(err, ErrDrift) {
+	if err := CheckInventory(missing, out); err == nil || errors.Is(err, refgen.ErrDrift) {
 		t.Errorf("CheckInventory missing dir: err = %v, want a read error", err)
 	}
 }

@@ -14,10 +14,9 @@
 // inventory register.
 //
 // For Deploy, Fetch snapshots the upstream sources at the pins of
-// sources.lock.yaml, and ReadSources, BuildPlan and BuildOpenAPI map every
-// GraphQL root field to a REST route by the GraphQL-to-REST mapping rules
-// and rest-mapping.yaml. Its inventory is the data-model inventory report
-// and the GraphQL inventory register.
+// sources.lock.yaml, and test/specref generates and checks the document
+// from them. Its inventory is the data-model inventory report and the
+// GraphQL inventory register.
 //
 // For Flows, FetchFlows snapshots the provider's CallFlowsAPI calls
 // (ReadFlowsProviderTarball), flowctl's apiFetch calls and type declarations
@@ -88,10 +87,11 @@
 //
 // # Dependencies
 //
-// It imports kin-openapi to build and validate the document, yaml.v3,
-// go/ast to read the providers' Go source and go/format to format the
-// action catalogue; flowctl's TypeScript and the SDK's
-// declarations are read by its own small lexer and parser. The standard
-// library serves the rest. tools/specref runs it, and the api/ and
-// acceptance tests call its parity and reference checks.
+// It imports test/specref for Deploy's generator and the schema, lock and
+// report types every product shares, kin-openapi to build and validate
+// Flows' document, yaml.v3, go/ast to read the providers' Go source and
+// go/format to format the action catalogue; flowctl's TypeScript and the
+// SDK's declarations are read by its own small lexer and parser. The
+// standard library serves the rest. tools/specref runs it, and the api/
+// parity test calls its parity checks.
 package specref

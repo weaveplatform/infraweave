@@ -13,7 +13,6 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/go-cmp/cmp"
-	"gopkg.in/yaml.v3"
 
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
@@ -24,31 +23,34 @@ var update = flag.Bool("update", false, "rewrite golden files")
 func writeFixtureDir(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	src := fixtureSources(t)
-	intro, err := MarshalIntrospection(src.Schema)
-	if err != nil {
-		t.Fatal(err)
-	}
-	files := map[string][]byte{FileIntrospection: intro, FileMapping: []byte(fixtureMapping)}
-	for name, v := range map[string]any{FileBruno: src.Bruno, FileTerraformSchema: src.Terraform, FileTerraformOps: src.TerraformOps} {
-		if files[name], err = marshalJSON(v); err != nil {
-			t.Fatal(err)
-		}
-	}
-	lock, err := yaml.Marshal(src.Lock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	files[FileLock] = lock
-	if err := writeFiles(dir, files); err != nil {
+	if err := WriteFixture(dir); err != nil {
 		t.Fatal(err)
 	}
 	return dir
 }
 
+// generateDir generates the reference in dir and writes its document and
+// coverage report beside the sources, as specref generate does.
+func generateDir(ctx context.Context, dir string) (*Generated, error) {
+	src, err := ReadSources(dir)
+	if err != nil {
+		return nil, err
+	}
+	g, err := Generate(ctx, src)
+	if err != nil {
+		return nil, err
+	}
+	for name, b := range map[string][]byte{FileSpec: g.Spec, FileCoverage: g.Coverage} {
+		if err := os.WriteFile(filepath.Join(dir, name), b, filePerm); err != nil {
+			return nil, err
+		}
+	}
+	return g, nil
+}
+
 func golden(t *testing.T, name string, got []byte) {
 	t.Helper()
-	path := filepath.Join("internal/devtools/specref/testdata/golden", name)
+	path := filepath.Join("test/specref/testdata/golden", name)
 	if *update {
 		out := filepath.Join(repofiles.Root(t), path)
 		if err := os.MkdirAll(filepath.Dir(out), 0o750); err != nil {
@@ -64,7 +66,7 @@ func golden(t *testing.T, name string, got []byte) {
 	}
 	if !bytes.Equal(want, got) {
 		t.Errorf(
-			"%s differs from golden; run go test ./internal/devtools/specref -update and review the diff",
+			"%s differs from golden; run go test ./test/specref -update and review the diff",
 			name,
 		)
 	}
@@ -72,13 +74,13 @@ func golden(t *testing.T, name string, got []byte) {
 
 func TestUnitGenerateGolden(t *testing.T) {
 	dir := writeFixtureDir(t)
-	g, err := Deploy.GenerateDir(context.Background(), dir)
+	g, err := generateDir(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	golden(t, FileSpec, g.Spec)
 	golden(t, FileCoverage, g.Coverage)
-	if err := Deploy.CheckDir(context.Background(), dir); err != nil {
+	if err := CheckDir(context.Background(), dir); err != nil {
 		t.Errorf("check right after generate: %v", err)
 	}
 }
@@ -158,7 +160,7 @@ func TestUnitGenerateSemantics(t *testing.T) {
 	if ex := doc.Paths.Value(
 		"/stacks/{stackId}/scheduled-runs",
 	).Post.RequestBody.Value.Content.Get(
-		jsonMedia,
+		JSONMedia,
 	).Example; ex != nil {
 		t.Errorf("invalid example kept: %v", ex)
 	}
@@ -168,7 +170,7 @@ func TestUnitGenerateSemantics(t *testing.T) {
 	}
 	// Structured read arguments travel JSON-encoded in the query string.
 	for _, p := range doc.Paths.Value("/terraform-versions").Get.Parameters {
-		if p.Value.Name == "filter" && p.Value.Content.Get(jsonMedia) == nil {
+		if p.Value.Name == "filter" && p.Value.Content.Get(JSONMedia) == nil {
 			t.Error("filter should be a JSON-encoded query parameter")
 		}
 	}
@@ -179,7 +181,7 @@ func TestUnitGenerateSemantics(t *testing.T) {
 	// An id inside an input moves to the path: the body drops it, and the
 	// inputs on the way to it become required.
 	groupPut := doc.Paths.Value("/groups/{groupId}").Put
-	body := groupPut.RequestBody.Value.Content.Get(jsonMedia)
+	body := groupPut.RequestBody.Value.Content.Get(JSONMedia)
 	if body.Schema.Ref != "#/components/schemas/GroupUpdateInputBody" {
 		t.Errorf("groupUpdate body = %q", body.Schema.Ref)
 	}
@@ -192,7 +194,7 @@ func TestUnitGenerateSemantics(t *testing.T) {
 	if d := groupPut.Parameters[0].Value.Description; d != "The group to update." {
 		t.Errorf("groupId description = %q", d)
 	}
-	repoBody := doc.Paths.Value("/repos/{repoId}").Put.RequestBody.Value.Content.Get(jsonMedia)
+	repoBody := doc.Paths.Value("/repos/{repoId}").Put.RequestBody.Value.Content.Get(JSONMedia)
 	repoReq := schemas["RepoUpdateRequest"].Value
 	if repoReq.Properties["custom"].Ref != "#/components/schemas/CustomUpdateInputBody" ||
 		!slices.Contains(repoReq.Required, "custom") {
@@ -222,10 +224,10 @@ func TestUnitGenerateSemantics(t *testing.T) {
 
 func TestUnitCheckDirDrift(t *testing.T) {
 	dir := writeFixtureDir(t)
-	if err := Deploy.CheckDir(context.Background(), dir); !errors.Is(err, ErrDrift) {
+	if err := CheckDir(context.Background(), dir); !errors.Is(err, ErrDrift) {
 		t.Fatalf("missing outputs: err = %v, want ErrDrift", err)
 	}
-	if _, err := Deploy.GenerateDir(context.Background(), dir); err != nil {
+	if _, err := generateDir(context.Background(), dir); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(
@@ -235,7 +237,7 @@ func TestUnitCheckDirDrift(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	err := Deploy.CheckDir(context.Background(), dir)
+	err := CheckDir(context.Background(), dir)
 	if !errors.Is(err, ErrDrift) || !strings.Contains(err.Error(), FileCoverage) {
 		t.Fatalf("err = %v, want drift in %s", err, FileCoverage)
 	}
@@ -272,10 +274,10 @@ func TestUnitReadSourcesErrors(t *testing.T) {
 			if _, err := ReadSources(dir); err == nil {
 				t.Fatal("want error")
 			}
-			if _, err := Deploy.GenerateDir(context.Background(), dir); err == nil {
+			if _, err := generateDir(context.Background(), dir); err == nil {
 				t.Fatal("GenerateDir: want error")
 			}
-			if err := Deploy.CheckDir(
+			if err := CheckDir(
 				context.Background(),
 				dir,
 			); err == nil ||
@@ -287,17 +289,17 @@ func TestUnitReadSourcesErrors(t *testing.T) {
 	if _, err := ReadSources(filepath.Join(t.TempDir(), "missing")); err == nil {
 		t.Error("missing dir: want error")
 	}
-	if err := Deploy.CheckDir(
+	if err := CheckDir(
 		context.Background(),
 		filepath.Join(t.TempDir(), "missing"),
 	); err == nil {
 		t.Error("CheckDir missing dir: want error")
 	}
-	if err := writeFiles(
+	if err := CheckFiles(
 		filepath.Join(t.TempDir(), "missing"),
 		map[string][]byte{"x": nil},
-	); err == nil {
-		t.Error("writeFiles missing dir: want error")
+	); err == nil || errors.Is(err, ErrDrift) {
+		t.Error("CheckFiles missing dir: want a read error")
 	}
 }
 
@@ -401,19 +403,19 @@ func TestUnitGenerateErrors(t *testing.T) {
 }
 
 func TestUnitLockVersion(t *testing.T) {
-	if v := (*Lock)(nil).version(); v != "0.0.0" {
+	if v := (*Lock)(nil).Version(); v != "0.0.0" {
 		t.Errorf("nil lock = %s", v)
 	}
-	if v := fixtureLock().version(); v != "schema-abc" {
+	if v := FixtureLock().Version(); v != "schema-abc" {
 		t.Errorf("version = %s", v)
 	}
-	long := fixtureLock()
+	long := FixtureLock()
 	long.Introspection.SHA256 = "b3255fe38f5ef8e08dfaf4fcabc47b12"
-	if v := long.version(); v != "schema-b3255fe38f5e" {
+	if v := long.Version(); v != "schema-b3255fe38f5e" {
 		t.Errorf("version = %s", v)
 	}
-	if (*Lock)(nil).pins() != nil || fixtureLock().pins().Introspection.FetchedAt != "" ||
-		fixtureLock().Introspection.FetchedAt == "" {
+	if (*Lock)(nil).pins() != nil || FixtureLock().pins().Introspection.FetchedAt != "" ||
+		FixtureLock().Introspection.FetchedAt == "" {
 		t.Error("pins should drop the fetch time from a copy only")
 	}
 }
@@ -426,7 +428,7 @@ func TestUnitReport(t *testing.T) {
 			t.Errorf("markdown lacks %q", want)
 		}
 	}
-	if codeList(nil) != "—" || codeList([]string{"a", "b"}) != "`a`, `b`" {
-		t.Error("codeList")
+	if CodeList(nil) != "—" || CodeList([]string{"a", "b"}) != "`a`, `b`" {
+		t.Error("CodeList")
 	}
 }

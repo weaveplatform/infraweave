@@ -80,7 +80,7 @@ candidates:
 
 The input objects are tried in the order above, and within each, the candidates
 in this order **[S]** (`matchField` and `inputNamespaces` in
-[`internal/devtools/specref/enrich.go`](../../../internal/devtools/specref/enrich.go)). The `id`
+[`test/specref/enrich.go`](../../../test/specref/enrich.go)). The `id`
 attribute and computed-only attributes are skipped.
 
 Where the provider names a field differently, the `terraform:` section of

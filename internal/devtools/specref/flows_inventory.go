@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	refgen "github.com/weaveplatform/infraweave/test/specref"
 )
 
 // The SDK register is docs/data/flows-sdk-inventory.json: one record per
@@ -48,7 +50,7 @@ func flowsInventory(dir string, out InventoryOutputs, check bool) error {
 	}
 	got, err := os.ReadFile(filepath.Clean(out.Register))
 	if err != nil || !bytes.Equal(got, want) {
-		return fmt.Errorf("%w: %s (run specref inventory --product flows)", ErrDrift, out.Register)
+		return fmt.Errorf("%w: %s (run specref inventory --product flows)", refgen.ErrDrift, out.Register)
 	}
 	return nil
 }
@@ -67,12 +69,12 @@ func flowsRegister(dir string) ([]byte, error) {
 	if err := json.Unmarshal(data, &reg.Records); err != nil {
 		return nil, fmt.Errorf("decode %s: %w", FileFlowsSDK, err)
 	}
-	if data, err = root.ReadFile(FileLock); err != nil {
-		return nil, fmt.Errorf("read %s: %w", FileLock, err)
+	if data, err = root.ReadFile(refgen.FileLock); err != nil {
+		return nil, fmt.Errorf("read %s: %w", refgen.FileLock, err)
 	}
 	var lock FlowsLock
-	if err := strictYAML(data, &lock); err != nil {
-		return nil, fmt.Errorf("%s: %w", FileLock, err)
+	if err := refgen.StrictYAML(data, &lock); err != nil {
+		return nil, fmt.Errorf("%s: %w", refgen.FileLock, err)
 	}
 	reg.Package, reg.Version = lock.SDK.Package, lock.SDK.Version
 	return marshalJSON(reg)

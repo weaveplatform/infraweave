@@ -489,13 +489,27 @@ linters:
             - $all
             - "!**/tools/**"
             - "!**/internal/devtools/**"
-            # the parity and reference tests check the committed documents
-            # against specref
+            # the parity test checks the served documents against the
+            # references with specref
             - "!**/api/*_test.go"
-            - "!**/test/acceptance/**"
+            # infraweave-lab is the lab's entry point over internal/devtools/lab
+            - "!**/test/acceptance/cmd/infraweave-lab/**"
           deny:
             - pkg: github.com/weaveplatform/infraweave/internal/devtools
               desc: only tools/ and internal/devtools build on the developer tooling
+        # The Deploy reference generator and the OpenAPI bundler serve the
+        # acceptance suite and internal/devtools alike, so they import
+        # neither, nor any other package of the product.
+        # ref: decision 0016
+        test-specs:
+          files:
+            - "**/test/specref/**"
+            - "**/test/openapibundle/**"
+          deny:
+            - pkg: github.com/weaveplatform/infraweave/internal
+              desc: test/specref and test/openapibundle serve the acceptance suite and the developer tooling and import neither
+            - pkg: github.com/weaveplatform/infraweave/test/acceptance
+              desc: test/specref and test/openapibundle serve the acceptance suite and the developer tooling and import neither
         # ref: decision 0016
         acceptance-areas:
           files:

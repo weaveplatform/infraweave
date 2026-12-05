@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+
+	refgen "github.com/weaveplatform/infraweave/test/specref"
 )
 
 // ProviderSource is the registry address of the official Spacelift provider.
@@ -19,38 +21,6 @@ var (
 	ErrProviderMissing = errors.New("terraform schema output lacks the spacelift provider")
 	ErrBadVersion      = errors.New("provider version must be an exact semantic version")
 )
-
-// TerraformSchema is the Spacelift provider's schema as `terraform providers
-// schema -json` reports it, reduced to the one provider and stripped of the
-// description_kind noise.
-type TerraformSchema struct {
-	Resources   map[string]TFBlock `json:"resources"`
-	DataSources map[string]TFBlock `json:"dataSources"`
-}
-
-type TFBlock struct {
-	Description string                 `json:"description,omitempty"`
-	Deprecated  bool                   `json:"deprecated,omitempty"`
-	Attributes  map[string]TFAttribute `json:"attributes,omitempty"`
-	BlockTypes  map[string]TFBlockType `json:"blockTypes,omitempty"`
-}
-
-type TFAttribute struct {
-	Type        json.RawMessage `json:"type,omitempty"`
-	Description string          `json:"description,omitempty"`
-	Required    bool            `json:"required,omitempty"`
-	Optional    bool            `json:"optional,omitempty"`
-	Computed    bool            `json:"computed,omitempty"`
-	Sensitive   bool            `json:"sensitive,omitempty"`
-	Deprecated  bool            `json:"deprecated,omitempty"`
-}
-
-type TFBlockType struct {
-	NestingMode string  `json:"nestingMode"`
-	MinItems    int     `json:"minItems,omitempty"`
-	MaxItems    int     `json:"maxItems,omitempty"`
-	Block       TFBlock `json:"block"`
-}
 
 // The raw shapes of terraform's JSON output, whose snake_case keys are fixed
 // by terraform.
@@ -69,10 +39,10 @@ type rawSchema struct {
 
 //nolint:tagliatelle // external format
 type rawBlock struct {
-	Description string                  `json:"description"`
-	Deprecated  bool                    `json:"deprecated"`
-	Attributes  map[string]TFAttribute  `json:"attributes"`
-	BlockTypes  map[string]rawBlockType `json:"block_types"`
+	Description string                        `json:"description"`
+	Deprecated  bool                          `json:"deprecated"`
+	Attributes  map[string]refgen.TFAttribute `json:"attributes"`
+	BlockTypes  map[string]rawBlockType       `json:"block_types"`
 }
 
 //nolint:tagliatelle // external format
@@ -83,12 +53,12 @@ type rawBlockType struct {
 	Block       rawBlock `json:"block"`
 }
 
-func (b rawBlock) convert() TFBlock {
-	out := TFBlock{Description: b.Description, Deprecated: b.Deprecated, Attributes: b.Attributes}
+func (b rawBlock) convert() refgen.TFBlock {
+	out := refgen.TFBlock{Description: b.Description, Deprecated: b.Deprecated, Attributes: b.Attributes}
 	if len(b.BlockTypes) > 0 {
-		out.BlockTypes = make(map[string]TFBlockType, len(b.BlockTypes))
+		out.BlockTypes = make(map[string]refgen.TFBlockType, len(b.BlockTypes))
 		for k, bt := range b.BlockTypes {
-			out.BlockTypes[k] = TFBlockType{
+			out.BlockTypes[k] = refgen.TFBlockType{
 				NestingMode: bt.NestingMode,
 				MinItems:    bt.MinItems,
 				MaxItems:    bt.MaxItems,
@@ -101,7 +71,7 @@ func (b rawBlock) convert() TFBlock {
 
 // ParseTerraformSchema reduces `terraform providers schema -json` output to
 // the Spacelift provider.
-func ParseTerraformSchema(data []byte) (*TerraformSchema, error) {
+func ParseTerraformSchema(data []byte) (*refgen.TerraformSchema, error) {
 	var raw rawProviderSchemas
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, fmt.Errorf("decode terraform schema: %w", err)
@@ -110,7 +80,7 @@ func ParseTerraformSchema(data []byte) (*TerraformSchema, error) {
 	if !ok {
 		return nil, ErrProviderMissing
 	}
-	out := &TerraformSchema{Resources: map[string]TFBlock{}, DataSources: map[string]TFBlock{}}
+	out := &refgen.TerraformSchema{Resources: map[string]refgen.TFBlock{}, DataSources: map[string]refgen.TFBlock{}}
 	for k, s := range p.ResourceSchemas {
 		out.Resources[k] = s.Block.convert()
 	}

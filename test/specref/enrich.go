@@ -232,7 +232,7 @@ func inputNamespaces(s *Schema, routes map[string]*Route, ops []string) []namesp
 				continue
 			}
 			base, _ := stripVersion(op)
-			ws := words(base)
+			ws := Words(base)
 			if pass(verbClass(ws[len(ws)-1])) {
 				ordered = append(ordered, r)
 			}
@@ -250,7 +250,7 @@ func inputNamespaces(s *Schema, routes map[string]*Route, ops []string) []namesp
 			}
 		}
 		args := namespace{
-			component: upperFirst(r.OperationID) + "Request",
+			component: UpperFirst(r.OperationID) + "Request",
 			fields:    map[string]bool{},
 		}
 		inputs := len(out)

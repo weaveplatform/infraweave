@@ -12,6 +12,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/weaveplatform/infraweave/test/repofiles"
+	refgen "github.com/weaveplatform/infraweave/test/specref"
 )
 
 // conventionComponents are what api/src/api/components-common.yaml
@@ -36,7 +37,7 @@ func common(extra ...string) Defined {
 
 func goldenReference(t *testing.T) []byte {
 	t.Helper()
-	ref, err := repofiles.Read(t, filepath.Join("internal/devtools/specref/testdata/golden", FileSpec))
+	ref, err := repofiles.Read(t, filepath.Join("test/specref/testdata/golden", refgen.FileSpec))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -385,7 +386,7 @@ func TestUnitScaffoldErrors(t *testing.T) {
 		{"unknown tag", mini, "Gadgets", common(), ErrUnknownTag},
 		{"missing convention component", mini, "W", Defined{}, ErrMissingComponent},
 		{"parameter clash", clash, "W", common(), ErrParamClash},
-		{"page clash", mini + "components:\n  schemas:\n    WidgetNamesPage: {type: object}\n", "W", common(), ErrComponentClash},
+		{"page clash", mini + "components:\n  schemas:\n    WidgetNamesPage: {type: object}\n", "W", common(), refgen.ErrComponentClash},
 		{"not YAML", "paths: [", "W", common(), nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -417,7 +418,7 @@ func TestUnitScaffoldErrors(t *testing.T) {
 func TestUnitScaffoldFile(t *testing.T) {
 	refDir := t.TempDir()
 	if err := os.WriteFile(
-		filepath.Join(refDir, FileSpec),
+		filepath.Join(refDir, refgen.FileSpec),
 		goldenReference(t),
 		filePerm,
 	); err != nil {
@@ -439,7 +440,7 @@ func TestUnitScaffoldFile(t *testing.T) {
 	write("README.md", "ignored")
 	out := filepath.Join(svc, "paths-stacks.yaml")
 
-	s, err := ScaffoldFile(filepath.Join(refDir, FileSpec), cat, "Stacks", out, false)
+	s, err := ScaffoldFile(filepath.Join(refDir, refgen.FileSpec), cat, "Stacks", out, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -448,7 +449,7 @@ func TestUnitScaffoldFile(t *testing.T) {
 		t.Fatalf("fragment not written: %v", err)
 	}
 	if _, err := ScaffoldFile(
-		filepath.Join(refDir, FileSpec),
+		filepath.Join(refDir, refgen.FileSpec),
 		cat,
 		"Stacks",
 		out,
@@ -462,7 +463,7 @@ func TestUnitScaffoldFile(t *testing.T) {
 	// With force, the fragment being replaced doesn't count as existing, so
 	// the result is byte-identical rather than empty.
 	if _, err := ScaffoldFile(
-		filepath.Join(refDir, FileSpec),
+		filepath.Join(refDir, refgen.FileSpec),
 		cat,
 		"Stacks",
 		out,
@@ -476,7 +477,7 @@ func TestUnitScaffoldFile(t *testing.T) {
 	}
 
 	if _, err := ScaffoldFile(
-		filepath.Join(t.TempDir(), FileSpec),
+		filepath.Join(t.TempDir(), refgen.FileSpec),
 		cat,
 		"Stacks",
 		filepath.Join(t.TempDir(), "p.yaml"),
@@ -485,7 +486,7 @@ func TestUnitScaffoldFile(t *testing.T) {
 		t.Error("missing reference: want error")
 	}
 	if _, err := ScaffoldFile(
-		filepath.Join(refDir, FileSpec),
+		filepath.Join(refDir, refgen.FileSpec),
 		cat,
 		"Gadgets",
 		filepath.Join(svc, "paths-g.yaml"),
@@ -497,7 +498,7 @@ func TestUnitScaffoldFile(t *testing.T) {
 		t.Errorf("unknown tag: %v", err)
 	}
 	if _, err := ScaffoldFile(
-		filepath.Join(refDir, FileSpec),
+		filepath.Join(refDir, refgen.FileSpec),
 		cat,
 		"Stacks",
 		filepath.Join(svc, "missing", "p.yaml"),
@@ -516,14 +517,14 @@ func TestUnitScaffoldFile(t *testing.T) {
 		); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := ScaffoldFile(filepath.Join(refDir, FileSpec), catalogue, "Stacks", out,
+		if _, err := ScaffoldFile(filepath.Join(refDir, refgen.FileSpec), catalogue, "Stacks", out,
 			true); err == nil {
 			t.Errorf("a catalogue %s: want error", name)
 		}
 	}
 	write("paths-bad.yaml", "paths: [\n")
 	if _, err := ScaffoldFile(
-		filepath.Join(refDir, FileSpec),
+		filepath.Join(refDir, refgen.FileSpec),
 		cat,
 		"Stacks",
 		out,
@@ -536,7 +537,7 @@ func TestUnitScaffoldFile(t *testing.T) {
 
 func TestUnitScaffoldFileUnwritable(t *testing.T) {
 	refDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(refDir, FileSpec), []byte(mini), filePerm); err != nil {
+	if err := os.WriteFile(filepath.Join(refDir, refgen.FileSpec), []byte(mini), filePerm); err != nil {
 		t.Fatal(err)
 	}
 	cat := filepath.Join(refDir, "actions.yaml")
@@ -551,7 +552,7 @@ func TestUnitScaffoldFileUnwritable(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeCommon(t, svc)
-	if _, err := ScaffoldFile(filepath.Join(refDir, FileSpec), cat, "W", out, true); err == nil {
+	if _, err := ScaffoldFile(filepath.Join(refDir, refgen.FileSpec), cat, "W", out, true); err == nil {
 		t.Error("unwritable fragment: want error")
 	}
 }

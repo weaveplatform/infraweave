@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+
+	refgen "github.com/weaveplatform/infraweave/test/specref"
 )
 
 // upstream models the three services fetch talks to: a GraphQL endpoint
@@ -32,7 +34,7 @@ type upstream struct {
 
 func newUpstream(t *testing.T, failures int32) *upstream {
 	t.Helper()
-	intro, err := MarshalIntrospection(fixtureSchema())
+	intro, err := refgen.MarshalIntrospection(fixtureSchema())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,8 +186,8 @@ func TestAccFetch(t *testing.T) {
 	u := newUpstream(t, 1)
 	dir := t.TempDir()
 	if err := os.WriteFile(
-		filepath.Join(dir, FileMapping),
-		[]byte(fixtureMapping),
+		filepath.Join(dir, refgen.FileMapping),
+		[]byte(refgen.FixtureMapping),
 		filePerm,
 	); err != nil {
 		t.Fatal(err)
@@ -193,7 +195,7 @@ func TestAccFetch(t *testing.T) {
 	if err := Fetch(context.Background(), fetchOptions(t, u, dir)); err != nil {
 		t.Fatal(err)
 	}
-	src, err := ReadSources(dir)
+	src, err := refgen.ReadSources(dir)
 	if err != nil {
 		t.Fatal(err)
 	}

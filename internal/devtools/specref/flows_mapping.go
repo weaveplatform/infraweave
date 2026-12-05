@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+
+	refgen "github.com/weaveplatform/infraweave/test/specref"
 )
 
 // ErrFlowsMapping reports a rest-mapping.yaml that does not account for the
@@ -51,8 +53,8 @@ type FlowsRPCEntry struct {
 // resource, noun and tag it names exists.
 func ParseFlowsMapping(data []byte) (*FlowsMapping, error) {
 	m := &FlowsMapping{}
-	if err := strictYAML(data, m); err != nil {
-		return nil, fmt.Errorf("%s: %w", FileMapping, err)
+	if err := refgen.StrictYAML(data, m); err != nil {
+		return nil, fmt.Errorf("%s: %w", refgen.FileMapping, err)
 	}
 	var errs []error
 	for _, tag := range sortedKeys(m.Tags) {

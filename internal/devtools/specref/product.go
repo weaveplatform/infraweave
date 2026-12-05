@@ -1,14 +1,17 @@
 package specref
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	refgen "github.com/weaveplatform/infraweave/test/specref"
 )
 
 // ErrUnknownProduct is returned for a product name no reference has.
@@ -41,7 +44,7 @@ type Product struct {
 	// owns says which served operations, by first tag, belong to the
 	// product, since one served document holds every product.
 	owns      func(tag string) bool
-	generate  func(ctx context.Context, dir string) (*Generated, error)
+	generate  func(ctx context.Context, dir string) (*refgen.Generated, error)
 	pins      func(lock []byte) (map[string]string, error)
 	inventory func(dir string, out InventoryOutputs, check bool) error
 }
@@ -54,20 +57,24 @@ type Product struct {
 var Deploy = Product{
 	Name:     "deploy",
 	Dir:      "api/reference/spacelift",
-	Spec:     FileSpec,
+	Spec:     refgen.FileSpec,
 	Baseline: "api/parity-baseline.deploy.json",
 	Register: "docs/data/graphql-inventory.json",
 	Report:   "docs/research/reference/29-data-model-inventory.md",
 	// The capabilities register's resource and data-source records are
 	// Deploy's provider, terraform-provider-spacelift.
-	TerraformCalls: FileTerraformOps,
+	TerraformCalls: refgen.FileTerraformOps,
 	owns:           func(tag string) bool { return !flowsTag(tag) },
-	generate: func(ctx context.Context, dir string) (*Generated, error) {
-		src, err := ReadSources(dir)
+	generate: func(ctx context.Context, dir string) (*refgen.Generated, error) {
+		src, err := refgen.ReadSources(dir)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("deploy sources: %w", err)
 		}
-		return Generate(ctx, src)
+		g, err := refgen.Generate(ctx, src)
+		if err != nil {
+			return nil, fmt.Errorf("deploy reference: %w", err)
+		}
+		return g, nil
 	},
 	pins: deployPins,
 	inventory: func(dir string, out InventoryOutputs, check bool) error {
@@ -89,7 +96,7 @@ var Flows = Product{
 	Baseline: "api/parity-baseline.flows.json",
 	Register: "docs/data/flows-sdk-inventory.json",
 	owns:     flowsTag,
-	generate: func(ctx context.Context, dir string) (*Generated, error) {
+	generate: func(ctx context.Context, dir string) (*refgen.Generated, error) {
 		src, err := ReadFlowsSources(dir)
 		if err != nil {
 			return nil, err
@@ -141,12 +148,12 @@ func ProductNamed(name string) (Product, error) {
 
 // Generate builds the product's document and coverage report from the
 // sources in dir, without writing them.
-func (p Product) Generate(ctx context.Context, dir string) (*Generated, error) {
+func (p Product) Generate(ctx context.Context, dir string) (*refgen.Generated, error) {
 	return p.generate(ctx, dir)
 }
 
 // GenerateDir regenerates the product's reference in dir in place.
-func (p Product) GenerateDir(ctx context.Context, dir string) (*Generated, error) {
+func (p Product) GenerateDir(ctx context.Context, dir string) (*refgen.Generated, error) {
 	g, err := p.generate(ctx, dir)
 	if err != nil {
 		return nil, err
@@ -161,27 +168,14 @@ func (p Product) CheckDir(ctx context.Context, dir string) error {
 	if err != nil {
 		return err
 	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return fmt.Errorf("open reference dir: %w", err)
-	}
-	defer root.Close()
-	var drift []string
-	outputs := p.outputs(g)
-	for _, name := range sortedKeys(outputs) {
-		got, err := root.ReadFile(name)
-		if err != nil || !bytes.Equal(got, outputs[name]) {
-			drift = append(drift, name)
-		}
-	}
-	if len(drift) > 0 {
-		return fmt.Errorf("%w: %s (run specref generate)", ErrDrift, strings.Join(drift, ", "))
+	if err := refgen.CheckFiles(dir, p.outputs(g)); err != nil {
+		return fmt.Errorf("%s reference: %w", p.Name, err)
 	}
 	return nil
 }
 
-func (p Product) outputs(g *Generated) map[string][]byte {
-	return map[string][]byte{p.Spec: g.Spec, FileCoverage: g.Coverage}
+func (p Product) outputs(g *refgen.Generated) map[string][]byte {
+	return map[string][]byte{p.Spec: g.Spec, refgen.FileCoverage: g.Coverage}
 }
 
 // Pins are the fetch settings the product's sources.lock.yaml in dir pins,
@@ -196,7 +190,7 @@ func (p Product) Pins(dir string) (map[string]string, error) {
 		return nil, fmt.Errorf("open %s: %w", dir, err)
 	}
 	defer root.Close()
-	data, err := root.ReadFile(FileLock)
+	data, err := root.ReadFile(refgen.FileLock)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil //nolint:nilnil // no lock yet means no pins, as documented
 	}
@@ -207,7 +201,7 @@ func (p Product) Pins(dir string) (map[string]string, error) {
 }
 
 func deployPins(data []byte) (map[string]string, error) {
-	var lock Lock
+	var lock refgen.Lock
 	if err := yaml.Unmarshal(data, &lock); err != nil {
 		return nil, fmt.Errorf("decode lock: %w", err)
 	}
@@ -242,4 +236,9 @@ func flowsPins(data []byte) (map[string]string, error) {
 		}
 	}
 	return pins, nil
+}
+
+// sortedKeys returns m's keys in order.
+func sortedKeys[V any](m map[string]V) []string {
+	return slices.Sorted(maps.Keys(m))
 }

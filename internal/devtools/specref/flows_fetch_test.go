@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+
+	refgen "github.com/weaveplatform/infraweave/test/specref"
 )
 
 // flowsUpstream models what fetch --product flows talks to: codeload serving
@@ -119,7 +121,7 @@ func TestAccFlowsFetch(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(
-		filepath.Join(dir, FileMapping),
+		filepath.Join(dir, refgen.FileMapping),
 		[]byte(flowsMappingFixture),
 		filePerm,
 	); err != nil {

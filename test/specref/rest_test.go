@@ -9,7 +9,7 @@ import (
 )
 
 func TestUnitBuildPlanRoutes(t *testing.T) {
-	p, err := BuildPlan(fixtureSchema(), fixtureMappingParsed(t))
+	p, err := BuildPlan(FixtureSchema(), fixtureMappingParsed(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestUnitBuildPlanRoutes(t *testing.T) {
 }
 
 func TestUnitBuildPlanParams(t *testing.T) {
-	p, err := BuildPlan(fixtureSchema(), fixtureMappingParsed(t))
+	p, err := BuildPlan(FixtureSchema(), fixtureMappingParsed(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestUnitBuildPlanErrors(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = BuildPlan(fixtureSchema(), m)
+			_, err = BuildPlan(FixtureSchema(), m)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}
@@ -214,7 +214,7 @@ func TestUnitBuildPlanOverrideParamInference(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := BuildPlan(fixtureSchema(), m)
+	p, err := BuildPlan(FixtureSchema(), m)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +282,7 @@ func TestUnitVerbClass(t *testing.T) {
 }
 
 func TestUnitNestedID(t *testing.T) {
-	s := fixtureSchema()
+	s := FixtureSchema()
 	s.Types = append(s.Types, &Type{
 		Kind:        KindInputObject,
 		Name:        "Deep",

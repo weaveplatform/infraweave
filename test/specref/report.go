@@ -123,11 +123,11 @@ func (r *Report) Markdown() string {
 		w(
 			"| `%s` | %s | %d | %s | %s | %s |\n",
 			c.Resource,
-			codeList(c.Inputs),
+			CodeList(c.Inputs),
 			len(c.Mapped),
-			codeList(c.Unmapped),
-			codeList(c.TerraformOnly),
-			codeList(c.Blocks),
+			CodeList(c.Unmapped),
+			CodeList(c.TerraformOnly),
+			CodeList(c.Blocks),
 		)
 	}
 
@@ -151,7 +151,7 @@ func (r *Report) Markdown() string {
 	return b.String()
 }
 
-func codeList(items []string) string {
+func CodeList(items []string) string {
 	if len(items) == 0 {
 		return "—"
 	}

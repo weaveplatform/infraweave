@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	refgen "github.com/weaveplatform/infraweave/test/specref"
 )
 
 // States computes the availability state of each record of
@@ -152,11 +154,15 @@ func ReadCapabilities(data []byte, product string) ([]CapabilityRecord, error) {
 	return out, nil
 }
 
+// TerraformOperations records the GraphQL root fields each Terraform
+// resource and data source of a product's provider calls.
+type TerraformOperations = refgen.TerraformOperations
+
 // ReadTerraformOperations decodes a reference's terraform-operations.json.
 func ReadTerraformOperations(data []byte) (*TerraformOperations, error) {
 	var t TerraformOperations
 	if err := json.Unmarshal(data, &t); err != nil {
-		return nil, fmt.Errorf("specref: decode %s: %w", FileTerraformOps, err)
+		return nil, fmt.Errorf("specref: decode %s: %w", refgen.FileTerraformOps, err)
 	}
 	return &t, nil
 }
@@ -201,7 +207,7 @@ func (e evidence) complete() bool {
 // States computes the state of every record from the report, the scenarios
 // and, for Terraform records, the root fields tf records each calls; tf may
 // be nil for a product without a provider in the register.
-func (r *ParityReport) States(records []CapabilityRecord, scenarios []Scenario, tf *TerraformOperations) []CapabilityState {
+func (r *ParityReport) States(records []CapabilityRecord, scenarios []Scenario, tf *refgen.TerraformOperations) []CapabilityState {
 	ops := map[string]OperationParity{}
 	byTag := map[string][]string{}
 	byField := map[string]string{}
