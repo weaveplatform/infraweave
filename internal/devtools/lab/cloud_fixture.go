@@ -95,11 +95,7 @@ func (t tools) runFixture(cmd *cobra.Command, c *Config, selected suite.Suite) e
 	if err != nil {
 		return fmt.Errorf("select fixture state: %w", err)
 	}
-	directory := c.Run.Directory
-	if directory == "" {
-		directory = filepath.Join(root, DefaultRunDirectory, name, owner)
-	}
-	dir, err := runDirectory(root, directory, name)
+	dir, err := cloudRunDirectory(root, c.Run.Directory, name, owner)
 	if err != nil {
 		return err
 	}

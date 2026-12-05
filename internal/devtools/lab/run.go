@@ -16,6 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/containers"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/kubecluster"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
@@ -40,7 +41,8 @@ type RunSettings struct {
 	Features []string `mapstructure:"features"`
 	// Stress is INFRAWEAVE_ACCEPT_STRESS for the run.
 	Stress string `mapstructure:"stress"`
-	// Directory is the run directory; empty is DefaultRunDirectory/<suite>.
+	// Directory is the run directory. Cloud suites default to an owner
+	// directory under DefaultRunDirectory/<suite>.
 	Directory string `mapstructure:"directory"`
 	// Plan is a plan file whose acc section the native suite runs.
 	Plan string `mapstructure:"plan"`
@@ -189,7 +191,9 @@ func newRun(t tools) *cobra.Command {
 		"and result.json, and the coverage of a run on any platform but containers.\n"+
 		"Values: a new or empty directory. One with anything in it is refused, so an\n"+
 		"earlier run is never adopted.\n"+
-		"Default: "+DefaultRunDirectory+"/<suite> in the repository, emptied first.\n"+
+		"Default: "+DefaultRunDirectory+"/<suite> in the repository. Cloud suites use\n"+
+		"a new <owner> subdirectory and VCS uses a new run directory. Other suites\n"+
+		"empty their default directory first.\n"+
 		"When: in CI, to place the run under the runner's temporary directory; locally,\n"+
 		"to keep two runs' records side by side.")
 	cmd.Flags().String("plan", "", "")
@@ -276,8 +280,19 @@ func (t tools) run(cmd *cobra.Command, name string) error {
 	if err != nil {
 		return fmt.Errorf("%w: suite %s: %w", ErrRun, s.Name, err)
 	}
-	if o.Directory, err = runDirectory(o.Root, c.Run.Directory, s.Name); err != nil {
+	if managedCloud(o.Platform) {
+		if o.Owner == "" {
+			o.Owner = journal.NewOwner()
+		}
+		o.Directory, err = cloudRunDirectory(o.Root, c.Run.Directory, s.Name, o.Owner)
+	} else {
+		o.Directory, err = runDirectory(o.Root, c.Run.Directory, s.Name)
+	}
+	if err != nil {
 		return err
+	}
+	if managedCloud(o.Platform) && c.Run.Directory == "" {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "cloud run directory %s\n", o.Directory)
 	}
 	lab := scenario.Lab{
 		Commands: t.commands, Go: t.goTool, Git: t.git, Out: cmd.OutOrStdout(),
@@ -423,6 +438,29 @@ func module(file string) string {
 		}
 	}
 	return ""
+}
+
+// cloudRunDirectory reserves a default directory for one owner. A second
+// invocation with the same owner cannot reuse the directory, even before
+// the first has written its receipt.
+func cloudRunDirectory(root, named, suiteName, owner string) (string, error) {
+	if err := journal.CheckOwner(owner); err != nil {
+		return "", fmt.Errorf("%w: %w", ErrRun, err)
+	}
+	if named != "" {
+		return runDirectory(root, named, suiteName)
+	}
+	parent := filepath.Join(root, filepath.FromSlash(DefaultRunDirectory), suiteName)
+	if err := mkdir(parent); err != nil {
+		return "", err
+	}
+	directory := filepath.Join(parent, owner)
+	if err := os.Mkdir(directory, 0o700); errors.Is(err, os.ErrExist) {
+		return "", fmt.Errorf("%w: the cloud run directory %s already exists", ErrRun, directory)
+	} else if err != nil {
+		return "", fmt.Errorf("%w: create cloud run directory: %w", ErrRun, err)
+	}
+	return directory, nil
 }
 
 // runDirectory prepares the run directory: the one --directory names, new

@@ -15,9 +15,11 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/containers"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // fakeGo answers git and go list, and passes every go test with a report
@@ -107,6 +109,64 @@ func TestUnitWorkerRunUsesTheManagedCloudInputs(t *testing.T) {
 		"--cloud-inputs", "aws=/private/one.json", "--cloud-inputs", "aws=/private/two.json")
 	if code != 1 || !strings.Contains(errOut, "--cloud-inputs names the same cloud twice") || len(f.tests) != 0 {
 		t.Fatalf("worker run with duplicate cloud inputs: %d %s", code, errOut)
+	}
+}
+
+func TestUnitWorkerRunUsesAnOwnerDirectoryAndPreservesEarlierRuns(t *testing.T) {
+	repo := repository(t)
+	tl, fake := labTools(t, repo)
+	const selected = "workers-multicloud"
+	suiteDir := filepath.Join(repo, DefaultRunDirectory, selected)
+	if err := os.MkdirAll(suiteDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	legacy := filepath.Join(suiteDir, journal.File)
+	if err := os.WriteFile(legacy, []byte("legacy receipt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, owner := range []string{"iw-lab-first-run", "iw-lab-second-run"} {
+		_, errOut, code := runWith(t, tl, "run", selected, "--owner", owner)
+		directory := filepath.Join(suiteDir, owner)
+		if code != 1 || !strings.Contains(errOut, "preflight") || !strings.Contains(errOut, directory) {
+			t.Fatalf("worker run should stop at the fake preflight: %d %s", code, errOut)
+		}
+		path := filepath.Join(directory, journal.ResultFile)
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("worker run did not keep its own result: %v", err)
+		}
+	}
+	if content, err := repofiles.Read(t, legacy); err != nil || string(content) != "legacy receipt" {
+		t.Errorf("worker run replaced an earlier receipt: %q (%v)", content, err)
+	}
+	if _, errOut, code := runWith(t, tl, "run", selected, "--owner", "iw-lab-first-run"); code != 1 ||
+		!strings.Contains(errOut, "already exists") {
+		t.Errorf("worker run reused its owner's directory: %d %s", code, errOut)
+	}
+	if _, errOut, code := runWith(t, tl, "run", selected, "--owner", "../unowned"); code != 1 ||
+		!strings.Contains(errOut, "invalid deployment owner") {
+		t.Errorf("worker run accepted an invalid owner: %d %s", code, errOut)
+	}
+	if len(fake.tests) != 0 {
+		t.Fatal("the failed preflights ran scenario tests")
+	}
+}
+
+func TestUnitDefaultCloudRunDirectoryCanOnlyBeReservedOnce(t *testing.T) {
+	t.Parallel()
+	repo, owner := t.TempDir(), journal.NewOwner()
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() {
+			_, err := cloudRunDirectory(repo, "", "objectstore-cloud", owner)
+			errs <- err
+		}()
+	}
+	first, second := <-errs, <-errs
+	if first != nil {
+		first, second = second, first
+	}
+	if first != nil || second == nil || !strings.Contains(second.Error(), "already exists") {
+		t.Fatalf("default cloud run directory reservations got %v and %v", first, second)
 	}
 }
 

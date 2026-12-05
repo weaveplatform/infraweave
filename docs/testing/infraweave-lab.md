@@ -99,10 +99,11 @@ optional provider, since nothing on that platform is optional.
 
 ### The run directory and the journal
 
-Every `run` and `up` works in one run directory: `--directory`, new or
-empty, or for `run` alone `test/acceptance/out/lab/<suite>`, emptied
-first. An existing directory with anything in it is refused, so a run
-never adopts another's resources. A platform that provisions writes, before
+Every `run` and `up` uses one run directory. Supply a new or empty
+`--directory`. The default for `run` is `test/acceptance/out/lab/<suite>`.
+Cloud suites reserve a new `<owner>` subdirectory, and VCS creates a new
+run subdirectory. Other suites empty their default directory first.
+A platform that provisions writes, before
 anything exists, the journal `deployment.json`: the run's owner, the
 suite, the Terraform executable and, for a managed cloud suite, the suite
 file's digest and each cloud's stages. `down` and `verify` take the
@@ -334,7 +335,7 @@ it, and with `--features` only when every scenario came from the list.
 | `--tags` | `run.tags` | tag expression ANDed with the suite's; default `INFRAWEAVE_ACCEPT_TAGS` |
 | `--features` | `run.features` | feature files, relative to `test/acceptance`, below the suite's features |
 | `--stress` | `run.stress` | `INFRAWEAVE_ACCEPT_STRESS` for the run; `--stress` alone is `refuse=0.2,latency=500ms,cpus=0.5`; give a value as `--stress=<list>` |
-| `--directory` | `run.directory` | new or empty run directory; default `test/acceptance/out/lab/<suite>`, emptied |
+| `--directory` | `run.directory` | new or empty run directory, with a separate default subdirectory for each cloud or VCS run |
 | `--packages` | `run.packages` | package patterns for native acceptance |
 | `--full` | `run.full` | disable test caching and shuffle for a local full run |
 | `--plan` | `run.plan` | plan file whose selection the suite runs; a suite the plan selects nothing for prints `nothing selected` and exits 0 |
@@ -380,8 +381,9 @@ the `@lab:<provider>` tag and list the root in the VCS suite.
 require a Linux runner. Preflight checks the committed Terraform roots,
 cloud credentials and quotas, and the published image and chart digests.
 The run provisions the cloud host and provisions its workers with the
-suite's concurrency limit. Keep the checkout revision and run owner to
-resume cleanup from another runner.
+suite's concurrency limit. Without `--directory` it prints and uses
+`test/acceptance/out/lab/<suite>/<owner>`. Keep the checkout revision and
+run owner to resume cleanup from another runner.
 
 ### `infraweave-lab vcs`
 
@@ -792,7 +794,7 @@ passwords are never settings.
 | `run.full` | `--full` | `INFRAWEAVE_LAB_RUN_FULL` | `false` | `run` |
 | `run.features` | `--features` | `INFRAWEAVE_LAB_RUN_FEATURES` | the suite's features | `run` |
 | `run.stress` | `--stress` | `INFRAWEAVE_LAB_RUN_STRESS` | none | `run` |
-| `run.directory` | `--directory` | `INFRAWEAVE_LAB_RUN_DIRECTORY` | `test/acceptance/out/lab/<suite>` for `run`; required for `up`, `verify`, `down`, `controls kubernetes` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
+| `run.directory` | `--directory` | `INFRAWEAVE_LAB_RUN_DIRECTORY` | `test/acceptance/out/lab/<suite>` for `run`, with a fresh subdirectory for cloud and VCS runs. Required for `up`, `verify`, `down` and `controls kubernetes` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
 | `run.plan` | `--plan` | `INFRAWEAVE_LAB_RUN_PLAN` | none | `run` |
 | `run.root` | `--root` | `INFRAWEAVE_LAB_RUN_ROOT` | `test/terraform/dockerservices` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
 | `run.terraform` | `--terraform` | `INFRAWEAVE_LAB_RUN_TERRAFORM` | `terraform` on the `PATH` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
