@@ -81,6 +81,7 @@ jobs:
               workers-*)
                 watched=(api cmd/infraweave deploy/terraform deploy/helm deploy/images deploy/infraweave-image
                          internal pkg/sdk test/acceptance test/lab/vcsfixture test/openapibundle test/specref
+                         test/terraform/dockerservices
                          .github/workflows/managed-cloud-workers.yml .github/workflows/cloud-workers-run.yml
                          .github/workflows/worker-artifacts.yml .github/workflows/server-image.yml)
                 worker_clouds=("${suite#workers-}")
