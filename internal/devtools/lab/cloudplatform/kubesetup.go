@@ -112,12 +112,13 @@ func (w WorkerStages) RemoveSetup(ctx context.Context, cloud string, provider Cl
 }
 
 func validSetup(record setupRecord) bool {
+	// An interrupted create can leave only its intent. Completed setup records every UID.
 	if !workerNamespace(record.Namespace) || record.Status != "applying" && record.Status != "applied" && record.Status != "removed" ||
-		!record.NamespaceOwned && record.NamespaceUID == "" {
+		(!record.NamespaceOwned || record.Status == "applied") && record.NamespaceUID == "" {
 		return false
 	}
 	for _, secret := range record.Secrets {
-		if !dnsLabel.MatchString(secret.Name) {
+		if !dnsLabel.MatchString(secret.Name) || record.Status == "applied" && secret.UID == "" {
 			return false
 		}
 	}

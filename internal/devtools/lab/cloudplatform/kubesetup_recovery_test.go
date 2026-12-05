@@ -105,6 +105,7 @@ func TestUnitWorkerSetupRecoversASecretCreatedBeforeItsUIDWasRecorded(t *testing
 		t.Fatal(err)
 	}
 	replacement := WorkerStages{State: recovered, Revision: revision, Directory: t.TempDir(), Runner: &setupRunner{answer: api.answer}}
+	verifySetupCleanupRejectsInvalidRecords(t, replacement, cloud, partial, raw)
 	api.namespaceUID = "namespace-replacement"
 	if err := replacement.RemoveSetup(ctx, cloud, testClusterCredential{}); !errors.Is(err, ErrStage) ||
 		len(api.deleted) != 0 || recordedSetup(ctx, t, recovered, cloud).Status != "applying" {
@@ -125,6 +126,52 @@ func TestUnitWorkerSetupRecoversASecretCreatedBeforeItsUIDWasRecorded(t *testing
 		!bytes.Contains(config, []byte(base64.StdEncoding.EncodeToString([]byte(certificate)))) ||
 		!bytes.Contains(config, []byte("test-credential")) || bytes.Contains(config, []byte(credential)) {
 		t.Fatalf("replacement runner did not reconstruct private cluster access: %v", err)
+	}
+}
+
+func verifySetupCleanupRejectsInvalidRecords(t *testing.T, stages WorkerStages, cloud string, partial setupRecord, original json.RawMessage) {
+	t.Helper()
+	var contacted bool
+	stages.Runner = &setupRunner{answer: func(command.Spec, []byte) (string, error) {
+		contacted = true
+		return "", errors.New("unexpected Kubernetes request")
+	}}
+	for _, tc := range []struct {
+		name   string
+		change func(*setupRecord)
+	}{
+		{"applied owned namespace without a UID", func(r *setupRecord) {
+			r.Status, r.NamespaceOwned, r.NamespaceUID = "applied", true, ""
+			r.Secrets = nil
+		}},
+		{"applied Secret without a UID", func(r *setupRecord) { r.Status = "applied" }},
+		{"invalid Secret name", func(r *setupRecord) { r.Secrets[0].Name = "invalid name" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			contacted = false
+			record := partial
+			record.Secrets = slices.Clone(partial.Secrets)
+			tc.change(&record)
+			encoded, err := json.Marshal(record)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := stages.State.UpdateCloud(t.Context(), cloud, func(entry *journal.Cloud) error {
+				entry.Setup = encoded
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := stages.RemoveSetup(t.Context(), cloud, testClusterCredential{}); !errors.Is(err, ErrStage) || contacted {
+				t.Fatalf("cleanup accepted an invalid ownership record: %v", err)
+			}
+		})
+	}
+	if err := stages.State.UpdateCloud(t.Context(), cloud, func(entry *journal.Cloud) error {
+		entry.Setup = original
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 
