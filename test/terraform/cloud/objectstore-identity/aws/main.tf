@@ -5,9 +5,10 @@ locals {
 }
 
 resource "aws_iam_role" "tester" {
-  for_each           = local.test_roles
-  name               = "infraweave-objectstore-fixture-${each.key}"
-  assume_role_policy = data.aws_iam_policy_document.trust.json
+  for_each             = local.test_roles
+  name                 = "infraweave-objectstore-fixture-${each.key}"
+  assume_role_policy   = data.aws_iam_policy_document.trust.json
+  max_session_duration = 7200
 }
 
 data "aws_iam_policy_document" "provisioner" {

@@ -3,8 +3,9 @@ locals {
 }
 
 resource "aws_iam_role" "tester" {
-  name               = "infraweave-kek-cloud-tester"
-  assume_role_policy = data.aws_iam_policy_document.trust.json
+  name                 = "infraweave-kek-cloud-tester"
+  assume_role_policy   = data.aws_iam_policy_document.trust.json
+  max_session_duration = 7200
 }
 
 data "aws_iam_policy_document" "provisioner" {

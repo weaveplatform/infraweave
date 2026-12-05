@@ -176,6 +176,7 @@ jobs:
           aws-profile: fixture-first
           role-to-assume: ${{ steps.config.outputs.first }}
           aws-region: ${{ steps.config.outputs.region }}
+          role-duration-seconds: 7200
           output-env-credentials: false
           mask-aws-account-id: true
 
@@ -186,6 +187,7 @@ jobs:
           aws-profile: fixture-second
           role-to-assume: ${{ steps.config.outputs.second }}
           aws-region: ${{ steps.config.outputs.region }}
+          role-duration-seconds: 7200
           output-env-credentials: false
           mask-aws-account-id: true
 
