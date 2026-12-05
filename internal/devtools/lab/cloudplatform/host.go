@@ -109,8 +109,8 @@ func (w WorkerStages) provisionHost(ctx context.Context, r platform.Run, host *W
 		return err
 	}
 	var out rootOutput
-	if json.Unmarshal(raw, &out) != nil || !httpsOrigin(out.PublicURL) || out.IDP.Issuer != host.Issuer {
-		return fmt.Errorf("%w: the platform output needs a public HTTPS origin and the run's issuer", ErrStage)
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return fmt.Errorf("decode the verified platform output: %w", err)
 	}
 	host.config.Platform.PublicURL = out.PublicURL
 	ready, cancel := context.WithTimeout(ctx, time.Duration(bounds.ReadinessSeconds)*time.Second)

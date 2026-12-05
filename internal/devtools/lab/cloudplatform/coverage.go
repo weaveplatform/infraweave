@@ -63,9 +63,12 @@ func (w WorkerStages) collectRuntimeCoverage(ctx context.Context, j *journal.Dep
 	var snapshots sync.WaitGroup
 	// Start each source under the same deadline so an unreachable host or
 	// cluster cannot consume another source's collection time.
-	snapshots.Go(func() {
-		serverErr = w.serverCoverage(ctx, j, filepath.Join(root, "server"))
-	})
+	// Terraform can finish applying before the lab validates the host endpoint.
+	if len(j.Clouds[j.Platform].Platform) != 0 {
+		snapshots.Go(func() {
+			serverErr = w.serverCoverage(ctx, j, filepath.Join(root, "server"))
+		})
+	}
 	controllerErrs := make([]error, len(clouds))
 	for i, cloud := range clouds {
 		if j.Clouds[cloud].Stages[string(Deployment)] != "applied" {

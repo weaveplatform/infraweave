@@ -341,15 +341,16 @@ func (r *runnerServicesCommands) run(spec command.Spec) error {
 	return fmt.Errorf("unexpected runner Terraform command %v", spec.Args)
 }
 
-func TestUnitWorkerLifecycleRecoversAnInterruptedHostApply(t *testing.T) {
+func TestUnitWorkerLifecycleRecoversHostProvisioningFailures(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the cloud worker runner uses a POSIX tunnel process")
 	}
-	t.Run("original runner", func(t *testing.T) { verifyInterruptedHostRecovery(t, false) })
-	t.Run("replacement runner", func(t *testing.T) { verifyInterruptedHostRecovery(t, true) })
+	t.Run("interrupted apply on original runner", func(t *testing.T) { verifyHostProvisionRecovery(t, false, false) })
+	t.Run("interrupted apply on replacement runner", func(t *testing.T) { verifyHostProvisionRecovery(t, true, false) })
+	t.Run("mismatched Dex issuer after apply", func(t *testing.T) { verifyHostProvisionRecovery(t, true, true) })
 }
 
-func verifyInterruptedHostRecovery(t *testing.T, replaceRunner bool) {
+func verifyHostProvisionRecovery(t *testing.T, replaceRunner, wrongIssuer bool) {
 	t.Helper()
 	const (
 		cloud  = "aws"
@@ -387,7 +388,7 @@ func verifyInterruptedHostRecovery(t *testing.T, replaceRunner bool) {
 	}
 	stages := WorkerStages{
 		State: state, Directory: launch.Directory, Repository: t.TempDir(),
-		Revision: launch.Revision, Terraform: "terraform", Redactor: &evidence.Redactor{},
+		Revision: launch.Revision, Terraform: "terraform", Redactor: &evidence.Redactor{}, RuntimeCoverage: true,
 	}
 	input := Inputs{
 		Identifiers:    map[string]string{"account_id": "123456789012", "region": "eu-north-1"},
@@ -406,14 +407,27 @@ func verifyInterruptedHostRecovery(t *testing.T, replaceRunner bool) {
 		}
 		credential = assertHostApplyInputs(ctx, t, root, testQuickTunnelIssuer, image)
 		bucket.saveState(stateKey)
+		if wrongIssuer {
+			return nil
+		}
 		return &command.ExitError{Code: 1}
 	}}
+	wantFailure, wantStage := terraform.ErrFailed, "applying"
+	if wrongIssuer {
+		wantFailure, wantStage = ErrStage, "applied"
+		fake.outputs = map[string]string{
+			stageOutput(Host): fmt.Sprintf(`{"schema":1,"owner":%q,"batch":%q,"kind":"platform","provider":%q,`+
+				`"public_url":"https://platform.example.test","idp":{"issuer":"https://other-issuer.example.test"}}`, owner, selected.Name, cloud),
+			"inventory": `[]`,
+		}
+	}
 	stages.Runner = fake
 	provider := &recoveryWorkerProvider{fakeReadback: fakeReadback{found: []string{keyARN}, states: map[string]DeletionState{keyARN: Scheduled}}}
 	platformSettings := Settings{
 		Repository: stages.Repository, State: settings, Runner: fake, Providers: map[string]WorkerProvider{cloud: provider},
 		Local: dockerservices.New(dockerservices.Settings{}, stages.Repository),
 	}
+	platformSettings.Local.Runner = fake
 	p := New(platformSettings)
 	p.current = &workerRun{
 		owner: owner, suite: selected, stages: stages, inputs: map[string]Inputs{cloud: input},
@@ -435,10 +449,17 @@ func verifyInterruptedHostRecovery(t *testing.T, replaceRunner bool) {
 			}
 		})
 	}
-	if !errors.Is(err, terraform.ErrFailed) || receipt.Owner != owner || host == nil || strings.Contains(err.Error(), credential.Secret) ||
+	if !errors.Is(err, wantFailure) || receipt.Owner != owner || host == nil || strings.Contains(err.Error(), credential.Secret) ||
 		host.config.Platform.PublicURL != "" || len(input.Platform) != 2 || host.config.Secrets.OperatorID != credential.ID ||
 		host.config.Secrets.OperatorSecret != credential.Secret {
 		t.Fatalf("failed host provisioning returned an unexpected result: %v", err)
+	}
+	if wrongIssuer && !strings.Contains(err.Error(), "must name this run's Dex issuer") {
+		t.Fatalf("platform did not reject the mismatched issuer: %v", err)
+	}
+	checkpoint, _, err := state.LoadJournal(ctx)
+	if err != nil || checkpoint.Clouds[cloud].Stages[string(Host)] != wantStage || len(checkpoint.Clouds[cloud].Platform) != 0 {
+		t.Fatalf("invalid platform output was recorded or the apply could not be recovered: %v", err)
 	}
 	if got, err := tunnel.ReadURL(host.tunnel); err != nil || got != testQuickTunnelIssuer {
 		t.Fatalf("failed apply lost its runner before teardown: %v", err)

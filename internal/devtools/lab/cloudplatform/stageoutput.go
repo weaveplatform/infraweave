@@ -164,7 +164,7 @@ type inventoryEntry struct {
 	Lifecycle string `json:"lifecycle"`
 }
 
-func (w WorkerStages) recordOutput(ctx context.Context, stage *terraform.Stage, j *journal.Deployment, cloud string, name Stage, raw json.RawMessage) error {
+func (w WorkerStages) recordOutput(ctx context.Context, stage *terraform.Stage, j *journal.Deployment, cloud string, name Stage, raw, issuerInput json.RawMessage) error {
 	entry := j.Clouds[cloud]
 	out, err := validateOutput(j, cloud, name, raw)
 	if err != nil {
@@ -172,6 +172,10 @@ func (w WorkerStages) recordOutput(ctx context.Context, stage *terraform.Stage, 
 	}
 	invent := out.Inventory
 	if name == Host {
+		var expectedIssuer string
+		if json.Unmarshal(issuerInput, &expectedIssuer) != nil || out.IDP.Issuer != expectedIssuer {
+			return fmt.Errorf("%w: the %s platform output must name this run's Dex issuer", ErrStage, cloud)
+		}
 		invent, err = stage.Output(ctx, "inventory")
 		if err != nil {
 			return fmt.Errorf("read %s platform inventory: %w", cloud, err)
