@@ -106,7 +106,9 @@ from Go files changed since that run.
 
 The Go lab applies `objectstore/<cloud>/run` or `kek/<cloud>/run` with its
 own locked key in the encrypted management bucket. It saves the exact
-inputs before apply and the provider resource IDs before destroy.
+inputs before apply and the provider resource IDs before destroy. The
+local receipt is written before the remote journal so an interrupted
+journal write can still be followed up by the workflow's cleanup step.
 Terraform must report empty state. Provider reads must confirm deletion
 of the buckets and storage accounts and confirm that each key or vault
 is gone or scheduled for automatic deletion. Google KMS retains the
@@ -118,7 +120,9 @@ workflow retries teardown after a failure or cancellation if the run's
 receipt is still available on the runner. Recover after runner loss
 from the original checkout with `infraweave-lab down
 --owner <owner> --directory <new-or-empty-directory>`. Use the original
-state bucket and the provisioner identity for the selected cloud.
+state bucket and the provisioner identity for the selected cloud. The lab
+matches the receipt and journal on checkout, suite, cloud and backend
+before using Terraform state.
 If the runner left a lock, see the lock recovery procedure under
 [`infraweave-lab down`](infraweave-lab.md#infraweave-lab-down).
 

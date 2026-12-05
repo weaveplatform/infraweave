@@ -45,7 +45,7 @@ func fixtureBackend(c *Config) runstate.Settings {
 	return runstate.Settings{Bucket: c.Run.StateBucket, Region: c.Run.StateRegion, Profile: c.Run.StateProfile}
 }
 
-func (t tools) fixtureStages(c *Config, state runstate.Run, root, dir, revision string, progress *evidence.Progress) cloudplatform.FixtureStages {
+func (t tools) fixtureStages(c *Config, state runstate.Run, root, dir, revision, name, cloud string, progress *evidence.Progress) cloudplatform.FixtureStages {
 	executable := c.Run.Terraform
 	if executable == "" {
 		executable = "terraform"
@@ -56,7 +56,7 @@ func (t tools) fixtureStages(c *Config, state runstate.Run, root, dir, revision 
 	}
 	return cloudplatform.FixtureStages{
 		State: state, Repository: root, Directory: dir, Revision: revision, Terraform: executable, Git: t.git,
-		Runner: t.commands, Progress: progress, Providers: providers,
+		Suite: name, Cloud: cloud, Runner: t.commands, Progress: progress, Providers: providers,
 	}
 }
 
@@ -106,7 +106,7 @@ func (t tools) runFixture(cmd *cobra.Command, c *Config, selected suite.Suite) e
 		return err
 	}
 	progress := evidence.NewProgress(cmd.ErrOrStderr(), &evidence.Redactor{})
-	stages := t.fixtureStages(c, state, root, dir, revision, progress)
+	stages := t.fixtureStages(c, state, root, dir, revision, name, cloud, progress)
 	stages.FailAfterApply = slices.Contains(t.environ(), "INFRAWEAVE_LAB_FAIL_FIXTURE_AFTER_APPLY=true")
 	version, err := terraform.Version(ctx, t.commands, stages.Terraform)
 	if err != nil {
@@ -115,16 +115,12 @@ func (t tools) runFixture(cmd *cobra.Command, c *Config, selected suite.Suite) e
 	if version != deps.Terraform.Version {
 		return fmt.Errorf("%w: want Terraform %s, found %s", ErrRun, deps.Terraform.Version, version)
 	}
-	j, err := stages.Begin(ctx, owner, name, cloud, in.Identifiers, 10*time.Minute)
+	j, err := stages.Begin(ctx, owner, in.Identifiers, 10*time.Minute)
 	if err != nil {
 		return fmt.Errorf("begin cloud fixture: %w", err)
 	}
-	j.State = &journal.StateLocation{Bucket: settings.Bucket, Region: settings.Region}
 	result := journal.Result{Suite: name, Revision: revision, Cloud: cloud, TerraformVersion: version}
-	err = journal.Write(dir, &j)
-	if err == nil {
-		err = t.runFixtureChecks(ctx, c, stages, j, checks, in)
-	}
+	err = t.runFixtureChecks(ctx, c, stages, j, checks, in)
 	cleanup, downErr := finishFixture(context.WithoutCancel(ctx), stages, &j)
 	result.Passed = err == nil && downErr == nil
 	if err != nil {
@@ -257,7 +253,15 @@ func (t tools) downFixture(cmd *cobra.Command, unlock runstate.LockRef) (bool, e
 		if j.Kind != journal.KindCloudFixture {
 			return false, nil
 		}
-		j.State = &journal.StateLocation{Bucket: settings.Bucket, Region: settings.Region}
+		if j.State == nil {
+			location := state.Location()
+			j.State = &location
+		}
+	}
+	if j.State == nil || *j.State != state.Location() {
+		return true, fmt.Errorf("%w: the state backend differs from the fixture receipt", ErrDeployment)
+	}
+	if recovering {
 		if _, err := runDirectory("", dir, j.Suite); err != nil {
 			return true, err
 		}
@@ -265,15 +269,12 @@ func (t tools) downFixture(cmd *cobra.Command, unlock runstate.LockRef) (bool, e
 			return true, fmt.Errorf("write the recovered fixture receipt: %w", err)
 		}
 	}
-	if j.State == nil || j.State.Bucket != settings.Bucket || j.State.Region != settings.Region {
-		return true, fmt.Errorf("%w: the state backend differs from the fixture receipt", ErrDeployment)
-	}
 	root, err := repositoryRoot(t.dir)
 	if err != nil {
 		return true, err
 	}
 	progress := evidence.NewProgress(cmd.ErrOrStderr(), j.Redactor())
-	stages := t.fixtureStages(c, state, root, dir, j.Revision, progress)
+	stages := t.fixtureStages(c, state, root, dir, j.Revision, j.Suite, j.Platform, progress)
 	stages.Unlock = unlock
 	result, err := finishFixture(ctx, stages, j)
 	return true, errors.Join(j.Redactor().ScrubError(err), printJSON(cmd, result))

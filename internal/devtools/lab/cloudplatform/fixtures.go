@@ -25,6 +25,7 @@ type FixtureStages struct {
 	State                                           runstate.Run
 	Unlock                                          runstate.LockRef
 	Repository, Directory, Revision, Terraform, Git string
+	Suite, Cloud                                    string
 	Runner                                          command.Runner
 	Progress                                        *evidence.Progress
 	Providers                                       map[string]ReadbackProvider
@@ -34,9 +35,10 @@ type FixtureStages struct {
 // ErrFixtureFailure indicates an intentional, post-provisioning cleanup exercise.
 var ErrFixtureFailure = errors.New("intentional cloud fixture failure after provisioning")
 
-// Begin records the root and identity before provider resources can exist.
-// The caller retains the owner and suite from a successful Begin for Down.
-func (f FixtureStages) Begin(ctx context.Context, owner, name, cloud string, ids map[string]string, cleanup time.Duration) (journal.Deployment, error) {
+// Begin writes the local receipt before creating the remote journal. The
+// same runner can use its receipt if the remote write is interrupted.
+func (f FixtureStages) Begin(ctx context.Context, owner string, ids map[string]string, cleanup time.Duration) (journal.Deployment, error) {
+	name, cloud := f.Suite, f.Cloud
 	rel, err := fixtureRoot(name, cloud)
 	if err != nil {
 		return journal.Deployment{}, err
@@ -53,15 +55,27 @@ func (f FixtureStages) Begin(ctx context.Context, owner, name, cloud string, ids
 	if err := f.State.CheckUnused(ctx); err != nil {
 		return journal.Deployment{}, fmt.Errorf("check fixture state: %w", err)
 	}
+	location := f.State.Location()
 	j := journal.Deployment{
 		Schema: journal.Schema, Kind: journal.KindCloudFixture, Owner: owner, Suite: name,
 		Platform: cloud, Revision: f.Revision, Terraform: f.Terraform,
+		State:          &location,
 		CleanupSeconds: int(cleanup / time.Second), ExpiresAt: time.Now().UTC().Truncate(time.Second).Add(time.Hour),
 		Clouds: map[string]*journal.Cloud{
 			cloud: {Root: rel, Stages: map[string]string{name: "pending"}, Identifiers: maps.Clone(ids)},
 		},
 	}
+	receipt := filepath.Join(f.Directory, journal.File)
+	if _, err := os.Lstat(receipt); !errors.Is(err, os.ErrNotExist) {
+		return journal.Deployment{}, fmt.Errorf("%w: the fixture run directory already has a deployment receipt", ErrStage)
+	}
+	if err := journal.Write(f.Directory, &j); err != nil {
+		return journal.Deployment{}, fmt.Errorf("write the local fixture receipt: %w", err)
+	}
 	if _, err := f.State.PutJournal(ctx, &j, ""); err != nil {
+		if errors.Is(err, runstate.ErrChanged) {
+			err = errors.Join(err, os.Remove(receipt))
+		}
 		return journal.Deployment{}, fmt.Errorf("create fixture journal: %w", err)
 	}
 	return j, nil
@@ -146,10 +160,11 @@ func (f FixtureStages) stage(ctx context.Context) (*journal.Deployment, runstate
 	}
 	rel, err := fixtureRoot(j.Suite, j.Platform)
 	entry := j.Clouds[j.Platform]
-	if err != nil || j.Kind != journal.KindCloudFixture || j.Revision != f.Revision ||
+	if err != nil || j.Kind != journal.KindCloudFixture || j.Revision != f.Revision || j.Suite != f.Suite || j.Platform != f.Cloud ||
+		j.State != nil && *j.State != f.State.Location() ||
 		len(j.Clouds) != 1 || entry == nil || len(entry.Stages) != 1 || entry.Stages[j.Suite] == "" ||
 		entry.Root != rel || j.CleanupSeconds < 60 || j.CleanupSeconds > 5400 {
-		return nil, runstate.Root{}, nil, fmt.Errorf("%w: the fixture journal does not match the checkout and root", ErrStage)
+		return nil, runstate.Root{}, nil, fmt.Errorf("%w: the fixture journal does not match the checkout, root and state backend", ErrStage)
 	}
 	root, err := f.State.Root(j.Platform, j.Suite)
 	if err != nil {

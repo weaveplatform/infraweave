@@ -56,7 +56,18 @@ func verifyFixtureRecovery(t *testing.T, wantFailure error) {
 	owner := journal.NewOwner()
 	ids := map[string]string{"account_id": account, "region": "eu-north-1"}
 	bucket := &fixtureStateBucket{objects: make(map[string]fixtureStateObject)}
-	server := httptest.NewServer(bucket)
+	directory := t.TempDir()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut && r.Header.Get("If-None-Match") == "*" && strings.HasSuffix(r.URL.Path, "/"+journal.File) {
+			receipt, err := journal.Read(directory)
+			if err != nil || receipt.Owner != owner || receipt.Suite != suite || receipt.Platform != cloud || receipt.State == nil {
+				t.Errorf("remote journal was created before the local receipt was recoverable: %v", err)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+		}
+		bucket.ServeHTTP(w, r)
+	}))
 	t.Cleanup(server.Close)
 	settings := testStateSettings(t, t.TempDir(), server.URL)
 	store, err := runstate.Open(ctx, settings)
@@ -95,11 +106,11 @@ func verifyFixtureRecovery(t *testing.T, wantFailure error) {
 		return nil
 	}
 	stages := FixtureStages{
-		State: state, Repository: t.TempDir(), Directory: t.TempDir(), Revision: runner.revision,
+		State: state, Repository: t.TempDir(), Directory: directory, Revision: runner.revision, Suite: suite, Cloud: cloud,
 		Terraform: "terraform", Git: "git", Runner: runner, Providers: map[string]ReadbackProvider{cloud: provider},
 		FailAfterApply: errors.Is(wantFailure, ErrFixtureFailure),
 	}
-	if _, err := stages.Begin(ctx, owner, suite, cloud, ids, time.Minute); err != nil {
+	if _, err := stages.Begin(ctx, owner, ids, time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	output, err := stages.Apply(ctx, Variables{"private_input": json.RawMessage(`"private-test-input"`)}, time.Minute)
@@ -114,7 +125,7 @@ func verifyFixtureRecovery(t *testing.T, wantFailure error) {
 	if interrupted {
 		wantStage = "applying"
 	}
-	checkpoint, _, err := state.LoadJournal(ctx)
+	checkpoint, tag, err := state.LoadJournal(ctx)
 	if err != nil || checkpoint.Clouds[cloud].Stages[suite] != wantStage {
 		t.Fatalf("expected durable %s checkpoint before cleanup: %v", wantStage, err)
 	}
@@ -126,6 +137,29 @@ func verifyFixtureRecovery(t *testing.T, wantFailure error) {
 	}
 	resumed := stages
 	resumed.State, resumed.Directory = replacement, t.TempDir()
+	foreign := resumed
+	foreign.Suite = "objectstore-cloud"
+	if err := foreign.Down(ctx); !errors.Is(err, ErrStage) {
+		t.Fatalf("cleanup accepted a different suite for the same owner: %v", err)
+	}
+	foreign = resumed
+	foreign.Cloud = "azure"
+	if err := foreign.Down(ctx); !errors.Is(err, ErrStage) {
+		t.Fatalf("cleanup accepted a different cloud for the same owner: %v", err)
+	}
+	location := checkpoint.State
+	checkpoint.State = &journal.StateLocation{Bucket: "other-state-bucket", Region: location.Region}
+	tag, err = state.PutJournal(ctx, checkpoint, tag)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := resumed.Down(ctx); !errors.Is(err, ErrStage) {
+		t.Fatalf("cleanup accepted a journal for another state bucket: %v", err)
+	}
+	checkpoint.State = location
+	if _, err := state.PutJournal(ctx, checkpoint, tag); err != nil {
+		t.Fatal(err)
+	}
 	fresh := &fixtureTerraform{t: t, revision: runner.revision, stateKey: stateKey, keyARN: keyARN, owner: owner}
 	fresh.beforeDestroy = func(path string) error {
 		current, _, err := replacement.LoadJournal(ctx)

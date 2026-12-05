@@ -79,6 +79,11 @@ func (s Store) Run(owner string) (Run, error) {
 
 func (r Run) prefix() string { return Prefix + r.owner + "/" }
 
+// Location returns the backend identity recorded in a local recovery receipt.
+func (r Run) Location() journal.StateLocation {
+	return journal.StateLocation{Bucket: r.store.settings.Bucket, Region: r.store.settings.Region}
+}
+
 // CheckUnused verifies state access and refuses to adopt an existing run.
 func (r Run) CheckUnused(ctx context.Context) error {
 	if err := r.requireEmpty(ctx); err != nil {
