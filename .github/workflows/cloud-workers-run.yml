@@ -24,7 +24,7 @@ env:
 
 jobs:
   suite:
-    name: 'infraweave-lab ${{ inputs.suite }}'
+    name: 'infraweave-lab ${{ inputs.suite }} at ${{ inputs.candidate }}'
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # Leave time in the job for the lab to clean up after interrupting a suite.

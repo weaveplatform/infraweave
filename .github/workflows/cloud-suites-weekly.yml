@@ -32,38 +32,49 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Select suites changed since their last passing scheduled run
+      - name: Select suites changed since their last passing run
         id: select
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           suites=(workers-aws workers-azure workers-google workers-multicloud objectstore-cloud kek-cloud)
-          declare -A bases
+          bases=()
           found=0
-          runs=$(gh api --paginate \
-            "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-suites-weekly.yml/runs?branch=main&event=schedule&status=completed&per_page=50" \
-            --jq '.workflow_runs[] | [.id, .head_sha] | @tsv')
-          while IFS=$'\t' read -r run revision; do
-            if [ -z "$run" ] || ! git merge-base --is-ancestor "$revision" "$GITHUB_SHA"; then continue; fi
-            jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --slurp |
-              jq -c '[.[].jobs[] | select(.conclusion == "success") | .name]')
-            for suite in "${suites[@]}"; do
-              if [ -n "${bases[$suite]:-}" ]; then continue; fi
+          # Earlier workflows did not record an exact tested revision in their job names.
+          introduced=$(git log --diff-filter=A --format=%cI -- .github/workflows/cloud-suites-weekly.yml | tail -n 1)
+          test -n "$introduced"
+          runs=$(
+            for workflow in cloud-suites-weekly managed-cloud-workers objectstore-cloud kek-cloud release-please; do
+              gh api --method GET --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow.yml/runs" \
+                -f branch=main -f status=completed -f created=">=$introduced" -F per_page=100 \
+                --jq '.workflow_runs[] | [.updated_at, .id] | @tsv' || exit
+            done | sort -r
+          )
+          while IFS=$'\t' read -r updated run; do
+            if [ -z "$updated" ] || [ -z "$run" ]; then continue; fi
+            jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=all&per_page=100" --slurp |
+              jq -c '[.[].jobs[]] | group_by(.name) | map(max_by(.id)) | map(select(.conclusion == "success") | .name)')
+            for index in "${!suites[@]}"; do
+              suite=${suites[$index]}
+              if [ -n "${bases[$index]:-}" ]; then continue; fi
               case "$suite" in
                 workers-*)
-                  if jq -e --arg name "infraweave-lab $suite" 'any(.[]; endswith($name))' <<< "$jobs" >/dev/null; then
-                    bases[$suite]=$revision
-                    ((found+=1))
-                  fi ;;
+                  revisions=$(jq -r --arg suite "$suite" \
+                    '.[] | capture("infraweave-lab " + $suite + " at (?<revision>[a-f0-9]{40})$").revision' <<< "$jobs") ;;
                 *)
-                  if jq -e --arg suite "$suite" \
-                    '. as $jobs | all(["aws", "azure", "google"][]; . as $cloud |
-                      any($jobs[]; endswith($suite + " (" + $cloud + ")")))' <<< "$jobs" >/dev/null; then
-                    bases[$suite]=$revision
-                    ((found+=1))
-                  fi ;;
+                  revisions=$(jq -r --arg suite "$suite" \
+                    'map(capture($suite + " \\((?<cloud>aws|azure|google)\\) at (?<revision>[a-f0-9]{40})$")) |
+                     group_by(.revision) | .[] | select((map(.cloud) | unique) == ["aws", "azure", "google"]) |
+                     .[0].revision' <<< "$jobs") ;;
               esac
+              while read -r revision; do
+                if [ -n "$revision" ] && git merge-base --is-ancestor "$revision" "$GITHUB_SHA"; then
+                  bases[index]=$revision
+                  ((found+=1))
+                  break
+                fi
+              done <<< "$revisions"
             done
             if [ "$found" -eq "${#suites[@]}" ]; then break; fi
           done <<< "$runs"
@@ -76,7 +87,8 @@ jobs:
                   test/lab/deployment test/lab/evidence test/lab/githubapp test/lab/suite test/lab/suites
                   test/deps test/repofiles test/terraform/cloud/bootstrap.yaml
                   test/terraform/cloud/landing-zone test/terraform/cloud/state go.mod go.sum)
-          for suite in "${suites[@]}"; do
+          for index in "${!suites[@]}"; do
+            suite=${suites[$index]}
             case "$suite" in
               workers-*)
                 watched=(api cmd/infraweave deploy/terraform deploy/helm deploy/images deploy/infraweave-image
@@ -97,7 +109,7 @@ jobs:
                                   test/terraform/cloud/kek test/terraform/cloud/kek-identity
                                   .github/workflows/cloud-fixture-run.yml .github/workflows/kek-cloud.yml) ;;
             esac
-            base="${bases[$suite]:-}"
+            base="${bases[$index]:-}"
             if [ -n "$base" ]; then
               if git diff --quiet "$base" "$GITHUB_SHA" -- "${shared[@]}" "${watched[@]}"; then
                 printf '%s unchanged since %s\n' "$suite" "$base" >> "$GITHUB_STEP_SUMMARY"
@@ -115,7 +127,11 @@ jobs:
             esac
           done
           {
-            echo "workers=$(jq -cn '$ARGS.positional' --args "${workers[@]}")"
+            if [ "${#workers[@]}" -eq 0 ]; then
+              echo 'workers=[]'
+            else
+              echo "workers=$(jq -cn '$ARGS.positional' --args "${workers[@]}")"
+            fi
             echo "objectstore=$objectstore"
             echo "kek=$kek"
           } >> "$GITHUB_OUTPUT"

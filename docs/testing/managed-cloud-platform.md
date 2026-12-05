@@ -216,8 +216,9 @@ run once.
   server previews from the draft's exact commit. The protected worker,
   object-store and KEK jobs exercise that checkout. Publication waits for
   all three checks to pass.
-- A single weekly workflow compares each suite to its last passing
-  scheduled run and reports suites whose inputs are unchanged. It watches
+- A single weekly workflow compares each suite to the revision from its
+  last passing weekly, dispatched, or pre-release run. It reports suites
+  whose inputs are unchanged. It watches
   the suite catalog, the contract packages and their shared
   dependencies, Terraform roots, and the build inputs for worker and
   server previews.

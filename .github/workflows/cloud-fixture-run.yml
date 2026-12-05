@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   contract:
-    name: '${{ inputs.suite }} (${{ matrix.cloud }})'
+    name: '${{ inputs.suite }} (${{ matrix.cloud }}) at ${{ inputs.candidate || github.sha }}'
     if: ${{ github.ref == 'refs/heads/main' && (inputs.suite == 'objectstore-cloud' || inputs.suite == 'kek-cloud') }}
     strategy:
       fail-fast: false
