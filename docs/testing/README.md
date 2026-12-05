@@ -271,7 +271,7 @@ the title, which the squash commit takes.
 | [Native `TestAcc`](acceptance-process.md) | `TestAcc` | every package, the cache skipping the unchanged | – | – | – |
 | [FIPS](acceptance-process.md#fips) | as above | when the plan selects FIPS | – | – | – |
 | [postgres-next](acceptance-process.md#postgres-next) | `TestAcc` | – | – | `core`, `identity`, native, when their inputs changed | – |
-| Newest tool releases (`vendors-upstream`) | `TestAcc` | – | – | when a release index changed | – |
+| Newest tool releases (`vendors-upstream`) | `TestE2E` | – | – | when a release index changed | – |
 | [Local platforms](local-platforms.md) | `TestE2E`, on the runner | when selected | – | – | – |
 | [Deployed target](deployed-target.md) | `TestE2E`, on the runner | when selected | – | – | – |
 | [VCS providers](vcs-providers.md) | `TestE2E`, outside | – | – | all five, when what they cover changed; feeds the baseline | – |

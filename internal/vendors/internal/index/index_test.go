@@ -257,13 +257,12 @@ func TestUnitErrors(t *testing.T) {
 	}
 }
 
-// TestAccVendorsUpstream holds each reader to the contract over the
-// vendor's real index. It reaches the internet, so it runs only where
-// INFRAWEAVE_TEST_VENDORS_UPSTREAM is set: the nightly vendors-upstream
-// job.
-func TestAccVendorsUpstream(t *testing.T) {
+// TestE2EVendorsUpstream holds each reader to the contract over the
+// vendor's real index. The nightly vendors-upstream job sets the release
+// index fingerprint before selecting this test.
+func TestE2EVendorsUpstream(t *testing.T) {
 	if os.Getenv("INFRAWEAVE_TEST_VENDORS_UPSTREAM") == "" {
-		t.Skip("INFRAWEAVE_TEST_VENDORS_UPSTREAM is not set")
+		t.Fatal("INFRAWEAVE_TEST_VENDORS_UPSTREAM is not set")
 	}
 	client := &http.Client{Timeout: time.Minute}
 	t.Run("terraform", func(t *testing.T) {

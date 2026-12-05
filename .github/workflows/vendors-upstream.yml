@@ -102,7 +102,7 @@ jobs:
           set -o pipefail
           INFRAWEAVE_TEST_VENDORS_UPSTREAM=$(sha256sum "$RUNNER_TEMP/indexes/fingerprints" | cut -d ' ' -f 1)
           export INFRAWEAVE_TEST_VENDORS_UPSTREAM
-          go test -v -run '^TestAccVendorsUpstream$' ./internal/vendors/internal/index 2>&1 | tee -a upstream.log
+          go test -v -run '^TestE2EVendorsUpstream$' ./internal/vendors/internal/index 2>&1 | tee -a upstream.log
 
       - name: Retain fingerprints from the passing contract
         if: steps.indexes.outputs.changed == 'true'
