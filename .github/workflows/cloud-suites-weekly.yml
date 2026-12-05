@@ -70,21 +70,35 @@ jobs:
           workers=()
           objectstore=false
           kek=false
+          # Shared execution code, the suite catalog and the pinned tools affect every contract.
+          shared=(.github/actions/go-mod-download .github/workflows/cloud-suites-weekly.yml
+                  internal/devtools/lab internal/kernel pkg/client tools/infraweave-lab
+                  test/lab/deployment test/lab/evidence test/lab/githubapp test/lab/suite test/lab/suites
+                  test/deps test/repofiles test/terraform/cloud/bootstrap.yaml
+                  test/terraform/cloud/landing-zone test/terraform/cloud/state go.mod go.sum)
           for suite in "${suites[@]}"; do
             case "$suite" in
-              workers-*) watched=(cmd/infraweave cmd/infraweave-worker deploy/terraform deploy/helm internal test/acceptance
-                                  test/terraform/cloud test/lab .github/workflows/managed-cloud-workers.yml .github/workflows/cloud-workers-run.yml
-                                  .github/workflows/worker-artifacts.yml .github/workflows/server-image.yml) ;;
-              objectstore-cloud) watched=(internal/platform/objectstore test/terraform/cloud/objectstore test/terraform/cloud/objectstore-identity
+              workers-*)
+                watched=(api cmd/infraweave deploy/terraform deploy/helm deploy/images deploy/infraweave-image
+                         internal pkg/sdk test/acceptance test/lab/vcsfixture test/openapibundle test/specref
+                         .github/workflows/managed-cloud-workers.yml .github/workflows/cloud-workers-run.yml
+                         .github/workflows/worker-artifacts.yml .github/workflows/server-image.yml)
+                worker_clouds=("${suite#workers-}")
+                if [ "$suite" = workers-multicloud ]; then worker_clouds=(aws azure google); fi
+                for cloud in "${worker_clouds[@]}"; do
+                  watched+=("test/terraform/cloud/$cloud" "test/terraform/cloud/workers/$cloud"
+                            "test/terraform/cloud/workers-identity/$cloud")
+                done ;;
+              objectstore-cloud) watched=(internal/platform/objectstore internal/platform/sql
+                                         test/terraform/cloud/objectstore test/terraform/cloud/objectstore-identity
                                          .github/workflows/cloud-fixture-run.yml .github/workflows/objectstore-cloud.yml) ;;
-              kek-cloud) watched=(internal/platform/crypt test/terraform/cloud/kek test/terraform/cloud/kek-identity
+              kek-cloud) watched=(internal/platform/crypt internal/platform/objectstore internal/platform/sql
+                                  test/terraform/cloud/kek test/terraform/cloud/kek-identity
                                   .github/workflows/cloud-fixture-run.yml .github/workflows/kek-cloud.yml) ;;
             esac
             base="${bases[$suite]:-}"
             if [ -n "$base" ]; then
-              if git diff --quiet "$base" "$GITHUB_SHA" -- "${watched[@]}" internal/devtools/lab tools/infraweave-lab \
-                test/deps test/terraform/cloud/bootstrap.yaml test/terraform/cloud/state go.mod go.sum \
-                .github/workflows/cloud-suites-weekly.yml; then
+              if git diff --quiet "$base" "$GITHUB_SHA" -- "${shared[@]}" "${watched[@]}"; then
                 printf '%s unchanged since %s\n' "$suite" "$base" >> "$GITHUB_STEP_SUMMARY"
                 continue
               else

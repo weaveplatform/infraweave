@@ -204,4 +204,7 @@ run once.
   object-store and KEK jobs exercise that checkout. Publication waits for
   all three checks to pass.
 - A single weekly workflow compares each suite to its last passing
-  scheduled run and reports suites whose inputs are unchanged.
+  scheduled run and reports suites whose inputs are unchanged. It watches
+  the suite catalog, the contract packages and their shared
+  dependencies, Terraform roots, and the build inputs for worker and
+  server previews.
