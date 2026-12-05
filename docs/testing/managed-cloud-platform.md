@@ -174,7 +174,9 @@ label.
 
 After provider readback and runner cleanup succeed, the lab removes the
 run's local Terraform files, kubeconfigs, tenant keys and runner services.
-The cleanup receipt, redacted evidence and coverage profiles remain.
+The cleanup receipt, redacted evidence and coverage profiles remain. If
+recovery reports a coverage or teardown failure, the lab publishes bounded,
+redacted Terraform diagnostics from that runner.
 
 If the original runner left a Terraform lock, use the recovery procedure
 under [`infraweave-lab down`](infraweave-lab.md#infraweave-lab-down).

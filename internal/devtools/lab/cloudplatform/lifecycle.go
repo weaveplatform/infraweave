@@ -23,6 +23,10 @@ func (p *Platform) Diagnostics(_ context.Context, r platform.Run) error {
 	if current == nil || current.owner != r.Owner {
 		return nil
 	}
+	return publishWorkerDiagnostics(r, current.stages.Redactor)
+}
+
+func publishWorkerDiagnostics(r platform.Run, redactor *evidence.Redactor) error {
 	var failure error
 	for _, cloud := range r.Suite.Clouds {
 		names := []Stage{Cluster, Deployment}
@@ -32,7 +36,7 @@ func (p *Platform) Diagnostics(_ context.Context, r platform.Run) error {
 		for _, stage := range names {
 			path := filepath.Join(r.Directory, "clouds", cloud, string(stage), terraform.LogFile)
 			name := cloud + "-" + string(stage) + "-" + terraform.LogFile
-			failure = errors.Join(failure, publishStageLog(r.Directory, path, name, current.stages.Redactor))
+			failure = errors.Join(failure, publishStageLog(r.Directory, path, name, redactor))
 		}
 	}
 	return failure
@@ -114,10 +118,11 @@ func (p *Platform) DownWithLock(ctx context.Context, r platform.Run, lock runsta
 		cloudErr = fmt.Errorf("%w: cloud readback did not verify cleanup", ErrStage)
 	}
 	joined := errors.Join(cloudErr, localErr)
+	var diagnosticErr error
+	if joined != nil || coverageErr != nil {
+		diagnosticErr = publishWorkerDiagnostics(r, stages.Redactor)
+	}
 	if joined == nil {
-		if coverageErr != nil {
-			coverageErr = errors.Join(coverageErr, p.Diagnostics(ctx, r))
-		}
 		joined = clearLocalInputs(r.Directory)
 	}
 	result.Owner = r.Owner
@@ -136,7 +141,7 @@ func (p *Platform) DownWithLock(ctx context.Context, r platform.Run, lock runsta
 		}
 	}
 	recordErr := journal.WriteJSON(record, result)
-	if err := stages.Redactor.ScrubError(errors.Join(coverageErr, joined, recordErr)); err != nil {
+	if err := stages.Redactor.ScrubError(errors.Join(coverageErr, joined, diagnosticErr, recordErr)); err != nil {
 		return result, fmt.Errorf("finish cloud cleanup: %w", err)
 	}
 	return result, nil

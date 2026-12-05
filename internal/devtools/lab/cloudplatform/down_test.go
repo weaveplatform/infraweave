@@ -312,7 +312,9 @@ func TestUnitReplacementWorkerDownCollectsAvailableCoverageBeforeDestroy(t *test
 		return nil
 	})
 	image := "ghcr.io/weaveplatform/infraweave-worker@sha256:" + strings.Repeat("b", 64)
+	const account = "123456789012"
 	if err := state.UpdateCloud(ctx, host, func(entry *journal.Cloud) error {
+		entry.Identifiers = map[string]string{"account_id": account}
 		entry.Onboarding = nil
 		entry.Platform = json.RawMessage(`{"publicUrl":"https://platform.example.test","issuer":"https://dex.example.test"}`)
 		entry.Cluster = json.RawMessage(`{"name":"test-workers","owned":true,"endpoint":"https://kube.example.test",` +
@@ -350,6 +352,14 @@ func TestUnitReplacementWorkerDownCollectsAvailableCoverageBeforeDestroy(t *test
 	if err := replacement.RecoverReceipt(ctx, owner, dir); err != nil {
 		t.Fatal(err)
 	}
+	log := filepath.Join(dir, "clouds", host, string(Host), terraform.LogFile)
+	if err := os.MkdirAll(filepath.Dir(log), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const keyBlock = "-----BEGIN PRIVATE KEY-----\nprivate-marker\n-----END PRIVATE KEY-----"
+	if err := os.WriteFile(log, []byte("platform fixture for "+account+"\n"+keyBlock+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	run := platform.Run{Suite: selected, Directory: dir, Owner: owner}
 	result, err := replacement.Down(ctx, run)
 	if !errors.Is(err, runstate.ErrMissing) || !strings.Contains(err.Error(), "read server coverage credential") ||
@@ -366,6 +376,13 @@ func TestUnitReplacementWorkerDownCollectsAvailableCoverageBeforeDestroy(t *test
 	}
 	if _, err := os.Stat(filepath.Join(dir, evidence.Directory, "cloud-readback.json")); err != nil {
 		t.Fatal(err)
+	}
+	diagnostics, err := repofiles.Read(t, filepath.Join(dir, evidence.Directory, host+"-platform-"+terraform.LogFile))
+	if err != nil || string(diagnostics) != "platform fixture for [account_id]\n"+evidence.PrivateKeyMarker+"\n" {
+		t.Fatalf("replacement runner did not retain redacted diagnostics: %v", err)
+	}
+	if _, err := os.Stat(log); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("verified cleanup did not remove the private stage log: %v", err)
 	}
 	if _, _, err := state.LoadJournal(ctx); !errors.Is(err, runstate.ErrMissing) {
 		t.Fatalf("verified cleanup retained the private journal: %v", err)
