@@ -113,13 +113,12 @@ func TestUnitSuiteListCoversEverySuite(t *testing.T) {
 		t.Fatalf("suite list (%d):\n%s", code, out)
 	}
 	for i, s := range c.Suites() {
-		fields := strings.Fields(lines[i+1])
-		if len(fields) < 2 || fields[0] != s.Name || fields[1] != dash(string(s.Target)) {
+		if fields := strings.Fields(lines[i+1]); fields[0] != s.Name || fields[1] != dash(string(s.Target)) {
 			t.Errorf("line %q; want suite %s, target %s", lines[i+1], s.Name, s.Target)
 		}
-		if s.Name == "policies" && strings.Join(fields, " ") != "policies process dockerservices - @policies -" {
-			t.Errorf("an empty column is not a dash: %s", lines[i+1])
-		}
+	}
+	if !strings.Contains(out, "policies            process  dockerservices  -                      @policies  -") {
+		t.Errorf("an empty column is not a dash:\n%s", out)
 	}
 }
 

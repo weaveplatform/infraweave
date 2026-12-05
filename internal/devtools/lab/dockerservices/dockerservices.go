@@ -50,9 +50,6 @@ const dockerBound = 60 * time.Second
 var privateInputs = []string{
 	"pki/gitea-key.pem", "pki/kubernetes.json", "pki/kubernetes-key.pem",
 	"pki/kubernetes-cert.pem", "pki/kubernetes-ca.pem", terraform.PlanFile, terraform.StateFile + ".backup",
-	PKIDirectory + "/" + pki.DexKey, PKIDirectory + "/" + pki.ServerKey,
-	PKIDirectory + "/" + dexConfigFile, PKIDirectory + "/" + serverConfigFile,
-	PKIDirectory + "/" + serverKEKFile,
 }
 
 var (
@@ -88,7 +85,6 @@ type Settings struct {
 
 // Platform applies the services root for a run and removes it.
 type Platform struct {
-	repository string
 	// Root is the services root, absolute.
 	Root string
 	// Terraform and Docker are the executables.
@@ -109,7 +105,6 @@ type Platform struct {
 
 	mu       sync.Mutex
 	services map[string]Services
-	deployed map[string]*deployedRun
 }
 
 var _ platform.Platform = (*Platform)(nil)
@@ -134,7 +129,7 @@ func (p *Platform) Name() suite.Platform {
 
 // New returns the platform of s for the repository at repo.
 func New(s Settings, repo string) *Platform {
-	p := &Platform{repository: repo, Root: s.Root, Terraform: s.Terraform, Docker: s.Docker}
+	p := &Platform{Root: s.Root, Terraform: s.Terraform, Docker: s.Docker}
 	if p.Root == "" {
 		p.Root = filepath.FromSlash(DefaultRoot)
 	}
@@ -173,8 +168,6 @@ type Services struct {
 	Postgres    deployment.DeployedPostgres    `json:"postgres"`
 	ObjectStore deployment.DeployedObjectStore `json:"objectstore"`
 	Gitea       deployment.DeployedGitea       `json:"gitea"`
-	Dex         *deployment.DeployedDex        `json:"dex,omitempty"`
-	Server      *serverOutput                  `json:"server,omitempty"`
 	Kubernetes  *deployment.DeployedKubernetes `json:"kubernetes,omitempty"`
 }
 
@@ -182,16 +175,14 @@ type Services struct {
 // test/deps, the owner and suite every resource is labelled with, and the
 // directory of the Gitea TLS fixture.
 type Variables struct {
-	PostgresImage     string           `json:"postgres_image"`    //nolint:tagliatelle // the root's variable
-	ObjectStoreImage  string           `json:"objectstore_image"` //nolint:tagliatelle // the root's variable
-	GiteaImage        string           `json:"gitea_image"`       //nolint:tagliatelle // the root's variable
-	K3sImage          string           `json:"k3s_image"`         //nolint:tagliatelle // the root's variable
-	Owner             string           `json:"owner"`
-	Suite             string           `json:"batch"`
-	PKIDirectory      string           `json:"pki_directory"`      //nolint:tagliatelle // the root's variable
-	KubernetesEnabled bool             `json:"kubernetes_enabled"` //nolint:tagliatelle // the root's variable
-	Dex               *dexVariables    `json:"dex,omitempty"`
-	Server            *serverVariables `json:"server,omitempty"`
+	PostgresImage     string `json:"postgres_image"`    //nolint:tagliatelle // the root's variable
+	ObjectStoreImage  string `json:"objectstore_image"` //nolint:tagliatelle // the root's variable
+	GiteaImage        string `json:"gitea_image"`       //nolint:tagliatelle // the root's variable
+	K3sImage          string `json:"k3s_image"`         //nolint:tagliatelle // the root's variable
+	Owner             string `json:"owner"`
+	Suite             string `json:"batch"`
+	PKIDirectory      string `json:"pki_directory"`      //nolint:tagliatelle // the root's variable
+	KubernetesEnabled bool   `json:"kubernetes_enabled"` //nolint:tagliatelle // the root's variable
 }
 
 // Pins are the service images the root runs, by their variable names.
@@ -258,29 +249,21 @@ func (p *Platform) Up(ctx context.Context, r platform.Run) (journal.Deployment, 
 
 func (p *Platform) up(ctx context.Context, r platform.Run, j journal.Deployment) error {
 	directory := filepath.Join(r.Directory, PKIDirectory)
-	pins := Pins()
-	vars := Variables{
-		PostgresImage: pins["postgres_image"], ObjectStoreImage: pins["objectstore_image"],
-		GiteaImage: pins["gitea_image"], K3sImage: pins["k3s_image"],
-		Owner: j.Owner, Suite: j.Suite, PKIDirectory: directory, KubernetesEnabled: p.Cluster != nil,
-	}
-	if r.Suite.Target == suite.TargetDeployed {
-		if err := p.prepareDeployed(ctx, r, &vars); err != nil {
-			return err
-		}
-	} else if err := pki.Issue(directory); err != nil {
+	if err := pki.Issue(directory); err != nil {
 		return fmt.Errorf("services TLS fixture: %w", err)
 	}
 	stage, err := p.stage(ctx, r.Directory, j.Terraform, r)
 	if err != nil {
 		return err
 	}
-	if d := p.deployedFor(j.Owner); d != nil {
-		stage.Redactor = &d.redactor
-	}
+	pins := Pins()
 	raw, err := stage.Up(ctx, terraform.Up{
-		Variables: vars,
-		Bound:     terraform.Timeout, Output: Output,
+		Variables: Variables{
+			PostgresImage: pins["postgres_image"], ObjectStoreImage: pins["objectstore_image"],
+			GiteaImage: pins["gitea_image"], K3sImage: pins["k3s_image"],
+			Owner: j.Owner, Suite: j.Suite, PKIDirectory: directory, KubernetesEnabled: p.Cluster != nil,
+		},
+		Bound: terraform.Timeout, Output: Output,
 	})
 	if err != nil {
 		return fmt.Errorf("services: %w", err)
@@ -294,11 +277,6 @@ func (p *Platform) up(ctx context.Context, r platform.Run, j journal.Deployment)
 	}
 	if err := p.ready(ctx, r, services); err != nil {
 		return err
-	}
-	if d := p.deployedFor(j.Owner); d != nil {
-		if err := p.startDeployed(ctx, r, d, services); err != nil {
-			return err
-		}
 	}
 	if p.Cluster != nil {
 		if err := p.Cluster.Ready(ctx, r, services); err != nil {
@@ -389,12 +367,7 @@ func (p *Platform) Attach(_ context.Context, j journal.Deployment) (deployment.D
 	if !ok {
 		return deployment.Deployment{}, fmt.Errorf("%w: %s", ErrNotUp, j.Owner)
 	}
-	manifest := Manifest(s, p.Name())
-	if d := p.deployedFor(j.Owner); d != nil {
-		section := d.section()
-		manifest.Platform = &section
-	}
-	return manifest, nil
+	return Manifest(s, p.Name()), nil
 }
 
 // Manifest is the deployment manifest of the services s, which the
@@ -402,7 +375,7 @@ func (p *Platform) Attach(_ context.Context, j journal.Deployment) (deployment.D
 func Manifest(s Services, on suite.Platform) deployment.Deployment {
 	return deployment.Deployment{
 		Schema: deployment.DeploymentSchema, Owner: s.Owner, Suite: s.Suite, DeployedOn: on,
-		Services:   &deployment.Services{Postgres: s.Postgres, ObjectStore: s.ObjectStore, Gitea: s.Gitea, Dex: s.Dex},
+		Services:   &deployment.Services{Postgres: s.Postgres, ObjectStore: s.ObjectStore, Gitea: s.Gitea},
 		Kubernetes: s.Kubernetes,
 	}
 }
@@ -428,9 +401,6 @@ func (p *Platform) terraformLog(r platform.Run) error {
 		return fmt.Errorf("diagnostics: %w", err)
 	}
 	redactor := &evidence.Redactor{}
-	if d := p.deployedFor(r.Owner); d != nil {
-		redactor = &d.redactor
-	}
 	if key, err := os.ReadFile(filepath.Join(r.Directory, PKIDirectory, pki.Key)); err == nil { //nolint:gosec // the run's own fixture
 		redactor.Secret(string(key), PrivateKeyMarker)
 	}
@@ -463,15 +433,9 @@ func (p *Platform) Down(ctx context.Context, r platform.Run) (journal.Cleanup, e
 	if err != nil {
 		return journal.Cleanup{}, err
 	}
-	var deployedErr error
-	d := p.deployedFor(j.Owner)
-	if d != nil {
-		stage.Redactor = &d.redactor
-		deployedErr = p.finishDeployed(ctx, r, d)
-	}
 	destroyed, err := stage.Destroy(ctx, j.Owner, terraform.Timeout)
 	if err != nil {
-		return journal.Cleanup{}, errors.Join(deployedErr, fmt.Errorf("cleanup: %w", err))
+		return journal.Cleanup{}, fmt.Errorf("cleanup: %w", err)
 	}
 	after, err := p.Owned(ctx, j.Owner)
 	if err != nil {
@@ -482,16 +446,6 @@ func (p *Platform) Down(ctx context.Context, r platform.Run) (journal.Cleanup, e
 		Passed: destroyed.EmptyState && after.Absent(),
 	}
 	if c.Passed {
-		if d != nil || j.Suite == "deployed" {
-			deployedErr = errors.Join(deployedErr, p.removeServerImage(ctx, j.Owner))
-			if err := os.RemoveAll(filepath.Join(r.Directory, keyDirectory)); err != nil {
-				deployedErr = errors.Join(deployedErr, fmt.Errorf("remove deployed tenant key files: %w", err))
-			}
-			p.mu.Lock()
-			delete(p.deployed, j.Owner)
-			delete(p.services, j.Owner)
-			p.mu.Unlock()
-		}
 		for _, file := range privateInputs {
 			if err := os.Remove(filepath.Join(r.Directory, filepath.FromSlash(file))); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return c, fmt.Errorf("cleanup: %w", err)
@@ -506,7 +460,7 @@ func (p *Platform) Down(ctx context.Context, r platform.Run) (journal.Cleanup, e
 		return c, fmt.Errorf("%w: empty state %t; still labelled %s: containers %v, volumes %v, networks %v",
 			ErrAbsence, destroyed.EmptyState, j.Owner, after.Containers, after.Volumes, after.Networks)
 	}
-	return c, deployedErr
+	return c, nil
 }
 
 // Owned lists the containers, volumes and networks that carry owner's

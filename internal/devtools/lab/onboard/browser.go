@@ -106,16 +106,10 @@ func newBrowser(c *Config) *browser {
 	jar, _ := cookiejar.New(nil) // New never fails without options
 	transport := c.transport
 	if transport == nil {
-		tr := &http.Transport{
+		transport = &http.Transport{
 			Proxy:           http.ProxyFromEnvironment,
 			TLSClientConfig: &tls.Config{RootCAs: c.RootCAs, MinVersion: tls.VersionTLS12},
 		}
-		if c.IssuerDialAddress != "" {
-			if issuer, err := url.Parse(c.Platform.Issuer); err == nil && issuer.Hostname() != "" {
-				routeIssuer(tr, issuer, c.IssuerDialAddress)
-			}
-		}
-		transport = tr
 	}
 	b := &browser{
 		origin: strings.TrimRight(c.Platform.PublicURL, "/"),
@@ -131,27 +125,6 @@ func newBrowser(c *Config) *browser {
 	b.api, _ = api.NewClient(b.origin+"/api/v1", api.WithHTTPClient(b))                     // a parsed origin never fails
 	b.operator, _ = operator.NewClient(b.origin+"/operator/v1", operator.WithHTTPClient(b)) // nor here
 	return b
-}
-
-func routeIssuer(tr *http.Transport, issuer *url.URL, binding string) {
-	port := issuer.Port()
-	if port == "" {
-		port = "443"
-	}
-	issuerAddress := net.JoinHostPort(issuer.Hostname(), port)
-	dialer := &net.Dialer{Timeout: requestTimeout}
-	tr.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
-		if address == issuerAddress {
-			address = binding
-		}
-		return dialer.DialContext(ctx, network, address)
-	}
-	tr.Proxy = func(req *http.Request) (*url.URL, error) {
-		if req.URL.Scheme == issuer.Scheme && req.URL.Host == issuer.Host {
-			return nil, nil //nolint:nilnil // http.Transport uses a nil proxy URL for a direct connection
-		}
-		return http.ProxyFromEnvironment(req)
-	}
 }
 
 // Do sends req as the generated clients' doer: a write carries the

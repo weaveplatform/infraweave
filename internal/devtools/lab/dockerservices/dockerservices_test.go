@@ -103,17 +103,6 @@ func TestUnitPreflightReturnsThePinnedTerraform(t *testing.T) {
 	}
 }
 
-func TestUnitManifestIncludesDexWhenTerraformSuppliesIt(t *testing.T) {
-	dex := &deployment.DeployedDex{
-		Container: strings.Repeat("d", 64), Endpoint: "https://127.0.0.1:5556",
-		Issuer: "https://dex.example.test/dex", CAFile: filepath.Join(t.TempDir(), "dex-ca.pem"),
-	}
-	manifest := dockerservices.Manifest(dockerservices.Services{Dex: dex}, suite.PlatformDockerServices)
-	if got := manifest.Services.Dex; got == nil || *got != *dex {
-		t.Fatalf("manifest Dex = %+v, want %+v", got, dex)
-	}
-}
-
 func TestUnitUpWritesTheManifestTestDepsDecodes(t *testing.T) {
 	h := newHost(t)
 	p := h.platform(root(t))
@@ -290,38 +279,6 @@ func TestUnitReadinessWaitsForPostgreSQL(t *testing.T) {
 	r, _ := newRun(t)
 	if _, err := p.Up(t.Context(), r); !errors.Is(err, dockerservices.ErrNotReady) || !strings.Contains(err.Error(), "PostgreSQL") {
 		t.Errorf("Up = %v", err)
-	}
-}
-
-func TestUnitReadinessWaitsForDexDiscoveryWithTheConfiguredIssuer(t *testing.T) {
-	for name, prefix := range map[string]string{"root issuer": "", "issuer with path": "/idp"} {
-		t.Run(name, func(t *testing.T) {
-			issuer := "https://dex.infraweave.test:5556" + prefix
-			discovery := prefix + "/.well-known/openid-configuration"
-			h := newHost(t)
-			h.dexIssuer = issuer
-			h.services = &services{answers: []string{"disconnect", "503", "200"}, discoveredIssuer: issuer}
-			up(t, h, h.platform(root(t)))
-			if got := h.services.counts()[discovery]; got != 3 {
-				t.Errorf("Dex discovery probes = %d, want three", got)
-			}
-		})
-	}
-}
-
-func TestUnitReadinessRejectsADifferentDexIssuer(t *testing.T) {
-	h := newHost(t)
-	h.dexIssuer = "https://dex.infraweave.test:5556"
-	h.services = &services{answers: []string{"200"}, discoveredIssuer: "https://wrong.infraweave.test:5556"}
-	p := h.platform(root(t))
-	p.ReadyBound = time.Second
-	r, _ := newRun(t)
-	_, err := p.Up(t.Context(), r)
-	if !errors.Is(err, dockerservices.ErrNotReady) || !strings.Contains(err.Error(), "Dex discovery") {
-		t.Fatalf("Up = %v, want Dex readiness error", err)
-	}
-	if h.services.counts()["/.well-known/openid-configuration"] == 0 {
-		t.Error("the probe did not read the discovery document")
 	}
 }
 

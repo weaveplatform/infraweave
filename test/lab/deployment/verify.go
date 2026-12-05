@@ -30,22 +30,14 @@ func Docker(ctx context.Context, args ...string) ([]byte, error) {
 func verifyLab(ctx context.Context, m *Deployment, run DockerCommand) error {
 	sv := m.Services
 	services := map[string]string{"postgres": sv.Postgres.Container, "objectstore": sv.ObjectStore.Container, "gitea": sv.Gitea.Container}
-	if sv.Dex != nil {
-		services["dex"] = sv.Dex.Container
-	}
 	if m.Kubernetes != nil {
 		services["kubernetes"] = m.Kubernetes.Container
 	}
 	for service, id := range services {
-		port := map[string]string{
-			"postgres": "5432/tcp", "objectstore": "9000/tcp", "gitea": "3000/tcp", "dex": "5556/tcp", "kubernetes": "6443/tcp",
-		}[service]
+		port := map[string]string{"postgres": "5432/tcp", "objectstore": "9000/tcp", "gitea": "3000/tcp", "kubernetes": "6443/tcp"}[service]
 		address := map[string]string{"postgres": sv.Postgres.DSN, "objectstore": sv.ObjectStore.Endpoint, "gitea": sv.Gitea.URL}[service]
 		section := sectionServices
-		switch service {
-		case "dex":
-			address = sv.Dex.Endpoint
-		case "kubernetes":
+		if service == "kubernetes" {
 			address, section = m.Kubernetes.Endpoint, sectionKubernetes
 		}
 		raw, err := run(ctx, "inspect", id)

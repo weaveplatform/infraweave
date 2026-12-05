@@ -151,7 +151,7 @@ accept:
 		$(LAB) "$${args[@]}" $(FULL_LAB_FLAG) $(if $(filter 1,$(FIPS)),--fips); \
 		case "$$suite" in \
 			native) ;; \
-			policies|kubernetes|deployed) \
+			policies|kubernetes) \
 				space="test/acceptance/out/lab/$$suite"; \
 				rm -rf "$(COVER_DIR)/accept-$$suite"; \
 				mkdir -p "$(COVER_DIR)"; \

@@ -27,13 +27,9 @@ no tests.
 
 `ubuntu-latest` with Docker and the pinned Terraform. The `dockerservices`
 root, `test/terraform/dockerservices`, applies PostgreSQL, RustFS, TLS
-Gitea, Dex, and the server container with the run's PKI and owner labels.
-The suite builds a `-cover` variant from the release Dockerfile and passes
-its local image ID to Terraform. The lab's loopback TLS ingress gives the
-server and Dex's client a stable callback URL while Docker allocates the
-server's port. The onboarding browser connects to Dex's loopback binding
-at the same HTTPS issuer that the server reaches over the Docker network.
-Nothing is optional.
+Gitea and Dex, and the suite adds a server container from the server
+image beside them, configured with the run's PKI and owner labels. The
+server image is built with `-cover`. Nothing is optional.
 
 ## Entry point
 
@@ -52,9 +48,7 @@ through the public API. Onboarding alone signs in through Dex: it signs
 the test user in, as a customer would, creates the organization, the
 account and one run space, and writes the tenants' key files. Scenarios
 authenticate with those key files only, and create everything in the run
-space. The tracked run scenario seeds the deployment's Gitea through its
-published endpoint. The server clones the repository over the suite's
-Docker network.
+space.
 
 The manifest's `platform` section is the deployed target:
 
@@ -95,10 +89,8 @@ pull request's and feeds the coverage gate.
 Every POST to `/api/v1/{spaces,stacks,worker-pools,contexts,api-key-role-bindings}`
 answered 201 is recorded. After the scenario the target deletes each,
 newest first, with the accountAdmin key's token, and reads it back as
-404. Offboarding deletes the tenant keys and organizations and reads them
-back as 404. The platform then stops the server, copies its coverage,
-destroys the root and reads back no container, volume or network with its
-owner label.
+404. The run copies out coverage, destroys the root and reads back no
+container, volume or network with its owner label.
 
 ## Pass, skip and fail rules
 

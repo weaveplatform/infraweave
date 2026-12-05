@@ -4,12 +4,10 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"time"
@@ -17,7 +15,6 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/test/deps"
-	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/evidence"
 )
 
@@ -72,15 +69,15 @@ func (p *Platform) ready(ctx context.Context, r platform.Run, s Services) error 
 	return nil
 }
 
-// answering waits for the object store, Gitea, PostgreSQL and Dex when
-// present. Every wait shares one deadline.
+// answering waits until the object store and Gitea answer 200 and
+// PostgreSQL accepts connections. Every wait shares one deadline.
 func (p *Platform) answering(ctx context.Context, s Services) error {
 	bound := p.ReadyBound
 	if bound <= 0 {
 		bound = ReadyBound
 	}
 	w := wait{deadline: time.Now().Add(bound), bound: bound, interval: p.Poll}
-	gitea, err := trusting("gitea", s.Gitea.CAFile)
+	gitea, err := trusting(s.Gitea.CAFile)
 	if err != nil {
 		return err
 	}
@@ -101,54 +98,7 @@ func (p *Platform) answering(ctx context.Context, s Services) error {
 			Bound: pgReadyBound,
 		}) == nil
 	}
-	if err := w.until(ctx, "PostgreSQL", pgReady); err != nil {
-		return err
-	}
-	if s.Dex != nil {
-		return dexReady(ctx, w, s.Dex)
-	}
-	return nil
-}
-
-// dexReady checks that the published TLS port serves the discovery
-// document for the same issuer that the server uses on the run's network.
-func dexReady(ctx context.Context, w wait, dex *deployment.DeployedDex) error {
-	client, err := trusting("dex", dex.CAFile)
-	if err != nil {
-		return err
-	}
-	defer client.CloseIdleConnections()
-	client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
-		return http.ErrUseLastResponse
-	}
-	issuer, err := url.Parse(dex.Issuer)
-	if err != nil {
-		return fmt.Errorf("%w: Dex issuer: %w", ErrOutput, err)
-	}
-	endpoint, err := url.Parse(dex.Endpoint)
-	if err != nil {
-		return fmt.Errorf("%w: Dex endpoint: %w", ErrOutput, err)
-	}
-	discovery := issuer.JoinPath(".well-known/openid-configuration")
-	endpoint.Path, endpoint.RawPath = discovery.Path, discovery.RawPath
-	probe := endpoint.String()
-	return w.until(ctx, "Dex discovery at "+probe, func() bool {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, probe, nil)
-		if err != nil {
-			return false
-		}
-		resp, err := client.Do(req)
-		if err != nil {
-			return false
-		}
-		defer func() { _ = resp.Body.Close() }()
-		var discovery struct {
-			Issuer string `json:"issuer"`
-		}
-		return resp.StatusCode == http.StatusOK &&
-			json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&discovery) == nil &&
-			discovery.Issuer == dex.Issuer
-	})
+	return w.until(ctx, "PostgreSQL", pgReady)
 }
 
 // wait is the readiness wait every probe shares.
@@ -196,10 +146,10 @@ func answers(ctx context.Context, client *http.Client, url string) bool {
 }
 
 // trusting is a client that trusts only the CA in file.
-func trusting(service, file string) (*http.Client, error) {
+func trusting(file string) (*http.Client, error) {
 	pem, err := os.ReadFile(file) //nolint:gosec // the run's own fixture
 	if err != nil {
-		return nil, fmt.Errorf("%s CA: %w", service, err)
+		return nil, fmt.Errorf("gitea CA: %w", err)
 	}
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(pem) {

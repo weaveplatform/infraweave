@@ -69,21 +69,3 @@ func WriteFixturePKI(dir string) error {
 	_, err := newGiteaPKI(dir)
 	return err
 }
-
-// WriteDeployedFixturePKI writes the deployed Docker suite's CA and key
-// pair for each HTTPS service, with the TLS names used on its network.
-func WriteDeployedFixturePKI(dir, dexHost string) error {
-	for _, fixture := range []struct {
-		service string
-		names   []string
-	}{
-		{service: "gitea", names: []string{"gitea"}},
-		{service: "dex", names: []string{dexHost}},
-		{service: "server"},
-	} {
-		if _, err := newServerPKI(dir, fixture.service, fixture.names); err != nil {
-			return fmt.Errorf("%s TLS fixture: %w", fixture.service, err)
-		}
-	}
-	return nil
-}

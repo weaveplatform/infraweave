@@ -65,12 +65,8 @@ func TestUnitEverySuiteFileLoads(t *testing.T) {
 		if _, err := fs.Stat(repofiles.FS(t, "."), path.Join("test/acceptance", s.Features)); err != nil {
 			t.Errorf("%s: features %s: %v", s.Name, s.Features, err)
 		}
-		wantTarget := suite.TargetProcess
-		if s.Name == "deployed" {
-			wantTarget = suite.TargetDeployed
-		}
-		if s.Target != wantTarget {
-			t.Errorf("%s: target %s; want %s", s.Name, s.Target, wantTarget)
+		if s.Target != suite.TargetProcess {
+			t.Errorf("%s: target %s; every suite runs the process target until a deployed suite exists", s.Name, s.Target)
 		}
 		for _, r := range s.Roots {
 			if fi, err := fs.Stat(repofiles.FS(t, "."), r); err != nil || !fi.IsDir() {
@@ -167,7 +163,7 @@ func TestUnitRunnerLocalSuites(t *testing.T) {
 		}
 	}
 	want := []string{
-		"core", "deployed", "identity", "integrations", "kubernetes", "native", "policies", "run-credentials", "runs",
+		"core", "identity", "integrations", "kubernetes", "native", "policies", "run-credentials", "runs",
 		"scim-compliance", "terraform-plans", "terraform-vcs", "terraform",
 	}
 	if !slices.Equal(local, want) {

@@ -90,9 +90,6 @@ type Config struct {
 	// RootCAs verifies the platform's and the provider's certificates; nil
 	// is the system's roots.
 	RootCAs *x509.CertPool
-	// IssuerDialAddress is the Docker binding for the issuer, as host:port.
-	// The browser still uses the issuer's URL for TLS, redirects and cookies.
-	IssuerDialAddress string
 	// Progress, when set, is called with each request's step before it is
 	// sent; a step names no value.
 	Progress func(step string)

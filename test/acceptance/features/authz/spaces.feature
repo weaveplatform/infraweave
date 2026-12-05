@@ -56,9 +56,6 @@ Feature: Spaces
     When token "h" sends "DELETE /api/v1/spaces/{team}" through A
     Then it answers a 422 problem "validation-failed"
     And the problem's detail names "has child spaces"
-
-  @op:spaceUpdate @op:spaceDelete @case:failure
-  Scenario: The tree protects the account's top and legacy spaces
     When token "h" sends "DELETE /api/v1/spaces/{space}" through B
     Then it answers a 422 problem "validation-failed"
     And the problem's detail names "the top space {space} cannot be deleted"

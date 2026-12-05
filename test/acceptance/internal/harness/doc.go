@@ -14,7 +14,8 @@
 // refuses a selected scenario using one, naming the step, before any
 // scenario starts, and the World refuses the database, a server's
 // settings, other modes, the admin listener and the browser.
-// MainWithBuild builds cmd/infraweave and
+// StartServerImage builds the server image and runs it on a PostgreSQL of
+// its own behind an HTTPS front, a Deployed target on Docker alone. MainWithBuild builds cmd/infraweave and
 // cmd/infraweavectl with coverage once per test binary. A World holds the
 // scenario's servers (StartServer, Launch, TwoReplicas), its database and
 // object storage, an @objectstore scenario's in a RustFS bucket of its
@@ -74,8 +75,9 @@
 // container's CPU limit. On a deployed target it reads the deployment
 // manifest and the tenants' key files it names, and reaches the server
 // over HTTPS alone, verified against the system roots and the run's
-// certificate authority. The deployed Docker suite provisions the
-// covered server image and its PostgreSQL through infraweave-lab.
+// certificate authority. StartServerImage builds deploy/infraweave-image's
+// server image with the daemon's builder and runs it, its PostgreSQL and
+// their network, which Close removes.
 //
 // # Dependencies
 //

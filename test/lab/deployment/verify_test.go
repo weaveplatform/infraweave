@@ -28,17 +28,11 @@ func labInspect(m *Deployment) DockerCommand {
 		if len(args) != 2 || args[0] != "inspect" {
 			return nil, fmt.Errorf("unexpected mutation: %v", args)
 		}
-		services := map[string]string{
-			m.Services.Postgres.Container: "postgres", m.Services.ObjectStore.Container: "objectstore", m.Services.Gitea.Container: "gitea",
-		}
-		if m.Services.Dex != nil {
-			services[m.Services.Dex.Container] = "dex"
-		}
-		service := services[args[1]]
+		service := map[string]string{m.Services.Postgres.Container: "postgres", m.Services.ObjectStore.Container: "objectstore", m.Services.Gitea.Container: "gitea"}[args[1]]
 		if service == "" {
 			return nil, errors.New("unknown container")
 		}
-		port := map[string]string{"postgres": "5432", "objectstore": "9000", "gitea": "3000", "dex": "5556"}[service]
+		port := map[string]string{"postgres": "5432", "objectstore": "9000", "gitea": "3000"}[service]
 		return json.Marshal([]any{map[string]any{
 			"State": map[string]bool{"Running": true},
 			"Config": map[string]any{"Labels": map[string]string{
@@ -79,39 +73,6 @@ func TestUnitLabServicesBoundary(t *testing.T) {
 				t.Fatalf("invalid services passed or echoed: %v", err)
 			}
 		})
-	}
-}
-
-func TestUnitLabDexRequiresTLSAndOwnedPort(t *testing.T) {
-	m := fixtureLab(t)
-	m.Services.Dex = &DeployedDex{
-		Container: strings.Repeat("d", 64), Endpoint: "https://127.0.0.1:5556",
-		Issuer: "https://dex.example.test/dex", CAFile: filepath.Join(t.TempDir(), "dex-ca.pem"),
-	}
-	decoded, err := DecodeDeployment(encodeDeployment(t, m))
-	if err != nil || decoded.Services.Dex == nil || *decoded.Services.Dex != *m.Services.Dex {
-		t.Fatalf("Dex manifest = %+v, %v", decoded, err)
-	}
-	if err := VerifyDeployment(t.Context(), decoded, labInspect(decoded)); err != nil {
-		t.Fatal(err)
-	}
-	for name, change := range map[string]func(*DeployedDex){
-		"invalid container identity": func(d *DeployedDex) { d.Container = "--name" },
-		"remote binding":             func(d *DeployedDex) { d.Endpoint = "https://dex.example.test:5556" },
-		"insecure issuer":            func(d *DeployedDex) { d.Issuer = "http://dex.example.test" },
-		"issuer with credentials":    func(d *DeployedDex) { d.Issuer = "https://secret@dex.example.test" },
-		"relative CA path":           func(d *DeployedDex) { d.CAFile = "dex-ca.pem" },
-	} {
-		t.Run(name, func(t *testing.T) {
-			original := *m.Services.Dex
-			t.Cleanup(func() { *m.Services.Dex = original })
-			change(m.Services.Dex)
-			refuses(t, encodeDeployment(t, m), sectionServices)
-		})
-	}
-	decoded.Services.Dex.Endpoint = "https://127.0.0.1:5557"
-	if err := VerifyDeployment(t.Context(), decoded, labInspect(decoded)); !errors.Is(err, ErrLab) || !strings.Contains(err.Error(), "dex endpoint") {
-		t.Fatalf("mismatched Dex port = %v", err)
 	}
 }
 
