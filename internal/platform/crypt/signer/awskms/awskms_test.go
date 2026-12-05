@@ -23,7 +23,7 @@ import (
 
 // KeyEnv names the ECC_NIST_P256 KMS key the live test signs ES256 with,
 // and RSAKeyEnv the RSA_3072 key it signs RS256 and PS256 with, each by
-// its ARN, which test/terraform/cloud/kek/aws creates.
+// its ARN, which test/terraform/platform/kek/aws creates.
 const (
 	KeyEnv    = "INFRAWEAVE_TEST_AWSKMS_SIGNING_KEY"
 	RSAKeyEnv = "INFRAWEAVE_TEST_AWSKMS_FEDERATION_KEY"

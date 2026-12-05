@@ -10,7 +10,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/weaveplatform/infraweave/test/specref"
+	"github.com/weaveplatform/infraweave/internal/devtools/specref"
 )
 
 // servedAPI is the served Deploy API, whose operations carry the tags of

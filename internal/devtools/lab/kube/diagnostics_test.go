@@ -10,9 +10,9 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/kube"
-	"github.com/weaveplatform/infraweave/test/lab/evidence"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 

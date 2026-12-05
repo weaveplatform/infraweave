@@ -76,7 +76,7 @@ func TestUnitEverySuiteFileLoads(t *testing.T) {
 	}
 }
 
-// batch is one managed cloud suite definition used by the Python bridge.
+// batch is a test/terraform/lab/batches file, which labctl.py reads.
 type batch struct {
 	Partition string          `json:"partition"`
 	Tags      string          `json:"tags"`

@@ -210,7 +210,7 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 			want{unit: []string{"internal/web"}, suites: []string{"kubernetes"}, images: []string{ServerImage}},
 		},
 		"runner-local root": {
-			func(t *testing.T, dir string) { edit(t, dir, "test/terraform/dockerservices/main.tf") },
+			func(t *testing.T, dir string) { edit(t, dir, "test/terraform/lab/services/main.tf") },
 			want{suites: []string{"kubernetes", "policies"}},
 		},
 		"outside root": {

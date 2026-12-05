@@ -24,7 +24,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/pkg/sdk"
-	"github.com/weaveplatform/infraweave/test/lab/deployment"
+	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
@@ -35,12 +35,12 @@ import (
 var ErrProcessOnly = errors.New("needs the process target")
 
 // The names every scenario's {name} placeholders resolve before its first
-// step: PrefixID is the prefix of every name a scenario creates, SpaceID
-// the run space, and each tenant's API key ID is
+// step: PrefixID is the prefix of every name a scenario creates, RootID
+// the home account's top space, and each tenant's API key ID is
 // <tenant>.key, the tenant named as a deployment's key files name it.
 const (
 	PrefixID = "prefix"
-	SpaceID  = "space"
+	RootID   = "root"
 	keyID    = ".key"
 )
 
@@ -101,7 +101,7 @@ func (process) tenant(ctx context.Context, w *World, name string) (Tenant, error
 // begin keeps every name a scenario creates as written: each scenario has
 // a database of its own.
 func (process) begin(_ context.Context, w *World) error {
-	w.IDs[PrefixID], w.IDs[SpaceID] = "", AccountAdmin.Slug
+	w.IDs[PrefixID], w.IDs[RootID] = "", AccountAdmin.Slug
 	for name, t := range Tenants {
 		w.IDs[name+keyID] = t.Key
 	}
@@ -125,7 +125,6 @@ type Deployed struct {
 	// roots and the run's own certificate authority, when it has one.
 	transport http.RoundTripper
 
-	runSpace string
 	rootOnce sync.Once
 	root     string
 	rootErr  error
@@ -136,13 +135,13 @@ type Deployed struct {
 // with the tenants whose key files keyFiles names.
 func NewDeployed(tb testing.TB, publicURL string, roots []byte, keyFiles map[string]string) (*Deployed, error) {
 	if _, ok := keyFiles[accountAdminName]; !ok {
-		return nil, fmt.Errorf("%w: no key file of the %s tenant", deployment.ErrLab, accountAdminName)
+		return nil, fmt.Errorf("%w: no key file of the %s tenant", deps.ErrLab, accountAdminName)
 	}
 	tenants := map[string]Tenant{}
 	for name, file := range keyFiles {
 		t, err := readKeyFile(tb, file)
 		if err != nil {
-			return nil, fmt.Errorf("%w: the %s tenant's key file: %w", deployment.ErrLab, name, err)
+			return nil, fmt.Errorf("%w: the %s tenant's key file: %w", deps.ErrLab, name, err)
 		}
 		tenants[name] = t
 	}
@@ -154,14 +153,14 @@ func NewDeployed(tb testing.TB, publicURL string, roots []byte, keyFiles map[str
 func newDeployed(publicURL string, roots []byte, tenants map[string]Tenant) (*Deployed, error) {
 	u, err := url.Parse(publicURL)
 	if err != nil || u.Scheme != "https" || u.Host == "" {
-		return nil, fmt.Errorf("%w: the deployed server's URL %q is not an HTTPS origin", deployment.ErrLab, publicURL)
+		return nil, fmt.Errorf("%w: the deployed server's URL %q is not an HTTPS origin", deps.ErrLab, publicURL)
 	}
 	pool, err := x509.SystemCertPool()
 	if err != nil {
 		pool = x509.NewCertPool()
 	}
 	if len(roots) > 0 && !pool.AppendCertsFromPEM(roots) {
-		return nil, fmt.Errorf("%w: the deployed server's certificate authority holds no certificate", deployment.ErrLab)
+		return nil, fmt.Errorf("%w: the deployed server's certificate authority holds no certificate", deps.ErrLab)
 	}
 	return &Deployed{
 		URL:     u.Scheme + "://" + u.Host,
@@ -272,7 +271,7 @@ func (d *Deployed) tenant(_ context.Context, _ *World, name string) (Tenant, err
 }
 
 // begin gives w a client that records what the scenario creates, a fresh
-// prefix and the run space.
+// prefix and the home account's top space.
 func (d *Deployed) begin(ctx context.Context, w *World) error {
 	w.client = &http.Client{Transport: &ledger{base: d.transport, w: w}, Timeout: deployedTimeout}
 	var random [4]byte
@@ -280,15 +279,11 @@ func (d *Deployed) begin(ctx context.Context, w *World) error {
 		return fmt.Errorf("scenario prefix: %w", err)
 	}
 	w.IDs[PrefixID] = scenarioPrefix + hex.EncodeToString(random[:]) + "-"
-	space := d.runSpace
-	if space == "" {
-		var err error
-		space, err = d.topSpace(ctx)
-		if err != nil {
-			return err
-		}
+	root, err := d.topSpace(ctx)
+	if err != nil {
+		return err
 	}
-	w.IDs[SpaceID] = space
+	w.IDs[RootID] = root
 	for name, t := range d.Tenants {
 		w.IDs[name+keyID] = t.Key
 	}
@@ -459,21 +454,17 @@ func (d *Deployed) Leftovers(ctx context.Context) ([]string, error) {
 // LabTarget is the target the suite file of the infraweave-lab run whose
 // deployment manifest is file names.
 func LabTarget(tb testing.TB, file string) (Target, error) {
-	m, err := deployment.ReadDeployment(file)
+	m, err := deps.ReadDeployment(file)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // names the manifest's section
 	}
-	return manifestTarget(tb, m)
-}
-
-func manifestTarget(tb testing.TB, m *deployment.Deployment) (Target, error) {
 	catalog, err := suite.Load()
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", deployment.ErrLab, err)
+		return nil, fmt.Errorf("%w: %w", deps.ErrLab, err)
 	}
 	s, err := catalog.Suite(m.Suite)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", deployment.ErrLab, err)
+		return nil, fmt.Errorf("%w: %w", deps.ErrLab, err)
 	}
 	return labTarget(tb, m, s)
 }
@@ -482,22 +473,17 @@ func manifestTarget(tb testing.TB, m *deployment.Deployment) (Target, error) {
 // target is m's platform: its public URL, verified against the system
 // roots and the certificate authority its caFile names, and its tenants'
 // key files.
-func labTarget(tb testing.TB, m *deployment.Deployment, s suite.Suite) (Target, error) {
+func labTarget(tb testing.TB, m *deps.Deployment, s suite.Suite) (Target, error) {
 	if s.Target != suite.TargetDeployed {
 		return Process, nil
 	}
 	if m.Platform == nil {
 		return nil, fmt.Errorf("%w: deployment manifest platform: suite %s targets a deployed server, and the run deployed none",
-			deployment.ErrLab, s.Name)
+			deps.ErrLab, s.Name)
 	}
 	roots, err := repofiles.Read(tb, m.Platform.CAFile)
 	if err != nil {
-		return nil, fmt.Errorf("%w: the platform's certificate authority: %w", deployment.ErrLab, err)
+		return nil, fmt.Errorf("%w: the platform's certificate authority: %w", deps.ErrLab, err)
 	}
-	target, err := NewDeployed(tb, m.Platform.PublicURL, roots, m.Platform.KeyFiles)
-	if err != nil {
-		return nil, err
-	}
-	target.runSpace = m.Platform.RunSpace
-	return target, nil
+	return NewDeployed(tb, m.Platform.PublicURL, roots, m.Platform.KeyFiles)
 }

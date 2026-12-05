@@ -109,7 +109,7 @@ func (d *Dependencies) startGitea(ctx context.Context) (*Gitea, error) {
 			"GITEA__log__LEVEL":                    "Warn",
 		}),
 		testcontainers.WithWaitStrategy(wait.ForHTTP("/api/healthz").
-			WithPort(giteaPort).WithTLS(true, tlsConfig).WithStartupTimeout(WaitLimit)),
+			WithPort(giteaPort).WithTLS(true, tlsConfig)),
 	)
 	if c != nil {
 		d.OnClose(func(ctx context.Context) error { return c.Terminate(ctx) })

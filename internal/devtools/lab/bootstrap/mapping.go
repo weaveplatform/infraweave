@@ -14,10 +14,10 @@ import (
 )
 
 // MappingFile is the mapping's path, relative to the repository.
-const MappingFile = "test/terraform/cloud/bootstrap.yaml"
+const MappingFile = "test/terraform/platform/bootstrap.yaml"
 
 // RootsDirectory holds the one-time roots, each at <name> below it.
-const RootsDirectory = "test/terraform/cloud"
+const RootsDirectory = "test/terraform/platform"
 
 // ErrMapping is returned for a mapping that does not decode or does not
 // hold together.

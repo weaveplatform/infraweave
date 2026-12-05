@@ -40,8 +40,8 @@ func write(t *testing.T, file, content string) {
 func fixture(t *testing.T) (root, maps string) {
 	t.Helper()
 	root = t.TempDir()
-	write(t, filepath.Join(root, "test/acceptance/features/a/x.feature"), "Feature: x\n Scenario: x\n  Given a step\n")
-	write(t, filepath.Join(root, "test/acceptance/features/a/y.feature"), "Feature: y\n Scenario: y\n  Given a step\n")
+	write(t, filepath.Join(root, "test/acceptance/features/a/x.feature"), "Feature: x\n")
+	write(t, filepath.Join(root, "test/acceptance/features/a/y.feature"), "Feature: y\n")
 	write(t, filepath.Join(root, "test/acceptance/features/a/notes.md"), "not a feature\n")
 	maps = filepath.Join(root, "maps")
 	write(t, filepath.Join(maps, selection.ReadsFile), `{"schema":1,"commit":"`+old+`","reads":{"internal/a":{"files":[],"dirs":[]}}}`)

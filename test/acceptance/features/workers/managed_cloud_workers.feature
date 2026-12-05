@@ -17,7 +17,7 @@ Feature: Managed cloud worker hosting under one application control plane
     And two infraweave servers, A and B, on one database
     And the accountAdmin key is exchanged through A for token "h"
     And the noRole key is exchanged through B for token "m"
-    And token "h" sends "POST /api/v1/spaces" with '{"name":"{prefix}Team","description":"","inheritEntities":true,"parentSpace":"{space}"}' through A
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"{prefix}Team","description":"","inheritEntities":true,"parentSpace":"{root}"}' through A
     And the answer's id is the space "team"
     And a certificate signing request for a P-256 key is kept as "csr"
 

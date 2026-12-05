@@ -58,7 +58,7 @@ REST.
 `https://demo.app.spacelift.io/graphql` answers the standard introspection
 query without credentials; the API page points GraphDoc at that endpoint
 [[D]](https://docs.spacelift.io/integrations/api). That is the schema
-`specref fetch` snapshots (`test/specref/fetch.go`).
+`specref fetch` snapshots (`internal/devtools/specref/fetch.go`).
 
 Caveats:
 - The demo account runs the current SaaS release **[I]**, since it is the
@@ -404,7 +404,7 @@ calls.
 
 ## 12. The specification reference as parity oracle
 
-`test/specref` turns the pinned upstream inputs into a REST projection
+`internal/devtools/specref` turns the pinned upstream inputs into a REST projection
 that the rest of the set, and the served API, are measured against:
 
 | Step | Command | Output |

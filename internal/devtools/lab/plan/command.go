@@ -4,10 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"go/parser"
-	"go/token"
-	"strconv"
-	"strings"
 
 	tagexpressions "github.com/cucumber/tag-expressions/go/v6"
 	"github.com/spf13/cobra"
@@ -185,58 +181,11 @@ func (pl Planner) Plan(ctx context.Context, s Settings) (*Plan, error) {
 	if in.revision == nil && pathRule(in.changed) == nil && in.goList == nil && in.featErr == nil {
 		pl.loadMaps(ctx, r, s, &in)
 	}
-	in.fips = pl.fips(ctx, r, in)
-	if s.Maps == "" && in.maps != nil && in.maps.Commit != in.base {
-		older, err := r.Changed(ctx, in.maps.Commit, in.base)
-		if err != nil {
-			in.mapsErr = &Everything{Rule: RuleMaps, Detail: err.Error()}
-		} else {
-			in.changed = append(in.changed, older.Paths...)
-			in.rootChanged = append(in.rootChanged, older.Root...)
-		}
-	}
 	p := choose(in)
 	if in.graph != nil {
 		p.module = in.graph.Module
 	}
 	return p, nil
-}
-
-func (pl Planner) fips(ctx context.Context, r *repo.Repo, in input) FIPSSelection {
-	if in.revision != nil || in.graph == nil {
-		return FIPSSelection{Selected: true, Reason: "the changed packages could not be determined"}
-	}
-	for _, file := range in.changed {
-		if file == "go.mod" || file == "go.sum" || file == "Makefile" ||
-			under(file, ".github/workflows") || under(file, ".github/actions") {
-			return FIPSSelection{Selected: true, Reason: "changed " + file}
-		}
-		if pkg, ok := in.graph.Owner(file); ok && pkg.Crypto {
-			return FIPSSelection{Selected: true, Reason: pkg.ImportPath + " imports Go cryptography directly"}
-		}
-		if strings.HasSuffix(file, ".go") && pl.importedCrypto(ctx, r.Root, in.base, file) {
-			return FIPSSelection{Selected: true, Reason: "changed " + file + " which imported Go cryptography"}
-		}
-	}
-	return FIPSSelection{Reason: "no change to Go cryptography, module metadata or build flags"}
-}
-
-func (pl Planner) importedCrypto(ctx context.Context, root, base, file string) bool {
-	raw, err := pl.Git(ctx, root, "show", base+":"+file)
-	if err != nil {
-		return false
-	}
-	syntax, err := parser.ParseFile(token.NewFileSet(), file, raw, parser.ImportsOnly)
-	if err != nil {
-		return false
-	}
-	for _, imp := range syntax.Imports {
-		name, err := strconv.Unquote(imp.Path.Value)
-		if err == nil && graph.Cryptographic(name) {
-			return true
-		}
-	}
-	return false
 }
 
 // revisions resolves the base and head into in, setting the base or head

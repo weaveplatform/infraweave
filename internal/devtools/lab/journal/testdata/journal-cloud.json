@@ -11,7 +11,7 @@
   "platform": "aws",
   "clouds": {
     "aws": {
-      "root": "/lab/test/terraform/cloud/workers/aws",
+      "root": "/lab/test/terraform/platform/workers/aws",
       "stages": {
         "cluster": "applied",
         "deployment": "pending",
@@ -42,7 +42,7 @@
       }
     },
     "azure": {
-      "root": "/lab/test/terraform/cloud/workers/azure",
+      "root": "/lab/test/terraform/platform/workers/azure",
       "stages": {
         "cluster": "pending",
         "deployment": "pending"
@@ -60,7 +60,7 @@
       "inventory": []
     },
     "google": {
-      "root": "/lab/test/terraform/cloud/workers/google",
+      "root": "/lab/test/terraform/platform/workers/google",
       "stages": {
         "cluster": "pending",
         "deployment": "pending"

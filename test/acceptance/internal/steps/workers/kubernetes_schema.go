@@ -50,7 +50,7 @@ func (s *schemaSteps) register(sc *godog.ScenarioContext) {
 }
 
 func (s *schemaSteps) install(ctx context.Context) error {
-	cluster, err := s.w.Suite.Manifest.OpenKubernetes(ctx)
+	cluster, err := s.w.Suite.Deps.Kubernetes(ctx)
 	if err != nil {
 		return err
 	}

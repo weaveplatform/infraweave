@@ -112,4 +112,4 @@ branch rule is the only approval.
   provider rule, the `TestE2E<Provider>Lab` names, and `vcs-lab.yml`
   calling `infraweave-lab run vcs` with no shell or Python. It starts
   once #1033 has landed and `main` is green.
-- #1033: the `vcs-lab.yml` workflow name and the Go runner for VCS features.
+- #1033: the `vcs-lab.yml` workflow name and the deletion of `labctl.py`.

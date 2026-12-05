@@ -54,8 +54,7 @@ type Features struct {
 	Commit string `json:"commit"`
 	// Features maps a feature file, relative to test/acceptance as a suite
 	// file's features are, to what it exercised.
-	Features map[string]Feature  `json:"features"`
-	Suites   map[string][]string `json:"suites,omitempty"`
+	Features map[string]Feature `json:"features"`
 }
 
 // Feature is what one feature exercised.
@@ -64,16 +63,14 @@ type Feature struct {
 	Packages []string `json:"packages"`
 	// Steps are the import paths of the step-definition packages whose
 	// steps the feature used.
-	Steps  []string `json:"steps"`
-	Inputs []string `json:"inputs,omitempty"`
+	Steps []string `json:"steps"`
 }
 
 // Maps are both maps, recorded at Commit.
 type Maps struct {
-	Commit      string
-	Reads       map[string]Read
-	Features    map[string]Feature
-	SuiteInputs map[string][]string
+	Commit   string
+	Reads    map[string]Read
+	Features map[string]Feature
 }
 
 // RootListing is how reads.json names a listing of the repository root.
@@ -97,7 +94,7 @@ func Parse(reads, features []byte) (*Maps, error) {
 	if r.Commit != f.Commit {
 		return nil, fmt.Errorf("%w: %s records commit %s and %s commit %s", ErrMaps, ReadsFile, r.Commit, FeaturesFile, f.Commit)
 	}
-	return &Maps{Commit: r.Commit, Reads: r.Reads, Features: f.Features, SuiteInputs: f.Suites}, nil
+	return &Maps{Commit: r.Commit, Reads: r.Reads, Features: f.Features}, nil
 }
 
 // ParseFeatures decodes and validates features.json alone, as a recorded

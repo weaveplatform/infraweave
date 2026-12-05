@@ -17,7 +17,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/pkg/client/api"
 	"github.com/weaveplatform/infraweave/pkg/client/operator"
-	"github.com/weaveplatform/infraweave/test/lab/deployment"
+	"github.com/weaveplatform/infraweave/test/deps"
 )
 
 // The tenants onboarding creates, by the names the deployment manifest's
@@ -640,9 +640,9 @@ func writeKey(path, id, secret string) error {
 // PlatformSection is the deployment manifest's platform section for a
 // platform record onboarded, with the key files onboarding wrote to
 // directory.
-func (r Record) PlatformSection(provider, publicURL, directory string) deployment.DeployedPlatform {
+func (r Record) PlatformSection(provider, publicURL, directory string) deps.DeployedPlatform {
 	e := r.Evidence()
-	return deployment.DeployedPlatform{
+	return deps.DeployedPlatform{
 		Provider: provider, PublicURL: publicURL, Organization: e.Organization, Account: e.Account,
 		KeyFiles: KeyFiles(directory), RunSpace: r.RunSpaceID,
 	}

@@ -6,5 +6,5 @@ capturedBy: Claude via Claude in Chrome
 redacted:
   - the account subdomain is replaced by example
   - browser cookies and session headers are omitted; requests were sent from the signed-in console page
-  - schema fingerprint is the sha256 of the account's response to test/specref/introspection.graphql
+  - schema fingerprint is the sha256 of the account's response to internal/devtools/specref/introspection.graphql
   - stack names, ULIDs, timestamps, states, notes, error messages and nulls are preserved

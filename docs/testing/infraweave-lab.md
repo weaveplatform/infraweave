@@ -288,7 +288,7 @@ keeps every shard, with no `features`; one that selects nothing prints
 Diffs the working tree, or `--head`, against the merge-base of `HEAD` and
 `origin/main`, or `--base`, and prints the features by partition, the
 runner-local suites, the images and whether FIPS is selected, each with
-its reasons. The plan lists local package selections. In CI, Go's test cache restored
+its reasons. Go packages are not in the plan: Go's test cache restored
 from `main` decides which of them run. It reads the selection
 maps (`reads.json`, `features.json`) recorded at the base, or at the
 newest of its first parents that has them, from the
@@ -331,12 +331,9 @@ it, and with `--features` only when every scenario came from the list.
 |---|---|---|
 | `--platform` | `run.platform` | platform to run on instead of the suite's; any platform the Registry provides |
 | `--tags` | `run.tags` | tag expression ANDed with the suite's; default `INFRAWEAVE_ACCEPT_TAGS` |
-| `--vcs-settings` | `run.vcs-settings` | private webhook and hook settings JSON for `run vcs --platform dockerservices` |
 | `--features` | `run.features` | feature files, relative to `test/acceptance`, below the suite's features |
 | `--stress` | `run.stress` | `INFRAWEAVE_ACCEPT_STRESS` for the run; `--stress` alone is `refuse=0.2,latency=500ms,cpus=0.5`; give a value as `--stress=<list>` |
 | `--directory` | `run.directory` | new or empty run directory; default `test/acceptance/out/lab/<suite>`, emptied |
-| `--packages` | `run.packages` | package patterns for native acceptance |
-| `--full` | `run.full` | disable test caching and shuffle for a local full run |
 | `--plan` | `run.plan` | plan file whose selection the suite runs; a suite the plan selects nothing for prints `nothing selected` and exits 0 |
 | `--record-features` | `run.record-features` | give each feature its own GOCOVERDIR and write `features.json` beside `result.json`; refuses a working tree with uncommitted changes |
 | `--fips` | `fips` | build with `GOFIPS140=certified` and run with `GODEBUG=fips140=only`, as `FIPS=1` |
@@ -608,18 +605,6 @@ runs everything.
 | `--directory` | `maps.directory` | directory holding `reads.json` and `features.json`; by default the newest artifact |
 | `--max-age` | `maps.max-age` | how much older than `HEAD` the maps may be; `24h` |
 
-### `infraweave-lab fips-only`
-
-Records the certified FIPS jobs and verifies the selected shards tested the same source tree.
-
-#### `infraweave-lab fips-only record`
-
-Pass `--shard` and the Actions step's `--status`. The command reads Unix seconds from `--started` and writes the receipt to `--directory`.
-
-#### `infraweave-lab fips-only check`
-
-Pass the selected `--matrix` and read results under `--directory`. Set `--unit=false` when the unit job was skipped and `--everything=false` for a narrowed FIPS plan.
-
 ### `infraweave-lab misses`
 
 `misses --plans <directory> --results <directory>` confirms selection
@@ -643,8 +628,6 @@ results; the pull request's own jobs decide whether it can merge.
 |---|---|---|
 | `--plans` | `misses.plans` | directory of `<label>.json` plans, the pull request's and its base's; required |
 | `--results` | `misses.results` | directory with a subdirectory of results per job, the base's rerun among them; required |
-| `--candidates` | `misses.candidates` | write the failed workloads for a base rerun |
-| `--base-results` | `misses.base-results` | confirm failures that also occur in the corresponding base workload |
 | `--output` | `misses.output` | file the misses are written to as JSON |
 
 ### `infraweave-lab bootstrap`
@@ -723,9 +706,6 @@ passwords are never settings.
 | `plan.format` | `--format` | `INFRAWEAVE_LAB_PLAN_FORMAT` | `json` | `plan` |
 | `run.platform` | `--platform` | `INFRAWEAVE_LAB_RUN_PLATFORM` | the suite's | `run`, `up` |
 | `run.tags` | `--tags` | `INFRAWEAVE_LAB_RUN_TAGS` | `INFRAWEAVE_ACCEPT_TAGS`, or none | `run` |
-| `run.vcs-settings` | `--vcs-settings` | `INFRAWEAVE_LAB_RUN_VCS_SETTINGS` | none | `run` |
-| `run.packages` | `--packages` | `INFRAWEAVE_LAB_RUN_PACKAGES` | all | `run` |
-| `run.full` | `--full` | `INFRAWEAVE_LAB_RUN_FULL` | `false` | `run` |
 | `run.features` | `--features` | `INFRAWEAVE_LAB_RUN_FEATURES` | the suite's features | `run` |
 | `run.stress` | `--stress` | `INFRAWEAVE_LAB_RUN_STRESS` | none | `run` |
 | `run.directory` | `--directory` | `INFRAWEAVE_LAB_RUN_DIRECTORY` | `test/acceptance/out/lab/<suite>` for `run`; required for `up`, `verify`, `down`, `controls kubernetes` | `run`, `up`, `verify`, `down`, `controls kubernetes` |

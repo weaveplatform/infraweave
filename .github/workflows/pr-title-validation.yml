@@ -1,9 +1,13 @@
 name: PR Title Validation
 
-# The squash commit takes the title checked on the pull request.
+# A required check of the merge queue ruleset, so it also reports on
+# merge_group. The squash commit takes the title checked on the pull request,
+# and a merge group carries no title, so the queue's run passes.
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
+  merge_group:
+    types: [checks_requested]
 
 jobs:
   validate-pr-title:

@@ -7,5 +7,5 @@ redacted:
   - the account subdomain is replaced by example
   - browser cookies and session headers are omitted; requests were sent from the signed-in console page
   - the two readbacks keep only stack ID, state and scheduled deletes; the queries sent also selected runs and dependencies, which held no runs on the four scheduled stacks
-  - schema fingerprint is the sha256 of the account's response to test/specref/introspection.graphql
+  - schema fingerprint is the sha256 of the account's response to internal/devtools/specref/introspection.graphql
   - stack names, ULIDs, timestamps, states, error messages and nulls are preserved

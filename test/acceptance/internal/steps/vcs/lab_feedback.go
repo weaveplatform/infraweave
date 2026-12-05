@@ -18,14 +18,13 @@ import (
 
 	"github.com/cucumber/godog"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/githubapp"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	sourcelab "github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	lab "github.com/weaveplatform/infraweave/test/acceptance/internal/vcslab"
 	"github.com/weaveplatform/infraweave/test/deps"
-	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/lab/githubapp"
 )
 
 type liveLabSteps struct {
@@ -34,7 +33,7 @@ type liveLabSteps struct {
 	native                                                *lab.Native
 	lease                                                 *githubapp.HookLease
 	hooks                                                 *lab.TerraformHooks
-	vcs                                                   *deployment.VCSLab
+	vcs                                                   *deps.VCSLab
 	secret                                                crypt.Value
 	provider, integration, stack, branch, tracked, public string
 	request                                               int
@@ -62,7 +61,7 @@ func (s *liveLabSteps) before(ctx context.Context, _ *godog.Scenario) (context.C
 	if !slices.Contains(s.w.Tags, "@vcs-lab") {
 		return ctx, nil
 	}
-	vcs, err := s.w.Suite.Manifest.VCSSettings()
+	vcs, err := s.w.Suite.Deps.VCS()
 	if err != nil {
 		return ctx, err //nolint:wrapcheck // names the manifest's section
 	}

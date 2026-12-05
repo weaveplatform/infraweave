@@ -43,7 +43,6 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
-	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -62,7 +61,7 @@ type controllerSteps struct {
 	w       *harness.World
 	workers *workerSteps
 
-	cluster    *deployment.Kubernetes
+	cluster    *deps.Kubernetes
 	api        dynamic.Interface
 	core       corev1client.CoreV1Interface
 	marker     string
@@ -134,7 +133,7 @@ func (c *controllerSteps) clients(ctx context.Context) error {
 	if c.api != nil {
 		return nil
 	}
-	cluster, err := c.w.Suite.Manifest.OpenKubernetes(ctx)
+	cluster, err := c.w.Suite.Deps.Kubernetes(ctx)
 	if err != nil {
 		return err //nolint:wrapcheck // names the lab
 	}

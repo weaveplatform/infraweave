@@ -25,7 +25,6 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/test/deps"
-	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -243,7 +242,7 @@ func (h *host) servicesOutput() map[string]any {
 	if enabled, _ := h.variables["kubernetes_enabled"].(bool); h.cluster == "with" || enabled && h.cluster != "without" {
 		out["kubernetes"] = map[string]any{
 			"container": strings.Repeat("d", 64), "endpoint": "https://127.0.0.1:6443",
-			"namespace": deployment.KubernetesNamespace(owner), "kubeconfig": filepath.Join(directory, "kubernetes.json"),
+			"namespace": deps.KubernetesNamespace(owner), "kubeconfig": filepath.Join(directory, "kubernetes.json"),
 		}
 	}
 	return out

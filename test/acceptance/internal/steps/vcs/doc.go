@@ -19,5 +19,5 @@
 // It builds on harness.World and test/deps. The fakes are vcs/githubfake,
 // vcs/gitlabfake, vcs/bitbucketcloudfake, vcs/bitbucketdcfake and
 // vcs/azuredevopsfake, and vcs/labrepo reads the lab's variables. The
-// GitHub lab's App hook leases come from test/lab/githubapp.
+// GitHub lab's App hook leases come from internal/devtools/lab/githubapp.
 package vcs

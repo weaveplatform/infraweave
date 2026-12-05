@@ -13,12 +13,12 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/test/deps"
-	"github.com/weaveplatform/infraweave/test/lab/evidence"
 )
 
-// ReadyBound bounds the wait for every service to answer, including the
+// ReadyBound bounds the wait for every service to answer, as labctl.py's
 // ready does.
 const ReadyBound = 90 * time.Second
 

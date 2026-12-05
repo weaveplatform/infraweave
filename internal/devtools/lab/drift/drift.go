@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,7 +14,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/graph"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/repo"
@@ -22,6 +23,13 @@ import (
 // may be: the merge queue publishes maps for every commit it merges, so a
 // day's gap means its maps job stopped publishing.
 const DefaultMaxAge = 24 * time.Hour
+
+// featuresDir is the directory, relative to the repository, of the feature
+// files, whose paths the feature map records relative to test/acceptance.
+const (
+	acceptanceDir = "test/acceptance"
+	featuresDir   = acceptanceDir + "/features"
+)
 
 // ErrDrift is returned when the maps are stale or miss a package or
 // feature of the head commit.
@@ -135,9 +143,9 @@ func (c Checker) Check(ctx context.Context, s Settings) (*Result, error) {
 			res.Packages = append(res.Packages, d)
 		}
 	}
-	features, err := plan.GateFeatures(r.Root)
+	features, err := featureFiles(r.Root)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrDrift, err)
+		return nil, err
 	}
 	for _, f := range features {
 		if _, ok := m.Features[f]; !ok {
@@ -158,6 +166,31 @@ func (c Checker) commitTime(ctx context.Context, root, commit string) (time.Time
 		return time.Time{}, fmt.Errorf("%w: the time of %s: %w", ErrDrift, commit, err)
 	}
 	return time.Unix(secs, 0), nil
+}
+
+// featureFiles are the feature files under root, relative to
+// test/acceptance, in walk order.
+func featureFiles(root string) ([]string, error) {
+	base := filepath.Join(root, filepath.FromSlash(acceptanceDir))
+	var out []string
+	err := filepath.WalkDir(filepath.Join(root, filepath.FromSlash(featuresDir)), func(file string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || filepath.Ext(file) != ".feature" {
+			return nil
+		}
+		rel, err := filepath.Rel(base, file)
+		if err != nil {
+			return err //nolint:wrapcheck // wrapped below
+		}
+		out = append(out, filepath.ToSlash(rel))
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("%w: the feature files: %w", ErrDrift, err)
+	}
+	return out, nil
 }
 
 // Write prints the result and its problems.

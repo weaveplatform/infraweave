@@ -11,7 +11,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
-	"github.com/weaveplatform/infraweave/test/lab/deployment"
+	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -81,7 +81,7 @@ func TestUnitAClusterMakesThePlatformKubeCluster(t *testing.T) {
 		t.Fatal(err)
 	}
 	if d.DeployedOn != suite.PlatformKubeCluster || d.Kubernetes == nil || *d.Kubernetes != *c.ready[0].Kubernetes ||
-		d.Kubernetes.Namespace != deployment.KubernetesNamespace(r.Owner) {
+		d.Kubernetes.Namespace != deps.KubernetesNamespace(r.Owner) {
 		t.Errorf("manifest %+v", d)
 	}
 }

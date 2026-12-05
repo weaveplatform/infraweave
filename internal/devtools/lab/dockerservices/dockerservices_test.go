@@ -15,13 +15,12 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/test/deps"
-	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/lab/evidence"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
@@ -130,13 +129,13 @@ func TestUnitUpWritesTheManifestTestDepsDecodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	file := filepath.Join(t.TempDir(), "acceptance.json")
-	if err := deployment.WriteDeployment(file, &d); err != nil {
+	if err := deps.WriteDeployment(file, &d); err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]any
 	var fixture any
 	readJSON(t, file, &got)
-	readJSON(t, "test/lab/deployment/testdata/deployment-services.json", &fixture)
+	readJSON(t, "test/deps/testdata/deployment-services.json", &fixture)
 	if got["deployedOn"] != string(suite.PlatformDockerServices) {
 		t.Errorf("deployedOn = %v", got["deployedOn"])
 	}
