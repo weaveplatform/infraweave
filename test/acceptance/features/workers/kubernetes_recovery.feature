@@ -47,6 +47,7 @@ Feature: Kubernetes run recovery
     When token "h" sends "POST /api/v1/stacks/slow/runs" with '{"commitSha":"{seed}"}' through A
     And the answer's id names "run"
     And the run "run" eventually has a handed-off Pod
+    And token "h" eventually reads the run "run" in the state "PLANNING" through B
     And the leading worker controller is killed
     Then token "h" eventually reads the run "run" in the state "FINISHED" through B
     And the answer's history is the states "QUEUED, READY, PREPARING, INITIALIZING, PLANNING, APPLYING, FINISHED"
