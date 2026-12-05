@@ -139,10 +139,11 @@ with no outputs. `cloud-readback.json` records remaining resources and
 confirmed scheduled deletions after redaction.
 
 Kubernetes setup records the intended objects before creation and their
-UIDs afterward. Cleanup verifies the owner label and UID, and checks the
-resource version on deletion. In a delegated namespace it removes only
-the run's Secrets. Fresh runners recreate kubeconfig from the recorded
-cluster CA and endpoint using the cloud's credential plugin.
+UIDs afterward. Terraform must report the same namespace UID before the
+lab attaches the worker pools. Cleanup verifies the owner label and UID,
+and checks the resource version on deletion. In a delegated namespace it
+removes only the run's Secrets. Fresh runners recreate kubeconfig from the
+recorded cluster CA and endpoint using the cloud's credential plugin.
 If an owned namespace stays in termination, cleanup reports its blocking
 conditions and publishes redacted diagnostics for the recorded namespace.
 

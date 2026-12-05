@@ -40,7 +40,8 @@ type rootOutput struct {
 	Certificate string `json:"ca_certificate"` //nolint:tagliatelle // Terraform output key
 
 	// Hosting output.
-	Cluster clusterRecord `json:"cluster"`
+	Cluster   clusterRecord   `json:"cluster"`
+	Namespace namespaceOutput `json:"namespace"`
 
 	// Platform output.
 	PublicURL string `json:"public_url"` //nolint:tagliatelle // Terraform output key
@@ -54,16 +55,18 @@ type platformRecord struct {
 	Issuer    string `json:"issuer"`
 }
 
+type namespaceOutput struct {
+	Name  string `json:"name"`
+	UID   string `json:"uid"`
+	Owned *bool  `json:"owned"`
+}
+
 type workerAttachment struct {
-	Owner     string        `json:"owner"`
-	Suite     string        `json:"batch"`
-	Cloud     cloudIdentity `json:"cloud"`
-	Cluster   clusterRecord `json:"cluster"`
-	Namespace struct {
-		Name  string `json:"name"`
-		UID   string `json:"uid"`
-		Owned *bool  `json:"owned"`
-	} `json:"namespace"`
+	Owner        string          `json:"owner"`
+	Suite        string          `json:"batch"`
+	Cloud        cloudIdentity   `json:"cloud"`
+	Cluster      clusterRecord   `json:"cluster"`
+	Namespace    namespaceOutput `json:"namespace"`
 	Installation struct {
 		Name    string `json:"release_name"`  //nolint:tagliatelle // Terraform output key
 		Version string `json:"chart_version"` //nolint:tagliatelle // Terraform output key
@@ -225,7 +228,17 @@ func validateOutput(j *journal.Deployment, cloud string, name Stage, raw json.Ra
 		if jsonv2.Unmarshal(entry.Cluster, &expected) != nil || expected.Name == "" {
 			return out, fmt.Errorf("%w: journal has no expected cluster", ErrStage)
 		}
-		return out, validateWorkerOutput(cloud, name, expected, entry.Identifiers, out)
+		if err := validateWorkerOutput(cloud, name, expected, entry.Identifiers, out); err != nil {
+			return out, err
+		}
+		if name == Deployment && len(entry.Setup) != 0 {
+			var setup setupRecord
+			if jsonv2.Unmarshal(entry.Setup, &setup, jsonv2.RejectUnknownMembers(true)) != nil || setup.Status != "applied" ||
+				setup.NamespaceUID == "" || out.Namespace.UID != setup.NamespaceUID || out.Namespace.Name != setup.Namespace ||
+				out.Namespace.Owned == nil || *out.Namespace.Owned != setup.NamespaceOwned {
+				return out, fmt.Errorf("%w: hosting namespace does not match the Kubernetes setup checkpoint", ErrStage)
+			}
+		}
 	}
 	return out, nil
 }

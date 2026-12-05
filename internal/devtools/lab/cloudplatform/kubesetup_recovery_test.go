@@ -62,7 +62,8 @@ func TestUnitWorkerSetupRecoversASecretCreatedBeforeItsUIDWasRecorded(t *testing
 		t.Fatal(err)
 	}
 	api := &setupRecoveryAPI{
-		namespaceUID: "namespace-original",
+		namespaceUID:       "namespace-original",
+		lostCreateResponse: "pool-key",
 		secrets: map[string]kube.ObjectMetadata{
 			"unrelated": {Name: "unrelated", Namespace: "test-workers", UID: "unrelated-uid", ResourceVersion: "1"},
 		},
@@ -141,10 +142,11 @@ func recordedSetup(ctx context.Context, t *testing.T, state runstate.Run, cloud 
 }
 
 type setupRecoveryAPI struct {
-	namespaceUID string
-	secrets      map[string]kube.ObjectMetadata
-	deleted      []string
-	beforeCreate func(setupDocument) error
+	namespaceUID       string
+	lostCreateResponse string
+	secrets            map[string]kube.ObjectMetadata
+	deleted            []string
+	beforeCreate       func(setupDocument) error
 }
 
 func (a *setupRecoveryAPI) answer(spec command.Spec, body []byte) (string, error) {
@@ -183,7 +185,7 @@ func (a *setupRecoveryAPI) create(body []byte) (string, error) {
 	name := doc.Metadata.Name
 	created := kube.ObjectMetadata{Name: name, Namespace: doc.Metadata.Namespace, UID: name + "-uid", ResourceVersion: "3", Labels: doc.Metadata.Labels}
 	a.secrets[name] = created
-	if name == "pool-key" {
+	if name == a.lostCreateResponse {
 		return "", &command.ExitError{Code: 1}
 	}
 	return setupMetadataJSON(created)
