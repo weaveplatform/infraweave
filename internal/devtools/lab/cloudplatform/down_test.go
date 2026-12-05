@@ -19,6 +19,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
+	"github.com/weaveplatform/infraweave/internal/platform/labcoverage"
 	"github.com/weaveplatform/infraweave/test/lab/evidence"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 	"github.com/weaveplatform/infraweave/test/repofiles"
@@ -258,6 +259,116 @@ func TestUnitReplacementRunnerResumesAfterTheHostAPIHasBeenDestroyed(t *testing.
 	if after, err := repofiles.Read(t, record); err != nil || !bytes.Equal(before, after) {
 		t.Fatalf("final cleanup check replaced the verified receipt: %v", err)
 	}
+}
+
+func TestUnitReplacementWorkerDownCollectsAvailableCoverageBeforeDestroy(t *testing.T) {
+	ctx := t.Context()
+	bucket := &fixtureStateBucket{objects: make(map[string]fixtureStateObject)}
+	server := httptest.NewServer(bucket)
+	t.Cleanup(server.Close)
+	settings := testStateSettings(t, t.TempDir(), server.URL)
+	store, err := runstate.Open(ctx, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := journal.NewOwner()
+	state, err := store.Run(owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := suite.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected, err := catalog.Suite("workers-aws")
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := selected.PlatformCloud()
+	runner := make(workerTeardownRunner)
+	stages := WorkerStages{State: state, Repository: t.TempDir(), Revision: strings.Repeat("a", 40), Terraform: "terraform", RuntimeCoverage: true}
+	runner["git"] = &fixtureTerraform{t: t, revision: stages.Revision}
+	dir := t.TempDir()
+	snapshot := filepath.Join(dir, "coverage", host, "pod-uid")
+	providers := make(map[string]ReadbackProvider)
+	roots := seedWorkerTeardown(t, stages, selected, owner, bucket, runner, providers, func(root string) error {
+		if !labcoverage.Present(snapshot) {
+			return fmt.Errorf("%s destroy started before preserving controller coverage", root)
+		}
+		return nil
+	})
+	image := "ghcr.io/weaveplatform/infraweave-worker@sha256:" + strings.Repeat("b", 64)
+	if err := state.UpdateCloud(ctx, host, func(entry *journal.Cloud) error {
+		entry.Onboarding = nil
+		entry.Platform = json.RawMessage(`{"publicUrl":"https://platform.example.test","issuer":"https://dex.example.test"}`)
+		entry.Cluster = json.RawMessage(`{"name":"test-workers","owned":true,"endpoint":"https://kube.example.test",` +
+			`"caCertificate":"-----BEGIN CERTIFICATE-----\nZmFrZQ==\n-----END CERTIFICATE-----\n"}`)
+		entry.Controller = json.RawMessage(fmt.Sprintf(`{"namespace":"lab-workers","namespaceUid":"namespace-uid",`+
+			`"namespaceOwned":true,"release":"lab-controller","image":%q}`, image))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const hash = "0123456789abcdef0123456789abcdef"
+	archive := testControllerArchive(t, "covmeta."+hash, "covcounters."+hash+".1.2")
+	kubectl := &setupRunner{answer: func(spec command.Spec, _ []byte) (string, error) {
+		switch args := strings.Join(spec.Args[2:], " "); {
+		case strings.HasPrefix(args, "get namespace lab-workers "):
+			return fmt.Sprintf(`[{"name":"lab-workers","uid":"namespace-uid","resourceVersion":"1","labels":{%q:%q}}]`, journal.OwnerLabel, owner), nil
+		case strings.HasPrefix(args, "--namespace lab-workers get pods --selector "):
+			return fmt.Sprintf(`{"items":[{"metadata":{"name":"controller-0","namespace":"lab-workers","uid":"pod-uid",`+
+				`"labels":{"app.kubernetes.io/instance":"lab-controller","app.kubernetes.io/component":"worker-controller"}},`+
+				`"spec":{"containers":[{"name":"worker-controller","image":%q}]}}]}`, image), nil
+		case args == "--namespace lab-workers exec pod/controller-0 --container worker-controller -- /usr/local/bin/infraweave worker-controller lab-coverage":
+			return archive, nil
+		case args == "--namespace lab-workers get pod controller-0 -o jsonpath={.metadata.uid}":
+			return "pod-uid\n", nil
+		default:
+			return "", fmt.Errorf("unexpected coverage command %q", args)
+		}
+	}}
+	replacement := New(Settings{
+		Repository: stages.Repository, State: settings,
+		Runner:    workerCleanupCommands{terraform: runner, kubectl: kubectl},
+		Providers: map[string]WorkerProvider{host: &recoveryWorkerProvider{}}, Local: &dockerservices.Platform{Root: "runner-dex"},
+	})
+	if err := replacement.RecoverReceipt(ctx, owner, dir); err != nil {
+		t.Fatal(err)
+	}
+	run := platform.Run{Suite: selected, Directory: dir, Owner: owner}
+	result, err := replacement.Down(ctx, run)
+	if !errors.Is(err, runstate.ErrMissing) || !strings.Contains(err.Error(), "read server coverage credential") ||
+		!result.Passed || !result.PrivateInputsRemoved || result.Error != "" {
+		t.Fatalf("missing server coverage should fail the suite and still verify cleanup: %+v, %v", result, err)
+	}
+	if !labcoverage.Present(snapshot) || labcoverage.Present(filepath.Join(dir, "coverage", "server")) {
+		t.Fatal("cleanup did not keep just the available controller snapshot")
+	}
+	for name, fixture := range roots {
+		if fixture.destroys != 1 {
+			t.Errorf("%s was destroyed %d times, want one", name, fixture.destroys)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, evidence.Directory, "cloud-readback.json")); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := state.LoadJournal(ctx); !errors.Is(err, runstate.ErrMissing) {
+		t.Fatalf("verified cleanup retained the private journal: %v", err)
+	}
+	if again, err := replacement.Down(ctx, run); err != nil || !again.Passed || len(again.Clouds) != 1 {
+		t.Fatalf("cleanup retry lost the verified result: %+v, %v", again, err)
+	}
+}
+
+type workerCleanupCommands struct {
+	terraform, kubectl command.Runner
+}
+
+func (c workerCleanupCommands) Start(spec command.Spec) (command.Process, error) {
+	if spec.Path == "kubectl" {
+		return c.kubectl.Start(spec) //nolint:wrapcheck // preserve the fake command's exit status
+	}
+	return c.terraform.Start(spec) //nolint:wrapcheck // preserve the fake command's exit status
 }
 
 type recoveryWorkerProvider struct {
