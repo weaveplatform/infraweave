@@ -119,7 +119,7 @@ func TestUnitRetireReportsLockLeftByAnInterruptedPlan(t *testing.T) {
 	err = run.Retire(t.Context(), func(context.Context, *journal.Deployment) error {
 		t.Fatal("provider verification ran while Terraform held a lock")
 		return nil
-	})
+	}, nil)
 	if !errors.Is(err, ErrTeardown) || !strings.Contains(err.Error(), "--unlock=aws/cluster="+firstLockID) {
 		t.Fatalf("retire did not report the pending root lock: %v", err)
 	}

@@ -2,6 +2,7 @@ package cloudplatform
 
 import (
 	"context"
+	"encoding/json"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/cloudplatform/runstate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/test/lab/evidence"
 )
@@ -57,11 +59,39 @@ var ErrReadback = errors.New("cloud teardown readback failed")
 // Retire verifies cloud cleanup, publishes redacted readback and retires
 // the state for a worker run. The Terraform stages must already be down.
 func (w WorkerStages) Retire(ctx context.Context, providers map[string]ReadbackProvider) error {
-	if err := w.State.Retire(ctx, func(ctx context.Context, j *journal.Deployment) error {
-		report, err := readClouds(ctx, j, providers)
-		return errors.Join(err, evidence.Publish(w.Directory, "cloud-readback.json", report, j.Redactor()))
-	}); err != nil {
+	if err := retireWithReadback(ctx, w.State, w.Directory, providers); err != nil {
 		return fmt.Errorf("retire worker run: %w", err)
+	}
+	return nil
+}
+
+func retireWithReadback(ctx context.Context, state runstate.Run, directory string, providers map[string]ReadbackProvider) error {
+	const file = "cloud-readback.json"
+	err := state.Retire(ctx, func(ctx context.Context, j *journal.Deployment) error {
+		report, err := readClouds(ctx, j, providers)
+		if err != nil {
+			return errors.Join(err, evidence.Publish(directory, file, report, j.Redactor()))
+		}
+		redactor := j.Redactor()
+		for _, cloud := range report {
+			for i := range cloud.Scheduled {
+				cloud.Scheduled[i].ID = redactor.Scrub(cloud.Scheduled[i].ID)
+			}
+		}
+		redacted, err := json.Marshal(report)
+		if err != nil {
+			return fmt.Errorf("encode provider readback: %w", err)
+		}
+		j.TeardownReadback = redacted
+		return nil
+	}, func(j *journal.Deployment) error {
+		if len(j.TeardownReadback) == 0 {
+			return nil
+		}
+		return evidence.Publish(directory, file, j.TeardownReadback, nil) //nolint:wrapcheck // Publish names the evidence file
+	})
+	if err != nil {
+		return fmt.Errorf("finish cloud state retirement: %w", err)
 	}
 	return nil
 }

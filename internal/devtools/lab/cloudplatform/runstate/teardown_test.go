@@ -104,13 +104,13 @@ func TestUnitHostCredentialSurvivesRunnerLossUntilVerifiedTeardown(t *testing.T)
 		t.Fatalf("another attempt overwrote the recovery credential: %v", err)
 	}
 	blocked := errors.New("provider reports resources remain")
-	if err := resumed.Retire(t.Context(), func(context.Context, *journal.Deployment) error { return blocked }); !errors.Is(err, blocked) {
+	if err := resumed.Retire(t.Context(), func(context.Context, *journal.Deployment) error { return blocked }, nil); !errors.Is(err, blocked) {
 		t.Fatalf("credential retirement skipped provider verification: %v", err)
 	}
 	if got, err := root.LoadHostCredential(t.Context()); err != nil || got != want {
 		t.Fatalf("recovery credential missing or changed after interruption: %v", err)
 	}
-	if err := resumed.Retire(t.Context(), func(context.Context, *journal.Deployment) error { return nil }); err != nil {
+	if err := resumed.Retire(t.Context(), func(context.Context, *journal.Deployment) error { return nil }, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := client.deleted; !slices.Equal(got, []string{root.prefix + hostCredentialFile, resumed.prefix() + journal.File}) {
@@ -135,7 +135,7 @@ func TestUnitRetirementRequiresReadbackAndResumesAfterAnInterruptedDelete(t *tes
 	client.values[root.stateKey()] = object{tag: `"state"`}
 	client.values[inputKey] = object{tag: `"inputs"`}
 	unknown := errors.New("provider readback unknown")
-	if err := run.Retire(t.Context(), func(context.Context, *journal.Deployment) error { return unknown }); !errors.Is(err, unknown) {
+	if err := run.Retire(t.Context(), func(context.Context, *journal.Deployment) error { return unknown }, nil); !errors.Is(err, unknown) {
 		t.Fatalf("expected failed provider readback: %v", err)
 	}
 	if got := len(client.deleted); got != 0 {
@@ -146,7 +146,7 @@ func TestUnitRetirementRequiresReadbackAndResumesAfterAnInterruptedDelete(t *tes
 	if err := run.Retire(t.Context(), func(context.Context, *journal.Deployment) error {
 		t.Fatal("provider verification ran while Terraform was locked")
 		return nil
-	}); !errors.Is(err, ErrTeardown) {
+	}, nil); !errors.Is(err, ErrTeardown) {
 		t.Fatalf("locked state should remain recoverable: %v", err)
 	}
 	delete(client.values, lockKey)
@@ -156,7 +156,7 @@ func TestUnitRetirementRequiresReadbackAndResumesAfterAnInterruptedDelete(t *tes
 			return fmt.Errorf("unexpected journal")
 		}
 		return nil
-	})
+	}, nil)
 	if !errors.Is(err, ErrRecovery) || len(client.deleted) != 2 {
 		t.Fatalf("expected both state objects and then a failed journal delete, got %v, %v", client.deleted, err)
 	}
@@ -165,10 +165,10 @@ func TestUnitRetirementRequiresReadbackAndResumesAfterAnInterruptedDelete(t *tes
 		t.Fatal(err)
 	}
 	client.rejectDelete = ""
-	if err := resumed.Retire(t.Context(), nil); err != nil {
+	if err := resumed.Retire(t.Context(), nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := resumed.Retire(t.Context(), nil); err != nil {
+	if err := resumed.Retire(t.Context(), nil, nil); err != nil {
 		t.Fatalf("retiring an already retired run failed: %v", err)
 	}
 	if slices.Contains(client.deleted, other) || client.deleted[len(client.deleted)-1] != journalKey {
@@ -195,7 +195,7 @@ func TestUnitRetirementKeepsTheJournalWhenARecoveryObjectAppears(t *testing.T) {
 			client.values[inputsKey] = object{tag: `"inputs"`}
 		}
 	}
-	if err := run.Retire(t.Context(), func(context.Context, *journal.Deployment) error { return nil }); !errors.Is(err, ErrChanged) {
+	if err := run.Retire(t.Context(), func(context.Context, *journal.Deployment) error { return nil }, nil); !errors.Is(err, ErrChanged) {
 		t.Fatalf("expected retirement to detect a late recovery object: %v", err)
 	}
 	value, _, err := run.LoadJournal(t.Context())
@@ -207,7 +207,7 @@ func TestUnitRetirementKeepsTheJournalWhenARecoveryObjectAppears(t *testing.T) {
 		t.Fatal(err)
 	}
 	client.beforeDelete = nil
-	if err := resumed.Retire(t.Context(), nil); err != nil {
+	if err := resumed.Retire(t.Context(), nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(client.deleted, []string{stateKey, inputsKey, journalKey}) {
@@ -241,7 +241,7 @@ func TestUnitRetirementRequiresEveryRootAndADurableVerificationCheckpoint(t *tes
 			if err := run.Retire(t.Context(), func(context.Context, *journal.Deployment) error {
 				t.Fatal("provider readback started without all root records")
 				return nil
-			}); !errors.Is(err, tc.want) || len(client.deleted) != 0 {
+			}, nil); !errors.Is(err, tc.want) || len(client.deleted) != 0 {
 				t.Fatalf("teardown changed an unsettled run: %v", err)
 			}
 		})
@@ -257,11 +257,11 @@ func TestUnitRetirementRequiresEveryRootAndADurableVerificationCheckpoint(t *tes
 			t.Fatal(err)
 		}
 		client.values[root.stateKey()] = object{tag: `"state"`}
-		if err := run.Retire(t.Context(), nil); !errors.Is(err, ErrTeardown) {
+		if err := run.Retire(t.Context(), nil, nil); !errors.Is(err, ErrTeardown) {
 			t.Fatalf("retired a run without provider readback: %v", err)
 		}
 		client.reject = run.prefix() + journal.File
-		if err := run.Retire(t.Context(), func(context.Context, *journal.Deployment) error { return nil }); !errors.Is(err, ErrRecovery) || len(client.deleted) != 0 {
+		if err := run.Retire(t.Context(), func(context.Context, *journal.Deployment) error { return nil }, nil); !errors.Is(err, ErrRecovery) || len(client.deleted) != 0 {
 			t.Fatalf("retirement deleted recovery data before saving provider proof: %v", err)
 		}
 		value, _, err := run.LoadJournal(t.Context())
@@ -301,7 +301,7 @@ func TestUnitRetirementRequiresACompleteTaggedListing(t *testing.T) {
 			err := run.Retire(t.Context(), func(context.Context, *journal.Deployment) error {
 				t.Fatal("started provider readback with uncertain state")
 				return nil
-			})
+			}, nil)
 			if !errors.Is(err, want) || len(client.deleted) != 0 {
 				t.Fatalf("retirement did not protect recovery objects: %v", err)
 			}
@@ -325,7 +325,7 @@ func TestUnitRecoveryRequiresAnAuthenticatedListingWhenJournalReadIsDenied(t *te
 	if _, _, err := run.LoadJournal(t.Context()); !errors.Is(err, ErrMissing) {
 		t.Fatalf("authenticated listing did not establish the journal's absence: %v", err)
 	}
-	if err := run.Retire(t.Context(), nil); !errors.Is(err, ErrTeardown) || len(client.deleted) != 0 {
+	if err := run.Retire(t.Context(), nil, nil); !errors.Is(err, ErrTeardown) || len(client.deleted) != 0 {
 		t.Fatalf("missing journal let teardown abandon or delete live state: %v", err)
 	}
 }

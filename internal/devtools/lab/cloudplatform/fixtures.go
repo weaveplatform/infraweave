@@ -120,7 +120,7 @@ func (f FixtureStages) Apply(ctx context.Context, values Variables, bound time.D
 func (f FixtureStages) Down(ctx context.Context) error {
 	j, root, stage, err := f.stage(ctx)
 	if errors.Is(err, runstate.ErrMissing) {
-		return f.State.Retire(ctx, nil) //nolint:wrapcheck // the state error identifies the failed retirement
+		return f.State.Retire(ctx, nil, nil) //nolint:wrapcheck // the state error identifies the failed retirement
 	}
 	if err != nil {
 		return err
@@ -144,10 +144,7 @@ func (f FixtureStages) Down(ctx context.Context) error {
 			return fmt.Errorf("destroy fixture: %w", err)
 		}
 	}
-	if err := f.State.Retire(ctx, func(ctx context.Context, current *journal.Deployment) error {
-		report, err := readClouds(ctx, current, f.Providers)
-		return errors.Join(err, evidence.Publish(f.Directory, "cloud-readback.json", report, current.Redactor()))
-	}); err != nil {
+	if err := retireWithReadback(ctx, f.State, f.Directory, f.Providers); err != nil {
 		return fmt.Errorf("retire fixture: %w", err)
 	}
 	return nil

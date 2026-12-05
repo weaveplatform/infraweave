@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -57,7 +58,12 @@ func verifyFixtureRecovery(t *testing.T, wantFailure error) {
 	ids := map[string]string{"account_id": account, "region": "eu-north-1"}
 	bucket := &fixtureStateBucket{objects: make(map[string]fixtureStateObject)}
 	directory := t.TempDir()
+	var interruptRetirement atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if interruptRetirement.Load() && r.Method == http.MethodDelete && strings.HasSuffix(r.URL.Path, "/"+journal.File) {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
 		if r.Method == http.MethodPut && r.Header.Get("If-None-Match") == "*" && strings.HasSuffix(r.URL.Path, "/"+journal.File) {
 			receipt, err := journal.Read(directory)
 			if err != nil || receipt.Owner != owner || receipt.Suite != suite || receipt.Platform != cloud || receipt.State == nil {
@@ -186,6 +192,26 @@ func verifyFixtureRecovery(t *testing.T, wantFailure error) {
 	}
 	provider.err = nil
 	provider.states = map[string]DeletionState{keyARN: Scheduled}
+	blocked := resumed
+	blocked.Directory = t.TempDir()
+	if err := os.WriteFile(filepath.Join(blocked.Directory, evidence.Directory), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := blocked.Down(ctx); !errors.Is(err, runstate.ErrTeardown) || len(bucket.deletions()) != 0 {
+		t.Fatalf("unwritable evidence must preserve recovery records: %v", err)
+	}
+	verified, _, err := replacement.LoadJournal(ctx)
+	if err != nil || !verified.TeardownVerified || bytes.Contains(verified.TeardownReadback, []byte(account)) ||
+		!bytes.Contains(verified.TeardownReadback, []byte("[account_id]")) {
+		t.Fatalf("verified readback was not stored in redacted form: %v", err)
+	}
+	resumed.Providers = nil
+	interruptRetirement.Store(true)
+	if err := resumed.Down(ctx); !errors.Is(err, runstate.ErrRecovery) {
+		t.Fatalf("expected the runner to stop after recording provider readback: %v", err)
+	}
+	interruptRetirement.Store(false)
+	resumed.Directory = t.TempDir()
 	if err := resumed.Down(ctx); err != nil {
 		t.Fatal(err)
 	}

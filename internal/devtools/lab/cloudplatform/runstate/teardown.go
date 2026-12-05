@@ -73,9 +73,9 @@ func (r Root) destroyAttempt(ctx context.Context, stage *terraform.Stage, bound 
 }
 
 // Retire removes the current recovery objects after every root is down and
-// verify confirms provider readback. It persists the proof before removing
-// any objects and retires the journal last so a retry can finish the work.
-func (r Run) Retire(ctx context.Context, verify func(context.Context, *journal.Deployment) error) error {
+// verify confirms provider readback. It checkpoints the proof before publish
+// writes it locally, and retires the journal last so a retry can finish the work.
+func (r Run) Retire(ctx context.Context, verify func(context.Context, *journal.Deployment) error, publish func(*journal.Deployment) error) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	j, tag, err := r.LoadJournal(ctx)
@@ -103,6 +103,11 @@ func (r Run) Retire(ctx context.Context, verify func(context.Context, *journal.D
 		tag, err = r.PutJournal(ctx, j, tag)
 		if err != nil {
 			return err
+		}
+	}
+	if publish != nil {
+		if err := publish(j); err != nil {
+			return fmt.Errorf("%w: publish provider readback: %w", ErrTeardown, err)
 		}
 	}
 	return r.retireObjects(ctx, allowed, tag)

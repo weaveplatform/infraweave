@@ -474,7 +474,8 @@ uses the Terraform executable recorded in the receipt. Pass `--terraform` if
 the replacement runner has it at a different path. Cloud runs reject ignored
 files that Terraform would automatically load from their roots, and take
 variables from their private run inputs. The run checks provider readback
-before retiring its state and journal.
+and saves the redacted report in its private journal before removing state.
+A replacement runner can restore the report if retirement was interrupted.
 
 If Terraform died while holding a state lock, `down` reports its cloud,
 root and lock ID. Confirm the original Terraform process has stopped,

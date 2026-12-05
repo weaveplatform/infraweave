@@ -92,6 +92,8 @@ type Deployment struct {
 	State *StateLocation `json:"state,omitempty"`
 	// TeardownVerified allows retirement to resume after a runner failure.
 	TeardownVerified bool `json:"teardownVerified,omitempty"`
+	// TeardownReadback is the redacted provider report retained until retirement.
+	TeardownReadback json.RawMessage `json:"teardownReadback,omitempty"`
 }
 
 // StateLocation identifies the remote backend without recording credentials.
