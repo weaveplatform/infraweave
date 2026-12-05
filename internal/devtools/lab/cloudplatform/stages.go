@@ -174,6 +174,13 @@ func (w WorkerStages) Destroy(ctx context.Context, cloud string, name Stage) (te
 	if err != nil {
 		return terraform.Destroyed{}, err
 	}
+	if name == Host {
+		stage.BeforeDestroy = func(ctx context.Context, resources []terraform.Resource) error {
+			return w.State.UpdateCloud(ctx, cloud, func(entry *journal.Cloud) error {
+				return checkpointReadbackResources(j, entry, resources)
+			})
+		}
+	}
 	result, err := root.Destroy(ctx, stage, time.Duration(j.CleanupSeconds)*time.Second)
 	if err != nil {
 		return result, fmt.Errorf("destroy worker stage: %w", err)

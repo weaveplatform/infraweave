@@ -116,7 +116,7 @@ func (f FixtureStages) Down(ctx context.Context) error {
 		}
 		stage.BeforeDestroy = func(ctx context.Context, resources []terraform.Resource) error {
 			return f.State.UpdateCloud(ctx, j.Platform, func(entry *journal.Cloud) error {
-				return checkpointFixtureResources(j, entry, resources)
+				return checkpointReadbackResources(j, entry, resources)
 			})
 		}
 		if _, err := root.Destroy(ctx, stage, time.Duration(j.CleanupSeconds)*time.Second); err != nil {

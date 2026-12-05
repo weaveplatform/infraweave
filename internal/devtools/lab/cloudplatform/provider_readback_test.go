@@ -269,9 +269,11 @@ func TestUnitWorkerReadbackRecognizesTheDeployedStorageAccounts(t *testing.T) {
 	const awsID = "arn:aws:s3:::iwlab-1234567890-123456789012-eu-north-1"
 	const sub = "97507e1c-12ad-4826-bc44-6d043bd32889"
 	const azureID = "/subscriptions/" + sub + "/resourceGroups/lab_group/providers/Microsoft.Storage/storageAccounts/iwp1234567890abcdef"
+	const googleID = "projects/_/buckets/lab-project-iw-01234567"
 	runner := &replyRunner{t: t, replies: []probeReply{
 		{"aws s3api get-bucket-tagging --region eu-north-1 --bucket iwlab-1234567890-123456789012-eu-north-1 --expected-bucket-owner 123456789012", `{"TagSet":[]}`, ""},
 		{"az resource show --subscription " + sub + " --ids " + azureID, `{"id":"` + azureID + `"}`, ""},
+		{"gcloud storage buckets describe gs://lab-project-iw-01234567 --raw --project lab-project", `{"name":"lab-project-iw-01234567","projectNumber":"111222333444"}`, ""},
 	}}
 	for _, tc := range []struct {
 		provider cloudplatform.ReadbackProvider
@@ -280,11 +282,15 @@ func TestUnitWorkerReadbackRecognizesTheDeployedStorageAccounts(t *testing.T) {
 	}{
 		{aws.Provider{Runner: runner}, map[string]string{"region": "eu-north-1", "account_id": "123456789012"}, "s3:bucket", awsID},
 		{azure.Provider{Runner: runner}, map[string]string{"subscription_id": sub}, "Microsoft.Storage/storageAccounts", azureID},
+		{google.Provider{Runner: runner}, map[string]string{"project_id": "lab-project", "project_number": "111222333444"}, "storage:bucket", googleID},
 	} {
 		state, err := tc.provider.ResourceState(t.Context(), tc.ids, tc.kind, tc.id)
 		if err != nil || state != cloudplatform.Present {
 			t.Fatalf("%s readback = %q, %v", tc.kind, state, err)
 		}
+	}
+	if _, err := (google.Provider{Runner: runner}).ResourceState(t.Context(), map[string]string{"project_id": "other-project"}, "storage:bucket", googleID); err == nil {
+		t.Fatal("accepted a host bucket outside the recorded project")
 	}
 	if len(runner.replies) != 0 {
 		t.Fatal("readback omitted a deployed object store")

@@ -58,7 +58,7 @@ output "platform" {
 output "inventory" {
   value = concat(
     [for r in [
-      { kind = "bucket", id = google_storage_bucket.objectstore.name },
+      { kind = "storage:bucket", id = "projects/_/buckets/${google_storage_bucket.objectstore.name}" },
       { kind = "custom-role", id = google_project_iam_custom_role.objectstore.id },
       { kind = "kms-crypto-key", id = google_kms_crypto_key.kek.id },
       { kind = "kms-crypto-key", id = google_kms_crypto_key.signing.id },

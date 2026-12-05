@@ -132,8 +132,10 @@ Every exit path collects coverage, destroys each worker `deployment/`,
 removes its Kubernetes setup, then destroys its `cluster/` stage. Once
 every pool has detached, the run offboards the tenants and destroys the
 hosting cloud deployment. Provider readback searches by owner tag or label
-and directly checks worker clusters and unlabelled resources that need
-separate queries. `cloud-readback.json` records remaining resources and
+and directly checks worker clusters and resources that require separate
+queries. Before destroying a host, the lab checkpoints storage, key, and
+AWS ingress IDs from Terraform state, including after an interrupted apply
+with no outputs. `cloud-readback.json` records remaining resources and
 confirmed scheduled deletions after redaction.
 
 Kubernetes setup records the intended objects before creation and their

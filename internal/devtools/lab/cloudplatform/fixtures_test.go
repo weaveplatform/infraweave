@@ -69,7 +69,7 @@ func verifyFixtureRecovery(t *testing.T, interrupted bool) {
 	provider := &fakeReadback{found: []string{keyARN}}
 	runner := &fixtureTerraform{
 		t: t, revision: strings.Repeat("b", 40), stateKey: stateKey, keyARN: keyARN, owner: owner,
-		output: fmt.Sprintf(`{%q:%q}`, outputName, keyARN),
+		outputs: map[string]string{"test_environment": fmt.Sprintf(`{%q:%q}`, outputName, keyARN)},
 	}
 	runner.apply = func() error {
 		current, _, err := state.LoadJournal(ctx)
@@ -165,7 +165,7 @@ func verifyFixtureRecovery(t *testing.T, interrupted bool) {
 type fixtureTerraform struct {
 	t                                 *testing.T
 	revision, stateKey, keyARN, owner string
-	output                            string
+	outputs                           map[string]string
 	apply                             func() error
 	beforeDestroy                     func(string) error
 	destroys                          int
@@ -206,7 +206,12 @@ func (f *fixtureTerraform) run(spec command.Spec) error {
 	case "apply":
 		return f.apply()
 	case "output":
-		_, err := io.WriteString(spec.Stdout, f.output)
+		name := spec.Args[len(spec.Args)-1]
+		out, ok := f.outputs[name]
+		if !ok {
+			return fmt.Errorf("unexpected Terraform output %s", name)
+		}
+		_, err := io.WriteString(spec.Stdout, out)
 		return err
 	case "state":
 		if f.destroys > 0 {
@@ -215,8 +220,12 @@ func (f *fixtureTerraform) run(spec command.Spec) error {
 		_, err := fmt.Fprintln(spec.Stdout, "aws_kms_key.signing")
 		return err
 	case "show":
-		_, err := fmt.Fprintf(spec.Stdout, `{"values":{"root_module":{"resources":[{"mode":"managed","type":"aws_kms_key","values":{"arn":%q,"tags":{%q:%q}}}]}}}`,
-			f.keyARN, journal.OwnerLabel, f.owner)
+		kind := "terraform_data"
+		if f.keyARN != "" {
+			kind = "aws_kms_key"
+		}
+		_, err := fmt.Fprintf(spec.Stdout, `{"values":{"root_module":{"resources":[{"mode":"managed","type":%q,"values":{"arn":%q,"tags":{%q:%q}}}]}}}`,
+			kind, f.keyARN, journal.OwnerLabel, f.owner)
 		return err
 	case "destroy":
 		if err := f.beforeDestroy(fixtureArg(f.t, spec.Args, "-var-file=")); err != nil {

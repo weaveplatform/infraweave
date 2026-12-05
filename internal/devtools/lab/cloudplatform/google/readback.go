@@ -19,8 +19,9 @@ var (
 	googleMissing = regexp.MustCompile(`(?m)^ERROR: \(gcloud\.[^)]+\) (?:NOT_FOUND:|(?:ResponseError|HTTPError): (?:code=)?404\b)`)
 	resourcePart  = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_-]{0,62}$`)
 	fixtureBucket = regexp.MustCompile(`^iw-obj-[a-f0-9]{32}$`)
+	hostBucket    = regexp.MustCompile(`^[a-f0-9]{8}$`)
 	bucketMissing = regexp.MustCompile(
-		`(?m)^ERROR: \(gcloud\.storage\.buckets\.describe\) (?:gs://iw-obj-[a-f0-9]{32} not found: 404\.$|NOT_FOUND:|(?:ResponseError|HTTPError): (?:code=)?404\b)`,
+		`(?m)^ERROR: \(gcloud\.storage\.buckets\.describe\) (?:gs://[a-z0-9-]+ not found: 404\.$|NOT_FOUND:|(?:ResponseError|HTTPError): (?:code=)?404\b)`,
 	)
 )
 
@@ -61,8 +62,10 @@ func (p Provider) ResourceState(ctx context.Context, ids map[string]string, kind
 	switch kind {
 	case "storage:bucket":
 		name, ok := strings.CutPrefix(id, "projects/_/buckets/")
-		if !ok || !fixtureBucket.MatchString(name) {
-			return "", fmt.Errorf("%w: malformed Cloud Storage fixture bucket ID", cloudcli.ErrReply)
+		suffix, scoped := strings.CutPrefix(name, project+"-iw-")
+		hostMatches := scoped && projectID.MatchString(project) && hostBucket.MatchString(suffix)
+		if !ok || (!fixtureBucket.MatchString(name) && !hostMatches) {
+			return "", fmt.Errorf("%w: malformed Cloud Storage lab bucket ID", cloudcli.ErrReply)
 		}
 		return p.bucketState(ctx, ids, name)
 	case "kms-crypto-key":
