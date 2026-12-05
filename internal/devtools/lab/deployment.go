@@ -11,13 +11,12 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform"
-	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/lab/evidence"
+	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -35,8 +34,8 @@ func setting(cmd *cobra.Command, name, key, usage string) {
 const platformValues = "Values: containers provisions nothing, and testcontainers starts what each\n" +
 	"scenario needs; dockerservices applies Terraform-owned PostgreSQL, RustFS and TLS\n" +
 	"Gitea on the runner's Docker; kubecluster applies those services and a k3s\n" +
-	"cluster beside them. vcs provisions the selected provider through run vcs\n" +
-	"--provider. aws, azure, google and multicloud require the managed-cloud lab.\n"
+	"cluster beside them. vcs, aws, azure, google and multicloud are platforms a suite\n" +
+	"file may name that this build does not provide yet, and are refused.\n"
 
 // dockerServicesFlags adds the dockerservices and kubecluster platforms'
 // settings to cmd.
@@ -176,9 +175,6 @@ func (t tools) up(cmd *cobra.Command, name string) error {
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrDeployment, err)
 	}
-	if s.Target == suite.TargetDeployed && s.Platform == suite.PlatformDockerServices {
-		return fmt.Errorf("%w: use infraweave-lab run %s to keep its TLS ingress running through cleanup", ErrDeployment, s.Name)
-	}
 	r := platform.Run{
 		Suite: s, Platform: suite.Platform(c.Run.Platform), Owner: journal.NewOwner(),
 		Progress: evidence.NewProgress(cmd.ErrOrStderr(), &evidence.Redactor{}),
@@ -210,20 +206,20 @@ func (t tools) up(cmd *cobra.Command, name string) error {
 // provision runs Preflight, Up and Attach and writes the manifest. After a
 // failure once Up has provisioned anything it retains the diagnostics and
 // removes the deployment.
-func provision(ctx context.Context, p platform.Platform, r platform.Run) (deployment.Deployment, error) {
+func provision(ctx context.Context, p platform.Platform, r platform.Run) (deps.Deployment, error) {
 	if _, err := p.Preflight(ctx, r); err != nil {
-		return deployment.Deployment{}, fmt.Errorf("preflight: %w", err)
+		return deps.Deployment{}, fmt.Errorf("preflight: %w", err)
 	}
 	j, err := p.Up(ctx, r)
 	if j.Owner == "" && err == nil {
-		return deployment.Deployment{}, fmt.Errorf("%w: platform %s provisions nothing; its scenarios start their own dependencies", ErrDeployment, r.Platform)
+		return deps.Deployment{}, fmt.Errorf("%w: platform %s provisions nothing; its scenarios start their own dependencies", ErrDeployment, r.Platform)
 	}
-	var d deployment.Deployment
+	var d deps.Deployment
 	if err == nil {
 		d, err = p.Attach(ctx, j)
 	}
 	if err == nil {
-		err = deployment.WriteDeployment(filepath.Join(r.Directory, scenario.ManifestFile), &d)
+		err = deps.WriteDeployment(filepath.Join(r.Directory, scenario.ManifestFile), &d)
 	}
 	if err != nil && j.Owner == r.Owner {
 		cleanup := context.WithoutCancel(ctx)
@@ -232,15 +228,16 @@ func provision(ctx context.Context, p platform.Platform, r platform.Run) (deploy
 		err = errors.Join(err, downErr)
 	}
 	if err != nil {
-		return deployment.Deployment{}, fmt.Errorf("up: %w", err)
+		return deps.Deployment{}, fmt.Errorf("up: %w", err)
 	}
 	return d, nil
 }
 
 // deployed returns the platform and the run of the deployment in the
 // directory the settings of cmd name: the journal there must be a local
-// platform's. VCS runs record their provider before applying it. Other
-// platforms use the manifest and fall back to the Docker services cleanup.
+// platform's. The platform is the one its manifest names as having
+// deployed it; without a manifest, as after a failed up, it is
+// dockerservices, whose cleanup is kubecluster's too.
 func (t tools) deployed(cmd *cobra.Command) (platform.Platform, platform.Run, error) {
 	c, err := load(cmd)
 	if err != nil {
@@ -264,22 +261,8 @@ func (t tools) deployed(cmd *cobra.Command) (platform.Platform, platform.Run, er
 	if err != nil {
 		return nil, platform.Run{}, err
 	}
-	progress := evidence.NewProgress(cmd.ErrOrStderr(), &evidence.Redactor{})
-	if j.Platform == string(suite.PlatformVCS) {
-		p, err := vcsplatform.New(vcsplatform.Settings{
-			Repository: root, Terraform: j.Terraform, Docker: c.Run.Docker, Go: t.goTool,
-			Local: dockerservices.New(c.Run.services(), root), Provider: j.Provider, Runner: t.commands, Env: t.environ(),
-		})
-		if err != nil {
-			return nil, platform.Run{}, fmt.Errorf("%w: %w", ErrDeployment, err)
-		}
-		return p, platform.Run{
-			Suite: suite.Suite{Name: j.Suite}, Owner: j.Owner, Platform: suite.PlatformVCS,
-			Directory: directory, Progress: progress,
-		}, nil
-	}
 	on := suite.PlatformDockerServices
-	if d, err := deployment.ReadDeployment(filepath.Join(directory, scenario.ManifestFile)); err == nil && d.DeployedOn != "" {
+	if d, err := deps.ReadDeployment(filepath.Join(directory, scenario.ManifestFile)); err == nil && d.DeployedOn != "" {
 		on = d.DeployedOn
 	}
 	p, err := t.platforms(c, root).Lookup(on)
@@ -288,7 +271,7 @@ func (t tools) deployed(cmd *cobra.Command) (platform.Platform, platform.Run, er
 	}
 	return p, platform.Run{
 		Platform: on, Directory: directory,
-		Progress: progress,
+		Progress: evidence.NewProgress(cmd.ErrOrStderr(), &evidence.Redactor{}),
 	}, nil
 }
 

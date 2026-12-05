@@ -11,11 +11,11 @@ import (
 	"github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 )
 
-// TestE2EAzureDevOpsLab runs the source contract against the vcs-lab
+// TestAccAzureDevOpsLab runs the source contract against the vcs-lab
 // job's repository on dev.azure.com, and checks that the token a run
 // borrows reads it and every other repository the integration reaches,
 // as Azure DevOps mints no narrower one.
-func TestE2EAzureDevOpsLab(t *testing.T) {
+func TestAccAzureDevOpsLab(t *testing.T) {
 	lab := sourcetest.LabEnv(t, labrepo.EnvHost, labrepo.EnvToken, labrepo.EnvNamespace,
 		labrepo.EnvRepository, labrepo.EnvOther)
 	in := integrationOf(lab.Host, lab.Token, lab.Namespace)

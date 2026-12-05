@@ -1,6 +1,5 @@
 module github.com/weaveplatform/infraweave
 
-// Module metadata change for the #1033 quality-gate proof.
 go 1.27.4
 
 tool (

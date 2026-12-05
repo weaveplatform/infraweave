@@ -9,16 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/cobra"
-
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/containers"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform"
 	"github.com/weaveplatform/infraweave/test/deps"
-	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -33,43 +29,6 @@ type services struct {
 }
 
 var errStep = errors.New("the platform step failed")
-
-func TestUnitDownRecoversTheVCSProviderFromTheJournal(t *testing.T) {
-	directory := t.TempDir()
-	j := &journal.Deployment{
-		Schema: journal.Schema, Owner: journal.NewOwner(), Suite: "vcs",
-		Platform: string(suite.PlatformVCS), Provider: "gitlab",
-	}
-	if err := journal.Write(directory, j); err != nil {
-		t.Fatal(err)
-	}
-	tl, _ := labTools(t, repository(t))
-	root := newRoot(tl)
-	args := []string{"down", "--directory", directory}
-	down, _, err := root.Find(args)
-	if err != nil {
-		t.Fatal(err)
-	}
-	down.RunE = func(cmd *cobra.Command, _ []string) error {
-		p, run, err := tl.deployed(cmd)
-		if _, ok := p.(*vcsplatform.Platform); err == nil && (!ok || run.Platform != suite.PlatformVCS ||
-			run.Owner != j.Owner || run.Directory != directory || run.Suite.Name != j.Suite) {
-			t.Errorf("recovered platform %T and run %+v", p, run)
-		}
-		return err
-	}
-	root.SetArgs(args)
-	if err := root.ExecuteContext(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	j.Provider = "unknown"
-	if err := journal.Write(directory, j); err != nil {
-		t.Fatal(err)
-	}
-	if _, stderr, exit := runWith(t, tl, args...); exit != 1 || !strings.Contains(stderr, `"unknown"`) {
-		t.Fatalf("down accepted an unknown provider: exit %d, %s", exit, stderr)
-	}
-}
 
 func (s *services) step(name string) error {
 	s.steps = append(s.steps, name)
@@ -92,12 +51,12 @@ func (s *services) Up(_ context.Context, r platform.Run) (journal.Deployment, er
 	return j, s.step("up")
 }
 
-func (s *services) Attach(_ context.Context, j journal.Deployment) (deployment.Deployment, error) {
+func (s *services) Attach(_ context.Context, j journal.Deployment) (deps.Deployment, error) {
 	return dockerservices.Manifest(dockerservices.Services{
 		Owner: j.Owner, Suite: j.Suite,
-		Postgres:    deployment.DeployedPostgres{Container: strings.Repeat("a", 64), DSN: "postgres://infraweave@127.0.0.1:5432/infraweave"},
-		ObjectStore: deployment.DeployedObjectStore{Container: strings.Repeat("b", 64), Endpoint: "http://127.0.0.1:9000"},
-		Gitea:       deployment.DeployedGitea{Container: strings.Repeat("c", 64), URL: "https://127.0.0.1:3000", CAFile: "/lab/pki/gitea-ca.pem"},
+		Postgres:    deps.DeployedPostgres{Container: strings.Repeat("a", 64), DSN: "postgres://infraweave@127.0.0.1:5432/infraweave"},
+		ObjectStore: deps.DeployedObjectStore{Container: strings.Repeat("b", 64), Endpoint: "http://127.0.0.1:9000"},
+		Gitea:       deps.DeployedGitea{Container: strings.Repeat("c", 64), URL: "https://127.0.0.1:3000", CAFile: "/lab/pki/gitea-ca.pem"},
 	}, suite.PlatformDockerServices), s.step("attach")
 }
 
@@ -135,7 +94,7 @@ func TestUnitUpWritesTheManifestAndDownRemovesIt(t *testing.T) {
 	if p.settings.Run.Root != "roots/services" || p.settings.Run.Terraform != "/bin/terraform" {
 		t.Errorf("settings %+v", p.settings.Run)
 	}
-	if _, err := deployment.ReadDeployment(filepath.Join(dir, scenario.ManifestFile)); err != nil && !errors.Is(err, deployment.ErrLab) {
+	if _, err := deps.ReadDeployment(filepath.Join(dir, scenario.ManifestFile)); err != nil && !errors.Is(err, deps.ErrLab) {
 		t.Errorf("acceptance.json: %v", err)
 	}
 	if p.run.Platform != suite.PlatformDockerServices || p.run.Directory != dir {

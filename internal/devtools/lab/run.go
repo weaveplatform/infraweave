@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -16,13 +15,12 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/containers"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/kubecluster"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/trace"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform"
-	"github.com/weaveplatform/infraweave/test/lab/evidence"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -31,8 +29,6 @@ import (
 type RunSettings struct {
 	// Platform runs the suite on another platform than its file names.
 	Platform string `mapstructure:"platform"`
-	// Provider selects the VCS suite's provider.
-	Provider string `mapstructure:"provider"`
 	// Tags narrows the suite's scenarios with a Cucumber tag expression.
 	Tags string `mapstructure:"tags"`
 	// Features are the feature files, relative to test/acceptance, the run
@@ -46,9 +42,7 @@ type RunSettings struct {
 	Plan string `mapstructure:"plan"`
 	// RecordFeatures records each feature's coverage apart and writes the
 	// run's feature map, features.json, into the run directory.
-	RecordFeatures bool     `mapstructure:"record-features"`
-	Packages       []string `mapstructure:"packages"`
-	Full           bool     `mapstructure:"full"`
+	RecordFeatures bool `mapstructure:"record-features"`
 	// Root is the Terraform root the dockerservices and kubecluster
 	// platforms apply; a relative path is relative to the repository, and
 	// empty is dockerservices.DefaultRoot.
@@ -148,11 +142,6 @@ func newRun(t tools) *cobra.Command {
 		"Default: the suite's platform.\n"+
 		"When: to run a containers suite's scenarios against Terraform-owned services,\n"+
 		"such as run core --platform dockerservices.")
-	cmd.Flags().String("provider", "", "")
-	setting("provider", "VCS provider to provision.\n"+
-		"Values: github, gitlab, bitbucket-cloud, bitbucket-dc, azure-devops.\n"+
-		"Default: none.\n"+
-		"When: required for run vcs on the vcs platform.")
 	cmd.Flags().String("tags", "", "")
 	setting("tags", "Cucumber tag expression that narrows the suite's scenarios: the run takes the\n"+
 		"scenarios that match both the suite's tags and this expression.\n"+
@@ -185,20 +174,11 @@ func newRun(t tools) *cobra.Command {
 		"When: in CI, to place the run under the runner's temporary directory; locally,\n"+
 		"to keep two runs' records side by side.")
 	cmd.Flags().String("plan", "", "")
-	setting("plan", "Plan file that selects this run's packages, feature files or suite.\n"+
-		"Values: the JSON file infraweave-lab plan printed.\n"+
-		"Default: none; run the complete suite.\n"+
-		"When: to run only the workload selected for a change.")
-	cmd.Flags().StringSlice("packages", nil, "")
-	setting("packages", "Packages of the native acceptance suite.\n"+
-		"Values: package patterns accepted by go test, comma-separated or repeated.\n"+
-		"Default: ./... unless a local plan narrows it.\n"+
-		"When: to override native package selection.")
-	cmd.Flags().Bool("full", false, "")
-	setting("full", "Run without test result caching and shuffle tests.\n"+
-		"Values: true or false.\n"+
-		"Default: false.\n"+
-		"When: for a local full run, including make gate.")
+	setting("plan", "Plan file whose acc section the native suite runs.\n"+
+		"Values: the JSON file infraweave-lab plan printed. Only a suite of kind\n"+
+		"packages takes it; an empty acc section prints \"nothing selected\" and exits 0.\n"+
+		"Default: none; the native suite runs every package.\n"+
+		"When: in CI, to run only the native packages a change selects.")
 	cmd.Flags().Bool("record-features", false, "")
 	setting("record-features", "Give each feature its own GOCOVERDIR and write features.json, the feature map,\n"+
 		"into the run directory, then merge the coverage into cover/accept.\n"+
@@ -232,7 +212,6 @@ func (t tools) run(cmd *cobra.Command, name string) error {
 	o := scenario.Options{
 		Suite: s, Platform: suite.Platform(c.Run.Platform), Tags: c.Run.Tags, Features: c.Run.Features,
 		FIPS: c.FIPS, Stress: c.Run.Stress, Environ: t.environ(), RecordFeatures: c.Run.RecordFeatures,
-		Packages: c.Run.Packages, Full: c.Run.Full,
 	}
 	if o.Platform == "" {
 		o.Platform = s.Platform
@@ -240,18 +219,24 @@ func (t tools) run(cmd *cobra.Command, name string) error {
 	if !slices.Contains(suite.Platforms, o.Platform) {
 		return fmt.Errorf("%w: platform %q is not one of %v", ErrRun, o.Platform, suite.Platforms)
 	}
-	run, err := applyRunPlan(c.Run.Plan, &o)
-	if err != nil {
-		return err
-	}
-	if !run {
-		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s: nothing selected\n", s.Name)
-		return nil
+	if c.Run.Plan != "" {
+		if s.Kind != suite.KindPackages {
+			return fmt.Errorf("%w: --plan selects the packages of a suite of kind %s, and %s runs features", ErrRun, suite.KindPackages, s.Name)
+		}
+		packages, reason, err := scenario.PlanPackages(c.Run.Plan)
+		if err != nil {
+			return fmt.Errorf("%w: %w", ErrRun, err)
+		}
+		if len(packages) == 0 {
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s: nothing selected: %s\n", s.Name, reason)
+			return nil
+		}
+		o.Packages = packages
 	}
 	if o.Root, err = repositoryRoot(t.dir); err != nil {
 		return err
 	}
-	p, err := t.suitePlatform(c, &o)
+	p, err := t.platforms(c, o.Root).Lookup(o.Platform)
 	if err != nil {
 		return fmt.Errorf("%w: suite %s: %w", ErrRun, s.Name, err)
 	}
@@ -270,94 +255,6 @@ func (t tools) run(cmd *cobra.Command, name string) error {
 		return fmt.Errorf("%s: %w", s.Name, err)
 	}
 	return nil
-}
-
-func (t tools) suitePlatform(c *Config, o *scenario.Options) (platform.Platform, error) {
-	if o.Suite.Platform == suite.PlatformVCS && o.Platform != suite.PlatformVCS {
-		return nil, fmt.Errorf("%w: run vcs uses the vcs platform and requires --provider", ErrRun)
-	}
-	if o.Platform != suite.PlatformVCS {
-		if c.Run.Provider != "" {
-			return nil, fmt.Errorf("%w: --provider is only for the vcs platform", ErrRun)
-		}
-		//nolint:wrapcheck // the caller adds the suite name to the registry's error
-		return t.platforms(c, o.Root).Lookup(o.Platform)
-	}
-	if o.Suite.Platform != suite.PlatformVCS {
-		return nil, fmt.Errorf("%w: the vcs platform runs the vcs suite", ErrRun)
-	}
-	if c.Run.Provider == "" {
-		return nil, fmt.Errorf("%w: --provider is required for the vcs platform", ErrRun)
-	}
-	p, err := vcsplatform.New(vcsplatform.Settings{
-		Repository: o.Root, Terraform: c.Run.Terraform, Docker: c.Run.Docker, Go: t.goTool,
-		Local: dockerservices.New(c.Run.services(), o.Root), Provider: c.Run.Provider, Runner: t.commands, Env: t.environ(),
-	})
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrRun, err)
-	}
-	tags := "@lab:" + c.Run.Provider
-	if o.Tags != "" {
-		tags += " and (" + o.Tags + ")"
-	}
-	o.Tags = tags
-	if len(o.Features) == 0 {
-		selected := o.Suite
-		selected.Tags = o.Tags
-		if o.Suite.Tags != "" {
-			selected.Tags = "(" + o.Suite.Tags + ") and (" + o.Tags + ")"
-		}
-		o.Features, err = plan.SuiteFeatures(o.Root, selected)
-		if err != nil {
-			return nil, fmt.Errorf("%w: %w", ErrRun, err)
-		}
-		// Source scenarios see the fixed history. Webhook and feedback
-		// scenarios then push new commits to the same repositories.
-		order := []string{"features/vcs/sources.feature", "features/vcs/webhooks.feature", "features/vcs/feedback.feature"}
-		sort.SliceStable(o.Features, func(i, j int) bool {
-			return featureOrder(order, o.Features[i]) < featureOrder(order, o.Features[j])
-		})
-	}
-	return p, nil
-}
-
-func featureOrder(order []string, feature string) int {
-	if i := slices.Index(order, feature); i >= 0 {
-		return i
-	}
-	return len(order)
-}
-
-func applyRunPlan(file string, o *scenario.Options) (bool, error) {
-	if file == "" || len(o.Packages) > 0 || len(o.Features) > 0 {
-		return true, nil
-	}
-	selection, err := plan.Read(file)
-	if err != nil {
-		return false, fmt.Errorf("%w: %w", ErrRun, err)
-	}
-	if selection.Everything != nil {
-		return true, nil
-	}
-	if o.Suite.Kind == suite.KindPackages {
-		packages, _, err := scenario.PlanPackages(file)
-		if err != nil {
-			return false, fmt.Errorf("%w: %w", ErrRun, err)
-		}
-		o.Packages = packages
-		return len(packages) != 0, nil
-	}
-	for _, partition := range selection.Features.Partitions {
-		if o.Platform == suite.PlatformContainers && partition.Name == o.Suite.Partition {
-			for _, feature := range partition.Entries {
-				o.Features = append(o.Features, feature.Name)
-			}
-			return len(o.Features) != 0, nil
-		}
-	}
-	return slices.ContainsFunc(selection.Suites.Entries, func(entry plan.Entry) bool {
-		return entry.Name == o.Suite.Name
-	}), nil
 }
 
 // repositoryRoot is the nearest directory at or above dir whose go.mod
@@ -400,16 +297,6 @@ func module(file string) string {
 func runDirectory(root, named, suiteName string) (string, error) {
 	if named == "" {
 		dir := filepath.Join(root, filepath.FromSlash(DefaultRunDirectory), suiteName)
-		if suiteName == "vcs" {
-			if err := mkdir(dir); err != nil {
-				return "", err
-			}
-			run, err := os.MkdirTemp(dir, "run-")
-			if err != nil {
-				return "", fmt.Errorf("%w: create VCS run in %s: %w", ErrRun, dir, err)
-			}
-			return run, nil
-		}
 		if err := os.RemoveAll(dir); err != nil {
 			return "", fmt.Errorf("%w: empty %s: %w", ErrRun, dir, err)
 		}

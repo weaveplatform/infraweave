@@ -9,7 +9,7 @@ const (
 )
 
 // Result is result.json: what a suite run ran, against which checkout, and
-// whether it passed with its cleanup verified. It preserves the journal fixtures' run
+// whether it passed with its cleanup verified. Its keys are labctl.py's run
 // record.
 type Result struct {
 	// Suite is the suite name; the record calls it the batch.
@@ -17,8 +17,6 @@ type Result struct {
 	Revision         string `json:"revision"`
 	Dirty            bool   `json:"dirty"`
 	Passed           bool   `json:"passed"`
-	Skipped          bool   `json:"skipped,omitempty"`
-	SkipReason       string `json:"skipReason,omitempty"`
 	TerraformVersion string `json:"terraformVersion"`
 	// Run is set once the platform is up and the scenarios start.
 	*Run
@@ -75,7 +73,7 @@ type Cleanup struct {
 }
 
 // MarshalJSON writes an empty list for each kind without resources, as
-// the Docker owner filter reports them.
+// labctl.py's owned_resources does.
 func (r Resources) MarshalJSON() ([]byte, error) {
 	type plain Resources
 	p := plain(r)

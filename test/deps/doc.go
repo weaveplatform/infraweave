@@ -49,13 +49,28 @@
 // archives, SHA256SUMS and signatures over HTTPS into the user's cache
 // directory. It logs nothing.
 //
-// BorrowServices uses externally provisioned endpoints in place of starting
-// their containers. Each borrowing process owns its database template and
-// fixture namespace.
+// Deployment is the one manifest a suite run of test/terraform/lab hands
+// the acceptance suite, the INFRAWEAVE_LAB_MANIFEST file: its owner and
+// suite, and the services, kubernetes, workers, platform and vcs sections
+// the platform deployedOn names deploys, by default the suite's.
+// ReadDeployment reads it strictly from an
+// owner-only file, refusing an unknown key, another schema, a foreign owner
+// or a missing section with an error naming the section, and
+// WriteDeployment writes a new owner-only file. VerifyDeployment checks
+// the manifest's containers and cluster through a given Docker CLI, and
+// UseLab verifies them so and borrows its PostgreSQL, object
+// storage and TLS Gitea without starting replacements. Each borrowing
+// process owns its database template and fixture namespace; Terraform owns
+// and verifies infrastructure destruction. Kubernetes, WorkerHosting,
+// Platform and VCS return their sections and fail when the run deployed
+// none; none calls a cloud API.
 //
 // # Dependencies
 //
-// testcontainers-go and the moby client run the containers. The in-process
-// identity providers serve on httptest with chi. platform/sql supplies the
-// pool size each server opens, which sizes PostgreSQL's max_connections.
+// testcontainers-go and the moby client run the containers, and the
+// in-process OIDC issuer and SAML identity provider serve on httptest with
+// chi, the latter over crewjam/saml, goxmldsig and etree. It imports platform/sql for the pool
+// size each server opens, which sizes PostgreSQL's max_connections,
+// test/lab/suite for the suite whose sections a manifest must carry, and
+// nothing of the acceptance suite, which imports it.
 package deps

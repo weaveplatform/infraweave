@@ -46,7 +46,7 @@ Feature: Spaces
 
   @op:spaceUpdate @op:spaceDelete @case:failure @target:deployed
   Scenario: The tree refuses a move below itself and the deletes it cannot take, naming why
-    Given token "h" sends "POST /api/v1/spaces" with '{"name":"{prefix}Team","description":"","inheritEntities":false,"parentSpace":"{space}"}' through A
+    Given token "h" sends "POST /api/v1/spaces" with '{"name":"{prefix}Team","description":"","inheritEntities":false,"parentSpace":"{root}"}' through A
     And the answer's id is the space "team"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"{prefix}Child","description":"","inheritEntities":false,"parentSpace":"{team}"}' through A
     And the answer's id is the space "child"
@@ -56,16 +56,13 @@ Feature: Spaces
     When token "h" sends "DELETE /api/v1/spaces/{team}" through A
     Then it answers a 422 problem "validation-failed"
     And the problem's detail names "has child spaces"
-
-  @op:spaceUpdate @op:spaceDelete @case:failure
-  Scenario: The tree protects the account's top and legacy spaces
-    When token "h" sends "DELETE /api/v1/spaces/{space}" through B
+    When token "h" sends "DELETE /api/v1/spaces/{root}" through B
     Then it answers a 422 problem "validation-failed"
-    And the problem's detail names "the top space {space} cannot be deleted"
+    And the problem's detail names "the top space {root} cannot be deleted"
     When token "h" sends "DELETE /api/v1/spaces/legacy" through A
     Then it answers a 422 problem "validation-failed"
     And the problem's detail names "the legacy space cannot be deleted"
-    When token "h" sends "PUT /api/v1/spaces/{space}" with '{"name":"{space}","description":"","inheritEntities":false,"parentSpace":"legacy"}' through B
+    When token "h" sends "PUT /api/v1/spaces/{root}" with '{"name":"{root}","description":"","inheritEntities":false,"parentSpace":"legacy"}' through B
     Then it answers a 422 problem "validation-failed"
 
   @op:spaceCreate @op:space @case:failure

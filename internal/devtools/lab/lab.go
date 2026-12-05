@@ -18,16 +18,14 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/bootstrap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/drift"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/featuremap"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/fipsgate"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/githubapp"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/misses"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/password"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/repo"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsci"
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
-	"github.com/weaveplatform/infraweave/test/lab/githubapp"
 )
 
 // EnvPrefix prefixes every setting's environment variable:
@@ -146,14 +144,13 @@ func newRoot(t tools) *cobra.Command {
 		}
 		return c.Plan, nil
 	}, plan.Default()),
-		newRun(t), newUp(t), newDown(t), newVerify(t), newControls(t), newProgress(), fipsgate.NewCommand(),
+		newRun(t), newUp(t), newDown(t), newVerify(t), newControls(t), newProgress(),
 		tunnel.NewCommand(section(func(c *Config) tunnel.Settings { return c.Tunnel }), tunnel.Pinned),
 		githubapp.NewCommand(section(func(c *Config) githubapp.Settings { return c.App }), os.Getenv, githubapp.NewAppHooks),
 		pki.NewCommand(section(func(c *Config) pki.Settings { return c.TLS })),
 		password.NewCommand(section(func(c *Config) password.Settings { return c.Password })),
 		newMaps(),
 		misses.NewCommand(section(func(c *Config) misses.Settings { return c.Misses })),
-		vcsci.NewCommand(func() (string, error) { return repositoryRoot(t.dir) }),
 		bootstrap.NewCommand(section(func(c *Config) bootstrap.Settings { return c.Bootstrap }),
 			bootstrap.DefaultTools(func() (string, error) { return repositoryRoot(t.dir) })),
 	)

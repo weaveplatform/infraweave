@@ -49,16 +49,9 @@ type Plan struct {
 	Features   FeaturesSection `json:"features"`
 	Suites     Section         `json:"suites"`
 	Images     Section         `json:"images"`
-	FIPS       FIPSSelection   `json:"fips"`
 
 	causes map[string][]cause
 	module string
-}
-
-// FIPSSelection carries the plan's independent certified FIPS decision.
-type FIPSSelection struct {
-	Selected bool   `json:"selected"`
-	Reason   string `json:"reason"`
 }
 
 // Everything names the rule that selected everything.
@@ -152,7 +145,6 @@ func (p *Plan) WriteText(w io.Writer) error {
 	}
 	section("suites", p.Suites)
 	section("images", p.Images)
-	fmt.Fprintf(&b, "\nfips: %t (%s)\n", p.FIPS.Selected, p.FIPS.Reason)
 	if _, err := io.WriteString(w, b.String()); err != nil {
 		return fmt.Errorf("print the plan: %w", err)
 	}

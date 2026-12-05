@@ -5,7 +5,7 @@
 // A features suite on platform containers runs TestAccFeatures with make
 // accept PARTITION=<partition>'s flags, its coverage and cucumber.json in
 // cover/accept. A features suite on any other platform, its own or the
-// one the run names, runs TestE2EFeatures with the suite's flags and
+// one the run names, runs TestE2EFeatures with labctl.py run's flags and
 // variables, against the deployment manifest its platform hands over, its
 // coverage, cucumber report and evidence below the run directory. The
 // native suite, of kind packages, runs make accept-native's command, over
@@ -30,7 +30,7 @@
 // merges the per-feature coverage into cover/accept (the subpackage
 // featuremap). Diagnostics
 // follows a failure and Down every exit once Up provisioned anything;
-// result.json records the outcome including cleanup and coverage evidence.
+// result.json records the outcome with labctl.py's keys.
 //
 // # Input and output
 //

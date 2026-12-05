@@ -18,14 +18,13 @@ import (
 
 	"github.com/cucumber/godog"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/githubapp"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	sourcelab "github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	lab "github.com/weaveplatform/infraweave/test/acceptance/internal/vcslab"
 	"github.com/weaveplatform/infraweave/test/deps"
-	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/lab/githubapp"
-	lab "github.com/weaveplatform/infraweave/test/lab/vcsfixture"
 )
 
 type liveLabSteps struct {
@@ -34,7 +33,7 @@ type liveLabSteps struct {
 	native                                                *lab.Native
 	lease                                                 *githubapp.HookLease
 	hooks                                                 *lab.TerraformHooks
-	vcs                                                   *deployment.VCSLab
+	vcs                                                   *deps.VCSLab
 	secret                                                crypt.Value
 	provider, integration, stack, branch, tracked, public string
 	request                                               int
@@ -62,7 +61,7 @@ func (s *liveLabSteps) before(ctx context.Context, _ *godog.Scenario) (context.C
 	if !slices.Contains(s.w.Tags, "@vcs-lab") {
 		return ctx, nil
 	}
-	vcs, err := s.w.Suite.Manifest.VCSSettings()
+	vcs, err := s.w.Suite.Deps.VCS()
 	if err != nil {
 		return ctx, err //nolint:wrapcheck // names the manifest's section
 	}
@@ -167,11 +166,7 @@ func (s *liveLabSteps) setup(ctx context.Context, provider, comments string) err
 			return err
 		}
 	} else {
-		s.hooks = &lab.TerraformHooks{
-			Root: s.vcs.TerraformRoot, Directory: directory,
-			DataDirectory: s.vcs.TerraformDataDirectory, BaseVariables: s.vcs.TerraformVariables,
-			Executable: s.vcs.TerraformExecutable,
-		}
+		s.hooks = &lab.TerraformHooks{Root: s.vcs.TerraformRoot, Directory: directory}
 		if err := s.hooks.Set(ctx, integration.URL, secret); err != nil {
 			return err
 		}

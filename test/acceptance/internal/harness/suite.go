@@ -19,7 +19,6 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/weaveplatform/infraweave/test/deps"
-	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -68,8 +67,7 @@ type Suite struct {
 	// labErr is why the EnvLabManifest deployment cannot be borrowed;
 	// the first scenario fails with it, so the run's report names the
 	// manifest's section.
-	labErr   error
-	Manifest *deployment.Deployment
+	labErr error
 	// target is what the scenarios' servers and tenants come from.
 	target Target
 	Deps   *deps.Dependencies
@@ -116,6 +114,9 @@ func newSuite(t *testing.T) *Suite {
 	if s.Stress, err = ParseStress(os.Getenv(EnvStress)); err != nil {
 		t.Fatal(err)
 	}
+	if file := os.Getenv(deps.EnvLabManifest); file != "" {
+		s.labErr = s.Deps.UseLab(t.Context(), file)
+	}
 	s.Deps.Migrate = func(ctx context.Context, dsn string) error {
 		bin, err := Binary(ctx)
 		if err != nil {
@@ -130,25 +131,6 @@ func newSuite(t *testing.T) *Suite {
 	return s
 }
 
-// borrowDeployment verifies the suite's manifest before using its services.
-func (s *Suite) borrowDeployment(ctx context.Context, m *deployment.Deployment) error {
-	if err := deployment.VerifyDeployment(ctx, m, deployment.Docker); err != nil {
-		return fmt.Errorf("verify the suite's deployment: %w", err)
-	}
-	sv := m.Services
-	if err := s.Deps.BorrowServices(deps.BorrowedServices{
-		PostgresContainer:   sv.Postgres.Container,
-		PostgresDSN:         sv.Postgres.DSN,
-		ObjectStoreEndpoint: sv.ObjectStore.Endpoint,
-		GiteaURL:            sv.Gitea.URL,
-		GiteaCAFile:         sv.Gitea.CAFile,
-	}); err != nil {
-		return fmt.Errorf("borrow the suite's services: %w", err)
-	}
-	s.Manifest = m
-	return nil
-}
-
 func envOr(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
@@ -161,9 +143,6 @@ func envOr(key, fallback string) string {
 // otherwise a directory that is thrown away. given reports which.
 func CoverDir(t *testing.T) (dir string, given bool) {
 	t.Helper()
-	if dir := os.Getenv("INFRAWEAVE_ACCEPT_COVERDIR"); dir != "" {
-		return dir, true
-	}
 	if f := flag.Lookup("test.gocoverdir"); f != nil && f.Value.String() != "" {
 		return f.Value.String(), true
 	}
@@ -284,7 +263,10 @@ type Run struct {
 	// Partition and Tags select the scenarios as EnvPartition and EnvTags
 	// do.
 	Partition, Tags string
-	manifest        *deployment.Deployment
+	// E2E requires every prerequisite: the deployment EnvLabManifest names
+	// and a Docker daemon. Without one the run fails before any scenario
+	// starts.
+	E2E bool
 	// Report is the file godog's cucumber report goes to, over the
 	// suite's; "-" writes none.
 	Report string
@@ -294,9 +276,6 @@ type Run struct {
 // process target, each scenario with the steps areas register.
 func Features(t *testing.T, areas []func(*godog.ScenarioContext, *World)) {
 	t.Helper()
-	if _, set := os.LookupEnv(deployment.EnvLabManifest); set {
-		t.Fatalf("TestAccFeatures refuses %s. Run TestE2EFeatures for a deployment manifest.", deployment.EnvLabManifest)
-	}
 	RunFeatures(t, areas, Run{Partition: os.Getenv(EnvPartition), Tags: os.Getenv(EnvTags)})
 }
 
@@ -306,20 +285,16 @@ func Features(t *testing.T, areas []func(*godog.ScenarioContext, *World)) {
 // Docker daemon, fails the run before any scenario starts; nothing skips.
 func E2EFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World)) {
 	t.Helper()
-	file := os.Getenv(deployment.EnvLabManifest)
+	file := os.Getenv(deps.EnvLabManifest)
 	if file == "" {
 		t.Fatalf("%s is not set: TestE2EFeatures runs against an infraweave-lab suite run's deployment",
-			deployment.EnvLabManifest)
+			deps.EnvLabManifest)
 	}
-	m, err := deployment.ReadDeployment(file)
+	target, err := LabTarget(t, file)
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, err := manifestTarget(t, m)
-	if err != nil {
-		t.Fatal(err)
-	}
-	RunFeatures(t, areas, Run{Target: target, Partition: os.Getenv(EnvPartition), Tags: os.Getenv(EnvTags), manifest: m})
+	RunFeatures(t, areas, Run{Target: target, Partition: os.Getenv(EnvPartition), Tags: os.Getenv(EnvTags), E2E: true})
 }
 
 // RunFeatures runs the features of the suite's settings that run selects
@@ -341,9 +316,9 @@ func RunFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World), run
 	default:
 		s.cucumber = run.Report
 	}
-	if run.manifest != nil {
-		if err := s.borrowDeployment(t.Context(), run.manifest); err != nil {
-			t.Fatal(err)
+	if run.E2E {
+		if s.labErr != nil {
+			t.Fatal(s.labErr)
 		}
 		s.requireDocker = true
 	}
@@ -476,7 +451,7 @@ const kubernetesLab = "kubernetes-lab"
 // the Docker host's CPUs as its capacity, not this limit, so the
 // container's limit is read from Docker.
 func (s *Suite) labNodeCPUs(ctx context.Context) (int, error) {
-	cluster, err := s.Manifest.OpenKubernetes(ctx)
+	cluster, err := s.Deps.Kubernetes(ctx)
 	if err != nil {
 		return 0, err //nolint:wrapcheck // names the lab
 	}
@@ -492,7 +467,7 @@ func (s *Suite) labNodeCPUs(ctx context.Context) (int, error) {
 func nodeCPUs(nano string) (int, error) {
 	n, err := strconv.ParseInt(strings.TrimSpace(nano), 10, 64)
 	if err != nil || n < 0 {
-		return 0, fmt.Errorf("%w: the lab node's CPU limit %q", deployment.ErrLab, strings.TrimSpace(nano))
+		return 0, fmt.Errorf("%w: the lab node's CPU limit %q", deps.ErrLab, strings.TrimSpace(nano))
 	}
 	return int((n + 1e9 - 1) / 1e9), nil
 }

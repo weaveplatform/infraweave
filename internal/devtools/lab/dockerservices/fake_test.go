@@ -25,7 +25,6 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/test/deps"
-	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -68,8 +67,6 @@ type host struct {
 	// variables, "without" to output none; empty follows
 	// kubernetes_enabled.
 	cluster string
-	// dexIssuer adds a Dex section to Terraform's output.
-	dexIssuer string
 	// block makes the command it names run until it is terminated.
 	block   string
 	started chan struct{}
@@ -245,13 +242,7 @@ func (h *host) servicesOutput() map[string]any {
 	if enabled, _ := h.variables["kubernetes_enabled"].(bool); h.cluster == "with" || enabled && h.cluster != "without" {
 		out["kubernetes"] = map[string]any{
 			"container": strings.Repeat("d", 64), "endpoint": "https://127.0.0.1:6443",
-			"namespace": deployment.KubernetesNamespace(owner), "kubeconfig": filepath.Join(directory, "kubernetes.json"),
-		}
-	}
-	if h.dexIssuer != "" {
-		out["dex"] = deployment.DeployedDex{
-			Container: strings.Repeat("e", 64), Endpoint: gitea, Issuer: h.dexIssuer,
-			CAFile: filepath.Join(directory, ca),
+			"namespace": deps.KubernetesNamespace(owner), "kubeconfig": filepath.Join(directory, "kubernetes.json"),
 		}
 	}
 	return out
@@ -316,11 +307,9 @@ func (p *process) Terminate(time.Duration, time.Duration) error {
 type services struct {
 	answers []string
 	// onProbe, when set, runs at each probe.
-	onProbe func()
-	// discoveredIssuer is the issuer the fake Dex discovery document names.
-	discoveredIssuer string
-	mu               sync.Mutex
-	attempts         map[string]int
+	onProbe  func()
+	mu       sync.Mutex
+	attempts map[string]int
 }
 
 func (s *services) handler() http.Handler {
@@ -347,9 +336,6 @@ func (s *services) handler() http.Handler {
 		var code int
 		_, _ = fmt.Sscan(answer, &code)
 		w.WriteHeader(code)
-		if code == http.StatusOK && strings.HasSuffix(req.URL.Path, "/.well-known/openid-configuration") {
-			_ = json.NewEncoder(w).Encode(map[string]string{"issuer": s.discoveredIssuer})
-		}
 	})
 	return r
 }

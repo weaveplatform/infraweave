@@ -14,8 +14,6 @@ data "azuredevops_project" "lab" {
 }
 
 resource "azuredevops_git_repository" "lab" {
-  depends_on = [terraform_data.owner]
-
   for_each = local.names
 
   project_id = data.azuredevops_project.lab.id

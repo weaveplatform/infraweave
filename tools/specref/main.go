@@ -10,7 +10,7 @@
 // capabilities register's states against the acceptance results with
 // --states, and rewrites the parity baseline; actions writes or checks
 // Deploy's action catalogue, internal/access/api/actions.gen.go. Logic lives in
-// test/specref.
+// internal/devtools/specref.
 //
 // ref: report 29
 package main
@@ -30,8 +30,8 @@ import (
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/specref"
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
-	"github.com/weaveplatform/infraweave/test/specref"
 )
 
 // Pins used when no sources.lock.yaml exists yet. Once one does, its values

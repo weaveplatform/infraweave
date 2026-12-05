@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaveplatform/infraweave/test/lab/deployment"
+	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -51,7 +51,7 @@ type PodNetwork struct {
 // StartPodNetwork finds where the run Pods of cluster reach the host and,
 // where host processes cannot dial that address, starts the proxy that
 // takes them to it.
-func StartPodNetwork(ctx context.Context, cluster *deployment.Kubernetes) (*PodNetwork, error) {
+func StartPodNetwork(ctx context.Context, cluster *deps.Kubernetes) (*PodNetwork, error) {
 	if runtime.GOOS == "linux" {
 		out, err := dockerCLI(ctx, nil, "network", "inspect", "--format",
 			"{{range .IPAM.Config}}{{.Gateway}} {{end}}", cluster.Network)
@@ -198,7 +198,7 @@ const BootstrapRepository = "infraweave.test/bootstrap"
 // /usr/local/bin/infraweave, which the suite builds as an OCI archive and
 // imports into cluster's node once, so the kubelet finds it present and
 // pulls nothing.
-func (l *Launchers) BootstrapImage(ctx context.Context, tb testing.TB, cluster *deployment.Kubernetes) (string, error) {
+func (l *Launchers) BootstrapImage(ctx context.Context, tb testing.TB, cluster *deps.Kubernetes) (string, error) {
 	tb.Helper()
 	l.bootstrapMu.Lock()
 	defer l.bootstrapMu.Unlock()
@@ -230,7 +230,7 @@ func (l *Launchers) BootstrapImage(ctx context.Context, tb testing.TB, cluster *
 // Pod's own work, such as a worker initialization policy's. A failed pull
 // is retried, as the kubelet would retry it, and only a pulled image is
 // remembered.
-func (l *Launchers) NodeImage(ctx context.Context, cluster *deployment.Kubernetes, image string) error {
+func (l *Launchers) NodeImage(ctx context.Context, cluster *deps.Kubernetes, image string) error {
 	if !runnerReferences[image] {
 		return fmt.Errorf("%w: %q", ErrRunnerImage, image)
 	}

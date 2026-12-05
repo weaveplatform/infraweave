@@ -39,10 +39,7 @@ func (f *fakeGo) Start(s command.Spec) (command.Process, error) {
 		f.tests = append(f.tests, s)
 		f.mu.Unlock()
 		_, _ = io.WriteString(out, "ok\n")
-		cover, feature := strings.CutPrefix(s.Args[len(s.Args)-1], "-test.gocoverdir=")
-		if !feature {
-			return done{}, nil
-		}
+		cover := strings.TrimPrefix(s.Args[len(s.Args)-1], "-test.gocoverdir=")
 		report := `[{"uri": "features/a.feature", "elements": [{"type": "scenario", "steps": [{"result": {"status": "passed"}}]}]}]`
 		if err := os.WriteFile(filepath.Join(cover, scenario.CucumberFile), []byte(report), 0o600); err != nil {
 			return nil, err
@@ -99,107 +96,6 @@ func runWith(t *testing.T, tl tools, args ...string) (string, string, int) {
 		code = 1
 	}
 	return out.String(), errOut.String(), code
-}
-
-func TestUnitVCSMissingProviderPrerequisitesAreRecorded(t *testing.T) {
-	tl, fake := labTools(t, repository(t))
-	for _, tt := range []struct {
-		provider, missing string
-		skip              bool
-	}{
-		{provider: "github", missing: "VCS_GITHUB_ADMIN_TOKEN"},
-		{provider: "bitbucket-dc", missing: "VCS_BITBUCKET_DC_LICENSE", skip: true},
-	} {
-		t.Run(tt.provider, func(t *testing.T) {
-			directory := filepath.Join(t.TempDir(), "vcs")
-			out, errOut, exit := runWith(t, tl, "run", "vcs", "--provider", tt.provider,
-				"--features", "features/vcs/sources.feature", "--directory", directory)
-			if (exit == 0) != tt.skip || !strings.Contains(out, `"passed":false`) || !strings.Contains(out, tt.missing) {
-				t.Fatalf("run exit %d, result %s, error %s", exit, out, errOut)
-			}
-			if strings.Contains(out, `"skipped":true`) != tt.skip {
-				t.Errorf("run did not record the expected skip: %s", out)
-			}
-			if _, err := os.Stat(filepath.Join(directory, "deployment.json")); !os.IsNotExist(err) {
-				t.Errorf("preflight unexpectedly started a deployment: %v", err)
-			}
-		})
-	}
-	if len(fake.tests) != 0 {
-		t.Error("preflight invoked tests without the provider's credentials")
-	}
-}
-
-func TestUnitVCSRunSelectsTheProvidersFeaturesInOrder(t *testing.T) {
-	repo := repository(t)
-	directory := filepath.Join(repo, "test", "acceptance", "features", "vcs")
-	if err := os.MkdirAll(directory, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	for _, file := range []string{"sources", "webhooks", "feedback", "other"} {
-		provider := "gitlab"
-		if file == "other" {
-			provider = "github"
-		}
-		feature := "@vcs-lab @lab:" + provider + " @case:fixture\nFeature: " + file + "\nScenario: fixture\nGiven a fixture\n"
-		if err := os.WriteFile(filepath.Join(directory, file+".feature"), []byte(feature), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	tl, _ := labTools(t, repo)
-	catalog, err := suite.Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := catalog.Suite("vcs")
-	if err != nil {
-		t.Fatal(err)
-	}
-	o := scenario.Options{Suite: s, Platform: suite.PlatformVCS, Root: repo, Tags: "@case:fixture"}
-	config := &Config{Run: RunSettings{Provider: "gitlab"}}
-	p, err := tl.suitePlatform(config, &o)
-	want := []string{"features/vcs/sources.feature", "features/vcs/webhooks.feature", "features/vcs/feedback.feature"}
-	if err != nil || p == nil || !slices.Equal(o.Features, want) || o.Tags != "@lab:gitlab and (@case:fixture)" {
-		t.Fatalf("VCS feature selection = %v, tags %q, error %v", o.Features, o.Tags, err)
-	}
-	o.Features, o.Tags = nil, "unterminated and"
-	if _, err := tl.suitePlatform(config, &o); err == nil {
-		t.Fatal("an invalid tag expression passed")
-	}
-}
-
-func TestUnitVCSRunDirectoryPreservesEarlierRunState(t *testing.T) {
-	repo := repository(t)
-	first, err := runDirectory(repo, "", "vcs")
-	if err != nil {
-		t.Fatal(err)
-	}
-	state := filepath.Join(first, "state")
-	if err := os.WriteFile(state, []byte("owned"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	second, err := runDirectory(repo, "", "vcs")
-	if err != nil || second == first {
-		t.Fatalf("second directory = %q, %v", second, err)
-	}
-	info, err := os.Stat(state)
-	if err != nil || info.Size() != int64(len("owned")) {
-		t.Fatalf("earlier run state changed: %v, %v", info, err)
-	}
-}
-
-func TestUnitRunNativeDefaultsToAllPackages(t *testing.T) {
-	tl, goTool := labTools(t, repository(t))
-	if _, out, exit := runWith(t, tl, "run", "native"); exit != 0 {
-		t.Fatalf("run native failed: %s", out)
-	}
-	if len(goTool.tests) != 1 {
-		t.Fatalf("native suite started %d Go test commands", len(goTool.tests))
-	}
-	args := goTool.tests[0].Args
-	if args[len(args)-1] != "./..." {
-		t.Errorf("native suite ran go %q, want all packages", args)
-	}
 }
 
 func TestUnitRunCoreAsMakeAcceptDoes(t *testing.T) {
@@ -264,7 +160,7 @@ func TestUnitRunNativeOverAPlan(t *testing.T) {
 	}
 	empty := plan(`{"schema": 1, "acc": {"entries": [], "reason": "no changed path is in a package with TestAcc tests"}}`)
 	if out, _, code := runWith(t, tl, "run", "native", "--plan", empty); code != 0 ||
-		out != "native: nothing selected\n" || len(f.tests) != 0 {
+		out != "native: nothing selected: no changed path is in a package with TestAcc tests\n" || len(f.tests) != 0 {
 		t.Errorf("an empty plan: %d %q, %d tests", code, out, len(f.tests))
 	}
 	selected := plan(`{"schema": 1, "acc": {"entries": [{"name": "` + scenario.Module + `/internal/platform/sql"}]}}`)
@@ -272,8 +168,8 @@ func TestUnitRunNativeOverAPlan(t *testing.T) {
 		!slices.Contains(f.tests[0].Args, scenario.Module+"/internal/platform/sql") || slices.Contains(f.tests[0].Args, "./...") {
 		t.Errorf("a plan of one package: %d %s %v", code, errOut, f.tests)
 	}
-	if out, _, code := runWith(t, tl, "run", "core", "--plan", selected); code != 0 || out != "core: nothing selected\n" {
-		t.Errorf("--plan for a features suite: %d %s", code, out)
+	if _, errOut, code := runWith(t, tl, "run", "core", "--plan", selected); code != 1 || !strings.Contains(errOut, "--plan selects the packages") {
+		t.Errorf("--plan for a features suite: %d %s", code, errOut)
 	}
 	if _, errOut, code := runWith(t, tl, "run", "native", "--plan", plan("{")); code != 1 || !strings.Contains(errOut, "plan") {
 		t.Errorf("an unreadable plan: %d %s", code, errOut)
@@ -301,11 +197,6 @@ func TestUnitRunRefusesWhatCannotStart(t *testing.T) {
 		{tl, []string{"run", "core", "--platform", "laptop"}, `platform "laptop" is not one of`},
 		{tl, []string{"run", "policies"}, "suite policies: the platform is not available to infraweave-lab: dockerservices"},
 		{tl, []string{"run", "core", "--platform", "kubecluster"}, "kubecluster (available: [containers])"},
-		{tl, []string{"run", "vcs"}, "--provider is required"},
-		{tl, []string{"run", "vcs", "--provider", "unknown"}, `"unknown"`},
-		{tl, []string{"run", "vcs", "--platform", "dockerservices"}, "run vcs uses the vcs platform"},
-		{tl, []string{"run", "core", "--platform", "vcs"}, "the vcs platform runs the vcs suite"},
-		{tl, []string{"run", "core", "--provider", "gitlab"}, "--provider is only for the vcs platform"},
 		{tl, []string{"run", "core", "--directory", used}, "is not empty; an existing run is never adopted"},
 		{tl, []string{"run", "core", "--directory", notDir}, "run:"},
 		{outside, []string{"run", "core"}, "holds the go.mod of " + scenario.Module},

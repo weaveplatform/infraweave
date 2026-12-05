@@ -1458,8 +1458,8 @@ packages, `internal/kernel`, `internal/iac` and `pkg/flows/app/v1`.
 | `App` and `Host` gRPC | `api/proto/flows/app/v1/` (Flows) | `pkg/flows/app/v1` (buf generate) | apps (`App`); `agent/flowsagent/host` (`Host`) | `agent/flowsagent/apps` |
 | none (hand-written) | | | VCS webhooks (`vcs`), http state backend and `tfe` (`state`), discovery (`app`), modules.v1 and providers.v1 (`registry`), `login.v1` (`access`), the Flows agent gateway, HTTP endpoints and MCP (`flows`) | |
 
-`test/specref` keeps generating the Spacelift reference and
-scaffolding fragments; `test/openapibundle` bundles them;
+`internal/devtools/specref` keeps generating the Spacelift reference and
+scaffolding fragments; `internal/devtools/openapibundle` bundles them;
 oapi-codegen writes the strict servers; `internal/devtools/stubgen` writes
 `UnimplementedStrict` next to each, and `features.gen.go`, the route to
 capability table the features middleware reads. One generated
@@ -1906,10 +1906,10 @@ cannot be deleted from under it. About 20 new files and 6 edited.
 | `api/reference/spacelift` | `api/reference/spacelift` | unchanged |
 | `internal/buildinfo` | `internal/platform/buildinfo` | `-ldflags` paths in the `Makefile` change |
 | `internal/docscheck` | `internal/devtools/docscheck` | `make docs-check` path changes |
-| `internal/openapibundle` | `test/openapibundle` | |
+| `internal/openapibundle` | `internal/devtools/openapibundle` | |
 | `internal/server/gen/deploy` | `internal/platform/gen/api` | regenerated, not moved by hand; package `api` |
 | `internal/server/problem` | `internal/platform/httpkit/problem` | used by every domain's HTTP adapter |
-| `internal/specref` | `test/specref` | |
+| `internal/specref` | `internal/devtools/specref` | |
 | `internal/stubgen` | `internal/devtools/stubgen` | |
 | `pkg/client/deploy` | `pkg/client/api` | regenerated; `pkg/sdk` wraps it from P24 |
 | `tools/openapi-bundle` | `tools/openapi-bundle` | import path of the library changes |

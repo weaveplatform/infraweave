@@ -34,7 +34,7 @@
 // # Dependencies
 //
 // internal/devtools/lab/command to run kubectl and docker within their
-// bounds, test/lab/evidence for the redacted evidence, the
+// bounds, internal/devtools/lab/evidence for the redacted evidence, the
 // progress lines and private files, and internal/devtools/lab/journal for
 // the owner label and the JSON layout.
 package kube

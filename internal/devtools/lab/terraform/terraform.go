@@ -17,8 +17,8 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
-	"github.com/weaveplatform/infraweave/test/lab/evidence"
 )
 
 // Timeout bounds every Terraform command but an apply or a destroy, whose

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaveplatform/infraweave/test/lab/deployment"
+	"github.com/weaveplatform/infraweave/test/deps"
 )
 
 const e2eProbe = "INFRAWEAVE_E2E_FEATURES_PROBE"
@@ -18,11 +18,11 @@ func TestUnitE2EFeaturesFailRatherThanSkipWithoutALabDeployment(t *testing.T) {
 		t.Fatal(err)
 	}
 	for manifest, want := range map[string]string{
-		"": deployment.EnvLabManifest + " is not set",
+		"": deps.EnvLabManifest + " is not set",
 		filepath.Join(t.TempDir(), "acceptance.json"): "read deployment manifest",
 	} {
 		cmd := exec.CommandContext(t.Context(), binary, "-test.run=^TestUnitE2EFeaturesProbe$", "-test.count=1")
-		cmd.Env = append(os.Environ(), e2eProbe+"=1", deployment.EnvLabManifest+"="+manifest, EnvNoDocker+"=1")
+		cmd.Env = append(os.Environ(), e2eProbe+"=1", deps.EnvLabManifest+"="+manifest, EnvNoDocker+"=1")
 		output, err := cmd.CombinedOutput()
 		if err == nil || !strings.Contains(string(output), want) || strings.Contains(string(output), "SKIP") {
 			t.Errorf("manifest %q: %v\n%s\nwant a failure naming %q", manifest, err, output, want)

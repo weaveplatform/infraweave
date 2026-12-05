@@ -76,6 +76,8 @@ infraweave/
 │   ├── ctl/                       infraweavectl's command tree over pkg/sdk only: profile, whoami, version, api,
 │   │                              operator (P3b); the spacectl-shaped groups, flows and mcp (P24b)
 │   ├── devtools/                  libraries behind tools/; never linked into cmd/
+│   │   ├── specref/               reference generation, scaffold, inventory, parity       ← internal/specref
+│   │   ├── openapibundle/         fragment bundler                                         ← internal/openapibundle
 │   │   ├── stubgen/               501 UnimplementedStrict generator                        ← internal/stubgen
 │   │   ├── dataview/              tiers.md from the docs/data registers                    ← internal/dataview
 │   │   ├── lab/                   infraweave-lab: suites, matrix; journal/ (deployment.json, result and
@@ -254,10 +256,7 @@ infraweave/
 │   │   │                          runs suites by it; TestUnitFeaturePartitions
 │   │   ├── deployment/            the deployment manifest's type and validation, the Kubernetes namespace rule,
 │   │   │                          owner-label verification and the worker-hosting schema
-│   │   ├── evidence/              private inputs, log scrubbing and lifecycle reports
 │   │   └── githubapp/             the GitHub App client infraweave-lab and the VCS steps share
-│   ├── specref/                   reference generation, fixtures and API parity
-│   ├── openapibundle/             merge and validate served API fragments
 │   ├── depguard/                  a module of its own breaking each depguard rule once; make lint-fixtures
 │   ├── fixtures/                  Terraform and OpenTofu projects, Git repositories, policy corpus (P9)
 │   │   ├── captures/<behavior>/    meta.yaml, request.graphql, response.json, expect.yaml (report 30 captures; P1c)
@@ -269,7 +268,7 @@ infraweave/
 │       │                          (landing zone, DNS, identities, objectstore-cloud's buckets, kek-cloud's keys)
 │       ├── dockerservices/        the dockerservices and kubecluster platforms' Docker services, Dex and k3s
 │       └── vcs/<provider>/        vcs-lab's repositories on every VCS provider (P12), seeded by
-│                                  seed.sh and swept by the Go lab; per-run local state, locked providers
+│                                  seed.sh and swept by sweep.sh; local state, locked providers
 ├── web/console/                   the console: React and TypeScript, built by Vite into platform/httpkit/console/dist (P24c)
 │   └── src/api/                   GENERATED orval client and hooks; committed; drift-checked
 ├── tools/                         thin mains over internal/devtools; excluded from coverage
@@ -333,8 +332,8 @@ with no behaviour change.
 | `internal/server` `GET /livez` | `internal/platform/observe` | |
 | `internal/server` routing and `operations.go` | `internal/app/router.go`, `internal/app/operations.go` | `apiServer` composition and its assertion |
 | `internal/app/config.go` | `internal/app/config` | keys, flags and strictness unchanged |
-| `internal/specref` | `test/specref` | `tools/specref` import path |
-| `internal/openapibundle` | `test/openapibundle` | `tools/openapi-bundle` import path |
+| `internal/specref` | `internal/devtools/specref` | `tools/specref` import path |
+| `internal/openapibundle` | `internal/devtools/openapibundle` | `tools/openapi-bundle` import path |
 | `internal/stubgen` | `internal/devtools/stubgen` | `tools/stubgen` import path; `make generate` stub input path |
 | `internal/docscheck` | `internal/devtools/docscheck` | `make docs-check` package path |
 | `internal/dataview` | `internal/devtools/dataview` | `tools/dataview` import path |
@@ -527,7 +526,7 @@ only refuses more.
 | `ctl` (rule 10) | `**/internal/ctl/**`, `**/cmd/infraweavectl/**` | lax: deny, then allow | deny `$m/internal` and `$m/pkg/client`; allow `$m/internal/ctl$`, `$m/internal/platform/buildinfo$` and `$m/internal/platform/private$` |
 | `iac-pure` (rule 11) | `**/internal/iac/**` | lax: deny, then allow | deny `$m/internal`, `$m/pkg` and `github.com/jackc/pgx`; allow `$m/internal/iac$` and `/`, and `$m/internal/kernel$` and `/` |
 | `acceptance-areas` (rule 12) | `**/test/acceptance/internal/**` | deny | `$m/test/acceptance/internal/steps`: an area's steps share a scenario only through `harness.World`, and the suite's root alone registers the areas |
-| `test-deps` (rule 13) | `**/test/deps/**` | deny | `$m/test/acceptance`, `$m/test/lab/suite` and `$m/test/lab/deployment`: `test/deps` only starts dependencies |
+| `test-deps` (rule 13) | `**/test/deps/**` | deny | `$m/test/acceptance` and `$m/test/lab`: `test/deps` only starts dependencies |
 | `lab` (rule 14) | `**/internal/devtools/lab/**` | lax: deny, then allow | deny `$m/test`; allow `$m/test/deps$`, `$m/test/lab/`, `$m/test/repofiles$` and `$m/internal/app$`: infraweave-lab reads the suites through `test/lab/suite`, hands the acceptance suite its deployment through `test/lab/deployment`, drives the GitHub App through `test/lab/githubapp`, and prints the break-glass hash through `internal/app`, the only product wiring it imports |
 | `lab-suites` (rule 15) | `**/test/lab/**` | deny | `$m/test/acceptance` and `$m/internal`: the suite definitions the harness and infraweave-lab share import neither. The compiler already stops any import of `test/acceptance/internal/...` from outside `test/acceptance` |
 

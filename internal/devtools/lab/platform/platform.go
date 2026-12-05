@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
-	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/lab/evidence"
+	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -31,8 +31,6 @@ type Prerequisites struct {
 	// TerraformVersion is the version of the Terraform the platform
 	// applies its roots with; empty for a platform that applies none.
 	TerraformVersion string
-	// SkipReason names the missing prerequisite of an optional provider.
-	SkipReason string
 }
 
 // Platform provisions what a suite's scenarios run against, hands it to
@@ -48,7 +46,7 @@ type Platform interface {
 	// Attach returns the deployment manifest the scenarios read for the
 	// journal j. A manifest of schema 0 hands them nothing, and they start
 	// their own dependencies.
-	Attach(ctx context.Context, j journal.Deployment) (deployment.Deployment, error)
+	Attach(ctx context.Context, j journal.Deployment) (deps.Deployment, error)
 	// Diagnostics retains the evidence of a failed run.
 	Diagnostics(ctx context.Context, r Run) error
 	// Down removes everything the run owns and verifies its absence.

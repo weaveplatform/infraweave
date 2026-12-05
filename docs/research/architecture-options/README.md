@@ -647,8 +647,8 @@ code and one a generated client. Every option keeps `api/`, `pkg/client/deploy`,
 | `api/reference/spacelift` | unchanged | unchanged | unchanged | unchanged | unchanged |
 | `internal/buildinfo` | `internal/support/buildinfo` | unchanged | `internal/infrastructure/buildinfo` | `internal/shared/buildinfo` | `internal/platform/buildinfo` |
 | `internal/docscheck` | `internal/tooling/docscheck` | `internal/tooling/docscheck` | `internal/devtool/docscheck` | `internal/tooling/docscheck` | `internal/devtools/docscheck` |
-| `internal/openapibundle` | `internal/tooling/openapibundle` | `internal/tooling/openapibundle` | `internal/devtool/openapibundle` | `internal/tooling/openapibundle` | `test/openapibundle` |
-| `internal/specref` | `internal/tooling/specref` | `internal/tooling/specref` | `internal/devtool/specref` | `internal/tooling/specref` | `test/specref` |
+| `internal/openapibundle` | `internal/tooling/openapibundle` | `internal/tooling/openapibundle` | `internal/devtool/openapibundle` | `internal/tooling/openapibundle` | `internal/devtools/openapibundle` |
+| `internal/specref` | `internal/tooling/specref` | `internal/tooling/specref` | `internal/devtool/specref` | `internal/tooling/specref` | `internal/devtools/specref` |
 | `internal/stubgen` | `internal/tooling/stubgen` | `internal/tooling/stubgen` | `internal/devtool/stubgen` | `internal/tooling/stubgen` | `internal/devtools/stubgen` |
 | `internal/server/gen/deploy` | `internal/transport/http/gen/deploy` | `internal/adapter/driving/http/gen/deploy` | `internal/adapter/rest/gen/deploy` | `internal/shared/gen/deploy` | `internal/platform/gen/deploy` |
 | `internal/server/problem` | `internal/transport/http/problem` | `internal/adapter/driving/http/problem` | `internal/adapter/rest/problem` | `internal/shared/httpkit/problem` | `internal/platform/httpkit/problem` |

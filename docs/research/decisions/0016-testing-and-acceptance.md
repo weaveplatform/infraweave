@@ -47,7 +47,7 @@ The sections below apply them; a section cites a decision by its label.
 | D-P | Nothing reruns unchanged code on a schedule. A confirmed selection miss widens the plan's maps; it adds no rerun. The nightly keeps only what pull requests never run (the VCS providers, the newest tool releases and postgres-next), each only when something it covers changed. |
 | D-K | Every CI job restores Go's build and test cache from `main`, and `go test` skips any package whose code, files read and environment are unchanged. `infraweave-lab plan` covers only what the cache cannot see: feature scenarios, suites, images and FIPS. |
 | D-M | The coverage gate (95% in total, 90% per package) runs on every pull request. It merges the coverage of what the run ran with `main`'s baseline for everything it skipped. |
-| D-N | The FIPS shards run only when a change touches `go.mod` or `go.sum`, a package that imports a cryptographic package, or the build flags. An unknown diff selects FIPS conservatively. A missing baseline alone leaves FIPS unselected. |
+| D-N | The FIPS shards run only when a change touches `go.mod` or `go.sum`, a package that imports a cryptographic package, or the build flags. |
 | D-O | The Windows and macOS unit jobs run the same packages as Linux, each on its own system's cache from `main`. |
 | D-R | The server and worker images are built with `-cover`. Each platform copies `GOCOVERDIR` out of its containers and pods before Down. The deployed suite on Docker services feeds a pull request's gate; the cloud suites and the VCS providers' nightly run feed `main`'s baseline when they run. |
 | D-E | One harness path per target. `TestAccFeatures` serves platform `containers` only and refuses `INFRAWEAVE_LAB_MANIFEST`; every run against a deployment manifest goes through `TestE2EFeatures`. `infraweave-lab` is the only acceptance entry point, and `make accept` calls `infraweave-lab run`. |
@@ -566,8 +566,8 @@ coverage it would contribute is not waived.
 - **On every pull request (D-M).** `coverage` merges what the run
   produced with `main`'s baseline for everything the run skipped: each
   feature and suite the plan left out keeps the coverage it recorded when
-  it last ran. `make cover` converts runtime counters with `go tool covdata`, merges
-  them with cached Go profiles, and enforces `.testcoverage.yml`: 95% in total, 90% per
+  it last ran. `make cover` merges them with `go tool
+  covdata` and enforces `.testcoverage.yml`: 95% in total, 90% per
   package. A pull request whose plan selects everything needs no
   baseline.
 - **The baseline.** The baseline holds one entry per unit system, per
@@ -639,9 +639,9 @@ inputs did not change is not run again.
 - **Everything (D1, D17).** `go.mod`, `go.sum`, the `Makefile`, the
   workflows, `.golangci.yml`, `.testcoverage.yml`, the suite files, the
   selector and the maps select everything when they change or are
-  missing, and so does anything the plan cannot attribute. The fallback selects
-  every feature, runner-local suite and image. FIPS is decided independently
-  by D-N. Go's cache still decides the packages.
+  missing, and so does anything the plan cannot attribute. Everything is
+  every feature, every runner-local suite, every image and every FIPS
+  shard; Go's cache still decides the packages.
 - **Misses (D10, D-P).** Selection has no report-only period. When a job
   of a pull request fails, `infraweave-lab misses` runs each failed
   feature and suite again on the pull request's base. One that fails on

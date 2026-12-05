@@ -82,32 +82,28 @@ vet:
 	$(GO) vet ./...
 
 ## test: every TestUnit test (race, shuffle) of PACKAGES, by default ./...; coverage to cover/unit; TEST_JSON=<file> also keeps go test -json there
-PACKAGES ?=
+# A pull request's unit jobs set PACKAGES to the plan's unit packages as
+# directories (./internal/x), which keep a large selection under Windows'
+# command-line limit. With TEST_JSON, go test prints JSON events, which tee
+# keeps for the merge queue's miss report and jq turns back into output for
+# the log. -json reports as -v does, so the log leaves out each test's
+# start and pass lines; a line that is not an event passes through as it is.
+PACKAGES ?= ./...
 TEST_JSON ?=
-LAB := $(GO) run ./tools/infraweave-lab
-FULL_TEST_FLAGS = $(if $(filter 1,$(ALL)),-count=1 -shuffle=on)
-FULL_LAB_FLAG = $(if $(filter 1,$(ALL)),--full)
-
-# Print the plan the targets consume, including any full-run fallback.
-PLAN_SUMMARY = jq -r 'if .everything then "everything: \(.everything.detail)" else "selected \(.unit.entries | length) unit packages, \(.acc.entries | length) native packages, \(.features.partitions | length) partitions and \(.suites.entries | length) suites" end'
-
+TEST_JSON_TEXT := . as $$line | try (fromjson | select(.Action == "output" or .Action == "build-output") | .Output \
+	| select(test("^ *(=== (RUN|PAUSE|CONT|NAME) |--- (PASS|SKIP): )") | not)) catch ($$line + "\n")
 test:
 	@rm -rf $(COVER_DIR)/unit && mkdir -p $(COVER_DIR)/unit
-	@set -euo pipefail; \
-	packages="$(PACKAGES)"; \
-	if [ "$(ALL)" = 1 ]; then packages=./...; \
-	elif [ -z "$$packages" ]; then \
-		plan=$$($(LAB) plan); \
-		$(PLAN_SUMMARY) <<< "$$plan"; \
-		packages=$$(jq -r --arg module "$(MODULE)" 'if .everything then "./..." else [.unit.entries[].name | "." + ltrimstr($$module)] | join(" ") end' <<< "$$plan"); \
-	fi; \
-	if [ -z "$$packages" ]; then echo "nothing selected"; exit 0; fi; \
-	read -ra args <<< "$$packages"; \
-	$(GO) test -race $(FULL_TEST_FLAGS) -run '^TestUnit' -coverpkg=$(MODULE)/... -coverprofile=$(COVER_DIR)/unit/coverage.out $(if $(TEST_JSON),-json) "$${args[@]}"$(if $(TEST_JSON), | tee "$(TEST_JSON)")
+	$(if $(TEST_JSON),set -o pipefail; )$(GO) test -race -shuffle=on -count=1 -run '^TestUnit' -cover -coverpkg=$(MODULE)/... $(if $(TEST_JSON),-json) $(PACKAGES) -args -test.gocoverdir=$(CURDIR)/$(COVER_DIR)/unit$(if $(TEST_JSON), | tee $(TEST_JSON) | jq -R -j '$(TEST_JSON_TEXT)')
 
-## cover: merge every Go profile and counter directory under cover, then enforce the gate
+## cover: merge every cover/* directory and enforce .testcoverage.yml (>=95% total, >=90% per package)
 cover:
-	$(GO) run ./tools/lab-coverage -profiles $(COVER_DIR) -output $(COVER_DIR)/coverage.out
+	@dirs=$$(find $(COVER_DIR) -mindepth 1 -maxdepth 1 -type d ! -name '.merged' | paste -sd, -); \
+	if [ -z "$$dirs" ]; then echo "no coverage data; run make test first"; exit 1; fi; \
+	rm -rf $(COVER_DIR)/.merged && mkdir -p $(COVER_DIR)/.merged && \
+	$(GO) tool covdata merge -i=$$dirs -o=$(COVER_DIR)/.merged && \
+	$(GO) tool covdata textfmt -i=$(COVER_DIR)/.merged -o=$(COVER_DIR)/coverage.out && \
+	$(GO) tool covdata percent -i=$(COVER_DIR)/.merged
 	$(GO) tool go-test-coverage --config=.testcoverage.yml
 
 ## vuln: govulncheck (version pinned in go.mod's tool block, kept current with everything else)
@@ -127,59 +123,36 @@ build:
 		done; \
 	done
 
-## accept: run selected acceptance suites through infraweave-lab (PARTITION=<suite> runs that suite in full)
+## accept: every TestAcc test: the Gherkin features against the built binary, with Docker dependencies (make accept PARTITION=core|identity|terraform-plans|terraform-vcs|terraform|run-credentials|runs|integrations for one CI partition, vcs-lab for the labs', scim-compliance for the SCIM compliance job; INFRAWEAVE_ACCEPT_TAGS='@a or (@b and not @c)' narrows it with Cucumber's or, and, not and parentheses, or godog's , && ~, and fails when it selects no scenario); coverage and cucumber.json to cover/accept
+# atomic matches the counter mode -race forces on the unit run; covdata
+# refuses to merge profiles whose modes differ.
+# Feature partitions run Gherkin alone; accept-native runs captures and the
+# TestAcc suites beside the code. With no PARTITION, ordinary scenarios run;
+# Terraform-provisioned labs require their explicit batches.
+# Explicit partitions and native acceptance have independent sixty-minute
+# package deadlines in CI, including certified FIPS, well above the longest
+# partition, so a slow runner never times out a passing suite. The
+# unpartitioned local convenience command runs every partition in one
+# process, so its deadline is twice that.
+# ref: decision 0016
+ACCEPT_FEATURES_ONLY = $(strip $(PARTITION))
+ACCEPT_TIMEOUT ?= $(if $(PARTITION),60m,120m)
 accept:
-	@set -euo pipefail; \
-	if [ -n "$(PARTITION)" ]; then \
-		$(LAB) run "$(if $(filter vcs-lab,$(PARTITION)),vcs,$(PARTITION))" $(FULL_LAB_FLAG) $(if $(filter 1,$(FIPS)),--fips); \
-		exit; \
-	fi; \
-	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; plan="$$tmp/plan"; \
-	if [ "$(ALL)" = 1 ]; then \
-		$(LAB) suite list | awk 'NR > 1 && ($$3 == "containers" || $$3 == "dockerservices" || $$3 == "kubecluster") && $$1 != "scim-compliance" {print $$1}' > "$$plan"; \
-		suites=$$(cat "$$plan"); \
-	else \
-		$(LAB) plan > "$$plan"; $(PLAN_SUMMARY) < "$$plan"; \
-		suites=$$(jq -r '([.suites.entries[].name] + (if (.acc.entries | length) > 0 then ["native"] else [] end)) | unique[] | select(. != "scim-compliance")' "$$plan"); \
-	fi; \
-	if [ -n "$(PACKAGES)" ] && ! grep -Fxq native <<< "$$suites"; then suites="$$suites native"; fi; \
-	if [ -z "$$suites" ]; then echo "nothing selected"; exit 0; fi; \
-	for suite in $$suites; do \
-		args=(run "$$suite"); \
-		if [ "$(ALL)" != 1 ]; then args+=(--plan "$$plan"); fi; \
-		if [ "$$suite" = native ] && [ -n "$(PACKAGES)" ]; then args+=(--packages "$(subst $(space),$(comma),$(strip $(PACKAGES)))"); fi; \
-		$(LAB) "$${args[@]}" $(FULL_LAB_FLAG) $(if $(filter 1,$(FIPS)),--fips); \
-		case "$$suite" in \
-			native) ;; \
-			policies|kubernetes|deployed) \
-				space="test/acceptance/out/lab/$$suite"; \
-				rm -rf "$(COVER_DIR)/accept-$$suite"; \
-				mkdir -p "$(COVER_DIR)"; \
-				mv "$$space/coverage" "$(COVER_DIR)/accept-$$suite"; \
-				if [ -f "$$space/evidence/cucumber.json" ]; then cp "$$space/evidence/cucumber.json" "$$tmp/$$suite.json"; fi;; \
-			*) if [ -d "$(COVER_DIR)/accept" ]; then \
-				rm -rf "$(COVER_DIR)/accept-$$suite"; mv "$(COVER_DIR)/accept" "$(COVER_DIR)/accept-$$suite"; \
-				if [ -f "$(COVER_DIR)/accept-$$suite/cucumber.json" ]; then cp "$(COVER_DIR)/accept-$$suite/cucumber.json" "$$tmp/$$suite.json"; fi; \
-			fi;; \
-			esac; \
-	done; \
-	shopt -s nullglob; reports=("$$tmp/"*.json); \
-	if [ -n "$${reports[0]:-}" ]; then \
-		mkdir -p "$(COVER_DIR)/accept"; jq -s 'add' "$${reports[@]}" > "$(COVER_DIR)/accept/cucumber.json"; \
-	fi
+	@rm -rf $(COVER_DIR)/accept && mkdir -p $(COVER_DIR)/accept
+	INFRAWEAVE_ACCEPT_PARTITION=$(PARTITION) $(GO) test -count=1 -timeout $(ACCEPT_TIMEOUT) -run '$(if $(ACCEPT_FEATURES_ONLY),^TestAccFeatures$$,^TestAcc)' -covermode=atomic -cover -coverpkg=$(MODULE)/... $(if $(ACCEPT_FEATURES_ONLY),./test/acceptance,./...) -args -test.gocoverdir=$(CURDIR)/$(COVER_DIR)/accept
 
-empty :=
-space := $(empty) $(empty)
-comma := ,
-
-## accept-native: run all native acceptance tests (PACKAGES= overrides package selection)
+## accept-native: every non-feature TestAcc, including captures and real PostgreSQL contracts
 accept-native:
-	$(LAB) run native $(FULL_LAB_FLAG) $(if $(filter 1,$(FIPS)),--fips) $(if $(PACKAGES),--packages "$(subst $(space),$(comma),$(strip $(PACKAGES)))")
+	@rm -rf $(COVER_DIR)/native && mkdir -p $(COVER_DIR)/native
+	INFRAWEAVE_ACCEPT_PARTITION= $(GO) test -count=1 -timeout 60m -run '^TestAcc' -skip '^TestAccFeatures$$' -covermode=atomic -cover -coverpkg=$(MODULE)/... ./... -args -test.gocoverdir=$(CURDIR)/$(COVER_DIR)/native
 
-## accept-stress: run an acceptance partition with signed upload refusals and constrained runners
+## accept-stress: make accept under the stress INFRAWEAVE_ACCEPT_STRESS names, by default a fifth of the signed uploads refused, 500ms on each object store request and half a CPU for each run container (make accept-stress PARTITION=runs)
+# The default applies only here: a variable this file sets is not exported,
+# so make accept runs unstressed unless the environment names a stress.
+# ref: decision 0016
 INFRAWEAVE_ACCEPT_STRESS ?= refuse=0.2,latency=500ms,cpus=0.5
 accept-stress:
-	INFRAWEAVE_ACCEPT_STRESS="$(INFRAWEAVE_ACCEPT_STRESS)" $(MAKE) accept PARTITION="$(PARTITION)"
+	INFRAWEAVE_ACCEPT_STRESS='$(INFRAWEAVE_ACCEPT_STRESS)' $(MAKE) accept PARTITION=$(PARTITION)
 
 # PRODUCTS are the Spacelift products with a reference; specref --product
 # picks each one's reference directory, inventory outputs and parity
@@ -277,7 +250,7 @@ verify-parity:
 parity-baseline:
 	@for p in $(PRODUCTS); do $(GO) run ./tools/specref parity --product $$p --write-baseline || exit 1; done
 
-## labs-cloud: terraform validate each cloud-platform lab root under test/terraform/cloud (the landing zones, objectstore-cloud, the KMS live tests, the managed cloud worker identities and each managed cloud worker stage)
+## labs-cloud: terraform validate each cloud-platform lab root under test/terraform/platform (the landing zones, objectstore-cloud, the KMS live tests, the managed cloud worker identities and each managed cloud worker stage)
 ## labs-vcs: terraform validate each VCS lab root under test/terraform/vcs (vcs-lab)
 # Each root initializes without its backend and against its committed lock
 # file, which init must not change, so a provider bump missing from a lock
@@ -286,7 +259,7 @@ parity-baseline:
 # host refuses a provider download for a moment now and then, so init tries
 # three times, 5 s then 15 s apart; validate does not retry, so a
 # configuration error fails at once.
-LAB_ROOTS_CLOUD = $(sort $(dir $(wildcard test/terraform/cloud/*/versions.tf test/terraform/cloud/*/*/versions.tf test/terraform/cloud/workers/*/*/versions.tf)))
+LAB_ROOTS_CLOUD = $(sort $(dir $(wildcard test/terraform/platform/*/versions.tf test/terraform/platform/*/*/versions.tf test/terraform/platform/workers/*/*/versions.tf)))
 LAB_ROOTS_VCS = $(sort $(dir $(wildcard test/terraform/vcs/*/versions.tf)))
 TF_PLUGIN_CACHE_DIR ?= $(CURDIR)/.terraform.d/plugin-cache
 export TF_PLUGIN_CACHE_DIR
@@ -314,7 +287,6 @@ docs-check:
 	$(GO) test -count=1 -run '^TestUnitDocs$$' ./internal/devtools/docscheck
 
 ## gate: everything CI runs, in order
-gate: ALL=1
 gate: docs-check vet lint actionlint lint-fixtures labs-cloud labs-vcs test accept verify-parity verify-reference verify-generate cover vuln build
 
 .PHONY: help init docs-check fmt lint actionlint sig-check sig-join lint-fixtures labs-cloud labs-vcs vet test accept accept-native accept-stress reference-fetch scaffold vendors-fixtures iac-fixtures bundle generate verify-generate reference reference-inventory verify-reference parity verify-parity parity-baseline cover vuln build gate

@@ -12,8 +12,8 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 
 	"github.com/weaveplatform/infraweave/api"
+	"github.com/weaveplatform/infraweave/internal/devtools/openapibundle"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
-	"github.com/weaveplatform/infraweave/test/openapibundle"
 )
 
 // servedSrc is the API's fragment directory, relative to this package.

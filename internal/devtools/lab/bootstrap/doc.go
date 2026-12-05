@@ -1,9 +1,9 @@
 // Package bootstrap applies the one-time cloud roots under
-// test/terraform/cloud, whose state lives in the lab state bucket, and
+// test/terraform/platform, whose state lives in the lab state bucket, and
 // writes the GitHub environment secrets their outputs feed. NewCommand
 // serves it as infraweave-lab bootstrap <root>/<cloud>.
 //
-// The mapping, test/terraform/cloud/bootstrap.yaml, decoded strictly,
+// The mapping, test/terraform/platform/bootstrap.yaml, decoded strictly,
 // names the state bucket, the AWS profile every backend signs in with and
 // the operator user that profile must be, and each root's state key,
 // prerequisite roots, environment, the secrets written from its outputs

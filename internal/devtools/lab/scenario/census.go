@@ -38,7 +38,7 @@ type report []struct {
 }
 
 // ReadCensus counts the scenarios and steps of the cucumber report file,
-// including scenario and step counts and the feature files that ran.
+// as labctl.py's census does.
 func ReadCensus(file string) (Census, error) {
 	raw, err := os.ReadFile(file) //nolint:gosec // the report the run wrote
 	if err != nil {

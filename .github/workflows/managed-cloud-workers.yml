@@ -1,12 +1,12 @@
 name: go | infraweave managed cloud worker labs
 
-# A managed cloud worker suite of test/terraform/lab on main, dispatched by a
-# maintainer: one cloud, or all three under one owner. cloudlab.py preflights
+# A managed cloud worker batch of test/terraform/lab on main, dispatched by a
+# maintainer: one cloud, or all three under one owner. labctl.py preflights
 # every selected cloud (committed root stages, private inputs, credentials
 # that resolve to the inputs' accounts, quota and any existing cluster)
 # before anything is provisioned, then applies each cloud's
-# test/terraform/cloud/workers/<cloud> cluster and deployment stages, in
-# the cloud's dedicated account from test/terraform/cloud/landing-zone,
+# test/terraform/platform/workers/<cloud> cluster and deployment stages, in
+# the cloud's dedicated account from test/terraform/platform/landing-zone,
 # beside one local platform deployment, runs the @managed-cloud-workers scenarios,
 # and destroys every owned cloud, verifying absence by cloud readback. The
 # workers-cloud environment's required reviewers approve the billable run,
@@ -21,8 +21,8 @@ name: go | infraweave managed cloud worker labs
 on:
   workflow_dispatch:
     inputs:
-      suite:
-        description: 'Managed cloud worker suite'
+      batch:
+        description: 'Managed cloud worker batch'
         type: choice
         options: [workers-aws, workers-azure, workers-google, workers-multicloud]
         default: workers-multicloud
@@ -38,11 +38,11 @@ env:
   GOWORK: 'off'
 
 jobs:
-  suite:
-    name: 'infraweave-lab ${{ inputs.suite }}'
+  batch:
+    name: 'infraweave-lab ${{ inputs.batch }}'
     if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
-    # The suite bounds allow an hour to provision and an hour to clean up.
+    # The batch bounds allow an hour to provision and an hour to clean up.
     timeout-minutes: 240
     environment: workers-cloud
     permissions:
@@ -50,7 +50,7 @@ jobs:
       contents: read
       id-token: write
     env:
-      SUITE: ${{ inputs.suite }}
+      BATCH: ${{ inputs.batch }}
       AWS_INPUTS: ${{ secrets.WORKERS_AWS_INPUTS }}
       AWS_ROLE: ${{ secrets.WORKERS_AWS_ROLE }}
       AZURE_INPUTS: ${{ secrets.WORKERS_AZURE_INPUTS }}
@@ -72,11 +72,6 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
-          cache: false
-      - name: Restore the default branch's Go cache
-        uses: ./.github/actions/restore-go-cache
-        with:
-          revision: ${{ github.event.pull_request.base.sha || github.sha }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -98,7 +93,7 @@ jobs:
         id: clouds
         run: |
           set -euo pipefail
-          clouds=$(jq -r '.clouds | join(" ")' "test/terraform/lab/batches/${SUITE}.json")
+          clouds=$(jq -r '.clouds | join(" ")' "test/terraform/lab/batches/${BATCH}.json")
           test -n "$clouds"
           echo "clouds=$clouds" >> "$GITHUB_OUTPUT"
 
@@ -225,16 +220,16 @@ jobs:
         env:
           GOFIPS140: certified
           GODEBUG: fips140=only
-        run: go build -o "$RUNNER_TEMP/infraweave-lab" ./tools/infraweave-lab
+        run: go build -o "$RUNNER_TEMP/infraweave-lab" ./test/acceptance/cmd/infraweave-lab
 
-      - name: Run the managed cloud worker suite
+      - name: Run the managed cloud worker batch
         env:
           ARTIFACTS: ${{ steps.release.outputs.artifacts }}
           SERVER_IMAGE: ${{ steps.release.outputs.server_image }}
         run: |
           set -euo pipefail
           mapfile -t inputs < "$RUNNER_TEMP/workers-inputs/arguments"
-          python3 test/terraform/lab/cloudlab.py run --suite "$SUITE" --fips \
+          python3 test/terraform/lab/labctl.py run --batch "$BATCH" --fips \
             --directory "$RUNNER_TEMP/infraweave-lab-workers" --helper "$RUNNER_TEMP/infraweave-lab" \
             --artifacts "$ARTIFACTS" --server-image "$SERVER_IMAGE" "${inputs[@]}"
 
@@ -244,7 +239,7 @@ jobs:
         run: |
           directory="$RUNNER_TEMP/infraweave-lab-workers"
           if [ -f "$directory/deployment.json" ]; then
-            python3 test/terraform/lab/cloudlab.py down --directory "$directory"
+            python3 test/terraform/lab/labctl.py down --directory "$directory"
           fi
 
       # Only the redacted evidence leaves the runner: journals, inputs, state
@@ -253,7 +248,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: managed-cloud-workers-${{ inputs.suite }}-evidence
+          name: managed-cloud-workers-${{ inputs.batch }}-evidence
           path: |
             ${{ runner.temp }}/infraweave-lab-workers/evidence
             ${{ runner.temp }}/infraweave-lab-workers/platform/evidence

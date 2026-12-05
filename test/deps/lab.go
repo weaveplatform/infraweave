@@ -7,56 +7,133 @@ import (
 	"crypto/x509"
 	"encoding/binary"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"time"
+
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/network"
 )
 
-var errBorrowedServices = errors.New("borrowed Docker services")
+// ErrLab identifies an invalid or unavailable Terraform-owned deployment.
+var ErrLab = errors.New("terraform lab deployment")
 
-// BorrowedServices describes the endpoints of independently provisioned dependencies.
-type BorrowedServices struct {
-	PostgresContainer   string
-	PostgresDSN         string
-	ObjectStoreEndpoint string
-	GiteaURL            string
-	GiteaCAFile         string
-}
+// DockerCommand runs the Docker CLI with args and returns what it printed.
+type DockerCommand func(ctx context.Context, args ...string) ([]byte, error)
 
 func dockerLab(ctx context.Context, args ...string) ([]byte, error) {
 	output, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput()
 	if err != nil {
-		return output, fmt.Errorf("%w: Docker command: %w", errBorrowedServices, err)
+		return output, fmt.Errorf("%w: Docker command: %w", ErrLab, err)
 	}
 	return output, nil
 }
 
-// BorrowServices uses independently verified services in place of starting them.
-// Each borrowing process owns a separate database template and fixture namespace.
-func (d *Dependencies) BorrowServices(services BorrowedServices) error {
+func verifyLab(ctx context.Context, m *Deployment, run DockerCommand) error {
+	sv := m.Services
+	services := map[string]string{"postgres": sv.Postgres.Container, "objectstore": sv.ObjectStore.Container, "gitea": sv.Gitea.Container}
+	if m.Kubernetes != nil {
+		services["kubernetes"] = m.Kubernetes.Container
+	}
+	for service, id := range services {
+		port := map[string]string{"postgres": "5432/tcp", "objectstore": "9000/tcp", "gitea": "3000/tcp", "kubernetes": "6443/tcp"}[service]
+		address := map[string]string{"postgres": sv.Postgres.DSN, "objectstore": sv.ObjectStore.Endpoint, "gitea": sv.Gitea.URL}[service]
+		section := sectionServices
+		if service == "kubernetes" {
+			address, section = m.Kubernetes.Endpoint, sectionKubernetes
+		}
+		raw, err := run(ctx, "inspect", id)
+		if err != nil {
+			return fmt.Errorf("deployment manifest %s: %w", section, err)
+		}
+		var containers []container.InspectResponse
+		if json.Unmarshal(raw, &containers) != nil || len(containers) != 1 {
+			return sectionError(section, service+" has no single Docker container")
+		}
+		c := containers[0]
+		if c.State == nil || c.Config == nil || c.NetworkSettings == nil {
+			return sectionError(section, service+" Docker inspection is incomplete")
+		}
+		endpoint, err := url.Parse(address)
+		if err != nil {
+			return sectionError(section, service+" endpoint is invalid")
+		}
+		bindings := c.NetworkSettings.Ports[network.MustParsePort(port)]
+		if len(bindings) != 1 || bindings[0].HostPort != endpoint.Port() || !bindings[0].HostIP.IsLoopback() || bindings[0].HostIP.String() != endpoint.Hostname() {
+			return sectionError(section, service+" endpoint does not belong to the owned service")
+		}
+		if !c.State.Running || c.Config.Labels["io.infraweave.lab.owner"] != m.Owner || c.Config.Labels["io.infraweave.lab.batch"] != m.Suite ||
+			c.Config.Labels["io.infraweave.lab.managed-by"] != "terraform" ||
+			c.Config.Labels["io.infraweave.lab.service"] != service {
+			return sectionError(section, service+" belongs to another owner or is not running")
+		}
+	}
+	return nil
+}
+
+// UseLab verifies a Terraform-owned batch before borrowing its dependencies.
+// Close removes only this suite's databases; Terraform retains sole ownership
+// of containers, volumes and the network. Each process gets a namespace so
+// capture replays and independent test binaries cannot share fixture names.
+func (d *Dependencies) UseLab(ctx context.Context, file string) error {
+	m, err := ReadDeployment(file)
+	if err != nil {
+		return err
+	}
+	return d.useLab(ctx, m, dockerLab)
+}
+
+// VerifyDeployment checks, provisioning nothing, that the deployment m
+// names is the one its owner runs: each container is running, labelled
+// with m's owner, suite and service, and publishes the port its endpoint
+// names on loopback. A cluster's kubeconfig must then reach /readyz and
+// find one Ready node and the namespace annotated with the owner. docker
+// runs the Docker CLI.
+func VerifyDeployment(ctx context.Context, m *Deployment, docker DockerCommand) error {
+	if err := verifyLab(ctx, m, docker); err != nil {
+		return err
+	}
+	if m.Kubernetes != nil {
+		cluster, err := labKubernetesClient(m)
+		if err != nil {
+			return err
+		}
+		if err := cluster.Ready(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (d *Dependencies) useLab(ctx context.Context, m *Deployment, run DockerCommand) error {
+	if err := VerifyDeployment(ctx, m, run); err != nil {
+		return err
+	}
 	var random [8]byte
 	if _, err := rand.Read(random[:]); err != nil {
-		return fmt.Errorf("%w: suite namespace: %w", errBorrowedServices, err)
+		return fmt.Errorf("%w: suite namespace: %w", ErrLab, err)
 	}
-	d.lab = &services
+	d.lab = m
 	d.labNamespace = hex.EncodeToString(random[:])
 	d.serial.Store(int64(binary.BigEndian.Uint64(random[:]) & ((1 << 62) - 1)))
 	return nil
 }
 
 func (d *Dependencies) labGitea() (*Gitea, error) {
-	ca, err := os.ReadFile(d.lab.GiteaCAFile) //nolint:forbidigo // Dependencies runs from infraweave-lab without a test; reads the lab's Gitea CA, outside the module
+	ca, err := os.ReadFile(d.lab.Services.Gitea.CAFile) //nolint:forbidigo // Dependencies runs from infraweave-lab without a test; reads the lab's Gitea CA, outside the module
 	if err != nil {
-		return nil, fmt.Errorf("%w: read Gitea CA: %w", errBorrowedServices, err)
+		return nil, fmt.Errorf("%w: read Gitea CA: %w", ErrLab, err)
 	}
 	roots := x509.NewCertPool()
 	if !roots.AppendCertsFromPEM(ca) {
-		return nil, fmt.Errorf("%w: invalid Gitea CA", errBorrowedServices)
+		return nil, fmt.Errorf("%w: invalid Gitea CA", ErrLab)
 	}
-	return &Gitea{URL: d.lab.GiteaURL, CAFile: d.lab.GiteaCAFile, Client: &http.Client{
+	return &Gitea{URL: d.lab.Services.Gitea.URL, CAFile: d.lab.Services.Gitea.CAFile, Client: &http.Client{
 		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}, ForceAttemptHTTP2: true}, Timeout: 30 * time.Second,
 	}}, nil
 }
@@ -68,22 +145,4 @@ func (d *Dependencies) labGitea() (*Gitea, error) {
 func WriteFixturePKI(dir string) error {
 	_, err := newGiteaPKI(dir)
 	return err
-}
-
-// WriteDeployedFixturePKI writes the deployed Docker suite's CA and key
-// pair for each HTTPS service, with the TLS names used on its network.
-func WriteDeployedFixturePKI(dir, dexHost string) error {
-	for _, fixture := range []struct {
-		service string
-		names   []string
-	}{
-		{service: "gitea", names: []string{"gitea"}},
-		{service: "dex", names: []string{dexHost}},
-		{service: "server"},
-	} {
-		if _, err := newServerPKI(dir, fixture.service, fixture.names); err != nil {
-			return fmt.Errorf("%s TLS fixture: %w", fixture.service, err)
-		}
-	}
-	return nil
 }

@@ -29,7 +29,7 @@ func (v *vcsSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer's nextCursor is kept as "(\w+)"$`, v.next)
 	sc.Step(`^the answer finds the stacks "([^"]*)" using it$`, v.users)
 	sc.Step(
-		`^token "(\w+)" eventually reads the stack "((?:\{prefix\})?[a-z0-9-]+)" tracking the commit kept as "(\w+)" through ([AB])$`,
+		`^token "(\w+)" eventually reads the stack "([a-z0-9-]+)" tracking the commit kept as "(\w+)" through ([AB])$`,
 		v.eventually,
 	)
 	harness.ProcessOnly(sc,

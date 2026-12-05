@@ -4,8 +4,8 @@
 target: process
 platform: aws
 roots:
-  - test/terraform/cloud/aws
-  - test/terraform/cloud/workers/aws
+  - test/terraform/platform/aws
+  - test/terraform/platform/workers/aws
 partition: managed-cloud-workers
 features: features/workers/managed_cloud_workers.feature
 clouds:

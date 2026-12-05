@@ -17,5 +17,5 @@
 //
 // test/lab/suite for the suites and their platforms, test/deps for the
 // deployment manifest, internal/devtools/lab/journal for the journal and
-// cleanup records, and test/lab/evidence for progress lines.
+// cleanup records, and internal/devtools/lab/evidence for progress lines.
 package platform

@@ -14,14 +14,12 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/containers"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/featuremap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/test/deps"
-	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/lab/evidence"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -227,8 +225,8 @@ func TestUnitARecordedRunWritesTheFeatureMapBesideItsResult(t *testing.T) {
 	if f, ok := m.Features["features/auth/sessions_unavailable.feature"]; m.Commit != revision || !ok || !slices.Equal(f.Steps, []string{"example.com/steps/auth"}) {
 		t.Errorf("features.json = %+v", m)
 	}
-	if _, err := os.Stat(filepath.Join(o.Root, "cover", "accept", featuremap.FeatureStepsFile)); err != nil {
-		t.Errorf("the steps record is missing from cover/accept: %v", err)
+	if _, err := os.Stat(filepath.Join(o.Root, "cover", "accept", featuremap.FeatureStepsFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the steps record remains in cover/accept: %v", err)
 	}
 	if !strings.Contains(progress.String(), "recorded 1 features in") {
 		t.Errorf("progress %q", progress.String())
@@ -249,9 +247,7 @@ func TestUnitTheNativeSuiteReadsNoCucumberReport(t *testing.T) {
 	if _, err := labOf(c, nil, progress).Run(t.Context(), containers.Platform{}, o); err != nil {
 		t.Fatal(err)
 	}
-	if test := c.test(); test == nil || !slices.ContainsFunc(test.Args, func(arg string) bool {
-		return strings.HasPrefix(arg, "-coverprofile=") && strings.HasSuffix(filepath.ToSlash(arg), "/cover/native/coverage.out")
-	}) {
+	if test := c.test(); test == nil || !strings.HasSuffix(filepath.ToSlash(test.Args[len(test.Args)-1]), "/cover/native") {
 		t.Errorf("go test ran as %+v", test)
 	}
 	if got := readResult(t, o.Directory); !got.Passed || got.Census != nil || got.Features != "" {
@@ -259,13 +255,13 @@ func TestUnitTheNativeSuiteReadsNoCucumberReport(t *testing.T) {
 	}
 }
 
-func servicesManifest(t *testing.T) deployment.Deployment {
+func servicesManifest(t *testing.T) deps.Deployment {
 	t.Helper()
-	raw, err := repofiles.Read(t, "test/lab/deployment/testdata/deployment-services.json")
+	raw, err := repofiles.Read(t, "test/deps/testdata/deployment-services.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := deployment.DecodeDeployment(raw)
+	d, err := deps.DecodeDeployment(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,12 +276,12 @@ func TestUnitALabRunHandsOverItsManifestAndCleansUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	manifest := filepath.Join(o.Directory, scenario.ManifestFile)
-	if test := c.test(); env(test, deployment.EnvLabManifest) != manifest || !slices.Contains(test.Args, "^TestE2EFeatures$") {
+	if test := c.test(); env(test, deps.EnvLabManifest) != manifest || !slices.Contains(test.Args, "^TestE2EFeatures$") {
 		t.Errorf("go test ran as %+v", test)
 	}
-	d, err := deployment.ReadDeployment(manifest)
+	d, err := deps.ReadDeployment(manifest)
 	if runtime.GOOS == "windows" {
-		if !errors.Is(err, deployment.ErrLab) {
+		if !errors.Is(err, deps.ErrLab) {
 			t.Errorf("Windows has no owner-only mode, yet the manifest was read: %v", err)
 		}
 	} else if err != nil || d.Owner != p.manifest.Owner {
@@ -298,62 +294,6 @@ func TestUnitALabRunHandsOverItsManifestAndCleansUp(t *testing.T) {
 	var cleanup journal.Cleanup
 	if !got.Passed || got.TerraformVersion != "1.17.2" || got.Cleanup == nil || json.Unmarshal(*got.Cleanup, &cleanup) != nil || !cleanup.Passed {
 		t.Errorf("result.json = %+v", got)
-	}
-}
-
-func TestUnitVCSPhasesShareOneDeploymentAndRedactEvidence(t *testing.T) {
-	o, progress := newRun(t, "vcs")
-	o.Platform = suite.PlatformVCS
-	o.Features = []string{"features/vcs/sources.feature", "features/vcs/webhooks.feature"}
-	const secret = "fixture-private-token"
-	o.Redactor = &evidence.Redactor{}
-	o.Redactor.Secret(secret, "[redacted]")
-	m := servicesManifest(t)
-	m.Suite, m.DeployedOn = "vcs", suite.PlatformVCS
-	m.VCS = &deployment.VCSLab{
-		PublicURL: "https://hooks.example.test", WebhookListen: "127.0.0.1:8765",
-		HookJournals: filepath.Join(o.Directory, "hooks"), TerraformRoot: o.Root,
-	}
-	p := &lab{manifest: m, owned: true}
-	c := goTest("", 0)
-	answer := c.answer
-	var phases []string
-	c.answer = func(spec command.Spec, out io.Writer) int {
-		if spec.Path == "go" && spec.Args[0] == "test" {
-			feature := env(&spec, scenario.EnvFeatures)
-			phases = append(phases, feature)
-			_, _ = io.WriteString(out, secret)
-			report := strings.Replace(passed, "features/auth/sessions_unavailable.feature", feature, 1)
-			report = strings.Replace(report, `"type": "scenario"`, `"type": "scenario", "name":"`+secret+`"`, 1)
-			if err := os.WriteFile(env(&spec, scenario.EnvCucumber), []byte(report), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			return 0
-		}
-		return answer(spec, out)
-	}
-	var out bytes.Buffer
-	result, err := labOf(c, &out, progress).Run(t.Context(), p, o)
-	if err != nil || !result.Passed || result.Scenarios != 2 || result.Steps != 4 {
-		t.Fatalf("phased result = %+v, %v", result, err)
-	}
-	if !slices.Equal(phases, o.Features) || !slices.Equal(p.steps, []string{"preflight", "up", "attach", "down"}) {
-		t.Errorf("phases %v, platform steps %v", phases, p.steps)
-	}
-	if strings.Contains(out.String(), secret) || !strings.Contains(out.String(), "[redacted]") {
-		t.Error("the scenario subprocess's private output reached the run's stream")
-	}
-	for _, name := range []string{"01-sources", "02-webhooks"} {
-		phase := filepath.Join(o.Directory, "phases", name)
-		for _, file := range []string{scenario.CucumberFile, scenario.LogFile} {
-			body, err := repofiles.Read(t, filepath.Join(phase, evidence.Directory, file))
-			if err != nil || strings.Contains(string(body), secret) || !strings.Contains(string(body), "[redacted]") {
-				t.Errorf("%s %s was not scrubbed: %v", name, file, err)
-			}
-		}
-		if _, err := os.Stat(filepath.Join(o.Directory, scenario.CoverLab, name)); err != nil {
-			t.Errorf("%s coverage: %v", name, err)
-		}
 	}
 }
 
@@ -403,8 +343,8 @@ func TestUnitPlatformFailuresAreRecorded(t *testing.T) {
 
 func TestUnitAManifestTheSuiteCannotReadFailsTheRun(t *testing.T) {
 	o, progress := newRun(t, "policies")
-	p := &lab{manifest: deployment.Deployment{Schema: deployment.DeploymentSchema, Suite: "policies"}, owned: true}
-	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), p, o); !errors.Is(err, deployment.ErrLab) {
+	p := &lab{manifest: deps.Deployment{Schema: deps.DeploymentSchema, Suite: "policies"}, owned: true}
+	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), p, o); !errors.Is(err, deps.ErrLab) {
 		t.Errorf("Run = %v", err)
 	}
 	o, progress = newRun(t, "policies")
