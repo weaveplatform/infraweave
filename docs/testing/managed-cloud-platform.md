@@ -153,8 +153,10 @@ organizations through the operator API after Dex has stopped. Keep the
 recovery data until readback confirms that the fixtures are gone or that
 automatic deletion requires no further action. Provider errors and
 incomplete replies leave recovery data available for retry. Charges during
-provider-managed deletion are expected. Every taggable resource carries an
-owner and an expiration label.
+provider-managed deletion are expected. The run-owned Google Cloud Storage
+bucket disables soft delete so lab artifacts do not enter an additional
+retention period. Every taggable resource carries an owner and an expiration
+label.
 
 After provider readback and runner cleanup succeed, the lab removes the
 run's local Terraform files, kubeconfigs, tenant keys and runner services.

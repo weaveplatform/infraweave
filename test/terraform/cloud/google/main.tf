@@ -197,6 +197,10 @@ resource "google_storage_bucket" "objectstore" {
   force_destroy               = true
   labels                      = local.labels
 
+  soft_delete_policy {
+    retention_duration_seconds = 0
+  }
+
   depends_on = [google_project_service.apis]
 }
 

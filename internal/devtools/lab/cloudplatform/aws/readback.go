@@ -155,9 +155,9 @@ func regionalARN(raw string, ids map[string]string, service, prefix string) bool
 func (p Provider) keyState(ctx context.Context, region, id string) (cloudplatform.DeletionState, error) {
 	var response struct {
 		Key struct {
-			ARN        string    `json:"Arn"`          //nolint:tagliatelle // AWS CLI key
-			State      string    `json:"KeyState"`     //nolint:tagliatelle // AWS CLI key
-			DeleteDate time.Time `json:"DeletionDate"` //nolint:tagliatelle // AWS CLI key
+			ARN        string           `json:"Arn"`          //nolint:tagliatelle // AWS CLI key
+			State      string           `json:"KeyState"`     //nolint:tagliatelle // AWS CLI key
+			DeleteDate *json.RawMessage `json:"DeletionDate"` //nolint:tagliatelle // AWS CLI key
 		} `json:"KeyMetadata"` //nolint:tagliatelle // AWS CLI key
 	}
 	present, err := p.probe(ctx, kmsMissing, &response, "kms", "describe-key", "--region", region, "--key-id", id)
@@ -170,8 +170,8 @@ func (p Provider) keyState(ctx context.Context, region, id string) (cloudplatfor
 	if response.Key.ARN != id || response.Key.State == "" {
 		return "", fmt.Errorf("%w: KMS response did not identify the key", cloudcli.ErrReply)
 	}
-	if response.Key.State == "PendingDeletion" && !response.Key.DeleteDate.IsZero() {
-		return cloudplatform.Scheduled, nil
+	if response.Key.State == "PendingDeletion" {
+		return deletionState(response.Key.DeleteDate)
 	}
 	return cloudplatform.Present, nil
 }
@@ -191,10 +191,25 @@ func (p Provider) secretState(ctx context.Context, region, id string) (cloudplat
 	if response.ARN != id {
 		return "", fmt.Errorf("%w: Secrets Manager response did not identify the secret", cloudcli.ErrReply)
 	}
-	if response.DeleteDate != nil {
+	return deletionState(response.DeleteDate)
+}
+
+// The AWS CLI defaults to ISO 8601 and can also return wire-format Unix
+// seconds. Only an explicit, valid timestamp proves scheduled deletion.
+func deletionState(raw *json.RawMessage) (cloudplatform.DeletionState, error) {
+	if raw == nil {
+		return cloudplatform.Present, nil
+	}
+	var timestamp time.Time
+	if json.Unmarshal(*raw, &timestamp) == nil && timestamp.Unix() > 0 {
 		return cloudplatform.Scheduled, nil
 	}
-	return cloudplatform.Present, nil
+	var seconds float64
+	const latestUnixTimestamp = 253402300800 // First second of year 10000.
+	if json.Unmarshal(*raw, &seconds) == nil && seconds > 0 && seconds < latestUnixTimestamp {
+		return cloudplatform.Scheduled, nil
+	}
+	return "", fmt.Errorf("%w: AWS returned an invalid scheduled deletion timestamp", cloudcli.ErrReply)
 }
 
 func (p Provider) probe(ctx context.Context, missing *regexp.Regexp, reply any, args ...string) (bool, error) {

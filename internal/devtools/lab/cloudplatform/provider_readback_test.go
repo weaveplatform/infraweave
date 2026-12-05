@@ -109,6 +109,9 @@ func TestUnitAWSReadbackSeparatesScheduledFromIndefiniteDeletion(t *testing.T) {
 		want                   cloudplatform.DeletionState
 	}{
 		{"scheduled", `{"KeyMetadata":{"Arn":"` + key + `","KeyState":"PendingDeletion","DeletionDate":"2026-12-15T12:00:00Z"}}`, "", cloudplatform.Scheduled},
+		{"wire timestamp", `{"KeyMetadata":{"Arn":"` + key + `","KeyState":"PendingDeletion","DeletionDate":1797336000.125}}`, "", cloudplatform.Scheduled},
+		{"pending without a date", `{"KeyMetadata":{"Arn":"` + key + `","KeyState":"PendingDeletion"}}`, "", cloudplatform.Present},
+		{"invalid date", `{"KeyMetadata":{"Arn":"` + key + `","KeyState":"PendingDeletion","DeletionDate":"private-date"}}`, "", ""},
 		{"replicas", `{"KeyMetadata":{"Arn":"` + key + `","KeyState":"PendingReplicaDeletion"}}`, "", cloudplatform.Present},
 		{"absent", "", `An error occurred (NotFoundException) when calling the DescribeKey operation: unavailable`, cloudplatform.Absent},
 		{"refused", "", `An error occurred (AccessDeniedException) when calling the DescribeKey operation: account-denied`, ""},
@@ -118,7 +121,8 @@ func TestUnitAWSReadbackSeparatesScheduledFromIndefiniteDeletion(t *testing.T) {
 			fixture := replyRunner{t: t, replies: []probeReply{{"aws kms describe-key --region eu-north-1 --key-id " + key, tc.response, tc.stderr}}}
 			p := aws.Provider{Runner: &fixture}
 			state, err := p.ResourceState(t.Context(), map[string]string{"account_id": "123456789012", "region": "eu-north-1"}, "kms:key", key)
-			if state != tc.want || (err != nil) != (tc.want == "") || err != nil && strings.Contains(err.Error(), "account-denied") {
+			if state != tc.want || (err != nil) != (tc.want == "") ||
+				err != nil && (strings.Contains(err.Error(), "account-denied") || strings.Contains(err.Error(), "private-date")) {
 				t.Fatalf("key readback = %q, %v", state, err)
 			}
 			if len(fixture.replies) != 0 {
@@ -128,18 +132,64 @@ func TestUnitAWSReadbackSeparatesScheduledFromIndefiniteDeletion(t *testing.T) {
 	}
 }
 
+func TestUnitAWSSecretReadbackRequiresAValidDeletionTimestamp(t *testing.T) {
+	t.Parallel()
+	const secret = "arn:aws:secretsmanager:eu-north-1:123456789012:secret:fixture-abc123"
+	const describe = "aws secretsmanager describe-secret --region eu-north-1 --secret-id " + secret
+	ids := map[string]string{"account_id": "123456789012", "region": "eu-north-1"}
+	for _, tc := range []struct {
+		name, timestamp string
+		want            cloudplatform.DeletionState
+	}{
+		{"no timestamp", "", cloudplatform.Present},
+		{"null timestamp", `,"DeletedDate":null`, cloudplatform.Present},
+		{"ISO timestamp", `,"DeletedDate":"2026-12-15T12:00:00+00:00"`, cloudplatform.Scheduled},
+		{"wire timestamp", `,"DeletedDate":1797336000.125`, cloudplatform.Scheduled},
+		{"unexpected response", `,"DeletedDate":{"value":"private-date"}`, ""},
+		{"zero timestamp", `,"DeletedDate":0`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runner := &replyRunner{t: t, replies: []probeReply{{describe, `{"ARN":"` + secret + `"` + tc.timestamp + `}`, ""}}}
+			provider := aws.Provider{Runner: runner}
+			state, err := provider.ResourceState(t.Context(), ids, "secretsmanager:secret", secret)
+			if state != tc.want || (err != nil) != (tc.want == "") || len(runner.replies) != 0 ||
+				err != nil && strings.Contains(err.Error(), "private-date") {
+				t.Fatalf("secret readback = %q, %v, want %q", state, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestUnitAzureReadbackVerifiesAnAutomaticVaultPurge(t *testing.T) {
 	t.Parallel()
 	const sub = "97507e1c-12ad-4826-bc44-6d043bd32889"
 	const vault = "/subscriptions/" + sub + "/resourceGroups/lab_group/providers/Microsoft.KeyVault/vaults/lab-vault"
-	runner := replyRunner{t: t, replies: []probeReply{
-		{"az resource show --subscription " + sub + " --ids " + vault, "", "ERROR: (ResourceNotFound) The resource could not be found"},
-		{"az keyvault list-deleted --subscription " + sub, `[{"properties":{"vaultId":"` + vault + `","scheduledPurgeDate":"2026-12-15T12:00:00Z"}}]`, ""},
-	}}
-	p := azure.Provider{Runner: &runner}
-	state, err := p.ResourceState(t.Context(), map[string]string{"subscription_id": sub}, "Microsoft.KeyVault/vaults", vault)
-	if err != nil || state != cloudplatform.Scheduled || len(runner.replies) != 0 {
-		t.Fatalf("vault readback = %q, %v", state, err)
+	const show = "az resource show --subscription " + sub + " --ids " + vault
+	const list = "az keyvault list-deleted --subscription " + sub + " --resource-type vault"
+	for _, tc := range []struct {
+		name, active, deleted string
+		want                  cloudplatform.DeletionState
+	}{
+		{"active vault", `{"id":"` + vault + `"}`, "", cloudplatform.Present},
+		{"scheduled vault", "", `[{"properties":{"vaultId":"` + vault + `","scheduledPurgeDate":"2026-12-15T12:00:00Z"}}]`, cloudplatform.Scheduled},
+		{"purged vault", "", `[]`, cloudplatform.Absent},
+		{"deleted listing unavailable", "", `null`, ""},
+		{"deleted vault without a purge date", "", `[{"properties":{"vaultId":"` + vault + `"}}]`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			replies := []probeReply{{show, tc.active, ""}}
+			if tc.deleted != "" {
+				replies = []probeReply{{show, "", "ERROR: (ResourceNotFound) The resource could not be found"}, {list, tc.deleted, ""}}
+			}
+			runner := replyRunner{t: t, replies: replies}
+			p := azure.Provider{Runner: &runner}
+			state, err := p.ResourceState(t.Context(), map[string]string{"subscription_id": sub}, "Microsoft.KeyVault/vaults", vault)
+			if state != tc.want || (err != nil) != (tc.want == "") || len(runner.replies) != 0 {
+				t.Fatalf("vault readback = %q, %v, want %q", state, err, tc.want)
+			}
+		})
 	}
 }
 
