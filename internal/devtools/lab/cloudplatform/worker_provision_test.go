@@ -1,6 +1,7 @@
 package cloudplatform
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,12 +12,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/cloudplatform/runstate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/kube"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/onboard"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
@@ -34,6 +37,138 @@ func TestUnitWorkerProvisioningAttachesOnlyTheNamespaceItPrepared(t *testing.T) 
 	} {
 		t.Run(tc.name, func(t *testing.T) { verifyWorkerProvisioning(t, tc.reportedNamespaceUID) })
 	}
+}
+
+func TestUnitAWorkerApplyFailureStopsParallelProvisioningBeforeRecovery(t *testing.T) {
+	catalog, err := suite.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected, err := catalog.Suite("workers-multicloud")
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected.Bounds.Parallelism = 2
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	owner := journal.NewOwner()
+	bucket := &fixtureStateBucket{objects: make(map[string]fixtureStateObject)}
+	server := httptest.NewServer(bucket)
+	t.Cleanup(server.Close)
+	store, err := runstate.Open(ctx, testStateSettings(t, t.TempDir(), server.URL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := store.Run(owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stages := WorkerStages{
+		State: state, Repository: t.TempDir(), Directory: t.TempDir(), Terraform: "terraform", Revision: strings.Repeat("a", 40),
+	}
+	inputs := make(map[string]Inputs, len(selected.Clouds))
+	providers := make(map[string]WorkerProvider, len(selected.Clouds))
+	readback := make(map[string]ReadbackProvider, len(selected.Clouds))
+	for _, cloud := range selected.Clouds {
+		inputs[cloud] = Inputs{
+			ClusterRequest: ClusterRequest{Name: cloud + "-workers", Mode: "create"},
+			Deployment:     Variables{"pools": json.RawMessage(`[{"mode":"Managed","capacity":1}]`)},
+		}
+		provider := &recoveryWorkerProvider{}
+		providers[cloud], readback[cloud] = provider, provider
+	}
+	if err := stages.Begin(ctx, owner, selected, inputs); err != nil {
+		t.Fatal(err)
+	}
+	awsStarted := make(chan struct{})
+	awsStopped := make(chan struct{})
+	awsRoot := rootPath(stages.Repository, "aws", Cluster)
+	azureRoot := rootPath(stages.Repository, "azure", Cluster)
+	terraformRuns := make(workerTeardownRunner)
+	add := func(cloud, directory string, duringApply func() error) {
+		key := runstate.Prefix + owner + "/" + cloud + "/" + string(Cluster) + "/" + terraform.StateFile
+		terraformRuns[directory] = &fixtureTerraform{t: t, stateKey: key, owner: owner, apply: func() error {
+			bucket.saveState(key)
+			return duringApply()
+		}, beforeDestroy: func(string) error { return nil }}
+	}
+	add("aws", awsRoot, func() error { close(awsStarted); return nil })
+	add("azure", azureRoot, func() error {
+		select {
+		case <-awsStarted:
+			return &command.ExitError{Code: 1}
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		}
+	})
+	stages.Runner = interruptedWorkerCommands{terraform: terraformRuns, root: awsRoot, stopped: awsStopped}
+	host := &WorkerHost{
+		RunnerDex: &RunnerDex{Manifest: deployment.Deployment{Platform: &deployment.DeployedPlatform{}}},
+		owner:     owner, cloud: selected.PlatformCloud(), config: onboard.Config{Platform: onboard.Platform{PublicURL: "https://worker-host.example.test"}},
+		tenant: onboard.Evidence{AccountID: "run-account", RunSpaceID: "run-space"},
+	}
+	run := platform.Run{Owner: owner, Suite: selected, Revision: stages.Revision, Platform: selected.Platform, Directory: stages.Directory}
+	worker := &workerRun{owner: owner, suite: selected, stages: stages, inputs: inputs, host: host, release: Release{moduleRevision: stages.Revision}}
+	p := New(Settings{Providers: providers})
+	p.current = worker
+	result, err := p.provisionWorkers(ctx, run, worker)
+	if !errors.Is(err, terraform.ErrFailed) || !strings.Contains(err.Error(), "azure worker deploy") || result != nil {
+		t.Fatalf("partial worker deployment showed as attachable: %v", err)
+	}
+	select {
+	case <-awsStopped:
+	default:
+		t.Fatal("the parallel AWS apply was still running after the worker failure")
+	}
+	if _, err := p.Attach(ctx, journal.Deployment{Kind: journal.KindManagedCloudWorkers, Owner: owner}); !errors.Is(err, ErrStage) {
+		t.Fatalf("the acceptance harness attached to partial worker hosting: %v", err)
+	}
+	saved, _, err := state.LoadJournal(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for cloud, want := range map[string]string{"aws": "applying", "azure": "applying", "google": "pending"} {
+		if saved.Clouds[cloud].Stages[string(Cluster)] != want {
+			t.Errorf("cluster checkpoint for %s = %s, want %s", cloud, saved.Clouds[cloud].Stages[string(Cluster)], want)
+		}
+	}
+	fresh, err := store.Run(owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stages.State, stages.Directory, stages.Runner = fresh, t.TempDir(), terraformRuns
+	cleanup, err := stages.Down(ctx, WorkerCleanup{Providers: readback})
+	if err != nil || !cleanup.Passed || terraformRuns[awsRoot].destroys != 1 || terraformRuns[azureRoot].destroys != 1 {
+		t.Fatalf("recovery failed to tear down both attempted clusters: %+v, %v", cleanup, err)
+	}
+	deleted := bucket.deletions()
+	if len(deleted) != 5 || deleted[len(deleted)-1] != runstate.Prefix+owner+"/"+journal.File {
+		t.Fatalf("recovery did not retire the attempted states and journal: %v", deleted)
+	}
+}
+
+type interruptedWorkerCommands struct {
+	terraform workerTeardownRunner
+	root      string
+	stopped   chan struct{}
+}
+
+func (r interruptedWorkerCommands) Start(spec command.Spec) (command.Process, error) {
+	p, err := r.terraform.Start(spec)
+	if err == nil && len(spec.Args) > 1 && spec.Args[0] == "-chdir="+r.root && spec.Args[1] == "apply" {
+		return interruptedWorkerApply{fixtureProcess: fixtureProcess{done: r.stopped}, stopped: r.stopped}, nil
+	}
+	return p, err //nolint:wrapcheck // preserve the fixture command and its exit status
+}
+
+type interruptedWorkerApply struct {
+	fixtureProcess
+	stopped chan struct{}
+}
+
+func (p interruptedWorkerApply) Terminate(time.Duration, time.Duration) error {
+	close(p.stopped)
+	return nil
 }
 
 func verifyWorkerProvisioning(t *testing.T, reportedNamespaceUID string) {

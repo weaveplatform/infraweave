@@ -140,6 +140,9 @@ verified deletion before destroying the hosting cloud deployment. The lab
 checks every organization against its onboarding record before deleting
 any tenant resources. A retry can finish destroying the host after its
 public API has gone away.
+If a worker stage fails during parallel provisioning, the lab waits for
+the other provisioning processes to stop before teardown. Each attempted
+stage keeps its own state for recovery.
 Provider readback runs in parallel across the selected clouds. It searches
 by owner tag or label and directly checks worker clusters and resources that
 require separate queries. Before destroying a host, the lab checkpoints
