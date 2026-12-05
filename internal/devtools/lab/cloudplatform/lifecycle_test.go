@@ -14,6 +14,45 @@ import (
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
+func TestUnitVerifiedWorkerCleanupRemovesPrivateInputsAndKeepsEvidence(t *testing.T) {
+	t.Parallel()
+	directory := t.TempDir()
+	private := []string{
+		"clouds/aws/platform/variables.tfvars.json",
+		"clouds/aws/platform/deployment.tfplan",
+		"clouds/google/setup/kubeconfig",
+		"runner-services/dex.yaml",
+		"keys/worker.json",
+		"cloudflared",
+	}
+	retained := []string{"deployment.json", "evidence/cloud-readback.json", "coverage/server/covmeta.fixture"}
+	for _, file := range append(append([]string(nil), private...), retained...) {
+		path := filepath.Join(directory, filepath.FromSlash(file))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("fixture"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := clearLocalInputs(directory); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range private {
+		if _, err := os.Lstat(filepath.Join(directory, filepath.FromSlash(file))); !os.IsNotExist(err) {
+			t.Errorf("private fixture still exists: %s (%v)", file, err)
+		}
+	}
+	for _, file := range retained {
+		if _, err := os.Stat(filepath.Join(directory, filepath.FromSlash(file))); err != nil {
+			t.Errorf("missing retained record %s: %v", file, err)
+		}
+	}
+	if err := clearLocalInputs(directory); err != nil {
+		t.Fatalf("retrying a verified cleanup failed: %v", err)
+	}
+}
+
 func TestUnitWorkerRecoveryRestoresOnlyTheLocalReceipt(t *testing.T) {
 	catalog, err := suite.Load()
 	if err != nil {

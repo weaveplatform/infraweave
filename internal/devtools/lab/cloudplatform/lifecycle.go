@@ -115,6 +115,9 @@ func (p *Platform) DownWithLock(ctx context.Context, r platform.Run, lock runsta
 	}
 	joined := errors.Join(cloudErr, localErr)
 	if joined == nil {
+		if coverageErr != nil {
+			coverageErr = errors.Join(coverageErr, p.Diagnostics(ctx, r))
+		}
 		joined = clearLocalInputs(r.Directory)
 	}
 	result.Owner = r.Owner
@@ -177,13 +180,21 @@ func (p *Platform) closeLocal(ctx context.Context, r platform.Run, host *WorkerH
 }
 
 func clearLocalInputs(directory string) error {
-	if err := os.RemoveAll(filepath.Join(directory, "keys")); err != nil {
-		return fmt.Errorf("remove the recorded run's tenant key files: %w", err)
+	root, err := os.OpenRoot(directory)
+	if err != nil {
+		return fmt.Errorf("open the recorded worker run directory: %w", err)
 	}
-	if err := os.Remove(filepath.Join(directory, "cloudflared")); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("remove the run's tunnel executable: %w", err)
+	defer func() { _ = root.Close() }()
+	var failures []error
+	for _, name := range []string{"keys", "clouds", "runner-services"} {
+		if err := root.RemoveAll(name); err != nil {
+			failures = append(failures, fmt.Errorf("remove the run's private %s directory: %w", name, err))
+		}
 	}
-	return nil
+	if err := root.Remove("cloudflared"); err != nil && !errors.Is(err, os.ErrNotExist) {
+		failures = append(failures, fmt.Errorf("remove the run's tunnel executable: %w", err))
+	}
+	return errors.Join(failures...)
 }
 
 // RecoverReceipt restores the local receipt from an active remote journal on

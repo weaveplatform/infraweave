@@ -110,7 +110,7 @@ func verifyFixtureRecovery(t *testing.T, interrupted bool) {
 	resumed := stages
 	resumed.State, resumed.Directory = replacement, t.TempDir()
 	fresh := &fixtureTerraform{t: t, revision: runner.revision, stateKey: stateKey, keyARN: keyARN, owner: owner}
-	fresh.beforeDestroy = func(path string) {
+	fresh.beforeDestroy = func(path string) error {
 		current, _, err := replacement.LoadJournal(ctx)
 		if err != nil || len(current.Clouds[cloud].Inventory) != 1 {
 			t.Fatalf("destroy began without checkpointed key inventory: %v", err)
@@ -118,6 +118,7 @@ func verifyFixtureRecovery(t *testing.T, interrupted bool) {
 		if restored, err := repofiles.Read(t, path); err != nil || !bytes.Equal(planned, restored) {
 			t.Fatalf("replacement runner did not restore the original variables: %v", err)
 		}
+		return nil
 	}
 	resumed.Runner = fresh
 	provider.err = errors.New("owner query unavailable")
@@ -166,7 +167,7 @@ type fixtureTerraform struct {
 	revision, stateKey, keyARN, owner string
 	output                            string
 	apply                             func() error
-	beforeDestroy                     func(string)
+	beforeDestroy                     func(string) error
 	destroys                          int
 }
 
@@ -218,7 +219,9 @@ func (f *fixtureTerraform) run(spec command.Spec) error {
 			f.keyARN, journal.OwnerLabel, f.owner)
 		return err
 	case "destroy":
-		f.beforeDestroy(fixtureArg(f.t, spec.Args, "-var-file="))
+		if err := f.beforeDestroy(fixtureArg(f.t, spec.Args, "-var-file=")); err != nil {
+			return err
+		}
 		f.destroys++
 		return nil
 	}

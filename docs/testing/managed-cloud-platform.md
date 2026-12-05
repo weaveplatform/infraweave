@@ -152,6 +152,10 @@ incomplete replies leave recovery data available for retry. Charges during
 provider-managed deletion are expected. Every taggable resource carries an
 owner and an expiration label.
 
+After provider readback and runner cleanup succeed, the lab removes the
+run's local Terraform files, kubeconfigs, tenant keys and runner services.
+The cleanup receipt, redacted evidence and coverage profiles remain.
+
 If the original runner left a Terraform lock, use the recovery procedure
 under [`infraweave-lab down`](infraweave-lab.md#infraweave-lab-down).
 
