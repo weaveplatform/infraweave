@@ -37,10 +37,9 @@ type RunnerDex struct {
 	done     chan error
 }
 
-// OpenRunnerDex starts an owned tunnel and provisions the local services with
-// its public issuer. The caller supplies the platform's public callback origin
-// and preflights Docker services and the pinned tunnel executable first.
-func OpenRunnerDex(ctx context.Context, services *dockerservices.Platform, r platform.Run, cloudflared string, fixture dockerservices.DexFixture) (_ *RunnerDex, result error) {
+// openRunnerDex reserves the public issuer before the platform is applied.
+// Its relay waits for Dex until the platform reports its callback origin.
+func openRunnerDex(ctx context.Context, services *dockerservices.Platform, r platform.Run, cloudflared string) (_ *RunnerDex, result error) {
 	local := r
 	local.Directory = filepath.Join(r.Directory, "runner-services")
 	if err := os.Mkdir(local.Directory, 0o700); err != nil {
@@ -75,22 +74,27 @@ func OpenRunnerDex(ctx context.Context, services *dockerservices.Platform, r pla
 	if err != nil {
 		return nil, fmt.Errorf("open the Dex tunnel: %w", err)
 	}
+	return d, nil
+}
+
+func (d *RunnerDex) startServices(ctx context.Context, fixture dockerservices.DexFixture) error {
 	fixture.Issuer = d.Issuer
-	d.journal, err = services.UpWithDex(ctx, local, fixture)
+	var err error
+	d.journal, err = d.services.UpWithDex(ctx, d.localRun, fixture)
 	if err != nil {
-		return nil, fmt.Errorf("start runner services: %w", err)
+		return fmt.Errorf("start runner services: %w", err)
 	}
-	d.Manifest, err = services.Attach(ctx, d.journal)
+	d.Manifest, err = d.services.Attach(ctx, d.journal)
 	if err != nil {
-		return nil, fmt.Errorf("attach runner services: %w", err)
+		return fmt.Errorf("attach runner services: %w", err)
 	}
-	if err := relay.attach(d.Manifest.Services.Dex); err != nil {
-		return nil, err
+	if err := d.relay.attach(d.Manifest.Services.Dex); err != nil {
+		return err
 	}
 	if _, err := tunnel.ReadURL(d.tunnel); err != nil {
-		return nil, fmt.Errorf("the Dex tunnel ended before the local issuer was ready: %w", err)
+		return fmt.Errorf("the Dex tunnel ended before the local issuer was ready: %w", err)
 	}
-	return d, nil
+	return nil
 }
 
 // Close stops the tunnel, closes its loopback listener, and verifies local

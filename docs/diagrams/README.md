@@ -62,9 +62,9 @@ The [test strategy](../testing/README.md) describes each scenario these diagrams
 
 The platform scenario is one infraweave platform behind public HTTPS in a cloud's dedicated account, with worker clusters on all three clouds attached. There is one diagram per cloud:
 
-- [AWS: ALB, ECS Fargate, RDS for PostgreSQL, S3](test/cloudplatform/platform-aws.drawio.svg)
+- [AWS: API Gateway, ECS Fargate, RDS for PostgreSQL, S3](test/cloudplatform/platform-aws.drawio.svg)
 - [Azure: Container Apps, PostgreSQL Flexible Server, Blob Storage](test/cloudplatform/platform-azure.drawio.svg)
-- [GCP: HTTPS load balancer, Cloud Run, Cloud SQL, GCS](test/cloudplatform/platform-google.drawio.svg)
+- [Google Cloud: Cloud Run, Cloud SQL, GCS](test/cloudplatform/platform-google.drawio.svg)
 - [cloudplatform/objectstore-kek](test/cloudplatform/objectstore-kek.drawio.svg): the object store and KEK scenarios in the dedicated AWS account, Azure subscription and Google project that the landing zone creates.
 - [cloudplatform/workers](test/cloudplatform/workers.drawio.svg): each cloud's dedicated account, its workers identity, and the cluster and deployment stages.
 - [cloudplatform/workers-multicloud](test/cloudplatform/workers-multicloud.drawio.svg): the HOST-06 target for the three-cloud workers suite, including capacity and disruption checks.

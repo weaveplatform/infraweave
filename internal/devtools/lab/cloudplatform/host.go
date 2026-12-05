@@ -19,10 +19,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 )
 
-var (
-	serverImage = regexp.MustCompile(`^ghcr\.io/weaveplatform/infraweave@sha256:[0-9a-f]{64}$`)
-	hostDomain  = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]*\.[a-z0-9]+$`)
-)
+var serverImage = regexp.MustCompile(`^ghcr\.io/weaveplatform/infraweave@sha256:[0-9a-f]{64}$`)
 
 // WorkerHost keeps the runner's Dex and API credentials available through
 // teardown. Manifest includes the platform attachment after onboarding.
@@ -48,10 +45,6 @@ func (w WorkerStages) StartHost(ctx context.Context, r platform.Run, local *dock
 		r.Suite.Bounds == nil || !maps.Equal(in.Identifiers, j.Clouds[j.Platform].Identifiers) {
 		return nil, fmt.Errorf("%w: hosting needs the run's pending platform stage and preflight inputs", ErrStage)
 	}
-	var domain string
-	if json.Unmarshal(in.Platform["domain_name"], &domain) != nil || !hostDomain.MatchString(domain) {
-		return nil, fmt.Errorf("%w: host inputs require a public domain name", ErrInputs)
-	}
 	if release.moduleRevision != w.Revision || !serverImage.MatchString(release.image) {
 		return nil, fmt.Errorf("%w: hosting requires the verified infraweave server image digest", ErrStage)
 	}
@@ -65,21 +58,17 @@ func (w WorkerStages) StartHost(ctx context.Context, r platform.Run, local *dock
 	for _, value := range []string{secrets.OperatorSecret, secrets.BreakGlassPassword, secrets.BreakGlassHash} {
 		w.Redactor.Secret(value, "[redacted lab credential]")
 	}
-	origin := "https://" + domain
-	dex, err := OpenRunnerDex(ctx, local, r, cloudflared, dockerservices.DexFixture{
-		PlatformOrigin: origin, Secrets: secrets, Redactor: w.Redactor,
-	})
+	dex, err := openRunnerDex(ctx, local, r, cloudflared)
 	if err != nil {
 		return nil, err
 	}
 	host := &WorkerHost{
 		RunnerDex: dex, cloud: j.Platform, owner: j.Owner,
 		config: onboard.Config{
-			Platform: onboard.Platform{PublicURL: origin, Issuer: dex.Issuer},
+			Platform: onboard.Platform{Issuer: dex.Issuer},
 			Secrets:  secrets,
 		},
 	}
-	host.Manifest.DeployedOn = r.Platform
 	if r.Progress != nil {
 		host.config.Progress = func(step string) { r.Progress.Line(j.Platform, step) }
 	}
@@ -88,6 +77,13 @@ func (w WorkerStages) StartHost(ctx context.Context, r platform.Run, local *dock
 
 func (w WorkerStages) provisionHost(ctx context.Context, r platform.Run, host *WorkerHost, image string, vars Variables) error {
 	vars = maps.Clone(vars)
+	if vars == nil {
+		vars = make(Variables)
+	}
+	// Existing private inputs can still contain the settings for custom DNS.
+	for _, key := range []string{"domain_name", "route53_zone_id", "dns_zone", "dns_managed_zone", "ingress_cidrs"} {
+		delete(vars, key)
+	}
 	credential := runstate.HostCredential{ID: host.config.Secrets.OperatorID, Secret: host.config.Secrets.OperatorSecret}
 	root, err := w.State.Root(host.cloud, string(Host))
 	if err != nil {
@@ -113,11 +109,18 @@ func (w WorkerStages) provisionHost(ctx context.Context, r platform.Run, host *W
 		return err
 	}
 	var out rootOutput
-	if json.Unmarshal(raw, &out) != nil || out.PublicURL != host.config.Platform.PublicURL || out.IDP.Issuer != host.Issuer {
-		return fmt.Errorf("%w: the platform output must match the public host and runner issuer", ErrStage)
+	if json.Unmarshal(raw, &out) != nil || !httpsOrigin(out.PublicURL) || out.IDP.Issuer != host.Issuer {
+		return fmt.Errorf("%w: the platform output needs a public HTTPS origin and the run's issuer", ErrStage)
 	}
+	host.config.Platform.PublicURL = out.PublicURL
 	ready, cancel := context.WithTimeout(ctx, time.Duration(bounds.ReadinessSeconds)*time.Second)
 	defer cancel()
+	if err := host.startServices(ready, dockerservices.DexFixture{
+		PlatformOrigin: out.PublicURL, Secrets: host.config.Secrets, Redactor: w.Redactor,
+	}); err != nil {
+		return err
+	}
+	host.Manifest.DeployedOn = r.Platform
 	deadline, _ := ready.Deadline()
 	if err := onboard.WaitReady(ready, host.config, deadline); err != nil {
 		return fmt.Errorf("wait for the cloud platform and the public Dex issuer: %w", err)

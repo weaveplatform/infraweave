@@ -19,7 +19,11 @@ locals {
   # resource alone.
   tags = merge(var.ownership.labels, { "io.infraweave.lab.expires-at" = var.ownership.expires_at })
 
-  public_url = "https://${var.domain_name}"
+  app_name = "infraweave"
+
+  # The environment supplies its DNS suffix before the app is created.
+  # ref: https://learn.microsoft.com/en-us/azure/container-apps/ingress-overview#domain-names
+  public_url = "https://${local.app_name}.${azurerm_container_app_environment.platform.default_domain}"
   prefix     = tonumber(split("/", var.vnet_cidr)[1])
 }
 
@@ -419,7 +423,7 @@ locals {
 }
 
 resource "azurerm_container_app" "platform" {
-  name                         = "infraweave"
+  name                         = local.app_name
   resource_group_name          = local.resource_group.name
   container_app_environment_id = azurerm_container_app_environment.platform.id
   revision_mode                = "Single"
@@ -536,69 +540,4 @@ resource "azurerm_container_app" "platform" {
     azurerm_role_assignment.delegator,
     azurerm_postgresql_flexible_server_active_directory_administrator.app,
   ]
-}
-
-# The public server origin uses the borrowed DNS zone. Container Apps
-# verifies the asuid TXT record and issues and renews the certificate.
-
-data "azurerm_dns_zone" "lab" {
-  name                = var.dns_zone.name
-  resource_group_name = var.dns_zone.resource_group_name
-}
-
-locals {
-  origins = {
-    platform = {
-      domain = var.domain_name
-      app    = azurerm_container_app.platform
-    }
-  }
-}
-
-resource "azurerm_dns_txt_record" "verification" {
-  for_each = local.origins
-
-  name                = "asuid.${trimsuffix(each.value.domain, ".${var.dns_zone.name}")}"
-  zone_name           = data.azurerm_dns_zone.lab.name
-  resource_group_name = data.azurerm_dns_zone.lab.resource_group_name
-  ttl                 = 300
-  tags                = local.tags
-
-  record {
-    value = each.value.app.custom_domain_verification_id
-  }
-}
-
-resource "azurerm_dns_cname_record" "origin" {
-  for_each = local.origins
-
-  name                = trimsuffix(each.value.domain, ".${var.dns_zone.name}")
-  zone_name           = data.azurerm_dns_zone.lab.name
-  resource_group_name = data.azurerm_dns_zone.lab.resource_group_name
-  ttl                 = 300
-  record              = each.value.app.ingress[0].fqdn
-  tags                = local.tags
-}
-
-# Container Apps validates a hostname by resolving its TXT and CNAME
-# records the moment the hostname is added. Records the zone answers within
-# seconds still fail validation when it runs at once, as InvalidCustomHostNameValidation.
-resource "time_sleep" "dns" {
-  create_duration = "60s"
-
-  depends_on = [azurerm_dns_txt_record.verification, azurerm_dns_cname_record.origin]
-}
-
-# Bind the server's hostname and managed certificate after DNS settles.
-module "origin_platform" {
-  source = "./origin"
-
-  domain          = local.origins.platform.domain
-  app             = { id = local.origins.platform.app.id, name = local.origins.platform.app.name }
-  environment_id  = azurerm_container_app_environment.platform.id
-  subscription_id = var.subscription_id
-  resource_group  = local.resource_group.name
-  tags            = local.tags
-
-  depends_on = [time_sleep.dns]
 }

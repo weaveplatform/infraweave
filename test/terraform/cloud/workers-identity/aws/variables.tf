@@ -55,17 +55,6 @@ variable "landing_zone_role_arn" {
   }
 }
 
-variable "lab_zone_id" {
-  description = "dns/aws's zone_id: the lab zone platform applies create their certificate validation and alias records in. Null grants no record changes, so the role cannot apply platform/aws."
-  type        = string
-  default     = null
-
-  validation {
-    condition     = var.lab_zone_id == null || can(regex("^Z[A-Z0-9]{1,31}$", var.lab_zone_id))
-    error_message = "lab_zone_id must be a Route 53 hosted zone ID."
-  }
-}
-
 variable "google_service_accounts" {
   description = "The Google service accounts of infraweave processes hosted on Google Cloud, by the name of their role (infraweave-gcp-<name>), as unique IDs: platform/google's identity.unique_id for the server, and the launchers' account. Empty creates no role."
   type        = map(string)

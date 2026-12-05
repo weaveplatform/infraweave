@@ -58,22 +58,6 @@ variable "image" {
   }
 }
 
-variable "domain_name" {
-  description = "The lab domain the platform answers at, server.public_url's host. Its Google-managed certificate provisions only once the domain's A record points at the load balancer's address."
-  type        = string
-
-  validation {
-    condition     = can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", var.domain_name))
-    error_message = "domain_name must be a lower-case DNS name."
-  }
-}
-
-variable "dns_managed_zone" {
-  description = "The Cloud DNS managed zone, in the same project, that holds domain_name; the root creates the A record there. Null leaves the record to whoever controls the domain, who points it at the load_balancer_ip in the platform output."
-  type        = string
-  default     = null
-}
-
 variable "operator_keys" {
   description = "auth.operator.keys: the operator keys whose secrets the acceptance runner holds, as a ULID and the lower-case hex SHA-256 of the secret. Empty starts a platform no operator can act on."
   type = list(object({

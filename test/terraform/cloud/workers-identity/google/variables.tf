@@ -49,12 +49,6 @@ variable "grantable_roles" {
   }
 }
 
-variable "lab_dns_managed_zone" {
-  description = "dns/google's dns_managed_zone, where platform applies create their A records. Null grants no record changes, so platform/google applies only with its dns_managed_zone null."
-  type        = string
-  default     = null
-}
-
 variable "platform_region" {
   description = "The region of the platform network's subnet: platform/google's region, where its Cloud Run services egress."
   type        = string

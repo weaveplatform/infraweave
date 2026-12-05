@@ -17,7 +17,7 @@ import (
 
 // oneTimeRoots are the roots bootstrap applies; state/aws is applied by
 // hand, as the runbook says, and is no root of the mapping.
-var oneTimeRoots = []string{"landing-zone", "dns", "workers-identity", "objectstore", "kek"}
+var oneTimeRoots = []string{"landing-zone", "workers-identity", "objectstore-identity", "kek-identity"}
 
 func repositoryMapping(t *testing.T) *bootstrap.Mapping {
 	t.Helper()
@@ -72,6 +72,9 @@ func TestUnitEveryOneTimeRootIsMappedWithTheKeyItsBackendNames(t *testing.T) {
 	m := repositoryMapping(t)
 	names := make([]string, 0, len(m.Roots))
 	for _, r := range m.Roots {
+		if family, _, _ := strings.Cut(r.Name, "/"); !slices.Contains(oneTimeRoots, family) {
+			t.Errorf("%s is outside the standing foundation", r.Name)
+		}
 		names = append(names, r.Name)
 	}
 	for _, root := range oneTimeRoots {

@@ -140,14 +140,26 @@ resource "aws_security_group" "database" {
   vpc_id      = aws_vpc.platform.id
 }
 
-resource "aws_vpc_security_group_ingress_rule" "alb_https" {
-  for_each          = toset(var.ingress_cidrs)
-  security_group_id = aws_security_group.alb.id
-  description       = "HTTPS"
-  ip_protocol       = "tcp"
-  from_port         = 443
-  to_port           = 443
-  cidr_ipv4         = each.value
+resource "aws_security_group" "ingress" {
+  name        = "${local.name}-ingress"
+  description = "API Gateway VPC link to the private lab load balancer"
+  vpc_id      = aws_vpc.platform.id
+}
+
+resource "aws_vpc_security_group_egress_rule" "ingress_alb" {
+  security_group_id            = aws_security_group.ingress.id
+  referenced_security_group_id = aws_security_group.alb.id
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
+}
+
+resource "aws_vpc_security_group_ingress_rule" "alb_ingress" {
+  security_group_id            = aws_security_group.alb.id
+  referenced_security_group_id = aws_security_group.ingress.id
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
 }
 
 # server.listen and server.admin_listen: the API, and the probes the

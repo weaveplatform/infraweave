@@ -1,13 +1,11 @@
-# The platform scenario on Google Cloud: one infraweave platform in the
-# dedicated lab project, behind public HTTPS. An external Application Load
-# Balancer with a Google-managed certificate on the lab domain fronts a
-# serverless NEG to a Cloud Run service running infraweave all, which
-# reaches Cloud SQL for PostgreSQL by private IP over Direct VPC egress,
-# signs in to it with IAM, keeps blobs in a GCS bucket and wraps and signs
-# with Cloud KMS. Worker clusters on every cloud call the load balancer's
-# origin, server.public_url.
+# The deployed platform uses the Cloud Run service HTTPS endpoint.
+# Cloud SQL is reached privately, and blobs and keys stay in the lab project.
 #
 # ref: docs/diagrams/test/cloudplatform/platform-google.drawio
+
+data "google_project" "platform" {
+  project_id = var.project_id
+}
 
 locals {
   # Every name carries a short digest of the owner, so two batches in the
@@ -36,7 +34,10 @@ locals {
   # batch absent.
   kms_labels = { for k, v in local.labels : k => v if k != "io_infraweave_lab_owner" }
 
-  public_url = "https://${var.domain_name}"
+  # The service name and project number fit one DNS label, so the
+  # deterministic Cloud Run URL is available before the service exists.
+  # ref: https://cloud.google.com/run/docs/triggering/https-request#deterministic
+  public_url = "https://${local.name}-${data.google_project.platform.number}.${var.region}.run.app"
 
   # The remote repository serves GHCR's paths under its own host.
   image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.ghcr.repository_id}/${trimprefix(var.image, "ghcr.io/")}"
@@ -55,7 +56,7 @@ locals {
 }
 
 resource "google_project_service" "apis" {
-  for_each = toset(concat([
+  for_each = toset([
     "artifactregistry.googleapis.com",
     "cloudkms.googleapis.com",
     "compute.googleapis.com",
@@ -66,7 +67,7 @@ resource "google_project_service" "apis" {
     "servicenetworking.googleapis.com",
     "sqladmin.googleapis.com",
     "storage.googleapis.com",
-  ], var.dns_managed_zone == null ? [] : ["dns.googleapis.com"]))
+  ])
   service = each.value
   # Other roots and batches in the project use the same APIs.
   disable_on_destroy = false
@@ -492,12 +493,8 @@ resource "google_cloud_run_v2_service" "platform" {
   name     = local.name
   location = var.region
   labels   = local.labels
-  # Only the load balancer reaches the service, and its default run.app
-  # URL resolves nowhere.
-  ingress              = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
-  default_uri_disabled = true
-  # The load balancer forwards callers unauthenticated; infraweave
-  # authenticates every request itself.
+  ingress  = "INGRESS_TRAFFIC_ALL"
+  # InfraWeave authenticates its own API, operator and worker callers.
   invoker_iam_disabled = true
   deletion_protection  = false
 
@@ -610,78 +607,4 @@ resource "google_cloud_run_v2_service" "platform" {
     google_storage_bucket_iam_member.objectstore,
     google_service_account_iam_member.sign_own_urls,
   ]
-}
-
-# The external Application Load Balancer: the public address,
-# server.public_url's host, with a Google-managed certificate, in front of
-# a serverless NEG to the service. A serverless NEG takes no health check;
-# Cloud Run's own probes decide which instances serve.
-
-resource "google_compute_region_network_endpoint_group" "platform" {
-  name                  = local.name
-  region                = var.region
-  network_endpoint_type = "SERVERLESS"
-
-  cloud_run {
-    service = google_cloud_run_v2_service.platform.name
-  }
-}
-
-resource "google_compute_backend_service" "platform" {
-  name                  = local.name
-  load_balancing_scheme = "EXTERNAL_MANAGED"
-
-  backend {
-    group = google_compute_region_network_endpoint_group.platform.id
-  }
-}
-
-# The application load balancer routes HTTPS traffic to the server.
-resource "google_compute_url_map" "platform" {
-  name            = local.name
-  default_service = google_compute_backend_service.platform.id
-
-}
-
-resource "google_compute_managed_ssl_certificate" "platform" {
-  name = local.name
-
-  managed {
-    domains = [var.domain_name]
-  }
-
-  depends_on = [google_project_service.apis]
-}
-
-resource "google_compute_target_https_proxy" "platform" {
-  name             = local.name
-  url_map          = google_compute_url_map.platform.id
-  ssl_certificates = [google_compute_managed_ssl_certificate.platform.id]
-}
-
-resource "google_compute_global_address" "platform" {
-  name   = local.name
-  labels = local.labels
-
-  depends_on = [google_project_service.apis]
-}
-
-resource "google_compute_global_forwarding_rule" "platform" {
-  name                  = local.name
-  target                = google_compute_target_https_proxy.platform.id
-  ip_address            = google_compute_global_address.platform.id
-  port_range            = "443"
-  load_balancing_scheme = "EXTERNAL_MANAGED"
-  labels                = local.labels
-}
-
-resource "google_dns_record_set" "platform" {
-  count        = var.dns_managed_zone == null ? 0 : 1
-  managed_zone = var.dns_managed_zone
-  name         = "${var.domain_name}."
-  type         = "A"
-  ttl          = 300
-  rrdatas      = [google_compute_global_address.platform.address]
-
-  depends_on = [google_project_service.apis]
 }

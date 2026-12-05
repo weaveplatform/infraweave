@@ -1,7 +1,7 @@
 # What applying and destroying platform/aws takes beyond the cluster
-# stages: its ECS services, load balancer, certificate, RDS instance,
-# bucket, KMS keys, secrets and log group, every one named iwlab-*, and its
-# records in the lab zone. Creates must carry the owner tag, and changes
+# stages: its ECS services, load balancer, RDS instance,
+# bucket, KMS keys, secrets and log group, every one named iwlab-*.
+# Creates must carry the owner tag, and changes
 # and deletes need it on the resource, wherever the service authorizes on
 # tags; the rest is limited to iwlab-* names. Its two roles are stage
 # roles, created through identities, since platform/aws takes stage_scope
@@ -34,9 +34,6 @@ data "aws_iam_policy_document" "platform" {
       "ecs:Describe*",
       "ecs:List*",
       "elasticloadbalancing:Describe*",
-      "acm:DescribeCertificate",
-      "acm:ListCertificates",
-      "acm:ListTagsForCertificate",
       "rds:Describe*",
       "rds:ListTagsForResource",
       "kms:DescribeKey",
@@ -67,7 +64,6 @@ data "aws_iam_policy_document" "platform" {
       "elasticloadbalancing:CreateTargetGroup",
       "elasticloadbalancing:CreateListener",
       "elasticloadbalancing:CreateRule",
-      "acm:RequestCertificate",
       "rds:CreateDBInstance",
       "rds:CreateDBSubnetGroup",
       "rds:CreateDBParameterGroup",
@@ -115,9 +111,6 @@ data "aws_iam_policy_document" "platform" {
       "elasticloadbalancing:DeleteRule",
       "elasticloadbalancing:AddTags",
       "elasticloadbalancing:RemoveTags",
-      "acm:DeleteCertificate",
-      "acm:AddTagsToCertificate",
-      "acm:RemoveTagsFromCertificate",
       "rds:ModifyDBInstance",
       "rds:DeleteDBInstance",
       "rds:ModifyDBSubnetGroup",
@@ -159,7 +152,6 @@ data "aws_iam_policy_document" "platform" {
     actions = [
       "ecs:TagResource",
       "elasticloadbalancing:AddTags",
-      "acm:AddTagsToCertificate",
       "rds:AddTagsToResource",
       "kms:TagResource",
       "secretsmanager:TagResource",
@@ -249,27 +241,10 @@ data "aws_iam_policy_document" "platform" {
     condition {
       test     = "StringEquals"
       variable = "iam:AWSServiceName"
-      values   = ["ecs.amazonaws.com", "rds.amazonaws.com"]
+      values   = ["ecs.amazonaws.com", "rds.amazonaws.com", "ops.apigateway.amazonaws.com"]
     }
   }
 
-  dynamic "statement" {
-    for_each = var.lab_zone_id == null ? [] : [var.lab_zone_id]
-    content {
-      sid       = "ChangeLabZoneRecords"
-      actions   = ["route53:GetHostedZone", "route53:ListResourceRecordSets", "route53:ChangeResourceRecordSets", "route53:ListTagsForResource"]
-      resources = ["${local.arn}:route53:::hostedzone/${statement.value}"]
-    }
-  }
-
-  dynamic "statement" {
-    for_each = var.lab_zone_id == null ? [] : [1]
-    content {
-      sid       = "ReadRecordChanges"
-      actions   = ["route53:GetChange"]
-      resources = ["${local.arn}:route53:::change/*"]
-    }
-  }
 }
 
 resource "aws_iam_policy" "platform" {

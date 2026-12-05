@@ -2,7 +2,7 @@
 # service account is made here and passed to it as service_accounts, so
 # the CI account acts as, and changes the IAM of, that account alone; every
 # other grant is a project role, since IAM Conditions cannot narrow Cloud
-# Run services, Cloud SQL instances, load balancer parts or key rings by
+# Run services, Cloud SQL instances or key rings by
 # name. The one project binding it may write is the server's conditioned
 # Cloud SQL login.
 
@@ -37,7 +37,6 @@ resource "google_project_iam_member" "platform" {
     "roles/storage.admin",
     "roles/secretmanager.admin",
     "roles/artifactregistry.admin",
-    "roles/compute.loadBalancerAdmin",
     "roles/servicenetworking.networksAdmin",
     "roles/serviceusage.serviceUsageAdmin",
     "roles/iam.roleAdmin",
@@ -56,13 +55,6 @@ resource "google_project_iam_member" "grant_platform_login" {
     title      = "platform database login only"
     expression = "api.getAttribute('iam.googleapis.com/modifiedGrantsByRole', []).hasOnly(['roles/cloudsql.instanceUser'])"
   }
-}
-
-resource "google_dns_managed_zone_iam_member" "lab_zone" {
-  count        = var.lab_dns_managed_zone == null ? 0 : 1
-  managed_zone = var.lab_dns_managed_zone
-  role         = "roles/dns.admin"
-  member       = google_service_account.ci.member
 }
 
 # The platform's network outlives every batch. Cloud Run keeps a deleted

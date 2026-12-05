@@ -1,61 +1,15 @@
-# Public HTTPS: an Application Load Balancer with an ACM certificate for
-# domain_name, validated through DNS in the borrowed Route 53 zone, that
-# forwards to the tasks' API listener and checks their health on the admin
-# listener. ACM issues from a public CA, so every client, the worker Pods
-# among them, trusts it with its system roots.
-
-data "aws_route53_zone" "lab" {
-  zone_id = var.route53_zone_id
-}
-
-resource "aws_acm_certificate" "platform" {
-  domain_name       = var.domain_name
-  validation_method = "DNS"
-
-  lifecycle {
-    create_before_destroy = true
-
-    precondition {
-      condition = (
-        var.domain_name == trimsuffix(data.aws_route53_zone.lab.name, ".") ||
-        endswith(var.domain_name, ".${trimsuffix(data.aws_route53_zone.lab.name, ".")}")
-      )
-      error_message = "domain_name must lie in the Route 53 zone route53_zone_id names."
-    }
-  }
-}
-
-# The certificate names domain_name and the identity provider's host, so
-# ACM asks for one record per name.
-resource "aws_route53_record" "validation" {
-  for_each = {
-    for o in aws_acm_certificate.platform.domain_validation_options : o.domain_name => o
-  }
-
-  zone_id         = var.route53_zone_id
-  name            = each.value.resource_record_name
-  type            = each.value.resource_record_type
-  records         = [each.value.resource_record_value]
-  ttl             = 60
-  allow_overwrite = true
-}
-
-resource "aws_acm_certificate_validation" "platform" {
-  certificate_arn         = aws_acm_certificate.platform.arn
-  validation_record_fqdns = [for r in aws_route53_record.validation : r.fqdn]
-}
+# The HTTP API provides managed HTTPS. Its VPC link reaches the private
+# load balancer. InfraWeave authenticates its own callers.
+# ref: https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-integrations-private.html
 
 resource "aws_lb" "platform" {
   name                       = local.name
   load_balancer_type         = "application"
-  internal                   = false
-  subnets                    = aws_subnet.public[*].id
+  internal                   = true
+  subnets                    = aws_subnet.private[*].id
   security_groups            = [aws_security_group.alb.id]
   drop_invalid_header_fields = true
-  # A worker's poll is held for up to 120 seconds with no byte sent, so
-  # the balancer's idle timeout exceeds it.
-  # ref: internal/workers/internal/core/worker/worker.go MaxWait
-  idle_timeout = 150
+  idle_timeout               = 60
 }
 
 resource "aws_lb_target_group" "api" {
@@ -80,12 +34,10 @@ resource "aws_lb_target_group" "api" {
   }
 }
 
-resource "aws_lb_listener" "https" {
+resource "aws_lb_listener" "api" {
   load_balancer_arn = aws_lb.platform.arn
-  port              = 443
-  protocol          = "HTTPS"
-  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
-  certificate_arn   = aws_acm_certificate_validation.platform.certificate_arn
+  port              = 80
+  protocol          = "HTTP"
 
   default_action {
     type             = "forward"
@@ -93,14 +45,42 @@ resource "aws_lb_listener" "https" {
   }
 }
 
-resource "aws_route53_record" "platform" {
-  zone_id = var.route53_zone_id
-  name    = var.domain_name
-  type    = "A"
+resource "aws_apigatewayv2_api" "platform" {
+  name          = local.name
+  protocol_type = "HTTP"
+}
 
-  alias {
-    name                   = aws_lb.platform.dns_name
-    zone_id                = aws_lb.platform.zone_id
-    evaluate_target_health = false
+resource "aws_apigatewayv2_vpc_link" "platform" {
+  name               = local.name
+  security_group_ids = [aws_security_group.ingress.id]
+  subnet_ids         = aws_subnet.private[*].id
+}
+
+resource "aws_apigatewayv2_integration" "platform" {
+  api_id                 = aws_apigatewayv2_api.platform.id
+  integration_type       = "HTTP_PROXY"
+  integration_method     = "ANY"
+  integration_uri        = aws_lb_listener.api.arn
+  connection_type        = "VPC_LINK"
+  connection_id          = aws_apigatewayv2_vpc_link.platform.id
+  payload_format_version = "1.0"
+  timeout_milliseconds   = 30000
+
+  request_parameters = {
+    "overwrite:path" = "$request.path"
   }
+}
+
+resource "aws_apigatewayv2_route" "platform" {
+  api_id    = aws_apigatewayv2_api.platform.id
+  route_key = "$default"
+  target    = "integrations/${aws_apigatewayv2_integration.platform.id}"
+}
+
+resource "aws_apigatewayv2_stage" "platform" {
+  api_id      = aws_apigatewayv2_api.platform.id
+  name        = "$default"
+  auto_deploy = true
+
+  depends_on = [aws_apigatewayv2_route.platform]
 }

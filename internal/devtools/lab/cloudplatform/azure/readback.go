@@ -17,7 +17,7 @@ var _ cloudplatform.ReadbackProvider = Provider{}
 var (
 	armMissing = regexp.MustCompile(`(?m)^(?:ERROR: \((?:ResourceNotFound|ResourceGroupNotFound)\)|Code: (?:ResourceNotFound|ResourceGroupNotFound)\s*$)`)
 	vaultID    = regexp.MustCompile(`(?i)^/subscriptions/([^/]+)/resourceGroups/([^/]+)/providers/Microsoft\.KeyVault/vaults/([a-z][a-z0-9-]{2,23})$`)
-	storageID  = regexp.MustCompile(`(?i)^/subscriptions/([^/]+)/resourceGroups/([^/]+)/providers/Microsoft\.Storage/storageAccounts/(iwobj[a-f0-9]{18})$`)
+	storageID  = regexp.MustCompile(`(?i)^/subscriptions/([^/]+)/resourceGroups/([^/]+)/providers/Microsoft\.Storage/storageAccounts/(?:iwobj[a-f0-9]{18}|iwp[a-f0-9]{16})$`)
 	groupID    = regexp.MustCompile(`(?i)^/subscriptions/([^/]+)/resourceGroups/([^/]+)$`)
 )
 
@@ -78,7 +78,8 @@ func (p Provider) ResourceState(ctx context.Context, ids map[string]string, kind
 	switch strings.ToLower(kind) {
 	case "microsoft.storage/storageaccounts":
 		parts := storageID.FindStringSubmatch(id)
-		if parts == nil || !strings.EqualFold(parts[1], ids["subscription_id"]) || !strings.EqualFold(parts[2], ids["resource_group_name"]) {
+		if parts == nil || !strings.EqualFold(parts[1], ids["subscription_id"]) || !resourceGroup.MatchString(parts[2]) ||
+			p.FixtureResourceGroup && !strings.EqualFold(parts[2], ids["resource_group_name"]) {
 			return "", fmt.Errorf("%w: storage account is outside the explicit subscription or resource group", cloudcli.ErrReply)
 		}
 		return p.armResourceState(ctx, ids["subscription_id"], id)

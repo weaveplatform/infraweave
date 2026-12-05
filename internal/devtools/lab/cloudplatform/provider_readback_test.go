@@ -232,6 +232,65 @@ func TestUnitObjectStoreReadbackRequiresExactProviderResponses(t *testing.T) {
 	}
 }
 
+func TestUnitAWSGatewayReadbackChecksTheExactRunResources(t *testing.T) {
+	t.Parallel()
+	const region = "eu-north-1"
+	const api = "arn:aws:apigateway:" + region + "::/apis/a123"
+	const link = "arn:aws:apigateway:" + region + "::/vpclinks/b123"
+	runner := &replyRunner{t: t, replies: []probeReply{
+		{"aws apigatewayv2 get-api --region " + region + " --api-id a123", `{"ApiId":"a123"}`, ""},
+		{"aws apigatewayv2 get-vpc-link --region " + region + " --vpc-link-id b123", "", "An error occurred (NotFoundException) when calling the GetVpcLink operation: missing"},
+		{"aws apigatewayv2 get-api --region " + region + " --api-id a123", `{"ApiId":"other"}`, ""},
+	}}
+	p := aws.Provider{Runner: runner}
+	ids := map[string]string{"region": region}
+	for _, tc := range []struct {
+		kind, id string
+		want     cloudplatform.DeletionState
+	}{
+		{"apigateway:api", api, cloudplatform.Present},
+		{"apigateway:vpc-link", link, cloudplatform.Absent},
+		{"apigateway:api", api, ""},
+		{"apigateway:api", link, ""},
+		{"apigateway:api", "arn:aws:apigateway:eu-west-2::/apis/a123", ""},
+	} {
+		got, err := p.ResourceState(t.Context(), ids, tc.kind, tc.id)
+		if got != tc.want || (err != nil) != (tc.want == "") {
+			t.Fatalf("%s readback for %s = %q, %v, want %q", tc.kind, tc.id, got, err, tc.want)
+		}
+	}
+	if len(runner.replies) != 0 {
+		t.Fatal("readback omitted an API Gateway resource")
+	}
+}
+
+func TestUnitWorkerReadbackRecognizesTheDeployedStorageAccounts(t *testing.T) {
+	t.Parallel()
+	const awsID = "arn:aws:s3:::iwlab-1234567890-123456789012-eu-north-1"
+	const sub = "97507e1c-12ad-4826-bc44-6d043bd32889"
+	const azureID = "/subscriptions/" + sub + "/resourceGroups/lab_group/providers/Microsoft.Storage/storageAccounts/iwp1234567890abcdef"
+	runner := &replyRunner{t: t, replies: []probeReply{
+		{"aws s3api get-bucket-tagging --region eu-north-1 --bucket iwlab-1234567890-123456789012-eu-north-1 --expected-bucket-owner 123456789012", `{"TagSet":[]}`, ""},
+		{"az resource show --subscription " + sub + " --ids " + azureID, `{"id":"` + azureID + `"}`, ""},
+	}}
+	for _, tc := range []struct {
+		provider cloudplatform.ReadbackProvider
+		ids      map[string]string
+		kind, id string
+	}{
+		{aws.Provider{Runner: runner}, map[string]string{"region": "eu-north-1", "account_id": "123456789012"}, "s3:bucket", awsID},
+		{azure.Provider{Runner: runner}, map[string]string{"subscription_id": sub}, "Microsoft.Storage/storageAccounts", azureID},
+	} {
+		state, err := tc.provider.ResourceState(t.Context(), tc.ids, tc.kind, tc.id)
+		if err != nil || state != cloudplatform.Present {
+			t.Fatalf("%s readback = %q, %v", tc.kind, state, err)
+		}
+	}
+	if len(runner.replies) != 0 {
+		t.Fatal("readback omitted a deployed object store")
+	}
+}
+
 type probeReply struct{ command, body, stderr string }
 
 type replyRunner struct {

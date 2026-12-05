@@ -2,7 +2,7 @@
 
 One infraweave platform in the dedicated lab project that
 [`landing-zone/google`](../landing-zone/google) creates, behind public HTTPS
-on a lab domain. The acceptance runner calls it at `server.public_url`, and
+at the generated Cloud Run URL. The acceptance runner calls it at `server.public_url`, and
 the worker clusters of every cloud attach to it there. The
 [`test/cloudplatform/platform-google` diagram](../../../../docs/diagrams/test/cloudplatform/platform-google.drawio.svg)
 draws it.
@@ -16,8 +16,7 @@ the same project never collide.
 | Component | Resources |
 |---|---|
 | Network | A VPC and subnet with Private Google Access; Cloud Run reaches it through Direct VPC egress, for private ranges only. Private services access (a reserved `/20` and the Service Networking peering) holds Cloud SQL's private IP. |
-| Load balancer | A global external Application Load Balancer (`EXTERNAL_MANAGED`): a global address, a forwarding rule on 443, a target HTTPS proxy with a Google-managed certificate for `domain_name`, and a backend service on a serverless NEG to the Cloud Run service. With `dns_managed_zone`, the domain's A record is in that Cloud DNS zone. |
-| Cloud Run | A service running `infraweave all`, reachable only through the load balancer, its run.app URL disabled. CPU is always allocated and the instance count is fixed at two, because the scheduler runs in the background of each instance. |
+| Cloud Run | A service running `infraweave all` at its HTTPS `run.app` endpoint. The instance count is fixed at two with CPU allocated for both schedulers. |
 | Artifact Registry | A remote Docker repository proxying `https://ghcr.io`, since Cloud Run cannot pull from GHCR. Cloud Run pulls the pinned digest through it. |
 | Cloud SQL | PostgreSQL 18, Enterprise edition, zonal, private IP only, TLS required, IAM database authentication on. The database `infraweave` and the service account's IAM user, a member of `cloudsqlsuperuser`. |
 | GCS | A bucket with uniform access and public access prevention, emptied on destroy. |
@@ -38,7 +37,7 @@ Secret Manager, mounted at `/etc/infraweave/infraweave.yaml` and passed as
 |---|---|
 | `server.listen` | `:8080`, the port Cloud Run routes to |
 | `server.admin_listen` | `:9090`; the startup, liveness and readiness probes call `/startupz`, `/livez` and `/readyz` there |
-| `server.public_url` | `https://<domain_name>` |
+| `server.public_url` | the deterministic Cloud Run HTTPS origin |
 | `database.url` | `postgres://<user>@<private IP>:5432/infraweave?sslmode=require` |
 | `database.iam_auth` | `gcp`: each connection's password is the service account's OAuth token |
 | `objectstore.driver`, `objectstore.gcs.bucket` | `gcs`, the bucket |
@@ -67,8 +66,6 @@ head. The lab coordinator supplies `image` for the run.
 | `region` | `us-central1` | every regional resource |
 | `ownership` | | `{owner, batch, expires_at, labels}`, supplied by the lab run |
 | `image` | | the digest-pinned GHCR image |
-| `domain_name` | | the lab domain, `server.public_url`'s host |
-| `dns_managed_zone` | `null` | a Cloud DNS zone in the project holding `domain_name`, `dns/google`'s `dns_managed_zone`; null leaves the A record to you |
 | `oidc_issuer` | | Public HTTPS origin of the runner's Dex tunnel. The runner configures Dex with the redirect URI `<public_url>/auth/oidc/callback` |
 | `operator_keys` | `[]` | `auth.operator.keys`: `{id, secret_sha256}` |
 | `service_accounts` | `null` | `{platform}`, the server's service account email from `workers-identity/google`'s `platform_service_accounts` when the CI identity applies the root. Null creates the account here |
@@ -88,7 +85,7 @@ the owner search would never read the batch absent.
 
 - `platform`: `schema`, `kind`, `provider`, the ownership, `project_id`,
   `region`, `public_url`, the `api`, `worker` and `state` endpoints under
-  it, `domain_name`, `load_balancer_ip`, the Cloud Run `service`, the
+  it, the Cloud Run `service`, the
   `service_account`, the mapped `image`, the `bucket`, the `kms` key ring,
   `kek`, and the `signing_key` and `federation_key` versions, the `database` instance, connection
   name, private IP, name and user, and the `network` and `subnetwork`.
@@ -108,21 +105,9 @@ terraform apply lab.tfplan
 terraform output platform
 ```
 
-The certificate provisions once the A record of `domain_name` holds
-`load_balancer_ip`. Without `dns_managed_zone`, create the record after
-the first apply. HTTPS to the domain works once the certificate is `ACTIVE`.
-
-### Time and cost
-
-An apply takes about 15 to 25 minutes, most of it Cloud SQL and private
-services access; the certificate then takes 15 to 60 minutes after DNS
-resolves. A destroy takes about 10 minutes.
-
-At list prices in `us-central1` the platform costs about $0.25 an hour,
-about $6 a day: two always-allocated 1 vCPU, 1 GiB Cloud Run instances
-about $0.14, the Cloud SQL instance about $0.05, the forwarding rule about
-$0.03, and the rest (KMS key versions, Secret Manager, storage, Artifact
-Registry and egress) cents. Destroy it when the batch ends.
+The Cloud Run endpoint provides HTTPS once the service is ready. The run’s
+Cloud Run instances, Cloud SQL, storage and keys incur charges until
+teardown and any provider-scheduled deletion finish.
 
 ## Destroy
 

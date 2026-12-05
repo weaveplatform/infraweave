@@ -79,14 +79,6 @@ resource "azurerm_role_assignment" "platform_assign_roles" {
   condition            = local.platform_condition
 }
 
-resource "azurerm_role_assignment" "lab_zone" {
-  count                = var.lab_dns_zone_id == null ? 0 : 1
-  scope                = var.lab_dns_zone_id
-  role_definition_name = "DNS Zone Contributor"
-  principal_id         = azurerm_user_assigned_identity.ci.principal_id
-  principal_type       = "ServicePrincipal"
-}
-
 # The platform's destroy purges its soft-deleted key vault, so no vault
 # name or key outlives a batch. Deleted vaults belong to the subscription's
 # location, not to any group, so this is the one subscription-wide write.

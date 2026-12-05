@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 )
 
 const inputLimit = 64 << 10
@@ -148,6 +149,12 @@ func readInputFile(path string) ([]byte, error) {
 func readPlatform(raw json.RawMessage, in *Inputs) error {
 	if json.Unmarshal(raw, &in.Platform) != nil {
 		return fmt.Errorf("%w: inputs.platform must be an object of variables for the host cloud", ErrInputs)
+	}
+	if old, exists := in.Platform["ingress_cidrs"]; exists {
+		var cidrs []string
+		if json.Unmarshal(old, &cidrs) != nil || !slices.Contains(cidrs, "0.0.0.0/0") {
+			return fmt.Errorf("%w: the provider HTTPS endpoint cannot preserve a restrictive ingress_cidrs allowlist", ErrInputs)
+		}
 	}
 	return variablesAllowed(in.Platform, "platform", "ownership", "operator_keys", "oidc_issuer", "idp", "idp_image", "image")
 }

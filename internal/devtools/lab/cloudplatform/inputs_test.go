@@ -45,6 +45,8 @@ func TestUnitReadInputsValidatesPrivateWorkerFiles(t *testing.T) {
 		{name: "reserved cluster", from: `"cluster":{}`, to: `"cluster":{"ownership":null}`, problem: "coordinator variable ownership"},
 		{name: "reserved deployment", from: `"deployment":{`, to: `"deployment":{"artifacts":{},`, problem: "coordinator variable artifacts"},
 		{name: "reserved platform", from: `"platform":{}`, to: `"platform":{"image":null}`, problem: "coordinator variable image"},
+		{name: "old default ingress", from: `"platform":{}`, to: `"platform":{"ingress_cidrs":["0.0.0.0/0"]}`},
+		{name: "old restricted ingress", from: `"platform":{}`, to: `"platform":{"ingress_cidrs":["192.0.2.0/24"]}`, problem: "restrictive ingress_cidrs"},
 		{name: "missing platform", from: `"platform":{},`, problem: "platform must be an object"},
 		{name: "bad cluster mode", from: `"create"`, to: `"adopt"`, problem: "create or existing"},
 		{name: "borrowed cluster needs ID", from: `"create"`, to: `"existing"`, problem: "existing_id is required"},

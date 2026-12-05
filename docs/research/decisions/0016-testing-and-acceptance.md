@@ -768,7 +768,8 @@ Each `accept-<partition>` job takes the scenarios its tags select:
   the runner's Dex over the run's tunnel (D-Y). Between runs, keep the standing
   account and identity foundation and the approved S3 recovery storage (D15;
   [bootstrap](../../testing/bootstrap.md)). Provision billable test fixtures
-  for each run and start teardown when testing finishes. Charges during
+  for each run and start teardown when testing finishes. Each worker host
+  uses its provider's managed HTTPS endpoint. Charges during
   provider-managed deletion are expected. Verify that the provider has
   scheduled automatic deletion and requires no further action before retiring
   recovery data. Each release candidate on `main` triggers the approved cloud

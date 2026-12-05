@@ -33,12 +33,6 @@ variable "assignable_roles" {
   }
 }
 
-variable "lab_dns_zone_id" {
-  description = "The resource ID of dns/azure's zone, where platform applies create their verification and CNAME records. Null grants no record changes, so the identity cannot apply platform/azure."
-  type        = string
-  default     = null
-}
-
 variable "entra_application_object_id" {
   description = "The object ID of the lab's existing Entra application that an infraweave server creates Azure integrations' applications with, its cloud.azure.client_id's application. Null adds no federated credential."
   type        = string

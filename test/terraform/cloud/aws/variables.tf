@@ -65,26 +65,6 @@ variable "bootstrap_image" {
   }
 }
 
-variable "domain_name" {
-  description = "The lab domain the platform answers at, server.public_url's host. It lies in route53_zone_id's zone, where its ACM certificate is validated and its alias record points at the load balancer."
-  type        = string
-
-  validation {
-    condition     = can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", var.domain_name))
-    error_message = "domain_name must be a lower-case DNS name."
-  }
-}
-
-variable "route53_zone_id" {
-  description = "The public Route 53 hosted zone, in the same account, that holds domain_name. The platform borrows it: its validation and alias records are created there, and the zone itself is never changed."
-  type        = string
-
-  validation {
-    condition     = can(regex("^Z[A-Z0-9]{1,31}$", var.route53_zone_id))
-    error_message = "route53_zone_id must be a Route 53 hosted zone ID."
-  }
-}
-
 variable "operator_keys" {
   description = "auth.operator.keys: the operator keys whose secrets the acceptance runner holds, as a ULID and the lower-case hex SHA-256 of the secret. Empty starts a platform no operator can act on."
   type = list(object({
@@ -98,17 +78,6 @@ variable "operator_keys" {
       can(regex("^[0-9A-HJKMNP-TV-Z]{26}$", k.id)) && can(regex("^[0-9a-f]{64}$", k.secret_sha256))
     ])
     error_message = "Each operator key needs a ULID id and a secret_sha256 of 64 lower-case hex digits."
-  }
-}
-
-variable "ingress_cidrs" {
-  description = "The IPv4 ranges that may reach the load balancer on 443: the acceptance runner and the worker clusters of all three clouds, so the default admits any address."
-  type        = list(string)
-  default     = ["0.0.0.0/0"]
-
-  validation {
-    condition     = length(var.ingress_cidrs) > 0 && alltrue([for c in var.ingress_cidrs : can(cidrnetmask(c))])
-    error_message = "ingress_cidrs must hold at least one IPv4 CIDR block."
   }
 }
 

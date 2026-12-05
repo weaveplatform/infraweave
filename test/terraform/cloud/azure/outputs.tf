@@ -1,8 +1,4 @@
-# What the acceptance runner and the worker roots attach with. Every
-# endpoint is below server.public_url, whose managed certificate Container
-# Apps issues from a public CA, so ca_certificate is null: clients trust it
-# with their system roots, as they do the Blob Storage endpoint signed URLs
-# point at.
+# The app uses the HTTPS endpoint assigned by Container Apps.
 output "platform" {
   value = {
     schema     = 1
@@ -25,9 +21,6 @@ output "platform" {
       worker   = "${local.public_url}/worker/v1"
       state    = "${local.public_url}/state/v1"
     }
-    # The app's own name under the environment's domain, which answers
-    # before the custom domain's certificate is bound.
-    default_fqdn = azurerm_container_app.platform.ingress[0].fqdn
     # The addresses the replicas reach GHCR and the VCS providers from,
     # for an allow list on their side.
     egress_ips = azurerm_container_app.platform.outbound_ip_addresses
@@ -55,16 +48,13 @@ output "platform" {
     idp = { issuer = var.oidc_issuer }
   }
 
-  # Each origin serves HTTPS only once its certificate is bound.
-  depends_on = [module.origin_platform]
+  precondition {
+    condition     = local.public_url == "https://${azurerm_container_app.platform.ingress[0].fqdn}"
+    error_message = "The Container Apps ingress FQDN must match the configured public URL."
+  }
 }
 
-# Every resource this root creates, and the zone it borrows, for cleanup's
-# readback: an owned entry is absent once neither az resource list nor az
-# group list, searching by the owner tag, returns an ID ending in its id.
-# DNS records, role definitions and assignments, and the environment's
-# infrastructure group carry no owner tag the search finds; the empty
-# state is their evidence.
+# Run-owned resources and the borrowed resource group for cleanup readback.
 locals {
   owned = [
     { kind = "Microsoft.Resources/resourceGroups", id = "/subscriptions/${var.subscription_id}/resourceGroups/${azurerm_container_app_environment.platform.infrastructure_resource_group_name}" },
@@ -79,11 +69,6 @@ locals {
     { kind = "Microsoft.App/managedEnvironments", id = azurerm_container_app_environment.platform.id },
     { kind = "Microsoft.App/containerApps", id = azurerm_container_app.platform.id },
   ]
-  origin_entries = flatten([for k in keys(local.origins) : [
-    { kind = "Microsoft.App/managedEnvironments/managedCertificates", id = module.origin_platform.certificate_id },
-    { kind = "Microsoft.Network/dnsZones/TXT", id = azurerm_dns_txt_record.verification[k].id },
-    { kind = "Microsoft.Network/dnsZones/CNAME", id = azurerm_dns_cname_record.origin[k].id },
-  ]])
   authorization = concat(
     [for d in azurerm_role_definition.app : { kind = "Microsoft.Authorization/roleDefinitions", id = d.role_definition_resource_id }],
     [for a in concat(values(azurerm_role_assignment.app), [azurerm_role_assignment.delegator, azurerm_role_assignment.caller]) :
@@ -94,7 +79,7 @@ locals {
 
 output "inventory" {
   value = concat(
-    [for e in concat(local.owned, local.origin_entries, local.authorization) : merge(e, {
+    [for e in concat(local.owned, local.authorization) : merge(e, {
       scope     = "/subscriptions/${var.subscription_id}"
       owned     = true
       owner     = var.ownership.owner
@@ -111,14 +96,6 @@ output "inventory" {
     [for g in data.azurerm_resource_group.existing : {
       kind      = "Microsoft.Resources/resourceGroups"
       id        = g.id
-      scope     = "/subscriptions/${var.subscription_id}"
-      owned     = false
-      owner     = var.ownership.owner
-      lifecycle = "external"
-    }],
-    [{
-      kind      = "Microsoft.Network/dnsZones"
-      id        = data.azurerm_dns_zone.lab.id
       scope     = "/subscriptions/${var.subscription_id}"
       owned     = false
       owner     = var.ownership.owner

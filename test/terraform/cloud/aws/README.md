@@ -12,7 +12,7 @@ draws it.
 | Component | Resources |
 |---|---|
 | Network | a VPC with a public and a private /24 in each of two availability zones, an internet gateway, one NAT gateway with its Elastic IP, and an S3 gateway endpoint for the private subnets |
-| Ingress | an internet-facing Application Load Balancer, HTTPS only on 443 with `ELBSecurityPolicy-TLS13-1-2-2021-06`, an ACM certificate for `domain_name` validated through DNS, and an alias record in the borrowed Route 53 zone. The target group forwards to the API listener (8080) and checks `/readyz` on `server.admin_listen` (9090) |
+| Ingress | API Gateway HTTP API with its managed HTTPS hostname, VPC link and internal Application Load Balancer. The target group forwards to API port 8080 and checks /readyz on admin port 9090. |
 | Server | an ECS Fargate cluster and a service of two tasks running `infraweave all`, each with a bootstrap container that writes the configuration file and creates the database role first; one CloudWatch log group |
 | Database | RDS for PostgreSQL 18 in the private subnets, with IAM database authentication, `rds.force_ssl`, encrypted storage, no backups, and its master password in a Secrets Manager secret RDS manages |
 | Objects | an S3 bucket that blocks public access, enforces bucket-owner ownership, refuses plain HTTP and empties on destroy |
@@ -37,9 +37,10 @@ advisory lock, before the server container starts. The file sets:
 
 | Key | Value | Read by |
 |---|---|---|
-| `server.public_url` | `https://<domain_name>` | `internal/app/config/config.go` |
+| `server.public_url` | the API Gateway endpoint | `internal/app/config/config.go` |
 | `server.listen`, `server.admin_listen` | `:8080`, `:9090` | `internal/platform/httpkit/serve/serve.go` |
-| `server.timeouts.idle` | 180s, longer than the load balancer's 150-second idle timeout, which itself exceeds the 120-second worker poll | `internal/platform/httpkit/serve/serve.go` |
+| `server.timeouts.idle` | 90 seconds, longer than the private load balancer’s 60-second idle timeout | `internal/platform/httpkit/serve/serve.go` |
+| `worker.poll_timeout_max` | 20 seconds, within API Gateway’s 30-second integration timeout | `internal/workers/assembly/assembly.go` |
 | `log.level` | `log_level` | `internal/platform/observe` |
 | `database.url`, `database.iam_auth` | `postgres://infraweave@<rds>:5432/infraweave?sslmode=require`, `aws` | `internal/platform/sql/sql.go`, `iam.go` |
 | `objectstore.driver`, `objectstore.s3.bucket`, `objectstore.s3.region` | `s3`, the bucket, `region` | `internal/platform/objectstore/config.go` |
@@ -57,14 +58,11 @@ for RDS is signed for.
 |---|---|---|
 | `ownership` | yes | `{owner, batch, expires_at, labels}`, supplied by the lab run; `labels` must carry `io.infraweave.lab.owner` with `owner`'s value |
 | `image` | yes | the infraweave server image pinned by digest, `<repository>@sha256:<digest>`; its entrypoint must be `infraweave all` |
-| `domain_name` | yes | the lab domain the platform answers at |
-| `route53_zone_id` | yes | the public hosted zone in the same account that holds `domain_name`: `dns/aws`'s `zone_id` |
 | `oidc_issuer` | yes | Public HTTPS origin of the runner's Dex tunnel. The runner configures Dex with the redirect URI `<public_url>/auth/oidc/callback` |
 | `landing_zone_role_arn` | no | `landing-zone/aws`'s `role_arn`; null applies into the caller's own account |
 | `operator_keys` | no | `[{id, secret_sha256}]` for `auth.operator.keys`, where `id` is a ULID and `secret_sha256` the hex SHA-256 of a secret only the runner holds |
 | `role_scope` | no | `workers-identity/aws`'s `stage_scope` when its CI role applies the root: the two roles take its name prefix, path and permissions boundary. Null creates them unscoped |
 | `region` | no | default `eu-north-1` |
-| `ingress_cidrs` | no | who may reach 443; default `0.0.0.0/0`, since the runner and three clouds' clusters call it |
 | `bootstrap_image` | no | default the acceptance tests' `postgres:18.7` digest |
 | `vpc_cidr` | no | default `10.64.0.0/16`; /20 or larger |
 | `cpu_architecture`, `task_cpu`, `task_memory` | no | default `ARM64`, 1024, 2048 |
@@ -80,9 +78,6 @@ linux/arm64, so either `cpu_architecture` runs it, with `infraweave all` as
 its entrypoint. The image must be public because the execution role holds
 no registry credential. The lab coordinator supplies `image` for the run.
 
-The zone must be in this account; a lab subdomain delegated from the
-organization's own domain is enough.
-
 ## Outputs
 
 `platform` is what the runner and the worker roots attach with:
@@ -93,7 +88,7 @@ organization's own domain is enough.
 | `owner`, `batch`, `expires_at` | the `ownership` input |
 | `cloud` | `{account_id, region}` |
 | `public_url` | `server.public_url` |
-| `ca_certificate` | `null`: ACM issues from a public CA, so clients trust the certificate, and the S3 endpoint of signed URLs, with their system roots |
+| `ca_certificate` | `null`. The API Gateway and S3 certificates use public trust roots. |
 | `endpoints` | `{api, operator, worker, state}`: `/api/v1`, `/operator/v1`, `/worker/v1` and `/state/v1` below `public_url` |
 | `egress_ips` | the NAT gateway's address, which the tasks reach GHCR and the VCS providers from |
 | `bucket` | `{name, region}` |
@@ -102,10 +97,8 @@ organization's own domain is enough.
 
 `inventory` lists every resource the root creates as `{kind, id, scope, owned,
 owner, lifecycle}`, with the ARN as `id` wherever the resource has one, so
-the owner tag search's ARNs end in it, and `lifecycle` `platform`. The
-borrowed hosted zone is listed with `owned: false` and `lifecycle:
-external`. Route 53 records carry no tags, so the empty state is their only
-evidence.
+the owner tag search can match it. Cleanup also checks the HTTP API and
+VPC link directly.
 
 ## Apply
 
@@ -125,12 +118,9 @@ start that keeps failing, and the apply then fails; the tasks' logs are in
 
 ## Cost
 
-While applied, it bills by the hour for the load balancer, the NAT gateway,
-three public IPv4 addresses (the NAT gateway's and the load balancer's two),
-RDS, two Fargate tasks and two KMS keys: in `eu-north-1`, roughly $0.20 an
-hour, or about $5 a day, before data transfer and NAT processing. The S3
-gateway endpoint keeps the tasks' object traffic off the NAT gateway. Destroy
-it when the batch ends.
+While applied, the root uses API Gateway, an internal load balancer, NAT,
+RDS, two Fargate tasks and KMS keys. The S3 gateway endpoint keeps object
+traffic off NAT. Cleanup removes the ingress with the rest of the run.
 
 ## Destroy
 
@@ -141,6 +131,4 @@ terraform destroy
 A destroy takes about 10 to 15 minutes. It removes the service before the
 roles, the database and the network, empties and deletes the bucket, and
 deletes RDS without a final snapshot. The KMS keys wait seven days in
-`PendingDeletion`, KMS's shortest window, and keep their tags meanwhile, so
-an owner tag search can still return them until then. The hosted zone is left
-as it was, without the two records the root added.
+`PendingDeletion`, KMS's shortest window, and keep their tags meanwhile. Cleanup records provider-scheduled deletion.

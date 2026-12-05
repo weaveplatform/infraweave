@@ -6,10 +6,9 @@
 # KEK and token signing, so the AWS drivers run end to end with no stored
 # credential.
 #
-# network.tf holds the VPC, ingress.tf the load balancer, its certificate
-# and DNS, database.tf RDS, storage.tf the bucket, keys.tf the KMS keys,
-# server.tf the server's configuration, roles and ECS service, and idp.tf
-# the lab identity provider.
+# network.tf holds the VPC, ingress.tf the private load balancer and HTTPS
+# endpoint, database.tf RDS, storage.tf the bucket, keys.tf the KMS keys
+# and server.tf the server's configuration, roles and ECS service.
 
 data "aws_caller_identity" "current" {}
 
@@ -38,5 +37,5 @@ locals {
   role_boundary = var.role_scope == null ? null : var.role_scope.permissions_boundary
 
   zones      = slice(data.aws_availability_zones.available.names, 0, 2)
-  public_url = "https://${var.domain_name}"
+  public_url = aws_apigatewayv2_api.platform.api_endpoint
 }

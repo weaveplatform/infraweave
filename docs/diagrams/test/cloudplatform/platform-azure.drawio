@@ -97,7 +97,7 @@
         <mxCell id="ing-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="managed ingress" vertex="1">
           <mxGeometry height="22" width="112" x="804" y="276" as="geometry" />
         </mxCell>
-        <mxCell id="ing-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="Container Apps TLS with a managed certificate; no Front Door or Application Gateway" vertex="1">
+        <mxCell id="ing-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="provider-issued hostname and TLS" vertex="1">
           <mxGeometry height="56" width="150" x="785" y="304" as="geometry" />
         </mxCell>
         <mxCell id="pg" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#3b82f6;strokeWidth=1.5;" value="" vertex="1">
@@ -387,7 +387,7 @@
         <mxCell id="cap2" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;For&lt;/b&gt;&lt;br&gt;Ingress, TLS and its certificate come with Container Apps, so there is no load balancer or gateway to run. Entra database authentication, Key Vault keys and user delegation SAS exercise the Azure drivers." vertex="1">
           <mxGeometry height="100" width="383" x="828" y="860" as="geometry" />
         </mxCell>
-        <mxCell id="cap3" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Against&lt;/b&gt;&lt;br&gt;Private access to the database needs a VNet-integrated environment. A custom domain needs DNS validation. Replicas must stay fixed at two for the scheduler. The image is built with -cover; its coverage is copied out before down and merged into main&#39;s baseline." vertex="1">
+        <mxCell id="cap3" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Against&lt;/b&gt;&lt;br&gt;Private access to the database needs a VNet-integrated environment. Replicas must stay fixed at two for the scheduler. The image is built with -cover; its coverage is copied out before down and merged into main&#39;s baseline." vertex="1">
           <mxGeometry height="100" width="383" x="1227" y="860" as="geometry" />
         </mxCell>
         <mxCell id="lg0" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#8b5cf6;" value="" vertex="1">

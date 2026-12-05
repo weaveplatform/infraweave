@@ -10,12 +10,9 @@ feed the suites' secrets. The one-time roots under
 |---|---|---|
 | `state/aws` | the state bucket every other root keeps its state in | every root's backend |
 | `landing-zone/<cloud>` | the dedicated AWS account in the Organization, Azure subscription or Google project | every other root's account input |
-| `dns/<cloud>` | the DNS zones under `infraweave-lab.weaveplatform.run` | the cloud deployments' zone inputs |
 | `workers-identity/<cloud>` | the CI identity the `workers-cloud` environment federates to | the `WORKERS_*` secrets |
 | `objectstore-identity/<cloud>` | the fixture provisioner and the writer and deleter identities | the `LAB_FIXTURE_CONFIG_*` secrets of `objectstore-cloud` |
 | `kek-identity/<cloud>` | the provisioner and tester identities and their scoped permissions | the `LAB_FIXTURE_CONFIG_*` secrets of `kek-cloud` |
-| `objectstore/<cloud>` | the original bucket and writer and deleter identities | the inventory for legacy resource retirement |
-| `kek/<cloud>` | the original KEK and signing keys | the inventory for legacy resource retirement |
 
 ## Trigger and cadence
 
@@ -51,10 +48,9 @@ changes. The weekly and pre-release cloud suites depend on it.
   private recovery data. Superseded versions under `runs/` expire after
   seven days. Current recovery objects remain available until verified
   teardown retires them.
-- **Order.** `state/aws` first; then `landing-zone`; then `dns/azure` and
-  `dns/google`, then `dns/aws` with their name servers; then
-  `workers-identity`, `objectstore` and `kek` in the account the landing
-  zone creates. `test/terraform/cloud/bootstrap.yaml` lists each
+- **Order.** Apply `state/aws`, the landing zones and then the
+  `workers-identity`, `objectstore-identity` and `kek-identity` roots in
+  the dedicated accounts. `test/terraform/cloud/bootstrap.yaml` lists each
   root's prerequisites, and preflight checks their state is in the
   bucket.
 - **Credentials.** The maintainer's own: the management account's
@@ -71,7 +67,7 @@ changes. The weekly and pre-release cloud suites depend on it.
 ## Entry point
 
 ```sh
-infraweave-lab bootstrap <root>/<cloud>     # such as landing-zone/aws or objectstore/google
+infraweave-lab bootstrap <root>/<cloud>     # such as landing-zone/aws or objectstore-identity/google
 infraweave-lab bootstrap --check [<root>/<cloud>]
 ```
 
@@ -93,8 +89,8 @@ argument.
 
 `bootstrap.yaml` maps every value to an environment secret, never a
 variable, because the public repository's logs print variables and the
-values name the dedicated cloud accounts. `landing-zone` and `dns` write no
-secret; their outputs are the next roots' `terraform.tfvars`, read with
+values name the dedicated cloud accounts. Landing-zone outputs supply the
+identity roots' `terraform.tfvars`, read with
 `terraform output` by hand. `WORKERS_<CLOUD>_INPUTS` is assembled by
 hand from `workers-identity`'s bounds (see
 `test/terraform/cloud/README.md`): `--check`
@@ -112,8 +108,6 @@ manual secrets the environment lacks, and exits 1 when any is missing.
 
 These steps stay manual:
 
-- the organization's registrar delegates `infraweave-lab.weaveplatform.run`
-  to `dns/aws`'s name servers, once;
 - the `infraweave-lab-operator` IAM user in the management account, with
   only `sts:AssumeRole` and `sts:TagSession` on the dedicated AWS account's
   `OrganizationAccountAccessRole`, and its one access key in the
@@ -175,9 +169,9 @@ with the provider's credentials of each root:
 | Root | Run as |
 |---|---|
 | `landing-zone/aws` | `AWS_PROFILE=<management administrator>` |
-| `dns/aws`, `workers-identity/aws`, `objectstore/aws`, `kek/aws` | `AWS_PROFILE=infraweave-lab` |
-| `landing-zone/azure`, `dns/azure`, `workers-identity/azure`, `objectstore/azure`, `kek/azure` | `az login` |
-| `landing-zone/google`, `dns/google`, `workers-identity/google`, `objectstore/google`, `kek/google` | `gcloud auth application-default login` |
+| AWS lab account identity roots | `AWS_PROFILE=infraweave-lab` |
+| Azure landing zone and identity roots | `az login` |
+| Google landing zone and identity roots | `gcloud auth application-default login` |
 
 **4. The environments.** `workers-cloud`, `objectstore-cloud` and
 `kek-cloud` each admit only `main`. A maintainer creates each one that is
@@ -196,7 +190,7 @@ its credentials above:
 
 ```sh
 infraweave-lab bootstrap landing-zone/aws --directory ~/infraweave-lab-bootstrap/landing-zone-aws
-infraweave-lab bootstrap objectstore/aws  --directory ~/infraweave-lab-bootstrap/objectstore-aws
+infraweave-lab bootstrap objectstore-identity/aws --directory ~/infraweave-lab-bootstrap/objectstore-identity-aws
 infraweave-lab bootstrap --check
 ```
 
@@ -245,10 +239,13 @@ hand, as the runbook says.
 
 ## Cost and approval
 
-The protected suites provision buckets and keys per run. The state bucket
-and standing identities support repeated runs and recovery. Retiring the
-legacy billable resources requires the owner's approval and provider
-readback. The maintainer confirms every apply.
+The protected suites provision buckets, keys and HTTPS ingress per run.
+The state bucket and standing identities support repeated runs and
+recovery. The old `dns/<cloud>`, `objectstore/<cloud>` and `kek/<cloud>`
+foundations remain available for approved teardown from their existing
+state. Verify that replacement runs and cleanup work, inventory the old
+resources, obtain the owner's approval, and verify provider readback
+after retirement. The maintainer confirms every apply.
 
 ## Owning tickets
 

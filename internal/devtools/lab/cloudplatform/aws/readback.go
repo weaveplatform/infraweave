@@ -23,6 +23,9 @@ var (
 	secretMissing = regexp.MustCompile(`(?m)^An error occurred \(ResourceNotFoundException\) when calling the DescribeSecret operation:`)
 	bucketMissing = regexp.MustCompile(`(?m)^An error occurred \(NoSuchBucket\) when calling the GetBucketTagging operation:`)
 	fixtureBucket = regexp.MustCompile(`^iw-obj-[a-f0-9]{32}$`)
+	hostBucket    = regexp.MustCompile(`^iwlab-[a-f0-9]{10}$`)
+	gatewayAbsent = regexp.MustCompile(`(?m)^An error occurred \(NotFoundException\) when calling the Get(?:Api|VpcLink) operation:`)
+	gatewayID     = regexp.MustCompile(`^[a-z0-9]{1,32}$`)
 )
 
 // FindOwned searches the selected region for resources with the run's tag.
@@ -73,8 +76,10 @@ func (p Provider) ResourceState(ctx context.Context, ids map[string]string, kind
 	switch kind {
 	case "s3:bucket":
 		name, ok := strings.CutPrefix(id, "arn:aws:s3:::")
-		if !ok || !fixtureBucket.MatchString(name) {
-			return "", fmt.Errorf("%w: malformed S3 fixture bucket ARN", cloudcli.ErrReply)
+		host, scoped := strings.CutSuffix(name, "-"+ids["account_id"]+"-"+ids["region"])
+		hostMatches := scoped && hostBucket.MatchString(host)
+		if !ok || (!fixtureBucket.MatchString(name) && !hostMatches) {
+			return "", fmt.Errorf("%w: malformed S3 lab bucket ARN", cloudcli.ErrReply)
 		}
 		return p.bucketState(ctx, ids, name)
 	case "kms:key":
@@ -87,9 +92,40 @@ func (p Provider) ResourceState(ctx context.Context, ids map[string]string, kind
 			return "", fmt.Errorf("%w: secret is outside the explicit account or region", cloudcli.ErrReply)
 		}
 		return p.secretState(ctx, ids["region"], id)
+	case "apigateway:api":
+		return p.gatewayState(ctx, ids["region"], id, "/apis/", "get-api", "--api-id")
+	case "apigateway:vpc-link":
+		return p.gatewayState(ctx, ids["region"], id, "/vpclinks/", "get-vpc-link", "--vpc-link-id")
 	default:
 		return cloudplatform.ByOwnerTag, nil
 	}
+}
+
+func (p Provider) gatewayState(ctx context.Context, region, id, path, operation, flag string) (cloudplatform.DeletionState, error) {
+	resource, err := arn.Parse(id)
+	name, ok := strings.CutPrefix(resource.Resource, path)
+	if err != nil || !ok || !gatewayID.MatchString(name) || resource.Service != "apigateway" || resource.Region != region || resource.AccountID != "" {
+		return "", fmt.Errorf("%w: API Gateway resource is outside the selected region or path", cloudcli.ErrReply)
+	}
+	var response struct {
+		API     string `json:"ApiId"`     //nolint:tagliatelle // AWS CLI key
+		VPCLink string `json:"VpcLinkId"` //nolint:tagliatelle // AWS CLI key
+	}
+	present, err := p.probe(ctx, gatewayAbsent, &response, "apigatewayv2", operation, "--region", region, flag, name)
+	if err != nil {
+		return "", err
+	}
+	if !present {
+		return cloudplatform.Absent, nil
+	}
+	actual := response.API
+	if operation == "get-vpc-link" {
+		actual = response.VPCLink
+	}
+	if actual != name {
+		return "", fmt.Errorf("%w: API Gateway did not identify the requested resource", cloudcli.ErrReply)
+	}
+	return cloudplatform.Present, nil
 }
 
 func (p Provider) bucketState(ctx context.Context, ids map[string]string, name string) (cloudplatform.DeletionState, error) {

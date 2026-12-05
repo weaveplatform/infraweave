@@ -1,7 +1,5 @@
-# What the acceptance runner and the worker roots attach with. Every
-# endpoint is below server.public_url, whose certificate ACM issues from a
-# public CA, so ca_certificate is null: clients trust it with their system
-# roots, as they do the S3 endpoint signed URLs point at.
+# The workers and runner trust the API Gateway HTTPS origin through their
+# system roots.
 output "platform" {
   value = {
     schema     = 1
@@ -40,13 +38,10 @@ output "platform" {
   }
 
   # Each service is steady only once its tasks pass the health check.
-  depends_on = [aws_ecs_service.platform]
+  depends_on = [aws_ecs_service.platform, aws_apigatewayv2_stage.platform]
 }
 
-# Every resource this root creates, and the zone it borrows, for cleanup's
-# readback: an owned entry is absent once the owner tag search no longer
-# returns an ARN ending in its id. Route 53 records carry no tags, so the
-# search never returns them; the empty state is their evidence.
+# Run-owned resources for teardown and provider readback.
 locals {
   regional = concat(
     [
@@ -60,10 +55,12 @@ locals {
       { kind = "ec2:security-group", id = aws_security_group.alb.arn },
       { kind = "ec2:security-group", id = aws_security_group.tasks.arn },
       { kind = "ec2:security-group", id = aws_security_group.database.arn },
-      { kind = "acm:certificate", id = aws_acm_certificate.platform.arn },
+      { kind = "ec2:security-group", id = aws_security_group.ingress.arn },
+      { kind = "apigateway:api", id = aws_apigatewayv2_api.platform.arn },
+      { kind = "apigateway:vpc-link", id = "arn:${local.partition}:apigateway:${var.region}::/vpclinks/${aws_apigatewayv2_vpc_link.platform.id}" },
       { kind = "elasticloadbalancing:loadbalancer", id = aws_lb.platform.arn },
       { kind = "elasticloadbalancing:targetgroup", id = aws_lb_target_group.api.arn },
-      { kind = "elasticloadbalancing:listener", id = aws_lb_listener.https.arn },
+      { kind = "elasticloadbalancing:listener", id = aws_lb_listener.api.arn },
       { kind = "rds:db", id = aws_db_instance.platform.arn },
       { kind = "rds:subgrp", id = aws_db_subnet_group.platform.arn },
       { kind = "rds:pg", id = aws_db_parameter_group.platform.arn },
@@ -79,14 +76,10 @@ locals {
     ],
     [for s in concat(aws_subnet.public, aws_subnet.private) : { kind = "ec2:subnet", id = s.arn }],
   )
-  global = concat(
-    [
-      { kind = "iam:role", id = aws_iam_role.execution.arn },
-      { kind = "iam:role", id = aws_iam_role.task.arn },
-      { kind = "route53:record", id = "${var.route53_zone_id}/${aws_route53_record.platform.fqdn}/A" },
-    ],
-    [for r in aws_route53_record.validation : { kind = "route53:record", id = "${var.route53_zone_id}/${r.fqdn}/${r.type}" }],
-  )
+  global = [
+    { kind = "iam:role", id = aws_iam_role.execution.arn },
+    { kind = "iam:role", id = aws_iam_role.task.arn },
+  ]
 }
 
 output "inventory" {
@@ -103,13 +96,5 @@ output "inventory" {
       owner     = var.ownership.owner
       lifecycle = "deployment"
     })],
-    [{
-      kind      = "route53:hostedzone"
-      id        = data.aws_route53_zone.lab.arn
-      scope     = "global"
-      owned     = false
-      owner     = var.ownership.owner
-      lifecycle = "external"
-    }],
   )
 }

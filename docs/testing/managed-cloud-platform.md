@@ -41,21 +41,21 @@ account, `test/terraform/cloud/<cloud>`, then
 `cloud/workers/<cloud>/cluster`, then `cloud/workers/<cloud>/deployment`,
 and destroy them in reverse.
 
-- **One-time roots.** `landing-zone/<cloud>`, `dns/<cloud>` and
-  `workers-identity/<cloud>`, with remote state, applied through
+- **One-time roots.** `landing-zone/<cloud>` and
+  `workers-identity/<cloud>` use remote state and apply through
   [bootstrap](bootstrap.md). The weekly runs depend on them.
 - **Credentials.** GitHub's OIDC token, federated to the
   `workers-identity/<cloud>` identity, in the `workers-cloud` environment,
   which admits only `main`. The resulting cloud credentials are short-lived.
 - **Inputs.** The `WORKERS_<CLOUD>_*` secrets, which name the account and
   hold no credential.
-- **Published artifacts.** The worker artifacts and the server image,
-  built with `-cover`, from `worker-artifacts.yml` and `server-image.yml`'s
-  run of the commit on `main`, or the latest successful one.
+- **Published artifacts.** The worker artifacts and the server image are
+  built with `-cover` from the exact commit the run exercises.
 - **Dex.** One Dex serves every platform: the runner's Dex container,
   from `test/terraform/dockerservices`, which the run's `cloudflared`
-  tunnel exposes. The cloud deployment trusts that issuer for
-  onboarding. No cloud root runs Dex.
+  tunnel exposes. The runner opens the tunnel before applying the cloud
+  deployment and starts Dex with the HTTPS callback origin returned by
+  Terraform.
 - **Optional.** Nothing: a cloud a suite names is required.
 
 ## Entry point
@@ -81,8 +81,11 @@ that provider verifies. `cluster` and `deployment` carry the settings for
 the respective Terraform roots. The deployment includes the explicit
 cluster request, namespace and capacity of each worker pool.
 
-For the hosting cloud, `platform` holds the inputs for the cloud server
-root, including its public domain, DNS zone and provider-specific identifiers.
+For the hosting cloud, `platform` holds the cloud server inputs such as
+the region and worker identity outputs. Terraform provisions the run's
+HTTPS endpoint and returns its origin. AWS uses API Gateway with a VPC
+link to the private load balancer. Azure Container Apps and Google Cloud
+Run use their provider-assigned hostnames.
 The lab supplies ownership, the server image, its operator keys, the public
 Dex issuer, and the deployment inputs that reference the onboarded server
 and published worker artifacts. With a `setup` object, the lab prepares the

@@ -53,30 +53,6 @@ variable "image" {
   }
 }
 
-variable "domain_name" {
-  description = "The lab domain the platform answers at, server.public_url's host. It lies below dns_zone, where its verification and CNAME records are created, and Container Apps issues its managed certificate."
-  type        = string
-
-  validation {
-    condition     = can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", var.domain_name))
-    error_message = "domain_name must be a lower-case DNS name."
-  }
-
-  # A CNAME cannot sit at a zone's apex.
-  validation {
-    condition     = endswith(var.domain_name, ".${var.dns_zone.name}")
-    error_message = "domain_name must be a name below dns_zone.name, not its apex."
-  }
-}
-
-variable "dns_zone" {
-  description = "The public Azure DNS zone, in the same subscription, that holds domain_name. The platform borrows it: its records are created there, and the zone itself is never changed."
-  type = object({
-    name                = string
-    resource_group_name = string
-  })
-}
-
 variable "operator_keys" {
   description = "auth.operator.keys: the operator keys whose secrets the acceptance runner holds, as a ULID and the lower-case hex SHA-256 of the secret. Empty starts a platform no operator can act on."
   type = list(object({

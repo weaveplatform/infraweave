@@ -28,6 +28,8 @@ locals {
         idle = "${aws_lb.platform.idle_timeout + 30}s"
       }
     }
+    # The HTTP API holds a request for at most 30 seconds.
+    worker = { poll_timeout_max = "20s" }
     log = {
       level = var.log_level
     }
@@ -327,7 +329,7 @@ resource "aws_ecs_service" "platform" {
   # images, and their roles' grants to start; a destroy removes the service
   # before any of them.
   depends_on = [
-    aws_lb_listener.https,
+    aws_lb_listener.api,
     aws_route_table_association.private,
     aws_iam_role_policy.execution,
     aws_iam_role_policy.task,

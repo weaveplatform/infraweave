@@ -7,7 +7,7 @@
         <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="Platform scenario on GCP" vertex="1">
           <mxGeometry height="24" width="1580" x="30" y="24" as="geometry" />
         </mxCell>
-        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="One infraweave platform in the dedicated Google project, behind public HTTPS: an external HTTPS load balancer in front of a Cloud Run service running infraweave all, Cloud SQL for PostgreSQL, GCS and Cloud KMS. Worker clusters on all three clouds attach to it, and the GitHub runner drives the scenarios against it." vertex="1">
+        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="One infraweave platform in the dedicated Google project, behind public HTTPS: a Cloud Run service with its provider-issued HTTPS endpoint running infraweave all, Cloud SQL for PostgreSQL, GCS and Cloud KMS. Worker clusters on all three clouds attach to it, and the GitHub runner drives the scenarios against it." vertex="1">
           <mxGeometry height="32" width="1580" x="30" y="52" as="geometry" />
         </mxCell>
         <mxCell id="gh" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#64748b;strokeWidth=1.2;dashed=1;" value="" vertex="1">
@@ -73,7 +73,7 @@
         <mxCell id="srvA-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="server A" vertex="1">
           <mxGeometry height="22" width="69" x="405.5" y="276" as="geometry" />
         </mxCell>
-        <mxCell id="srvA-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="server.public_url is the load balancer origin; CPU always allocated for the scheduler" vertex="1">
+        <mxCell id="srvA-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="server.public_url is the Cloud Run origin; CPU always allocated for the scheduler" vertex="1">
           <mxGeometry height="56" width="150" x="365" y="304" as="geometry" />
         </mxCell>
         <mxCell id="srvB" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#8b5cf6;strokeWidth=1.5;" value="" vertex="1">
@@ -94,10 +94,10 @@
         <mxCell id="ing-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtZ2xvYmUiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iI2VjNDg5OSIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxjaXJjbGUgY3g9IjEyIiBjeT0iMTIiIHI9IjEwIiAvPgogIDxwYXRoIGQ9Ik0xMiAyYTE0LjUgMTQuNSAwIDAgMCAwIDIwIDE0LjUgMTQuNSAwIDAgMCAwLTIwIiAvPgogIDxwYXRoIGQ9Ik0yIDEyaDIwIiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="28" width="28" x="846" y="226" as="geometry" />
         </mxCell>
-        <mxCell id="ing-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="HTTPS load balancer" vertex="1">
+        <mxCell id="ing-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="Cloud Run HTTPS" vertex="1">
           <mxGeometry height="22" width="137" x="791.5" y="276" as="geometry" />
         </mxCell>
-        <mxCell id="ing-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="Google-managed certificate · serverless NEG to Cloud Run" vertex="1">
+        <mxCell id="ing-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="provider-issued run.app hostname and TLS" vertex="1">
           <mxGeometry height="56" width="150" x="785" y="304" as="geometry" />
         </mxCell>
         <mxCell id="pg" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#3b82f6;strokeWidth=1.5;" value="" vertex="1">
@@ -397,16 +397,16 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="cap0" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Paths&lt;/b&gt;&lt;br&gt;The runner and every cluster call the load balancer origin, server.public_url: /api/v1 for the scenarios, /worker/v1 and /state/v1 for workers. Signed object URLs are GCS V4 signed URLs that Pods fetch from GCS directly." vertex="1">
+        <mxCell id="cap0" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Paths&lt;/b&gt;&lt;br&gt;The runner and every cluster call the Cloud Run origin, server.public_url: /api/v1 for the scenarios, /worker/v1 and /state/v1 for workers. Signed object URLs are GCS V4 signed URLs that Pods fetch from GCS directly." vertex="1">
           <mxGeometry height="100" width="383" x="30" y="860" as="geometry" />
         </mxCell>
-        <mxCell id="cap1" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Trust anchors and egress&lt;/b&gt;&lt;br&gt;Everyone trusts system roots: the Google-managed certificate on the test domain and the GCS endpoint. Each cluster egresses through its own NAT. The service account signs its own URLs and signs in to Cloud SQL with IAM." vertex="1">
+        <mxCell id="cap1" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Trust anchors and egress&lt;/b&gt;&lt;br&gt;Everyone trusts system roots: the Cloud Run and GCS endpoints. Each cluster egresses through its own NAT. The service account signs its own URLs and signs in to Cloud SQL with IAM." vertex="1">
           <mxGeometry height="100" width="383" x="429" y="860" as="geometry" />
         </mxCell>
         <mxCell id="cap2" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;For&lt;/b&gt;&lt;br&gt;Managed services with no hosts: Cloud SQL IAM authentication, Cloud KMS keys and V4 signed URLs exercise the Google drivers end to end." vertex="1">
           <mxGeometry height="100" width="383" x="828" y="860" as="geometry" />
         </mxCell>
-        <mxCell id="cap3" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Against&lt;/b&gt;&lt;br&gt;Cloud Run pulls only through Artifact Registry, and the scheduler needs CPU always allocated with fixed instances. The managed certificate needs a domain and time to provision. The image is built with -cover; its coverage is copied out before down and merged into main&#39;s baseline." vertex="1">
+        <mxCell id="cap3" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Against&lt;/b&gt;&lt;br&gt;Cloud Run pulls only through Artifact Registry, and the scheduler needs CPU always allocated with fixed instances. The image is built with -cover; its coverage is copied out before down and merged into main&#39;s baseline." vertex="1">
           <mxGeometry height="100" width="383" x="1227" y="860" as="geometry" />
         </mxCell>
         <mxCell id="lg0" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#8b5cf6;" value="" vertex="1">

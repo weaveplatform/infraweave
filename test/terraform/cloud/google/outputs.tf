@@ -21,12 +21,7 @@ output "platform" {
       state    = "${local.public_url}/state/v1"
     }
     # The HTTPS issuer exposed by the runner for onboarding.
-    idp = { issuer = var.oidc_issuer }
-    # The domain_name A record must hold this address before the
-    # certificate provisions.
-    domain_name      = var.domain_name
-    load_balancer_ip = google_compute_global_address.platform.address
-
+    idp             = { issuer = var.oidc_issuer }
     service         = google_cloud_run_v2_service.platform.id
     service_account = local.platform_account.email
     # What an AWS role's trust and an Entra federated credential name to
@@ -72,13 +67,6 @@ output "inventory" {
       { kind = "artifact-registry-repository", id = google_artifact_registry_repository.ghcr.id },
       { kind = "secret", id = "secrets/${google_secret_manager_secret.config.secret_id}" },
       { kind = "cloud-run-service", id = google_cloud_run_v2_service.platform.id },
-      { kind = "network-endpoint-group", id = google_compute_region_network_endpoint_group.platform.id },
-      { kind = "backend-service", id = google_compute_backend_service.platform.id },
-      { kind = "url-map", id = google_compute_url_map.platform.id },
-      { kind = "ssl-certificate", id = google_compute_managed_ssl_certificate.platform.id },
-      { kind = "target-https-proxy", id = google_compute_target_https_proxy.platform.id },
-      { kind = "global-address", id = google_compute_global_address.platform.id },
-      { kind = "forwarding-rule", id = google_compute_global_forwarding_rule.platform.id },
       ] : merge(r, {
         scope     = "projects/${var.project_id}"
         owned     = true
@@ -122,14 +110,6 @@ output "inventory" {
       owned     = false
       owner     = var.ownership.owner
       lifecycle = "external"
-    }],
-    [for r in google_dns_record_set.platform : {
-      kind      = "dns-record"
-      id        = r.id
-      scope     = "projects/${var.project_id}"
-      owned     = true
-      owner     = var.ownership.owner
-      lifecycle = "deployment"
     }],
     [{
       kind      = "kms-key-ring"
