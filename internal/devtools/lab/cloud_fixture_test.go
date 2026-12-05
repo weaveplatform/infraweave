@@ -182,15 +182,16 @@ func TestUnitFixtureRunRecordsContractResultAndVerifiedCleanup(t *testing.T) {
 		t.Skip("the cloud fixture runner requires POSIX private file modes")
 	}
 	for _, tc := range []struct {
-		name, failure string
-		denyCleanup   bool
+		name, failure      string
+		denyCleanup, dirty bool
 	}{
 		{name: "passing contract"},
+		{name: "passing contract on a modified checkout", dirty: true},
 		{name: "test skipped", failure: "TestE2EAWSKMSLive"},
 		{name: "injected apply failure", failure: "intentional cloud fixture failure"},
 		{name: "teardown credentials change", denyCleanup: true},
 	} {
-		t.Run(tc.name, func(t *testing.T) { verifyFixtureRun(t, tc.failure, tc.denyCleanup) })
+		t.Run(tc.name, func(t *testing.T) { verifyFixtureRun(t, tc.failure, tc.denyCleanup, tc.dirty) })
 	}
 }
 
@@ -244,12 +245,15 @@ func TestUnitFixturePreflightRejectsInvalidRunsBeforeProvisioning(t *testing.T) 
 			}
 			lab.commands = fixtureCommands(func(spec command.Spec) error {
 				switch {
-				case spec.Path == "git" && slices.Equal(spec.Args, []string{"rev-parse", "HEAD"}):
+				case spec.Path == "git" && (slices.Equal(spec.Args, []string{"rev-parse", "HEAD"}) ||
+					len(spec.Args) == 4 && spec.Args[0] == "-C" && slices.Equal(spec.Args[2:], []string{"rev-parse", "HEAD"})):
 					if tc.noGit {
 						return fmt.Errorf("no Git checkout")
 					}
 					_, err := fmt.Fprintln(spec.Stdout, revision)
 					return err
+				case spec.Path == "git" && len(spec.Args) == 4 && spec.Args[0] == "-C" && slices.Equal(spec.Args[2:], []string{"status", "--porcelain"}):
+					return nil
 				case spec.Path == "terraform" && slices.Equal(spec.Args, []string{"version", "-json"}):
 					if tc.missingTerraform {
 						return fmt.Errorf("missing Terraform executable")
@@ -295,7 +299,7 @@ func TestUnitFixturePreflightRejectsInvalidRunsBeforeProvisioning(t *testing.T) 
 	}
 }
 
-func verifyFixtureRun(t *testing.T, failure string, denyCleanup bool) {
+func verifyFixtureRun(t *testing.T, failure string, denyCleanup, dirty bool) {
 	t.Helper()
 	const (
 		bucket      = "state-fixture"
@@ -372,9 +376,16 @@ func verifyFixtureRun(t *testing.T, failure string, denyCleanup bool) {
 				action, scenario.Module+"/internal/platform/crypt/signer/awskms", signingKey+" "+profile)
 			return err
 		case "git":
-			if slices.Equal(spec.Args, []string{"rev-parse", "HEAD"}) {
+			if slices.Equal(spec.Args, []string{"rev-parse", "HEAD"}) || slices.Equal(spec.Args, []string{"-C", repo, "rev-parse", "HEAD"}) {
 				_, err := fmt.Fprintln(spec.Stdout, revision)
 				return err
+			}
+			if slices.Equal(spec.Args, []string{"-C", repo, "status", "--porcelain"}) {
+				if dirty {
+					_, err := fmt.Fprintln(spec.Stdout, " M internal/platform/crypt/signer/awskms/live_test.go")
+					return err
+				}
+				return nil
 			}
 			if spec.Args[0] == "status" && slices.Contains(spec.Args, filepath.Join("test", "terraform", "cloud", "kek", "aws", "run")) {
 				return nil
@@ -412,7 +423,7 @@ func verifyFixtureRun(t *testing.T, failure string, denyCleanup bool) {
 	var result journal.Result
 	pass := failure == "" && !denyCleanup
 	if err := json.Unmarshal([]byte(out), &result); err != nil || (code == 0) != pass || result.Passed != pass ||
-		result.Suite != fixture || result.Cloud != "aws" || result.Revision != revision || !strings.Contains(result.Error, failure) {
+		result.Suite != fixture || result.Cloud != "aws" || result.Revision != revision || result.Dirty != dirty || !strings.Contains(result.Error, failure) {
 		t.Fatalf("fixture result did not match the contract outcome: %d\n%s\n%s", code, out, diagnostics)
 	}
 	if !tf.applied || tested == injected {
@@ -423,7 +434,7 @@ func verifyFixtureRun(t *testing.T, failure string, denyCleanup bool) {
 	}
 	var published journal.Result
 	if err := journal.ReadJSON(filepath.Join(directory, evidence.Directory, journal.ResultFile), &published); err != nil ||
-		published.Revision != revision || published.Passed != result.Passed || published.Error != result.Error {
+		published.Revision != revision || published.Dirty != dirty || published.Passed != result.Passed || published.Error != result.Error {
 		t.Fatalf("published result differs from the CLI result: %+v, %v", published, err)
 	}
 	var cleanup journal.Cleanup

@@ -107,9 +107,10 @@ services. No server runs.
 
 Each run writes the scrubbed `go test` log for each identity, the
 provider cleanup evidence and the suite result under `evidence/`.
-Coverage profiles live under `coverage/`. The coverage gate incorporates
-the latest passing profile for each suite and cloud and discards blocks
-from Go files changed since that run.
+The workflow checks that the result passed on a clean checkout of the
+requested commit for that suite and cloud. Coverage profiles live under
+`coverage/`. The coverage gate incorporates the latest passing profile for
+each suite and cloud and discards blocks from Go files changed since that run.
 
 ## Cleanup and readback
 

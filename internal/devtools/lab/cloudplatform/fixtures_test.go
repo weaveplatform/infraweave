@@ -34,6 +34,7 @@ func TestUnitFixtureRecoveryRequiresProviderProofBeforeRetiringState(t *testing.
 	}{
 		{name: "successful apply"},
 		{name: "interrupted apply", want: terraform.ErrFailed},
+		{name: "applied fixture without test inputs", want: ErrStage},
 		{name: "intentional failure after apply", want: ErrFixtureFailure},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -95,6 +96,9 @@ func verifyFixtureRecovery(t *testing.T, wantFailure error) {
 	runner := &fixtureTerraform{
 		t: t, revision: strings.Repeat("b", 40), stateKey: stateKey, keyARN: keyARN, owner: owner,
 		outputs: map[string]string{"test_environment": fmt.Sprintf(`{%q:%q}`, outputName, keyARN)},
+	}
+	if errors.Is(wantFailure, ErrStage) {
+		runner.outputs["test_environment"] = `{}`
 	}
 	runner.apply = func() error {
 		current, _, err := state.LoadJournal(ctx)

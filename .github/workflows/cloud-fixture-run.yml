@@ -324,6 +324,13 @@ jobs:
           esac
           "$RUNNER_TEMP/infraweave-lab" down --directory "$directory" --state-profile fixture-state
 
+      - name: Verify the fixture result matches the candidate
+        run: |
+          set -euo pipefail
+          jq -e --arg revision "$REVISION" --arg suite "$SUITE" --arg cloud "$CLOUD" \
+            '.revision == $revision and .batch == $suite and .cloud == $cloud and .passed == true and .dirty == false' \
+            "$RUNNER_TEMP/fixture-run/evidence/result.json" >/dev/null
+
       - name: Upload the scrubbed evidence and coverage
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -1,7 +1,6 @@
 package lab
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -18,7 +17,6 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/cloudplatform/azure"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/cloudplatform/google"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/cloudplatform/runstate"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
@@ -84,9 +82,9 @@ func (t tools) runFixture(cmd *cobra.Command, c *Config, selected suite.Suite) e
 	}
 	ctx, cancel := context.WithTimeout(cmd.Context(), time.Hour)
 	defer cancel()
-	revision, err := t.fixtureRevision(ctx, root)
+	revision, dirty, err := t.revision(ctx, root)
 	if err != nil {
-		return err
+		return fmt.Errorf("read fixture checkout revision: %w", err)
 	}
 	owner := c.Run.Owner
 	if owner == "" {
@@ -119,7 +117,7 @@ func (t tools) runFixture(cmd *cobra.Command, c *Config, selected suite.Suite) e
 	if err != nil {
 		return fmt.Errorf("begin cloud fixture: %w", err)
 	}
-	result := journal.Result{Suite: name, Revision: revision, Cloud: cloud, TerraformVersion: version}
+	result := journal.Result{Suite: name, Revision: revision, Dirty: dirty, Cloud: cloud, TerraformVersion: version}
 	err = t.runFixtureChecks(ctx, c, stages, j, checks, in)
 	cleanup, downErr := finishFixture(context.WithoutCancel(ctx), stages, &j)
 	result.Passed = err == nil && downErr == nil
@@ -162,16 +160,6 @@ func fixtureSelection(c *Config) (string, string, error) {
 		return "", "", fmt.Errorf("%w: the cloud fixture suite runs its own package checks", ErrRun)
 	}
 	return cloud, input, nil
-}
-
-func (t tools) fixtureRevision(ctx context.Context, root string) (string, error) {
-	var out bytes.Buffer
-	if err := command.Run(ctx, t.commands, command.Spec{
-		Path: t.git, Dir: root, Args: []string{"rev-parse", "HEAD"}, Stdout: &out, Bound: time.Minute,
-	}); err != nil {
-		return "", fmt.Errorf("read fixture checkout revision: %w", err)
-	}
-	return strings.TrimSpace(out.String()), nil
 }
 
 func finishFixture(ctx context.Context, stages cloudplatform.FixtureStages, j *journal.Deployment) (journal.Cleanup, error) {
