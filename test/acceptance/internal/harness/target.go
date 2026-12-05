@@ -461,13 +461,9 @@ func (d *Deployed) Leftovers(ctx context.Context) ([]string, error) {
 	return out, nil
 }
 
-// LabTarget is the target the suite file of the infraweave-lab run whose
-// deployment manifest is file names.
-func LabTarget(tb testing.TB, file string) (Target, error) {
-	m, err := deployment.Read(file)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // names the manifest's section
-	}
+// LabTarget is the target the suite file of the deployment m's suite
+// names.
+func LabTarget(tb testing.TB, m *deployment.Manifest) (Target, error) {
 	catalog, err := suite.Load()
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", deployment.ErrManifest, err)

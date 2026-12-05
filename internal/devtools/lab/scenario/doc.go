@@ -2,15 +2,15 @@
 // test/lab/suite and the run's options into one go test command, and
 // Lab.Run takes the suite through its platform around it.
 //
-// A features suite on platform containers runs TestAccFeatures with make
-// accept PARTITION=<partition>'s flags, its coverage and cucumber.json in
-// cover/accept. A features suite on any other platform, its own or the
-// one the run names, runs TestE2EFeatures with labctl.py run's flags and
-// variables, against the deployment manifest its platform hands over, its
-// coverage, cucumber report and evidence below the run directory. The
-// native suite, of kind packages, runs make accept-native's command, over
-// every package or over the acc packages of a plan, its coverage in
-// cover/native. A run hands the acceptance suite the suite's partition,
+// A features suite on platform containers runs TestAccFeatures, its
+// coverage and cucumber.json in cover/accept. A features suite on any
+// other platform, its own or the one the run names, runs TestE2EFeatures
+// against the deployment manifest its platform hands over, its coverage,
+// cucumber report and evidence below the run directory. The native suite,
+// of kind packages, runs every TestAcc but TestAccFeatures, over every
+// package or over the acc packages of a plan, its coverage in
+// cover/native. make accept and make accept-native run these suites
+// through infraweave-lab run. A run hands the acceptance suite the suite's partition,
 // its tags narrowed by the run's focus, the listed feature files joined
 // by ";", and FIPS and stress settings as the
 // Makefile sets them; every variable it sets replaces the inherited one,
@@ -21,7 +21,7 @@
 // coverage directory while copying its output to evidence/acceptance.log,
 // and reads the cucumber census. A features run on any platform passes
 // only with at least one scenario and every step passed, so a skipped or
-// undefined step fails it where make accept passes, and a run of listed
+// undefined step fails it where go test alone passes, and a run of listed
 // features only when every scenario came from the list and, without a tag
 // expression, every listed feature ran. A run that records features, on
 // platform containers alone and from a clean working tree, as the map is

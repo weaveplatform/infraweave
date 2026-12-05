@@ -65,15 +65,11 @@ type Suite struct {
 	// write coverage to a directory of their own.
 	recordFeatures bool
 	dockerErr      error
-	// labErr is why the deployment.EnvManifest deployment cannot be borrowed;
-	// the first scenario fails with it, so the run's report names the
-	// manifest's section.
-	labErr error
 	// target is what the scenarios' servers and tenants come from.
 	target Target
 	Deps   *deps.Dependencies
-	// Deployment is the verified manifest whose services Deps borrows, or
-	// nil when the run borrows none.
+	// Deployment is the verified manifest whose services Deps borrows: an
+	// E2E run's, or nil.
 	Deployment *deployment.Manifest
 	// T is the test that runs the features; steps read files through
 	// test/repofiles with it.
@@ -117,9 +113,6 @@ func newSuite(t *testing.T) *Suite {
 	var err error
 	if s.Stress, err = ParseStress(os.Getenv(EnvStress)); err != nil {
 		t.Fatal(err)
-	}
-	if file := os.Getenv(deployment.EnvManifest); file != "" {
-		s.Deployment, s.labErr = deployment.Borrow(t.Context(), s.Deps, file)
 	}
 	s.Deps.Migrate = func(ctx context.Context, dsn string) error {
 		bin, err := Binary(ctx)
@@ -267,19 +260,28 @@ type Run struct {
 	// Partition and Tags select the scenarios as EnvPartition and EnvTags
 	// do.
 	Partition, Tags string
-	// E2E requires every prerequisite: the deployment deployment.EnvManifest names
-	// and a Docker daemon. Without one the run fails before any scenario
+	// Manifest is the deployment manifest of an infraweave-lab suite run.
+	// The run borrows the services it names, targets what its suite file
+	// names unless Target is set, and requires a Docker daemon; a manifest
+	// it cannot read, verify or borrow fails the run before any scenario
 	// starts.
-	E2E bool
+	Manifest string
 	// Report is the file godog's cucumber report goes to, over the
 	// suite's; "-" writes none.
 	Report string
 }
 
 // Features runs the features of the suite's settings with godog on the
-// process target, each scenario with the steps areas register.
+// process target, each scenario with the steps areas register. It serves
+// platform containers alone: with deployment.EnvManifest set it fails
+// before any scenario starts, because a run against a deployment goes
+// through E2EFeatures.
 func Features(t *testing.T, areas []func(*godog.ScenarioContext, *World)) {
 	t.Helper()
+	if os.Getenv(deployment.EnvManifest) != "" {
+		t.Fatalf("%s is set: TestAccFeatures serves platform containers, and a run against a deployment manifest goes through TestE2EFeatures",
+			deployment.EnvManifest)
+	}
 	RunFeatures(t, areas, Run{Partition: os.Getenv(EnvPartition), Tags: os.Getenv(EnvTags)})
 }
 
@@ -294,11 +296,7 @@ func E2EFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World)) {
 		t.Fatalf("%s is not set: TestE2EFeatures runs against an infraweave-lab suite run's deployment",
 			deployment.EnvManifest)
 	}
-	target, err := LabTarget(t, file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	RunFeatures(t, areas, Run{Target: target, Partition: os.Getenv(EnvPartition), Tags: os.Getenv(EnvTags), E2E: true})
+	RunFeatures(t, areas, Run{Manifest: file, Partition: os.Getenv(EnvPartition), Tags: os.Getenv(EnvTags)})
 }
 
 // RunFeatures runs the features of the suite's settings that run selects
@@ -310,6 +308,11 @@ func RunFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World), run
 	t.Helper()
 	s := newSuite(t)
 	s.areas = areas
+	if run.Manifest != "" {
+		if err := s.borrow(t, run.Manifest); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if run.Target != nil {
 		s.target = run.Target
 	}
@@ -319,12 +322,6 @@ func RunFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World), run
 		s.cucumber = ""
 	default:
 		s.cucumber = run.Report
-	}
-	if run.E2E {
-		if s.labErr != nil {
-			t.Fatal(s.labErr)
-		}
-		s.requireDocker = true
 	}
 	// A selection of no scenario fails before the Docker daemon is asked
 	// for, so it fails the same way on a host without one.
@@ -360,7 +357,7 @@ func RunFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World), run
 		}
 	}
 	partition, cpus := run.Partition, 0
-	if partition == kubernetesLab && s.labErr == nil {
+	if partition == kubernetesLab {
 		if cpus, err = s.labNodeCPUs(t.Context()); err != nil {
 			t.Fatal(err)
 		}
@@ -384,9 +381,6 @@ func RunFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World), run
 			Strict:      true,
 			Randomize:   seed,
 			Concurrency: concurrency,
-			// The run stops at the first scenario an unusable deployment
-			// fails rather than failing each one the same way.
-			StopOnFailure: s.labErr != nil,
 		},
 	}.Run()
 	if s.Stress.store() {
@@ -450,6 +444,22 @@ func featureConcurrency(partition string, nodeCPUs int) int {
 // lab cluster.
 const kubernetesLab = "kubernetes-lab"
 
+// borrow lends Deps the services of the deployment manifest file names,
+// once verified, targets what its suite file names, and requires a
+// Docker daemon.
+func (s *Suite) borrow(t *testing.T, file string) error {
+	m, err := deployment.Borrow(t.Context(), s.Deps, file)
+	if err != nil {
+		return err //nolint:wrapcheck // names the manifest's section
+	}
+	target, err := LabTarget(t, m)
+	if err != nil {
+		return err
+	}
+	s.Deployment, s.target, s.requireDocker = m, target, true
+	return nil
+}
+
 // labNodeCPUs is the CPU limit of the lab cluster's node container,
 // rounded up, or 0 when the container has none. The node's kubelet reports
 // the Docker host's CPUs as its capacity, not this limit, so the
@@ -491,9 +501,6 @@ func (s *Suite) initScenario(sc *godog.ScenarioContext) {
 		w.Name = p.Name
 		for _, t := range p.Tags {
 			w.Tags = append(w.Tags, t.Name)
-		}
-		if s.labErr != nil {
-			return ctx, s.labErr
 		}
 		if need := DockerTags(w.Tags); len(need) > 0 && s.dockerErr != nil {
 			s.skip(p.Name, need)

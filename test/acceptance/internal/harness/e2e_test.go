@@ -10,29 +10,60 @@ import (
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
-const e2eProbe = "INFRAWEAVE_E2E_FEATURES_PROBE"
+// featuresProbe names the entry TestUnitFeaturesProbe runs.
+const featuresProbe = "INFRAWEAVE_FEATURES_PROBE"
 
 func TestUnitE2EFeaturesFailRatherThanSkipWithoutALabDeployment(t *testing.T) {
-	binary, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for manifest, want := range map[string]string{
+	cases := map[string]string{
 		"": deployment.EnvManifest + " is not set",
 		filepath.Join(t.TempDir(), "acceptance.json"): "read deployment manifest",
-	} {
-		cmd := exec.CommandContext(t.Context(), binary, "-test.run=^TestUnitE2EFeaturesProbe$", "-test.count=1")
-		cmd.Env = append(os.Environ(), e2eProbe+"=1", deployment.EnvManifest+"="+manifest, EnvNoDocker+"=1")
-		output, err := cmd.CombinedOutput()
-		if err == nil || !strings.Contains(string(output), want) || strings.Contains(string(output), "SKIP") {
-			t.Errorf("manifest %q: %v\n%s\nwant a failure naming %q", manifest, err, output, want)
+	}
+	if ownerOnlyFiles {
+		// A policies run deploys Docker services, so its manifest without
+		// them is refused, naming the section.
+		unusable := filepath.Join(t.TempDir(), "acceptance.json")
+		if err := os.WriteFile(unusable, []byte(`{"schema":2,"owner":"iw-lab-test","suite":"policies"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cases[unusable] = "deployment manifest services: missing"
+	}
+	for manifest, want := range cases {
+		output, failed := probeFeatures(t, "e2e", deployment.EnvManifest+"="+manifest)
+		if !failed || !strings.Contains(output, want) || strings.Contains(output, "SKIP") || strings.Contains(output, "scenario order seed") {
+			t.Errorf("manifest %q:\n%s\nwant a failure naming %q before any scenario, never a skip", manifest, output, want)
 		}
 	}
 }
 
-func TestUnitE2EFeaturesProbe(t *testing.T) {
-	if os.Getenv(e2eProbe) == "" {
-		t.Skip("isolated TestE2EFeatures prerequisite probe")
+func TestUnitAccFeaturesRefuseADeploymentManifest(t *testing.T) {
+	output, failed := probeFeatures(t, "acc", deployment.EnvManifest+"="+filepath.Join(t.TempDir(), "acceptance.json"))
+	if !failed || !strings.Contains(output, "TestAccFeatures serves platform containers") || strings.Contains(output, "scenario order seed") {
+		t.Errorf("Features with a deployment manifest:\n%s\nwant it refused before any scenario, naming TestE2EFeatures", output)
 	}
-	E2EFeatures(t, nil)
+}
+
+// probeFeatures reruns this test binary's TestUnitFeaturesProbe with
+// entry, "e2e" or "acc", and env, without Docker, and returns its output
+// and whether it failed.
+func probeFeatures(t *testing.T, entry string, env ...string) (string, bool) {
+	t.Helper()
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), binary, "-test.run=^TestUnitFeaturesProbe$", "-test.count=1", "-test.v")
+	cmd.Env = append(append(os.Environ(), featuresProbe+"="+entry, EnvNoDocker+"=1"), env...)
+	output, err := cmd.CombinedOutput()
+	return string(output), err != nil
+}
+
+func TestUnitFeaturesProbe(t *testing.T) {
+	switch os.Getenv(featuresProbe) {
+	case "e2e":
+		E2EFeatures(t, nil)
+	case "acc":
+		Features(t, nil)
+	default:
+		t.Skip("isolated features entry probe")
+	}
 }

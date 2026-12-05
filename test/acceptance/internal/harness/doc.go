@@ -1,9 +1,10 @@
 // Package harness runs the acceptance suite's scenarios: Features runs the
 // Gherkin features with godog, giving every scenario a World that each
-// area's steps share, on the process target, and E2EFeatures runs them
-// against the deployment an infraweave-lab run's manifest names, on the
-// Target its suite file names (LabTarget), failing rather than skipping
-// without one; RunFeatures runs them against any Target. Process starts the
+// area's steps share, on the process target, and refuses a deployment
+// manifest; E2EFeatures borrows the deployment an infraweave-lab run's
+// manifest names and runs them on the Target its suite file names
+// (LabTarget), failing rather than skipping without one; RunFeatures runs
+// them against any Target. Process starts the
 // build's infraweave on each scenario's database and seeds its tenants
 // there; a Deployed target gives every server step one server at its
 // public HTTPS URL and the tenants onboarding created, prefixes every name

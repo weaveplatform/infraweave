@@ -120,7 +120,7 @@ func newRoot(t tools) *cobra.Command {
 			"docs/testing/infraweave-lab.md.",
 		Example: "  # What does my change select, and why?\n" +
 			"  infraweave-lab plan --format text\n\n" +
-			"  # Run the core partition's scenarios, as make accept PARTITION=core does\n" +
+			"  # Run the core partition's scenarios; make accept PARTITION=core does the same\n" +
 			"  infraweave-lab run core\n\n" +
 			"  # Provision the Docker services, check them and remove them\n" +
 			"  infraweave-lab up policies --directory /tmp/lab-policies\n" +

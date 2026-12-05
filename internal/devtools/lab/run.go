@@ -104,17 +104,19 @@ func newRun(t tools) *cobra.Command {
 		Use:   "run <suite>",
 		Short: "Run a suite's scenarios or packages",
 		Long: "run runs one suite of test/lab/suites and fails unless it passes:\n\n" +
-			"  - a features suite on platform containers runs TestAccFeatures, as make accept\n" +
-			"    PARTITION=<partition> does: testcontainers starts what each scenario needs,\n" +
-			"    and the coverage and cucumber.json go to cover/accept;\n" +
+			"  - a features suite on platform containers runs TestAccFeatures: testcontainers\n" +
+			"    starts what each scenario needs, and the coverage and cucumber.json go to\n" +
+			"    cover/accept;\n" +
 			"  - a features suite on any other platform, its own or --platform's, runs\n" +
 			"    TestE2EFeatures: the platform provisions a deployment, the scenarios run\n" +
 			"    against its manifest acceptance.json, and the platform removes the deployment\n" +
 			"    and verifies its absence on every exit; the coverage goes to coverage/ in the\n" +
 			"    run directory;\n" +
 			"  - the native suite, of kind packages, runs every TestAcc test but\n" +
-			"    TestAccFeatures, as make accept-native does, or only the acc packages of\n" +
-			"    --plan, with the coverage in cover/native.\n\n" +
+			"    TestAccFeatures, or only the acc packages of --plan, with the coverage in\n" +
+			"    cover/native.\n\n" +
+			"make accept and make accept-native call run; it is the only entry point to the\n" +
+			"acceptance suites.\n\n" +
 			"--features runs exactly the listed feature files of the suite's partition.\n" +
 			"--record-features gives each feature its own GOCOVERDIR, writes the feature map,\n" +
 			"features.json, into the run directory, and merges the coverage into cover/accept.\n\n" +
@@ -122,7 +124,7 @@ func newRun(t tools) *cobra.Command {
 			"so a skipped or undefined step fails it. The run directory receives the platform's\n" +
 			"records, evidence/acceptance.log and result.json, which run also prints to\n" +
 			"standard output; progress lines go to standard error.",
-		Example: "  # The core partition, as make accept PARTITION=core runs it\n" +
+		Example: "  # The core partition; make accept PARTITION=core runs the same\n" +
 			"  infraweave-lab run core\n\n" +
 			"  # The policies suite on Terraform-owned Docker services, under FIPS\n" +
 			"  infraweave-lab run policies --fips --directory /tmp/lab-policies\n\n" +
@@ -293,7 +295,8 @@ func module(file string) string {
 }
 
 // runDirectory prepares the run directory: the one --directory names, new
-// or empty, or the default, emptied as make accept empties cover/accept.
+// or empty, or the default, emptied first as a containers run empties
+// cover/accept.
 func runDirectory(root, named, suiteName string) (string, error) {
 	if named == "" {
 		dir := filepath.Join(root, filepath.FromSlash(DefaultRunDirectory), suiteName)

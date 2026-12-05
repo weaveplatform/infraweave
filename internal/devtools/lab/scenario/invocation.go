@@ -58,9 +58,9 @@ const DefaultStress = "refuse=0.2,latency=500ms,cpus=0.5"
 var FIPSEnv = []string{"GOFIPS140=certified", "GODEBUG=fips140=only"}
 
 // The layout of a run. Coverage of a features suite on platform containers
-// and its cucumber report go where make accept writes them, the native
-// suite's where make accept-native does; every other suite's below its run
-// directory, as labctl.py run writes them.
+// and its cucumber report go to cover/accept, the native suite's to
+// cover/native, where make cover merges them; every other suite's below its
+// run directory, as labctl.py run writes them.
 const (
 	CoverAccept  = "cover/accept"
 	CoverNative  = "cover/native"
@@ -148,9 +148,11 @@ func Entry(p suite.Platform) string {
 }
 
 // Build returns the go test command that runs o: for a features suite on
-// platform containers, make accept PARTITION=<partition>'s; on any other
-// platform, labctl.py run's, through TestE2EFeatures; for the suite of
-// kind packages, make accept-native's.
+// platform containers, TestAccFeatures; on any other platform,
+// TestE2EFeatures, as labctl.py run runs it; for the suite of kind
+// packages, every TestAcc but TestAccFeatures. A containers or native run
+// has sixty minutes, well above the longest partition under certified
+// FIPS, so a slow runner never times out a passing suite.
 func Build(o Options) (Invocation, error) {
 	if o.Platform == "" {
 		o.Platform = o.Suite.Platform
@@ -231,8 +233,10 @@ func buildPackages(o Options) (Invocation, error) {
 	return inv, nil
 }
 
-// coverArgs are the coverage flags of make accept, the packages, and the
+// coverArgs are an acceptance run's coverage flags, the packages, and the
 // directory the test binary and its subprocesses write coverage to.
+// atomic matches the counter mode -race forces on the unit run; covdata
+// refuses to merge profiles whose modes differ.
 func coverArgs(packages, cover string) []string {
 	out := []string{"-covermode=atomic", "-cover", "-coverpkg=" + Module + "/..."}
 	out = append(out, strings.Fields(packages)...)

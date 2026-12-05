@@ -165,10 +165,8 @@ func TestUnitCINativeAcceptanceIsRequired(t *testing.T) {
 		t.Fatal("missing native acceptance target")
 	}
 	recipe, _, _ = strings.Cut(recipe, "\n\n")
-	for _, required := range []string{"-run '^TestAcc'", "-skip '^TestAccFeatures$$'", "./...", "-timeout 60m", "/native"} {
-		if !strings.Contains(recipe, required) {
-			t.Errorf("native target omits %s", required)
-		}
+	if !strings.Contains(recipe, "$(LAB) run native") {
+		t.Errorf("native target runs %q, not infraweave-lab run native", recipe)
 	}
 }
 
@@ -284,7 +282,7 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, selector := range []string{"ACCEPT_FEATURES_ONLY = $(strip $(PARTITION))", "^TestAccFeatures$$,^TestAcc", "./test/acceptance,./...", "ACCEPT_TIMEOUT ?= $(if $(PARTITION),60m,120m)", "PACKAGES ?= ./..."} {
+	for _, selector := range []string{"$(LAB) run $(PARTITION) $(LAB_FIPS)", "$(LAB) matrix", "$(LAB) run native $(LAB_FIPS)", "PACKAGES ?= ./..."} {
 		if !strings.Contains(string(raw), selector) {
 			t.Errorf("feature partitions can omit a newly registered catalogue entry or share an unbounded budget: missing %s", selector)
 		}

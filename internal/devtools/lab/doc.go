@@ -14,11 +14,12 @@
 //     selected features;
 //   - plan prints the tests, features, suites and images a change selects
 //     (the subpackage plan);
-//   - run <suite> runs a suite on its platform, or on --platform: a suite
-//     on platform containers through TestAccFeatures as make accept
-//     PARTITION=<partition> does, any other through TestE2EFeatures against
-//     its platform's deployment, and native, of kind packages, as make
-//     accept-native does or over the acc packages of --plan; --features
+//   - run <suite> runs a suite on its platform, or on --platform, and is
+//     what make accept and make accept-native call: a suite on platform
+//     containers through TestAccFeatures, any other through
+//     TestE2EFeatures against its platform's deployment, and native, of
+//     kind packages, over every package or the acc packages of --plan;
+//     --features
 //     runs exactly the listed feature files, --tags narrows the scenarios,
 //     --record-features writes the run's feature map, features.json, into
 //     the run directory (the subpackage featuremap), and --fips and

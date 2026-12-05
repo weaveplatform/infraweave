@@ -123,28 +123,33 @@ build:
 		done; \
 	done
 
-## accept: every TestAcc test: the Gherkin features against the built binary, with Docker dependencies (make accept PARTITION=core|identity|terraform-plans|terraform-vcs|terraform|run-credentials|runs|integrations for one CI partition, vcs-lab for the labs', scim-compliance for the SCIM compliance job; INFRAWEAVE_ACCEPT_TAGS='@a or (@b and not @c)' narrows it with Cucumber's or, and, not and parentheses, or godog's , && ~, and fails when it selects no scenario); coverage and cucumber.json to cover/accept
-# atomic matches the counter mode -race forces on the unit run; covdata
-# refuses to merge profiles whose modes differ.
-# Feature partitions run Gherkin alone; accept-native runs captures and the
-# TestAcc suites beside the code. With no PARTITION, ordinary scenarios run;
-# Terraform-provisioned platforms require their explicit suites.
-# Explicit partitions and native acceptance have independent sixty-minute
-# package deadlines in CI, including certified FIPS, well above the longest
-# partition, so a slow runner never times out a passing suite. The
-# unpartitioned local convenience command runs every partition in one
-# process, so its deadline is twice that.
+# infraweave-lab is the only entry point to the acceptance suites. It is
+# built and run outside FIPS mode; with FIPS=1, --fips puts the go test it
+# starts under the certified module.
 # ref: decision 0016
-ACCEPT_FEATURES_ONLY = $(strip $(PARTITION))
-ACCEPT_TIMEOUT ?= $(if $(PARTITION),60m,120m)
-accept:
-	@rm -rf $(COVER_DIR)/accept && mkdir -p $(COVER_DIR)/accept
-	INFRAWEAVE_ACCEPT_PARTITION=$(PARTITION) $(GO) test -count=1 -timeout $(ACCEPT_TIMEOUT) -run '$(if $(ACCEPT_FEATURES_ONLY),^TestAccFeatures$$,^TestAcc)' -covermode=atomic -cover -coverpkg=$(MODULE)/... $(if $(ACCEPT_FEATURES_ONLY),./test/acceptance,./...) -args -test.gocoverdir=$(CURDIR)/$(COVER_DIR)/accept
+LAB = $(if $(filter 1,$(FIPS)),env -u GOFIPS140 -u GODEBUG )$(GO) run ./tools/infraweave-lab
+LAB_FIPS = $(if $(filter 1,$(FIPS)),--fips)
 
-## accept-native: every non-feature TestAcc, including captures and real PostgreSQL contracts
+## accept: the acceptance suites through infraweave-lab run: make accept PARTITION=<suite> runs one suite of test/lab/suites (core, identity, scim-compliance, policies on Terraform-owned Docker services, ...); with no PARTITION, every pull request partition, each into cover/accept-<partition> with their cucumber.json joined in cover/accept, then native into cover/native (INFRAWEAVE_ACCEPT_TAGS='@a or (@b and not @c)' narrows a run with Cucumber's or, and, not and parentheses, and fails when it selects no scenario)
+accept:
+	@rm -rf $(COVER_DIR)/accept $(COVER_DIR)/accept-*
+ifneq ($(strip $(PARTITION)),)
+	$(LAB) run $(PARTITION) $(LAB_FIPS)
+else
+	@set -euo pipefail; \
+	partitions=$$($(LAB) matrix | jq -r '.include[].partition'); \
+	for p in $$partitions; do \
+		$(LAB) run "$$p" $(LAB_FIPS); \
+		mv $(COVER_DIR)/accept $(COVER_DIR)/accept-$$p; \
+	done; \
+	mkdir -p $(COVER_DIR)/accept; \
+	jq -s add $(COVER_DIR)/accept-*/cucumber.json > $(COVER_DIR)/accept/cucumber.json
+	$(LAB) run native $(LAB_FIPS)
+endif
+
+## accept-native: every non-feature TestAcc, including captures and real PostgreSQL contracts, through infraweave-lab run native
 accept-native:
-	@rm -rf $(COVER_DIR)/native && mkdir -p $(COVER_DIR)/native
-	INFRAWEAVE_ACCEPT_PARTITION= $(GO) test -count=1 -timeout 60m -run '^TestAcc' -skip '^TestAccFeatures$$' -covermode=atomic -cover -coverpkg=$(MODULE)/... ./... -args -test.gocoverdir=$(CURDIR)/$(COVER_DIR)/native
+	$(LAB) run native $(LAB_FIPS)
 
 ## accept-stress: make accept under the stress INFRAWEAVE_ACCEPT_STRESS names, by default a fifth of the signed uploads refused, 500ms on each object store request and half a CPU for each run container (make accept-stress PARTITION=runs)
 # The default applies only here: a variable this file sets is not exported,

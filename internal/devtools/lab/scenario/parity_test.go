@@ -19,7 +19,11 @@ type makefile struct {
 	recipes map[string][]string
 }
 
-var assignment = regexp.MustCompile(`^(?:export )?([A-Z][A-Z0-9_]*) *(?:\?=|:=|=) *(.*)$`)
+var (
+	assignment = regexp.MustCompile(`^(?:export )?([A-Z][A-Z0-9_]*) *(?:\?=|:=|=) *(.*)$`)
+	// conditional is a make conditional, which keeps the recipe it is in.
+	conditional = regexp.MustCompile(`^(?:ifeq|ifneq|ifdef|ifndef|else|endif)\b`)
+)
 
 func readMakefile(t *testing.T) makefile {
 	t.Helper()
@@ -33,6 +37,7 @@ func readMakefile(t *testing.T) makefile {
 		switch {
 		case strings.HasPrefix(line, "\t") && target != "":
 			m.recipes[target] = append(m.recipes[target], strings.TrimSpace(line))
+		case conditional.MatchString(line):
 		case assignment.MatchString(line):
 			v := assignment.FindStringSubmatch(line)
 			if _, ok := m.vars[v[1]]; !ok {
@@ -114,65 +119,21 @@ func splitArgs(s string) []string {
 	return append(out, s[start:])
 }
 
-// command is the expanded go test command of target's recipe, split into
-// its environment prefix and the arguments after $(GO).
-func (m makefile) command(t *testing.T, target string) (env, args []string) {
-	t.Helper()
-	i := slices.IndexFunc(m.recipes[target], func(l string) bool { return strings.Contains(l, "$(GO) test") })
-	if i < 0 {
-		t.Fatalf("make %s runs no go test: %v", target, m.recipes[target])
-	}
-	words := strings.Fields(m.expand(m.recipes[target][i]))
-	at := slices.Index(words, "go")
-	for j, w := range words {
-		words[j] = strings.Trim(w, "'")
-	}
-	return words[:at], words[at+1:]
-}
-
-// slashed are the arguments with slash paths: the Makefile joins
-// $(CURDIR) and the coverage directory with a slash on every system.
-func slashed(args []string) []string {
-	out := make([]string, len(args))
-	for i, a := range args {
-		out[i] = filepath.ToSlash(a)
-	}
-	return out
-}
-
-func TestUnitPartitionRunsMakeAcceptsCommand(t *testing.T) {
+// No Make target runs an acceptance or end-to-end test itself:
+// infraweave-lab run is the only entry point to them.
+func TestUnitNoMakeTargetRunsAnAcceptanceTestDirectly(t *testing.T) {
 	m := readMakefile(t)
-	for _, name := range []string{"core", "identity", "terraform-plans", "terraform-vcs", "terraform", "run-credentials", "runs", "integrations"} {
-		m.vars["GO"], m.vars["MODULE"], m.vars["CURDIR"], m.vars["PARTITION"] = "go", scenario.Module, root, name
-		env, args := m.command(t, "accept")
-		inv, err := scenario.Build(scenario.Options{Suite: suiteNamed(t, name), Root: root, Directory: directory})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !slices.Equal(slashed(inv.Args), slashed(args)) {
-			t.Errorf("%s: the lab runs go %v; make accept runs go %v", name, inv.Args, args)
-		}
-		for _, kv := range env {
-			if !slices.Contains(inv.Env, filepath.FromSlash(kv)) {
-				t.Errorf("%s: make accept sets %s; the lab's environment %v", name, kv, inv.Env)
+	for target, recipe := range m.recipes {
+		for _, line := range recipe {
+			if strings.Contains(line, "$(GO) test") && (strings.Contains(line, "TestAcc") || strings.Contains(line, "TestE2E")) {
+				t.Errorf("make %s runs %q; it runs the acceptance suite through infraweave-lab run", target, line)
 			}
 		}
 	}
-}
-
-func TestUnitNativeRunsMakeAcceptNativesCommand(t *testing.T) {
-	m := readMakefile(t)
-	m.vars["GO"], m.vars["MODULE"], m.vars["CURDIR"] = "go", scenario.Module, root
-	env, args := m.command(t, "accept-native")
-	inv, err := scenario.Build(scenario.Options{Suite: suiteNamed(t, "native"), Root: root, Directory: directory})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(slashed(inv.Args), slashed(args)) {
-		t.Errorf("the lab runs go %v; make accept-native runs go %v", inv.Args, args)
-	}
-	if !slices.Equal(env, []string{scenario.EnvPartition + "="}) || !slices.Contains(inv.Env, env[0]) {
-		t.Errorf("make accept-native sets %v; the lab's environment %v", env, inv.Env)
+	for _, target := range []string{"accept", "accept-native"} {
+		if !slices.ContainsFunc(m.recipes[target], func(l string) bool { return strings.Contains(l, "$(LAB) run") }) {
+			t.Errorf("make %s does not call infraweave-lab run: %v", target, m.recipes[target])
+		}
 	}
 }
 
@@ -197,7 +158,7 @@ var (
 )
 
 // A features suite on a lab platform runs labctl.py run's go test command
-// and variables, through TestE2EFeatures rather than TestAccFeatures.
+// and variables.
 func TestUnitLabPlatformRunsLabctlsCommand(t *testing.T) {
 	raw, err := repofiles.Read(t, "test/terraform/lab/labctl.py")
 	if err != nil {
@@ -221,11 +182,10 @@ func TestUnitLabPlatformRunsLabctlsCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := slices.Clone(args[1:])
-	want[slices.Index(want, "^TestAccFeatures$")] = "^TestE2EFeatures$"
+	want := args[1:]
 	got := inv.Args[:len(want)]
 	if !slices.Equal(got, want) || inv.Args[len(inv.Args)-1] != "-test.gocoverdir="+filepath.Join(directory, "coverage") {
-		t.Errorf("the lab runs go %v; labctl.py go %v with the scenario renamed", inv.Args, want)
+		t.Errorf("the lab runs go %v; labctl.py go %v", inv.Args, want)
 	}
 	environment := labctlEnv.FindStringSubmatch(source)
 	if environment == nil {

@@ -317,8 +317,9 @@ The plan's JSON and the selection rules are in the
 ### `infraweave-lab run`
 
 `run <suite>` runs one suite and fails unless it passes. A features suite
-on `containers` runs `TestAccFeatures` as `make accept PARTITION=<partition>`
-does. A features suite on any other platform runs `TestE2EFeatures`: the
+on `containers` runs `TestAccFeatures`, which is how
+`make accept PARTITION=<partition>` runs a partition. A features suite on
+any other platform runs `TestE2EFeatures`: the
 platform's Preflight, Up and Attach, then the scenarios against the
 manifest, then Down on every exit once Up provisioned anything, then
 Diagnostics after a failure. The native suite runs every `TestAcc` test
