@@ -4,9 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       force-failure:
-        description: 'Fail the AWS run to exercise the issue report'
+        description: Fail one cloud after provisioning to verify cleanup and failure reporting
         type: boolean
         default: false
+      failure-cloud:
+        description: Cloud to fail when force-failure is enabled
+        type: choice
+        options: [aws, azure, google]
+        default: aws
 
 permissions:
   contents: read
@@ -21,4 +26,4 @@ jobs:
     uses: ./.github/workflows/cloud-fixture-run.yml
     with:
       suite: objectstore-cloud
-      force_failure: ${{ inputs.force-failure }}
+      failure_cloud: ${{ inputs.force-failure && (inputs.failure-cloud || 'aws') || '' }}

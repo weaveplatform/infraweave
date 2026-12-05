@@ -9,9 +9,9 @@ on:
       candidate:
         required: false
         type: string
-      force_failure:
-        type: boolean
-        default: false
+      failure_cloud:
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -71,12 +71,6 @@ jobs:
 
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/infraweave-lab" ./tools/infraweave-lab
-
-      - name: Exercise failure reporting
-        if: inputs.force_failure && matrix.cloud == 'aws'
-        run: |
-          echo '::error::Intentional cloud fixture failure'
-          exit 1
 
       - name: Read fixture configuration
         id: config
@@ -239,6 +233,7 @@ jobs:
       - name: Run the fixture and verify cleanup
         id: fixture
         env:
+          INFRAWEAVE_LAB_FAIL_FIXTURE_AFTER_APPLY: ${{ inputs.failure_cloud == matrix.cloud }}
           GOOGLE_FIRST: ${{ steps.google-first.outputs.credentials_file_path }}
           GOOGLE_SECOND: ${{ steps.google-second.outputs.credentials_file_path }}
           AZURE_CLIENT: ${{ steps.config.outputs.provisioner }}

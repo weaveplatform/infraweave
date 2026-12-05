@@ -28,7 +28,11 @@ type FixtureStages struct {
 	Runner                                          command.Runner
 	Progress                                        *evidence.Progress
 	Providers                                       map[string]ReadbackProvider
+	FailAfterApply                                  bool
 }
+
+// ErrFixtureFailure indicates an intentional, post-provisioning cleanup exercise.
+var ErrFixtureFailure = errors.New("intentional cloud fixture failure after provisioning")
 
 // Begin records the root and identity before provider resources can exist.
 // The caller retains the owner and suite from a successful Begin for Down.
@@ -89,6 +93,9 @@ func (f FixtureStages) Apply(ctx context.Context, values Variables, bound time.D
 	var env map[string]string
 	if json.Unmarshal(out, &env) != nil || len(env) == 0 {
 		return nil, fmt.Errorf("%w: fixture output must name its test environment", ErrStage)
+	}
+	if f.FailAfterApply {
+		return nil, ErrFixtureFailure
 	}
 	return env, nil
 }

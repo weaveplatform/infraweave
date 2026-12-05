@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -106,6 +107,7 @@ func (t tools) runFixture(cmd *cobra.Command, c *Config, selected suite.Suite) e
 	}
 	progress := evidence.NewProgress(cmd.ErrOrStderr(), &evidence.Redactor{})
 	stages := t.fixtureStages(c, state, root, dir, revision, progress)
+	stages.FailAfterApply = slices.Contains(t.environ(), "INFRAWEAVE_LAB_FAIL_FIXTURE_AFTER_APPLY=true")
 	version, err := terraform.Version(ctx, t.commands, stages.Terraform)
 	if err != nil {
 		return fmt.Errorf("check Terraform: %w", err)

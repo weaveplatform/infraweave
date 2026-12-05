@@ -23,6 +23,11 @@ Weekly on `main`, each run approved once by a maintainer, and skipped
 when nothing the suite covers changed since its last pass. Before every
 release and on dispatch, both always run.
 
+To verify cleanup after a failure, dispatch either workflow and select a
+cloud under `failure-cloud`. Enable `force-failure` on `objectstore-cloud`.
+The selected job fails after Terraform provisions its fixture. Cleanup
+still runs and publishes its readback alongside the failed result.
+
 ## Selection
 
 | Where | What runs |

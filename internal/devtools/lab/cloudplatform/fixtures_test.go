@@ -27,15 +27,23 @@ import (
 )
 
 func TestUnitFixtureRecoveryRequiresProviderProofBeforeRetiringState(t *testing.T) {
-	for _, interrupted := range []bool{false, true} {
-		t.Run("interrupted="+strconv.FormatBool(interrupted), func(t *testing.T) {
-			verifyFixtureRecovery(t, interrupted)
+	for _, tc := range []struct {
+		name string
+		want error
+	}{
+		{name: "successful apply"},
+		{name: "interrupted apply", want: terraform.ErrFailed},
+		{name: "intentional failure after apply", want: ErrFixtureFailure},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			verifyFixtureRecovery(t, tc.want)
 		})
 	}
 }
 
-func verifyFixtureRecovery(t *testing.T, interrupted bool) {
+func verifyFixtureRecovery(t *testing.T, wantFailure error) {
 	t.Helper()
+	interrupted := errors.Is(wantFailure, terraform.ErrFailed)
 	const (
 		cloud        = "aws"
 		suite        = "kek-cloud"
@@ -89,17 +97,26 @@ func verifyFixtureRecovery(t *testing.T, interrupted bool) {
 	stages := FixtureStages{
 		State: state, Repository: t.TempDir(), Directory: t.TempDir(), Revision: runner.revision,
 		Terraform: "terraform", Git: "git", Runner: runner, Providers: map[string]ReadbackProvider{cloud: provider},
+		FailAfterApply: errors.Is(wantFailure, ErrFixtureFailure),
 	}
 	if _, err := stages.Begin(ctx, owner, suite, cloud, ids, time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	output, err := stages.Apply(ctx, Variables{"private_input": json.RawMessage(`"private-test-input"`)}, time.Minute)
-	if interrupted {
-		if !errors.Is(err, terraform.ErrFailed) || output != nil {
-			t.Fatalf("interrupted fixture output = %v, error = %v", output, err)
+	if wantFailure != nil {
+		if !errors.Is(err, wantFailure) || output != nil {
+			t.Fatalf("failed fixture output = %v, error = %v, want %v", output, err, wantFailure)
 		}
 	} else if err != nil || output[outputName] != keyARN {
 		t.Fatalf("fixture output = %v, error = %v", output, err)
+	}
+	wantStage := "applied"
+	if interrupted {
+		wantStage = "applying"
+	}
+	checkpoint, _, err := state.LoadJournal(ctx)
+	if err != nil || checkpoint.Clouds[cloud].Stages[suite] != wantStage {
+		t.Fatalf("expected durable %s checkpoint before cleanup: %v", wantStage, err)
 	}
 
 	// The replacement runner has the owner and private backend, with an empty local directory.
