@@ -98,11 +98,8 @@ func (release Release) attachWorker(raw json.RawMessage, values Variables, kubec
 		out.Namespace.Owned == nil || ns.Owned == nil || *out.Namespace.Owned != *ns.Owned {
 		return deployment.WorkerHosting{}, fmt.Errorf("%w: hosting must report the configured namespace and its UID", ErrStage)
 	}
-	artifacts := out.Artifacts
-	if artifacts.ModuleRevision != release.moduleRevision || artifacts.ControllerImage != release.worker.ControllerImage ||
-		artifacts.BootstrapImage != release.worker.BootstrapImage || !maps.Equal(artifacts.RunnerImages, release.worker.RunnerImages) ||
-		out.Installation.Version != release.worker.Chart.Version || out.Installation.SHA256 != strings.TrimPrefix(release.worker.Chart.SHA256, "sha256:") {
-		return deployment.WorkerHosting{}, fmt.Errorf("%w: hosting must use the run's pinned worker artifacts", ErrStage)
+	if err := out.checkArtifacts(release.moduleRevision, release.worker); err != nil {
+		return deployment.WorkerHosting{}, err
 	}
 	pools, err := out.matchPools(values["pools"])
 	if err != nil {
@@ -125,6 +122,16 @@ func (release Release) attachWorker(raw json.RawMessage, values Variables, kubec
 		Provider: out.Cloud.Provider, Owner: out.Owner, Suite: out.Suite, ClusterID: out.Cluster.ID,
 		Namespace: out.Namespace.Name, NamespaceUID: out.Namespace.UID, Pools: pools, Execution: execution,
 	}, nil
+}
+
+func (out workerAttachment) checkArtifacts(revision string, expected workerArtifacts) error {
+	artifacts := out.Artifacts
+	if artifacts.ModuleRevision != revision || artifacts.ControllerImage != expected.ControllerImage ||
+		artifacts.BootstrapImage != expected.BootstrapImage || !maps.Equal(artifacts.RunnerImages, expected.RunnerImages) ||
+		out.Installation.Version != expected.Chart.Version || out.Installation.SHA256 != strings.TrimPrefix(expected.Chart.SHA256, "sha256:") {
+		return fmt.Errorf("%w: hosting must use the run's pinned worker artifacts", ErrStage)
+	}
+	return nil
 }
 
 func (out workerAttachment) matchPools(raw json.RawMessage) ([]string, error) {
@@ -164,7 +171,7 @@ type inventoryEntry struct {
 	Lifecycle string `json:"lifecycle"`
 }
 
-func (w WorkerStages) recordOutput(ctx context.Context, stage *terraform.Stage, j *journal.Deployment, cloud string, name Stage, raw, issuerInput json.RawMessage) error {
+func (w WorkerStages) recordOutput(ctx context.Context, stage *terraform.Stage, j *journal.Deployment, cloud string, name Stage, raw json.RawMessage, inputs Variables) error {
 	entry := j.Clouds[cloud]
 	out, err := validateOutput(j, cloud, name, raw)
 	if err != nil {
@@ -173,7 +180,7 @@ func (w WorkerStages) recordOutput(ctx context.Context, stage *terraform.Stage, 
 	invent := out.Inventory
 	if name == Host {
 		var expectedIssuer string
-		if json.Unmarshal(issuerInput, &expectedIssuer) != nil || out.IDP.Issuer != expectedIssuer {
+		if json.Unmarshal(inputs["oidc_issuer"], &expectedIssuer) != nil || out.IDP.Issuer != expectedIssuer {
 			return fmt.Errorf("%w: the %s platform output must name this run's Dex issuer", ErrStage, cloud)
 		}
 		invent, err = stage.Output(ctx, "inventory")
@@ -191,7 +198,11 @@ func (w WorkerStages) recordOutput(ctx context.Context, stage *terraform.Stage, 
 	}
 	var controller json.RawMessage
 	if j.RuntimeCoverage && name == Deployment {
-		controller, err = controllerJournal(raw, j.Revision)
+		var expected workerArtifacts
+		if err := json.Unmarshal(inputs["artifacts"], &expected); err != nil {
+			return fmt.Errorf("%w: coverage requires the pinned %s worker artifacts", ErrStage, cloud)
+		}
+		controller, err = controllerJournal(raw, j.Revision, expected)
 		if err != nil {
 			return fmt.Errorf("checkpoint %s coverage target: %w", cloud, err)
 		}

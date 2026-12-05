@@ -34,11 +34,12 @@ func TestUnitWorkerCoverageRetainsOnlyTheRecordedControllersSnapshot(t *testing.
 	  "installation":{"release_name":%q},
 	  "artifacts":{"module_revision":%q,"controller_image":%q}
 	}`, namespace, namespaceUID, release, revision, image))
-	target, err := controllerJournal(attachment, revision)
+	expected := workerArtifacts{ControllerImage: image}
+	target, err := controllerJournal(attachment, revision, expected)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := controllerJournal(attachment, strings.Repeat("c", 40)); err == nil {
+	if _, err := controllerJournal(attachment, strings.Repeat("c", 40), expected); err == nil {
 		t.Fatal("recorded coverage target for a different checkout")
 	}
 	cluster, err := json.Marshal(clusterRecord{

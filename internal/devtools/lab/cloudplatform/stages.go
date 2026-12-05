@@ -129,7 +129,7 @@ func (w WorkerStages) Apply(ctx context.Context, cloud string, name Stage, input
 	if err != nil {
 		return nil, fmt.Errorf("apply worker stage: %w", err)
 	}
-	if err := w.recordOutput(ctx, stage, j, cloud, name, raw, inputs["oidc_issuer"]); err != nil {
+	if err := w.recordOutput(ctx, stage, j, cloud, name, raw, inputs); err != nil {
 		return nil, err
 	}
 	return raw, nil

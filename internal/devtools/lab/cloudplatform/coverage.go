@@ -28,10 +28,13 @@ type controllerRecord struct {
 	Image          string `json:"image"`
 }
 
-func controllerJournal(raw json.RawMessage, revision string) (json.RawMessage, error) {
+func controllerJournal(raw json.RawMessage, revision string, expected workerArtifacts) (json.RawMessage, error) {
 	var out workerAttachment
-	if json.Unmarshal(raw, &out) != nil || out.Namespace.Owned == nil || out.Artifacts.ModuleRevision != revision {
+	if json.Unmarshal(raw, &out) != nil || out.Namespace.Owned == nil {
 		return nil, fmt.Errorf("%w: coverage requires an installation from the recorded checkout", ErrStage)
+	}
+	if err := out.checkArtifacts(revision, expected); err != nil {
+		return nil, err
 	}
 	target := controllerRecord{
 		Namespace: out.Namespace.Name, NamespaceUID: out.Namespace.UID, NamespaceOwned: *out.Namespace.Owned,

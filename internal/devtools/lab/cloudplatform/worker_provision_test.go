@@ -26,21 +26,22 @@ import (
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
-func TestUnitWorkerProvisioningAttachesOnlyTheRecordedNamespace(t *testing.T) {
+func TestUnitWorkerProvisioningAttachesOnlyTheRecordedNamespaceAndArtifacts(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("cloud workflows use POSIX private file modes")
 	}
 	for _, tc := range []struct {
 		name, reportedNamespaceUID string
-		prepare                    bool
+		prepare, wrongImage        bool
 	}{
 		{name: "lab-prepared namespace", reportedNamespaceUID: "prepared-namespace", prepare: true},
 		{name: "replaced lab-prepared namespace", reportedNamespaceUID: "replacement-namespace", prepare: true},
 		{name: "manually prepared namespace", reportedNamespaceUID: "prepared-namespace"},
 		{name: "replaced manually prepared namespace", reportedNamespaceUID: "replacement-namespace"},
 		{name: "missing manually prepared namespace"},
+		{name: "different controller image", reportedNamespaceUID: "prepared-namespace", wrongImage: true},
 	} {
-		t.Run(tc.name, func(t *testing.T) { verifyWorkerProvisioning(t, tc.reportedNamespaceUID, tc.prepare) })
+		t.Run(tc.name, func(t *testing.T) { verifyWorkerProvisioning(t, tc.reportedNamespaceUID, tc.prepare, tc.wrongImage) })
 	}
 }
 
@@ -303,7 +304,7 @@ func (p interruptedWorkerApply) Terminate(time.Duration, time.Duration) error {
 	return nil
 }
 
-func verifyWorkerProvisioning(t *testing.T, reportedNamespaceUID string, prepare bool) {
+func verifyWorkerProvisioning(t *testing.T, reportedNamespaceUID string, prepare, wrongImage bool) {
 	t.Helper()
 	const (
 		cloud          = "azure"
@@ -401,12 +402,16 @@ func verifyWorkerProvisioning(t *testing.T, reportedNamespaceUID string, prepare
 		"id":%q,"name":%q,"owned":true,"endpoint":%q,"ca_certificate":%q,"inventory":[]}`,
 		owner, selected.Name, cloud, clusterID, clusterName, clusterURL, certificate,
 	)
+	reportedImage := workerImage
+	if wrongImage {
+		reportedImage = "ghcr.io/weaveplatform/infraweave-worker@sha256:" + strings.Repeat("c", 64)
+	}
 	hostingOutput := fmt.Sprintf(`{"schema":1,"kind":"worker-hosting","owner":%q,"batch":%q,"cloud":{"provider":%q,"identifiers":{"location":"uksouth"}},
 		"cluster":{"id":%q,"name":%q,"owned":true},"namespace":{"name":"test-workers","uid":%q,"owned":false},
 		"installation":{"release_name":"workers","chart_version":"1.0.0","chart_sha256":%q},
 		"artifacts":{"module_revision":%q,"controller_image":%q,"bootstrap_image":%q,"runner_images":{"terraform":%q}},
 		"pools":[{"resource_name":"pool","resource_uid":"pool-uid","mode":"Managed","capacity":1,"credentials_ref":"pool-key"}],"inventory":[]}`,
-		owner, selected.Name, cloud, clusterID, clusterName, reportedNamespaceUID, strings.TrimPrefix(digest, "sha256:"), revision, workerImage, workerImage, runnerImage)
+		owner, selected.Name, cloud, clusterID, clusterName, reportedNamespaceUID, strings.TrimPrefix(digest, "sha256:"), revision, reportedImage, workerImage, runnerImage)
 	var applied []Stage
 	makeStage := func(stage Stage, output string) *fixtureTerraform {
 		key := runstate.Prefix + owner + "/" + cloud + "/" + string(stage) + "/" + terraform.StateFile
@@ -484,6 +489,12 @@ func verifyWorkerProvisioning(t *testing.T, reportedNamespaceUID string, prepare
 	if reportedNamespaceUID != preparedUID {
 		if !errors.Is(err, ErrStage) || !strings.Contains(err.Error(), "namespace does not match") || got.Execution != nil || len(controller) != 0 {
 			t.Fatalf("accepted worker hosting or coverage in a replacement namespace: %v", err)
+		}
+		return
+	}
+	if wrongImage {
+		if !errors.Is(err, ErrStage) || !strings.Contains(err.Error(), "pinned worker artifacts") || got.Execution != nil || len(controller) != 0 {
+			t.Fatalf("retained a coverage target or attachment for a controller outside the candidate: %v", err)
 		}
 		return
 	}
