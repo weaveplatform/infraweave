@@ -12,8 +12,8 @@ const (
 // whether it passed with its cleanup verified. Its keys are labctl.py's run
 // record.
 type Result struct {
-	// Suite is the suite name; the record calls it the batch.
-	Suite            string `json:"batch"`
+	// Suite is the suite name.
+	Suite            string `json:"suite"`
 	Revision         string `json:"revision"`
 	Dirty            bool   `json:"dirty"`
 	Passed           bool   `json:"passed"`

@@ -18,7 +18,7 @@ import uuid
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-ROOT = HERE / "services"
+ROOT = REPO / "test/terraform/dockerservices"
 OWNER_LABEL = "io.infraweave.lab.owner"
 OWNER_PATTERN = re.compile(r"iw-lab-[a-z0-9-]{1,60}\Z")
 TERRAFORM_TIMEOUT = 600
@@ -242,7 +242,7 @@ def kubernetes_ready(directory, manifest):
         raise RuntimeError("Kubernetes container inspection is incomplete")
     labels = inspected[0].get("Config", {}).get("Labels", {})
     if any(labels.get(key) != value for key, value in {
-        OWNER_LABEL: owner, "io.infraweave.lab.batch": manifest["batch"],
+        OWNER_LABEL: owner, "io.infraweave.lab.suite": manifest["suite"],
         "io.infraweave.lab.managed-by": "terraform", "io.infraweave.lab.service": "kubernetes",
     }.items()):
         raise RuntimeError("Kubernetes container ownership mismatch; refusing credential export")
@@ -304,7 +304,7 @@ def deployment(services, vcs=None):
     """The deployment manifest test/deps reads, from the services root's
     acceptance output: its services and cluster as sections, and the vcs
     section a vcs run adds."""
-    manifest = {"schema": MANIFEST_SCHEMA, "owner": services["owner"], "suite": services["batch"],
+    manifest = {"schema": MANIFEST_SCHEMA, "owner": services["owner"], "suite": services["suite"],
                 "services": {"postgres": services["postgres"], "objectStore": services["objectstore"],
                              "gitea": services["gitea"]}}
     if "kubernetes" in services:
@@ -322,10 +322,10 @@ def up(directory, name, executable, helper, owner, vcs=None, manifest=True):
     """
     batch(name)
     directory.mkdir(mode=0o700, parents=True, exist_ok=False)
-    config = {"schema": 1, "owner": owner, "batch": name, "terraform": executable}
+    config = {"schema": 1, "owner": owner, "suite": name, "terraform": executable}
     write_json(directory / "deployment.json", config)
     subprocess.run([helper, "pki", "--directory", str(directory / "pki")], check=True, timeout=30)
-    variables = dict(pins(), owner=owner, batch=name, pki_directory=str(directory / "pki"),
+    variables = dict(pins(), owner=owner, suite=name, pki_directory=str(directory / "pki"),
                      kubernetes_enabled=name == "kubernetes")
     write_json(directory / "variables.tfvars.json", variables)
     terraform(directory, executable, "init", "-input=false", "-no-color", "-lockfile=readonly",
@@ -450,7 +450,7 @@ def run(args):
         raise ValueError("acceptance features must exist under test/acceptance/features")
     owner = "iw-lab-" + uuid.uuid4().hex
     deployment = lifecycle(definition, args)
-    result = {"batch": args.batch, "revision": output("git", "-C", str(REPO), "rev-parse", "HEAD"),
+    result = {"suite": args.batch, "revision": output("git", "-C", str(REPO), "rev-parse", "HEAD"),
               "dirty": bool(output("git", "-C", str(REPO), "status", "--porcelain")), "passed": False,
               "terraformVersion": terraform_version(args.terraform)}
     try:

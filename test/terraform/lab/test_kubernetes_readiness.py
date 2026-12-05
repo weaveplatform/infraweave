@@ -61,13 +61,13 @@ class Response(io.BytesIO):
 class KubernetesReadinessTests(unittest.TestCase):
     def manifest(self, directory):
         (directory / "pki").mkdir(mode=0o700)
-        return {"owner": "iw-lab-owned", "batch": "kubernetes", "kubernetes": {
+        return {"owner": "iw-lab-owned", "suite": "kubernetes", "kubernetes": {
             "container": "cluster", "endpoint": "https://127.0.0.1:12345", "namespace": "owned",
             "kubeconfig": str(directory / "pki/kubernetes.json")}}
 
     def inspected(self, manifest):
         return json.dumps([{"Config": {"Labels": {lab.OWNER_LABEL: manifest["owner"],
-            "io.infraweave.lab.batch": "kubernetes", "io.infraweave.lab.managed-by": "terraform",
+            "io.infraweave.lab.suite": "kubernetes", "io.infraweave.lab.managed-by": "terraform",
             "io.infraweave.lab.service": "kubernetes"}}}])
 
     def ready_responses(self, owner="iw-lab-owned"):

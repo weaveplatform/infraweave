@@ -32,16 +32,16 @@ CLUSTER_ID = "arn:aws:eks:eu-west-1:123456789012:cluster/lab-workers"
 
 def local_journal():
     """The journal labctl.up writes."""
-    return {"schema": 1, "owner": OWNER, "batch": "policies", "terraform": "terraform"}
+    return {"schema": 1, "owner": OWNER, "suite": "policies", "terraform": "terraform"}
 
 
 def cloud_journal(directory):
     """The journal cloudlab.up starts, after the platform and aws's cluster stage."""
     journal = cloud.Journal(directory, {
-        "schema": 1, "kind": "managed-cloud-workers", "owner": OWNER, "batch": "workers-multicloud", "terraform": "terraform",
+        "schema": 1, "kind": "managed-cloud-workers", "owner": OWNER, "suite": "workers-multicloud", "terraform": "terraform",
         "definitionSHA256": "ab" * 32, "parallelism": 3, "cleanupSeconds": 3600, "expiresAt": "2026-12-02T12:00:00Z",
         "platform": "aws",
-        "clouds": {name: {"root": "/lab/test/terraform/platform/workers/" + name,
+        "clouds": {name: {"root": "/lab/test/terraform/cloud/workers/" + name,
                           "stages": {stage: "pending" for stage in (("platform",) if name == "aws" else ()) + cloud.STAGES},
                           "identifiers": IDS[name], "cluster": {"name": "lab-workers", "owned": True},
                           "inventory": []} for name in cloud.CLOUDS}})

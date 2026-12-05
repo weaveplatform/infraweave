@@ -373,7 +373,7 @@ def platform_up(directory, name, _executable, _helper, owner, manifest=True):
     directory.mkdir(mode=0o700)
     lab.write_json(directory / "deployment.json", {"owner": owner})
     pki = directory / "pki"
-    return {"schema": 1, "owner": owner, "batch": name,
+    return {"schema": 1, "owner": owner, "suite": name,
             "postgres": {"container": "a" * 64, "dsn": "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable"},
             "objectstore": {"container": "b" * 64, "endpoint": "http://127.0.0.1:9000"},
             "gitea": {"container": "c" * 64, "url": "https://127.0.0.1:3000", "caFile": str(pki / "gitea-ca.pem")}}
@@ -729,7 +729,7 @@ class CloudBatchTests(unittest.TestCase):
         secrets = {"operator": {"id": "01JABCDEFGHJKMNPQRSTVWXYZ0", "secret": "operator-secret"},
                    "idp": {"client_id": "infraweave-lab", "client_secret": "c" * 43, "user_email": cloud.LAB_USER,
                            "user_password": "user-password", "user_password_bcrypt": "$2a$12$hash"}}
-        journal = {"owner": "iw-lab-owner", "batch": "workers-aws", "expiresAt": "2026-01-01T00:00:00Z"}
+        journal = {"owner": "iw-lab-owner", "suite": "workers-aws", "expiresAt": "2026-01-01T00:00:00Z"}
         variables = cloud.platform_variables({"platform": {"domain_name": "lab.example.test"}}, journal, secrets,
                                              SERVER_IMAGE)
         self.assertEqual(variables["image"], SERVER_IMAGE)

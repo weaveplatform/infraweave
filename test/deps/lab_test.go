@@ -37,7 +37,7 @@ func labInspect(m *Deployment) DockerCommand {
 		return json.Marshal([]any{map[string]any{
 			"State": map[string]bool{"Running": true},
 			"Config": map[string]any{"Labels": map[string]string{
-				"io.infraweave.lab.owner": m.Owner, "io.infraweave.lab.batch": m.Suite, "io.infraweave.lab.managed-by": "terraform", "io.infraweave.lab.service": service,
+				"io.infraweave.lab.owner": m.Owner, "io.infraweave.lab.suite": m.Suite, "io.infraweave.lab.managed-by": "terraform", "io.infraweave.lab.service": service,
 			}},
 			"NetworkSettings": map[string]any{"Ports": map[string]any{port + "/tcp": []any{map[string]string{"HostIp": "127.0.0.1", "HostPort": port}}}},
 		}})
@@ -82,7 +82,7 @@ func TestUnitLabBorrowingRequiresTerraformOwnership(t *testing.T) {
 	if err := verifyLab(t.Context(), m, labInspect(m)); err != nil {
 		t.Fatal(err)
 	}
-	for _, label := range []string{"io.infraweave.lab.owner", "io.infraweave.lab.batch", "io.infraweave.lab.managed-by", "io.infraweave.lab.service", "stopped", "malformed", "wrong count", "Docker failure", "foreign endpoint", "missing state", "missing config", "missing network"} {
+	for _, label := range []string{"io.infraweave.lab.owner", "io.infraweave.lab.suite", "io.infraweave.lab.managed-by", "io.infraweave.lab.service", "stopped", "malformed", "wrong count", "Docker failure", "foreign endpoint", "missing state", "missing config", "missing network"} {
 		t.Run(label, func(t *testing.T) {
 			run := func(ctx context.Context, args ...string) ([]byte, error) {
 				if label == "Docker failure" {

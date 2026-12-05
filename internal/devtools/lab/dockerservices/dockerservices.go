@@ -24,7 +24,7 @@ import (
 
 // DefaultRoot is the services root, relative to the repository, that a run
 // applies unless its settings name another.
-const DefaultRoot = "test/terraform/lab/services"
+const DefaultRoot = "test/terraform/dockerservices"
 
 // Output is the services root's output the platform reads.
 const Output = "acceptance"
@@ -163,7 +163,7 @@ func (p *Platform) environ() []string {
 type Services struct {
 	Schema      int                      `json:"schema"`
 	Owner       string                   `json:"owner"`
-	Suite       string                   `json:"batch"`
+	Suite       string                   `json:"suite"`
 	Postgres    deps.DeployedPostgres    `json:"postgres"`
 	ObjectStore deps.DeployedObjectStore `json:"objectstore"`
 	Gitea       deps.DeployedGitea       `json:"gitea"`
@@ -179,7 +179,7 @@ type Variables struct {
 	GiteaImage        string `json:"gitea_image"`       //nolint:tagliatelle // the root's variable
 	K3sImage          string `json:"k3s_image"`         //nolint:tagliatelle // the root's variable
 	Owner             string `json:"owner"`
-	Suite             string `json:"batch"`
+	Suite             string `json:"suite"`
 	PKIDirectory      string `json:"pki_directory"`      //nolint:tagliatelle // the root's variable
 	KubernetesEnabled bool   `json:"kubernetes_enabled"` //nolint:tagliatelle // the root's variable
 }

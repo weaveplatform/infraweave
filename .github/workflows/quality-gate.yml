@@ -3,14 +3,14 @@ name: go | Quality gate
 # A pull request runs what its change selects: the plan job runs
 # infraweave-lab plan against the merge-base, and the unit tests on Linux,
 # macOS and Windows, the native TestAcc packages, the acceptance partitions,
-# their FIPS 140-only twins, the lab batches and the images fan out from
+# their FIPS 140-only twins, the lab suites and the images fan out from
 # it, each job starting only when the plan selects something for it. A
 # change the plan cannot attribute selects everything. Vet, lint,
 # govulncheck, the cross-compile, the generated code and reference checks
 # and the worker artifacts run on every pull request.
 #
 # The merge queue runs every job in full on the merge commit of each group:
-# every unit package, partition and FIPS shard, both lab batches, the
+# every unit package, partition and FIPS shard, both lab suites, the
 # images, parity and the merged coverage gate (>=95% total, >=90% per
 # package), which only the queue enforces. Its unit and native runs record
 # the repository files their tests read, its partitions each feature's
@@ -137,11 +137,11 @@ jobs:
           fi
           accept=$("$lab" matrix "${narrow[@]}")
           fips=$("$lab" matrix --fips "${narrow[@]}")
-          batches='[{"batch":"policies","label":"policy"},{"batch":"kubernetes","label":"Kubernetes"}]'
+          suites='[{"suite":"policies","label":"policy"},{"suite":"kubernetes","label":"Kubernetes"}]'
           if [ "$everything" = true ]; then
             packages=./...
             native=true
-            labs="{\"include\":$batches}"
+            labs="{\"include\":$suites}"
             identity=true
             runner=true
             server=true
@@ -149,7 +149,7 @@ jobs:
             module=$(go list -m)
             packages=$(jq -r --arg m "$module" '[.unit.entries[].name | "." + ltrimstr($m)] | join(" ")' "$plan")
             native=$(jq '.acc.entries | length > 0' "$plan")
-            labs=$(jq -c --argjson all "$batches" '. as $p | {include: [$all[] | select(.batch as $b | any($p.suites.entries[]; .name == $b))]}' "$plan")
+            labs=$(jq -c --argjson all "$suites" '. as $p | {include: [$all[] | select(.suite as $b | any($p.suites.entries[]; .name == $b))]}' "$plan")
             identity=$(jq 'any(.features.partitions[]; .name == "identity")' "$plan")
             runner=$(jq 'any(.images.entries[]; .name == "runner-images")' "$plan")
             server=$(jq 'any(.images.entries[]; .name == "server-image")' "$plan")
@@ -197,7 +197,7 @@ jobs:
             fi
             echo "| accept jobs | $(jq '.include | length' <<<"$accept") |"
             echo "| FIPS shards | $(jq '.include | length' <<<"$fips") |"
-            echo "| lab batches | $(jq '.include | length' <<<"$labs") |"
+            echo "| lab suites | $(jq '.include | length' <<<"$labs") |"
           } >> "$GITHUB_STEP_SUMMARY"
 
       # A changed runner image recipe must advance the image revision past
@@ -631,12 +631,12 @@ jobs:
           cmp -s "$RUNNER_TEMP/make.txt" "$RUNNER_TEMP/lab.txt"
 
   # Report only: infraweave-lab's kubecluster platform beside labctl.py's
-  # kubernetes batch on one runner, when the plan selects a lab batch.
+  # kubernetes suite on one runner, when the plan selects a lab suite.
   # It runs the cluster's failure controls, then the suite on each
   # side, and compares their result.json. Neither the gate nor coverage
   # reads it.
   lab-kubecluster-parity:
-    name: infraweave-lab run kubernetes beside the Terraform Kubernetes batch
+    name: infraweave-lab run kubernetes beside the Terraform Kubernetes suite
     needs: [plan]
     if: needs.plan.outputs.labs-any == 'true'
     runs-on: ubuntu-latest
@@ -729,8 +729,8 @@ jobs:
           retention-days: 7
 
   # The policies and kubernetes suites, each when the plan selects it.
-  lab-batch:
-    name: Terraform ${{ matrix.label }} acceptance batch
+  lab-suite:
+    name: Terraform ${{ matrix.label }} acceptance suite
     needs: [plan]
     if: needs.plan.outputs.labs-any == 'true'
     runs-on: ubuntu-latest
@@ -767,7 +767,7 @@ jobs:
         with:
           terraform_wrapper: false
           terraform_version: ${{ steps.pins.outputs.terraform }}
-      - name: Verify batch lifecycle controls
+      - name: Verify suite lifecycle controls
         run: python3 -m unittest discover -s test/terraform/lab -p 'test_*.py'
       - name: Build the verification-only lab helper
         # Scope FIPS to infraweave. The provisioning CLI authenticates provider
@@ -777,20 +777,20 @@ jobs:
           GODEBUG: fips140=only
         run: go build -o "$RUNNER_TEMP/infraweave-lab" ./test/acceptance/cmd/infraweave-lab
       - name: Prove real Kubernetes ownership and readiness failure controls
-        if: matrix.batch == 'kubernetes'
+        if: matrix.suite == 'kubernetes'
         run: |
           python3 test/terraform/lab/verify_kubernetes.py \
             --directory "$RUNNER_TEMP/infraweave-kubernetes-controls" --helper "$RUNNER_TEMP/infraweave-lab"
       - name: Run real OPA and worker scenarios on Terraform infrastructure
-        id: batch
+        id: suite
         run: |
-          python3 test/terraform/lab/labctl.py run --batch "${{ matrix.batch }}" --fips \
-            --directory "$RUNNER_TEMP/infraweave-lab-${{ matrix.batch }}" --helper "$RUNNER_TEMP/infraweave-lab"
+          python3 test/terraform/lab/labctl.py run --batch "${{ matrix.suite }}" --fips \
+            --directory "$RUNNER_TEMP/infraweave-lab-${{ matrix.suite }}" --helper "$RUNNER_TEMP/infraweave-lab"
       - name: Verify Terraform cleanup even after interruption
         if: always()
         run: |
           outcome=0
-          directory="$RUNNER_TEMP/infraweave-lab-${{ matrix.batch }}"
+          directory="$RUNNER_TEMP/infraweave-lab-${{ matrix.suite }}"
           if [ -f "$directory/deployment.json" ]; then
             python3 test/terraform/lab/labctl.py down --directory "$directory" || outcome=$?
           fi
@@ -804,20 +804,20 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: terraform-${{ matrix.batch }}-lab-evidence
+          name: terraform-${{ matrix.suite }}-lab-evidence
           path: |
-            ${{ runner.temp }}/infraweave-lab-${{ matrix.batch }}/evidence
-            ${{ runner.temp }}/infraweave-lab-${{ matrix.batch }}/result.json
-            ${{ runner.temp }}/infraweave-lab-${{ matrix.batch }}/readiness.json
-            ${{ runner.temp }}/infraweave-lab-${{ matrix.batch }}/cleanup.json
+            ${{ runner.temp }}/infraweave-lab-${{ matrix.suite }}/evidence
+            ${{ runner.temp }}/infraweave-lab-${{ matrix.suite }}/result.json
+            ${{ runner.temp }}/infraweave-lab-${{ matrix.suite }}/readiness.json
+            ${{ runner.temp }}/infraweave-lab-${{ matrix.suite }}/cleanup.json
             ${{ runner.temp }}/infraweave-kubernetes-controls/controls.json
           retention-days: 7
       - name: Upload Terraform lab coverage
-        if: steps.batch.outcome == 'success'
+        if: steps.suite.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cover-lab-${{ matrix.batch }}
-          path: ${{ runner.temp }}/infraweave-lab-${{ matrix.batch }}/coverage
+          name: cover-lab-${{ matrix.suite }}
+          path: ${{ runner.temp }}/infraweave-lab-${{ matrix.suite }}/coverage
           include-hidden-files: true
           retention-days: 7
 
@@ -1295,7 +1295,7 @@ jobs:
   # request skips it under the same name.
   coverage:
     name: 'Coverage gate (≥95% total, ≥90% per package)'
-    needs: [unit, accept, native, lab-batch]
+    needs: [unit, accept, native, lab-suite]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1665,7 +1665,7 @@ jobs:
   gate:
     name: 'Quality gate'
     if: always()
-    needs: [plan, unit, accept, native, lab-batch, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, images, worker-artifacts, server-image]
+    needs: [plan, unit, accept, native, lab-suite, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, images, worker-artifacts, server-image]
     runs-on: ubuntu-latest
     steps:
       - name: Every gate job passed
@@ -1676,7 +1676,7 @@ jobs:
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
           jq -e --arg event "$EVENT" '
             (.plan.outputs // {}) as $p
-            | {unit: $p.unit, accept: $p["accept-any"], native: $p.native, "lab-batch": $p["labs-any"],
+            | {unit: $p.unit, accept: $p["accept-any"], native: $p.native, "lab-suite": $p["labs-any"],
                parity: $p.everything, images: $p["runner-images"], "server-image": $p["server-image"],
                coverage: ($event != "pull_request" | tostring), maps: ($event == "merge_group" | tostring)} as $selected
             | to_entries | all(.value.result == "success"
@@ -1688,7 +1688,7 @@ jobs:
   # after every other job, whatever its result.
   timings:
     name: timings
-    needs: [plan, unit, accept, native, lab-run-parity, lab-kubecluster-parity, lab-batch, fips-unit, fips-tests, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, misses, images, worker-artifacts, server-image, gate]
+    needs: [plan, unit, accept, native, lab-run-parity, lab-kubecluster-parity, lab-suite, fips-unit, fips-tests, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, misses, images, worker-artifacts, server-image, gate]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

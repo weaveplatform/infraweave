@@ -116,7 +116,7 @@ their evidence.
 ## Apply, time and cost
 
 ```sh
-cd test/terraform/platform/azure
+cd test/terraform/cloud/azure
 terraform init
 terraform plan -out=lab.tfplan
 terraform apply lab.tfplan

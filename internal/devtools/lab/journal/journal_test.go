@@ -51,7 +51,7 @@ func cloudJournal(t *testing.T, dir string) {
 			stages["platform"] = "pending"
 		}
 		d.Clouds[name] = &journal.Cloud{
-			Root: "/lab/test/terraform/platform/workers/" + name, Stages: stages, Identifiers: ids[name],
+			Root: "/lab/test/terraform/cloud/workers/" + name, Stages: stages, Identifiers: ids[name],
 			Cluster: raw(`{"name": "lab-workers", "owned": true}`),
 		}
 	}
@@ -187,9 +187,9 @@ func readFixture(t *testing.T, name string) *journal.Deployment {
 
 func TestUnitReadRefusesForeignJournals(t *testing.T) {
 	for name, body := range map[string]string{
-		"schema":  `{"schema": 2, "owner": "` + owner + `", "batch": "x", "terraform": "t"}`,
-		"owner":   `{"schema": 1, "owner": "someone", "batch": "x", "terraform": "t"}`,
-		"unknown": `{"schema": 1, "owner": "` + owner + `", "batch": "x", "terraform": "t", "extra": 1}`,
+		"schema":  `{"schema": 2, "owner": "` + owner + `", "suite": "x", "terraform": "t"}`,
+		"owner":   `{"schema": 1, "owner": "someone", "suite": "x", "terraform": "t"}`,
+		"unknown": `{"schema": 1, "owner": "` + owner + `", "suite": "x", "terraform": "t", "extra": 1}`,
 		"json":    `{"schema":`,
 	} {
 		dir := t.TempDir()
@@ -243,8 +243,8 @@ func TestUnitOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"owner":"` + owner + `","batch":"workers-multicloud","expires_at":"2026-12-02T12:00:00Z","labels":{` +
-		`"io.infraweave.lab.batch":"workers-multicloud","io.infraweave.lab.managed-by":"terraform","io.infraweave.lab.owner":"` + owner + `"}}`
+	want := `{"owner":"` + owner + `","suite":"workers-multicloud","expires_at":"2026-12-02T12:00:00Z","labels":{` +
+		`"io.infraweave.lab.managed-by":"terraform","io.infraweave.lab.owner":"` + owner + `","io.infraweave.lab.suite":"workers-multicloud"}}`
 	if string(got) != want {
 		t.Errorf("ownership %s; want %s", got, want)
 	}
@@ -298,7 +298,7 @@ func TestUnitRecords(t *testing.T) {
 }
 `,
 		journal.ResultFile: `{
-  "batch": "policies",
+  "suite": "policies",
   "revision": "abc",
   "dirty": false,
   "passed": true,

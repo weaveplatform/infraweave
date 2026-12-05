@@ -113,7 +113,7 @@ evidence.
 ## Apply
 
 ```sh
-cd test/terraform/platform/aws
+cd test/terraform/cloud/aws
 terraform init
 terraform plan -out=lab.tfplan      # terraform.tfvars: the variables above
 terraform apply lab.tfplan

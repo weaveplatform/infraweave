@@ -69,8 +69,8 @@ type Deployment struct {
 	Schema int    `json:"schema"`
 	Kind   string `json:"kind,omitempty"`
 	Owner  string `json:"owner"`
-	// Suite is the suite name; the journal calls it the batch.
-	Suite     string `json:"batch"`
+	// Suite is the suite name.
+	Suite     string `json:"suite"`
 	Terraform string `json:"terraform"`
 	// DefinitionSHA256 is the suite file's digest.
 	DefinitionSHA256 string `json:"definitionSHA256,omitempty"` //nolint:tagliatelle // cloudlab.py's journal key
@@ -110,7 +110,7 @@ func (d *Deployment) Redactor() *evidence.Redactor {
 // cloudlab.py's ownership.
 type Ownership struct {
 	Owner     string            `json:"owner"`
-	Suite     string            `json:"batch"`
+	Suite     string            `json:"suite"`
 	ExpiresAt string            `json:"expires_at"` //nolint:tagliatelle // the Terraform roots' ownership variable
 	Labels    map[string]string `json:"labels"`
 }
@@ -120,7 +120,7 @@ func (d *Deployment) Ownership() Ownership {
 	return Ownership{
 		Owner: d.Owner, Suite: d.Suite, ExpiresAt: d.ExpiresAt.UTC().Format(time.RFC3339),
 		Labels: map[string]string{
-			OwnerLabel: d.Owner, "io.infraweave.lab.batch": d.Suite, "io.infraweave.lab.managed-by": "terraform",
+			OwnerLabel: d.Owner, "io.infraweave.lab.suite": d.Suite, "io.infraweave.lab.managed-by": "terraform",
 		},
 	}
 }

@@ -174,7 +174,7 @@ func (h *host) terraform(env, args []string, out io.Writer) int {
 		_ = json.NewEncoder(out).Encode(h.output(d))
 	case "state":
 		if d.applied {
-			_, _ = io.WriteString(out, "docker_container.kubernetes[0]\ndocker_network.batch\n")
+			_, _ = io.WriteString(out, "docker_container.kubernetes[0]\ndocker_network.suite\n")
 		}
 	case "show":
 		_ = json.NewEncoder(out).Encode(map[string]any{"values": map[string]any{"root_module": map[string]any{
@@ -194,7 +194,7 @@ func (d *deployment) owner() string {
 }
 
 func (d *deployment) suite() string {
-	s, _ := d.variables["batch"].(string)
+	s, _ := d.variables["suite"].(string)
 	return s
 }
 
@@ -227,7 +227,7 @@ func (h *host) output(d *deployment) map[string]any {
 		d.containers[service] = hex.EncodeToString(sum[:])
 	}
 	return map[string]any{
-		"schema": 1, "owner": d.owner(), "batch": d.suite(),
+		"schema": 1, "owner": d.owner(), "suite": d.suite(),
 		"postgres": map[string]any{
 			"container": d.containers["postgres"], "dsn": "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable",
 		},
@@ -320,7 +320,7 @@ func (h *host) docker(args []string, out io.Writer) int {
 		_ = json.NewEncoder(out).Encode([]any{map[string]any{
 			"Id": args[1], "State": map[string]any{"Running": d.applied, "Paused": d.paused},
 			"Config": map[string]any{"Labels": map[string]string{
-				journal.OwnerLabel: d.owner(), "io.infraweave.lab.batch": d.suite(),
+				journal.OwnerLabel: d.owner(), "io.infraweave.lab.suite": d.suite(),
 				"io.infraweave.lab.managed-by": "terraform", "io.infraweave.lab.service": service,
 			}},
 			"NetworkSettings": map[string]any{"Ports": map[string]any{

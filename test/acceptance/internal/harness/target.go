@@ -35,12 +35,15 @@ import (
 var ErrProcessOnly = errors.New("needs the process target")
 
 // The names every scenario's {name} placeholders resolve before its first
-// step: PrefixID is the prefix of every name a scenario creates, RootID
-// the home account's top space, and each tenant's API key ID is
-// <tenant>.key, the tenant named as a deployment's key files name it.
+// step: PrefixID is the prefix of every name a scenario creates, SpaceID
+// the space it creates them in (the run space a deployment's manifest
+// names, or the home account's top space), TopID the home account's top
+// space, and each tenant's API key ID is <tenant>.key, the tenant named as
+// a deployment's key files name it.
 const (
 	PrefixID = "prefix"
-	RootID   = "root"
+	SpaceID  = "space"
+	TopID    = "top"
 	keyID    = ".key"
 )
 
@@ -101,7 +104,7 @@ func (process) tenant(ctx context.Context, w *World, name string) (Tenant, error
 // begin keeps every name a scenario creates as written: each scenario has
 // a database of its own.
 func (process) begin(_ context.Context, w *World) error {
-	w.IDs[PrefixID], w.IDs[RootID] = "", AccountAdmin.Slug
+	w.IDs[PrefixID], w.IDs[SpaceID], w.IDs[TopID] = "", AccountAdmin.Slug, AccountAdmin.Slug
 	for name, t := range Tenants {
 		w.IDs[name+keyID] = t.Key
 	}
@@ -121,13 +124,16 @@ type Deployed struct {
 	// Tenants are the onboarded tenants by name, each with its key's
 	// secret.
 	Tenants map[string]Tenant
+	// RunSpace is the space onboarding created for the run, which {space}
+	// names; without one, {space} is the home account's top space.
+	RunSpace string
 	// transport verifies the server's certificate against the system
 	// roots and the run's own certificate authority, when it has one.
 	transport http.RoundTripper
 
-	rootOnce sync.Once
-	root     string
-	rootErr  error
+	topOnce sync.Once
+	top     string
+	topErr  error
 }
 
 // NewDeployed is the deployed target at the HTTPS origin publicURL, whose
@@ -271,7 +277,8 @@ func (d *Deployed) tenant(_ context.Context, _ *World, name string) (Tenant, err
 }
 
 // begin gives w a client that records what the scenario creates, a fresh
-// prefix and the home account's top space.
+// prefix, the home account's top space and the space it creates in: the
+// run space, or the top space when the deployment names none.
 func (d *Deployed) begin(ctx context.Context, w *World) error {
 	w.client = &http.Client{Transport: &ledger{base: d.transport, w: w}, Timeout: deployedTimeout}
 	var random [4]byte
@@ -279,11 +286,14 @@ func (d *Deployed) begin(ctx context.Context, w *World) error {
 		return fmt.Errorf("scenario prefix: %w", err)
 	}
 	w.IDs[PrefixID] = scenarioPrefix + hex.EncodeToString(random[:]) + "-"
-	root, err := d.topSpace(ctx)
+	top, err := d.topSpace(ctx)
 	if err != nil {
 		return err
 	}
-	w.IDs[RootID] = root
+	w.IDs[TopID], w.IDs[SpaceID] = top, top
+	if d.RunSpace != "" {
+		w.IDs[SpaceID] = d.RunSpace
+	}
 	for name, t := range d.Tenants {
 		w.IDs[name+keyID] = t.Key
 	}
@@ -297,15 +307,15 @@ const deployedTimeout = 60 * time.Second
 // topSpace is the ID of the one space the home key reads without a
 // parent: the account's top space.
 func (d *Deployed) topSpace(ctx context.Context) (string, error) {
-	d.rootOnce.Do(func() {
+	d.topOnce.Do(func() {
 		c, _, err := d.client(ctx, &http.Client{Transport: d.transport, Timeout: deployedTimeout}, d.Tenants[accountAdminName])
 		if err != nil {
-			d.rootErr = fmt.Errorf("the deployed server's top space: %w", err)
+			d.topErr = fmt.Errorf("the deployed server's top space: %w", err)
 			return
 		}
 		resp, err := c.Do(ctx, http.MethodGet, "/api/v1/spaces", nil)
 		if err != nil {
-			d.rootErr = fmt.Errorf("the deployed server's top space: %w", err)
+			d.topErr = fmt.Errorf("the deployed server's top space: %w", err)
 			return
 		}
 		var page struct {
@@ -314,21 +324,21 @@ func (d *Deployed) topSpace(ctx context.Context) (string, error) {
 				ParentSpace *string `json:"parentSpace"`
 			} `json:"items"`
 		}
-		var roots []string
+		var tops []string
 		if json.Unmarshal(resp.Body, &page) == nil {
 			for _, s := range page.Items {
 				if s.ParentSpace == nil {
-					roots = append(roots, s.ID)
+					tops = append(tops, s.ID)
 				}
 			}
 		}
-		if len(roots) != 1 {
-			d.rootErr = fmt.Errorf("%w: the home key reads %d top spaces on the deployed server", ErrStep, len(roots))
+		if len(tops) != 1 {
+			d.topErr = fmt.Errorf("%w: the home key reads %d top spaces on the deployed server", ErrStep, len(tops))
 			return
 		}
-		d.root = roots[0]
+		d.top = tops[0]
 	})
-	return d.root, d.rootErr
+	return d.top, d.topErr
 }
 
 // end deletes, newest first, everything the scenario created through the
@@ -485,5 +495,10 @@ func labTarget(tb testing.TB, m *deps.Deployment, s suite.Suite) (Target, error)
 	if err != nil {
 		return nil, fmt.Errorf("%w: the platform's certificate authority: %w", deps.ErrLab, err)
 	}
-	return NewDeployed(tb, m.Platform.PublicURL, roots, m.Platform.KeyFiles)
+	d, err := NewDeployed(tb, m.Platform.PublicURL, roots, m.Platform.KeyFiles)
+	if err != nil {
+		return nil, err
+	}
+	d.RunSpace = m.Platform.RunSpace
+	return d, nil
 }

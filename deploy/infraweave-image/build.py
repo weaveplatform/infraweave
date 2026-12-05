@@ -385,7 +385,7 @@ def manifest(args):
 
 def describe_server(version, commit, image, image_platforms, context):
     """The server image contract of one release: the digest a deployment
-    pins, such as test/terraform/platform/<cloud>'s image variable."""
+    pins, such as test/terraform/cloud/<cloud>'s image variable."""
     if not DIGEST.match(image.partition("@")[2]):
         raise ValueError("the server image must be pinned by digest: " + image)
     spec = IMAGES["server"]

@@ -16,7 +16,7 @@ name: deps | Refresh
 #     pins by SHA-256 in test/deps/tools.go, and with them the recorded
 #     release indexes, whose newest releases the suite's runs take;
 #   - the kubelogin release and its archive's SHA-256 in
-#     .github/kubelogin-version, which the managed cloud worker batches
+#     .github/kubelogin-version, which the managed cloud worker suites
 #     install for AKS.
 #
 # The result goes up as one PR from the org App, so the quality gate runs on
@@ -208,7 +208,7 @@ jobs:
             sed -i -E "/^var Cloudflared = /,/^}/ s#(\"cloudflared-linux-$arch\": +\")[0-9a-f]{64}\"#\1$sum\"#" test/deps/tools.go
           done
           git diff --stat test/deps/tools.go
-          # The managed cloud worker batches install kubelogin's Linux
+          # The managed cloud worker suites install kubelogin's Linux
           # build, checked against the .sha256 file its release publishes.
           kubelogin=$(gh api repos/Azure/kubelogin/releases/latest -q .tag_name)
           sum=$(curl -fsSL "https://github.com/Azure/kubelogin/releases/download/$kubelogin/kubelogin-linux-amd64.zip.sha256" | awk '{ print $1 }')

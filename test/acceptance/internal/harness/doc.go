@@ -7,7 +7,8 @@
 // build's infraweave on each scenario's database and seeds its tenants
 // there; a Deployed target gives every server step one server at its
 // public HTTPS URL and the tenants onboarding created, prefixes every name
-// a scenario creates ({prefix}, beside the top space {root} and each
+// a scenario creates ({prefix}, beside the space it creates in, {space}:
+// the run space the manifest names or the account's top space, and each
 // tenant's key ID {<tenant>.key}), deletes what the scenario created
 // through the API and reads each back as not found. Steps registered with
 // ProcessOnly need the process target; on a deployed target the run

@@ -106,7 +106,7 @@ func TestUnitRunCoreAsMakeAcceptDoes(t *testing.T) {
 	}
 	for range 2 {
 		out, errOut, code := runWith(t, tl, "run", "core", "--fips", "--stress", "--tags", "@op:viewer")
-		if code != 0 || !strings.Contains(out, `"batch":"core"`) || !strings.Contains(errOut, "core     TestAccFeatures passed") {
+		if code != 0 || !strings.Contains(out, `"suite":"core"`) || !strings.Contains(errOut, "core     TestAccFeatures passed") {
 			t.Fatalf("run core: %d\n%s\n%s", code, out, errOut)
 		}
 	}

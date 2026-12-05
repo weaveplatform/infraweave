@@ -117,7 +117,7 @@ func TestUnitFailedAndSuccessfulRunsAlwaysCleanUp(t *testing.T) {
 		r := recorded(t, directory)
 		cleanup, _ := r["cleanup"].(map[string]any)
 		if r["passed"] != (code == 0) || cleanup["passed"] != true || r["terraformVersion"] != deps.Terraform.Version ||
-			r["batch"] != "policies" || r["fips"] != true {
+			r["suite"] != "policies" || r["fips"] != true {
 			t.Errorf("go test exiting %d: result.json = %v", code, r)
 		}
 		for _, key := range []string{"revision", "dirty", "features", "tags", "partition", "images", "opa"} {

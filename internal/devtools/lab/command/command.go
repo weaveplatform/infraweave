@@ -29,7 +29,7 @@ var (
 	ErrNotTerminated = errors.New("the owned command process group did not terminate")
 	// ErrInterrupted is returned by Processes for a command asked to start
 	// after the suite run was interrupted.
-	ErrInterrupted = errors.New("the batch was interrupted before this Terraform command started")
+	ErrInterrupted = errors.New("the run was interrupted before this Terraform command started")
 )
 
 // ExitError is a command that exited with a status other than 0. Code is

@@ -404,7 +404,7 @@ func TestUnitCIMergeQueueRunsTheFullGate(t *testing.T) {
 			t.Errorf("%s runs under %q, which the plan does not decide, so the queue's run may leave it out", name, job.If)
 		}
 	}
-	for _, name := range []string{"plan", "unit", "accept", "native", "lab-batch", "fips-only", "parity", "coverage", "maps", "images", "server-image"} {
+	for _, name := range []string{"plan", "unit", "accept", "native", "lab-suite", "fips-only", "parity", "coverage", "maps", "images", "server-image"} {
 		if !slices.Contains(gate.Needs, name) {
 			t.Errorf("the required check passes without %s", name)
 		}

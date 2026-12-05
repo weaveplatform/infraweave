@@ -186,12 +186,12 @@ python3 test/terraform/lab/labctl.py run --batch workers-google --fips \
 By hand, each stage takes the same sequence with its own private paths:
 
 ```sh
-terraform -chdir=test/terraform/platform/workers/google/cluster init -input=false -lockfile=readonly \
+terraform -chdir=test/terraform/cloud/workers/google/cluster init -input=false -lockfile=readonly \
   -backend-config=path="$private/cluster.tfstate"
-terraform -chdir=test/terraform/platform/workers/google/cluster plan -input=false \
+terraform -chdir=test/terraform/cloud/workers/google/cluster plan -input=false \
   -var-file="$private/cluster.tfvars.json" -out="$private/cluster.tfplan"
-terraform -chdir=test/terraform/platform/workers/google/cluster apply -input=false "$private/cluster.tfplan"
-terraform -chdir=test/terraform/platform/workers/google/cluster output -json cluster > "$private/cluster.json"
+terraform -chdir=test/terraform/cloud/workers/google/cluster apply -input=false "$private/cluster.tfplan"
+terraform -chdir=test/terraform/cloud/workers/google/cluster output -json cluster > "$private/cluster.json"
 ```
 
 The deployment stage's variables add `cluster_stage` from that output. A
@@ -203,7 +203,7 @@ Readback after apply:
 ```sh
 gcloud container clusters describe iw-workers-lab --location europe-north1 --project "$project" \
   --format='value(status,currentMasterVersion,autopilot.enabled,privateClusterConfig.enablePrivateNodes)'
-terraform -chdir=test/terraform/platform/workers/google/deployment output -json node_capacity
+terraform -chdir=test/terraform/cloud/workers/google/deployment output -json node_capacity
 kubectl -n iw-workers get workerpools,workers,pods -o wide
 kubectl -n iw-workers get workerpools -o jsonpath='{range .items[*]}{.metadata.name} {.status.poolID} {.status.registered}{"\n"}{end}'
 ```
@@ -214,9 +214,9 @@ their workers, so the deployment stage goes first, then the setup's Secrets
 and namespace, then the cluster stage:
 
 ```sh
-terraform -chdir=test/terraform/platform/workers/google/deployment destroy -input=false -var-file="$private/deployment.tfvars.json"
+terraform -chdir=test/terraform/cloud/workers/google/deployment destroy -input=false -var-file="$private/deployment.tfvars.json"
 kubectl delete namespace iw-workers
-terraform -chdir=test/terraform/platform/workers/google/cluster destroy -input=false -var-file="$private/cluster.tfvars.json"
+terraform -chdir=test/terraform/cloud/workers/google/cluster destroy -input=false -var-file="$private/cluster.tfvars.json"
 gcloud asset search-all-resources --scope=projects/"$project" --query="labels.io_infraweave_lab_owner=$owner"
 gcloud container clusters describe iw-workers-lab --location europe-north1 --project "$project"   # NOT_FOUND
 gcloud compute networks describe iw-workers-lab --project "$project"                                # was not found

@@ -175,13 +175,13 @@ func TestUnitScrubErrorKeepsTheChain(t *testing.T) {
 func TestUnitProgressLinesAndGroups(t *testing.T) {
 	var out bytes.Buffer
 	p := evidence.NewProgress(&out, redactor())
-	p.Line("batch", "workers-google: preflight passed; project iw-lab-project")
+	p.Line("suite", "workers-google: preflight passed; project iw-lab-project")
 	p.Line("google", "cluster: apply (bound "+evidence.Duration(time.Hour)+")")
 	p.Group("google cluster apply: Terraform log excerpt", []string{
 		"Error: local-exec provisioner error in 987654321\n", "-----BEGIN PRIVATE KEY-----\nk\n-----END PRIVATE KEY-----",
 	})
 	text := out.String()
-	if !regexp.MustCompile(`\[\+\d\d:\d\d:\d\d\] batch    workers-google: preflight passed; project \[project_id\]`).MatchString(text) {
+	if !regexp.MustCompile(`\[\+\d\d:\d\d:\d\d] suite    workers-google: preflight passed; project \[project_id\]`).MatchString(text) {
 		t.Errorf("no preflight line:\n%s", text)
 	}
 	for _, want := range []string{

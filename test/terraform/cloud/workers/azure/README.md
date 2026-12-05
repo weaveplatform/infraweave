@@ -175,12 +175,12 @@ python3 test/terraform/lab/labctl.py run --batch workers-azure --fips \
 By hand, each stage takes the same sequence with its own private paths:
 
 ```sh
-terraform -chdir=test/terraform/platform/workers/azure/cluster init -input=false -lockfile=readonly \
+terraform -chdir=test/terraform/cloud/workers/azure/cluster init -input=false -lockfile=readonly \
   -backend-config=path="$private/cluster.tfstate"
-terraform -chdir=test/terraform/platform/workers/azure/cluster plan -input=false \
+terraform -chdir=test/terraform/cloud/workers/azure/cluster plan -input=false \
   -var-file="$private/cluster.tfvars.json" -out="$private/cluster.tfplan"
-terraform -chdir=test/terraform/platform/workers/azure/cluster apply -input=false "$private/cluster.tfplan"
-terraform -chdir=test/terraform/platform/workers/azure/cluster output -json cluster > "$private/cluster.json"
+terraform -chdir=test/terraform/cloud/workers/azure/cluster apply -input=false "$private/cluster.tfplan"
+terraform -chdir=test/terraform/cloud/workers/azure/cluster output -json cluster > "$private/cluster.json"
 ```
 
 The deployment stage's variables add `cluster_stage` from that output. An
@@ -205,9 +205,9 @@ their workers, so the deployment stage goes first, then the setup's Secrets
 and namespace, then the cluster stage:
 
 ```sh
-terraform -chdir=test/terraform/platform/workers/azure/deployment destroy -input=false -var-file="$private/deployment.tfvars.json"
+terraform -chdir=test/terraform/cloud/workers/azure/deployment destroy -input=false -var-file="$private/deployment.tfvars.json"
 kubectl delete namespace iw-workers
-terraform -chdir=test/terraform/platform/workers/azure/cluster destroy -input=false -var-file="$private/cluster.tfvars.json"
+terraform -chdir=test/terraform/cloud/workers/azure/cluster destroy -input=false -var-file="$private/cluster.tfvars.json"
 az resource list --tag io.infraweave.lab.owner="$owner" --query '[].id'
 az group list --tag io.infraweave.lab.owner="$owner" --query '[].id'
 az aks show --resource-group infraweave-workers-lab-rg --name iw-workers-lab   # ResourceNotFound

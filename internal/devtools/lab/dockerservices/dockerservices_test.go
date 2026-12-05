@@ -112,7 +112,7 @@ func TestUnitUpWritesTheManifestTestDepsDecodes(t *testing.T) {
 		t.Errorf("deployment.json = %+v", j)
 	}
 	want := map[string]any{
-		"owner": r.Owner, "batch": "policies", "pki_directory": filepath.Join(r.Directory, dockerservices.PKIDirectory),
+		"owner": r.Owner, "suite": "policies", "pki_directory": filepath.Join(r.Directory, dockerservices.PKIDirectory),
 		"kubernetes_enabled": false, "postgres_image": deps.ImagePostgres, "objectstore_image": deps.ImageObjectStore,
 		"gitea_image": deps.ImageGitea, "k3s_image": deps.ImageK3s,
 	}
@@ -223,7 +223,7 @@ func TestUnitAFailedUpReturnsItsJournalForCleanup(t *testing.T) {
 		"apply fails":     func(h *host) { h.fail = "terraform apply" },
 		"Gitea bootstrap": func(h *host) { h.fail = "docker exec" },
 		"another owner's out": func(h *host) {
-			h.output = map[string]any{"schema": 1, "owner": journal.NewOwner(), "batch": "policies"}
+			h.output = map[string]any{"schema": 1, "owner": journal.NewOwner(), "suite": "policies"}
 		},
 		"an unknown key": func(h *host) { h.output = map[string]any{"schema": 1, "extra": true} },
 	} {

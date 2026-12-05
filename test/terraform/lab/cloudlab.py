@@ -1,10 +1,10 @@
 """Managed cloud worker batches: owned per-cloud Terraform stages around one cloud platform.
 
-The batch's platform cloud first applies `test/terraform/platform/<cloud>`, the
+The batch's platform cloud first applies `test/terraform/cloud/<cloud>`, the
 infraweave server and its lab identity provider at a public HTTPS origin, and
 onboards the batch's organization, account and pool keys through that origin
 alone (onboard.py). Each selected cloud then applies its committed
-`test/terraform/platform/workers/<cloud>` `cluster/` then `deployment/` root,
+`test/terraform/cloud/workers/<cloud>` `cluster/` then `deployment/` root,
 whose pools register with that server. Every stage has an independent private
 state, provider directory, variables file and log. The local platform
 deployment of labctl.py still supplies the acceptance runner's own services.
@@ -33,8 +33,8 @@ import labctl as lab
 import onboard as onboarding
 
 CLOUDS = ("aws", "azure", "google")
-ROOTS = lab.REPO / "test/terraform/platform/workers"
-PLATFORM_ROOTS = lab.REPO / "test/terraform/platform"
+ROOTS = lab.REPO / "test/terraform/cloud/workers"
+PLATFORM_ROOTS = lab.REPO / "test/terraform/cloud"
 STAGES = ("cluster", "deployment")
 STAGE_OUTPUTS = {"cluster": "cluster", "deployment": "hosting", "platform": "platform"}
 # Platform variables only the coordinator sets: the batch's ownership, the
@@ -699,8 +699,8 @@ def last_activity(log_path):
 
 
 def ownership(journal):
-    return {"owner": journal["owner"], "batch": journal["batch"], "expires_at": journal["expiresAt"],
-            "labels": {lab.OWNER_LABEL: journal["owner"], "io.infraweave.lab.batch": journal["batch"],
+    return {"owner": journal["owner"], "batch": journal["suite"], "expires_at": journal["expiresAt"],
+            "labels": {lab.OWNER_LABEL: journal["owner"], "io.infraweave.lab.batch": journal["suite"],
                        "io.infraweave.lab.managed-by": "terraform"}}
 
 
@@ -725,7 +725,7 @@ def validate_cluster(cloud, output, journal, config):
     ids = config["cloud"]["identifiers"]
     expected = cluster.get("existing_id") or cluster_id(cloud, ids, cluster["name"])
     if (output["schema"] != 1 or output["kind"] != "worker-cluster" or output["owner"] != journal["owner"] or
-            output["batch"] != journal["batch"] or output["provider"] != cloud):
+            output["batch"] != journal["suite"] or output["provider"] != cloud):
         raise ValueError(cloud + " cluster output belongs to another owner, batch or cloud")
     if output["name"] != cluster["name"] or output["id"].lower() != expected.lower():
         raise ValueError(cloud + " cluster output names a cluster other than the explicit inputs")
@@ -767,7 +767,7 @@ def validate_hosting(cloud, hosting, journal, config, cluster, bounds):
     exact(hosting, ("schema", "kind", "owner", "batch", "expires_at", "cloud", "cluster", "namespace", "installation",
                     "artifacts", "pools", "resources", "inventory"), where)
     if (hosting["schema"] != 1 or hosting["kind"] != "worker-hosting" or hosting["owner"] != journal["owner"] or
-            hosting["batch"] != journal["batch"] or hosting["expires_at"] != journal["expiresAt"]):
+            hosting["batch"] != journal["suite"] or hosting["expires_at"] != journal["expiresAt"]):
         raise ValueError(where + " ownership differs from this batch")
     if hosting["cloud"] != config["cloud"]:
         raise ValueError(where + " cloud identifiers differ from the explicit inputs")
@@ -924,7 +924,7 @@ def validate_platform(cloud, output, journal):
     """The platform output must be this batch's, at bare HTTPS origins."""
     if not isinstance(output, dict) or output.get("schema") != 1 or output.get("kind") != "platform" or \
             output.get("provider") != cloud or output.get("owner") != journal["owner"] or \
-            output.get("batch") != journal["batch"]:
+            output.get("batch") != journal["suite"]:
         raise ValueError(cloud + " platform output belongs to another owner, batch or cloud")
     origin = r"https://[a-z0-9.-]+(:[0-9]+)?"
     text(output.get("public_url"), cloud + " platform public_url", origin)
@@ -1065,7 +1065,7 @@ def setup(directory, cloud, journal, config, cluster):
     keys.mkdir(mode=0o700)
     deployment, inputs = config["deployment"], config["setup"]
     namespace = deployment["namespace"]
-    labels = {lab.OWNER_LABEL: journal.value["owner"], "io.infraweave.lab.batch": journal.value["batch"],
+    labels = {lab.OWNER_LABEL: journal.value["owner"], "io.infraweave.lab.batch": journal.value["suite"],
               "io.infraweave.lab.managed-by": "infraweave-lab"}
     config_path = kubeconfig(stage_directory, cloud, config, cluster)
     # Recorded first, so cleanup removes a partial setup.
@@ -1326,7 +1326,7 @@ def up(directory, name, executable, helper, owner, inputs, processes=None, artif
     review, configs, batch, release = preflight(name, inputs, artifacts, server_image)
     expires = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=batch["bounds"]["ttl_minutes"])
     journal = Journal(directory, {
-        "schema": 1, "kind": "managed-cloud-workers", "owner": owner, "batch": name, "terraform": executable,
+        "schema": 1, "kind": "managed-cloud-workers", "owner": owner, "suite": name, "terraform": executable,
         "definitionSHA256": batch["digest"], "parallelism": batch["bounds"]["parallelism"],
         "cleanupSeconds": batch["bounds"]["cleanup_seconds"],
         "expiresAt": expires.replace(microsecond=0).isoformat().replace("+00:00", "Z"),
@@ -1384,12 +1384,12 @@ def verify_manifest(path, journal):
     if manifest["platform"].get("provider") != journal["platform"]:
         raise ValueError("deployment manifest names another platform")
     if manifest["schema"] != lab.MANIFEST_SCHEMA or manifest["owner"] != journal["owner"] or \
-            manifest["suite"] != journal["batch"]:
+            manifest["suite"] != journal["suite"]:
         raise ValueError("deployment manifest belongs to another owner or suite")
     if [entry.get("provider") for entry in manifest["workers"]] != list(journal["clouds"]):
         raise ValueError("deployment manifest does not attach exactly the required clouds")
     for entry in manifest["workers"]:
-        if entry.get("owner") != journal["owner"] or entry.get("suite") != journal["batch"]:
+        if entry.get("owner") != journal["owner"] or entry.get("suite") != journal["suite"]:
             raise ValueError("deployment manifest attaches hosting of another owner")
     return manifest
 

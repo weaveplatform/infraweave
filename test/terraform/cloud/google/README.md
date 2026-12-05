@@ -104,7 +104,7 @@ the owner search would never read the batch absent.
 ## Apply
 
 ```sh
-cd test/terraform/platform/google
+cd test/terraform/cloud/google
 terraform init
 terraform plan -out=lab.tfplan
 terraform apply lab.tfplan

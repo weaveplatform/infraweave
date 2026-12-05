@@ -67,7 +67,7 @@ func verifyLab(ctx context.Context, m *Deployment, run DockerCommand) error {
 		if len(bindings) != 1 || bindings[0].HostPort != endpoint.Port() || !bindings[0].HostIP.IsLoopback() || bindings[0].HostIP.String() != endpoint.Hostname() {
 			return sectionError(section, service+" endpoint does not belong to the owned service")
 		}
-		if !c.State.Running || c.Config.Labels["io.infraweave.lab.owner"] != m.Owner || c.Config.Labels["io.infraweave.lab.batch"] != m.Suite ||
+		if !c.State.Running || c.Config.Labels["io.infraweave.lab.owner"] != m.Owner || c.Config.Labels["io.infraweave.lab.suite"] != m.Suite ||
 			c.Config.Labels["io.infraweave.lab.managed-by"] != "terraform" ||
 			c.Config.Labels["io.infraweave.lab.service"] != service {
 			return sectionError(section, service+" belongs to another owner or is not running")
@@ -76,7 +76,7 @@ func verifyLab(ctx context.Context, m *Deployment, run DockerCommand) error {
 	return nil
 }
 
-// UseLab verifies a Terraform-owned batch before borrowing its dependencies.
+// UseLab verifies a Terraform-owned deployment before borrowing its dependencies.
 // Close removes only this suite's databases; Terraform retains sole ownership
 // of containers, volumes and the network. Each process gets a namespace so
 // capture replays and independent test binaries cannot share fixture names.

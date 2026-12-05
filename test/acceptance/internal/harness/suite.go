@@ -434,9 +434,9 @@ func featureConcurrency(partition string, nodeCPUs int) int {
 		// the cluster's one node. Beyond one scenario per CPU, Pod start,
 		// bootstrap and API latency grow with the host's GOMAXPROCS until
 		// they spend deadlines a scenario sets for the product's own work,
-		// such as a worker initialization policy's, and the batch fails
+		// such as a worker initialization policy's, and the suite fails
 		// on a host with more CPUs than CI's. Bounded by the node, the
-		// batch loads it alike at any host concurrency.
+		// suite loads it alike at any host concurrency.
 		return min(runtime.GOMAXPROCS(0), nodeCPUs)
 	}
 	return runtime.GOMAXPROCS(0)

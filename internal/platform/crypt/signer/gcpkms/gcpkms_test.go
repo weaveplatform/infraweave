@@ -30,7 +30,7 @@ const (
 	// KeyEnv names the EC_SIGN_P256_SHA256 CryptoKeyVersion the live test
 	// signs ES256 with, PKCS1KeyEnv the RSA_SIGN_PKCS1_3072_SHA256 one it
 	// signs RS256 with and PSSKeyEnv the RSA_SIGN_PSS_3072_SHA256 one it
-	// signs PS256 with, which test/terraform/platform/kek/google creates.
+	// signs PS256 with, which test/terraform/cloud/kek/google creates.
 	KeyEnv      = "INFRAWEAVE_TEST_GCPKMS_SIGNING_KEY"
 	PKCS1KeyEnv = "INFRAWEAVE_TEST_GCPKMS_FEDERATION_PKCS1_KEY"
 	PSSKeyEnv   = "INFRAWEAVE_TEST_GCPKMS_FEDERATION_PSS_KEY"

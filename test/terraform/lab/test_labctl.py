@@ -8,6 +8,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import ssl
 import sys
@@ -28,8 +29,8 @@ VCS = {"publicUrl": "https://lab.trycloudflare.com", "webhookListen": "127.0.0.1
 
 
 def services_output(owner, batch, pki, kubernetes=False):
-    """The services root's acceptance output, as test/terraform/lab/services/main.tf declares it."""
-    output = {"schema": 1, "owner": owner, "batch": batch,
+    """The services root's acceptance output, as test/terraform/dockerservices/main.tf declares it."""
+    output = {"schema": 1, "owner": owner, "suite": batch,
               "postgres": {"container": "a" * 64,
                            "dsn": "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable"},
               "objectstore": {"container": "b" * 64, "endpoint": "http://127.0.0.1:9000"},
@@ -205,7 +206,7 @@ class BatchTests(unittest.TestCase):
             self.assertEqual(attempts, {"/health/ready": 1})
 
     def test_kubernetes_foreign_owner_cannot_export_credentials(self):
-        manifest = {"owner": "iw-lab-owned", "batch": "kubernetes", "kubernetes": {"container": "cluster"}}
+        manifest = {"owner": "iw-lab-owned", "suite": "kubernetes", "kubernetes": {"container": "cluster"}}
         inspected = [{"Config": {"Labels": {lab.OWNER_LABEL: "iw-lab-foreign"}}}]
         with tempfile.TemporaryDirectory() as root, patch.object(lab, "output", return_value=json.dumps(inspected)), \
              patch.object(lab.subprocess, "check_output") as export:
@@ -273,6 +274,10 @@ class BatchTests(unittest.TestCase):
                      patch.object(lab, "owned_resources", return_value={}):
                     self.assertEqual(lab.Platform(args).up(directory, owner), output)
                 self.assertEqual(cluster.call_count, int(batch == "kubernetes"))
+                # Terraform refuses a required variable the file omits, so
+                # every variable up sets must be one the root declares.
+                declared = set(re.findall(r'^variable "(\w+)"', (lab.ROOT / "main.tf").read_text(), re.M))
+                self.assertLessEqual(set(lab.read_json(directory / "variables.tfvars.json")), declared)
                 path = Path(lab.Platform(args).environment(directory)["INFRAWEAVE_LAB_MANIFEST"])
                 self.assertEqual(path.stat().st_mode & 0o777, 0o600)
                 manifest = lab.read_json(path)

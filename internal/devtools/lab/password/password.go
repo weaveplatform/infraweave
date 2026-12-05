@@ -27,7 +27,7 @@ var ErrScheme = errors.New("password hash: --scheme must be " + PBKDF2 + " or " 
 
 // BcryptCost is bcrypt's work factor for Dex's static password. Dex refuses
 // a cost below 10 and pays the cost on every sign-in, and the lab signs in
-// a handful of times per batch.
+// a handful of times per run.
 const BcryptCost = 12
 
 // Settings are the password command's settings, the password section of
