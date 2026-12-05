@@ -1,15 +1,17 @@
 # The Google Cloud identity of the managed cloud worker batches: one service
-# account that only the managed-cloud-workers workflow on main, in the
-# repository's workers-cloud environment, can impersonate, through GitHub's
+# account that the managed-cloud-workers workflow on main, in the
+# repository's workers-cloud environment, can impersonate through GitHub's
 # OIDC token. It builds GKE clusters and their networks in the lab project,
 # runs their nodes as one node service account, applies platform/google as
 # platform.tf grants, and reads the quota and asset inventory preflight and
 # cleanup check. No key is created.
 
 locals {
-  # The token's workflow_ref claim names the workflow file and the ref it
-  # ran from, so a pull request or another workflow never matches.
-  workflow_ref = "${var.repository}/${var.workflow}@refs/heads/main"
+  workflow_ref         = "${var.repository}/${var.workflow}@refs/heads/main"
+  release_workflow_ref = "${var.repository}/.github/workflows/release-please.yml@refs/heads/main"
+  weekly_workflow_ref  = "${var.repository}/.github/workflows/cloud-suites-weekly.yml@refs/heads/main"
+  fixture_workflow_ref = "${var.repository}/.github/workflows/cloud-workers-run.yml@refs/heads/main"
+  workflow_identity    = "has(assertion.job_workflow_ref) && assertion.workflow_ref in ['${local.release_workflow_ref}', '${local.weekly_workflow_ref}'] && assertion.job_workflow_ref == '${local.fixture_workflow_ref}' ? '${local.workflow_ref}' : assertion.workflow_ref"
 }
 
 resource "google_project_service" "apis" {
@@ -43,12 +45,12 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     "google.subject"          = "assertion.sub"
     "attribute.repository_id" = "assertion.repository_id"
     "attribute.environment"   = "assertion.environment"
-    "attribute.workflow_ref"  = "assertion.workflow_ref"
+    "attribute.workflow_ref"  = local.workflow_identity
   }
   attribute_condition = join(" && ", [
     "assertion.repository_id == '${var.repository_id}'",
     "assertion.environment == '${var.environment}'",
-    "assertion.workflow_ref == '${local.workflow_ref}'",
+    "attribute.workflow_ref == '${local.workflow_ref}'",
   ])
 
   oidc {

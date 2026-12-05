@@ -30,10 +30,10 @@ func TestAccS3Contract(t *testing.T) {
 	objectstoretest.Canceled(t, b, objectstore.MinPartSize)
 }
 
-// TestAccS3Cloud runs the contract against Amazon S3, in the
+// TestE2ES3Cloud runs the contract against Amazon S3, in the
 // objectstore-cloud job, as the identity its credentials hold; the AWS
 // SDK's default chain finds them.
-func TestAccS3Cloud(t *testing.T) {
+func TestE2ES3Cloud(t *testing.T) {
 	id, v := objectstoretest.Cloud(t, "INFRAWEAVE_TEST_S3_BUCKET", "INFRAWEAVE_TEST_S3_REGION")
 	c := objectstore.Defaults().S3
 	c.Bucket, c.Region = v[0], v[1]

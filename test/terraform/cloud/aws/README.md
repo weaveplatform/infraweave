@@ -17,8 +17,7 @@ draws it.
 | Database | RDS for PostgreSQL 18 in the private subnets, with IAM database authentication, `rds.force_ssl`, encrypted storage, no backups, and its master password in a Secrets Manager secret RDS manages |
 | Objects | an S3 bucket that blocks public access, enforces bucket-owner ownership, refuses plain HTTP and empties on destroy |
 | Keys | a symmetric KMS key, the KEK, an `ECC_NIST_P256` `SIGN_VERIFY` KMS key for API token signing, and an `RSA_3072` `SIGN_VERIFY` KMS key for OIDC federation token signing, each with an alias |
-| Identity provider | one Dex task at `idp.<domain_name>` (`idp_image`), on a host rule of the same listener with its own target group checking `/healthz`; the certificate names the host too. Dex keeps codes in memory, so the service never runs two tasks. Its configuration, which holds the client secret and the user's bcrypt hash, is a Secrets Manager secret the task reads as `DEX_CONFIG` and writes to a file before Dex starts |
-| Identity | a task execution role (log writes, the master secret, the Dex configuration) and a task role, the server's identity: the bucket's objects, `kms:Encrypt` and `kms:Decrypt` on the KEK under the `infraweave=data-key` encryption context, `kms:GetPublicKey` and `kms:Sign` on the signing and federation keys, and `rds-db:connect` as the server's database role. Both trust only ECS tasks of this account and region |
+| Identity | a task execution role (log writes and the master secret) and a task role, the server's identity: the bucket's objects, `kms:Encrypt` and `kms:Decrypt` on the KEK under the `infraweave=data-key` encryption context, `kms:GetPublicKey` and `kms:Sign` on the signing and federation keys, and `rds-db:connect` as the server's database role. Both trust only ECS tasks of this account and region |
 
 Every resource name starts with `iwlab-` and ten hex digits of the owner's
 SHA-256, so two owners' platforms fit in one account. Every taggable
@@ -56,12 +55,11 @@ for RDS is signed for.
 
 | Variable | Required | Meaning |
 |---|---|---|
-| `ownership` | yes | `{owner, batch, expires_at, labels}`, which `cloudlab.py` supplies to every stage; `labels` must carry `io.infraweave.lab.owner` with `owner`'s value |
+| `ownership` | yes | `{owner, batch, expires_at, labels}`, supplied by the lab run; `labels` must carry `io.infraweave.lab.owner` with `owner`'s value |
 | `image` | yes | the infraweave server image pinned by digest, `<repository>@sha256:<digest>`; its entrypoint must be `infraweave all` |
 | `domain_name` | yes | the lab domain the platform answers at |
 | `route53_zone_id` | yes | the public hosted zone in the same account that holds `domain_name`: `dns/aws`'s `zone_id` |
-| `idp_image` | yes | Dex pinned by digest: `test/deps/images.go`'s `ImageDex` |
-| `idp` | yes | `{client_id, client_secret, user_email, user_password_bcrypt}`, sensitive, which `cloudlab.py` generates per batch: Dex's one client, whose redirect URI is `<public_url>/auth/oidc/callback`, and its one static user |
+| `oidc_issuer` | yes | Public HTTPS origin of the runner's Dex tunnel. The runner configures Dex with the redirect URI `<public_url>/auth/oidc/callback` |
 | `landing_zone_role_arn` | no | `landing-zone/aws`'s `role_arn`; null applies into the caller's own account |
 | `operator_keys` | no | `[{id, secret_sha256}]` for `auth.operator.keys`, where `id` is a ULID and `secret_sha256` the hex SHA-256 of a secret only the runner holds |
 | `role_scope` | no | `workers-identity/aws`'s `stage_scope` when its CI role applies the root: the two roles take its name prefix, path and permissions boundary. Null creates them unscoped |
@@ -79,9 +77,8 @@ for RDS is signed for.
 `server-image` artifact of a dispatch on `main`, which publishes main's
 head. The image is `ghcr.io/weaveplatform/infraweave` for linux/amd64 and
 linux/arm64, so either `cpu_architecture` runs it, with `infraweave all` as
-its entrypoint. Both images must be public, because the execution role holds
-no registry credential. In a managed cloud worker batch the lab coordinator sets `image` from
-`cloudlab.py --server-image`, so the batch's inputs file leaves it out.
+its entrypoint. The image must be public because the execution role holds
+no registry credential. The lab coordinator supplies `image` for the run.
 
 The zone must be in this account; a lab subdomain delegated from the
 organization's own domain is enough.

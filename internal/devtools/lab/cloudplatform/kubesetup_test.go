@@ -1,0 +1,137 @@
+package cloudplatform
+
+import (
+	"crypto/elliptic"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/kube"
+)
+
+func TestUnitWorkerSecretsUseTheOnboardedKeyAndGenerateP256InMemory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("cloud workflows use POSIX private file modes")
+	}
+	t.Parallel()
+	const controller = `{"id":"controller-id","secret":"controller-secret"}`
+	path := filepath.Join(t.TempDir(), "controller.json")
+	if err := os.WriteFile(path, []byte(controller), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	in := Inputs{Deployment: Variables{
+		"namespace":                  json.RawMessage(`{"name":"lab-workers","setup_owned":true}`),
+		"pools":                      json.RawMessage(`[{"resource_name":"pool","mode":"Managed","credentials_ref":"pool-secret"}]`),
+		"management_credentials_ref": json.RawMessage(`{"name":"controller","id_key":"key-id","secret_key":"key-secret"}`),
+	}}
+	ns, secrets, err := workerSecrets(in, path)
+	if err != nil || ns.Name != "lab-workers" || len(secrets) != 2 || string(secrets[0].Data["key-secret"]) != "controller-secret" ||
+		string(secrets[0].Data["key-id"]) != "controller-id" {
+		t.Fatalf("could not prepare worker Secret inputs: %v", err)
+	}
+	block, _ := pem.Decode(secrets[1].Data["privateKey"])
+	if block == nil || block.Type != "EC PRIVATE KEY" {
+		t.Fatal("worker private key is not an EC key")
+	}
+	key, err := x509.ParseECPrivateKey(block.Bytes)
+	if err != nil || key.Curve != elliptic.P256() {
+		t.Fatalf("worker private key is not P-256: %v", err)
+	}
+	in.Deployment["pools"] = json.RawMessage(`[{"resource_name":"pool","mode":"Managed","credentials_ref":"controller"}]`)
+	if _, _, err := workerSecrets(in, path); !errors.Is(err, ErrInputs) {
+		t.Fatalf("accepted two credentials for the same Secret: %v", err)
+	}
+}
+
+func TestUnitSetupJournalsIntentWithoutSecretValuesBeforeMutation(t *testing.T) {
+	t.Parallel()
+	owner := journal.NewOwner()
+	ownership := (&journal.Deployment{Owner: owner, Suite: "workers-fixture"}).Ownership()
+	secret := "secret-fixture"
+	var records []string
+	var createdNS bool
+	fixture := &setupRunner{answer: func(spec command.Spec, data []byte) (string, error) {
+		args := strings.Join(spec.Args[2:], " ")
+		switch {
+		case strings.HasPrefix(args, "get namespace lab-workers "):
+			if !createdNS {
+				return "", nil
+			}
+			return fmt.Sprintf(`[{"name":"lab-workers","uid":"ns","resourceVersion":"1","labels":{%q:%q}}]`, journal.OwnerLabel, owner), nil
+		case strings.HasPrefix(args, "get secret worker "):
+			return "", nil
+		case strings.HasPrefix(args, "create ") && strings.Contains(string(data), `"kind":"Namespace"`):
+			if len(records) != 1 || !strings.Contains(records[0], `"status":"applying"`) {
+				t.Fatal("namespace creation was not journaled in advance")
+			}
+			createdNS = true
+			return fmt.Sprintf(`[{"name":"lab-workers","uid":"ns","resourceVersion":"1","labels":{%q:%q}}]`, journal.OwnerLabel, owner), nil
+		case strings.HasPrefix(args, "create ") && strings.Contains(string(data), `"kind":"Secret"`):
+			if len(records) != 3 || !strings.Contains(records[2], `"name":"worker"`) ||
+				!strings.Contains(string(data), base64.StdEncoding.EncodeToString([]byte(secret))) || strings.Contains(args, secret) {
+				t.Fatal("Secret creation did not keep the intent durable and the value private")
+			}
+			return fmt.Sprintf(`[{"name":"worker","namespace":"lab-workers","uid":"secret","resourceVersion":"2","labels":{%q:%q}}]`, journal.OwnerLabel, owner), nil
+		default:
+			t.Fatalf("unexpected Kubernetes setup command %q", args)
+			return "", errors.New("unexpected request")
+		}
+	}}
+	owned := true
+	k := &kube.Kubectl{Runner: fixture}
+	err := applySetup(t.Context(), k, ownership, namespaceInput{Name: "lab-workers", Owned: &owned},
+		[]kubeSecret{{Name: "worker", Data: map[string][]byte{"privateKey": []byte(secret)}}}, func(record setupRecord) error {
+			raw, err := json.Marshal(record)
+			if strings.Contains(string(raw), secret) || strings.Contains(string(raw), base64.StdEncoding.EncodeToString([]byte(secret))) {
+				t.Fatal("a Secret value reached the recovery journal")
+			}
+			records = append(records, string(raw))
+			return err
+		})
+	if err != nil || len(records) != 5 || !strings.Contains(records[4], `"status":"applied"`) {
+		t.Fatalf("setup completed with %d checkpoints: %v", len(records), err)
+	}
+}
+
+type setupRunner struct {
+	answer func(command.Spec, []byte) (string, error)
+}
+
+func (r *setupRunner) Start(spec command.Spec) (command.Process, error) {
+	var data []byte
+	if spec.Stdin != nil {
+		var err error
+		data, err = io.ReadAll(spec.Stdin)
+		if err != nil {
+			return nil, err
+		}
+	}
+	output, err := r.answer(spec, data)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := io.WriteString(spec.Stdout, output); err != nil {
+		return nil, err
+	}
+	done := make(chan struct{})
+	close(done)
+	return setupProcess{done: done}, nil
+}
+
+type setupProcess struct{ done <-chan struct{} }
+
+func (p setupProcess) Done() <-chan struct{}                      { return p.done }
+func (setupProcess) Wait() error                                  { return nil }
+func (setupProcess) Terminate(time.Duration, time.Duration) error { return nil }

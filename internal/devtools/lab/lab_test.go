@@ -126,7 +126,7 @@ func TestUnitSuiteListCoversEverySuite(t *testing.T) {
 func TestUnitSuiteShowPrintsTheTarget(t *testing.T) {
 	out, _, code := run(t, "suite", "show", "workers-aws")
 	for _, want := range []string{
-		"name: workers-aws\n", "target: process\n", "partition: managed-cloud-workers\n", "partitionTags:\n  - '@managed-cloud-workers'\n",
+		"name: workers-aws\n", "target: deployed\n", "partition: managed-cloud-workers\n", "partitionTags:\n  - '@managed-cloud-workers'\n",
 		"platform: aws\n", "roots:\n  - test/terraform/cloud/aws\n", "platformCloud: aws\n", "  ttlMinutes: 240\n", "digest: ",
 	} {
 		if code != 0 || !strings.Contains(out, want) {

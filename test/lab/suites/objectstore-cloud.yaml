@@ -1,0 +1,22 @@
+kind: cloud-checks
+platform: multicloud
+clouds: [aws, azure, google]
+roots:
+  - test/terraform/cloud/objectstore
+  - test/terraform/cloud/objectstore-identity
+checks:
+  aws:
+    identities: [writer, deleter]
+    outputs: [S3_BUCKET, S3_REGION]
+    packages:
+      objectstore/s3: [TestE2ES3Cloud]
+  azure:
+    identities: [writer, deleter]
+    outputs: [AZUREBLOB_ACCOUNT_URL, AZUREBLOB_CONTAINER]
+    packages:
+      objectstore/azureblob: [TestE2EAzureBlobCloud]
+  google:
+    identities: [writer, deleter]
+    outputs: [GCS_BUCKET]
+    packages:
+      objectstore/gcs: [TestE2EGCSCloud]

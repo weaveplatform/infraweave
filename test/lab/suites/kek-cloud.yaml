@@ -1,0 +1,24 @@
+kind: cloud-checks
+platform: multicloud
+clouds: [aws, azure, google]
+roots:
+  - test/terraform/cloud/kek
+  - test/terraform/cloud/kek-identity
+checks:
+  aws:
+    identities: [tester]
+    outputs: [AWSKMS_SIGNING_KEY, AWSKMS_FEDERATION_KEY]
+    packages:
+      crypt/signer/awskms: [TestE2EAWSKMSLive]
+  azure:
+    identities: [tester]
+    outputs: [AZUREKV_URL, AZUREKV_SIGNING_KEY, AZUREKV_FEDERATION_KEY]
+    packages:
+      crypt/kek/azurekv: [TestE2EAzureKVLive]
+      crypt/signer/azurekv: [TestE2EAzureKVLive, TestE2EAzureKVLiveRSA]
+  google:
+    identities: [tester]
+    outputs: [GCPKMS_KEY, GCPKMS_SIGNING_KEY, GCPKMS_FEDERATION_PKCS1_KEY, GCPKMS_FEDERATION_PSS_KEY]
+    packages:
+      crypt/kek/gcpkms: [TestE2EGCPKMSLive]
+      crypt/signer/gcpkms: [TestE2EGCPKMSLive]

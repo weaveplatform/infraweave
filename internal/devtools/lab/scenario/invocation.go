@@ -99,6 +99,8 @@ type Options struct {
 	Stress string
 	// Root is the repository, absolute; Directory the run directory.
 	Root, Directory string
+	// Owner lets CI retain the run ID independently of the runner's filesystem.
+	Owner string
 	// Manifest is the deployment manifest file; empty hands none.
 	Manifest string
 	// Environ is the environment infraweave-lab was started with.

@@ -99,6 +99,4 @@ the run's length. A maintainer approves each run once in the
 - FED-14 #871: Azure.
 - FED-15 #872: Google.
 - #1028: the cloud platforms and deployed cloud suites they build on. It
-  is frozen until #1033 has landed and `main` is green; its open
-  questions are in
-  [managed-cloud-platform.md](managed-cloud-platform.md#open-questions-before-1028-starts).
+  follows the [cloud suite decisions](managed-cloud-platform.md#cloud-suite-decisions).

@@ -21,6 +21,8 @@ type Run struct {
 	// Directory is the run directory, absolute; the platform keeps its
 	// journal, state and evidence there.
 	Directory string
+	// Revision is the checkout used to provision and recover remote roots.
+	Revision string
 	// Owner labels every resource the run owns.
 	Owner    string
 	Progress *evidence.Progress

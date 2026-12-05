@@ -18,7 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-// ids are test_cloudlab.py's IDS.
+// ids are the cloud accounts used by the redaction fixtures.
 var ids = map[string]map[string]string{
 	"aws": {"account_id": "123456789012", "region": "eu-west-1"},
 	"azure": {
@@ -169,9 +169,7 @@ func TestUnitScrubErrorKeepsTheChain(t *testing.T) {
 	}
 }
 
-// Ports test_a_failed_apply_names_terraforms_error_and_prints_its_progress's
-// output: timestamped lines padded as cloudlab.py pads them, a log group,
-// and no account identifier.
+// Progress output carries timestamped lines and scrubbed log groups.
 func TestUnitProgressLinesAndGroups(t *testing.T) {
 	var out bytes.Buffer
 	p := evidence.NewProgress(&out, redactor())

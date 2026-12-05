@@ -286,7 +286,7 @@ parity-baseline:
 # host refuses a provider download for a moment now and then, so init tries
 # three times, 5 s then 15 s apart; validate does not retry, so a
 # configuration error fails at once.
-LAB_ROOTS_CLOUD = $(sort $(dir $(wildcard test/terraform/cloud/*/versions.tf test/terraform/cloud/*/*/versions.tf test/terraform/cloud/workers/*/*/versions.tf)))
+LAB_ROOTS_CLOUD = $(sort $(dir $(wildcard test/terraform/cloud/*/versions.tf test/terraform/cloud/*/*/versions.tf test/terraform/cloud/*/*/*/versions.tf)))
 LAB_ROOTS_VCS = $(sort $(dir $(wildcard test/terraform/vcs/*/versions.tf)))
 TF_PLUGIN_CACHE_DIR ?= $(CURDIR)/.terraform.d/plugin-cache
 export TF_PLUGIN_CACHE_DIR

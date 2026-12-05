@@ -57,9 +57,23 @@ func (l Lab) Run(ctx context.Context, p platform.Platform, o Options) (journal.R
 		return result, fmt.Errorf("%w: --record-features records the map of commit %s, and the working tree changes %s",
 			ErrOptions, revision, strings.Join(changed, ", "))
 	}
-	r := platform.Run{Suite: o.Suite, Platform: o.Platform, Directory: o.Directory, Owner: journal.NewOwner(), Progress: l.Progress}
+	owner := o.Owner
+	if owner == "" {
+		owner = journal.NewOwner()
+	} else if err := journal.CheckOwner(owner); err != nil {
+		return result, fmt.Errorf("%w: %w", ErrOptions, err)
+	}
+	r := platform.Run{
+		Suite: o.Suite, Platform: o.Platform, Directory: o.Directory, Revision: revision,
+		Owner: owner, Progress: l.Progress,
+	}
 	if r.Platform == "" {
 		r.Platform = o.Suite.Platform
+	}
+	if o.Suite.Bounds != nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(o.Suite.Bounds.TTLMinutes)*time.Minute)
+		defer cancel()
 	}
 	var owned bool
 	err = func() error {

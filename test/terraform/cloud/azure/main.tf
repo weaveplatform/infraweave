@@ -5,8 +5,7 @@
 # They reach PostgreSQL Flexible Server over private access, and Blob
 # Storage and Key Vault over their public endpoints, each through Entra ID
 # as the app's user-assigned identity. No key, password or connection
-# secret exists anywhere in the server's path. idp.tf adds the lab
-# identity provider beside it.
+# secret exists anywhere in the server's path.
 
 data "azurerm_client_config" "current" {}
 
@@ -485,6 +484,10 @@ resource "azurerm_container_app" "platform" {
         name  = "AZURE_CLIENT_ID"
         value = azurerm_user_assigned_identity.app.client_id
       }
+      env {
+        name  = "GOCOVERDIR"
+        value = "/tmp"
+      }
 
       # A changed secret alone starts no new revision, and the replicas
       # read the file only at start; the digest makes a changed
@@ -535,10 +538,8 @@ resource "azurerm_container_app" "platform" {
   ]
 }
 
-# The public origins: domain_name for the server and idp.<domain_name> for
-# the identity provider, each in the borrowed zone, verified by its asuid
-# TXT record, pointed at its app, and served with a certificate Container
-# Apps issues and renews.
+# The public server origin uses the borrowed DNS zone. Container Apps
+# verifies the asuid TXT record and issues and renews the certificate.
 
 data "azurerm_dns_zone" "lab" {
   name                = var.dns_zone.name
@@ -550,10 +551,6 @@ locals {
     platform = {
       domain = var.domain_name
       app    = azurerm_container_app.platform
-    }
-    idp = {
-      domain = local.idp_domain
-      app    = azurerm_container_app.idp
     }
   }
 }
@@ -592,9 +589,7 @@ resource "time_sleep" "dns" {
   depends_on = [azurerm_dns_txt_record.verification, azurerm_dns_cname_record.origin]
 }
 
-# Each origin's hostname, managed certificate and binding change the app
-# environment, which refuses a second change while one is in progress, so
-# the identity provider's origin starts once the server's is bound.
+# Bind the server's hostname and managed certificate after DNS settles.
 module "origin_platform" {
   source = "./origin"
 
@@ -606,17 +601,4 @@ module "origin_platform" {
   tags            = local.tags
 
   depends_on = [time_sleep.dns]
-}
-
-module "origin_idp" {
-  source = "./origin"
-
-  domain          = local.origins.idp.domain
-  app             = { id = local.origins.idp.app.id, name = local.origins.idp.app.name }
-  environment_id  = azurerm_container_app_environment.platform.id
-  subscription_id = var.subscription_id
-  resource_group  = local.resource_group.name
-  tags            = local.tags
-
-  depends_on = [time_sleep.dns, module.origin_platform]
 }

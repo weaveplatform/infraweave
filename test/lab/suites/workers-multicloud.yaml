@@ -1,7 +1,7 @@
 # Every managed cloud's worker pools, registered with one platform on the
 # cloud hostCloud names. The bounds cap what a reviewer approves before
 # billable provisioning.
-target: process
+target: deployed
 platform: multicloud
 roots:
   - test/terraform/cloud/aws

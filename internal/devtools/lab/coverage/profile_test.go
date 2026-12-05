@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -18,22 +19,7 @@ func TestUnitCollectsGoCountersWithCachedNativeCoverage(t *testing.T) {
 	out := filepath.Join(root, "profiles")
 	partition := filepath.Join(current, "cover-accept-core")
 	feature := filepath.Join(partition, "by-feature", "features", "core.feature")
-	if err := os.MkdirAll(feature, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	source := filepath.Join(root, "main.go")
-	if err := os.WriteFile(source, []byte("package main\nfunc main() { println(\"fixture\") }\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	binary := filepath.Join(root, "fixture.exe")
-	if out, err := exec.CommandContext(t.Context(), "go", "build", "-cover", "-covermode=atomic", "-o", binary, source).CombinedOutput(); err != nil {
-		t.Fatalf("build coverage fixture: %v\n%s", err, out)
-	}
-	cmd := exec.CommandContext(t.Context(), binary)
-	cmd.Env = append(os.Environ(), "GOCOVERDIR="+feature)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("run coverage fixture: %v\n%s", err, out)
-	}
+	emitCounters(t, buildCoverageFixture(t, root), feature)
 	const retained = "example.test/native/runtime.go:1.1,2.3 1 1"
 	writeProfileFixture(t, baseline, "native/subprocesses.out", retained)
 	writeProfileFixture(t, current, "cover-native/coverage.out", strings.TrimSuffix(retained, "1")+"0")
@@ -66,6 +52,67 @@ func TestUnitCollectsGoCountersWithCachedNativeCoverage(t *testing.T) {
 	}
 	if err := Merge(t.Context(), current, merged); err == nil {
 		t.Fatal("merge accepted corrupt runtime counters")
+	}
+}
+
+func TestUnitOverlayCloudRequiresCompleteWorkerEvidence(t *testing.T) {
+	root := t.TempDir()
+	artifacts := filepath.Join(root, "artifacts")
+	worker := filepath.Join(artifacts, "cloud-coverage-workers-aws")
+	receiptPath := filepath.Join(worker, "evidence", journal.ResultFile)
+	if err := os.MkdirAll(filepath.Dir(receiptPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD")
+	cmd.Dir = repofiles.Root(t)
+	revision, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt := journal.Result{Suite: "workers-aws", Revision: strings.TrimSpace(string(revision)), Passed: true}
+	if err := journal.WriteJSON(receiptPath, receipt); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(root, "profiles")
+	cover := filepath.Join(worker, "coverage")
+	binary := buildCoverageFixture(t, root)
+	emitCounters(t, binary, filepath.Join(cover, "server"))
+	emitCounters(t, binary, filepath.Join(cover, "aws", "controller-uid"))
+	if err := OverlayCloud(t.Context(), artifacts, out, "example.test"); err == nil || !strings.Contains(err.Error(), "no run pod snapshot") {
+		t.Fatalf("missing pod coverage was accepted: %v", err)
+	}
+	emitCounters(t, binary, filepath.Join(cover, "run-pods", "aws"))
+	if err := OverlayCloud(t.Context(), artifacts, out, "example.test"); err != nil {
+		t.Fatal(err)
+	}
+	profilePath := filepath.Join(out, "cloud", "workers-aws", "runtime.out")
+	if profile, err := repofiles.Read(t, profilePath); err != nil || !strings.Contains(string(profile), "main.go:2.") {
+		t.Fatalf("worker counters were not added to the baseline: %v\n%s", err, profile)
+	}
+}
+
+func buildCoverageFixture(t *testing.T, root string) string {
+	t.Helper()
+	source := filepath.Join(root, "main.go")
+	if err := os.WriteFile(source, []byte("package main\nfunc main() { println(\"fixture\") }\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	binary := filepath.Join(root, "fixture.exe")
+	if out, err := exec.CommandContext(t.Context(), "go", "build", "-cover", "-covermode=atomic", "-o", binary, source).CombinedOutput(); err != nil {
+		t.Fatalf("build coverage fixture: %v\n%s", err, out)
+	}
+	return binary
+}
+
+func emitCounters(t *testing.T, binary, destination string) {
+	t.Helper()
+	if err := os.MkdirAll(destination, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), binary)
+	cmd.Env = append(os.Environ(), "GOCOVERDIR="+destination)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("run coverage fixture: %v\n%s", err, out)
 	}
 }
 

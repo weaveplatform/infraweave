@@ -1,7 +1,7 @@
 # One managed cloud's worker pools, registered with a platform on the same
 # cloud. The bounds cap what a reviewer approves before billable
 # provisioning.
-target: process
+target: deployed
 platform: azure
 roots:
   - test/terraform/cloud/azure

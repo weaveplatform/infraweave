@@ -44,13 +44,13 @@ func TestUnitGCPKMS(t *testing.T) {
 
 var project = regexp.MustCompile(`^projects/([^/]+)/`)
 
-// TestAccGCPKMSLive runs the contract against Cloud KMS with Application
+// TestE2EGCPKMSLive runs the contract against Cloud KMS with Application
 // Default Credentials, and with RecordEnv=1 records the fixture
 // TestUnitGCPKMS replays.
-func TestAccGCPKMSLive(t *testing.T) {
+func TestE2EGCPKMSLive(t *testing.T) {
 	key := os.Getenv(KeyEnv)
 	if key == "" {
-		t.Skipf("%s is not set: no Cloud KMS key to test against", KeyEnv)
+		t.Fatalf("%s is not set: no Cloud KMS key to test against", KeyEnv)
 	}
 	var opts []option.ClientOption
 	if os.Getenv(RecordEnv) == "1" {

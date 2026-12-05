@@ -12,8 +12,10 @@ feed the suites' secrets. The one-time roots under
 | `landing-zone/<cloud>` | the dedicated AWS account in the Organization, Azure subscription or Google project | every other root's account input |
 | `dns/<cloud>` | the DNS zones under `infraweave-lab.weaveplatform.run` | the cloud deployments' zone inputs |
 | `workers-identity/<cloud>` | the CI identity the `workers-cloud` environment federates to | the `WORKERS_*` secrets |
-| `objectstore/<cloud>` | the bucket and the writer and deleter identities | the `OBJECTSTORE_*` secrets of `objectstore-cloud` |
-| `kek/<cloud>` | the KEK and signing keys | the `kek-cloud` environment's `INFRAWEAVE_TEST_*` secrets |
+| `objectstore-identity/<cloud>` | the fixture provisioner and the writer and deleter identities | the `LAB_FIXTURE_CONFIG_*` secrets of `objectstore-cloud` |
+| `kek-identity/<cloud>` | the provisioner and tester identities and their scoped permissions | the `LAB_FIXTURE_CONFIG_*` secrets of `kek-cloud` |
+| `objectstore/<cloud>` | the original bucket and writer and deleter identities | the inventory for legacy resource retirement |
+| `kek/<cloud>` | the original KEK and signing keys | the inventory for legacy resource retirement |
 
 ## Trigger and cadence
 
@@ -31,14 +33,24 @@ changes. The weekly and pre-release cloud suites depend on it.
 
 - **State.** `state/aws` creates the S3 bucket `infraweave-lab-tfstate`
   in `eu-north-1`, in the AWS management account: versioned,
-  encrypted, with public access blocked, and a policy that denies every
-  principal but the `infraweave-lab-operator` user and the
-  `admin_principal_arns` its `terraform.tfvars` names, and every request
-  without TLS. Each root's `s3` backend names that bucket, the key
+  encrypted, with public access blocked. The `infraweave-lab-operator`
+  user and the `admin_principal_arns` named in `terraform.tfvars` can
+  access standing state over TLS. Each one-time root's `s3` backend names
+  that bucket, the key
   `<root>/<cloud>/terraform.tfstate`, S3-native locking (`use_lockfile`),
   encryption and the profile `infraweave-lab`, so the backend signs in
   as the operator whatever credentials the root's provider uses. The
   Azure and Google roots keep their state in the same bucket.
+- **Run state.** Setting `run_state_github_oidc_provider_arn` in
+  `state/aws` enables the `infraweave-lab-run-state` role. The ARN must
+  name the management account's GitHub Actions OIDC provider. The role
+  trusts the immutable repository subject for `workers-cloud` by default.
+  Add `objectstore-cloud` and `kek-cloud` to `run_state_environments` as their
+  main-only rules and required reviewers are put in place. The role's
+  S3 permissions cover only `runs/`, including Terraform lockfiles and
+  private recovery data. Superseded versions under `runs/` expire after
+  seven days. Current recovery objects remain available until verified
+  teardown retires them.
 - **Order.** `state/aws` first; then `landing-zone`; then `dns/azure` and
   `dns/google`, then `dns/aws` with their name servers; then
   `workers-identity`, `objectstore` and `kek` in the account the landing
@@ -87,6 +99,11 @@ secret; their outputs are the next roots' `terraform.tfvars`, read with
 hand from `workers-identity`'s bounds (see
 `test/terraform/cloud/README.md`): `--check`
 checks it, and `bootstrap` never writes it.
+
+The `workers-cloud` environment's `WORKERS_RUN_STATE_ROLE` secret is the
+`run_state_role_arn` output from `state/aws`. Set it after applying the
+run-state role. The workflow uses it through the separate
+`worker-run-state` AWS profile.
 
 `--check` applies nothing. It lists, per environment, the mapped and
 manual secrets the environment lacks, and exits 1 when any is missing.
@@ -228,13 +245,14 @@ hand, as the runbook says.
 
 ## Cost and approval
 
-The standing resources: the state bucket, the DNS zones, the buckets and
-the keys. The maintainer confirms every apply.
+The protected suites provision buckets and keys per run. The state bucket
+and standing identities support repeated runs and recovery. Retiring the
+legacy billable resources requires the owner's approval and provider
+readback. The maintainer confirms every apply.
 
 ## Owning tickets
 
 - #1033: the `test/terraform/cloud` paths.
-- #1028: the cloud suites the one-time roots feed. It is frozen until
-  #1033 has landed and `main` is green. Where the cloud suites keep and
-  lock their run state, and the `kek-cloud` environment and its secrets,
-  are among its [open questions](managed-cloud-platform.md#open-questions-before-1028-starts).
+- #1028: the cloud suites the one-time roots feed. The
+  [cloud suite decisions](managed-cloud-platform.md#cloud-suite-decisions)
+  describe state locking and the `kek-cloud` environment.

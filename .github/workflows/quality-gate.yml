@@ -623,11 +623,6 @@ jobs:
         with:
           terraform_wrapper: false
           terraform_version: ${{ steps.pins.outputs.terraform }}
-      - name: Check the managed cloud coordinator with local fixtures
-        if: matrix.suite == 'policies'
-        run: |
-          python3 -m unittest discover -s test/terraform/lab -p test_cloudlab.py
-          python3 -m unittest discover -s test/terraform/lab -p test_onboard.py
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/infraweave-lab" ./tools/infraweave-lab
       - name: Prove Kubernetes ownership and readiness failure controls
@@ -1402,6 +1397,33 @@ jobs:
             fi
             rm -rf "$vcs"
           done <<< "$runs"
+          cloud_profiles="$RUNNER_TEMP/cloud-coverage"
+          mkdir -p "$cloud_profiles"
+          for suite in objectstore-cloud kek-cloud workers-aws workers-azure workers-google workers-multicloud; do
+            case "$suite" in
+              workers-*) clouds=("") ;;
+              *) clouds=(aws azure google) ;;
+            esac
+            for cloud in "${clouds[@]}"; do
+              artifact="cloud-coverage-$suite${cloud:+-$cloud}"
+              directory="$cloud_profiles/$suite/${cloud:-runtime}"
+              runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$artifact&per_page=30" \
+                --jq '.artifacts | sort_by(.created_at) | reverse | .[] | select(.expired == false) | .workflow_run |
+                      select(.head_branch == "main" and .head_repository_id == .repository_id) | .id' || true)
+              while read -r id; do
+                if [[ ! "$id" =~ ^[0-9]+$ ]]; then continue; fi
+                if gh run download "$id" --name "$artifact" --dir "$directory" &&
+                   revision=$(jq -er --arg s "$suite" --arg c "$cloud" \
+                     'select(.batch == $s and (.cloud // "") == $c and .passed and (.dirty | not)) |
+                      .revision | select(test("^[0-9a-f]{40}$"))' "$directory/evidence/result.json") &&
+                   git merge-base --is-ancestor "$revision" HEAD; then
+                  break
+                fi
+                rm -rf "$directory"
+              done <<< "$runs"
+            done
+          done
+          args+=(-cloud "$cloud_profiles")
           go run ./tools/lab-coverage -collect cover -profiles "$RUNNER_TEMP/coverage-baseline" "${args[@]}"
           go tool go-test-coverage --config=.testcoverage.yml
       - name: Upload coverage baseline

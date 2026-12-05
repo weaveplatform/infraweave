@@ -1,0 +1,257 @@
+name: Managed cloud worker suite
+
+on:
+  workflow_call:
+    inputs:
+      suite:
+        description: Managed cloud worker suite
+        required: true
+        type: string
+      candidate:
+        description: Exact commit built and exercised by this run
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: managed-cloud-workers-${{ inputs.suite }}
+  cancel-in-progress: false
+
+env:
+  GOWORK: 'off'
+
+jobs:
+  suite:
+    name: 'infraweave-lab ${{ inputs.suite }}'
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # The suite bounds allow an hour to provision and an hour to clean up.
+    timeout-minutes: 240
+    environment: workers-cloud
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    env:
+      SUITE: ${{ inputs.suite }}
+      AWS_INPUTS: ${{ secrets.WORKERS_AWS_INPUTS }}
+      AWS_ROLE: ${{ secrets.WORKERS_AWS_ROLE }}
+      AZURE_INPUTS: ${{ secrets.WORKERS_AZURE_INPUTS }}
+      AZURE_CLIENT: ${{ secrets.WORKERS_AZURE_CLIENT_ID }}
+      GOOGLE_INPUTS: ${{ secrets.WORKERS_GOOGLE_INPUTS }}
+      GOOGLE_PROVIDER: ${{ secrets.WORKERS_GOOGLE_WORKLOAD_IDENTITY_PROVIDER }}
+      INFRAWEAVE_LAB_RUN_STATE_PROFILE: worker-run-state
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.candidate }}
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+      - name: Restore the default branch's Go cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          revision: ${{ github.event.pull_request.base.sha || github.sha }}
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      - name: Read the pinned Terraform release
+        id: pins
+        run: |
+          version=$(sed -n '/^var Terraform = /,/^}/ s/.*Version: *"\([^"]*\)".*/\1/p' test/deps/tools.go)
+          test -n "$version"
+          echo "terraform=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+          terraform_version: ${{ steps.pins.outputs.terraform }}
+
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/infraweave-lab" ./tools/infraweave-lab
+
+      - name: Read the suite's clouds
+        id: clouds
+        run: |
+          set -euo pipefail
+          clouds=$("$RUNNER_TEMP/infraweave-lab" suite list | awk -v suite="$SUITE" '$1 == suite { gsub(",", " ", $NF); print $NF }')
+          test -n "$clouds"
+          echo "clouds=$clouds" >> "$GITHUB_OUTPUT"
+
+      - name: Verify the run state role is configured
+        env:
+          STATE_ROLE: ${{ secrets.WORKERS_RUN_STATE_ROLE }}
+        run: |
+          if [ -z "$STATE_ROLE" ]; then
+            echo "::error::workers-cloud is missing WORKERS_RUN_STATE_ROLE"
+            exit 1
+          fi
+      - name: Configure the separate run state profile
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          aws-profile: worker-run-state
+          role-to-assume: ${{ secrets.WORKERS_RUN_STATE_ROLE }}
+          aws-region: eu-north-1
+          role-duration-seconds: 14400
+          output-env-credentials: false
+          mask-aws-account-id: true
+
+      # Each sign-in runs only when its secret is set, so a missing one
+      # reaches preflight, which names it and fails the suite.
+      - name: AWS credentials
+        if: ${{ contains(steps.clouds.outputs.clouds, 'aws') && env.AWS_ROLE != '' }}
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.WORKERS_AWS_ROLE }}
+          aws-region: ${{ secrets.WORKERS_AWS_REGION }}
+          role-duration-seconds: 14400
+          mask-aws-account-id: true
+
+      - name: Azure sign-in
+        if: ${{ contains(steps.clouds.outputs.clouds, 'azure') && env.AZURE_CLIENT != '' }}
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.WORKERS_AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.WORKERS_AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.WORKERS_AZURE_SUBSCRIPTION_ID }}
+
+      # AKS clusters have no local account: Terraform and kubectl reach
+      # them with Entra ID tokens kubelogin mints. The Azure CLI's sign-in
+      # rests on one GitHub OIDC token that expires minutes after it is
+      # issued, so the CLI cannot mint a token for a new audience, such as
+      # the AKS server's, later in the suite. AAD_LOGIN_METHOD overrides
+      # the kubeconfigs' azurecli login with workloadidentity, in which
+      # kubelogin requests a fresh GitHub OIDC token for every Entra ID
+      # token; ARM_USE_OIDC does the same for the azurerm provider.
+      # The archive must match the SHA-256 pinned beside its version in
+      # .github/kubelogin-version, which deps-refresh.yml moves.
+      # ref: https://azure.github.io/kubelogin/concepts/login-modes/workloadidentity.html
+      - name: Install kubelogin
+        if: ${{ contains(steps.clouds.outputs.clouds, 'azure') }}
+        env:
+          AZURE_TENANT: ${{ secrets.WORKERS_AZURE_TENANT_ID }}
+        run: |
+          set -euo pipefail
+          read -r version sum < .github/kubelogin-version
+          archive="$RUNNER_TEMP/kubelogin.zip"
+          curl -fsSL --retry 5 --retry-all-errors -o "$archive" \
+            "https://github.com/Azure/kubelogin/releases/download/$version/kubelogin-linux-amd64.zip"
+          echo "$sum  $archive" | sha256sum -c -
+          unzip -q -j -d "$RUNNER_TEMP/kubelogin" "$archive" bin/linux_amd64/kubelogin
+          echo "$RUNNER_TEMP/kubelogin" >> "$GITHUB_PATH"
+          {
+            echo "AAD_LOGIN_METHOD=workloadidentity"
+            echo "AZURE_CLIENT_ID=$AZURE_CLIENT"
+            echo "AZURE_TENANT_ID=$AZURE_TENANT"
+            echo "ARM_USE_OIDC=true"
+            echo "ARM_CLIENT_ID=$AZURE_CLIENT"
+            echo "ARM_TENANT_ID=$AZURE_TENANT"
+          } >> "$GITHUB_ENV"
+
+      - name: Google credentials
+        if: ${{ contains(steps.clouds.outputs.clouds, 'google') && env.GOOGLE_PROVIDER != '' }}
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ secrets.WORKERS_GOOGLE_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.WORKERS_GOOGLE_SERVICE_ACCOUNT }}
+
+      # The coordinator's kubeconfig and the GKE deployment stage's
+      # Kubernetes and Helm providers mint each cluster token with this
+      # plugin, from the credentials above.
+      - name: Set up the GKE credential plugin
+        if: ${{ contains(steps.clouds.outputs.clouds, 'google') }}
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          install_components: gke-gcloud-auth-plugin
+
+      # The instrumented manifests belong to this run and exact checkout.
+      - name: Download the published worker artifacts and server image
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/workers-release"
+          revision=$(git rev-parse HEAD)
+          for artifact in worker-artifacts server-image; do
+            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "candidate-$artifact" --dir "$release/$artifact"
+            jq -e --arg revision "$revision" '.coverage and .revision == $revision' "$release/$artifact/$artifact.json" >/dev/null
+          done
+          echo "artifacts=$release/worker-artifacts/worker-artifacts.json" >> "$GITHUB_OUTPUT"
+          echo "server_image=$release/server-image/server-image.json" >> "$GITHUB_OUTPUT"
+
+      - name: Write the private cloud inputs
+        env:
+          CLOUDS: ${{ steps.clouds.outputs.clouds }}
+        run: |
+          set -euo pipefail
+          umask 077
+          inputs="$RUNNER_TEMP/workers-inputs"
+          mkdir -p "$inputs"
+          : > "$inputs/arguments"
+          for cloud in $CLOUDS; do
+            variable="$(echo "$cloud" | tr '[:lower:]' '[:upper:]')_INPUTS"
+            if [ -n "${!variable}" ]; then
+              printf '%s' "${!variable}" > "$inputs/$cloud.json"
+              echo "--cloud-inputs=$cloud=$inputs/$cloud.json" >> "$inputs/arguments"
+            fi
+          done
+
+      - name: Run the managed cloud worker suite
+        env:
+          ARTIFACTS: ${{ steps.release.outputs.artifacts }}
+          SERVER_IMAGE: ${{ steps.release.outputs.server_image }}
+        run: |
+          set -euo pipefail
+          mapfile -t inputs < "$RUNNER_TEMP/workers-inputs/arguments"
+          owner=$(printf '%s\n' "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$SUITE" | sha256sum | cut -c1-32)
+          owner="iw-lab-$owner"
+          printf 'Worker run owner %s at checkout %s\n' "$owner" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          "$RUNNER_TEMP/infraweave-lab" run "$SUITE" --fips --owner "$owner" \
+            --directory "$RUNNER_TEMP/infraweave-lab-workers" \
+            --worker-artifacts "$ARTIFACTS" --server-image "$SERVER_IMAGE" "${inputs[@]}"
+
+      # Cancellation or a failed run retries cleanup from the private journal.
+      - name: Verify every owned cloud's cleanup
+        if: always()
+        run: |
+          directory="$RUNNER_TEMP/infraweave-lab-workers"
+          if [ -f "$directory/deployment.json" ]; then
+            "$RUNNER_TEMP/infraweave-lab" down --directory "$directory"
+          fi
+
+      - name: Record the passing coverage revision
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/infraweave-lab-workers"
+          jq -e --arg revision "$(git rev-parse HEAD)" \
+            'select(.passed and (.dirty | not) and .revision == $revision) | {batch,revision,passed,dirty}' \
+            "$directory/result.json" > "$directory/evidence/result.json"
+
+      # Only the redacted evidence leaves the runner: journals, inputs, state
+      # and unredacted reports name the clouds' accounts.
+      - name: Retain redacted evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cloud-coverage-${{ inputs.suite }}
+          overwrite: true
+          path: |
+            ${{ runner.temp }}/infraweave-lab-workers/evidence
+            ${{ runner.temp }}/infraweave-lab-workers/coverage
+          if-no-files-found: ignore
+          retention-days: 7

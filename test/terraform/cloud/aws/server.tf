@@ -126,7 +126,7 @@ data "aws_iam_policy_document" "ecs_tasks_trust" {
 }
 
 # The execution role starts the containers: it writes their logs, and hands
-# the bootstrap container the master password and Dex its configuration.
+# the bootstrap container the database master password.
 # The images come from public registries, so it pulls with no grant.
 resource "aws_iam_role" "execution" {
   name                 = "${local.role_prefix}${local.name}-execution"
@@ -142,7 +142,7 @@ data "aws_iam_policy_document" "execution" {
   }
   statement {
     actions   = ["secretsmanager:GetSecretValue"]
-    resources = [aws_db_instance.platform.master_user_secret[0].secret_arn, aws_secretsmanager_secret.idp.arn]
+    resources = [aws_db_instance.platform.master_user_secret[0].secret_arn]
   }
 }
 
@@ -264,6 +264,7 @@ resource "aws_ecs_task_definition" "platform" {
       command   = ["--config", local.config_file]
       environment = [
         { name = "AWS_REGION", value = var.region },
+        { name = "GOCOVERDIR", value = "/tmp" },
       ]
       portMappings = [for p in values(local.ports) : { containerPort = p, protocol = "tcp" }]
       mountPoints = [

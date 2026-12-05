@@ -1,8 +1,11 @@
 terraform {
   required_version = ">= 1.16.0"
 
-  # The lab controller supplies an owner-private state path.
-  backend "local" {}
+  # infraweave-lab supplies the bucket, profile and run-specific key at init.
+  backend "s3" {
+    encrypt      = true
+    use_lockfile = true
+  }
 
   required_providers {
     aws = {

@@ -45,9 +45,9 @@ type fakeAccount struct {
 }
 
 type fakeOrg struct {
-	id, slug, provider string
-	enabled            bool
-	member, other      string
+	id, slug, name, provider string
+	enabled                  bool
+	member, other            string
 }
 
 type fakeKey struct {
@@ -271,7 +271,10 @@ func (f *fake) organizationCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.seq++
-	org := &fakeOrg{id: ulidOf("GRG", f.seq), slug: body.Slug, member: ulidOf("MEMBER", f.seq), other: ulidOf("THR", f.seq)}
+	org := &fakeOrg{
+		id: ulidOf("GRG", f.seq), slug: body.Slug, name: body.Name,
+		member: ulidOf("MEMBER", f.seq), other: ulidOf("THR", f.seq),
+	}
 	f.orgs[body.Slug] = org
 	f.addAccount(org, body.Account.Slug, f.preclaimed)
 	f.answer(w, http.StatusCreated, map[string]any{"id": org.id, "slug": org.slug, "name": body.Name, "createdAt": 1, "accounts": []any{}})
@@ -293,7 +296,7 @@ func (f *fake) organizationRead(w http.ResponseWriter, r *http.Request) {
 	case org == nil:
 		f.answer(w, http.StatusNotFound, map[string]string{"code": "not-found"})
 	default:
-		f.answer(w, http.StatusOK, map[string]any{"id": org.id, "slug": org.slug})
+		f.answer(w, http.StatusOK, map[string]any{"id": org.id, "slug": org.slug, "name": org.name})
 	}
 }
 

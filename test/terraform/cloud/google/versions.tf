@@ -12,8 +12,11 @@ terraform {
     }
   }
 
-  # cloudlab.py supplies an owner-private state path at init.
-  backend "local" {}
+  # infraweave-lab supplies the bucket, profile and run-specific key at init.
+  backend "s3" {
+    encrypt      = true
+    use_lockfile = true
+  }
 }
 
 provider "google" {

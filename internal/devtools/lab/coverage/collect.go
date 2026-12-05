@@ -118,6 +118,11 @@ func retained(key string, catalog *suite.Catalog) (bool, error) {
 	case "suite":
 		_, err := catalog.Suite(strings.TrimSuffix(name, ".out"))
 		return err == nil, nil
+	case "cloud":
+		suiteName, file, _ := strings.Cut(name, "/")
+		selected, err := catalog.Suite(suiteName)
+		_, ok := selected.Checks[strings.TrimSuffix(file, ".out")]
+		return err == nil && (ok || selected.Partition == "managed-cloud-workers" && file == "runtime.out"), nil
 	default:
 		return true, nil
 	}
@@ -228,6 +233,14 @@ func writeCounters(ctx context.Context, dir, out string, required bool) error {
 // Merge writes one profile for the coverage gate from every text profile
 // and raw counter directory under root.
 func Merge(ctx context.Context, root, out string) error {
+	p, err := mergedProfile(ctx, root, out)
+	if err != nil {
+		return err
+	}
+	return p.writeFile(out)
+}
+
+func mergedProfile(ctx context.Context, root, out string) (profile, error) {
 	p := profile{}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || path == out || strings.HasPrefix(d.Name(), ".") && path != root {
@@ -256,10 +269,10 @@ func Merge(ctx context.Context, root, out string) error {
 		return nil
 	})
 	if err != nil {
-		return fmt.Errorf("merge coverage: %w", err)
+		return nil, fmt.Errorf("merge coverage: %w", err)
 	}
 	if len(p) == 0 {
-		return fmt.Errorf("%w: no coverage data under %s", errProfile, root)
+		return nil, fmt.Errorf("%w: no coverage data under %s", errProfile, root)
 	}
-	return p.writeFile(out)
+	return p, nil
 }

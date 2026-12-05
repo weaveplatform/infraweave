@@ -1,7 +1,6 @@
 package suite_test
 
 import (
-	"encoding/json"
 	"errors"
 	"io/fs"
 	"path"
@@ -59,82 +58,29 @@ func TestUnitEverySuiteFileLoads(t *testing.T) {
 		t.Error("the embedded suite files differ from test/lab/suites")
 	}
 	for _, s := range embedded.Suites() {
-		if s.Kind == suite.KindPackages {
+		for _, r := range s.Roots {
+			if fi, err := fs.Stat(repofiles.FS(t, "."), r); err != nil || !fi.IsDir() {
+				t.Errorf("%s: root %s is no directory: %v", s.Name, r, err)
+			}
+		}
+		if s.Kind != suite.KindFeatures {
 			continue
 		}
 		if _, err := fs.Stat(repofiles.FS(t, "."), path.Join("test/acceptance", s.Features)); err != nil {
 			t.Errorf("%s: features %s: %v", s.Name, s.Features, err)
 		}
 		wantTarget := suite.TargetProcess
-		if s.Name == "deployed" {
+		if s.Name == "deployed" || s.Partition == "managed-cloud-workers" {
 			wantTarget = suite.TargetDeployed
 		}
 		if s.Target != wantTarget {
 			t.Errorf("%s: target %s; want %s", s.Name, s.Target, wantTarget)
 		}
-		for _, r := range s.Roots {
-			if fi, err := fs.Stat(repofiles.FS(t, "."), r); err != nil || !fi.IsDir() {
-				t.Errorf("%s: root %s is no directory: %v", s.Name, r, err)
-			}
-		}
 	}
 }
 
-// batch is one managed cloud suite definition used by the Python bridge.
-type batch struct {
-	Partition string          `json:"partition"`
-	Tags      string          `json:"tags"`
-	Features  string          `json:"features"`
-	Clouds    []string        `json:"clouds"`
-	HostCloud string          `json:"platform"`
-	Bounds    *map[string]int `json:"bounds"`
-}
-
-// Each batch of test/terraform/lab/batches has a suite of the same name
-// selecting the same scenarios with the same clouds and bounds, and every
-// partition has a suite that runs it.
-func TestUnitSuitesCoverEveryBatchAndPartition(t *testing.T) {
+func TestUnitSuitesCoverEveryPartition(t *testing.T) {
 	c := catalog(t)
-	paths, err := fs.Glob(repofiles.FS(t, "."), "test/terraform/lab/batches/*.json")
-	if err != nil || len(paths) == 0 {
-		t.Fatalf("no batches: %v", err)
-	}
-	keys := map[string]string{
-		"parallelism": "Parallelism", "ttl_minutes": "TTLMinutes", "vcpus": "VCPUs", "pool_capacity": "PoolCapacity",
-		"provision_seconds": "ProvisionSeconds", "readiness_seconds": "ReadinessSeconds", "cleanup_seconds": "CleanupSeconds",
-	}
-	for _, p := range paths {
-		name := strings.TrimSuffix(filepath.Base(p), ".json")
-		raw, err := repofiles.Read(t, p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var b batch
-		if err := json.Unmarshal(raw, &b); err != nil {
-			t.Fatalf("%s: %v", p, err)
-		}
-		s, err := c.Suite(name)
-		if err != nil {
-			t.Errorf("batch %s: %v", name, err)
-			continue
-		}
-		if s.Partition != b.Partition || s.Tags != b.Tags || s.Features != b.Features ||
-			!slices.Equal(s.Clouds, b.Clouds) || s.HostCloud != b.HostCloud || (s.Bounds == nil) != (b.Bounds == nil) {
-			t.Errorf("suite %s = %+v; batch %+v", name, s, b)
-		}
-		if b.Bounds != nil {
-			got := map[string]int{
-				"Parallelism": s.Bounds.Parallelism, "TTLMinutes": s.Bounds.TTLMinutes, "VCPUs": s.Bounds.VCPUs,
-				"PoolCapacity": s.Bounds.PoolCapacity, "ProvisionSeconds": s.Bounds.ProvisionSeconds,
-				"ReadinessSeconds": s.Bounds.ReadinessSeconds, "CleanupSeconds": s.Bounds.CleanupSeconds,
-			}
-			for k, v := range *b.Bounds {
-				if got[keys[k]] != v {
-					t.Errorf("suite %s bound %s = %d; batch %d", name, k, got[keys[k]], v)
-				}
-			}
-		}
-	}
 	for _, p := range c.Partitions().Placing() {
 		if !slices.ContainsFunc(c.Suites(), func(s suite.Suite) bool { return s.Partition == p.Name }) {
 			t.Errorf("no suite runs partition %s", p.Name)
@@ -213,7 +159,6 @@ bounds:
 `
 
 // A suite file that breaks the schema is refused, naming the file; the
-// cases follow test_cloudlab.py's test_definitions_are_immutable_and_bounded.
 func TestUnitInvalidSuitesAreRefused(t *testing.T) {
 	disk := onDisk(t)
 	valid := func(name, data string) fstest.MapFS {
@@ -246,8 +191,8 @@ func TestUnitInvalidSuitesAreRefused(t *testing.T) {
 		"multicloud-one":     strings.Replace(cloudSuite, "platform: aws", "platform: multicloud", 1),
 		"clouds-on-runner":   strings.Replace(cloudSuite, "platform: aws", "platform: dockerservices", 1),
 		"root-outside":       "target: process\nplatform: dockerservices\nroots: [deploy/terraform]\nfeatures: features\n",
-		"root-unclean":       "target: process\nplatform: dockerservices\nroots: [test/terraform/lab/../lab]\nfeatures: features\n",
-		"root-twice":         "target: process\nplatform: dockerservices\nroots: [test/terraform/lab, test/terraform/lab]\nfeatures: features\n",
+		"root-unclean":       "target: process\nplatform: dockerservices\nroots: [test/terraform/cloud/../cloud]\nfeatures: features\n",
+		"root-twice":         "target: process\nplatform: dockerservices\nroots: [test/terraform/cloud, test/terraform/cloud]\nfeatures: features\n",
 		"unknown-kind":       "kind: scripts\ntarget: process\nplatform: containers\nfeatures: features\n",
 		"packages-target":    "kind: packages\ntarget: process\nplatform: containers\n",
 		"packages-features":  "kind: packages\nplatform: containers\nfeatures: features\n",

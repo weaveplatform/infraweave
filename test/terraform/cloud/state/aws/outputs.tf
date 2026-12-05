@@ -6,3 +6,7 @@ output "bucket" {
 output "region" {
   value = var.region
 }
+output "run_state_role_arn" {
+  description = "The role the protected GitHub environments use for run state."
+  value       = one(aws_iam_role.run_state[*].arn)
+}

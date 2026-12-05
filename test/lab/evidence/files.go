@@ -12,8 +12,7 @@ import (
 // the run publishes.
 const Directory = "evidence"
 
-// PrivateFileLimit is the largest private input file ReadPrivate accepts,
-// matching cloudlab.py's SETUP_FILE_LIMIT.
+// PrivateFileLimit caps the private key and credentials input files.
 const PrivateFileLimit = 16384
 
 // ErrNotPrivate is returned for a private input that is not a private

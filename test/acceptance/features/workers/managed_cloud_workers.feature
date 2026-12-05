@@ -1,15 +1,9 @@
 @managed-cloud-workers @postgres @target:deployed
 Feature: Managed cloud worker hosting under one application control plane
-  A managed cloud batch of test/terraform/lab applies each selected cloud's
-  committed cluster and deployment roots under one owner and validates
-  their hosting outputs. These scenarios borrow that hosting without
-  replacement and drive the worker pool API of the batch's control plane:
-  the deployed server on a deployed target, or the current application on
-  the process target. They run only in a managed cloud batch; ordinary
-  partitions exclude them, and an absent or foreign workers manifest fails
-  the background rather than skipping. Every name a scenario creates
-  carries its prefix, and the accountAdmin key is space-admin on the account's top
-  space.
+  The managed worker suite provisions a cloud host and each selected
+  cloud's Kubernetes workers. The scenarios use the deployed server's
+  worker pool API and require the run's worker hosting manifest. Scenario
+  resources carry the scenario prefix and live inside the run space.
   ref: decision 0016
 
   Background:
@@ -39,3 +33,8 @@ Feature: Managed cloud worker hosting under one application control plane
   Scenario: The worker API refuses a malformed pool certificate request under the control plane
     When token "h" sends "POST /api/v1/worker-pools" with '{"name":"{prefix}Invalid","space":"{team}","certificateSigningRequest":"not-a-csr"}' through A
     Then it answers a 422 problem "validation-failed"
+
+  @op:workerPool @op:runTrigger @op:runConfirm @op:runLogs @op:stateDownloadUrl @case:success
+  Scenario: A tracked run executes inside each attached cloud's worker pool
+    Given the otherAccount key is exchanged through B for token "outside"
+    Then token "h" runs a tracked Terraform stack on each attached cloud pool, isolated from tenant "outside"

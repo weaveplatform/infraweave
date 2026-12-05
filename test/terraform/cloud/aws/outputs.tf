@@ -35,14 +35,12 @@ output "platform" {
       federation = aws_kms_key.federation.arn
     }
     log_group = aws_cloudwatch_log_group.server.name
-    # The OpenID Connect provider the organization signs in through.
-    idp = {
-      issuer = "https://${local.idp_domain}"
-    }
+    # The HTTPS issuer exposed by the runner for onboarding.
+    idp = { issuer = var.oidc_issuer }
   }
 
   # Each service is steady only once its tasks pass the health check.
-  depends_on = [aws_ecs_service.platform, aws_ecs_service.idp]
+  depends_on = [aws_ecs_service.platform]
 }
 
 # Every resource this root creates, and the zone it borrows, for cleanup's
@@ -62,18 +60,14 @@ locals {
       { kind = "ec2:security-group", id = aws_security_group.alb.arn },
       { kind = "ec2:security-group", id = aws_security_group.tasks.arn },
       { kind = "ec2:security-group", id = aws_security_group.database.arn },
-      { kind = "ec2:security-group", id = aws_security_group.idp.arn },
       { kind = "acm:certificate", id = aws_acm_certificate.platform.arn },
       { kind = "elasticloadbalancing:loadbalancer", id = aws_lb.platform.arn },
       { kind = "elasticloadbalancing:targetgroup", id = aws_lb_target_group.api.arn },
       { kind = "elasticloadbalancing:listener", id = aws_lb_listener.https.arn },
-      { kind = "elasticloadbalancing:targetgroup", id = aws_lb_target_group.idp.arn },
-      { kind = "elasticloadbalancing:listener-rule", id = aws_lb_listener_rule.idp.arn },
       { kind = "rds:db", id = aws_db_instance.platform.arn },
       { kind = "rds:subgrp", id = aws_db_subnet_group.platform.arn },
       { kind = "rds:pg", id = aws_db_parameter_group.platform.arn },
       { kind = "secretsmanager:secret", id = aws_db_instance.platform.master_user_secret[0].secret_arn },
-      { kind = "secretsmanager:secret", id = aws_secretsmanager_secret.idp.arn },
       { kind = "s3:bucket", id = aws_s3_bucket.objects.arn },
       { kind = "kms:key", id = aws_kms_key.kek.arn },
       { kind = "kms:key", id = aws_kms_key.signing.arn },
@@ -82,8 +76,6 @@ locals {
       { kind = "ecs:cluster", id = aws_ecs_cluster.platform.arn },
       { kind = "ecs:service", id = aws_ecs_service.platform.id },
       { kind = "ecs:task-definition", id = aws_ecs_task_definition.platform.arn },
-      { kind = "ecs:service", id = aws_ecs_service.idp.id },
-      { kind = "ecs:task-definition", id = aws_ecs_task_definition.idp.arn },
     ],
     [for s in concat(aws_subnet.public, aws_subnet.private) : { kind = "ec2:subnet", id = s.arn }],
   )
@@ -92,7 +84,6 @@ locals {
       { kind = "iam:role", id = aws_iam_role.execution.arn },
       { kind = "iam:role", id = aws_iam_role.task.arn },
       { kind = "route53:record", id = "${var.route53_zone_id}/${aws_route53_record.platform.fqdn}/A" },
-      { kind = "route53:record", id = "${var.route53_zone_id}/${aws_route53_record.idp.fqdn}/A" },
     ],
     [for r in aws_route53_record.validation : { kind = "route53:record", id = "${var.route53_zone_id}/${r.fqdn}/${r.type}" }],
   )

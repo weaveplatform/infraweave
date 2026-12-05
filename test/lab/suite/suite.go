@@ -36,10 +36,12 @@ const (
 	// KindPackages runs the TestAcc tests beside the code: every one but
 	// TestAccFeatures, which runs the features.
 	KindPackages Kind = "packages"
+	// KindCloudChecks selects the TestE2E package tests and identities for a cloud fixture.
+	KindCloudChecks Kind = "cloud-checks"
 )
 
 // Kinds are the suite kinds a suite file may name.
-var Kinds = []Kind{KindFeatures, KindPackages}
+var Kinds = []Kind{KindFeatures, KindPackages, KindCloudChecks}
 
 // Clouds are the managed clouds a suite may select, in the order the lab
 // provisions them.
@@ -117,8 +119,17 @@ type Suite struct {
 	// Optional names the providers whose missing prerequisites skip their
 	// run, reported as skipped; every other provider is required.
 	Optional []string `yaml:"optional,omitempty"`
+	// Checks names the package tests, fixture outputs and test principals.
+	Checks map[string]CloudChecks `yaml:"checks,omitempty"`
 	// Digest is the SHA-256 of the file, which a deployment journal records.
 	Digest string `yaml:"-"`
+}
+
+// CloudChecks declares the exact Go tests a fixture supplies for a cloud.
+type CloudChecks struct {
+	Packages   map[string][]string `yaml:"packages"`
+	Outputs    []string            `yaml:"outputs"`
+	Identities []string            `yaml:"identities"`
 }
 
 // Bounds are the resource, cost and time limits of a managed cloud suite.
@@ -140,8 +151,7 @@ type Limit struct {
 	selected func(*Bounds) int
 }
 
-// Limits cap what a reviewer approves before billable provisioning; each
-// range matches test/terraform/lab/cloudlab.py's BOUND_LIMITS.
+// Limits cap what a reviewer approves before billable provisioning.
 var Limits = []Limit{
 	{"parallelism", 1, 3, func(b *Bounds) int { return b.Parallelism }},
 	{"ttlMinutes", 30, 720, func(b *Bounds) int { return b.TTLMinutes }},
@@ -158,6 +168,9 @@ var ErrInvalidSuite = errors.New("invalid suite")
 var (
 	suiteName    = regexp.MustCompile(`^[a-z0-9-]+$`)
 	providerName = regexp.MustCompile(`^[a-z0-9]+$`)
+	checkPackage = regexp.MustCompile(`^(objectstore|crypt)/[a-z0-9/]+$`)
+	checkName    = regexp.MustCompile(`^TestE2E[A-Za-z0-9]+$`)
+	checkOutput  = regexp.MustCompile(`^[A-Z0-9_]+$`)
 )
 
 // PlatformCloud is the cloud that hosts the platform: HostCloud, or the
@@ -210,8 +223,14 @@ func (s Suite) validate(partitions []string) error {
 	if !slices.Contains(Kinds, s.Kind) {
 		return fmt.Errorf("%w: kind %q is not a suite kind", ErrInvalidSuite, s.Kind)
 	}
-	if s.Kind == KindPackages {
+	switch s.Kind {
+	case KindCloudChecks:
+		return s.validateCloudChecks()
+	case KindPackages:
 		return s.validatePackages()
+	}
+	if len(s.Checks) != 0 {
+		return fmt.Errorf("%w: package checks require kind %s", ErrInvalidSuite, KindCloudChecks)
 	}
 	if s.Target != TargetProcess && s.Target != TargetDeployed {
 		return fmt.Errorf("%w: target %q is neither %s nor %s", ErrInvalidSuite, s.Target, TargetProcess, TargetDeployed)
@@ -240,8 +259,46 @@ func (s Suite) validate(partitions []string) error {
 // root or cloud selects them.
 func (s Suite) validatePackages() error {
 	if s.Platform != PlatformContainers || s.Target != "" || s.Partition != "" || s.Tags != "" || s.Features != "" ||
-		len(s.Roots) > 0 || len(s.Clouds) > 0 || s.HostCloud != "" || s.Bounds != nil || len(s.Optional) > 0 {
+		len(s.Roots) > 0 || len(s.Clouds) > 0 || s.HostCloud != "" || s.Bounds != nil || len(s.Optional) > 0 || len(s.Checks) > 0 {
 		return fmt.Errorf("%w: a suite of kind %s names platform %s and nothing else", ErrInvalidSuite, KindPackages, PlatformContainers)
+	}
+	return nil
+}
+
+func (s Suite) validateCloudChecks() error {
+	if s.Platform != PlatformMulticloud || s.Target != "" || s.Partition != "" || s.Tags != "" || s.Features != "" ||
+		s.HostCloud != "" || s.Bounds != nil || len(s.Optional) != 0 || len(s.Roots) == 0 ||
+		!slices.Equal(s.Clouds, Clouds) || len(s.Checks) != len(s.Clouds) {
+		return fmt.Errorf("%w: a cloud checks suite names its roots and checks for every cloud", ErrInvalidSuite)
+	}
+	if err := s.validateRoots(); err != nil {
+		return err
+	}
+	for _, cloud := range s.Clouds {
+		if err := s.Checks[cloud].validate(); err != nil {
+			return fmt.Errorf("%s: %w", cloud, err)
+		}
+	}
+	return nil
+}
+
+func (c CloudChecks) validate() error {
+	if len(c.Identities) == 0 || len(c.Outputs) == 0 || len(c.Packages) == 0 {
+		return fmt.Errorf("%w: checks need identities, fixture outputs and packages", ErrInvalidSuite)
+	}
+	if err := distinct("test identity", c.Identities, providerName); err != nil {
+		return err
+	}
+	if err := distinct("fixture output", c.Outputs, checkOutput); err != nil {
+		return err
+	}
+	for pkg, tests := range c.Packages {
+		if !checkPackage.MatchString(pkg) || path.Clean(pkg) != pkg || len(tests) == 0 {
+			return fmt.Errorf("%w: invalid cloud test package %q", ErrInvalidSuite, pkg)
+		}
+		if err := distinct("Go test", tests, checkName); err != nil {
+			return fmt.Errorf("%s: %w", pkg, err)
+		}
 	}
 	return nil
 }
@@ -282,8 +339,7 @@ func (s Suite) validatePlatform() error {
 	return nil
 }
 
-// validateClouds holds a managed cloud suite to cloudlab.py's definition
-// rules: distinct known clouds, every bound within its limit, no more
+// validateClouds checks distinct known clouds, every bound within its limit, no more
 // parallelism than clouds, and a platform cloud among them.
 func (s Suite) validateClouds() error {
 	if len(s.Clouds) == 0 {

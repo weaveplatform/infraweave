@@ -25,6 +25,9 @@ const Schema = 1
 // a local platform's journal has no kind.
 const KindManagedCloudWorkers = "managed-cloud-workers"
 
+// KindCloudFixture marks a per-run object-store or KEK and signer deployment.
+const KindCloudFixture = "cloud-fixture"
+
 // OwnerLabel is the label, or the annotation, that names a resource's owner
 // on Docker, Kubernetes and every cloud but Google.
 const OwnerLabel = "io.infraweave.lab.owner"
@@ -72,20 +75,34 @@ type Deployment struct {
 	// Suite is the suite name; the journal calls it the batch.
 	Suite     string `json:"batch"`
 	Terraform string `json:"terraform"`
+	// Revision identifies the checkout needed for Terraform recovery.
+	Revision string `json:"revision,omitempty"`
 	// DefinitionSHA256 is the suite file's digest.
-	DefinitionSHA256 string `json:"definitionSHA256,omitempty"` //nolint:tagliatelle // cloudlab.py's journal key
+	DefinitionSHA256 string `json:"definitionSHA256,omitempty"` //nolint:tagliatelle // stable journal key
 	Parallelism      int    `json:"parallelism,omitempty"`
 	CleanupSeconds   int    `json:"cleanupSeconds,omitempty"`
+	// RuntimeCoverage identifies runs started with instrumented preview images.
+	RuntimeCoverage bool `json:"runtimeCoverage,omitempty"`
 	// ExpiresAt is in UTC, to the second.
 	ExpiresAt time.Time         `json:"expiresAt,omitzero"`
 	Platform  string            `json:"platform,omitempty"`
 	Provider  string            `json:"provider,omitempty"`
 	Clouds    map[string]*Cloud `json:"clouds,omitempty"`
+	// State binds a runner's receipt to the bucket and region it used.
+	State *StateLocation `json:"state,omitempty"`
+	// TeardownVerified allows retirement to resume after a runner failure.
+	TeardownVerified bool `json:"teardownVerified,omitempty"`
+}
+
+// StateLocation identifies the remote backend without recording credentials.
+type StateLocation struct {
+	Bucket string `json:"bucket"`
+	Region string `json:"region"`
 }
 
 // Cloud is one cloud's entry in a managed cloud journal. The stage values
-// are pending, applying or applied; the opaque sections are written by the
-// stages that own them and read back by cleanup.
+// track apply and teardown. The opaque sections are written by the stages
+// that own them and read back by cleanup.
 type Cloud struct {
 	Root              string            `json:"root"`
 	Stages            map[string]string `json:"stages"`
@@ -96,19 +113,21 @@ type Cloud struct {
 	PlatformInventory []json.RawMessage `json:"platformInventory,omitempty"`
 	Onboarding        json.RawMessage   `json:"onboarding,omitempty"`
 	Setup             json.RawMessage   `json:"setup,omitempty"`
+	Controller        json.RawMessage   `json:"controller,omitempty"`
 }
 
 // Redactor redacts the account identifiers of every cloud of d.
 func (d *Deployment) Redactor() *evidence.Redactor {
 	r := &evidence.Redactor{}
 	for _, c := range d.Clouds {
-		r.Identifiers(c.Identifiers)
+		if c != nil {
+			r.Identifiers(c.Identifiers)
+		}
 	}
 	return r
 }
 
-// Ownership is what every owned resource of a managed cloud suite carries,
-// cloudlab.py's ownership.
+// Ownership is what every owned resource of a managed cloud suite carries.
 type Ownership struct {
 	Owner     string            `json:"owner"`
 	Suite     string            `json:"batch"`
@@ -226,8 +245,7 @@ func (j *Journal) Stage(cloud, stage, status string, change func(*Cloud)) error 
 	})
 }
 
-// MarshalJSON writes an empty object or list for each section not yet set,
-// as cloudlab.py's journal starts every cloud.
+// MarshalJSON writes an empty object or list for each section not yet set.
 func (c Cloud) MarshalJSON() ([]byte, error) {
 	type plain Cloud
 	p := plain(c)

@@ -20,12 +20,10 @@ output "platform" {
       worker   = "${local.public_url}/worker/v1"
       state    = "${local.public_url}/state/v1"
     }
-    # The OpenID Connect provider the organization signs in through.
-    idp = {
-      issuer = "https://${local.idp_domain}"
-    }
-    # The A records of domain_name and idp.<domain_name> must hold this
-    # address before the certificate provisions.
+    # The HTTPS issuer exposed by the runner for onboarding.
+    idp = { issuer = var.oidc_issuer }
+    # The domain_name A record must hold this address before the
+    # certificate provisions.
     domain_name      = var.domain_name
     load_balancer_ip = google_compute_global_address.platform.address
 
@@ -73,10 +71,6 @@ output "inventory" {
       { kind = "sql-instance", id = "projects/${var.project_id}/instances/${google_sql_database_instance.platform.name}" },
       { kind = "artifact-registry-repository", id = google_artifact_registry_repository.ghcr.id },
       { kind = "secret", id = "secrets/${google_secret_manager_secret.config.secret_id}" },
-      { kind = "secret", id = "secrets/${google_secret_manager_secret.idp.secret_id}" },
-      { kind = "cloud-run-service", id = google_cloud_run_v2_service.idp.id },
-      { kind = "network-endpoint-group", id = google_compute_region_network_endpoint_group.idp.id },
-      { kind = "backend-service", id = google_compute_backend_service.idp.id },
       { kind = "cloud-run-service", id = google_cloud_run_v2_service.platform.id },
       { kind = "network-endpoint-group", id = google_compute_region_network_endpoint_group.platform.id },
       { kind = "backend-service", id = google_compute_backend_service.platform.id },
@@ -113,7 +107,7 @@ output "inventory" {
       owner     = var.ownership.owner
       lifecycle = "external"
     }],
-    [for a in concat(google_service_account.platform, google_service_account.idp) : {
+    [for a in google_service_account.platform : {
       kind      = "service-account"
       id        = a.id
       scope     = "projects/${var.project_id}"
@@ -121,7 +115,7 @@ output "inventory" {
       owner     = var.ownership.owner
       lifecycle = "deployment"
     }],
-    [for a in concat(data.google_service_account.platform, data.google_service_account.idp) : {
+    [for a in data.google_service_account.platform : {
       kind      = "service-account"
       id        = a.id
       scope     = "projects/${var.project_id}"
@@ -129,7 +123,7 @@ output "inventory" {
       owner     = var.ownership.owner
       lifecycle = "external"
     }],
-    [for r in concat(google_dns_record_set.platform, google_dns_record_set.idp) : {
+    [for r in google_dns_record_set.platform : {
       kind      = "dns-record"
       id        = r.id
       scope     = "projects/${var.project_id}"

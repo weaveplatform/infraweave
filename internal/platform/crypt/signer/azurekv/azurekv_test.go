@@ -157,7 +157,7 @@ func TestUnitAzureKV(t *testing.T) {
 func TestUnitAzureKVRecorded(t *testing.T) {
 	raw, err := repofiles.Read(t, "internal/platform/crypt/signer/azurekv/"+fixture)
 	if errors.Is(err, os.ErrNotExist) {
-		t.Skipf("%s is not recorded yet: run TestAccAzureKVLive with %s=1", fixture, RecordEnv)
+		t.Skipf("%s is not recorded yet: run TestE2EAzureKVLive with %s=1", fixture, RecordEnv)
 	}
 	var exchanges []kektest.Exchange
 	if err := json.Unmarshal(raw, &exchanges); err != nil || len(exchanges) == 0 {
@@ -252,13 +252,13 @@ func TestUnitAzureKVUnreachable(t *testing.T) {
 	}
 }
 
-// TestAccAzureKVLive runs the contract against Key Vault with azidentity's
+// TestE2EAzureKVLive runs the contract against Key Vault with azidentity's
 // default chain, and with RecordEnv=1 records the fixture
 // TestUnitAzureKVRecorded replays.
-func TestAccAzureKVLive(t *testing.T) {
+func TestE2EAzureKVLive(t *testing.T) {
 	key := os.Getenv(KeyEnv)
 	if key == "" {
-		t.Skipf("%s is not set: no Key Vault signing key to test against", KeyEnv)
+		t.Fatalf("%s is not set: no Key Vault signing key to test against", KeyEnv)
 	}
 	var o azurekv.Options
 	if os.Getenv(RecordEnv) == "1" {
@@ -284,14 +284,14 @@ func TestAccAzureKVLive(t *testing.T) {
 	signertest.Contract(t, s, signer.ES256, "azurekv:"+key)
 }
 
-// TestAccAzureKVLiveRSA runs the contract against Key Vault's RSA key with
+// TestE2EAzureKVLiveRSA runs the contract against Key Vault's RSA key with
 // azidentity's default chain, under RS256 and PS256.
-func TestAccAzureKVLiveRSA(t *testing.T) {
+func TestE2EAzureKVLiveRSA(t *testing.T) {
 	key := os.Getenv(RSAKeyEnv)
 	for _, alg := range []jose.SignatureAlgorithm{signer.RS256, signer.PS256} {
 		t.Run(string(alg), func(t *testing.T) {
 			if key == "" {
-				t.Skipf("%s is not set: no Key Vault RSA key to sign %s with", RSAKeyEnv, alg)
+				t.Fatalf("%s is not set: no Key Vault RSA key to sign %s with", RSAKeyEnv, alg)
 			}
 			s, err := azurekv.New(t.Context(), key, alg, azurekv.Options{})
 			if err != nil {

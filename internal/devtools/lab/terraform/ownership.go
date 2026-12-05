@@ -81,9 +81,14 @@ func ManagedResources(module map[string]any) []Resource {
 // faulty root can misstate, while tags and labels are what Terraform
 // applied.
 func (s *Stage) VerifyStateOwner(ctx context.Context, owner string) error {
+	_, err := s.verifiedState(ctx, owner)
+	return err
+}
+
+func (s *Stage) verifiedState(ctx context.Context, owner string) ([]Resource, error) {
 	out, err := s.run(ctx, s.timeout(), true, "show", "-no-color", "-json")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var shown struct {
 		Values struct {
@@ -91,7 +96,7 @@ func (s *Stage) VerifyStateOwner(ctx context.Context, owner string) error {
 		} `json:"values"`
 	}
 	if err := json.Unmarshal(out, &shown); err != nil {
-		return fmt.Errorf("terraform show of %s %s: %w", s.where(), s.name(), err)
+		return nil, fmt.Errorf("terraform show of %s %s: %w", s.where(), s.name(), err)
 	}
 	foreign := func(o string) error {
 		if o != owner {
@@ -99,10 +104,11 @@ func (s *Stage) VerifyStateOwner(ctx context.Context, owner string) error {
 		}
 		return nil
 	}
-	for _, r := range ManagedResources(shown.Values.RootModule) {
+	resources := ManagedResources(shown.Values.RootModule)
+	for _, r := range resources {
 		for _, o := range StateOwners(r.Values) {
 			if err := foreign(o); err != nil {
-				return err
+				return nil, err
 			}
 		}
 		if slices.Contains(dockerTypes, r.Type) {
@@ -115,11 +121,14 @@ func (s *Stage) VerifyStateOwner(ctx context.Context, owner string) error {
 				}
 			}
 			if err := foreign(labelled); err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
-	return s.variablesOwner(owner)
+	if err := s.variablesOwner(owner); err != nil {
+		return nil, err
+	}
+	return resources, nil
 }
 
 // variablesOwner refuses a variables file that names no owner, or another.
@@ -127,15 +136,20 @@ func (s *Stage) variablesOwner(owner string) error {
 	if _, err := os.Stat(s.path(VariablesFile)); errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
+	raw, err := os.ReadFile(s.path(VariablesFile))
+	if err != nil {
+		return fmt.Errorf("terraform variables: %w", err)
+	}
+	return CheckVariablesOwner(raw, owner)
+}
+
+// CheckVariablesOwner verifies the owner in a root's Terraform variables.
+func CheckVariablesOwner(raw []byte, owner string) error {
 	var variables struct {
 		Owner     *string `json:"owner"`
 		Ownership *struct {
 			Owner *string `json:"owner"`
 		} `json:"ownership"`
-	}
-	raw, err := os.ReadFile(s.path(VariablesFile))
-	if err != nil {
-		return fmt.Errorf("terraform variables: %w", err)
 	}
 	if err := json.Unmarshal(raw, &variables); err != nil {
 		return fmt.Errorf("terraform variables: %w", err)

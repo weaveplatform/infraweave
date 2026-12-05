@@ -37,8 +37,7 @@ locals {
   stage_roles    = "${local.iam}:role${var.iam_path}${var.name_prefix}*"
   stage_policies = "${local.iam}:policy${var.iam_path}${var.name_prefix}*"
 
-  # OWNER_LABEL in test/terraform/lab/cloudlab.py; cleanup's tag search
-  # finds what carries it.
+  # Find owned resources by this tag during the cleanup readback.
   owner_tag = "io.infraweave.lab.owner"
 
   # AWS managed policies a stage role may attach: the EKS cluster, Auto Mode
@@ -181,7 +180,7 @@ data "aws_iam_policy_document" "inventory" {
   }
 
   # Running On-Demand Standard instance vCPUs and EKS clusters per Region,
-  # the two quotas cloudlab.py's verify_quota reads.
+  # both of which the worker suite checks in preflight.
   statement {
     sid     = "ReadQuotas"
     actions = ["servicequotas:GetServiceQuota"]

@@ -107,19 +107,19 @@ The coordinator sets:
 - `server`: the platform's public origin, trusted through the system roots.
 - Each Managed pool's `account` and `space`: the ID of the account onboarding
   creates, which the controller compares with its management key's account,
-  and that account's top space by slug.
+  and the ID of the run space.
 - `module_revision`: this checkout's `HEAD` commit.
 - `artifacts`: `revision`, `controller_image`, `bootstrap_image`,
   `runner_images` and `chart` of the `worker-artifacts.json` that
-  `cloudlab.py --artifacts` names: a release's asset
+  `infraweave-lab run --worker-artifacts` names: a release's asset
   (`gh release download v<version> --pattern worker-artifacts.json`), or the
   `worker-artifacts` artifact of a `worker-artifacts.yml` run on `main`.
   `managed-cloud-workers.yml` downloads the run of the checkout's commit, or
   the latest successful one.
 
 So the file holds only what stays fixed across commits and publishes: the
-account, sizes and names. When this cloud hosts the batch's platform, the
-file adds the `platform` section the [lab README](../../../lab/README.md#inputs-and-stage-interface)
+account, sizes and names. When this cloud hosts the suite's platform, the
+file adds the `platform` section the [managed cloud runbook](../../../../../docs/testing/managed-cloud-platform.md#private-inputs)
 shows.
 
 `kubernetes_version` is an AKS minor the location supports
@@ -142,7 +142,7 @@ The deployment stage consumes a namespace and Secrets that already exist;
 it never reads Secret data or generates a key. With a `setup` section in the
 inputs, the coordinator creates them between the stages, through a private
 kubeconfig whose user runs kubelogin, and removes them before destroying the
-cluster, as the [lab README](../../../lab/README.md#setup-between-the-stages)
+cluster, as the [managed cloud runbook](../../../../../docs/testing/managed-cloud-platform.md#cleanup-and-readback)
 describes. Each Managed pool gets a fresh P-256 key in its `credentials_ref`
 Secret; the controller registers its public half, and the
 `management_credentials_ref` Secret holds the worker-pool-controller key
@@ -166,17 +166,19 @@ kubectl -n iw-workers create secret generic deploy-credentials --from-file=priva
 The coordinator runs both stages under one owner:
 
 ```sh
-python3 test/terraform/lab/cloudlab.py run --suite workers-azure --fips \
-  --helper /private/tmp/infraweave-lab --directory /private/tmp/new-aks-batch \
-  --artifacts /private/tmp/worker-artifacts.json --server-image "$server_image" \
-  --inputs azure=/private/tmp/azure.json
+infraweave-lab run workers-azure --fips --directory /private/tmp/new-aks-run \
+  --worker-artifacts /private/tmp/worker-artifacts.json \
+  --server-image /private/tmp/server-image.json \
+  --cloud-inputs azure=/private/tmp/azure.json
 ```
 
 By hand, each stage takes the same sequence with its own private paths:
 
 ```sh
 terraform -chdir=test/terraform/cloud/workers/azure/cluster init -input=false -lockfile=readonly \
-  -backend-config=path="$private/cluster.tfstate"
+  -backend-config=bucket="$state_bucket" -backend-config=region="$state_region" \
+  -backend-config=profile="$state_profile" -backend-config=key="runs/$owner/azure/cluster/terraform.tfstate" \
+  -backend-config=encrypt=true -backend-config=use_lockfile=true
 terraform -chdir=test/terraform/cloud/workers/azure/cluster plan -input=false \
   -var-file="$private/cluster.tfvars.json" -out="$private/cluster.tfplan"
 terraform -chdir=test/terraform/cloud/workers/azure/cluster apply -input=false "$private/cluster.tfplan"

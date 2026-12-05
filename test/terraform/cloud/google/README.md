@@ -16,9 +16,8 @@ the same project never collide.
 | Component | Resources |
 |---|---|
 | Network | A VPC and subnet with Private Google Access; Cloud Run reaches it through Direct VPC egress, for private ranges only. Private services access (a reserved `/20` and the Service Networking peering) holds Cloud SQL's private IP. |
-| Load balancer | A global external Application Load Balancer (`EXTERNAL_MANAGED`): a global address, a forwarding rule on 443, a target HTTPS proxy with a Google-managed certificate for `domain_name` and `idp.<domain_name>`, a URL map whose host rule sends `idp.<domain_name>` to the identity provider and every other host to the server, and a backend service on a serverless NEG to each Cloud Run service. With `dns_managed_zone`, both names' A records in that Cloud DNS zone. |
+| Load balancer | A global external Application Load Balancer (`EXTERNAL_MANAGED`): a global address, a forwarding rule on 443, a target HTTPS proxy with a Google-managed certificate for `domain_name`, and a backend service on a serverless NEG to the Cloud Run service. With `dns_managed_zone`, the domain's A record is in that Cloud DNS zone. |
 | Cloud Run | A service running `infraweave all`, reachable only through the load balancer, its run.app URL disabled. CPU is always allocated and the instance count is fixed at two, because the scheduler runs in the background of each instance. |
-| Identity provider | A second Cloud Run service running Dex (`idp_image`), behind the same load balancer, at exactly one instance, since Dex keeps codes in memory. Its own service account reads only its configuration, a Secret Manager secret mounted as the file Dex serves, which holds the client secret and the user's bcrypt hash. |
 | Artifact Registry | A remote Docker repository proxying `https://ghcr.io`, since Cloud Run cannot pull from GHCR. Cloud Run pulls the pinned digest through it. |
 | Cloud SQL | PostgreSQL 18, Enterprise edition, zonal, private IP only, TLS required, IAM database authentication on. The database `infraweave` and the service account's IAM user, a member of `cloudsqlsuperuser`. |
 | GCS | A bucket with uniform access and public access prevention, emptied on destroy. |
@@ -58,8 +57,7 @@ Its entrypoint must be `infraweave all`. `image` is the `image` field of
 for `ghcr.io/weaveplatform/infraweave`: a release's asset
 (`gh release download v<version> --pattern server-image.json`), or the
 `server-image` artifact of a dispatch on `main`, which publishes main's
-head. In a managed cloud worker batch the lab coordinator sets `image` from
-`cloudlab.py --server-image`, so the batch's inputs file leaves it out.
+head. The lab coordinator supplies `image` for the run.
 
 ## Variables
 
@@ -67,14 +65,13 @@ head. In a managed cloud worker batch the lab coordinator sets `image` from
 |---|---|---|
 | `project_id` | | `landing-zone/google`'s `project_id` |
 | `region` | `us-central1` | every regional resource |
-| `ownership` | | `{owner, batch, expires_at, labels}`, which `cloudlab.py` supplies to every stage |
+| `ownership` | | `{owner, batch, expires_at, labels}`, supplied by the lab run |
 | `image` | | the digest-pinned GHCR image |
 | `domain_name` | | the lab domain, `server.public_url`'s host |
-| `dns_managed_zone` | `null` | a Cloud DNS zone in the project holding `domain_name`, `dns/google`'s `dns_managed_zone`; null leaves both A records to you |
-| `idp_image` | | Dex on GHCR pinned by digest: `test/deps/images.go`'s `ImageDex` |
-| `idp` | | `{client_id, client_secret, user_email, user_password_bcrypt}`, sensitive, which `cloudlab.py` generates per batch: Dex's one client, whose redirect URI is `<public_url>/auth/oidc/callback`, and its one static user |
+| `dns_managed_zone` | `null` | a Cloud DNS zone in the project holding `domain_name`, `dns/google`'s `dns_managed_zone`; null leaves the A record to you |
+| `oidc_issuer` | | Public HTTPS origin of the runner's Dex tunnel. The runner configures Dex with the redirect URI `<public_url>/auth/oidc/callback` |
 | `operator_keys` | `[]` | `auth.operator.keys`: `{id, secret_sha256}` |
-| `service_accounts` | `null` | `{platform, idp}` emails, `workers-identity/google`'s `platform_service_accounts`, when its CI service account applies the root; they hold one batch's platform at a time. Null makes both accounts here |
+| `service_accounts` | `null` | `{platform}`, the server's service account email from `workers-identity/google`'s `platform_service_accounts` when the CI identity applies the root. Null creates the account here |
 | `network` | `null` | `{network, subnetwork}`, `workers-identity/google`'s `platform_network`: a network that outlives the root, behind a private services peering. Cloud Run keeps a deleted service's egress addresses reserved in its subnet for one to two hours, so a lab batch passes it for its cleanup to finish. Null makes a network here |
 | `subnet_cidr` | `10.20.0.0/24` | the Direct VPC egress subnet, `/26` or larger, when `network` is null |
 | `database_tier` | `db-custom-1-3840` | the Cloud SQL machine type |
@@ -97,7 +94,7 @@ the owner search would never read the batch absent.
   name, private IP, name and user, and the `network` and `subnetwork`.
   Worker clusters reach `public_url` and trust it through the system roots.
 - `inventory`: `{kind, id, scope, owned, owner, lifecycle}` for every
-  resource, as `cloudlab.py` reads inventories; each `id` is a suffix of
+  resource. Each `id` is a suffix of
   the resource's Cloud Asset Inventory name. The key ring is listed
   `owned = false`, `lifecycle = "external"`: Cloud KMS never deletes one.
 
@@ -111,10 +108,9 @@ terraform apply lab.tfplan
 terraform output platform
 ```
 
-The certificate provisions only once the A records of `domain_name` and
-`idp.<domain_name>` hold `load_balancer_ip`; without `dns_managed_zone`,
-create both after the first apply. Until the certificate is `ACTIVE`,
-HTTPS to either name fails.
+The certificate provisions once the A record of `domain_name` holds
+`load_balancer_ip`. Without `dns_managed_zone`, create the record after
+the first apply. HTTPS to the domain works once the certificate is `ACTIVE`.
 
 ### Time and cost
 

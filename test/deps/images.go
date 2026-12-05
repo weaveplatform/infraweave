@@ -63,8 +63,8 @@ const (
 	ImageOAuth2Mock = "ghcr.io/navikt/mock-oauth2-server:7.0.1@sha256:eb07a0a65007c34c40c7b849592a47e6299128a514a5c6c582a53451cc6e3390"
 	// ImageDex is the OpenID Connect provider each cloud lab platform runs
 	// beside the server, so its organization signs in through a real
-	// provider at a public address. cloudlab.py passes it to the platform
-	// roots as idp_image.
+	// provider at a public address. Worker suites expose that runner's
+	// issuer through the run's HTTPS tunnel.
 	ImageDex = "ghcr.io/dexidp/dex:v2.46.1@sha256:65b72ca0f4b0bf6d4ada84ec21da8851782563404ac7b8f926923d27ceced9ab"
 	// ImageMoto is the AWS emulator whose KMS the awskms KEK provider's
 	// suite runs against. LocalStack's image needs a licence token to

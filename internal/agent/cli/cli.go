@@ -154,6 +154,11 @@ func runnerCmd(doer func(*x509.CertPool) wire.HttpRequestDoer, paths bootstrap.P
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// NewLogger fails only on settings LogDefaults does not have.
 			log, _, _ := observe.NewLogger(cmd.OutOrStdout(), observe.LogDefaults(), "runner")
+			closeCoverage, err := startRunnerCoverage(cmd.Context())
+			if err != nil {
+				return err
+			}
+			defer closeCoverage()
 			// The launcher's SIGINT stops the run's command, not the runner,
 			// so the root command's shutdown handler gives it up.
 			stop := make(chan os.Signal, 1)
@@ -190,6 +195,7 @@ func runnerCmd(doer func(*x509.CertPool) wire.HttpRequestDoer, paths bootstrap.P
 		ValidArgs: []string{"interrupt"},
 		RunE:      func(*cobra.Command, []string) error { return interrupt(1) },
 	})
+	addRunnerCoverageCommand(cmd)
 	return cmd
 }
 

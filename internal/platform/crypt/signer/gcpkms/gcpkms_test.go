@@ -133,7 +133,7 @@ func TestUnitGCPKMS(t *testing.T) {
 // answers, once the live test has recorded them.
 func TestUnitGCPKMSRecorded(t *testing.T) {
 	if _, err := os.Stat(fixture); errors.Is(err, os.ErrNotExist) {
-		t.Skipf("%s is not recorded yet: run TestAccGCPKMSLive with %s=1", fixture, RecordEnv)
+		t.Skipf("%s is not recorded yet: run TestE2EGCPKMSLive with %s=1", fixture, RecordEnv)
 	}
 	srv := kektest.Replay(t, "internal/platform/crypt/signer/gcpkms/"+fixture, false)
 	s, err := gcpkms.New(t.Context(), recorded, signer.ES256, option.WithEndpoint(srv.URL),
@@ -238,11 +238,11 @@ func TestUnitGCPKMSUnreachable(t *testing.T) {
 
 var project = regexp.MustCompile(`^projects/([^/]+)/`)
 
-// TestAccGCPKMSLive runs the contract against Cloud KMS with Application
+// TestE2EGCPKMSLive runs the contract against Cloud KMS with Application
 // Default Credentials, ES256 on the P-256 version and RS256 and PS256 on
 // the RSA ones, and with RecordEnv=1 records the ES256 fixture
 // TestUnitGCPKMSRecorded replays.
-func TestAccGCPKMSLive(t *testing.T) {
+func TestE2EGCPKMSLive(t *testing.T) {
 	for env, alg := range map[string]jose.SignatureAlgorithm{
 		PKCS1KeyEnv: signer.RS256,
 		PSSKeyEnv:   signer.PS256,
@@ -250,7 +250,7 @@ func TestAccGCPKMSLive(t *testing.T) {
 		t.Run(string(alg), func(t *testing.T) {
 			key := os.Getenv(env)
 			if key == "" {
-				t.Skipf("%s is not set: no Cloud KMS key to sign %s with", env, alg)
+				t.Fatalf("%s is not set: no Cloud KMS key to sign %s with", env, alg)
 			}
 			s, err := gcpkms.New(t.Context(), key, alg)
 			if err != nil {
@@ -262,7 +262,7 @@ func TestAccGCPKMSLive(t *testing.T) {
 	}
 	key := os.Getenv(KeyEnv)
 	if key == "" {
-		t.Skipf("%s is not set: no Cloud KMS signing key to test against", KeyEnv)
+		t.Fatalf("%s is not set: no Cloud KMS signing key to test against", KeyEnv)
 	}
 	var opts []option.ClientOption
 	if os.Getenv(RecordEnv) == "1" {

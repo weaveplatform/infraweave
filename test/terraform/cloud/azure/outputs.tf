@@ -51,14 +51,12 @@ output "platform" {
       principal_id = azurerm_user_assigned_identity.app.principal_id
     }
     log_analytics_workspace_id = azurerm_log_analytics_workspace.platform.workspace_id
-    # The OpenID Connect provider the organization signs in through.
-    idp = {
-      issuer = "https://${local.idp_domain}"
-    }
+    # The HTTPS issuer exposed by the runner for onboarding.
+    idp = { issuer = var.oidc_issuer }
   }
 
   # Each origin serves HTTPS only once its certificate is bound.
-  depends_on = [module.origin_platform, module.origin_idp]
+  depends_on = [module.origin_platform]
 }
 
 # Every resource this root creates, and the zone it borrows, for cleanup's
@@ -80,10 +78,9 @@ locals {
     { kind = "Microsoft.OperationalInsights/workspaces", id = azurerm_log_analytics_workspace.platform.id },
     { kind = "Microsoft.App/managedEnvironments", id = azurerm_container_app_environment.platform.id },
     { kind = "Microsoft.App/containerApps", id = azurerm_container_app.platform.id },
-    { kind = "Microsoft.App/containerApps", id = azurerm_container_app.idp.id },
   ]
   origin_entries = flatten([for k in keys(local.origins) : [
-    { kind = "Microsoft.App/managedEnvironments/managedCertificates", id = { platform = module.origin_platform.certificate_id, idp = module.origin_idp.certificate_id }[k] },
+    { kind = "Microsoft.App/managedEnvironments/managedCertificates", id = module.origin_platform.certificate_id },
     { kind = "Microsoft.Network/dnsZones/TXT", id = azurerm_dns_txt_record.verification[k].id },
     { kind = "Microsoft.Network/dnsZones/CNAME", id = azurerm_dns_cname_record.origin[k].id },
   ]])

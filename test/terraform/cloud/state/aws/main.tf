@@ -54,10 +54,9 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "state" {
 }
 
 data "aws_iam_policy_document" "state" {
-  # Nobody but the operator and the administrators reaches the bucket, even
-  # with s3:* in an identity policy of the same account.
+  # Admit only the maintainer principals and the role scoped to run state.
   statement {
-    sid       = "OnlyOperatorAndAdministrators"
+    sid       = "OnlyStatePrincipals"
     effect    = "Deny"
     actions   = ["s3:*"]
     resources = [aws_s3_bucket.state.arn, "${aws_s3_bucket.state.arn}/*"]
@@ -68,7 +67,7 @@ data "aws_iam_policy_document" "state" {
     condition {
       test     = "ArnNotLike"
       variable = "aws:PrincipalArn"
-      values   = concat([local.operator_arn], var.admin_principal_arns)
+      values   = concat([local.operator_arn], var.admin_principal_arns, aws_iam_role.run_state[*].arn)
     }
   }
 
@@ -109,6 +108,39 @@ data "aws_iam_policy_document" "state" {
     principals {
       type        = "AWS"
       identifiers = [local.operator_arn]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = aws_iam_role.run_state
+    content {
+      sid       = "RunRoleListsRunState"
+      effect    = "Allow"
+      actions   = ["s3:ListBucket"]
+      resources = [aws_s3_bucket.state.arn]
+      principals {
+        type        = "AWS"
+        identifiers = [statement.value.arn]
+      }
+      condition {
+        test     = "StringLike"
+        variable = "s3:prefix"
+        values   = ["runs/*"]
+      }
+    }
+  }
+
+  dynamic "statement" {
+    for_each = aws_iam_role.run_state
+    content {
+      sid       = "RunRoleManagesRunState"
+      effect    = "Allow"
+      actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+      resources = ["${aws_s3_bucket.state.arn}/runs/*"]
+      principals {
+        type        = "AWS"
+        identifiers = [statement.value.arn]
+      }
     }
   }
 }

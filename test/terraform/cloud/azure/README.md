@@ -17,8 +17,7 @@ Everything except the DNS records lives in one resource group,
 | Virtual network | `vnet_cidr`; a /23 delegated to `Microsoft.App/environments` and the /24 after it delegated to PostgreSQL |
 | Container Apps environment | Workload profiles (Consumption), integrated in the /23, public, logging to a Log Analytics workspace kept 30 days; Container Apps creates and deletes its infrastructure group, `<owner>-platform-infrastructure` |
 | Container app `infraweave` | `image` running `infraweave all`, exactly 2 replicas, managed ingress over HTTPS only to port 8080, startup, readiness and liveness probes on the admin listener's port 9090, and a user-assigned identity |
-| Container app `dex` | the lab identity provider, `idp_image`, exactly 1 replica, since Dex keeps codes in memory; managed ingress over HTTPS only to port 5556 and probes on `/healthz`. Its configuration, which holds the client secret and the user's bcrypt hash, is a secret mounted as the file Dex serves |
-| Custom domains | `domain_name` for `infraweave` and `idp.<domain_name>` for `dex`, each with an `asuid` TXT record and a CNAME in the borrowed `dns_zone`, and a managed certificate that Container Apps issues and renews |
+| Custom domain | `domain_name` for `infraweave`, with an `asuid` TXT record and a CNAME in the borrowed `dns_zone`, and a managed certificate that Container Apps issues and renews |
 | PostgreSQL Flexible Server 18 | `postgres_sku`, private access only, through the delegated subnet and a private DNS zone linked to the VNet; Entra authentication only, with the app's identity as its Entra administrator; database `infraweave` |
 | Storage account and container `infraweave` | Shared keys off, so every request and every signed URL goes through Entra ID; a public endpoint, since worker Pods on other clouds fetch the signed URLs |
 | Key Vault | Azure RBAC, purged on destroy; an RSA 3072 key `kek`, an EC P-256 key `signing` for API tokens, and an RSA 3072 key `federation` for OIDC federation tokens |
@@ -60,9 +59,8 @@ belongs to `azure_pg_admin` and is not a superuser.
   `server-image` artifact of a dispatch on `main`, which publishes main's
   head. The image, `ghcr.io/weaveplatform/infraweave`, is public, its
   entrypoint is `infraweave all`, and its distroless base holds the system
-  CA roots that verify the PostgreSQL server's certificate. In a managed
-  cloud worker batch the lab coordinator sets `image` from
-  `cloudlab.py --server-image`, so the batch's inputs file leaves it out.
+  CA roots that verify the PostgreSQL server's certificate. The lab
+  coordinator supplies `image` for the run.
 - `dns_zone` is a public Azure DNS zone in the lab subscription, already
   delegated from its parent. The root adds records to it and never
   changes the zone itself.
@@ -70,22 +68,19 @@ belongs to `azure_pg_admin` and is not a superuser.
   and role assignments in the subscription, such as Owner. The same
   shell runs `az containerapp hostname bind`, because the azurerm
   provider can't bind a managed certificate to a hostname.
-  The `origin` module adds each hostname, its managed certificate and
-  that binding. The identity provider's origin starts only after the
-  server's is bound, because the app environment refuses a second change
-  while one is in progress.
+  The `origin` module adds the server's hostname, managed certificate
+  and binding.
 
 ## Variables
 
 | Variable | Required | Meaning |
 |---|---|---|
 | `subscription_id` | yes | `landing-zone/azure`'s `subscription_id` |
-| `ownership` | yes | `{owner, batch, expires_at, labels}`, as `cloudlab.py` supplies it to every stage. `labels` must carry `io.infraweave.lab.owner` with `owner`. Every taggable resource carries the labels and `io.infraweave.lab.expires-at` |
+| `ownership` | yes | `{owner, batch, expires_at, labels}`, supplied by the lab run. `labels` must carry `io.infraweave.lab.owner` with `owner`. Every taggable resource carries the labels and `io.infraweave.lab.expires-at` |
 | `image` | yes | `<repository>@sha256:<digest>` |
 | `domain_name` | yes | `server.public_url`'s host, below `dns_zone.name` |
 | `dns_zone` | yes | `{name, resource_group_name}` of the borrowed zone: `dns/azure`'s `dns_zone` |
-| `idp_image` | yes | Dex pinned by digest: `test/deps/images.go`'s `ImageDex` |
-| `idp` | yes | `{client_id, client_secret, user_email, user_password_bcrypt}`, sensitive, which `cloudlab.py` generates per batch: Dex's one client, whose redirect URI is `<public_url>/auth/oidc/callback`, and its one static user |
+| `oidc_issuer` | yes | Public HTTPS origin of the runner's Dex tunnel. The runner configures Dex with the redirect URI `<public_url>/auth/oidc/callback` |
 | `operator_keys` | no | `auth.operator.keys`: `{id, secret_sha256}` with a ULID and the lower-case hex SHA-256 of a secret that only the runner holds. Never use the acceptance harness's derived operator key on this public server |
 | `resource_group_name` | no | an existing group to build in, `workers-identity/azure`'s `platform_resource_group_name` when its CI identity applies the root; it holds one batch's platform at a time. Null creates `<owner>-platform` |
 | `register_resource_providers` | no | `true`; `false` when `workers-identity/azure`'s CI identity applies the root, which registers them instead |

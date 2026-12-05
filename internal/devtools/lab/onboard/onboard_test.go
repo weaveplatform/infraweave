@@ -473,6 +473,31 @@ func TestUnitTheOrganizationIsDerivedFromTheOwner(t *testing.T) {
 	}
 }
 
+func TestUnitRecoverOffboardUsesTheOperatorWithDexGone(t *testing.T) {
+	f := newFake(t)
+	r := onboardRun(t, f)
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	config := f.config()
+	config.Secrets = Secrets{OperatorID: testSecrets.OperatorID, OperatorSecret: testSecrets.OperatorSecret}
+	config.Platform.Issuer = ""
+	record := r.last()
+	lastID := record.Organizations[1].ID
+	record.Organizations[1].ID = record.Organizations[0].ID
+	if _, err := RecoverOffboard(t.Context(), config, testOwner, record); err == nil || len(f.orgs) != 2 {
+		t.Fatalf("recovery with a mismatched identity: %v, %d organizations", err, len(f.orgs))
+	}
+	record.Organizations[1].ID = lastID
+	record.Organizations[0].ID = "" // interruption before the create response was checkpointed
+	for range 2 {
+		done, err := RecoverOffboard(t.Context(), config, testOwner, record)
+		if err != nil || len(done.Absent) != 2 || len(f.orgs) != 0 {
+			t.Fatalf("recovery = %+v, %v, with %d organizations left", done, err, len(f.orgs))
+		}
+	}
+}
+
 func TestUnitOffboardingAfterAHalfFinishedOnboardingSkipsWhatTheRecordLacks(t *testing.T) {
 	for _, c := range []struct {
 		request string

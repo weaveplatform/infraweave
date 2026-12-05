@@ -4,9 +4,9 @@
 
 That one cloud deployment serves pools on EKS, AKS and GKE at the same
 time. The `workers-multicloud` suite runs the same scenario on each
-cloud, concurrently, with one cloud's pool unavailable leaving its work
-queued while the others complete. The HOST-06 product proof builds on
-it:
+cloud concurrently. Each run proves its worker and Pod identity, API
+logs, outputs, managed state and account isolation. The HOST-06 product
+proof builds on it:
 
 - the operator API grants the test organization four private workers,
   and the unchanged Business default of three refuses a fourth;
@@ -47,7 +47,12 @@ capacity 4 and 16 vCPUs of headroom per cloud. No cloud is optional.
 ## Entry point
 
 ```sh
-infraweave-lab run workers-multicloud --fips
+infraweave-lab run workers-multicloud --fips \
+  --cloud-inputs aws=/private/tmp/aws.json \
+  --cloud-inputs azure=/private/tmp/azure.json \
+  --cloud-inputs google=/private/tmp/google.json \
+  --worker-artifacts /private/tmp/worker-artifacts.json \
+  --server-image /private/tmp/server-image.json
 ```
 
 ## System under test
@@ -92,7 +97,6 @@ each run once.
 ## Owning tickets
 
 - #1028: the `multicloud` platform and the `workers-multicloud` suite on
-  the deployed target. It is frozen until #1033 has landed and `main` is
-  green; its open questions are in
-  [managed-cloud-platform.md](managed-cloud-platform.md#open-questions-before-1028-starts).
+  the deployed target. It follows the
+  [cloud suite decisions](managed-cloud-platform.md#cloud-suite-decisions).
 - HOST-06 #759: the product proof, which builds on #1028.

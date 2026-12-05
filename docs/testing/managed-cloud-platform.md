@@ -13,9 +13,10 @@ dedicated account, serves real runs on that cloud's managed worker pool:
   Cloud KMS) with a GKE pool.
 
 Through the deployed server, a stack in the run space selects the pool; a
-registered worker on the cluster claims the run, which executes in a Pod
-of its runner image, and its state, logs and outputs read back through
-the API. Another tenant's run never lands on the pool.
+registered worker on the cluster claims the run. The test checks the
+Pod's owner, pool and pinned runner image through Kubernetes and reads
+the Pod's log marker, Terraform output and managed state through the
+deployed API. A stack in the other account cannot bind to the pool.
 
 **Kind.** `TestE2E`, on outside infrastructure: the managed clouds.
 
@@ -45,7 +46,7 @@ and destroy them in reverse.
   [bootstrap](bootstrap.md). The weekly runs depend on them.
 - **Credentials.** GitHub's OIDC token, federated to the
   `workers-identity/<cloud>` identity, in the `workers-cloud` environment,
-  which admits only `main`. No key is stored.
+  which admits only `main`. The resulting cloud credentials are short-lived.
 - **Inputs.** The `WORKERS_<CLOUD>_*` secrets, which name the account and
   hold no credential.
 - **Published artifacts.** The worker artifacts and the server image,
@@ -60,14 +61,35 @@ and destroy them in reverse.
 ## Entry point
 
 ```sh
-infraweave-lab run workers-aws --fips
-infraweave-lab run workers-azure --fips
-infraweave-lab run workers-google --fips
+infraweave-lab run workers-aws --fips \
+  --cloud-inputs aws=/private/tmp/aws.json \
+  --worker-artifacts /private/tmp/worker-artifacts.json \
+  --server-image /private/tmp/server-image.json
 ```
 
 Preflight checks the committed roots and lock files, the private inputs,
 that the credentials resolve to the inputs' account, the quota (16 vCPUs)
 and any existing cluster, before anything is provisioned.
+
+### Private inputs
+
+Use `--cloud-inputs <cloud>=<file>` for each selected cloud. Give the
+file mode 0600 and keep it under 64 KiB. The document has `cloud`,
+`cluster` and `deployment` objects. `cloud.provider` names the cloud
+and `cloud.identifiers` names the account, location and other identifiers
+that provider verifies. `cluster` and `deployment` carry the settings for
+the respective Terraform roots. The deployment includes the explicit
+cluster request, namespace and capacity of each worker pool.
+
+For the hosting cloud, `platform` holds the inputs for the cloud server
+root, including its public domain, DNS zone and provider-specific identifiers.
+The lab supplies ownership, the server image, its operator keys, the public
+Dex issuer, and the deployment inputs that reference the onboarded server
+and published worker artifacts. With a `setup` object, the lab prepares the
+namespace and the Secrets that the deployment references. See the input
+examples in [AWS](../../test/terraform/cloud/workers/aws/README.md),
+[Azure](../../test/terraform/cloud/workers/azure/README.md), and
+[Google Cloud](../../test/terraform/cloud/workers/google/README.md).
 
 ## System under test
 
@@ -82,23 +104,53 @@ in the run space, which `{space}` names. The suite's target is
 
 ## Evidence
 
-Redacted evidence only leaves the runner: each run's ID, pool, worker and
-cluster, the organization, account and run space IDs onboarding created,
-Cucumber counts, and the review, result and cleanup records, with
-account, tenant, subscription and project IDs replaced by names.
-Journals, inputs and state stay private.
+GitHub artifacts carry redacted evidence and coverage. Evidence includes
+each run's ID, pool, worker and cluster, the organization, account and run
+space IDs onboarding created, Cucumber counts, and the review, result and
+cleanup records. Cloud account, tenant, subscription and project IDs are
+replaced by names. The execution evidence records the cluster ID as a
+SHA-256 digest and identifies the observed Kubernetes Pod by name and UID.
+The existing `infraweave-lab-tfstate` S3 bucket holds encrypted state under
+separate keys for each run, cloud and Terraform root. Terraform locks each
+state with an S3 lockfile. Multicloud runs use separate state for each
+provider.
 
-Before destroying anything, the platform copies `GOCOVERDIR` out of the
-server's containers and the workers' Pods. That coverage merges into
-`main`'s coverage baseline.
+The workflow builds coverage-enabled preview images from the exact commit
+under test. While the Terraform plan is ready for review, the lab collects
+coverage from the Pod that ran it and then releases the Pod to finish. Before
+teardown, the lab collects coverage from the server through its authenticated
+operator listener and from the worker controllers through Kubernetes exec.
+The quality gate uses the complete set of snapshots from each passing suite
+to replace that suite's profile in `main`'s coverage baseline.
 
 ## Cleanup and readback
 
-Every exit path copies out coverage, then destroys `deployment/`, then
-`cluster/`, then the cloud deployment, and reads back by owner tag or
-label that nothing owned remains. A cancelled or failed run retries
-cleanup from the private journal. Every taggable resource carries
-`io.infraweave.lab.owner` and `io.infraweave.lab.expires-at`.
+Every exit path collects coverage, destroys each worker `deployment/`,
+removes its Kubernetes setup, then destroys its `cluster/` stage. Once
+every pool has detached, the run offboards the tenants and destroys the
+hosting cloud deployment. Provider readback searches by owner tag or label
+and directly checks worker clusters and unlabelled resources that need
+separate queries. `cloud-readback.json` records remaining resources and
+confirmed scheduled deletions after redaction.
+
+Kubernetes setup records the intended objects before creation and their
+UIDs afterward. Cleanup verifies the owner label and UID, and checks the
+resource version on deletion. In a delegated namespace it removes only
+the run's Secrets. Fresh runners recreate kubeconfig from the recorded
+cluster CA and endpoint using the cloud's credential plugin.
+
+A fresh runner can recover from cancellation or runner loss using the
+private journal and locked state. The encrypted recovery object holds the
+run's operator credential so cleanup can verify and remove the run's
+organizations through the operator API after Dex has stopped. Keep the
+recovery data until readback confirms that the fixtures are gone or that
+automatic deletion requires no further action. Provider errors and
+incomplete replies leave recovery data available for retry. Charges during
+provider-managed deletion are expected. Every taggable resource carries an
+owner and an expiration label.
+
+If the original runner left a Terraform lock, use the recovery procedure
+under [`infraweave-lab down`](infraweave-lab.md#infraweave-lab-down).
 
 ## Pass, skip and fail rules
 
@@ -107,7 +159,9 @@ cleanup from the private journal. Every taggable resource carries
 - Fail: a missing secret, credential or quota fails preflight; any failed
   step or cleanup fails the run.
 - Skip: none; a missing prerequisite fails.
-- A failure never blocks a merge.
+- A scheduled failure opens or updates an issue for the affected worker
+  suite. Required PR checks govern merges. Pre-release failures hold
+  publication.
 
 ## Cost and approval
 
@@ -118,16 +172,23 @@ run once.
 ## Owning tickets
 
 - #1028: the cloud platforms in Go, the `workers-<cloud>` suites on the
-  deployed target, onboarding through Dex, coverage collection, the
-  weekly and pre-release runs, and the deletion of `onboard.py` and
-  `cloudlab.py`. It is frozen until #1033 has landed and `main` is green.
+  deployed target, onboarding through Dex, coverage collection and the
+  weekly and pre-release runs.
 - #1033: the `test/terraform/cloud` paths.
 
-### Open questions before #1028 starts
+### Cloud suite decisions
 
-- **State.** Which bucket holds the cloud suites' run state, and how a
-  run locks it.
-- **`kek-cloud`.** The environment's name, its required reviewers and the
-  secrets it holds.
-- **Pre-release trigger.** What starts the cloud suites before a release,
-  and whether a failure holds the release.
+- The S3 bucket that stores state and recovery data is the standing
+  storage exception. Billable test fixtures are provisioned for each run
+  and enter teardown as soon as the run finishes.
+- The `kek-cloud` environment admits `main` only and uses the same required
+  reviewers as `workers-cloud`. `test/terraform/cloud/bootstrap.yaml`
+  maps the standing CI identity inputs. Each run supplies its own resource
+  identifiers.
+- Each release candidate on `main` automatically triggers the approved
+  cloud suites. Release Please creates a draft and builds the worker and
+  server previews from the draft's exact commit. The protected worker,
+  object-store and KEK jobs exercise that checkout. Publication waits for
+  all three checks to pass.
+- A single weekly workflow compares each suite to its last passing
+  scheduled run and reports suites whose inputs are unchanged.

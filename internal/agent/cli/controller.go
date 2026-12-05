@@ -78,6 +78,11 @@ func workerControllerCmd(kube func() (*rest.Config, error)) *cobra.Command {
 				return err //nolint:wrapcheck // controller names the setting
 			}
 			ctx := cmd.Context()
+			closeCoverage, err := startControllerCoverage(ctx)
+			if err != nil {
+				return err
+			}
+			defer closeCoverage()
 			h := observe.NewHealth(time.Now)
 			h.Ready("kubernetes", c.Reachable)
 			h.Ready("synced", c.Synced)
@@ -95,6 +100,7 @@ func workerControllerCmd(kube func() (*rest.Config, error)) *cobra.Command {
 	}
 	controller.ConfigurationFlags(cmd.Flags())
 	cmd.AddCommand(uninstallCmd(kube))
+	addControllerCoverageCommand(cmd)
 	return cmd
 }
 

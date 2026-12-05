@@ -38,7 +38,7 @@ roots:
     secrets:
       WORKERS_AWS_ROLE: role_arn
       WORKERS_AWS_REGION: region
-    manual: [WORKERS_AWS_INPUTS]
+    manual: [WORKERS_AWS_INPUTS, WORKERS_RUN_STATE_ROLE]
   - name: workers-identity/azure
     key: workers-identity/azure/terraform.tfstate
     requires: [landing-zone/azure, dns/azure]
@@ -60,54 +60,58 @@ roots:
   - name: objectstore/aws
     key: objectstore/aws/terraform.tfstate
     requires: [landing-zone/aws]
-    environment: objectstore-cloud
-    secrets:
-      OBJECTSTORE_AWS_BUCKET: bucket
-      OBJECTSTORE_AWS_REGION: region
-      OBJECTSTORE_AWS_WRITER_ROLE: roles.writer
-      OBJECTSTORE_AWS_DELETER_ROLE: roles.deleter
   - name: objectstore/azure
     key: objectstore/azure/terraform.tfstate
     requires: [landing-zone/azure]
-    environment: objectstore-cloud
-    secrets:
-      OBJECTSTORE_AZURE_ACCOUNT_URL: account_url
-      OBJECTSTORE_AZURE_CONTAINER: container
-      OBJECTSTORE_AZURE_TENANT_ID: tenant_id
-      OBJECTSTORE_AZURE_SUBSCRIPTION_ID: subscription_id
-      OBJECTSTORE_AZURE_WRITER_CLIENT_ID: client_ids.writer
-      OBJECTSTORE_AZURE_DELETER_CLIENT_ID: client_ids.deleter
   - name: objectstore/google
     key: objectstore/google/terraform.tfstate
     requires: [landing-zone/google]
-    environment: objectstore-cloud
-    secrets:
-      OBJECTSTORE_GCS_BUCKET: bucket
-      OBJECTSTORE_GCS_WORKLOAD_IDENTITY_PROVIDER: workload_identity_provider
-      OBJECTSTORE_GCS_WRITER: service_accounts.writer
-      OBJECTSTORE_GCS_DELETER: service_accounts.deleter
 
   - name: kek/aws
     key: kek/aws/terraform.tfstate
     requires: [landing-zone/aws]
-    environment: kek-cloud
-    secrets:
-      INFRAWEAVE_TEST_AWSKMS_SIGNING_KEY: signing_key_arn
-      INFRAWEAVE_TEST_AWSKMS_FEDERATION_KEY: federation_key_arn
   - name: kek/azure
     key: kek/azure/terraform.tfstate
     requires: [landing-zone/azure]
-    environment: kek-cloud
-    secrets:
-      INFRAWEAVE_TEST_AZUREKV_URL: key_url
-      INFRAWEAVE_TEST_AZUREKV_SIGNING_KEY: signing_key_id
-      INFRAWEAVE_TEST_AZUREKV_FEDERATION_KEY: federation_key_id
   - name: kek/google
     key: kek/google/terraform.tfstate
     requires: [landing-zone/google]
+
+  - name: objectstore-identity/aws
+    key: objectstore-identity/aws/terraform.tfstate
+    requires: [landing-zone/aws]
+    environment: objectstore-cloud
+    secrets:
+      LAB_FIXTURE_CONFIG_AWS: config
+    manual: [LAB_FIXTURE_RUN_STATE_ROLE]
+  - name: kek-identity/aws
+    key: kek-identity/aws/terraform.tfstate
+    requires: [landing-zone/aws]
     environment: kek-cloud
     secrets:
-      INFRAWEAVE_TEST_GCPKMS_KEY: key_name
-      INFRAWEAVE_TEST_GCPKMS_SIGNING_KEY: signing_key
-      INFRAWEAVE_TEST_GCPKMS_FEDERATION_PKCS1_KEY: federation_pkcs1_key
-      INFRAWEAVE_TEST_GCPKMS_FEDERATION_PSS_KEY: federation_pss_key
+      LAB_FIXTURE_CONFIG_AWS: config
+    manual: [LAB_FIXTURE_RUN_STATE_ROLE]
+  - name: objectstore-identity/google
+    key: objectstore-identity/google/terraform.tfstate
+    requires: [landing-zone/google]
+    environment: objectstore-cloud
+    secrets:
+      LAB_FIXTURE_CONFIG_GOOGLE: config
+  - name: kek-identity/google
+    key: kek-identity/google/terraform.tfstate
+    requires: [landing-zone/google]
+    environment: kek-cloud
+    secrets:
+      LAB_FIXTURE_CONFIG_GOOGLE: config
+  - name: objectstore-identity/azure
+    key: objectstore-identity/azure/terraform.tfstate
+    requires: [landing-zone/azure]
+    environment: objectstore-cloud
+    secrets:
+      LAB_FIXTURE_CONFIG_AZURE: config
+  - name: kek-identity/azure
+    key: kek-identity/azure/terraform.tfstate
+    requires: [landing-zone/azure]
+    environment: kek-cloud
+    secrets:
+      LAB_FIXTURE_CONFIG_AZURE: config

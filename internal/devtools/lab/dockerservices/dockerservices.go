@@ -110,6 +110,7 @@ type Platform struct {
 	mu       sync.Mutex
 	services map[string]Services
 	deployed map[string]*deployedRun
+	dexLogs  map[string]*evidence.Redactor
 }
 
 var _ platform.Platform = (*Platform)(nil)
@@ -246,6 +247,10 @@ func orEmpty(err error) error {
 // Once the journal is written it is returned with any error, so the run
 // cleans up whatever was applied.
 func (p *Platform) Up(ctx context.Context, r platform.Run) (journal.Deployment, error) {
+	return p.start(ctx, r, nil)
+}
+
+func (p *Platform) start(ctx context.Context, r platform.Run, dex *DexFixture) (journal.Deployment, error) {
 	if _, err := os.Lstat(filepath.Join(r.Directory, journal.File)); !errors.Is(err, os.ErrNotExist) {
 		return journal.Deployment{}, fmt.Errorf("%w: %s", ErrAdopt, r.Directory)
 	}
@@ -253,10 +258,10 @@ func (p *Platform) Up(ctx context.Context, r platform.Run) (journal.Deployment, 
 	if err := journal.Write(r.Directory, &j); err != nil {
 		return journal.Deployment{}, fmt.Errorf("deployment journal: %w", err)
 	}
-	return j, p.up(ctx, r, j)
+	return j, p.up(ctx, r, j, dex)
 }
 
-func (p *Platform) up(ctx context.Context, r platform.Run, j journal.Deployment) error {
+func (p *Platform) up(ctx context.Context, r platform.Run, j journal.Deployment, dex *DexFixture) error {
 	directory := filepath.Join(r.Directory, PKIDirectory)
 	pins := Pins()
 	vars := Variables{
@@ -264,7 +269,19 @@ func (p *Platform) up(ctx context.Context, r platform.Run, j journal.Deployment)
 		GiteaImage: pins["gitea_image"], K3sImage: pins["k3s_image"],
 		Owner: j.Owner, Suite: j.Suite, PKIDirectory: directory, KubernetesEnabled: p.Cluster != nil,
 	}
-	if r.Suite.Target == suite.TargetDeployed {
+	if dex != nil {
+		p.mu.Lock()
+		if p.dexLogs == nil {
+			p.dexLogs = make(map[string]*evidence.Redactor)
+		}
+		p.dexLogs[j.Owner] = dex.Redactor
+		p.mu.Unlock()
+		configured, err := dex.prepare(directory)
+		if err != nil {
+			return err
+		}
+		vars.Dex = configured
+	} else if r.Suite.Target == suite.TargetDeployed {
 		if err := p.prepareDeployed(ctx, r, &vars); err != nil {
 			return err
 		}
@@ -275,9 +292,7 @@ func (p *Platform) up(ctx context.Context, r platform.Run, j journal.Deployment)
 	if err != nil {
 		return err
 	}
-	if d := p.deployedFor(j.Owner); d != nil {
-		stage.Redactor = &d.redactor
-	}
+	stage.Redactor = p.logRedactor(j.Owner)
 	raw, err := stage.Up(ctx, terraform.Up{
 		Variables: vars,
 		Bound:     terraform.Timeout, Output: Output,
@@ -288,6 +303,9 @@ func (p *Platform) up(ctx context.Context, r platform.Run, j journal.Deployment)
 	services, err := decodeServices(raw, j)
 	if err != nil {
 		return err
+	}
+	if dex != nil && (services.Dex == nil || services.Dex.Issuer != dex.Issuer) {
+		return fmt.Errorf("%w: runner Dex must report its configured issuer", ErrOutput)
 	}
 	if (services.Kubernetes != nil) != (p.Cluster != nil) {
 		return fmt.Errorf("%w: platform %s, and the output has a kubernetes section: %t", ErrOutput, p.Name(), services.Kubernetes != nil)
@@ -427,10 +445,7 @@ func (p *Platform) terraformLog(r platform.Run) error {
 	if err != nil {
 		return fmt.Errorf("diagnostics: %w", err)
 	}
-	redactor := &evidence.Redactor{}
-	if d := p.deployedFor(r.Owner); d != nil {
-		redactor = &d.redactor
-	}
+	redactor := p.logRedactor(r.Owner)
 	if key, err := os.ReadFile(filepath.Join(r.Directory, PKIDirectory, pki.Key)); err == nil { //nolint:gosec // the run's own fixture
 		redactor.Secret(string(key), PrivateKeyMarker)
 	}
@@ -439,6 +454,18 @@ func (p *Platform) terraformLog(r platform.Run) error {
 		return fmt.Errorf("diagnostics: %w", err)
 	}
 	return nil
+}
+
+func (p *Platform) logRedactor(owner string) *evidence.Redactor {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if d := p.deployed[owner]; d != nil {
+		return &d.redactor
+	}
+	if redactor := p.dexLogs[owner]; redactor != nil {
+		return redactor
+	}
+	return &evidence.Redactor{}
 }
 
 // Down destroys what the journal in the run directory owns, verifies an
@@ -464,9 +491,9 @@ func (p *Platform) Down(ctx context.Context, r platform.Run) (journal.Cleanup, e
 		return journal.Cleanup{}, err
 	}
 	var deployedErr error
+	stage.Redactor = p.logRedactor(j.Owner)
 	d := p.deployedFor(j.Owner)
 	if d != nil {
-		stage.Redactor = &d.redactor
 		deployedErr = p.finishDeployed(ctx, r, d)
 	}
 	destroyed, err := stage.Destroy(ctx, j.Owner, terraform.Timeout)
@@ -487,10 +514,6 @@ func (p *Platform) Down(ctx context.Context, r platform.Run) (journal.Cleanup, e
 			if err := os.RemoveAll(filepath.Join(r.Directory, keyDirectory)); err != nil {
 				deployedErr = errors.Join(deployedErr, fmt.Errorf("remove deployed tenant key files: %w", err))
 			}
-			p.mu.Lock()
-			delete(p.deployed, j.Owner)
-			delete(p.services, j.Owner)
-			p.mu.Unlock()
 		}
 		for _, file := range privateInputs {
 			if err := os.Remove(filepath.Join(r.Directory, filepath.FromSlash(file))); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -498,6 +521,11 @@ func (p *Platform) Down(ctx context.Context, r platform.Run) (journal.Cleanup, e
 			}
 		}
 		c.PrivateInputsRemoved = true
+		p.mu.Lock()
+		delete(p.deployed, j.Owner)
+		delete(p.services, j.Owner)
+		delete(p.dexLogs, j.Owner)
+		p.mu.Unlock()
 	}
 	if err := journal.WriteJSON(filepath.Join(r.Directory, journal.CleanupFile), c); err != nil {
 		return c, fmt.Errorf("cleanup record: %w", err)

@@ -73,7 +73,7 @@ The sections below apply them; a section cites a decision by its label.
 | D11 | The unit tests run on Linux, macOS and Windows. |
 | D13 | Features are selected by file, through a coverage map recorded with one `GOCOVERDIR` per feature, and run in their partitions' jobs. A partition with nothing selected does not start. |
 | D14 | Suites and partitions are strict YAML files in `test/lab/suites`, read by `infraweave-lab` and the harness through the public package `test/lab/suite`. |
-| D15 | The one-time cloud roots keep remote, versioned, locked state in the AWS management account, and `infraweave-lab bootstrap <root>` applies them. |
+| D15 | `infraweave-lab bootstrap <root>` applies the one-time cloud foundation roots. Their state and the cloud suites' run state use the versioned S3 bucket in the AWS management account. Each run, cloud and Terraform root has its own state key and S3 lockfile. Keep private recovery data until owner-scoped readback verifies teardown. GitHub artifacts hold redacted evidence and coverage. |
 | D16 | The deployed-target scenarios on each cloud come first; the product proofs (the multicloud worker grant, federation) build on them. |
 | D17 | The plan diffs a pull request's head against its merge-base with `main`, using the maps recorded at that merge-base or the newest older ones. The run-everything list is closed. Build-tagged and OS-suffixed files count as their package. |
 | D19 | The real-cloud object store and KEK tests are the suites `objectstore-cloud` and `kek-cloud`. |
@@ -737,10 +737,10 @@ Each `accept-<partition>` job takes the scenarios its tags select:
     Google Cloud workload identity pool and a Microsoft Entra federated
     credential, each scoped to this repository's scheduled workflow on
     `main`. No access key, service-account key or storage key is stored.
-  - **Buckets.** One test bucket per cloud, used only by this suite, with a
-    lifecycle rule that deletes every object one day after it is written.
-    Each run writes under its own prefix and deletes it at the end; the rule
-    clears what a failed run leaves.
+  - **Buckets.** Each run provisions its own bucket or storage account in
+    each cloud it tests. A one-day object lifecycle rule provides a fallback
+    for test data. Teardown runs after the tests and verifies the fixtures
+    are gone or scheduled for automatic deletion by the provider.
   - **What it covers.** The whole contract, including the cases the
     emulators cannot decide: signed URL expiry and tampering on GCS, keyless
     signing through IAM `signBlob`, and user delegation SAS under Entra.
@@ -756,18 +756,23 @@ Each `accept-<partition>` job takes the scenarios its tags select:
     leaves an open issue for a person to close.
 - **The KEK suite.** `kek-cloud` runs the `TestE2E` KEK and signer tests
   (the `gcpkms` and `azurekv` KEK providers, RSA included, and the
-  `awskms`, `gcpkms` and `azurekv` signers) against the keys the
-  `kek/<cloud>` roots hold, on the cloud suites' cadence (D-Z), each run
-  approved once by a maintainer, with failures reported as the object
-  store suite's are.
+  `awskms`, `gcpkms` and `azurekv` signers) against the keys it provisions
+  for that run, on the cloud suites' cadence (D-Z). A maintainer approves
+  each run in the main-only `kek-cloud` environment, whose required reviewers
+  match `workers-cloud`. Failures are reported as the object store suite's
+  are.
 - **The cloud suites** ([test strategy](../../testing/managed-cloud-platform.md)).
   Each deploys the platform scenario and its worker pools in the cloud's
   dedicated account, runs the `@target:deployed` features against it, and
   destroys everything with owner readback. Onboarding signs in through
-  the runner's Dex over the run's tunnel (D-Y). They need the one-time roots
-  under `test/terraform/cloud`, whose state is remote and which
-  `infraweave-lab bootstrap` applies (D15;
-  [bootstrap](../../testing/bootstrap.md)).
+  the runner's Dex over the run's tunnel (D-Y). Between runs, keep the standing
+  account and identity foundation and the approved S3 recovery storage (D15;
+  [bootstrap](../../testing/bootstrap.md)). Provision billable test fixtures
+  for each run and start teardown when testing finishes. Charges during
+  provider-managed deletion are expected. Verify that the provider has
+  scheduled automatic deletion and requires no further action before retiring
+  recovery data. Each release candidate on `main` triggers the approved cloud
+  suites and waits to publish until they pass for that candidate.
 
 - **The `vcs-lab` job.**
   - **Repositories.** A Terraform root per provider under

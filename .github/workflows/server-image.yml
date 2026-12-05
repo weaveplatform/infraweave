@@ -15,7 +15,11 @@ on:
     inputs:
       version:
         description: The release version, without its v
-        required: true
+        required: false
+        type: string
+      candidate:
+        description: Exact commit to build with the preview version
+        required: false
         type: string
   workflow_dispatch:
 
@@ -48,7 +52,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.version && format('v{0}', inputs.version) || github.sha }}
+          ref: ${{ inputs.version && format('v{0}', inputs.version) || inputs.candidate || github.sha }}
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -74,6 +78,7 @@ jobs:
       - name: Build the certified FIPS binaries
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          GOFLAGS: ${{ inputs.version == '' && '-tags=labcoverage -cover -covermode=atomic' || '' }}
         run: python3 deploy/infraweave-image/build.py binaries --version "$VERSION" --out dist
       - name: Build and push the image with provenance and SPDX SBOM
         env:
@@ -120,6 +125,9 @@ jobs:
         run: |
           python3 deploy/infraweave-image/build.py server-manifest --version "$VERSION" --image "$reference" \
             --context dist --out server-image.json
+          jq --argjson coverage "${{ inputs.version == '' }}" '. + {coverage: $coverage}' \
+            server-image.json > server-image.covered.json
+          mv server-image.covered.json server-image.json
           cat server-image.json
       - name: Attach the contract to the release
         if: inputs.version
@@ -129,8 +137,9 @@ jobs:
         run: gh release upload "v$VERSION" server-image.json --clobber --repo "$GITHUB_REPOSITORY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: server-image
+          name: ${{ inputs.candidate && 'candidate-server-image' || 'server-image' }}
           path: server-image.json
+          overwrite: true
           retention-days: 90
       - name: Publication summary
         run: |

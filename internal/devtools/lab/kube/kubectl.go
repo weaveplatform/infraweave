@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os/exec"
 	"time"
@@ -92,6 +93,23 @@ func (k *Kubectl) Apply(ctx context.Context, document any, what string) error {
 // run returns an *Output for a command that exited, whatever its status,
 // and an *UnavailableError for one that could not start or outlived bound.
 func (k *Kubectl) run(ctx context.Context, bound time.Duration, document []byte, args []string) (*Output, error) {
+	return k.runOutput(ctx, bound, document, args, nil)
+}
+
+// CopyOutput runs a kubectl command with a caller-supplied stdout writer and
+// withholds stderr when a Kubernetes command fails.
+func (k *Kubectl) CopyOutput(ctx context.Context, bound time.Duration, out io.Writer, args ...string) error {
+	result, err := k.runOutput(ctx, bound, nil, args, out)
+	if err != nil {
+		return err
+	}
+	if result.Failed() {
+		return fmt.Errorf("kubectl output command exited with status %d: %w", result.Code, command.ErrExit)
+	}
+	return nil
+}
+
+func (k *Kubectl) runOutput(ctx context.Context, bound time.Duration, document []byte, args []string, out io.Writer) (*Output, error) {
 	path := k.Path
 	if path == "" {
 		path = "kubectl"
@@ -101,9 +119,12 @@ func (k *Kubectl) run(ctx context.Context, bound time.Duration, document []byte,
 		runner = command.Exec{}
 	}
 	var stdout, stderr bytes.Buffer
+	if out == nil {
+		out = &stdout
+	}
 	spec := command.Spec{
 		Path: path, Args: append([]string{"--kubeconfig", k.Kubeconfig}, args...), Env: k.Env,
-		Stdout: &stdout, Stderr: &stderr, Bound: bound, Label: "kubectl",
+		Stdout: out, Stderr: &stderr, Bound: bound, Label: "kubectl",
 	}
 	if document != nil {
 		spec.Stdin = bytes.NewReader(document)

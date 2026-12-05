@@ -101,6 +101,15 @@ func runWith(t *testing.T, tl tools, args ...string) (string, string, int) {
 	return out.String(), errOut.String(), code
 }
 
+func TestUnitWorkerRunUsesTheManagedCloudInputs(t *testing.T) {
+	tl, f := labTools(t, repository(t))
+	_, errOut, code := runWith(t, tl, "run", "workers-multicloud",
+		"--cloud-inputs", "aws=/private/one.json", "--cloud-inputs", "aws=/private/two.json")
+	if code != 1 || !strings.Contains(errOut, "--cloud-inputs names the same cloud twice") || len(f.tests) != 0 {
+		t.Fatalf("worker run with duplicate cloud inputs: %d %s", code, errOut)
+	}
+}
+
 func TestUnitVCSMissingProviderPrerequisitesAreRecorded(t *testing.T) {
 	tl, fake := labTools(t, repository(t))
 	for _, tt := range []struct {

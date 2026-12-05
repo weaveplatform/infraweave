@@ -16,7 +16,7 @@ it creates.
 
 | Root | Job | Creates |
 |---|---|---|
-| `state/aws` | every root here | the state bucket `infraweave-lab-tfstate` in the management account: versioned, encrypted, public access blocked, and a policy admitting only the `infraweave-lab-operator` user and the `admin_principal_arns`, over TLS; it keeps its own state too, and is never destroyed |
+| `state/aws` | every root here | the versioned, encrypted state bucket `infraweave-lab-tfstate` in the management account, with access limited to the maintainer principals and the optional CI role scoped to `runs/`; the bucket keeps its own state and Terraform protects it from deletion |
 | `landing-zone/aws` | every AWS root | the AWS Organization, with all features and no trusted services, which makes the applying account its management account and payer for the lab account; an organizational unit under the organization's root, or `parent_id`, holding one member account, `infraweave-lab`, whose `OrganizationAccountAccessRole` the management account assumes; a destroy closes the account only with `close_on_destroy` |
 | `landing-zone/azure` | every Azure root | a subscription, `infraweave-lab`, created through a subscription alias at `billing_scope_id`; a destroy cancels it only with `cancel_on_destroy` |
 | `landing-zone/google` | every Google root | a project linked to `billing_account`, in `org_id` or `folder_id`, with no default network and the APIs the other roots use enabled; a destroy deletes it only with `delete_on_destroy` |
@@ -164,8 +164,12 @@ them: `platform/aws` takes `stage_scope` as its `role_scope`;
 that outlives every batch because Cloud Run keeps a deleted service's
 egress addresses reserved in its subnet for one to two hours. Each identity changes records only in the zone its
 `lab_zone_id`, `lab_dns_zone_id` or `lab_dns_managed_zone` names, so those
-are set once the `dns/` roots exist. A shared group or pair of accounts
-holds one batch's platform at a time.
+are set once the `dns/` roots exist. The shared Azure group and the
+Google platform service account each hold one run's platform at a time.
+
+Each platform root receives the public `oidc_issuer` of the run's Dex
+container. The runner gives Dex the cloud platform's callback URL and
+serves the issuer through its run-scoped HTTPS tunnel.
 
 The `kek` roots' outputs are the live tests' variables, which
 `infraweave-lab bootstrap` writes as secrets of the `kek-cloud`
@@ -173,15 +177,15 @@ environment:
 
 | Root | Output | Variable | Test |
 |---|---|---|---|
-| `kek/google` | `key_name` | `INFRAWEAVE_TEST_GCPKMS_KEY` | `TestAccGCPKMSLive` in `crypt/kek/gcpkms` |
-| | `signing_key` | `INFRAWEAVE_TEST_GCPKMS_SIGNING_KEY` | `TestAccGCPKMSLive` in `crypt/signer/gcpkms` |
-| | `federation_pkcs1_key` | `INFRAWEAVE_TEST_GCPKMS_FEDERATION_PKCS1_KEY` | `TestAccGCPKMSLive` in `crypt/signer/gcpkms`, RS256 |
-| | `federation_pss_key` | `INFRAWEAVE_TEST_GCPKMS_FEDERATION_PSS_KEY` | `TestAccGCPKMSLive` in `crypt/signer/gcpkms`, PS256 |
-| `kek/azure` | `key_url` | `INFRAWEAVE_TEST_AZUREKV_URL` | `TestAccAzureKVLive` in `crypt/kek/azurekv` |
-| | `signing_key_id` | `INFRAWEAVE_TEST_AZUREKV_SIGNING_KEY` | `TestAccAzureKVLive` in `crypt/signer/azurekv` |
-| | `federation_key_id` | `INFRAWEAVE_TEST_AZUREKV_FEDERATION_KEY` | `TestAccAzureKVLiveRSA` in `crypt/signer/azurekv` |
-| `kek/aws` | `signing_key_arn` | `INFRAWEAVE_TEST_AWSKMS_SIGNING_KEY` | `TestAccAWSKMSLive` in `crypt/signer/awskms`, ES256 |
-| | `federation_key_arn` | `INFRAWEAVE_TEST_AWSKMS_FEDERATION_KEY` | `TestAccAWSKMSLive` in `crypt/signer/awskms`, RS256 and PS256 |
+| `kek/google` | `key_name` | `INFRAWEAVE_TEST_GCPKMS_KEY` | `TestE2EGCPKMSLive` in `crypt/kek/gcpkms` |
+| | `signing_key` | `INFRAWEAVE_TEST_GCPKMS_SIGNING_KEY` | `TestE2EGCPKMSLive` in `crypt/signer/gcpkms` |
+| | `federation_pkcs1_key` | `INFRAWEAVE_TEST_GCPKMS_FEDERATION_PKCS1_KEY` | `TestE2EGCPKMSLive` in `crypt/signer/gcpkms`, RS256 |
+| | `federation_pss_key` | `INFRAWEAVE_TEST_GCPKMS_FEDERATION_PSS_KEY` | `TestE2EGCPKMSLive` in `crypt/signer/gcpkms`, PS256 |
+| `kek/azure` | `key_url` | `INFRAWEAVE_TEST_AZUREKV_URL` | `TestE2EAzureKVLive` in `crypt/kek/azurekv` |
+| | `signing_key_id` | `INFRAWEAVE_TEST_AZUREKV_SIGNING_KEY` | `TestE2EAzureKVLive` in `crypt/signer/azurekv` |
+| | `federation_key_id` | `INFRAWEAVE_TEST_AZUREKV_FEDERATION_KEY` | `TestE2EAzureKVLiveRSA` in `crypt/signer/azurekv` |
+| `kek/aws` | `signing_key_arn` | `INFRAWEAVE_TEST_AWSKMS_SIGNING_KEY` | `TestE2EAWSKMSLive` in `crypt/signer/awskms`, ES256 |
+| | `federation_key_arn` | `INFRAWEAVE_TEST_AWSKMS_FEDERATION_KEY` | `TestE2EAWSKMSLive` in `crypt/signer/awskms`, RS256 and PS256 |
 
 With `INFRAWEAVE_TEST_RECORD=1` as well, each Google and Azure live test
 rewrites the recorded fixture its unit test replays, with the project and
@@ -210,8 +214,10 @@ where applicable, region/location, network and cluster. The caller's short-lived
 identity must match those IDs before mutation. Live applies keep the protected
 environment and maintainer approval requirement from ADR 0020.
 
-The `workers-*` batches of [infraweave-lab](../lab/README.md#managed-cloud-worker-batches)
-apply these roots: each cloud's `cluster/` then `deployment/` stage under one
-owner, with private per-stage state, preflight of credentials and quota before
-any apply, and per-cloud cleanup with cloud readback. A batch selecting a cloud
-whose root is not committed here fails preflight rather than skipping.
+The `workers-*` suites apply the hosting cloud root and each cloud's
+`cluster/` and `deployment/` roots under one run owner. Each root receives
+a distinct encrypted S3 state key and an S3 lockfile. Credentials, quota and
+the selected Terraform roots are required during preflight. The Go
+coordinator journals changes before each apply and retains recovery data
+until Terraform teardown and provider readback are complete. See the
+[managed cloud platform](../../../docs/testing/managed-cloud-platform.md).

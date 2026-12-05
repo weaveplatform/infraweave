@@ -61,6 +61,7 @@ type poolCert struct {
 }
 
 func (w *workerSteps) register(sc *godog.ScenarioContext) {
+	sc.Step(`^token "([^"]+)" runs a tracked Terraform stack on each attached cloud pool, isolated from tenant "([^"]+)"$`, w.proveCloudExecution)
 	w.certs = map[string]poolCert{}
 	w.liveness = map[string]workerLiveness{}
 	w.registrations, w.held = map[string]string{}, map[string]chan harness.Response{}

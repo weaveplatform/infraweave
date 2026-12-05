@@ -78,6 +78,9 @@ type Stage struct {
 	// key=value or a file; nil is the local backend with its state in
 	// Directory.
 	Backend []string
+	// FixedWorkspace confines a run-scoped backend to the default workspace
+	// and prevents ambient CLI flags from changing the backend or its locks.
+	FixedWorkspace bool
 	// Runner starts Terraform; nil is command.Exec.
 	Runner command.Runner
 	// Progress receives the stage's lines; nil prints none.
@@ -89,6 +92,9 @@ type Stage struct {
 	// Timeout bounds every command but an apply or a destroy; zero is
 	// Timeout.
 	Timeout time.Duration
+	// BeforeDestroy checkpoints any resources needed for provider readback
+	// after Terraform has verified the stage's owner.
+	BeforeDestroy func(context.Context, []Resource) error
 
 	planSHA256 string
 }
@@ -137,15 +143,23 @@ func (s *Stage) environment() []string {
 		base = os.Environ()
 	}
 	set := map[string]string{"TF_IN_AUTOMATION": "1", "TF_INPUT": "0", "TF_DATA_DIR": s.path(DataDirectory)}
+	keys := []string{"TF_IN_AUTOMATION", "TF_INPUT", "TF_DATA_DIR"}
+	if s.FixedWorkspace {
+		set["TF_WORKSPACE"] = "default"
+		keys = append(keys, "TF_WORKSPACE")
+	}
 	env := make([]string, 0, len(base)+len(set))
 	for _, kv := range base {
 		key, _, _ := strings.Cut(kv, "=")
 		if _, ok := set[key]; ok || slices.Contains(unloggedEnv, key) {
 			continue
 		}
+		if s.FixedWorkspace && (key == "TF_CLI_ARGS" || strings.HasPrefix(key, "TF_CLI_ARGS_")) {
+			continue
+		}
 		env = append(env, kv)
 	}
-	for _, key := range []string{"TF_IN_AUTOMATION", "TF_INPUT", "TF_DATA_DIR"} {
+	for _, key := range keys {
 		env = append(env, key+"="+set[key])
 	}
 	return env
@@ -356,11 +370,17 @@ func (s *Stage) Destroy(ctx context.Context, owner string, bound time.Duration) 
 	if len(listed) == 0 {
 		return Destroyed{State: "empty", EmptyState: true}, nil
 	}
-	if err := s.VerifyStateOwner(ctx, owner); err != nil {
+	resources, err := s.verifiedState(ctx, owner)
+	if err != nil {
 		return Destroyed{}, err
 	}
 	if _, err := os.Stat(s.path(VariablesFile)); err != nil {
 		return Destroyed{}, fmt.Errorf("%s %s %w", s.where(), s.name(), ErrVariablesRemoved)
+	}
+	if s.BeforeDestroy != nil {
+		if err := s.BeforeDestroy(ctx, resources); err != nil {
+			return Destroyed{}, fmt.Errorf("%s %s checkpoint before destroy: %w", s.where(), s.name(), err)
+		}
 	}
 	s.line(fmt.Sprintf("%s: destroy (%d resources in state)", s.name(), len(listed)))
 	started := time.Now()

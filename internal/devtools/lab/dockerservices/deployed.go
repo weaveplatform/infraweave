@@ -1,7 +1,6 @@
 package dockerservices
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -18,11 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/oklog/ulid/v2"
-
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/onboard"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/password"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/test/deps"
@@ -107,38 +103,19 @@ func (p *Platform) prepareDeployed(ctx context.Context, r platform.Run, vars *Va
 }
 
 func (d *deployedRun) writeConfiguration(dir string) error {
-	secrets := onboard.Secrets{
-		OperatorID: ulid.Make().String(), OperatorSecret: rand.Text(),
-		BreakGlassPassword: rand.Text(), ClientID: "infraweave", ClientSecret: rand.Text(),
-		UserEmail: "lab@example.invalid", UserPassword: rand.Text(),
+	secrets, err := onboard.NewFixtureSecrets()
+	if err != nil {
+		return fmt.Errorf("%w: %w", errDeployed, err)
 	}
-	var breakGlass, dexHash bytes.Buffer
-	if err := password.Hash(password.PBKDF2, strings.NewReader(secrets.BreakGlassPassword), &breakGlass); err != nil {
-		return fmt.Errorf("%w: break-glass password: %w", errDeployed, err)
-	}
-	if err := password.Hash(password.Bcrypt, strings.NewReader(secrets.UserPassword), &dexHash); err != nil {
-		return fmt.Errorf("%w: Dex password: %w", errDeployed, err)
-	}
-	secrets.BreakGlassHash = strings.TrimSpace(breakGlass.String())
 	d.config = onboard.Config{
 		Platform: onboard.Platform{PublicURL: d.ingress.origin, Issuer: dexIssuer},
 		Secrets:  secrets,
 	}
-	dex := map[string]any{
-		"issuer": dexIssuer, "storage": map[string]string{"type": "memory"},
-		"web": map[string]string{
-			"https": "0.0.0.0:5556", "tlsCert": "/etc/dex/tls.crt", "tlsKey": "/etc/dex/tls.key",
-		},
-		"enablePasswordDB": true,
-		"oauth2":           map[string]any{"skipApprovalScreen": true, "passwordConnector": "local"},
-		"staticClients": []map[string]any{{
-			"id": secrets.ClientID, "secret": secrets.ClientSecret, "name": "infraweave",
-			"redirectURIs": []string{d.ingress.origin + "/auth/oidc/callback"},
-		}},
-		"staticPasswords": []map[string]string{{
-			"email": secrets.UserEmail, "hash": strings.TrimSpace(dexHash.String()),
-			"username": "lab", "userID": "infraweave-lab-user",
-		}},
+	dexErr := writeDexConfig(filepath.Join(dir, dexConfigFile), DexFixture{
+		Issuer: dexIssuer, PlatformOrigin: d.ingress.origin, Secrets: secrets, Redactor: &d.redactor,
+	})
+	if dexErr != nil {
+		return dexErr
 	}
 	operatorHash := sha256.Sum256([]byte(secrets.OperatorSecret))
 	server := map[string]any{
@@ -166,13 +143,11 @@ func (d *deployedRun) writeConfiguration(dir string) error {
 		return fmt.Errorf("%w: generate server KEK: %w", errDeployed, err)
 	}
 	kek := base64.StdEncoding.EncodeToString(key[:])
-	for _, secret := range []string{secrets.ClientSecret, strings.TrimSpace(dexHash.String()), kek} {
-		d.redactor.Secret(secret, "[redacted lab credential]")
-	}
+	d.redactor.Secret(kek, "[redacted lab credential]")
 	if err := evidence.WritePrivate(filepath.Join(dir, serverKEKFile), []byte(kek)); err != nil {
 		return fmt.Errorf("%w: write server KEK: %w", errDeployed, err)
 	}
-	return errors.Join(journal.WriteJSON(filepath.Join(dir, dexConfigFile), dex), journal.WriteJSON(filepath.Join(dir, serverConfigFile), server))
+	return journal.WriteJSON(filepath.Join(dir, serverConfigFile), server) //nolint:wrapcheck // WriteJSON names the output file
 }
 
 func (p *Platform) deployedFor(owner string) *deployedRun {

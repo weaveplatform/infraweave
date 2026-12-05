@@ -19,7 +19,6 @@ output "node_service_account" {
 output "platform_service_accounts" {
   value = {
     platform = google_service_account.platform.email
-    idp      = google_service_account.idp.email
   }
 }
 

@@ -15,6 +15,7 @@ type Result struct {
 	// Suite is the suite name; the record calls it the batch.
 	Suite            string `json:"batch"`
 	Revision         string `json:"revision"`
+	Cloud            string `json:"cloud,omitempty"`
 	Dirty            bool   `json:"dirty"`
 	Passed           bool   `json:"passed"`
 	Skipped          bool   `json:"skipped,omitempty"`

@@ -3,6 +3,16 @@ name: release-please
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      draft_tag:
+        description: Existing draft tag to verify and publish
+        type: string
+        required: true
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -12,12 +22,14 @@ jobs:
   release-please:
     name: '🔖 Release Please'
     outputs:
-      release_created: ${{ steps.release.outputs.release_created }}
-      version: ${{ steps.release.outputs.version }}
+      release_id: ${{ steps.candidate.outputs.release_id }}
+      version: ${{ steps.candidate.outputs.version }}
+      tag: ${{ steps.candidate.outputs.tag }}
+      revision: ${{ steps.candidate.outputs.revision }}
     # The template does not release itself: repositories created from it copy
     # CHANGELOG.md and .release-please-manifest.json, and must start clean at
     # 0.0.0 so their first release is initial-version (0.1.0).
-    if: ${{ github.repository != 'weaveplatform/weaveplatform-template' }}
+    if: ${{ github.repository != 'weaveplatform/weaveplatform-template' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     steps:
       - name: Harden Runner
@@ -62,13 +74,135 @@ jobs:
       # release-type here would select single-package mode and bypass them.
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         id: release
+        if: github.event_name == 'push'
         with:
           token: ${{ steps.app-token.outputs.token || secrets.RELEASE_PLEASE_PAT }}
 
-  # A release publishes its worker image and chart from the released commit.
-  worker-artifacts:
+      - name: Resolve the exact draft release candidate
+        id: candidate
+        if: steps.release.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.RELEASE_PLEASE_PAT }}
+          TAG: ${{ inputs.draft_tag || steps.release.outputs.tag_name }}
+          RELEASE_SHA: ${{ steps.release.outputs.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          draft=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --slurp |
+            jq -ec --arg tag "$TAG" '[.[][] | select(.tag_name == $tag and .draft)] | select(length == 1) | .[0]')
+          id=$(jq -er '.id | numbers' <<< "$draft")
+          revision=$(jq -er '.target_commitish' <<< "$draft")
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          if [ -n "$RELEASE_SHA" ]; then test "$revision" = "$RELEASE_SHA"; fi
+          ancestry=$(gh api "repos/$GITHUB_REPOSITORY/compare/$revision...main" --jq .status)
+          [[ "$ancestry" == ahead || "$ancestry" == identical ]]
+          {
+            echo "release_id=$id"
+            echo "version=${TAG#v}"
+            echo "tag=$TAG"
+            echo "revision=$revision"
+          } >> "$GITHUB_OUTPUT"
+
+  worker-preview:
     needs: release-please
-    if: needs.release-please.outputs.release_created == 'true'
+    if: needs.release-please.outputs.release_id != ''
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    uses: ./.github/workflows/worker-artifacts.yml
+    with:
+      candidate: ${{ needs.release-please.outputs.revision }}
+
+  server-preview:
+    needs: release-please
+    if: needs.release-please.outputs.release_id != ''
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    uses: ./.github/workflows/server-image.yml
+    with:
+      candidate: ${{ needs.release-please.outputs.revision }}
+
+  workers-cloud:
+    needs: [release-please, worker-preview, server-preview]
+    if: needs.release-please.outputs.release_id != ''
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        suite: [workers-aws, workers-azure, workers-google, workers-multicloud]
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/cloud-workers-run.yml
+    with:
+      suite: ${{ matrix.suite }}
+      candidate: ${{ needs.release-please.outputs.revision }}
+
+  objectstore-cloud:
+    needs: release-please
+    if: needs.release-please.outputs.release_id != ''
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    uses: ./.github/workflows/cloud-fixture-run.yml
+    with:
+      suite: objectstore-cloud
+      candidate: ${{ needs.release-please.outputs.revision }}
+
+  kek-cloud:
+    needs: release-please
+    if: needs.release-please.outputs.release_id != ''
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    uses: ./.github/workflows/cloud-fixture-run.yml
+    with:
+      suite: kek-cloud
+      candidate: ${{ needs.release-please.outputs.revision }}
+
+  publish:
+    needs: [release-please, workers-cloud, objectstore-cloud, kek-cloud]
+    if: needs.release-please.outputs.release_id != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app-token
+        if: ${{ vars.RP_APP_ID != '' }}
+        continue-on-error: true
+        with:
+          app-id: ${{ vars.RP_APP_ID }}
+          private-key: ${{ secrets.RP_APP_PRIVATE_KEY }}
+      - name: Publish the verified draft
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.RELEASE_PLEASE_PAT }}
+          RELEASE_ID: ${{ needs.release-please.outputs.release_id }}
+          TAG: ${{ needs.release-please.outputs.tag }}
+          REVISION: ${{ needs.release-please.outputs.revision }}
+        run: |
+          set -euo pipefail
+          endpoint="repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"
+          gh api "$endpoint" | jq -e --arg tag "$TAG" --arg revision "$REVISION" \
+            '.draft and .tag_name == $tag and .target_commitish == $revision' >/dev/null
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG")
+          jq -e --arg ref "refs/tags/$TAG" 'all(.[]; .ref != $ref)' <<< "$refs" >/dev/null
+          gh api --method PATCH "$endpoint" -F draft=false -f target_commitish="$REVISION" \
+            --jq '.html_url'
+
+  # Release artifacts use the published tag only after the cloud gate passes.
+  worker-artifacts:
+    needs: [release-please, publish]
     permissions:
       contents: write
       packages: write
@@ -77,10 +211,8 @@ jobs:
     with:
       version: ${{ needs.release-please.outputs.version }}
 
-  # A release publishes its server image from the released commit.
   server-image:
-    needs: release-please
-    if: needs.release-please.outputs.release_created == 'true'
+    needs: [release-please, publish]
     permissions:
       contents: write
       packages: write

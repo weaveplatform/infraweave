@@ -180,6 +180,7 @@ func TestUnitUpRefusesWhatItCannotProvision(t *testing.T) {
 		{[]string{"up", "missing", "--directory", t.TempDir()}, "missing"},
 		{[]string{"up", "policies", "--platform", "moon", "--directory", t.TempDir()}, `platform "moon" is not one of`},
 		{[]string{"up", "policies", "--platform", "aws", "--directory", t.TempDir()}, "not available to infraweave-lab"},
+		{[]string{"up", "workers-aws", "--directory", t.TempDir()}, "use infraweave-lab run workers-aws"},
 		{[]string{"up", "core", "--directory", t.TempDir()}, "platform containers provisions nothing"},
 		{[]string{"up", "policies", "--directory", used}, "is not empty"},
 	} {
@@ -203,6 +204,13 @@ func TestUnitDownRefusesWhatItDoesNotRemove(t *testing.T) {
 	if err := journal.Write(managed, &journal.Deployment{Schema: journal.Schema, Kind: journal.KindManagedCloudWorkers, Owner: journal.NewOwner()}); err != nil {
 		t.Fatal(err)
 	}
+	foreignState := t.TempDir()
+	if err := journal.Write(foreignState, &journal.Deployment{
+		Schema: journal.Schema, Kind: journal.KindManagedCloudWorkers, Owner: journal.NewOwner(),
+		Suite: "workers-aws", Platform: "aws", State: &journal.StateLocation{Bucket: "other-bucket", Region: "eu-north-1"},
+	}); err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		args []string
 		want string
@@ -210,9 +218,30 @@ func TestUnitDownRefusesWhatItDoesNotRemove(t *testing.T) {
 		{[]string{"down"}, "--directory is required"},
 		{[]string{"down", "--directory", t.TempDir()}, "deployment.json"},
 		{[]string{"down", "--directory", managed}, "of kind managed-cloud-workers"},
+		{[]string{"down", "--directory", foreignState}, "must match the suite, owner and state backend"},
 	} {
 		if _, errOut, code := runWith(t, deploymentTools(t, &services{}), tc.args...); code != 1 || !strings.Contains(errOut, tc.want) {
 			t.Errorf("%v: %d %s; want %q", tc.args, code, errOut, tc.want)
+		}
+	}
+}
+
+func TestUnitDownRefusesAnUnlockForALocalRun(t *testing.T) {
+	directory := t.TempDir()
+	if err := journal.Write(directory, &journal.Deployment{Schema: journal.Schema, Owner: journal.NewOwner(), Suite: "policies"}); err != nil {
+		t.Fatal(err)
+	}
+	p := &services{}
+	tl := deploymentTools(t, p)
+	for _, tc := range []struct {
+		ref, want string
+	}{
+		{"aws/cluster=untrusted", "--unlock requires cloud/root=Terraform-lock-ID"},
+		{"aws/cluster=a1000000-0000-0000-0000-000000000001", "--unlock requires a cloud run receipt"},
+	} {
+		_, stderr, exit := runWith(t, tl, "down", "--directory", directory, "--unlock", tc.ref)
+		if exit != 1 || !strings.Contains(stderr, tc.want) || len(p.steps) != 0 {
+			t.Fatalf("down accepted an unlock for a local run: exit %d, %s, steps %v", exit, stderr, p.steps)
 		}
 	}
 }

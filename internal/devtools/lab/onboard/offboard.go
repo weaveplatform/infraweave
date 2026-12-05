@@ -7,6 +7,9 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/pkg/client/operator"
 )
 
 // readyInterval is the wait between readiness probes.
@@ -54,20 +57,70 @@ func Offboard(ctx context.Context, c Config, record Record) (Offboarded, error) 
 			return done, err
 		}
 	}
+	absent, err := deleteOrganizations(ctx, ob, token, record.Organizations)
+	done.Absent = append(done.Absent, absent...)
+	return done, err
+}
+
+// RecoverOffboard verifies the run organizations through the dedicated
+// platform's operator API, then deletes them and reads back absence. The
+// platform schedules their accounts for purging as part of organization
+// deletion. Recovery can run after the original runner's Dex has stopped.
+func RecoverOffboard(ctx context.Context, c Config, owner string, record Record) (Offboarded, error) {
+	var done Offboarded
+	if journal.CheckOwner(owner) != nil || len(record.Organizations) == 0 || len(record.Organizations) > 2 ||
+		record.Organizations[0].Slug != OrganizationSlug(owner) ||
+		len(record.Organizations) == 2 && record.Organizations[1].Slug != OtherOrganizationSlug(owner) {
+		return done, refused("verify the recovery organizations")
+	}
+	ob := c.browser()
+	token, err := operatorToken(ctx, ob, c.Secrets)
+	if err != nil {
+		return done, err
+	}
+	var existing []Organization
 	for _, org := range record.Organizations {
+		answer, err := ob.call("recovery organization read", func() (*http.Response, error) {
+			return ob.operator.Organization(ctx, org.Slug, bearer(token))
+		}, http.StatusOK, http.StatusNotFound)
+		if err != nil {
+			return done, err
+		}
+		if answer.status == http.StatusNotFound {
+			done.Absent = append(done.Absent, "organization "+org.Slug)
+			continue
+		}
+		var remote operator.Organization
+		if err := answer.decode("recovery organization read", &remote); err != nil {
+			return done, err
+		}
+		if remote.Slug != org.Slug || remote.Name != "infraweave lab "+org.Slug ||
+			!ulid.MatchString(remote.Id) || (org.ID != "" && remote.Id != org.ID) {
+			return done, refused("verify the recovery organization identity")
+		}
+		existing = append(existing, org)
+	}
+	absent, err := deleteOrganizations(ctx, ob, token, existing)
+	done.Absent = append(done.Absent, absent...)
+	return done, err
+}
+
+func deleteOrganizations(ctx context.Context, ob *browser, token string, orgs []Organization) ([]string, error) {
+	var absent []string
+	for _, org := range orgs {
 		if _, err := ob.call("organization delete", func() (*http.Response, error) {
 			return ob.operator.OrganizationDelete(ctx, org.Slug, bearer(token))
 		}, http.StatusOK, http.StatusNoContent, http.StatusNotFound); err != nil {
-			return done, err
+			return absent, err
 		}
 		if _, err := ob.call("organization readback", func() (*http.Response, error) {
 			return ob.operator.Organization(ctx, org.Slug, bearer(token))
 		}, http.StatusNotFound); err != nil {
-			return done, err
+			return absent, err
 		}
-		done.Absent = append(done.Absent, "organization "+org.Slug)
+		absent = append(absent, "organization "+org.Slug)
 	}
-	return done, nil
+	return absent, nil
 }
 
 // offboardMembers signs the test user in to org and removes the run space

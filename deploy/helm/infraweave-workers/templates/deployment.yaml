@@ -76,6 +76,8 @@ spec:
           env:
             - name: GODEBUG
               value: {{ printf "fips140=%s" .Values.controller.fips140 | quote }}
+            - name: GOCOVERDIR
+              value: /tmp
           ports:
             - name: admin
               containerPort: 9091

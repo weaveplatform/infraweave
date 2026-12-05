@@ -19,7 +19,7 @@ func Cloud(t *testing.T, vars ...string) (Identity, []string) {
 	for i, v := range append([]string{IdentityEnv}, vars...) {
 		value := os.Getenv(v)
 		if value == "" {
-			t.Skipf("%s is not set: the objectstore-cloud job runs this test", v)
+			t.Fatalf("%s is required for the objectstore-cloud suite", v)
 		}
 		if i > 0 {
 			values[i-1] = value

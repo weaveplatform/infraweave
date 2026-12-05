@@ -13,7 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-// The fixtures are the manifests test/terraform/lab's writers produce for a
+// The fixtures represent the manifests infraweave-lab writes for a
 // services, Kubernetes, VCS and multicloud run; its tests assert their own
 // output has the same shape.
 func fixtureDeployment(t *testing.T, name string) *Deployment {

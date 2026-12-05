@@ -1,0 +1,201 @@
+name: Cloud labs | weekly suites
+
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-suites-weekly
+  cancel-in-progress: false
+
+jobs:
+  changes:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      workers: ${{ steps.select.outputs.workers }}
+      objectstore: ${{ steps.select.outputs.objectstore }}
+      kek: ${{ steps.select.outputs.kek }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select suites changed since their last passing scheduled run
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          suites=(workers-aws workers-azure workers-google workers-multicloud objectstore-cloud kek-cloud)
+          declare -A bases
+          found=0
+          runs=$(gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-suites-weekly.yml/runs?branch=main&event=schedule&status=completed&per_page=50" \
+            --jq '.workflow_runs[] | [.id, .head_sha] | @tsv')
+          while IFS=$'\t' read -r run revision; do
+            if [ -z "$run" ] || ! git merge-base --is-ancestor "$revision" "$GITHUB_SHA"; then continue; fi
+            jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --slurp |
+              jq -c '[.[].jobs[] | select(.conclusion == "success") | .name]')
+            for suite in "${suites[@]}"; do
+              if [ -n "${bases[$suite]:-}" ]; then continue; fi
+              case "$suite" in
+                workers-*)
+                  if jq -e --arg name "infraweave-lab $suite" 'any(.[]; endswith($name))' <<< "$jobs" >/dev/null; then
+                    bases[$suite]=$revision
+                    ((found+=1))
+                  fi ;;
+                *)
+                  if jq -e --arg suite "$suite" \
+                    '. as $jobs | all(["aws", "azure", "google"][]; . as $cloud |
+                      any($jobs[]; endswith($suite + " (" + $cloud + ")")))' <<< "$jobs" >/dev/null; then
+                    bases[$suite]=$revision
+                    ((found+=1))
+                  fi ;;
+              esac
+            done
+            if [ "$found" -eq "${#suites[@]}" ]; then break; fi
+          done <<< "$runs"
+          workers=()
+          objectstore=false
+          kek=false
+          for suite in "${suites[@]}"; do
+            case "$suite" in
+              workers-*) watched=(cmd/infraweave cmd/infraweave-worker deploy/terraform deploy/helm internal test/acceptance
+                                  test/terraform/cloud test/lab .github/workflows/managed-cloud-workers.yml .github/workflows/cloud-workers-run.yml
+                                  .github/workflows/worker-artifacts.yml .github/workflows/server-image.yml) ;;
+              objectstore-cloud) watched=(internal/platform/objectstore test/terraform/cloud/objectstore test/terraform/cloud/objectstore-identity
+                                         .github/workflows/cloud-fixture-run.yml .github/workflows/objectstore-cloud.yml) ;;
+              kek-cloud) watched=(internal/platform/crypt test/terraform/cloud/kek test/terraform/cloud/kek-identity
+                                  .github/workflows/cloud-fixture-run.yml .github/workflows/kek-cloud.yml) ;;
+            esac
+            base="${bases[$suite]:-}"
+            if [ -n "$base" ]; then
+              if git diff --quiet "$base" "$GITHUB_SHA" -- "${watched[@]}" internal/devtools/lab tools/infraweave-lab \
+                test/deps test/terraform/cloud/bootstrap.yaml test/terraform/cloud/state go.mod go.sum \
+                .github/workflows/cloud-suites-weekly.yml; then
+                printf '%s unchanged since %s\n' "$suite" "$base" >> "$GITHUB_STEP_SUMMARY"
+                continue
+              else
+                code=$?
+                if [ "$code" -ne 1 ]; then exit "$code"; fi
+              fi
+            fi
+            printf '%s selected\n' "$suite" >> "$GITHUB_STEP_SUMMARY"
+            case "$suite" in
+              workers-*) workers+=("$suite") ;;
+              objectstore-cloud) objectstore=true ;;
+              kek-cloud) kek=true ;;
+            esac
+          done
+          {
+            echo "workers=$(jq -cn '$ARGS.positional' --args "${workers[@]}")"
+            echo "objectstore=$objectstore"
+            echo "kek=$kek"
+          } >> "$GITHUB_OUTPUT"
+
+  worker-preview:
+    needs: changes
+    if: needs.changes.outputs.workers != '[]'
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    uses: ./.github/workflows/worker-artifacts.yml
+    with:
+      candidate: ${{ github.sha }}
+
+  server-preview:
+    needs: changes
+    if: needs.changes.outputs.workers != '[]'
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    uses: ./.github/workflows/server-image.yml
+    with:
+      candidate: ${{ github.sha }}
+
+  workers:
+    needs: [changes, worker-preview, server-preview]
+    if: needs.changes.outputs.workers != '[]'
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        suite: ${{ fromJSON(needs.changes.outputs.workers) }}
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/cloud-workers-run.yml
+    with:
+      suite: ${{ matrix.suite }}
+      candidate: ${{ github.sha }}
+
+  report-worker-failures:
+    needs: workers
+    if: ${{ failure() && needs.workers.result == 'failure' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - name: Open or update issues for failed worker suites
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          suites=$(gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | select(.conclusion == "failure") | .name |
+                  capture("infraweave-lab (?<suite>workers-(aws|azure|google|multicloud))$").suite')
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          for suite in $suites; do
+            title="$suite failed"
+            body=$(printf 'The managed worker suite %s failed at %s. See the run and its evidence at %s.\n' "$suite" "$GITHUB_SHA" "$url")
+            number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number,title \
+              --jq "[.[] | select(.title == \"$title\") | .number][0] // \"\"")
+            if [ -z "$number" ]; then
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+            else
+              gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+            fi
+          done
+
+  objectstore:
+    needs: changes
+    if: needs.changes.outputs.objectstore == 'true'
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    uses: ./.github/workflows/cloud-fixture-run.yml
+    with:
+      suite: objectstore-cloud
+
+  kek:
+    needs: changes
+    if: needs.changes.outputs.kek == 'true'
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    uses: ./.github/workflows/cloud-fixture-run.yml
+    with:
+      suite: kek-cloud

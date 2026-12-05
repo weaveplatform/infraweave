@@ -10,6 +10,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/cloudplatform"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/cloudplatform/runstate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
@@ -36,7 +38,7 @@ const platformValues = "Values: containers provisions nothing, and testcontainer
 	"scenario needs; dockerservices applies Terraform-owned PostgreSQL, RustFS and TLS\n" +
 	"Gitea on the runner's Docker; kubecluster applies those services and a k3s\n" +
 	"cluster beside them. vcs provisions the selected provider through run vcs\n" +
-	"--provider. aws, azure, google and multicloud require the managed-cloud lab.\n"
+	"--provider. aws, azure, google and multicloud run the managed worker suites.\n"
 
 // dockerServicesFlags adds the dockerservices and kubecluster platforms'
 // settings to cmd.
@@ -110,6 +112,7 @@ func newUp(t tools) *cobra.Command {
 }
 
 func newDown(t tools) *cobra.Command {
+	var unlock string
 	cmd := &cobra.Command{
 		Use:   "down",
 		Short: "Remove the deployment in a directory and verify its absence",
@@ -122,11 +125,17 @@ func newDown(t tools) *cobra.Command {
 			"down destroys; it never provisions.",
 		Example: "  infraweave-lab down --directory /tmp/lab-policies",
 		Args:    cobra.NoArgs,
-		RunE:    func(cmd *cobra.Command, _ []string) error { return t.down(cmd) },
+		RunE:    func(cmd *cobra.Command, _ []string) error { return t.down(cmd, unlock) },
 	}
 	cmd.Flags().String("directory", "", "")
-	setting(cmd, "directory", "run.directory", deploymentDirectory)
+	cmd.Flags().StringVar(&unlock, "unlock", "", "Release one Terraform state lock before cleanup.\n"+
+		"Values: cloud/root=Terraform-lock-ID, as reported by down.\n"+
+		"Default: none.\nWhen: recovering a cloud run whose original Terraform process has stopped.")
+	setting(cmd, "directory", "run.directory", "Directory of the run to clean up.\n"+
+		"Values: a directory with deployment.json, or a new or empty directory with --owner.\n"+
+		"Default: none.\nWhen: always.")
 	dockerServicesFlags(cmd)
+	cloudStateFlags(cmd)
 	return cmd
 }
 
@@ -186,6 +195,9 @@ func (t tools) up(cmd *cobra.Command, name string) error {
 	if r.Platform == "" {
 		r.Platform = s.Platform
 	}
+	if managedCloud(s.Platform) {
+		return fmt.Errorf("%w: use infraweave-lab run %s to keep Dex running through cloud cleanup", ErrDeployment, s.Name)
+	}
 	if !slices.Contains(suite.Platforms, r.Platform) {
 		return fmt.Errorf("%w: platform %q is not one of %v", ErrDeployment, r.Platform, suite.Platforms)
 	}
@@ -238,9 +250,9 @@ func provision(ctx context.Context, p platform.Platform, r platform.Run) (deploy
 }
 
 // deployed returns the platform and the run of the deployment in the
-// directory the settings of cmd name: the journal there must be a local
-// platform's. VCS runs record their provider before applying it. Other
-// platforms use the manifest and fall back to the Docker services cleanup.
+// directory the settings of cmd name. VCS runs record their provider and
+// cloud recovery uses the run's receipt. Local platforms use the manifest
+// and fall back to the Docker services cleanup.
 func (t tools) deployed(cmd *cobra.Command) (platform.Platform, platform.Run, error) {
 	c, err := load(cmd)
 	if err != nil {
@@ -253,18 +265,31 @@ func (t tools) deployed(cmd *cobra.Command) (platform.Platform, platform.Run, er
 	if err != nil {
 		return nil, platform.Run{}, fmt.Errorf("%w: %w", ErrDeployment, err)
 	}
-	j, err := journal.Read(directory)
-	if err != nil {
-		return nil, platform.Run{}, fmt.Errorf("%w: %w", ErrDeployment, err)
-	}
-	if j.Kind != "" {
-		return nil, platform.Run{}, fmt.Errorf("%w: the journal in %s is of kind %s, which %s does not read", ErrDeployment, directory, j.Kind, cmd.Name())
-	}
 	root, err := repositoryRoot(t.dir)
 	if err != nil {
 		return nil, platform.Run{}, err
 	}
+	var worker *cloudplatform.Platform
+	if cmd.Name() == "down" && c.Run.Owner != "" {
+		worker, err = t.workerPlatform(c, root)
+		if err != nil {
+			return nil, platform.Run{}, err
+		}
+		if err := worker.RecoverReceipt(cmd.Context(), c.Run.Owner, directory); err != nil {
+			return nil, platform.Run{}, fmt.Errorf("%w: %w", ErrDeployment, err)
+		}
+	}
+	j, err := journal.Read(directory)
+	if err != nil {
+		return nil, platform.Run{}, fmt.Errorf("%w: %w", ErrDeployment, err)
+	}
 	progress := evidence.NewProgress(cmd.ErrOrStderr(), &evidence.Redactor{})
+	if j.Kind == journal.KindManagedCloudWorkers && cmd.Name() == "down" {
+		return t.workerRecovery(c, root, directory, j, progress, worker)
+	}
+	if j.Kind != "" {
+		return nil, platform.Run{}, fmt.Errorf("%w: the journal in %s is of kind %s, which %s does not read", ErrDeployment, directory, j.Kind, cmd.Name())
+	}
 	if j.Platform == string(suite.PlatformVCS) {
 		p, err := vcsplatform.New(vcsplatform.Settings{
 			Repository: root, Terraform: j.Terraform, Docker: c.Run.Docker, Go: t.goTool,
@@ -311,12 +336,26 @@ func (t tools) verify(cmd *cobra.Command) error {
 	return nil
 }
 
-func (t tools) down(cmd *cobra.Command) error {
+func (t tools) down(cmd *cobra.Command, unlock string) error {
+	lock, err := runstate.ParseLockRef(unlock)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrDeployment, err)
+	}
+	if handled, err := t.downFixture(cmd, lock); handled || err != nil {
+		return err
+	}
 	p, r, err := t.deployed(cmd)
 	if err != nil {
 		return err
 	}
-	cleanup, err := p.Down(cmd.Context(), r)
+	var cleanup journal.Cleanup
+	if worker, ok := p.(*cloudplatform.Platform); ok {
+		cleanup, err = worker.DownWithLock(cmd.Context(), r, lock)
+	} else if unlock != "" {
+		return fmt.Errorf("%w: --unlock requires a cloud run receipt", ErrDeployment)
+	} else {
+		cleanup, err = p.Down(cmd.Context(), r)
+	}
 	if perr := printJSON(cmd, cleanup); err == nil {
 		err = perr
 	}

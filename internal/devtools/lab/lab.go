@@ -177,8 +177,8 @@ func section[S any](pick func(*Config) S) func(*cobra.Command) (S, error) {
 var ErrConfig = errors.New("config")
 
 // load reads the settings of cmd. Only setting flags bind: --config,
-// --help, --version, plan's --explain, progress's --once and bootstrap's
-// --check are not settings, and UnmarshalExact would reject them as
+// --help, --version, plan's --explain, progress's --once, bootstrap's
+// --check and down's --unlock are not settings. UnmarshalExact rejects them as
 // unknown keys. A flag annotated with plan.SettingKey binds the key it
 // names, so plan's --base is plan.base and run's --tags run.tags, and a
 // flag of a command under one of sections binds the key below that
@@ -196,7 +196,7 @@ func load(cmd *cobra.Command) (*Config, error) {
 		key := prefix + fl.Name
 		if keys := fl.Annotations[plan.SettingKey]; len(keys) == 1 {
 			key = keys[0]
-		} else if fl.Name == "config" || fl.Name == "help" || fl.Name == "version" || fl.Name == "explain" || fl.Name == "once" || fl.Name == "check" {
+		} else if slices.Contains([]string{"config", "help", "version", "explain", "once", "check", "unlock"}, fl.Name) {
 			return
 		}
 		bindErr = errors.Join(bindErr, v.BindPFlag(key, fl))

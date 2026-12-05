@@ -56,8 +56,16 @@ type RunSettings struct {
 	// Terraform and Docker are the executables the dockerservices and
 	// kubecluster platforms run; empty is terraform and docker on the
 	// PATH.
-	Terraform string `mapstructure:"terraform"`
-	Docker    string `mapstructure:"docker"`
+	Terraform       string   `mapstructure:"terraform"`
+	Docker          string   `mapstructure:"docker"`
+	CloudInputs     []string `mapstructure:"cloud-inputs"`
+	Cloud           string   `mapstructure:"cloud"`
+	WorkerArtifacts string   `mapstructure:"worker-artifacts"`
+	ServerImage     string   `mapstructure:"server-image"`
+	StateBucket     string   `mapstructure:"state-bucket"`
+	StateRegion     string   `mapstructure:"state-region"`
+	StateProfile    string   `mapstructure:"state-profile"`
+	Owner           string   `mapstructure:"owner"`
 }
 
 // services are the dockerservices and kubecluster platforms' settings of
@@ -213,6 +221,7 @@ func newRun(t tools) *cobra.Command {
 		"When: to reproduce a FIPS shard; it is the fips setting, so INFRAWEAVE_LAB_FIPS\n"+
 		"or fips in --config sets it too.")
 	dockerServicesFlags(cmd)
+	cloudRunFlags(cmd)
 	return cmd
 }
 
@@ -229,6 +238,12 @@ func (t tools) run(cmd *cobra.Command, name string) error {
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrRun, err)
 	}
+	if s.Kind == suite.KindCloudChecks {
+		return t.runFixture(cmd, c, s)
+	}
+	if c.Run.Cloud != "" {
+		return fmt.Errorf("%w: --cloud selects one cloud for objectstore-cloud or kek-cloud", ErrRun)
+	}
 	o := scenario.Options{
 		Suite: s, Platform: suite.Platform(c.Run.Platform), Tags: c.Run.Tags, Features: c.Run.Features,
 		FIPS: c.FIPS, Stress: c.Run.Stress, Environ: t.environ(), RecordFeatures: c.Run.RecordFeatures,
@@ -236,6 +251,12 @@ func (t tools) run(cmd *cobra.Command, name string) error {
 	}
 	if o.Platform == "" {
 		o.Platform = s.Platform
+	}
+	if c.Run.Owner != "" {
+		if !managedCloud(o.Platform) {
+			return fmt.Errorf("%w: --owner requires a managed cloud platform", ErrRun)
+		}
+		o.Owner = c.Run.Owner
 	}
 	if !slices.Contains(suite.Platforms, o.Platform) {
 		return fmt.Errorf("%w: platform %q is not one of %v", ErrRun, o.Platform, suite.Platforms)
@@ -273,12 +294,21 @@ func (t tools) run(cmd *cobra.Command, name string) error {
 }
 
 func (t tools) suitePlatform(c *Config, o *scenario.Options) (platform.Platform, error) {
+	if o.Suite.Kind == suite.KindCloudChecks {
+		return nil, fmt.Errorf("%w: cloud fixtures use run %s", ErrRun, o.Suite.Name)
+	}
 	if o.Suite.Platform == suite.PlatformVCS && o.Platform != suite.PlatformVCS {
 		return nil, fmt.Errorf("%w: run vcs uses the vcs platform and requires --provider", ErrRun)
 	}
 	if o.Platform != suite.PlatformVCS {
 		if c.Run.Provider != "" {
 			return nil, fmt.Errorf("%w: --provider is only for the vcs platform", ErrRun)
+		}
+		if managedCloud(o.Suite.Platform) || managedCloud(o.Platform) {
+			if o.Platform != o.Suite.Platform {
+				return nil, fmt.Errorf("%w: use the worker suite for the cloud you want to run", ErrRun)
+			}
+			return t.workerPlatform(c, o.Root)
 		}
 		//nolint:wrapcheck // the caller adds the suite name to the registry's error
 		return t.platforms(c, o.Root).Lookup(o.Platform)

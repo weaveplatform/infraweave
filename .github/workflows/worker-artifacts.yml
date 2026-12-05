@@ -15,7 +15,11 @@ on:
     inputs:
       version:
         description: The release version, without its v
-        required: true
+        required: false
+        type: string
+      candidate:
+        description: Exact commit to build with the preview version
+        required: false
         type: string
   workflow_dispatch:
 
@@ -49,7 +53,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.version && format('v{0}', inputs.version) || github.sha }}
+          ref: ${{ inputs.version && format('v{0}', inputs.version) || inputs.candidate || github.sha }}
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -80,6 +84,7 @@ jobs:
       - name: Build the certified FIPS binaries
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          GOFLAGS: ${{ inputs.version == '' && '-tags=labcoverage -cover -covermode=atomic' || '' }}
         run: python3 deploy/infraweave-image/build.py binaries --version "$VERSION" --out dist
       - name: Build and push the image with provenance and SPDX SBOM
         env:
@@ -141,6 +146,9 @@ jobs:
           python3 deploy/infraweave-image/build.py manifest --version "$VERSION" --image "$reference" --context dist \
             --chart-source "$CHARTS/infraweave-workers" --chart-digest "$chart_digest" \
             --chart-package "charts/infraweave-workers-$VERSION.tgz" --out worker-artifacts.json
+          jq --argjson coverage "${{ inputs.version == '' }}" '. + {coverage: $coverage}' \
+            worker-artifacts.json > worker-artifacts.covered.json
+          mv worker-artifacts.covered.json worker-artifacts.json
           cat worker-artifacts.json
       - name: Attach the contract to the release
         if: inputs.version
@@ -150,8 +158,9 @@ jobs:
         run: gh release upload "v$VERSION" worker-artifacts.json dist/SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: worker-artifacts
+          name: ${{ inputs.candidate && 'candidate-worker-artifacts' || 'worker-artifacts' }}
           path: worker-artifacts.json
+          overwrite: true
           retention-days: 90
       - name: Publication summary
         run: |

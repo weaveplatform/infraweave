@@ -12,10 +12,10 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/objectstoretest"
 )
 
-// TestAccAzureBlobCloud runs the contract against Azure Blob Storage, in
+// TestE2EAzureBlobCloud runs the contract against Azure Blob Storage, in
 // the objectstore-cloud job, as the identity its credentials hold;
 // azidentity's default chain finds them.
-func TestAccAzureBlobCloud(t *testing.T) {
+func TestE2EAzureBlobCloud(t *testing.T) {
 	id, v := objectstoretest.Cloud(t,
 		"INFRAWEAVE_TEST_AZUREBLOB_ACCOUNT_URL", "INFRAWEAVE_TEST_AZUREBLOB_CONTAINER")
 	b, err := azureblob.New(

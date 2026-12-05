@@ -107,13 +107,25 @@ type DeployedKubernetes struct {
 
 // WorkerHosting is one cloud's attached, non-secret worker installation.
 type WorkerHosting struct {
-	Provider     string   `json:"provider"`
-	Owner        string   `json:"owner"`
-	Suite        string   `json:"suite"`
-	ClusterID    string   `json:"clusterId"`
-	Namespace    string   `json:"namespace"`
-	NamespaceUID string   `json:"namespaceUid"`
-	Pools        []string `json:"pools"`
+	Provider     string           `json:"provider"`
+	Owner        string           `json:"owner"`
+	Suite        string           `json:"suite"`
+	ClusterID    string           `json:"clusterId"`
+	Namespace    string           `json:"namespace"`
+	NamespaceUID string           `json:"namespaceUid"`
+	Pools        []string         `json:"pools"`
+	Execution    *WorkerExecution `json:"execution,omitempty"`
+}
+
+// WorkerExecution binds an acceptance run to the provisioned Kubernetes
+// namespace, managed pool and published runner image.
+type WorkerExecution struct {
+	Kubeconfig string `json:"kubeconfig"`
+	PoolName   string `json:"poolName"`
+	PoolUID    string `json:"poolUid"`
+	Revision   string `json:"revision"`
+	Image      string `json:"image"`
+	Coverage   bool   `json:"coverage,omitempty"`
 }
 
 // DeployedPlatform is the platform a managed cloud suite deployed and the
@@ -173,6 +185,8 @@ const (
 var (
 	labOwner     = regexp.MustCompile(`^iw-lab-[a-z0-9-]{1,60}$`)
 	labContainer = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	gitRevision  = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	pinnedImage  = regexp.MustCompile(`^[^@\s]+@sha256:[0-9a-f]{64}$`)
 	envelopeKeys = []string{"schema", "owner", "suite", "deployedOn"}
 	sectionKeys  = []string{sectionServices, sectionKubernetes, sectionWorkers, sectionPlatform, sectionVCS}
 )
@@ -381,6 +395,10 @@ func (d *Deployment) validateWorkers(clouds []string) error {
 		}
 		if h.ClusterID == "" || h.Namespace == "" || h.NamespaceUID == "" || len(h.Pools) == 0 || slices.Contains(h.Pools, "") {
 			return sectionError(sectionWorkers, h.Provider+" hosting is incomplete")
+		}
+		if x := h.Execution; x != nil && (!absolute(x.Kubeconfig) || !slices.Contains(h.Pools, x.PoolName) ||
+			x.PoolUID == "" || !gitRevision.MatchString(x.Revision) || !pinnedImage.MatchString(x.Image)) {
+			return sectionError(sectionWorkers, h.Provider+" execution binding is incomplete")
 		}
 		providers = append(providers, h.Provider)
 	}
