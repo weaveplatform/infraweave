@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -48,7 +49,9 @@ func TestUnitAWorkerApplyFailureStopsParallelProvisioningBeforeRecovery(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	selected.Bounds.Parallelism = 2
+	bounds := *selected.Bounds
+	bounds.Parallelism = 2
+	selected.Bounds = &bounds
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	owner := journal.NewOwner()
@@ -144,6 +147,124 @@ func TestUnitAWorkerApplyFailureStopsParallelProvisioningBeforeRecovery(t *testi
 	deleted := bucket.deletions()
 	if len(deleted) != 5 || deleted[len(deleted)-1] != runstate.Prefix+owner+"/"+journal.File {
 		t.Fatalf("recovery did not retire the attempted states and journal: %v", deleted)
+	}
+}
+
+func TestUnitMulticloudWorkersAttachEachPoolToItsOwnState(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("cloud workflows use POSIX private file modes")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	catalog, err := suite.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected, err := catalog.Suite("workers-multicloud")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if selected.Bounds.Parallelism != len(selected.Clouds) {
+		t.Fatal("the multicloud suite must provision all selected clouds concurrently")
+	}
+	owner, revision := journal.NewOwner(), strings.Repeat("a", 40)
+	bucket := &fixtureStateBucket{objects: make(map[string]fixtureStateObject)}
+	server := httptest.NewServer(bucket)
+	t.Cleanup(server.Close)
+	store, err := runstate.Open(ctx, testStateSettings(t, t.TempDir(), server.URL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := store.Run(owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workerManifest, serverManifest := writePreviewManifests(t, revision, true)
+	release, err := ReadRelease(revision, workerManifest, serverManifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stages := WorkerStages{State: state, Repository: t.TempDir(), Directory: t.TempDir(), Revision: revision, Terraform: "terraform", RuntimeCoverage: true}
+	inputs := make(map[string]Inputs, len(selected.Clouds))
+	providers := make(map[string]WorkerProvider, len(selected.Clouds))
+	roots := make(workerTeardownRunner)
+	allApplying := make(chan struct{})
+	var applying atomic.Int32
+	for _, cloud := range selected.Clouds {
+		name := cloud + "-workers"
+		inputs[cloud] = Inputs{
+			ClusterRequest: ClusterRequest{Name: name, Mode: "create"},
+			Deployment: Variables{
+				"namespace": json.RawMessage(`{"name":"test-workers","setup_owned":false}`),
+				"pools":     json.RawMessage(`[{"resource_name":"pool","mode":"Managed","capacity":1,"credentials_ref":"pool-key"}]`),
+			},
+		}
+		providers[cloud] = &recoveryWorkerProvider{}
+		cluster := fmt.Sprintf(`{"schema":1,"kind":"worker-cluster","owner":%q,"batch":%q,"provider":%q,
+			"id":%q,"name":%q,"owned":true,"endpoint":"https://cluster.example.test",
+			"ca_certificate":"-----BEGIN CERTIFICATE-----\nZmFrZQ==\n-----END CERTIFICATE-----\n","inventory":[]}`, owner, selected.Name, cloud, cloud+"-id", name)
+		hosting := fmt.Sprintf(`{"schema":1,"kind":"worker-hosting","owner":%q,"batch":%q,"cloud":{"provider":%q},
+			"cluster":{"id":%q,"name":%q,"owned":true},"namespace":{"name":"test-workers","uid":%q,"owned":false},
+			"installation":{"release_name":"workers","chart_version":"1.0.0","chart_sha256":%q},
+			"artifacts":{"module_revision":%q,"controller_image":%q,"bootstrap_image":%q,"runner_images":{"terraform":%q}},
+			"pools":[{"resource_name":"pool","resource_uid":%q,"mode":"Managed","capacity":1,"credentials_ref":"pool-key"}],"inventory":[]}`,
+			owner, selected.Name, cloud, cloud+"-id", name, cloud+"-namespace", strings.TrimPrefix(release.worker.Chart.SHA256, "sha256:"), revision,
+			release.worker.ControllerImage, release.worker.BootstrapImage, release.worker.RunnerImages["terraform"], cloud+"-pool")
+		for stage, output := range map[Stage]string{Cluster: cluster, Deployment: hosting} {
+			key := runstate.Prefix + owner + "/" + cloud + "/" + string(stage) + "/" + terraform.StateFile
+			roots[rootPath(stages.Repository, cloud, stage)] = &fixtureTerraform{
+				t: t, owner: owner, stateKey: key,
+				outputs: map[string]string{stageOutput(stage): output}, apply: func() error {
+					if stage == Cluster {
+						if applying.Add(1) == int32(len(selected.Clouds)) {
+							close(allApplying)
+						}
+						select {
+						case <-allApplying:
+						case <-ctx.Done():
+							return context.Cause(ctx)
+						}
+					}
+					bucket.saveState(key)
+					return nil
+				},
+			}
+		}
+	}
+	kubectl := &setupRunner{answer: func(spec command.Spec, _ []byte) (string, error) {
+		if len(spec.Args) < 2 || spec.Args[0] != "--kubeconfig" || !slices.Equal(spec.Args[2:], []string{"get", "--raw", "/readyz"}) {
+			return "", fmt.Errorf("unexpected worker readiness command %v", spec.Args)
+		}
+		return "ok", nil
+	}}
+	stages.Runner = workerCleanupCommands{terraform: roots, kubectl: kubectl}
+	if err := stages.Begin(ctx, owner, selected, inputs); err != nil {
+		t.Fatal(err)
+	}
+	host := &WorkerHost{
+		RunnerDex: &RunnerDex{Manifest: deployment.Deployment{Platform: &deployment.DeployedPlatform{}}},
+		owner:     owner, cloud: selected.PlatformCloud(), config: onboard.Config{Platform: onboard.Platform{PublicURL: "https://worker-host.example.test"}},
+		tenant: onboard.Evidence{AccountID: "run-account", RunSpaceID: "run-space"},
+	}
+	run := platform.Run{Owner: owner, Suite: selected, Revision: revision, Platform: selected.Platform, Directory: stages.Directory}
+	p := New(Settings{Providers: providers})
+	workers, err := p.provisionWorkers(ctx, run, &workerRun{stages: stages, release: release, inputs: inputs, host: host})
+	if err != nil || len(workers) != len(selected.Clouds) {
+		t.Fatalf("the multicloud suite did not attach every worker: %v", err)
+	}
+	checkpoint, _, err := state.LoadJournal(ctx)
+	if err != nil || checkpoint.Platform != selected.PlatformCloud() || checkpoint.Clouds[checkpoint.Platform].Stages[string(Host)] != "pending" {
+		t.Fatalf("worker provisioning changed the shared host stage: %v", err)
+	}
+	for i, cloud := range selected.Clouds {
+		worker, entry := workers[i], checkpoint.Clouds[cloud]
+		kubeconfig := filepath.Join(stages.Directory, "clouds", cloud, "setup", "kubeconfig")
+		if worker.Provider != cloud || worker.ClusterID != cloud+"-id" || worker.NamespaceUID != cloud+"-namespace" || worker.Execution == nil ||
+			worker.Execution.PoolUID != cloud+"-pool" || worker.Execution.Kubeconfig != kubeconfig || !worker.Execution.Coverage ||
+			entry.Stages[string(Cluster)] != "applied" || entry.Stages[string(Deployment)] != "applied" ||
+			!strings.Contains(string(entry.Controller), cloud+"-namespace") {
+			t.Errorf("%s attached a worker or coverage checkpoint from a different cloud", cloud)
+		}
 	}
 }
 
