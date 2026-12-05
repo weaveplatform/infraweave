@@ -11,11 +11,11 @@ import (
 	"github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 )
 
-// TestE2EGitHubLab runs the source contract against the vcs-lab
+// TestAccGitHubLab runs the source contract against the vcs-lab
 // job's repository on github.com, through the lab App, and checks that a
 // run's token reads that repository and not another the App's
 // installation reaches. GitHub revokes nothing: the token expires.
-func TestE2EGitHubLab(t *testing.T) {
+func TestAccGitHubLab(t *testing.T) {
 	lab := sourcetest.LabEnv(t, labrepo.EnvUser, labrepo.EnvToken, labrepo.EnvNamespace,
 		labrepo.EnvRepository, labrepo.EnvOther)
 	in := port.Integration{

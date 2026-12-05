@@ -146,12 +146,6 @@ type VCSLab struct {
 	HookJournals  string     `json:"hookJournals"`
 	TerraformRoot string     `json:"terraformRoot"`
 	GitHub        *GitHubApp `json:"github,omitempty"`
-	// TerraformDataDirectory and TerraformVariables bind hook changes to
-	// the run's isolated repository stage.
-	TerraformDataDirectory string `json:"terraformDataDirectory,omitempty"`
-	TerraformVariables     string `json:"terraformVariables,omitempty"`
-	// TerraformExecutable uses the repository stage's tool for hook changes.
-	TerraformExecutable string `json:"terraformExecutable,omitempty"`
 }
 
 // GitHubApp is the dedicated App's setup readiness attestation and the URL
@@ -419,6 +413,24 @@ func (d *Deployment) validatePlatform(cloud string) error {
 	return nil
 }
 
+// ReadVCSSettings reads the private webhook and hook settings of a VCS suite
+// that uses Docker services for its local dependencies.
+func ReadVCSSettings(file string) (*VCSLab, error) {
+	data, err := readPrivate(file, "VCS settings")
+	if err != nil {
+		return nil, err
+	}
+	var settings VCSLab
+	if err := strict(data, &settings); err != nil {
+		return nil, sectionError(sectionVCS, "malformed settings or unknown key")
+	}
+	d := Deployment{VCS: &settings}
+	if err := d.validateVCS(); err != nil {
+		return nil, err
+	}
+	return &settings, nil
+}
+
 func (d *Deployment) validateVCS() error {
 	v := d.VCS
 	if v == nil {
@@ -433,11 +445,6 @@ func (d *Deployment) validateVCS() error {
 	}
 	if !absolute(v.HookJournals) || !absolute(v.TerraformRoot) {
 		return sectionError(sectionVCS, "hook journals and Terraform root must be absolute paths")
-	}
-	if v.TerraformDataDirectory != "" || v.TerraformVariables != "" {
-		if !absolute(v.TerraformDataDirectory) || !absolute(v.TerraformVariables) {
-			return sectionError(sectionVCS, "the repository stage's data and variables must be absolute paths")
-		}
 	}
 	if v.GitHub != nil && (v.GitHub.Ready == "" || v.GitHub.ParkedURL == "") {
 		return sectionError(sectionVCS, "github readiness or parked URL is missing")

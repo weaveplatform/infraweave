@@ -10,11 +10,11 @@ import (
 	"github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 )
 
-// TestE2EBitbucketCloudLab runs the source contract against the
+// TestAccBitbucketCloudLab runs the source contract against the
 // vcs-lab job's repository on bitbucket.org, and checks that the
 // token a run borrows reads it and every other repository the
 // integration reaches, as Bitbucket Cloud mints no narrower one.
-func TestE2EBitbucketCloudLab(t *testing.T) {
+func TestAccBitbucketCloudLab(t *testing.T) {
 	lab := sourcetest.LabEnv(t, labrepo.EnvUser, labrepo.EnvToken, labrepo.EnvNamespace,
 		labrepo.EnvRepository, labrepo.EnvOther)
 	in := integrationOf(lab.User, lab.Token)

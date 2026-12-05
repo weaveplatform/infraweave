@@ -98,15 +98,6 @@ func TestUnitCollectReplacesBlocksFromChangedGoSources(t *testing.T) {
 	if err := Collect(t.Context(), "current", "baseline", "profiles", "HEAD^", "example.test"); err != nil {
 		t.Fatal(err)
 	}
-	writeProfileFixture(t, "profiles", "suite/vcs.out", "example.test/previous.go:1.1,2.3 1 1")
-	writeProfileFixture(t, "nightly", "vcs.out", "example.test/main.go:1.1,2.3 1 1", "example.test/kept.go:1.1,2.3 1 1")
-	if err := OverlayVCS(t.Context(), "nightly/vcs.out", "profiles", "HEAD^", "example.test"); err != nil {
-		t.Fatal(err)
-	}
-	vcs, err := repofiles.Read(t, filepath.Join(dir, "profiles", "suite", "vcs.out"))
-	if err != nil || string(vcs) != "mode: atomic\nexample.test/kept.go:1.1,2.3 1 1\n" {
-		t.Errorf("nightly VCS profile = %q, %v", vcs, err)
-	}
 	if err := Merge(t.Context(), "profiles", "coverage.out"); err != nil {
 		t.Fatal(err)
 	}

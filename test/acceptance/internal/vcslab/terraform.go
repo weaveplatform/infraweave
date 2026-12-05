@@ -1,4 +1,4 @@
-package vcsfixture
+package vcslab
 
 import (
 	"context"
@@ -14,11 +14,7 @@ import (
 // TerraformHooks applies only the lab root's optional hook configuration after
 // the served API creates an integration. Its private variable file and captured
 // tool output never reach a public step error or a command-line argument value.
-type TerraformHooks struct {
-	Root, Directory              string
-	DataDirectory, BaseVariables string
-	Executable                   string
-}
+type TerraformHooks struct{ Root, Directory string }
 
 // Set supplies the current integration destination; an empty destination removes
 // all hooks. The root's existing suffix/credentials remain in its environment.
@@ -54,20 +50,7 @@ func (t TerraformHooks) Set(ctx context.Context, destination, secret string) err
 	if err := private.Restrict(log.Name()); err != nil {
 		return fmt.Errorf("%w: restrict hook diagnostics", ErrHook)
 	}
-	args := []string{"-chdir=" + t.Root, "apply", "-input=false", "-auto-approve", "-no-color"}
-	if t.BaseVariables != "" {
-		args = append(args, "-var-file="+t.BaseVariables)
-	}
-	args = append(args, "-var-file="+name)
-	executable := t.Executable
-	if executable == "" {
-		executable = "terraform"
-	}
-	//nolint:gosec // the executable is the lab's configured Terraform tool
-	cmd := exec.CommandContext(ctx, executable, args...)
-	if t.DataDirectory != "" {
-		cmd.Env = append(os.Environ(), "TF_DATA_DIR="+t.DataDirectory)
-	}
+	cmd := exec.CommandContext(ctx, "terraform", "-chdir="+t.Root, "apply", "-input=false", "-auto-approve", "-no-color", "-var-file="+name)
 	cmd.Stdout, cmd.Stderr = log, log
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("%w: apply repository hooks; private diagnostics retained", ErrHook)

@@ -26,7 +26,7 @@ prefix, and a provider's run selects the scenarios tagged with its
 ## Trigger and cadence
 
 Nightly on `main` (`43 3 * * *`), only when something the suite covers
-changed since the last nightly pass, and on dispatch.
+changed since the last nightly run, and on dispatch.
 
 ## Selection
 
@@ -60,11 +60,11 @@ one per provider, applies one fresh `dockerservices` deployment.
 ## Entry point
 
 ```sh
-infraweave-lab run vcs --provider gitlab --directory /tmp/vcs-gitlab
+infraweave-lab run vcs --provider github|gitlab|bitbucketcloud|bitbucketdc|azuredevops
 ```
 
-The `vcs-lab.yml` workflow calls it once per provider. Use `github`,
-`gitlab`, `bitbucket-cloud`, `bitbucket-dc` or `azure-devops` for `--provider`.
+The `vcs-lab.yml` workflow calls it once per provider, with no shell or
+Python steps of its own.
 
 ## System under test
 
@@ -76,11 +76,10 @@ target `{space}` is the top space.
 
 ## Evidence
 
-Each provider uploads `result.json` and `cleanup.json`, the per-feature
-Cucumber reports and the `TestE2E<Provider>Lab` log. The passing nightly
-publishes a VCS coverage profile keyed to its revision. Pull request
-coverage retains its unchanged Go source blocks, which `publish` carries
-into `main`'s coverage baseline.
+Per provider: the run's `run.json` with the revision, attempt and
+outcome of each step, the Cucumber report and the `TestE2E<Provider>Lab`
+log, with every value derived from a secret masked. The run's coverage
+merges into `main`'s coverage baseline.
 
 ## Cleanup and readback
 
@@ -89,10 +88,6 @@ than a day, reading its age from the name. Every exit path restores the
 GitHub App's hook or removes repository hooks, destroys the root, stops
 the tunnel and the containers, and reads back that no owned repository or
 hook remains.
-
-GitHub preflight checks the live hook's parked URL, content type and TLS
-settings against the maintainer's configuration. The App registration
-controls activation, and the signed webhook scenarios confirm delivery.
 
 ## Pass, skip and fail rules
 

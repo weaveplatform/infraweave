@@ -103,8 +103,6 @@ type Options struct {
 	Manifest string
 	// Environ is the environment infraweave-lab was started with.
 	Environ []string
-	// Redactor scrubs output from a credentialed scenario run before publication.
-	Redactor *evidence.Redactor
 	// RecordFeatures records each feature's coverage apart and writes the
 	// run's feature map into Directory.
 	RecordFeatures bool

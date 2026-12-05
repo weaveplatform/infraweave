@@ -269,7 +269,7 @@ infraweave/
 │       │                          (landing zone, DNS, identities, objectstore-cloud's buckets, kek-cloud's keys)
 │       ├── dockerservices/        the dockerservices and kubecluster platforms' Docker services, Dex and k3s
 │       └── vcs/<provider>/        vcs-lab's repositories on every VCS provider (P12), seeded by
-│                                  seed.sh and swept by the Go lab; per-run local state, locked providers
+│                                  seed.sh and swept by sweep.sh; local state, locked providers
 ├── web/console/                   the console: React and TypeScript, built by Vite into platform/httpkit/console/dist (P24c)
 │   └── src/api/                   GENERATED orval client and hooks; committed; drift-checked
 ├── tools/                         thin mains over internal/devtools; excluded from coverage

@@ -28,7 +28,7 @@ variable "project" {
 }
 
 variable "suffix" {
-  description = "What makes the run's repository names unique: the Unix time the run starts, then its ID, so the lab can read a leftover's age from its name."
+  description = "What makes the run's repository names unique: the Unix time the run starts, then its ID, so sweep.sh reads a leftover's age from its name."
   type        = string
 
   validation {

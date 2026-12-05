@@ -136,29 +136,6 @@ func (f feature) runs(s suite.Suite, p *suite.Partitions) (bool, error) {
 // repoPath is the feature's path relative to the repository.
 func (f feature) repoPath() string { return path.Join(AcceptanceDir, f.path) }
 
-// SuiteFeatures returns the feature files with scenarios selected by s.
-func SuiteFeatures(root string, s suite.Suite) ([]string, error) {
-	catalog, err := suite.Load()
-	if err != nil {
-		return nil, fmt.Errorf("load suites: %w", err)
-	}
-	features, err := readFeatures(root, catalog.Partitions())
-	if err != nil {
-		return nil, err
-	}
-	var paths []string
-	for _, feature := range features {
-		selected, err := feature.runs(s, catalog.Partitions())
-		if err != nil {
-			return nil, err
-		}
-		if selected {
-			paths = append(paths, feature.path)
-		}
-	}
-	return paths, nil
-}
-
 // GateFeatures lists the features covered by the partition jobs and the
 // runner-local Terraform suites. External providers and the separately
 // installed SCIM conformance tool have their own workflows.

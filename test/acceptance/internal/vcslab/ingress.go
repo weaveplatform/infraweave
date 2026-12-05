@@ -1,4 +1,4 @@
-package vcsfixture
+package vcslab
 
 import (
 	"context"
