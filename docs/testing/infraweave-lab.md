@@ -418,10 +418,11 @@ no daemon, a Terraform other than the pinned release (naming both
 versions), a missing services root, or a suite that declares an optional
 provider. `kubecluster`'s Preflight is the same; it checks nothing
 more, since k3s runs from the services root. Up writes the journal,
-applies the owned resources and waits for each service, and on
-`kubecluster` then for the cluster: its container's owner labels, then
-the kubeconfig it exports reaching `/readyz` with one Ready node and the
-namespace annotated with the owner. A cluster that does not become ready
+applies the owned resources and waits for each service. The HTTP probes
+retry until their configured endpoints answer directly with success.
+On `kubecluster`, Up then checks the cluster container's owner labels and
+uses the exported kubeconfig to verify `/readyz`, a single Ready node, and
+the owner annotation on the namespace. A cluster that does not become ready
 fails `up`, and `run`, naming the check that last failed. Attach writes
 `acceptance.json`, which `up` also prints. A
 failed `up` keeps its diagnostics in `evidence/` and destroys what it

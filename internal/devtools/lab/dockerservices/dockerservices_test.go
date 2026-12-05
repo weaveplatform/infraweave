@@ -16,6 +16,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/onboard"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
@@ -111,6 +112,88 @@ func TestUnitManifestIncludesDexWhenTerraformSuppliesIt(t *testing.T) {
 	manifest := dockerservices.Manifest(dockerservices.Services{Dex: dex}, suite.PlatformDockerServices)
 	if got := manifest.Services.Dex; got == nil || *got != *dex {
 		t.Fatalf("manifest Dex = %+v, want %+v", got, dex)
+	}
+}
+
+func TestUnitWorkerDexWaitsForTheConfiguredReadinessEndpoints(t *testing.T) {
+	const (
+		publicIssuer = "https://issuer.example.invalid"
+		publicHost   = "https://platform.example.invalid"
+		clientSecret = "issued-to-the-worker-suite"
+		userPassword = "the-worker-fixture-password"
+	)
+	for _, tc := range []struct {
+		name, reportedIssuer, problem string
+		missingCredentials            bool
+	}{
+		{name: "ready", reportedIssuer: publicIssuer},
+		{name: "wrong issuer in Terraform output", reportedIssuer: "https://another-issuer.example.invalid", problem: "must report its configured issuer"},
+		{name: "missing Dex credentials", missingCredentials: true, problem: "missing Dex client or test user credentials"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHost(t)
+			h.dexIssuer = tc.reportedIssuer
+			h.services = &services{answers: []string{"redirect", "200"}, discoveredIssuer: publicIssuer}
+			p := h.platform(root(t))
+			r, _ := newRun(t)
+			r.Suite = suiteNamed(t, "workers-aws")
+			r.Platform = r.Suite.Platform
+			redactor := &evidence.Redactor{}
+			fixture := dockerservices.DexFixture{
+				Issuer: publicIssuer, PlatformOrigin: publicHost, Redactor: redactor,
+				Secrets: onboard.Secrets{ClientID: "worker-client", ClientSecret: clientSecret, UserEmail: "lab@example.invalid", UserPassword: userPassword},
+			}
+			if tc.missingCredentials {
+				fixture.Secrets.ClientSecret = ""
+			}
+			j, err := p.UpWithDex(t.Context(), r, fixture)
+			if j.Owner != r.Owner {
+				t.Fatalf("missing runner-services receipt: %+v, %v", j, err)
+			}
+			if tc.problem != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.problem) || h.ran("terraform apply") == tc.missingCredentials {
+					t.Fatalf("worker Dex setup did not refuse %q as expected: %v", tc.problem, err)
+				}
+			} else {
+				if err != nil {
+					t.Fatal(err)
+				}
+				manifest, err := p.Attach(t.Context(), j)
+				if err != nil || manifest.Services == nil || manifest.Services.Dex == nil || manifest.Services.Dex.Issuer != publicIssuer ||
+					manifest.Platform != nil {
+					t.Fatalf("worker Dex must attach its runner services and public issuer: %+v, %v", manifest, err)
+				}
+				counts := h.services.counts()
+				if counts[deps.ObjectStoreReady] != 2 || counts["/api/healthz"] != 2 || counts["/.well-known/openid-configuration"] != 2 ||
+					counts["/unrelated-health"] != 0 {
+					t.Fatalf("services must become ready on their configured endpoints: %v", counts)
+				}
+			}
+			if !tc.missingCredentials {
+				dex, ok := h.variables["dex"].(map[string]any)
+				if !ok || dex["issuer"] != publicIssuer || dex["image"] != deps.ImageDex {
+					t.Fatal("Terraform did not receive the fixture's issuer and pinned Dex image")
+				}
+				config, ok := dex["config_file"].(string)
+				if !ok {
+					t.Fatal("Terraform did not receive the private Dex config path")
+				}
+				raw, err := repofiles.Read(t, config)
+				if err != nil || !bytes.Contains(raw, []byte(publicHost+"/auth/oidc/callback")) ||
+					!bytes.Contains(raw, []byte(clientSecret)) || bytes.Contains(raw, []byte(userPassword)) ||
+					strings.Contains(redactor.Scrub(clientSecret+" "+userPassword), clientSecret) || strings.Contains(redactor.Scrub(userPassword), userPassword) {
+					t.Fatalf("the Dex config and redactor did not handle the fixture credentials: %v", err)
+				}
+			}
+			cleanup, err := p.Down(t.Context(), r)
+			if err != nil || !cleanup.Passed || !cleanup.PrivateInputsRemoved {
+				t.Fatalf("runner services were not cleaned up: %+v, %v", cleanup, err)
+			}
+			config := filepath.Join(r.Directory, dockerservices.PKIDirectory, "dex-config.json")
+			if _, err := os.Stat(config); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("private Dex config remains after teardown: %v", err)
+			}
+		})
 	}
 }
 

@@ -336,7 +336,15 @@ func (s *services) handler() http.Handler {
 		if s.onProbe != nil {
 			s.onProbe()
 		}
+		if req.URL.Path == "/unrelated-health" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
 		answer := s.answers[min(n, len(s.answers)-1)]
+		if answer == "redirect" {
+			http.Redirect(w, req, "/unrelated-health", http.StatusTemporaryRedirect)
+			return
+		}
 		if answer == "disconnect" {
 			conn, _, err := http.NewResponseController(w).Hijack()
 			if err == nil {

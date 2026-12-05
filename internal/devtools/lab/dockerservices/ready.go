@@ -84,11 +84,12 @@ func (p *Platform) answering(ctx context.Context, s Services) error {
 	if err != nil {
 		return err
 	}
+	defer gitea.CloseIdleConnections()
 	for _, target := range []struct {
 		url    string
 		client *http.Client
 	}{
-		{s.ObjectStore.Endpoint + deps.ObjectStoreReady, &http.Client{Timeout: probeBound}},
+		{s.ObjectStore.Endpoint + deps.ObjectStoreReady, readinessClient(nil)},
 		{s.Gitea.URL + "/api/healthz", gitea},
 	} {
 		if err := w.until(ctx, target.url, func() bool { return answers(ctx, target.client, target.url) }); err != nil {
@@ -118,9 +119,6 @@ func dexReady(ctx context.Context, w wait, dex *deployment.DeployedDex) error {
 		return err
 	}
 	defer client.CloseIdleConnections()
-	client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
-		return http.ErrUseLastResponse
-	}
 	issuer, err := url.Parse(dex.Issuer)
 	if err != nil {
 		return fmt.Errorf("%w: Dex issuer: %w", ErrOutput, err)
@@ -205,7 +203,15 @@ func trusting(service, file string) (*http.Client, error) {
 	if !pool.AppendCertsFromPEM(pem) {
 		return nil, fmt.Errorf("%w: %s holds no certificate", ErrOutput, file)
 	}
-	return &http.Client{Timeout: probeBound, Transport: &http.Transport{
+	return readinessClient(&http.Transport{
 		TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
-	}}, nil
+	}), nil
+}
+
+// A redirected probe cannot establish that the configured endpoint is ready.
+func readinessClient(transport http.RoundTripper) *http.Client {
+	return &http.Client{
+		Timeout: probeBound, Transport: transport,
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse },
+	}
 }
