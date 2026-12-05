@@ -341,10 +341,16 @@ func (r *runnerServicesCommands) run(spec command.Spec) error {
 	return fmt.Errorf("unexpected runner Terraform command %v", spec.Args)
 }
 
-func TestUnitInterruptedHostApplyPreservesTheCredentialAndVerifiesKeyDeletion(t *testing.T) {
+func TestUnitWorkerLifecycleRecoversAnInterruptedHostApply(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the cloud worker runner uses a POSIX tunnel process")
 	}
+	t.Run("original runner", func(t *testing.T) { verifyInterruptedHostRecovery(t, false) })
+	t.Run("replacement runner", func(t *testing.T) { verifyInterruptedHostRecovery(t, true) })
+}
+
+func verifyInterruptedHostRecovery(t *testing.T, replaceRunner bool) {
+	t.Helper()
 	const (
 		cloud  = "aws"
 		keyARN = "arn:aws:kms:eu-north-1:123456789012:key/00000000-0000-4000-8000-000000000001"
@@ -376,10 +382,12 @@ func TestUnitInterruptedHostApplyPreservesTheCredentialAndVerifiesKeyDeletion(t 
 		t.Fatal(err)
 	}
 	image := "ghcr.io/weaveplatform/infraweave@sha256:" + strings.Repeat("b", 64)
-	launch := platform.Run{Owner: owner, Suite: selected, Directory: t.TempDir()}
+	launch := platform.Run{
+		Owner: owner, Suite: selected, Platform: selected.Platform, Directory: t.TempDir(), Revision: strings.Repeat("a", 40),
+	}
 	stages := WorkerStages{
 		State: state, Directory: launch.Directory, Repository: t.TempDir(),
-		Revision: strings.Repeat("a", 40), Terraform: "terraform",
+		Revision: launch.Revision, Terraform: "terraform", Redactor: &evidence.Redactor{},
 	}
 	input := Inputs{
 		Identifiers:    map[string]string{"account_id": "123456789012", "region": "eu-north-1"},
@@ -389,17 +397,11 @@ func TestUnitInterruptedHostApplyPreservesTheCredentialAndVerifiesKeyDeletion(t 
 			"route53_zone_id": json.RawMessage(`"test-zone"`),
 		},
 	}
-	if err := stages.Begin(ctx, owner, selected, map[string]Inputs{cloud: input}); err != nil {
-		t.Fatal(err)
-	}
-	if recorded, _, err := state.LoadJournal(ctx); err != nil || recorded.State == nil || *recorded.State != state.Location() {
-		t.Fatalf("the worker journal does not record its state backend: %v", err)
-	}
 	stateKey := runstate.Prefix + owner + "/" + cloud + "/" + string(Host) + "/" + terraform.StateFile
 	var credential runstate.HostCredential
-	fake := &fixtureTerraform{t: t, stateKey: stateKey, keyARN: keyARN, owner: owner, apply: func() error {
+	fake := &fixtureTerraform{t: t, revision: launch.Revision, stateKey: stateKey, keyARN: keyARN, owner: owner, apply: func() error {
 		current, _, err := state.LoadJournal(ctx)
-		if err != nil || current.Clouds[cloud].Stages[string(Host)] != "applying" {
+		if err != nil || current.State == nil || *current.State != state.Location() || current.Clouds[cloud].Stages[string(Host)] != "applying" {
 			t.Fatalf("host apply began without its durable checkpoint: %v", err)
 		}
 		credential = assertHostApplyInputs(ctx, t, root, testQuickTunnelIssuer, image)
@@ -407,7 +409,25 @@ func TestUnitInterruptedHostApplyPreservesTheCredentialAndVerifiesKeyDeletion(t 
 		return &command.ExitError{Code: 1}
 	}}
 	stages.Runner = fake
-	host, err := stages.StartHost(ctx, launch, nil, testQuickTunnelExecutable(t), Release{moduleRevision: stages.Revision, image: image}, input)
+	provider := &recoveryWorkerProvider{fakeReadback: fakeReadback{found: []string{keyARN}, states: map[string]DeletionState{keyARN: Scheduled}}}
+	platformSettings := Settings{
+		Repository: stages.Repository, State: settings, Runner: fake, Providers: map[string]WorkerProvider{cloud: provider},
+		Local: dockerservices.New(dockerservices.Settings{}, stages.Repository),
+	}
+	p := New(platformSettings)
+	p.current = &workerRun{
+		owner: owner, suite: selected, stages: stages, inputs: map[string]Inputs{cloud: input},
+		release: Release{moduleRevision: launch.Revision, image: image},
+	}
+	tunnelExecutable := testQuickTunnelExecutable(t)
+	p.installTunnel = func(ctx context.Context, destination string) error {
+		tool := func(context.Context, string) (string, func(context.Context) error, error) {
+			return tunnelExecutable, nil, nil
+		}
+		return tunnel.Install(ctx, tool, "linux", runtime.GOARCH, destination)
+	}
+	receipt, err := p.Up(ctx, launch)
+	host := p.current.host
 	if host != nil {
 		t.Cleanup(func() {
 			if err := host.Close(t.Context()); err != nil {
@@ -415,7 +435,7 @@ func TestUnitInterruptedHostApplyPreservesTheCredentialAndVerifiesKeyDeletion(t 
 			}
 		})
 	}
-	if !errors.Is(err, terraform.ErrFailed) || host == nil || strings.Contains(err.Error(), credential.Secret) ||
+	if !errors.Is(err, terraform.ErrFailed) || receipt.Owner != owner || host == nil || strings.Contains(err.Error(), credential.Secret) ||
 		host.config.Platform.PublicURL != "" || len(input.Platform) != 2 || host.config.Secrets.OperatorID != credential.ID ||
 		host.config.Secrets.OperatorSecret != credential.Secret {
 		t.Fatalf("failed host provisioning returned an unexpected result: %v", err)
@@ -423,33 +443,54 @@ func TestUnitInterruptedHostApplyPreservesTheCredentialAndVerifiesKeyDeletion(t 
 	if got, err := tunnel.ReadURL(host.tunnel); err != nil || got != testQuickTunnelIssuer {
 		t.Fatalf("failed apply lost its runner before teardown: %v", err)
 	}
-
-	resumed, err := store.Run(owner)
-	if err != nil {
-		t.Fatal(err)
+	if _, err := p.Attach(ctx, receipt); !errors.Is(err, ErrStage) {
+		t.Fatalf("partially applied host became attachable: %v", err)
 	}
-	stages.State, stages.Directory = resumed, t.TempDir()
+
+	cleaner, recovery := p, launch
+	if replaceRunner {
+		if err := host.Close(ctx); err != nil {
+			t.Fatal(err)
+		}
+		cleaner = New(platformSettings)
+		recovery.Directory = t.TempDir()
+		if err := cleaner.RecoverReceipt(ctx, owner, recovery.Directory); err != nil {
+			t.Fatal(err)
+		}
+	}
 	fake.beforeDestroy = func(string) error {
-		current, _, err := resumed.LoadJournal(ctx)
+		current, _, err := state.LoadJournal(ctx)
 		if err != nil || len(current.Clouds[cloud].PlatformInventory) != 1 {
 			t.Fatalf("destroy started without recording the partial apply's key: %v", err)
 		}
 		return nil
 	}
-	provider := &fakeReadback{found: []string{keyARN}, states: map[string]DeletionState{keyARN: Scheduled}}
-	result, err := stages.Down(ctx, WorkerCleanup{Providers: map[string]ReadbackProvider{cloud: provider}})
-	if err != nil || !result.Passed || fake.destroys != 1 || !slices.Equal(provider.checked, []string{keyARN}) {
-		t.Fatalf("fresh runner did not verify deletion of the recovered host key: %+v, %v", result, err)
+	fake.revision = strings.Repeat("b", 40)
+	if _, err := cleaner.Down(ctx, recovery); !errors.Is(err, ErrStage) || fake.destroys != 0 {
+		t.Fatalf("recovery accepted a different Terraform checkout: %v", err)
+	}
+	fake.revision = launch.Revision
+	result, err := cleaner.Down(ctx, recovery)
+	if err != nil || !result.Passed || !result.PrivateInputsRemoved || fake.destroys != 1 || !slices.Equal(provider.checked, []string{keyARN}) {
+		t.Fatalf("cleanup did not verify deletion of the recovered host key: %+v, %v", result, err)
+	}
+	for _, name := range []string{"clouds", "runner-services", "cloudflared"} {
+		if _, err := os.Lstat(filepath.Join(recovery.Directory, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("verified cleanup retained %s: %v", name, err)
+		}
+	}
+	if retry, err := cleaner.Down(ctx, recovery); err != nil || !retry.Passed || len(retry.Clouds) != 1 || fake.destroys != 1 {
+		t.Fatalf("cleanup retry lost evidence or reran Terraform: %+v, %v", retry, err)
 	}
 	deleted := bucket.deletions()
 	if len(deleted) != 4 || deleted[len(deleted)-1] != runstate.Prefix+owner+"/"+journal.File {
 		t.Fatalf("incomplete retirement of recovery data: %v", deleted)
 	}
-	_, _, err = resumed.LoadJournal(ctx)
+	_, _, err = state.LoadJournal(ctx)
 	if !errors.Is(err, runstate.ErrMissing) {
 		t.Fatalf("verified cleanup retained the private journal: %v", err)
 	}
-	proof, err := repofiles.Read(t, filepath.Join(stages.Directory, evidence.Directory, "cloud-readback.json"))
+	proof, err := repofiles.Read(t, filepath.Join(recovery.Directory, evidence.Directory, "cloud-readback.json"))
 	if err != nil || !bytes.Contains(proof, []byte("[account_id]")) ||
 		bytes.Contains(proof, []byte("123456789012")) || bytes.Contains(proof, []byte(credential.Secret)) {
 		t.Fatalf("missing or unsafe host deletion evidence: %v", err)

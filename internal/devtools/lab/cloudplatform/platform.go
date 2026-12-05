@@ -48,8 +48,9 @@ type Settings struct {
 // Platform runs the host and worker stages through the normal lab lifecycle.
 // Each instance is scoped to one CLI invocation.
 type Platform struct {
-	settings Settings
-	current  *workerRun
+	settings      Settings
+	current       *workerRun
+	installTunnel func(context.Context, string) error
 }
 
 type workerRun struct {
@@ -72,7 +73,12 @@ func New(settings Settings) *Platform {
 	if settings.Git == "" {
 		settings.Git = "git"
 	}
-	return &Platform{settings: settings}
+	return &Platform{
+		settings: settings,
+		installTunnel: func(ctx context.Context, destination string) error {
+			return tunnel.Install(ctx, tunnel.Pinned, runtime.GOOS, runtime.GOARCH, destination)
+		},
+	}
 }
 
 // Preflight checks all required tools, credentials, roots and release inputs
@@ -258,7 +264,7 @@ func (p *Platform) provision(ctx context.Context, r platform.Run, current *worke
 	s := p.settings
 	binary := filepath.Join(r.Directory, "cloudflared")
 	install, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	err := tunnel.Install(install, tunnel.Pinned, runtime.GOOS, runtime.GOARCH, binary)
+	err := p.installTunnel(install, binary)
 	cancel()
 	if err != nil {
 		return fmt.Errorf("install the run's Dex tunnel executable: %w", err)
