@@ -1,6 +1,7 @@
 package cloudplatform_test
 
 import (
+	"context"
 	"errors"
 	"io"
 	"slices"
@@ -294,6 +295,29 @@ func TestUnitWorkerReadbackRecognizesTheDeployedStorageAccounts(t *testing.T) {
 	}
 	if len(runner.replies) != 0 {
 		t.Fatal("readback omitted a deployed object store")
+	}
+}
+
+func TestUnitReadbackPreservesCancellationAndRejectsMalformedProviderOutput(t *testing.T) {
+	t.Parallel()
+	const bucket = "iw-obj-0123456789abcdef0123456789abcdef"
+	const privateOutput = "private-provider-output"
+	ids := map[string]string{"account_id": "123456789012", "region": "eu-north-1"}
+	runner := &replyRunner{t: t, replies: []probeReply{{
+		command: "aws s3api get-bucket-tagging --region eu-north-1 --bucket " + bucket + " --expected-bucket-owner 123456789012",
+		body:    privateOutput,
+	}}}
+	provider := aws.Provider{Runner: runner}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	state, err := provider.ResourceState(ctx, ids, "s3:bucket", "arn:aws:s3:::"+bucket)
+	if state != "" || !errors.Is(err, context.Canceled) || len(runner.replies) != 1 {
+		t.Fatalf("cancelled readback started a command or recorded a deletion state: %q, %v", state, err)
+	}
+	state, err = provider.ResourceState(t.Context(), ids, "s3:bucket", "arn:aws:s3:::"+bucket)
+	if state != "" || err == nil || !strings.Contains(err.Error(), "malformed JSON") ||
+		strings.Contains(err.Error(), privateOutput) || strings.Contains(err.Error(), bucket) || len(runner.replies) != 0 {
+		t.Fatalf("malformed readback recorded a state or exposed private data: %q, %v", state, err)
 	}
 }
 
