@@ -76,6 +76,9 @@ func TestUnitInterruptedHostApplyPreservesTheCredentialAndVerifiesKeyDeletion(t 
 	if err := stages.Begin(ctx, owner, selected, map[string]Inputs{cloud: input}); err != nil {
 		t.Fatal(err)
 	}
+	if recorded, _, err := state.LoadJournal(ctx); err != nil || recorded.State == nil || *recorded.State != state.Location() {
+		t.Fatalf("the worker journal does not record its state backend: %v", err)
+	}
 	stateKey := runstate.Prefix + owner + "/" + cloud + "/" + string(Host) + "/" + terraform.StateFile
 	var credential runstate.HostCredential
 	fake := &fixtureTerraform{t: t, stateKey: stateKey, keyARN: keyARN, owner: owner, apply: func() error {

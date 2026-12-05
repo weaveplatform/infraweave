@@ -168,7 +168,7 @@ func (p *Platform) resume(ctx context.Context, r platform.Run, executable string
 		if j.Revision != r.Revision {
 			return stages, nil, fmt.Errorf("%w: the worker receipt and remote journal name different revisions", ErrStage)
 		}
-		if err := checkWorkerJournal(j, r.Suite); err != nil {
+		if err := checkWorkerJournal(j, r.Suite, stages.State.Location()); err != nil {
 			return stages, nil, err
 		}
 		stages.Redactor = j.Redactor()
@@ -249,13 +249,14 @@ func (p *Platform) RecoverReceipt(ctx context.Context, owner, directory string) 
 	if err != nil {
 		return fmt.Errorf("%w: the checkout must contain the recorded worker suite", ErrStage)
 	}
-	if err := checkWorkerJournal(remote, selected); err != nil {
+	location := stages.State.Location()
+	if err := checkWorkerJournal(remote, selected, location); err != nil {
 		return err
 	}
 	receipt := &journal.Deployment{
 		Schema: journal.Schema, Kind: journal.KindManagedCloudWorkers, Owner: owner,
 		Suite: remote.Suite, Revision: remote.Revision, Terraform: remote.Terraform,
-		Platform: string(selected.Platform), State: &journal.StateLocation{Bucket: p.settings.State.Bucket, Region: p.settings.State.Region},
+		Platform: string(selected.Platform), State: &location,
 	}
 	if err := journal.Write(directory, receipt); err != nil {
 		return fmt.Errorf("write the recovered worker run receipt: %w", err)
@@ -263,7 +264,10 @@ func (p *Platform) RecoverReceipt(ctx context.Context, owner, directory string) 
 	return nil
 }
 
-func checkWorkerJournal(j *journal.Deployment, selected suite.Suite) error {
+func checkWorkerJournal(j *journal.Deployment, selected suite.Suite, location journal.StateLocation) error {
+	if j.State != nil && *j.State != location {
+		return fmt.Errorf("%w: the state backend differs from the worker journal", ErrStage)
+	}
 	if j.Kind != journal.KindManagedCloudWorkers || j.Suite != selected.Name || selected.Bounds == nil ||
 		j.Platform != selected.PlatformCloud() || j.DefinitionSHA256 != selected.Digest || len(j.Clouds) != len(selected.Clouds) {
 		return fmt.Errorf("%w: the remote journal must match the recorded worker suite and its clouds", ErrStage)

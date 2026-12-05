@@ -58,6 +58,8 @@ func (w WorkerStages) Begin(ctx context.Context, owner string, s suite.Suite, in
 	if err != nil {
 		return err
 	}
+	location := w.State.Location()
+	value.State = &location
 	if _, err := w.State.PutJournal(ctx, value, ""); err != nil {
 		return fmt.Errorf("create the worker journal: %w", err)
 	}

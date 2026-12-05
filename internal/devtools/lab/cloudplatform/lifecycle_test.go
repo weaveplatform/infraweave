@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/cloudplatform/runstate"
@@ -139,6 +140,7 @@ func TestUnitWorkerRecoveryRestoresOnlyTheLocalReceipt(t *testing.T) {
 	for _, cloud := range selected.Clouds {
 		remote.Clouds[cloud] = &journal.Cloud{Identifiers: map[string]string{"account_id": "fixture-private"}}
 	}
+	var foreignBackend atomic.Bool
 	storage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		want := "/state-fixture/" + runstate.Prefix + owner + "/" + journal.File
 		if r.Method != http.MethodGet || r.URL.Path != want {
@@ -147,7 +149,11 @@ func TestUnitWorkerRecoveryRestoresOnlyTheLocalReceipt(t *testing.T) {
 		}
 		w.Header().Set("ETag", `"fixture"`)
 		w.Header().Set("X-Amz-Server-Side-Encryption", "AES256")
-		_ = json.NewEncoder(w).Encode(remote)
+		value := remote
+		if foreignBackend.Load() {
+			value.State = &journal.StateLocation{Bucket: "different-state", Region: "eu-north-1"}
+		}
+		_ = json.NewEncoder(w).Encode(value)
 	}))
 	t.Cleanup(storage.Close)
 	dir := t.TempDir()
@@ -183,6 +189,18 @@ func TestUnitWorkerRecoveryRestoresOnlyTheLocalReceipt(t *testing.T) {
 	}
 	if _, _, err := p.resume(t.Context(), run, "terraform"); !errors.Is(err, ErrStage) {
 		t.Fatalf("replacement runner accepted a different suite on the same hosting cloud: %v", err)
+	}
+	foreignBackend.Store(true)
+	run.Suite = selected
+	if _, _, err := p.resume(t.Context(), run, "terraform"); !errors.Is(err, ErrStage) || !strings.Contains(err.Error(), "state backend") {
+		t.Fatalf("replacement runner accepted a journal from a different state backend: %v", err)
+	}
+	newDirectory := t.TempDir()
+	if err := p.RecoverReceipt(t.Context(), owner, newDirectory); !errors.Is(err, ErrStage) || !strings.Contains(err.Error(), "state backend") {
+		t.Fatalf("receipt recovery accepted a journal from a different state backend: %v", err)
+	}
+	if _, err := journal.Read(newDirectory); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("receipt recovery wrote a receipt despite the foreign state backend: %v", err)
 	}
 }
 
@@ -220,7 +238,7 @@ func TestUnitWorkerJournalRequiresTheExactMulticloudSelection(t *testing.T) {
 				j.Clouds[cloud] = &journal.Cloud{}
 			}
 			tc.change(j)
-			if err := checkWorkerJournal(j, selected); !errors.Is(err, ErrStage) {
+			if err := checkWorkerJournal(j, selected, journal.StateLocation{}); !errors.Is(err, ErrStage) {
 				t.Fatalf("accepted an unrelated remote worker journal: %v", err)
 			}
 		})
