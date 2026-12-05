@@ -234,17 +234,14 @@ func readSetup(in *Inputs, raw json.RawMessage, pools []poolInput) error {
 	if jsonv2.Unmarshal(raw, &setup, jsonv2.RejectUnknownMembers(true)) != nil || setup == nil {
 		return fmt.Errorf("%w: inputs.setup takes only pool_credentials", ErrInputs)
 	}
-	var namespace namespaceInput
-	if json.Unmarshal(in.Deployment["namespace"], &namespace) != nil || namespace.Owned == nil || !workerNamespace(namespace.Name) {
-		return fmt.Errorf("%w: inputs.setup needs inputs.deployment.namespace with a name and setup_owned", ErrInputs)
-	}
 	borrowed := make(map[string]bool)
 	for _, p := range pools {
-		if !dnsLabel.MatchString(p.CredentialsRef) {
-			return fmt.Errorf("%w: a pool's credentials_ref must be a DNS label", ErrInputs)
-		}
-		if p.Mode != "Managed" {
+		switch p.Mode {
+		case "Existing", "Public":
 			borrowed[p.Name] = true
+		case "Managed":
+		default:
+			return fmt.Errorf("%w: unknown pool mode", ErrInputs)
 		}
 	}
 	if len(borrowed) != len(setup.PoolCredentials) {
@@ -254,9 +251,12 @@ func readSetup(in *Inputs, raw json.RawMessage, pools []poolInput) error {
 		if !borrowed[name] {
 			return fmt.Errorf("%w: inputs.setup.pool_credentials must name exactly the Existing and Public pools", ErrInputs)
 		}
-		if !filepath.IsAbs(path) {
-			return fmt.Errorf("%w: inputs.setup names private files by absolute path", ErrInputs)
+		if _, err := delegatedPoolCredentials(path); err != nil {
+			return err
 		}
+	}
+	if _, _, err := setupReferences(in.Deployment, pools); err != nil {
+		return err
 	}
 	in.PoolCredentials = setup.PoolCredentials
 	in.Setup = true

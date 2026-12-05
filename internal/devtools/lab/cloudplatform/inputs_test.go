@@ -2,6 +2,7 @@ package cloudplatform
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -17,6 +18,7 @@ const validInput = `{
   "deployment":{
     "cluster":{"mode":"create","name":"lab-workers"},
     "namespace":{"name":"lab-workers","setup_owned":true},
+    "management_credentials_ref":{"name":"controller","id_key":"key-id","secret_key":"key-secret"},
     "pools":[{"mode":"Managed","capacity":2,"resource_name":"lab","credentials_ref":"lab-key"}]
   },
   "setup":{}
@@ -54,6 +56,9 @@ func TestUnitReadInputsValidatesPrivateWorkerFiles(t *testing.T) {
 		{name: "over capacity", from: `"capacity":2`, to: `"capacity":5`, problem: "capacity exceeds"},
 		{name: "capacity must be an integer", from: `"capacity":2`, to: `"capacity":1.5`, problem: "explicit capacity"},
 		{name: "setup needs namespace", from: `"setup_owned":true`, to: `"setup_owned":null`, problem: "setup_owned"},
+		{name: "setup needs controller", from: `"management_credentials_ref":{"name":"controller","id_key":"key-id","secret_key":"key-secret"},`, problem: "controller Secret is required"},
+		{name: "bad controller fields", from: `"secret_key":"key-secret"`, to: `"secret_key":"key-id"`, problem: "invalid worker controller Secret"},
+		{name: "Secret name collision", from: `"credentials_ref":"lab-key"`, to: `"credentials_ref":"controller"`, problem: "distinct and valid Secret names"},
 		{name: "borrowed pool needs credentials", from: `"Managed"`, to: `"Public"`, problem: "Existing and Public"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -83,6 +88,62 @@ func TestUnitReadInputsValidatesPrivateWorkerFiles(t *testing.T) {
 			in, err = readInputs("demo", path, identifiers, false, 4)
 			if err != nil || in.Platform != nil {
 				t.Fatalf("non-host inputs must omit platform variables: %+v, %v", in, err)
+			}
+		})
+	}
+}
+
+func TestUnitWorkerSetupChecksDelegatedCredentialsBeforeProvisioning(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the managed cloud runner requires POSIX private file modes")
+	}
+	t.Parallel()
+	const token = "fixture-pool-token"
+	const validCredentials = `{"token":"` + token + `","privateKey":"fixture-pool-key"}`
+	identifiers := map[string]*regexp.Regexp{"account": regexp.MustCompile(`^[0-9]{6}$`)}
+	for _, tc := range []struct {
+		name, contents, problem string
+		mode                    os.FileMode
+	}{
+		{name: "private credentials", contents: validCredentials, mode: 0o600},
+		{name: "missing credentials", problem: "unreadable"},
+		{name: "shared credentials", contents: validCredentials, mode: 0o644, problem: "private (0600)"},
+		{name: "missing key", contents: `{"token":"` + token + `"}`, mode: 0o600, problem: "exactly token and privateKey"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			credentials := filepath.Join(dir, "delegated.json")
+			if tc.mode != 0 {
+				if err := os.WriteFile(credentials, []byte(tc.contents), tc.mode); err != nil {
+					t.Fatal(err)
+				}
+			}
+			document := strings.Replace(validInput, `"credentials_ref":"lab-key"}]`,
+				`"credentials_ref":"lab-key"},{"mode":"Existing","capacity":1,"resource_name":"delegated","credentials_ref":"delegated-key"}]`, 1)
+			document = strings.Replace(document, `"setup":{}`, fmt.Sprintf(`"setup":{"pool_credentials":{"delegated":%q}}`, credentials), 1)
+			path := filepath.Join(dir, "inputs.json")
+			if err := os.WriteFile(path, []byte(document), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			in, err := readInputs("demo", path, identifiers, true, 4)
+			if tc.problem != "" {
+				if !errors.Is(err, ErrInputs) || !strings.Contains(err.Error(), tc.problem) ||
+					strings.Contains(err.Error(), credentials) || strings.Contains(err.Error(), token) {
+					t.Fatalf("expected a redacted input error naming %q, got %v", tc.problem, err)
+				}
+				return
+			}
+			if err != nil || !in.Setup || in.PoolCredentials["delegated"] != credentials || strings.Contains(fmt.Sprint(in), token) {
+				t.Fatalf("valid setup did not retain just the credential path: %v", err)
+			}
+			controller := filepath.Join(dir, "controller.json")
+			if err := os.WriteFile(controller, []byte(`{"id":"controller-id","secret":"fixture-controller-secret"}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, secrets, err := workerSecrets(in, controller)
+			if err != nil || len(secrets) != 3 || secrets[2].Name != "delegated-key" || string(secrets[2].Data["token"]) != token {
+				t.Fatalf("setup did not bind the delegated credentials: %v", err)
 			}
 		})
 	}

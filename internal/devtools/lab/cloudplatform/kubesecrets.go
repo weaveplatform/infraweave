@@ -35,20 +35,13 @@ type kubeSecret struct {
 }
 
 func workerSecrets(in Inputs, controllerFile string) (namespaceInput, []kubeSecret, error) {
-	var ns namespaceInput
-	if json.Unmarshal(in.Deployment["namespace"], &ns) != nil || ns.Owned == nil || !workerNamespace(ns.Name) {
-		return ns, nil, fmt.Errorf("%w: invalid worker namespace", ErrInputs)
-	}
 	var pools []poolInput
 	if json.Unmarshal(in.Deployment["pools"], &pools) != nil || len(pools) == 0 {
-		return ns, nil, fmt.Errorf("%w: setup needs the deployment's pools", ErrInputs)
+		return namespaceInput{}, nil, fmt.Errorf("%w: setup needs the deployment's pools", ErrInputs)
 	}
-	var ref *controllerReference
-	if raw := in.Deployment["management_credentials_ref"]; raw != nil && json.Unmarshal(raw, &ref) != nil {
-		return ns, nil, fmt.Errorf("%w: invalid worker controller Secret reference", ErrInputs)
-	}
-	if (ref != nil) != slices.ContainsFunc(pools, func(p poolInput) bool { return p.Mode == "Managed" }) {
-		return ns, nil, fmt.Errorf("%w: a controller Secret is required only for managed pools", ErrInputs)
+	ns, ref, err := setupReferences(in.Deployment, pools)
+	if err != nil {
+		return ns, nil, err
 	}
 	secrets := make([]kubeSecret, 0, len(pools)+1)
 	if ref != nil {
@@ -58,15 +51,7 @@ func workerSecrets(in Inputs, controllerFile string) (namespaceInput, []kubeSecr
 		}
 		secrets = append(secrets, secret)
 	}
-	names := make(map[string]bool, len(pools)+1)
-	if ref != nil {
-		names[ref.Name] = true
-	}
 	for _, pool := range pools {
-		if !dnsLabel.MatchString(pool.CredentialsRef) || names[pool.CredentialsRef] {
-			return ns, nil, fmt.Errorf("%w: setup needs distinct and valid Secret names", ErrInputs)
-		}
-		names[pool.CredentialsRef] = true
 		secret, err := poolSecret(pool, in.PoolCredentials[pool.Name])
 		if err != nil {
 			return ns, nil, err
@@ -76,14 +61,39 @@ func workerSecrets(in Inputs, controllerFile string) (namespaceInput, []kubeSecr
 	return ns, secrets, nil
 }
 
+func setupReferences(deployment Variables, pools []poolInput) (namespaceInput, *controllerReference, error) {
+	var ns namespaceInput
+	if json.Unmarshal(deployment["namespace"], &ns) != nil || ns.Owned == nil || !workerNamespace(ns.Name) {
+		return ns, nil, fmt.Errorf("%w: inputs.setup needs inputs.deployment.namespace with a name and setup_owned", ErrInputs)
+	}
+	var ref *controllerReference
+	if raw := deployment["management_credentials_ref"]; raw != nil && json.Unmarshal(raw, &ref) != nil {
+		return ns, nil, fmt.Errorf("%w: invalid worker controller Secret reference", ErrInputs)
+	}
+	if (ref != nil) != slices.ContainsFunc(pools, func(p poolInput) bool { return p.Mode == "Managed" }) {
+		return ns, nil, fmt.Errorf("%w: a controller Secret is required only for managed pools", ErrInputs)
+	}
+	names := make(map[string]bool, len(pools)+1)
+	if ref != nil {
+		if !dnsLabel.MatchString(ref.Name) || !secretDataKey.MatchString(ref.IDKey) || !secretDataKey.MatchString(ref.SecretKey) || ref.IDKey == ref.SecretKey {
+			return ns, nil, fmt.Errorf("%w: invalid worker controller Secret name or field", ErrInputs)
+		}
+		names[ref.Name] = true
+	}
+	for _, pool := range pools {
+		if !dnsLabel.MatchString(pool.CredentialsRef) || names[pool.CredentialsRef] {
+			return ns, nil, fmt.Errorf("%w: setup needs distinct and valid Secret names", ErrInputs)
+		}
+		names[pool.CredentialsRef] = true
+	}
+	return ns, ref, nil
+}
+
 func workerNamespace(name string) bool {
 	return dnsLabel.MatchString(name) && name != "default" && !strings.HasPrefix(name, "kube-")
 }
 
 func controllerSecret(ref controllerReference, path string) (kubeSecret, error) {
-	if !dnsLabel.MatchString(ref.Name) || !secretDataKey.MatchString(ref.IDKey) || !secretDataKey.MatchString(ref.SecretKey) || ref.IDKey == ref.SecretKey {
-		return kubeSecret{}, fmt.Errorf("%w: invalid worker controller Secret name or field", ErrInputs)
-	}
 	data, err := privatePair(path, "the onboarded worker controller key", "id", "secret")
 	if err != nil {
 		return kubeSecret{}, err
@@ -105,7 +115,7 @@ func poolSecret(pool poolInput, path string) (kubeSecret, error) {
 		}
 		result.Data = map[string][]byte{"privateKey": pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: raw})}
 	case "Existing", "Public":
-		data, err := privatePair(path, "the delegated pool credentials", "token", "privateKey")
+		data, err := delegatedPoolCredentials(path)
 		if err != nil {
 			return result, err
 		}
@@ -114,6 +124,10 @@ func poolSecret(pool poolInput, path string) (kubeSecret, error) {
 		return result, fmt.Errorf("%w: unknown pool mode", ErrInputs)
 	}
 	return result, nil
+}
+
+func delegatedPoolCredentials(path string) (map[string]string, error) {
+	return privatePair(path, "the delegated pool credentials", "token", "privateKey")
 }
 
 func privatePair(path, what, first, second string) (map[string]string, error) {
