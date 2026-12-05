@@ -115,7 +115,7 @@ func TestUnitCloudStageRestoresPrivateInputsAfterInterruptedApply(t *testing.T) 
 		t.Fatal(err)
 	}
 	const secret = "fixture-secret"
-	runner := &terraformRunner{t: t, onApply: func() {
+	runner := &terraformRunner{t: t, applyErr: &command.ExitError{Code: 1}, onApply: func() {
 		value, _, err := run.LoadJournal(t.Context())
 		if err != nil || value.Clouds["aws"].Stages["cluster"] != "applying" {
 			t.Fatalf("apply started before saving the journal: %v, %v", value, err)
@@ -182,6 +182,84 @@ func TestUnitCloudStageRequiresDurableJournalBeforeApply(t *testing.T) {
 	}
 }
 
+func TestUnitCloudStageMakesApplyStatusDurableBeforeReturning(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name                    string
+		beforeFails, afterFails bool
+	}{
+		{name: "successful apply"},
+		{name: "caller stops before apply", beforeFails: true},
+		{name: "caller fails after apply", afterFails: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, run, _ := fixture(t)
+			root, err := run.Root("aws", "cluster")
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx := t.Context()
+			const output = `{"endpoint":"https://fixture.example"}`
+			rejected := errors.New("fixture caller interrupted")
+			var events []string
+			assertStage := func(want string) {
+				t.Helper()
+				j, _, err := run.LoadJournal(ctx)
+				if err != nil || j.Clouds["aws"].Stages["cluster"] != want {
+					t.Fatalf("remote state did not record %s: %v", want, err)
+				}
+			}
+			runner := &terraformRunner{t: t, output: output, onApply: func() {
+				events = append(events, "apply")
+				assertStage("applying")
+			}}
+			stage := newStage(t, runner)
+			if _, err := root.Up(ctx, stage, terraform.Up{}); !errors.Is(err, ErrRecovery) {
+				t.Fatalf("apply allowed implicit variables: %v", err)
+			}
+			assertStage("pending")
+			up := terraform.Up{
+				Variables: map[string]string{"owner": run.owner}, Bound: time.Minute, Output: "cluster",
+				Applying: func() error {
+					events = append(events, "before")
+					assertStage("applying")
+					if _, err := root.LoadInputs(ctx); err != nil {
+						t.Fatal(err)
+					}
+					if tc.beforeFails {
+						return rejected
+					}
+					return nil
+				},
+				Applied: func() error {
+					events = append(events, "after")
+					assertStage("applied")
+					if tc.afterFails {
+						return rejected
+					}
+					return nil
+				},
+			}
+			got, err := root.Up(ctx, stage, up)
+			if tc.beforeFails {
+				if !errors.Is(err, rejected) || got != nil || !slices.Equal(events, []string{"before"}) {
+					t.Fatalf("apply ran after the caller stopped: %v, %v", events, err)
+				}
+				assertStage("applying")
+				return
+			}
+			if !slices.Equal(events, []string{"before", "apply", "after"}) {
+				t.Fatalf("checkpoint callbacks ran out of order: %v", events)
+			}
+			assertStage("applied")
+			if tc.afterFails && (!errors.Is(err, rejected) || got != nil) || !tc.afterFails && (err != nil || string(got) != output) {
+				t.Fatalf("apply returned unexpected output %q or error %v", got, err)
+			}
+		})
+	}
+}
+
 func TestUnitRunStateRefusesAnotherOwnersVariables(t *testing.T) {
 	t.Parallel()
 	_, run, client := fixture(t)
@@ -230,7 +308,8 @@ type memoryS3 struct {
 	reject       string
 	rejectDelete string
 	beforeDelete func(string)
-	denyGet      bool
+	denyGet      string
+	getOverride  *s3.GetObjectOutput
 	listOverride *s3.ListObjectsV2Output
 	writes       int
 	deleted      []string
@@ -238,10 +317,14 @@ type memoryS3 struct {
 
 func (m *memoryS3) GetObject(_ context.Context, in *s3.GetObjectInput, _ ...func(*s3.Options)) (*s3.GetObjectOutput, error) {
 	m.t.Helper()
-	if m.denyGet {
+	key := aws.ToString(in.Key)
+	if key == m.denyGet {
 		return nil, &smithy.GenericAPIError{Code: "AccessDenied", Message: "private fixture"}
 	}
-	value, ok := m.values[aws.ToString(in.Key)]
+	if m.getOverride != nil {
+		return m.getOverride, nil
+	}
+	value, ok := m.values[key]
 	if !ok {
 		return nil, &types.NoSuchKey{}
 	}
@@ -325,6 +408,8 @@ func newStage(t *testing.T, runner command.Runner) *terraform.Stage {
 type terraformRunner struct {
 	t          *testing.T
 	onApply    func()
+	applyErr   error
+	output     string
 	stateOwner string
 	destroyed  bool
 }
@@ -344,7 +429,9 @@ func (r *terraformRunner) Start(s command.Spec) (command.Process, error) {
 		}
 	case "apply":
 		r.onApply()
-		err = &command.ExitError{Code: 1}
+		err = r.applyErr
+	case "output":
+		_, err = io.WriteString(s.Stdout, r.output)
 	case "state":
 		if !r.destroyed {
 			_, err = io.WriteString(s.Stdout, "terraform_data.cluster\n")

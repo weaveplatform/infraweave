@@ -57,6 +57,21 @@ func TestUnitDestroyDistinguishesMissingStateAndLock(t *testing.T) {
 	}
 }
 
+func TestUnitDestroyRefusesUnjournaledCloudsAndRoots(t *testing.T) {
+	t.Parallel()
+	_, run, client := fixture(t)
+	for _, tc := range [][2]string{{"google", "cluster"}, {"aws", "platform"}} {
+		root, err := run.Root(tc[0], tc[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		client.values[root.stateKey()] = object{tag: `"unrelated"`}
+		if _, err := root.Destroy(t.Context(), nil, time.Minute); !errors.Is(err, ErrRecovery) || len(client.deleted) != 0 {
+			t.Fatalf("destroy accepted the unjournaled %s/%s root: %v", tc[0], tc[1], err)
+		}
+	}
+}
+
 func TestUnitHostCredentialSurvivesRunnerLossUntilVerifiedTeardown(t *testing.T) {
 	t.Parallel()
 	store, run, client := fixture(t)
@@ -200,6 +215,62 @@ func TestUnitRetirementKeepsTheJournalWhenARecoveryObjectAppears(t *testing.T) {
 	}
 }
 
+func TestUnitRetirementRequiresEveryRootAndADurableVerificationCheckpoint(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		change func(*journal.Deployment)
+		want   error
+	}{
+		{"no clouds", func(j *journal.Deployment) { j.Clouds = nil }, ErrTeardown},
+		{"missing stage records", func(j *journal.Deployment) { j.Clouds["aws"].Stages = nil }, ErrTeardown},
+		{"apply still pending confirmation", func(j *journal.Deployment) { j.Clouds["aws"].Stages["cluster"] = "applying" }, ErrTeardown},
+		{"unknown root", func(j *journal.Deployment) { j.Clouds["aws"].Stages["../root"] = "destroyed" }, ErrSettings},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, run, client := fixture(t)
+			value, tag, err := run.LoadJournal(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			tc.change(value)
+			if _, err := run.PutJournal(t.Context(), value, tag); err != nil {
+				t.Fatal(err)
+			}
+			if err := run.Retire(t.Context(), func(context.Context, *journal.Deployment) error {
+				t.Fatal("provider readback started without all root records")
+				return nil
+			}); !errors.Is(err, tc.want) || len(client.deleted) != 0 {
+				t.Fatalf("teardown changed an unsettled run: %v", err)
+			}
+		})
+	}
+	t.Run("verification checkpoint unavailable", func(t *testing.T) {
+		t.Parallel()
+		_, run, client := fixture(t)
+		root, err := run.Root("aws", "cluster")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := root.checkpoint(t.Context(), "pending", "destroyed"); err != nil {
+			t.Fatal(err)
+		}
+		client.values[root.stateKey()] = object{tag: `"state"`}
+		if err := run.Retire(t.Context(), nil); !errors.Is(err, ErrTeardown) {
+			t.Fatalf("retired a run without provider readback: %v", err)
+		}
+		client.reject = run.prefix() + journal.File
+		if err := run.Retire(t.Context(), func(context.Context, *journal.Deployment) error { return nil }); !errors.Is(err, ErrRecovery) || len(client.deleted) != 0 {
+			t.Fatalf("retirement deleted recovery data before saving provider proof: %v", err)
+		}
+		value, _, err := run.LoadJournal(t.Context())
+		if err != nil || value.TeardownVerified {
+			t.Fatalf("the journal should still require verification: %v", err)
+		}
+	})
+}
+
 func TestUnitRetirementRequiresACompleteTaggedListing(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"truncated page", "foreign key", "ambiguous tag", "replaced journal", "unrecognized key"} {
@@ -241,7 +312,7 @@ func TestUnitRetirementRequiresACompleteTaggedListing(t *testing.T) {
 func TestUnitRecoveryRequiresAnAuthenticatedListingWhenJournalReadIsDenied(t *testing.T) {
 	t.Parallel()
 	_, run, client := fixture(t)
-	client.denyGet = true
+	client.denyGet = run.prefix() + journal.File
 	if _, _, err := run.LoadJournal(t.Context()); !errors.Is(err, ErrRecovery) || strings.Contains(err.Error(), "private fixture") {
 		t.Fatalf("denied read of an existing journal did not report a redacted recovery failure: %v", err)
 	}
