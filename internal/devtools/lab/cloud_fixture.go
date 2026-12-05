@@ -273,6 +273,9 @@ func (t tools) downFixture(cmd *cobra.Command, unlock runstate.LockRef) (bool, e
 	if err != nil {
 		return true, err
 	}
+	if c.Run.Terraform == "" {
+		c.Run.Terraform = j.Terraform
+	}
 	progress := evidence.NewProgress(cmd.ErrOrStderr(), j.Redactor())
 	stages := t.fixtureStages(c, state, root, dir, j.Revision, j.Suite, j.Platform, progress)
 	stages.Unlock = unlock
