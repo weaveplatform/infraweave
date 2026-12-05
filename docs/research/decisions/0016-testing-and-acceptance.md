@@ -58,7 +58,7 @@ The sections below apply them; a section cites a decision by its label.
 | D-X | `test/deps` only starts dependencies. The deployment manifest's type and validation, the Kubernetes namespace rule, owner-label verification and the worker-hosting schema are in the public package `test/lab/deployment`. `test/deps` does not import `test/lab/suite`. |
 | D-U | Imports point one way: `internal/devtools/lab` may import `test/...`, and no package under `test/` imports `internal/devtools`. The GitHub App client is `test/lab/githubapp`. Lint enforces both. |
 | D-T | A migration ticket closes only when CI runs the new path and the same pull request deletes the old path and any parity job; every acceptance criterion is ticked with a link to the CI job that proves it; every required check is green on the merged commit; and the documentation, diagrams and ticket text match the code. |
-| D-Z | The cloud suites (`workers-<cloud>`, `workers-multicloud`, `federation-<cloud>`, `objectstore-cloud`, `kek-cloud`) run weekly, approved once per run, and are skipped when nothing they cover changed since their last pass. Before each release and on dispatch they always run. |
+| D-Z | The cloud suites (`workers-<cloud>`, `workers-multicloud`, `federation-<cloud>`, `objectstore-cloud`, `kek-cloud`) run weekly, approved once per run, and are skipped when nothing they cover changed since their last pass. Before each release and on dispatch they always run. A maintainer dispatches them on `main` before a release; each run posts the commit status `cloud/<suite>` on the commit it tested, and release-please's pull request merges only when its base carries `success` for every cloud suite. |
 | D-AA | `-shuffle` and `-count=1` run only in local full runs (`make test ALL=1`, `make gate`). CI never shuffles, so Go's test cache stays on. |
 | D-AB | The stress run stays: weekly and on dispatch, with no approval, skipped when nothing it covers changed since its last pass. |
 | D-C | The VCS and cloud cut-overs start only after the local cut-over has landed and `main` is green. |
@@ -73,7 +73,7 @@ The sections below apply them; a section cites a decision by its label.
 | D11 | The unit tests run on Linux, macOS and Windows. |
 | D13 | Features are selected by file, through a coverage map recorded with one `GOCOVERDIR` per feature, and run in their partitions' jobs. A partition with nothing selected does not start. |
 | D14 | Suites and partitions are strict YAML files in `test/lab/suites`, read by `infraweave-lab` and the harness through the public package `test/lab/suite`. |
-| D15 | The one-time cloud roots keep remote, versioned, locked state in the AWS management account, and `infraweave-lab bootstrap <root>` applies them. |
+| D15 | The one-time cloud roots keep remote, versioned, locked state in the AWS management account, and `infraweave-lab bootstrap <root>` applies them. They stand: no run creates or deletes an account, zone, bucket or key. Each cloud suite run keeps its roots' state and its cleanup journal in the same bucket under `runs/`, reached only through a run-state role confined to that prefix, and deletes them once owner readback finds nothing left. |
 | D16 | The deployed-target scenarios on each cloud come first; the product proofs (the multicloud worker grant, federation) build on them. |
 | D17 | The plan diffs a pull request's head against its merge-base with `main`, using the maps recorded at that merge-base or the newest older ones. The run-everything list is closed. Build-tagged and OS-suffixed files count as their package. |
 | D19 | The real-cloud object store and KEK tests are the suites `objectstore-cloud` and `kek-cloud`. |
@@ -686,6 +686,7 @@ What runs where and when, scenario by scenario, is in
 | `console` | `ubuntu-latest` | `npm ci`, `tsc --strict`, ESLint, Vitest with its coverage thresholds and the production build in `web/console/`; the job joins the gate when `web/console/` exists ([0023](0023-console.md)) | when selected | yes |
 | `console-e2e` | `ubuntu-latest` | the Playwright journeys against a real `infraweave all` built with `-cover`; the job joins the gate when `web/console/` exists ([0023](0023-console.md)) | when selected | yes |
 | `coverage` | `ubuntu-latest` | `make cover` over every job above except `fips-only` and `console`, whose TypeScript coverage has its own thresholds, merged with `main`'s baseline for what the run skipped | yes | yes |
+| `release-check` | `ubuntu-latest` | on release-please's pull request: passes when the diff touches only release-please's files and the base commit carries `success` in `cloud/<suite>` for every cloud suite, and otherwise fails, naming what is missing; on any other pull request it passes without checking | yes | yes, through `Quality gate` |
 | miss report | `ubuntu-latest`, in a pull request run with a failed job | `infraweave-lab misses`: each failed feature or suite run again on the base; a confirmed miss in the job summary and as a `selector-miss` issue | when a job fails | no |
 | `timings` | `ubuntu-latest`, last in `quality-gate.yml` and `nightly.yml` | each job's queue and run time, in the run's summary | yes | no |
 | `publish` | `ubuntu-latest`, on a push to `main` | the landed run's selection maps, coverage baseline and Go caches, keyed by the commit; then `infraweave-lab maps check` on what it published | no | no |
@@ -767,7 +768,18 @@ Each `accept-<partition>` job takes the scenarios its tags select:
   the runner's Dex over the run's tunnel (D-Y). They need the one-time roots
   under `test/terraform/cloud`, whose state is remote and which
   `infraweave-lab bootstrap` applies (D15;
-  [bootstrap](../../testing/bootstrap.md)).
+  [bootstrap](../../testing/bootstrap.md)). Each run keeps its roots'
+  state and its cleanup journal in the state bucket under
+  `runs/<run>/<cloud>/<root>`, locked by S3 lockfiles, so a fresh runner
+  finishes the cleanup of a cancelled or lost run. Terraform runs outside
+  `fips140=only` whatever the Go test processes use, because its S3
+  backend computes MD5 when it writes state.
+- **Before a release.** A maintainer dispatches the cloud suites on
+  `main`. Each suite's run posts the commit status `cloud/<suite>` on the
+  commit it tested. `release-check` holds release-please's pull request
+  until that pull request changes only release-please's files and its base
+  carries `success` for every cloud suite; another merge moves the base,
+  and the suites run again (D-Z).
 
 - **The `vcs-lab` job.**
   - **Repositories.** A Terraform root per provider under

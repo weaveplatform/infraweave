@@ -107,7 +107,10 @@ anything exists, the journal `deployment.json`: the run's owner, the
 suite, the Terraform executable and, for a managed cloud suite, the suite
 file's digest and each cloud's stages. `down` and `verify` take the
 directory and read the journal. Every file the tool writes there is
-readable by its owner alone.
+readable by its owner alone. A managed cloud suite also keeps its journal,
+and each per-run root's state, in the state bucket under
+`runs/<run>/<cloud>/`, so a fresh runner can finish the cleanup of a
+cancelled or lost run.
 
 | File | Written by | Holds |
 |---|---|---|
@@ -791,7 +794,9 @@ approved once per run, the cloud suites (`objectstore-cloud`,
 `kek-cloud`, `federation-<cloud>`, `workers-<cloud>`,
 `workers-multicloud`). A weekly run is skipped when nothing it covers
 changed since its last pass; a pre-release or dispatched run always
-runs.
+runs. A cloud suite's run on `main` posts the commit status
+`cloud/<suite>`, which `release-check` reads on release-please's pull
+request.
 
 **Once per cloud.** `bootstrap <root>/<cloud>` from a maintainer's
 machine, never from CI, when a one-time root changes.

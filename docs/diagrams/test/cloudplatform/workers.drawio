@@ -1,13 +1,13 @@
 <mxfile host="localhost">
   <diagram id="managed-cloud-workers" name="Managed cloud workers">
-    <mxGraphModel dx="2598" dy="1370" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1770" pageHeight="1050" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="1598" dy="843" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1770" pageHeight="1050" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
         <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="Managed cloud workers: one dedicated account per cloud, two stages per cluster" vertex="1">
           <mxGeometry height="24" width="1710" x="30" y="24" as="geometry" />
         </mxCell>
-        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="infraweave-lab&#39;s cloud platform applies each selected cloud&#39;s cloud/workers cluster/ stage, verifies the cluster&#39;s TLS endpoint, then applies its deployment/ stage; each stage keeps its own local state and receives the injected ownership, cloud and cluster_stage variables. A maintainer applies landing-zone and workers-identity once per cloud through infraweave-lab bootstrap. Controllers and Pods reach the platform scenario in AWS, Azure or GCP over public HTTPS." vertex="1">
+        <mxCell id="sub" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="infraweave-lab&#39;s cloud platform applies each selected cloud&#39;s cloud/workers cluster/ stage, verifies the cluster&#39;s TLS endpoint, then applies its deployment/ stage; each stage keeps its state under runs/ in the remote state bucket and receives the injected ownership, cloud and cluster_stage variables. A maintainer applies landing-zone and workers-identity once per cloud through infraweave-lab bootstrap. Controllers and Pods reach the platform scenario in AWS, Azure or GCP over public HTTPS." vertex="1">
           <mxGeometry height="32" width="1710" x="30" y="52" as="geometry" />
         </mxCell>
         <mxCell id="gh" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#64748b;strokeWidth=1.2;dashed=1;" value="" vertex="1">
@@ -55,7 +55,7 @@
         <mxCell id="coord-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="infraweave-lab" vertex="1">
           <mxGeometry height="22" width="122" x="104" y="624" as="geometry" />
         </mxCell>
-        <mxCell id="coord-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="preflight of roots, inputs, credentials and quota · cluster/ then deployment/ per cloud, in parallel · cleanup with owner tag or label readback" vertex="1">
+        <mxCell id="coord-c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="preflight of roots, inputs, credentials, quota and DNS · cluster/ then deployment/ per cloud, in parallel · cleanup with owner tag or label readback" vertex="1">
           <mxGeometry height="70" width="240" x="45" y="652" as="geometry" />
         </mxCell>
         <mxCell id="cp" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;" value="" vertex="1">
@@ -94,7 +94,7 @@
         <mxCell id="aws-cl" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="226" width="440" x="488" y="158" as="geometry" />
         </mxCell>
-        <mxCell id="aws-cl-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;" value="cluster/ stage · local state" vertex="1">
+        <mxCell id="aws-cl-t" parent="1" style="rounded=1;arcSize=20;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;whiteSpace=wrap;html=1;" value="cluster/ stage · remote state" vertex="1">
           <mxGeometry height="22" width="192" x="612" y="147" as="geometry" />
         </mxCell>
         <mxCell id="aws-c0" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#ec4899;strokeWidth=1.5;" value="" vertex="1">
@@ -136,7 +136,7 @@
         <mxCell id="aws-dp" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="226" width="556" x="968" y="158" as="geometry" />
         </mxCell>
-        <mxCell id="aws-dp-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;" value="deployment/ stage · local state" vertex="1">
+        <mxCell id="aws-dp-t" parent="1" style="rounded=1;arcSize=20;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;whiteSpace=wrap;html=1;" value="deployment/ stage · remote state" vertex="1">
           <mxGeometry height="22" width="210" x="1141" y="147" as="geometry" />
         </mxCell>
         <mxCell id="aws-chart" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#8b5cf6;strokeWidth=1.5;" value="" vertex="1">
@@ -236,7 +236,7 @@
         <mxCell id="azure-cl" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="226" width="440" x="488" y="448" as="geometry" />
         </mxCell>
-        <mxCell id="azure-cl-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;" value="cluster/ stage · local state" vertex="1">
+        <mxCell id="azure-cl-t" parent="1" style="rounded=1;arcSize=20;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;whiteSpace=wrap;html=1;" value="cluster/ stage · remote state" vertex="1">
           <mxGeometry height="22" width="192" x="612" y="437" as="geometry" />
         </mxCell>
         <mxCell id="azure-c0" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#ec4899;strokeWidth=1.5;" value="" vertex="1">
@@ -278,7 +278,7 @@
         <mxCell id="azure-dp" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="226" width="556" x="968" y="448" as="geometry" />
         </mxCell>
-        <mxCell id="azure-dp-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;" value="deployment/ stage · local state" vertex="1">
+        <mxCell id="azure-dp-t" parent="1" style="rounded=1;arcSize=20;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;whiteSpace=wrap;html=1;" value="deployment/ stage · remote state" vertex="1">
           <mxGeometry height="22" width="210" x="1141" y="437" as="geometry" />
         </mxCell>
         <mxCell id="azure-chart" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#8b5cf6;strokeWidth=1.5;" value="" vertex="1">
@@ -378,7 +378,7 @@
         <mxCell id="google-cl" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="226" width="440" x="488" y="738" as="geometry" />
         </mxCell>
-        <mxCell id="google-cl-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;" value="cluster/ stage · local state" vertex="1">
+        <mxCell id="google-cl-t" parent="1" style="rounded=1;arcSize=20;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;whiteSpace=wrap;html=1;" value="cluster/ stage · remote state" vertex="1">
           <mxGeometry height="22" width="192" x="612" y="727" as="geometry" />
         </mxCell>
         <mxCell id="google-c0" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#ec4899;strokeWidth=1.5;" value="" vertex="1">
@@ -420,7 +420,7 @@
         <mxCell id="google-dp" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="226" width="556" x="968" y="738" as="geometry" />
         </mxCell>
-        <mxCell id="google-dp-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;" value="deployment/ stage · local state" vertex="1">
+        <mxCell id="google-dp-t" parent="1" style="rounded=1;arcSize=20;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;whiteSpace=wrap;html=1;" value="deployment/ stage · remote state" vertex="1">
           <mxGeometry height="22" width="210" x="1141" y="727" as="geometry" />
         </mxCell>
         <mxCell id="google-chart" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#8b5cf6;strokeWidth=1.5;" value="" vertex="1">

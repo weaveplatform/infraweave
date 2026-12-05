@@ -302,8 +302,12 @@ the title, which the squash commit takes.
   `workers-<cloud>` and `workers-multicloud`. "Approved" means a
   maintainer approves the run once in its GitHub environment. The weekly
   run is skipped when nothing a suite covers changed since its last
-  pass; a pre-release or dispatched run always runs. A cloud run feeds
-  `main`'s coverage baseline. Stress runs weekly and on dispatch, needs
+  pass; a pre-release or dispatched run always runs. Before a release a
+  maintainer dispatches them on `main`; each run posts the commit status
+  `cloud/<suite>` on the commit it tested, and `release-check` holds
+  release-please's pull request until its base carries `success` for
+  every cloud suite. A cloud run feeds `main`'s coverage baseline.
+  Stress runs weekly and on dispatch, needs
   no approval, and its weekly run is skipped when nothing it covers
   changed since its last pass.
 
