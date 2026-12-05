@@ -29,6 +29,10 @@ func Write(w io.Writer, scratch string) error {
 	if err := coverage.WriteCountersDir(dir); err != nil {
 		return fmt.Errorf("write coverage counters: %w", err)
 	}
+	return archiveSnapshot(w, dir)
+}
+
+func archiveSnapshot(w io.Writer, dir string) error {
 	files, err := os.ReadDir(dir)
 	if err != nil {
 		return fmt.Errorf("list coverage snapshot: %w", err)

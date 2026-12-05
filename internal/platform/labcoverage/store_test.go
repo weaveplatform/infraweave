@@ -3,6 +3,7 @@ package labcoverage
 import (
 	"archive/tar"
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -49,5 +50,31 @@ func TestUnitStoreCoverageArchiveIsAtomic(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestUnitStoreRefusesEmptyCoverageAndAnUnusableDestination(t *testing.T) {
+	t.Parallel()
+	directory := t.TempDir()
+	var stream bytes.Buffer
+	archive := tar.NewWriter(&stream)
+	if err := archive.WriteHeader(&tar.Header{Name: "covmeta.0123456789abcdef0123456789abcdef", Mode: 0o600}); err != nil {
+		t.Fatal(err)
+	}
+	if err := archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(directory, "snapshot")
+	if err := Store(&stream, destination); !errors.Is(err, errArchive) {
+		t.Fatalf("empty metadata: %v", err)
+	}
+	if _, err := os.Stat(destination); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("empty metadata left a snapshot: %v", err)
+	}
+	if err := os.WriteFile(destination, []byte("existing file"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Store(&stream, filepath.Join(destination, "snapshot")); err == nil {
+		t.Fatal("store accepted a file as the destination parent")
 	}
 }

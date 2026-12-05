@@ -76,19 +76,112 @@ func TestUnitOverlayCloudRequiresCompleteWorkerEvidence(t *testing.T) {
 	out := filepath.Join(root, "profiles")
 	cover := filepath.Join(worker, "coverage")
 	binary := buildCoverageFixture(t, root)
+	if err := OverlayCloud(t.Context(), artifacts, out, "example.test"); err == nil || !strings.Contains(err.Error(), "no server snapshot") {
+		t.Fatalf("missing server coverage was accepted: %v", err)
+	}
 	emitCounters(t, binary, filepath.Join(cover, "server"))
-	emitCounters(t, binary, filepath.Join(cover, "aws", "controller-uid"))
 	if err := OverlayCloud(t.Context(), artifacts, out, "example.test"); err == nil || !strings.Contains(err.Error(), "no run pod snapshot") {
 		t.Fatalf("missing pod coverage was accepted: %v", err)
 	}
 	emitCounters(t, binary, filepath.Join(cover, "run-pods", "aws"))
+	if err := OverlayCloud(t.Context(), artifacts, out, "example.test"); err == nil || !strings.Contains(err.Error(), "list controller snapshots") {
+		t.Fatalf("missing controller coverage was accepted: %v", err)
+	}
+	controller := filepath.Join(cover, "aws", "controller-uid")
+	if err := os.MkdirAll(filepath.Dir(controller), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := OverlayCloud(t.Context(), artifacts, out, "example.test"); err == nil || !strings.Contains(err.Error(), "no controller snapshot") {
+		t.Fatalf("empty controller directory was accepted: %v", err)
+	}
+	if err := os.MkdirAll(controller, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := OverlayCloud(t.Context(), artifacts, out, "example.test"); err == nil || !strings.Contains(err.Error(), "incomplete controller snapshot") {
+		t.Fatalf("empty controller coverage was accepted: %v", err)
+	}
+	emitCounters(t, binary, controller)
 	if err := OverlayCloud(t.Context(), artifacts, out, "example.test"); err != nil {
 		t.Fatal(err)
 	}
 	profilePath := filepath.Join(out, "cloud", "workers-aws", "runtime.out")
-	if profile, err := repofiles.Read(t, profilePath); err != nil || !strings.Contains(string(profile), "main.go:2.") {
+	profile, err := repofiles.Read(t, profilePath)
+	if err != nil || !strings.Contains(string(profile), "main.go:2.") {
 		t.Fatalf("worker counters were not added to the baseline: %v\n%s", err, profile)
 	}
+	metadata, err := filepath.Glob(filepath.Join(controller, "covmeta.*"))
+	if err != nil || len(metadata) != 1 {
+		t.Fatalf("controller metadata: %v, %v", metadata, err)
+	}
+	if err := os.WriteFile(metadata[0], []byte("invalid"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := OverlayCloud(t.Context(), artifacts, out, "example.test"); err == nil {
+		t.Fatal("cloud overlay accepted corrupt runtime counters")
+	}
+	if retained, err := repofiles.Read(t, profilePath); err != nil || string(retained) != string(profile) {
+		t.Fatalf("failed overlay replaced the prior worker coverage: %v", err)
+	}
+}
+
+func TestUnitOverlayCloudRequiresEveryIdentityBeforeReplacingOneCloud(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	artifacts := filepath.Join(root, "artifacts")
+	fixture := filepath.Join(artifacts, "cloud-coverage-objectstore-cloud-azure")
+	path := filepath.Join(fixture, "evidence", journal.ResultFile)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD")
+	cmd.Dir = repofiles.Root(t)
+	revision, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt := journal.Result{Suite: "objectstore-cloud", Cloud: "azure", Revision: strings.TrimSpace(string(revision)), Passed: true}
+	if err := journal.WriteJSON(path, receipt); err != nil {
+		t.Fatal(err)
+	}
+	const stale = "example.test/stale.go:1.1,2.3 1 1"
+	const aws = "example.test/aws.go:1.1,2.3 1 1"
+	const writer = "example.test/writer.go:1.1,2.3 1 1"
+	const deleter = "example.test/deleter.go:1.1,2.3 1 1"
+	out := filepath.Join(root, "profiles")
+	const azureProfile = "cloud/objectstore-cloud/azure.out"
+	const awsProfile = "cloud/objectstore-cloud/aws.out"
+	writeProfileFixture(t, out, azureProfile, stale)
+	writeProfileFixture(t, out, awsProfile, aws)
+	writeProfileFixture(t, fixture, "coverage/writer/coverage.out", writer)
+	assertProfile := func(path, want string) {
+		t.Helper()
+		data, err := repofiles.Read(t, filepath.Join(out, filepath.FromSlash(path)))
+		if err != nil || string(data) != "mode: atomic\n"+want+"\n" {
+			t.Fatalf("profile %s = %q, %v", path, data, err)
+		}
+	}
+	if err := OverlayCloud(t.Context(), artifacts, out, "example.test"); err == nil || !strings.Contains(err.Error(), "for deleter") {
+		t.Fatalf("incomplete identity coverage was accepted: %v", err)
+	}
+	assertProfile(azureProfile, stale)
+	writeProfileFixture(t, fixture, "coverage/deleter/coverage.out", deleter)
+	receipt.Dirty = true
+	if err := journal.WriteJSON(path, receipt); err != nil {
+		t.Fatal(err)
+	}
+	if err := OverlayCloud(t.Context(), artifacts, out, "example.test"); !errors.Is(err, errProfile) {
+		t.Fatalf("coverage from a dirty checkout was accepted: %v", err)
+	}
+	assertProfile(azureProfile, stale)
+	receipt.Dirty = false
+	if err := journal.WriteJSON(path, receipt); err != nil {
+		t.Fatal(err)
+	}
+	if err := OverlayCloud(t.Context(), artifacts, out, "example.test"); err != nil {
+		t.Fatal(err)
+	}
+	assertProfile(azureProfile, deleter+"\n"+writer)
+	assertProfile(awsProfile, aws)
 }
 
 func buildCoverageFixture(t *testing.T, root string) string {
