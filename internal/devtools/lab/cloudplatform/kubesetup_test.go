@@ -19,6 +19,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/kube"
+	"github.com/weaveplatform/infraweave/test/lab/evidence"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func TestUnitWorkerSecretsUseTheOnboardedKeyAndGenerateP256InMemory(t *testing.T) {
@@ -102,6 +104,108 @@ func TestUnitSetupJournalsIntentWithoutSecretValuesBeforeMutation(t *testing.T) 
 		})
 	if err != nil || len(records) != 5 || !strings.Contains(records[4], `"status":"applied"`) {
 		t.Fatalf("setup completed with %d checkpoints: %v", len(records), err)
+	}
+}
+
+func TestUnitSetupCleanupPublishesDiagnosticsForTheRecordedNamespace(t *testing.T) {
+	t.Parallel()
+	owner := journal.NewOwner()
+	for _, uid := range []string{"namespace-uid", "replacement"} {
+		t.Run(uid, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			config := filepath.Join(dir, "kubeconfig")
+			if err := os.WriteFile(config, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			workloads := 0
+			fixture := &setupRunner{answer: func(spec command.Spec, _ []byte) (string, error) {
+				args := strings.Join(spec.Args[2:], " ")
+				switch {
+				case args == "get namespace test-workers --ignore-not-found -o jsonpath-as-json={.metadata}":
+					return fmt.Sprintf(`[{"name":"test-workers","uid":%q,"resourceVersion":"2","labels":{%q:%q}}]`,
+						uid, journal.OwnerLabel, owner), nil
+				case strings.HasPrefix(args, "get nodes "):
+					workloads++
+					return "node account=fixture-account\n", nil
+				case strings.HasPrefix(args, "get secrets ") && !strings.Contains(args, "-o name") &&
+					!strings.Contains(args, "-o custom-columns="):
+					return "", fmt.Errorf("read Secret contents: %s", args)
+				default:
+					return "", nil
+				}
+			}}
+			redactor := &evidence.Redactor{}
+			redactor.Identifiers(map[string]string{"account_id": "fixture-account"})
+			k := &kube.Kubectl{Runner: fixture, Kubeconfig: config}
+			record := setupRecord{Namespace: "test-workers", NamespaceOwned: true, NamespaceUID: "namespace-uid"}
+			diagnosis := kube.Diagnosis{Directory: dir, Where: "azure", Phase: "cleanup", Namespace: record.Namespace, Redactor: redactor}
+			if err := diagnoseSetupCleanup(t.Context(), k, owner, record, diagnosis); err != nil {
+				t.Fatal(err)
+			}
+			log := filepath.Join(dir, evidence.Directory, "azure-kubernetes-cleanup.log")
+			if uid != record.NamespaceUID {
+				if workloads != 0 {
+					t.Fatal("read workloads in the replacement namespace")
+				}
+				if _, err := os.Stat(log); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("published diagnostics for the replacement namespace: %v", err)
+				}
+				return
+			}
+			raw, err := repofiles.Read(t, log)
+			if err != nil || workloads != 1 || !strings.Contains(string(raw), "account=[account_id]") ||
+				strings.Contains(string(raw), "fixture-account") || strings.Contains(string(raw), "read Secret contents") {
+				t.Fatalf("incomplete or unredacted cleanup diagnostics: %s (%v)", raw, err)
+			}
+		})
+	}
+}
+
+func TestUnitDelegatedCleanupRemovesOnlyTheRecordedSecret(t *testing.T) {
+	t.Parallel()
+	owner := journal.NewOwner()
+	for _, uid := range []string{"namespace-uid", "replacement"} {
+		t.Run(uid, func(t *testing.T) {
+			t.Parallel()
+			deleted := false
+			fake := &setupRunner{answer: func(spec command.Spec, options []byte) (string, error) {
+				args := strings.Join(spec.Args[2:], " ")
+				switch {
+				case strings.HasPrefix(args, "get namespace test-workers "):
+					return fmt.Sprintf(`[{"name":"test-workers","uid":%q,"resourceVersion":"1","labels":{}}]`, uid), nil
+				case strings.HasPrefix(args, "get secret test-pool --namespace test-workers "):
+					if deleted {
+						return "", nil
+					}
+					return fmt.Sprintf(`[{"name":"test-pool","namespace":"test-workers","uid":"secret-uid","resourceVersion":"2","labels":{%q:%q}}]`,
+						journal.OwnerLabel, owner), nil
+				case args == "delete --raw /api/v1/namespaces/test-workers/secrets/test-pool -f -":
+					if deleted || !strings.Contains(string(options), `"uid":"secret-uid"`) ||
+						!strings.Contains(string(options), `"resourceVersion":"2"`) {
+						t.Fatal("secret deletion did not require the recorded identity and observed version")
+					}
+					deleted = true
+					return "", nil
+				default:
+					t.Fatalf("unexpected kubectl request %q", args)
+					return "", errors.New("unexpected request")
+				}
+			}}
+			record := setupRecord{
+				Namespace: "test-workers", NamespaceUID: "namespace-uid",
+				Secrets: []setupObject{{Name: "test-pool", UID: "secret-uid"}},
+			}
+			k := &kube.Kubectl{Runner: fake}
+			err := removeSetup(t.Context(), k, owner, record, kube.NamespaceDeletion{Namespace: record.Namespace, Bound: time.Minute})
+			if uid == record.NamespaceUID {
+				if err != nil || !deleted {
+					t.Fatalf("recorded Secret was not removed: %v", err)
+				}
+			} else if !errors.Is(err, ErrStage) || deleted {
+				t.Fatalf("cleanup accepted the replacement namespace: %v", err)
+			}
+		})
 	}
 }
 

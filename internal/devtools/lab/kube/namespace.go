@@ -37,6 +37,48 @@ type NamespaceDeletion struct {
 	Bound     time.Duration
 	// Progress prints the wait's lines; nil prints none.
 	Progress *evidence.Progress
+	// Redactor removes private values from provider conditions.
+	Redactor *evidence.Redactor
+}
+
+func (n NamespaceDeletion) line(message string) {
+	if n.Progress != nil {
+		n.Progress.Line(n.Where, n.Redactor.Scrub("setup: namespace "+n.Namespace+" "+message))
+	}
+}
+
+// DeleteOwnedNamespace deletes the namespace using its owner, UID and
+// observed resource version. Its wait reports the conditions holding deletion.
+func (k *Kubectl) DeleteOwnedNamespace(ctx context.Context, n NamespaceDeletion, owner, uid string) error {
+	bounded, cancel := context.WithTimeout(ctx, n.Bound)
+	defer cancel()
+	started := time.Now()
+	reported := started
+	waiting := func(ctx context.Context) {
+		now := time.Now()
+		if n.Progress != nil && now.Sub(reported) >= NamespaceReport {
+			reported = now
+			n.line("still terminating after " + evidence.Duration(now.Sub(started)) + k.blockers(ctx, n.Namespace))
+		}
+	}
+	err := k.deleteOwned(bounded, Object{Name: n.Namespace}, owner, uid, waiting)
+	if err == nil {
+		n.line("deleted in " + evidence.Duration(time.Since(started)))
+		return nil
+	}
+	if !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
+		return err
+	}
+	report, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	current, readErr := k.Metadata(report, Object{Name: n.Namespace})
+	if readErr != nil || current.CheckOwner(owner, uid) != nil {
+		return err
+	}
+	blockers := n.Redactor.Scrub(k.blockers(report, n.Namespace))
+	n.line("could not be deleted" + blockers)
+	return fmt.Errorf("%w: %s setup namespace %s still terminating after %s%s: %w",
+		ErrNamespaceRemains, n.Where, n.Namespace, evidence.Duration(n.Bound), blockers, err)
 }
 
 // DeleteNamespace deletes a namespace and waits up to its bound for it to
@@ -47,11 +89,6 @@ type NamespaceDeletion struct {
 // never taken as gone: the wait goes on to the bound, and an unavailable
 // kubectl returns its *UnavailableError.
 func (k *Kubectl) DeleteNamespace(ctx context.Context, n NamespaceDeletion) error {
-	line := func(message string) {
-		if n.Progress != nil {
-			n.Progress.Line(n.Where, "setup: namespace "+n.Namespace+" "+message)
-		}
-	}
 	deleted, err := k.Run(ctx, "delete", "namespace", n.Namespace, "--ignore-not-found", "--wait=false")
 	if err != nil {
 		return err
@@ -68,19 +105,19 @@ func (k *Kubectl) DeleteNamespace(ctx context.Context, n NamespaceDeletion) erro
 			return err
 		}
 		if !found.Failed() && strings.TrimSpace(found.Stdout) == "" {
-			line("deleted in " + evidence.Duration(time.Since(started)))
+			n.line("deleted in " + evidence.Duration(time.Since(started)))
 			return nil
 		}
 		now := time.Now()
 		if now.Sub(started) >= n.Bound {
 			blockers := k.blockers(ctx, n.Namespace)
-			line("could not be deleted" + blockers)
+			n.line("could not be deleted" + blockers)
 			return &NamespaceError{n.Where + " setup namespace " + n.Namespace + " could not be deleted within " +
 				evidence.Duration(n.Bound) + blockers}
 		}
 		if now.Sub(reported) >= NamespaceReport {
 			reported = now
-			line("still terminating after " + evidence.Duration(now.Sub(started)) + k.blockers(ctx, n.Namespace))
+			n.line("still terminating after " + evidence.Duration(now.Sub(started)) + k.blockers(ctx, n.Namespace))
 		}
 		if err := sleep(ctx, NamespacePoll); err != nil {
 			return fmt.Errorf("wait for namespace %s: %w", n.Namespace, err)

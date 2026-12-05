@@ -91,8 +91,21 @@ func (w WorkerStages) RemoveSetup(ctx context.Context, cloud string, provider Cl
 	if err != nil {
 		return err
 	}
-	if err := removeSetup(ctx, k, j.Owner, record, time.Duration(j.CleanupSeconds)*time.Second); err != nil {
-		return fmt.Errorf("%s Kubernetes cleanup: %w", cloud, err)
+	redactor := w.Redactor
+	if redactor == nil {
+		redactor = j.Redactor()
+	}
+	deletion := kube.NamespaceDeletion{
+		Where: cloud, Namespace: record.Namespace, Bound: time.Duration(j.CleanupSeconds) * time.Second,
+		Progress: w.Progress, Redactor: redactor,
+	}
+	if err := removeSetup(ctx, k, j.Owner, record, deletion); err != nil {
+		diagnosis := kube.Diagnosis{
+			Directory: w.Directory, Where: cloud, Phase: "cleanup", Namespace: record.Namespace,
+			Redactor: redactor, Progress: w.Progress,
+		}
+		diagnosticErr := diagnoseSetupCleanup(ctx, k, j.Owner, record, diagnosis)
+		return fmt.Errorf("%s Kubernetes cleanup: %w", cloud, errors.Join(err, diagnosticErr))
 	}
 	record.Status = "removed"
 	return w.recordSetup(ctx, cloud, record)
@@ -253,16 +266,16 @@ func ensureSecret(ctx context.Context, k *kube.Kubectl, ownership journal.Owners
 	return checkpoint(*record)
 }
 
-func removeSetup(ctx context.Context, k *kube.Kubectl, owner string, record setupRecord, bound time.Duration) error {
-	ctx, cancel := context.WithTimeout(ctx, bound)
-	defer cancel()
-	ns := kube.Object{Name: record.Namespace}
+func removeSetup(ctx context.Context, k *kube.Kubectl, owner string, record setupRecord, deletion kube.NamespaceDeletion) error {
 	if record.NamespaceOwned {
-		if err := k.DeleteOwned(ctx, ns, owner, record.NamespaceUID, bound); err != nil {
+		if err := k.DeleteOwnedNamespace(ctx, deletion, owner, record.NamespaceUID); err != nil {
 			return fmt.Errorf("delete run namespace: %w", err)
 		}
 		return nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, deletion.Bound)
+	defer cancel()
+	ns := kube.Object{Name: record.Namespace}
 	current, err := k.Metadata(ctx, ns)
 	if errors.Is(err, kube.ErrObjectMissing) {
 		return nil
@@ -274,9 +287,24 @@ func removeSetup(ctx context.Context, k *kube.Kubectl, owner string, record setu
 		return fmt.Errorf("%w: the delegated namespace has been replaced", ErrStage)
 	}
 	for _, secret := range record.Secrets {
-		if err := k.DeleteOwned(ctx, kube.Object{Namespace: record.Namespace, Name: secret.Name}, owner, secret.UID, bound); err != nil {
+		if err := k.DeleteOwned(ctx, kube.Object{Namespace: record.Namespace, Name: secret.Name}, owner, secret.UID, deletion.Bound); err != nil {
 			return fmt.Errorf("remove worker Secret: %w", err)
 		}
 	}
 	return nil
+}
+
+func diagnoseSetupCleanup(ctx context.Context, k *kube.Kubectl, owner string, record setupRecord, diagnosis kube.Diagnosis) error {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	current, err := k.Metadata(ctx, kube.Object{Name: record.Namespace})
+	if err != nil {
+		return nil //nolint:nilerr // only read workload diagnostics from the recorded namespace
+	}
+	if record.NamespaceUID != "" && current.UID != record.NamespaceUID ||
+		record.NamespaceOwned && current.CheckOwner(owner, record.NamespaceUID) != nil {
+		return nil
+	}
+	_, err = k.Diagnose(ctx, diagnosis)
+	return err //nolint:wrapcheck // Diagnose names the diagnostics
 }

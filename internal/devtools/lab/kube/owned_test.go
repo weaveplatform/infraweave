@@ -1,6 +1,7 @@
 package kube_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/kube"
+	"github.com/weaveplatform/infraweave/test/lab/evidence"
 )
 
 const ownedSecretMetadata = `[{"name":"controller","namespace":"lab","uid":"secret-uid","resourceVersion":"71","labels":{"io.infraweave.lab.owner":"iw-lab-owner"}}]`
@@ -60,6 +62,65 @@ func TestUnitOwnedDeleteRefusesForeignAndReplacedSecrets(t *testing.T) {
 			if !errors.Is(err, kube.ErrOwnership) || len(f.calls) != 1 {
 				t.Fatalf("refusal was %v, calls = %v", err, f.lines())
 			}
+		})
+	}
+}
+
+func TestUnitOwnedNamespaceDeletionReportsBlockersWithinItsBound(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		disappears bool
+	}{
+		{name: "eventual absence", disappears: true},
+		{name: "held past the bound"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				started := time.Now()
+				var printed bytes.Buffer
+				redactor := &evidence.Redactor{}
+				redactor.Secret("fixture-private", "[private]")
+				deleted := false
+				f := &fake{answer: func(c call) reply {
+					switch req := c.String(); {
+					case req == "get namespace lab --ignore-not-found -o jsonpath-as-json={.metadata}":
+						if tc.disappears && deleted && time.Since(started) >= 65*time.Second {
+							return reply{}
+						}
+						return reply{stdout: `[{"name":"lab","uid":"namespace-uid","resourceVersion":"42","labels":{"io.infraweave.lab.owner":"iw-lab-owner"}}]`}
+					case req == "delete --raw /api/v1/namespaces/lab -f -":
+						if deleted || !strings.Contains(c.stdin, `"resourceVersion":"42"`) || !strings.Contains(c.stdin, `"uid":"namespace-uid"`) {
+							t.Fatalf("delete omitted the version or UID: %s", c.stdin)
+						}
+						deleted = true
+						return reply{}
+					case strings.Contains(req, ".status.conditions"):
+						return reply{stdout: "finalizers remaining on fixture-private"}
+					default:
+						t.Fatalf("unexpected kubectl request %q", req)
+						return reply{}
+					}
+				}}
+				k := &kube.Kubectl{Runner: f}
+				const bound = 66 * time.Second
+				err := k.DeleteOwnedNamespace(t.Context(), kube.NamespaceDeletion{
+					Where: "azure", Namespace: "lab", Bound: bound,
+					Progress: evidence.NewProgress(&printed, nil), Redactor: redactor,
+				}, "iw-lab-owner", "namespace-uid")
+				progress := printed.String()
+				if !deleted || !strings.Contains(progress, "still terminating after 1m00s: finalizers remaining on [private]") ||
+					strings.Contains(progress, "fixture-private") {
+					t.Fatalf("incomplete or unredacted progress: %q", progress)
+				}
+				if tc.disappears {
+					if err != nil || !strings.Contains(progress, "namespace lab deleted in 1m05s") {
+						t.Fatalf("expected verified absence, got %v and %q", err, progress)
+					}
+				} else if !errors.Is(err, kube.ErrNamespaceRemains) || !strings.Contains(err.Error(), "finalizers remaining on [private]") ||
+					strings.Contains(err.Error(), "fixture-private") || time.Since(started) != bound {
+					t.Fatalf("expected a bounded and redacted cleanup failure, got %v after %v", err, time.Since(started))
+				}
+			})
 		})
 	}
 }

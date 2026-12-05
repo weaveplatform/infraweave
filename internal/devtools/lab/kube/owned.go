@@ -107,6 +107,10 @@ func (m *ObjectMetadata) CheckOwner(owner, uid string) error {
 func (k *Kubectl) DeleteOwned(ctx context.Context, object Object, owner, uid string, bound time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, bound)
 	defer cancel()
+	return k.deleteOwned(ctx, object, owner, uid, nil)
+}
+
+func (k *Kubectl) deleteOwned(ctx context.Context, object Object, owner, uid string, waiting func(context.Context)) error {
 	current, err := k.Metadata(ctx, object)
 	if errors.Is(err, ErrObjectMissing) {
 		return nil
@@ -120,7 +124,7 @@ func (k *Kubectl) DeleteOwned(ctx context.Context, object Object, owner, uid str
 	if err := k.deleteVersion(ctx, object, current); err != nil {
 		return err
 	}
-	return k.waitForAbsence(ctx, object, owner, current.UID)
+	return k.waitForAbsence(ctx, object, owner, current.UID, waiting)
 }
 
 func (k *Kubectl) deleteVersion(ctx context.Context, object Object, current *ObjectMetadata) error {
@@ -148,7 +152,7 @@ func (k *Kubectl) deleteVersion(ctx context.Context, object Object, current *Obj
 	return nil
 }
 
-func (k *Kubectl) waitForAbsence(ctx context.Context, object Object, owner, uid string) error {
+func (k *Kubectl) waitForAbsence(ctx context.Context, object Object, owner, uid string, waiting func(context.Context)) error {
 	for {
 		current, err := k.Metadata(ctx, object)
 		if errors.Is(err, ErrObjectMissing) {
@@ -159,6 +163,9 @@ func (k *Kubectl) waitForAbsence(ctx context.Context, object Object, owner, uid 
 		}
 		if err := current.CheckOwner(owner, uid); err != nil {
 			return err
+		}
+		if waiting != nil {
+			waiting(ctx)
 		}
 		if err := sleep(ctx, NamespacePoll); err != nil {
 			return fmt.Errorf("wait for Kubernetes object deletion: %w", err)

@@ -141,6 +141,8 @@ UIDs afterward. Cleanup verifies the owner label and UID, and checks the
 resource version on deletion. In a delegated namespace it removes only
 the run's Secrets. Fresh runners recreate kubeconfig from the recorded
 cluster CA and endpoint using the cloud's credential plugin.
+If an owned namespace stays in termination, cleanup reports its blocking
+conditions and publishes redacted diagnostics for the recorded namespace.
 
 A fresh runner can recover from cancellation or runner loss using the
 private journal and locked state. The encrypted recovery object holds the
