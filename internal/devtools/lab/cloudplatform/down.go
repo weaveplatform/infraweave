@@ -1,6 +1,7 @@
 package cloudplatform
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -53,7 +54,8 @@ func (w WorkerStages) downWorkers(ctx context.Context, j *journal.Deployment, cl
 		return result, fmt.Errorf("%w: teardown requires the recorded checkout, hosting cloud and parallelism", ErrStage)
 	}
 	var coverageErr error
-	if cleanup.CollectCoverage != nil && j.Clouds[j.Platform].Stages[string(Host)] == "applied" {
+	host := j.Clouds[j.Platform]
+	if cleanup.CollectCoverage != nil && host.Stages[string(Host)] == "applied" && !host.Offboarded {
 		if err := cleanup.CollectCoverage(ctx, j); err != nil {
 			coverageErr = fmt.Errorf("collect cloud coverage: %w", err)
 		}
@@ -159,7 +161,7 @@ func downCloud(ctx context.Context, name string, cloud *journal.Cloud,
 
 func (w WorkerStages) downHost(ctx context.Context, j *journal.Deployment, cleanup WorkerCleanup, result cloudTeardown) error {
 	host := j.Clouds[j.Platform]
-	if len(host.Onboarding) != 0 && host.Stages[string(Host)] != "destroyed" {
+	if len(host.Onboarding) != 0 && host.Stages[string(Host)] != "destroyed" && !host.Offboarded {
 		var err error
 		if cleanup.Offboard != nil {
 			err = cleanup.Offboard(ctx, j.Platform, host)
@@ -168,6 +170,17 @@ func (w WorkerStages) downHost(ctx context.Context, j *journal.Deployment, clean
 		}
 		if err != nil {
 			return fmt.Errorf("%s offboarding: %w", j.Platform, err)
+		}
+		// A partial Terraform destroy can remove the public API. Record tenant
+		// readback while the endpoint is still available.
+		if err := w.State.UpdateCloud(ctx, j.Platform, func(entry *journal.Cloud) error {
+			if entry.Stages[string(Host)] != host.Stages[string(Host)] || !bytes.Equal(entry.Onboarding, host.Onboarding) {
+				return fmt.Errorf("%w: host changed during offboarding", runstate.ErrChanged)
+			}
+			entry.Offboarded = true
+			return nil
+		}); err != nil {
+			return fmt.Errorf("%s checkpoint offboarding: %w", j.Platform, err)
 		}
 	}
 	stage, err := w.Destroy(ctx, j.Platform, Host)

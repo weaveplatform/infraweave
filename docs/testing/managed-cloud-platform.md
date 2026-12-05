@@ -130,11 +130,13 @@ to replace that suite's profile in `main`'s coverage baseline.
 
 Every exit path collects coverage, destroys each worker `deployment/`,
 removes its Kubernetes setup, then destroys its `cluster/` stage. Once
-every pool has detached, the run offboards the tenants and destroys the
-hosting cloud deployment. Provider readback searches by owner tag or label
-and directly checks worker clusters and resources that require separate
-queries. Before destroying a host, the lab checkpoints storage, key, and
-AWS ingress IDs from Terraform state, including after an interrupted apply
+every pool has detached, the run offboards the tenants and records the
+verified deletion before destroying the hosting cloud deployment. A retry
+can finish destroying the host after its public API has gone away.
+Provider readback searches by owner tag or label and directly checks worker
+clusters and resources that require separate queries. Before destroying a
+host, the lab checkpoints storage, key, and AWS ingress IDs from Terraform
+state, including after an interrupted apply
 with no outputs. `cloud-readback.json` records remaining resources and
 confirmed scheduled deletions after redaction.
 

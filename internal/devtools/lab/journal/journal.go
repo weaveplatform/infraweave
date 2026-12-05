@@ -112,6 +112,7 @@ type Cloud struct {
 	Platform          json.RawMessage   `json:"platform,omitempty"`
 	PlatformInventory []json.RawMessage `json:"platformInventory,omitempty"`
 	Onboarding        json.RawMessage   `json:"onboarding,omitempty"`
+	Offboarded        bool              `json:"offboarded,omitempty"`
 	Setup             json.RawMessage   `json:"setup,omitempty"`
 	Controller        json.RawMessage   `json:"controller,omitempty"`
 }

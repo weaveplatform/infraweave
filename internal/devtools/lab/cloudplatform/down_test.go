@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -13,7 +14,9 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/cloudplatform/runstate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/test/lab/evidence"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
@@ -167,6 +170,92 @@ func TestUnitWorkerTeardownRetriesTheFailedCloudBeforeOffboarding(t *testing.T) 
 	}
 }
 
+func TestUnitReplacementRunnerResumesAfterTheHostAPIHasBeenDestroyed(t *testing.T) {
+	ctx := t.Context()
+	bucket := &fixtureStateBucket{objects: make(map[string]fixtureStateObject)}
+	server := httptest.NewServer(bucket)
+	t.Cleanup(server.Close)
+	settings := testStateSettings(t, t.TempDir(), server.URL)
+	store, err := runstate.Open(ctx, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := journal.NewOwner()
+	state, err := store.Run(owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := suite.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected, err := catalog.Suite("workers-aws")
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := selected.PlatformCloud()
+	runner := make(workerTeardownRunner)
+	stages := WorkerStages{
+		State: state, Repository: t.TempDir(), Directory: t.TempDir(), Revision: strings.Repeat("a", 40), Terraform: "terraform", Runner: runner,
+	}
+	runner["git"] = &fixtureTerraform{t: t, revision: stages.Revision}
+	providers := make(map[string]ReadbackProvider)
+	interrupt := true
+	hostRoot := host + "/" + string(Host)
+	roots := seedWorkerTeardown(t, stages, selected, owner, bucket, runner, providers, func(root string) error {
+		if root == hostRoot {
+			j, _, err := state.LoadJournal(ctx)
+			if err != nil {
+				return fmt.Errorf("read the journal before host teardown: %w", err)
+			}
+			if !j.Clouds[host].Offboarded || len(j.Clouds[host].Onboarding) == 0 {
+				return errors.New("host Terraform started without durable offboarding proof")
+			}
+			if interrupt {
+				return &command.ExitError{Code: 1}
+			}
+		}
+		return nil
+	})
+	cleanup := WorkerCleanup{Providers: providers, Offboard: func(context.Context, string, *journal.Cloud) error { return nil }}
+	result, err := stages.Down(ctx, cleanup)
+	if result.Passed || !errors.Is(err, terraform.ErrFailed) || len(bucket.deletions()) != 0 {
+		t.Fatalf("interrupted host deletion must preserve state: %+v, %v", result, err)
+	}
+	interrupt = false
+	replacement := New(Settings{
+		Repository: stages.Repository, State: settings, Runner: runner,
+		Providers: map[string]WorkerProvider{host: &recoveryWorkerProvider{}}, Local: &dockerservices.Platform{Root: "runner-dex"},
+	})
+	directory := t.TempDir()
+	if err := replacement.RecoverReceipt(ctx, owner, directory); err != nil {
+		t.Fatal(err)
+	}
+	// The recorded onboarding data cannot be used to call the host again.
+	result, err = replacement.Down(ctx, platform.Run{Suite: selected, Directory: directory, Owner: owner})
+	if err != nil || !result.Passed || !result.PrivateInputsRemoved || roots[hostRoot].destroys != 1 {
+		t.Fatalf("replacement runner could not retire the interrupted host: %+v, %v", result, err)
+	}
+	for _, path := range []string{journal.CleanupFile, filepath.Join(evidence.Directory, "cloud-readback.json")} {
+		if _, err := os.Stat(filepath.Join(directory, path)); err != nil {
+			t.Errorf("missing recovery proof %s: %v", path, err)
+		}
+	}
+	if _, _, err := state.LoadJournal(ctx); !errors.Is(err, runstate.ErrMissing) {
+		t.Fatalf("verified teardown did not retire the remote journal: %v", err)
+	}
+}
+
+type recoveryWorkerProvider struct {
+	Provider
+	fakeReadback
+	testClusterCredential
+}
+
+func (p recoveryWorkerProvider) CheckIdentity(ctx context.Context, ids map[string]string) error {
+	return p.fakeReadback.CheckIdentity(ctx, ids)
+}
+
 func seedWorkerTeardown(
 	t *testing.T, w WorkerStages, selected suite.Suite, owner string, bucket *fixtureStateBucket,
 	runner workerTeardownRunner, providers map[string]ReadbackProvider, beforeDestroy func(string) error,
@@ -215,6 +304,9 @@ func seedWorkerTeardown(
 type workerTeardownRunner map[string]*fixtureTerraform
 
 func (r workerTeardownRunner) Start(spec command.Spec) (command.Process, error) {
+	if spec.Path == "git" && r[spec.Path] != nil {
+		return r[spec.Path].Start(spec) //nolint:wrapcheck // preserve the fake command's exit status
+	}
 	root, ok := strings.CutPrefix(spec.Args[0], "-chdir=")
 	fixture := r[root]
 	if !ok || fixture == nil {
