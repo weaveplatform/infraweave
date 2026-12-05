@@ -84,7 +84,8 @@
 // # Dependencies
 //
 // godog runs the features and test/deps starts the containers a
-// scenario's tags name. pkg/sdk is every request's client, and
+// scenario's tags name. test/buildinputs stats the files the infraweave
+// build reads, so Go's test cache keys a test that runs it on them. pkg/sdk is every request's client, and
 // platform/crypt/kek the Vault KEK settings a rewrap leaves. It imports no
 // step package; each area registers itself through the function Features
 // is given. Suite.T is the test that runs the features; the harness and

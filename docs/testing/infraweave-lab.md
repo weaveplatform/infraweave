@@ -212,6 +212,7 @@ the next `down` can finish it; a second `down` verifies absence again.
 | [`suite list`, `suite show`](#infraweave-lab-suite) | prints the suites | no | no | no |
 | [`matrix`](#infraweave-lab-matrix) | prints the CI matrix | no | no | no |
 | [`plan`](#infraweave-lab-plan) | prints the features, suites, images and FIPS a change selects | no | no | `gh`, for the maps |
+| [`unit`](#infraweave-lab-unit) | runs the unit tests, one package at a time on Go's test cache | no | no | no |
 | [`run`](#infraweave-lab-run) | runs a suite | on a provisioning platform | what it provisioned, on every exit | what the scenarios reach |
 | [`up`](#infraweave-lab-up) | provisions a platform | yes | what it applied, when it fails | image pulls |
 | [`verify`](#infraweave-lab-verify) | checks a deployment's controls | no | no | the services' and the cluster's loopback ports |
@@ -228,6 +229,7 @@ the next `down` can finish it; a second `down` verifies absence again.
 | [`password hash`](#infraweave-lab-password-hash) | hashes a password | no | no | no |
 | [`bootstrap`](#infraweave-lab-bootstrap) | applies a one-time cloud root and writes its secrets | the root, after you confirm | no | AWS, the root's cloud and GitHub |
 | [`fips-gate`](#infraweave-lab-fips-gate) | records each FIPS shard's receipt and requires every selected shard to pass | no | no | no |
+| [`mtimes`](#infraweave-lab-mtimes) | sets each tracked file's modification time to its last commit's time, and every directory's to one fixed time | no | no | no |
 
 Every command exits 0 when it succeeds and 1 when it fails, after printing
 `infraweave-lab: <error>` to standard error; an unknown command, a missing
@@ -310,10 +312,35 @@ and writes nothing.
 | `--head` | `plan.head` | commit to plan, which must be the checked-out one; default the working tree |
 | `--maps` | `plan.maps` | directory of `reads.json` and `features.json`; default fetch the artifact |
 | `--format` | `plan.format` | `json` (default, schema 1, for CI) or `text` (for a reader) |
-| `--explain` | none | print the chain of reasons for one feature, suite, image or path instead |
+| `--explain` | none | print the chain of reasons for one feature, suite, image, `fips` or path instead |
 
 The plan's JSON and the selection rules are in the
 [README's Selection section](README.md#selection).
+
+### `infraweave-lab unit`
+
+`make test` runs it. It runs `go test -race -run '^TestUnit'` once per
+package of `--packages`, a CPU count at a time, each with the
+module-wide `-coverpkg` and `-covermode=atomic`, and merges their
+coverage profiles into `--profile`. One invocation per package keeps each
+package's cache entry keyed on its own test binary: one invocation over
+many packages with a module-wide `-coverpkg` keys every package's entry
+on every package's coverage metadata, so a change to one package would
+rerun them all. Go then reruns only the packages whose test binary,
+opened files or read variables changed, and replays the rest, their
+coverage included. A package no test links runs on its own and adds its
+blocks at zero, so the profile counts every module package. Each
+package's output prints whole as it finishes, then one line:
+`unit: <n> packages, <c> replayed from the cache, <f> failed`. Every
+package runs whatever fails; `unit` then fails naming the failed ones.
+
+| Flag | Setting | Meaning |
+|---|---|---|
+| `--packages` | `unit.packages` | `go list` patterns, space separated; default `./...` |
+| `--profile` | `unit.profile` | merged profile, relative to the repository root; default `cover/unit/coverage.out` |
+| `--all` | `unit.all` | `-count=1 -shuffle=on`: the cache off and the tests shuffled, as `make test ALL=1` and `make gate` run; never in CI |
+| `--parallel` | `unit.parallel` | packages run at once; default `0`, the CPU count |
+| `--fips` | `fips` | build and run under the certified FIPS 140-3 module, on a cache of its own, as `FIPS=1` |
 
 ### `infraweave-lab run`
 
@@ -324,12 +351,32 @@ any other platform runs `TestE2EFeatures`: the
 platform's Preflight, Up and Attach, then the scenarios against the
 manifest, then Down on every exit once Up provisioned anything, then
 Diagnostics after a failure. The native suite runs every `TestAcc` test
-but `TestAccFeatures` on Go's test cache, with only the flags the cache
-accepts, so Go runs only the packages whose inputs changed. With
-`--plan`, a features suite runs only the features the plan selects in its
-partition, and a runner-local suite runs only when the plan lists it. A features run passes only when at least one
-scenario ran and every step passed, so a skipped or undefined step fails
-it, and with `--features` only when every scenario came from the list.
+but `TestAccFeatures` on Go's test cache, one `go test` per package as
+[`unit`](#infraweave-lab-unit) runs them, with only the flags the cache
+accepts, and merges the packages' profiles into
+`cover/native/coverage.out`, so Go runs only the packages whose inputs
+changed. A test that builds a program and runs it, as the harness builds
+`infraweave`, stats every main-module file the build compiles or embeds
+through `test/buildinputs`, so the cache keys it on the program too.
+Under `--fips` the suite then runs `TestAccRuntimeCryptoMode` once more
+with the cache off, writing `cover/native/runtime-crypto-mode.txt`: a
+result the cache replays writes no file, and `fips-gate record` needs this
+run's application.
+
+With `--plan`, a suite on `containers` runs only the features the plan
+selects in its partition, passed as `--features` would pass them. Any
+other suite runs only when the plan's `suites` section lists it, over
+those features or, when the plan selects none in its partition, whole:
+the plan groups features by pull request partition, which a lab suite's
+partition never is, and lists a suite for a changed root with no
+feature. A suite with nothing selected prints
+`<suite>: nothing selected: <reason>` and exits with status 0. A plan
+that selects everything runs the whole suite, the native suite always
+runs whole on Go's cache, and `--plan` with `--features` is refused.
+
+A features run passes only when at least one scenario ran and every step
+passed, so a skipped or undefined step fails it, and with `--features`
+only when every scenario came from the list.
 `run` prints `result.json` on standard output.
 
 | Flag | Setting | Meaning |
@@ -625,7 +672,9 @@ feature and suite again on the pull request's base, and `misses` reads
 the plans and both sets of results: go test output, as `-json` events or
 text, whose failed packages it takes, and the partitions' `cucumber.json`,
 whose features with a failed or undefined step it takes. It prints each
-failure, the jobs it failed in and the plans that selected it. A failure
+failure, the jobs it failed in and the plans that selected it. Every plan
+selects every package, since Go's test cache, not the plan, decides which
+packages run, so only a feature can be a miss. A failure
 that also fails on the base is a confirmed miss of an earlier change:
 `main` is red. Each confirmed miss names the feature, and the paths of
 the change that broke it join that feature's entry in the next maps
@@ -727,6 +776,38 @@ from `FIPS_CHILDREN`, the `needs` context as JSON, and fails unless:
 It writes `summary.json` into the directory and prints each shard's
 seconds and attempt. Give the booleans as `--unit=<value>`.
 
+### `infraweave-lab mtimes`
+
+Sets every file tracked in the repository holding the working directory
+to the committer time of the newest commit reachable from `HEAD` that
+changed it, then every directory holding one, the root and every
+directory directly in it to one fixed time, 2000-01-01. Go's test cache keys
+a file a test opens by its size and modification time, and a directory a
+test lists by its own stat and its entries' names and stats; a checkout
+stamps every file with the time it wrote it, so without this a test that
+opens a file runs again in every checkout. The fixed directory time keys
+a listing on what the directory holds, so a change below it reaches only
+the tests that read the changed file. The root's directories are entries
+of every listing of the root, and their times move without a tracked file
+changing: git moves `.git`'s whenever it takes its index lock, as the `git
+status` of `go build`'s version stamping does, and a run's outputs move
+`cover`'s and `bin`'s. `unit` restamps them before its tests, and its
+tests' and the native suite's git commands run with
+`GIT_OPTIONAL_LOCKS=0`, which takes no lock for an optional index
+refresh. CI runs `mtimes` after a checkout with the full history
+(`fetch-depth: 0`) and before `make test`.
+
+It runs `git rev-parse --is-shallow-repository`, `git ls-files -z`,
+`git diff --no-renames --name-only -z HEAD` and one `git log --no-renames
+--name-only -z --format=%x00%ct HEAD`, the first commit that lists a path
+giving its time. It refuses a shallow repository, whose boundary commit
+would stamp every file alike. A path missing from the working tree, a
+symbolic link, a file that differs from `HEAD` and one no commit changed
+keep their times: stamped with an older commit's time, an edit of the
+same size would replay a stale cached result. It changes times alone,
+never content, takes no flag and prints `mtimes: set <n> files to their
+last commit's time and <m> directories to 2000-01-01`.
+
 ### Commands that do not exist
 
 - There is no `onboard` or `offboard` command: a platform that deploys
@@ -753,12 +834,16 @@ passwords are never settings.
 
 | Key | Flag | Environment | Default | Commands |
 |---|---|---|---|---|
-| `fips` | `--fips` | `INFRAWEAVE_LAB_FIPS` | `false` | `matrix`, `run` |
+| `fips` | `--fips` | `INFRAWEAVE_LAB_FIPS` | `false` | `matrix`, `unit`, `run` |
 | `matrix.plan` | `--plan` | `INFRAWEAVE_LAB_MATRIX_PLAN` | none | `matrix` |
 | `plan.base` | `--base` | `INFRAWEAVE_LAB_PLAN_BASE` | merge-base of `HEAD` and `origin/main` | `plan` |
 | `plan.head` | `--head` | `INFRAWEAVE_LAB_PLAN_HEAD` | the working tree | `plan` |
 | `plan.maps` | `--maps` | `INFRAWEAVE_LAB_PLAN_MAPS` | fetch `selection-maps-<commit>` | `plan` |
 | `plan.format` | `--format` | `INFRAWEAVE_LAB_PLAN_FORMAT` | `json` | `plan` |
+| `unit.packages` | `--packages` | `INFRAWEAVE_LAB_UNIT_PACKAGES` | `./...` | `unit` |
+| `unit.profile` | `--profile` | `INFRAWEAVE_LAB_UNIT_PROFILE` | `cover/unit/coverage.out` | `unit` |
+| `unit.all` | `--all` | `INFRAWEAVE_LAB_UNIT_ALL` | `false` | `unit` |
+| `unit.parallel` | `--parallel` | `INFRAWEAVE_LAB_UNIT_PARALLEL` | `0`, the CPU count | `unit` |
 | `run.platform` | `--platform` | `INFRAWEAVE_LAB_RUN_PLATFORM` | the suite's | `run`, `up` |
 | `run.tags` | `--tags` | `INFRAWEAVE_LAB_RUN_TAGS` | `INFRAWEAVE_ACCEPT_TAGS`, or none | `run` |
 | `run.features` | `--features` | `INFRAWEAVE_LAB_RUN_FEATURES` | the suite's features | `run` |

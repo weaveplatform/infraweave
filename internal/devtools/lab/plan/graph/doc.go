@@ -1,6 +1,7 @@
 // Package graph is the main module's import graph as the plan reads it:
 // every package's directory, the files whose change changes it, its own
-// and its tests' module imports, and the kinds of test it declares. Load
+// and its tests' module imports, the cryptographic packages either imports
+// directly, and the kinds of test it declares. Load
 // runs go list -deps -test once for each of linux, darwin and windows and
 // joins the results, so a file any of them builds, or that build tags
 // exclude everywhere, counts as its package's. Links walks a binary's or a

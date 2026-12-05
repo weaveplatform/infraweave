@@ -159,17 +159,15 @@ func readPlans(dir string) ([]labelledPlan, error) {
 	return out, nil
 }
 
-// selects reports whether p selected the package or feature: everything
-// selects both, a package is selected through its unit or acc entry, and
-// a feature through any partition's.
+// selects reports whether p selected the package or feature: every
+// package, since the unit and native runs leave packages to Go's test
+// cache, which reruns any whose inputs changed; a feature through any
+// partition's entry, or a plan that selects everything.
 func selects(p *plan.Plan, kind, name string) bool {
-	if p.Everything != nil {
+	if p.Everything != nil || kind == KindPackage {
 		return true
 	}
 	named := func(e plan.Entry) bool { return e.Name == name }
-	if kind == KindPackage {
-		return slices.ContainsFunc(p.Unit.Entries, named) || slices.ContainsFunc(p.Acc.Entries, named)
-	}
 	return slices.ContainsFunc(p.Features.Partitions, func(q plan.Partition) bool { return slices.ContainsFunc(q.Entries, named) })
 }
 

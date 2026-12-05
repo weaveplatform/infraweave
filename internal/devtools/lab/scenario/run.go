@@ -16,6 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/featuremap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/perpackage"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/test/deps"
@@ -177,11 +178,8 @@ func (l Lab) test(ctx context.Context, inv Invocation, o Options) error {
 	}
 	started := time.Now()
 	l.line(o.Suite.Name, inv.Entry+" started; output in "+inv.Log)
-	err = command.Run(ctx, l.Commands, command.Spec{
-		Path: l.Go, Args: inv.Args, Env: inv.Env, Dir: inv.Dir, Stdout: out, Stderr: out,
-		Label: "go test " + o.Suite.Name, Progress: l.Progress, Where: o.Suite.Name,
-	})
-	if errors.Is(err, command.ErrExit) {
+	err = l.goTest(ctx, inv, o.Suite.Name, out)
+	if errors.Is(err, errTests) {
 		l.line(o.Suite.Name, inv.Entry+" failed after "+evidence.Duration(time.Since(started)))
 		return fmt.Errorf("%w; complete evidence retained in %s", ErrFailed, filepath.Dir(inv.Log))
 	}
@@ -190,6 +188,39 @@ func (l Lab) test(ctx context.Context, inv Invocation, o Options) error {
 	}
 	l.line(o.Suite.Name, inv.Entry+" passed after "+evidence.Duration(time.Since(started)))
 	return nil
+}
+
+// errTests marks a run whose tests failed, as against one whose go
+// commands could not list or start them.
+var errTests = errors.New("tests failed")
+
+// goTest runs inv's go test commands, their output to out.
+func (l Lab) goTest(ctx context.Context, inv Invocation, where string, out io.Writer) error {
+	run := func(args []string, label string) error {
+		err := command.Run(ctx, l.Commands, command.Spec{
+			Path: l.Go, Args: args, Env: inv.Env, Dir: inv.Dir, Stdout: out, Stderr: out,
+			Label: label, Progress: l.Progress, Where: where,
+		})
+		if errors.Is(err, command.ErrExit) {
+			return fmt.Errorf("%w: %w", errTests, err)
+		}
+		return err //nolint:wrapcheck // test names the suite
+	}
+	if len(inv.Packages) == 0 {
+		return run(inv.Args, "go test "+where)
+	}
+	res, err := perpackage.Run(ctx, l.Commands, perpackage.Options{
+		Go: l.Go, Dir: inv.Dir, Env: inv.Env, Module: Module, Flags: inv.Args, Packages: inv.Packages,
+		Profile: filepath.Join(inv.Cover, ProfileFile), Out: out, Progress: l.Progress, Where: where,
+	})
+	l.line(where, fmt.Sprintf("%d packages, %d replayed from the cache, %d failed", len(res.Packages), res.Cached, len(res.Failed)))
+	if len(res.Failed) > 0 {
+		return fmt.Errorf("%w: %w", errTests, err)
+	}
+	if err != nil || inv.Fresh == nil {
+		return err //nolint:wrapcheck // perpackage names go test
+	}
+	return run(inv.Fresh, "go test "+CryptoMode)
 }
 
 func (l Lab) line(where, message string) {
@@ -222,7 +253,7 @@ func (l Lab) revision(ctx context.Context, root string) (string, []string, error
 func (l Lab) query(ctx context.Context, dir, executable string, args ...string) (string, error) {
 	var out bytes.Buffer
 	err := command.Run(ctx, l.Commands, command.Spec{
-		Path: executable, Args: args, Dir: dir, Env: append(os.Environ(), "GOWORK=off"), Stdout: &out, Bound: queryBound,
+		Path: executable, Args: args, Dir: dir, Env: append(os.Environ(), "GOWORK=off", EnvNoGitLocks), Stdout: &out, Bound: queryBound,
 	})
 	if err != nil {
 		return "", fmt.Errorf("%s %s: %w", filepath.Base(executable), strings.Join(args, " "), err)

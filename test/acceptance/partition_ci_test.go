@@ -135,11 +135,11 @@ func TestUnitCIPartitionsRunAndCollectEveryRegisteredWorkload(t *testing.T) {
 func TestUnitCINativeAcceptanceIsRequired(t *testing.T) {
 	quality := partitionWorkflowAt(t, "quality-gate.yml")
 	if !slices.ContainsFunc(quality.Jobs["native"].Steps, func(step partitionStep) bool {
-		return strings.Contains(step.Run, "args=(run native") && strings.Contains(step.Run, `args+=(--plan "$RUNNER_TEMP/plan/plan.json")`) &&
-			strings.Contains(step.Run, `[ "$EVERYTHING" = false ]`) && strings.Contains(step.Run, "INFRAWEAVE_TEST_READS") &&
+		return strings.Contains(step.Run, `"$RUNNER_TEMP/bin/infraweave-lab" run native --directory "$RUNNER_TEMP/lab"`) &&
+			!strings.Contains(step.Run, "--plan") && strings.Contains(step.Run, "INFRAWEAVE_TEST_READS") &&
 			step.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1"
 	}) {
-		t.Error("required native acceptance must run every non-feature TestAcc unless a plan narrows it, record the queue's reads and require Docker")
+		t.Error("required native acceptance must run every non-feature TestAcc, record the queue's reads and require Docker")
 	}
 	for _, name := range []string{"gate", "coverage"} {
 		if !slices.Contains(quality.Jobs[name].Needs, "native") {
@@ -233,16 +233,16 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 	if !slices.ContainsFunc(workflow.Jobs["plan"].Steps, func(step partitionStep) bool {
 		return step.ID == "plan" && strings.Contains(step.Run, `fips=$("$lab" matrix --fips "${narrow[@]}")`)
 	}) || !slices.ContainsFunc(unit.Steps, func(step partitionStep) bool {
-		return strings.Contains(step.Run, `make test FIPS=1 PACKAGES="$PACKAGES"`)
+		return strings.Contains(step.Run, "make test FIPS=1\n")
 	}) {
 		t.Error("FIPS unit suite or catalogue producer is missing")
 	}
 	if suites.Strategy.Matrix.Expression != "${{ fromJSON(needs.plan.outputs.fips) }}" || suites.Strategy.FailFast {
 		t.Error("FIPS matrix must execute every selected catalogue job without cancelling siblings")
 	}
-	samePartitions(t, "FIPS matrix prerequisites", suites.Needs, []string{"plan", "fips-unit"})
-	if !strings.Contains(suites.If, "needs.fips-unit.result == 'skipped'") || !strings.Contains(suites.If, "needs.plan.outputs.fips-any == 'true'") {
-		t.Errorf("FIPS shards run under %q, so a plan without unit packages may skip them", suites.If)
+	samePartitions(t, "FIPS matrix prerequisites", suites.Needs, []string{"plan"})
+	if unit.If != "needs.plan.outputs.fips-selected == 'true'" || suites.If != "needs.plan.outputs.fips-any == 'true'" {
+		t.Errorf("fips-unit runs under %q and the shards under %q, not as the plan's FIPS verdict selects", unit.If, suites.If)
 	}
 	if !slices.ContainsFunc(suites.Steps, func(step partitionStep) bool {
 		return step.ID == "suite" && strings.Contains(step.Run, "args=(run native --fips") &&
@@ -261,7 +261,7 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 		return strings.Contains(step.Run, `"$RUNNER_TEMP/bin/infraweave-lab" fips-gate check`) && step.Shell == "bash" &&
 			strings.Contains(step.Run, `--unit="$FIPS_UNIT" --everything="$EVERYTHING"`) &&
 			step.Env["FIPS_CHILDREN"] == "${{ toJSON(needs) }}" && step.Env["FIPS_MATRIX"] == "${{ needs.plan.outputs.fips }}" &&
-			step.Env["FIPS_UNIT"] == "${{ needs.plan.outputs.unit }}" && step.Env["EVERYTHING"] == "${{ needs.plan.outputs.everything }}"
+			step.Env["FIPS_UNIT"] == "${{ needs.plan.outputs.fips-selected }}" && step.Env["EVERYTHING"] == "${{ needs.plan.outputs.everything }}"
 	}) {
 		t.Error("Required FIPS gate does not validate child outcomes and complete receipt membership")
 	}
@@ -290,12 +290,11 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 }
 
 // A queue run with a failure reports each failed package or feature that
-// no grouped pull request's plan selected, from the results the unit,
-// native and partition jobs keep, and never changes the run's result.
+// no grouped pull request's plan selected, from the results the native
+// and partition jobs keep, and never changes the run's result.
 func TestUnitCIMergeQueueReportsMisses(t *testing.T) {
 	workflow := partitionWorkflowAt(t, "quality-gate.yml")
 	for job, artifact := range map[string]string{
-		"unit":   "results-unit-${{ matrix.os }}",
 		"native": "results-native",
 		"accept": "results-accept-${{ matrix.partition }}",
 	} {
@@ -304,11 +303,6 @@ func TestUnitCIMergeQueueReportsMisses(t *testing.T) {
 		}) {
 			t.Errorf("%s does not keep its results for the miss report as %s", job, artifact)
 		}
-	}
-	if !slices.ContainsFunc(workflow.Jobs["unit"].Steps, func(step partitionStep) bool {
-		return strings.Contains(step.Run, `json=(TEST_JSON="$results/go-test.json")`)
-	}) {
-		t.Error("the queue's unit run does not keep go test's JSON events")
 	}
 	misses := workflow.Jobs["misses"]
 	samePartitions(t, "miss report's needs", misses.Needs, []string{"plan", "unit", "native", "accept"})
@@ -395,7 +389,7 @@ func TestUnitCIMergeQueueRunsTheFullGate(t *testing.T) {
 	for name, job := range workflow.Jobs {
 		want, fixed := conditions[name]
 		switch {
-		case name == "gate" || name == "fips-only" || name == "fips-tests" || job.If == "":
+		case name == "gate" || name == "fips-only" || job.If == "":
 		case fixed && job.If != want:
 			t.Errorf("%s runs under %q, want %q", name, job.If, want)
 		case !fixed && !strings.HasPrefix(job.If, "needs.plan.outputs."):

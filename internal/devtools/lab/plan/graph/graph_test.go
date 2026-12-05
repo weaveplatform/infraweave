@@ -64,11 +64,26 @@ func TestUnitLoadJoinsEverySystem(t *testing.T) {
 			t.Errorf("%s tested %v", name, p.Tested())
 		}
 	}
-	if ps := g.Packages(); len(ps) != 17 || ps[0].ImportPath != module+"cmd/infraweave" {
+	if seal := g.Package(module + "internal/seal"); !slices.Equal(seal.Crypto, []string{"crypto/hmac", "crypto/sha256"}) || mid.Crypto != nil {
+		t.Errorf("crypto imports: seal %v, mid %v", seal.Crypto, mid.Crypto)
+	}
+	if ps := g.Packages(); len(ps) != 18 || ps[0].ImportPath != module+"cmd/infraweave" {
 		t.Errorf("%d packages, first %s", len(ps), ps[0].ImportPath)
 	}
 	if g.Package("fmt") != nil || g.InDir("docs") != nil {
 		t.Error("a package outside the module")
+	}
+}
+
+func TestUnitCryptographicIsCryptoAndXCrypto(t *testing.T) {
+	for ip, want := range map[string]bool{
+		"crypto": true, "crypto/sha256": true, "crypto/internal/fips140/aes": true,
+		"golang.org/x/crypto": true, "golang.org/x/crypto/ssh": true,
+		"cryptography": false, "golang.org/x/cryptography": false, "example.com/crypto": false, "hash/crc32": false,
+	} {
+		if got := Cryptographic(ip); got != want {
+			t.Errorf("Cryptographic(%s) = %v", ip, got)
+		}
 	}
 }
 

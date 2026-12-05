@@ -1,28 +1,35 @@
 entry: TestAcc
 dir: /repo
 args:
-  test
-  -count=1
   -timeout
   60m
   -run
   ^TestAcc
   -skip
   ^TestAccFeatures$
+packages: ./...
+fresh:
+  test
+  -count=1
+  -timeout
+  60m
+  -run
+  ^TestAccRuntimeCryptoMode$
   -covermode=atomic
   -cover
   -coverpkg=github.com/weaveplatform/infraweave/...
-  github.com/weaveplatform/infraweave/internal/platform/sql
-  github.com/weaveplatform/infraweave/test/acceptance
+  ./test/acceptance
   -args
   -test.gocoverdir=/repo/cover/native
 env:
   PATH=/usr/bin
   INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1
   INFRAWEAVE_ACCEPT_PROGRESS=1
-  GODEBUG=http2debug=1
+  GIT_OPTIONAL_LOCKS=0
   GOWORK=off
   INFRAWEAVE_ACCEPT_PARTITION=
+  GOFIPS140=certified
+  GODEBUG=fips140=only
 cover: /repo/cover/native
 cucumber: 
 log: /run/evidence/acceptance.log

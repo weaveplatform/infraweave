@@ -1,5 +1,5 @@
 # Every TestAcc test beside the code but TestAccFeatures: the storage,
 # queue and key contracts against real dependencies, and the capture
-# replays. A plan's acc section narrows it to the packages a change selects.
+# replays. Go's test cache decides which packages run again.
 kind: packages
 platform: containers

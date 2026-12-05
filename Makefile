@@ -81,29 +81,36 @@ lint-fixtures:
 vet:
 	$(GO) vet ./...
 
-## test: every TestUnit test (race, shuffle) of PACKAGES, by default ./...; coverage to cover/unit; TEST_JSON=<file> also keeps go test -json there
-# A pull request's unit jobs set PACKAGES to the plan's unit packages as
-# directories (./internal/x), which keep a large selection under Windows'
-# command-line limit. With TEST_JSON, go test prints JSON events, which tee
-# keeps for the merge queue's miss report and jq turns back into output for
-# the log. -json reports as -v does, so the log leaves out each test's
-# start and pass lines; a line that is not an event passes through as it is.
+## test: every TestUnit test of PACKAGES, by default ./..., one go test per package on Go's test cache, coverage to cover/unit (infraweave-lab unit); ALL=1 turns the cache off and shuffles, as make gate does
+# Go's cache reruns only the packages whose test binary, opened files or
+# read variables changed and replays the rest, coverage included, so only
+# a full run, ALL=1 or make gate, adds -count=1 -shuffle=on.
+# ref: docs/testing/unit.md
 PACKAGES ?= ./...
-TEST_JSON ?=
-TEST_JSON_TEXT := . as $$line | try (fromjson | select(.Action == "output" or .Action == "build-output") | .Output \
-	| select(test("^ *(=== (RUN|PAUSE|CONT|NAME) |--- (PASS|SKIP): )") | not)) catch ($$line + "\n")
+ALL ?=
 test:
-	@rm -rf $(COVER_DIR)/unit && mkdir -p $(COVER_DIR)/unit
-	$(if $(TEST_JSON),set -o pipefail; )$(GO) test -race -shuffle=on -count=1 -run '^TestUnit' -cover -coverpkg=$(MODULE)/... $(if $(TEST_JSON),-json) $(PACKAGES) -args -test.gocoverdir=$(CURDIR)/$(COVER_DIR)/unit$(if $(TEST_JSON), | tee $(TEST_JSON) | jq -R -j '$(TEST_JSON_TEXT)')
+	@rm -rf $(COVER_DIR)/unit
+	$(LAB) unit $(LAB_FIPS) --packages '$(PACKAGES)'$(if $(filter 1,$(ALL)), --all)
 
-## cover: merge every cover/* directory and enforce .testcoverage.yml (>=95% total, >=90% per package)
+## cover: merge every coverage profile and GOCOVERDIR under cover/ and enforce .testcoverage.yml (>=95% total, >=90% per package)
+# The unit and native runs write text profiles, coverage.out, and the
+# acceptance runs GOCOVERDIRs, which covdata turns into one more. Every
+# run's mode is atomic, so the profiles join under one mode line, and
+# go-test-coverage merges the blocks several of them hold.
 cover:
-	@dirs=$$(find $(COVER_DIR) -mindepth 1 -maxdepth 1 -type d ! -name '.merged' | paste -sd, -); \
-	if [ -z "$$dirs" ]; then echo "no coverage data; run make test first"; exit 1; fi; \
-	rm -rf $(COVER_DIR)/.merged && mkdir -p $(COVER_DIR)/.merged && \
-	$(GO) tool covdata merge -i=$$dirs -o=$(COVER_DIR)/.merged && \
-	$(GO) tool covdata textfmt -i=$(COVER_DIR)/.merged -o=$(COVER_DIR)/coverage.out && \
-	$(GO) tool covdata percent -i=$(COVER_DIR)/.merged
+	@set -euo pipefail; \
+	profiles=$$(find $(COVER_DIR) -mindepth 2 -name coverage.out ! -path '$(COVER_DIR)/.merged/*' | sort); \
+	dirs=$$(find $(COVER_DIR) -mindepth 2 -name 'covmeta.*' ! -path '$(COVER_DIR)/.merged/*' -exec dirname {} \; | sort -u | paste -sd, -); \
+	if [ -z "$$profiles$$dirs" ]; then echo "no coverage data; run make test first"; exit 1; fi; \
+	rm -rf $(COVER_DIR)/.merged && mkdir -p $(COVER_DIR)/.merged; \
+	if [ -n "$$dirs" ]; then \
+		$(GO) tool covdata textfmt -i=$$dirs -o=$(COVER_DIR)/.merged/covdata.out; \
+		profiles="$$profiles $(COVER_DIR)/.merged/covdata.out"; \
+	fi; \
+	for f in $$profiles; do \
+		[ "$$(head -n 1 "$$f")" = "mode: atomic" ] || { echo "$$f is not of mode atomic"; exit 1; }; \
+	done; \
+	{ echo "mode: atomic"; for f in $$profiles; do sed 1d "$$f"; done; } > $(COVER_DIR)/coverage.out
 	$(GO) tool go-test-coverage --config=.testcoverage.yml
 
 ## vuln: govulncheck (version pinned in go.mod's tool block, kept current with everything else)
@@ -291,7 +298,8 @@ labs-vcs:
 docs-check:
 	$(GO) test -count=1 -run '^TestUnitDocs$$' ./internal/devtools/docscheck
 
-## gate: everything CI runs, in order
+## gate: everything CI runs, in order, as a full run: the cache off and the tests shuffled
+gate: ALL := 1
 gate: docs-check vet lint actionlint lint-fixtures labs-cloud labs-vcs test accept verify-parity verify-reference verify-generate cover vuln build
 
 .PHONY: help init docs-check fmt lint actionlint sig-check sig-join lint-fixtures labs-cloud labs-vcs vet test accept accept-native accept-stress reference-fetch scaffold vendors-fixtures iac-fixtures bundle generate verify-generate reference reference-inventory verify-reference parity verify-parity parity-baseline cover vuln build gate

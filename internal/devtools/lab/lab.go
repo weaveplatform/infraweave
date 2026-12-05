@@ -24,6 +24,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/featuremap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/fipsgate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/misses"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/mtimes"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/password"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
@@ -68,6 +69,9 @@ type Config struct {
 	// Bootstrap holds bootstrap's settings: INFRAWEAVE_LAB_BOOTSTRAP_REPO
 	// sets bootstrap.repo.
 	Bootstrap bootstrap.Settings `mapstructure:"bootstrap"`
+	// Unit holds unit's settings: INFRAWEAVE_LAB_UNIT_PACKAGES sets
+	// unit.packages.
+	Unit UnitSettings `mapstructure:"unit"`
 	// FIPSGate holds the fips-gate commands' settings:
 	// INFRAWEAVE_LAB_FIPS_GATE_DIRECTORY sets fips-gate.directory.
 	FIPSGate fipsgate.Settings `mapstructure:"fips-gate"`
@@ -112,6 +116,7 @@ func newRoot(t tools) *cobra.Command {
 			"places scenarios by, and:\n\n" +
 			"  - lists the suites and prints the CI matrix built from them (suite, matrix);\n" +
 			"  - prints what a change selects, and why (plan);\n" +
+			"  - runs the unit tests one package at a time on Go's test cache (unit);\n" +
 			"  - runs a suite on its platform (run), or provisions, checks and removes a\n" +
 			"    platform's deployment on its own (up, verify, down), and prints a running\n" +
 			"    suite's progress (progress);\n" +
@@ -119,6 +124,8 @@ func newRoot(t tools) *cobra.Command {
 			"    and its password hashes (tunnel, app, tls, password);\n" +
 			"  - applies the one-time cloud roots and writes the GitHub environment secrets\n" +
 			"    their outputs feed (bootstrap);\n" +
+			"  - sets each tracked file's modification time to its last commit's time, so Go's\n" +
+			"    test cache hits in every checkout (mtimes);\n" +
 			"  - records each certified FIPS shard's execution and requires every selected\n" +
 			"    shard to pass (fips-gate).\n\n" +
 			"Every setting is a flag, an INFRAWEAVE_LAB_* environment variable or a key of the\n" +
@@ -141,9 +148,9 @@ func newRoot(t tools) *cobra.Command {
 		SilenceErrors: true,
 		RunE:          func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	root.PersistentFlags().String("config", "", "YAML file of settings: fips at the top, and the sections plan, run, tunnel,\n"+
-		"app, tls, password, maps, misses, bootstrap and fips-gate, whose keys are their commands'\n"+
-		"flag names.\n"+
+	root.PersistentFlags().String("config", "", "YAML file of settings: fips at the top, and the sections plan, unit, run,\n"+
+		"tunnel, app, tls, password, maps, misses, bootstrap and fips-gate, whose keys are their\n"+
+		"commands' flag names.\n"+
 		"Values: the path of a YAML file. A key that names no setting fails the command.\n"+
 		"Default: none; the settings come from flags and INFRAWEAVE_LAB_* variables alone.\n"+
 		"When: to keep settings across commands, such as run.root and run.terraform for\n"+
@@ -155,7 +162,7 @@ func newRoot(t tools) *cobra.Command {
 		}
 		return c.Plan, nil
 	}, plan.Default()),
-		newRun(t), newUp(t), newDown(t), newVerify(t), newControls(t), newProgress(),
+		newUnit(t), newRun(t), newUp(t), newDown(t), newVerify(t), newControls(t), newProgress(),
 		tunnel.NewCommand(section(func(c *Config) tunnel.Settings { return c.Tunnel }), tunnel.Pinned),
 		app.NewCommand(section(func(c *Config) app.Settings { return c.App }), os.Getenv, githubapp.NewAppHooks),
 		pki.NewCommand(section(func(c *Config) pki.Settings { return c.TLS })),
@@ -164,7 +171,7 @@ func newRoot(t tools) *cobra.Command {
 		misses.NewCommand(section(func(c *Config) misses.Settings { return c.Misses })),
 		bootstrap.NewCommand(section(func(c *Config) bootstrap.Settings { return c.Bootstrap }),
 			bootstrap.DefaultTools(func() (string, error) { return repositoryRoot(t.dir) })),
-		newFIPSGate(t),
+		newFIPSGate(t), newMtimes(t),
 	)
 	return root
 }
@@ -183,18 +190,35 @@ func newFIPSGate(t tools) *cobra.Command {
 			}
 			return ""
 		},
-		Git: func(ctx context.Context, args ...string) (string, error) {
-			dir, err := root()
-			if err != nil {
-				return "", err
-			}
-			var out bytes.Buffer
-			err = command.Run(ctx, t.commands, command.Spec{Path: t.git, Args: append([]string{"-C", dir}, args...), Stdout: &out, Bound: gitBound})
-			return out.String(), err //nolint:wrapcheck // command names the git query
-		},
+		Git:  t.gitIn(root),
 		Root: root,
 		Now:  time.Now,
 	})
+}
+
+// newMtimes returns mtimes, which runs git in the repository holding the
+// working directory.
+func newMtimes(t tools) *cobra.Command {
+	root := func() (string, error) { return repositoryRoot(t.dir) }
+	check := func(cmd *cobra.Command) error {
+		_, err := load(cmd)
+		return err
+	}
+	return mtimes.NewCommand(check, mtimes.Tools{Git: t.gitIn(root), Root: root})
+}
+
+// gitIn runs git in the directory root returns, each query within
+// gitBound, and returns its standard output.
+func (t tools) gitIn(root func() (string, error)) func(ctx context.Context, args ...string) (string, error) {
+	return func(ctx context.Context, args ...string) (string, error) {
+		dir, err := root()
+		if err != nil {
+			return "", err
+		}
+		var out bytes.Buffer
+		err = command.Run(ctx, t.commands, command.Spec{Path: t.git, Args: append([]string{"-C", dir}, args...), Stdout: &out, Bound: gitBound})
+		return out.String(), err //nolint:wrapcheck // command names the git query
+	}
 }
 
 // section returns a function that loads a command's settings and returns

@@ -20,6 +20,15 @@
         "docs/guide.md"
       ],
       "dirs": []
+    },
+    "test/acceptance": {
+      "files": [
+        "docs/scenarios.json"
+      ],
+      "dirs": [
+        ".",
+        "docs/scenarios"
+      ]
     }
   }
 }

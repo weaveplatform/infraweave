@@ -33,32 +33,28 @@ func runPlan(t *testing.T, dir string, args ...string) (string, error) {
 	return out.String(), err
 }
 
-// --explain names the chain from a selected package, feature or suite to
-// the changed file, and every entry a changed path selected.
+// --explain names the chain from a selected feature, suite, image or the
+// FIPS shards to the changed file, and every entry a changed path
+// selected.
 func TestUnitPlanExplain(t *testing.T) {
 	dir, base := fixtureRepo(t)
 	edit(t, dir, "internal/base/base.go")
 	edit(t, dir, "docs/diagrams/flow.drawio.svg")
+	edit(t, dir, "internal/seal/seal.go")
 	write(t, dir, "NOTES.md", "notes\n")
 	maps := fixtureMaps(t)
 	for target, want := range map[string]string{
-		"example.com/fixture/internal/top": "package example.com/fixture/internal/top\n" +
-			"  test binary links example.com/fixture/internal/base\n" +
-			"    example.com/fixture/internal/top imports example.com/fixture/internal/mid\n" +
-			"    example.com/fixture/internal/mid imports example.com/fixture/internal/leaf\n" +
-			"    example.com/fixture/internal/leaf imports example.com/fixture/internal/base\n" +
-			"    changed internal/base/base.go\n",
-		"internal/docscheck": "package example.com/fixture/internal/docscheck\n" +
-			"  lists the root, where NOTES.md is added or deleted (recorded)\n" +
-			"  reads docs/diagrams/flow.drawio.svg (recorded)\n",
-		"NOTES.md": "package example.com/fixture/internal/docscheck\n  lists the root",
+		"fips":                  "fips shards\n  changed internal/seal/seal.go, whose package imports crypto/hmac, crypto/sha256\n",
+		"internal/seal/seal.go": "fips shards\n",
+		"NOTES.md": "feature features/kube/pods.feature\n" +
+			"  the features' test binary lists the root, where NOTES.md is added or deleted (recorded)\n",
 		"test/acceptance/features/policies/check.feature": "feature features/policies/check.feature\n" +
 			"  uses step package example.com/fixture/test/acceptance/steps/policies, which links example.com/fixture/internal/base\n",
 		"policies": "suite policies\n  runs selected feature features/policies/check.feature\n" +
 			"      uses step package example.com/fixture/test/acceptance/steps/policies, which links example.com/fixture/internal/base\n" +
 			"        example.com/fixture/test/acceptance/steps/policies imports example.com/fixture/internal/store\n",
 		"server-image":    "image server-image\n  the server binary links example.com/fixture/internal/base\n",
-		"docs/diagrams/":  "package example.com/fixture/internal/docscheck\n",
+		"docs/diagrams/":  "docs/diagrams/: not selected\n",
 		"internal/lonely": "internal/lonely: not selected\n",
 	} {
 		out, err := runPlan(t, dir, "--base", base, "--maps", maps, "--explain", target)
@@ -74,8 +70,11 @@ func TestUnitPlanCommand(t *testing.T) {
 	maps := fixtureMaps(t)
 	out, err := runPlan(t, dir, "--base", base, "--maps", maps)
 	var p Plan
-	if err != nil || json.Unmarshal([]byte(out), &p) != nil || len(p.Unit.Entries) != 3 {
+	if err != nil || json.Unmarshal([]byte(out), &p) != nil || len(p.Images.Entries) != 1 || p.FIPS.Selected {
 		t.Errorf("plan (%v):\n%s", err, out)
+	}
+	if out, err := runPlan(t, dir, "--base", base, "--maps", maps, "--explain", "fips"); err != nil || out != "fips: not selected\n" {
+		t.Errorf("--explain fips without FIPS (%v): %q", err, out)
 	}
 	out, err = runPlan(t, dir, "--base", base, "--maps", maps, "--format", "text")
 	if err != nil || !strings.HasPrefix(out, "base: "+base+"\nhead: worktree\n") {

@@ -8,7 +8,9 @@
 // text, whose failed packages it takes, and cucumber reports, whose
 // features with a failed or undefined step it takes. Each failure carries
 // the result directories it failed in and the plans that selected it; a
-// plan that selects everything selects every failure. A failure no plan
+// plan that selects everything selects every failure. Every plan selects
+// every package, since Go's test cache, not the plan, decides which
+// packages run, so only a feature can be a miss. A failure no plan
 // selected is a miss.
 //
 // ref: docs/testing/README.md

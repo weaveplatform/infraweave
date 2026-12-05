@@ -39,7 +39,9 @@ type RunSettings struct {
 	Stress string `mapstructure:"stress"`
 	// Directory is the run directory; empty is DefaultRunDirectory/<suite>.
 	Directory string `mapstructure:"directory"`
-	// Plan is a plan file whose acc section the native suite runs.
+	// Plan is a plan file whose selection the run keeps: the features it
+	// selects in the suite's partition, and a suite on any platform but
+	// containers only when it lists it.
 	Plan string `mapstructure:"plan"`
 	// RecordFeatures records each feature's coverage apart and writes the
 	// run's feature map, features.json, into the run directory.
@@ -118,11 +120,15 @@ func newRun(t tools) *cobra.Command {
 			"    and verifies its absence on every exit; the coverage goes to coverage/ in the\n" +
 			"    run directory;\n" +
 			"  - the native suite, of kind packages, runs every TestAcc test but\n" +
-			"    TestAccFeatures, or only the acc packages of --plan, with the coverage in\n" +
-			"    cover/native.\n\n" +
+			"    TestAccFeatures in every package, with the coverage in cover/native; Go's\n" +
+			"    test cache decides which packages run again.\n\n" +
 			"make accept and make accept-native call run; it is the only entry point to the\n" +
 			"acceptance suites.\n\n" +
 			"--features runs exactly the listed feature files of the suite's partition.\n" +
+			"--plan runs what a plan selects: a suite on platform containers runs the\n" +
+			"features the plan selects in its partition; any other suite runs only when the\n" +
+			"plan lists it, over those features or, without any, whole. A suite with nothing\n" +
+			"selected prints \"nothing selected\" and exits 0; the native suite always runs.\n" +
 			"--record-features gives each feature its own GOCOVERDIR, writes the feature map,\n" +
 			"features.json, into the run directory, and merges the coverage into cover/accept.\n\n" +
 			"A features run passes only when at least one scenario ran and every step passed,\n" +
@@ -135,8 +141,8 @@ func newRun(t tools) *cobra.Command {
 			"  infraweave-lab run policies --fips --directory /tmp/lab-policies\n\n" +
 			"  # Two feature files of the core partition, narrowed to one tag\n" +
 			"  infraweave-lab run core --features features/stacks/destroy.feature,features/stacks/dependencies.feature --tags @case:success\n\n" +
-			"  # The native packages a plan selects\n" +
-			"  infraweave-lab plan > plan.json && infraweave-lab run native --plan plan.json",
+			"  # The core features a plan selects\n" +
+			"  infraweave-lab plan > plan.json && infraweave-lab run core --plan plan.json",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error { return t.run(cmd, args[0]) },
 	}
@@ -181,11 +187,15 @@ func newRun(t tools) *cobra.Command {
 		"When: in CI, to place the run under the runner's temporary directory; locally,\n"+
 		"to keep two runs' records side by side.")
 	cmd.Flags().String("plan", "", "")
-	setting("plan", "Plan file whose acc section the native suite runs.\n"+
-		"Values: the JSON file infraweave-lab plan printed. Only a suite of kind\n"+
-		"packages takes it; an empty acc section prints \"nothing selected\" and exits 0.\n"+
-		"Default: none; the native suite runs every package.\n"+
-		"When: in CI, to run only the native packages a change selects.")
+	setting("plan", "Plan file whose selection the run keeps.\n"+
+		"Values: the JSON file infraweave-lab plan printed. A suite on platform containers\n"+
+		"runs the features the plan selects in its partition. Any other suite runs only\n"+
+		"when the plan lists it, over those features or, without any, whole. A suite with\n"+
+		"nothing selected prints \"nothing selected\" and exits 0. A plan that selects\n"+
+		"everything runs the whole suite, and the native suite always runs: Go's test\n"+
+		"cache decides its packages. --features with --plan is refused.\n"+
+		"Default: none; the suite runs whole.\n"+
+		"When: to run only what a change selects.")
 	cmd.Flags().Bool("record-features", false, "")
 	setting("record-features", "Give each feature its own GOCOVERDIR and write features.json, the feature map,\n"+
 		"into the run directory, then merge the coverage into cover/accept.\n"+
@@ -228,18 +238,19 @@ func (t tools) run(cmd *cobra.Command, name string) error {
 		return fmt.Errorf("%w: platform %q is not one of %v", ErrRun, o.Platform, suite.Platforms)
 	}
 	if c.Run.Plan != "" {
-		if s.Kind != suite.KindPackages {
-			return fmt.Errorf("%w: --plan selects the packages of a suite of kind %s, and %s runs features", ErrRun, suite.KindPackages, s.Name)
+		if len(c.Run.Features) > 0 {
+			return fmt.Errorf("%w: --plan and --features both choose the features to run; give one", ErrRun)
 		}
-		packages, reason, err := scenario.PlanPackages(c.Run.Plan)
+		pl, err := plan.Read(c.Run.Plan)
 		if err != nil {
 			return fmt.Errorf("%w: %w", ErrRun, err)
 		}
-		if len(packages) == 0 {
+		features, reason := planned(pl, s)
+		if reason != "" {
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s: nothing selected: %s\n", s.Name, reason)
 			return nil
 		}
-		o.Packages = packages
+		o.Features = features
 	}
 	if o.Root, err = repositoryRoot(t.dir); err != nil {
 		return err
@@ -298,6 +309,48 @@ func module(file string) string {
 		}
 	}
 	return ""
+}
+
+// planned is what a plan selects of suite s: the feature files to run,
+// nil for the whole suite, or the reason it selects nothing. The native
+// suite always runs, since Go's test cache decides its packages, and so
+// does every suite of a plan that selects everything. A suite on platform
+// containers runs the features the plan selects in its partition below
+// its own features, as the matrix's shards do, and nothing without them.
+// Any other suite runs only when the plan lists it, and then those
+// features too, or the whole suite when there are none: the plan groups
+// features by pull request partition alone, so a lab suite, whose
+// partition is none of those or which has none, runs whole, as does one
+// the plan lists for a changed root.
+func planned(pl *plan.Plan, s suite.Suite) ([]string, string) {
+	if s.Kind == suite.KindPackages || pl.Everything != nil {
+		return nil, ""
+	}
+	listed := slices.ContainsFunc(pl.Suites.Entries, func(e plan.Entry) bool { return e.Name == s.Name })
+	if s.Platform != suite.PlatformContainers && !listed {
+		if pl.Suites.Reason != "" {
+			return nil, pl.Suites.Reason
+		}
+		return nil, "the plan does not list suite " + s.Name
+	}
+	var features []string
+	for _, q := range pl.Features.Partitions {
+		if q.Name != s.Partition {
+			continue
+		}
+		for _, e := range q.Entries {
+			if e.Name == s.Features || strings.HasPrefix(e.Name, s.Features+"/") {
+				features = append(features, e.Name)
+			}
+		}
+	}
+	if len(features) == 0 && s.Platform == suite.PlatformContainers {
+		if pl.Features.Reason != "" {
+			return nil, pl.Features.Reason
+		}
+		return nil, "the plan selects none of suite " + s.Name + "'s features"
+	}
+	return features, ""
 }
 
 // runDirectory prepares the run directory: the one --directory names, new

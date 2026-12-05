@@ -66,7 +66,8 @@ pass.
   `packages`, with only the flags the cache accepts and a coverage
   profile, and Go skips each package whose test binary, files read and
   environment are unchanged. A cached package's result and coverage are
-  replayed.
+  replayed. A test that builds and runs `infraweave` stats every file the
+  build reads, so a change to the application runs it again.
 - **FIPS.** The plan selects the FIPS shards only when a change touches
   `go.mod` or `go.sum`, a package that imports a `crypto/...` or
   `golang.org/x/crypto/...` package directly, or the build flags.

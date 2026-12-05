@@ -17,6 +17,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/weaveplatform/infraweave/test/buildinputs"
 	"github.com/weaveplatform/infraweave/test/deps"
 )
 
@@ -36,6 +37,18 @@ func BuildBinary(ctx context.Context, root, dir, name string) (string, error) {
 	module, err := mod.Output()
 	if err != nil {
 		return "", fmt.Errorf("build %s: go list -m: %w", name, err)
+	}
+	// The binary links packages the test binary need not; stat their
+	// files so Go's test cache keys every test that runs it on them.
+	list := exec.CommandContext(ctx, goBin, buildinputs.Args("./cmd/"+name)...)
+	list.Dir = root
+	list.Env = append(os.Environ(), "GOWORK=off")
+	listing, err := list.Output()
+	if err != nil {
+		return "", fmt.Errorf("build %s: go list: %w", name, err)
+	}
+	if _, err := buildinputs.Stat(bytes.NewReader(listing)); err != nil {
+		return "", fmt.Errorf("build %s: %w", name, err)
 	}
 	bin := filepath.Join(dir, name)
 	build := exec.CommandContext(ctx, goBin, "build", "-cover", "-covermode=atomic",

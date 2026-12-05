@@ -1,0 +1,48 @@
+name: Restore Go's caches from main
+description: >-
+  Restores the Go build and test cache and the module download cache that
+  main published for this runner system, so go build reuses what main's
+  last landed run built and go test replays every package whose test
+  binary, opened files and read variables are unchanged. Runs after
+  actions/setup-go with cache: false and before go-mod-download, which then
+  fills the module cache from the restored downloads. A miss restores
+  nothing, and the job builds and tests everything.
+
+inputs:
+  kind:
+    description: >-
+      go, or fips for the certified FIPS 140-3 builds of fips-unit and the
+      FIPS shards, whose cache is kept apart.
+    default: go
+
+runs:
+  using: composite
+  steps:
+    # The names publish saves under: go-cache-v1-<kind>-<system>-<arch>-
+    # followed by the main commit the cache was built for, and the module
+    # downloads by go.sum. The newest entry of the prefix stands in for
+    # the base commit's when that one is missing.
+    - name: Name the caches
+      id: name
+      shell: bash
+      env:
+        KIND: ${{ inputs.kind }}
+      run: |
+        echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+        echo "downloads=$(go env GOMODCACHE)/cache/download" >> "$GITHUB_OUTPUT"
+        echo "prefix=go-cache-v1-${KIND}-${RUNNER_OS}-${RUNNER_ARCH}-" >> "$GITHUB_OUTPUT"
+        echo "modules=go-modules-v1-${RUNNER_OS}-" >> "$GITHUB_OUTPUT"
+
+    - name: Restore the build and test cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.name.outputs.build }}
+        key: ${{ steps.name.outputs.prefix }}${{ github.event.pull_request.base.sha || github.sha }}
+        restore-keys: ${{ steps.name.outputs.prefix }}
+
+    - name: Restore the module downloads
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.name.outputs.downloads }}
+        key: ${{ steps.name.outputs.modules }}${{ hashFiles('go.sum') }}
+        restore-keys: ${{ steps.name.outputs.modules }}

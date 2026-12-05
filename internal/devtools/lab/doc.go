@@ -12,18 +12,18 @@
 //     request partition, with the native shard first under --fips, and
 //     only what a plan selects under --plan, each partition listing its
 //     selected features;
-//   - plan prints the tests, features, suites and images a change selects
-//     (the subpackage plan);
+//   - plan prints the features, suites, images and FIPS shards a change
+//     selects (the subpackage plan);
 //   - run <suite> runs a suite on its platform, or on --platform, and is
 //     what make accept and make accept-native call: a suite on platform
 //     containers through TestAccFeatures, any other through
 //     TestE2EFeatures against its platform's deployment, and native, of
-//     kind packages, over every package or the acc packages of --plan;
-//     --features
-//     runs exactly the listed feature files, --tags narrows the scenarios,
-//     --record-features writes the run's feature map, features.json, into
-//     the run directory (the subpackage featuremap), and --fips and
-//     --stress set what the Makefile sets (the subpackage scenario);
+//     kind packages, over every package on Go's test cache; --plan keeps
+//     what a plan selects, --features runs exactly the listed feature
+//     files, --tags narrows the scenarios, --record-features writes the
+//     run's feature map, features.json, into the run directory (the
+//     subpackage featuremap), and --fips and --stress set what the
+//     Makefile sets (the subpackage scenario);
 //   - maps features -o features.json <fragment>... joins the partitions'
 //     recorded feature maps into one, and maps reads -o reads.json
 //     --commit <commit> <directory> merges the reads recorded runs wrote

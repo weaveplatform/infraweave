@@ -15,13 +15,14 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/containers"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
-// fakeGo answers git and go list, and passes every go test with a report
+// fakeGo answers git and go list, and passes every go test, a features run with a report
 // of one passed scenario.
 type fakeGo struct {
 	mu    sync.Mutex
@@ -40,10 +41,14 @@ func (f *fakeGo) Start(s command.Spec) (command.Process, error) {
 		f.tests = append(f.tests, s)
 		f.mu.Unlock()
 		_, _ = io.WriteString(out, "ok\n")
-		cover := strings.TrimPrefix(s.Args[len(s.Args)-1], "-test.gocoverdir=")
+		// A features run hands its coverage directory last; a packages
+		// run names its package there and writes no report.
+		cover, features := strings.CutPrefix(s.Args[len(s.Args)-1], "-test.gocoverdir=")
 		report := `[{"uri": "features/a.feature", "elements": [{"type": "scenario", "steps": [{"result": {"status": "passed"}}]}]}]`
-		if err := os.WriteFile(filepath.Join(cover, scenario.CucumberFile), []byte(report), 0o600); err != nil {
-			return nil, err
+		if features {
+			if err := os.WriteFile(filepath.Join(cover, scenario.CucumberFile), []byte(report), 0o600); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return done{}, nil
@@ -149,31 +154,103 @@ func TestUnitRunSettingsComeFromTheFileAndEnvironment(t *testing.T) {
 	}
 }
 
-func TestUnitRunNativeOverAPlan(t *testing.T) {
+// --plan runs the native suite whole, and a containers suite over the
+// features the plan selects in its partition, or not at all without them;
+// a plan that selects everything runs the whole suite.
+func TestUnitRunKeepsWhatAPlanSelects(t *testing.T) {
 	repo := repository(t)
-	tl, f := labTools(t, repo)
-	plan := func(body string) string {
+	file := func(body string) string {
 		p := filepath.Join(t.TempDir(), "plan.json")
 		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		return p
 	}
-	empty := plan(`{"schema": 1, "acc": {"entries": [], "reason": "no changed path is in a package with TestAcc tests"}}`)
-	if out, _, code := runWith(t, tl, "run", "native", "--plan", empty); code != 0 ||
-		out != "native: nothing selected: no changed path is in a package with TestAcc tests\n" || len(f.tests) != 0 {
-		t.Errorf("an empty plan: %d %q, %d tests", code, out, len(f.tests))
+	core := `{"name": "core", "reasons": ["runs selected feature features/a.feature"]}`
+	selected := `{"name": "core", "entries": [{"name": "features/a.feature"}, {"name": "elsewhere/b.feature"}]}`
+	for name, tc := range map[string]struct {
+		plan, out string
+		args      []string
+		// features is the INFRAWEAVE_ACCEPT_FEATURES go test receives;
+		// empty when the suite runs whole, "-" when no test runs.
+		features string
+	}{
+		"native":            {plan: `{"schema": 1}`, args: []string{"native"}},
+		"no features":       {plan: `{"schema": 1, "features": {"partitions": [], "reason": "no changed path is covered"}}`, args: []string{"core"}, out: "core: nothing selected: no changed path is covered\n", features: "-"},
+		"another partition": {plan: `{"schema": 1, "suites": {"entries": [` + core + `]}, "features": {"partitions": [{"name": "runs", "entries": [{"name": "features/r.feature"}]}]}}`, args: []string{"core"}, out: "core: nothing selected: the plan selects none of suite core's features\n", features: "-"},
+		"selected features": {plan: `{"schema": 1, "features": {"partitions": [` + selected + `]}}`, args: []string{"core"}, features: "features/a.feature"},
+		"everything":        {plan: `{"schema": 1, "everything": {"rule": "path", "detail": "changed go.mod"}}`, args: []string{"core"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tl, f := labTools(t, repo)
+			args := append(append([]string{"run"}, tc.args...), "--plan", file(tc.plan), "--directory", filepath.Join(t.TempDir(), "run"))
+			out, errOut, code := runWith(t, tl, args...)
+			if code != 0 || tc.out != "" && out != tc.out {
+				t.Fatalf("%v: %d %q %s", args, code, out, errOut)
+			}
+			if tc.features == "-" {
+				if len(f.tests) != 0 {
+					t.Errorf("%d tests ran", len(f.tests))
+				}
+				return
+			}
+			if len(f.tests) != 1 {
+				t.Fatalf("%d tests ran: %s", len(f.tests), errOut)
+			}
+			i := slices.IndexFunc(f.tests[0].Env, func(kv string) bool { return strings.HasPrefix(kv, scenario.EnvFeatures+"=") })
+			got := ""
+			if i >= 0 {
+				got = strings.TrimPrefix(f.tests[0].Env[i], scenario.EnvFeatures+"=")
+			}
+			if got != tc.features {
+				t.Errorf("features %q; want %q", got, tc.features)
+			}
+			// native runs whole, each package go list names on the cache.
+			if tc.args[0] == "native" && (slices.Contains(f.tests[0].Args, "-count=1") ||
+				!slices.ContainsFunc(f.tests[0].Args, func(a string) bool { return strings.HasPrefix(a, "-coverprofile=") })) {
+				t.Errorf("native ran %v", f.tests[0].Args)
+			}
+		})
 	}
-	selected := plan(`{"schema": 1, "acc": {"entries": [{"name": "` + scenario.Module + `/internal/platform/sql"}]}}`)
-	if _, errOut, code := runWith(t, tl, "run", "native", "--plan", selected); code != 0 || len(f.tests) != 1 ||
-		!slices.Contains(f.tests[0].Args, scenario.Module+"/internal/platform/sql") || slices.Contains(f.tests[0].Args, "./...") {
-		t.Errorf("a plan of one package: %d %s %v", code, errOut, f.tests)
+	tl, _ := labTools(t, repo)
+	if _, errOut, code := runWith(t, tl, "run", "core", "--plan", file(`{"schema": 1}`), "--features", "features/a.feature"); code != 1 ||
+		!strings.Contains(errOut, "--plan and --features") {
+		t.Errorf("--plan with --features: %d %s", code, errOut)
 	}
-	if _, errOut, code := runWith(t, tl, "run", "core", "--plan", selected); code != 1 || !strings.Contains(errOut, "--plan selects the packages") {
-		t.Errorf("--plan for a features suite: %d %s", code, errOut)
-	}
-	if _, errOut, code := runWith(t, tl, "run", "native", "--plan", plan("{")); code != 1 || !strings.Contains(errOut, "plan") {
+	if _, errOut, code := runWith(t, tl, "run", "native", "--plan", file("{")); code != 1 || !strings.Contains(errOut, "plan") {
 		t.Errorf("an unreadable plan: %d %s", code, errOut)
+	}
+}
+
+// A suite on any platform but containers runs only when the plan lists
+// it, over the features the plan selects in its partition, or whole
+// without any.
+func TestUnitPlannedListsSuitesOffContainers(t *testing.T) {
+	cat, err := suite.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	kubernetes, err := cat.Suite("kubernetes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := plan.Section{Entries: []plan.Entry{{Name: "kubernetes"}}}
+	lab := []plan.Partition{{Name: kubernetes.Partition, Entries: []plan.Entry{{Name: "features/kube/pods.feature"}, {Name: "other/x.feature"}}}}
+	for name, tc := range map[string]struct {
+		plan     plan.Plan
+		features []string
+		reason   string
+	}{
+		"unlisted":            {plan: plan.Plan{Suites: plan.Section{Entries: []plan.Entry{}, Reason: "no runner-local suite"}}, reason: "no runner-local suite"},
+		"another listed":      {plan: plan.Plan{Suites: plan.Section{Entries: []plan.Entry{{Name: "policies"}}}}, reason: "the plan does not list suite kubernetes"},
+		"listed for a root":   {plan: plan.Plan{Suites: listed}},
+		"listed with others":  {plan: plan.Plan{Suites: listed, Features: plan.FeaturesSection{Partitions: []plan.Partition{{Name: "core", Entries: []plan.Entry{{Name: "features/a.feature"}}}}}}},
+		"listed with its own": {plan: plan.Plan{Suites: listed, Features: plan.FeaturesSection{Partitions: lab}}, features: []string{"features/kube/pods.feature"}},
+	} {
+		features, reason := planned(&tc.plan, kubernetes)
+		if !slices.Equal(features, tc.features) || reason != tc.reason {
+			t.Errorf("%s: %v %q; want %v %q", name, features, reason, tc.features, tc.reason)
+		}
 	}
 }
 

@@ -56,17 +56,19 @@ func writePlan(t *testing.T, p plan.Plan) string {
 }
 
 // --plan keeps each partition with a selected feature, listing those
-// features, and native under --fips only when the acc section names a
-// package; a plan that selects everything keeps every shard.
+// features; under --fips it keeps nothing unless the plan selects FIPS,
+// and then native beside those partitions. A plan that selects everything
+// keeps every shard.
 func TestUnitMatrixKeepsWhatThePlanSelects(t *testing.T) {
 	entry := func(name string) plan.Entry { return plan.Entry{Name: name, Reasons: []string{"changed"}} }
+	features := plan.FeaturesSection{Partitions: []plan.Partition{
+		{Name: "core", Entries: []plan.Entry{entry("features/a/one.feature"), entry("features/a/two.feature")}},
+		{Name: "runs", Entries: []plan.Entry{entry("features/runs/r.feature")}},
+		{Name: "identity"},
+	}}
 	narrow := writePlan(t, plan.Plan{
-		Acc: plan.Section{Entries: []plan.Entry{entry("github.com/weaveplatform/infraweave/internal/x")}},
-		Features: plan.FeaturesSection{Partitions: []plan.Partition{
-			{Name: "core", Entries: []plan.Entry{entry("features/a/one.feature"), entry("features/a/two.feature")}},
-			{Name: "runs", Entries: []plan.Entry{entry("features/runs/r.feature")}},
-			{Name: "identity"},
-		}},
+		Features: features,
+		FIPS:     plan.FIPS{Selected: true, Reasons: []string{"changed internal/x/x.go, whose package imports crypto/sha256"}},
 	})
 	out, errOut, code := run(t, "matrix", "--plan", narrow)
 	want := `{"include":[{"shard":"runs","partition":"runs","timeout":75,"features":"features/runs/r.feature"},` +
@@ -78,11 +80,19 @@ func TestUnitMatrixKeepsWhatThePlanSelects(t *testing.T) {
 	if !strings.HasPrefix(out, `{"include":[{"shard":"native","partition":"","timeout":75},{"shard":"runs"`) {
 		t.Errorf("matrix --fips --plan = %q", out)
 	}
-	none := writePlan(t, plan.Plan{})
-	for _, args := range [][]string{{"matrix", "--plan", none}, {"matrix", "--fips", "--plan", none}} {
-		if out, _, code := run(t, args...); code != 0 || out != `{"include":[]}`+"\n" {
-			t.Errorf("%v = %q (%d)", args, out, code)
-		}
+	noFIPS := writePlan(t, plan.Plan{Features: features, FIPS: plan.FIPS{Reasons: []string{}, Reason: "no crypto"}})
+	if out, _, code := run(t, "matrix", "--fips", "--plan", noFIPS); code != 0 || out != `{"include":[]}`+"\n" {
+		t.Errorf("matrix --fips with FIPS not selected = %q (%d)", out, code)
+	}
+	if out, _, _ := run(t, "matrix", "--plan", noFIPS); out != want {
+		t.Errorf("matrix --plan without FIPS = %q", out)
+	}
+	none := writePlan(t, plan.Plan{FIPS: plan.FIPS{Selected: true, Reasons: []string{"changed"}}})
+	if out, _, code := run(t, "matrix", "--plan", none); code != 0 || out != `{"include":[]}`+"\n" {
+		t.Errorf("matrix --plan of nothing = %q (%d)", out, code)
+	}
+	if out, _, code := run(t, "matrix", "--fips", "--plan", none); code != 0 || out != `{"include":[{"shard":"native","partition":"","timeout":75}]}`+"\n" {
+		t.Errorf("matrix --fips --plan of FIPS alone = %q (%d)", out, code)
 	}
 	all := writePlan(t, plan.Plan{Everything: &plan.Everything{Rule: plan.RulePath, Detail: "changed go.mod"}})
 	golden, err := repofiles.Read(t, filepath.Join("internal/devtools/lab/testdata", "matrix-fips.json"))

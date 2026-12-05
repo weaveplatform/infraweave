@@ -7,12 +7,12 @@
 // other platform, its own or the one the run names, runs TestE2EFeatures
 // against the deployment manifest its platform hands over, its coverage,
 // cucumber report and evidence below the run directory. The native suite,
-// of kind packages, runs every TestAcc but TestAccFeatures, over every
-// package or over the acc packages of a plan, its coverage in
+// of kind packages, runs every TestAcc but TestAccFeatures in every
+// package, Go's test cache deciding which run again, its coverage in
 // cover/native. make accept and make accept-native run these suites
-// through infraweave-lab run. A run hands the acceptance suite the suite's partition,
-// its tags narrowed by the run's focus, the listed feature files joined
-// by ";", and FIPS and stress settings as the
+// through infraweave-lab run. A run hands the acceptance suite the
+// suite's partition, its tags narrowed by the run's focus, the listed
+// feature files joined by ";", and FIPS and stress settings as the
 // Makefile sets them; every variable it sets replaces the inherited one,
 // and the rest of the environment passes through.
 //
@@ -38,14 +38,13 @@
 // command.Runner, writes the manifest, the log and result.json into the
 // run directory, empties and fills the coverage directory, and reads the
 // cucumber report, and on a recorded run runs go tool covdata and writes
-// features.json. PlanPackages reads one plan file. ReadCensus reads one
-// cucumber report. Nothing touches the network but what the tests do.
+// features.json. ReadCensus reads one cucumber report. Nothing touches the network but what the tests do.
 //
 // # Dependencies
 //
 // test/lab/suite for the suites, test/deps for the manifest and the image
 // pins, and internal/devtools/lab's platform, command, journal, evidence,
-// featuremap and plan for the platform interface, the bounded commands,
-// result.json, the progress lines, the feature map and the plan's acc
-// section and map format.
+// featuremap and plan/maps for the platform interface, the bounded
+// commands, result.json, the progress lines, the feature map and the
+// map format.
 package scenario

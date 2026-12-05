@@ -115,10 +115,14 @@ its `-coverprofile`. That decides every unit package and every native
 `TestAcc` package on Linux, macOS and Windows alike: each system's job
 runs `./...` on its own cache. Go keys an opened file by its size and
 modification time, so CI sets each checked-out file's modification time to
-the time of the last commit that changed it; with the checkout's own
-times, every test that opens a file would run again. The test commands use
-only the flags the cache accepts: `-count=1` or `-shuffle` would turn it
-off for the whole run, so CI never shuffles.
+the time of the last commit that changed it, and every directory's to one
+fixed time; with the checkout's own times, every test that opens a file
+would run again. A test that builds a
+program and runs it stats every main-module file the build reads, through
+`test/buildinputs`, so a change to the program runs it again though its
+test binary does not link the program. The test commands use only the
+flags the cache accepts: `-count=1` or `-shuffle` would turn it off for
+the whole run, so CI never shuffles.
 
 **`infraweave-lab plan` decides the rest.** One selector reads the diff
 and prints one plan for what the cache cannot see: the feature files
@@ -179,13 +183,15 @@ The plan is JSON, `schema: 1`:
   "features": {"partitions": [{"name": "core", "entries": [{"name": "features/<area>/<topic>.feature", "reasons": ["..."]}]}]},
   "suites": {"entries": [{"name": "policies", "reasons": ["runs selected feature features/..."]}]},
   "images": {"entries": [{"name": "server-image", "reasons": ["the server binary links ..."]}]},
-  "fips": {"selected": true, "reasons": ["changed internal/platform/crypt/kek/kek.go, which imports crypto/aes"]}
+  "fips": {"selected": true, "reasons": ["changed internal/platform/crypt/kek/kek.go, whose package imports crypto/aes, crypto/cipher"]}
 }
 ```
 
 `everything` is `null` or `{"rule": "<base|head|path|go-list|features|maps>",
-"detail": "..."}`. `--format text` prints the same, and `--explain
-<feature|suite|image|path>` prints the chain of reasons behind an entry.
+"detail": "..."}`. Without FIPS, `fips` is `{"selected": false,
+"reasons": [], "reason": "..."}`. `--format text` prints the same, and
+`--explain <feature|suite|image|fips|path>` prints the chain of reasons
+behind an entry.
 The maps' formats are in [unit.md](unit.md#repository-reads) and
 [acceptance-process.md](acceptance-process.md#selection).
 

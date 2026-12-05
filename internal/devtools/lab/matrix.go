@@ -40,13 +40,16 @@ const JobBudget = 75
 // first under FIPS, where it is a shard of the matrix (the non-FIPS native
 // suite is a job of its own), then every pull request partition in
 // placement order. With a plan that does not select everything, it keeps
-// native only when the plan's acc section names a package, and each
-// partition only with the features the plan selects in it, which the
-// shard lists.
+// each partition only with the features the plan selects in it, which the
+// shard lists; under FIPS it keeps no shard unless the plan selects FIPS,
+// and then native, which runs on Go's test cache, beside those partitions.
 func Matrix(p *suite.Partitions, fips bool, pl *plan.Plan) map[string][]Shard {
 	narrow := pl != nil && pl.Everything == nil
 	jobs := make([]Shard, 0, 1+len(p.PullRequest))
-	if fips && (!narrow || len(pl.Acc.Entries) > 0) {
+	if fips && narrow && !pl.FIPS.Selected {
+		return map[string][]Shard{"include": jobs}
+	}
+	if fips {
 		jobs = append(jobs, Shard{Shard: "native", Timeout: JobBudget})
 	}
 	for _, q := range p.PullRequest {
@@ -76,10 +79,11 @@ func newMatrix() *cobra.Command {
 			"test/lab/suites/partitions.yaml in placement order, each with a 75-minute job\n" +
 			"budget. --fips prints the certified FIPS jobs' matrix, which puts the native\n" +
 			"shard first. --plan keeps only what a plan selects: each partition with a\n" +
-			"selected feature, listing those features, and under --fips the native shard\n" +
-			"when the plan's acc section names a package; a plan that selects everything\n" +
-			"keeps every shard, and one that selects nothing prints {\"include\":[]}. It reads\n" +
-			"the embedded suite files and the plan alone, and writes nothing.",
+			"selected feature, listing those features; under --fips, nothing unless the plan\n" +
+			"selects FIPS, and then the native shard, which runs on Go's test cache, beside\n" +
+			"those partitions. A plan that selects everything keeps every shard, and one that\n" +
+			"selects nothing prints {\"include\":[]}. It reads the embedded suite files and the\n" +
+			"plan alone, and writes nothing.",
 		Example: "  infraweave-lab matrix\n" +
 			"  infraweave-lab matrix --fips\n\n" +
 			"  # CI: the shards a pull request's plan selects\n" +

@@ -28,18 +28,18 @@ func write(t *testing.T, file, content string) {
 	}
 }
 
-// fixture writes two grouped pull requests' plans, one selecting
-// internal/a and a feature, and the queue's results: a -json unit run, a
-// text native log and a partition's cucumber report.
+// fixture writes two grouped pull requests' plans, one selecting a
+// feature, and the queue's results: a -json unit run, a text native log
+// and a partition's cucumber report.
 func fixture(t *testing.T) (plans, results string) {
 	t.Helper()
 	dir := t.TempDir()
 	plans, results = filepath.Join(dir, "plans"), filepath.Join(dir, "results")
-	write(t, filepath.Join(plans, "pr-1.json"), `{"schema":1,"unit":{"entries":[{"name":"`+module+`/internal/a","reasons":["changed"]}]},
-		"acc":{"entries":[]},"features":{"partitions":[{"name":"core","entries":[{"name":"features/a/x.feature","reasons":["changed"]}]}]},
-		"suites":{"entries":[]},"images":{"entries":[]}}`)
-	write(t, filepath.Join(plans, "pr-2.json"), `{"schema":1,"unit":{"entries":[]},"acc":{"entries":[{"name":"`+module+`/internal/c","reasons":["changed"]}]},
-		"features":{"partitions":[]},"suites":{"entries":[]},"images":{"entries":[]}}`)
+	write(t, filepath.Join(plans, "pr-1.json"), `{"schema":1,
+		"features":{"partitions":[{"name":"core","entries":[{"name":"features/a/x.feature","reasons":["changed"]}]}]},
+		"suites":{"entries":[]},"images":{"entries":[]},"fips":{"selected":false,"reasons":[]}}`)
+	write(t, filepath.Join(plans, "pr-2.json"), `{"schema":1,"features":{"partitions":[]},"suites":{"entries":[]},"images":{"entries":[]},
+		"fips":{"selected":true,"reasons":["changed internal/c/c.go, whose package imports crypto/sha256"]}}`)
 	write(t, filepath.Join(plans, "notes.txt"), "not a plan")
 	write(t, filepath.Join(results, "results-unit-ubuntu-latest", "go-test.json"), strings.Join([]string{
 		`{"Action":"start","Package":"` + module + `/internal/a"}`,
@@ -67,7 +67,8 @@ func fixture(t *testing.T) (plans, results string) {
 }
 
 // A failure a grouped plan selected is listed with that plan; one no plan
-// selected is a miss, wherever and however often it failed.
+// selected is a miss, wherever and however often it failed. Every plan
+// selects every package, which Go's test cache runs.
 func TestUnitBuildFindsEveryFailureAndItsSelection(t *testing.T) {
 	plans, results := fixture(t)
 	r, err := misses.Build(plans, results)
@@ -82,10 +83,10 @@ func TestUnitBuildFindsEveryFailureAndItsSelection(t *testing.T) {
 		got[f.Kind+":"+f.Name] = f
 	}
 	want := map[string][]string{
-		"package:" + module + "/internal/a": {"pr-1"},
-		"package:" + module + "/internal/b": {},
-		"package:" + module + "/internal/c": {"pr-2"},
-		"package:" + module + "/internal/d": {},
+		"package:" + module + "/internal/a": {"pr-1", "pr-2"},
+		"package:" + module + "/internal/b": {"pr-1", "pr-2"},
+		"package:" + module + "/internal/c": {"pr-1", "pr-2"},
+		"package:" + module + "/internal/d": {"pr-1", "pr-2"},
 		"feature:features/a/x.feature":      {"pr-1"},
 		"feature:features/a/y.feature":      {},
 		"feature:features/a/z.feature":      {},
@@ -101,8 +102,8 @@ func TestUnitBuildFindsEveryFailureAndItsSelection(t *testing.T) {
 	if b := got["package:"+module+"/internal/b"]; !slices.Equal(b.Sources, []string{"results-unit-ubuntu-latest", "results-unit-windows-latest"}) {
 		t.Errorf("internal/b failed in %v", b.Sources)
 	}
-	if n := len(r.Misses()); n != 4 {
-		t.Errorf("%d misses, want 4", n)
+	if n := len(r.Misses()); n != 2 {
+		t.Errorf("%d misses, want 2", n)
 	}
 }
 
@@ -158,7 +159,7 @@ func TestUnitCommandReportsAndWritesTheMisses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"### Miss report", "Plans: pr-1, pr-2.", "7 failed; 4 outside", "| `features/a/y.feature` | feature | results-accept-core | **none: a miss** |"} {
+	for _, want := range []string{"### Miss report", "Plans: pr-1, pr-2.", "7 failed; 2 outside", "| `features/a/y.feature` | feature | results-accept-core | **none: a miss** |"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("report lacks %q:\n%s", want, out)
 		}
@@ -168,7 +169,7 @@ func TestUnitCommandReportsAndWritesTheMisses(t *testing.T) {
 		t.Fatal(err)
 	}
 	var written []misses.Failure
-	if err := json.Unmarshal(raw, &written); err != nil || len(written) != 4 {
+	if err := json.Unmarshal(raw, &written); err != nil || len(written) != 2 {
 		t.Errorf("misses.json = %s, %v", raw, err)
 	}
 
