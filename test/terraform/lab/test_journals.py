@@ -1,10 +1,11 @@
-"""labctl.py and Go's internal/devtools/lab/journal read each other's journals.
+"""labctl.py, cloudlab.py and Go's internal/devtools/lab/journal read each
+other's journals.
 
 The fixtures in internal/devtools/lab/journal/testdata hold one journal of
-each kind as each implementation writes it: labctl-*.json by write_json and
-cloudlab.Journal here, journal-*.json by the Go package, whose tests compare
-its output with them and read these. Neither side can change the format
-alone.
+each kind as each implementation writes it: labctl-local.json by labctl's
+write_json and labctl-cloud.json by cloudlab.Journal here, journal-*.json by
+the Go package, whose tests compare its output with them and read these.
+Neither side can change the format alone.
 """
 
 import json
@@ -74,11 +75,11 @@ class JournalTests(unittest.TestCase):
         owned.assert_called_with(OWNER)
         self.assertEqual(lab.read_json(self.root / "cleanup.json")["owner"], OWNER)
 
-    def test_labctl_down_cleans_a_cloud_run_from_a_go_journal(self):
+    def test_cloudlab_down_cleans_a_cloud_run_from_a_go_journal(self):
         (self.root / "python").mkdir()
         expected = cloud_journal(self.root / "python")
         shutil.copy(FIXTURES / "journal-cloud.json", self.root / "deployment.json")
-        self.assertEqual(lab.read_json(self.root / "deployment.json"), expected)
+        self.assertEqual(cloud.read_json(self.root / "deployment.json"), expected)
         cleaned = []
 
         def cleanup_cloud(_directory, name, journal, read_back=True):
@@ -87,9 +88,9 @@ class JournalTests(unittest.TestCase):
 
         with patch.object(cloud, "cleanup_cloud", side_effect=cleanup_cloud), \
                 patch.object(cloud, "teardown_platform", side_effect=lambda _d, _c, _j, outcome: outcome), \
-                patch("sys.argv", ["labctl.py", "down", "--directory", str(self.root)]), patch("builtins.print"), \
+                patch("sys.argv", ["cloudlab.py", "down", "--directory", str(self.root)]), patch("builtins.print"), \
                 patch("sys.stderr"):
-            lab.main()
+            cloud.main()
         self.assertEqual(sorted((name, read_back) for name, read_back, _ in cleaned),
                          [("aws", False), ("azure", True), ("google", True)])
         self.assertTrue(all(journal == expected for _, _, journal in cleaned))

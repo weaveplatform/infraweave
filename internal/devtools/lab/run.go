@@ -21,6 +21,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/trace"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -52,6 +53,9 @@ type RunSettings struct {
 	// PATH.
 	Terraform string `mapstructure:"terraform"`
 	Docker    string `mapstructure:"docker"`
+	// VCS is the VCS lab file whose vcs section the vcs platform adds to
+	// the manifest.
+	VCS string `mapstructure:"vcs"`
 }
 
 // services are the dockerservices and kubecluster platforms' settings of
@@ -96,6 +100,7 @@ func registry(c *Config, root string) *platform.Registry {
 	r.Register(suite.PlatformContainers, containers.Platform{})
 	r.Register(suite.PlatformDockerServices, dockerservices.New(c.Run.services(), root))
 	r.Register(suite.PlatformKubeCluster, kubecluster.New(c.Run.services(), root))
+	r.Register(suite.PlatformVCS, vcsplatform.New(c.Run.services(), root, c.Run.VCS))
 	return &r
 }
 
@@ -195,6 +200,7 @@ func newRun(t tools) *cobra.Command {
 		"When: to reproduce a FIPS shard; it is the fips setting, so INFRAWEAVE_LAB_FIPS\n"+
 		"or fips in --config sets it too.")
 	dockerServicesFlags(cmd)
+	vcsFlag(cmd)
 	return cmd
 }
 

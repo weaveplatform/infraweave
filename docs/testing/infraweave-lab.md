@@ -342,6 +342,7 @@ it, and with `--features` only when every scenario came from the list.
 | `--record-features` | `run.record-features` | give each feature its own GOCOVERDIR and write `features.json` beside `result.json`; refuses a working tree with uncommitted changes |
 | `--fips` | `fips` | build with `GOFIPS140=certified` and run with `GODEBUG=fips140=only`, as `FIPS=1` |
 | `--root`, `--terraform`, `--docker` | `run.root`, `run.terraform`, `run.docker` | the `dockerservices` and `kubecluster` platforms' Terraform root, `test/terraform/dockerservices` by default, and executables |
+| `--vcs` | `run.vcs` | the VCS lab file whose vcs section the `vcs` platform adds to the manifest: the provider's public webhook URL, the listen address behind it, the hook journals, the provider's applied Terraform root and, for GitHub, the App's readiness and parked URL; required on `vcs` |
 
 The variables `run` sets for the acceptance suite (`INFRAWEAVE_ACCEPT_PARTITION`,
 `_TAGS`, `_FEATURES`, `_CUCUMBER`, `_OUT`, `_BINARY`, `INFRAWEAVE_LAB_MANIFEST`
@@ -370,10 +371,14 @@ namespace annotated with the owner. A cluster that does not become ready
 fails `up`, and `run`, naming the check that last failed. Attach writes
 `acceptance.json`, which `up` also prints. A
 failed `up` keeps its diagnostics in `evidence/` and destroys what it
-applied. `containers`, which provisions nothing, is refused.
+applied. `containers`, which provisions nothing, is refused. On `vcs`,
+Preflight also reads the VCS lab file `--vcs` names, refusing one whose
+section a manifest would refuse, and admits the suite's optional
+providers, since the file names the one provider the run reaches.
 
 Flags: `--directory` (`run.directory`, required), `--platform`
-(`run.platform`), and `--root`, `--terraform` and `--docker` as for `run`.
+(`run.platform`), and `--root`, `--terraform`, `--docker` and `--vcs` as
+for `run`.
 Use `up` to keep a deployment between runs while you work against it, and
 `down` when you are done.
 
@@ -393,9 +398,9 @@ naming the first control that fails. The two-owner controls are
 
 Flags: `--directory` (`run.directory`, required), and `--root`,
 `--terraform` and `--docker` as for `run`, naming what `up` used. It reads
-the journal of a `dockerservices` or `kubecluster` deployment, acts
-through the platform the manifest's `deployedOn` names, and refuses any
-other journal.
+the journal of a `dockerservices`, `kubecluster` or `vcs` deployment,
+acts through the platform the manifest's `deployedOn` names, and refuses
+any other journal.
 
 ### `infraweave-lab down`
 
@@ -408,9 +413,9 @@ verifies absence again.
 
 Flags: `--directory` (`run.directory`, required), and `--root`,
 `--terraform` and `--docker` as for `run`, naming what `up` used. It reads
-the journal of a `dockerservices` or `kubecluster` deployment, acts
-through the platform the manifest's `deployedOn` names, and refuses any
-other journal.
+the journal of a `dockerservices`, `kubecluster` or `vcs` deployment,
+acts through the platform the manifest's `deployedOn` names, and refuses
+any other journal.
 
 ### `infraweave-lab controls`
 
@@ -717,6 +722,7 @@ passwords are never settings.
 | `run.root` | `--root` | `INFRAWEAVE_LAB_RUN_ROOT` | `test/terraform/dockerservices` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
 | `run.terraform` | `--terraform` | `INFRAWEAVE_LAB_RUN_TERRAFORM` | `terraform` on the `PATH` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
 | `run.docker` | `--docker` | `INFRAWEAVE_LAB_RUN_DOCKER` | `docker` on the `PATH` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
+| `run.vcs` | `--vcs` | `INFRAWEAVE_LAB_RUN_VCS` | none; required on platform `vcs` | `run`, `up` |
 | `tunnel.destination` | `--destination` | `INFRAWEAVE_LAB_TUNNEL_DESTINATION` | required | `tunnel install` |
 | `tunnel.binary` | `--binary` | `INFRAWEAVE_LAB_TUNNEL_BINARY` | required | `tunnel run` |
 | `tunnel.origin` | `--origin` | `INFRAWEAVE_LAB_TUNNEL_ORIGIN` | required | `tunnel run` |

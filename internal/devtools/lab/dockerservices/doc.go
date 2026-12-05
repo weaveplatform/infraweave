@@ -28,7 +28,10 @@
 // A Cluster makes the platform kubecluster: Up applies the root with the
 // k3s cluster enabled and waits for it through the Cluster once the
 // services are ready, Attach's manifest carries the cluster and names the
-// platform that deployed it, and Diagnostics adds the cluster's.
+// platform that deployed it, and Diagnostics adds the cluster's. A VCS
+// makes the platform vcs: Preflight reads its section and admits a suite's
+// optional providers, since the section names the one provider the run
+// reaches, and Attach's manifest carries the section and names vcs.
 //
 // # Input and output
 //

@@ -315,3 +315,15 @@ func TestUnitManifestServicesAreLocalAndEchoNoValue(t *testing.T) {
 		})
 	}
 }
+
+func TestUnitAVCSSectionValidatesAsTheManifestDoes(t *testing.T) {
+	v := *fixture(t, "manifest-vcs.json").VCS
+	if err := v.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	v.HookJournals = "relative/hooks"
+	if err := v.Validate(); !errors.Is(err, ErrManifest) || !strings.Contains(err.Error(), "deployment manifest vcs:") ||
+		strings.Contains(err.Error(), v.HookJournals) {
+		t.Errorf("a relative hook journal directory: %v", err)
+	}
+}

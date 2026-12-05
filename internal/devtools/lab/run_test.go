@@ -17,6 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -237,15 +238,21 @@ func TestUnitProgressPrintsOneSnapshot(t *testing.T) {
 	}
 }
 
-func TestUnitTheShippedRegistryRunsContainersDockerServicesAndKubeCluster(t *testing.T) {
-	r := defaultTools().platforms(&Config{Run: RunSettings{Root: "roots/services"}}, "/repo")
-	if got := r.Names(); !slices.Equal(got, []suite.Platform{suite.PlatformContainers, suite.PlatformDockerServices, suite.PlatformKubeCluster}) {
+func TestUnitTheShippedRegistryRunsContainersDockerServicesKubeClusterAndVCS(t *testing.T) {
+	r := defaultTools().platforms(&Config{Run: RunSettings{Root: "roots/services", VCS: "/lab/vcs-lab.json"}}, "/repo")
+	if got := r.Names(); !slices.Equal(got, []suite.Platform{
+		suite.PlatformContainers, suite.PlatformDockerServices, suite.PlatformKubeCluster, suite.PlatformVCS,
+	}) {
 		t.Errorf("platforms %v", got)
 	}
-	for _, name := range []suite.Platform{suite.PlatformDockerServices, suite.PlatformKubeCluster} {
+	for _, name := range []suite.Platform{suite.PlatformDockerServices, suite.PlatformKubeCluster, suite.PlatformVCS} {
 		p, err := r.Lookup(name)
 		if ds, ok := p.(*dockerservices.Platform); err != nil || !ok || ds.Root != filepath.Join("/repo", "roots", "services") || ds.Name() != name {
 			t.Errorf("%s = %+v, %v", name, p, err)
 		}
+	}
+	p, _ := r.Lookup(suite.PlatformVCS)
+	if ds, _ := p.(*dockerservices.Platform); ds.VCS != vcsplatform.File("/lab/vcs-lab.json") {
+		t.Errorf("the vcs platform reads %v", ds.VCS)
 	}
 }

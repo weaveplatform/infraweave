@@ -102,6 +102,9 @@ type Platform struct {
 	// applies the k3s cluster beside the services, and Cluster waits for
 	// it and diagnoses it.
 	Cluster Cluster
+	// VCS, when set, makes this the vcs platform: the run's manifest
+	// carries the vcs section VCS reads beside the services.
+	VCS VCS
 
 	mu       sync.Mutex
 	services map[string]Services
@@ -118,11 +121,21 @@ type Cluster interface {
 	Diagnostics(ctx context.Context, r platform.Run) error
 }
 
-// Name is the platform this is: kubecluster with a Cluster, else
-// dockerservices.
+// VCS is what the vcs platform adds to the services: the manifest's vcs
+// section, the webhook path and provider root prepared outside the run.
+type VCS interface {
+	// Section reads the vcs section, refusing one a manifest would refuse.
+	Section() (deployment.VCS, error)
+}
+
+// Name is the platform this is: kubecluster with a Cluster, vcs with a
+// VCS, else dockerservices.
 func (p *Platform) Name() suite.Platform {
-	if p.Cluster != nil {
+	switch {
+	case p.Cluster != nil:
 		return suite.PlatformKubeCluster
+	case p.VCS != nil:
+		return suite.PlatformVCS
 	}
 	return suite.PlatformDockerServices
 }
@@ -197,7 +210,9 @@ func Pins() map[string]string {
 // Docker daemon, the Terraform release test/deps pins and the services
 // root, and returns that Terraform's version.
 func (p *Platform) Preflight(ctx context.Context, r platform.Run) (platform.Prerequisites, error) {
-	if len(r.Suite.Optional) > 0 {
+	// The vcs section names the one provider the run reaches, so whether
+	// an optional provider runs is decided where the section is prepared.
+	if len(r.Suite.Optional) > 0 && p.VCS == nil {
 		return platform.Prerequisites{}, fmt.Errorf("%w: suite %s declares optional providers %v, and nothing on platform %s is optional",
 			ErrPrerequisite, r.Suite.Name, r.Suite.Optional, p.Name())
 	}
@@ -218,6 +233,11 @@ func (p *Platform) Preflight(ctx context.Context, r platform.Run) (platform.Prer
 	}
 	if _, err := os.Stat(filepath.Join(p.Root, "main.tf")); err != nil {
 		return platform.Prerequisites{}, fmt.Errorf("%w: the services root %s: %w", ErrPrerequisite, p.Root, err)
+	}
+	if p.VCS != nil {
+		if _, err := p.VCS.Section(); err != nil {
+			return platform.Prerequisites{}, fmt.Errorf("%w: %w", ErrPrerequisite, err)
+		}
 	}
 	return platform.Prerequisites{TerraformVersion: version}, nil
 }
@@ -359,7 +379,7 @@ func (p *Platform) environment(ctx context.Context) ([]string, error) {
 }
 
 // Attach returns the services section of the deployment manifest for the
-// journal Up returned.
+// journal Up returned, and on vcs the vcs section VCS reads.
 func (p *Platform) Attach(_ context.Context, j journal.Deployment) (deployment.Manifest, error) {
 	p.mu.Lock()
 	s, ok := p.services[j.Owner]
@@ -367,7 +387,15 @@ func (p *Platform) Attach(_ context.Context, j journal.Deployment) (deployment.M
 	if !ok {
 		return deployment.Manifest{}, fmt.Errorf("%w: %s", ErrNotUp, j.Owner)
 	}
-	return Manifest(s, p.Name()), nil
+	m := Manifest(s, p.Name())
+	if p.VCS != nil {
+		v, err := p.VCS.Section()
+		if err != nil {
+			return deployment.Manifest{}, err //nolint:wrapcheck // the section names the problem
+		}
+		m.VCS = &v
+	}
+	return m, nil
 }
 
 // Manifest is the deployment manifest of the services s, which the

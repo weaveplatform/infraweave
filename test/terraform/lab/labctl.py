@@ -85,10 +85,9 @@ class Platform:
 
 
 def lifecycle(definition, args):
-    if not cloud_batch(definition):
-        return Platform(args)
-    import cloudlab
-    return cloudlab.Lifecycle(args)
+    if cloud_batch(definition):
+        raise ValueError(args.batch + " is a managed cloud batch, which cloudlab.py runs")
+    return Platform(args)
 
 
 def image(constant):

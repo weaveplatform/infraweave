@@ -377,6 +377,12 @@ func (d *Manifest) validatePlatform(cloud string) error {
 	return nil
 }
 
+// Validate refuses a vcs section that a manifest would refuse, naming the
+// problem and echoing no value.
+func (v VCS) Validate() error {
+	return (&Manifest{VCS: &v}).validateVCS()
+}
+
 func (d *Manifest) validateVCS() error {
 	v := d.VCS
 	if v == nil {

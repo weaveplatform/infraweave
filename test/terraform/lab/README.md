@@ -248,16 +248,26 @@ definition outside the controller's limits and records its SHA-256 in the
 journal and review.
 
 ```sh
-python3 test/terraform/lab/labctl.py preflight --batch workers-multicloud \
+GOWORK=off go build -o /private/tmp/infraweave-lab ./tools/infraweave-lab
+python3 test/terraform/lab/cloudlab.py preflight --batch workers-multicloud \
   --artifacts /private/tmp/worker-artifacts.json --server-image "$server_image" \
   --inputs aws=/private/tmp/aws.json --inputs azure=/private/tmp/azure.json \
   --inputs google=/private/tmp/google.json
-python3 test/terraform/lab/labctl.py run --batch workers-multicloud --fips \
-  --helper /private/tmp/infraweave-lab --directory /private/tmp/new-cloud-batch \
+python3 test/terraform/lab/cloudlab.py run --batch workers-multicloud --fips \
+  --lab /private/tmp/infraweave-lab --directory /private/tmp/new-cloud-batch \
   --artifacts /private/tmp/worker-artifacts.json --server-image "$server_image" \
   --inputs aws=/private/tmp/aws.json --inputs azure=/private/tmp/azure.json \
   --inputs google=/private/tmp/google.json
+python3 test/terraform/lab/cloudlab.py down --directory /private/tmp/new-cloud-batch
 ```
+
+`cloudlab.py run` provisions the batch, runs its scenarios through
+`TestE2EFeatures` against the deployment manifest it writes, and cleans up on
+every exit; it refuses a batch without clouds. `--lab` names the built Go lab,
+which issues the Docker services' TLS fixture (`infraweave-lab tls issue`) and
+hashes the platform's passwords. `--tags` narrows the definition's tags and
+`--features` replaces its feature path. `down` retries cleanup from the run's journal after a
+cancelled or failed cleanup.
 
 `--artifacts` names the `worker-artifacts.json` that `worker-artifacts.yml`
 publishes, and `--server-image` the `image` of the `server-image.json` that
@@ -268,7 +278,7 @@ publishes, and `--server-image` the `image` of the `server-image.json` that
 the checkout's `HEAD` commit, so the inputs files never change with a commit
 or a publish.
 
-`preflight` mutates nothing and prints the review. `run` and `up` repeat it in
+`preflight` mutates nothing and prints the review. `run` repeats it in
 the new deployment directory and stop before the platform or any cloud is
 provisioned unless every selected cloud passes:
 
@@ -344,7 +354,8 @@ Before any cloud's cluster, the controller generates the batch's platform
 credentials into the private `clouds/<cloud>/platform/secrets.json`: an
 operator key (a ULID and secret), a break-glass password, and the lab
 identity provider's client secret and test user's password.
-`infraweave-lab hash-password` hashes the passwords from standard input.
+`infraweave-lab password hash` hashes the passwords from standard input:
+`--scheme pbkdf2` the break-glass password, `--scheme bcrypt` the test user's.
 The platform stage takes the operator key's SHA-256, the break-glass hash is
 sent to the server, and Dex takes the bcrypt hash; no value reaches an
 argument, the journal or the evidence. The stage outputs `platform`, whose
@@ -405,7 +416,8 @@ for a retry from the same journal.
 
 ### Parallel apply and cleanup
 
-The local platform deployment comes first, then the cloud platform and its
+The runner's Docker services, `test/terraform/dockerservices` applied under
+`platform/`, come first, then the cloud platform and its
 onboarding, then up to `parallelism` clouds apply `cluster/` and
 `deployment/` at once. Each stage has its own private
 directory, `TF_DATA_DIR`, state, variables, plan and log under
