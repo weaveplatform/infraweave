@@ -33,6 +33,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
+	"github.com/weaveplatform/infraweave/internal/platform/labcoverage"
 	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/evidence"
@@ -73,7 +74,7 @@ func TestUnitWorkerHostOffboardsAPartiallyCreatedTenantBeforeDestroy(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	public, ca, roots, tenant := servePartialWorkerTenant(t, owner, secrets)
+	public, ca, roots, tenant := servePartialWorkerTenant(t, owner, secrets, "")
 	objectStore := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != deps.ObjectStoreReady {
 			http.NotFound(w, r)
@@ -204,9 +205,10 @@ const partialWorkerOrgID = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 type partialWorkerTenant struct {
 	created, deleted atomic.Bool
 	readsAfterDelete atomic.Int32
+	coverageReads    atomic.Int32
 }
 
-func servePartialWorkerTenant(t *testing.T, owner string, secrets onboard.Secrets) (*httptest.Server, string, *x509.CertPool, *partialWorkerTenant) {
+func servePartialWorkerTenant(t *testing.T, owner string, secrets onboard.Secrets, coverageArchive string) (*httptest.Server, string, *x509.CertPool, *partialWorkerTenant) {
 	t.Helper()
 	const operatorToken = "fixture-operator-token"
 	state := &partialWorkerTenant{}
@@ -230,6 +232,17 @@ func servePartialWorkerTenant(t *testing.T, owner string, secrets onboard.Secret
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = fmt.Fprintf(w, `{"jwt":%q}`, operatorToken)
 	})
+	if coverageArchive != "" {
+		routes.Get(labcoverage.ServerPath, func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Authorization") != "Bearer "+operatorToken || state.deleted.Load() {
+				http.Error(w, "coverage requires the operator before offboarding", http.StatusForbidden)
+				return
+			}
+			state.coverageReads.Add(1)
+			w.Header().Set("Content-Type", labcoverage.ContentType)
+			_, _ = io.WriteString(w, coverageArchive)
+		})
+	}
 	routes.Route("/operator/v1/organizations", func(api chi.Router) {
 		api.Use(func(next http.Handler) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

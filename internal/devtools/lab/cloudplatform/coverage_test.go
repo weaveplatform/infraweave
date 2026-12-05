@@ -58,7 +58,7 @@ func TestUnitWorkerCoverageRetainsOnlyTheRecordedControllersSnapshot(t *testing.
 			"google": {Stages: map[string]string{string(Deployment): "destroyed"}},
 		},
 	}
-	archive := testControllerArchive(t, "covmeta."+archiveHash, "covcounters."+archiveHash+".1.2")
+	archive := testCoverageArchive(t, "covmeta."+archiveHash, "covcounters."+archiveHash+".1.2")
 	for _, tc := range []struct {
 		name, nsUID, image, finalUID, data, problem string
 		execs                                       int
@@ -119,7 +119,7 @@ func TestUnitWorkerCoverageRetainsOnlyTheRecordedControllersSnapshot(t *testing.
 	}
 }
 
-func testControllerArchive(t *testing.T, files ...string) string {
+func testCoverageArchive(t *testing.T, files ...string) string {
 	t.Helper()
 	var stream bytes.Buffer
 	tarball := tar.NewWriter(&stream)

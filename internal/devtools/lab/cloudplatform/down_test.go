@@ -326,7 +326,7 @@ func TestUnitReplacementWorkerDownCollectsAvailableCoverageBeforeDestroy(t *test
 		t.Fatal(err)
 	}
 	const hash = "0123456789abcdef0123456789abcdef"
-	archive := testControllerArchive(t, "covmeta."+hash, "covcounters."+hash+".1.2")
+	archive := testCoverageArchive(t, "covmeta."+hash, "covcounters."+hash+".1.2")
 	kubectl := &setupRunner{answer: func(spec command.Spec, _ []byte) (string, error) {
 		switch args := strings.Join(spec.Args[2:], " "); {
 		case strings.HasPrefix(args, "get namespace lab-workers "):

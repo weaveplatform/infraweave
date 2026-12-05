@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -22,6 +23,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/onboard"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
+	"github.com/weaveplatform/infraweave/internal/platform/labcoverage"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
@@ -29,13 +31,14 @@ import (
 const coldRecoveryEnv = "INFRAWEAVE_TEST_COLD_WORKER_RECOVERY"
 
 type coldRecoveryFixture struct {
-	Storage  string `json:"storage"`
-	Owner    string `json:"owner"`
-	CA       string `json:"ca"`
-	Revision string `json:"revision"`
+	Storage    string `json:"storage"`
+	Owner      string `json:"owner"`
+	CA         string `json:"ca"`
+	Revision   string `json:"revision"`
+	CoverageOK bool   `json:"coverageOk"`
 }
 
-func TestUnitReplacementWorkerOffboardsBeforeDestroyingHost(t *testing.T) {
+func TestUnitReplacementWorkerCapturesCoverageAndOffboardsBeforeDestroy(t *testing.T) {
 	if raw := os.Getenv(coldRecoveryEnv); raw != "" {
 		var fixture coldRecoveryFixture
 		if err := json.Unmarshal([]byte(raw), &fixture); err != nil {
@@ -44,6 +47,12 @@ func TestUnitReplacementWorkerOffboardsBeforeDestroyingHost(t *testing.T) {
 		verifyColdWorkerTeardown(t, fixture)
 		return
 	}
+	t.Run("retains the server snapshot", func(t *testing.T) { runColdWorkerTeardown(t, true) })
+	t.Run("verifies teardown when the server snapshot is corrupt", func(t *testing.T) { runColdWorkerTeardown(t, false) })
+}
+
+func runColdWorkerTeardown(t *testing.T, coverageOK bool) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	selected := coldRecoverySuite(t)
@@ -53,7 +62,12 @@ func TestUnitReplacementWorkerOffboardsBeforeDestroyingHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	public, ca, _, tenant := servePartialWorkerTenant(t, owner, secrets)
+	archive := "unreadable coverage archive"
+	if coverageOK {
+		const hash = "0123456789abcdef0123456789abcdef"
+		archive = testCoverageArchive(t, "covmeta."+hash, "covcounters."+hash+".1.2")
+	}
+	public, ca, _, tenant := servePartialWorkerTenant(t, owner, secrets, archive)
 	tenant.created.Store(true)
 	bucket := &fixtureStateBucket{objects: make(map[string]fixtureStateObject)}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -72,7 +86,7 @@ func TestUnitReplacementWorkerOffboardsBeforeDestroyingHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stages := WorkerStages{State: state, Revision: revision, Terraform: "terraform"}
+	stages := WorkerStages{State: state, Revision: revision, Terraform: "terraform", RuntimeCoverage: true}
 	if err := stages.Begin(ctx, owner, selected, map[string]Inputs{cloud: {ClusterRequest: ClusterRequest{Name: "fixture-workers", Mode: "create"}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +110,7 @@ func TestUnitReplacementWorkerOffboardsBeforeDestroyingHost(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	fixture, err := json.Marshal(coldRecoveryFixture{Storage: server.URL, Owner: owner, CA: ca, Revision: revision})
+	fixture, err := json.Marshal(coldRecoveryFixture{Storage: server.URL, Owner: owner, CA: ca, Revision: revision, CoverageOK: coverageOK})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,9 +119,14 @@ func TestUnitReplacementWorkerOffboardsBeforeDestroyingHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Isolate the temporary system trust roots from the rest of the test suite.
+	args := []string{"-test.run", "^TestUnitReplacementWorkerCapturesCoverageAndOffboardsBeforeDestroy$"}
+	if coverDir := flag.Lookup("test.gocoverdir"); coverDir != nil && coverDir.Value.String() != "" {
+		// Include the replacement process's execution in the parent test profile.
+		args = append(args, "-test.gocoverdir="+coverDir.Value.String())
+	}
 	var output bytes.Buffer
 	if err := command.Run(ctx, command.Exec{}, command.Spec{
-		Path: self, Args: []string{"-test.run", "^TestUnitReplacementWorkerOffboardsBeforeDestroyingHost$"},
+		Path: self, Args: args,
 		Env:    append(os.Environ(), coldRecoveryEnv+"="+string(fixture), "GODEBUG="+os.Getenv("GODEBUG")+",x509usefallbackroots=1"),
 		Stdout: &output, Stderr: &output, Bound: 15 * time.Second,
 	}); err != nil {
@@ -115,6 +134,9 @@ func TestUnitReplacementWorkerOffboardsBeforeDestroyingHost(t *testing.T) {
 	}
 	if !tenant.deleted.Load() || tenant.readsAfterDelete.Load() != 1 {
 		t.Fatal("the replacement runner did not verify organization removal")
+	}
+	if tenant.coverageReads.Load() != 1 {
+		t.Fatal("the replacement runner did not request server coverage before offboarding")
 	}
 	if _, _, err := state.LoadJournal(ctx); !errors.Is(err, runstate.ErrMissing) {
 		t.Fatalf("verified teardown retained the private journal: %v", err)
@@ -148,6 +170,8 @@ func verifyColdWorkerTeardown(t *testing.T, fixture coldRecoveryFixture) {
 		t.Fatal(err)
 	}
 	repo := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "recovered-run")
+	snapshot := filepath.Join(dir, "coverage", "server")
 	fake := &fixtureTerraform{
 		t: t, owner: fixture.Owner, stateKey: runstate.Prefix + fixture.Owner + "/" + cloud + "/" + string(Host) + "/" + terraform.StateFile,
 		beforeDestroy: func(string) error {
@@ -157,6 +181,9 @@ func verifyColdWorkerTeardown(t *testing.T, fixture coldRecoveryFixture) {
 			}
 			if !current.Clouds[cloud].Offboarded {
 				return errors.New("host destroy started before the replacement runner checkpointed offboarding")
+			}
+			if fixture.CoverageOK != labcoverage.Present(snapshot) {
+				return errors.New("host destroy started without the expected verified coverage snapshot state")
 			}
 			return nil
 		},
@@ -168,13 +195,15 @@ func verifyColdWorkerTeardown(t *testing.T, fixture coldRecoveryFixture) {
 			"git": {t: t, revision: fixture.Revision}, rootPath(repo, cloud, Host): fake,
 		},
 	})
-	dir := filepath.Join(t.TempDir(), "recovered-run")
 	if err := replacement.RecoverReceipt(ctx, fixture.Owner, dir); err != nil {
 		t.Fatal(err)
 	}
 	result, err := replacement.Down(ctx, platform.Run{Suite: selected, Directory: dir, Owner: fixture.Owner})
-	if err != nil || !result.Passed || !result.PrivateInputsRemoved || fake.destroys != 1 {
+	if !result.Passed || !result.PrivateInputsRemoved || fake.destroys != 1 || fixture.CoverageOK != labcoverage.Present(snapshot) {
 		t.Fatalf("replacement runner did not offboard and destroy the host: %+v, %v", result, err)
+	}
+	if fixture.CoverageOK && err != nil || !fixture.CoverageOK && (err == nil || !strings.Contains(err.Error(), "collect server coverage data")) {
+		t.Fatalf("unexpected coverage result from the replacement runner: %v", err)
 	}
 }
 
