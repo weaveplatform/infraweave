@@ -240,6 +240,11 @@ func ensureSecret(ctx context.Context, k *kube.Kubectl, ownership journal.Owners
 	if namespace == nil || namespace.UID != record.NamespaceUID {
 		return fmt.Errorf("%w: the recorded worker namespace has changed", ErrStage)
 	}
+	if record.NamespaceOwned {
+		if err := namespace.CheckOwner(ownership.Owner, record.NamespaceUID); err != nil {
+			return fmt.Errorf("verify the worker Secret's namespace owner: %w", err)
+		}
+	}
 	obj := kube.Object{Namespace: record.Namespace, Name: secret.Name}
 	current, err := k.Metadata(ctx, obj)
 	if err != nil && !errors.Is(err, kube.ErrObjectMissing) {

@@ -107,6 +107,65 @@ func TestUnitSetupJournalsIntentWithoutSecretValuesBeforeMutation(t *testing.T) 
 	}
 }
 
+func TestUnitWorkerSetupDoesNotAdoptForeignKubernetesObjects(t *testing.T) {
+	t.Parallel()
+	owner := journal.NewOwner()
+	ownership := (&journal.Deployment{Owner: owner, Suite: "workers-fixture"}).Ownership()
+	const namespace = "lab-workers"
+	const firstUID = "namespace-original"
+	for _, tc := range []struct {
+		name, problem                      string
+		owned, missing, replaced, occupied bool
+		foreign, relabelled                bool
+		checkpoints                        int
+	}{
+		{name: "missing delegated namespace", missing: true, problem: "delegated namespace is absent"},
+		{name: "foreign owned namespace", owned: true, foreign: true, problem: "verify setup namespace"},
+		{name: "relabeled namespace", owned: true, relabelled: true, checkpoints: 1, problem: "namespace owner"},
+		{name: "replaced namespace", replaced: true, checkpoints: 1, problem: "worker namespace has changed"},
+		{name: "occupied Secret", occupied: true, checkpoints: 1, problem: "Secret name is already in use"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var records []setupRecord
+			runner := &setupRunner{answer: func(spec command.Spec, _ []byte) (string, error) {
+				switch args := strings.Join(spec.Args[2:], " "); {
+				case strings.HasPrefix(args, "get namespace "+namespace+" "):
+					if tc.missing {
+						return "[]", nil
+					}
+					uid, label := firstUID, owner
+					if tc.replaced && len(records) != 0 {
+						uid = "namespace-replacement"
+					}
+					if tc.foreign || tc.relabelled && len(records) != 0 {
+						label = "other-owner"
+					}
+					return fmt.Sprintf(`[{"name":%q,"uid":%q,"resourceVersion":"1","labels":{%q:%q}}]`, namespace, uid, journal.OwnerLabel, label), nil
+				case tc.occupied && strings.HasPrefix(args, "get secret worker "):
+					return `[{"name":"worker","namespace":"lab-workers","uid":"foreign-secret","resourceVersion":"2"}]`, nil
+				default:
+					t.Fatalf("setup attempted an unexpected Kubernetes command: %q", args)
+					return "", errors.New("unexpected request")
+				}
+			}}
+			k := &kube.Kubectl{Runner: runner}
+			err := applySetup(t.Context(), k, ownership, namespaceInput{Name: namespace, Owned: &tc.owned}, []kubeSecret{{Name: "worker"}}, func(record setupRecord) error {
+				records = append(records, record)
+				return nil
+			})
+			if err == nil || !strings.Contains(err.Error(), tc.problem) || len(records) != tc.checkpoints {
+				t.Fatalf("expected %q and %d checkpoints, got %v and %+v", tc.problem, tc.checkpoints, err, records)
+			}
+			for _, record := range records {
+				if record.NamespaceUID != firstUID || record.Status != "applying" || len(record.Secrets) != 0 {
+					t.Fatalf("the recovery record claimed a foreign object: %+v", record)
+				}
+			}
+		})
+	}
+}
+
 func TestUnitSetupCleanupPublishesDiagnosticsForTheRecordedNamespace(t *testing.T) {
 	t.Parallel()
 	owner := journal.NewOwner()
