@@ -54,6 +54,7 @@ type Platform struct {
 
 type workerRun struct {
 	owner    string
+	suite    suite.Suite
 	stages   WorkerStages
 	release  Release
 	inputs   map[string]Inputs
@@ -77,11 +78,15 @@ func New(settings Settings) *Platform {
 // Preflight checks all required tools, credentials, roots and release inputs
 // before writing the remote journal or starting a fixture.
 func (p *Platform) Preflight(ctx context.Context, r platform.Run) (platform.Prerequisites, error) {
+	return p.preflight(ctx, r, runtime.GOOS, runtime.GOARCH)
+}
+
+func (p *Platform) preflight(ctx context.Context, r platform.Run, goos, goarch string) (platform.Prerequisites, error) {
 	s := p.settings
 	if p.current != nil || s.Local == nil || r.Suite.Bounds == nil || r.Suite.Platform != r.Platform || r.Suite.Target != suite.TargetDeployed {
 		return platform.Prerequisites{}, fmt.Errorf("%w: the suite needs its deployed cloud platform and bounds", ErrPreflight)
 	}
-	if runtime.GOOS != "linux" || (runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64") {
+	if goos != "linux" || (goarch != "amd64" && goarch != "arm64") {
 		return platform.Prerequisites{}, fmt.Errorf("%w: the pinned Dex tunnel requires a Linux amd64 or arm64 runner", ErrPreflight)
 	}
 	pre, err := s.Local.Preflight(ctx, r)
@@ -136,7 +141,10 @@ func (p *Platform) Preflight(ctx context.Context, r platform.Run) (platform.Prer
 	for _, input := range inputs {
 		stages.Redactor.Identifiers(input.Identifiers)
 	}
-	p.current = &workerRun{owner: r.Owner, stages: stages, release: release, inputs: inputs}
+	selected, bounds := r.Suite, *r.Suite.Bounds
+	selected.Bounds = &bounds
+	selected.Clouds = slices.Clone(selected.Clouds)
+	p.current = &workerRun{owner: r.Owner, suite: selected, stages: stages, release: release, inputs: inputs}
 	return pre, nil
 }
 
@@ -195,17 +203,21 @@ func checkCheckout(ctx context.Context, runner command.Runner, git, repository, 
 // and its worker deployments. A partial run always returns its receipt.
 func (p *Platform) Up(ctx context.Context, r platform.Run) (journal.Deployment, error) {
 	current := p.current
-	if current == nil || current.owner != r.Owner {
+	if current == nil || current.owner != r.Owner || current.stages.Revision != r.Revision || current.stages.Directory != r.Directory ||
+		current.suite.Name != r.Suite.Name || current.suite.Digest != r.Suite.Digest || current.suite.Platform != r.Platform ||
+		r.Suite.Platform != r.Platform || current.suite.PlatformCloud() != r.Suite.PlatformCloud() ||
+		!slices.Equal(current.suite.Clouds, r.Suite.Clouds) || r.Suite.Bounds == nil || *current.suite.Bounds != *r.Suite.Bounds {
 		return journal.Deployment{}, fmt.Errorf("%w: apply requires this run's successful preflight", ErrStage)
 	}
 	if _, err := os.Lstat(filepath.Join(r.Directory, journal.File)); !errors.Is(err, os.ErrNotExist) {
 		return journal.Deployment{}, fmt.Errorf("%w: the run directory already has a deployment receipt", ErrStage)
 	}
+	location := current.stages.State.Location()
 	j := journal.Deployment{
 		Schema: journal.Schema, Kind: journal.KindManagedCloudWorkers,
 		Owner: r.Owner, Suite: r.Suite.Name, Revision: r.Revision,
 		Platform: string(r.Platform), Terraform: current.stages.Terraform,
-		State: &journal.StateLocation{Bucket: p.settings.State.Bucket, Region: p.settings.State.Region},
+		State: &location,
 	}
 	if err := journal.Write(r.Directory, &j); err != nil {
 		return journal.Deployment{}, fmt.Errorf("write the local cloud run receipt: %w", err)
