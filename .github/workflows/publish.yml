@@ -99,8 +99,7 @@ jobs:
           - {os: windows-latest, variant: standard}
           - {os: ubuntu-latest, variant: fips}
     runs-on: ${{ matrix.os }}
-    # Windows recompresses the extracted Go cache before the cache action uploads it.
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 35 || 20 }}
+    timeout-minutes: 20
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
