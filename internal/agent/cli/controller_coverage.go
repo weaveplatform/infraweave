@@ -27,9 +27,6 @@ var errCoverageSocket = errors.New("the coverage socket path is in use")
 // startControllerCoverage exposes counters only to a process inside the
 // controller's container. The lab enters that container through Kubernetes exec.
 func startControllerCoverage(ctx context.Context) (func(), error) {
-	if os.Getenv("GOCOVERDIR") == "" {
-		return func() {}, nil
-	}
 	return startCoverageSocket(ctx, processCoverageDir)
 }
 
@@ -80,15 +77,10 @@ func addControllerCoverageCommand(parent *cobra.Command) {
 		Args:   cobra.NoArgs,
 		Hidden: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if os.Getenv("GOCOVERDIR") == "" {
-				return errCoverageDisabled
-			}
 			return copyProcessCoverage(cmd.Context(), processCoverageDir, cmd.OutOrStdout())
 		},
 	})
 }
-
-var errCoverageDisabled = errors.New("controller coverage is disabled")
 
 func copyProcessCoverage(ctx context.Context, dir string, out io.Writer) error {
 	var dialer net.Dialer
