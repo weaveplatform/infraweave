@@ -141,6 +141,9 @@ func (s Store) put(ctx context.Context, key string, raw []byte, tag string) (str
 	if len(raw) > recoveryLimit {
 		return "", fmt.Errorf("%w: recovery object exceeds its size limit", ErrRecovery)
 	}
+	if tag == "*" {
+		return "", fmt.Errorf("%w: a recovery update needs an exact object tag", ErrRecovery)
+	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	in := &s3.PutObjectInput{
@@ -156,8 +159,8 @@ func (s Store) put(ctx context.Context, key string, raw []byte, tag string) (str
 	if err != nil {
 		return "", stateError(ctx, "write", err)
 	}
-	if out == nil || aws.ToString(out.ETag) == "" {
-		return "", fmt.Errorf("%w: write returned no object tag", ErrRecovery)
+	if out == nil || aws.ToString(out.ETag) == "" || *out.ETag == "*" {
+		return "", fmt.Errorf("%w: write did not return an exact object tag", ErrRecovery)
 	}
 	return *out.ETag, nil
 }

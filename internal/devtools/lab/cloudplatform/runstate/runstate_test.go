@@ -64,6 +64,12 @@ func TestUnitRunStateIsolatedByRunCloudAndRoot(t *testing.T) {
 	if _, err := run.Root("aws", "../deployment"); !errors.Is(err, ErrSettings) {
 		t.Fatalf("unsafe backend key accepted: %v", err)
 	}
+	if err := run.CheckUnused(t.Context()); !errors.Is(err, ErrTeardown) {
+		t.Fatalf("new run accepted a prefix holding a journal: %v", err)
+	}
+	if err := other.CheckUnused(t.Context()); err != nil {
+		t.Fatalf("another run's journal blocked a clean prefix: %v", err)
+	}
 }
 
 func TestUnitRunJournalRejectsOldSnapshotsAndForeignOwners(t *testing.T) {
@@ -82,6 +88,9 @@ func TestUnitRunJournalRejectsOldSnapshotsAndForeignOwners(t *testing.T) {
 	}
 	if _, err := run.PutJournal(t.Context(), value, ""); !errors.Is(err, ErrChanged) {
 		t.Fatalf("the existing journal was overwritten: %v", err)
+	}
+	if _, err := run.PutJournal(t.Context(), value, "*"); !errors.Is(err, ErrRecovery) {
+		t.Fatalf("a wildcard journal tag was accepted: %v", err)
 	}
 	value.Owner = journal.NewOwner()
 	if _, err := run.PutJournal(t.Context(), value, tag); !errors.Is(err, ErrRecovery) {
@@ -221,12 +230,17 @@ type memoryS3 struct {
 	reject       string
 	rejectDelete string
 	beforeDelete func(string)
+	denyGet      bool
+	listOverride *s3.ListObjectsV2Output
 	writes       int
 	deleted      []string
 }
 
 func (m *memoryS3) GetObject(_ context.Context, in *s3.GetObjectInput, _ ...func(*s3.Options)) (*s3.GetObjectOutput, error) {
 	m.t.Helper()
+	if m.denyGet {
+		return nil, &smithy.GenericAPIError{Code: "AccessDenied", Message: "private fixture"}
+	}
 	value, ok := m.values[aws.ToString(in.Key)]
 	if !ok {
 		return nil, &types.NoSuchKey{}
@@ -241,7 +255,7 @@ func (m *memoryS3) PutObject(_ context.Context, in *s3.PutObjectInput, _ ...func
 	m.t.Helper()
 	key := aws.ToString(in.Key)
 	create := aws.ToString(in.IfNoneMatch) == "*"
-	if in.ServerSideEncryption != types.ServerSideEncryptionAes256 || aws.ToString(in.Bucket) != "state-fixture" ||
+	if in.ServerSideEncryption != types.ServerSideEncryptionAes256 || aws.ToString(in.Bucket) != "state-fixture" || aws.ToString(in.IfMatch) == "*" ||
 		create == (in.IfMatch != nil) {
 		m.t.Fatalf("unconditional or unencrypted S3 write to %q", key)
 	}
@@ -267,6 +281,9 @@ func (m *memoryS3) ListObjectsV2(_ context.Context, in *s3.ListObjectsV2Input, _
 	prefix := aws.ToString(in.Prefix)
 	if !strings.HasPrefix(prefix, Prefix+"iw-lab-") || aws.ToString(in.Bucket) != "state-fixture" {
 		m.t.Fatalf("list outside a run's prefix: %q", prefix)
+	}
+	if m.listOverride != nil {
+		return m.listOverride, nil
 	}
 	var out s3.ListObjectsV2Output
 	for key, value := range m.values {

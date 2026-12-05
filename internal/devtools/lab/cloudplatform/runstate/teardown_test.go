@@ -5,8 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
@@ -153,5 +158,103 @@ func TestUnitRetirementRequiresReadbackAndResumesAfterAnInterruptedDelete(t *tes
 	}
 	if slices.Contains(client.deleted, other) || client.deleted[len(client.deleted)-1] != journalKey {
 		t.Fatalf("retirement touched another run or removed the journal early: %v", client.deleted)
+	}
+}
+
+func TestUnitRetirementKeepsTheJournalWhenARecoveryObjectAppears(t *testing.T) {
+	t.Parallel()
+	store, run, client := fixture(t)
+	root, err := run.Root("aws", "cluster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := root.checkpoint(t.Context(), "pending", "destroyed"); err != nil {
+		t.Fatal(err)
+	}
+	journalKey := run.prefix() + journal.File
+	stateKey := root.stateKey()
+	inputsKey := root.prefix + terraform.VariablesFile
+	client.values[stateKey] = object{tag: `"state"`}
+	client.beforeDelete = func(key string) {
+		if key == stateKey {
+			client.values[inputsKey] = object{tag: `"inputs"`}
+		}
+	}
+	if err := run.Retire(t.Context(), func(context.Context, *journal.Deployment) error { return nil }); !errors.Is(err, ErrChanged) {
+		t.Fatalf("expected retirement to detect a late recovery object: %v", err)
+	}
+	value, _, err := run.LoadJournal(t.Context())
+	if err != nil || !value.TeardownVerified || !slices.Equal(client.deleted, []string{stateKey}) {
+		t.Fatalf("retirement discarded its journal or verification prematurely: %v, %v", client.deleted, err)
+	}
+	resumed, err := store.Run(run.owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.beforeDelete = nil
+	if err := resumed.Retire(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(client.deleted, []string{stateKey, inputsKey, journalKey}) {
+		t.Fatalf("resumed retirement did not remove the late object before the journal: %v", client.deleted)
+	}
+}
+
+func TestUnitRetirementRequiresACompleteTaggedListing(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"truncated page", "foreign key", "ambiguous tag", "replaced journal", "unrecognized key"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, run, client := fixture(t)
+			key := run.prefix() + journal.File
+			record := types.Object{Key: aws.String(key), ETag: aws.String(client.values[key].tag)}
+			other := types.Object{Key: aws.String(run.prefix() + "unknown"), ETag: aws.String(`"tag"`)}
+			page := &s3.ListObjectsV2Output{Contents: []types.Object{record}}
+			want := ErrRecovery
+			switch name {
+			case "truncated page":
+				page.IsTruncated = aws.Bool(true)
+			case "foreign key":
+				other.Key = aws.String("unrelated/" + key)
+				page.Contents = append(page.Contents, other)
+			case "ambiguous tag":
+				page.Contents[0].ETag = aws.String("*")
+			case "replaced journal":
+				page.Contents[0].ETag = aws.String(`"different"`)
+				want = ErrChanged
+			case "unrecognized key":
+				page.Contents = append(page.Contents, other)
+				want = ErrTeardown
+			}
+			client.listOverride = page
+			err := run.Retire(t.Context(), func(context.Context, *journal.Deployment) error {
+				t.Fatal("started provider readback with uncertain state")
+				return nil
+			})
+			if !errors.Is(err, want) || len(client.deleted) != 0 {
+				t.Fatalf("retirement did not protect recovery objects: %v", err)
+			}
+		})
+	}
+}
+
+func TestUnitRecoveryRequiresAnAuthenticatedListingWhenJournalReadIsDenied(t *testing.T) {
+	t.Parallel()
+	_, run, client := fixture(t)
+	client.denyGet = true
+	if _, _, err := run.LoadJournal(t.Context()); !errors.Is(err, ErrRecovery) || strings.Contains(err.Error(), "private fixture") {
+		t.Fatalf("denied read of an existing journal did not report a redacted recovery failure: %v", err)
+	}
+	delete(client.values, run.prefix()+journal.File)
+	root, err := run.Root("aws", "cluster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.values[root.stateKey()] = object{tag: `"state"`}
+	if _, _, err := run.LoadJournal(t.Context()); !errors.Is(err, ErrMissing) {
+		t.Fatalf("authenticated listing did not establish the journal's absence: %v", err)
+	}
+	if err := run.Retire(t.Context(), nil); !errors.Is(err, ErrTeardown) || len(client.deleted) != 0 {
+		t.Fatalf("missing journal let teardown abandon or delete live state: %v", err)
 	}
 }

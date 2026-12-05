@@ -168,6 +168,13 @@ func (r Run) retireObjects(ctx context.Context, allowed map[string]bool, tag str
 			return err
 		}
 	}
+	remaining, err := r.objectsForRetirement(ctx, allowed, tag)
+	if err != nil {
+		return err
+	}
+	if len(remaining) != 1 {
+		return fmt.Errorf("%w: recovery objects appeared during retirement", ErrChanged)
+	}
 	if err := r.store.remove(ctx, journalKey, tag); err != nil {
 		return err
 	}
