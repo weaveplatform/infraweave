@@ -24,7 +24,9 @@ it:
 
 Weekly on a schedule, approved once by a maintainer, and skipped when
 nothing the suite covers changed since its last pass. Before every
-release and on dispatch, it always runs.
+release and on dispatch, it always runs; its pre-release run posts a
+status the release waits for
+([before a release](managed-cloud-platform.md#before-a-release)).
 
 ## Selection
 
@@ -93,6 +95,5 @@ each run once.
 
 - #1028: the `multicloud` platform and the `workers-multicloud` suite on
   the deployed target. It is frozen until #1033 has landed and `main` is
-  green; its open questions are in
-  [managed-cloud-platform.md](managed-cloud-platform.md#open-questions-before-1028-starts).
+  green.
 - HOST-06 #759: the product proof, which builds on #1028.

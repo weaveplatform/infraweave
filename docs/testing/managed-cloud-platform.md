@@ -25,6 +25,17 @@ Weekly on a schedule, each run approved once by a maintainer; the
 weekly run is skipped when nothing the suite covers changed since its
 last pass. Before every release and on dispatch, it always runs.
 
+### Before a release
+
+A maintainer dispatches the cloud suites on `main`. Each suite's run
+posts the commit status `cloud/<suite>` on the commit it tested:
+`success` when it passed, `failure` otherwise. The `release-check` job,
+which `Quality gate` needs, acts only on release-please's pull request:
+it passes when the pull request changes only release-please's files and
+its base commit carries `success` for every cloud suite, and otherwise
+fails, naming the suites missing. A pull request that merges first moves
+the base, and the suites run again on the new one.
+
 ## Selection
 
 | Where | What runs |
@@ -42,7 +53,19 @@ and destroy them in reverse.
 
 - **One-time roots.** `landing-zone/<cloud>`, `dns/<cloud>` and
   `workers-identity/<cloud>`, with remote state, applied through
-  [bootstrap](bootstrap.md). The weekly runs depend on them.
+  [bootstrap](bootstrap.md). The weekly runs depend on them, and no run
+  creates or deletes one. The parent domain delegates
+  `infraweave-lab.weaveplatform.run` to `dns/aws`, whose zone validates
+  the platform scenario's certificate.
+- **Run state.** Each per-run root keeps its state in
+  `infraweave-lab-tfstate` under `runs/<run>/<cloud>/<root>`, locked by
+  an S3 lockfile, with the run's private journal beside it. Every cloud's
+  job reaches the bucket through the run-state role `workers-identity/aws`
+  creates, which reads, writes and deletes only `runs/*`. The bucket
+  encrypts with SSE-S3; on `runs/`, noncurrent versions expire after 14
+  days and incomplete uploads are aborted after a day.
+- **Terraform.** Runs outside `fips140=only`, whatever the Go test
+  processes use: its S3 backend computes MD5 when it writes state.
 - **Credentials.** GitHub's OIDC token, federated to the
   `workers-identity/<cloud>` identity, in the `workers-cloud` environment,
   which admits only `main`. No key is stored.
@@ -66,8 +89,9 @@ infraweave-lab run workers-google --fips
 ```
 
 Preflight checks the committed roots and lock files, the private inputs,
-that the credentials resolve to the inputs' account, the quota (16 vCPUs)
-and any existing cluster, before anything is provisioned.
+that the credentials resolve to the inputs' account, the quota (16 vCPUs),
+any existing cluster, the run-state role's access to `runs/` and that the
+lab zone resolves, before anything is provisioned.
 
 ## System under test
 
@@ -96,8 +120,10 @@ server's containers and the workers' Pods. That coverage merges into
 
 Every exit path copies out coverage, then destroys `deployment/`, then
 `cluster/`, then the cloud deployment, and reads back by owner tag or
-label that nothing owned remains. A cancelled or failed run retries
-cleanup from the private journal. Every taggable resource carries
+label that nothing owned remains. A cancelled, failed or lost run's
+cleanup resumes on a fresh runner from its state and journal under
+`runs/`, and both are deleted once readback finds nothing left. Every
+taggable resource carries
 `io.infraweave.lab.owner` and `io.infraweave.lab.expires-at`.
 
 ## Pass, skip and fail rules
@@ -122,12 +148,3 @@ run once.
   weekly and pre-release runs, and the deletion of `onboard.py` and
   `cloudlab.py`. It is frozen until #1033 has landed and `main` is green.
 - #1033: the `test/terraform/cloud` paths.
-
-### Open questions before #1028 starts
-
-- **State.** Which bucket holds the cloud suites' run state, and how a
-  run locks it.
-- **`kek-cloud`.** The environment's name, its required reviewers and the
-  secrets it holds.
-- **Pre-release trigger.** What starts the cloud suites before a release,
-  and whether a failure holds the release.
