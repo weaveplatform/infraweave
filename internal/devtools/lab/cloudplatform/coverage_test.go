@@ -48,8 +48,16 @@ func TestUnitWorkerCoverageRetainsOnlyTheRecordedControllersSnapshot(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry := &journal.Cloud{Controller: target, Cluster: cluster, Stages: map[string]string{string(Cluster): "applied"}}
-	value := &journal.Deployment{Owner: owner, Revision: revision, Clouds: map[string]*journal.Cloud{"aws": entry}}
+	entry := &journal.Cloud{Controller: target, Cluster: cluster, Stages: map[string]string{
+		string(Cluster): "applied", string(Deployment): "applied", string(Host): "applied",
+	}}
+	value := &journal.Deployment{
+		Owner: owner, Revision: revision, Platform: "aws", RuntimeCoverage: true, CleanupSeconds: 10,
+		Clouds: map[string]*journal.Cloud{
+			"aws":    entry,
+			"google": {Stages: map[string]string{string(Deployment): "destroyed"}},
+		},
+	}
 	archive := testControllerArchive(t, "covmeta."+archiveHash, "covcounters."+archiveHash+".1.2")
 	for _, tc := range []struct {
 		name, nsUID, image, finalUID, data, problem string
@@ -85,9 +93,13 @@ func TestUnitWorkerCoverageRetainsOnlyTheRecordedControllersSnapshot(t *testing.
 			}}
 			dir := t.TempDir()
 			snapshots := filepath.Join(dir, "coverage")
+			if err := labcoverage.Store(strings.NewReader(archive), filepath.Join(snapshots, "server")); err != nil {
+				t.Fatal(err)
+			}
 			stages := WorkerStages{Directory: dir, Revision: revision, Runner: fake}
-			err := stages.controllerCoverage(t.Context(), value, "aws", testClusterCredential{}, snapshots)
-			present := labcoverage.Present(filepath.Join(snapshots, podUID))
+			providers := map[string]WorkerProvider{"aws": &recoveryWorkerProvider{}}
+			err := stages.collectRuntimeCoverage(t.Context(), value, providers)
+			present := labcoverage.Present(filepath.Join(snapshots, "aws", podUID))
 			if tc.problem != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.problem) || present {
 					t.Fatalf("expected %q without a saved snapshot, got %v, present %t", tc.problem, err, present)
@@ -96,7 +108,7 @@ func TestUnitWorkerCoverageRetainsOnlyTheRecordedControllersSnapshot(t *testing.
 				if err != nil || !present {
 					t.Fatalf("coverage from the recorded pod was not saved: %v", err)
 				}
-				if err := stages.controllerCoverage(t.Context(), value, "aws", testClusterCredential{}, snapshots); err != nil {
+				if err := stages.collectRuntimeCoverage(t.Context(), value, providers); err != nil {
 					t.Fatalf("resuming coverage collection failed: %v", err)
 				}
 			}

@@ -126,7 +126,16 @@ func (p *Platform) DownWithLock(ctx context.Context, r platform.Run, lock runsta
 	if joined != nil {
 		result.Error = stages.Redactor.Scrub(joined.Error())
 	}
-	recordErr := journal.WriteJSON(filepath.Join(r.Directory, journal.CleanupFile), result)
+	record := filepath.Join(r.Directory, journal.CleanupFile)
+	if result.Passed && coverageErr == nil && len(result.Clouds) == 0 {
+		// State has already been retired. Preserve the stage results recorded
+		// before the workflow's final cleanup check.
+		var previous journal.Cleanup
+		if err := journal.ReadJSON(record, &previous); err == nil && previous.Owner == result.Owner && previous.Passed && previous.PrivateInputsRemoved {
+			return previous, nil
+		}
+	}
+	recordErr := journal.WriteJSON(record, result)
 	if err := stages.Redactor.ScrubError(errors.Join(coverageErr, joined, recordErr)); err != nil {
 		return result, fmt.Errorf("finish cloud cleanup: %w", err)
 	}

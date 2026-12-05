@@ -1,6 +1,7 @@
 package cloudplatform
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -243,6 +244,19 @@ func TestUnitReplacementRunnerResumesAfterTheHostAPIHasBeenDestroyed(t *testing.
 	}
 	if _, _, err := state.LoadJournal(ctx); !errors.Is(err, runstate.ErrMissing) {
 		t.Fatalf("verified teardown did not retire the remote journal: %v", err)
+	}
+	record := filepath.Join(directory, journal.CleanupFile)
+	before, err := repofiles.Read(t, record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked, err := replacement.Down(ctx, platform.Run{Suite: selected, Directory: directory, Owner: owner})
+	var hostCleanup cloudTeardown
+	if err != nil || !checked.Passed || json.Unmarshal(checked.Clouds[host], &hostCleanup) != nil || hostCleanup.Stages[Host].State != "destroyed" {
+		t.Fatalf("final cleanup check lost the verified stage results: %+v, %v", checked, err)
+	}
+	if after, err := repofiles.Read(t, record); err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("final cleanup check replaced the verified receipt: %v", err)
 	}
 }
 
