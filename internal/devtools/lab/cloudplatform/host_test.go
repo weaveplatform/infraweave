@@ -4,26 +4,305 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/go-chi/chi/v5"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/cloudplatform/runstate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/onboard"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
+	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/evidence"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
+
+func TestUnitWorkerHostOffboardsAPartiallyCreatedTenantBeforeDestroy(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the cloud worker runner uses a POSIX tunnel process")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	owner := journal.NewOwner()
+	bucket := &fixtureStateBucket{objects: make(map[string]fixtureStateObject)}
+	s3 := httptest.NewServer(bucket)
+	t.Cleanup(s3.Close)
+	store, err := runstate.Open(ctx, testStateSettings(t, t.TempDir(), s3.URL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := store.Run(owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := suite.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected, err := catalog.Suite("workers-aws")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cloud := selected.PlatformCloud()
+	dir, repo := t.TempDir(), t.TempDir()
+	r := platform.Run{Owner: owner, Suite: selected, Platform: selected.Platform, Directory: dir}
+	secrets, err := onboard.NewFixtureSecrets()
+	if err != nil {
+		t.Fatal(err)
+	}
+	public, ca, roots, tenant := servePartialWorkerTenant(t, owner, secrets)
+	objectStore := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != deps.ObjectStoreReady {
+			http.NotFound(w, r)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(objectStore.Close)
+	local := dockerservices.New(dockerservices.Settings{}, repo)
+	local.Environ = func() []string { return []string{"DOCKER_HOST=unix:///fixture/docker.sock"} }
+	services := &runnerServicesCommands{directory: filepath.Join(dir, "runner-services"), owner: owner}
+	services.output = dockerservices.Services{
+		Schema: 1, Owner: owner, Suite: selected.Name,
+		Postgres:    deployment.DeployedPostgres{Container: strings.Repeat("a", 64)},
+		ObjectStore: deployment.DeployedObjectStore{Container: strings.Repeat("b", 64), Endpoint: objectStore.URL},
+		Gitea:       deployment.DeployedGitea{Container: strings.Repeat("c", 64), URL: public.URL, CAFile: ca},
+		Dex:         &deployment.DeployedDex{Container: strings.Repeat("d", 64), Endpoint: public.URL, Issuer: testQuickTunnelIssuer, CAFile: ca},
+	}
+	local.Runner = services
+	dex, err := openRunnerDex(ctx, local, r, testQuickTunnelExecutable(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 15*time.Second)
+		defer cancel()
+		if err := dex.Close(cleanup); err != nil {
+			t.Error(err)
+		}
+	})
+	host := &WorkerHost{RunnerDex: dex, cloud: cloud, owner: owner, config: onboard.Config{
+		Platform: onboard.Platform{Issuer: dex.Issuer}, Secrets: secrets, RootCAs: roots, IssuerDialAddress: public.Listener.Addr().String(),
+	}}
+	stateKey := runstate.Prefix + owner + "/" + cloud + "/" + string(Host) + "/" + terraform.StateFile
+	runner := &fixtureTerraform{t: t, owner: owner, stateKey: stateKey, outputs: map[string]string{
+		stageOutput(Host): fmt.Sprintf(`{"schema":1,"owner":%q,"batch":%q,"kind":"platform","provider":%q,"public_url":%q,"idp":{"issuer":%q}}`,
+			owner, selected.Name, cloud, public.URL, dex.Issuer),
+		"inventory": `[]`,
+	}}
+	runner.apply = func() error { bucket.saveState(stateKey); return nil }
+	runner.beforeDestroy = func(string) error {
+		current, _, err := state.LoadJournal(ctx)
+		if err != nil {
+			return fmt.Errorf("read the journal before host destroy: %w", err)
+		}
+		if !current.Clouds[cloud].Offboarded || !tenant.deleted.Load() {
+			return fmt.Errorf("Terraform destroy started without tenant removal and its journal checkpoint")
+		}
+		return nil
+	}
+	stages := WorkerStages{
+		State: state, Repository: repo, Directory: dir, Revision: strings.Repeat("a", 40),
+		Terraform: "terraform", Runner: runner, Redactor: &evidence.Redactor{},
+	}
+	input := Inputs{ClusterRequest: ClusterRequest{Name: "fixture-workers", Mode: "create"}}
+	if err := stages.Begin(ctx, owner, selected, map[string]Inputs{cloud: input}); err != nil {
+		t.Fatal(err)
+	}
+	image := "ghcr.io/weaveplatform/infraweave@sha256:" + strings.Repeat("b", 64)
+	if err := stages.provisionHost(ctx, r, host, image, input.Platform); err == nil || !strings.Contains(err.Error(), "break-glass sign-in answered 503") {
+		t.Fatalf("host did not reach partial onboarding after runner readiness: %v", err)
+	}
+	if host.Manifest.Services == nil || host.Manifest.Services.Dex == nil || host.Manifest.Services.Dex.Issuer != dex.Issuer || host.Manifest.DeployedOn != r.Platform ||
+		!services.applied || !tenant.created.Load() || tenant.deleted.Load() {
+		t.Fatal("onboarding failed without an attached issuer or the expected partial tenant")
+	}
+	current, _, err := state.LoadJournal(ctx)
+	if err != nil || current.Clouds[cloud].Stages[string(Host)] != "applied" {
+		t.Fatalf("failed onboarding lost the applied host: %v", err)
+	}
+	entry := current.Clouds[cloud]
+	var partial onboard.Record
+	if err := json.Unmarshal(entry.Onboarding, &partial); err != nil || len(partial.Organizations) != 1 ||
+		partial.Organizations[0].ID != partialWorkerOrgID || partial.Organizations[0].Enabled || bytes.Contains(entry.Onboarding, []byte(secrets.OperatorSecret)) {
+		t.Fatalf("expected only the private journal identifiers of the partial tenant: %v", err)
+	}
+	if err := host.Offboard(ctx, "other-cloud", entry); !errors.Is(err, ErrStage) || tenant.deleted.Load() {
+		t.Fatalf("tenant offboarding accepted a different cloud: %v", err)
+	}
+	result, err := stages.Down(ctx, WorkerCleanup{Offboard: host.Offboard, Providers: map[string]ReadbackProvider{cloud: &fakeReadback{}}})
+	if err != nil || !result.Passed || runner.destroys != 1 || !tenant.deleted.Load() || tenant.readsAfterDelete.Load() != 1 {
+		t.Fatalf("partial tenant or host did not verify teardown: %+v, %v", result, err)
+	}
+	if err := host.Close(ctx); err != nil || services.applied {
+		t.Fatalf("the original runner did not remove its Dex services: %v", err)
+	}
+}
+
+const partialWorkerOrgID = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+
+type partialWorkerTenant struct {
+	created, deleted atomic.Bool
+	readsAfterDelete atomic.Int32
+}
+
+func servePartialWorkerTenant(t *testing.T, owner string, secrets onboard.Secrets) (*httptest.Server, string, *x509.CertPool, *partialWorkerTenant) {
+	t.Helper()
+	const operatorToken = "fixture-operator-token"
+	state := &partialWorkerTenant{}
+	org := onboard.OrganizationSlug(owner)
+	organization := fmt.Sprintf(`{"id":%q,"slug":%q,"name":%q}`, partialWorkerOrgID, org, "infraweave lab "+org)
+	routes := chi.NewRouter()
+	routes.Get("/api/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	routes.Get("/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"issuer":%q}`, testQuickTunnelIssuer)
+	})
+	routes.Post("/api/v1/auth/token", func(w http.ResponseWriter, r *http.Request) {
+		var request struct {
+			ID     string `json:"id"`
+			Secret string `json:"secret"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.ID != secrets.OperatorID || request.Secret != secrets.OperatorSecret {
+			http.Error(w, "unknown operator", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"jwt":%q}`, operatorToken)
+	})
+	routes.Route("/operator/v1/organizations", func(api chi.Router) {
+		api.Use(func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("Authorization") != "Bearer "+operatorToken {
+					http.Error(w, "operator token is required", http.StatusUnauthorized)
+					return
+				}
+				next.ServeHTTP(w, r)
+			})
+		})
+		api.Post("/", func(w http.ResponseWriter, r *http.Request) {
+			var body struct {
+				Slug string `json:"slug"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Slug != org || state.created.Swap(true) {
+				http.Error(w, "unexpected tenant", http.StatusConflict)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = io.WriteString(w, organization)
+		})
+		api.Get("/"+org, func(w http.ResponseWriter, r *http.Request) {
+			if state.deleted.Load() {
+				state.readsAfterDelete.Add(1)
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, organization)
+		})
+		api.Delete("/"+org, func(w http.ResponseWriter, _ *http.Request) {
+			state.deleted.Store(true)
+			w.WriteHeader(http.StatusNoContent)
+		})
+	})
+	routes.Post("/admin-login/"+org, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) })
+	dir := filepath.Join(t.TempDir(), "public-tls")
+	if err := pki.IssueDeployed(dir, strings.TrimPrefix(testQuickTunnelIssuer, "https://")); err != nil {
+		t.Fatal(err)
+	}
+	ca := filepath.Join(dir, pki.DexCA)
+	pem, err := repofiles.Read(t, ca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(pem) {
+		t.Fatal("invalid public issuer fixture CA")
+	}
+	keys, err := tls.LoadX509KeyPair(filepath.Join(dir, "dex-cert.pem"), filepath.Join(dir, pki.DexKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewUnstartedServer(routes)
+	server.TLS = &tls.Config{Certificates: []tls.Certificate{keys}, MinVersion: tls.VersionTLS12}
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	return server, ca, roots, state
+}
+
+type runnerServicesCommands struct {
+	directory, owner string
+	output           dockerservices.Services
+	applied          bool
+}
+
+func (r *runnerServicesCommands) Start(spec command.Spec) (command.Process, error) {
+	err := r.run(spec)
+	done := make(chan struct{})
+	close(done)
+	return fixtureProcess{done: done, err: err}, nil
+}
+
+func (r *runnerServicesCommands) run(spec command.Spec) error {
+	if spec.Path == "docker" {
+		switch spec.Args[0] {
+		case "exec", "ps", "volume", "network":
+			return nil
+		}
+	}
+	if spec.Path != "terraform" || !strings.HasPrefix(spec.Args[0], "-chdir=") {
+		return fmt.Errorf("unexpected runner services command %s %v", spec.Path, spec.Args)
+	}
+	switch spec.Args[1] {
+	case "init":
+		return nil
+	case "plan":
+		return os.WriteFile(filepath.Join(r.directory, terraform.PlanFile), []byte("local services plan"), 0o600)
+	case "apply":
+		r.applied = true
+		return os.WriteFile(filepath.Join(r.directory, terraform.StateFile), []byte(`{}`), 0o600)
+	case "output":
+		return json.NewEncoder(spec.Stdout).Encode(r.output)
+	case "state":
+		if !r.applied {
+			return nil
+		}
+		_, err := io.WriteString(spec.Stdout, "docker_network.lab\n")
+		return err
+	case "show":
+		_, err := fmt.Fprintf(spec.Stdout, `{"values":{"root_module":{"resources":[{"mode":"managed","type":"docker_network",`+
+			`"values":{"labels":[{"label":%q,"value":%q}]}}]}}}`, journal.OwnerLabel, r.owner)
+		return err
+	case "destroy":
+		r.applied = false
+		return nil
+	}
+	return fmt.Errorf("unexpected runner Terraform command %v", spec.Args)
+}
 
 func TestUnitInterruptedHostApplyPreservesTheCredentialAndVerifiesKeyDeletion(t *testing.T) {
 	if runtime.GOOS == "windows" {
