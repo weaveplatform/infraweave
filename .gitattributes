@@ -34,8 +34,8 @@ internal/policies/internal/catalogue/upstream/** -text
 # Recorded tool JSON/provenance has byte-exact NONE and checksum assertions.
 test/fixtures/plan-payloads/** text eol=lf
 
-# The progress traces hold CRLF and LF lines and the snapshot golden what
-# accept_progress.py printed for them, compared byte for byte on every OS.
+# The progress traces hold CRLF and LF lines and the snapshot golden the
+# line progress prints for them, compared byte for byte on every OS.
 internal/devtools/lab/trace/testdata/** -text
 # The run command goldens are compared byte for byte with what the lab
 # builds, LF on every OS.

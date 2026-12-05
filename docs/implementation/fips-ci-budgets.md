@@ -12,7 +12,7 @@ existing explicit infrastructure jobs.
 | Unit | `make test FIPS=1` | existing Go default, 10 minutes | 20 minutes |
 | Native/component/capture | `make accept-native FIPS=1` | 60 minutes | 75 minutes |
 | Every scenario partition | `make accept FIPS=1 PARTITION=<name>` | 60 minutes each | 75 minutes each |
-| Required aggregate | validate complete execution receipts and dependency results | no Go test | 5 minutes |
+| Required aggregate | `infraweave-lab fips-gate check`: validate complete execution receipts and dependency results | no Go test | 10 minutes, building `infraweave-lab` included |
 
 These match the regular acceptance partition budgets. The sixty-minute
 deadline sits well above the longest partition, whose FIPS jobs took up to
@@ -55,8 +55,9 @@ phase from consuming another's alarm without raising a blanket deadline.
 
 ## Complete aggregation and partial reruns
 
-Each child retains a small `result.json` with its status, elapsed command time,
-source head/base, actual checkout/tree, run ID and attempt. Successful feature
+Each child's `infraweave-lab fips-gate record` retains a small `result.json`
+with its status, elapsed command time, source head/base, actual checkout/tree,
+run ID and attempt. Successful feature
 receipts require nonempty scenarios and every reported step passed. The native
 receipt also requires the actual application's recorded certified FIPS mode.
 Receipts retain only counts and execution/provenance facts, without scenario

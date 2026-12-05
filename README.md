@@ -427,7 +427,7 @@ keys.
 | `cmd/<binary>/` | Entry points: thin shims over `internal/`, such as `cmd/infraweave`, one cobra file per process mode over `internal/app`; excluded from the coverage gate |
 | `internal/` | Project-only packages, placed as [the repo layout](docs/implementation/repo-layout.md) says: the composition root in `internal/app`, shared value types in `internal/kernel`, infrastructure in `internal/platform` (`internal/platform/buildinfo` carries the version stamped in by `make build`), and the libraries behind `tools/` in `internal/devtools` |
 | `pkg/` | Public, importable packages: the generated client `pkg/client/api` and the SDK over it, `pkg/sdk` |
-| `tools/` | Developer tooling (`tools/specref`, `tools/openapi-bundle`); excluded from the coverage gate |
+| `tools/` | Developer tooling (`tools/specref`, `tools/openapi-bundle`, `tools/infraweave-lab`, `tools/jobtimings`); excluded from the coverage gate |
 | `docs/` | Research and decision records |
 | `test/acceptance/` | Gherkin features run by godog (`TestAccFeatures`) against the committed reference and the built `infraweave` binary: `features/<area>/`, each area's steps in `internal/steps/<area>/` and the harness in `internal/harness/`; a failed scenario leaves its logs, configuration and database dump in `test/acceptance/out/<scenario>/` |
 | `test/deps/` | The Docker dependencies of every `TestAcc` test, PostgreSQL, the object store, Vault, Gitea and the OIDC issuer, started by testcontainers from the digests in `images.go` |

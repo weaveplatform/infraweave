@@ -214,7 +214,7 @@ func TestUnitCIRecordsActualTestedRevision(t *testing.T) {
 	for name, job := range jobs {
 		if !slices.ContainsFunc(job.Steps, func(step partitionStep) bool {
 			return step.Shell == "bash" && (strings.Contains(step.Run, "git rev-parse HEAD") && strings.Contains(step.Run, "HEAD^{tree}") ||
-				strings.Contains(step.Run, "python3 .github/fips_gate.py record")) &&
+				strings.Contains(step.Run, `"$RUNNER_TEMP/bin/infraweave-lab" fips-gate record`)) &&
 				step.Env["PR_HEAD"] != "" && step.Env["PR_BASE"] != ""
 		}) {
 			t.Errorf("%s omits Bash-safe source head, base or actual tested checkout/tree provenance", name)
@@ -249,7 +249,7 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 			strings.Contains(step.Run, `args=(run "$PARTITION" --fips`) && strings.Contains(step.Run, `args+=(--features "$FEATURES")`) &&
 			step.Env["PARTITION"] == "${{ matrix.partition }}" && step.Env["SHARD"] == "${{ matrix.shard }}" &&
 			step.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1" && step.Env["INFRAWEAVE_ACCEPT_PROGRESS"] == "1" &&
-			strings.Contains(step.Run, "accept_progress.py")
+			strings.Contains(step.Run, `"$RUNNER_TEMP/bin/infraweave-lab" progress test/acceptance/out &`)
 	}) {
 		t.Error("FIPS matrix omits native/capture or explicit feature selectors, Docker refusal or progress")
 	}
@@ -258,8 +258,8 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 	}
 	samePartitions(t, "FIPS aggregate dependencies", aggregate.Needs, []string{"plan", "fips-unit", "fips-tests"})
 	if !slices.Contains(workflow.Jobs["gate"].Needs, "fips-only") || !slices.ContainsFunc(aggregate.Steps, func(step partitionStep) bool {
-		return strings.Contains(step.Run, "fips_gate.py check") && step.Shell == "bash" &&
-			strings.Contains(step.Run, `--unit "$FIPS_UNIT" --everything "$EVERYTHING"`) &&
+		return strings.Contains(step.Run, `"$RUNNER_TEMP/bin/infraweave-lab" fips-gate check`) && step.Shell == "bash" &&
+			strings.Contains(step.Run, `--unit="$FIPS_UNIT" --everything="$EVERYTHING"`) &&
 			step.Env["FIPS_CHILDREN"] == "${{ toJSON(needs) }}" && step.Env["FIPS_MATRIX"] == "${{ needs.plan.outputs.fips }}" &&
 			step.Env["FIPS_UNIT"] == "${{ needs.plan.outputs.unit }}" && step.Env["EVERYTHING"] == "${{ needs.plan.outputs.everything }}"
 	}) {

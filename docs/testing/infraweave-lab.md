@@ -227,6 +227,7 @@ the next `down` can finish it; a second `down` verifies absence again.
 | [`tls issue`](#infraweave-lab-tls-issue) | writes a TLS fixture | no | no | no |
 | [`password hash`](#infraweave-lab-password-hash) | hashes a password | no | no | no |
 | [`bootstrap`](#infraweave-lab-bootstrap) | applies a one-time cloud root and writes its secrets | the root, after you confirm | no | AWS, the root's cloud and GitHub |
+| [`fips-gate`](#infraweave-lab-fips-gate) | records each FIPS shard's receipt and requires every selected shard to pass | no | no | no |
 
 Every command exits 0 when it succeeds and 1 when it fails, after printing
 `infraweave-lab: <error>` to standard error; an unknown command, a missing
@@ -681,6 +682,51 @@ The directory keeps the log, scrubbed of every output value, and
 names of the secrets written. The saved plan, which holds the plan's
 values, is deleted when the command ends.
 
+### `infraweave-lab fips-gate`
+
+The `fips-only` check: every certified FIPS shard the plan selects must
+have passed on the exact source the run tested. Each FIPS job records
+its shard's receipt; `fips-only` checks every receipt the run's attempts
+uploaded. A shard is `unit`, `native` or a partition of the FIPS matrix
+`matrix --fips` prints.
+
+#### `infraweave-lab fips-gate record`
+
+Writes the shard's receipt, `result.json`, and the source it tested,
+`revision.json`, into `--directory` (`fips-gate.directory`), which it
+creates. The source is `PR_HEAD`, `PR_BASE`, `GITHUB_RUN_ID`,
+`GITHUB_RUN_ATTEMPT` and git's commit and tree of the checkout. The
+receipt holds `--shard` (`fips-gate.shard`), `--status`
+(`fips-gate.status`, the suite step's outcome) and the seconds since the
+Unix time in `--started` (`fips-gate.started`). A shard whose step
+succeeded must prove it, or `record` fails: a partition by
+`cover/accept/cucumber.json` with at least one scenario and step and every
+step passed, `native` by `cover/native/runtime-crypto-mode.txt` naming
+the certified module. The receipt holds counts, never a scenario's name
+or text.
+
+#### `infraweave-lab fips-gate check`
+
+Reads every `result.json` below `--directory` and the FIPS jobs' results
+from `FIPS_CHILDREN`, the `needs` context as JSON, and fails unless:
+
+- `fips-unit` succeeded when `--unit` (`fips-gate.unit`, default `true`)
+  and was skipped otherwise, and `fips-tests` succeeded when `--matrix`
+  (`fips-gate.matrix`) lists a shard and was skipped otherwise;
+- the matrix lists each shard once, never `unit`, with its own partition
+  (none for `native`) and a budget above 60 and at most 90 minutes, and
+  holds `native` and the unit shard when `--everything`
+  (`fips-gate.everything`, default `true`);
+- every receipt names a selected shard and an attempt of this run up to
+  the current one, describes the tested source and run, and is the only
+  one for its shard and attempt;
+- each selected shard's latest attempt succeeded, with the crypto mode
+  for `native` and a nonempty census for a partition. A partial rerun
+  keeps an earlier attempt's success.
+
+It writes `summary.json` into the directory and prints each shard's
+seconds and attempt. Give the booleans as `--unit=<value>`.
+
 ### Commands that do not exist
 
 - There is no `onboard` or `offboard` command: a platform that deploys
@@ -742,6 +788,13 @@ passwords are never settings.
 | `bootstrap.directory` | `--directory` | `INFRAWEAVE_LAB_BOOTSTRAP_DIRECTORY` | a new private temporary directory | `bootstrap` |
 | `bootstrap.repo` | `--repo` | `INFRAWEAVE_LAB_BOOTSTRAP_REPO` | `weaveplatform/infraweave` | `bootstrap` |
 | `bootstrap.terraform` | `--terraform` | `INFRAWEAVE_LAB_BOOTSTRAP_TERRAFORM` | `terraform` on the `PATH` | `bootstrap` |
+| `fips-gate.directory` | `--directory` | `INFRAWEAVE_LAB_FIPS_GATE_DIRECTORY` | required | `fips-gate record`, `check` |
+| `fips-gate.shard` | `--shard` | `INFRAWEAVE_LAB_FIPS_GATE_SHARD` | required | `fips-gate record` |
+| `fips-gate.status` | `--status` | `INFRAWEAVE_LAB_FIPS_GATE_STATUS` | required | `fips-gate record` |
+| `fips-gate.started` | `--started` | `INFRAWEAVE_LAB_FIPS_GATE_STARTED` | required | `fips-gate record` |
+| `fips-gate.matrix` | `--matrix` | `INFRAWEAVE_LAB_FIPS_GATE_MATRIX` | required | `fips-gate check` |
+| `fips-gate.unit` | `--unit` | `INFRAWEAVE_LAB_FIPS_GATE_UNIT` | `true` | `fips-gate check` |
+| `fips-gate.everything` | `--everything` | `INFRAWEAVE_LAB_FIPS_GATE_EVERYTHING` | `true` | `fips-gate check` |
 
 A file that keeps a local deployment's settings:
 

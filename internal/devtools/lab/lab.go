@@ -1,6 +1,7 @@
 package lab
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -17,8 +19,10 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/app"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/bootstrap"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/drift"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/featuremap"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/fipsgate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/misses"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/password"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
@@ -64,12 +68,15 @@ type Config struct {
 	// Bootstrap holds bootstrap's settings: INFRAWEAVE_LAB_BOOTSTRAP_REPO
 	// sets bootstrap.repo.
 	Bootstrap bootstrap.Settings `mapstructure:"bootstrap"`
+	// FIPSGate holds the fips-gate commands' settings:
+	// INFRAWEAVE_LAB_FIPS_GATE_DIRECTORY sets fips-gate.directory.
+	FIPSGate fipsgate.Settings `mapstructure:"fips-gate"`
 }
 
 // sections are the commands whose flags are settings of the section of
 // the command's name: tunnel url's --session-directory is
 // tunnel.session-directory.
-var sections = []string{"tunnel", "app", "tls", "password", "maps", "misses", "bootstrap"}
+var sections = []string{"tunnel", "app", "tls", "password", "maps", "misses", "bootstrap", "fips-gate"}
 
 // Execute runs infraweave-lab with the process's arguments, cancelling the
 // command's context on an interrupt or SIGTERM, and returns its exit code.
@@ -111,7 +118,9 @@ func newRoot(t tools) *cobra.Command {
 			"  - prepares the VCS lab's fixtures: its tunnel, its GitHub App, its TLS fixture\n" +
 			"    and its password hashes (tunnel, app, tls, password);\n" +
 			"  - applies the one-time cloud roots and writes the GitHub environment secrets\n" +
-			"    their outputs feed (bootstrap).\n\n" +
+			"    their outputs feed (bootstrap);\n" +
+			"  - records each certified FIPS shard's execution and requires every selected\n" +
+			"    shard to pass (fips-gate).\n\n" +
 			"Every setting is a flag, an INFRAWEAVE_LAB_* environment variable or a key of the\n" +
 			"--config YAML file, in that order of precedence. Every command exits 0 when it\n" +
 			"succeeds and 1, printing \"infraweave-lab: <error>\" to standard error, when it\n" +
@@ -133,7 +142,8 @@ func newRoot(t tools) *cobra.Command {
 		RunE:          func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	root.PersistentFlags().String("config", "", "YAML file of settings: fips at the top, and the sections plan, run, tunnel,\n"+
-		"app, tls, password, maps, misses and bootstrap, whose keys are their commands' flag names.\n"+
+		"app, tls, password, maps, misses, bootstrap and fips-gate, whose keys are their commands'\n"+
+		"flag names.\n"+
 		"Values: the path of a YAML file. A key that names no setting fails the command.\n"+
 		"Default: none; the settings come from flags and INFRAWEAVE_LAB_* variables alone.\n"+
 		"When: to keep settings across commands, such as run.root and run.terraform for\n"+
@@ -154,8 +164,37 @@ func newRoot(t tools) *cobra.Command {
 		misses.NewCommand(section(func(c *Config) misses.Settings { return c.Misses })),
 		bootstrap.NewCommand(section(func(c *Config) bootstrap.Settings { return c.Bootstrap }),
 			bootstrap.DefaultTools(func() (string, error) { return repositoryRoot(t.dir) })),
+		newFIPSGate(t),
 	)
 	return root
+}
+
+// newFIPSGate returns fips-gate, reading the run's identity from t's
+// environment and the checkout's commit and tree from git in the
+// repository holding the working directory.
+func newFIPSGate(t tools) *cobra.Command {
+	root := func() (string, error) { return repositoryRoot(t.dir) }
+	return fipsgate.NewCommand(section(func(c *Config) fipsgate.Settings { return c.FIPSGate }), fipsgate.Tools{
+		Getenv: func(key string) string {
+			for _, kv := range slices.Backward(t.environ()) {
+				if k, v, ok := strings.Cut(kv, "="); ok && k == key {
+					return v
+				}
+			}
+			return ""
+		},
+		Git: func(ctx context.Context, args ...string) (string, error) {
+			dir, err := root()
+			if err != nil {
+				return "", err
+			}
+			var out bytes.Buffer
+			err = command.Run(ctx, t.commands, command.Spec{Path: t.git, Args: append([]string{"-C", dir}, args...), Stdout: &out, Bound: gitBound})
+			return out.String(), err //nolint:wrapcheck // command names the git query
+		},
+		Root: root,
+		Now:  time.Now,
+	})
 }
 
 // section returns a function that loads a command's settings and returns
