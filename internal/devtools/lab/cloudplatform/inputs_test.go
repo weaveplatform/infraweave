@@ -33,8 +33,18 @@ func TestUnitReadInputsValidatesPrivateWorkerFiles(t *testing.T) {
 	for _, tc := range []struct {
 		name, from, to, problem string
 		mode                    os.FileMode
+		withoutSetup            bool
 	}{
 		{name: "valid"},
+		{name: "valid with existing setup", withoutSetup: true},
+		{
+			name: "existing setup can share a preexisting Secret", from: `"credentials_ref":"lab-key"}]`,
+			to: `"credentials_ref":"lab-key"},{"mode":"Managed","capacity":1,"resource_name":"sibling","credentials_ref":"lab-key"}]`, withoutSetup: true,
+		},
+		{
+			name: "public pool can leave scope unset", from: `"credentials_ref":"lab-key"}]`,
+			to: `"credentials_ref":"lab-key"},{"mode":"Public","pool_id":"public-pool","capacity":1,"resource_name":"borrowed","credentials_ref":"public-key","account":null,"space":null}]`, withoutSetup: true,
+		},
 		{name: "shared file", mode: 0o644, problem: "private (0600)"},
 		{name: "too large", from: validInput, to: strings.Repeat(" ", inputLimit+1), problem: "64 KiB"},
 		{name: "duplicates", from: `"platform":{}`, to: `"platform":{},"platform":{}`, problem: "JSON object"},
@@ -53,17 +63,43 @@ func TestUnitReadInputsValidatesPrivateWorkerFiles(t *testing.T) {
 		{name: "bad cluster mode", from: `"create"`, to: `"adopt"`, problem: "create or existing"},
 		{name: "borrowed cluster needs ID", from: `"create"`, to: `"existing"`, problem: "existing_id is required"},
 		{name: "managed pool ownership", from: `"mode":"Managed"`, to: `"mode":"Managed","space":null`, problem: "Managed pool may not"},
+		{name: "managed pool ID", from: `"mode":"Managed"`, to: `"mode":"Managed","pool_id":"other"`, problem: "Managed pool may not", withoutSetup: true},
+		{name: "existing pool missing ID", from: `"mode":"Managed"`, to: `"mode":"Existing"`, problem: "requires pool_id", withoutSetup: true},
+		{name: "public pool account", from: `"mode":"Managed"`, to: `"mode":"Public","pool_id":"other","account":"account"`, problem: "Public pool may not", withoutSetup: true},
+		{name: "unknown pool mode", from: `"mode":"Managed"`, to: `"mode":"Unknown"`, problem: "pool mode must be", withoutSetup: true},
+		{name: "missing pool resource name", from: `"resource_name":"lab",`, problem: "distinct Kubernetes resource names", withoutSetup: true},
+		{name: "invalid pool Secret name", from: `"credentials_ref":"lab-key"`, to: `"credentials_ref":"broken/ref"`, problem: "valid Secret name", withoutSetup: true},
 		{name: "over capacity", from: `"capacity":2`, to: `"capacity":5`, problem: "capacity exceeds"},
 		{name: "capacity must be an integer", from: `"capacity":2`, to: `"capacity":1.5`, problem: "explicit capacity"},
 		{name: "setup needs namespace", from: `"setup_owned":true`, to: `"setup_owned":null`, problem: "setup_owned"},
+		{
+			name: "existing setup needs namespace", from: `"name":"lab-workers","setup_owned":true`, to: `"name":"kube-system","setup_owned":false`,
+			problem: "inputs.deployment.namespace", withoutSetup: true,
+		},
 		{name: "setup needs controller", from: `"management_credentials_ref":{"name":"controller","id_key":"key-id","secret_key":"key-secret"},`, problem: "controller Secret is required"},
+		{
+			name: "existing setup needs controller", from: `"management_credentials_ref":{"name":"controller","id_key":"key-id","secret_key":"key-secret"},`,
+			problem: "controller Secret is required", withoutSetup: true,
+		},
 		{name: "bad controller fields", from: `"secret_key":"key-secret"`, to: `"secret_key":"key-id"`, problem: "invalid worker controller Secret"},
 		{name: "Secret name collision", from: `"credentials_ref":"lab-key"`, to: `"credentials_ref":"controller"`, problem: "distinct and valid Secret names"},
-		{name: "borrowed pool needs credentials", from: `"Managed"`, to: `"Public"`, problem: "Existing and Public"},
+		{
+			name: "borrowed pool needs credentials", from: `"credentials_ref":"lab-key"}]`,
+			to:      `"credentials_ref":"lab-key"},{"mode":"Public","pool_id":"borrowed","capacity":1,"resource_name":"borrowed","credentials_ref":"borrowed-key"}]`,
+			problem: "Existing and Public",
+		},
+		{
+			name: "duplicate pool name", from: `"credentials_ref":"lab-key"}]`,
+			to:      `"credentials_ref":"lab-key"},{"mode":"Managed","capacity":1,"resource_name":"lab","credentials_ref":"second-key"}]`,
+			problem: "distinct Kubernetes resource names", withoutSetup: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			raw := validInput
+			if tc.withoutSetup {
+				raw = strings.Replace(raw, ",\n  \"setup\":{}", "", 1)
+			}
 			if tc.from != "" {
 				raw = strings.Replace(raw, tc.from, tc.to, 1)
 			}
@@ -82,7 +118,7 @@ func TestUnitReadInputsValidatesPrivateWorkerFiles(t *testing.T) {
 				}
 				return
 			}
-			if err != nil || in.Identifiers["account"] != "123456" || in.Platform == nil || in.ClusterRequest.Name != "lab-workers" {
+			if err != nil || in.Identifiers["account"] != "123456" || in.Platform == nil || in.ClusterRequest.Name != "lab-workers" || in.Setup == tc.withoutSetup {
 				t.Fatalf("valid worker inputs: %+v, %v", in, err)
 			}
 			in, err = readInputs("demo", path, identifiers, false, 4)
@@ -120,7 +156,7 @@ func TestUnitWorkerSetupChecksDelegatedCredentialsBeforeProvisioning(t *testing.
 				}
 			}
 			document := strings.Replace(validInput, `"credentials_ref":"lab-key"}]`,
-				`"credentials_ref":"lab-key"},{"mode":"Existing","capacity":1,"resource_name":"delegated","credentials_ref":"delegated-key"}]`, 1)
+				`"credentials_ref":"lab-key"},{"mode":"Existing","pool_id":"existing-pool","capacity":1,"resource_name":"delegated","credentials_ref":"delegated-key"}]`, 1)
 			document = strings.Replace(document, `"setup":{}`, fmt.Sprintf(`"setup":{"pool_credentials":{"delegated":%q}}`, credentials), 1)
 			path := filepath.Join(dir, "inputs.json")
 			if err := os.WriteFile(path, []byte(document), 0o600); err != nil {

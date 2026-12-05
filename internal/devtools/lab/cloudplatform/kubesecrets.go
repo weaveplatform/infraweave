@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 
+	"k8s.io/apimachinery/pkg/util/validation"
+
 	"github.com/weaveplatform/infraweave/test/lab/evidence"
 )
 
@@ -39,8 +41,11 @@ func workerSecrets(in Inputs, controllerFile string) (namespaceInput, []kubeSecr
 	if json.Unmarshal(in.Deployment["pools"], &pools) != nil || len(pools) == 0 {
 		return namespaceInput{}, nil, fmt.Errorf("%w: setup needs the deployment's pools", ErrInputs)
 	}
-	ns, ref, err := setupReferences(in.Deployment, pools)
+	ns, ref, err := workerReferences(in.Deployment, pools)
 	if err != nil {
+		return ns, nil, err
+	}
+	if err := checkSetupSecretNames(ref, pools); err != nil {
 		return ns, nil, err
 	}
 	secrets := make([]kubeSecret, 0, len(pools)+1)
@@ -61,10 +66,10 @@ func workerSecrets(in Inputs, controllerFile string) (namespaceInput, []kubeSecr
 	return ns, secrets, nil
 }
 
-func setupReferences(deployment Variables, pools []poolInput) (namespaceInput, *controllerReference, error) {
+func workerReferences(deployment Variables, pools []poolInput) (namespaceInput, *controllerReference, error) {
 	var ns namespaceInput
 	if json.Unmarshal(deployment["namespace"], &ns) != nil || ns.Owned == nil || !workerNamespace(ns.Name) {
-		return ns, nil, fmt.Errorf("%w: inputs.setup needs inputs.deployment.namespace with a name and setup_owned", ErrInputs)
+		return ns, nil, fmt.Errorf("%w: inputs.deployment.namespace needs a name and setup_owned", ErrInputs)
 	}
 	var ref *controllerReference
 	if raw := deployment["management_credentials_ref"]; raw != nil && json.Unmarshal(raw, &ref) != nil {
@@ -73,20 +78,28 @@ func setupReferences(deployment Variables, pools []poolInput) (namespaceInput, *
 	if (ref != nil) != slices.ContainsFunc(pools, func(p poolInput) bool { return p.Mode == "Managed" }) {
 		return ns, nil, fmt.Errorf("%w: a controller Secret is required only for managed pools", ErrInputs)
 	}
+	if ref != nil && (len(validation.IsDNS1123Subdomain(ref.Name)) != 0 || !secretDataKey.MatchString(ref.IDKey) ||
+		!secretDataKey.MatchString(ref.SecretKey) || ref.IDKey == ref.SecretKey) {
+		return ns, nil, fmt.Errorf("%w: invalid worker controller Secret name or field", ErrInputs)
+	}
+	return ns, ref, nil
+}
+
+func checkSetupSecretNames(ref *controllerReference, pools []poolInput) error {
 	names := make(map[string]bool, len(pools)+1)
 	if ref != nil {
-		if !dnsLabel.MatchString(ref.Name) || !secretDataKey.MatchString(ref.IDKey) || !secretDataKey.MatchString(ref.SecretKey) || ref.IDKey == ref.SecretKey {
-			return ns, nil, fmt.Errorf("%w: invalid worker controller Secret name or field", ErrInputs)
+		if !dnsLabel.MatchString(ref.Name) {
+			return fmt.Errorf("%w: setup needs a controller Secret name that is a DNS label", ErrInputs)
 		}
 		names[ref.Name] = true
 	}
 	for _, pool := range pools {
 		if !dnsLabel.MatchString(pool.CredentialsRef) || names[pool.CredentialsRef] {
-			return ns, nil, fmt.Errorf("%w: setup needs distinct and valid Secret names", ErrInputs)
+			return fmt.Errorf("%w: setup needs distinct and valid Secret names", ErrInputs)
 		}
 		names[pool.CredentialsRef] = true
 	}
-	return ns, ref, nil
+	return nil
 }
 
 func workerNamespace(name string) bool {

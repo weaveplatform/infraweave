@@ -88,9 +88,10 @@ link to the private load balancer. Azure Container Apps and Google Cloud
 Run use their provider-assigned hostnames.
 The lab supplies ownership, the server image, its operator keys, the public
 Dex issuer, and the deployment inputs that reference the onboarded server
-and published worker artifacts. With a `setup` object, preflight checks the
-namespace, Secret references and private credential files for delegated pools.
-The lab prepares the namespace and Secrets after the cluster is ready. See the input
+and published worker artifacts. Preflight checks the namespace, pool identities
+and Secret references. With a `setup` object, it also checks private credential
+files for delegated pools, then prepares the namespace and Secrets after the
+cluster is ready. See the input
 examples in [AWS](../../test/terraform/cloud/workers/aws/README.md),
 [Azure](../../test/terraform/cloud/workers/azure/README.md), and
 [Google Cloud](../../test/terraform/cloud/workers/google/README.md).

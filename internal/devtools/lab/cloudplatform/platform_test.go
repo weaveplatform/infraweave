@@ -79,7 +79,10 @@ func TestUnitWorkerPreflightAdmitsOnlyTheRecordedRun(t *testing.T) {
 				capacity = "1"
 			}
 			document := `{"cloud":{"provider":"aws","identifiers":{"region":"eu-north-1"}},"cluster":{},"platform":{},
-                "deployment":{"cluster":{"name":"lab-workers","mode":"create"},"pools":[{"mode":"Managed","capacity":` + capacity + `}]}}`
+                "deployment":{"cluster":{"name":"lab-workers","mode":"create"},
+                "namespace":{"name":"lab-workers","setup_owned":false},
+                "management_credentials_ref":{"name":"controller","id_key":"key-id","secret_key":"key-secret"},
+                "pools":[{"mode":"Managed","capacity":` + capacity + `,"resource_name":"lab","credentials_ref":"lab-key"}]}}`
 			if err := os.WriteFile(input, []byte(document), 0o600); err != nil {
 				t.Fatal(err)
 			}

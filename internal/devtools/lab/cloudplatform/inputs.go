@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+
+	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 const inputLimit = 64 << 10
@@ -205,14 +207,26 @@ func readDeployment(in *Inputs, capacity int, setup json.RawMessage) error {
 	if err := validatePools(pools, capacity); err != nil {
 		return err
 	}
+	_, controller, err := workerReferences(in.Deployment, pools)
+	if err != nil {
+		return err
+	}
 	if setup != nil {
-		return readSetup(in, setup, pools)
+		return readSetup(in, setup, pools, controller)
 	}
 	return nil
 }
 
 func validatePools(pools []poolInput, capacity int) error {
+	names := make(map[string]bool, len(pools))
 	for _, p := range pools {
+		if len(validation.IsDNS1123Subdomain(p.Name)) != 0 || names[p.Name] {
+			return fmt.Errorf("%w: inputs.deployment.pools needs distinct Kubernetes resource names", ErrInputs)
+		}
+		names[p.Name] = true
+		if len(validation.IsDNS1123Subdomain(p.CredentialsRef)) != 0 {
+			return fmt.Errorf("%w: a pool's credentials_ref must be a valid Secret name", ErrInputs)
+		}
 		if p.Capacity == nil || *p.Capacity < 0 {
 			return fmt.Errorf("%w: inputs.deployment.pools must list pools with explicit capacity", ErrInputs)
 		}
@@ -220,14 +234,26 @@ func validatePools(pools []poolInput, capacity int) error {
 			return fmt.Errorf("%w: requested pool capacity exceeds the suite bound", ErrInputs)
 		}
 		capacity -= *p.Capacity
-		if p.Mode == "Managed" && (p.Account != nil || p.Space != nil) {
-			return fmt.Errorf("%w: a Managed pool may not set account or space", ErrInputs)
+		switch p.Mode {
+		case "Managed":
+			if p.PoolID != nil || p.Account != nil || p.Space != nil {
+				return fmt.Errorf("%w: a Managed pool may not set account, space or pool_id", ErrInputs)
+			}
+		case "Existing", "Public":
+			if p.PoolID == nil || *p.PoolID == "" {
+				return fmt.Errorf("%w: an Existing or Public pool requires pool_id", ErrInputs)
+			}
+			if p.Mode == "Public" && (p.Account != nil && string(p.Account) != "null" || p.Space != nil && string(p.Space) != "null") {
+				return fmt.Errorf("%w: a Public pool may not set account or space", ErrInputs)
+			}
+		default:
+			return fmt.Errorf("%w: pool mode must be Managed, Existing or Public", ErrInputs)
 		}
 	}
 	return nil
 }
 
-func readSetup(in *Inputs, raw json.RawMessage, pools []poolInput) error {
+func readSetup(in *Inputs, raw json.RawMessage, pools []poolInput, controller *controllerReference) error {
 	var setup *struct {
 		PoolCredentials map[string]string `json:"pool_credentials"` //nolint:tagliatelle // cloud input key
 	}
@@ -236,12 +262,8 @@ func readSetup(in *Inputs, raw json.RawMessage, pools []poolInput) error {
 	}
 	borrowed := make(map[string]bool)
 	for _, p := range pools {
-		switch p.Mode {
-		case "Existing", "Public":
+		if p.Mode != "Managed" {
 			borrowed[p.Name] = true
-		case "Managed":
-		default:
-			return fmt.Errorf("%w: unknown pool mode", ErrInputs)
 		}
 	}
 	if len(borrowed) != len(setup.PoolCredentials) {
@@ -255,7 +277,7 @@ func readSetup(in *Inputs, raw json.RawMessage, pools []poolInput) error {
 			return err
 		}
 	}
-	if _, _, err := setupReferences(in.Deployment, pools); err != nil {
+	if err := checkSetupSecretNames(controller, pools); err != nil {
 		return err
 	}
 	in.PoolCredentials = setup.PoolCredentials

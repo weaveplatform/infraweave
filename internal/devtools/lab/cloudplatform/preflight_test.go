@@ -210,7 +210,9 @@ func workerInputs(t *testing.T) map[string]string {
   "cloud":{"provider":%q,"identifiers":%s},
   "cluster":{},"platform":{},
   "deployment":{"cluster":{"mode":"existing","name":"lab-workers","existing_id":%q},
-  "pools":[{"mode":"Managed","capacity":2}]}
+  "namespace":{"name":"lab-workers","setup_owned":false},
+  "management_credentials_ref":{"name":"controller","id_key":"key-id","secret_key":"key-secret"},
+  "pools":[{"mode":"Managed","capacity":2,"resource_name":"lab","credentials_ref":"lab-key"}]}
 }`
 	paths := make(map[string]string)
 	for _, fixture := range []struct{ cloud, identifiers, cluster string }{
