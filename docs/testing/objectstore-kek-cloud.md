@@ -28,6 +28,12 @@ cloud under `failure-cloud`. Enable `force-failure` on `objectstore-cloud`.
 The selected job fails after Terraform provisions its fixture. Cleanup
 still runs and publishes its readback alongside the failed result.
 
+To verify missing credentials, select a cloud under `missing-config-cloud`.
+The workflow checks only that cloud and fails before installing tooling or
+authenticating. Its log names the missing `LAB_FIXTURE_CONFIG_<CLOUD>`.
+The check uses the existing environment approval and leaves its stored
+secrets in place.
+
 ## Selection
 
 | Where | What runs |
@@ -35,6 +41,7 @@ still runs and publishes its readback alongside the failed result.
 | Pull request | never: pull requests run the contracts on RustFS, fake-gcs-server, Azurite, moto and Vault, and the Google and Azure KMS cases on recorded HTTP fixtures |
 | Push to `main`, nightly | nothing |
 | Weekly when changed, release, dispatch | `objectstore-cloud` and `kek-cloud` on all three clouds, approved |
+| Dispatch with a missing-config check | the selected cloud's credential check, approved |
 
 ## Platform and prerequisites
 

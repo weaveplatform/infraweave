@@ -12,6 +12,11 @@ on:
         type: choice
         options: [aws, azure, google]
         default: aws
+      missing-config-cloud:
+        description: Withhold this cloud's config to exercise preflight without provisioning
+        type: choice
+        options: [none, aws, azure, google]
+        default: none
 
 permissions:
   contents: read
@@ -27,3 +32,4 @@ jobs:
     with:
       suite: objectstore-cloud
       failure_cloud: ${{ inputs.force-failure && (inputs.failure-cloud || 'aws') || '' }}
+      missing_config_cloud: ${{ inputs.missing-config-cloud != 'none' && inputs.missing-config-cloud || '' }}

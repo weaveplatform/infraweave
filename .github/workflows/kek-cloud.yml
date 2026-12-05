@@ -8,6 +8,11 @@ on:
         type: choice
         options: [none, aws, azure, google]
         default: none
+      missing-config-cloud:
+        description: Withhold this cloud's config to exercise preflight without provisioning
+        type: choice
+        options: [none, aws, azure, google]
+        default: none
 
 permissions:
   contents: read
@@ -23,3 +28,4 @@ jobs:
     with:
       suite: kek-cloud
       failure_cloud: ${{ inputs.failure-cloud != 'none' && inputs.failure-cloud || '' }}
+      missing_config_cloud: ${{ inputs.missing-config-cloud != 'none' && inputs.missing-config-cloud || '' }}

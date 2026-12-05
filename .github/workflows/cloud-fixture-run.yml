@@ -12,6 +12,9 @@ on:
       failure_cloud:
         type: string
         default: ''
+      missing_config_cloud:
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -23,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cloud: [aws, azure, google]
+        cloud: ${{ inputs.missing_config_cloud != '' && fromJSON(format('["{0}"]', inputs.missing_config_cloud)) || fromJSON('["aws","azure","google"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 100
     environment: ${{ inputs.suite }}
@@ -41,6 +44,20 @@ jobs:
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: audit
+
+      - name: Check required fixture secrets
+        env:
+          CONFIG: ${{ inputs.missing_config_cloud != matrix.cloud && secrets[format('LAB_FIXTURE_CONFIG_{0}', matrix.cloud)] || '' }}
+          STATE_ROLE: ${{ secrets.LAB_FIXTURE_RUN_STATE_ROLE }}
+        run: |
+          set -euo pipefail
+          missing=()
+          if [ -z "$CONFIG" ]; then missing+=("LAB_FIXTURE_CONFIG_${CLOUD^^}"); fi
+          if [ -z "$STATE_ROLE" ]; then missing+=(LAB_FIXTURE_RUN_STATE_ROLE); fi
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::$SUITE $CLOUD is missing ${missing[*]}"
+            exit 1
+          fi
 
       - name: Check Out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -76,14 +93,9 @@ jobs:
         id: config
         env:
           CONFIG: ${{ secrets[format('LAB_FIXTURE_CONFIG_{0}', matrix.cloud)] }}
-          STATE_ROLE: ${{ secrets.LAB_FIXTURE_RUN_STATE_ROLE }}
         run: |
           set -euo pipefail
           umask 077
-          if [ -z "$CONFIG" ] || [ -z "$STATE_ROLE" ]; then
-            echo "::error::$SUITE needs LAB_FIXTURE_CONFIG_$CLOUD and LAB_FIXTURE_RUN_STATE_ROLE"
-            exit 1
-          fi
           config="$RUNNER_TEMP/cloud-fixture-config.json"
           printf '%s\n' "$CONFIG" > "$config"
           jq -e 'type == "object" and (.identifiers | type == "object") and (.variables | type == "object")' "$config" >/dev/null
@@ -310,7 +322,7 @@ jobs:
           retention-days: 14
 
       - name: Open or update the cloud's issue
-        if: ${{ failure() }}
+        if: ${{ failure() && inputs.missing_config_cloud == '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
