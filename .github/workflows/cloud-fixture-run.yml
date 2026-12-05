@@ -28,6 +28,7 @@ jobs:
       matrix:
         cloud: ${{ inputs.missing_config_cloud != '' && fromJSON(format('["{0}"]', inputs.missing_config_cloud)) || fromJSON('["aws","azure","google"]') }}
     runs-on: ubuntu-latest
+    # Reserve time to verify teardown and upload evidence after the test stops.
     timeout-minutes: 100
     environment: ${{ inputs.suite }}
     permissions:
@@ -40,6 +41,11 @@ jobs:
       SUITE: ${{ inputs.suite }}
       REVISION: ${{ inputs.candidate || github.sha }}
     steps:
+      - name: Record the fixture execution deadline
+        id: deadline
+        # Leave the final 30 minutes for teardown and evidence upload.
+        run: echo "work_ends=$(($(date +%s) + 70 * 60))" >> "$GITHUB_OUTPUT"
+
       - name: Harden Runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
@@ -250,6 +256,7 @@ jobs:
           GOOGLE_SECOND: ${{ steps.google-second.outputs.credentials_file_path }}
           AZURE_CLIENT: ${{ steps.config.outputs.provisioner }}
           AZURE_TENANT: ${{ steps.config.outputs.tenant }}
+          WORK_ENDS: ${{ steps.deadline.outputs.work_ends }}
         run: |
           set -euo pipefail
           umask 077
@@ -287,8 +294,14 @@ jobs:
               '{identifiers,variables,identities:{tester:$tester}}' "$config" > "$input"
           fi
           owner=$(printf '%s/%s/%s/%s/%s' "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$SUITE" "$CLOUD" | sha256sum | cut -c1-32)
+          remaining=$((WORK_ENDS - $(date +%s)))
+          if [ "$remaining" -le 0 ]; then
+            echo '::error::Fixture setup exhausted the execution budget before any resources were provisioned'
+            exit 1
+          fi
           echo "Cloud fixture owner: iw-lab-$owner" >> "$GITHUB_STEP_SUMMARY"
-          "$RUNNER_TEMP/infraweave-lab" run "$SUITE" --cloud "$CLOUD" \
+          # Interrupt the lab so it can stop its children and finish teardown.
+          timeout --foreground --signal=INT "${remaining}s" "$RUNNER_TEMP/infraweave-lab" run "$SUITE" --cloud "$CLOUD" \
             --cloud-inputs "$CLOUD=$input" --state-profile fixture-state \
             --owner "iw-lab-$owner" --directory "$RUNNER_TEMP/fixture-run"
 

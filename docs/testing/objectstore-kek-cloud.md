@@ -125,8 +125,10 @@ logical key metadata when Terraform schedules its versions for
 destruction.
 
 The lab retires the private recovery records after that proof. The
-workflow retries teardown after a failure or cancellation if the run's
-receipt is still available on the runner. Recover after runner loss
+workflow stops fixture execution with 30 minutes left in the job for
+teardown and evidence upload. It retries teardown after a failure or
+cancellation if the run's receipt is still available on the runner.
+Recover after runner loss
 from the original checkout with `infraweave-lab down
 --owner <owner> --directory <new-or-empty-directory>`. Use the original
 state bucket and the provisioner identity for the selected cloud. The lab
