@@ -29,6 +29,7 @@ import (
 type fixtureProvider interface {
 	cloudplatform.ReadbackProvider
 	cloudplatform.Provider
+	ValidFixtureCredential(ref string) bool
 }
 
 func (t tools) fixtureProviders() map[string]fixtureProvider {
@@ -68,7 +69,11 @@ func (t tools) runFixture(cmd *cobra.Command, c *Config, selected suite.Suite) e
 	if !ok {
 		return fmt.Errorf("%w: %s has no checks for %s", ErrRun, name, cloud)
 	}
-	in, err := cloudplatform.ReadFixtureInputs(input, cloud, t.fixtureProviders()[cloud].Identifiers(), checks.Identities)
+	provider := t.fixtureProviders()[cloud]
+	if provider == nil {
+		return fmt.Errorf("%w: no fixture provider registered for %s", ErrRun, cloud)
+	}
+	in, err := cloudplatform.ReadFixtureInputs(input, cloud, provider.Identifiers(), checks.Identities, provider.ValidFixtureCredential)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrRun, err)
 	}

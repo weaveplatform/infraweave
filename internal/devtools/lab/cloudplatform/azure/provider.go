@@ -31,6 +31,11 @@ func (Provider) Identifiers() map[string]*regexp.Regexp {
 	return map[string]*regexp.Regexp{"tenant_id": id, "subscription_id": id, "location": location, "resource_group_name": resourceGroup}
 }
 
+// ValidFixtureCredential checks the test identity's private Azure CLI directory.
+func (Provider) ValidFixtureCredential(ref string) bool {
+	return cloudcli.PrivateCredentialPath(ref, true)
+}
+
 // ClusterCredential obtains an Entra token for AKS from the Azure CLI login.
 func (Provider) ClusterCredential(_ map[string]string, _ string) kube.Credential {
 	// ref: https://learn.microsoft.com/en-us/azure/aks/kubelogin-authentication

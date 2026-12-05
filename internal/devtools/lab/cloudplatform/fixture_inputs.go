@@ -3,8 +3,6 @@ package cloudplatform
 import (
 	jsonv2 "encoding/json/v2"
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -19,8 +17,12 @@ type FixtureInputs struct {
 }
 
 // ReadFixtureInputs requires the exact cloud identifiers and one distinct
-// credential reference for every identity in the test plan.
-func ReadFixtureInputs(path, cloud string, required map[string]*regexp.Regexp, identities []string) (FixtureInputs, error) {
+// credential reference for every identity in the test plan. The provider
+// validates the format of its own credential references.
+func ReadFixtureInputs(path, cloud string, required map[string]*regexp.Regexp, identities []string, validCredential func(string) bool) (FixtureInputs, error) {
+	if validCredential == nil {
+		return FixtureInputs{}, fmt.Errorf("%w: no credential validator for %s", ErrInputs, cloud)
+	}
 	raw, err := readInputFile(path)
 	if err != nil {
 		return FixtureInputs{}, err
@@ -44,27 +46,10 @@ func ReadFixtureInputs(path, cloud string, required map[string]*regexp.Regexp, i
 	var refs []string
 	for _, identity := range identities {
 		ref := doc.Identities[identity]
-		if !testCredentialRef(cloud, ref) || slices.Contains(refs, ref) {
+		if ref == "" || strings.ContainsAny(ref, "\x00\r\n") || !validCredential(ref) || slices.Contains(refs, ref) {
 			return FixtureInputs{}, fmt.Errorf("%w: provide a distinct %s credential reference for %s", ErrInputs, cloud, identity)
 		}
 		refs = append(refs, ref)
 	}
 	return doc, nil
-}
-
-func testCredentialRef(cloud, ref string) bool {
-	if strings.ContainsAny(ref, "\x00\r\n") || ref == "" {
-		return false
-	}
-	if cloud == "aws" {
-		return regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`).MatchString(ref)
-	}
-	if !filepath.IsAbs(ref) {
-		return false
-	}
-	info, err := os.Lstat(ref)
-	if err != nil || info.Mode().Perm()&0o077 != 0 {
-		return false
-	}
-	return cloud == "google" && info.Mode().IsRegular() || cloud == "azure" && info.IsDir()
 }

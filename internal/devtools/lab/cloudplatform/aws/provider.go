@@ -20,12 +20,16 @@ var _ cloudplatform.Provider = Provider{}
 var (
 	accountID = regexp.MustCompile(`^[0-9]{12}$`)
 	region    = regexp.MustCompile(`^[a-z]{2}(-[a-z]+)+-[0-9]$`)
+	profile   = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
 )
 
 // Identifiers returns the required AWS identifiers and their syntax.
 func (Provider) Identifiers() map[string]*regexp.Regexp {
 	return map[string]*regexp.Regexp{"account_id": accountID, "region": region}
 }
+
+// ValidFixtureCredential accepts a named AWS CLI profile.
+func (Provider) ValidFixtureCredential(ref string) bool { return profile.MatchString(ref) }
 
 // ClusterCredential uses the current AWS identity for each EKS token.
 func (Provider) ClusterCredential(ids map[string]string, cluster string) kube.Credential {
@@ -40,7 +44,7 @@ func (p Provider) CheckIdentity(ctx context.Context, ids map[string]string) erro
 	var reply struct {
 		Account string `json:"Account"` //nolint:tagliatelle // AWS CLI key
 	}
-	if err := p.read(ctx, &reply, "sts", "get-caller-identity"); err != nil {
+	if err := p.read(ctx, &reply, "sts", "get-caller-identity", "--region", ids["region"]); err != nil {
 		return err
 	}
 	if reply.Account == "" || reply.Account != ids["account_id"] {

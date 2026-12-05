@@ -26,6 +26,11 @@ func (Provider) Identifiers() map[string]*regexp.Regexp {
 	return map[string]*regexp.Regexp{"project_id": projectID, "project_number": projectNumber, "location": location}
 }
 
+// ValidFixtureCredential checks the test identity's private ADC file.
+func (Provider) ValidFixtureCredential(ref string) bool {
+	return cloudcli.PrivateCredentialPath(ref, false)
+}
+
 // ClusterCredential uses the GKE exec plugin with the cluster's CA and URL.
 func (Provider) ClusterCredential(_ map[string]string, _ string) kube.Credential {
 	return kube.Credential{Command: "gke-gcloud-auth-plugin", ProvideClusterInfo: true}
