@@ -237,8 +237,8 @@ func validateOutput(j *journal.Deployment, cloud string, name Stage, raw json.Ra
 		}
 		if name == Deployment && len(entry.Setup) != 0 {
 			var setup setupRecord
-			if jsonv2.Unmarshal(entry.Setup, &setup, jsonv2.RejectUnknownMembers(true)) != nil || setup.Status != "applied" ||
-				setup.NamespaceUID == "" || out.Namespace.UID != setup.NamespaceUID || out.Namespace.Name != setup.Namespace ||
+			if jsonv2.Unmarshal(entry.Setup, &setup, jsonv2.RejectUnknownMembers(true)) != nil || !validSetup(setup) ||
+				setup.Status != "applied" && setup.Status != namespaceObserved || out.Namespace.UID != setup.NamespaceUID || out.Namespace.Name != setup.Namespace ||
 				out.Namespace.Owned == nil || *out.Namespace.Owned != setup.NamespaceOwned {
 				return out, fmt.Errorf("%w: hosting namespace does not match the Kubernetes setup checkpoint", ErrStage)
 			}

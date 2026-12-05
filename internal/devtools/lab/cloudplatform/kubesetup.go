@@ -34,9 +34,11 @@ type setupObject struct {
 	UID  string `json:"uid,omitempty"`
 }
 
-// Setup waits for a cluster's authenticated API, then prepares the namespace
-// and Secrets the worker deployment references. The returned kubeconfig
-// contains only its CA, endpoint and credential command.
+const namespaceObserved = "observed"
+
+// Setup waits for a cluster's authenticated API and records the namespace UID.
+// When requested, it also prepares the namespace and Secrets. The returned
+// kubeconfig contains only the CA, endpoint and credential command.
 func (w WorkerStages) Setup(ctx context.Context, cloud string, provider ClusterAccess, in Inputs, controllerFile string, readiness time.Duration) (string, error) {
 	j, _, err := w.State.LoadJournal(ctx)
 	if err != nil {
@@ -52,14 +54,22 @@ func (w WorkerStages) Setup(ctx context.Context, cloud string, provider ClusterA
 	if err := k.WaitAPI(ctx, readiness); err != nil {
 		return "", fmt.Errorf("%s cluster readiness: %w", cloud, err)
 	}
+	checkpoint := func(record setupRecord) error { return w.recordSetup(ctx, cloud, record) }
 	if !in.Setup {
+		ns, err := readWorkerNamespace(in.Deployment["namespace"])
+		if err != nil {
+			return "", err
+		}
+		record := setupRecord{Namespace: ns.Name, NamespaceOwned: *ns.Owned, Status: namespaceObserved}
+		if err := ensureNamespace(ctx, k, j.Ownership(), &record, checkpoint); err != nil {
+			return "", fmt.Errorf("%s existing worker namespace: %w", cloud, err)
+		}
 		return k.Kubeconfig, nil
 	}
 	ns, secrets, err := workerSecrets(in, controllerFile)
 	if err != nil {
 		return "", err
 	}
-	checkpoint := func(record setupRecord) error { return w.recordSetup(ctx, cloud, record) }
 	if err := applySetup(ctx, k, j.Ownership(), ns, secrets, checkpoint); err != nil {
 		return "", fmt.Errorf("%s Kubernetes setup: %w", cloud, err)
 	}
@@ -84,7 +94,7 @@ func (w WorkerStages) RemoveSetup(ctx context.Context, cloud string, provider Cl
 	if jsonv2.Unmarshal(entry.Setup, &record, jsonv2.RejectUnknownMembers(true)) != nil || !validSetup(record) {
 		return fmt.Errorf("%w: invalid Kubernetes cleanup record", ErrStage)
 	}
-	if record.Status == "removed" {
+	if record.Status == "removed" || record.Status == namespaceObserved {
 		return nil
 	}
 	k, err := w.kubeClient(ctx, j, cloud, provider)
@@ -112,8 +122,14 @@ func (w WorkerStages) RemoveSetup(ctx context.Context, cloud string, provider Cl
 }
 
 func validSetup(record setupRecord) bool {
+	if !workerNamespace(record.Namespace) {
+		return false
+	}
+	if record.Status == namespaceObserved {
+		return record.NamespaceUID != "" && len(record.Secrets) == 0
+	}
 	// An interrupted create can leave only its intent. Completed setup records every UID.
-	if !workerNamespace(record.Namespace) || record.Status != "applying" && record.Status != "applied" && record.Status != "removed" ||
+	if record.Status != "applying" && record.Status != "applied" && record.Status != "removed" ||
 		(!record.NamespaceOwned || record.Status == "applied") && record.NamespaceUID == "" {
 		return false
 	}
@@ -212,6 +228,9 @@ func ensureNamespace(ctx context.Context, k *kube.Kubectl, ownership journal.Own
 		}
 		record.NamespaceUID = current.UID
 		return checkpoint(*record)
+	}
+	if record.Status == namespaceObserved {
+		return fmt.Errorf("%w: the manually prepared namespace is absent", ErrStage)
 	}
 	if !record.NamespaceOwned {
 		return fmt.Errorf("%w: delegated namespace is absent", ErrStage)

@@ -67,9 +67,9 @@ func workerSecrets(in Inputs, controllerFile string) (namespaceInput, []kubeSecr
 }
 
 func workerReferences(deployment Variables, pools []poolInput) (namespaceInput, *controllerReference, error) {
-	var ns namespaceInput
-	if json.Unmarshal(deployment["namespace"], &ns) != nil || ns.Owned == nil || !workerNamespace(ns.Name) {
-		return ns, nil, fmt.Errorf("%w: inputs.deployment.namespace needs a name and setup_owned", ErrInputs)
+	ns, err := readWorkerNamespace(deployment["namespace"])
+	if err != nil {
+		return ns, nil, err
 	}
 	var ref *controllerReference
 	if raw := deployment["management_credentials_ref"]; raw != nil && json.Unmarshal(raw, &ref) != nil {
@@ -83,6 +83,14 @@ func workerReferences(deployment Variables, pools []poolInput) (namespaceInput, 
 		return ns, nil, fmt.Errorf("%w: invalid worker controller Secret name or field", ErrInputs)
 	}
 	return ns, ref, nil
+}
+
+func readWorkerNamespace(raw json.RawMessage) (namespaceInput, error) {
+	var ns namespaceInput
+	if json.Unmarshal(raw, &ns) != nil || ns.Owned == nil || !workerNamespace(ns.Name) {
+		return ns, fmt.Errorf("%w: inputs.deployment.namespace needs a name and setup_owned", ErrInputs)
+	}
+	return ns, nil
 }
 
 func checkSetupSecretNames(ref *controllerReference, pools []poolInput) error {

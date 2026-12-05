@@ -91,7 +91,10 @@ Dex issuer, and the deployment inputs that reference the onboarded server
 and published worker artifacts. Preflight checks the namespace, pool identities
 and Secret references. With a `setup` object, it also checks private credential
 files for delegated pools, then prepares the namespace and Secrets after the
-cluster is ready. See the input
+cluster is ready. The lab records the namespace UID before deploying the
+workers and requires the same UID in the deployment output. For a manually
+prepared namespace, the lab reads its metadata and leaves cleanup of the
+namespace and its Secrets to the operator who prepared them. See the input
 examples in [AWS](../../test/terraform/cloud/workers/aws/README.md),
 [Azure](../../test/terraform/cloud/workers/azure/README.md), and
 [Google Cloud](../../test/terraform/cloud/workers/google/README.md).

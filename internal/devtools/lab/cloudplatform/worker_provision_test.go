@@ -26,17 +26,21 @@ import (
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
-func TestUnitWorkerProvisioningAttachesOnlyTheNamespaceItPrepared(t *testing.T) {
+func TestUnitWorkerProvisioningAttachesOnlyTheRecordedNamespace(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("cloud workflows use POSIX private file modes")
 	}
 	for _, tc := range []struct {
 		name, reportedNamespaceUID string
+		prepare                    bool
 	}{
-		{"prepared namespace", "prepared-namespace"},
-		{"replaced namespace", "replacement-namespace"},
+		{name: "lab-prepared namespace", reportedNamespaceUID: "prepared-namespace", prepare: true},
+		{name: "replaced lab-prepared namespace", reportedNamespaceUID: "replacement-namespace", prepare: true},
+		{name: "manually prepared namespace", reportedNamespaceUID: "prepared-namespace"},
+		{name: "replaced manually prepared namespace", reportedNamespaceUID: "replacement-namespace"},
+		{name: "missing manually prepared namespace"},
 	} {
-		t.Run(tc.name, func(t *testing.T) { verifyWorkerProvisioning(t, tc.reportedNamespaceUID) })
+		t.Run(tc.name, func(t *testing.T) { verifyWorkerProvisioning(t, tc.reportedNamespaceUID, tc.prepare) })
 	}
 }
 
@@ -232,10 +236,17 @@ func TestUnitMulticloudWorkersAttachEachPoolToItsOwnState(t *testing.T) {
 		}
 	}
 	kubectl := &setupRunner{answer: func(spec command.Spec, _ []byte) (string, error) {
-		if len(spec.Args) < 2 || spec.Args[0] != "--kubeconfig" || !slices.Equal(spec.Args[2:], []string{"get", "--raw", "/readyz"}) {
-			return "", fmt.Errorf("unexpected worker readiness command %v", spec.Args)
+		if len(spec.Args) >= 2 && spec.Args[0] == "--kubeconfig" {
+			args := spec.Args[2:]
+			if slices.Equal(args, []string{"get", "--raw", "/readyz"}) {
+				return "ok", nil
+			}
+			if len(args) >= 3 && slices.Equal(args[:3], []string{"get", "namespace", "test-workers"}) {
+				cloud := filepath.Base(filepath.Dir(filepath.Dir(spec.Args[1])))
+				return fmt.Sprintf(`[{"name":"test-workers","uid":%q,"resourceVersion":"1"}]`, cloud+"-namespace"), nil
+			}
 		}
-		return "ok", nil
+		return "", fmt.Errorf("unexpected worker readiness command %v", spec.Args)
 	}}
 	stages.Runner = workerCleanupCommands{terraform: roots, kubectl: kubectl}
 	if err := stages.Begin(ctx, owner, selected, inputs); err != nil {
@@ -292,7 +303,7 @@ func (p interruptedWorkerApply) Terminate(time.Duration, time.Duration) error {
 	return nil
 }
 
-func verifyWorkerProvisioning(t *testing.T, reportedNamespaceUID string) {
+func verifyWorkerProvisioning(t *testing.T, reportedNamespaceUID string, prepare bool) {
 	t.Helper()
 	const (
 		cloud          = "azure"
@@ -338,7 +349,7 @@ func verifyWorkerProvisioning(t *testing.T, reportedNamespaceUID string) {
 		Identifiers:    map[string]string{"location": "uksouth"},
 		ClusterRequest: ClusterRequest{Mode: "create", Name: clusterName},
 		Cluster:        Variables{"cluster": json.RawMessage(`{"name":"worker-cluster","mode":"create"}`)},
-		Setup:          true,
+		Setup:          prepare,
 		Deployment: Variables{
 			"namespace":                  json.RawMessage(`{"name":"test-workers","setup_owned":false}`),
 			"pools":                      json.RawMessage(`[{"resource_name":"pool","mode":"Managed","capacity":1,"credentials_ref":"pool-key"}]`),
@@ -375,6 +386,9 @@ func verifyWorkerProvisioning(t *testing.T, reportedNamespaceUID string) {
 	}
 	api := &setupRecoveryAPI{namespaceUID: preparedUID, secrets: make(map[string]kube.ObjectMetadata)}
 	api.beforeCreate = func(doc setupDocument) error {
+		if !prepare {
+			return errors.New("setup attempted to modify a manually prepared namespace")
+		}
 		if recordedSetup(ctx, t, state, cloud).Status != "applying" || doc.Metadata.Labels[journal.OwnerLabel] != owner {
 			return errors.New("attempted Kubernetes setup without a durable owner")
 		}
@@ -403,7 +417,11 @@ func verifyWorkerProvisioning(t *testing.T, reportedNamespaceUID string) {
 			}
 			if stage == Deployment {
 				setup := recordedSetup(ctx, t, state, cloud)
-				if setup.Status != "applied" || setup.NamespaceUID != preparedUID || len(setup.Secrets) != 2 {
+				status, secretCount := namespaceObserved, 0
+				if prepare {
+					status, secretCount = "applied", 2
+				}
+				if setup.Status != status || setup.NamespaceUID != preparedUID || len(setup.Secrets) != secretCount {
 					return errors.New("deployment began before the worker namespace and Secrets were ready")
 				}
 				root, err := state.Root(cloud, string(Deployment))
@@ -432,12 +450,28 @@ func verifyWorkerProvisioning(t *testing.T, reportedNamespaceUID string) {
 		}}
 	}
 	stages.Runner = workerProvisionCommands{
-		kubectl: &setupRunner{answer: api.answer},
+		kubectl: &setupRunner{answer: func(spec command.Spec, body []byte) (string, error) {
+			if reportedNamespaceUID == "" && len(spec.Args) >= 5 && slices.Equal(spec.Args[2:5], []string{"get", "namespace", "test-workers"}) {
+				return "[]", nil
+			}
+			return api.answer(spec, body)
+		}},
 		terraform: map[string]command.Runner{
 			string(Cluster): makeStage(Cluster, clusterOutput), string(Deployment): makeStage(Deployment, hostingOutput),
 		},
 	}
 	got, err := stages.ProvisionWorker(ctx, cloud, testClusterCredential{}, input, host, chosen, *selected.Bounds)
+	if reportedNamespaceUID == "" {
+		if !errors.Is(err, ErrStage) || !strings.Contains(err.Error(), "manually prepared namespace is absent") || !slices.Equal(applied, []Stage{Cluster}) {
+			t.Fatalf("deployment proceeded without the manually prepared namespace: %v, %v", applied, err)
+		}
+		return
+	}
+	if !prepare {
+		if cleanupErr := stages.RemoveSetup(ctx, cloud, nil); cleanupErr != nil || len(api.deleted) != 0 || len(api.secrets) != 0 {
+			t.Fatalf("cleanup tried to manage the manually prepared namespace or Secrets: %v", cleanupErr)
+		}
+	}
 	if !slices.Equal(applied, []Stage{Cluster, Deployment}) {
 		t.Fatalf("unexpected worker provisioning sequence %v: %v", applied, err)
 	}
