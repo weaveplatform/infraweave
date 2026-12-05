@@ -58,10 +58,10 @@
         <mxCell id="mcw-i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLXdvcmtmbG93IgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiM2NDc0OGIiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cmVjdCB3aWR0aD0iOCIgaGVpZ2h0PSI4IiB4PSIzIiB5PSIzIiByeD0iMiIgLz4KICA8cGF0aCBkPSJNNyAxMXY0YTIgMiAwIDAgMCAyIDJoNCIgLz4KICA8cmVjdCB3aWR0aD0iOCIgaGVpZ2h0PSI4IiB4PSIxMyIgeT0iMTMiIHJ4PSIyIiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="28" width="28" x="1136" y="174" as="geometry" />
         </mxCell>
-        <mxCell id="mcw-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="managed-cloud-workers.yml" vertex="1">
+        <mxCell id="mcw-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="Managed worker suites" vertex="1">
           <mxGeometry height="22" width="185" x="1057.5" y="224" as="geometry" />
         </mxCell>
-        <mxCell id="mcw-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="weekly if changed, approved; always before a release and on dispatch · one job per suite · OIDC" vertex="1">
+        <mxCell id="mcw-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="weekly when changed, before release and on dispatch · candidate previews · OIDC" vertex="1">
           <mxGeometry height="56" width="160" x="1070" y="252" as="geometry" />
         </mxCell>
         <mxCell id="gate" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;" value="" vertex="1">
@@ -325,7 +325,7 @@
         <mxCell id="tonce-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="one-time roots" vertex="1">
           <mxGeometry height="22" width="112" x="594" y="1064" as="geometry" />
         </mxCell>
-        <mxCell id="tonce-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="landing-zone, dns, workers-identity, objectstore, kek · remote state · infraweave-lab bootstrap" vertex="1">
+        <mxCell id="tonce-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="landing-zone, dns and CI identity roots · remote state · infraweave-lab bootstrap" vertex="1">
           <mxGeometry height="56" width="160" x="570" y="1092" as="geometry" />
         </mxCell>
         <mxCell id="tdock" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#3b82f6;strokeWidth=1.5;" value="" vertex="1">
@@ -361,7 +361,7 @@
         <mxCell id="tcloud-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="cloud/&amp;lt;cloud&amp;gt;" vertex="1">
           <mxGeometry height="22" width="125" x="1527.5" y="1064" as="geometry" />
         </mxCell>
-        <mxCell id="tcloud-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="then cloud/workers/&amp;lt;cloud&amp;gt;: cluster, deployment" vertex="1">
+        <mxCell id="tcloud-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="cloud server and worker stages, or object store and KEK run/ roots" vertex="1">
           <mxGeometry height="56" width="160" x="1510" y="1092" as="geometry" />
         </mxCell>
         <mxCell id="L5a" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
@@ -496,10 +496,10 @@
         <mxCell id="sched-i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLXdvcmtmbG93IgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiM2NDc0OGIiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cmVjdCB3aWR0aD0iOCIgaGVpZ2h0PSI4IiB4PSIzIiB5PSIzIiByeD0iMiIgLz4KICA8cGF0aCBkPSJNNyAxMXY0YTIgMiAwIDAgMCAyIDJoNCIgLz4KICA8cmVjdCB3aWR0aD0iOCIgaGVpZ2h0PSI4IiB4PSIxMyIgeT0iMTMiIHJ4PSIyIiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="28" width="28" x="1586" y="174" as="geometry" />
         </mxCell>
-        <mxCell id="sched-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="nightly.yml · schedules" vertex="1">
+        <mxCell id="sched-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="Scheduled suites" vertex="1">
           <mxGeometry height="22" width="172" x="1514" y="224" as="geometry" />
         </mxCell>
-        <mxCell id="sched-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="nightly if changed: newest tools, postgres-next · weekly if changed: stress, and approved objectstore-cloud, kek-cloud" vertex="1">
+        <mxCell id="sched-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="nightly tools and PostgreSQL · weekly stress · one changed-only cloud schedule" vertex="1">
           <mxGeometry height="56" width="160" x="1520" y="252" as="geometry" />
         </mxCell>
         <mxCell id="boot" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#34d399;strokeWidth=1.5;" value="" vertex="1">

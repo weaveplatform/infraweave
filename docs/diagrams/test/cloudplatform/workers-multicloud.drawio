@@ -7,7 +7,7 @@
         <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="Concurrent three-cloud workers suite" vertex="1">
           <mxGeometry height="24" width="1530" x="30" y="24" as="geometry" />
         </mxCell>
-        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="One platform scenario, in the cloud the suite chooses, serves pools on EKS, AKS and GKE at the same time. The suite provisions all three clouds in parallel, runs real work on every pool, disrupts one cloud without falling back, and publishes redacted evidence before verified cleanup." vertex="1">
+        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="Planned HOST-06 product proof. Stage 3 runs one verified workload on each cloud through a shared platform. HOST-06 adds capacity limits, multiple pools and a disruption check before verified cleanup." vertex="1">
           <mxGeometry height="32" width="1530" x="30" y="52" as="geometry" />
         </mxCell>
         <mxCell id="flow" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#64748b;strokeWidth=1.2;dashed=1;" value="" vertex="1">

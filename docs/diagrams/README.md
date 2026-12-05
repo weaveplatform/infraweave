@@ -67,4 +67,4 @@ The platform scenario is one infraweave platform behind public HTTPS in a cloud'
 - [GCP: HTTPS load balancer, Cloud Run, Cloud SQL, GCS](test/cloudplatform/platform-google.drawio.svg)
 - [cloudplatform/objectstore-kek](test/cloudplatform/objectstore-kek.drawio.svg): the object store and KEK scenarios in the dedicated AWS account, Azure subscription and Google project that the landing zone creates.
 - [cloudplatform/workers](test/cloudplatform/workers.drawio.svg): each cloud's dedicated account, its workers identity, and the cluster and deployment stages.
-- [cloudplatform/workers-multicloud](test/cloudplatform/workers-multicloud.drawio.svg): the concurrent three-cloud workers suite against one platform scenario, from preflight to verified cleanup.
+- [cloudplatform/workers-multicloud](test/cloudplatform/workers-multicloud.drawio.svg): the HOST-06 target for the three-cloud workers suite, including capacity and disruption checks.

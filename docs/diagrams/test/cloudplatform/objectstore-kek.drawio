@@ -7,7 +7,7 @@
         <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="Object store and KEK scenarios in the three clouds" vertex="1">
           <mxGeometry height="24" width="1450" x="30" y="24" as="geometry" />
         </mxCell>
-        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="Both run in the dedicated AWS account, Azure subscription and Google project that cloud/landing-zone creates. A maintainer applies each root once, after the landing zone, through infraweave-lab bootstrap. Each suite reaches its cloud only through GitHub&#39;s OIDC token from its environment: objectstore-cloud and kek-cloud weekly when what they cover changed, approved once per run, and always before each release and on dispatch, running the TestE2E KEK and signer tests." vertex="1">
+        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="One Go lab job per cloud creates run-owned fixtures and checks real provider contracts. A maintainer bootstraps the standing OIDC identities once. Each run uses locked S3 state and verifies teardown before retiring state. GitHub retains redacted evidence and coverage." vertex="1">
           <mxGeometry height="32" width="1450" x="30" y="52" as="geometry" />
         </mxCell>
         <mxCell id="gh" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#64748b;strokeWidth=1.2;dashed=1;" value="" vertex="1">
@@ -22,10 +22,10 @@
         <mxCell id="wf-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtd29ya2Zsb3ciCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzY0NzQ4YiIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiIHg9IjMiIHk9IjMiIHJ4PSIyIiAvPgogIDxwYXRoIGQ9Ik03IDExdjRhMiAyIDAgMCAwIDIgMmg0IiAvPgogIDxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiIHg9IjEzIiB5PSIxMyIgcng9IjIiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="28" width="28" x="136" y="184" as="geometry" />
         </mxCell>
-        <mxCell id="wf-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="objectstore-cloud.yml" vertex="1">
+        <mxCell id="wf-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="Cloud fixture contract" vertex="1">
           <mxGeometry height="22" width="149" x="75.5" y="234" as="geometry" />
         </mxCell>
-        <mxCell id="wf-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="weekly if changed, approved; always before a release and on dispatch · one job per cloud · a writer run, then a deleter run" vertex="1">
+        <mxCell id="wf-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="Weekly when changed, on dispatch and before release · one Go lab job per cloud" vertex="1">
           <mxGeometry height="44" width="200" x="50" y="262" as="geometry" />
         </mxCell>
         <mxCell id="env" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;" value="" vertex="1">
@@ -37,7 +37,7 @@
         <mxCell id="env-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="objectstore-cloud" vertex="1">
           <mxGeometry height="22" width="124" x="88" y="404" as="geometry" />
         </mxCell>
-        <mxCell id="env-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="environment · OBJECTSTORE_* secrets · id-token: write · main-only branch rule" vertex="1">
+        <mxCell id="env-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="LAB_FIXTURE_CONFIG_* and state role · GitHub OIDC · main only" vertex="1">
           <mxGeometry height="56" width="200" x="50" y="432" as="geometry" />
         </mxCell>
         <mxCell id="mt" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#64748b;strokeWidth=1.2;dashed=1;" value="" vertex="1">
@@ -55,7 +55,7 @@
         <mxCell id="mtn-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="maintainer" vertex="1">
           <mxGeometry height="22" width="81" x="1349.5" y="234" as="geometry" />
         </mxCell>
-        <mxCell id="mtn-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="applies cloud/objectstore and cloud/kek once into the landing zone through infraweave-lab bootstrap" vertex="1">
+        <mxCell id="mtn-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="bootstraps objectstore-identity and kek-identity after landing-zone" vertex="1">
           <mxGeometry height="84" width="170" x="1305" y="262" as="geometry" />
         </mxCell>
         <mxCell id="aws" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
@@ -67,13 +67,13 @@
         <mxCell id="aws-os" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#3b82f6;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="170" width="560" x="340" y="160" as="geometry" />
         </mxCell>
-        <mxCell id="aws-os-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3b82f6;align=center;verticalAlign=middle;spacing=2;" value="objectstore · cloud/objectstore/aws" vertex="1">
+        <mxCell id="aws-os-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3b82f6;align=center;verticalAlign=middle;spacing=2;" value="Object store · objectstore/aws/run" vertex="1">
           <mxGeometry height="22" width="254" x="493" y="149" as="geometry" />
         </mxCell>
         <mxCell id="aws-kek" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#3b82f6;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="170" width="310" x="920" y="160" as="geometry" />
         </mxCell>
-        <mxCell id="aws-kek-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3b82f6;align=center;verticalAlign=middle;spacing=2;" value="KEK · cloud/kek/aws" vertex="1">
+        <mxCell id="aws-kek-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3b82f6;align=center;verticalAlign=middle;spacing=2;" value="Signing keys · kek/aws/run" vertex="1">
           <mxGeometry height="22" width="155" x="997.5" y="149" as="geometry" />
         </mxCell>
         <mxCell id="aws-0" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#ec4899;strokeWidth=1.5;" value="" vertex="1">
@@ -85,7 +85,7 @@
         <mxCell id="aws-0-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="GitHub OIDC provider" vertex="1">
           <mxGeometry height="22" width="143" x="358.5" y="256" as="geometry" />
         </mxCell>
-        <mxCell id="aws-0-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="unless the account has one · trusts environment objectstore-cloud" vertex="1">
+        <mxCell id="aws-0-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="standing trust for the protected environment" vertex="1">
           <mxGeometry height="44" width="170" x="345" y="284" as="geometry" />
         </mxCell>
         <mxCell id="aws-1" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#ec4899;strokeWidth=1.5;" value="" vertex="1">
@@ -109,7 +109,7 @@
         <mxCell id="aws-2-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="S3 bucket" vertex="1">
           <mxGeometry height="22" width="75" x="772.5" y="256" as="geometry" />
         </mxCell>
-        <mxCell id="aws-2-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="expires objects and incomplete uploads after a day" vertex="1">
+        <mxCell id="aws-2-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="run-owned bucket and objects deleted at teardown" vertex="1">
           <mxGeometry height="44" width="170" x="725" y="284" as="geometry" />
         </mxCell>
         <mxCell id="aws-k" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#3b82f6;strokeWidth=1.5;" value="" vertex="1">
@@ -118,10 +118,10 @@
         <mxCell id="aws-k-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUta2V5LXJvdW5kIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiMzYjgyZjYiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNMi41ODYgMTcuNDE0QTIgMiAwIDAgMCAyIDE4LjgyOFYyMWExIDEgMCAwIDAgMSAxaDNhMSAxIDAgMCAwIDEtMXYtMWExIDEgMCAwIDEgMS0xaDFhMSAxIDAgMCAwIDEtMXYtMWExIDEgMCAwIDEgMS0xaC4xNzJhMiAyIDAgMCAwIDEuNDE0LS41ODZsLjgxNC0uODE0YTYuNSA2LjUgMCAxIDAtNC00eiIgLz4KICA8Y2lyY2xlIGN4PSIxNi41IiBjeT0iNy41IiByPSIuNSIgZmlsbD0iY3VycmVudENvbG9yIiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="28" width="28" x="1061" y="206" as="geometry" />
         </mxCell>
-        <mxCell id="aws-k-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="KMS sign key" vertex="1">
+        <mxCell id="aws-k-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="KMS signing keys" vertex="1">
           <mxGeometry height="22" width="93" x="1028.5" y="256" as="geometry" />
         </mxCell>
-        <mxCell id="aws-k-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="ECC_NIST_P256 for SIGN_VERIFY · TestE2E signer test" vertex="1">
+        <mxCell id="aws-k-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="EC and RSA signing · provider schedules deletion" vertex="1">
           <mxGeometry height="44" width="200" x="975" y="284" as="geometry" />
         </mxCell>
         <mxCell id="aws-e0" edge="1" parent="1" source="env" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="aws-0" value="GitHub OIDC">
@@ -158,13 +158,13 @@
         <mxCell id="azure-os" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#3b82f6;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="170" width="560" x="340" y="390" as="geometry" />
         </mxCell>
-        <mxCell id="azure-os-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3b82f6;align=center;verticalAlign=middle;spacing=2;" value="objectstore · cloud/objectstore/azure" vertex="1">
+        <mxCell id="azure-os-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3b82f6;align=center;verticalAlign=middle;spacing=2;" value="Object store · objectstore/azure/run" vertex="1">
           <mxGeometry height="22" width="266" x="487" y="379" as="geometry" />
         </mxCell>
         <mxCell id="azure-kek" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#3b82f6;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="170" width="310" x="920" y="390" as="geometry" />
         </mxCell>
-        <mxCell id="azure-kek-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3b82f6;align=center;verticalAlign=middle;spacing=2;" value="KEK · cloud/kek/azure" vertex="1">
+        <mxCell id="azure-kek-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3b82f6;align=center;verticalAlign=middle;spacing=2;" value="Key Vault · kek/azure/run" vertex="1">
           <mxGeometry height="22" width="167" x="991.5" y="379" as="geometry" />
         </mxCell>
         <mxCell id="azure-0" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#ec4899;strokeWidth=1.5;" value="" vertex="1">
@@ -176,7 +176,7 @@
         <mxCell id="azure-0-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="federated credentials" vertex="1">
           <mxGeometry height="22" width="149" x="355.5" y="486" as="geometry" />
         </mxCell>
-        <mxCell id="azure-0-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="admit only environment objectstore-cloud; nothing in the directory" vertex="1">
+        <mxCell id="azure-0-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="standing trust for the protected environment" vertex="1">
           <mxGeometry height="44" width="170" x="345" y="514" as="geometry" />
         </mxCell>
         <mxCell id="azure-1" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#ec4899;strokeWidth=1.5;" value="" vertex="1">
@@ -200,7 +200,7 @@
         <mxCell id="azure-2-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="storage account" vertex="1">
           <mxGeometry height="22" width="112" x="754" y="486" as="geometry" />
         </mxCell>
-        <mxCell id="azure-2-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="no shared keys · its container deletes blobs after a day" vertex="1">
+        <mxCell id="azure-2-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="run-owned storage account · shared keys disabled" vertex="1">
           <mxGeometry height="44" width="170" x="725" y="514" as="geometry" />
         </mxCell>
         <mxCell id="azure-k" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#3b82f6;strokeWidth=1.5;" value="" vertex="1">
@@ -212,7 +212,7 @@
         <mxCell id="azure-k-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="Key Vault" vertex="1">
           <mxGeometry height="22" width="75" x="1037.5" y="486" as="geometry" />
         </mxCell>
-        <mxCell id="azure-k-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="RBAC, purged on destroy · RSA kek, EC P-256 signing · TestE2E KEK and signer tests" vertex="1">
+        <mxCell id="azure-k-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="RSA KEK, EC and RSA signing · vault purges after soft deletion" vertex="1">
           <mxGeometry height="44" width="200" x="975" y="514" as="geometry" />
         </mxCell>
         <mxCell id="azure-e0" edge="1" parent="1" source="env" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="azure-0" value="">
@@ -246,13 +246,13 @@
         <mxCell id="google-os" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#3b82f6;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="170" width="560" x="340" y="620" as="geometry" />
         </mxCell>
-        <mxCell id="google-os-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3b82f6;align=center;verticalAlign=middle;spacing=2;" value="objectstore · cloud/objectstore/google" vertex="1">
+        <mxCell id="google-os-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3b82f6;align=center;verticalAlign=middle;spacing=2;" value="Object store · objectstore/google/run" vertex="1">
           <mxGeometry height="22" width="272" x="484" y="609" as="geometry" />
         </mxCell>
         <mxCell id="google-kek" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#3b82f6;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="170" width="310" x="920" y="620" as="geometry" />
         </mxCell>
-        <mxCell id="google-kek-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3b82f6;align=center;verticalAlign=middle;spacing=2;" value="KEK · cloud/kek/google" vertex="1">
+        <mxCell id="google-kek-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3b82f6;align=center;verticalAlign=middle;spacing=2;" value="KMS keys · kek/google/run" vertex="1">
           <mxGeometry height="22" width="174" x="988" y="609" as="geometry" />
         </mxCell>
         <mxCell id="google-0" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#ec4899;strokeWidth=1.5;" value="" vertex="1">
@@ -264,7 +264,7 @@
         <mxCell id="google-0-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="WIF pool" vertex="1">
           <mxGeometry height="22" width="69" x="395.5" y="716" as="geometry" />
         </mxCell>
-        <mxCell id="google-0-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="admits objectstore-cloud.yml on main for this repository" vertex="1">
+        <mxCell id="google-0-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="trusts the suite on main for this repository" vertex="1">
           <mxGeometry height="44" width="170" x="345" y="744" as="geometry" />
         </mxCell>
         <mxCell id="google-1" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#ec4899;strokeWidth=1.5;" value="" vertex="1">
@@ -288,7 +288,7 @@
         <mxCell id="google-2-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="GCS bucket" vertex="1">
           <mxGeometry height="22" width="81" x="769.5" y="716" as="geometry" />
         </mxCell>
-        <mxCell id="google-2-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="deletes objects after a day" vertex="1">
+        <mxCell id="google-2-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="run-owned bucket deleted at teardown" vertex="1">
           <mxGeometry height="44" width="170" x="725" y="744" as="geometry" />
         </mxCell>
         <mxCell id="google-k" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#3b82f6;strokeWidth=1.5;" value="" vertex="1">
@@ -297,10 +297,10 @@
         <mxCell id="google-k-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUta2V5LXJvdW5kIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiMzYjgyZjYiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNMi41ODYgMTcuNDE0QTIgMiAwIDAgMCAyIDE4LjgyOFYyMWExIDEgMCAwIDAgMSAxaDNhMSAxIDAgMCAwIDEtMXYtMWExIDEgMCAwIDEgMS0xaDFhMSAxIDAgMCAwIDEtMXYtMWExIDEgMCAwIDEgMS0xaC4xNzJhMiAyIDAgMCAwIDEuNDE0LS41ODZsLjgxNC0uODE0YTYuNSA2LjUgMCAxIDAtNC00eiIgLz4KICA8Y2lyY2xlIGN4PSIxNi41IiBjeT0iNy41IiByPSIuNSIgZmlsbD0iY3VycmVudENvbG9yIiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="28" width="28" x="1061" y="666" as="geometry" />
         </mxCell>
-        <mxCell id="google-k-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="KMS key ring" vertex="1">
+        <mxCell id="google-k-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="KMS key versions" vertex="1">
           <mxGeometry height="22" width="93" x="1028.5" y="716" as="geometry" />
         </mxCell>
-        <mxCell id="google-k-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="infraweave-ci: kek and EC_SIGN_P256_SHA256 signing · TestE2E KEK and signer tests" vertex="1">
+        <mxCell id="google-k-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="KEK, EC and RSA signing · scheduled version deletion" vertex="1">
           <mxGeometry height="44" width="200" x="975" y="744" as="geometry" />
         </mxCell>
         <mxCell id="google-e0" edge="1" parent="1" source="env" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="google-0" value="">
@@ -376,7 +376,7 @@
         <mxCell id="kenv-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="kek-cloud" vertex="1">
           <mxGeometry height="22" width="76" x="1352" y="574" as="geometry" />
         </mxCell>
-        <mxCell id="kenv-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="environment · approved · id-token: write · the aws, azure or google platform supplies cloud identity" vertex="1">
+        <mxCell id="kenv-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="main only · workers-cloud reviewers · fixture config and state role" vertex="1">
           <mxGeometry height="84" width="170" x="1305" y="602" as="geometry" />
         </mxCell>
       </root>

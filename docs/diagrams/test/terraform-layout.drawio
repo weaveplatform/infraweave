@@ -7,7 +7,7 @@
         <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="test/terraform: dockerservices, vcs and the cloud tree" vertex="1">
           <mxGeometry height="24" width="1500" x="30" y="24" as="geometry" />
         </mxCell>
-        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="dockerservices/ holds the Docker services root, vcs/ the VCS provider roots, and cloud/ the cloud roots, with one directory per cloud below each. infraweave-lab applies and destroys every per-run root; suites are defined in test/lab/suites. landing-zone creates the dedicated account of a cloud; every other cloud root applies into it. The one-time roots keep their state in one remote, versioned, locked bucket." vertex="1">
+        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="infraweave-lab applies each suite’s Terraform roots. The landing zones and OIDC identities are standing resources. Cloud server, worker and contract fixture roots are run-owned and use independently locked keys in the management state bucket." vertex="1">
           <mxGeometry height="32" width="1500" x="30" y="52" as="geometry" />
         </mxCell>
         <mxCell id="lab" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#3b82f6;strokeWidth=1.2;" value="" vertex="1">
@@ -124,10 +124,10 @@
         <mxCell id="os-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtYXJjaGl2ZSIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjM2I4MmY2IgogIHN0cm9rZS13aWR0aD0iMS42IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHJlY3Qgd2lkdGg9IjIwIiBoZWlnaHQ9IjUiIHg9IjIiIHk9IjMiIHJ4PSIxIiAvPgogIDxwYXRoIGQ9Ik00IDh2MTFhMiAyIDAgMCAwIDIgMmgxMmEyIDIgMCAwIDAgMi0yVjgiIC8+CiAgPHBhdGggZD0iTTEwIDEyaDQiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="28" width="28" x="966" y="359" as="geometry" />
         </mxCell>
-        <mxCell id="os-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="objectstore/&amp;lt;cloud&amp;gt;" vertex="1">
+        <mxCell id="os-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="objectstore-identity/&lt;cloud&gt;" vertex="1">
           <mxGeometry height="22" width="137" x="911.5" y="409" as="geometry" />
         </mxCell>
-        <mxCell id="os-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="bucket and the writer and deleter identities of the object store contract" vertex="1">
+        <mxCell id="os-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="standing provisioner, writer and deleter identities" vertex="1">
           <mxGeometry height="56" width="180" x="890" y="437" as="geometry" />
         </mxCell>
         <mxCell id="kek" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#3b82f6;strokeWidth=1.5;dashed=1;" value="" vertex="1">
@@ -136,10 +136,10 @@
         <mxCell id="kek-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUta2V5LXJvdW5kIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiMzYjgyZjYiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNMi41ODYgMTcuNDE0QTIgMiAwIDAgMCAyIDE4LjgyOFYyMWExIDEgMCAwIDAgMSAxaDNhMSAxIDAgMCAwIDEtMXYtMWExIDEgMCAwIDEgMS0xaDFhMSAxIDAgMCAwIDEtMXYtMWExIDEgMCAwIDEgMS0xaC4xNzJhMiAyIDAgMCAwIDEuNDE0LS41ODZsLjgxNC0uODE0YTYuNSA2LjUgMCAxIDAtNC00eiIgLz4KICA8Y2lyY2xlIGN4PSIxNi41IiBjeT0iNy41IiByPSIuNSIgZmlsbD0iY3VycmVudENvbG9yIiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="28" width="28" x="966" y="509" as="geometry" />
         </mxCell>
-        <mxCell id="kek-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="kek/&amp;lt;cloud&amp;gt;" vertex="1">
+        <mxCell id="kek-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="kek-identity/&lt;cloud&gt;" vertex="1">
           <mxGeometry height="22" width="87" x="936.5" y="559" as="geometry" />
         </mxCell>
-        <mxCell id="kek-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="KMS or Key Vault kek and signing keys of the live tests" vertex="1">
+        <mxCell id="kek-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="standing provisioner and tester identities" vertex="1">
           <mxGeometry height="56" width="180" x="890" y="587" as="geometry" />
         </mxCell>
         <mxCell id="perrun" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#3b82f6;strokeWidth=1.2;" value="" vertex="1">
@@ -169,7 +169,7 @@
         <mxCell id="pw-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="workers/&amp;lt;cloud&amp;gt;" vertex="1">
           <mxGeometry height="22" width="112" x="1354" y="409" as="geometry" />
         </mxCell>
-        <mxCell id="pw-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="worker cluster: cluster/ then deployment/ stages, each with local state" vertex="1">
+        <mxCell id="pw-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="cluster/ then deployment/ stages, each with its own locked state key" vertex="1">
           <mxGeometry height="56" width="170" x="1325" y="437" as="geometry" />
         </mxCell>
         <mxCell id="state" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;dashed=1;" value="" vertex="1">
@@ -181,7 +181,7 @@
         <mxCell id="state-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="remote state" vertex="1">
           <mxGeometry height="22" width="99" x="710.5" y="259" as="geometry" />
         </mxCell>
-        <mxCell id="state-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="versioned, locked state bucket in the AWS management account" vertex="1">
+        <mxCell id="state-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="encrypted, versioned S3 state · separate lock per run, cloud and root" vertex="1">
           <mxGeometry height="56" width="180" x="670" y="287" as="geometry" />
         </mxCell>
         <mxCell id="fed" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#3b82f6;strokeWidth=1.5;" value="" vertex="1">
@@ -221,10 +221,10 @@
         <mxCell id="cap0" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;dockerservices/ and vcs/&lt;/b&gt;&lt;br&gt;The Docker services run on the developer machine or GitHub runner; the vcs platform adds hosted providers beside a fresh dockerservices root. infraweave-lab applies both; neither applies into a cloud account." vertex="1">
           <mxGeometry height="100" width="489.333" x="30" y="710" as="geometry" />
         </mxCell>
-        <mxCell id="cap1" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Once&lt;/b&gt;&lt;br&gt;A maintainer runs infraweave-lab bootstrap for landing-zone first, then dns, workers-identity, objectstore and kek inside the account it creates. Their state is remote; their outputs become environment secrets." vertex="1">
+        <mxCell id="cap1" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Once&lt;/b&gt;&lt;br&gt;Bootstrap landing-zone, dns and the three CI identity roots. Their remote state holds the outputs that supply environment secrets." vertex="1">
           <mxGeometry height="100" width="489.333" x="535.333" y="710" as="geometry" />
         </mxCell>
-        <mxCell id="cap2" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Per run&lt;/b&gt;&lt;br&gt;In the dedicated accounts, infraweave-lab&#39;s cloud platform applies &amp;lt;cloud&amp;gt; for the platform cloud, then workers/&amp;lt;cloud&amp;gt; for each worker cloud and federation/&amp;lt;cloud&amp;gt; for a federation suite, and destroys them in reverse. Workers attach at the platform&#39;s server.public_url, which the deployment manifest hands to the deployed scenarios." vertex="1">
+        <mxCell id="cap2" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Per run&lt;/b&gt;&lt;br&gt;Apply the cloud server and workers, or object store and KEK fixture roots. Retire state after destroy and provider readback. Planned federation suites add their cloud roles." vertex="1">
           <mxGeometry height="100" width="489.333" x="1040.67" y="710" as="geometry" />
         </mxCell>
         <mxCell id="pc-fed" edge="1" parent="1" source="pc" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.75;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="fed" value="issuer">
