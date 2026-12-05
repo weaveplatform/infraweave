@@ -1,16 +1,121 @@
 package cloudplatform
 
 import (
+	"context"
 	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
+
+func TestUnitRunnerDexKeepsTheIssuerAvailableUntilCleanup(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the cloud worker runner uses a POSIX tunnel process")
+	}
+	t.Parallel()
+	const issuer = "https://unit-proof.trycloudflare.com"
+	const discovery = "/dex/.well-known/openid-configuration"
+	const cloudflared = `#!/bin/sh
+trap 'exit 0' INT TERM
+printf '%s\n' '| https://unit-proof.trycloudflare.com |' >&2
+while :; do /bin/sleep 1; done
+`
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "cloudflared")
+	if err := os.WriteFile(bin, []byte(cloudflared), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	dex, err := openRunnerDex(ctx, nil, platform.Run{Directory: dir}, bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := dex.Close(t.Context()); err != nil {
+			t.Error(err)
+		}
+	})
+	if dex.Issuer != issuer {
+		t.Fatalf("the runner reserved unexpected issuer %q", dex.Issuer)
+	}
+	client := &http.Client{Timeout: 3 * time.Second}
+	t.Cleanup(client.CloseIdleConnections)
+	endpoint := "http://" + dex.relay.server.Addr + discovery
+	assertDexRelay(t, client, endpoint, http.StatusServiceUnavailable)
+	if err := dex.relay.attach(nil); !errors.Is(err, ErrStage) {
+		t.Fatalf("expected a missing Dex deployment to fail: %v", err)
+	}
+	if err := dex.relay.attach(&deployment.DeployedDex{Endpoint: issuer}); !errors.Is(err, ErrStage) {
+		t.Fatalf("relay accepted a non-loopback target: %v", err)
+	}
+	origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != discovery || r.Header.Get("X-Forwarded-Proto") != "https" {
+			t.Errorf("issuer request arrived at %s with scheme %q", r.URL.Path, r.Header.Get("X-Forwarded-Proto"))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"issuer":%q}`, issuer+"/dex")
+	}))
+	t.Cleanup(origin.Close)
+	ca := filepath.Join(dir, "dex-ca.pem")
+	if err := dex.relay.attach(&deployment.DeployedDex{Endpoint: origin.URL, CAFile: ca}); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("relay accepted an endpoint without a fixture CA: %v", err)
+	}
+	certificate := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: origin.Certificate().Raw})
+	if err := os.WriteFile(ca, certificate, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := dex.relay.attach(&deployment.DeployedDex{Endpoint: origin.URL, CAFile: ca}); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	if got, err := tunnel.ReadURL(dex.tunnel); err != nil || got != issuer {
+		t.Fatalf("cancelling work stopped the issuer needed by offboarding: %v", err)
+	}
+	if got := assertDexRelay(t, client, endpoint, http.StatusOK); got != `{"issuer":"`+issuer+`/dex"}` {
+		t.Fatalf("Dex discovery through the relay answered %q", got)
+	}
+	if err := dex.Close(ctx); err != nil {
+		t.Fatalf("cleanup did not stop and join the issuer: %v", err)
+	}
+	if _, err := tunnel.ReadURL(dex.tunnel); !errors.Is(err, tunnel.ErrTunnel) {
+		t.Fatalf("cleaned-up tunnel still reported as ready: %v", err)
+	}
+}
+
+func assertDexRelay(t *testing.T, client *http.Client, endpoint string, status int) string {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, endpoint, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("X-Forwarded-Proto", "http")
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != status {
+		t.Fatalf("relay answered %d, want %d", resp.StatusCode, status)
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(body)
+}
 
 func TestUnitRunnerDexRelaysOnlyToATrustedLocalIssuer(t *testing.T) {
 	t.Parallel()

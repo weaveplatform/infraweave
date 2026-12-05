@@ -136,8 +136,10 @@ are still available.
 Every exit path collects coverage, destroys each worker `deployment/`,
 removes its Kubernetes setup, then destroys its `cluster/` stage. Once
 every pool has detached, the run offboards the tenants and records the
-verified deletion before destroying the hosting cloud deployment. A retry
-can finish destroying the host after its public API has gone away.
+verified deletion before destroying the hosting cloud deployment. The lab
+checks every organization against its onboarding record before deleting
+any tenant resources. A retry can finish destroying the host after its
+public API has gone away.
 Provider readback runs in parallel across the selected clouds. It searches
 by owner tag or label and directly checks worker clusters and resources that
 require separate queries. Before destroying a host, the lab checkpoints

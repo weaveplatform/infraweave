@@ -36,19 +36,17 @@ func Offboard(ctx context.Context, c Config, record Record) (Offboarded, error) 
 	if err != nil {
 		return done, err
 	}
-	for i := range record.Organizations {
-		org := &record.Organizations[i]
-		a, err := ob.call("organization read", func() (*http.Response, error) {
-			return ob.operator.Organization(ctx, org.Slug, bearer(token))
-		}, http.StatusOK, http.StatusNotFound)
-		if err != nil {
-			return done, err
-		}
-		if a.status == http.StatusNotFound || !org.Enabled || org.Provider == "" {
+	existing, done, err := readOwnedOrganizations(ctx, ob, token, "organization read", record.Organizations)
+	if err != nil {
+		return done, err
+	}
+	for i := range existing {
+		org := &existing[i]
+		if !org.Enabled || org.Provider == "" {
 			continue
 		}
 		runSpace := ""
-		if i == 0 {
+		if org.Slug == record.Organizations[0].Slug {
 			runSpace = record.RunSpaceID
 		}
 		absent, err := c.offboardMembers(ctx, org, runSpace)
@@ -57,7 +55,7 @@ func Offboard(ctx context.Context, c Config, record Record) (Offboarded, error) 
 			return done, err
 		}
 	}
-	absent, err := deleteOrganizations(ctx, ob, token, record.Organizations)
+	absent, err := deleteOrganizations(ctx, ob, token, existing)
 	done.Absent = append(done.Absent, absent...)
 	return done, err
 }
@@ -78,31 +76,40 @@ func RecoverOffboard(ctx context.Context, c Config, owner string, record Record)
 	if err != nil {
 		return done, err
 	}
+	existing, done, err := readOwnedOrganizations(ctx, ob, token, "recovery organization read", record.Organizations)
+	if err != nil {
+		return done, err
+	}
+	absent, err := deleteOrganizations(ctx, ob, token, existing)
+	done.Absent = append(done.Absent, absent...)
+	return done, err
+}
+
+func readOwnedOrganizations(ctx context.Context, ob *browser, token, step string, orgs []Organization) ([]Organization, Offboarded, error) {
+	var done Offboarded
 	var existing []Organization
-	for _, org := range record.Organizations {
-		answer, err := ob.call("recovery organization read", func() (*http.Response, error) {
+	for _, org := range orgs {
+		answer, err := ob.call(step, func() (*http.Response, error) {
 			return ob.operator.Organization(ctx, org.Slug, bearer(token))
 		}, http.StatusOK, http.StatusNotFound)
 		if err != nil {
-			return done, err
+			return nil, done, err
 		}
 		if answer.status == http.StatusNotFound {
 			done.Absent = append(done.Absent, "organization "+org.Slug)
 			continue
 		}
 		var remote operator.Organization
-		if err := answer.decode("recovery organization read", &remote); err != nil {
-			return done, err
+		if err := answer.decode(step, &remote); err != nil {
+			return nil, done, err
 		}
-		if remote.Slug != org.Slug || remote.Name != "infraweave lab "+org.Slug ||
-			!ulid.MatchString(remote.Id) || (org.ID != "" && remote.Id != org.ID) {
-			return done, refused("verify the recovery organization identity")
+		if remote.Slug != org.Slug || !ulid.MatchString(remote.Id) ||
+			org.ID != "" && remote.Id != org.ID || org.ID == "" && remote.Name != "infraweave lab "+org.Slug {
+			return nil, done, refused("verify the recorded organization identity")
 		}
 		existing = append(existing, org)
 	}
-	absent, err := deleteOrganizations(ctx, ob, token, existing)
-	done.Absent = append(done.Absent, absent...)
-	return done, err
+	return existing, done, nil
 }
 
 func deleteOrganizations(ctx context.Context, ob *browser, token string, orgs []Organization) ([]string, error) {

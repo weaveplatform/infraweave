@@ -501,6 +501,34 @@ func TestUnitAFailedOffboardingDeletionIsRefused(t *testing.T) {
 	}
 }
 
+func TestUnitOffboardingChecksEveryOrganizationBeforeRemovingAny(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		cleanup func(context.Context, Config, Record) (Offboarded, error)
+	}{
+		{name: "original runner", cleanup: Offboard},
+		{name: "replacement runner", cleanup: func(ctx context.Context, c Config, r Record) (Offboarded, error) {
+			return RecoverOffboard(ctx, c, testOwner, r)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFake(t)
+			r := onboardRun(t, f)
+			if r.err != nil {
+				t.Fatal(r.err)
+			}
+			f.orgs[OtherOrganizationSlug(testOwner)].id = ulidOf("SWAPPED", 42)
+			first := len(f.requests)
+			if _, err := tc.cleanup(t.Context(), f.config(), r.record); err == nil || err.Error() != "verify the recorded organization identity failed" {
+				t.Fatalf("cleanup accepted a replacement organization: %v", err)
+			}
+			if slices.ContainsFunc(f.requests[first:], func(req seen) bool { return req.method == http.MethodDelete }) {
+				t.Fatal("cleanup deleted a resource before checking both organization identities")
+			}
+		})
+	}
+}
+
 func TestUnitTheOrganizationIsDerivedFromTheOwner(t *testing.T) {
 	slug := OrganizationSlug(testOwner)
 	if !regexp.MustCompile(`^iwlab-[0-9a-f]{10}$`).MatchString(slug) || slug != OrganizationSlug(testOwner) ||
