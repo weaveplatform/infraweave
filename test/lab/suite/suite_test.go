@@ -76,7 +76,7 @@ func TestUnitEverySuiteFileLoads(t *testing.T) {
 	}
 }
 
-// batch is a test/terraform/lab/batches file, which labctl.py reads.
+// batch is a test/terraform/lab/batches file, which cloudlab.py reads.
 type batch struct {
 	Partition string          `json:"partition"`
 	Tags      string          `json:"tags"`
@@ -86,9 +86,9 @@ type batch struct {
 	Bounds    *map[string]int `json:"bounds"`
 }
 
-// Each batch of test/terraform/lab/batches has a suite of the same name
-// selecting the same scenarios with the same clouds and bounds, and every
-// partition has a suite that runs it.
+// Each managed cloud batch of test/terraform/lab/batches has a suite of the
+// same name selecting the same scenarios with the same clouds and bounds,
+// and every partition has a suite that runs it.
 func TestUnitSuitesCoverEveryBatchAndPartition(t *testing.T) {
 	c := catalog(t)
 	paths, err := fs.Glob(repofiles.FS(t, "."), "test/terraform/lab/batches/*.json")

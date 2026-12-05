@@ -9,7 +9,6 @@ test_onboard.py drives it against a real HTTPS platform and provider.
 """
 
 import argparse
-import ast
 import base64
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 import io
@@ -443,12 +442,11 @@ class CloudBatchTests(unittest.TestCase):
                 self.assertIn("@managed-cloud-workers", feature.read_text().splitlines()[0])
         self.assertEqual(cloud.definition("workers-aws")["platform"], "aws")
         self.assertEqual(cloud.definition("workers-multicloud")["platform"], "aws")
-        with self.assertRaises(ValueError):
-            cloud.definition("policies")
         batches = self.root / "batches"
         batches.mkdir()
         valid = cloud.read_json(cloud.HERE / "batches/workers-aws.json")
-        for name, mutate in (("unbounded", lambda d: d["bounds"].update(vcpus=1000)),
+        for name, mutate in (("no-clouds", lambda d: [d.pop(key) for key in ("clouds", "bounds")]),
+                             ("unbounded", lambda d: d["bounds"].update(vcpus=1000)),
                              ("missing-bound", lambda d: d["bounds"].pop("ttl_minutes")),
                              ("unknown-cloud", lambda d: d.update(clouds=["other"])),
                              ("duplicate-cloud", lambda d: d.update(clouds=["aws", "aws"])),
@@ -463,12 +461,6 @@ class CloudBatchTests(unittest.TestCase):
                 cloud.write_json(batches / (name + ".json"), candidate)
                 with patch.object(cloud, "HERE", self.root), self.assertRaises(ValueError):
                     cloud.definition(name)
-
-    def test_cloudlab_imports_no_labctl(self):
-        tree = ast.parse((cloud.HERE / "cloudlab.py").read_text())
-        imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
-        imported |= {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
-        self.assertNotIn("labctl", imported)
 
     def test_services_variables_are_the_services_roots(self):
         directory = self.root / "platform"
@@ -485,7 +477,10 @@ class CloudBatchTests(unittest.TestCase):
         self.assertEqual(cloud.read_json(directory / "deployment.json")["suite"], "workers-aws")
 
     def test_run_refuses_a_suite_without_clouds(self):
-        with self.assertRaisesRegex(ValueError, "not a managed cloud batch definition"):
+        (self.root / "batches").mkdir()
+        cloud.write_json(self.root / "batches/policies.json", {"partition": "", "tags": "@policies", "features": "features"})
+        with patch.object(cloud, "HERE", self.root), \
+                self.assertRaisesRegex(ValueError, "policies is not a managed cloud batch definition"):
             cloud.run(arguments(self.root / "batch", "policies", [], {}))
         self.assertFalse((self.root / "batch").exists())
 

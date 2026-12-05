@@ -78,7 +78,6 @@ jobs:
       fips-any: ${{ steps.plan.outputs.fips-any }}
       labs: ${{ steps.plan.outputs.labs }}
       labs-any: ${{ steps.plan.outputs.labs-any }}
-      identity: ${{ steps.plan.outputs.identity }}
       runner-images: ${{ steps.plan.outputs.runner-images }}
       server-image: ${{ steps.plan.outputs.server-image }}
       image-matrix: ${{ steps.plan.outputs.image-matrix }}
@@ -142,7 +141,6 @@ jobs:
             packages=./...
             native=true
             labs="{\"include\":$suites}"
-            identity=true
             runner=true
             server=true
           else
@@ -150,7 +148,6 @@ jobs:
             packages=$(jq -r --arg m "$module" '[.unit.entries[].name | "." + ltrimstr($m)] | join(" ")' "$plan")
             native=$(jq '.acc.entries | length > 0' "$plan")
             labs=$(jq -c --argjson all "$suites" '. as $p | {include: [$all[] | select(.suite as $b | any($p.suites.entries[]; .name == $b))]}' "$plan")
-            identity=$(jq 'any(.features.partitions[]; .name == "identity")' "$plan")
             runner=$(jq 'any(.images.entries[]; .name == "runner-images")' "$plan")
             server=$(jq 'any(.images.entries[]; .name == "server-image")' "$plan")
           fi
@@ -170,7 +167,6 @@ jobs:
             echo "fips-any=$(any "$fips")"
             echo "labs=$labs"
             echo "labs-any=$(any "$labs")"
-            echo "identity=$identity"
             echo "runner-images=$runner"
             echo "server-image=$server"
             echo "image-matrix=$(python3 deploy/images/imagectl.py matrix)"
@@ -571,163 +567,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Report only: infraweave-lab run identity beside make accept
-  # PARTITION=identity, comparing the scenarios each ran, when the plan
-  # selects an identity feature. Neither the gate nor coverage reads it.
-  lab-run-parity:
-    name: infraweave-lab run identity beside make accept
-    needs: [plan]
-    if: needs.plan.outputs.identity == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 150
-    continue-on-error: true
-    steps:
-      - name: Harden Runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
-        with:
-          egress-policy: audit
-
-      - name: Check Out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: 'go.mod'
-
-      - name: Download Go modules
-        uses: ./.github/actions/go-mod-download
-
-      - name: make accept PARTITION=identity
-        env:
-          INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
-        run: |
-          make accept PARTITION=identity
-          mv cover/accept/cucumber.json "$RUNNER_TEMP/make-cucumber.json"
-
-      - name: infraweave-lab run identity
-        env:
-          INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
-        run: go run ./tools/infraweave-lab run identity --directory "$RUNNER_TEMP/lab-identity"
-
-      # Each side's scenarios as "<feature>: <scenario>", sorted; the job
-      # fails, without blocking the gate, when the two lists differ.
-      - name: Compare the cucumber census
-        run: |
-          # shellcheck disable=SC2016 # $uri is a jq variable, expanded by jq, not the shell.
-          census='[.[] | .uri as $uri | .elements[]? | select(.type == "scenario") | "\($uri): \(.name)"] | sort'
-          jq -r "$census | .[]" "$RUNNER_TEMP/make-cucumber.json" > "$RUNNER_TEMP/make.txt"
-          jq -r "$census | .[]" cover/accept/cucumber.json > "$RUNNER_TEMP/lab.txt"
-          line="make accept ran $(wc -l < "$RUNNER_TEMP/make.txt") identity scenarios; infraweave-lab run $(wc -l < "$RUNNER_TEMP/lab.txt")."
-          if diff -u "$RUNNER_TEMP/make.txt" "$RUNNER_TEMP/lab.txt"; then
-            line="$line The census matches."
-          else
-            line="$line The census differs."
-          fi
-          echo "$line"
-          echo "$line" >> "$GITHUB_STEP_SUMMARY"
-          cmp -s "$RUNNER_TEMP/make.txt" "$RUNNER_TEMP/lab.txt"
-
-  # Report only: infraweave-lab's kubecluster platform beside labctl.py's
-  # kubernetes suite on one runner, when the plan selects a lab suite.
-  # It runs the cluster's failure controls, then the suite on each
-  # side, and compares their result.json. Neither the gate nor coverage
-  # reads it.
-  lab-kubecluster-parity:
-    name: infraweave-lab run kubernetes beside the Terraform Kubernetes suite
-    needs: [plan]
-    if: needs.plan.outputs.labs-any == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    continue-on-error: true
-    env:
-      GOFLAGS: '-p=1'
-      GOMAXPROCS: '2'
-    steps:
-      - name: Harden Runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
-        with:
-          egress-policy: audit
-      - name: Check Out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: 'go.mod'
-      - name: Download Go modules
-        uses: ./.github/actions/go-mod-download
-      - name: Read the pinned Terraform release
-        id: pins
-        run: |
-          version=$(sed -n '/^var Terraform = /,/^}/ s/.*Version: *"\([^"]*\)".*/\1/p' test/deps/tools.go)
-          test -n "$version"
-          echo "terraform=$version" >> "$GITHUB_OUTPUT"
-      - name: Set up Terraform
-        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        with:
-          terraform_wrapper: false
-          terraform_version: ${{ steps.pins.outputs.terraform }}
-      - name: Build infraweave-lab and the verification-only lab helper
-        run: |
-          go build -o "$RUNNER_TEMP/infraweave-lab-go" ./tools/infraweave-lab
-          GOFIPS140=certified GODEBUG=fips140=only go build -o "$RUNNER_TEMP/infraweave-lab" ./test/acceptance/cmd/infraweave-lab
-      - name: infraweave-lab controls kubernetes
-        run: |
-          "$RUNNER_TEMP/infraweave-lab-go" controls kubernetes --directory "$RUNNER_TEMP/go-controls"
-      - name: labctl.py run --batch kubernetes
-        run: |
-          python3 test/terraform/lab/labctl.py run --batch kubernetes --fips \
-            --directory "$RUNNER_TEMP/python-kubernetes" --helper "$RUNNER_TEMP/infraweave-lab"
-      - name: infraweave-lab run kubernetes
-        if: always()
-        run: |
-          "$RUNNER_TEMP/infraweave-lab-go" run kubernetes --fips --directory "$RUNNER_TEMP/go-kubernetes"
-      # Each side's result.json as its keys and the values both must share;
-      # the job fails, without blocking the gate, when they differ.
-      - name: Compare result.json
-        if: always()
-        run: |
-          shared='{keys: (keys - ["error", "cleanupError"]), passed, scenarios, steps, partition, tags, fips, images, opa, terraformVersion, cleanup: .cleanup.passed}'
-          jq -S "$shared" "$RUNNER_TEMP/python-kubernetes/result.json" > "$RUNNER_TEMP/python.json"
-          jq -S "$shared" "$RUNNER_TEMP/go-kubernetes/result.json" > "$RUNNER_TEMP/go.json"
-          line="labctl.py: $(jq -c '{passed, scenarios, steps}' "$RUNNER_TEMP/python.json"); infraweave-lab: $(jq -c '{passed, scenarios, steps}' "$RUNNER_TEMP/go.json")."
-          if diff -u "$RUNNER_TEMP/python.json" "$RUNNER_TEMP/go.json"; then
-            line="$line result.json matches."
-          else
-            line="$line result.json differs."
-          fi
-          echo "$line"
-          echo "$line" >> "$GITHUB_STEP_SUMMARY"
-          cmp -s "$RUNNER_TEMP/python.json" "$RUNNER_TEMP/go.json"
-      - name: Verify cleanup even after interruption
-        if: always()
-        run: |
-          outcome=0
-          if [ -f "$RUNNER_TEMP/python-kubernetes/deployment.json" ]; then
-            python3 test/terraform/lab/labctl.py down --directory "$RUNNER_TEMP/python-kubernetes" || outcome=$?
-          fi
-          for directory in "$RUNNER_TEMP/go-kubernetes" "$RUNNER_TEMP/go-controls/a" "$RUNNER_TEMP/go-controls/b"; do
-            if [ -f "$directory/deployment.json" ]; then
-              "$RUNNER_TEMP/infraweave-lab-go" down --directory "$directory" || outcome=$?
-            fi
-          done
-          exit "$outcome"
-      - name: Retain both sides' records
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: lab-kubecluster-parity
-          path: |
-            ${{ runner.temp }}/python-kubernetes/result.json
-            ${{ runner.temp }}/go-kubernetes/result.json
-            ${{ runner.temp }}/go-kubernetes/evidence
-            ${{ runner.temp }}/go-controls/controls.json
-          retention-days: 7
-
   # The policies and kubernetes suites, each when the plan selects it.
   lab-suite:
     name: Terraform ${{ matrix.label }} acceptance suite
@@ -767,36 +606,34 @@ jobs:
         with:
           terraform_wrapper: false
           terraform_version: ${{ steps.pins.outputs.terraform }}
-      - name: Verify suite lifecycle controls
+      - name: Test the managed cloud lab's coordinator
         run: python3 -m unittest discover -s test/terraform/lab -p 'test_*.py'
-      - name: Build the verification-only lab helper
-        # Scope FIPS to infraweave. The provisioning CLI authenticates provider
-        # releases with OpenPGP, whose key IDs require legacy SHA-1 hashing.
-        env:
-          GOFIPS140: certified
-          GODEBUG: fips140=only
-        run: go build -o "$RUNNER_TEMP/infraweave-lab" ./test/acceptance/cmd/infraweave-lab
-      - name: Prove real Kubernetes ownership and readiness failure controls
+      # FIPS stays out of the job's environment, which Terraform inherits:
+      # it authenticates provider releases with OpenPGP, whose key IDs need
+      # SHA-1. --fips builds and runs the server under acceptance with the
+      # certified module.
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/infraweave-lab" ./tools/infraweave-lab
+      - name: Prove the cluster's ownership and readiness failure controls
         if: matrix.suite == 'kubernetes'
-        run: |
-          python3 test/terraform/lab/verify_kubernetes.py \
-            --directory "$RUNNER_TEMP/infraweave-kubernetes-controls" --helper "$RUNNER_TEMP/infraweave-lab"
+        run: '"$RUNNER_TEMP/infraweave-lab" controls kubernetes --directory "$RUNNER_TEMP/infraweave-kubernetes-controls"'
       - name: Run real OPA and worker scenarios on Terraform infrastructure
         id: suite
-        run: |
-          python3 test/terraform/lab/labctl.py run --batch "${{ matrix.suite }}" --fips \
-            --directory "$RUNNER_TEMP/infraweave-lab-${{ matrix.suite }}" --helper "$RUNNER_TEMP/infraweave-lab"
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: '"$RUNNER_TEMP/infraweave-lab" run "$SUITE" --fips --directory "$RUNNER_TEMP/infraweave-lab-$SUITE"'
+      # A run and the controls remove what they provision on every exit
+      # they handle; this removes what a cancelled job left.
       - name: Verify Terraform cleanup even after interruption
         if: always()
+        env:
+          SUITE: ${{ matrix.suite }}
         run: |
           outcome=0
-          directory="$RUNNER_TEMP/infraweave-lab-${{ matrix.suite }}"
-          if [ -f "$directory/deployment.json" ]; then
-            python3 test/terraform/lab/labctl.py down --directory "$directory" || outcome=$?
-          fi
-          for controls in "$RUNNER_TEMP/infraweave-kubernetes-controls"/a "$RUNNER_TEMP/infraweave-kubernetes-controls"/b; do
-            if [ -f "$controls/deployment.json" ]; then
-              python3 test/terraform/lab/labctl.py down --directory "$controls" || outcome=$?
+          for directory in "$RUNNER_TEMP/infraweave-lab-$SUITE" \
+            "$RUNNER_TEMP/infraweave-kubernetes-controls"/a "$RUNNER_TEMP/infraweave-kubernetes-controls"/b; do
+            if [ -f "$directory/deployment.json" ]; then
+              "$RUNNER_TEMP/infraweave-lab" down --directory "$directory" || outcome=$?
             fi
           done
           exit "$outcome"
@@ -1688,7 +1525,7 @@ jobs:
   # after every other job, whatever its result.
   timings:
     name: timings
-    needs: [plan, unit, accept, native, lab-run-parity, lab-kubecluster-parity, lab-suite, fips-unit, fips-tests, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, misses, images, worker-artifacts, server-image, gate]
+    needs: [plan, unit, accept, native, lab-suite, fips-unit, fips-tests, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, misses, images, worker-artifacts, server-image, gate]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -9,8 +9,8 @@ const (
 )
 
 // Result is result.json: what a suite run ran, against which checkout, and
-// whether it passed with its cleanup verified. Its keys are labctl.py's run
-// record.
+// whether it passed with its cleanup verified. Its keys are cloudlab.py's
+// run record.
 type Result struct {
 	// Suite is the suite name.
 	Suite            string `json:"suite"`
@@ -73,7 +73,7 @@ type Cleanup struct {
 }
 
 // MarshalJSON writes an empty list for each kind without resources, as
-// labctl.py's owned_resources does.
+// cloudlab.py's owned_resources does.
 func (r Resources) MarshalJSON() ([]byte, error) {
 	type plain Resources
 	p := plain(r)

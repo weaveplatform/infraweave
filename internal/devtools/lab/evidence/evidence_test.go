@@ -107,8 +107,7 @@ func TestUnitPublishedEvidenceNamesNoAccount(t *testing.T) {
 	}
 }
 
-// Ports test_labctl.py's test_failure_diagnostics_never_publish_the_lab_private_key:
-// a key in any of the forms a log carries it never reaches evidence.
+// A key in any of the forms a log carries it never reaches evidence.
 func TestUnitFailureDiagnosticsNeverPublishTheLabPrivateKey(t *testing.T) {
 	key := "-----BEGIN PRIVATE KEY-----\nlocal-test-key\n-----END PRIVATE KEY-----\n"
 	quoted, err := json.Marshal(key)

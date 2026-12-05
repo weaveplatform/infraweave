@@ -59,7 +59,7 @@ for `ghcr.io/weaveplatform/infraweave`: a release's asset
 (`gh release download v<version> --pattern server-image.json`), or the
 `server-image` artifact of a dispatch on `main`, which publishes main's
 head. In a managed cloud worker batch the lab coordinator sets `image` from
-`labctl.py --server-image`, so the batch's inputs file leaves it out.
+`cloudlab.py --server-image`, so the batch's inputs file leaves it out.
 
 ## Variables
 

@@ -151,23 +151,23 @@ func TestUnitFIPSAndStressAreTheMakefiles(t *testing.T) {
 }
 
 var (
-	labctlCommand = regexp.MustCompile(`(?s)command = \[("go", "test".*?)\]`)
-	labctlEnv     = regexp.MustCompile(`(?s)env = dict\(os\.environ, (GOWORK=.*?)\)\n`)
-	labctlKey     = regexp.MustCompile(`([A-Z][A-Z0-9_]+)=`)
-	labctlFIPS    = regexp.MustCompile(`env\.update\((GOFIPS140="certified", GODEBUG="fips140=only")\)`)
+	cloudlabCommand = regexp.MustCompile(`(?s)command = \[("go", "test".*?)\]`)
+	cloudlabEnv     = regexp.MustCompile(`(?s)env = dict\(os\.environ, (GOWORK=.*?)\)\n`)
+	cloudlabKey     = regexp.MustCompile(`([A-Z][A-Z0-9_]+)=`)
+	cloudlabFIPS    = regexp.MustCompile(`env\.update\((GOFIPS140="certified", GODEBUG="fips140=only")\)`)
 )
 
-// A features suite on a lab platform runs labctl.py run's go test command
-// and variables.
-func TestUnitLabPlatformRunsLabctlsCommand(t *testing.T) {
-	raw, err := repofiles.Read(t, "test/terraform/lab/labctl.py")
+// A managed cloud suite runs the go test command and variables of
+// cloudlab.py run, which runs those suites in CI.
+func TestUnitLabPlatformRunsCloudlabsCommand(t *testing.T) {
+	raw, err := repofiles.Read(t, "test/terraform/lab/cloudlab.py")
 	if err != nil {
 		t.Fatal(err)
 	}
 	source := strings.ReplaceAll(string(raw), "\r\n", "\n")
-	list := labctlCommand.FindStringSubmatch(source)
+	list := cloudlabCommand.FindStringSubmatch(source)
 	if list == nil {
-		t.Fatal("labctl.py run builds no go test command")
+		t.Fatal("cloudlab.py run builds no go test command")
 	}
 	var args []string
 	for _, w := range strings.Split(list[1], ",") {
@@ -177,7 +177,8 @@ func TestUnitLabPlatformRunsLabctlsCommand(t *testing.T) {
 		}
 	}
 	inv, err := scenario.Build(scenario.Options{
-		Suite: suiteNamed(t, "policies"), Root: root, Directory: directory, Manifest: filepath.Join(directory, scenario.ManifestFile),
+		Suite: suiteNamed(t, "workers-aws"), Root: root, Directory: directory, Manifest: filepath.Join(directory, scenario.ManifestFile),
+		Tags: "@aws",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -185,29 +186,29 @@ func TestUnitLabPlatformRunsLabctlsCommand(t *testing.T) {
 	want := args[1:]
 	got := inv.Args[:len(want)]
 	if !slices.Equal(got, want) || inv.Args[len(inv.Args)-1] != "-test.gocoverdir="+filepath.Join(directory, "coverage") {
-		t.Errorf("the lab runs go %v; labctl.py go %v", inv.Args, want)
+		t.Errorf("the lab runs go %v; cloudlab.py go %v", inv.Args, want)
 	}
-	environment := labctlEnv.FindStringSubmatch(source)
+	environment := cloudlabEnv.FindStringSubmatch(source)
 	if environment == nil {
-		t.Fatal("labctl.py run builds no go test environment")
+		t.Fatal("cloudlab.py run builds no go test environment")
 	}
-	keys := labctlKey.FindAllStringSubmatch(environment[1], -1)
+	keys := cloudlabKey.FindAllStringSubmatch(environment[1], -1)
 	keys = append(keys, []string{"", deployment.EnvManifest})
 	for _, k := range keys {
 		if !slices.ContainsFunc(inv.Env, func(kv string) bool { return strings.HasPrefix(kv, k[1]+"=") }) {
-			t.Errorf("labctl.py run sets %s; the lab's environment %v", k[1], inv.Env)
+			t.Errorf("cloudlab.py run sets %s; the lab's environment %v", k[1], inv.Env)
 		}
 	}
 	if !strings.Contains(source, `env.pop("INFRAWEAVE_ACCEPT_BINARY", None)`) || slices.ContainsFunc(inv.Env, func(kv string) bool {
 		return strings.HasPrefix(kv, scenario.EnvBinary+"=")
 	}) {
-		t.Error("labctl.py run drops INFRAWEAVE_ACCEPT_BINARY, and so must the lab")
+		t.Error("cloudlab.py run drops INFRAWEAVE_ACCEPT_BINARY, and so must the lab")
 	}
-	if fips := labctlFIPS.FindStringSubmatch(source); fips == nil ||
+	if fips := cloudlabFIPS.FindStringSubmatch(source); fips == nil ||
 		strings.ReplaceAll(fips[1], `"`, "") != strings.Join(scenario.FIPSEnv, ", ") {
-		t.Errorf("labctl.py --fips sets %v; the lab %v", fips, scenario.FIPSEnv)
+		t.Errorf("cloudlab.py --fips sets %v; the lab %v", fips, scenario.FIPSEnv)
 	}
 	if !strings.Contains(source, `MANIFEST = "`+scenario.ManifestFile+`"`) {
-		t.Errorf("labctl.py names the manifest otherwise than %s", scenario.ManifestFile)
+		t.Errorf("cloudlab.py names the manifest otherwise than %s", scenario.ManifestFile)
 	}
 }

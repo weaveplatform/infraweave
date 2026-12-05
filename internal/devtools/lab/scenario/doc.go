@@ -30,7 +30,7 @@
 // merges the per-feature coverage into cover/accept (the subpackage
 // featuremap). Diagnostics
 // follows a failure and Down every exit once Up provisioned anything;
-// result.json records the outcome with labctl.py's keys.
+// result.json records the outcome with cloudlab.py's keys.
 //
 // # Input and output
 //

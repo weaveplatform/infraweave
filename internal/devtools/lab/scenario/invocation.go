@@ -60,7 +60,7 @@ var FIPSEnv = []string{"GOFIPS140=certified", "GODEBUG=fips140=only"}
 // The layout of a run. Coverage of a features suite on platform containers
 // and its cucumber report go to cover/accept, the native suite's to
 // cover/native, where make cover merges them; every other suite's below its
-// run directory, as labctl.py run writes them.
+// run directory, as cloudlab.py run writes a managed cloud suite's.
 const (
 	CoverAccept  = "cover/accept"
 	CoverNative  = "cover/native"
@@ -127,8 +127,8 @@ type Invocation struct {
 	Features        []string
 	// Listed is set when Features are the files --features named.
 	Listed bool
-	// Lab is set for a run against a lab platform's deployment, which
-	// runs labctl.py run's command and variables.
+	// Lab is set for a run against a lab platform's deployment: the
+	// command and variables of cloudlab.py run.
 	Lab bool
 	// Record is set when the run records each feature's coverage apart.
 	Record bool
@@ -149,7 +149,7 @@ func Entry(p suite.Platform) string {
 
 // Build returns the go test command that runs o: for a features suite on
 // platform containers, TestAccFeatures; on any other platform,
-// TestE2EFeatures, as labctl.py run runs it; for the suite of kind
+// TestE2EFeatures, as cloudlab.py run runs it; for the suite of kind
 // packages, every TestAcc but TestAccFeatures. A containers or native run
 // has sixty minutes, well above the longest partition under certified
 // FIPS, so a slow runner never times out a passing suite.
@@ -244,7 +244,7 @@ func coverArgs(packages, cover string) []string {
 }
 
 // tags is the suite's tag expression narrowed by the run's focus, as
-// labctl.py run joins them.
+// cloudlab.py run joins them.
 func (o Options) tags() string {
 	focus := o.Tags
 	if focus == "" {

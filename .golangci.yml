@@ -492,8 +492,6 @@ linters:
             # the parity test checks the served documents against the
             # references with specref
             - "!**/api/*_test.go"
-            # infraweave-lab is the lab's entry point over internal/devtools/lab
-            - "!**/test/acceptance/cmd/infraweave-lab/**"
           deny:
             - pkg: github.com/weaveplatform/infraweave/internal/devtools
               desc: only tools/ and internal/devtools build on the developer tooling

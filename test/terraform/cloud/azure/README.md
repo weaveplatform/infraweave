@@ -62,7 +62,7 @@ belongs to `azure_pg_admin` and is not a superuser.
   entrypoint is `infraweave all`, and its distroless base holds the system
   CA roots that verify the PostgreSQL server's certificate. In a managed
   cloud worker batch the lab coordinator sets `image` from
-  `labctl.py --server-image`, so the batch's inputs file leaves it out.
+  `cloudlab.py --server-image`, so the batch's inputs file leaves it out.
 - `dns_zone` is a public Azure DNS zone in the lab subscription, already
   delegated from its parent. The root adds records to it and never
   changes the zone itself.

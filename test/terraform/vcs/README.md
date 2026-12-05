@@ -99,7 +99,7 @@ On a trusted local machine, put the existing App ID and PEM key into
 then run:
 
 ```sh
-GOWORK=off go run ./test/acceptance/cmd/infraweave-lab app-setup --secret-file /private/local/lab-hook-secret
+GOWORK=off go run ./tools/infraweave-lab app secret --secret-file /private/local/lab-hook-secret
 ```
 
 The requested file must not exist: files and symlinks are refused. It is created

@@ -86,7 +86,7 @@ func (r *Redactor) Scrub(text string) string {
 	return r.Redact(PrivateKeyBlock.ReplaceAllLiteralString(text, PrivateKeyMarker))
 }
 
-// marshal renders value as labctl.py's write_json does: two-space indent,
+// marshal renders value as cloudlab.py's write_json does: two-space indent,
 // no HTML escaping and a final newline.
 func marshal(value any) ([]byte, error) {
 	var out bytes.Buffer

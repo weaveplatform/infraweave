@@ -1,91 +1,90 @@
-# infraweave acceptance deployment batches
+# infraweave acceptance deployments
 
-`infraweave-lab` extends the existing acceptance harness. Terraform provisions
-real PostgreSQL, RustFS object storage and TLS Gitea, plus a private network and
-three owned data volumes. The same covered application, server replicas,
-launchers, workers, OPA/Rego programs and Gherkin assertions exercise them.
-The controller never substitutes an API fake for these services.
+The lab deploys what an acceptance suite runs against. Terraform provisions
+real PostgreSQL, RustFS object storage and TLS Gitea, plus a private network
+and three owned data volumes, and for the `kubernetes` suite a k3s cluster
+beside them. The same covered application, server replicas, launchers,
+workers, OPA/Rego programs and Gherkin assertions exercise them. Nothing
+substitutes an API fake for these services.
 
 The application under test is built from the current checkout. Runner images
 supply the infrastructure tools; application/worker executables remain separate
 current-source artifacts. The [target architecture](../../../docs/diagrams/test/architecture-matrix.drawio.svg)
-shows the target test architecture: every entry point, trigger, platform and
-target. Application and launcher processes still
-use the harness lifecycle, and the GitLab/DC fixture servers retain their existing
-startup helpers. Those parts of the infrastructure migration remain in progress.
+shows every entry point, trigger, platform and target.
 
-## Run a batch
+`infraweave-lab` (`tools/infraweave-lab`) provisions and runs the suites that
+run on the runner; [its design](../../../docs/testing/infraweave-lab.md)
+documents every command and flag. `cloudlab.py` in this directory runs the
+managed cloud worker batches below.
 
-Use the official Terraform release pinned by `test/deps/tools.go`, Python 3 and
-a reachable Docker daemon. The `services` root holds these services; its
-provider is pinned to `kreuzwerker/docker` 4.7.0 with checksums for local ARM64
-and both Linux architectures. Service images come
-from the same immutable pins as ordinary acceptance. The lab uses local Docker
-infrastructure and creates no cloud resources.
+## Run a suite
+
+Use the official Terraform release pinned by `test/deps/tools.go` and a
+reachable Docker daemon. The [`dockerservices`](../dockerservices/main.tf)
+root holds the services; its provider is pinned to `kreuzwerker/docker` 4.7.0
+with checksums for local ARM64 and both Linux architectures. Service images
+come from the same immutable pins as ordinary acceptance. These suites use the
+runner's Docker and create no cloud resources.
 
 ```sh
-GOWORK=off go build -o /private/tmp/infraweave-lab ./test/acceptance/cmd/infraweave-lab
-python3 test/terraform/lab/labctl.py run --batch policies --fips \
-  --helper /private/tmp/infraweave-lab --directory /private/tmp/new-policy-batch
+GOWORK=off go run ./tools/infraweave-lab run policies --fips --directory /private/tmp/new-policies
 ```
 
-The directory must be new. Each deployment gets a unique owner, Terraform
-backend, provider-data directory, TLS fixture and service ports. Existing
-batch directories are never adopted or destroyed by a new invocation.
-Tests validate the manifest's schema, running containers, Terraform ownership
-labels and exact loopback port bindings before connecting. They never silently
-start replacement dependencies. Each test process gets its own database template
-and fixture namespace, including nested capture replays.
+The directory must be new or empty. Each deployment gets a unique owner,
+Terraform backend, provider-data directory, TLS fixture and service ports, and
+a new invocation never adopts or destroys another's directory. Tests validate
+the manifest's schema, running containers, Terraform ownership labels and exact
+loopback port bindings before connecting. They never silently start
+replacement dependencies. Each test process gets its own database template and
+fixture namespace, including nested capture replays.
 
-| Batch | Existing Gherkin selection |
-|---|---|
-| `kubernetes` | Required `kubernetes-lab` partition: real owned k3s API/node/namespace, the worker CRDs, replicated `infraweave worker-controller` processes reconciling pools against two servers, and runs executed in Pods |
-| `policies` | `@policies` across partitions: real Rego V0/V1, approvals, warnings, flags, isolation and limits |
-| `core`, `terraform-plans`, `terraform-vcs`, `terraform`, `runs`, `integrations` | The named existing Cucumber partition |
-| `vcs` | The existing real-provider partition, narrowed with `--tags '@lab:github'` and `--features features/vcs/feedback.feature` |
-| `workers-aws`, `workers-azure`, `workers-google` | Required `managed-cloud-workers` partition against one cloud's committed `test/terraform/cloud/workers/<cloud>` root and the local platform's control plane |
-| `workers-multicloud` | The same partition with all three clouds attached concurrently under one owner and one control plane |
+| Suite | Platform | Gherkin selection |
+|---|---|---|
+| `policies` | `dockerservices` | `@policies` across partitions: real Rego V0/V1, approvals, warnings, flags, isolation and limits |
+| `kubernetes` | `kubecluster` | the `kubernetes-lab` partition: real owned k3s API/node/namespace, the worker CRDs, replicated `infraweave worker-controller` processes reconciling pools against two servers, and runs executed in Pods |
+| `vcs` | `vcs` | the `vcs-lab` partition against repositories on a hosted VCS provider: `--vcs` names the provider's VCS lab file, and `--tags '@lab:github'` and `--features features/vcs/feedback.feature` narrow it to one provider and feature |
+| `workers-aws`, `workers-azure`, `workers-google` | `aws`, `azure`, `google` | the `managed-cloud-workers` partition against one cloud's committed `test/terraform/cloud/workers/<cloud>` root and the platform in its platform cloud |
+| `workers-multicloud` | `multicloud` | the same partition with all three clouds attached concurrently under one owner and one control plane |
 
-The `kubernetes` batch runs at most one scenario per CPU of its k3s node (two
+`infraweave-lab` refuses the managed cloud platforms; `cloudlab.py` runs those
+suites, as below. `--platform dockerservices` runs a `containers` suite, such
+as `core` or `terraform`, against the same Terraform-owned services.
+
+The `kubernetes` suite runs at most one scenario per CPU of its k3s node (two
 by default), whatever the host's `GOMAXPROCS`: every scenario's run and helper
 Pods share that node, and more at once spend the time scenarios give the
 product's own deadlines. Before a scenario's worker controllers start, the
 suite pulls the scenario's runner image into the node, so no helper or run Pod
 waits on the kubelet's one-at-a-time pulls.
 
-These are Gherkin batches. The ordinary quality gate still runs every existing
-component `TestAcc`, unit suite, partition and FIPS check. No existing check or
-coverage threshold is removed. The added required Terraform policy batch runs
-under certified FIPS and contributes coverage separately from its retained
-Cucumber/evidence report.
+`--fips` builds and runs infraweave's covered application and acceptance
+harness with `GOFIPS140=certified` and `GODEBUG=fips140=only`. These settings
+are scoped to those processes: official Terraform's provider installer uses
+OpenPGP key IDs that require SHA-1 and cannot inherit the application's
+FIPS-only runtime switch. Provider signature and locked package-checksum
+verification remain enabled.
 
-`--fips` builds and runs infraweave's covered application and acceptance harness
-with `GOFIPS140=certified` and `GODEBUG=fips140=only`. The helper is built with the
-same settings in CI. These settings are scoped to those processes: official
-Terraform's provider installer uses OpenPGP key IDs that require SHA-1 and cannot
-inherit the application's FIPS-only runtime switch. Provider signature and locked
-package-checksum verification remain enabled.
-
-`--terraform /absolute/path` chooses the control-plane Terraform executable;
-`--helper /absolute/path` names the built lab helper. `up` and `down` support
-manual inspection of a deployment. A second successful `down` verifies absence
-again without requiring private files already deleted by the first cleanup.
+`--terraform` and `--docker` choose the executables, and `--root` another
+services root. `up` provisions a deployment without running a scenario,
+`verify` checks one, and `down` destroys it; a second successful `down`
+verifies absence again without the private files the first one deleted.
 
 ## Evidence and cleanup
 
-The controller streams test progress and retains its complete log. A run passes
-only if at least one scenario and step executed, every step passed, and cleanup
+A run streams test progress and keeps its complete log. It passes only if at
+least one scenario and step executed, every step passed, and cleanup
 succeeded. Failed commands and cancellation still enter the cleanup path.
-Terraform destroy is followed by empty-state and label-filtered Docker container,
-volume and network readback. Images stay cached for other owners. Private server
-keys, the saved deployment plan and the state backup are deleted only after
-absence is verified. A failed cleanup retains its private journal and fails the
-batch. The workflow also retries cleanup from that journal after interruption.
+Terraform destroy is followed by empty-state and label-filtered Docker
+container, volume and network readback. Images stay cached for other owners.
+Private server keys, the saved deployment plan and the state backup are deleted
+only after absence is verified. A failed cleanup keeps its private journal and
+fails the run, and `down` retries cleanup from that journal.
 
 The private deployment directory contains `acceptance.json`, `readiness.json`,
 `result.json`, `cleanup.json`, covered profiles under `coverage`, and executed
-reports/diagnostics under `evidence`. CI uploads reports, sanitized Terraform failure diagnostics and coverage;
-it excludes Terraform state, plans, private variables and TLS keys.
+reports and diagnostics under `evidence`. CI uploads reports, redacted
+Terraform failure diagnostics and coverage; it excludes Terraform state, plans,
+private variables and TLS keys.
 
 ## Deployment manifest
 
@@ -96,7 +95,7 @@ writes it with `Write`; its schema is 2:
 
 | Key | Content | Written for |
 |---|---|---|
-| `schema`, `owner`, `suite` | the schema, the run's owner and its suite | every run |
+| `schema`, `owner`, `suite`, `deployedOn` | the schema, the run's owner, its suite and the platform that deployed it | every run |
 | `services` | `postgres`, `objectStore` and `gitea`: container, loopback endpoint, Gitea's CA file | every run |
 | `kubernetes` | the k3s container, endpoint, owned namespace and private kubeconfig file | `kubecluster` suites |
 | `vcs` | `publicUrl`, `webhookListen`, `hookJournals`, `terraformRoot`, and for GitHub `github.ready` and `github.parkedUrl` | `vcs` suites, from the private file `--vcs` names |
@@ -111,75 +110,44 @@ paths to owner-only files. The shared fixtures in `test/lab/deployment/testdata/
 the shape these writers' tests produce for a services, Kubernetes, VCS and
 multicloud run, and the Go tests decode them, so neither side changes alone.
 
-The renamed `.github/workflows/vcs-lab.yml` applies each real provider's
-existing Terraform repository/hook root, then uses a fresh platform deployment
-for each source, webhook and feedback batch. The protected `vcs-lab` environment,
-main-only rule, stable concurrency key, provider-specific cleanup and historical
-failure-issue titles are retained. They preserve existing secret permissions and
-prevent old/new workflow versions from sharing a GitHub App concurrently.
+`.github/workflows/vcs-lab.yml` applies each real provider's Terraform
+repository and hook root, then runs `infraweave-lab run vcs` with the
+provider's VCS lab file once for each source, webhook and feedback feature,
+each on a new deployment. The protected `vcs-lab` environment, its main-only
+rule and a stable concurrency key keep two runs from sharing a GitHub App.
 
-## Local proof — 2026-11-21
+## The Kubernetes suite
 
-The actual Terraform deployment and policy batch passed on native ARM64 Docker
-Desktop 29.6.1 / API 1.55 with official Terraform 1.17.2 and linked OPA v1.22.4:
-**15 scenarios / 561 steps under certified FIPS**. All steps passed. Both the
-explicit deployment probe and complete batch controller verified zero owned
-containers, volumes and networks plus empty Terraform state after destroy.
-Repeated cleanup passed after private-input removal. A controlled two-owner probe
-then destroyed A, verified all three B services and shared image pins survived,
-and required B's 15-scenario policy matrix and cleanup to pass. An actual empty
-selection returned failure and still verified complete infrastructure cleanup;
-it is a negative control, not a passing application scenario. The
-[machine-readable proof](../../../docs/implementation/infraweave-lab-verification.json)
-records the report hash and scope. These are local candidate
-results; the final exact-head CI and real-provider walkthrough remain required.
-
-The required Terraform policy job also passed on Linux in
-[CI run 44880876138](https://github.com/weaveplatform/infraweave/actions/runs/44880876138)
-for candidate `7363b14c`: 15 scenarios / 561 steps with certified FIPS and verified
-cleanup. Its retained report records the actual checkout revision, image pins,
-OPA version and empty-state/absence results. This is passing evidence for that
-candidate; subsequent changes still require their own final-head gate.
-
-Controller unit tests separately prove empty/skipped/undefined reports fail,
-failed test commands still clean up, cleanup failure cannot report success, and
-another invocation's deployment directory is left untouched. Go race/FIPS
-controls reject malformed manifests, foreign/stopped containers, mismatched
-service ports and invalid CAs while preserving independent fixture namespaces.
-
-## Local Kubernetes batch
-
-The `kubernetes` batch adds a Terraform-owned privileged **control-plane fixture**
-using the committed multi-architecture `ImageK3s` digest. This infrastructure
-privilege is separate from the unprivileged run/controller contract; no DinD
-worker or controller-host mount is introduced. It uses the existing pinned Docker
-provider and committed lock, an owned network/volume, loopback-only dynamic API
-port, 2 CPUs and 4096 MiB limit (configurable within 1–4 CPUs/2048–8192 MiB).
-Bundled image-pulling add-ons are disabled. K3s applies the Terraform-supplied
-owner namespace. The [official server flags](https://docs.k3s.io/cli/server)
-describe the disabled components and kubeconfig behavior; the digest is the
-executed pin, not a floating latest tag.
+The `kubernetes` suite's `kubecluster` platform adds a Terraform-owned
+privileged **control-plane fixture** using the committed multi-architecture
+`ImageK3s` digest. This infrastructure privilege is separate from the
+unprivileged run/controller contract; no DinD worker or controller-host mount
+is introduced. It uses the pinned Docker provider and committed lock, an owned
+network/volume, loopback-only dynamic API port, 2 CPUs and 4096 MiB limit
+(configurable within 1–4 CPUs/2048–8192 MiB). Bundled image-pulling add-ons
+are disabled. K3s applies the Terraform-supplied owner namespace. The
+[official server flags](https://docs.k3s.io/cli/server) describe the disabled
+components and kubeconfig behavior; the digest is the executed pin, not a
+floating latest tag.
 
 ```sh
-python3 test/terraform/lab/labctl.py run --batch kubernetes --fips \
-  --helper /private/tmp/infraweave-lab --directory /private/tmp/new-kubernetes-batch
+GOWORK=off go run ./tools/infraweave-lab run kubernetes --fips --directory /private/tmp/new-kubernetes
 ```
 
-The private manifest includes cluster container ID, exact HTTPS loopback endpoint,
-owner namespace and private JSON kubeconfig path. The controller exports embedded
-CA/client certificate/key without printing them, waits at most 180 seconds for
-actual API/node/namespace readiness, and the normal Go harness independently
-validates Docker labels, exact published port, TLS identity and namespace owner.
-An absent, stopped, foreign or unreachable cluster fails before application
-scenarios. Neither attachment path provisions a replacement. The helper's
-`verify-lab --manifest /private/path/acceptance.json` performs the same live checks.
-TLS material, Terraform state/plans and kubeconfig stay private. Verified destroy
-removes private keys, saved plans and kubeconfig; the empty state and public
-certificates remain as readback evidence. Repeated cleanup needs no removed files.
+The private manifest includes the cluster container ID, exact HTTPS loopback
+endpoint, owner namespace and private kubeconfig path. The platform exports
+the embedded CA and client certificate and key without printing them, waits
+at most 180 seconds for actual API/node/namespace readiness, and the Go
+harness independently validates Docker labels, exact published port, TLS
+identity and namespace owner. An absent, stopped, foreign or unreachable
+cluster fails before application scenarios, and nothing provisions a
+replacement. `infraweave-lab verify --directory <dir>` performs the same live
+checks on a deployment `up` provisioned. TLS material, Terraform state/plans
+and kubeconfig stay private. Verified destroy removes private keys, saved plans
+and kubeconfig; the empty state and public certificates remain as readback
+evidence. Repeated cleanup needs no removed files.
 
-The required Linux lab matrix retains the existing policy batch and adds this
-partition, including certified-FIPS application builds and separate coverage.
-Ordinary/native acceptance partitions retain their scenarios; only the new
+Ordinary and native acceptance partitions keep their scenarios; only the
 `@kubernetes-lab` cases require this explicitly provisioned cluster. The three
 cases run actual current-source `infraweave` servers through normal API/SDK paths
 and prove existing worker-pool create/delete, authorization denial and malformed
@@ -202,38 +170,29 @@ its initialization policy verifies it again and runs its helper Pods.
 bootstrap image as each controller's image, and runs a local preview in a
 release's Pods; it checks RBAC denial, readiness through an outage of the
 front, upgrade, controller restart, the draining uninstall and refused values.
-They do not claim managed cloud deployment, which this lab does not implement.
-Empty, skipped and undefined scenario reports still fail the controller census.
+They do not claim managed cloud deployment, which this suite does not deploy.
+Empty, skipped and undefined scenario reports still fail the run's census.
 
-Before that CI batch, the real failure controls run:
+Before the suite runs in CI, its failure controls run:
 
 ```sh
-python3 test/terraform/lab/verify_kubernetes.py \
-  --helper /private/tmp/infraweave-lab --directory /private/tmp/new-kubernetes-controls
+GOWORK=off go run ./tools/infraweave-lab controls kubernetes --directory /private/tmp/new-kubernetes-controls
 ```
 
 They provision two independent owners, reject a foreign manifest and a mismatched
 Terraform cleanup journal before destroy, pause the real first cluster and require
-attachment failure, resume the same container and recheck readiness, then destroy
+verification to fail, resume the same container and recheck readiness, then destroy
 and repeatedly clean the first owner while the second stays live. A final cleanup
-verifies both owners absent even after an earlier failure. `controls.json` retains
-only outcome/ownership/readback metadata, never kubeconfig. Terraform/Docker
-commands have bounded timeouts; shared cached images remain for other invocations.
-
-The [local Kubernetes proof](../../../docs/implementation/kubernetes-lab-verification.json)
-records the dirty candidate baseline, immutable image, report hashes and scope:
-3 Kubernetes scenarios / 33 steps and the existing policy batch's 51 scenarios /
-902 steps passed with certified FIPS. All six real ownership/readiness controls
-passed, and destroy verified empty state, absence and private-input removal for
-both owners. This is local candidate evidence; required Linux CI and the final
-exact-head coverage gate still apply. It proves infrastructure and existing pool
-API behavior, leaving controller/executor delivery to its implementation work.
+verifies both owners absent even after an earlier failure. `controls.json` keeps
+only outcome, ownership and readback metadata, never a kubeconfig.
+Terraform/Docker commands have bounded timeouts; shared cached images remain
+for other invocations.
 
 ## Managed cloud worker batches
 
 The `workers-*` batches attach Terraform-managed EKS Auto Mode, AKS and GKE
 Standard worker hosting to the same lab, each in its cloud's dedicated
-account, subscription or project, which [`landing-zone`](../platform/README.md)
+account, subscription or project, which [`landing-zone`](../cloud/README.md)
 creates. Each selects the `@managed-cloud-workers` scenarios in
 `features/workers/managed_cloud_workers.feature`, which ordinary and other
 lab partitions exclude. The pools register with one infraweave platform the
@@ -507,7 +466,7 @@ of the `worker-artifacts.yml` and `server-image.yml` runs of the dispatched
 commit, or of their latest successful runs on `main` when it has none, and
 passes them as `--artifacts` and `--server-image`. The AWS role must
 allow four-hour sessions. The `workers-identity` roots of
-[the cloud labs](../platform/README.md) provision these identities and map
+[the cloud labs](../cloud/README.md) provision these identities and map
 their outputs to the secrets. A selected cloud without its secrets fails
 preflight. Only `evidence/` is uploaded.
 
