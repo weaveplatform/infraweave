@@ -42,6 +42,39 @@ func TestUnitReadbackKeepsLiveResourcesAndRecordsScheduledDeletion(t *testing.T)
 	}
 }
 
+func TestUnitReadbackMatchesOnlyTheScheduledResourceAcrossProviderIDForms(t *testing.T) {
+	t.Parallel()
+	const googleKey = "projects/fixture-project/locations/global/keyRings/lab/cryptoKeys/signing"
+	const azureKey = "/subscriptions/fixture-subscription/resourceGroups/run/providers/Microsoft.KeyVault/vaults/fixture/keys/signing"
+	for _, tc := range []struct {
+		name, recorded, indexed, unrelated string
+		identifiers                        map[string]string
+	}{
+		{
+			name: "Google project number", recorded: googleKey,
+			indexed:     "//cloudkms.googleapis.com/" + strings.Replace(googleKey, "fixture-project", "123456789012", 1),
+			unrelated:   "//cloudkms.googleapis.com/" + strings.Replace(googleKey, "fixture-project", "other-project", 1),
+			identifiers: map[string]string{"project_number": "123456789012", "project_id": "fixture-project"},
+		},
+		{
+			name: "Azure resource casing", recorded: azureKey,
+			indexed:   strings.ToUpper(azureKey),
+			unrelated: strings.Replace(azureKey, "fixture-subscription", "other-subscription", 1),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			owner := journal.NewOwner()
+			entry := &journal.Cloud{Identifiers: tc.identifiers, Inventory: []json.RawMessage{resourceJSON(owner, "key", tc.recorded, true)}}
+			provider := &fakeReadback{found: []string{tc.indexed, tc.unrelated}, states: map[string]DeletionState{tc.recorded: Scheduled}}
+			result, err := readCloud(t.Context(), provider, owner, entry, false)
+			if err != nil || !slices.Equal(result.Remaining, []string{tc.unrelated}) || !slices.Equal(result.Scheduled, []ScheduledRemoval{{Kind: "key", ID: tc.recorded}}) {
+				t.Fatalf("expected only the recorded key to count as scheduled, got %+v, %v", result, err)
+			}
+		})
+	}
+}
+
 func TestUnitReadbackRejectsUnavailableOrUnrecordedClouds(t *testing.T) {
 	t.Parallel()
 	owner := journal.NewOwner()

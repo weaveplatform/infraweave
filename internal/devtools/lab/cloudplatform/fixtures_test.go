@@ -178,9 +178,16 @@ func verifyFixtureRecovery(t *testing.T, wantFailure error) {
 		return nil
 	}
 	resumed.Runner = fresh
-	provider.err = errors.New("owner query unavailable")
-	if err := resumed.Down(ctx); !errors.Is(err, ErrReadback) {
-		t.Fatalf("an unavailable provider did not prevent retirement: %v", err)
+	const privateMarker = "fixture-private-readback-material"
+	provider.err = fmt.Errorf("owner query unavailable for %s\n-----BEGIN PRIVATE KEY-----\n%s\n-----END PRIVATE KEY-----", account, privateMarker)
+	if err := resumed.Down(ctx); !errors.Is(err, ErrReadback) || strings.Contains(err.Error(), account) || strings.Contains(err.Error(), privateMarker) ||
+		!strings.Contains(err.Error(), evidence.PrivateKeyMarker) {
+		t.Fatalf("an unavailable provider must prevent retirement with a redacted error: %v", err)
+	}
+	failedReport, err := repofiles.Read(t, filepath.Join(resumed.Directory, evidence.Directory, "cloud-readback.json"))
+	if err != nil || bytes.Contains(failedReport, []byte(account)) || bytes.Contains(failedReport, []byte(privateMarker)) ||
+		!bytes.Contains(failedReport, []byte(evidence.PrivateKeyMarker)) {
+		t.Fatalf("the failed readback did not publish redacted evidence: %v", err)
 	}
 	current, _, err := replacement.LoadJournal(ctx)
 	if err != nil || current.TeardownVerified || current.Clouds[cloud].Stages[suite] != "destroyed" ||

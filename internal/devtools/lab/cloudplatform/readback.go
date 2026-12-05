@@ -70,13 +70,7 @@ func retireWithReadback(ctx context.Context, state runstate.Run, directory strin
 	err := state.Retire(ctx, func(ctx context.Context, j *journal.Deployment) error {
 		report, err := readClouds(ctx, j, providers)
 		if err != nil {
-			return errors.Join(err, evidence.Publish(directory, file, report, j.Redactor()))
-		}
-		redactor := j.Redactor()
-		for _, cloud := range report {
-			for i := range cloud.Scheduled {
-				cloud.Scheduled[i].ID = redactor.Scrub(cloud.Scheduled[i].ID)
-			}
+			return errors.Join(err, evidence.Publish(directory, file, report, nil))
 		}
 		redacted, err := json.Marshal(report)
 		if err != nil {
@@ -107,9 +101,17 @@ func readClouds(ctx context.Context, j *journal.Deployment, providers map[string
 	}
 	group.Wait()
 	report := make(map[string]CloudReadback, len(names))
+	redactor := j.Redactor()
 	var failures []error
 	for i, name := range names {
 		result := results[i]
+		result.Error = redactor.Scrub(result.Error)
+		for i, id := range result.Remaining {
+			result.Remaining[i] = redactor.Scrub(id)
+		}
+		for i, removal := range result.Scheduled {
+			result.Scheduled[i] = ScheduledRemoval{Kind: redactor.Scrub(removal.Kind), ID: redactor.Scrub(removal.ID)}
+		}
 		if result.Error != "" {
 			failures = append(failures, fmt.Errorf("%w: %s: %s", ErrReadback, name, result.Error))
 		}
