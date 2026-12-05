@@ -2,6 +2,7 @@ package onboard
 
 import (
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"io"
@@ -284,6 +285,41 @@ func cannedBrowser(t *testing.T, bodies map[string]string) *browser {
 type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+func TestUnitIssuerBindingKeepsThePublicHostAndTLSIdentity(t *testing.T) {
+	t.Parallel()
+	const issuer = "https://dex.example.com"
+	server := tlsServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/issuer" && (r.Host != "dex.example.com" || r.TLS.ServerName != "dex.example.com") {
+			t.Errorf("issuer request host %q and TLS identity %q", r.Host, r.TLS.ServerName)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	pool := x509.NewCertPool()
+	pool.AddCert(server.Certificate())
+	config := Config{
+		Platform: Platform{PublicURL: server.URL, Issuer: issuer},
+		RootCAs:  pool, IssuerDialAddress: server.Listener.Addr().String(),
+	}
+	client := config.browser()
+	t.Cleanup(client.http.CloseIdleConnections)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	for _, endpoint := range []string{issuer + "/issuer", server.URL + "/platform"} {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusNoContent {
+			t.Fatalf("%s returned %d", endpoint, resp.StatusCode)
+		}
+	}
+}
 
 func respond(status int, body string) *http.Response {
 	return &http.Response{
