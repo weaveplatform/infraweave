@@ -144,12 +144,9 @@ func TestUnitBuildRefusesWhatASuiteCannotRun(t *testing.T) {
 		"a manifest for the packages suite": {Suite: suiteNamed(t, "native"), Manifest: "/run/acceptance.json"},
 		"a feature record of packages":      {Suite: suiteNamed(t, "native"), RecordFeatures: true},
 		"all for a features suite":          {Suite: suiteNamed(t, "core"), All: true},
-		"a feature record on a lab": {
-			Suite: suiteNamed(t, "core"), Platform: suite.PlatformDockerServices, Manifest: "/run/acceptance.json", RecordFeatures: true,
-		},
-		"a feature outside the features": {Suite: suiteNamed(t, "core"), Features: []string{"features/../go.mod"}},
-		"a directory":                    {Suite: suiteNamed(t, "core"), Features: []string{"features/auth"}},
-		"an unclean path":                {Suite: suiteNamed(t, "core"), Features: []string{"features//auth/x.feature"}},
+		"a feature outside the features":    {Suite: suiteNamed(t, "core"), Features: []string{"features/../go.mod"}},
+		"a directory":                       {Suite: suiteNamed(t, "core"), Features: []string{"features/auth"}},
+		"an unclean path":                   {Suite: suiteNamed(t, "core"), Features: []string{"features//auth/x.feature"}},
 		"a feature of another suite": {
 			Suite: suiteNamed(t, "workers-aws"), Manifest: "/run/acceptance.json", Features: []string{"features/auth/x.feature"},
 		},
@@ -177,8 +174,16 @@ func TestUnitARecordedRunAsksTheHarnessForFeatureCoverage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !recorded.Record || !slices.Contains(recorded.Env, scenario.EnvFeatureCoverage+"=1") || !slices.Equal(recorded.Args, plain.Args) {
+	if !recorded.Record || recorded.RecordSuite || !slices.Contains(recorded.Env, scenario.EnvFeatureCoverage+"=1") || !slices.Equal(recorded.Args, plain.Args) {
 		t.Errorf("a recorded run = %+v", recorded)
+	}
+	o.Platform, o.Manifest = suite.PlatformDockerServices, "/run/acceptance.json"
+	lab, err := scenario.Build(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lab.Record || !lab.RecordSuite || slices.ContainsFunc(lab.Env, func(kv string) bool { return strings.HasPrefix(kv, scenario.EnvFeatureCoverage+"=") }) {
+		t.Errorf("a recorded lab run = %+v", lab)
 	}
 }
 

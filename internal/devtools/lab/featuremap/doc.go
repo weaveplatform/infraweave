@@ -2,6 +2,10 @@
 // recorded acceptance run, and joins the maps of several runs; its maps
 // command also merges recorded repository reads into the read map.
 //
+// A run against a deployment, whose servers are not the harness's
+// subprocesses, records with RecordSuite: the suite's entry alone, every
+// package that ran in any GOCOVERDIR below the run's coverage directory.
+//
 // A run recorded with INFRAWEAVE_ACCEPT_FEATURE_COVERAGE=1 leaves below
 // its coverage directory one GOCOVERDIR per feature in by-feature, at the
 // feature's path relative to test/acceptance, the GOCOVERDIR of the
@@ -15,15 +19,16 @@
 // every feature when that binary links a changed package outside the step
 // packages. Recorder.Record writes the map and keeps the per-feature and
 // shared directories, from which the coverage baseline takes one entry per
-// feature. Join takes the union of the
-// maps of the partitions' runs at one commit, as a feature whose
-// scenarios run in several partitions has its coverage recorded by each,
-// and refuses maps of two commits and a feature that covers no package.
-// Each feature entry records the commit whose run recorded it, its last
-// pass, and the paths confirmed selection misses joined to it. Rebase
-// joins a pull request's run with main's maps: a feature the run recorded
-// replaces main's entry, keeping main's missed paths, one it skipped keeps
-// main's entry, and one no longer in the repository drops out. AddPaths
+// feature. Join takes the union of the maps of the partitions' and
+// suites' runs at one commit, as a feature whose scenarios run in several
+// partitions has its coverage recorded by each, and refuses maps of two
+// commits and a feature or suite that covers no package. Each entry
+// records the commit whose run recorded it, its last pass, and each
+// feature entry the paths confirmed selection misses joined to it. Rebase
+// joins a pull request's run with main's maps: a feature or suite the run
+// recorded replaces main's entry, a feature keeping main's missed paths,
+// one it skipped keeps main's entry, and one no longer in the repository
+// drops out. AddPaths
 // joins a miss's paths into an entry, and Rekey moves a landed run's maps
 // to the main commit it lands as.
 //

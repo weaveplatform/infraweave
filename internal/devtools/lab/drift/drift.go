@@ -14,9 +14,11 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/graph"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/repo"
+	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
 // DefaultMaxAge is how much older than the head commit the newest maps
@@ -32,8 +34,8 @@ const (
 	featuresDir   = acceptanceDir + "/features"
 )
 
-// ErrDrift is returned when the maps are stale or miss a package or
-// feature of the head commit.
+// ErrDrift is returned when the maps are stale or miss a package, feature
+// or suite of the head commit.
 var ErrDrift = errors.New("selection maps drift")
 
 // Settings are the check's settings.
@@ -45,21 +47,25 @@ type Settings struct {
 	MaxAge time.Duration
 }
 
-// Checker runs the commands a check reads: git, gh, and Tested for the
-// tested packages.
+// Checker runs the commands a check reads: git, gh, Tested for the tested
+// packages and Catalog for the suites and partitions.
 type Checker struct {
 	Git repo.Git
 	GH  func(dir string) selection.GH
 	// Tested returns the directories, relative to root, of the packages
 	// whose tests the unit and native runs record.
 	Tested func(ctx context.Context, root string) ([]string, error)
+	// Catalog returns the suites and partitions, which tell the features
+	// a pull request partition's run records and the suites that record
+	// their own entry.
+	Catalog func() (*suite.Catalog, error)
 	// Dir is a directory in the repository.
 	Dir string
 }
 
 // Default runs git, gh and go from PATH in the working directory.
 func Default() Checker {
-	return Checker{Git: repo.Command, GH: selection.Command, Tested: TestedDirs, Dir: "."}
+	return Checker{Git: repo.Command, GH: selection.Command, Tested: TestedDirs, Catalog: suite.Load, Dir: "."}
 }
 
 // TestedDirs lists the module at root and returns the directories of its
@@ -83,9 +89,10 @@ type Result struct {
 	Head, Maps string
 	// Age is how much older the maps' commit is than the head's.
 	Age time.Duration
-	// Packages and Features are the head's tested packages and features
-	// the maps have no entry for.
-	Packages, Features []string
+	// Packages, Features and Suites are the head's tested packages,
+	// features with a pull request partition's scenario, and suites that
+	// record their own entry, that the maps have no entry for.
+	Packages, Features, Suites []string
 }
 
 // Problems lists what makes the maps drift beyond maxAge.
@@ -99,6 +106,9 @@ func (r *Result) Problems(maxAge time.Duration) []string {
 	}
 	for _, f := range r.Features {
 		out = append(out, "features.json has no entry for "+f)
+	}
+	for _, st := range r.Suites {
+		out = append(out, "features.json has no entry for the suite "+st)
 	}
 	return out
 }
@@ -144,13 +154,22 @@ func (c Checker) Check(ctx context.Context, s Settings) (*Result, error) {
 			res.Packages = append(res.Packages, d)
 		}
 	}
-	features, err := FeatureFiles(r.Root)
+	catalog, err := c.Catalog()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrDrift, err)
+	}
+	features, suites, err := plan.Mapped(r.Root, catalog)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrDrift, err)
 	}
 	for _, f := range features {
 		if _, ok := m.Features[f]; !ok {
 			res.Features = append(res.Features, f)
+		}
+	}
+	for _, st := range suites {
+		if _, ok := m.Suites[st]; !ok {
+			res.Suites = append(res.Suites, st)
 		}
 	}
 	slices.Sort(res.Packages)
@@ -200,7 +219,7 @@ func (r *Result) Write(w io.Writer, maxAge time.Duration) error {
 	fmt.Fprintf(&b, "### Selection map drift\n\nhead %s, maps %s, %s older.\n", r.Head, r.Maps, r.Age)
 	problems := r.Problems(maxAge)
 	if len(problems) == 0 {
-		b.WriteString("The maps are current and cover every tested package and feature.\n")
+		b.WriteString("The maps are current and cover every tested package, recorded feature and recorded suite.\n")
 	}
 	for _, p := range problems {
 		fmt.Fprintf(&b, "- %s\n", p)
@@ -215,13 +234,15 @@ func (r *Result) Write(w io.Writer, maxAge time.Duration) error {
 func NewCommand(load func(*cobra.Command) (Settings, error), c Checker) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "check",
-		Short: "Fail when main's newest selection maps are stale or miss a package or feature",
+		Short: "Fail when main's newest selection maps are stale or miss a package, feature or suite",
 		Long: "check fetches the newest selection-maps artifact of HEAD or its first parents, or\n" +
 			"reads --directory, and fails when the maps' commit is more than --max-age older\n" +
 			"than HEAD, when a package of HEAD with TestUnit or native TestAcc tests has no\n" +
-			"entry in reads.json, or when a feature file of HEAD has no entry in\n" +
-			"features.json. It prints what it compared and each problem as Markdown for the\n" +
-			"job summary. It runs git, go list and gh, and writes nothing.",
+			"entry in reads.json, or when features.json has no entry for a feature file of\n" +
+			"HEAD with a scenario in a pull request partition or for a suite that runs on\n" +
+			"the runner against a deployment. A feature that runs only in labs needs none.\n" +
+			"It prints what it compared and each problem as Markdown for the job summary.\n" +
+			"It runs git, go list and gh, and writes nothing.",
 		Example: "  # The check publish runs on main\n" +
 			"  infraweave-lab maps check\n\n" +
 			"  # Check maps you downloaded\n" +

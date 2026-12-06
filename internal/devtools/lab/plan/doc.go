@@ -19,13 +19,21 @@
 // records it covering a changed package, when a step package it uses links
 // one, or when the features' test binary links one outside the step
 // packages or reads a changed path; a feature the map lacks is selected
-// too. The features' test binary is the one package whose recorded reads
+// too, unless its scenarios all run in labs, which no pull request
+// partition's run records. The features' test binary is the one package whose recorded reads
 // the plan consults: a file it read, a path below a directory it walked,
 // or, when it listed the root ("."), a path directly at the root that the
 // change adds or deletes, both sides of a rename included. Features are
 // grouped by the pull request partitions their scenarios run in. A suite
 // is selected only when its platform runs on the runner, and then when it
-// runs a selected feature or a root it applies changes. runner-images
+// runs a selected feature, a root it applies changes, or its platform's
+// package under internal/devtools/lab is or links a changed package; on
+// containers that last selects the features the suite runs, as the
+// partitions' jobs run them. A suite on dockerservices or kubecluster,
+// whose deployment's servers are not the harness's subprocesses, records
+// its whole run as its own entry in the feature map, and is selected
+// when that entry covers a changed package or the map has none.
+// runner-images
 // follows the paths of deploy/images that build an image; server-image
 // follows deploy/infraweave-image and the packages cmd/infraweave links.
 // FIPS is selected when a changed path belongs to a package whose own code

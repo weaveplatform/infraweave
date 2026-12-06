@@ -64,6 +64,10 @@ func TestUnitLoadDecodesTheFixtureMaps(t *testing.T) {
 	if f := m.Features["features/stacks/create.feature"]; f.Commit != commit || !slices.Equal(f.Paths, []string{"docs/runbooks"}) {
 		t.Errorf("an entry with missed paths = %+v", f)
 	}
+	// A suite entry without a commit was recorded by the same run.
+	if s := m.Suites["policies"]; s.Commit != commit || !slices.Equal(s.Packages, []string{"example.com/fixture/internal/store"}) || len(m.Suites) != 2 {
+		t.Errorf("suites = %+v", m.Suites)
+	}
 }
 
 // A map that is missing, of another schema, carries an unknown key, does
@@ -92,6 +96,8 @@ func TestUnitInvalidMapsAreRefused(t *testing.T) {
 		"root package":       {strings.Replace(r, `"internal/top"`, `"."`, 1), f},
 		"parent listing":     {strings.Replace(r, `"docs/diagrams"`, `".."`, 1), f},
 		"not a feature path": {r, strings.Replace(f, `"features/vcs/lab.feature"`, `"features/vcs/lab.txt"`, 1)},
+		"not a suite name":   {r, strings.Replace(f, `"policies": {`, `"Policies/x": {`, 1)},
+		"short suite commit": {r, strings.Replace(f, `"policies": {`, `"policies": {"commit": "abc",`, 1)},
 		"short entry commit": {r, strings.Replace(f, `"`+commit+`",
       "paths"`, `"abc",
       "paths"`, 1)},

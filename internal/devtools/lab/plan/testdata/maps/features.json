@@ -37,5 +37,18 @@
       ],
       "steps": []
     }
+  },
+  "suites": {
+    "kubernetes": {
+      "packages": [
+        "example.com/fixture/cmd/infraweave",
+        "example.com/fixture/internal/web"
+      ]
+    },
+    "policies": {
+      "packages": [
+        "example.com/fixture/internal/store"
+      ]
+    }
   }
 }
