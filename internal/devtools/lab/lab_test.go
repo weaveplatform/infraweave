@@ -142,7 +142,7 @@ func TestUnitSuiteShowPrintsTheTarget(t *testing.T) {
 		}
 	}
 	out, _, _ = run(t, "suite", "show", "vcs")
-	if !strings.Contains(out, "optional:\n  - bitbucketdc\n") || strings.Contains(out, "bounds") {
+	if !strings.Contains(out, "optional:\n  - bitbucket-dc\n") || strings.Contains(out, "bounds") {
 		t.Errorf("suite show vcs:\n%s", out)
 	}
 	out, _, _ = run(t, "suite", "show", "native")

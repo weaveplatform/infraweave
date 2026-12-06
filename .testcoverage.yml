@@ -38,6 +38,9 @@ exclude:
     # what no backend's test reaches is a backend failing a clause, or the
     # standard library failing to generate or marshal a key.
     - ^internal/platform/crypt/signer/signertest/
+    # The VCS providers' contract and its fakes, for the same reason: what
+    # no provider's test reaches is a provider failing a clause.
+    - ^internal/devtools/lab/vcsplatform/vcsplatformtest/
     # oapi-codegen and stubgen output; the generators are tested instead.
     - ^internal/platform/gen/
     - ^internal/agent/wire/

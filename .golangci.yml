@@ -639,6 +639,12 @@ linters:
           msg: read repository files through test/repofiles
     nakedret:
       max-func-lines: 40
+    wrapcheck:
+      ignore-package-globs:
+        # infraweave-lab's VCS providers build their API calls, containers
+        # and readbacks on the vcs platform, whose errors name the call and
+        # the provider; wrapping them again says nothing more
+        - github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform
 
   # 4) Issue-filtering (not disabling analysis, just silencing reports)
   exclusions:

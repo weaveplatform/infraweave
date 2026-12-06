@@ -236,6 +236,8 @@ func TestUnitManifestRefusesForeignOrIncompleteSections(t *testing.T) {
 		"vcs listen":            {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.WebhookListen = "8765" }},
 		"relative hook journal": {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.HookJournals = "hooks" }},
 		"relative root":         {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.TerraformRoot = "test/terraform/vcs/github" }},
+		"relative data":         {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.TerraformData = "terraform-data" }},
+		"no variables":          {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.TerraformVariables = "" }},
 		"github readiness":      {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.GitHub.Ready = "" }},
 	}
 	for name, c := range cases {

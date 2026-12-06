@@ -11,13 +11,19 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/private"
 )
 
-// TerraformHooks applies only the lab root's optional hook configuration after
-// the served API creates an integration. Its private variable file and captured
-// tool output never reach a public step error or a command-line argument value.
-type TerraformHooks struct{ Root, Directory string }
+// TerraformHooks applies only the provider root's optional hook
+// configuration after the served API creates an integration. It applies
+// the stage the vcs platform applied: Root with the stage's data
+// directory, Data, which holds its initialized providers and its state's
+// location, and the stage's variables file, Variables, which names the
+// run's owner and repository suffix. Its private variable file and
+// captured tool output never reach a public step error or a command-line
+// argument value.
+type TerraformHooks struct{ Root, Data, Variables, Directory string }
 
-// Set supplies the current integration destination; an empty destination removes
-// all hooks. The root's existing suffix/credentials remain in its environment.
+// Set supplies the current integration destination; an empty destination
+// removes all hooks. The provider's credentials remain in the environment
+// the platform started the scenarios with.
 func (t TerraformHooks) Set(ctx context.Context, destination, secret string) error {
 	if err := os.MkdirAll(t.Directory, 0o700); err != nil {
 		return fmt.Errorf("%w: create private Terraform directory", ErrHook)
@@ -50,7 +56,9 @@ func (t TerraformHooks) Set(ctx context.Context, destination, secret string) err
 	if err := private.Restrict(log.Name()); err != nil {
 		return fmt.Errorf("%w: restrict hook diagnostics", ErrHook)
 	}
-	cmd := exec.CommandContext(ctx, "terraform", "-chdir="+t.Root, "apply", "-input=false", "-auto-approve", "-no-color", "-var-file="+name)
+	cmd := exec.CommandContext(ctx, "terraform", "-chdir="+t.Root, "apply", "-input=false", "-auto-approve", "-no-color",
+		"-var-file="+t.Variables, "-var-file="+name)
+	cmd.Env = append(os.Environ(), "TF_DATA_DIR="+t.Data, "TF_IN_AUTOMATION=1", "TF_INPUT=0")
 	cmd.Stdout, cmd.Stderr = log, log
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("%w: apply repository hooks; private diagnostics retained", ErrHook)

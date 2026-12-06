@@ -34,8 +34,9 @@ func setting(cmd *cobra.Command, name, key, usage string) {
 const platformValues = "Values: containers provisions nothing, and testcontainers starts what each\n" +
 	"scenario needs; dockerservices applies Terraform-owned PostgreSQL, RustFS and TLS\n" +
 	"Gitea on the runner's Docker; kubecluster applies those services and a k3s\n" +
-	"cluster beside them; vcs applies the services and adds the vcs section of the\n" +
-	"file --vcs names. aws, azure and google, each hosting the platform with every\n" +
+	"cluster beside them; vcs, which run alone provisions, starts the provider\n" +
+	"--provider names and runs each feature file on services of its own. aws, azure\n" +
+	"and google, each hosting the platform with every\n" +
 	"cloud's worker pools, are platforms a suite file may name that this build does\n" +
 	"not provide yet, and are refused.\n"
 
@@ -67,27 +68,15 @@ func dockerServicesFlags(cmd *cobra.Command) {
 			"When: when the Docker CLI is not on your PATH.")
 }
 
-// vcsFlag adds the vcs platform's VCS lab file to cmd, which provisions.
-func vcsFlag(cmd *cobra.Command) {
-	cmd.Flags().String("vcs", "", "")
-	setting(cmd, "vcs", "run.vcs",
-		"VCS lab file whose vcs section the vcs platform adds to the deployment manifest:\n"+
-			"the provider's public webhook URL, the listen address behind it, the hook\n"+
-			"journals' directory, the provider's applied Terraform root and, for GitHub, the\n"+
-			"App's readiness and parked hook URL. Other platforms ignore it.\n"+
-			"Values: a JSON file of those keys, as the manifest's vcs section names them.\n"+
-			"Default: none; preflight on platform vcs fails without it.\n"+
-			"When: in vcs-lab.yml, once a provider's root is applied and its webhook path\n"+
-			"is open.")
-}
-
 // deploymentDirectory is the usage of down's and verify's --directory.
-const deploymentDirectory = "Directory of the deployment that up provisioned.\n" +
+const deploymentDirectory = "Directory of the deployment that up provisioned, or of a run on platform vcs.\n" +
 	"Values: a directory holding the journal of a dockerservices, kubecluster or vcs\n" +
 	"deployment, deployment.json, and its manifest, acceptance.json, whose deployedOn\n" +
-	"names the platform to act through; any other journal is refused.\n" +
+	"names the platform to act through; a vcs run's journal names platform vcs, and\n" +
+	"down removes its phases, its provider's repositories, hooks, tunnel and\n" +
+	"container. Any other journal is refused.\n" +
 	"Default: none; it is required.\n" +
-	"When: always: name the directory you passed to up."
+	"When: always: name the directory you passed to up or run."
 
 func newUp(t tools) *cobra.Command {
 	cmd := &cobra.Command{
@@ -121,7 +110,6 @@ func newUp(t tools) *cobra.Command {
 		"When: to provision Terraform-owned services for a suite whose own platform is\n"+
 		"containers.")
 	dockerServicesFlags(cmd)
-	vcsFlag(cmd)
 	return cmd
 }
 
@@ -281,6 +269,9 @@ func (t tools) deployed(cmd *cobra.Command) (platform.Platform, platform.Run, er
 	on := suite.PlatformDockerServices
 	if d, err := deployment.Read(filepath.Join(directory, scenario.ManifestFile)); err == nil && d.DeployedOn != "" {
 		on = d.DeployedOn
+	}
+	if j.Platform == string(suite.PlatformVCS) {
+		on = suite.PlatformVCS
 	}
 	p, err := t.platforms(c, root).Lookup(on)
 	if err != nil {

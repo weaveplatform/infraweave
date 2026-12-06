@@ -29,6 +29,14 @@ var ErrFailed = errors.New("acceptance failed")
 // queryBound bounds each git and go list a run asks before its tests.
 const queryBound = 2 * time.Minute
 
+// SuiteRunner is a platform that runs a whole suite itself, because its
+// run is more than one deployment: the vcs platform runs its provider's
+// source contract and then each feature file on a deployment of its own.
+// run hands it the Lab and the options it would hand Run.
+type SuiteRunner interface {
+	RunSuite(ctx context.Context, l Lab, o Options) (journal.Result, error)
+}
+
 // Lab runs suites: the commands it starts and where their output goes.
 type Lab struct {
 	Commands command.Runner
@@ -45,7 +53,7 @@ type Lab struct {
 // directory, which must exist, and returns the result.
 func (l Lab) Run(ctx context.Context, p platform.Platform, o Options) (journal.Result, error) {
 	result := journal.Result{Suite: o.Suite.Name}
-	revision, changed, err := l.revision(ctx, o.Root)
+	revision, changed, err := l.Revision(ctx, o.Root)
 	if err != nil {
 		return result, err
 	}
@@ -235,9 +243,9 @@ func (l Lab) line(where, message string) {
 	}
 }
 
-// revision is the checked-out commit and the paths where the working tree
-// differs from it.
-func (l Lab) revision(ctx context.Context, root string) (string, []string, error) {
+// Revision is the commit checked out at root and the paths where the
+// working tree differs from it.
+func (l Lab) Revision(ctx context.Context, root string) (string, []string, error) {
 	head, err := l.query(ctx, root, l.Git, "-C", root, "rev-parse", "HEAD")
 	if err != nil {
 		return "", nil, err

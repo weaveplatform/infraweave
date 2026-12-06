@@ -36,7 +36,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), getenv func(string)
 			"The App's credentials come from the environment alone, never from a flag or a\n" +
 			"file, and every error is scrubbed of them.",
 		Example: "  infraweave-lab app check\n" +
-			"  infraweave-lab app restore --journal-directory \"$RUNNER_TEMP/vcs-lab-hooks\"",
+			"  infraweave-lab app restore --journal-directory test/acceptance/out/lab/vcs/hooks",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
@@ -89,7 +89,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), getenv func(string)
 			"it was, verifying every property it changed. It reads the App ID and key from\n" +
 			labrepo.EnvUser + " and " + labrepo.EnvToken + ", and fails naming every hook it cannot\n" +
 			"restore. A directory without journals restores nothing and needs no credential.",
-		Example: "  infraweave-lab app restore --journal-directory \"$RUNNER_TEMP/vcs-lab-hooks\"",
+		Example: "  infraweave-lab app restore --journal-directory test/acceptance/out/lab/vcs/hooks",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := load(cmd)

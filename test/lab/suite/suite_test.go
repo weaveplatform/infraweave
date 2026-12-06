@@ -137,8 +137,8 @@ func TestUnitSuitesCoverEveryBatchAndPartition(t *testing.T) {
 		}
 	}
 	vcs, err := c.Suite("vcs")
-	if err != nil || !slices.Equal(vcs.Optional, []string{"bitbucketdc"}) {
-		t.Errorf("vcs optional providers = %v, %v; want bitbucketdc alone", vcs.Optional, err)
+	if err != nil || !slices.Equal(vcs.Optional, []string{"bitbucket-dc"}) {
+		t.Errorf("vcs optional providers = %v, %v; want bitbucket-dc alone", vcs.Optional, err)
 	}
 	for _, s := range c.Suites() {
 		if s.Name != "vcs" && len(s.Optional) > 0 {
@@ -259,6 +259,7 @@ func TestUnitInvalidSuitesAreRefused(t *testing.T) {
 		"unclean-features":   "target: process\nplatform: containers\nfeatures: features/./core\n",
 		"optional-twice":     "target: process\nplatform: containers\nfeatures: features\noptional: [gitlab, gitlab]\n",
 		"optional-shape":     "target: process\nplatform: containers\nfeatures: features\noptional: [Bitbucket DC]\n",
+		"optional-hyphens":   "target: process\nplatform: containers\nfeatures: features\noptional: [bitbucket--dc]\n",
 		"two-documents":      "target: process\nplatform: containers\nfeatures: features\n---\ntarget: process\n",
 		"empty":              "",
 		"not-yaml":           "target: [process\n",

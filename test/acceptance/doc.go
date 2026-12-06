@@ -23,8 +23,8 @@
 // run excludes; likewise the scim-compliance partition holds the
 // @scim-compliance scenario, which runs scim2-tester against /scim/v2 in
 // the optional SCIM compliance job.
-// INFRAWEAVE_ACCEPT_TAGS narrows a run further, as the job does to one
-// provider's @lab: tag, with a Cucumber tag expression such as
+// INFRAWEAVE_ACCEPT_TAGS narrows a run further, as the vcs platform does to
+// one provider's @lab: tag, with a Cucumber tag expression such as
 // "@op:a or (@op:b and not @quarantine)"; godog's ",", "&&" and "~" mean
 // or, and and not there too. INFRAWEAVE_ACCEPT_FEATURES lists the feature
 // directories and files to read, joined by ";" on every operating system. A run
