@@ -328,9 +328,10 @@ separate cleanup phase rather than relying on unordered chart uninstall.
 ## Lab coordinator interface
 
 [#758](https://github.com/weaveplatform/infraweave/issues/758) implements the
-lifecycle above in `infraweave-lab`'s `aws`, `azure`, `google` and
-`multicloud` platforms (package `cloudplatform`), which the `workers-aws`,
-`workers-azure`, `workers-google` and `workers-multicloud` suites run on; [infraweave-lab.md](../testing/infraweave-lab.md) is its
+lifecycle above in `infraweave-lab`'s `aws`, `azure` and `google`
+platforms (package `cloudplatform`), each hosting the deployment with
+worker pools on all three clouds, which the `workers-aws`,
+`workers-azure` and `workers-google` suites run on; [infraweave-lab.md](../testing/infraweave-lab.md) is its
 runnable reference. The cloud roots meet it as follows:
 
 - Each stage declares `backend "local" {}`; the coordinator supplies an
