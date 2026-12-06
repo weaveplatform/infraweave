@@ -328,9 +328,11 @@ after selection is on.
 
 ## Local development
 
-`make test` and `make accept` run the plan for the working tree against
-`origin/main`, on the local Go cache, and `make accept` calls
-`infraweave-lab run`. `ALL=1` runs everything with the cache off and
+`make test` runs every package on the local Go cache, which skips the
+unchanged ones. `make accept` runs the plan for the working tree against
+`origin/main`, writes it to `cover/plan.json`, and calls
+`infraweave-lab run` for each partition the plan selects, then for
+`native`. `ALL=1` runs everything with the cache off and
 tests in random order (`-count=1 -shuffle=on`), and `make gate` always
 does; these local full runs are the only ones that shuffle.
 `make accept PARTITION=<name>` runs one partition in full.
