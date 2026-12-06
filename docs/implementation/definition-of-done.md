@@ -6,7 +6,8 @@ row reads Done. The checks are the repository's `make gate` targets and the CI
 jobs in `.github/workflows/`; the test rules are
 [decision 0016](../research/decisions/0016-testing-and-acceptance.md)'s, and the
 package rules are [repo-layout.md](repo-layout.md)'s. `make gate` runs, in
-order: `docs-check`, `vet`, `lint`, `actionlint`, `lint-fixtures`, `test`, `accept`,
+order: `docs-check`, `vet`, `lint`, `actionlint`, `lint-fixtures`, `labs-cloud`,
+`labs-vcs`, `test`, `accept`,
 `verify-parity`, `verify-reference`, `verify-generate`, `cover`, `vuln`,
 `build`. A pull request runs `make gate`
 locally before review; CI runs the same targets as separate jobs, and the
@@ -26,7 +27,7 @@ until then the row is a rule reviewers apply by hand.
 | Workflows | `make actionlint`: actionlint, at the version the Makefile pins, with shellcheck over every `run:` script, zero findings over `.github/workflows`; the `lint` job runs it |
 | Import boundaries | From P1b: depguard in `.golangci.yml` with the rules in [repo-layout.md](repo-layout.md#depguard-rules); a forbidden import fails `make lint` |
 | Determinism | From P1b: forbidigo rejects `time.Sleep` in `_test.go` files and in the test code under `test/`; waiting goes through `deps.Eventually` or `testing/synctest` |
-| Unit | `make test`: unit tests with `-race -shuffle=on -count=1` on `ubuntu-latest`, `macos-latest` and `windows-latest`, coverage written to `cover/unit`. From P1c, it selects `-run '^TestUnit'` across every package |
+| Unit | `make test`: unit tests with `-race` on `ubuntu-latest`, `macos-latest` and `windows-latest`, on Go's test cache restored from `main`, coverage written to `cover/unit`; `make test ALL=1` and `make gate` add `-count=1 -shuffle=on` locally, and CI never shuffles ([D-AA](../research/decisions/0016-testing-and-acceptance.md)). From P1c, it selects `-run '^TestUnit'` across every package |
 | Test names | From P1c: `TestUnitTestNames` fails on a top-level `Test` function that is neither `TestUnit…` nor `TestAcc…` |
 | Acceptance | `make accept`: the godog features in `test/acceptance/features` on `ubuntu-latest`, coverage written to `cover/accept`. From P1c, `TestAccFeatures` runs the built `cmd/infraweave` as a subprocess against containers started by testcontainers-go, with `INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1`, split into the `accept-core`, `accept-runs` and `accept-integrations` jobs |
 | Feature partitions | From P1c: `TestUnitFeaturePartitions` fails when a scenario carries a tag no acceptance partition lists |

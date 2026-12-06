@@ -100,7 +100,7 @@ carries:
 | `sub` | as in the table |
 | `jti` | the session ULID; revoking the session revokes the token |
 | `iat`, `nbf`, `exp` | Unix seconds; `nbf` equals `iat` |
-| `iw_kind` | `user`, `api_key`, `organization_key`, `oauth`, `scim` or `run`; the worker protocol's tokens carry `worker` and `runner` |
+| `iw_kind` | `user`, `api_key`, `organization_key`, `oauth`, `scim` or `run`; the operator API's tokens carry `operator`, and the worker protocol's `worker` and `runner` |
 
 Nothing about access lives in the token: the session row, which names the
 organization and the account, and 0007's evaluator decide every request, so
