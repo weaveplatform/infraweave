@@ -124,7 +124,7 @@ resource "aws_vpc_endpoint" "s3" {
 
 resource "aws_security_group" "alb" {
   name        = "${local.name}-alb"
-  description = "infraweave lab load balancer: HTTPS in, the tasks' listeners out"
+  description = "infraweave lab load balancer: HTTPS in, task listeners out"
   vpc_id      = aws_vpc.platform.id
 }
 
