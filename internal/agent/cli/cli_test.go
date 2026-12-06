@@ -212,7 +212,11 @@ func TestUnitRunnerCommand(t *testing.T) {
 		t.Fatal("the runner is hidden, and the launcher is not")
 	}
 
-	t.Chdir(t.TempDir())
+	// The package directory go test runs in is the runner's own workspace:
+	// its user owns it, so hand-back leaves it as it is. A temporary
+	// directory would do the same, but Go's test cache keys a test on the
+	// directories it changes into, and a new one every run keeps the
+	// package from ever replaying.
 	cmd = cli.RunnerCmd(srv.Client())
 	cmd.SetArgs([]string{"hand-back"})
 	if err := cmd.ExecuteContext(t.Context()); err != nil {
