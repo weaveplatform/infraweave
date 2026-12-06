@@ -35,6 +35,9 @@ const (
 	// platformsDir holds each platform's package, named for the platform,
 	// which infraweave-lab runs a suite through.
 	platformsDir = "internal/devtools/lab"
+	// deployedPackage is the package below platformsDir that deploys the
+	// server a suite of target deployed runs against.
+	deployedPackage = "deployed"
 )
 
 var runnerImagesIgnored = []string{
@@ -111,8 +114,8 @@ type selected struct {
 	srcPkgs []string
 	// featured are the selected features, by path.
 	featured map[string]bool
-	// platforms caches platformCauses.
-	platforms map[suite.Platform][]cause
+	// labPackages caches labPackageCauses by package.
+	labPackages map[string][]cause
 }
 
 func (s *selected) add(key string, cs ...cause) {
@@ -144,7 +147,7 @@ func choose(in input) *Plan {
 	}
 	s := &selected{
 		in: in, plan: p, src: map[string][]string{}, own: map[string][]string{},
-		featured: map[string]bool{}, platforms: map[suite.Platform][]cause{},
+		featured: map[string]bool{}, labPackages: map[string][]cause{},
 	}
 	for _, rule := range []*Everything{in.revision, pathRule(in.changed), in.goList, in.featErr, in.mapsErr} {
 		if rule != nil {
@@ -155,8 +158,8 @@ func choose(in input) *Plan {
 	}
 	s.changes()
 	s.selectFeatures()
-	s.suites()
 	s.images()
+	s.suites()
 	s.fips()
 	s.goJobs()
 	s.emptyReasons()
@@ -357,18 +360,37 @@ func (s *selected) containersPlatform(f feature) []cause {
 // platformCauses is a cause for each changed package that platform p's
 // package is or links.
 func (s *selected) platformCauses(p suite.Platform) []cause {
-	if cs, ok := s.platforms[p]; ok {
+	return s.labPackageCauses(string(p), "the platform package ")
+}
+
+// labPackageCauses is a cause for each changed package that the package
+// name below platformsDir is or links, which role names.
+func (s *selected) labPackageCauses(name, role string) []cause {
+	if cs, ok := s.labPackages[name]; ok {
 		return cs
 	}
 	var cs []cause
-	if pkg := s.in.graph.InDir(path.Join(platformsDir, string(p))); pkg != nil {
+	if pkg := s.in.graph.InDir(path.Join(platformsDir, name)); pkg != nil {
 		if files, ok := s.src[pkg.ImportPath]; ok {
-			cs = append(cs, cause{text: "the platform package " + pkg.ImportPath + " changed", chain: []string{pkg.ImportPath}, files: files})
+			cs = append(cs, cause{text: role + pkg.ImportPath + " changed", chain: []string{pkg.ImportPath}, files: files})
 		}
-		cs = append(cs, s.linked(s.in.graph.Links(pkg.ImportPath, false, nil), pkg.ImportPath, "the platform package "+pkg.ImportPath+" links ")...)
+		cs = append(cs, s.linked(s.in.graph.Links(pkg.ImportPath, false, nil), pkg.ImportPath, role+pkg.ImportPath+" links ")...)
 	}
-	s.platforms[p] = cs
+	s.labPackages[name] = cs
 	return cs
+}
+
+// deployedCauses select a suite of target deployed, which runs the server
+// image the pull request builds and the package that deploys it: the
+// server image's selection, and a change to that package or one it links.
+// Its own coverage, which the suite's map entry records, holds neither the
+// image's definition nor the lab's code.
+func (s *selected) deployedCauses() []cause {
+	var cs []cause
+	if slices.ContainsFunc(s.plan.Images.Entries, func(e Entry) bool { return e.Name == ServerImage }) {
+		cs = append(cs, cause{text: "runs the selected server image", via: "image:" + ServerImage})
+	}
+	return append(cs, s.labPackageCauses(deployedPackage, "the deployed server's package ")...)
 }
 
 // RecordsSuite reports whether st records its own entry in the feature
@@ -418,6 +440,9 @@ func (s *selected) suites() {
 		}
 		if st.Kind != suite.KindPackages && st.Platform != suite.PlatformContainers {
 			cs = append(cs, s.platformCauses(st.Platform)...)
+		}
+		if st.Target == suite.TargetDeployed {
+			cs = append(cs, s.deployedCauses()...)
 		}
 		if len(cs) > 0 {
 			s.entry(&s.plan.Suites, "suite:", st.Name, cs)
