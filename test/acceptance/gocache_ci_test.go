@@ -10,8 +10,8 @@ import (
 // Every testing job that builds Go restores the caches main published in
 // place of setup-go's, which keys on go.sum and holds whatever the first
 // run of a go.sum wrote. The jobs that run go test first stamp each file
-// with its last commit's time, from a checkout with the whole history, so
-// Go's test cache replays every package whose inputs did not change; unit
+// with its content's time, so Go's test cache replays every package whose
+// inputs did not change, on a pull request and on main alike; unit
 // and native then run every package whatever the plan selects.
 func TestUnitCIRunsEveryPackageOnMainsGoCache(t *testing.T) {
 	for _, file := range []string{
@@ -48,7 +48,7 @@ func TestUnitCIRunsEveryPackageOnMainsGoCache(t *testing.T) {
 	for _, name := range []string{"unit", "native", "fips-unit", "fips-tests"} {
 		steps := workflow.Jobs[name].Steps
 		checkout := slices.IndexFunc(steps, func(step partitionStep) bool {
-			return strings.HasPrefix(step.Uses, "actions/checkout@") && step.With["fetch-depth"] == "0" && step.With["filter"] == "blob:none"
+			return strings.HasPrefix(step.Uses, "actions/checkout@")
 		})
 		stamp := slices.IndexFunc(steps, func(step partitionStep) bool {
 			return strings.Contains(step.Run, "infraweave-lab mtimes") || strings.Contains(step.Run, `infraweave-lab" mtimes`)
@@ -57,7 +57,7 @@ func TestUnitCIRunsEveryPackageOnMainsGoCache(t *testing.T) {
 			return step.ID == "suite" || strings.Contains(step.Run, "make test") || strings.Contains(step.Run, " run native ")
 		})
 		if checkout < 0 || stamp < checkout || tests < stamp {
-			t.Errorf("%s runs its tests before stamping a full-history checkout's files: checkout %d, mtimes %d, tests %d",
+			t.Errorf("%s runs its tests before stamping the checkout's files: checkout %d, mtimes %d, tests %d",
 				name, checkout, stamp, tests)
 		}
 	}

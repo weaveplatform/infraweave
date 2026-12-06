@@ -15,8 +15,8 @@ import (
 	"time"
 )
 
-// ErrMtimes is returned when the history cannot be read or a time cannot
-// be set.
+// ErrMtimes is returned when the tree cannot be read or a time cannot be
+// set.
 var ErrMtimes = errors.New("mtimes")
 
 // Git runs git with args in the repository and returns its standard
@@ -35,41 +35,43 @@ type Result struct {
 // their own.
 var DirTime = time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)
 
+// Epoch is the earliest time a file's content maps to. Every content time
+// falls in [Epoch, DirTime): in the past, as Go's test cache refuses to
+// cache a test that opened a file modified within its last two seconds,
+// and on a 100-nanosecond tick, the finest time NTFS stores, so Windows
+// reads back exactly the time macOS and Linux do.
+var Epoch = time.Date(1980, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+// tick is the resolution of a content time.
+const tick = 100 * time.Nanosecond
+
 // GitDir is the repository's git directory, whose time git moves whenever
 // it takes its index lock.
 const GitDir = ".git"
 
-// The git queries Set asks. The log's format puts a NUL before each
-// commit's time, so an empty field marks the next field as a time and a
-// path can never be read as one.
+// The git queries Set asks. ls-tree names each file of HEAD with the
+// object ID of its content; --full-tree lists from the root whatever the
+// directory git runs in.
 var (
-	shallowArgs = []string{"rev-parse", "--is-shallow-repository"}
-	filesArgs   = []string{"ls-files", "-z"}
-	dirtyArgs   = []string{"diff", "--no-renames", "--name-only", "-z", "HEAD"}
-	logArgs     = []string{"log", "--no-renames", "--name-only", "-z", "--format=%x00%ct", "HEAD"}
+	treeArgs  = []string{"ls-tree", "-r", "-z", "--full-tree", "HEAD"}
+	dirtyArgs = []string{"diff", "--no-renames", "--name-only", "-z", "HEAD"}
 )
 
-// Set sets every file tracked in the repository at root to the committer
-// time of the newest commit reachable from HEAD that changed it, then
-// every directory holding one of those files and, through StampRoot, the
-// root and every directory in it to DirTime. Go's test cache keys a file a
-// test opens by its size and modification time and a directory by its own
-// and its entries' stats, so these times are the same in every checkout
-// of a commit. A path
-// missing from the working tree, a symbolic link or any other file that
-// is not regular keeps its time, and so does a file that differs from
-// HEAD or that no commit changed: stamped with an older commit's time, an
-// edit of the same size would replay a stale result.
+// Set sets every regular file of HEAD's tree in the repository at root to
+// the time its content maps to, then every directory holding one of those
+// files and, through StampRoot, the root and every directory in it to
+// DirTime. Go's test cache keys a file a test opens by its size and
+// modification time and a directory by its own and its entries' stats,
+// and a time taken from content alone is the same in every checkout that
+// holds that content: a pull request's and the squash merge's of it
+// alike, where a commit's time would differ. It reads HEAD's tree alone,
+// so a shallow checkout is enough. A path missing from the working tree,
+// a symbolic link or any other file that is not regular keeps its time,
+// and so does a file that differs from HEAD or that HEAD does not hold:
+// stamped with HEAD's content's time, an edit of the same size would
+// replay a stale result.
 func Set(ctx context.Context, git Git, root string) (Result, error) {
-	shallow, err := git(ctx, shallowArgs...)
-	if err != nil {
-		return Result{}, fmt.Errorf("%w: %w", ErrMtimes, err)
-	}
-	if strings.TrimSpace(shallow) == "true" {
-		return Result{}, fmt.Errorf("%w: the repository is shallow, so every file would take the time of its boundary commit; "+
-			"check out the full history (fetch-depth: 0 in CI)", ErrMtimes)
-	}
-	tracked, err := git(ctx, filesArgs...)
+	tree, err := git(ctx, treeArgs...)
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: %w", ErrMtimes, err)
 	}
@@ -77,20 +79,15 @@ func Set(ctx context.Context, git Git, root string) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: %w", ErrMtimes, err)
 	}
-	history, err := git(ctx, logArgs...)
-	if err != nil {
-		return Result{}, fmt.Errorf("%w: %w", ErrMtimes, err)
-	}
-	changed := strings.Split(dirty, "\x00")
-	times, err := Parse(history)
+	objects, err := ParseTree(tree)
 	if err != nil {
 		return Result{}, err
 	}
+	changed := strings.Split(dirty, "\x00")
 	var r Result
 	dirs := map[string]bool{".": true}
-	for _, file := range strings.Split(tracked, "\x00") {
-		when, ok := times[file]
-		if file == "" || !ok || slices.Contains(changed, file) {
+	for _, file := range slices.Sorted(maps.Keys(objects)) {
+		if slices.Contains(changed, file) {
 			continue
 		}
 		full := filepath.Join(root, filepath.FromSlash(file))
@@ -103,6 +100,10 @@ func Set(ctx context.Context, git Git, root string) (Result, error) {
 		}
 		if !info.Mode().IsRegular() {
 			continue
+		}
+		when, err := ContentTime(objects[file])
+		if err != nil {
+			return r, err
 		}
 		if err := os.Chtimes(full, when, when); err != nil {
 			return r, fmt.Errorf("%w: %w", ErrMtimes, err)
@@ -151,33 +152,47 @@ func StampRoot(root string) ([]string, error) {
 	return stamped, nil
 }
 
-// Parse reads the output of logArgs' git log, newest commit first, into
-// each path's time: that of the first commit that lists it. A commit
-// whose time is no Unix time, or a path before any commit, fails it.
-func Parse(history string) (map[string]time.Time, error) {
-	times := map[string]time.Time{}
-	var when time.Time
-	header, first := false, false
-	for _, field := range strings.Split(history, "\x00") {
-		switch {
-		case field == "":
-			header = true
-		case header:
-			secs, err := strconv.ParseInt(field, 10, 64)
-			if err != nil {
-				return nil, fmt.Errorf("%w: git log printed %q where a commit time belongs", ErrMtimes, field)
-			}
-			when, header, first = time.Unix(secs, 0), false, true
-		case when.IsZero():
-			return nil, fmt.Errorf("%w: git log printed the path %q before any commit time", ErrMtimes, field)
-		default:
-			if first {
-				field, first = strings.TrimPrefix(field, "\n"), false
-			}
-			if _, seen := times[field]; !seen {
-				times[field] = when
-			}
+// ParseTree reads the output of treeArgs' git ls-tree into each blob's
+// path and object ID. Entries of another type, such as a submodule's
+// commit, are left out. An entry without its tab-separated path or its
+// three fields fails it.
+func ParseTree(tree string) (map[string]string, error) {
+	objects := map[string]string{}
+	for entry := range strings.SplitSeq(tree, "\x00") {
+		if entry == "" {
+			continue
+		}
+		meta, file, ok := strings.Cut(entry, "\t")
+		fields := strings.Fields(meta)
+		if !ok || file == "" || len(fields) != 3 {
+			return nil, fmt.Errorf("%w: git ls-tree printed %q where a tree entry belongs", ErrMtimes, entry)
+		}
+		if fields[1] == "blob" {
+			objects[file] = fields[2]
 		}
 	}
-	return times, nil
+	return objects, nil
+}
+
+// idDigits is how many leading hexadecimal digits of an object ID
+// ContentTime reads: 60 bits, which an int64 holds.
+const idDigits = 15
+
+// ContentTime is the time a blob's content maps to: Epoch plus the first
+// 60 bits of its object ID, as a count of ticks, modulo the ticks between
+// Epoch and DirTime. Object IDs are hashes of the content, so the time is
+// spread evenly over that span, about 6.3e15 ticks; two contents of one
+// file share a time, and so replay each other's results when they also
+// share a size, with a chance of about one in 6e15. An object ID that is
+// not hexadecimal, or shorter than 15 digits, fails it.
+func ContentTime(object string) (time.Time, error) {
+	if len(object) < idDigits {
+		return time.Time{}, fmt.Errorf("%w: %q is no object ID", ErrMtimes, object)
+	}
+	v, err := strconv.ParseInt(object[:idDigits], 16, 64)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("%w: %q is no object ID", ErrMtimes, object)
+	}
+	span := int64(DirTime.Sub(Epoch) / tick)
+	return Epoch.Add(time.Duration(v%span) * tick), nil
 }

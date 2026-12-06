@@ -210,13 +210,10 @@ jobs:
         with:
           egress-policy: audit
 
-      # The whole history, without file contents, for mtimes.
       - name: Check Out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
-          filter: blob:none
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -238,8 +235,9 @@ jobs:
 
       # Go's test cache keys a file a test opens by its size and
       # modification time; the checkout's own times would rerun every
-      # test that opens one.
-      - name: Stamp each file with its last commit's time
+      # test that opens one, and a commit's time would differ between a
+      # pull request's run and its squash merge on main.
+      - name: Stamp each file with its content's time
         run: go run ./tools/infraweave-lab mtimes
 
       # The variable's value is an input of every test that records, so it
@@ -435,13 +433,10 @@ jobs:
         with:
           egress-policy: audit
 
-      # The whole history, without file contents, for mtimes.
       - name: Check Out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
-          filter: blob:none
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -461,7 +456,7 @@ jobs:
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
 
-      - name: Stamp each file with its last commit's time
+      - name: Stamp each file with its content's time
         run: '"$RUNNER_TEMP/bin/infraweave-lab" mtimes'
 
       # Every TestAcc but TestAccFeatures, on the cache, the tests that run
@@ -652,13 +647,10 @@ jobs:
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
-      # The whole history, without file contents, for mtimes.
       - name: Check Out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
-          filter: blob:none
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -676,7 +668,7 @@ jobs:
       # suite's outcome.
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
-      - name: Stamp each file with its last commit's time
+      - name: Stamp each file with its content's time
         run: '"$RUNNER_TEMP/bin/infraweave-lab" mtimes'
       - name: Unit tests in fips140=only mode
         id: suite
@@ -730,13 +722,10 @@ jobs:
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
-      # The whole history, without file contents, for mtimes.
       - name: Check Out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
-          filter: blob:none
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -752,7 +741,7 @@ jobs:
         uses: ./.github/actions/go-cache-age
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
-      - name: Stamp each file with its last commit's time
+      - name: Stamp each file with its content's time
         run: '"$RUNNER_TEMP/bin/infraweave-lab" mtimes'
       - name: Execute one complete certified FIPS suite
         id: suite

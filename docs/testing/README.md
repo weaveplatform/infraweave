@@ -104,9 +104,9 @@ its `-coverprofile`. That decides every unit package and every native
 `TestAcc` package on Linux, macOS and Windows alike: each system's job
 runs `./...` on its own cache. Go keys an opened file by its size and
 modification time, so CI sets each checked-out file's modification time to
-the time of the last commit that changed it, and every directory's to one
-fixed time; with the checkout's own times, every test that opens a file
-would run again. A test that builds a
+a time derived from its content, the same in a pull request's run and in
+its squash merge on `main`, and every directory's to one fixed time; with
+the checkout's own times, every test that opens a file would run again. A test that builds a
 program and runs it stats every main-module file the build reads, through
 `test/buildinputs`, so a change to the program runs it again though its
 test binary does not link the program. The test commands use only the

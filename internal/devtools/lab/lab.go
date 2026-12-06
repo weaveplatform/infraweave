@@ -139,8 +139,8 @@ func newRoot(t tools) *cobra.Command {
 			"    and its password hashes (tunnel, app, tls, password);\n" +
 			"  - applies the one-time cloud roots and writes the GitHub environment secrets\n" +
 			"    their outputs feed (bootstrap);\n" +
-			"  - sets each tracked file's modification time to its last commit's time, so Go's\n" +
-			"    test cache hits in every checkout (mtimes);\n" +
+			"  - sets each tracked file's modification time to a time derived from its\n" +
+			"    content, so Go's test cache hits in every checkout (mtimes);\n" +
 			"  - records each certified FIPS shard's execution and requires every selected\n" +
 			"    shard to pass (fips-gate);\n" +
 			"  - decides whether a scheduled job has something to run, because something it\n" +

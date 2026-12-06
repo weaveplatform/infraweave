@@ -605,8 +605,11 @@ inputs did not change is not run again.
   decides every unit package and every native `TestAcc` package, on every
   system (D-O). Go keys an opened file by its size and modification
   time, not its content, so CI sets each checked-out file's modification
-  time to the time of the last commit that changed it; with the checkout's
-  own times, every test that opens a file would run again.
+  time to a time derived from its content; with the checkout's own times,
+  every test that opens a file would run again, and with the time of the
+  last commit that changed it, a squash merge would give every file it
+  changed a time the cache published from the pull request's run does not
+  hold.
 - **One selector for the rest (D4).** `infraweave-lab plan` covers what
   the cache cannot see: the feature files `TestAccFeatures` runs, the
   suites, the images and FIPS. It diffs the pull request's head against
