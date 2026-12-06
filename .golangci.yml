@@ -548,6 +548,7 @@ linters:
           files:
             - "**/test/lab/**"
             - "!**/test/lab/githubapp/**"
+            - "!**/test/lab/vcslive/**"
           deny:
             - pkg: github.com/weaveplatform/infraweave/test/acceptance
               desc: test/lab is the harness's and the lab's shared definition and imports neither
@@ -564,6 +565,19 @@ linters:
               desc: test/lab/githubapp is the harness's and the lab's shared App client and imports neither
             - pkg: github.com/weaveplatform/infraweave/internal
               desc: test/lab/githubapp imports internal/platform/private alone
+          allow:
+            - github.com/weaveplatform/infraweave/internal/platform/private$
+        # The scenarios' reach into the live VCS providers keeps its
+        # owner-only hook files through the same private package.
+        lab-vcslive:
+          list-mode: lax
+          files:
+            - "**/test/lab/vcslive/**"
+          deny:
+            - pkg: github.com/weaveplatform/infraweave/test/acceptance
+              desc: test/lab/vcslive serves the vcs suite's scenarios and imports none of the acceptance suite
+            - pkg: github.com/weaveplatform/infraweave/internal
+              desc: test/lab/vcslive imports internal/platform/private alone
           allow:
             - github.com/weaveplatform/infraweave/internal/platform/private$
         # any package's tests may import test/repofiles

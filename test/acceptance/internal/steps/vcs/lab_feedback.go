@@ -22,7 +22,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	sourcelab "github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
-	lab "github.com/weaveplatform/infraweave/test/acceptance/internal/vcslab"
+	lab "github.com/weaveplatform/infraweave/test/lab/vcslive"
 	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/githubapp"

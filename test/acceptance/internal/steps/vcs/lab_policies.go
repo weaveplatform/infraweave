@@ -14,7 +14,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	sourcelab "github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
-	lab "github.com/weaveplatform/infraweave/test/acceptance/internal/vcslab"
+	lab "github.com/weaveplatform/infraweave/test/lab/vcslive"
 	"github.com/weaveplatform/infraweave/test/deps"
 )
 
