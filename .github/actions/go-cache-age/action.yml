@@ -1,0 +1,17 @@
+name: Age Go's restored cache entries
+description: >-
+  Sets every entry of the Go build and test cache go-cache restored two
+  hours back and exports the time as INFRAWEAVE_LAB_GOCACHE_SINCE, so Go
+  marks each entry the job uses as it would any entry more than an hour
+  old, and go-cache-pack packs it with the entries the job writes. Runs
+  after go-cache and go-mod-download, before the job's own builds.
+
+runs:
+  using: composite
+  steps:
+    - name: Age the cache's entries
+      shell: bash
+      run: |
+        set -euo pipefail
+        since=$(go run ./tools/infraweave-lab gocache age --directory "$(go env GOCACHE)")
+        echo "INFRAWEAVE_LAB_GOCACHE_SINCE=$since" >> "$GITHUB_ENV"

@@ -182,8 +182,27 @@ func (pl Planner) Plan(ctx context.Context, s Settings) (*Plan, error) {
 	}
 	if in.revision == nil && pathRule(in.changed) == nil && in.goList == nil && in.featErr == nil {
 		pl.loadMaps(ctx, r, s, &in)
+		if s.Maps == "" {
+			sinceMaps(ctx, r, head, &in)
+		}
 	}
 	return choose(in), nil
+}
+
+// sinceMaps diffs from the commit of fetched maps older than the base: a
+// commit between them landed without publishing, so the maps and the
+// baseline describe none of its changes, and the plan selects for them as
+// for its own.
+func sinceMaps(ctx context.Context, r *repo.Repo, head string, in *input) {
+	if in.maps == nil || in.maps.Commit == in.base {
+		return
+	}
+	changed, err := r.Changed(ctx, in.maps.Commit, head)
+	if err != nil {
+		in.revision = &Everything{Rule: RuleBase, Detail: err.Error()}
+		return
+	}
+	in.base, in.changed, in.rootChanged = in.maps.Commit, changed.Paths, changed.Root
 }
 
 // revisions resolves the base and head into in, setting the base or head

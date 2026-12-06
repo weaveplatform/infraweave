@@ -143,7 +143,7 @@ func (c Checker) Check(ctx context.Context, s Settings) (*Result, error) {
 			res.Packages = append(res.Packages, d)
 		}
 	}
-	features, err := featureFiles(r.Root)
+	features, err := FeatureFiles(r.Root)
 	if err != nil {
 		return nil, err
 	}
@@ -168,9 +168,9 @@ func (c Checker) commitTime(ctx context.Context, root, commit string) (time.Time
 	return time.Unix(secs, 0), nil
 }
 
-// featureFiles are the feature files under root, relative to
+// FeatureFiles are the feature files under root, relative to
 // test/acceptance, in walk order.
-func featureFiles(root string) ([]string, error) {
+func FeatureFiles(root string) ([]string, error) {
 	base := filepath.Join(root, filepath.FromSlash(acceptanceDir))
 	var out []string
 	err := filepath.WalkDir(filepath.Join(root, filepath.FromSlash(featuresDir)), func(file string, d fs.DirEntry, err error) error {

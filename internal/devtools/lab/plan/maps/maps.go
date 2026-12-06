@@ -64,6 +64,13 @@ type Feature struct {
 	// Steps are the import paths of the step-definition packages whose
 	// steps the feature used.
 	Steps []string `json:"steps"`
+	// Commit is the commit whose run recorded the entry, the feature's
+	// last pass; a map without one gives the feature the map's commit.
+	Commit string `json:"commit"`
+	// Paths are repository paths that select the feature beyond its
+	// packages and steps: those a change touched before a confirmed
+	// selection miss of the feature. A re-record keeps them.
+	Paths []string `json:"paths,omitempty"`
 }
 
 // Maps are both maps, recorded at Commit.
@@ -80,11 +87,8 @@ var commitPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // Parse decodes reads.json and features.json and holds them to one commit.
 func Parse(reads, features []byte) (*Maps, error) {
-	var r Reads
-	if err := decode(ReadsFile, reads, &r); err != nil {
-		return nil, err
-	}
-	if err := r.validate(); err != nil {
+	r, err := ParseReads(reads)
+	if err != nil {
 		return nil, err
 	}
 	f, err := ParseFeatures(features)
@@ -97,8 +101,21 @@ func Parse(reads, features []byte) (*Maps, error) {
 	return &Maps{Commit: r.Commit, Reads: r.Reads, Features: f.Features}, nil
 }
 
+// ParseReads decodes and validates reads.json alone.
+func ParseReads(raw []byte) (*Reads, error) {
+	var r Reads
+	if err := decode(ReadsFile, raw, &r); err != nil {
+		return nil, err
+	}
+	if err := r.validate(); err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
 // ParseFeatures decodes and validates features.json alone, as a recorded
-// run writes it before the partitions' maps are joined.
+// run writes it before the partitions' maps are joined. A feature without
+// a commit takes the map's.
 func ParseFeatures(raw []byte) (*Features, error) {
 	var f Features
 	if err := decode(FeaturesFile, raw, &f); err != nil {
@@ -185,9 +202,21 @@ func (f *Features) validate() error {
 	if f.Features == nil {
 		return fmt.Errorf("%w: %s has no features", ErrMaps, FeaturesFile)
 	}
-	for name := range f.Features {
+	for name, feature := range f.Features {
 		if !clean(name) || path.Ext(name) != ".feature" {
 			return fmt.Errorf("%w: %s feature %q is not a clean relative .feature path", ErrMaps, FeaturesFile, name)
+		}
+		if feature.Commit == "" {
+			feature.Commit = f.Commit
+			f.Features[name] = feature
+		}
+		if !commitPattern.MatchString(feature.Commit) {
+			return fmt.Errorf("%w: %s feature %s commit %q is not a full commit hash", ErrMaps, FeaturesFile, name, feature.Commit)
+		}
+		for _, p := range feature.Paths {
+			if !clean(p) {
+				return fmt.Errorf("%w: %s feature %s path %q is not clean and relative", ErrMaps, FeaturesFile, name, p)
+			}
 		}
 	}
 	return nil

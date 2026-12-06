@@ -42,8 +42,11 @@ func TestUnitPlanExplain(t *testing.T) {
 	edit(t, dir, "docs/diagrams/flow.drawio.svg")
 	edit(t, dir, "internal/seal/seal.go")
 	write(t, dir, "NOTES.md", "notes\n")
+	write(t, dir, "docs/runbooks/restore.md", "steps\n")
 	maps := fixtureMaps(t)
 	for target, want := range map[string]string{
+		"docs/runbooks/restore.md": "feature features/stacks/create.feature\n" +
+			"  changed docs/runbooks/restore.md, which a confirmed selection miss joined to its entry (recorded)\n",
 		"fips":                  "fips shards\n  changed internal/seal/seal.go, whose package imports crypto/hmac, crypto/sha256\n",
 		"internal/seal/seal.go": "fips shards\n",
 		"NOTES.md": "feature features/kube/pods.feature\n" +

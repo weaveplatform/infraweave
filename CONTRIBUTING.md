@@ -9,12 +9,10 @@ Thanks for considering a contribution. Please follow the
   the version from them, and a check enforces the format.
 - **Before pushing,** run `make gate`. CI runs the same targets and the quality
   gate is the required check.
-- **Merging** goes through the merge queue on `main`. Once the required
-  checks pass on the pull request, a maintainer adds it to the queue;
-  dependency pull requests from Dependabot, `deps-refresh.yml` and the
-  runner image updates open and wait for a maintainer the same way. The
-  queue groups up to three pull requests, runs the full quality gate on
-  the merge commit and merges only what passes; a pull request that fails
-  there is removed from the queue with the failing check named. The
-  queue's ruleset is listed in
-  [the test strategy](docs/testing/README.md#repository-settings).
+- **Merging.** The ruleset requires a branch to be up to date with `main`,
+  so a pull request's run tests exactly the tree that lands, and that run
+  is the only gating run; there is no merge queue. Once the required
+  checks pass, a maintainer merges the pull request by squash; dependency
+  pull requests from Dependabot, `deps-refresh.yml` and the runner image
+  updates wait for a maintainer the same way. The ruleset is listed in
+  [the test strategy](docs/testing/README.md#ruleset).

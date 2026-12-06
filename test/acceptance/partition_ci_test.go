@@ -1,6 +1,7 @@
 package acceptance
 
 import (
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -124,11 +125,11 @@ func TestUnitCIPartitionsRunAndCollectEveryRegisteredWorkload(t *testing.T) {
 		}
 	}
 	if !slices.ContainsFunc(quality.Jobs["accept"].Steps, func(step partitionStep) bool {
-		return strings.Contains(step.Run, `args=(run "$PARTITION"`) && strings.Contains(step.Run, `args+=(--features "$FEATURES")`) &&
-			strings.Contains(step.Run, "args+=(--record-features)") && step.Env["FEATURES"] == "${{ matrix.features }}" &&
-			step.Env["RECORD"] == "${{ github.event_name == 'merge_group' }}" && step.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1"
+		return strings.Contains(step.Run, `args=(run "$PARTITION" --directory "$RUNNER_TEMP/lab" --record-features)`) &&
+			strings.Contains(step.Run, `args+=(--features "$FEATURES")`) && step.Env["FEATURES"] == "${{ matrix.features }}" &&
+			step.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1"
 	}) {
-		t.Error("required acceptance does not run the plan's features, record the queue's feature maps or require Docker")
+		t.Error("required acceptance does not run the plan's features, record each feature's map and coverage or require Docker")
 	}
 }
 
@@ -187,22 +188,18 @@ func TestUnitNextPostgresPreservesNativeAndIdentityCoverage(t *testing.T) {
 	}
 }
 
-// Nightly runs what pull requests and the queue never run: postgres-next,
-// the map drift check and, on Saturdays, stress. Each failure reaches the
-// issue reporter.
-func TestUnitNightlyRunsOnlyWhatTheQueueDoesNot(t *testing.T) {
+// Nightly runs what pull requests never run: postgres-next and, on
+// Saturdays, stress, after the change check that decides whether each has
+// something to run. publish checks the maps, so no map drift job runs.
+// Each failure, the change check's included, reaches the issue reporter.
+func TestUnitNightlyRunsOnlyWhatPullRequestsDoNot(t *testing.T) {
 	nightly := partitionWorkflowAt(t, "nightly.yml")
 	jobs := make([]string, 0, len(nightly.Jobs))
 	for name := range nightly.Jobs {
 		jobs = append(jobs, name)
 	}
-	samePartitions(t, "nightly jobs", jobs, []string{"postgres-next", "maps-drift", "stress", "report", "timings"})
-	samePartitions(t, "nightly issue reporter's needs", nightly.Jobs["report"].Needs, []string{"postgres-next", "maps-drift", "stress"})
-	if !slices.ContainsFunc(nightly.Jobs["maps-drift"].Steps, func(step partitionStep) bool {
-		return strings.Contains(step.Run, `"$RUNNER_TEMP/bin/infraweave-lab" maps check`) && step.Env["GH_TOKEN"] != ""
-	}) {
-		t.Error("the nightly does not check main's selection maps for drift")
-	}
+	samePartitions(t, "nightly jobs", jobs, []string{"changed", "postgres-next", "stress", "report", "timings"})
+	samePartitions(t, "nightly issue reporter's needs", nightly.Jobs["report"].Needs, []string{"changed", "postgres-next", "stress"})
 }
 
 func TestUnitCIRecordsActualTestedRevision(t *testing.T) {
@@ -289,33 +286,50 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 	}
 }
 
-// A queue run with a failure reports each failed package or feature that
-// no grouped pull request's plan selected, from the results the native
-// and partition jobs keep, and never changes the run's result.
-func TestUnitCIMergeQueueReportsMisses(t *testing.T) {
+// A pull request whose partition or lab suite fails reruns each failed
+// feature on its base, from the cucumber.json and result.json those jobs
+// keep after any failure. A feature that fails there too is a confirmed
+// miss: the report opens a selector-miss issue and keeps the misses for
+// the maps main publishes, stops when a newer push superseded the run,
+// and never changes the run's result.
+func TestUnitCIPullRequestReportsConfirmedMisses(t *testing.T) {
 	workflow := partitionWorkflowAt(t, "quality-gate.yml")
 	for job, artifact := range map[string]string{
-		"native": "results-native",
-		"accept": "results-accept-${{ matrix.partition }}",
+		"accept":    "results-accept-${{ matrix.partition }}",
+		"lab-suite": "terraform-${{ matrix.suite }}-lab-evidence",
 	} {
 		if !slices.ContainsFunc(workflow.Jobs[job].Steps, func(step partitionStep) bool {
-			return step.With["name"] == artifact && step.If == "always() && github.event_name == 'merge_group'"
+			return step.With["name"] == artifact && (step.If == "always()" || step.If == "${{ !cancelled() }}") &&
+				strings.Contains(step.With["path"], "result.json")
 		}) {
-			t.Errorf("%s does not keep its results for the miss report as %s", job, artifact)
+			t.Errorf("%s does not keep its cucumber report and result.json after a failure as %s", job, artifact)
 		}
 	}
 	misses := workflow.Jobs["misses"]
-	samePartitions(t, "miss report's needs", misses.Needs, []string{"plan", "unit", "native", "accept"})
+	samePartitions(t, "miss report's needs", misses.Needs, []string{"accept", "lab-suite"})
 	if slices.Contains(workflow.Jobs["gate"].Needs, "misses") {
 		t.Error("the required check needs the miss report, which reports and never blocks")
 	}
-	for _, want := range []string{`plan --base "$commit^" --head "$commit"`, "misses --plans", "--label selector-miss --label area:testing --label bug"} {
+	for _, want := range []string{
+		`gh api "repos/$GH_REPO/pulls/$NUMBER" --jq .head.sha`,
+		"misses rerun --results",
+		`git worktree add --detach "$base" "$BASE"`,
+		`args=(run "$suite" --features`,
+		"misses --results",
+		"--base-results",
+		"--label selector-miss --label area:testing --label bug",
+	} {
 		if !slices.ContainsFunc(misses.Steps, func(step partitionStep) bool { return strings.Contains(step.Run, want) }) {
 			t.Errorf("the miss report lacks %s", want)
 		}
 	}
+	if !slices.ContainsFunc(misses.Steps, func(step partitionStep) bool {
+		return step.With["name"] == "selector-misses-${{ github.run_id }}" && step.With["retention-days"] == "90"
+	}) {
+		t.Error("the miss report does not keep its misses for selection-maps.yml as selector-misses-<run id> for 90 days")
+	}
 	if !misses.ContinueOnError {
-		t.Error("a failing miss report can fail the queue's run")
+		t.Error("a failing miss report can fail the pull request's run")
 	}
 }
 
@@ -340,50 +354,44 @@ func TestUnitCIWorkflowsReportQueueAndRunTimes(t *testing.T) {
 	}
 }
 
-// The merge queue's ruleset requires the `Quality gate` check on the merge
-// commit. A gate that never reports there leaves every queued pull request
-// waiting until the check timeout, and a job the queue may skip would let
-// the merge commit pass without what pull requests may leave out. Every
-// job but the gate, fips-only and the report-only ones runs only as the
-// plan selects, and every event but a pull request selects everything.
-func TestUnitCIMergeQueueRunsTheFullGate(t *testing.T) {
+// There is no merge queue: the ruleset requires a branch up to date with
+// main, so a pull request's run tests the tree that lands and is the only
+// gating run, and a push to main publishes what it recorded. The required
+// check reports after any failure and passes a skipped job only when the
+// plan selected nothing for it; coverage and maps run on every pull request
+// whose jobs passed, and every other job but fips-only and the report-only
+// ones runs as the plan selects.
+func TestUnitCIPullRequestRunIsTheOnlyGate(t *testing.T) {
 	raw, err := repofiles.Read(t, ".github/workflows/quality-gate.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var triggers struct {
-		On map[string]struct {
-			Types []string `yaml:"types"`
-		} `yaml:"on"`
+		On map[string]any `yaml:"on"`
 	}
 	if err := yaml.Unmarshal(raw, &triggers); err != nil {
 		t.Fatal(err)
+	}
+	if _, ok := triggers.On["pull_request"]; !ok || len(triggers.On) != 1 {
+		t.Errorf("the quality gate runs on %v; want pull requests alone", slices.Sorted(maps.Keys(triggers.On)))
 	}
 	title, err := repofiles.Read(t, ".github/workflows/pr-title-validation.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(title), "merge_group:") {
-		t.Error("the required title check never reports in the merge queue")
-	}
-	if _, ok := triggers.On["pull_request"]; !ok {
-		t.Error("pull requests no longer run the quality gate")
-	}
-	if _, ok := triggers.On["push"]; ok {
-		t.Error("push to main reruns the quality gate the merge queue ran on the same commit")
-	}
-	if !slices.Equal(triggers.On["merge_group"].Types, []string{"checks_requested"}) {
-		t.Error("the merge queue does not run the quality gate on its merge commits")
+	if strings.Contains(string(title), "merge_group") {
+		t.Error("the title check still reports to a merge queue")
 	}
 	workflow := partitionWorkflowAt(t, "quality-gate.yml")
 	gate := workflow.Jobs["gate"]
 	if gate.Name != "Quality gate" || gate.If != "always()" {
 		t.Errorf("the required check is %q with if %q; the ruleset requires %q reported after any failure", gate.Name, gate.If, "Quality gate")
 	}
+	passed := "${{ !cancelled() && !contains(needs.*.result, 'failure') }}"
 	conditions := map[string]string{
-		"coverage": "github.event_name != 'pull_request'",
-		"maps":     "github.event_name == 'merge_group'",
-		"misses":   "always() && github.event_name == 'merge_group' && contains(needs.*.result, 'failure')",
+		"coverage": passed,
+		"maps":     passed,
+		"misses":   "${{ !cancelled() && contains(needs.*.result, 'failure') }}",
 		"timings":  "${{ !cancelled() }}",
 	}
 	for name, job := range workflow.Jobs {
@@ -393,7 +401,7 @@ func TestUnitCIMergeQueueRunsTheFullGate(t *testing.T) {
 		case fixed && job.If != want:
 			t.Errorf("%s runs under %q, want %q", name, job.If, want)
 		case !fixed && !strings.HasPrefix(job.If, "needs.plan.outputs."):
-			t.Errorf("%s runs under %q, which the plan does not decide, so the queue's run may leave it out", name, job.If)
+			t.Errorf("%s runs under %q, which the plan does not decide", name, job.If)
 		}
 	}
 	for _, name := range []string{"plan", "unit", "accept", "native", "lab-suite", "fips-only", "parity", "coverage", "maps", "images", "server-image"} {
@@ -402,29 +410,53 @@ func TestUnitCIMergeQueueRunsTheFullGate(t *testing.T) {
 		}
 	}
 	if !slices.ContainsFunc(gate.Steps, func(step partitionStep) bool {
-		return strings.Contains(step.Run, `$event == "pull_request" and $selected[.key] == "false"`)
+		return strings.Contains(step.Run, `(.value.result == "skipped" and $selected[.key] == "false")`) &&
+			!strings.Contains(step.Run, "coverage:") && !strings.Contains(step.Run, "maps:") && !strings.Contains(step.Run, "event")
 	}) {
-		t.Error("the required check passes a skipped job outside a pull request or one the plan selected")
+		t.Error("the required check passes a skipped coverage or maps job, or a job the plan selected")
 	}
 	if !slices.ContainsFunc(workflow.Jobs["plan"].Steps, func(step partitionStep) bool {
-		return step.ID == "plan" && step.Env["EVENT"] == "${{ github.event_name }}" &&
-			strings.Contains(step.Run, `if [ "$EVENT" = pull_request ]; then`) &&
-			strings.Contains(step.Run, `a '"$EVENT"' run selects everything`)
+		return step.ID == "plan" && strings.Contains(step.Run, `"$lab" plan --head "$GITHUB_SHA" > "$plan"`)
 	}) {
-		t.Error("the plan job can narrow a run that is not a pull request's")
+		t.Error("the plan job does not plan the pull request's merge commit")
 	}
 	if !slices.ContainsFunc(workflow.Jobs["maps"].Steps, func(step partitionStep) bool {
-		return step.With["name"] == "selection-maps-${{ github.sha }}"
+		return step.With["name"] == "selection-maps-${{ github.sha }}" && step.With["retention-days"] == "90"
 	}) {
-		t.Error("the merge queue does not publish its selection maps under the merge commit")
+		t.Error("a pull request's run does not keep its selection maps under its merge commit for main to publish")
 	}
-	maps := partitionWorkflowAt(t, "selection-maps.yml")
-	if !slices.ContainsFunc(maps.Jobs["maps"].Steps, func(step partitionStep) bool {
+	coverage := workflow.Jobs["coverage"]
+	for _, want := range []struct {
+		what  string
+		check func(partitionStep) bool
+	}{
+		{"checks out the whole history its baseline's entries are checked against", func(s partitionStep) bool {
+			return strings.HasPrefix(s.Uses, "actions/checkout@") && s.With["fetch-depth"] == "0"
+		}},
+		{"merges the run's coverage with the baseline main published beside the plan's maps", func(s partitionStep) bool {
+			return strings.Contains(s.Run, `"$lab" baseline fetch -o "$RUNNER_TEMP/main-baseline" "$maps"`) &&
+				strings.Contains(s.Run, `"$lab" baseline merge -o "$RUNNER_TEMP/coverage-baseline" --commit "$GITHUB_SHA" "${base[@]}"`) &&
+				strings.Contains(s.Run, `--cover cover "$RUNNER_TEMP/run"`)
+		}},
+		{"enforces the gate over the merged coverage", func(s partitionStep) bool { return s.Run == "make cover" }},
+		{"keeps the merged baseline under the merge commit for main to publish", func(s partitionStep) bool {
+			return s.With["name"] == "coverage-baseline-${{ github.sha }}" && s.With["retention-days"] == "90"
+		}},
+	} {
+		if !slices.ContainsFunc(coverage.Steps, want.check) {
+			t.Errorf("the coverage job no longer %s", want.what)
+		}
+	}
+	if !slices.Contains(coverage.Needs, "plan") {
+		t.Error("the coverage job does not read the plan's maps commit")
+	}
+	publish := partitionWorkflowAt(t, "selection-maps.yml")
+	if !slices.ContainsFunc(publish.Jobs["maps"].Steps, func(step partitionStep) bool {
 		return step.With["name"] == "selection-maps-${{ github.sha }}" && step.With["retention-days"] == "90"
 	}) {
 		t.Error("push to main does not re-publish the queue's selection maps")
 	}
 	if _, err := os.Stat("../../.github/workflows/auto-merge.yml"); !os.IsNotExist(err) {
-		t.Error("auto-merge.yml merges around the merge queue, which a maintainer feeds by hand")
+		t.Error("auto-merge.yml merges a pull request no maintainer merged")
 	}
 }

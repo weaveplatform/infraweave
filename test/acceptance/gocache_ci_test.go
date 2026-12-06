@@ -61,6 +61,23 @@ func TestUnitCIRunsEveryPackageOnMainsGoCache(t *testing.T) {
 				name, checkout, stamp, tests)
 		}
 	}
+	// main cannot restore a pull request's cache, so the jobs that build and
+	// test on main's carry what they used to it: aged straight after the
+	// restore and the module downloads, packed as the job's last step.
+	for name, artifact := range map[string]string{"unit": "unit", "native": "native", "fips-unit": "unit", "fips-tests": "${{ matrix.shard }}"} {
+		steps := workflow.Jobs[name].Steps
+		download := slices.IndexFunc(steps, func(step partitionStep) bool { return step.Uses == "./.github/actions/go-mod-download" })
+		age := slices.IndexFunc(steps, func(step partitionStep) bool { return step.Uses == "./.github/actions/go-cache-age" })
+		last := steps[len(steps)-1]
+		kind := "go"
+		if strings.HasPrefix(name, "fips-") {
+			kind = "fips"
+		}
+		if age != download+1 || last.Uses != "./.github/actions/go-cache-pack" || last.With["name"] != artifact ||
+			cmp.Or(last.With["kind"], "go") != kind {
+			t.Errorf("%s does not age main's %s cache before its builds and pack what it used as its last step", name, kind)
+		}
+	}
 	for _, name := range []string{"unit", "native"} {
 		if job := workflow.Jobs[name]; job.If != "" || len(job.Needs) != 0 {
 			t.Errorf("%s waits for the plan or runs under %q, though Go's cache selects its packages", name, job.If)

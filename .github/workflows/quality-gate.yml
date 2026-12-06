@@ -1,39 +1,34 @@
 name: go | Quality gate
 
-# A pull request runs what its change selects: the plan job runs
-# infraweave-lab plan against the merge-base, and the unit tests on Linux,
-# macOS and Windows, the native TestAcc packages, the acceptance partitions,
-# their FIPS 140-only twins, the lab suites and the images fan out from
-# it, each job starting only when the plan selects something for it. A
-# change the plan cannot attribute selects everything. Vet, lint,
-# govulncheck, the cross-compile, the generated code and reference checks
-# and the worker artifacts run on every pull request.
+# A pull request's run is the only gating run: the ruleset requires the
+# branch to be up to date with main, so the run tests the tree that lands,
+# and there is no merge queue. The plan job runs infraweave-lab plan
+# against the merge-base; the unit tests on Linux, macOS and Windows and
+# the native TestAcc packages run every package on the Go cache restored
+# from main, and the acceptance partitions, their FIPS 140-only twins, the
+# lab suites and the images fan out from the plan, each job starting only
+# when the plan selects something for it. A change the plan cannot
+# attribute selects everything. Vet, lint, govulncheck, the cross-compile,
+# the generated code and reference checks and the worker artifacts run on
+# every pull request.
 #
-# The merge queue runs every job in full on the merge commit of each group:
-# every unit package, partition and FIPS shard, both lab suites, the
-# images, parity and the merged coverage gate (>=95% total, >=90% per
-# package), which only the queue enforces. Its unit and native runs record
-# the repository files their tests read, its partitions each feature's
-# coverage, and the maps job publishes both as selection-maps-<commit>,
-# which later plans read. The `gate` job is the required status check of
-# the merge queue ruleset on main, and it reports under the same name on
-# pull_request and merge_group: it passes a job the plan skipped only on a
-# pull request and only when the plan selected nothing for it, so a renamed
-# job or a merge_group run that skips one leaves the queue waiting until
-# its check timeout, or fails. Push to main reruns nothing:
-# selection-maps.yml re-publishes the queue's maps there. A queue run with
-# a failure also runs the miss report, which lists every failure outside
-# each grouped pull request's plan and opens a selector-miss issue for it.
-# The timings job writes each job's wait for a runner and running time to
-# the run's summary.
+# Every run records what the next plan reads and what main publishes when
+# the pull request lands: the unit and native runs record the repository
+# files their tests read, the partitions each feature's coverage, the maps
+# job joins them with main's maps for what the run skipped, the coverage
+# job merges the run's coverage with main's baseline and enforces >=95%
+# total and >=90% per package, and the jobs that build on the cache pack
+# what they used of it. selection-maps.yml publishes all of it on the push
+# to main and runs no test. The `gate` job is the required status check:
+# it fails when a job it needs failed or was cancelled, and passes a
+# skipped job only when the plan selected nothing for it. A failed
+# partition or lab suite also runs the miss report. The timings job writes
+# each job's wait for a runner and running time to the run's summary.
 # ref: decision 0016
 # ref: docs/testing/README.md
 
 on:
-  workflow_dispatch:
   pull_request:
-  merge_group:
-    types: [checks_requested]
 
 permissions:
   contents: read
@@ -56,11 +51,10 @@ jobs:
   # the merge commit against its merge-base with main, reading the
   # selection maps recorded there or at the newest older commit, and every
   # output narrows to the plan; without maps, or when a run-everything path
-  # changed, the plan selects everything. Any other event selects
-  # everything. Go packages are not in the plan: each unit and native job
-  # runs every package on the cache restored from main. Its budget counts
-  # in the queue's 120-minute check timeout: plan 10, fips-unit 20, a FIPS
-  # shard 75 and fips-only 10.
+  # changed, the plan selects everything. Go packages are not in the plan:
+  # each unit and native job runs every package on the cache restored from
+  # main. The FIPS path's budgets: plan 10, fips-unit 20, a FIPS shard 75
+  # and fips-only 10.
   plan:
     name: plan
     runs-on: ubuntu-latest
@@ -118,18 +112,13 @@ jobs:
       - name: Plan the change
         id: plan
         env:
-          EVENT: ${{ github.event_name }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           lab="$RUNNER_TEMP/bin/infraweave-lab"
           plan="$RUNNER_TEMP/plan/plan.json"
           mkdir -p "$RUNNER_TEMP/plan"
-          if [ "$EVENT" = pull_request ]; then
-            "$lab" plan --head "$GITHUB_SHA" > "$plan"
-          else
-            echo '{"everything": {"rule": "event", "detail": "a '"$EVENT"' run selects everything"}}' > "$plan"
-          fi
+          "$lab" plan --head "$GITHUB_SHA" > "$plan"
           everything=$(jq '.everything != null' "$plan")
           narrow=()
           if [ "$everything" = false ]; then
@@ -190,14 +179,13 @@ jobs:
       - name: Check the runner image revision
         if: steps.plan.outputs.runner-images == 'true'
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             python3 deploy/images/imagectl.py validate-revision --base "$BASE"
           fi
 
       - name: Upload the plan
-        if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plan
@@ -205,9 +193,9 @@ jobs:
           retention-days: 7
 
   # Every package on each system, on the cache restored from main, which
-  # replays the packages whose inputs did not change. In the merge queue
-  # the run records each repository file the tests read outside their
-  # package, for the read map.
+  # replays the packages whose inputs did not change. The tests that run
+  # record each repository file they read outside their package, for the
+  # read map.
   # ref: docs/testing/unit.md
   unit:
     name: 'Unit tests (${{ matrix.os }})'
@@ -242,6 +230,9 @@ jobs:
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
 
+      - name: Age main's cache entries
+        uses: ./.github/actions/go-cache-age
+
       - name: Vet
         run: go vet ./...
 
@@ -251,24 +242,21 @@ jobs:
       - name: Stamp each file with its last commit's time
         run: go run ./tools/infraweave-lab mtimes
 
-      # In the queue the tests also record their reads, for the maps.
+      # The variable's value is an input of every test that records, so it
+      # names the same directory on every run of a system.
       - name: Unit tests (race, coverage, on the cache)
         shell: bash
-        env:
-          RECORD: ${{ github.event_name == 'merge_group' }}
         run: |
-          if [ "$RECORD" = true ]; then
-            export INFRAWEAVE_TEST_READS="$RUNNER_TEMP/reads"
-            mkdir -p "$INFRAWEAVE_TEST_READS"
-          fi
+          export INFRAWEAVE_TEST_READS="$RUNNER_TEMP/reads"
+          mkdir -p "$INFRAWEAVE_TEST_READS"
           make test
 
       - name: Record tested revision
         if: always()
         shell: bash
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           mkdir -p "$RUNNER_TEMP/validation"
           jq -n --arg head "$PR_HEAD" --arg base "$PR_BASE" \
@@ -294,19 +282,23 @@ jobs:
           retention-days: 7
 
       - name: Upload recorded reads
-        if: github.event_name == 'merge_group'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: reads-unit-${{ matrix.os }}
           path: ${{ runner.temp }}/reads
           retention-days: 7
 
+      - name: Pack the cache entries this job used
+        uses: ./.github/actions/go-cache-pack
+        with:
+          name: unit
+
   # A scenario runs in the first of terraform-plans, terraform-vcs, terraform,
   # run-credentials, runs, integrations, identity and core that lists one of its tags; TestUnitFeaturePartitions
   # fails a tag no partition lists. A partition near its timeout splits by
   # tag into two jobs; scenarios are never dropped to fit. A shard the plan
-  # narrows lists its features, and runs only those; in the merge queue
-  # each partition runs in full and records each feature's coverage.
+  # narrows lists its features, and runs only those, and every run records
+  # each feature's coverage apart, for the feature map and the baseline.
   # ref: decision 0016
   accept:
     name: 'accept-${{ matrix.partition }}'
@@ -351,14 +343,10 @@ jobs:
           INFRAWEAVE_ACCEPT_PROGRESS: '1'
           PARTITION: ${{ matrix.partition }}
           FEATURES: ${{ matrix.features }}
-          RECORD: ${{ github.event_name == 'merge_group' }}
         run: |
-          args=(run "$PARTITION" --directory "$RUNNER_TEMP/lab")
+          args=(run "$PARTITION" --directory "$RUNNER_TEMP/lab" --record-features)
           if [ -n "$FEATURES" ]; then
             args+=(--features "$FEATURES")
-          fi
-          if [ "$RECORD" = true ]; then
-            args+=(--record-features)
           fi
           "$RUNNER_TEMP/bin/infraweave-lab" "${args[@]}"
 
@@ -390,8 +378,8 @@ jobs:
         if: always()
         shell: bash
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           mkdir -p "$RUNNER_TEMP/validation"
           jq -n --arg head "$PR_HEAD" --arg base "$PR_BASE" \
@@ -416,20 +404,20 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
-      # Only the cucumber report: the log's FAIL line names the
-      # test/acceptance package, which no plan's acc entry selects for a
-      # feature.
+      # The cucumber report names the failed features, and result.json the
+      # suite and mode the miss report reruns them in.
       - name: Upload the results for the miss report
-        if: always() && github.event_name == 'merge_group'
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: results-accept-${{ matrix.partition }}
-          path: cover/accept/cucumber.json
+          path: |
+            cover/accept/cucumber.json
+            ${{ runner.temp }}/lab/result.json
           if-no-files-found: ignore
           retention-days: 7
 
       - name: Upload the partition's feature map
-        if: github.event_name == 'merge_group'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: features-${{ matrix.partition }}
@@ -467,24 +455,24 @@ jobs:
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
 
+      - name: Age main's cache entries
+        uses: ./.github/actions/go-cache-age
+
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
 
       - name: Stamp each file with its last commit's time
         run: '"$RUNNER_TEMP/bin/infraweave-lab" mtimes'
 
-      # Every TestAcc but TestAccFeatures, on the cache; in the merge queue
-      # recording its tests' reads.
+      # Every TestAcc but TestAccFeatures, on the cache, the tests that run
+      # recording their reads.
       - name: Native acceptance and capture replays
         env:
           INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
           INFRAWEAVE_ACCEPT_PROGRESS: '1'
-          RECORD: ${{ github.event_name == 'merge_group' }}
         run: |
-          if [ "$RECORD" = true ]; then
-            export INFRAWEAVE_TEST_READS="$RUNNER_TEMP/reads"
-            mkdir -p "$INFRAWEAVE_TEST_READS"
-          fi
+          export INFRAWEAVE_TEST_READS="$RUNNER_TEMP/reads"
+          mkdir -p "$INFRAWEAVE_TEST_READS"
           "$RUNNER_TEMP/bin/infraweave-lab" run native --directory "$RUNNER_TEMP/lab"
 
       - name: Upload failed native evidence
@@ -501,8 +489,8 @@ jobs:
         if: always()
         shell: bash
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           mkdir -p "$RUNNER_TEMP/validation"
           jq -n --arg head "$PR_HEAD" --arg base "$PR_BASE" \
@@ -529,21 +517,16 @@ jobs:
           retention-days: 7
 
       - name: Upload recorded reads
-        if: github.event_name == 'merge_group'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: reads-native
           path: ${{ runner.temp }}/reads
           retention-days: 7
 
-      - name: Upload the results for the miss report
-        if: always() && github.event_name == 'merge_group'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Pack the cache entries this job used
+        uses: ./.github/actions/go-cache-pack
         with:
-          name: results-native
-          path: ${{ runner.temp }}/lab/evidence/acceptance.log
-          if-no-files-found: ignore
-          retention-days: 7
+          name: native
 
   # The policies and kubernetes suites, each when the plan selects it.
   lab-suite:
@@ -642,8 +625,8 @@ jobs:
   # Each complete suite has its own package deadline and runner. The stable
   # fips-only check requires the execution receipt of every job the plan
   # selects: the unit packages and the FIPS matrix the plan job prints, which
-  # in the merge queue is every shard. FIPS repeats the ordinary tests, so
-  # its coverage is not merged again.
+  # is every shard when the plan selects everything. FIPS repeats the
+  # ordinary tests, so its coverage is not merged again.
   # ref: decision 0016
   fips-unit:
     name: fips-unit
@@ -674,6 +657,8 @@ jobs:
           kind: fips
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
+      - name: Age main's cache entries
+        uses: ./.github/actions/go-cache-age
       # Built before the suite so the receipt is recorded whatever the
       # suite's outcome.
       - name: Build infraweave-lab
@@ -689,8 +674,8 @@ jobs:
         if: always()
         shell: bash
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
           SUITE_STATUS: ${{ steps.suite.outcome }}
         run: |
           "$RUNNER_TEMP/bin/infraweave-lab" fips-gate record --shard unit --status "$SUITE_STATUS" \
@@ -710,6 +695,11 @@ jobs:
           path: ${{ runner.temp }}/validation/result.json
           if-no-files-found: error
           retention-days: 7
+      - name: Pack the cache entries this job used
+        uses: ./.github/actions/go-cache-pack
+        with:
+          kind: fips
+          name: unit
 
   # The shards start beside fips-unit: each restores main's certified
   # FIPS cache itself.
@@ -745,6 +735,8 @@ jobs:
           kind: fips
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
+      - name: Age main's cache entries
+        uses: ./.github/actions/go-cache-age
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
       - name: Stamp each file with its last commit's time
@@ -785,8 +777,8 @@ jobs:
         if: always()
         shell: bash
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
           SUITE_STATUS: ${{ steps.suite.outcome }}
           SHARD: ${{ matrix.shard }}
         run: |
@@ -807,6 +799,11 @@ jobs:
           path: ${{ runner.temp }}/validation/result.json
           if-no-files-found: error
           retention-days: 7
+      - name: Pack the cache entries this job used
+        uses: ./.github/actions/go-cache-pack
+        with:
+          kind: fips
+          name: ${{ matrix.shard }}
 
   fips-only:
     name: fips-only
@@ -849,8 +846,8 @@ jobs:
           FIPS_MATRIX: ${{ needs.plan.outputs.fips }}
           FIPS_UNIT: ${{ needs.plan.outputs.fips-selected }}
           EVERYTHING: ${{ needs.plan.outputs.everything }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -o pipefail
           mkdir -p "$RUNNER_TEMP/fips-results"
@@ -1110,24 +1107,35 @@ jobs:
       - name: Build every cmd/* binary for every release platform (CGO disabled)
         run: make build
 
-  # Only the merge queue enforces the gate, on the merge commit; a pull
-  # request skips it under the same name.
+  # The gate over the whole tree on every pull request: the coverage this
+  # run produced, merged with main's baseline at the commit whose maps the
+  # plan read for everything the run skipped. The merged baseline is the
+  # one publish makes main's when the pull request lands, so the retention
+  # covers a pull request whose last run is weeks older than its merge.
+  # ref: docs/testing/README.md
   coverage:
     name: 'Coverage gate (≥95% total, ≥90% per package)'
-    needs: [unit, accept, native, lab-suite]
-    if: github.event_name != 'pull_request'
+    needs: [plan, unit, accept, native, lab-suite]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # baseline fetch reads main's coverage-baseline-<commit> artifact.
+      actions: read
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: audit
 
+      # The whole history: the gate leaves out each baseline entry's blocks
+      # of the files changed since the commit that recorded it.
       - name: Check Out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -1141,37 +1149,84 @@ jobs:
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
 
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
       - name: Download every coverage directory
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: cover-*
-          path: cover
+          path: ${{ runner.temp }}/run
+
+      - name: Download the plan
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan
+          path: ${{ runner.temp }}/plan
+
+      # A plan that read maps names their commit, and main published its
+      # baseline with them; a plan without maps selected everything, so
+      # the run's coverage is the whole baseline.
+      - name: Merge with main's baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          lab="$RUNNER_TEMP/bin/infraweave-lab"
+          mkdir -p "$RUNNER_TEMP/run"
+          base=()
+          maps=$(jq -r '.maps // empty' "$RUNNER_TEMP/plan/plan.json")
+          if [ -n "$maps" ]; then
+            "$lab" baseline fetch -o "$RUNNER_TEMP/main-baseline" "$maps"
+            base=(--base "$RUNNER_TEMP/main-baseline")
+          fi
+          "$lab" baseline merge -o "$RUNNER_TEMP/coverage-baseline" --commit "$GITHUB_SHA" "${base[@]}" \
+            --cover cover "$RUNNER_TEMP/run" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Merge and enforce the gate
         run: make cover
 
+      - name: Upload the coverage baseline
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-baseline-${{ github.sha }}
+          path: ${{ runner.temp }}/coverage-baseline
+          include-hidden-files: true
+          retention-days: 90
 
-  # The merge queue's selection maps: the reads the unit and native runs
-  # recorded, merged into reads.json, and each partition's feature map,
-  # joined into features.json, both keyed by the merge commit, which main
-  # takes unchanged. selection-maps.yml re-publishes them when main moves.
+
+  # The run's selection maps: the reads the unit and native runs recorded,
+  # merged into reads.json, and each partition's feature map, joined into
+  # features.json, both keyed by the merge commit and joined with main's
+  # maps at the base for the packages Go's cache replayed and the features
+  # the plan skipped. It runs whenever every job it needs passed, so the
+  # last run of a pull request leaves the maps that selection-maps.yml
+  # publishes under the main commit it lands as; the retention covers a
+  # pull request whose last run is weeks older than its merge.
   # ref: docs/testing/unit.md
   maps:
     name: selection maps
-    needs: [unit, native, accept]
-    if: github.event_name == 'merge_group'
+    needs: [plan, unit, native, accept]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      # maps fetch reads main's selection-maps-<commit> artifact.
+      actions: read
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: audit
 
+      # The whole history, so maps fetch can walk the base's first parents
+      # to the newest commit main published maps for.
       - name: Check Out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -1203,18 +1258,51 @@ jobs:
           pattern: features-*
           path: ${{ runner.temp }}/features
 
+      - name: Download the plan
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan
+          path: ${{ runner.temp }}/plan
+
+      # The plan names the commit of the maps it read, which must still be
+      # there. A plan that read none either found none, as before main's
+      # first maps, or selected everything first; the base's newest maps
+      # then join when they exist, and a run without them records only
+      # what it ran.
+      - name: Fetch main's maps
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          lab="$RUNNER_TEMP/bin/infraweave-lab"
+          read_by_plan=$(jq -r '.maps // empty' "$RUNNER_TEMP/plan/plan.json" 2>/dev/null || true)
+          if [ -n "$read_by_plan" ]; then
+            "$lab" maps fetch -o "$RUNNER_TEMP/main-maps" "$read_by_plan"
+          elif ! "$lab" maps fetch -o "$RUNNER_TEMP/main-maps" "$BASE"; then
+            echo "::warning title=selection maps::main has no maps at $BASE or its first parents; these maps hold only what this run recorded."
+            rm -rf "$RUNNER_TEMP/main-maps"
+          fi
+
       - name: Merge the maps
         run: |
           set -euo pipefail
           lab="$RUNNER_TEMP/bin/infraweave-lab"
           mkdir -p "$RUNNER_TEMP/reads" "$RUNNER_TEMP/selection-maps"
-          "$lab" maps reads -o "$RUNNER_TEMP/selection-maps/reads.json" --commit "$GITHUB_SHA" "$RUNNER_TEMP/reads"
-          "$lab" maps features -o "$RUNNER_TEMP/selection-maps/features.json" "$RUNNER_TEMP"/features/*/features.json
+          base=()
+          if [ -d "$RUNNER_TEMP/main-maps" ]; then
+            base=(--base "$RUNNER_TEMP/main-maps")
+          fi
+          shopt -s nullglob
+          fragments=("$RUNNER_TEMP"/features/*/features.json)
+          "$lab" maps reads -o "$RUNNER_TEMP/selection-maps/reads.json" --commit "$GITHUB_SHA" "${base[@]}" "$RUNNER_TEMP/reads"
+          "$lab" maps features -o "$RUNNER_TEMP/selection-maps/features.json" --commit "$GITHUB_SHA" "${base[@]}" "${fragments[@]}"
           {
             echo "### Selection maps"
             echo
-            echo "$(jq '.reads | length' "$RUNNER_TEMP/selection-maps/reads.json") packages read outside their directory;"
-            echo "$(jq '.features | length' "$RUNNER_TEMP/selection-maps/features.json") features mapped, at $GITHUB_SHA."
+            echo "$(jq '.reads | length' "$RUNNER_TEMP/selection-maps/reads.json") packages mapped and"
+            echo "$(jq '.features | length' "$RUNNER_TEMP/selection-maps/features.json") features, $(jq --arg c "$GITHUB_SHA" '[.features[] | select(.commit == $c)] | length' "$RUNNER_TEMP/selection-maps/features.json") recorded by this run, at $GITHUB_SHA;"
+            echo "main's maps: $(jq -r '.commit' "$RUNNER_TEMP/main-maps/features.json" 2>/dev/null || echo none)."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the selection maps
@@ -1225,111 +1313,240 @@ jobs:
             ${{ runner.temp }}/selection-maps/reads.json
             ${{ runner.temp }}/selection-maps/features.json
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
 
-  # The miss report. A pull request runs what its plan selects and the
-  # queue runs everything, so a failure here that no grouped pull request's
-  # plan selected would have passed unseen on its pull request: a selector
-  # bug. The job plans each grouped pull request again, as the commit the
-  # queue made of it against that commit's parent, reads the failed
-  # packages of the unit and native runs and the failed features of the
-  # partitions, lists every failure in its summary, and opens or updates a
-  # selector-miss issue per miss. gate does not need it and it never fails
-  # the run itself, so it never decides whether a group merges.
+  # The miss report. A pull request runs only the features its plan
+  # selects, so a feature an earlier change broke without selecting it
+  # fails first on a later pull request whose plan selects it. When a
+  # partition or lab suite fails, this job runs each failed feature again
+  # on the pull request's base, with the base's infraweave-lab, in the
+  # suite and FIPS mode it failed in; one that fails there too is a
+  # confirmed miss: main is red. It opens or updates a selector-miss issue
+  # per miss, and uploads the misses, with the paths changed since each
+  # feature's last pass, for selection-maps.yml to join into main's maps.
+  # A run that a newer push superseded stops at once. gate does not need
+  # it and it never fails the run, so it never decides whether a pull
+  # request merges.
   # ref: docs/testing/README.md
   misses:
     name: miss report
-    needs: [plan, unit, native, accept]
-    if: always() && github.event_name == 'merge_group' && contains(needs.*.result, 'failure')
+    needs: [accept, lab-suite]
+    if: ${{ !cancelled() && contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 90
     continue-on-error: true
     permissions:
       contents: read
-      # plan fetches the selection-maps-<commit> artifact of a main commit.
+      # maps fetch reads main's selection-maps-<commit> artifact.
       actions: read
       issues: write
+      pull-requests: read
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: audit
 
+      # A newer push starts a run of its own, whose failures are the ones
+      # that matter; rerunning this run's on the base would only cost time.
+      - name: Check the pull request's head
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          current=$(gh api "repos/$GH_REPO/pulls/$NUMBER" --jq .head.sha)
+          if [ "$current" = "$HEAD" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "The pull request's head moved on from $HEAD to $current; no rerun." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # The whole history: misses diffs each missed feature's last pass, a
+      # main commit, against the base, and maps fetch walks main.
       - name: Check Out
+        if: steps.head.outputs.current == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
 
       - name: Set up Go
+        if: steps.head.outputs.current == 'true'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
           cache: false
 
       - name: Restore Go's caches from main
+        if: steps.head.outputs.current == 'true'
         uses: ./.github/actions/go-cache
 
       - name: Download Go modules
+        if: steps.head.outputs.current == 'true'
         uses: ./.github/actions/go-mod-download
 
       - name: Build infraweave-lab
+        if: steps.head.outputs.current == 'true'
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
 
-      - name: Download the results
+      # Each artifact lands in a directory of its own, which misses reads as
+      # one job's results: its cucumber.json and result.json.
+      - name: Download the partitions' results
+        if: steps.head.outputs.current == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: results-*
           path: ${{ runner.temp }}/results
 
-      # The queue squashes each pull request into one first-parent commit
-      # of the group, whose subject ends (#<number>). plan reads go list
-      # of the checked-out tree, so each commit is checked out in turn.
-      - name: Plan each grouped pull request
+      - name: Download the lab suites' results
+        if: steps.head.outputs.current == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: terraform-*-lab-evidence
+          path: ${{ runner.temp }}/results
+
+      - name: List the reruns
+        id: reruns
+        if: steps.head.outputs.current == 'true'
         env:
-          BASE: ${{ github.event.merge_group.base_sha }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/results" "$RUNNER_TEMP/base-results"
+          "$RUNNER_TEMP/bin/infraweave-lab" misses rerun --results "$RUNNER_TEMP/results" > "$RUNNER_TEMP/reruns.json"
+          jq -r '.[] | "\(.suite)\(if .fips then " (FIPS)" else "" end): \(.features | join(", "))"' "$RUNNER_TEMP/reruns.json"
+          if [ "$(jq 'length' "$RUNNER_TEMP/reruns.json")" -eq 0 ]; then
+            echo "any=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          version=$(git show "$BASE:test/deps/tools.go" | sed -n '/^var Terraform = /,/^}/ s/.*Version: *"\([^"]*\)".*/\1/p')
+          test -n "$version"
+          echo "terraform=$version" >> "$GITHUB_OUTPUT"
+          echo "any=true" >> "$GITHUB_OUTPUT"
+
+      # The lab suites apply Terraform on the runner, as their own job does.
+      - name: Set up Terraform
+        if: steps.reruns.outputs.any == 'true'
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+          terraform_version: ${{ steps.reruns.outputs.terraform }}
+
+      # The base's own infraweave-lab runs the base's suites from a worktree
+      # of the base. A feature or suite the base lacks is new in the pull
+      # request, so it cannot be a miss and stays out; a failing rerun is
+      # the result sought, so it never stops the loop. A suite off the
+      # containers platform runs with its job's limits and is taken down
+      # after, as its job does.
+      - name: Rerun the failed features on the base
+        if: steps.reruns.outputs.any == 'true'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/base"
+          lab="$RUNNER_TEMP/bin/base-lab"
+          git worktree add --detach "$base" "$BASE"
+          (cd "$base" && go build -o "$lab" ./tools/infraweave-lab)
+          jq -c '.[]' "$RUNNER_TEMP/reruns.json" | while read -r rerun; do
+            suite=$(jq -r .suite <<<"$rerun")
+            label=$suite
+            if [ ! -f "$base/test/lab/suites/$suite.yaml" ]; then
+              echo "The base has no suite $suite."
+              continue
+            fi
+            features=()
+            while read -r feature; do
+              if [ -f "$base/test/acceptance/$feature" ]; then
+                features+=("$feature")
+              fi
+            done < <(jq -r '.features[]' <<<"$rerun")
+            if [ "${#features[@]}" -eq 0 ]; then
+              echo "The base has none of $suite's failed features."
+              continue
+            fi
+            args=(run "$suite" --features "$(IFS=,; echo "${features[*]}")")
+            if [ "$(jq -r .fips <<<"$rerun")" = true ]; then
+              label="$suite-fips"
+              args+=(--fips)
+            fi
+            dir="$RUNNER_TEMP/base-runs/$label"
+            out="$RUNNER_TEMP/base-results/$label"
+            args+=(--directory "$dir")
+            mkdir -p "$out"
+            rm -f "$base/cover/accept/cucumber.json"
+            platform=$(sed -n 's/^platform: *//p' "$base/test/lab/suites/$suite.yaml")
+            echo "::group::$label on $BASE: ${features[*]}"
+            if [ "$platform" = containers ]; then
+              (cd "$base" && "$lab" "${args[@]}") || echo "$label failed on the base."
+            else
+              (cd "$base" && GOFLAGS=-p=1 GOMAXPROCS=2 "$lab" "${args[@]}") || echo "$label failed on the base."
+              if [ -f "$dir/deployment.json" ]; then
+                (cd "$base" && "$lab" down --directory "$dir") || echo "::warning title=miss report::$label's cleanup failed."
+              fi
+            fi
+            echo "::endgroup::"
+            cp "$dir/result.json" "$out/" 2>/dev/null || true
+            if [ -f "$dir/evidence/cucumber.json" ]; then
+              cp "$dir/evidence/cucumber.json" "$out/"
+            elif [ -f "$base/cover/accept/cucumber.json" ]; then
+              cp "$base/cover/accept/cucumber.json" "$out/"
+            fi
+          done
+
+      - name: Report the misses
+        id: report
+        if: steps.head.outputs.current == 'true'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           lab="$RUNNER_TEMP/bin/infraweave-lab"
-          mkdir -p "$RUNNER_TEMP/plans" "$RUNNER_TEMP/results"
-          for commit in $(git rev-list --reverse --first-parent "$BASE..$GITHUB_SHA"); do
-            label=$(git log -1 --format=%s "$commit" | sed -nE 's/.*\(#([0-9]+)\)$/pr-\1/p')
-            label=${label:-${commit:0:12}}
-            git checkout -q --detach "$commit"
-            "$lab" plan --base "$commit^" --head "$commit" > "$RUNNER_TEMP/plans/$label.json"
-            echo "$label: $(jq -r 'if .everything then "everything, \(.everything.detail)" else "\([.features.partitions[].entries[]] | length) features, FIPS \(if .fips.selected then "selected" else "not selected" end)" end' "$RUNNER_TEMP/plans/$label.json")"
-          done
-          git checkout -q --detach "$GITHUB_SHA"
+          args=(misses --results "$RUNNER_TEMP/results" --base-results "$RUNNER_TEMP/base-results" \
+            --base "$BASE" --output "$RUNNER_TEMP/selector-misses/misses.json")
+          if "$lab" maps fetch -o "$RUNNER_TEMP/main-maps" "$BASE"; then
+            args+=(--maps "$RUNNER_TEMP/main-maps")
+          else
+            echo "::warning title=miss report::main has no maps at $BASE or its first parents; a miss lists no path."
+          fi
+          mkdir -p "$RUNNER_TEMP/selector-misses"
+          "$lab" "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "misses=$(jq '.misses | length' "$RUNNER_TEMP/selector-misses/misses.json")" >> "$GITHUB_OUTPUT"
 
-      - name: Report the misses
-        run: |
-          set -euo pipefail
-          "$RUNNER_TEMP/bin/infraweave-lab" misses --plans "$RUNNER_TEMP/plans" --results "$RUNNER_TEMP/results" \
-            --output "$RUNNER_TEMP/misses.json" | tee -a "$GITHUB_STEP_SUMMARY"
-
-      # One open issue per missed package or feature: the first miss opens
-      # it, and each later one comments on it until a person closes it.
+      # One open issue per missed feature: the first miss opens it, and
+      # each later one comments on it until a person closes it.
       - name: Open or update a selector-miss issue per miss
+        if: steps.report.outputs.misses > 0
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          if [ "$(jq length "$RUNNER_TEMP/misses.json")" -eq 0 ]; then
-            exit 0
-          fi
+          misses="$RUNNER_TEMP/selector-misses/misses.json"
+          base=$(jq -r .base "$misses")
           if ! gh label list --limit 500 --json name --jq '.[].name' | grep -qx selector-miss; then
             gh label create selector-miss --color D93F0B \
-              --description "A merge queue failure that no grouped pull request's plan selected"
+              --description "A feature that fails on main, which no plan selected for the change that broke it"
           fi
-          jq -c '.[]' "$RUNNER_TEMP/misses.json" | while read -r miss; do
-            kind=$(jq -r .kind <<<"$miss")
-            name=$(jq -r .name <<<"$miss")
-            sources=$(jq -r '.sources | join(", ")' <<<"$miss")
-            title="Selector miss: $name"
-            body="The merge queue run $RUN_URL on $GITHUB_SHA failed the $kind \`$name\` in $sources, and no grouped pull request's plan selected it, so it would have passed unseen on its pull request. Find the import, repository read or feature coverage the plan or the selection maps leave out."
+          jq -c '.misses[]' "$misses" | while read -r miss; do
+            feature=$(jq -r .feature <<<"$miss")
+            title="Selector miss: $feature"
+            since=$(jq -r 'if .recorded == "" then "" else " since its last pass at \(.recorded)" end' <<<"$miss")
+            paths=$(jq -r 'if (.paths | length) == 0 then "No path joins its entry: \(.note)."
+              else "These \(.paths | length) paths changed\(if .recorded == "" then "" else " after \(.recorded)" end) and join its entry in the next maps main publishes, so a change to any of them selects it:\n\n" + ([.paths[:20][] | "- `\(.)`"] | join("\n")) + (if (.paths | length) > 20 then "\n- and \((.paths | length) - 20) more" else "" end) end' <<<"$miss")
+            # The backticks are Markdown code spans, not command substitutions.
+            # shellcheck disable=SC2016
+            body=$(printf 'Pull request #%s failed `%s` in %s, and it fails on the base %s too: main is red, and no plan selected the feature for the change that broke it%s.\n\n%s' \
+              "$NUMBER" "$feature" "$RUN_URL" "$base" "$since" "$paths")
             number=$(gh issue list --state open --label selector-miss --search "\"$title\" in:title" --json number,title \
               | jq -r --arg title "$title" '.[] | select(.title == $title) | .number' | head -n 1)
             if [ -z "$number" ]; then
@@ -1338,6 +1555,18 @@ jobs:
               gh issue comment "$number" --body "$body"
             fi
           done
+
+      # selection-maps.yml joins every unexpired one into the maps it
+      # publishes, so the retention bounds how long a miss may wait for the
+      # next push to main.
+      - name: Upload the misses
+        if: steps.report.outputs.misses > 0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: selector-misses-${{ github.run_id }}
+          path: ${{ runner.temp }}/selector-misses/misses.json
+          if-no-files-found: error
+          retention-days: 90
 
   # infraweave's runner images, each built for both platforms a worker runs
   # on, arm64 under QEMU, and held to the runner image contract by
@@ -1496,9 +1725,8 @@ jobs:
           done
 
 
-  # A job may be skipped only on a pull request whose plan selects nothing
-  # for it; in the merge queue and on a dispatch every job must succeed.
-  # coverage runs everywhere but on a pull request, maps only in the queue.
+  # A job may be skipped only when the plan selects nothing for it; plan,
+  # unit, native, coverage, maps and the checks run on every pull request.
   gate:
     name: 'Quality gate'
     if: always()
@@ -1508,17 +1736,14 @@ jobs:
       - name: Every gate job passed
         env:
           NEEDS: ${{ toJSON(needs) }}
-          EVENT: ${{ github.event_name }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
-          jq -e --arg event "$EVENT" '
+          jq -e '
             (.plan.outputs // {}) as $p
             | {accept: $p["accept-any"], "lab-suite": $p["labs-any"],
-               parity: $p.everything, images: $p["runner-images"], "server-image": $p["server-image"],
-               coverage: ($event != "pull_request" | tostring), maps: ($event == "merge_group" | tostring)} as $selected
+               parity: $p.everything, images: $p["runner-images"], "server-image": $p["server-image"]} as $selected
             | to_entries | all(.value.result == "success"
-              or (.value.result == "skipped" and $event == "pull_request" and $selected[.key] == "false")
-              or (.value.result == "skipped" and (.key == "coverage" or .key == "maps") and $selected[.key] == "false"))' \
+              or (.value.result == "skipped" and $selected[.key] == "false"))' \
             <<<"$NEEDS" >/dev/null || { echo "a gate job did not succeed"; exit 1; }
 
   # Each job's wait for a runner and running time, in the run's summary,

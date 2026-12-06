@@ -24,15 +24,24 @@
 //     run's feature map, features.json, into the run directory (the
 //     subpackage featuremap), and --fips and --stress set what the
 //     Makefile sets (the subpackage scenario);
-//   - maps features -o features.json <fragment>... joins the partitions'
-//     recorded feature maps into one, and maps reads -o reads.json
-//     --commit <commit> <directory> merges the reads recorded runs wrote
-//     into the read map, with an entry for every tested package (the
-//     subpackage featuremap); maps check fails when the newest maps are
-//     stale or miss a package or feature of HEAD (the subpackage drift);
-//   - misses --plans <directory> --results <directory> lists the merge
-//     queue's failures and which grouped plans selected each, a failure
-//     none selected being a selector miss (the subpackage misses);
+//   - maps features -o features.json [--base <directory>] <fragment>...
+//     joins the partitions' recorded feature maps into one, with main's
+//     entries for the features the run skipped, and maps reads -o
+//     reads.json --commit <commit> [--base <directory>] <directory>
+//     merges the reads recorded runs wrote into the read map, with an
+//     entry for every tested package; maps fetch -o <directory> <commit>
+//     downloads the maps of a commit or its newest first parent that has
+//     them, and maps publish -o <directory> --commit <commit> [--misses
+//     <file>]... rekeys a landed run's maps to main's commit and joins the
+//     confirmed misses' paths (the subpackage featuremap); maps check
+//     fails when the newest maps are stale or miss a package or feature of
+//     HEAD (the subpackage drift);
+//   - misses --results <directory> --base-results <directory> --base
+//     <commit> compares a pull request's failed features with their rerun
+//     on its base, a feature that fails on both being a confirmed
+//     selection miss, with the paths changed since its last pass, and
+//     misses rerun lists the reruns the base needs (the subpackage
+//     misses);
 //   - up <suite> provisions the suite's platform, or --platform's, into a
 //     new or empty --directory and writes its deployment manifest,
 //     removing what it applied when it fails; down --directory removes
@@ -60,13 +69,17 @@
 //   - tls issue writes the TLS fixture of a lab deployment's Gitea (the
 //     subpackage pki);
 //   - password hash prints the pbkdf2 or bcrypt hash of the password on
-//     standard input (the subpackage password).
+//     standard input (the subpackage password);
+//   - changed decides whether a scheduled job has something to run: it
+//     finds the job's last pass and reports whether a path, package
+//     input, partition's feature or inputs file it covers changed since
+//     (the subpackage changed).
 //
 // The root cancels the command's context on an interrupt or SIGTERM.
 // Settings come from flag > INFRAWEAVE_LAB_* environment > the --config
 // YAML file, decoded strictly; plan's sit under plan, so --base,
 // INFRAWEAVE_LAB_PLAN_BASE and plan.base in the file are one setting, and
-// the flags of tunnel, app, tls, password, maps and misses sit under their command's
+// the flags of tunnel, app, tls, password, maps, misses and changed sit under their command's
 // name, so tunnel url's --session-directory is tunnel.session-directory.
 // up, down, verify and controls kubernetes share run's section: their
 // --directory and --platform are run.directory and run.platform, and the

@@ -35,8 +35,9 @@ pass.
 - **Features.** Main's coverage map records which packages each feature
   covers. A changed package selects the features that cover it; a changed
   feature file or step package selects its features, and so does a change
-  the features' test binary links outside the step packages. A feature
-  the map does not list is selected.
+  the features' test binary links outside the step packages or a path a
+  confirmed selection miss joined to a feature's entry. A feature the map
+  does not list is selected.
 
   The map is `features.json`, strict JSON beside `reads.json` in
   `selection-maps-<commit>`, with the same `schema` and `commit`:
@@ -44,11 +45,13 @@ pass.
   ```json
   {
     "schema": 1,
-    "commit": "<the 40-hex commit the run tested>",
+    "commit": "<the 40-hex commit the maps belong to>",
     "features": {
       "features/stacks/stack_create.feature": {
         "packages": ["github.com/weaveplatform/infraweave/internal/stacks/api"],
-        "steps": ["github.com/weaveplatform/infraweave/test/acceptance/internal/steps/stacks"]
+        "steps": ["github.com/weaveplatform/infraweave/test/acceptance/internal/steps/stacks"],
+        "commit": "<the 40-hex commit whose run recorded the entry>",
+        "paths": ["docs/runbooks"]
       }
     }
   }
@@ -56,7 +59,12 @@ pass.
 
   Feature paths are relative to `test/acceptance`, as a suite file's
   `features` is; `packages` are the import paths the feature covered and
-  `steps` the step-definition packages whose steps it used.
+  `steps` the step-definition packages whose steps it used. `commit` is
+  the feature's last pass: the commit whose run recorded the entry, the
+  map's own for a feature that ran in the run that wrote it. `paths`,
+  present only after a confirmed miss, are repository paths whose change
+  selects the feature: those changed between its last pass and the base
+  on which it failed again. A re-record keeps them.
 - **Partitions.** A scenario's partition is the first of
   `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials`,
   `runs`, `integrations`, `identity` and `core` that lists one of its
@@ -137,9 +145,10 @@ shared one (read with `go tool covdata textfmt`, since `pkglist` lists
 every package `-coverpkg` names), and its steps those the formatter
 recorded. The test binary's own counters are credited to no feature,
 since a change the features' test binary links outside the step packages
-already selects every feature. The per-feature directories are then
-merged into `cover/accept` with `go tool covdata merge` and removed, so
-the merged profile is an unrecorded run's.
+already selects every feature. The per-feature directories stay below
+`cover/accept`, together holding what an unrecorded run writes there: the
+coverage baseline keeps one entry per feature from them, and one per
+partition from the test binary's counters and the shared directory.
 
 ## System under test
 

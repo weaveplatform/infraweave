@@ -3,6 +3,7 @@ package featuremap
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -51,8 +52,9 @@ type Recorder struct {
 }
 
 // Record writes the map of the recorded run whose coverage is in cover,
-// at commit, to file, then merges the per-feature directories into cover
-// and removes them, so cover holds what an unrecorded run leaves.
+// at commit, to file, and removes FeatureStepsFile, which the map holds.
+// The per-feature directories stay: the coverage baseline keeps one entry
+// per feature, and make cover reads every GOCOVERDIR below cover.
 func (r Recorder) Record(ctx context.Context, cover, commit, file string) (*selection.Features, error) {
 	m, err := r.Map(ctx, cover, commit)
 	if err != nil {
@@ -61,8 +63,8 @@ func (r Recorder) Record(ctx context.Context, cover, commit, file string) (*sele
 	if err := Write(file, m); err != nil {
 		return nil, err
 	}
-	if err := r.Merge(ctx, cover); err != nil {
-		return nil, err
+	if err := os.Remove(filepath.Join(cover, FeatureStepsFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("%w: %w", ErrRecord, err)
 	}
 	return m, nil
 }
@@ -79,7 +81,7 @@ func (r Recorder) Map(ctx context.Context, cover, commit string) (*selection.Fea
 	if err := json.Unmarshal(raw, &steps); err != nil {
 		return nil, fmt.Errorf("%w: %s: %w", ErrRecord, FeatureStepsFile, err)
 	}
-	dirs, err := featureDirs(filepath.Join(cover, FeatureCoverDir))
+	dirs, err := FeatureDirs(filepath.Join(cover, FeatureCoverDir))
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +91,7 @@ func (r Recorder) Map(ctx context.Context, cover, commit string) (*selection.Fea
 	}
 	m := &selection.Features{Schema: selection.Schema, Commit: commit, Features: map[string]selection.Feature{}}
 	for _, name := range slices.Sorted(maps.Keys(steps)) {
-		m.Features[name] = selection.Feature{Packages: slices.Clone(shared), Steps: slices.Sorted(slices.Values(steps[name]))}
+		m.Features[name] = selection.Feature{Packages: slices.Clone(shared), Steps: slices.Sorted(slices.Values(steps[name])), Commit: commit}
 	}
 	for _, name := range slices.Sorted(maps.Keys(dirs)) {
 		covered, err := r.Covered(ctx, dirs[name])
@@ -97,7 +99,7 @@ func (r Recorder) Map(ctx context.Context, cover, commit string) (*selection.Fea
 			return nil, err
 		}
 		f := m.Features[name]
-		f.Packages = union(shared, covered)
+		f.Packages, f.Commit = union(shared, covered), commit
 		if f.Steps == nil {
 			f.Steps = []string{}
 		}
@@ -109,9 +111,9 @@ func (r Recorder) Map(ctx context.Context, cover, commit string) (*selection.Fea
 	return m, nil
 }
 
-// featureDirs are the per-feature directories below root, by the feature
+// FeatureDirs are the per-feature directories below root, by the feature
 // path each stands for: a directory whose name ends in .feature.
-func featureDirs(root string) (map[string]string, error) {
+func FeatureDirs(root string) (map[string]string, error) {
 	out := map[string]string{}
 	err := filepath.WalkDir(root, func(dir string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -213,41 +215,6 @@ func ranPackages(profile io.Reader) ([]string, error) {
 	return slices.Sorted(maps.Keys(ran)), nil
 }
 
-// Merge merges the per-feature and shared directories into cover and
-// removes them; the merged counters are those an unrecorded run writes
-// there directly.
-func (r Recorder) Merge(ctx context.Context, cover string) error {
-	dirs, err := featureDirs(filepath.Join(cover, FeatureCoverDir))
-	if err != nil {
-		return err
-	}
-	var inputs []string
-	for _, dir := range append(slices.Sorted(maps.Values(dirs)), filepath.Join(cover, SharedCoverDir)) {
-		ok, err := hasCoverage(dir)
-		if err != nil {
-			return err
-		}
-		if ok {
-			inputs = append(inputs, dir)
-		}
-	}
-	if len(inputs) > 0 {
-		var stderr bytes.Buffer
-		if err := command.Run(ctx, r.Commands, command.Spec{
-			Path: r.Go, Args: []string{"tool", "covdata", "merge", "-i=" + strings.Join(inputs, ","), "-o=" + cover},
-			Dir: r.Dir, Env: append(os.Environ(), "GOWORK=off"), Stderr: &stderr, Bound: covdataBound,
-		}); err != nil {
-			return fmt.Errorf("%w: go tool covdata merge into %s: %w: %s", ErrRecord, cover, err, strings.TrimSpace(stderr.String()))
-		}
-	}
-	for _, name := range []string{FeatureCoverDir, SharedCoverDir, FeatureStepsFile} {
-		if err := os.RemoveAll(filepath.Join(cover, name)); err != nil {
-			return fmt.Errorf("%w: %w", ErrRecord, err)
-		}
-	}
-	return nil
-}
-
 // Join joins the maps of several partitions' runs at one commit: a
 // feature whose scenarios run in several partitions covers what each run
 // recorded. A feature that covers no package is refused: the plan would
@@ -263,7 +230,10 @@ func Join(parts ...*selection.Features) (*selection.Features, error) {
 		}
 		for name, f := range p.Features {
 			had := out.Features[name]
-			out.Features[name] = selection.Feature{Packages: union(had.Packages, f.Packages), Steps: union(had.Steps, f.Steps)}
+			out.Features[name] = selection.Feature{
+				Packages: union(had.Packages, f.Packages), Steps: union(had.Steps, f.Steps),
+				Commit: cmp.Or(f.Commit, p.Commit), Paths: unionPaths(had.Paths, f.Paths),
+			}
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(out.Features)) {
@@ -277,10 +247,57 @@ func Join(parts ...*selection.Features) (*selection.Features, error) {
 	return out, nil
 }
 
+// Rebase joins run, the map a pull request's run recorded, with base, the
+// map main published that the run's plan read: a feature the run recorded
+// takes the run's entry, keeping the paths confirmed misses added to the
+// base's; a feature the run skipped keeps the base's entry, commit and
+// all; and only the feature files present, relative to test/acceptance,
+// keep an entry, so a deleted feature drops out and a nested fixture's
+// recording never joins. A nil present keeps every feature.
+func Rebase(run, base *selection.Features, present []string) *selection.Features {
+	out := &selection.Features{Schema: selection.Schema, Commit: run.Commit, Features: map[string]selection.Feature{}}
+	kept := func(name string) bool { return present == nil || slices.Contains(present, name) }
+	for name, f := range base.Features {
+		if kept(name) {
+			out.Features[name] = f
+		}
+	}
+	for name, f := range run.Features {
+		if !kept(name) {
+			continue
+		}
+		f.Paths = unionPaths(base.Features[name].Paths, f.Paths)
+		out.Features[name] = f
+	}
+	return out
+}
+
+// AddPaths joins paths into the entry of feature, as a confirmed miss
+// does, and reports whether m holds the feature. Adding paths an entry
+// already has changes nothing.
+func AddPaths(m *selection.Features, feature string, paths []string) bool {
+	f, ok := m.Features[feature]
+	if !ok {
+		return false
+	}
+	f.Paths = unionPaths(f.Paths, paths)
+	m.Features[feature] = f
+	return true
+}
+
 func union(a, b []string) []string {
 	out := slices.Concat(a, b)
 	slices.Sort(out)
 	return slices.Compact(append([]string{}, out...))
+}
+
+// unionPaths is union, leaving no paths as none, so a feature without
+// missed paths writes no "paths" key.
+func unionPaths(a, b []string) []string {
+	if len(a)+len(b) == 0 {
+		return nil
+	}
+	return union(a, b)
 }
 
 // check holds m to what the plan reads: a commit, and clean relative
@@ -296,8 +313,15 @@ func check(m *selection.Features) error {
 	return nil
 }
 
-// Write writes m to file as indented JSON, readable by its owner alone.
+// Write writes m to file as indented JSON, readable by its owner alone; a
+// feature without a commit is written with the map's.
 func Write(file string, m *selection.Features) error {
+	for name, f := range m.Features {
+		if f.Commit == "" {
+			f.Commit = m.Commit
+			m.Features[name] = f
+		}
+	}
 	if err := check(m); err != nil {
 		return err
 	}

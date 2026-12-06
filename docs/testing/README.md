@@ -196,14 +196,17 @@ The maps' formats are in [unit.md](unit.md#repository-reads) and
 [acceptance-process.md](acceptance-process.md#selection).
 
 A selection miss is a test the plan should have selected and did not.
-When a job of a pull request fails, `infraweave-lab misses` runs each
-failed feature and suite again on the pull request's base. One that fails
-on the base too is a confirmed miss of an earlier change: `main` is red,
-and is fixed before anything else merges. The paths of the change that
-broke it join that feature's entry in the next maps `main` publishes, so
-the plan selects it when they change again. Each confirmed miss opens a
-`selector-miss` issue, labelled `area:testing` and `bug`, or comments on
-the open one. Nothing reruns on a schedule to look for misses.
+When a job of a pull request fails, and no newer push has superseded the
+run, the `misses` job runs each failed feature again on the pull
+request's base, in the suite and FIPS mode it failed in, and
+`infraweave-lab misses` compares the results. One that fails on the base
+too is a confirmed miss of an earlier change: `main` is red, and is fixed
+before anything else merges. The paths changed since the feature's last
+pass, which hold the change that broke it, join that feature's entry in
+the next maps `main` publishes, so the plan selects it when they change
+again. Each confirmed miss opens a `selector-miss` issue, labelled
+`area:testing` and `bug`, or comments on the open one. Nothing reruns on
+a schedule to look for misses.
 
 ## The gate
 
@@ -242,14 +245,24 @@ Every run records what the next plan reads: its partitions run with
 `--record-features`, its unit and native runs set `INFRAWEAVE_TEST_READS`,
 and the `maps` job joins them, with the maps of `main` for what the run
 skipped, into `selection-maps-<merge commit>`. The `coverage` job leaves
-the merged coverage as `coverage-baseline-<merge commit>`.
+the merged coverage as `coverage-baseline-<merge commit>`. A pull
+request's Actions cache is its own, so `unit`, `native`, `fips-unit` and
+the FIPS shards age the cache entries restored from `main` before their
+builds and pack the entries they used or wrote into
+`go-cache-<kind>-<system>-<arch>-<job>` at their end
+([`infraweave-lab gocache`](infraweave-lab.md#infraweave-lab-gocache)).
 
 On a push to `main`, `publish` finds the landed pull request's last
-passing run whose tree equals the pushed commit's, and publishes its
-selection maps, its coverage baseline and each system's Go build and test
-cache under the pushed commit. It runs no test. It then runs
-`infraweave-lab maps check`, which fails when the published maps lack a
-feature file of `main`'s tree.
+passing run whose tree equals the pushed commit's, and publishes under
+the pushed commit its selection maps, joined with the selection misses
+confirmed since the last publish, its coverage baseline, and each
+system's Go build and test cache, unpacked from its jobs' packs on a
+runner of that system. It runs no test. It then runs `infraweave-lab maps
+check`, which fails when the newest published maps are stale or lack a
+feature file of `main`'s tree. A push no passing run tested publishes
+nothing and says so in its summary; the next plans read the newest older
+maps and diff from their commit, so what landed unpublished stays
+selected.
 
 ### Ruleset
 

@@ -130,7 +130,8 @@ func newRun(t tools) *cobra.Command {
 			"plan lists it, over those features or, without any, whole. A suite with nothing\n" +
 			"selected prints \"nothing selected\" and exits 0; the native suite always runs.\n" +
 			"--record-features gives each feature its own GOCOVERDIR, writes the feature map,\n" +
-			"features.json, into the run directory, and merges the coverage into cover/accept.\n\n" +
+			"features.json, into the run directory, and keeps each feature's GOCOVERDIR below\n" +
+			"cover/accept for the coverage baseline.\n\n" +
 			"A features run passes only when at least one scenario ran and every step passed,\n" +
 			"so a skipped or undefined step fails it. The run directory receives the platform's\n" +
 			"records, evidence/acceptance.log and result.json, which run also prints to\n" +

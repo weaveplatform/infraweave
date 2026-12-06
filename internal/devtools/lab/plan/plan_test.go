@@ -1,6 +1,7 @@
 package plan
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -10,6 +11,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // want is what a change selects: features as partition:path, and whether
@@ -94,6 +98,10 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 		"unread path": {
 			func(t *testing.T, dir string) { edit(t, dir, "docs/guide.md") },
 			want{},
+		},
+		"below a path a confirmed miss joined": {
+			func(t *testing.T, dir string) { write(t, dir, "docs/runbooks/restore.md", "steps\n") },
+			want{features: []string{"terraform:features/stacks/create.feature", core("stacks/create")}, suites: []string{"core", "terraform"}},
 		},
 		"diagram only": {
 			func(t *testing.T, dir string) { edit(t, dir, "docs/diagrams/flow.drawio.svg") },
@@ -503,5 +511,59 @@ func TestUnitPlanRead(t *testing.T) {
 		if _, err := Read(f); !errors.Is(err, ErrRead) {
 			t.Errorf("Read(%s) = %v", f, err)
 		}
+	}
+}
+
+// publishedGH serves the fixture maps, rekeyed to commit, as the
+// selection-maps and coverage-baseline artifacts main published there.
+func publishedGH(t *testing.T, commit string) selection.GH {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, name := range []string{selection.ReadsFile, selection.FeaturesFile} {
+		raw, err := repofiles.Read(t, filepath.Join(fixtureMaps(t), name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(bytes.ReplaceAll(raw, []byte("0123456789abcdef0123456789abcdef01234567"), []byte(commit))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return func(_ context.Context, args ...string) ([]byte, error) {
+		joined := strings.Join(args, " ")
+		switch {
+		case strings.HasSuffix(joined, "/artifacts/7/zip"):
+			return buf.Bytes(), nil
+		case strings.Contains(joined, "name="+selection.ArtifactPrefix+commit), strings.Contains(joined, "name="+selection.BaselinePrefix+commit):
+			return []byte(`{"artifacts":[{"id":7,"expired":false}]}`), nil
+		}
+		return []byte(`{"artifacts":[]}`), nil
+	}
+}
+
+func TestUnitPlanDiffsFromMapsOlderThanTheBase(t *testing.T) {
+	dir, published := fixtureRepo(t)
+	edit(t, dir, "internal/top/top.go")
+	git(t, dir, "commit", "-q", "-am", "lands without publishing")
+	edit(t, dir, "README.md")
+	git(t, dir, "commit", "-q", "-am", "the base")
+	pl := planner(t, dir)
+	pl.GH = func(string) selection.GH { return publishedGH(t, published) }
+	p, err := pl.Plan(t.Context(), Settings{Base: "HEAD"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Everything != nil || p.Maps == nil || *p.Maps != published || p.Base != published {
+		t.Fatalf("plan = everything %v, maps %v, base %s; want the maps at %s and the diff from there", p.Everything, p.Maps, p.Base, published)
+	}
+	if got := featureNames(p.Features); !slices.Contains(got, "core:features/stacks/create.feature") {
+		t.Errorf("features %v; the commit that landed without publishing changed internal/top, which stacks/create covers", got)
 	}
 }

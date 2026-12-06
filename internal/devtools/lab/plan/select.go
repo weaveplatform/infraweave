@@ -282,6 +282,13 @@ func (s *selected) selectFeatures() {
 				}
 			}
 		}
+		for _, p := range mf.Paths {
+			for _, c := range s.in.changed {
+				if under(c, p) {
+					cs = append(cs, cause{text: "changed " + c + ", which a confirmed selection miss joined to its entry (recorded)", files: []string{c}})
+				}
+			}
+		}
 		cs = append(cs, runner...)
 		if len(cs) > 0 {
 			s.featured[f.path] = true
