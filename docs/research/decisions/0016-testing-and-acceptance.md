@@ -54,11 +54,11 @@ The sections below apply them; a section cites a decision by its label.
 | D-G | Dex is used only by onboarding: it signs the test user in to create the organization and the account, as a customer would. Scenarios on a deployed target authenticate with tenant key files only. Dex is a container in the `test/terraform/dockerservices` root. |
 | D-Y | One Dex serves every platform. Cloud onboarding uses the runner's Dex container, which the run's `cloudflared` tunnel exposes, and the cloud deployment trusts that issuer. No cloud root runs Dex. |
 | D-H | Scenarios create everything in the run space, `{space}`: the run space the manifest names on a deployed target, the top space on a process target. |
-| D-J | "Lab" names only the `infraweave-lab` tool and its runs. A suite is what a run runs; "platform" names only a suite's lab platform: `containers`, `dockerservices`, `kubecluster`, `vcs`, `aws`, `azure`, `google` or `multicloud`. The cloud roots live in `test/terraform/cloud`, the Docker services root in `test/terraform/dockerservices`, and the VCS providers' workflow is `vcs-lab.yml`. |
+| D-J | "Lab" names only the `infraweave-lab` tool and its runs. A suite is what a run runs; "platform" names only a suite's lab platform: `containers`, `dockerservices`, `kubecluster`, `vcs`, `aws`, `azure` or `google`. The cloud roots live in `test/terraform/cloud`, the Docker services root in `test/terraform/dockerservices`, and the VCS providers' workflow is `vcs-lab.yml`. |
 | D-X | `test/deps` only starts dependencies. The deployment manifest's type and validation, the Kubernetes namespace rule, owner-label verification and the worker-hosting schema are in the public package `test/lab/deployment`. `test/deps` does not import `test/lab/suite`. |
 | D-U | Imports point one way: `internal/devtools/lab` may import `test/...`, and no package under `test/` imports `internal/devtools`. The GitHub App client is `test/lab/githubapp`. Lint enforces both. |
 | D-T | A migration ticket closes only when CI runs the new path and the same pull request deletes the old path and any parity job; every acceptance criterion is ticked with a link to the CI job that proves it; every required check is green on the merged commit; and the documentation, diagrams and ticket text match the code. |
-| D-Z | The cloud suites (`workers-<cloud>`, `workers-multicloud`, `federation-<cloud>`, `objectstore-cloud`, `kek-cloud`) run weekly, approved once per run, and are skipped when nothing they cover changed since their last pass. Before each release and on dispatch they always run. A maintainer dispatches them on `main` before a release; each run posts the commit status `cloud/<suite>` on the commit it tested, and release-please's pull request merges only when its base carries `success` for every cloud suite. |
+| D-Z | The cloud suites (`workers-<cloud>`, `federation-<cloud>`, `objectstore-cloud`, `kek-cloud`) run weekly, approved once per run, and are skipped when nothing they cover changed since their last pass. Before each release and on dispatch they always run. A maintainer dispatches them on `main` before a release; each run posts the commit status `cloud/<suite>` on the commit it tested, and release-please's pull request merges only when its base carries `success` for every cloud suite. |
 | D-AA | `-shuffle` and `-count=1` run only in local full runs (`make test ALL=1`, `make gate`). CI never shuffles, so Go's test cache stays on. |
 | D-AB | The stress run stays: weekly and on dispatch, with no approval, skipped when nothing it covers changed since its last pass. |
 | D-C | The VCS and cloud cut-overs start only after the local cut-over has landed and `main` is green. |
@@ -74,7 +74,7 @@ The sections below apply them; a section cites a decision by its label.
 | D13 | Features are selected by file, through a coverage map recorded with one `GOCOVERDIR` per feature, and run in their partitions' jobs. A partition with nothing selected does not start. |
 | D14 | Suites and partitions are strict YAML files in `test/lab/suites`, read by `infraweave-lab` and the harness through the public package `test/lab/suite`. |
 | D15 | The one-time cloud roots keep remote, versioned, locked state in the AWS management account, and `infraweave-lab bootstrap <root>` applies them. They stand: no run creates or deletes an account, zone, bucket or key. Each cloud suite run keeps its roots' state and its cleanup journal in the same bucket under `runs/`, reached only through a run-state role confined to that prefix, and deletes them once owner readback finds nothing left. |
-| D16 | The deployed-target scenarios on each cloud come first; the product proofs (the multicloud worker grant, federation) build on them. |
+| D16 | The deployed-target scenarios on each cloud come first; the product proofs (the worker grant, federation) build on them. Every cloud suite proves its host cloud's deployment with worker pools on all three clouds, whichever cloud hosts it: `workers-<cloud>` proves execution on every pool, and `federation-<cloud>` proves every credential path from every pool into every cloud. |
 | D17 | The plan diffs a pull request's head against its merge-base with `main`, using the maps recorded at that merge-base or the newest older ones. The run-everything list is closed. Build-tagged and OS-suffixed files count as their package. |
 | D19 | The real-cloud object store and KEK tests are the suites `objectstore-cloud` and `kek-cloud`. |
 | D20 | This record is amended in place. |
@@ -696,7 +696,7 @@ What runs where and when, scenario by scenario, is in
 | `stress` | `ubuntu-latest`, weekly when something it covers changed since its last pass, and on dispatch; no approval | `infraweave-lab run --stress` on `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and `runs`, reporting the relay's refusals and uploading a failed scenario's evidence | no | no |
 | `objectstore-cloud` | `ubuntu-latest`, weekly when something it covers changed since its last pass, approved once per run; always before each release and on dispatch | `infraweave-lab run objectstore-cloud`: the `TestE2E` object store tests, `objectstoretest` against real Amazon S3, Google Cloud Storage and Azure Blob Storage | no | no |
 | `kek-cloud` | `ubuntu-latest`, as `objectstore-cloud` | `infraweave-lab run kek-cloud`: the `TestE2E` KEK and signer tests against AWS KMS, Cloud KMS and Key Vault | no | no |
-| cloud suites | `ubuntu-latest`, as `objectstore-cloud` | `infraweave-lab run` for `workers-aws`, `workers-azure`, `workers-google`, `workers-multicloud` and `federation-<cloud>` | no | no |
+| cloud suites | `ubuntu-latest`, as `objectstore-cloud` | `infraweave-lab run` for `workers-aws`, `workers-azure`, `workers-google` and `federation-<cloud>` | no | no |
 
 Each `accept-<partition>` job takes the scenarios its tags select:
 
@@ -762,9 +762,14 @@ Each `accept-<partition>` job takes the scenarios its tags select:
   approved once by a maintainer, with failures reported as the object
   store suite's are.
 - **The cloud suites** ([test strategy](../../testing/managed-cloud-platform.md)).
-  Each deploys the platform scenario and its worker pools in the cloud's
-  dedicated account, runs the `@target:deployed` features against it, and
-  destroys everything with owner readback. Onboarding signs in through
+  Each deploys the platform scenario in its host cloud's dedicated
+  account and an EKS, an AKS and a GKE worker pool in the three clouds'
+  dedicated accounts, whichever cloud hosts it, runs the
+  `@target:deployed` features against it on every pool concurrently, and
+  destroys everything with owner readback (D16). The federation suites
+  add relying parties in all three clouds and prove OIDC federation,
+  server-assumed and worker-assumed credentials from runs on every pool
+  into every cloud ([test strategy](../../testing/federation.md)). Onboarding signs in through
   the runner's Dex over the run's tunnel (D-Y). They need the one-time roots
   under `test/terraform/cloud`, whose state is remote and which
   `infraweave-lab bootstrap` applies (D15;

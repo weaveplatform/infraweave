@@ -20,10 +20,10 @@ it.
 | Onboarding | Go onboarding through the runner's one Dex creates the deployed tenants; the clouds reach that Dex through the run's tunnel | `internal/devtools/lab/onboard` exists, but nothing calls it; the clouds use `onboard.py` | #1046, #1028 |
 | Deployed and cloud coverage | images built with `-cover`; each platform copies `GOCOVERDIR` out before Down | not collected | #1046, #1028 |
 | VCS providers | the Go `vcs` platform, nightly when what it covers changed | `infraweave-lab run vcs` runs each feature on an interim `vcs` platform, but the shell of `vcs-lab.yml` applies and destroys each provider's Terraform root, opens the webhook path and checks cleanup, every night, changed or not | #1027 |
-| Cloud platforms | the Go `aws`, `azure`, `google` and `multicloud` platforms and their `workers-<cloud>` suites, weekly when what they cover changed, and before each release | no Go platform: `cloudlab.py`, its batch files in `test/terraform/lab/batches`, `onboard.py` and workflow shell in `managed-cloud-workers.yml` | #1028 |
+| Cloud platforms | the Go `aws`, `azure` and `google` platforms, each hosting the deployment with pools on all three clouds, and their `workers-<cloud>` suites, weekly when what they cover changed, and before each release | no Go platform: `cloudlab.py`, its batch files in `test/terraform/lab/batches`, `onboard.py` and workflow shell in `managed-cloud-workers.yml` | #1028 |
 | Real-cloud object store and KEK | the `objectstore-cloud` and `kek-cloud` suites, on the cloud suites' weekly cadence | `objectstore-cloud.yml` runs `go test` directly every night; the KEK and signer tests have no CI path | #1028 |
 | One-time cloud roots | remote, locked state; `infraweave-lab bootstrap` | `bootstrap` exists; the roots' state has not moved to the remote state bucket | #1028 |
-| Product proofs on the clouds | the multicloud worker grant and federation suites on the deployed target | wait on the cloud cut-over | #759, #870, #871, #872 |
+| Product proofs on the clouds | the worker grant and federation suites on the deployed target | wait on the cloud cut-over | #759, #870, #871, #872 |
 
 The open work is four tickets, in this order: #1033 alone, then #1046 and
 #1027 in parallel, then #1028. The VCS and cloud cut-overs start only once
@@ -82,9 +82,8 @@ real-cloud object store, KEK and signer tests are `TestE2E` tests:
 | [deployed-target.md](deployed-target.md) | `TestE2E` on the runner: `@target:deployed` features against the server image on Docker services | `infraweave-lab run deployed` |
 | [vcs-providers.md](vcs-providers.md) | `TestE2E`: the five VCS providers against their real services | `infraweave-lab run vcs --provider <provider>` |
 | [objectstore-kek-cloud.md](objectstore-kek-cloud.md) | `TestE2E`: the object store contract and the KEK and signer providers against real clouds | `infraweave-lab run objectstore-cloud`, `infraweave-lab run kek-cloud` |
-| [federation.md](federation.md) | `TestE2E`: run credentials and OIDC federation on each real cloud | `infraweave-lab run federation-<cloud>` |
-| [managed-cloud-platform.md](managed-cloud-platform.md) | `TestE2E`: the platform scenario and one cloud's worker pools | `infraweave-lab run workers-<cloud>` |
-| [multicloud-workers.md](multicloud-workers.md) | `TestE2E`: three clouds' pools against one platform, and the multicloud worker proof | `infraweave-lab run workers-multicloud` |
+| [federation.md](federation.md) | `TestE2E`: run credentials and OIDC federation from every cloud's pool into every cloud, per host | `infraweave-lab run federation-<cloud>` |
+| [managed-cloud-platform.md](managed-cloud-platform.md) | `TestE2E`: the platform scenario on one host cloud with worker pools on all three clouds | `infraweave-lab run workers-<cloud>` |
 | [bootstrap.md](bootstrap.md) | the one-time cloud roots and the secrets they produce | `infraweave-lab bootstrap <root>` |
 
 Each scenario file has the same sections: what it proves, trigger and
@@ -129,8 +128,8 @@ plan, and a developer runs the same command locally.
   Selected features run in their partitions' jobs; a partition with
   nothing selected does not start.
 - **Suites.** Each suite file declares its `platform` (`containers`,
-  `dockerservices`, `kubecluster`, `vcs`, `aws`, `azure`, `google` or
-  `multicloud`) and the Terraform `roots` it applies. A suite whose platform
+  `dockerservices`, `kubecluster`, `vcs`, `aws`, `azure` or `google`) and
+  the Terraform `roots` it applies. A suite whose platform
   runs on the runner (`containers`, `dockerservices` or `kubecluster`) is
   selected when it runs a selected feature, or when its suite file, a
   listed root or its platform package changes. A suite that needs outside
@@ -287,7 +286,6 @@ the title, which the squash commit takes.
 | [objectstore-cloud, kek-cloud](objectstore-kek-cloud.md) | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
 | [Federation](federation.md) | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
 | [Managed cloud platform](managed-cloud-platform.md) | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
-| [Multicloud workers](multicloud-workers.md) | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
 | Coverage gate | – | every run | baseline published | VCS runs feed the baseline | cloud runs feed the baseline |
 | Selection maps | – | recorded | published, then checked | – | – |
 | Go caches | – | restored from `main` | published | – | – |
@@ -307,8 +305,8 @@ the title, which the squash commit takes.
   nothing to run. The VCS providers' run feeds `main`'s coverage
   baseline.
 - **Weekly, before each release, and on dispatch.** The cloud suites:
-  `objectstore-cloud`, `kek-cloud`, `federation-<cloud>`,
-  `workers-<cloud>` and `workers-multicloud`. "Approved" means a
+  `objectstore-cloud`, `kek-cloud`, `federation-<cloud>` and
+  `workers-<cloud>`. "Approved" means a
   maintainer approves the run once in its GitHub environment. The weekly
   run is skipped when nothing a suite covers changed since its last
   pass; a pre-release or dispatched run always runs. Before a release a
@@ -345,7 +343,7 @@ does; these local full runs are the only ones that shuffle.
 - **Partition.** A set of scenarios that one CI job runs, placed by tag.
 - **Platform.** A suite's lab platform, what `infraweave-lab` provisions
   before its scenarios start: `containers`, `dockerservices`,
-  `kubecluster`, `vcs`, `aws`, `azure`, `google` or `multicloud`.
+  `kubecluster`, `vcs`, `aws`, `azure` or `google`.
 - **Target.** What the scenarios test: `process`, infraweave built from
   the checkout and started by the harness, or `deployed`, an infraweave
   a platform deployed.

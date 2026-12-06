@@ -1,19 +1,19 @@
 <mxfile host="localhost">
-  <diagram id="workers-multicloud" name="Concurrent three-cloud workers suite">
-    <mxGraphModel dx="4156" dy="2192" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1590" pageHeight="900" background="#161823" math="0" shadow="0" adaptiveColors="none">
+  <diagram id="workers-multicloud" name="One workers-&lt;cloud&gt; run">
+    <mxGraphModel dx="2078" dy="1096" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1590" pageHeight="900" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="Concurrent three-cloud workers suite" vertex="1">
+        <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="One workers-&amp;lt;cloud&amp;gt; run: the platform in its host cloud, pools on all three clouds" vertex="1">
           <mxGeometry height="24" width="1530" x="30" y="24" as="geometry" />
         </mxCell>
-        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="One platform scenario, in the cloud the suite chooses, serves pools on EKS, AKS and GKE at the same time. The suite provisions all three clouds in parallel, runs real work on every pool, disrupts one cloud without falling back, and publishes redacted evidence before verified cleanup." vertex="1">
+        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="One platform scenario, in the suite&#39;s host cloud (aws, azure or google, named by workers-&amp;lt;cloud&amp;gt;), serves pools on EKS, AKS and GKE at the same time. The suite provisions all three clouds in parallel, runs real work on every pool under certified FIPS, reruns the GitHub, GitLab, Bitbucket Cloud and Azure DevOps VCS suites, and disrupts one cloud without falling back. Coverage is copied out before deployment/ is destroyed, and redacted evidence is published only after cleanup readback. The job allows 330 min with a 300 min TTL." vertex="1">
           <mxGeometry height="32" width="1530" x="30" y="52" as="geometry" />
         </mxCell>
         <mxCell id="flow" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#64748b;strokeWidth=1.2;dashed=1;" value="" vertex="1">
           <mxGeometry height="700" width="380" x="30" y="130" as="geometry" />
         </mxCell>
-        <mxCell id="flow-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#64748b;align=center;verticalAlign=middle;spacing=2;" value="infraweave-lab run workers-multicloud · one suite" vertex="1">
+        <mxCell id="flow-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#64748b;align=center;verticalAlign=middle;spacing=2;" value="infraweave-lab run workers-&amp;lt;cloud&amp;gt; --fips · one suite" vertex="1">
           <mxGeometry height="22" width="338" x="51" y="119" as="geometry" />
         </mxCell>
         <mxCell id="s0" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="1 · Preflight: committed roots and locks, private inputs, each cloud&#39;s identity and 16 vCPU headroom; a missing cloud fails" vertex="1">
@@ -22,7 +22,7 @@
         <mxCell id="s0-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">
           <mxGeometry height="8" width="8" x="50" y="189" as="geometry" />
         </mxCell>
-        <mxCell id="s1" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="2 · cloud/&amp;lt;cloud&amp;gt; in the chosen cloud: one platform under one owner" vertex="1">
+        <mxCell id="s1" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="2 · cloud/&amp;lt;host&amp;gt; in the suite&#39;s host cloud: one platform under one owner" vertex="1">
           <mxGeometry height="50" width="330" x="66" y="232" as="geometry" />
         </mxCell>
         <mxCell id="s1-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">
@@ -64,13 +64,13 @@
         <mxCell id="s7-dot" parent="1" style="ellipse;fillColor=#2ee6c5;strokeColor=none;" value="" vertex="1">
           <mxGeometry height="8" width="8" x="50" y="637" as="geometry" />
         </mxCell>
-        <mxCell id="s8" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="9 · Evidence: review, result and cleanup, with account, tenant, subscription and project IDs replaced by names" vertex="1">
+        <mxCell id="s8" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="9 · Cleanup per cloud in parallel: coverage copied out before deployment/ is destroyed, then cluster/, then owner readback; the host&#39;s platform last" vertex="1">
           <mxGeometry height="50" width="330" x="66" y="680" as="geometry" />
         </mxCell>
         <mxCell id="s8-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">
           <mxGeometry height="8" width="8" x="50" y="701" as="geometry" />
         </mxCell>
-        <mxCell id="s9" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="10 · Cleanup per cloud in parallel: deployment/, then cluster/, then owner readback; the platform last" vertex="1">
+        <mxCell id="s9" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="10 · Evidence, published last: review, result and cleanup records, with account, tenant, subscription and project IDs replaced by names" vertex="1">
           <mxGeometry height="50" width="330" x="66" y="744" as="geometry" />
         </mxCell>
         <mxCell id="s9-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">
@@ -79,8 +79,8 @@
         <mxCell id="cloud" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="480" width="330" x="450" y="130" as="geometry" />
         </mxCell>
-        <mxCell id="cloud-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;" value="Platform scenario · AWS, Azure or GCP" vertex="1">
-          <mxGeometry height="22" width="247" x="491.5" y="119" as="geometry" />
+        <mxCell id="cloud-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;" value="Platform scenario · host cloud: AWS, Azure or GCP" vertex="1">
+          <mxGeometry height="22" width="300" x="465" y="119" as="geometry" />
         </mxCell>
         <mxCell id="plat" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#211f35;strokeColor=#8b5cf6;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="420" width="290" x="470" y="170" as="geometry" />
@@ -165,8 +165,8 @@
         <mxCell id="test-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="go test" vertex="1">
           <mxGeometry height="22" width="63" x="508.5" y="744" as="geometry" />
         </mxCell>
-        <mxCell id="test-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="scenarios at server.public_url" vertex="1">
-          <mxGeometry height="44" width="140" x="470" y="772" as="geometry" />
+        <mxCell id="test-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="scenarios at server.public_url; onboarding through the runner&#39;s Dex over the tunnel" vertex="1">
+          <mxGeometry height="54" width="140" x="470" y="772" as="geometry" />
         </mxCell>
         <mxCell id="coord" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;" value="" vertex="1">
           <mxGeometry height="56" width="56" x="662" y="680" as="geometry" />
@@ -177,8 +177,8 @@
         <mxCell id="coord-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="infraweave-lab" vertex="1">
           <mxGeometry height="22" width="122" x="629" y="744" as="geometry" />
         </mxCell>
-        <mxCell id="coord-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="parallelism 3 · TTL 300 min · pool capacity 4" vertex="1">
-          <mxGeometry height="44" width="140" x="620" y="772" as="geometry" />
+        <mxCell id="coord-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="330 min job · parallelism 3 · TTL 300 min · pool capacity 4" vertex="1">
+          <mxGeometry height="54" width="140" x="620" y="772" as="geometry" />
         </mxCell>
         <mxCell id="ep" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#ec4899;strokeWidth=1.5;" value="" vertex="1">
           <mxGeometry height="56" width="56" x="842" y="400" as="geometry" />
