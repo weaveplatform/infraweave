@@ -4,6 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/weaveplatform/infraweave?include_prereleases&sort=semver)](https://github.com/weaveplatform/infraweave/releases)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/weaveplatform/infraweave?logo=go)](go.mod)
 [![Go Reference](https://pkg.go.dev/badge/github.com/weaveplatform/infraweave/pkg/sdk.svg)](https://pkg.go.dev/github.com/weaveplatform/infraweave/pkg/sdk)
+[![License](https://img.shields.io/github/license/weaveplatform/infraweave)](LICENSE)
 [![OpenAPI](https://img.shields.io/badge/OpenAPI-3.0.3-6BA539?logo=openapiinitiative&logoColor=white)](api/api.openapi.yaml)
 [![FIPS 140-3](https://img.shields.io/badge/FIPS%20140--3-certified%20Go%20module-0A66C2)](docs/research/decisions/0013-secrets-at-rest.md#fips-140-3)
 
@@ -201,7 +202,9 @@ each test proves and when it runs. Commit messages and pull request titles
 follow [Conventional Commits](https://www.conventionalcommits.org), from which
 release-please writes the changelog, and pull requests merge by squash.
 
-## Licence notices
+## Licence
+
+infraweave is released under the [MIT License](LICENSE).
 
 The committed Spacelift references include material from MIT-licensed
 Spacelift repositories; see `api/reference/spacelift/NOTICE` and
