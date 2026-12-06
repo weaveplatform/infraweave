@@ -75,6 +75,24 @@ func TestUnitIssueWritesAPrivateFixtureThatVerifies(t *testing.T) {
 	}
 }
 
+func TestUnitIssueSignsDexAndTheServerFrontWithTheSameCA(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "pki")
+	if err := Issue(dir, Dex, Server); err != nil {
+		t.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(certificate(t, filepath.Join(dir, CA)))
+	for service, name := range map[string]string{"gitea": "gitea", Dex: "dex", Server: "127.0.0.1"} {
+		c := certificate(t, filepath.Join(dir, CertificateOf(service)))
+		if _, err := c.Verify(x509.VerifyOptions{DNSName: name, Roots: roots}); err != nil {
+			t.Errorf("%s's certificate does not verify for %s: %v", service, name, err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, KeyOf(service))); err != nil {
+			t.Errorf("%s's key: %v", service, err)
+		}
+	}
+}
+
 func TestUnitIssueNeverReplacesAFixture(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "pki")
 	if err := Issue(dir); err != nil {

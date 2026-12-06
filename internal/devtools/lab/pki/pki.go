@@ -10,28 +10,43 @@ import (
 	"github.com/weaveplatform/infraweave/test/deps"
 )
 
-// The files Issue writes: the CA, the server certificate it signs for
-// localhost, 127.0.0.1 and ::1, and the server's key.
+// The files Issue writes: the run's CA, Gitea's server certificate it
+// signs for localhost, gitea, 127.0.0.1 and ::1, and Gitea's key.
 const (
 	CA          = "gitea-ca.pem"
 	Certificate = "gitea-cert.pem"
 	Key         = "gitea-key.pem"
 )
 
+// The other services Issue signs a certificate for: Dex at its network
+// alias, and the TLS front of a deployed server on loopback.
+const (
+	Dex    = "dex"
+	Server = "server"
+)
+
+// CertificateOf and KeyOf are the files of the certificate and key Issue
+// writes for service.
+func CertificateOf(service string) string { return service + "-cert.pem" }
+
+// KeyOf is the file of service's key; see CertificateOf.
+func KeyOf(service string) string { return service + "-key.pem" }
+
 // ErrTLS is returned when the fixture cannot be issued.
 var ErrTLS = errors.New("tls issue")
 
 // Issue creates directory, readable by its owner alone, and writes the
-// fixture's CA, certificate and key in it. An existing directory is
+// fixture's CA, Gitea's certificate and key, and a certificate and key the
+// same CA signs for each of services, in it. An existing directory is
 // refused, so a fixture is never replaced.
-func Issue(directory string) error {
+func Issue(directory string, services ...string) error {
 	if directory == "" {
 		return fmt.Errorf("%w: --directory is required", ErrTLS)
 	}
 	if err := os.Mkdir(directory, 0o700); err != nil {
 		return fmt.Errorf("%w: create the fixture directory: %w", ErrTLS, err)
 	}
-	if err := deps.WriteFixturePKI(directory); err != nil {
+	if err := deps.WriteFixturePKI(directory, services...); err != nil {
 		return fmt.Errorf("%w: %w", ErrTLS, err)
 	}
 	return nil

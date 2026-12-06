@@ -46,7 +46,11 @@ func inspect(m *Manifest) DockerCommand {
 		}
 		ids := map[string]string{m.Services.Postgres.Container: "postgres", m.Services.ObjectStore.Container: "objectstore", m.Services.Gitea.Container: "gitea"}
 		addresses := map[string]string{"postgres": m.Services.Postgres.DSN, "objectstore": m.Services.ObjectStore.Endpoint, "gitea": m.Services.Gitea.URL}
-		ports := map[string]string{"postgres": "5432", "objectstore": "9000", "gitea": "3000", "kubernetes": "6443"}
+		ports := map[string]string{"postgres": "5432", "objectstore": "9000", "gitea": "3000", "dex": "5556", "kubernetes": "6443"}
+		if m.Services.Dex != nil {
+			ids[m.Services.Dex.Container] = "dex"
+			addresses["dex"] = m.Services.Dex.Endpoint
+		}
 		if m.Kubernetes != nil {
 			ids[m.Kubernetes.Container] = "kubernetes"
 			addresses["kubernetes"] = m.Kubernetes.Endpoint
@@ -115,6 +119,29 @@ func TestUnitVerifyRequiresTerraformOwnership(t *testing.T) {
 				t.Fatalf("foreign or unavailable dependency was accepted: %v", err)
 			}
 		})
+	}
+}
+
+func TestUnitVerifyProvesDexIsTheOwnersWhenTheRunHasOne(t *testing.T) {
+	m := local(t)
+	m.Services.Dex = &Dex{Container: strings.Repeat("e", 64), Endpoint: "https://127.0.0.1:5556", Issuer: "https://dex:5556"}
+	if err := Verify(t.Context(), m, inspect(m)); err != nil {
+		t.Fatal(err)
+	}
+	foreign := func(ctx context.Context, args ...string) ([]byte, error) {
+		raw, err := inspect(m)(ctx, args...)
+		if err != nil || args[1] != m.Services.Dex.Container {
+			return raw, err
+		}
+		var inspected []map[string]any
+		if err := json.Unmarshal(raw, &inspected); err != nil {
+			return nil, err
+		}
+		inspected[0]["Config"].(map[string]any)["Labels"].(map[string]any)[labelOwner] = "iw-lab-other"
+		return json.Marshal(inspected)
+	}
+	if err := Verify(t.Context(), m, foreign); !errors.Is(err, ErrManifest) || !strings.Contains(err.Error(), "dex") {
+		t.Fatalf("another owner's Dex: %v", err)
 	}
 }
 
