@@ -90,7 +90,8 @@ path from a manifest to the scenarios. `--platform` on `run` and `up` replaces t
 ### Providers
 
 A provider is one external service a platform reaches: a VCS provider
-(`github`, `gitlab`, `bitbucketcloud`, `bitbucketdc`, `azuredevops`) or a
+(`github`, `gitlab`, `bitbucket-cloud`, `bitbucket-dc`, `azure-devops`,
+the suffix of its `@lab:` tag) or a
 managed cloud. A provider is required unless its suite file lists it under
 `optional`; an optional provider whose prerequisites are missing reports
 as skipped. A `TestE2E` test fails, and never skips, when any other

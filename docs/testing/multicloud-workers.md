@@ -88,7 +88,7 @@ cleanup fails the run.
 ## Cost and approval
 
 Billable: the cloud deployment and three clusters for up to 300
-minutes. The `workers-cloud` environment's required reviewers approve
+minutes; the job allows 330, so cleanup finishes after the TTL. The `workers-cloud` environment's required reviewers approve
 each run once.
 
 ## Owning tickets
