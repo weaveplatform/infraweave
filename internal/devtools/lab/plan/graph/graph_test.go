@@ -67,7 +67,7 @@ func TestUnitLoadJoinsEverySystem(t *testing.T) {
 	if seal := g.Package(module + "internal/seal"); !slices.Equal(seal.Crypto, []string{"crypto/hmac", "crypto/sha256"}) || mid.Crypto != nil {
 		t.Errorf("crypto imports: seal %v, mid %v", seal.Crypto, mid.Crypto)
 	}
-	if ps := g.Packages(); len(ps) != 18 || ps[0].ImportPath != module+"cmd/infraweave" {
+	if ps := g.Packages(); len(ps) != 20 || ps[0].ImportPath != module+"cmd/infraweave" {
 		t.Errorf("%d packages, first %s", len(ps), ps[0].ImportPath)
 	}
 	if g.Package("fmt") != nil || g.InDir("docs") != nil {

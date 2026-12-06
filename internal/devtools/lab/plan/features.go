@@ -135,3 +135,26 @@ func (f feature) runs(s suite.Suite, p *suite.Partitions) (bool, error) {
 
 // repoPath is the feature's path relative to the repository.
 func (f feature) repoPath() string { return path.Join(AcceptanceDir, f.path) }
+
+// Mapped returns what the feature map must hold an entry for in the
+// repository at root: each feature file with a scenario in a pull request
+// partition, relative to AcceptanceDir, in walk order, and each suite of
+// c that records its own entry. A feature that runs only in labs has
+// none.
+func Mapped(root string, c *suite.Catalog) (features, suites []string, err error) {
+	fs, err := readFeatures(root, c.Partitions())
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, f := range fs {
+		if len(f.pullRequestPartitions(c.Partitions())) > 0 {
+			features = append(features, f.path)
+		}
+	}
+	for _, st := range c.Suites() {
+		if RecordsSuite(st) {
+			suites = append(suites, st.Name)
+		}
+	}
+	return features, suites, nil
+}

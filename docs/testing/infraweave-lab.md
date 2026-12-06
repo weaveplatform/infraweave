@@ -400,7 +400,7 @@ only when every scenario came from the list.
 | `--stress` | `run.stress` | `INFRAWEAVE_ACCEPT_STRESS` for the run; `--stress` alone is `refuse=0.2,latency=500ms,cpus=0.5`; give a value as `--stress=<list>` |
 | `--directory` | `run.directory` | new or empty run directory; default `test/acceptance/out/lab/<suite>`, emptied |
 | `--plan` | `run.plan` | plan file whose selection the suite runs; a suite the plan selects nothing for prints `nothing selected` and exits 0 |
-| `--record-features` | `run.record-features` | give each feature its own GOCOVERDIR and write `features.json` beside `result.json`; refuses a working tree with uncommitted changes |
+| `--record-features` | `run.record-features` | write `features.json` beside `result.json`: on `containers` each feature's coverage from its own GOCOVERDIR, on any other platform the whole run's as the suite's entry; refuses a working tree with uncommitted changes |
 | `--all` | `run.all` | the native suite with Go's test cache off and its tests shuffled, `-count=1 -shuffle=on`, as `make accept ALL=1` and `make gate` run it; a features suite, which always runs uncached, refuses it; never in CI |
 | `--fips` | `fips` | build with `GOFIPS140=certified` and run with `GODEBUG=fips140=only`, as `FIPS=1` |
 | `--root`, `--terraform`, `--docker` | `run.root`, `run.terraform`, `run.docker` | the `dockerservices` and `kubecluster` platforms' Terraform root, `test/terraform/dockerservices` by default, and executables |
@@ -412,11 +412,14 @@ and `GOWORK`) replace the inherited ones; the rest of the environment
 passes through.
 
 `--record-features` writes `features.json`, keyed by the checked-out
-commit, beside `result.json`, recording each feature's covered packages
-and steps; it refuses a working tree that differs from the commit and
-names the changed paths. Each feature's `GOCOVERDIR` stays below
-`cover/accept`, where the coverage baseline takes one entry per feature
-from it; together they hold what an unrecorded run writes.
+commit, beside `result.json`; it refuses a working tree that differs from
+the commit and names the changed paths. On `containers` it records each
+feature's covered packages and steps, and each feature's `GOCOVERDIR`
+stays below `cover/accept`, where the coverage baseline takes one entry
+per feature from it; together they hold what an unrecorded run writes. On
+`dockerservices` and `kubecluster` the deployment's servers are not the
+harness's subprocesses, so it records the suite's entry: every package
+that ran in any `GOCOVERDIR` below the run's `coverage` directory.
 
 ### `infraweave-lab up`
 
@@ -627,16 +630,17 @@ rekeys the landed run's maps to the pushed commit with `maps publish`.
 
 `maps features -o features.json [--commit <commit>] [--base <directory>]
 [<fragment>...]` joins the `features.json` fragments that each
-partition's `run --record-features` wrote: every feature covers the union
-of the packages and steps its fragments record, and its entry records the
-run's commit as the feature's last pass. It refuses fragments of
-different commits, or of another commit than `--commit`, and a feature
-that covers no package. With `--base`, the directory of `main`'s maps the
-run's plan read, a feature the run did not record keeps `main`'s entry,
-commit included, and a recorded one keeps the paths confirmed misses
+partition's and lab suite's `run --record-features` wrote: every feature
+covers the union of the packages and steps its fragments record, every
+suite the union of its packages, and each entry records the run's commit
+as its last pass. It refuses fragments of different commits, or of
+another commit than `--commit`, and a feature or suite that covers no
+package. With `--base`, the directory of `main`'s maps the run's plan
+read, a feature or suite the run did not record keeps `main`'s entry,
+commit included, and a recorded feature keeps the paths confirmed misses
 joined to `main`'s. Only the feature files under
-`test/acceptance/features` keep an entry, so a deleted feature drops out
-and a nested fixture's recording never joins. A run that recorded no
+`test/acceptance/features` and the suite files keep an entry, so a
+deleted one drops out and a nested fixture's recording never joins. A run that recorded no
 feature gives no fragment and names its commit with `--commit`.
 
 | Flag | Setting | Meaning |
@@ -715,8 +719,10 @@ on every push to `main`, after publishing. It fetches the newest
   means publishing stopped;
 - a package of `HEAD` with TestUnit or native TestAcc tests has no entry
   in `reads.json`;
-- a feature file under `test/acceptance/features` has no entry in
-  `features.json`.
+- `features.json` has no entry for a feature file under
+  `test/acceptance/features` with a scenario in a pull request partition,
+  or for a suite on `dockerservices` or `kubecluster`. A feature whose
+  scenarios all run in labs needs none.
 
 It prints the commits it compared and each problem as Markdown, for the
 job summary. With no maps at all it fails too, as a plan without maps
@@ -1315,8 +1321,8 @@ through the platform it names.
 **Recorded feature maps go beside `result.json`.** `run --record-features`
 writes `features.json` beside `result.json` in the run directory, keyed by
 the checked-out commit, and refuses a dirty tree; `maps features` joins
-the partitions' fragments into one map, with `main`'s entries for the
-features the run skipped. Each entry records the commit whose run
+the partitions' and lab suites' fragments into one map, with `main`'s
+entries for the features and suites the run skipped. Each entry records the commit whose run
 recorded it, so a confirmed miss knows the feature's last pass.
 
 **The tenants.** The deployed platform's tenants are `accountAdmin`,

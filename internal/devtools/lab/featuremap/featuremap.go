@@ -111,6 +111,52 @@ func (r Recorder) Map(ctx context.Context, cover, commit string) (*selection.Fea
 	return m, nil
 }
 
+// RecordSuite writes the map of suite's recorded run, whose coverage is in
+// cover, at commit, to file: the suite's entry alone, covering every
+// package that ran in any GOCOVERDIR below cover. A run against a
+// deployment records this way, as its servers' coverage has no feature.
+func (r Recorder) RecordSuite(ctx context.Context, cover, suite, commit, file string) (*selection.Features, error) {
+	dirs, err := CoverDirs(cover)
+	if err != nil {
+		return nil, err
+	}
+	covered, err := r.covered(ctx, dirs)
+	if err != nil {
+		return nil, err
+	}
+	if len(covered) == 0 {
+		return nil, fmt.Errorf("%w: suite %s covered no package in %s", ErrRecord, suite, cover)
+	}
+	m := &selection.Features{
+		Schema: selection.Schema, Commit: commit, Features: map[string]selection.Feature{},
+		Suites: map[string]selection.Suite{suite: {Packages: covered, Commit: commit}},
+	}
+	if err := Write(file, m); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// CoverDirs are the directories at or below root that hold coverage, in
+// walk order.
+func CoverDirs(root string) ([]string, error) {
+	var out []string
+	err := filepath.WalkDir(root, func(dir string, d fs.DirEntry, err error) error {
+		if err != nil || !d.IsDir() {
+			return err
+		}
+		ok, err := hasCoverage(dir)
+		if ok {
+			out = append(out, dir)
+		}
+		return err
+	})
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("%w: the suite's coverage: %w", ErrRecord, err)
+	}
+	return out, nil
+}
+
 // FeatureDirs are the per-feature directories below root, by the feature
 // path each stands for: a directory whose name ends in .feature.
 func FeatureDirs(root string) (map[string]string, error) {
@@ -164,6 +210,16 @@ func (r Recorder) Covered(ctx context.Context, dir string) ([]string, error) {
 	if err != nil || !ok {
 		return []string{}, err
 	}
+	return r.covered(ctx, []string{dir})
+}
+
+// covered are the packages with a statement that ran in the coverage of
+// dirs, each of which holds coverage, read through one textfmt.
+func (r Recorder) covered(ctx context.Context, dirs []string) ([]string, error) {
+	if len(dirs) == 0 {
+		return []string{}, nil
+	}
+	in := strings.Join(dirs, ",")
 	tmp, err := os.MkdirTemp("", "infraweave-featuremap-")
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrRecord, err)
@@ -172,10 +228,10 @@ func (r Recorder) Covered(ctx context.Context, dir string) ([]string, error) {
 	file := filepath.Join(tmp, "profile.txt")
 	var stderr bytes.Buffer
 	if err := command.Run(ctx, r.Commands, command.Spec{
-		Path: r.Go, Args: []string{"tool", "covdata", "textfmt", "-i=" + dir, "-o=" + file},
+		Path: r.Go, Args: []string{"tool", "covdata", "textfmt", "-i=" + in, "-o=" + file},
 		Dir: r.Dir, Env: append(os.Environ(), "GOWORK=off"), Stderr: &stderr, Bound: covdataBound,
 	}); err != nil {
-		return nil, fmt.Errorf("%w: go tool covdata textfmt -i=%s: %w: %s", ErrRecord, dir, err, strings.TrimSpace(stderr.String()))
+		return nil, fmt.Errorf("%w: go tool covdata textfmt -i=%s: %w: %s", ErrRecord, in, err, strings.TrimSpace(stderr.String()))
 	}
 	profile, err := os.Open(file) //nolint:gosec // the profile covdata just wrote
 	if err != nil {
@@ -215,15 +271,17 @@ func ranPackages(profile io.Reader) ([]string, error) {
 	return slices.Sorted(maps.Keys(ran)), nil
 }
 
-// Join joins the maps of several partitions' runs at one commit: a
-// feature whose scenarios run in several partitions covers what each run
-// recorded. A feature that covers no package is refused: the plan would
-// select it only when its own file or steps change.
+// Join joins the maps of several partitions' and suites' runs at one
+// commit: a feature whose scenarios run in several partitions covers what
+// each run recorded, and so does a suite. A feature or suite that covers
+// no package is refused: the plan would select a feature only when its
+// own file or steps change, and a suite only by its file, roots and
+// platform.
 func Join(parts ...*selection.Features) (*selection.Features, error) {
 	if len(parts) == 0 {
 		return nil, fmt.Errorf("%w: no map to join", ErrRecord)
 	}
-	out := &selection.Features{Schema: selection.Schema, Commit: parts[0].Commit, Features: map[string]selection.Feature{}}
+	out := &selection.Features{Schema: selection.Schema, Commit: parts[0].Commit, Features: map[string]selection.Feature{}, Suites: map[string]selection.Suite{}}
 	for _, p := range parts {
 		if p.Commit != out.Commit {
 			return nil, fmt.Errorf("%w: the maps record commits %s and %s", ErrRecord, out.Commit, p.Commit)
@@ -235,10 +293,18 @@ func Join(parts ...*selection.Features) (*selection.Features, error) {
 				Commit: cmp.Or(f.Commit, p.Commit), Paths: unionPaths(had.Paths, f.Paths),
 			}
 		}
+		for name, st := range p.Suites {
+			out.Suites[name] = selection.Suite{Packages: union(out.Suites[name].Packages, st.Packages), Commit: cmp.Or(st.Commit, p.Commit)}
+		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(out.Features)) {
 		if len(out.Features[name].Packages) == 0 {
 			return nil, fmt.Errorf("%w: %s covers no package in any map", ErrRecord, name)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(out.Suites)) {
+		if len(out.Suites[name].Packages) == 0 {
+			return nil, fmt.Errorf("%w: suite %s covers no package in any map", ErrRecord, name)
 		}
 	}
 	if err := check(out); err != nil {
@@ -248,14 +314,22 @@ func Join(parts ...*selection.Features) (*selection.Features, error) {
 }
 
 // Rebase joins run, the map a pull request's run recorded, with base, the
-// map main published that the run's plan read: a feature the run recorded
-// takes the run's entry, keeping the paths confirmed misses added to the
-// base's; a feature the run skipped keeps the base's entry, commit and
-// all; and only the feature files present, relative to test/acceptance,
-// keep an entry, so a deleted feature drops out and a nested fixture's
-// recording never joins. A nil present keeps every feature.
-func Rebase(run, base *selection.Features, present []string) *selection.Features {
-	out := &selection.Features{Schema: selection.Schema, Commit: run.Commit, Features: map[string]selection.Feature{}}
+// map main published that the run's plan read: a feature or suite the run
+// recorded takes the run's entry, a feature keeping the paths confirmed
+// misses added to the base's; one the run skipped keeps the base's entry,
+// commit and all; and only the feature files present, relative to
+// test/acceptance, and the suites present keep an entry, so a deleted
+// feature or suite drops out and a nested fixture's recording never
+// joins. A nil list keeps every entry of its kind.
+func Rebase(run, base *selection.Features, present, suites []string) *selection.Features {
+	out := &selection.Features{Schema: selection.Schema, Commit: run.Commit, Features: map[string]selection.Feature{}, Suites: map[string]selection.Suite{}}
+	for _, m := range []*selection.Features{base, run} {
+		for name, st := range m.Suites {
+			if suites == nil || slices.Contains(suites, name) {
+				out.Suites[name] = st
+			}
+		}
+	}
 	kept := func(name string) bool { return present == nil || slices.Contains(present, name) }
 	for name, f := range base.Features {
 		if kept(name) {
@@ -300,8 +374,8 @@ func unionPaths(a, b []string) []string {
 	return union(a, b)
 }
 
-// check holds m to what the plan reads: a commit, and clean relative
-// .feature paths.
+// check holds m to what the plan reads: a commit, clean relative
+// .feature paths and suite names.
 func check(m *selection.Features) error {
 	raw, err := json.Marshal(m)
 	if err != nil {
@@ -314,12 +388,18 @@ func check(m *selection.Features) error {
 }
 
 // Write writes m to file as indented JSON, readable by its owner alone; a
-// feature without a commit is written with the map's.
+// feature or suite without a commit is written with the map's.
 func Write(file string, m *selection.Features) error {
 	for name, f := range m.Features {
 		if f.Commit == "" {
 			f.Commit = m.Commit
 			m.Features[name] = f
+		}
+	}
+	for name, st := range m.Suites {
+		if st.Commit == "" {
+			st.Commit = m.Commit
+			m.Suites[name] = st
 		}
 	}
 	if err := check(m); err != nil {

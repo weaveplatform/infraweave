@@ -239,7 +239,18 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 		},
 		"server binary": {
 			func(t *testing.T, dir string) { edit(t, dir, "cmd/infraweave/main.go") },
-			want{images: []string{ServerImage}},
+			want{suites: []string{"kubernetes"}, images: []string{ServerImage}},
+		},
+		"deployed suite's platform package": {
+			func(t *testing.T, dir string) { edit(t, dir, "internal/devtools/lab/kubecluster/kubecluster.go") },
+			want{suites: []string{"kubernetes"}},
+		},
+		"containers platform package": {
+			func(t *testing.T, dir string) { edit(t, dir, "internal/devtools/lab/containers/containers.go") },
+			want{
+				features: []string{"terraform:features/stacks/create.feature", core("policies/check"), core("stacks/create")},
+				suites:   []string{"core", "policies", "terraform"},
+			},
 		},
 		"deleted package file": {
 			func(t *testing.T, dir string) {
@@ -267,6 +278,70 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 				t.Errorf("maps %v, base %s, head %s", p.Maps, p.Base, p.Head)
 			}
 		})
+	}
+}
+
+// A suite that records its own entry is selected while the map has none,
+// and a feature whose scenarios all run in labs is not: no pull request
+// partition's run records it, so its absence says nothing.
+func TestUnitPlanAbsencesFromTheMap(t *testing.T) {
+	const commit = "0123456789abcdef0123456789abcdef01234567"
+	for name, c := range map[string]struct {
+		features string
+		suites   []string
+	}{
+		"no suite entries": {
+			`"features/stacks/create.feature":{"packages":["example.com/fixture/internal/top"],"steps":[]},` +
+				`"features/policies/check.feature":{"packages":["example.com/fixture/internal/store"],"steps":[]}}}`,
+			[]string{"kubernetes", "policies"},
+		},
+		"no lab feature entries": {
+			`"features/stacks/create.feature":{"packages":["example.com/fixture/internal/top"],"steps":[]},` +
+				`"features/policies/check.feature":{"packages":["example.com/fixture/internal/store"],"steps":[]}},` +
+				`"suites":{"kubernetes":{"packages":["example.com/fixture/internal/web"]},"policies":{"packages":["example.com/fixture/internal/store"]}}}`,
+			nil,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, base := fixtureRepo(t)
+			maps := t.TempDir()
+			write(t, maps, "reads.json", `{"schema":1,"commit":"`+commit+`","reads":{}}`)
+			write(t, maps, "features.json", `{"schema":1,"commit":"`+commit+`","features":{`+c.features)
+			p, err := planner(t, dir).Plan(context.Background(), Settings{Base: base, Maps: maps, Format: FormatJSON})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want{suites: c.suites}.check(t, p)
+			for _, e := range p.Suites.Entries {
+				if !slices.Equal(e.Reasons, []string{"absent from the suite map recorded at " + commit}) {
+					t.Errorf("suite %s reasons %v", e.Name, e.Reasons)
+				}
+			}
+		})
+	}
+}
+
+// Mapped names the features a pull request partition's run records and
+// the suites that record their own entry: not the lab features, nor the
+// suites on containers or outside the runner.
+func TestUnitMappedNamesWhatTheMapMustHold(t *testing.T) {
+	dir, _ := fixtureRepo(t)
+	c, err := catalog(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	features, suites, err := Mapped(dir, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(features)
+	if !slices.Equal(features, []string{"features/policies/check.feature", "features/stacks/create.feature"}) ||
+		!slices.Equal(suites, []string{"kubernetes", "policies"}) {
+		t.Errorf("Mapped = %v, %v", features, suites)
+	}
+	write(t, dir, "test/acceptance/features/broken.feature", "not gherkin\n")
+	if _, _, err := Mapped(dir, c); err == nil {
+		t.Error("Mapped read an unparsable feature")
 	}
 }
 

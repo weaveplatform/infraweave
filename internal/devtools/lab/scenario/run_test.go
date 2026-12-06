@@ -391,6 +391,53 @@ func TestUnitALabRunHandsOverItsManifestAndCleansUp(t *testing.T) {
 	}
 }
 
+// A lab run's servers are not the harness's subprocesses, so a recorded
+// lab run writes the suite's entry: every package any GOCOVERDIR below the
+// run's coverage covered.
+func TestUnitARecordedLabRunWritesTheSuitesEntry(t *testing.T) {
+	o, progress := newRun(t, "policies")
+	o.RecordFeatures = true
+	c := clean(goTest(passed, 0))
+	answer := c.answer
+	c.answer = func(s command.Spec, out io.Writer) int {
+		switch {
+		case s.Args[0] == "test":
+			server := filepath.Join(o.Directory, scenario.CoverLab, "server")
+			if err := os.MkdirAll(server, 0o750); err != nil {
+				panic(err)
+			}
+			if err := os.WriteFile(filepath.Join(server, "covmeta.1"), nil, 0o600); err != nil {
+				panic(err)
+			}
+		case len(s.Args) > 2 && s.Args[1] == "covdata":
+			profile := strings.TrimPrefix(s.Args[len(s.Args)-1], "-o=")
+			if err := os.WriteFile(profile, []byte("mode: set\nexample.com/policies/eval.go:1.1,2.2 1 1\n"), 0o600); err != nil {
+				panic(err)
+			}
+			return 0
+		}
+		return answer(s, out)
+	}
+	if _, err := labOf(c, nil, progress).Run(t.Context(), &lab{manifest: servicesManifest(t), owned: true}, o); err != nil {
+		t.Fatal(err)
+	}
+	m, err := featuremap.Read(filepath.Join(o.Directory, selection.FeaturesFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := m.Suites["policies"]; m.Commit != revision || len(m.Features) != 0 || !slices.Equal(e.Packages, []string{"example.com/policies"}) {
+		t.Errorf("features.json = %+v", m)
+	}
+	if !strings.Contains(progress.String(), "recorded suite policies covering 1 packages in") {
+		t.Errorf("progress %q", progress.String())
+	}
+	o, progress = newRun(t, "policies")
+	o.RecordFeatures = true
+	if _, err := labOf(clean(goTest(passed, 0)), nil, progress).Run(t.Context(), &lab{manifest: servicesManifest(t), owned: true}, o); !errors.Is(err, featuremap.ErrRecord) {
+		t.Errorf("a recorded lab run without coverage = %v, want ErrRecord", err)
+	}
+}
+
 func TestUnitALabRunNeedsEveryStepPassed(t *testing.T) {
 	o, progress := newRun(t, "policies")
 	p := &lab{manifest: servicesManifest(t), owned: true}

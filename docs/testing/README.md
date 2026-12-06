@@ -126,14 +126,20 @@ plan, and a developer runs the same command locally.
   `GOCOVERDIR` per feature. A changed package selects every feature that
   covers it. A changed feature file or step package selects its features.
   Selected features run in their partitions' jobs; a partition with
-  nothing selected does not start.
+  nothing selected does not start. A feature whose scenarios all run in
+  labs has no entry, since only a pull request partition's run records
+  features.
 - **Suites.** Each suite file declares its `platform` (`containers`,
   `dockerservices`, `kubecluster`, `vcs`, `aws`, `azure` or `google`) and
   the Terraform `roots` it applies. A suite whose platform
   runs on the runner (`containers`, `dockerservices` or `kubecluster`) is
   selected when it runs a selected feature, or when its suite file, a
-  listed root or its platform package changes. A suite that needs outside
-  infrastructure is never selected.
+  listed root, or its platform package or a package that one links
+  changes. A suite on `dockerservices` or `kubecluster` runs against a
+  deployment whose servers are not the harness's subprocesses, so its
+  coverage has no feature: its run records the suite's own entry, and it
+  is also selected when that entry covers a changed package or the map
+  has none. A suite that needs outside infrastructure is never selected.
 - **Images.** `runner-images` is selected by a change under
   `deploy/images/` other than its lock, upstream and notes files;
   `server-image` by a change under `deploy/infraweave-image/` or to a
@@ -230,8 +236,9 @@ A job with nothing selected is skipped. `Quality gate` fails when any job
 it needs failed or was cancelled, and passes a skipped job only when the
 plan selected nothing for it.
 
-Every run records what the next plan reads: its partitions run with
-`--record-features`, its unit and native runs set `INFRAWEAVE_TEST_READS`,
+Every run records what the next plan reads: its partitions and its
+`dockerservices` and `kubecluster` suites run with `--record-features`,
+its unit and native runs set `INFRAWEAVE_TEST_READS`,
 and the `maps` job joins them, with the maps of `main` for what the run
 skipped, into `selection-maps-<merge commit>`. The `coverage` job leaves
 the merged coverage as `coverage-baseline-<merge commit>`. A pull

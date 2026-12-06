@@ -47,14 +47,19 @@ type Read struct {
 	Dirs  []string `json:"dirs"`
 }
 
-// Features is features.json: what each acceptance feature exercised on the
-// recorded run.
+// Features is features.json: what each acceptance feature, and each suite
+// whose platform cannot tell its features' coverage apart, exercised on
+// the recorded run.
 type Features struct {
 	Schema int    `json:"schema"`
 	Commit string `json:"commit"`
 	// Features maps a feature file, relative to test/acceptance as a suite
 	// file's features are, to what it exercised.
 	Features map[string]Feature `json:"features"`
+	// Suites maps the name of a suite that runs against a deployment to
+	// what its whole run exercised: the deployment's servers are not the
+	// harness's subprocesses, so their coverage has no feature.
+	Suites map[string]Suite `json:"suites,omitempty"`
 }
 
 // Feature is what one feature exercised.
@@ -73,17 +78,32 @@ type Feature struct {
 	Paths []string `json:"paths,omitempty"`
 }
 
+// Suite is what one suite's run exercised.
+type Suite struct {
+	// Packages are the import paths the run covered, its servers' and its
+	// test binary's.
+	Packages []string `json:"packages"`
+	// Commit is the commit whose run recorded the entry, the suite's last
+	// pass; a map without one gives the suite the map's commit.
+	Commit string `json:"commit"`
+}
+
 // Maps are both maps, recorded at Commit.
 type Maps struct {
 	Commit   string
 	Reads    map[string]Read
 	Features map[string]Feature
+	Suites   map[string]Suite
 }
 
 // RootListing is how reads.json names a listing of the repository root.
 const RootListing = "."
 
 var commitPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+// suiteName is the form of a suite file's base name, as test/lab/suite
+// accepts it.
+var suiteName = regexp.MustCompile(`^[a-z0-9-]+$`)
 
 // Parse decodes reads.json and features.json and holds them to one commit.
 func Parse(reads, features []byte) (*Maps, error) {
@@ -98,7 +118,7 @@ func Parse(reads, features []byte) (*Maps, error) {
 	if r.Commit != f.Commit {
 		return nil, fmt.Errorf("%w: %s records commit %s and %s commit %s", ErrMaps, ReadsFile, r.Commit, FeaturesFile, f.Commit)
 	}
-	return &Maps{Commit: r.Commit, Reads: r.Reads, Features: f.Features}, nil
+	return &Maps{Commit: r.Commit, Reads: r.Reads, Features: f.Features, Suites: f.Suites}, nil
 }
 
 // ParseReads decodes and validates reads.json alone.
@@ -114,8 +134,8 @@ func ParseReads(raw []byte) (*Reads, error) {
 }
 
 // ParseFeatures decodes and validates features.json alone, as a recorded
-// run writes it before the partitions' maps are joined. A feature without
-// a commit takes the map's.
+// run writes it before the partitions' maps are joined. A feature or suite
+// without a commit takes the map's.
 func ParseFeatures(raw []byte) (*Features, error) {
 	var f Features
 	if err := decode(FeaturesFile, raw, &f); err != nil {
@@ -217,6 +237,18 @@ func (f *Features) validate() error {
 			if !clean(p) {
 				return fmt.Errorf("%w: %s feature %s path %q is not clean and relative", ErrMaps, FeaturesFile, name, p)
 			}
+		}
+	}
+	for name, s := range f.Suites {
+		if !suiteName.MatchString(name) {
+			return fmt.Errorf("%w: %s suite %q is not a suite name", ErrMaps, FeaturesFile, name)
+		}
+		if s.Commit == "" {
+			s.Commit = f.Commit
+			f.Suites[name] = s
+		}
+		if !commitPattern.MatchString(s.Commit) {
+			return fmt.Errorf("%w: %s suite %s commit %q is not a full commit hash", ErrMaps, FeaturesFile, name, s.Commit)
 		}
 	}
 	return nil

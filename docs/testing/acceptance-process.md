@@ -37,7 +37,11 @@ pass.
   feature file or step package selects its features, and so does a change
   the features' test binary links outside the step packages or a path a
   confirmed selection miss joined to a feature's entry. A feature the map
-  does not list is selected.
+  does not list is selected, unless its scenarios all run in labs: only a
+  pull request partition's run records features. A suite on
+  `dockerservices` or `kubecluster` records its whole run as its own
+  entry, and is selected when the entry covers a changed package or the
+  map has none.
 
   The map is `features.json`, strict JSON beside `reads.json` in
   `selection-maps-<commit>`, with the same `schema` and `commit`:
@@ -53,6 +57,12 @@ pass.
         "commit": "<the 40-hex commit whose run recorded the entry>",
         "paths": ["docs/runbooks"]
       }
+    },
+    "suites": {
+      "kubernetes": {
+        "packages": ["github.com/weaveplatform/infraweave/internal/workers/kubernetes"],
+        "commit": "<the 40-hex commit whose run recorded the entry>"
+      }
     }
   }
   ```
@@ -64,7 +74,10 @@ pass.
   map's own for a feature that ran in the run that wrote it. `paths`,
   present only after a confirmed miss, are repository paths whose change
   selects the feature: those changed between its last pass and the base
-  on which it failed again. A re-record keeps them.
+  on which it failed again. A re-record keeps them. `suites`, present once
+  a deployed suite has recorded, maps a suite file's name to the packages
+  its whole run covered, its servers' and its test binary's, and the
+  commit whose run recorded it.
 - **Partitions.** A scenario's partition is the first of
   `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials`,
   `runs`, `integrations`, `identity` and `core` that lists one of its
@@ -127,9 +140,12 @@ scenario, or any step skipped or undefined.
 `refuse=0.2,latency=500ms,cpus=0.5`, and `--fips`
 sets `GOFIPS140=certified` and `GODEBUG=fips140=only`, as `FIPS=1` does.
 
-`--record-features`, on platform `containers` alone, refuses a working
-tree that differs from the checked-out commit, naming the changed paths,
-since the map is keyed by that commit. It sets
+`--record-features` refuses a working tree that differs from the
+checked-out commit, naming the changed paths, since the map is keyed by
+that commit. On any platform but `containers` it writes the suite's entry
+alone, covering every package that ran in any `GOCOVERDIR` below the run's
+`coverage` directory, as the deployment's servers are not the harness's
+subprocesses. On `containers` it sets
 `INFRAWEAVE_ACCEPT_FEATURE_COVERAGE=1`. The harness then gives every
 process a scenario starts, servers, the operator, the CLI, secrets
 tooling and launchers among them, the `GOCOVERDIR`

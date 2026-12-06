@@ -396,8 +396,9 @@ func newMaps() *cobra.Command {
 }
 
 // mapsRepository reads, through checker, the repository holding its
-// directory: the tested packages, the feature files, and the maps of a
-// commit or its newest first parent that has them, as plan finds them.
+// directory: the tested packages, the feature files, the suites, and the
+// maps of a commit or its newest first parent that has them, as plan
+// finds them.
 func mapsRepository(checker drift.Checker) featuremap.Repository {
 	open := func(ctx context.Context) (*repo.Repo, error) {
 		r, err := repo.Open(ctx, checker.Git, checker.Dir)
@@ -420,6 +421,17 @@ func mapsRepository(checker drift.Checker) featuremap.Repository {
 				return nil, err
 			}
 			return drift.FeatureFiles(r.Root)
+		},
+		Suites: func(context.Context) ([]string, error) {
+			c, err := checker.Catalog()
+			if err != nil {
+				return nil, fmt.Errorf("the suites: %w", err)
+			}
+			var names []string
+			for _, st := range c.Suites() {
+				names = append(names, st.Name)
+			}
+			return names, nil
 		},
 		Fetch: func(ctx context.Context, commit string) (*selection.Maps, error) {
 			r, err := open(ctx)

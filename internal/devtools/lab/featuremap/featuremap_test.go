@@ -291,6 +291,48 @@ func (p profileWriter) Start(s command.Spec) (command.Process, error) {
 	return proc, nil
 }
 
+// A deployed suite's servers write their own GOCOVERDIRs below the run's
+// cover directory; the suite's entry covers what ran in any of them.
+func TestUnitRecordSuiteCoversEveryGOCOVERDIRBelowTheRun(t *testing.T) {
+	bin := coverBinary(t)
+	cover := filepath.Join(t.TempDir(), "coverage")
+	runCovered(t, bin, filepath.Join(cover, "server"), "a")
+	runCovered(t, bin, filepath.Join(cover, "workers", "pod-1"), "b")
+	if err := os.MkdirAll(filepath.Join(cover, "empty"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), selection.FeaturesFile)
+	m, err := recorder().RecordSuite(t.Context(), cover, "kubernetes", commit, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	written, err := featuremap.Read(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, got := range []*selection.Features{m, written} {
+		k := got.Suites["kubernetes"]
+		if got.Commit != commit || len(got.Features) != 0 || len(got.Suites) != 1 || k.Commit != commit ||
+			!slices.Equal(k.Packages, []string{"example.com/cov", "example.com/cov/a", "example.com/cov/b"}) {
+			t.Errorf("suite map = %+v", got)
+		}
+	}
+	if _, err := recorder().RecordSuite(t.Context(), filepath.Join(cover, "empty"), "kubernetes", commit, file); !errors.Is(err, featuremap.ErrRecord) ||
+		!strings.Contains(err.Error(), "covered no package") {
+		t.Errorf("a run without coverage = %v", err)
+	}
+	failing := featuremap.Recorder{Commands: &commands{code: 1, stderr: "bad counters"}, Go: "go"}
+	if _, err := failing.RecordSuite(t.Context(), cover, "kubernetes", commit, file); !errors.Is(err, featuremap.ErrRecord) {
+		t.Errorf("a failing covdata = %v", err)
+	}
+	if _, err := recorder().RecordSuite(t.Context(), cover, "kubernetes", commit, filepath.Join(t.TempDir(), "none", "x.json")); !errors.Is(err, featuremap.ErrRecord) {
+		t.Errorf("an unwritable map = %v", err)
+	}
+	if dirs, err := featuremap.CoverDirs(filepath.Join(cover, "missing")); err != nil || len(dirs) != 0 {
+		t.Errorf("CoverDirs of a missing directory = %v, %v", dirs, err)
+	}
+}
+
 func TestUnitCoveredIsEmptyWithoutCoverage(t *testing.T) {
 	got, err := recorder().Covered(t.Context(), filepath.Join(t.TempDir(), "missing"))
 	if err != nil || len(got) != 0 {
@@ -332,6 +374,54 @@ func TestUnitJoinUnionsThePartitionsMaps(t *testing.T) {
 	bad := &selection.Features{Schema: 1, Commit: commit, Features: map[string]selection.Feature{"a.txt": {}}}
 	if _, err := featuremap.Join(bad); !errors.Is(err, featuremap.ErrRecord) {
 		t.Errorf("Join of a map naming no .feature = %v, want ErrRecord", err)
+	}
+}
+
+// Write gives a suite without a commit the map's.
+func TestUnitWriteGivesASuiteTheMapsCommit(t *testing.T) {
+	file := filepath.Join(t.TempDir(), selection.FeaturesFile)
+	m := &selection.Features{
+		Schema: 1, Commit: commit, Features: map[string]selection.Feature{},
+		Suites: map[string]selection.Suite{"kubernetes": {Packages: []string{"p"}}},
+	}
+	if err := featuremap.Write(file, m); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := featuremap.Read(file); err != nil || got.Suites["kubernetes"].Commit != commit {
+		t.Errorf("written = %+v, %v", got, err)
+	}
+}
+
+func TestUnitJoinUnionsTheSuitesMaps(t *testing.T) {
+	first := &selection.Features{
+		Schema: 1, Commit: commit, Features: map[string]selection.Feature{},
+		Suites: map[string]selection.Suite{"kubernetes": {Packages: []string{"p/b", "p/a"}}},
+	}
+	second := &selection.Features{
+		Schema: 1, Commit: commit, Features: map[string]selection.Feature{},
+		Suites: map[string]selection.Suite{"kubernetes": {Packages: []string{"p/c"}}, "policies": {Packages: []string{"p/p"}}},
+	}
+	got, err := featuremap.Join(first, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k, p := got.Suites["kubernetes"], got.Suites["policies"]; !slices.Equal(k.Packages, []string{"p/a", "p/b", "p/c"}) || k.Commit != commit ||
+		!slices.Equal(p.Packages, []string{"p/p"}) {
+		t.Errorf("joined suites = %+v", got.Suites)
+	}
+	empty := &selection.Features{
+		Schema: 1, Commit: commit, Features: map[string]selection.Feature{},
+		Suites: map[string]selection.Suite{"kubernetes": {Packages: []string{}}},
+	}
+	if _, err := featuremap.Join(empty); !errors.Is(err, featuremap.ErrRecord) || !strings.Contains(err.Error(), "suite kubernetes covers no package") {
+		t.Errorf("Join of an empty suite = %v", err)
+	}
+	misnamed := &selection.Features{
+		Schema: 1, Commit: commit, Features: map[string]selection.Feature{},
+		Suites: map[string]selection.Suite{"Kube/rnetes": {Packages: []string{"p"}}},
+	}
+	if _, err := featuremap.Join(misnamed); !errors.Is(err, featuremap.ErrRecord) {
+		t.Errorf("Join of a misnamed suite = %v", err)
 	}
 }
 

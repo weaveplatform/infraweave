@@ -23,11 +23,14 @@
 // only with at least one scenario and every step passed, so a skipped or
 // undefined step fails it where go test alone passes, and a run of listed
 // features only when every scenario came from the list and, without a tag
-// expression, every listed feature ran. A run that records features, on
-// platform containers alone and from a clean working tree, as the map is
-// keyed by the commit, sets INFRAWEAVE_ACCEPT_FEATURE_COVERAGE=1,
-// and after the census writes features.json into the run directory and
-// merges the per-feature coverage into cover/accept (the subpackage
+// expression, every listed feature ran. A run that records features does
+// so from a clean working tree, as the map is keyed by the commit. On
+// platform containers it sets INFRAWEAVE_ACCEPT_FEATURE_COVERAGE=1, and
+// after the census writes features.json into the run directory and
+// merges the per-feature coverage into cover/accept; on any other
+// platform, whose deployment's servers are not the harness's
+// subprocesses, it writes the suite's entry, covering every package any
+// GOCOVERDIR below the run's coverage directory ran (the subpackage
 // featuremap). Diagnostics
 // follows a failure and Down every exit once Up provisioned anything;
 // result.json records the outcome with cloudlab.py's keys.

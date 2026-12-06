@@ -47,6 +47,8 @@ type Repository struct {
 	Tested func(ctx context.Context) ([]string, error)
 	// Features returns the feature files, relative to test/acceptance.
 	Features func(ctx context.Context) ([]string, error)
+	// Suites returns the names of the suite files.
+	Suites func(ctx context.Context) ([]string, error)
 	// Fetch returns the maps of the selection-maps artifact of commit, or
 	// of the newest of its first parents that has one, as plan finds them.
 	Fetch func(ctx context.Context, commit string) (*selection.Maps, error)
@@ -100,15 +102,16 @@ var ErrNoCommit = errors.New("maps: --commit names no commit")
 func newFeatures(load func(*cobra.Command) (Settings, error), repo Repository) *cobra.Command {
 	features := &cobra.Command{
 		Use:   "features -o " + selection.FeaturesFile + " [--commit <commit>] [--base <directory>] [<fragment>...]",
-		Short: "Join the partitions' recorded feature maps, and main's, into one",
-		Long: "features joins the " + selection.FeaturesFile + " that each partition's run --record-features\n" +
-			"wrote: every feature covers the union of the packages and steps the maps record\n" +
-			"for it. Maps of different commits, and a feature that covers no package, are\n" +
-			"refused. With --base, a feature the run did not record keeps main's entry, and a\n" +
-			"recorded one keeps the paths confirmed misses added to main's. Only the feature\n" +
-			"files of the working tree keep an entry, so a deleted feature drops out and a\n" +
-			"nested fixture's recording never joins. With no fragment, --commit names the\n" +
-			"run's commit.",
+		Short: "Join the partitions' and suites' recorded feature maps, and main's, into one",
+		Long: "features joins the " + selection.FeaturesFile + " that each partition's and deployed suite's\n" +
+			"run --record-features wrote: every feature and suite covers the union of the\n" +
+			"packages, and every feature of the steps, the maps record for it. Maps of\n" +
+			"different commits, and a feature or suite that covers no package, are refused.\n" +
+			"With --base, a feature or suite the run did not record keeps main's entry, and a\n" +
+			"recorded feature keeps the paths confirmed misses added to main's. Only the\n" +
+			"feature files and suite files of the working tree keep an entry, so a deleted\n" +
+			"one drops out and a nested fixture's recording never joins. With no fragment,\n" +
+			"--commit names the run's commit.",
 		Example: "  # Join the core and runs partitions' maps with main's\n" +
 			"  infraweave-lab maps features -o features.json --base main-maps out/lab/core/features.json out/lab/runs/features.json",
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -129,13 +132,18 @@ func newFeatures(load func(*cobra.Command) (Settings, error), repo Repository) *
 					return err
 				}
 			}
-			var present []string
+			var present, suites []string
 			if repo.Features != nil {
 				if present, err = repo.Features(cmd.Context()); err != nil {
 					return fmt.Errorf("%w: %w", ErrRecord, err)
 				}
 			}
-			joined := Rebase(run, base, present)
+			if repo.Suites != nil {
+				if suites, err = repo.Suites(cmd.Context()); err != nil {
+					return fmt.Errorf("%w: %w", ErrRecord, err)
+				}
+			}
+			joined := Rebase(run, base, present, suites)
 			if err := Write(s.Output, joined); err != nil {
 				return err
 			}
@@ -145,8 +153,8 @@ func newFeatures(load func(*cobra.Command) (Settings, error), repo Repository) *
 					recorded++
 				}
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "joined %d maps: %d features at %s, %d recorded by this run, in %s\n",
-				len(args), len(joined.Features), joined.Commit, recorded, s.Output)
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "joined %d maps: %d features and %d suites at %s, %d features and %d suites recorded by this run, in %s\n",
+				len(args), len(joined.Features), len(joined.Suites), joined.Commit, recorded, len(run.Suites), s.Output)
 			return err //nolint:wrapcheck // a write to the caller's writer
 		},
 	}
@@ -403,13 +411,19 @@ func newPublish(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 	return publish
 }
 
-// Rekey moves m to commit: its own commit, and that of every feature the
-// run at m's commit recorded.
+// Rekey moves m to commit: its own commit, and that of every feature and
+// suite the run at m's commit recorded.
 func Rekey(m *selection.Maps, commit string) {
 	for name, f := range m.Features {
 		if f.Commit == m.Commit {
 			f.Commit = commit
 			m.Features[name] = f
+		}
+	}
+	for name, st := range m.Suites {
+		if st.Commit == m.Commit {
+			st.Commit = commit
+			m.Suites[name] = st
 		}
 	}
 	m.Commit = commit
@@ -434,5 +448,5 @@ func writeMaps(dir string, m *selection.Maps) error {
 	if err := evidence.WritePrivate(filepath.Join(dir, selection.ReadsFile), raw); err != nil {
 		return fmt.Errorf("%w: %w", ErrRecord, err)
 	}
-	return Write(filepath.Join(dir, selection.FeaturesFile), &selection.Features{Schema: selection.Schema, Commit: m.Commit, Features: m.Features})
+	return Write(filepath.Join(dir, selection.FeaturesFile), &selection.Features{Schema: selection.Schema, Commit: m.Commit, Features: m.Features, Suites: m.Suites})
 }
