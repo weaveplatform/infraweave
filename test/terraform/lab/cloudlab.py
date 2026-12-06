@@ -473,13 +473,68 @@ def owner_search(cloud, ids, owner):
     if cloud == "aws":
         found = cloud_json("aws", "resourcegroupstaggingapi", "get-resources", "--region", ids["region"],
                            "--tag-filters", "Key=" + OWNER_LABEL + ",Values=" + owner, "--output", "json")
-        return [entry["ResourceARN"] for entry in found.get("ResourceTagMappingList", [])]
+        return [arn for arn in (entry["ResourceARN"] for entry in found.get("ResourceTagMappingList", []))
+                if aws_present(ids["region"], arn)]
     if cloud == "azure":
         tag = ("--subscription", ids["subscription_id"], "--tag", OWNER_LABEL + "=" + owner, "--output", "json")
         return [entry["id"] for entry in cloud_json("az", "resource", "list", *tag) + cloud_json("az", "group", "list", *tag)]
     found = cloud_json("gcloud", "asset", "search-all-resources", "--scope=projects/" + ids["project_id"],
                        "--query=labels." + OWNER_KEYS[1] + "=" + owner, "--format=json")
     return [entry["name"] for entry in found]
+
+
+# AWS's tag search goes on listing a resource for hours or days after it is
+# deleted, or while its deletion is pending: an INACTIVE ECS cluster or task
+# definition stays listed indefinitely, a KMS key until its deletion date,
+# and a deleted NAT gateway, VPC endpoint or security group rule until the
+# search catches up. Each such kind is read back from its own service, by
+# (service, resource type): the describe command, the error markers that
+# mean the resource is gone, and the test that its answer describes a
+# deleted or deleting resource.
+AWS_READBACK = {
+    ("ecs", "cluster"): (lambda arn, _name: ["ecs", "describe-clusters", "--clusters", arn], (),
+                         lambda body: all(c.get("status") == "INACTIVE" for c in body.get("clusters", []))),
+    ("ecs", "task-definition"): (lambda arn, _name: ["ecs", "describe-task-definition", "--task-definition", arn],
+                                 ("Unable to describe task definition",),
+                                 lambda body: body["taskDefinition"]["status"] in ("INACTIVE", "DELETE_IN_PROGRESS")),
+    ("kms", "key"): (lambda arn, _name: ["kms", "describe-key", "--key-id", arn], ("NotFoundException",),
+                     lambda body: body["KeyMetadata"]["KeyState"] in ("PendingDeletion", "PendingReplicaDeletion")),
+    ("ec2", "natgateway"): (lambda _arn, name: ["ec2", "describe-nat-gateways", "--nat-gateway-ids", name],
+                            ("NatGatewayNotFound",),
+                            lambda body: all(n.get("State") == "deleted" for n in body.get("NatGateways", []))),
+    ("ec2", "vpc-endpoint"): (lambda _arn, name: ["ec2", "describe-vpc-endpoints", "--vpc-endpoint-ids", name],
+                              ("InvalidVpcEndpointId.NotFound",),
+                              lambda body: all(str(e.get("State", "")).lower() == "deleted"
+                                               for e in body.get("VpcEndpoints", []))),
+    ("ec2", "security-group-rule"): (lambda _arn, name: ["ec2", "describe-security-group-rules",
+                                                         "--security-group-rule-ids", name],
+                                     ("InvalidSecurityGroupRuleId.NotFound",),
+                                     lambda body: not body.get("SecurityGroupRules")),
+}
+
+
+def aws_present(region, arn):
+    """Whether a resource the tag search lists still exists: a kind
+    AWS_READBACK names is read back from its service, and any other kind is
+    present, since an unknown never counts as absent."""
+    parts = arn.split(":", 5)
+    if len(parts) != 6:
+        return True
+    service, resource = parts[2], parts[5]
+    kind, _, name = resource.partition("/")
+    readback = AWS_READBACK.get((service, kind))
+    if readback is None or not name:
+        return True
+    command, missing, gone = readback
+    completed = cloud_command("aws", *command(arn, name), "--region", region, "--output", "json")
+    if completed.returncode:
+        if any(marker in completed.stderr for marker in missing):
+            return False
+        raise Unavailable("aws " + service + " " + kind + " readback was refused")
+    try:
+        return not gone(json.loads(completed.stdout))
+    except (json.JSONDecodeError, AttributeError, KeyError, TypeError):
+        raise Unavailable("aws " + service + " " + kind + " readback answered malformed JSON") from None
 
 
 def google_present(ids, item):
