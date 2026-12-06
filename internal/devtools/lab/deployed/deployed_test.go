@@ -43,7 +43,7 @@ func TestUnitPrepareBuildsTheCoveredImageWithTheMainPackageAndWritesThePrivateIn
 		}
 	}
 	dockerBuild := f.h.calls[2]
-	for _, want := range []string{"TARGETARCH=arm64", "linux/arm64", ImageRepository + ":" + f.r.Owner, "io.infraweave.lab.owner=" + f.r.Owner, "/repo/" + Dockerfile} {
+	for _, want := range []string{"TARGETARCH=arm64", "linux/arm64", ImageRepository + ":" + f.r.Owner, "io.infraweave.lab.owner=" + f.r.Owner, filepath.Join("/repo", Dockerfile)} {
 		if !slices.Contains(dockerBuild, want) {
 			t.Errorf("docker build %v lacks %s", dockerBuild, want)
 		}
