@@ -7,7 +7,7 @@
         <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="Platform scenario on Azure" vertex="1">
           <mxGeometry height="24" width="1580" x="30" y="24" as="geometry" />
         </mxCell>
-        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="One infraweave platform in the dedicated Azure subscription, behind public HTTPS: a Container Apps app with two replicas of infraweave all, Azure Database for PostgreSQL Flexible Server, Blob Storage and Key Vault. Worker clusters on all three clouds attach to it, and the GitHub runner drives the scenarios against it." vertex="1">
+        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="One infraweave platform in the dedicated Azure subscription, behind public HTTPS: a Container Apps app with two replicas of infraweave all, Azure Database for PostgreSQL Flexible Server, Blob Storage and Key Vault. Worker clusters on all three clouds attach to it, in every workers-azure and federation-azure suite it hosts, and the GitHub runner drives the acceptance scenarios against its public endpoint." vertex="1">
           <mxGeometry height="32" width="1580" x="30" y="52" as="geometry" />
         </mxCell>
         <mxCell id="gh" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#64748b;strokeWidth=1.2;dashed=1;" value="" vertex="1">
@@ -25,8 +25,8 @@
         <mxCell id="test-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="go test" vertex="1">
           <mxGeometry height="22" width="63" x="128.5" y="234" as="geometry" />
         </mxCell>
-        <mxCell id="test-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="acceptance scenarios against server.public_url" vertex="1">
-          <mxGeometry height="44" width="200" x="60" y="262" as="geometry" />
+        <mxCell id="test-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="acceptance scenarios against server.public_url; onboarding signs in through the runner&#39;s Dex over the run&#39;s cloudflared tunnel, and no cloud root runs Dex" vertex="1">
+          <mxGeometry height="64" width="230" x="45" y="262" as="geometry" />
         </mxCell>
         <mxCell id="coord" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;" value="" vertex="1">
           <mxGeometry height="56" width="56" x="132" y="360" as="geometry" />
@@ -37,7 +37,7 @@
         <mxCell id="coord-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="infraweave-lab" vertex="1">
           <mxGeometry height="22" width="122" x="99" y="424" as="geometry" />
         </mxCell>
-        <mxCell id="coord-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="applies cloud/azure, then cloud/workers/&amp;lt;cloud&amp;gt;; destroys them in reverse" vertex="1">
+        <mxCell id="coord-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="applies cloud/azure, then cloud/workers/&amp;lt;cloud&amp;gt; in all three clouds in parallel; destroys them in reverse" vertex="1">
           <mxGeometry height="44" width="200" x="60" y="452" as="geometry" />
         </mxCell>
         <mxCell id="ghcr" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;dashed=1;" value="" vertex="1">
@@ -49,8 +49,8 @@
         <mxCell id="ghcr-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="GHCR" vertex="1">
           <mxGeometry height="22" width="56" x="132" y="624" as="geometry" />
         </mxCell>
-        <mxCell id="ghcr-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="infraweave image built from the tested revision, pinned by digest" vertex="1">
-          <mxGeometry height="44" width="200" x="60" y="652" as="geometry" />
+        <mxCell id="ghcr-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="server image built with -cover by server-image.yml for the commit, or its latest successful run, pinned by digest" vertex="1">
+          <mxGeometry height="44" width="230" x="45" y="652" as="geometry" />
         </mxCell>
         <mxCell id="acct" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="530" width="630" x="330" y="130" as="geometry" />
@@ -121,8 +121,8 @@
         <mxCell id="kms-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="Key Vault" vertex="1">
           <mxGeometry height="22" width="75" x="607.5" y="534" as="geometry" />
         </mxCell>
-        <mxCell id="kms-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="secrets.kek.provider azurekv · auth.signing.kms_keys" vertex="1">
-          <mxGeometry height="56" width="150" x="570" y="562" as="geometry" />
+        <mxCell id="kms-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="secrets.kek.provider azurekv · auth.signing.kms_keys · auth.federation.kms_keys (RS256), an RSA 3072 federation key" vertex="1">
+          <mxGeometry height="56" width="190" x="550" y="562" as="geometry" />
         </mxCell>
         <mxCell id="store" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#3b82f6;strokeWidth=1.5;" value="" vertex="1">
           <mxGeometry height="56" width="56" x="832" y="470" as="geometry" />
@@ -381,13 +381,13 @@
         <mxCell id="cap0" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Paths&lt;/b&gt;&lt;br&gt;The runner and every cluster call the ingress origin, server.public_url: /api/v1 for the scenarios, /worker/v1 and /state/v1 for workers. Signed object URLs are user delegation SAS URLs that Pods fetch from Blob Storage directly." vertex="1">
           <mxGeometry height="100" width="383" x="30" y="860" as="geometry" />
         </mxCell>
-        <mxCell id="cap1" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Trust anchors and egress&lt;/b&gt;&lt;br&gt;Everyone trusts system roots: the managed ingress certificate and the Blob Storage endpoint. Each cluster egresses through its own NAT. The app managed identity signs in to PostgreSQL, Blob Storage and Key Vault through Entra ID." vertex="1">
+        <mxCell id="cap1" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Trust anchors and egress&lt;/b&gt;&lt;br&gt;Everyone trusts system roots: the managed ingress certificate, the Blob Storage endpoint and PostgreSQL&#39;s TLS certificate. Each cluster egresses through its own NAT. The app&#39;s user-assigned managed identity signs in to PostgreSQL, Blob Storage and Key Vault through Entra ID." vertex="1">
           <mxGeometry height="100" width="383" x="429" y="860" as="geometry" />
         </mxCell>
         <mxCell id="cap2" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;For&lt;/b&gt;&lt;br&gt;Ingress, TLS and its certificate come with Container Apps, so there is no load balancer or gateway to run. Entra database authentication, Key Vault keys and user delegation SAS exercise the Azure drivers." vertex="1">
           <mxGeometry height="100" width="383" x="828" y="860" as="geometry" />
         </mxCell>
-        <mxCell id="cap3" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Against&lt;/b&gt;&lt;br&gt;Private access to the database needs a VNet-integrated environment. A custom domain needs DNS validation. Replicas must stay fixed at two for the scheduler. The image is built with -cover; its coverage is copied out before down and merged into main&#39;s baseline." vertex="1">
+        <mxCell id="cap3" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Against&lt;/b&gt;&lt;br&gt;Private access to the database needs a VNet-integrated environment. A custom domain needs DNS validation. Replicas are fixed at two so the scenarios see both replicas serve and run the scheduler. The image is built with -cover; its coverage is copied out before down and merged into main&#39;s baseline." vertex="1">
           <mxGeometry height="100" width="383" x="1227" y="860" as="geometry" />
         </mxCell>
         <mxCell id="lg0" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#8b5cf6;" value="" vertex="1">
