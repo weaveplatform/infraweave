@@ -438,6 +438,33 @@ func TestUnitARecordedLabRunWritesTheSuitesEntry(t *testing.T) {
 	}
 }
 
+func TestUnitAFinisherFinishesAfterPassingScenariosAndBeforeDown(t *testing.T) {
+	o, progress := newRun(t, "policies")
+	p := &finishing{lab: &lab{manifest: servicesManifest(t), owned: true}}
+	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), p, o); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(p.steps, []string{"preflight", "up", "attach", "finish", "down"}) {
+		t.Errorf("steps %v", p.steps)
+	}
+	o, progress = newRun(t, "policies")
+	p = &finishing{lab: &lab{manifest: servicesManifest(t), owned: true, fail: "finish"}}
+	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), p, o); !errors.Is(err, errStep) || !strings.Contains(err.Error(), "finish on") {
+		t.Errorf("a failed finish = %v", err)
+	}
+	if !slices.Equal(p.steps, []string{"preflight", "up", "attach", "finish", "diagnostics", "down"}) {
+		t.Errorf("steps %v", p.steps)
+	}
+	o, progress = newRun(t, "policies")
+	p = &finishing{lab: &lab{manifest: servicesManifest(t), owned: true}}
+	if _, err := labOf(goTest(passed, 1), nil, progress).Run(t.Context(), p, o); err == nil {
+		t.Fatal("a failed test passed")
+	}
+	if slices.Contains(p.steps, "finish") {
+		t.Errorf("failed scenarios were finished before Down: %v", p.steps)
+	}
+}
+
 func TestUnitALabRunNeedsEveryStepPassed(t *testing.T) {
 	o, progress := newRun(t, "policies")
 	p := &lab{manifest: servicesManifest(t), owned: true}

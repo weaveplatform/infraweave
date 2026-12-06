@@ -29,10 +29,13 @@
 //
 // Requests go to the Platform's public URL and its identity provider's
 // issuer, through pkg/client's generated API and operator clients for the
-// platform's API. Onboard creates each key as <name>.json, mode 0600, in
-// the directory it is given. A Refused error names the step and the HTTP
-// status or the kind of transport failure, never a host, URL, body or
-// secret; Progress receives step names alone.
+// platform's API, over connections Config.Dial opens when it is set: an
+// issuer named for a host only the platform's network resolves is reached
+// at an address of the caller's choosing, and TLS still verifies its name.
+// Onboard creates each key as <name>.json, mode 0600, in the directory it
+// is given. A Refused error names the step and the HTTP status or the kind
+// of transport failure, never a host, URL, body or secret; Progress
+// receives step names alone.
 //
 // # Dependencies
 //

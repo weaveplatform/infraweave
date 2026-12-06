@@ -240,6 +240,13 @@ func (h *host) servicesOutput() map[string]any {
 		"objectstore": map[string]any{"container": strings.Repeat("b", 64), "endpoint": objectStore},
 		"gitea":       map[string]any{"container": strings.Repeat("c", 64), "url": gitea, "caFile": filepath.Join(directory, ca)},
 	}
+	if dex, ok := h.variables["dex"].(map[string]any); ok {
+		out["dex"] = map[string]any{"container": strings.Repeat("e", 64), "endpoint": "https://127.0.0.1:5556", "issuer": dex["issuer"]}
+	}
+	if server, ok := h.variables["server"].(map[string]any); ok {
+		out["server"] = map[string]any{"container": strings.Repeat("f", 64), "image": server["image"]}
+		out["gitea"].(map[string]any)["networkUrl"] = "https://gitea:3000"
+	}
 	if enabled, _ := h.variables["kubernetes_enabled"].(bool); h.cluster == "with" || enabled && h.cluster != "without" {
 		out["kubernetes"] = map[string]any{
 			"container": strings.Repeat("d", 64), "endpoint": "https://127.0.0.1:6443",
