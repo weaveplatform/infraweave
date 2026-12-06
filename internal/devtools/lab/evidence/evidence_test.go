@@ -45,7 +45,7 @@ func mode(t *testing.T, path string) os.FileMode {
 	return info.Mode().Perm()
 }
 
-// Ports test_multicloud_batch_applies_runs_and_verifies_absence_with_real_terraform's
+// Ports test_cloud_batch_applies_runs_and_verifies_absence_with_real_terraform's
 // evidence assertions: an ID that embeds an account reads [account_id], no
 // redacted identifier is published, and the files are the owner's alone.
 func TestUnitPublishedEvidenceNamesNoAccount(t *testing.T) {

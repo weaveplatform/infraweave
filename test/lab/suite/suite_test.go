@@ -82,7 +82,7 @@ type batch struct {
 	Tags      string          `json:"tags"`
 	Features  string          `json:"features"`
 	Clouds    []string        `json:"clouds"`
-	HostCloud string          `json:"platform"`
+	Platform  string          `json:"platform"`
 	Bounds    *map[string]int `json:"bounds"`
 }
 
@@ -115,7 +115,7 @@ func TestUnitSuitesCoverEveryBatchAndPartition(t *testing.T) {
 			continue
 		}
 		if s.Partition != b.Partition || s.Tags != b.Tags || s.Features != b.Features ||
-			!slices.Equal(s.Clouds, b.Clouds) || s.HostCloud != b.HostCloud || (s.Bounds == nil) != (b.Bounds == nil) {
+			!slices.Equal(s.Clouds, b.Clouds) || s.PlatformCloud() != b.Platform || (s.Bounds == nil) != (b.Bounds == nil) {
 			t.Errorf("suite %s = %+v; batch %+v", name, s, b)
 		}
 		if b.Bounds != nil {
@@ -185,7 +185,7 @@ func TestUnitNativeIsTheSuiteOfPackages(t *testing.T) {
 
 func TestUnitPlatformCloud(t *testing.T) {
 	c := catalog(t)
-	for name, want := range map[string]string{"workers-aws": "aws", "workers-google": "google", "workers-multicloud": "aws", "core": ""} {
+	for name, want := range map[string]string{"workers-aws": "aws", "workers-azure": "azure", "workers-google": "google", "core": ""} {
 		s, err := c.Suite(name)
 		if err != nil || s.PlatformCloud() != want {
 			t.Errorf("%s platform cloud = %q, %v; want %q", name, s.PlatformCloud(), err, want)
@@ -197,10 +197,10 @@ const cloudSuite = `target: process
 platform: aws
 partition: managed-cloud-workers
 features: features/workers/managed_cloud_workers.feature
-clouds: [aws]
+clouds: [aws, azure, google]
 bounds:
-  parallelism: 1
-  ttlMinutes: 240
+  parallelism: 3
+  ttlMinutes: 300
   vcpus: 16
   poolCapacity: 4
   provisionSeconds: 3600
@@ -220,26 +220,31 @@ func TestUnitInvalidSuitesAreRefused(t *testing.T) {
 	if _, err := suite.Parse(valid("workers-x.yaml", cloudSuite)); err != nil {
 		t.Fatalf("the valid fixture: %v", err)
 	}
+	for _, host := range []string{"azure", "google"} {
+		if _, err := suite.Parse(valid("workers-x.yaml", strings.Replace(cloudSuite, "platform: aws", "platform: "+host, 1))); err != nil {
+			t.Errorf("hosted on %s: %v", host, err)
+		}
+	}
 	for name, data := range map[string]string{
 		"unknown-key":        cloudSuite + "region: eu-west-1\n",
 		"unknown-bound":      strings.Replace(cloudSuite, "  vcpus: 16", "  vcpus: 16\n  gpus: 1", 1),
 		"unbounded":          strings.Replace(cloudSuite, "vcpus: 16", "vcpus: 1000", 1),
-		"missing-bound":      strings.Replace(cloudSuite, "  ttlMinutes: 240\n", "", 1),
+		"missing-bound":      strings.Replace(cloudSuite, "  ttlMinutes: 300\n", "", 1),
 		"no-bounds":          strings.SplitN(cloudSuite, "bounds:", 2)[0],
-		"unknown-cloud":      strings.Replace(cloudSuite, "[aws]", "[other]", 1),
-		"duplicate-cloud":    strings.Replace(cloudSuite, "[aws]", "[aws, aws]", 1),
-		"parallelism":        strings.Replace(cloudSuite, "parallelism: 1", "parallelism: 2", 1),
-		"boolean-bound":      strings.Replace(cloudSuite, "parallelism: 1", "parallelism: true", 1),
-		"foreign-host":       cloudSuite + "hostCloud: google\n",
-		"unnamed-host":       strings.Replace(strings.Replace(cloudSuite, "[aws]", "[aws, azure]", 1), "platform: aws", "platform: multicloud", 1),
-		"bounds-no-clouds":   strings.Replace(strings.Replace(cloudSuite, "clouds: [aws]\n", "", 1), "platform: aws", "platform: vcs", 1),
-		"host-alone":         "target: process\nplatform: containers\nfeatures: features\nhostCloud: aws\n",
+		"unknown-cloud":      strings.Replace(cloudSuite, "google]", "other]", 1),
+		"duplicate-cloud":    strings.Replace(cloudSuite, "google]", "aws]", 1),
+		"own-cloud-only":     strings.Replace(cloudSuite, "[aws, azure, google]", "[aws]", 1),
+		"missing-cloud":      strings.Replace(cloudSuite, "[aws, azure, google]", "[aws, azure]", 1),
+		"reordered-clouds":   strings.Replace(cloudSuite, "[aws, azure, google]", "[azure, aws, google]", 1),
+		"parallelism":        strings.Replace(cloudSuite, "parallelism: 3", "parallelism: 4", 1),
+		"boolean-bound":      strings.Replace(cloudSuite, "parallelism: 3", "parallelism: true", 1),
+		"host-key":           cloudSuite + "hostCloud: google\n",
+		"multicloud":         strings.Replace(cloudSuite, "platform: aws", "platform: multicloud", 1),
+		"bounds-no-clouds":   strings.Replace(strings.Replace(cloudSuite, "clouds: [aws, azure, google]\n", "", 1), "platform: aws", "platform: vcs", 1),
 		"unknown-target":     "target: cloud\nplatform: containers\nfeatures: features\n",
 		"no-target":          "platform: containers\nfeatures: features\n",
 		"no-platform":        "target: process\nfeatures: features\n",
 		"unknown-platform":   "target: process\nplatform: laptop\nfeatures: features\n",
-		"cloud-mismatch":     strings.Replace(cloudSuite, "platform: aws", "platform: azure", 1),
-		"multicloud-one":     strings.Replace(cloudSuite, "platform: aws", "platform: multicloud", 1),
 		"clouds-on-runner":   strings.Replace(cloudSuite, "platform: aws", "platform: dockerservices", 1),
 		"root-outside":       "target: process\nplatform: dockerservices\nroots: [deploy/terraform]\nfeatures: features\n",
 		"root-unclean":       "target: process\nplatform: dockerservices\nroots: [test/terraform/lab/../lab]\nfeatures: features\n",

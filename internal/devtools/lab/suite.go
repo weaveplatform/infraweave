@@ -40,7 +40,7 @@ func newSuite() *cobra.Command {
 		Short: "Print one suite's definition",
 		Long: "show prints one suite's file as YAML, with what the file implies: partitionTags,\n" +
 			"the tags that place a scenario in its partition; platformCloud, the cloud a\n" +
-			"managed cloud suite hosts its platform on; and digest, the SHA-256 of the file,\n" +
+			"managed cloud suite hosts its platform on, with every cloud's pools; and digest, the SHA-256 of the file,\n" +
 			"which a deployment journal records. It fails naming the suite when no file\n" +
 			"defines it.",
 		Example: "  infraweave-lab suite show kubernetes",
@@ -79,8 +79,7 @@ func listSuites(cmd *cobra.Command, _ []string) error {
 }
 
 // shown is what suite show prints: the suite's file as decoded, with the
-// name, the resolved platform cloud and the partition's selecting tags.
-// hostCloud prints resolved, as platformCloud.
+// name, the platform cloud and the partition's selecting tags.
 type shown struct {
 	Name          string        `yaml:"name"`
 	Kind          string        `yaml:"kind,omitempty"`

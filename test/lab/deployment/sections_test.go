@@ -23,7 +23,7 @@ func TestUnitSectionAccessorsFailWithoutTheirSection(t *testing.T) {
 }
 
 func TestUnitSectionAccessorsReturnCopies(t *testing.T) {
-	m := fixture(t, "manifest-multicloud.json")
+	m := fixture(t, "manifest-cloud.json")
 	m.VCS = &VCS{PublicURL: "https://lab.example.test", GitHub: &GitHubApp{Ready: "ready", ParkedURL: "https://parked.example.test"}}
 	hosting, err := m.WorkerHosting()
 	if err != nil || len(hosting) != 3 || hosting[2].Provider != "google" || hosting[2].Pools[0] != "stable" {

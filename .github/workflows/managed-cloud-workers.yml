@@ -1,8 +1,9 @@
 name: go | infraweave managed cloud worker labs
 
 # A managed cloud worker batch of test/terraform/lab on main, dispatched by a
-# maintainer: one cloud, or all three under one owner. cloudlab.py preflights
-# every selected cloud (committed root stages, private inputs, credentials
+# maintainer: the platform on the cloud the batch names, with all three
+# clouds' worker pools attached under one owner. cloudlab.py preflights
+# every cloud (committed root stages, private inputs, credentials
 # that resolve to the inputs' accounts, quota and any existing cluster)
 # before anything is provisioned, then applies each cloud's
 # test/terraform/cloud/workers/<cloud> cluster and deployment stages, in
@@ -16,7 +17,7 @@ name: go | infraweave managed cloud worker labs
 # nothing that changes per run: the coordinator sets each pool's account
 # and space from onboarding, the module revision from this checkout, and
 # the worker artifacts and server image from their published contracts.
-# A selected cloud without its secrets fails preflight: no cloud is skipped.
+# A cloud without its secrets fails preflight: no cloud is skipped.
 # ref: decisions 0016 and 0020
 on:
   workflow_dispatch:
@@ -24,8 +25,8 @@ on:
       batch:
         description: 'Managed cloud worker batch'
         type: choice
-        options: [workers-aws, workers-azure, workers-google, workers-multicloud]
-        default: workers-multicloud
+        options: [workers-aws, workers-azure, workers-google]
+        default: workers-aws
 
 permissions:
   contents: read
@@ -42,8 +43,9 @@ jobs:
     name: 'infraweave-lab ${{ inputs.batch }}'
     if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
-    # The batch bounds allow an hour to provision and an hour to clean up.
-    timeout-minutes: 240
+    # The batch's 300-minute owner TTL, then 30 minutes for cleanup to
+    # finish after it.
+    timeout-minutes: 330
     environment: workers-cloud
     permissions:
       actions: read

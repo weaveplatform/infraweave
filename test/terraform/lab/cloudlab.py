@@ -43,6 +43,7 @@ import uuid
 import onboard as onboarding
 
 HERE = Path(__file__).resolve().parent
+BATCHES = HERE / "batches"
 REPO = HERE.parents[2]
 SERVICES_ROOT = REPO / "test/terraform/dockerservices"
 OWNER_LABEL = "io.infraweave.lab.owner"
@@ -158,7 +159,7 @@ def read_batch(name):
     the clouds, the bounds and optionally the platform cloud."""
     if not re.fullmatch(r"[a-z0-9-]+", name):
         raise ValueError("invalid batch name")
-    result = read_json(HERE / "batches" / (name + ".json"))
+    result = read_json(BATCHES / (name + ".json"))
     selection = set(SELECTION)
     if set(result) not in (selection | {"clouds", "bounds"}, selection | {"clouds", "bounds", "platform"}) or \
             not all(isinstance(result[key], str) for key in selection):
@@ -181,12 +182,12 @@ def definition(name):
             raise ValueError("cloud batch bound " + key + " is outside " + str(low) + ".." + str(high))
     if bounds["parallelism"] > len(clouds):
         raise ValueError("cloud batch parallelism exceeds its clouds")
-    # A single-cloud batch hosts its own platform; a batch of several names
-    # the one cloud whose server every cloud's pools register with.
+    # Each committed batch selects every cloud and names the one whose server
+    # every cloud's pools register with; a batch of one cloud hosts its own.
     platform = result.get("platform", clouds[0] if len(clouds) == 1 else None)
     if platform not in clouds:
         raise ValueError("a cloud batch's platform must be one of its clouds")
-    digest = hashlib.sha256((HERE / "batches" / (name + ".json")).read_bytes()).hexdigest()
+    digest = hashlib.sha256((BATCHES / (name + ".json")).read_bytes()).hexdigest()
     return dict(result, platform=platform, digest=digest)
 
 

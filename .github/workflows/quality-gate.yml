@@ -633,7 +633,10 @@ jobs:
     needs: [plan]
     if: needs.plan.outputs.fips-selected == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Bounds a run that replays nothing from the cache, every package
+    # tested again, as a go.mod change or a base without a published cache
+    # gives; such a run takes longer than 20 minutes.
+    timeout-minutes: 40
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0

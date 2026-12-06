@@ -126,7 +126,7 @@ func TestUnitSuiteListCoversEverySuite(t *testing.T) {
 			t.Errorf("line %q; want suite %s, target %s", lines[i+1], s.Name, s.Target)
 		}
 	}
-	if !strings.Contains(out, "policies            process  dockerservices  -                      @policies  -") {
+	if !strings.Contains(out, "policies         process  dockerservices  -                      @policies  -") {
 		t.Errorf("an empty column is not a dash:\n%s", out)
 	}
 }
@@ -135,7 +135,7 @@ func TestUnitSuiteShowPrintsTheTarget(t *testing.T) {
 	out, _, code := run(t, "suite", "show", "workers-aws")
 	for _, want := range []string{
 		"name: workers-aws\n", "target: process\n", "partition: managed-cloud-workers\n", "partitionTags:\n  - '@managed-cloud-workers'\n",
-		"platform: aws\n", "roots:\n  - test/terraform/cloud/aws\n", "platformCloud: aws\n", "  ttlMinutes: 240\n", "digest: ",
+		"platform: aws\n", "roots:\n  - test/terraform/cloud/aws\n", "platformCloud: aws\n", "clouds:\n  - aws\n  - azure\n  - google\n", "  ttlMinutes: 300\n", "digest: ",
 	} {
 		if code != 0 || !strings.Contains(out, want) {
 			t.Errorf("suite show lacks %q (%d):\n%s", want, code, out)

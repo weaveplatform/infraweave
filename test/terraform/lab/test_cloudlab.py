@@ -41,7 +41,7 @@ IDS = {
 IMAGE = "ghcr.io/weaveplatform/fixture@sha256:" + "a" * 64
 SERVER_IMAGE = "ghcr.io/weaveplatform/infraweave@sha256:" + "b" * 64
 REVISION = "0123456789abcdef0123456789abcdef01234567"
-DEPLOYMENT_FIXTURE = Path(__file__).resolve().parents[2] / "lab" / "deployment" / "testdata" / "manifest-multicloud.json"
+DEPLOYMENT_FIXTURE = Path(__file__).resolve().parents[2] / "lab" / "deployment" / "testdata" / "manifest-cloud.json"
 # worker-artifacts.json as worker-artifacts.yml publishes it; the fields
 # besides cloud.ARTIFACT_KEYS never reach a stage.
 ARTIFACTS = {"schema": 1, "kind": "worker-artifacts", "version": "0.0.0-main.0123456789ab", "revision": REVISION,
@@ -310,6 +310,15 @@ class Lab:
         self.artifacts.write_text(json.dumps(ARTIFACTS))
         # read_release's arguments, as run passes them.
         self.release = {"artifacts": str(self.artifacts), "server_image": SERVER_IMAGE}
+        # The committed batches each select every cloud; one-<cloud> selects a
+        # single cloud, so a test can drive that cloud's stages alone.
+        self.batches = root / "fixture-batches"
+        shutil.copytree(cloud.BATCHES, self.batches)
+        committed = cloud.read_json(cloud.BATCHES / "workers-aws.json")
+        for name in cloud.CLOUDS:
+            single = dict(committed, clouds=[name], bounds=dict(committed["bounds"], parallelism=1))
+            single.pop("platform")
+            cloud.write_json(self.batches / ("one-" + name + ".json"), single)
 
     def onboard(self, directory, platform, secrets, owner, journal=None, context=None, progress=None):
         progress("operator token")
@@ -361,6 +370,7 @@ class Lab:
         environment = {"PATH": str(self.bin) + os.pathsep + os.environ["PATH"], "FAKE_CLOUD": str(self.rules),
                        "FAKE_CLOUD_LOG": str(self.calls)}
         with patch.dict(os.environ, environment), patch.object(cloud, "ROOTS", self.roots), \
+                patch.object(cloud, "BATCHES", self.batches), \
                 patch.object(cloud, "PLATFORM_ROOTS", self.platform_roots), \
                 patch.object(cloud.onboarding, "onboard", side_effect=self.onboard), \
                 patch.object(cloud.onboarding, "offboard", side_effect=self.offboard), \
@@ -430,36 +440,34 @@ class CloudBatchTests(unittest.TestCase):
                 return directory, error, acceptance, platform_down
 
     def test_definitions_are_immutable_and_bounded(self):
-        for name, clouds in (("workers-aws", ["aws"]), ("workers-azure", ["azure"]), ("workers-google", ["google"]),
-                             ("workers-multicloud", ["aws", "azure", "google"])):
+        for name in ("workers-aws", "workers-azure", "workers-google"):
             with self.subTest(batch=name):
                 definition = cloud.definition(name)
-                self.assertEqual(definition["clouds"], clouds)
+                self.assertEqual(definition["clouds"], list(cloud.CLOUDS))
+                self.assertEqual(definition["platform"], name.removeprefix("workers-"))
                 self.assertEqual(definition["partition"], "managed-cloud-workers")
                 self.assertRegex(definition["digest"], r"^[0-9a-f]{64}$")
                 feature = cloud.REPO / "test/acceptance" / definition["features"]
                 self.assertTrue(feature.is_file())
                 self.assertIn("@managed-cloud-workers", feature.read_text().splitlines()[0])
-        self.assertEqual(cloud.definition("workers-aws")["platform"], "aws")
-        self.assertEqual(cloud.definition("workers-multicloud")["platform"], "aws")
         batches = self.root / "batches"
         batches.mkdir()
-        valid = cloud.read_json(cloud.HERE / "batches/workers-aws.json")
+        valid = cloud.read_json(cloud.BATCHES / "workers-aws.json")
         for name, mutate in (("no-clouds", lambda d: [d.pop(key) for key in ("clouds", "bounds")]),
                              ("unbounded", lambda d: d["bounds"].update(vcpus=1000)),
                              ("missing-bound", lambda d: d["bounds"].pop("ttl_minutes")),
                              ("unknown-cloud", lambda d: d.update(clouds=["other"])),
                              ("duplicate-cloud", lambda d: d.update(clouds=["aws", "aws"])),
-                             ("parallelism", lambda d: d["bounds"].update(parallelism=2)),
+                             ("parallelism", lambda d: d.update(clouds=["aws"])),
                              ("boolean-bound", lambda d: d["bounds"].update(parallelism=True)),
                              ("extra-key", lambda d: d.update(region="eu-west-1")),
-                             ("foreign-platform", lambda d: d.update(platform="google")),
-                             ("unnamed-platform", lambda d: d.update(clouds=["aws", "azure"], bounds=dict(d["bounds"])))):
+                             ("foreign-platform", lambda d: d.update(platform="other")),
+                             ("unnamed-platform", lambda d: d.pop("platform"))):
             with self.subTest(definition=name):
                 candidate = json.loads(json.dumps(valid))
                 mutate(candidate)
                 cloud.write_json(batches / (name + ".json"), candidate)
-                with patch.object(cloud, "HERE", self.root), self.assertRaises(ValueError):
+                with patch.object(cloud, "BATCHES", batches), self.assertRaises(ValueError):
                     cloud.definition(name)
 
     def test_services_variables_are_the_services_roots(self):
@@ -479,7 +487,7 @@ class CloudBatchTests(unittest.TestCase):
     def test_run_refuses_a_suite_without_clouds(self):
         (self.root / "batches").mkdir()
         cloud.write_json(self.root / "batches/policies.json", {"partition": "", "tags": "@policies", "features": "features"})
-        with patch.object(cloud, "HERE", self.root), \
+        with patch.object(cloud, "BATCHES", self.root / "batches"), \
                 self.assertRaisesRegex(ValueError, "policies is not a managed cloud batch definition"):
             cloud.run(arguments(self.root / "batch", "policies", [], {}))
         self.assertFalse((self.root / "batch").exists())
@@ -610,7 +618,7 @@ class CloudBatchTests(unittest.TestCase):
         ])
         shutil.rmtree(workspace.roots / "google" / "deployment")
         with workspace.active():
-            review, configs, _definition, _release = cloud.preflight("workers-multicloud", inputs)
+            review, configs, _definition, _release = cloud.preflight("workers-aws", inputs)
         self.assertFalse(review["passed"])
         self.assertEqual(configs, {})
         self.assertIn("different account", " ".join(review["clouds"]["aws"]["problems"]))
@@ -648,7 +656,7 @@ class CloudBatchTests(unittest.TestCase):
                 inputs = cloud.parse_inputs(workspace.inputs(["aws"], "https://127.0.0.1:1", **extra))
                 workspace.answer(overrides)
                 with workspace.active():
-                    review, _configs, _definition, _release = cloud.preflight("workers-aws", inputs, **workspace.release)
+                    review, _configs, _definition, _release = cloud.preflight("one-aws", inputs, **workspace.release)
                 self.assertFalse(review["passed"])
                 self.assertIn(message, " ".join(review["clouds"]["aws"]["problems"]))
         workspace.answer([{"cli": "aws", "match": ["eks describe-cluster"],
@@ -656,22 +664,22 @@ class CloudBatchTests(unittest.TestCase):
         inputs = cloud.parse_inputs(workspace.inputs(["aws"], "https://127.0.0.1:1", cluster={
             "mode": "existing", "name": "lab-workers", "existing_id": "arn"}))
         with workspace.active():
-            self.assertTrue(cloud.preflight("workers-aws", inputs, **workspace.release)[0]["passed"])
-            self.assertFalse(cloud.preflight("workers-aws", {}, **workspace.release)[0]["passed"])
-            self.assertFalse(cloud.preflight("workers-aws", inputs)[0]["passed"])
+            self.assertTrue(cloud.preflight("one-aws", inputs, **workspace.release)[0]["passed"])
+            self.assertFalse(cloud.preflight("one-aws", {}, **workspace.release)[0]["passed"])
+            self.assertFalse(cloud.preflight("one-aws", inputs)[0]["passed"])
 
-    def test_multicloud_batch_applies_runs_and_verifies_absence_with_real_terraform(self):
+    def test_cloud_batch_applies_runs_and_verifies_absence_with_real_terraform(self):
         workspace = Lab(self.root)
         with cluster_api(workspace.cert, workspace.key) as endpoint:
             inputs = workspace.inputs(cloud.CLOUDS, endpoint)
-            directory, result, acceptance, platform_down = self.run_batch(workspace, "workers-multicloud", inputs)
+            directory, result, acceptance, platform_down = self.run_batch(workspace, "workers-aws", inputs)
         self.assertIsInstance(result, dict, result)
         self.assertTrue(result["passed"])
         acceptance.assert_called_once()
         platform_down.assert_called_once_with(directory / "platform")
         journal = cloud.read_json(directory / "deployment.json")
         self.assertEqual(journal["kind"], "managed-cloud-workers")
-        self.assertEqual(journal["definitionSHA256"], cloud.definition("workers-multicloud")["digest"])
+        self.assertEqual(journal["definitionSHA256"], cloud.definition("workers-aws")["digest"])
         manifest = cloud.read_json(directory / cloud.MANIFEST)
         self.assertEqual(oct((directory / cloud.MANIFEST).stat().st_mode & 0o777), oct(0o600))
         self.assertEqual([entry["provider"] for entry in manifest["workers"]], list(cloud.CLOUDS))
@@ -740,7 +748,7 @@ class CloudBatchTests(unittest.TestCase):
         workspace = Lab(self.root)
         with cluster_api(workspace.cert, workspace.key) as endpoint, \
                 patch.object(cloud, "apply_stage", wraps=cloud.apply_stage) as staged:
-            directory, result, _acceptance, _down = self.run_batch(workspace, "workers-aws",
+            directory, result, _acceptance, _down = self.run_batch(workspace, "one-aws",
                                                                   self.setup_inputs(workspace, endpoint))
         self.assertIsInstance(result, dict, result)
         self.assertEqual([call.args[2] for call in staged.call_args_list], ["platform", "cluster", "deployment"])
@@ -797,7 +805,7 @@ class CloudBatchTests(unittest.TestCase):
     def test_failed_onboarding_still_offboards_and_destroys_the_platform(self):
         workspace = Lab(self.root, onboarding=RuntimeError("account claim answered 409"))
         with cluster_api(workspace.cert, workspace.key) as endpoint:
-            directory, error, acceptance, _down = self.run_batch(workspace, "workers-aws",
+            directory, error, acceptance, _down = self.run_batch(workspace, "one-aws",
                                                                  workspace.inputs(["aws"], endpoint))
         self.assertIsInstance(error, RuntimeError)
         self.assertIn("account claim", str(error))
@@ -814,7 +822,7 @@ class CloudBatchTests(unittest.TestCase):
         directory = self.root / "owned"
         with cluster_api(workspace.cert, workspace.key) as endpoint, workspace.active(), \
                 patch.object(cloud, "services_up", side_effect=platform_up), patch.object(cloud, "services_down", return_value={"passed": True}):
-            cloud.up(directory, "workers-aws", TERRAFORM, "infraweave-lab", "iw-lab-owned",
+            cloud.up(directory, "one-aws", TERRAFORM, "infraweave-lab", "iw-lab-owned",
                      cloud.parse_inputs(workspace.inputs(["aws"], endpoint)), **workspace.release)
             with patch.object(cloud.onboarding, "offboard", side_effect=RuntimeError("organization delete answered 503")):
                 with self.assertRaisesRegex(RuntimeError, "could not verify absence"):
@@ -838,7 +846,7 @@ class CloudBatchTests(unittest.TestCase):
     def test_setup_creates_and_removes_the_namespace_and_secrets_between_the_stages(self):
         workspace = Lab(self.root)
         with cluster_api(workspace.cert, workspace.key) as endpoint:
-            directory, result, acceptance, _down = self.run_batch(workspace, "workers-aws",
+            directory, result, acceptance, _down = self.run_batch(workspace, "one-aws",
                                                                   self.setup_inputs(workspace, endpoint))
         self.assertIsInstance(result, dict, result)
         self.assertTrue(result["passed"])
@@ -872,7 +880,7 @@ class CloudBatchTests(unittest.TestCase):
     def test_aks_setup_reaches_the_cluster_through_an_entra_id_token(self):
         workspace = Lab(self.root)
         with cluster_api(workspace.cert, workspace.key) as endpoint:
-            directory, result, acceptance, _down = self.run_batch(workspace, "workers-azure",
+            directory, result, acceptance, _down = self.run_batch(workspace, "one-azure",
                                                                   self.setup_inputs(workspace, endpoint, "azure"))
         self.assertIsInstance(result, dict, result)
         self.assertTrue(result["passed"])
@@ -908,7 +916,7 @@ class CloudBatchTests(unittest.TestCase):
         workspace = Lab(self.root)
         workspace.answer([{"cli": "kubectl", "match": ["delete"], "exit": 1, "stderr": "Unable to connect"}])
         with cluster_api(workspace.cert, workspace.key) as endpoint:
-            directory, error, _acceptance, _down = self.run_batch(workspace, "workers-aws",
+            directory, error, _acceptance, _down = self.run_batch(workspace, "one-aws",
                                                                  self.setup_inputs(workspace, endpoint))
         self.assertIsInstance(error, RuntimeError)
         cleanup = cloud.read_json(directory / "cleanup.json")
@@ -928,7 +936,7 @@ class CloudBatchTests(unittest.TestCase):
         workspace = Lab(self.root, failing=["google"])
         printed = io.StringIO()
         with cluster_api(workspace.cert, workspace.key) as endpoint, redirect_stderr(printed):
-            directory, error, _acceptance, _down = self.run_batch(workspace, "workers-google",
+            directory, error, _acceptance, _down = self.run_batch(workspace, "one-google",
                                                                  workspace.inputs(["google"], endpoint))
         self.assertIsInstance(error, RuntimeError)
         result = cloud.read_json(directory / "result.json")
@@ -938,7 +946,7 @@ class CloudBatchTests(unittest.TestCase):
                      "::group::google cluster apply: Terraform log excerpt", "google   failed: RuntimeError: Terraform apply",
                      "batch    cleanup: google", "google   cleanup passed"):
             self.assertIn(line, output)
-        self.assertRegex(output, r"\[\+\d\d:\d\d:\d\d\] batch    workers-google: preflight passed")
+        self.assertRegex(output, r"\[\+\d\d:\d\d:\d\d\] batch    one-google: preflight passed")
         for value in IDS["google"].values():
             self.assertNotIn(value, output)
 
@@ -976,7 +984,7 @@ class CloudBatchTests(unittest.TestCase):
         ])
         printed = io.StringIO()
         with cluster_api(workspace.cert, workspace.key) as endpoint, redirect_stderr(printed):
-            directory, error, _acceptance, _down = self.run_batch(workspace, "workers-aws",
+            directory, error, _acceptance, _down = self.run_batch(workspace, "one-aws",
                                                                  self.setup_inputs(workspace, endpoint))
         self.assertIsInstance(error, RuntimeError)
         cleanup = cloud.read_json(directory / "cleanup.json")
@@ -1034,7 +1042,7 @@ class CloudBatchTests(unittest.TestCase):
     def test_gke_setup_authenticates_through_the_gke_plugin_without_a_stored_token(self):
         workspace = Lab(self.root)
         with cluster_api(workspace.cert, workspace.key) as endpoint:
-            directory, result, acceptance, _down = self.run_batch(workspace, "workers-google",
+            directory, result, acceptance, _down = self.run_batch(workspace, "one-google",
                                                                   self.setup_inputs(workspace, endpoint, "google"))
         self.assertIsInstance(result, dict, result)
         self.assertTrue(result["passed"])
@@ -1140,7 +1148,7 @@ class CloudBatchTests(unittest.TestCase):
         workspace = Lab(self.root, failing=["google"])
         with cluster_api(workspace.cert, workspace.key) as endpoint:
             inputs = workspace.inputs(cloud.CLOUDS, endpoint)
-            directory, error, acceptance, _down = self.run_batch(workspace, "workers-multicloud", inputs)
+            directory, error, acceptance, _down = self.run_batch(workspace, "workers-aws", inputs)
         self.assertIsInstance(error, RuntimeError)
         self.assertIn("google", str(error))
         acceptance.assert_not_called()
@@ -1159,7 +1167,7 @@ class CloudBatchTests(unittest.TestCase):
         workspace = Lab(self.root, reported_owner={"aws": "iw-lab-another-owner"})
         with cluster_api(workspace.cert, workspace.key) as endpoint:
             inputs = workspace.inputs(["aws"], endpoint)
-            directory, error, acceptance, _down = self.run_batch(workspace, "workers-aws", inputs)
+            directory, error, acceptance, _down = self.run_batch(workspace, "one-aws", inputs)
         self.assertIsInstance(error, RuntimeError)
         self.assertIn("ownership differs", str(error))
         acceptance.assert_not_called()
@@ -1178,7 +1186,7 @@ class CloudBatchTests(unittest.TestCase):
             payload = json.loads(Path(inputs[0].split("=", 1)[1]).read_text())
             payload["cluster"]["ca_certificate"] = other.read_text()
             Path(inputs[0].split("=", 1)[1]).write_text(json.dumps(payload))
-            directory, error, acceptance, _down = self.run_batch(workspace, "workers-aws", inputs)
+            directory, error, acceptance, _down = self.run_batch(workspace, "one-aws", inputs)
         self.assertIn("TLS identity", str(error))
         acceptance.assert_not_called()
         self.assertTrue(cloud.read_json(directory / "cleanup.json")["passed"])
@@ -1193,9 +1201,9 @@ class CloudBatchTests(unittest.TestCase):
         with cluster_api(workspace.cert, workspace.key) as endpoint, workspace.active(), \
                 patch.object(cloud, "services_up", side_effect=platform_up), patch.object(cloud, "services_down", return_value={"passed": True}):
             inputs = cloud.parse_inputs(workspace.inputs(["aws"], endpoint))
-            cloud.up(directory, "workers-aws", TERRAFORM, "infraweave-lab", "iw-lab-owned", inputs, **workspace.release)
+            cloud.up(directory, "one-aws", TERRAFORM, "infraweave-lab", "iw-lab-owned", inputs, **workspace.release)
             with self.assertRaises(FileExistsError):
-                cloud.up(directory, "workers-aws", TERRAFORM, "infraweave-lab", "iw-lab-adopter", inputs, **workspace.release)
+                cloud.up(directory, "one-aws", TERRAFORM, "infraweave-lab", "iw-lab-adopter", inputs, **workspace.release)
             journal = cloud.read_json(directory / "deployment.json")
             cloud.write_json(directory / "deployment.json", dict(journal, owner="iw-lab-foreign"))
             with self.assertRaisesRegex(RuntimeError, "could not verify absence"):
@@ -1214,7 +1222,7 @@ class CloudBatchTests(unittest.TestCase):
         with cluster_api(workspace.cert, workspace.key) as endpoint, workspace.active(), \
                 patch.object(cloud, "services_up", side_effect=platform_up), patch.object(cloud, "services_down", return_value={"passed": True}):
             inputs = cloud.parse_inputs(workspace.inputs(["azure"], endpoint))
-            cloud.up(directory, "workers-azure", TERRAFORM, "infraweave-lab", "iw-lab-owned", inputs, **workspace.release)
+            cloud.up(directory, "one-azure", TERRAFORM, "infraweave-lab", "iw-lab-owned", inputs, **workspace.release)
             workspace.answer([{"cli": "az", "match": ["resource list"], "exit": 1, "stderr": "AuthorizationFailed"}])
             with self.assertRaisesRegex(RuntimeError, "could not verify absence"):
                 cloud.down(directory)
@@ -1260,7 +1268,7 @@ class CloudBatchTests(unittest.TestCase):
         journal = {"owner": "iw-lab-another-invocation", "kind": "managed-cloud-workers"}
         cloud.write_json(directory / "deployment.json", journal)
         inputs = workspace.inputs(["aws"], "https://127.0.0.1:1")
-        directory, error, acceptance, platform_down = self.run_batch(workspace, "workers-aws", inputs)
+        directory, error, acceptance, platform_down = self.run_batch(workspace, "one-aws", inputs)
         self.assertIsInstance(error, FileExistsError)
         acceptance.assert_not_called()
         platform_down.assert_not_called()

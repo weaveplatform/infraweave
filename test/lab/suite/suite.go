@@ -62,20 +62,17 @@ const (
 	PlatformKubeCluster Platform = "kubecluster"
 	// PlatformVCS reaches repositories on the hosted VCS providers.
 	PlatformVCS Platform = "vcs"
-	// PlatformAWS, PlatformAzure and PlatformGoogle deploy the platform and
-	// the worker pools on one managed cloud.
+	// PlatformAWS, PlatformAzure and PlatformGoogle host the platform on the
+	// cloud they name, with worker pools on every cloud attached to it.
 	PlatformAWS    Platform = "aws"
 	PlatformAzure  Platform = "azure"
 	PlatformGoogle Platform = "google"
-	// PlatformMulticloud registers every managed cloud's pools with one
-	// platform.
-	PlatformMulticloud Platform = "multicloud"
 )
 
 // Platforms are the platforms a suite file may name.
 var Platforms = []Platform{
 	PlatformContainers, PlatformDockerServices, PlatformKubeCluster, PlatformVCS,
-	PlatformAWS, PlatformAzure, PlatformGoogle, PlatformMulticloud,
+	PlatformAWS, PlatformAzure, PlatformGoogle,
 }
 
 // RunnerLocal reports whether the platform runs entirely on the CI runner.
@@ -107,13 +104,11 @@ type Suite struct {
 	// Roots are the Terraform root directories, relative to the repository,
 	// that the suite applies; a change under one selects the suite.
 	Roots []string `yaml:"roots,omitempty"`
-	// Clouds, HostCloud and Bounds are set together, by a managed cloud
-	// suite only.
+	// Clouds and Bounds are set together, by a managed cloud suite only,
+	// whose clouds are every cloud: each one's pools attach to the
+	// platform, whichever cloud hosts it.
 	Clouds []string `yaml:"clouds,omitempty"`
-	// HostCloud is the cloud whose platform every cloud's pools register
-	// with; a suite of one cloud may leave it to PlatformCloud.
-	HostCloud string  `yaml:"hostCloud,omitempty"`
-	Bounds    *Bounds `yaml:"bounds,omitempty"`
+	Bounds *Bounds  `yaml:"bounds,omitempty"`
 	// Optional names the providers whose missing prerequisites skip their
 	// run, reported as skipped; every other provider is required.
 	Optional []string `yaml:"optional,omitempty"`
@@ -160,13 +155,13 @@ var (
 	providerName = regexp.MustCompile(`^[a-z0-9]+$`)
 )
 
-// PlatformCloud is the cloud that hosts the platform: HostCloud, or the
-// only cloud of a suite of one. It is empty for a suite without clouds.
+// PlatformCloud is the cloud that hosts the platform, the one the platform
+// names. It is empty for a suite without clouds.
 func (s Suite) PlatformCloud() string {
-	if s.HostCloud == "" && len(s.Clouds) == 1 {
-		return s.Clouds[0]
+	if len(s.Clouds) == 0 {
+		return ""
 	}
-	return s.HostCloud
+	return string(s.Platform)
 }
 
 // decodeStrict decodes the single YAML document in raw into out, refusing
@@ -240,7 +235,7 @@ func (s Suite) validate(partitions []string) error {
 // root or cloud selects them.
 func (s Suite) validatePackages() error {
 	if s.Platform != PlatformContainers || s.Target != "" || s.Partition != "" || s.Tags != "" || s.Features != "" ||
-		len(s.Roots) > 0 || len(s.Clouds) > 0 || s.HostCloud != "" || s.Bounds != nil || len(s.Optional) > 0 {
+		len(s.Roots) > 0 || len(s.Clouds) > 0 || s.Bounds != nil || len(s.Optional) > 0 {
 		return fmt.Errorf("%w: a suite of kind %s names platform %s and nothing else", ErrInvalidSuite, KindPackages, PlatformContainers)
 	}
 	return nil
@@ -261,8 +256,8 @@ func (s Suite) validateRoots() error {
 }
 
 // validatePlatform holds the platform to the clouds: a managed cloud's
-// platform runs exactly that cloud, multicloud more than one, and no other
-// platform any.
+// platform runs every cloud, in the order of Clouds, so a suite proves its
+// host with pools on all three; no other platform runs any.
 func (s Suite) validatePlatform() error {
 	if !slices.Contains(Platforms, s.Platform) {
 		return fmt.Errorf("%w: platform %q is not a suite platform", ErrInvalidSuite, s.Platform)
@@ -270,9 +265,7 @@ func (s Suite) validatePlatform() error {
 	var ok bool
 	switch s.Platform {
 	case PlatformAWS, PlatformAzure, PlatformGoogle:
-		ok = slices.Equal(s.Clouds, []string{string(s.Platform)})
-	case PlatformMulticloud:
-		ok = len(s.Clouds) > 1
+		ok = slices.Equal(s.Clouds, Clouds)
 	default:
 		ok = len(s.Clouds) == 0
 	}
@@ -282,23 +275,14 @@ func (s Suite) validatePlatform() error {
 	return nil
 }
 
-// validateClouds holds a managed cloud suite to cloudlab.py's definition
-// rules: distinct known clouds, every bound within its limit, no more
-// parallelism than clouds, and a platform cloud among them.
+// validateClouds holds a managed cloud suite's bounds to cloudlab.py's
+// limits; validatePlatform has already held its clouds to every cloud.
 func (s Suite) validateClouds() error {
 	if len(s.Clouds) == 0 {
-		if s.Bounds != nil || s.HostCloud != "" {
-			return fmt.Errorf("%w: bounds and hostCloud belong to a suite with clouds", ErrInvalidSuite)
+		if s.Bounds != nil {
+			return fmt.Errorf("%w: bounds belong to a suite with clouds", ErrInvalidSuite)
 		}
 		return nil
-	}
-	if err := distinct("cloud", s.Clouds, nil); err != nil {
-		return err
-	}
-	for _, c := range s.Clouds {
-		if !slices.Contains(Clouds, c) {
-			return fmt.Errorf("%w: cloud %q is not one of %s", ErrInvalidSuite, c, strings.Join(Clouds, ", "))
-		}
 	}
 	if s.Bounds == nil {
 		return fmt.Errorf("%w: a suite with clouds declares every resource, cost and time bound", ErrInvalidSuite)
@@ -307,12 +291,6 @@ func (s Suite) validateClouds() error {
 		if v := l.selected(s.Bounds); v < l.Low || v > l.High {
 			return fmt.Errorf("%w: bound %s is %d, outside %d..%d", ErrInvalidSuite, l.Bound, v, l.Low, l.High)
 		}
-	}
-	if s.Bounds.Parallelism > len(s.Clouds) {
-		return fmt.Errorf("%w: parallelism exceeds the suite's clouds", ErrInvalidSuite)
-	}
-	if !slices.Contains(s.Clouds, s.PlatformCloud()) {
-		return fmt.Errorf("%w: the host cloud must be one of the suite's clouds", ErrInvalidSuite)
 	}
 	return nil
 }

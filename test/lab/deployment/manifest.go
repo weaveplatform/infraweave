@@ -28,7 +28,7 @@ const EnvManifest = "INFRAWEAVE_LAB_MANIFEST"
 // test/terraform/lab/cloudlab.py checks the same number.
 const Schema = 2
 
-// limit bounds the manifest read; the largest, a multicloud run's, is a
+// limit bounds the manifest read; the largest, a managed cloud run's, is a
 // few kilobytes.
 const limit = 64 << 10
 
@@ -179,7 +179,7 @@ func sections(platform suite.Platform) []string {
 		return []string{sectionServices, sectionKubernetes}
 	case suite.PlatformVCS:
 		return []string{sectionServices, sectionVCS}
-	case suite.PlatformAWS, suite.PlatformAzure, suite.PlatformGoogle, suite.PlatformMulticloud:
+	case suite.PlatformAWS, suite.PlatformAzure, suite.PlatformGoogle:
 	}
 	return []string{sectionServices, sectionWorkers, sectionPlatform}
 }

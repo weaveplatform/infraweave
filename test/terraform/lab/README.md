@@ -43,8 +43,7 @@ fixture namespace, including nested capture replays.
 | `policies` | `dockerservices` | `@policies` across partitions: real Rego V0/V1, approvals, warnings, flags, isolation and limits |
 | `kubernetes` | `kubecluster` | the `kubernetes-lab` partition: real owned k3s API/node/namespace, the worker CRDs, replicated `infraweave worker-controller` processes reconciling pools against two servers, and runs executed in Pods |
 | `vcs` | `vcs` | the `vcs-lab` partition against repositories on a hosted VCS provider: `--vcs` names the provider's VCS lab file, and `--tags '@lab:github'` and `--features features/vcs/feedback.feature` narrow it to one provider and feature |
-| `workers-aws`, `workers-azure`, `workers-google` | `aws`, `azure`, `google` | the `managed-cloud-workers` partition against one cloud's committed `test/terraform/cloud/workers/<cloud>` root and the platform in its platform cloud |
-| `workers-multicloud` | `multicloud` | the same partition with all three clouds attached concurrently under one owner and one control plane |
+| `workers-aws`, `workers-azure`, `workers-google` | `aws`, `azure`, `google` | the `managed-cloud-workers` partition with the platform in the cloud the suite names and every cloud's committed `test/terraform/cloud/workers/<cloud>` root attached concurrently under one owner and one control plane |
 
 `infraweave-lab` refuses the managed cloud platforms; `cloudlab.py` runs those
 suites, as below. `--platform dockerservices` runs a `containers` suite, such
@@ -108,7 +107,7 @@ or a section missing from or added to what the suite's platform deploys fails
 the first scenario with a message naming the section. Secrets appear only as
 paths to owner-only files. The shared fixtures in `test/lab/deployment/testdata/` are
 the shape these writers' tests produce for a services, Kubernetes, VCS and
-multicloud run, and the Go tests decode them, so neither side changes alone.
+managed cloud run, and the Go tests decode them, so neither side changes alone.
 
 `.github/workflows/vcs-lab.yml` applies each real provider's Terraform
 repository and hook root, then runs `infraweave-lab run vcs` with the
@@ -198,9 +197,9 @@ creates. Each selects the `@managed-cloud-workers` scenarios in
 lab partitions exclude. The pools register with one infraweave platform the
 batch applies in its platform cloud, `test/terraform/cloud/<cloud>`, and
 onboards through that platform's public origin alone. The committed
-definition fixes the clouds, the platform cloud (`platform`, which a
-single-cloud batch may leave out, and `workers-multicloud` sets to `aws`) and
-the bounds a reviewer approves before any billable apply: parallel clouds, owner
+definition fixes the clouds, always all three, the platform cloud
+(`platform`: `aws`, `azure` or `google`, after the batch's name) and the
+bounds a reviewer approves before any billable apply: parallel clouds, owner
 TTL, the vCPU quota headroom each cloud must have, configured pool capacity per
 cloud, and provisioning, readiness and cleanup time. `cloudlab.py` refuses a
 definition outside the controller's limits and records its SHA-256 in the
@@ -208,11 +207,11 @@ journal and review.
 
 ```sh
 GOWORK=off go build -o /private/tmp/infraweave-lab ./tools/infraweave-lab
-python3 test/terraform/lab/cloudlab.py preflight --batch workers-multicloud \
+python3 test/terraform/lab/cloudlab.py preflight --batch workers-aws \
   --artifacts /private/tmp/worker-artifacts.json --server-image "$server_image" \
   --inputs aws=/private/tmp/aws.json --inputs azure=/private/tmp/azure.json \
   --inputs google=/private/tmp/google.json
-python3 test/terraform/lab/cloudlab.py run --batch workers-multicloud --fips \
+python3 test/terraform/lab/cloudlab.py run --batch workers-aws --fips \
   --lab /private/tmp/infraweave-lab --directory /private/tmp/new-cloud-batch \
   --artifacts /private/tmp/worker-artifacts.json --server-image "$server_image" \
   --inputs aws=/private/tmp/aws.json --inputs azure=/private/tmp/azure.json \
@@ -268,8 +267,8 @@ accounts but holds no credential:
 
 The platform cloud's file must have `platform`. Another cloud's file may
 have one too, which the coordinator drops unread, so one file per cloud
-serves both its single-cloud batch, where it hosts the platform, and
-`workers-multicloud`, where it does not.
+serves every batch: its own, where it hosts the platform, and the other
+two clouds' batches, where it does not.
 
 The identifiers name the landing zone's account, subscription or project.
 They follow the [hosting contract's three-cloud mapping](../../../docs/implementation/worker-hosting-contracts.md#three-cloud-mapping-and-compatibility):

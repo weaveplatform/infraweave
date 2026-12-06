@@ -14,7 +14,7 @@ import (
 )
 
 // The fixtures are the manifests the lab writes for a services,
-// Kubernetes, VCS and multicloud run; the writers' tests assert their own
+// Kubernetes, VCS and managed cloud run; the writers' tests assert their own
 // output has the same shape.
 func fixture(t *testing.T, name string) *Manifest {
 	t.Helper()
@@ -43,17 +43,17 @@ func TestUnitManifestDecodesTheLabWritersFixtures(t *testing.T) {
 	if vcs.VCS == nil || vcs.VCS.WebhookListen != "127.0.0.1:8765" || vcs.VCS.GitHub == nil || vcs.VCS.GitHub.ParkedURL == "" {
 		t.Fatalf("vcs = %+v", vcs.VCS)
 	}
-	multicloud := fixture(t, "manifest-multicloud.json")
-	if len(multicloud.Workers) != 3 || multicloud.Workers[1].Provider != "azure" || multicloud.Platform.Account != "lab" {
-		t.Fatalf("multicloud = %+v", multicloud)
+	managed := fixture(t, "manifest-cloud.json")
+	if len(managed.Workers) != 3 || managed.Workers[1].Provider != "azure" || managed.Platform.Account != "lab" {
+		t.Fatalf("managed cloud = %+v", managed)
 	}
 }
 
 func TestUnitManifestPlatformCarriesTheRunSpaceWhenOnboardingNamedIt(t *testing.T) {
-	if space := fixture(t, "manifest-multicloud.json").Platform.RunSpace; space != "" {
+	if space := fixture(t, "manifest-cloud.json").Platform.RunSpace; space != "" {
 		t.Fatalf("a manifest without a run space decoded one: %q", space)
 	}
-	m := asMap(t, fixture(t, "manifest-multicloud.json"))
+	m := asMap(t, fixture(t, "manifest-cloud.json"))
 	m["platform"].(map[string]any)["runSpace"] = "iw-lab-0123456789abcdef0123456789abcdef"
 	d, err := Decode(encode(t, m))
 	if err != nil || d.Platform.RunSpace != "iw-lab-0123456789abcdef0123456789abcdef" {
@@ -167,9 +167,9 @@ func TestUnitManifestRefusesSectionsTheSuiteDoesNotDeploy(t *testing.T) {
 		"null kubernetes":        {"manifest-kubernetes.json", "kubernetes", func(m map[string]any) { m["kubernetes"] = nil }},
 		"missing vcs":            {"manifest-vcs.json", "vcs", func(m map[string]any) { delete(m, "vcs") }},
 		"null vcs":               {"manifest-vcs.json", "vcs", func(m map[string]any) { m["vcs"] = nil }},
-		"missing workers":        {"manifest-multicloud.json", "workers", func(m map[string]any) { delete(m, "workers") }},
-		"missing platform":       {"manifest-multicloud.json", "platform", func(m map[string]any) { delete(m, "platform") }},
-		"null platform":          {"manifest-multicloud.json", "platform", func(m map[string]any) { m["platform"] = nil }},
+		"missing workers":        {"manifest-cloud.json", "workers", func(m map[string]any) { delete(m, "workers") }},
+		"missing platform":       {"manifest-cloud.json", "platform", func(m map[string]any) { delete(m, "platform") }},
+		"null platform":          {"manifest-cloud.json", "platform", func(m map[string]any) { m["platform"] = nil }},
 		"kubernetes on policies": {"manifest-services.json", "kubernetes", func(m map[string]any) { m["kubernetes"] = map[string]any{} }},
 		"workers on kubernetes":  {"manifest-kubernetes.json", "workers", func(m map[string]any) { m["workers"] = []any{} }},
 		"unknown services key": {"manifest-services.json", "services", func(m map[string]any) {
@@ -181,10 +181,10 @@ func TestUnitManifestRefusesSectionsTheSuiteDoesNotDeploy(t *testing.T) {
 		"unknown kubernetes key": {"manifest-kubernetes.json", "kubernetes", func(m map[string]any) {
 			m["kubernetes"].(map[string]any)["token"] = "secret"
 		}},
-		"unknown workers key": {"manifest-multicloud.json", "workers", func(m map[string]any) {
+		"unknown workers key": {"manifest-cloud.json", "workers", func(m map[string]any) {
 			m["workers"].([]any)[0].(map[string]any)["kubeconfig"] = "secret"
 		}},
-		"unknown platform key": {"manifest-multicloud.json", "platform", func(m map[string]any) {
+		"unknown platform key": {"manifest-cloud.json", "platform", func(m map[string]any) {
 			m["platform"].(map[string]any)["adminKey"] = "secret"
 		}},
 		"unknown vcs key": {"manifest-vcs.json", "vcs", func(m map[string]any) {
@@ -208,25 +208,25 @@ func TestUnitManifestRefusesForeignOrIncompleteSections(t *testing.T) {
 		fixture, section string
 		mutate           func(*Manifest)
 	}{
-		"foreign hosting":       {"manifest-multicloud.json", "workers", func(d *Manifest) { d.Workers[1].Owner = "iw-lab-other" }},
-		"hosting of a suite":    {"manifest-multicloud.json", "workers", func(d *Manifest) { d.Workers[0].Suite = "workers-aws" }},
-		"duplicate hosting":     {"manifest-multicloud.json", "workers", func(d *Manifest) { d.Workers[2] = d.Workers[0] }},
-		"missing cloud":         {"manifest-multicloud.json", "workers", func(d *Manifest) { d.Workers = d.Workers[:2] }},
-		"reordered clouds":      {"manifest-multicloud.json", "workers", func(d *Manifest) { d.Workers[0], d.Workers[1] = d.Workers[1], d.Workers[0] }},
-		"no cluster":            {"manifest-multicloud.json", "workers", func(d *Manifest) { d.Workers[0].ClusterID = "" }},
-		"no namespace UID":      {"manifest-multicloud.json", "workers", func(d *Manifest) { d.Workers[0].NamespaceUID = "" }},
-		"no pools":              {"manifest-multicloud.json", "workers", func(d *Manifest) { d.Workers[0].Pools = nil }},
-		"unnamed pool":          {"manifest-multicloud.json", "workers", func(d *Manifest) { d.Workers[0].Pools = []string{""} }},
-		"another platform":      {"manifest-multicloud.json", "platform", func(d *Manifest) { d.Platform.Provider = "google" }},
-		"plain platform URL":    {"manifest-multicloud.json", "platform", func(d *Manifest) { d.Platform.PublicURL = "http://aws.lab.example.test" }},
-		"platform URL path":     {"manifest-multicloud.json", "platform", func(d *Manifest) { d.Platform.PublicURL += "/secret" }},
-		"platform credentials":  {"manifest-multicloud.json", "platform", func(d *Manifest) { d.Platform.PublicURL = "https://secret@aws.example.test" }},
-		"no platform CA":        {"manifest-multicloud.json", "platform", func(d *Manifest) { d.Platform.CAFile = "" }},
-		"relative platform CA":  {"manifest-multicloud.json", "platform", func(d *Manifest) { d.Platform.CAFile = "pki/ca.pem" }},
-		"no organization":       {"manifest-multicloud.json", "platform", func(d *Manifest) { d.Platform.Organization = "" }},
-		"no key files":          {"manifest-multicloud.json", "platform", func(d *Manifest) { d.Platform.KeyFiles = nil }},
-		"relative key file":     {"manifest-multicloud.json", "platform", func(d *Manifest) { d.Platform.KeyFiles["admin"] = "admin.json" }},
-		"unnamed tenant":        {"manifest-multicloud.json", "platform", func(d *Manifest) { d.Platform.KeyFiles[""] = "/lab/key.json" }},
+		"foreign hosting":       {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[1].Owner = "iw-lab-other" }},
+		"hosting of a suite":    {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0].Suite = "workers-azure" }},
+		"duplicate hosting":     {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[2] = d.Workers[0] }},
+		"missing cloud":         {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers = d.Workers[:2] }},
+		"reordered clouds":      {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0], d.Workers[1] = d.Workers[1], d.Workers[0] }},
+		"no cluster":            {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0].ClusterID = "" }},
+		"no namespace UID":      {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0].NamespaceUID = "" }},
+		"no pools":              {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0].Pools = nil }},
+		"unnamed pool":          {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0].Pools = []string{""} }},
+		"another platform":      {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.Provider = "google" }},
+		"plain platform URL":    {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.PublicURL = "http://aws.lab.example.test" }},
+		"platform URL path":     {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.PublicURL += "/secret" }},
+		"platform credentials":  {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.PublicURL = "https://secret@aws.example.test" }},
+		"no platform CA":        {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.CAFile = "" }},
+		"relative platform CA":  {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.CAFile = "pki/ca.pem" }},
+		"no organization":       {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.Organization = "" }},
+		"no key files":          {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.KeyFiles = nil }},
+		"relative key file":     {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.KeyFiles["admin"] = "admin.json" }},
+		"unnamed tenant":        {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.KeyFiles[""] = "/lab/key.json" }},
 		"foreign namespace":     {"manifest-kubernetes.json", "kubernetes", func(d *Manifest) { d.Kubernetes.Namespace = "default" }},
 		"remote cluster":        {"manifest-kubernetes.json", "kubernetes", func(d *Manifest) { d.Kubernetes.Endpoint = "https://example.com:6443" }},
 		"cluster container":     {"manifest-kubernetes.json", "kubernetes", func(d *Manifest) { d.Kubernetes.Container = "secret" }},

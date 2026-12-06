@@ -40,7 +40,7 @@ func raw(s string) json.RawMessage { return json.RawMessage(s) }
 func cloudJournal(t *testing.T, dir string) {
 	t.Helper()
 	d := &journal.Deployment{
-		Schema: journal.Schema, Kind: journal.KindManagedCloudWorkers, Owner: owner, Suite: "workers-multicloud",
+		Schema: journal.Schema, Kind: journal.KindManagedCloudWorkers, Owner: owner, Suite: "workers-aws",
 		Terraform: "terraform", DefinitionSHA256: strings.Repeat("ab", 32), Parallelism: 3, CleanupSeconds: 3600,
 		ExpiresAt: time.Date(2026, 12, 2, 12, 0, 0, 999, time.FixedZone("x", 0)), Platform: "aws",
 		Clouds: map[string]*journal.Cloud{},
@@ -243,8 +243,8 @@ func TestUnitOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"owner":"` + owner + `","suite":"workers-multicloud","expires_at":"2026-12-02T12:00:00Z","labels":{` +
-		`"io.infraweave.lab.managed-by":"terraform","io.infraweave.lab.owner":"` + owner + `","io.infraweave.lab.suite":"workers-multicloud"}}`
+	want := `{"owner":"` + owner + `","suite":"workers-aws","expires_at":"2026-12-02T12:00:00Z","labels":{` +
+		`"io.infraweave.lab.managed-by":"terraform","io.infraweave.lab.owner":"` + owner + `","io.infraweave.lab.suite":"workers-aws"}}`
 	if string(got) != want {
 		t.Errorf("ownership %s; want %s", got, want)
 	}

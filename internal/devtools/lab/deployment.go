@@ -35,8 +35,9 @@ const platformValues = "Values: containers provisions nothing, and testcontainer
 	"scenario needs; dockerservices applies Terraform-owned PostgreSQL, RustFS and TLS\n" +
 	"Gitea on the runner's Docker; kubecluster applies those services and a k3s\n" +
 	"cluster beside them; vcs applies the services and adds the vcs section of the\n" +
-	"file --vcs names. aws, azure, google and multicloud are platforms a suite file\n" +
-	"may name that this build does not provide yet, and are refused.\n"
+	"file --vcs names. aws, azure and google, each hosting the platform with every\n" +
+	"cloud's worker pools, are platforms a suite file may name that this build does\n" +
+	"not provide yet, and are refused.\n"
 
 // dockerServicesFlags adds the dockerservices, kubecluster and vcs
 // platforms' shared settings to cmd.
