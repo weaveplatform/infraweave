@@ -2,6 +2,7 @@ package bitbucketdc
 
 import (
 	"context"
+	"crypto/fips140"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
@@ -178,7 +179,11 @@ func (p Provider) Start(ctx context.Context, h vcsplatform.Host) error {
 }
 
 // encode returns the fixture's key and certificate in dir as a PKCS #12
-// keystore under password, with the CA that signs the certificate.
+// keystore under password, with the CA that signs the certificate. The
+// keystore names its key by the certificate's SHA-1, as PKCS #12's
+// localKeyId does, which fips140=only refuses; the key itself is sealed
+// with AES-256 under PBKDF2 and SHA-256, and Bitbucket reads it over the
+// container's mount, not the network.
 func encode(dir, password string) ([]byte, error) {
 	block := func(file string) ([]byte, error) {
 		raw, err := os.ReadFile(filepath.Join(dir, file)) //nolint:gosec // the run's own fixture
@@ -209,7 +214,10 @@ func encode(dir, password string) ([]byte, error) {
 			return nil, fmt.Errorf("%w: %s: %w", ErrStart, file, err)
 		}
 	}
-	out, err := pkcs12.Modern2023.Encode(key, certs[0], certs[1:], password)
+	var out []byte
+	fips140.WithoutEnforcement(func() {
+		out, err = pkcs12.Modern2023.Encode(key, certs[0], certs[1:], password)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("%w: the keystore: %w", ErrStart, err)
 	}
