@@ -24,6 +24,15 @@ import (
 	"github.com/weaveplatform/infraweave/test/deps"
 )
 
+// emulator points the backend at moto with the SDK's default retries,
+// as a deployment's backend has them: a connection to the emulator that
+// closes mid-response is a transport error the SDK retries, and a single
+// attempt fails the test on it. endpoint's single attempt is for the
+// fake, whose refusals must not be retried.
+func emulator(url string) func(*kms.Options) {
+	return func(o *kms.Options) { o.BaseEndpoint = aws.String(url) }
+}
+
 // TestAccAWSKMSMoto opens moto's keys through the backend: an RSA_3072
 // key for RS256 and PS256 and an ECC_NIST_P256 key for ES256, each read
 // as its spec, and refuses an RSA_2048 key and the P-256 key for RS256,
@@ -58,7 +67,7 @@ func TestAccAWSKMSMoto(t *testing.T) {
 		rsa3072 + " RS256": signer.RS256, rsa3072 + " PS256": signer.PS256, p256 + " ES256": signer.ES256,
 	} {
 		arn, _, _ := strings.Cut(id, " ")
-		s, err := awskms.New(t.Context(), arn, alg, endpoint(url))
+		s, err := awskms.New(t.Context(), arn, alg, emulator(url))
 		if err != nil {
 			t.Fatalf("%s: %v", alg, err)
 		}
@@ -87,7 +96,7 @@ func TestAccAWSKMSMoto(t *testing.T) {
 		}
 	}
 	for arn, alg := range map[string]jose.SignatureAlgorithm{rsa2048: signer.RS256, p256: signer.PS256} {
-		if _, err := awskms.New(t.Context(), arn, alg, endpoint(url)); !errors.Is(err, signer.ErrKey) ||
+		if _, err := awskms.New(t.Context(), arn, alg, emulator(url)); !errors.Is(err, signer.ErrKey) ||
 			!strings.Contains(err.Error(), "awskms:"+arn) {
 			t.Errorf("%s for %s: %v", arn, alg, err)
 		}
