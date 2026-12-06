@@ -6,8 +6,9 @@ Status: Accepted
 
 infraweave offers Spacelift's capabilities as self-hosted software, with
 Spacelift as the reference foundation rather than an interface to copy.
-Spacelift exposes its capabilities through GraphQL: 285 queries and 380
-mutations on a single endpoint. Users reach that API through Spacelift's own
+Spacelift exposes its capabilities through GraphQL: 290 queries and 389
+mutations on a single endpoint, at the snapshot the reference pins
+([coverage](../../../api/reference/spacelift/coverage.md)). Users reach that API through Spacelift's own
 clients: spacectl, the official Terraform provider, and for Flows `flowctl`
 and `terraform-provider-flows`
 ([05](../reference/05-terraform-provider.md),
