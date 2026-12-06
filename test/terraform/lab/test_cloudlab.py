@@ -1241,6 +1241,46 @@ class CloudBatchTests(unittest.TestCase):
             self.assertTrue(cloud.down(directory)["passed"])
         self.assertFalse((directory / "clouds/azure/deployment/variables.tfvars.json").exists())
 
+    def test_aws_owner_search_reads_back_what_the_tag_search_still_lists(self):
+        arn = "arn:aws:{}:eu-west-1:123456789012:{}".format
+        listed = [arn("ecs", "cluster/iwlab-gone"), arn("ecs", "cluster/iwlab-live"),
+                  arn("ecs", "task-definition/iwlab-idp:1"), arn("kms", "key/pending"), arn("kms", "key/missing"),
+                  arn("ec2", "natgateway/nat-deleted"), arn("ec2", "vpc-endpoint/vpce-missing"),
+                  arn("ec2", "security-group-rule/sgr-missing"), arn("ec2", "vpc/vpc-live"),
+                  arn("s3", "bucket-without-a-type")]
+        workspace = Lab(self.root)
+        workspace.answer([
+            {"cli": "aws", "match": ["resourcegroupstaggingapi get-resources"],
+             "stdout": json.dumps({"ResourceTagMappingList": [{"ResourceARN": a} for a in listed]})},
+            {"cli": "aws", "match": ["describe-clusters", "iwlab-gone"],
+             "stdout": json.dumps({"clusters": [{"status": "INACTIVE"}]})},
+            {"cli": "aws", "match": ["describe-clusters", "iwlab-live"],
+             "stdout": json.dumps({"clusters": [{"status": "ACTIVE"}]})},
+            {"cli": "aws", "match": ["describe-task-definition"],
+             "stdout": json.dumps({"taskDefinition": {"status": "INACTIVE"}})},
+            {"cli": "aws", "match": ["describe-key", "key/pending"],
+             "stdout": json.dumps({"KeyMetadata": {"KeyState": "PendingDeletion"}})},
+            {"cli": "aws", "match": ["describe-key", "key/missing"], "exit": 254,
+             "stderr": "An error occurred (NotFoundException) when calling the DescribeKey operation"},
+            {"cli": "aws", "match": ["describe-nat-gateways"],
+             "stdout": json.dumps({"NatGateways": [{"State": "deleted"}]})},
+            {"cli": "aws", "match": ["describe-vpc-endpoints"], "exit": 254,
+             "stderr": "An error occurred (InvalidVpcEndpointId.NotFound)"},
+            {"cli": "aws", "match": ["describe-security-group-rules"], "exit": 254,
+             "stderr": "An error occurred (InvalidSecurityGroupRuleId.NotFound)"},
+        ])
+        with workspace.active():
+            self.assertEqual(cloud.owner_search("aws", IDS["aws"], "iw-lab-owner"),
+                             [arn("ecs", "cluster/iwlab-live"), arn("ec2", "vpc/vpc-live"),
+                              arn("s3", "bucket-without-a-type")])
+            workspace.answer([
+                {"cli": "aws", "match": ["resourcegroupstaggingapi get-resources"],
+                 "stdout": json.dumps({"ResourceTagMappingList": [{"ResourceARN": arn("kms", "key/refused")}]})},
+                {"cli": "aws", "match": ["describe-key"], "exit": 254, "stderr": "AccessDeniedException"},
+            ])
+            with self.assertRaisesRegex(cloud.Unavailable, "aws kms key readback was refused"):
+                cloud.owner_search("aws", IDS["aws"], "iw-lab-owner")
+
     def test_aks_readback_names_the_cluster_by_subscription_group_and_name(self):
         workspace = Lab(self.root)
         with workspace.active():
