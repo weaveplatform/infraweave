@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -471,8 +472,12 @@ func TestUnitAMountHoldsCopiesTheContainerCanRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	info, err := os.Stat(filepath.Join(mount, "server.pem"))
-	if err != nil || info.Mode().Perm() != 0o644 {
+	copied := filepath.Join(mount, "server.pem")
+	if raw, err := repofiles.Read(t, copied); err != nil || string(raw) != "key" {
+		t.Errorf("the copy holds %q, %v", raw, err)
+	}
+	// Windows keeps no group or other bits; a container mounts it as it is.
+	if info, err := os.Stat(copied); runtime.GOOS != "windows" && (err != nil || info.Mode().Perm() != 0o644) {
 		t.Errorf("the copy %v, %v", info, err)
 	}
 	if _, err := vcsplatform.Mounted(dir, nil); !errors.Is(err, vcsplatform.ErrContainer) {
