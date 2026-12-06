@@ -74,6 +74,10 @@ jobs:
       labs-any: ${{ steps.plan.outputs.labs-any }}
       runner-images: ${{ steps.plan.outputs.runner-images }}
       server-image: ${{ steps.plan.outputs.server-image }}
+      go-tests: ${{ steps.plan.outputs.go-tests }}
+      go-build: ${{ steps.plan.outputs.go-build }}
+      go-lint: ${{ steps.plan.outputs.go-lint }}
+      go-workers: ${{ steps.plan.outputs.go-workers }}
       image-matrix: ${{ steps.plan.outputs.image-matrix }}
     steps:
       - name: Harden Runner
@@ -150,6 +154,9 @@ jobs:
             echo "labs-any=$(any "$labs")"
             echo "runner-images=$runner"
             echo "server-image=$server"
+            for job in tests build lint workers; do
+              echo "go-$job=$(jq --arg j "$job" '.go[$j].selected' "$plan")"
+            done
             echo "image-matrix=$(python3 deploy/images/imagectl.py matrix)"
           } | tee -a "$GITHUB_OUTPUT"
           {
@@ -172,6 +179,7 @@ jobs:
             echo "| accept jobs | $(jq '.include | length' <<<"$accept") |"
             echo "| FIPS shards | $(jq '.include | length' <<<"$fips") |"
             echo "| lab suites | $(jq '.include | length' <<<"$labs") |"
+            jq -r '.go | to_entries[] | "| go \(.key) | \(if .value.selected then "selected" else "not selected: \(.value.reason)" end) |"' "$plan"
           } >> "$GITHUB_STEP_SUMMARY"
 
       # A changed runner image recipe must advance the image revision past
@@ -193,12 +201,14 @@ jobs:
           retention-days: 7
 
   # Every package on each system, on the cache restored from main, which
-  # replays the packages whose inputs did not change. The tests that run
-  # record each repository file they read outside their package, for the
-  # read map.
+  # replays the packages whose inputs did not change, when the plan selects
+  # the Go tests. The tests that run record each repository file they read
+  # outside their package, for the read map.
   # ref: docs/testing/unit.md
   unit:
     name: 'Unit tests (${{ matrix.os }})'
+    needs: [plan]
+    if: needs.plan.outputs.go-tests == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -425,6 +435,8 @@ jobs:
 
   native:
     name: accept-native
+    needs: [plan]
+    if: needs.plan.outputs.go-tests == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
@@ -979,6 +991,8 @@ jobs:
 
   lint:
     name: 'Lint (blocking)'
+    needs: [plan]
+    if: needs.plan.outputs.go-lint == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Harden Runner
@@ -1053,6 +1067,8 @@ jobs:
 
   vuln:
     name: 'govulncheck'
+    needs: [plan]
+    if: needs.plan.outputs.go-build == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Harden Runner
@@ -1082,6 +1098,8 @@ jobs:
 
   build:
     name: 'Cross-compile'
+    needs: [plan]
+    if: needs.plan.outputs.go-build == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Harden Runner
@@ -1628,10 +1646,15 @@ jobs:
   # The worker image and chart worker-artifacts.yml publishes, built from
   # this revision without pushing: the certified FIPS binaries, each
   # platform's image run under its own architecture (arm64 under QEMU), and
-  # the chart packaged with an image digest as its default and linted.
+  # the chart packaged with an image digest as its default and linted,
+  # when the plan selects the workers: a change under
+  # deploy/infraweave-image/ or deploy/helm/, to the base image lock, or
+  # to a package cmd/infraweave links.
   # ref: decision 0020
   worker-artifacts:
     name: 'Worker artifacts'
+    needs: [plan]
+    if: needs.plan.outputs.go-workers == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1743,7 +1766,9 @@ jobs:
           jq -e '
             (.plan.outputs // {}) as $p
             | {accept: $p["accept-any"], "lab-suite": $p["labs-any"],
-               parity: $p.everything, images: $p["runner-images"], "server-image": $p["server-image"]} as $selected
+               parity: $p.everything, images: $p["runner-images"], "server-image": $p["server-image"],
+               unit: $p["go-tests"], native: $p["go-tests"], build: $p["go-build"], vuln: $p["go-build"],
+               lint: $p["go-lint"], "worker-artifacts": $p["go-workers"]} as $selected
             | to_entries | all(.value.result == "success"
               or (.value.result == "skipped" and $selected[.key] == "false"))' \
             <<<"$NEEDS" >/dev/null || { echo "a gate job did not succeed"; exit 1; }

@@ -57,7 +57,9 @@ func TestUnitPlanExplain(t *testing.T) {
 			"      uses step package example.com/fixture/test/acceptance/steps/policies, which links example.com/fixture/internal/base\n" +
 			"        example.com/fixture/test/acceptance/steps/policies imports example.com/fixture/internal/store\n",
 		"server-image":    "image server-image\n  the server binary links example.com/fixture/internal/base\n",
-		"docs/diagrams/":  "docs/diagrams/: not selected\n",
+		"docs/diagrams/":  "go tests\n",
+		"tests":           "  package example.com/fixture/internal/docscheck reads docs/diagrams/flow.drawio.svg (recorded)\n",
+		"lint":            "go lint\n  changed internal/base/base.go\n",
 		"internal/lonely": "internal/lonely: not selected\n",
 	} {
 		out, err := runPlan(t, dir, "--base", base, "--maps", maps, "--explain", target)

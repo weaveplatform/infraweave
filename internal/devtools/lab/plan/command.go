@@ -67,15 +67,17 @@ func Default() Planner {
 func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "plan",
-		Short: "Print the features, suites, images and FIPS shards a change selects",
+		Short: "Print the features, suites, images, FIPS shards and Go jobs a change selects",
 		Long: "plan diffs the working tree, or --head, against the merge-base of HEAD and " + Mainline + ",\n" +
 			"or --base, and prints what the change selects, each entry with its reasons: the\n" +
 			"acceptance features by partition, the runner-local suites, the images, and\n" +
 			"whether the FIPS shards run, which a change to a package that imports crypto\n" +
-			"selects. Go packages are not in the plan: Go's test cache restored from main\n" +
-			"decides which of them run. It reads the selection maps of the base, or of the\n" +
-			"newest of its first parents that has them, to learn which packages each feature\n" +
-			"covers and which files the features' test binary reads.\n\n" +
+			"selects, and which Go jobs run: tests (unit and native), build (cross-compile\n" +
+			"and govulncheck), lint and workers (the worker image and chart), each when one\n" +
+			"of its inputs changed. Which packages the tests run again is not in the plan:\n" +
+			"Go's test cache restored from main decides that. It reads the selection maps of\n" +
+			"the base, or of the newest of its first parents that has them, to learn which\n" +
+			"packages each feature covers and which files each package's tests read.\n\n" +
 			"A change it cannot attribute selects everything rather than nothing, naming the\n" +
 			"rule: base or head that does not resolve, a path that forces everything (go.mod,\n" +
 			"the Makefile, the workflows, the suite files, the selector itself), a go list\n" +
@@ -83,7 +85,8 @@ func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.
 			"error: plan fails only outside a repository or when the suite files do not load.\n\n" +
 			"plan runs git and go list, and gh to fetch the maps unless --maps names them. It\n" +
 			"writes nothing and provisions nothing. --explain prints the chain of reasons for\n" +
-			"one feature, suite, image, the FIPS shards or a changed path instead of the plan.",
+			"one feature, suite, image, the FIPS shards, a Go job or a changed path instead\n" +
+			"of the plan.",
 		Example: "  # The plan for the working tree against origin/main, for a reader\n" +
 			"  infraweave-lab plan --format text\n\n" +
 			"  # Why does this change select the stack destroy feature?\n" +

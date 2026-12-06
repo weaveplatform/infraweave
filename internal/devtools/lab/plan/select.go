@@ -41,6 +41,22 @@ var runnerImagesIgnored = []string{
 	"deploy/images/images.lock.json", "deploy/images/upstream.json", "deploy/images/README.md", "deploy/images/IMPLEMENTATION.md",
 }
 
+// What the Go jobs read beyond the main module's packages.
+var (
+	// lintDirs are the lint job's other inputs: the depguard fixtures, a
+	// module of their own that make lint-fixtures lints, and the lab roots
+	// make labs-cloud and labs-vcs validate.
+	lintDirs = []string{"test/depguard", "test/terraform"}
+	// lintFiles pins the golangci-lint the lint job installs.
+	lintFiles = []string{".github/golangci-lint-version"}
+	// workerDirs hold the worker image's build tooling and Dockerfile, the
+	// server image's beside them, and the chart it packages.
+	workerDirs = []string{serverImageDir, "deploy/helm"}
+	// workerFiles are the runner image files the worker build reads: the
+	// lock of the base images and the tool that reads it.
+	workerFiles = []string{"deploy/images/images.lock.json", "deploy/images/imagectl.py"}
+)
+
 // cause is one reason an entry was selected, with what --explain prints
 // below it.
 type cause struct {
@@ -116,7 +132,11 @@ func choose(in input) *Plan {
 	p := &Plan{
 		Schema: Schema, Base: in.base, Head: in.head,
 		Features: FeaturesSection{Partitions: []Partition{}}, Suites: Section{Entries: []Entry{}},
-		Images: Section{Entries: []Entry{}}, FIPS: FIPS{Reasons: []string{}},
+		Images: Section{Entries: []Entry{}}, FIPS: Verdict{Reasons: []string{}},
+		Go: Go{
+			Tests: Verdict{Reasons: []string{}}, Build: Verdict{Reasons: []string{}},
+			Lint: Verdict{Reasons: []string{}}, Workers: Verdict{Reasons: []string{}},
+		},
 		causes: map[string][]cause{},
 	}
 	if in.maps != nil {
@@ -138,6 +158,7 @@ func choose(in input) *Plan {
 	s.suites()
 	s.images()
 	s.fips()
+	s.goJobs()
 	s.emptyReasons()
 	return p
 }
@@ -160,6 +181,9 @@ func (s *selected) everything() {
 	s.entry(&s.plan.Images, "image:", RunnerImages, []cause{c})
 	s.entry(&s.plan.Images, "image:", ServerImage, []cause{c})
 	s.selectFIPS([]cause{c})
+	for _, name := range GoJobs {
+		s.selectGo(name, []cause{c})
+	}
 }
 
 func (s *selected) entry(sec *Section, kind, name string, cs []cause) {
@@ -445,6 +469,55 @@ func (s *selected) fips() {
 	}
 }
 
+// selectGo selects the Go job named name for cs.
+func (s *selected) selectGo(name string, cs []cause) {
+	s.add(goPrefix+name, cs...)
+	v := s.plan.Go.Job(name)
+	v.Selected = true
+	v.Reasons = append(v.Reasons, reasons(cs)...)
+}
+
+// goJobs selects each Go job an input of which changed. The test jobs run
+// for a path in a package's directory, which its code, tests or testdata
+// hold, and for a path a package's recorded reads match; a package the
+// tree no longer has reads nothing. The build reads the packages' sources,
+// the lint every Go file, in the main module or not, and the worker build
+// the server binary's packages and its own tooling.
+func (s *selected) goJobs() {
+	var tests, build, lint, workers []cause
+	for _, f := range s.in.changed {
+		changed := cause{text: "changed " + f, files: []string{f}}
+		if pkg, source := s.in.graph.Owner(f); pkg != nil {
+			tests = append(tests, cause{text: "changed " + f + " in package " + pkg.ImportPath, files: []string{f}})
+			if source {
+				build = append(build, cause{text: "changed " + f + ", a source of package " + pkg.ImportPath, files: []string{f}})
+			}
+		}
+		if strings.HasSuffix(f, ".go") || slices.Contains(lintFiles, f) || slices.ContainsFunc(lintDirs, func(d string) bool { return under(f, d) }) {
+			lint = append(lint, changed)
+		}
+		if slices.Contains(workerFiles, f) || slices.ContainsFunc(workerDirs, func(d string) bool { return under(f, d) }) {
+			workers = append(workers, changed)
+		}
+	}
+	for _, dir := range slices.Sorted(maps.Keys(s.in.maps.Reads)) {
+		if pkg := s.in.graph.InDir(dir); pkg != nil {
+			tests = append(tests, s.read(dir, "package "+pkg.ImportPath+" ")...)
+		}
+	}
+	if bin := s.in.graph.InDir(serverBinaryDir); bin != nil {
+		if files, ok := s.src[bin.ImportPath]; ok {
+			workers = append(workers, cause{text: "the server binary " + bin.ImportPath + " changed", chain: []string{bin.ImportPath}, files: files})
+		}
+		workers = append(workers, s.linked(s.in.graph.Links(bin.ImportPath, false, nil), bin.ImportPath, "the server binary links ")...)
+	}
+	for name, cs := range map[string][]cause{GoTests: tests, GoBuild: build, GoLint: lint, GoWorkers: workers} {
+		if len(cs) > 0 {
+			s.selectGo(name, cs)
+		}
+	}
+}
+
 // emptyReasons explains each section that selected nothing. A change that
 // touches no path can still select a suite whose entry the map lacks.
 func (s *selected) emptyReasons() {
@@ -466,4 +539,13 @@ func (s *selected) emptyReasons() {
 		"no runner-local suite runs a selected feature, covers a changed package, or applies a changed root or platform")
 	set(len(s.plan.Images.Entries) == 0, &s.plan.Images.Reason,
 		fmt.Sprintf("no changed path is under %s or %s, or linked by the server binary", runnerImagesDir, serverImageDir))
+	set(!s.plan.Go.Tests.Selected, &s.plan.Go.Tests.Reason,
+		"no changed path is in a package's directory or read by a package's tests")
+	set(!s.plan.Go.Build.Selected, &s.plan.Go.Build.Reason,
+		"no changed path is a source of a package")
+	set(!s.plan.Go.Lint.Selected, &s.plan.Go.Lint.Reason,
+		fmt.Sprintf("no changed path is a Go file, under %s, or %s", strings.Join(lintDirs, " or "), strings.Join(lintFiles, ", ")))
+	set(!s.plan.Go.Workers.Selected, &s.plan.Go.Workers.Reason,
+		fmt.Sprintf("no changed path is under %s, is %s, or is linked by the server binary",
+			strings.Join(workerDirs, " or "), strings.Join(workerFiles, " or ")))
 }

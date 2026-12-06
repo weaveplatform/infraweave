@@ -21,6 +21,8 @@ import (
 type want struct {
 	features, suites, images []string
 	fips                     bool
+	// goJobs are the Go jobs selected, space separated, in GoJobs' order.
+	goJobs string
 }
 
 func (w want) check(t *testing.T, p *Plan) {
@@ -54,6 +56,19 @@ func (w want) check(t *testing.T, p *Plan) {
 	if (len(p.Features.Partitions) == 0) != (p.Features.Reason != "") {
 		t.Errorf("features have %d partitions and reason %q", len(p.Features.Partitions), p.Features.Reason)
 	}
+	var jobs []string
+	for _, name := range GoJobs {
+		v := p.Go.Job(name)
+		if v.Selected {
+			jobs = append(jobs, name)
+		}
+		if v.Selected != (len(v.Reasons) > 0) || v.Selected == (v.Reason != "") {
+			t.Errorf("go %s = %+v", name, *v)
+		}
+	}
+	if got := strings.Join(jobs, " "); got != w.goJobs {
+		t.Errorf("go jobs = %q; want %q", got, w.goJobs)
+	}
 }
 
 // Each change selects exactly the features that cover or use it, every
@@ -63,9 +78,12 @@ func (w want) check(t *testing.T, p *Plan) {
 // package's recorded reads select anything: Go's test cache reruns those.
 func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 	core := func(f string) string { return "core:features/" + f + ".feature" }
-	every := want{
-		features: []string{"terraform:features/stacks/create.feature", core("policies/check"), core("stacks/create")},
-		suites:   []string{"core", "kubernetes", "policies", "terraform"},
+	every := func(goJobs string) want {
+		return want{
+			features: []string{"terraform:features/stacks/create.feature", core("policies/check"), core("stacks/create")},
+			suites:   []string{"core", "kubernetes", "policies", "terraform"},
+			goJobs:   goJobs,
+		}
 	}
 	for name, c := range map[string]struct {
 		change func(t *testing.T, dir string)
@@ -73,27 +91,27 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 	}{
 		"leaf": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/leaf/leaf.go") },
-			want{images: []string{ServerImage}},
+			want{images: []string{ServerImage}, goJobs: "tests build lint workers"},
 		},
 		"widely imported": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/base/base.go") },
-			want{features: []string{core("policies/check")}, suites: []string{"core", "policies"}, images: []string{ServerImage}},
+			want{features: []string{core("policies/check")}, suites: []string{"core", "policies"}, images: []string{ServerImage}, goJobs: "tests build lint workers"},
 		},
 		"test file only": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/mid/mid_test.go") },
-			want{},
+			want{goJobs: "tests lint"},
 		},
 		"test helper": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/fixturetest/fixturetest.go") },
-			want{},
+			want{goJobs: "tests build lint"},
 		},
 		"testdata": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/leaf/testdata/input.txt") },
-			want{},
+			want{goJobs: "tests"},
 		},
 		"mapped non-Go file": {
 			func(t *testing.T, dir string) { edit(t, dir, "docs/data.json") },
-			want{},
+			want{goJobs: "tests"},
 		},
 		"unread path": {
 			func(t *testing.T, dir string) { edit(t, dir, "docs/guide.md") },
@@ -105,23 +123,23 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 		},
 		"diagram only": {
 			func(t *testing.T, dir string) { edit(t, dir, "docs/diagrams/flow.drawio.svg") },
-			want{},
+			want{goJobs: "tests"},
 		},
 		"added under a directory another package walks": {
 			func(t *testing.T, dir string) { write(t, dir, "docs/diagrams/new/sequence.drawio.svg", "<svg/>") },
-			want{},
+			want{goJobs: "tests"},
 		},
 		"read by the features' test binary": {
 			func(t *testing.T, dir string) { edit(t, dir, "docs/scenarios.json") },
-			every,
+			every("tests"),
 		},
 		"added under a directory the features' test binary walks": {
 			func(t *testing.T, dir string) { write(t, dir, "docs/scenarios/new.json", "{}\n") },
-			every,
+			every("tests"),
 		},
 		"added at the root": {
 			func(t *testing.T, dir string) { write(t, dir, "NOTES.md", "notes\n") },
-			every,
+			every("tests"),
 		},
 		"deleted at the root": {
 			func(t *testing.T, dir string) {
@@ -129,15 +147,15 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 					t.Fatal(err)
 				}
 			},
-			every,
+			every("tests"),
 		},
 		"renamed at the root": {
 			func(t *testing.T, dir string) { git(t, dir, "mv", "README.md", "README.txt") },
-			every,
+			every("tests"),
 		},
 		"moved from the root into a subdirectory": {
 			func(t *testing.T, dir string) { git(t, dir, "mv", "README.md", "docs/README.md") },
-			every,
+			every("tests"),
 		},
 		"edited at the root": {
 			func(t *testing.T, dir string) { edit(t, dir, "README.md") },
@@ -149,81 +167,81 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 		},
 		"OS-suffixed file": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/osfile/osfile_windows.go") },
-			want{},
+			want{goJobs: "tests build lint"},
 		},
 		"build-tagged file": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/osfile/osfile_fips.go") },
-			want{},
+			want{goJobs: "tests build lint"},
 		},
 		"OS-suffixed test": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/osfile/osfile_windows_test.go") },
-			want{},
+			want{goJobs: "tests lint"},
 		},
 		"native TestAcc package": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/store/store.go") },
-			want{features: []string{core("policies/check")}, suites: []string{"core", "policies"}},
+			want{features: []string{core("policies/check")}, suites: []string{"core", "policies"}, goJobs: "tests build lint"},
 		},
 		"package that imports crypto": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/seal/seal.go") },
-			want{fips: true},
+			want{fips: true, goJobs: "tests build lint"},
 		},
 		"test of a package that imports crypto": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/seal/seal_test.go") },
-			want{fips: true},
+			want{fips: true, goJobs: "tests lint"},
 		},
 		"end-to-end only": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/e2e/e2e.go") },
-			want{},
+			want{goJobs: "tests build lint"},
 		},
 		"covered by a lab feature only": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/lonely/lonely.go") },
-			want{},
+			want{goJobs: "tests build lint"},
 		},
 		"feature file": {
 			func(t *testing.T, dir string) { edit(t, dir, "test/acceptance/features/stacks/create.feature") },
-			want{features: []string{"terraform:features/stacks/create.feature", core("stacks/create")}, suites: []string{"core", "terraform"}},
+			want{features: []string{"terraform:features/stacks/create.feature", core("stacks/create")}, suites: []string{"core", "terraform"}, goJobs: "tests"},
 		},
 		"lab feature": {
 			func(t *testing.T, dir string) { edit(t, dir, "test/acceptance/features/kube/pods.feature") },
-			want{suites: []string{"kubernetes"}},
+			want{suites: []string{"kubernetes"}, goJobs: "tests"},
 		},
 		"outside feature": {
 			func(t *testing.T, dir string) { edit(t, dir, "test/acceptance/features/vcs/lab.feature") },
-			want{},
+			want{goJobs: "tests"},
 		},
 		"unmapped feature": {
 			func(t *testing.T, dir string) {
 				write(t, dir, "test/acceptance/features/new/unmapped.feature", "Feature: New\n\n  Scenario: new\n    Given it\n")
 			},
-			want{features: []string{core("new/unmapped")}, suites: []string{"core"}},
+			want{features: []string{core("new/unmapped")}, suites: []string{"core"}, goJobs: "tests"},
 		},
 		"step package": {
 			func(t *testing.T, dir string) { edit(t, dir, "test/acceptance/steps/stacks/stacks.go") },
-			want{features: []string{"terraform:features/stacks/create.feature", core("stacks/create")}, suites: []string{"core", "kubernetes", "terraform"}},
+			want{features: []string{"terraform:features/stacks/create.feature", core("stacks/create")}, suites: []string{"core", "kubernetes", "terraform"}, goJobs: "tests build lint"},
 		},
 		"package a step links": {
 			func(t *testing.T, dir string) { edit(t, dir, "pkg/sdk/sdk.go") },
-			want{features: []string{"terraform:features/stacks/create.feature", core("stacks/create")}, suites: []string{"core", "kubernetes", "terraform"}},
+			want{features: []string{"terraform:features/stacks/create.feature", core("stacks/create")}, suites: []string{"core", "kubernetes", "terraform"}, goJobs: "tests build lint"},
 		},
 		"harness": {
 			func(t *testing.T, dir string) { edit(t, dir, "test/acceptance/harness/harness.go") },
-			every,
+			every("tests build lint"),
 		},
 		"features' test binary": {
 			func(t *testing.T, dir string) { edit(t, dir, "test/acceptance/acceptance_test.go") },
-			every,
+			every("tests lint"),
 		},
 		"embedded file": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/web/static/app.css") },
-			want{suites: []string{"kubernetes"}, images: []string{ServerImage}},
+			want{suites: []string{"kubernetes"}, images: []string{ServerImage}, goJobs: "tests build workers"},
 		},
 		"runner-local root": {
 			func(t *testing.T, dir string) { edit(t, dir, "test/terraform/dockerservices/main.tf") },
-			want{suites: []string{"kubernetes", "policies"}},
+			want{suites: []string{"kubernetes", "policies"}, goJobs: "lint"},
 		},
 		"outside root": {
 			func(t *testing.T, dir string) { edit(t, dir, "test/terraform/vcs/github/main.tf") },
-			want{},
+			want{goJobs: "lint"},
 		},
 		"runner image": {
 			func(t *testing.T, dir string) { edit(t, dir, "deploy/images/runner-terraform/Dockerfile") },
@@ -235,21 +253,22 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 		},
 		"server image": {
 			func(t *testing.T, dir string) { edit(t, dir, "deploy/infraweave-image/server.Dockerfile") },
-			want{images: []string{ServerImage}},
+			want{images: []string{ServerImage}, goJobs: "workers"},
 		},
 		"server binary": {
 			func(t *testing.T, dir string) { edit(t, dir, "cmd/infraweave/main.go") },
-			want{suites: []string{"kubernetes"}, images: []string{ServerImage}},
+			want{suites: []string{"kubernetes"}, images: []string{ServerImage}, goJobs: "tests build lint workers"},
 		},
 		"deployed suite's platform package": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/devtools/lab/kubecluster/kubecluster.go") },
-			want{suites: []string{"kubernetes"}},
+			want{suites: []string{"kubernetes"}, goJobs: "tests build lint"},
 		},
 		"containers platform package": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/devtools/lab/containers/containers.go") },
 			want{
 				features: []string{"terraform:features/stacks/create.feature", core("policies/check"), core("stacks/create")},
 				suites:   []string{"core", "policies", "terraform"},
+				goJobs:   "tests build lint",
 			},
 		},
 		"deleted package file": {
@@ -258,7 +277,7 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 					t.Fatal(err)
 				}
 			},
-			want{},
+			want{goJobs: "tests build lint"},
 		},
 		"nothing": {
 			func(*testing.T, string) {},
@@ -448,8 +467,10 @@ func TestUnitPlanEverythingRules(t *testing.T) {
 			if got := names(p.Images.Entries); !slices.Equal(got, []string{RunnerImages, ServerImage}) {
 				t.Errorf("images %v", got)
 			}
-			if !p.FIPS.Selected || !slices.Equal(p.FIPS.Reasons, []string{"everything: " + c.rule}) || p.FIPS.Reason != "" {
-				t.Errorf("fips %+v", p.FIPS)
+			for name, v := range map[string]Verdict{"fips": p.FIPS, GoTests: p.Go.Tests, GoBuild: p.Go.Build, GoLint: p.Go.Lint, GoWorkers: p.Go.Workers} {
+				if !v.Selected || !slices.Equal(v.Reasons, []string{"everything: " + c.rule}) || v.Reason != "" {
+					t.Errorf("%s %+v", name, v)
+				}
 			}
 			if c.rule != RuleFeatures && len(featureNames(p.Features)) != 3 {
 				t.Errorf("features %v", featureNames(p.Features))
@@ -478,7 +499,7 @@ func TestUnitPlanDefaultBaseAndHead(t *testing.T) {
 	}
 	want{
 		features: []string{"terraform:features/stacks/create.feature", "core:features/stacks/create.feature"},
-		suites:   []string{"core", "terraform"}, images: []string{ServerImage},
+		suites:   []string{"core", "terraform"}, images: []string{ServerImage}, goJobs: "tests build lint workers",
 	}.check(t, p)
 	if p.Base != base || p.Head != head {
 		t.Errorf("base %s head %s; want %s %s", p.Base, p.Head, base, head)
@@ -511,7 +532,7 @@ func TestUnitPlanJSONAndText(t *testing.T) {
 	if err := json.Unmarshal(buf.Bytes(), &decoded); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"schema", "base", "head", "maps", "everything", "features", "suites", "images", "fips"} {
+	for _, key := range []string{"schema", "base", "head", "maps", "everything", "features", "suites", "images", "fips", "go"} {
 		if _, ok := decoded[key]; !ok {
 			t.Errorf("the JSON plan lacks %s:\n%s", key, buf.String())
 		}
@@ -528,6 +549,8 @@ func TestUnitPlanJSONAndText(t *testing.T) {
 		"features:\n  core:\n    features/policies/check.feature\n      - covers example.com/fixture/internal/store (recorded)\n",
 		"images:\n  nothing selected: no changed path is under deploy/images or deploy/infraweave-image",
 		"\nfips: not selected: no changed path is in a package that imports a crypto/... or golang.org/x/crypto/... package\n",
+		"\ngo:\n  tests: selected\n    - changed internal/store/store.go in package example.com/fixture/internal/store\n",
+		"  workers: not selected: no changed path is under deploy/infraweave-image or deploy/helm",
 	} {
 		if !strings.Contains(buf.String(), line) {
 			t.Errorf("the text plan lacks %q:\n%s", line, buf.String())
@@ -540,6 +563,7 @@ func TestUnitPlanJSONAndText(t *testing.T) {
 	}
 	for _, line := range []string{
 		"maps: none\n", "everything: maps (missing)\n", "\nfips: selected\n  - everything: maps\n",
+		"  lint: selected\n    - everything: maps\n",
 		"features:\n  nothing selected: the features could not be read",
 	} {
 		if !strings.Contains(buf.String(), line) {

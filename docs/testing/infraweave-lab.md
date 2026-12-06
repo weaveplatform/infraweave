@@ -302,9 +302,10 @@ keeps every shard, with no `features`; one that selects nothing prints
 
 Diffs the working tree, or `--head`, against the merge-base of `HEAD` and
 `origin/main`, or `--base`, and prints the features by partition, the
-runner-local suites, the images and whether FIPS is selected, each with
-its reasons. Go packages are not in the plan: Go's test cache restored
-from `main` decides which of them run. It reads the selection
+runner-local suites, the images, whether FIPS is selected and which Go
+jobs run (`tests`, `build`, `lint`, `workers`), each with its reasons.
+Which packages a Go test job runs again is not in the plan: Go's test
+cache restored from `main` decides that. It reads the selection
 maps (`reads.json`, `features.json`) recorded at the base, or at the
 newest of its first parents that has them and a coverage baseline, from
 the `selection-maps-<commit>` and `coverage-baseline-<commit>` artifacts
@@ -325,7 +326,7 @@ and writes nothing.
 | `--head` | `plan.head` | commit to plan, which must be the checked-out one; default the working tree |
 | `--maps` | `plan.maps` | directory of `reads.json` and `features.json`; default fetch the artifact |
 | `--format` | `plan.format` | `json` (default, schema 1, for CI) or `text` (for a reader) |
-| `--explain` | none | print the chain of reasons for one feature, suite, image, `fips` or path instead |
+| `--explain` | none | print the chain of reasons for one feature, suite, image, `fips`, Go job (`tests`, `build`, `lint`, `workers`) or path instead |
 
 The plan's JSON and the selection rules are in the
 [README's Selection section](README.md#selection).

@@ -68,7 +68,7 @@ func TestUnitMatrixKeepsWhatThePlanSelects(t *testing.T) {
 	}}
 	narrow := writePlan(t, plan.Plan{
 		Features: features,
-		FIPS:     plan.FIPS{Selected: true, Reasons: []string{"changed internal/x/x.go, whose package imports crypto/sha256"}},
+		FIPS:     plan.Verdict{Selected: true, Reasons: []string{"changed internal/x/x.go, whose package imports crypto/sha256"}},
 	})
 	out, errOut, code := run(t, "matrix", "--plan", narrow)
 	want := `{"include":[{"shard":"runs","partition":"runs","timeout":75,"features":"features/runs/r.feature"},` +
@@ -80,14 +80,14 @@ func TestUnitMatrixKeepsWhatThePlanSelects(t *testing.T) {
 	if !strings.HasPrefix(out, `{"include":[{"shard":"native","partition":"","timeout":75},{"shard":"runs"`) {
 		t.Errorf("matrix --fips --plan = %q", out)
 	}
-	noFIPS := writePlan(t, plan.Plan{Features: features, FIPS: plan.FIPS{Reasons: []string{}, Reason: "no crypto"}})
+	noFIPS := writePlan(t, plan.Plan{Features: features, FIPS: plan.Verdict{Reasons: []string{}, Reason: "no crypto"}})
 	if out, _, code := run(t, "matrix", "--fips", "--plan", noFIPS); code != 0 || out != `{"include":[]}`+"\n" {
 		t.Errorf("matrix --fips with FIPS not selected = %q (%d)", out, code)
 	}
 	if out, _, _ := run(t, "matrix", "--plan", noFIPS); out != want {
 		t.Errorf("matrix --plan without FIPS = %q", out)
 	}
-	none := writePlan(t, plan.Plan{FIPS: plan.FIPS{Selected: true, Reasons: []string{"changed"}}})
+	none := writePlan(t, plan.Plan{FIPS: plan.Verdict{Selected: true, Reasons: []string{"changed"}}})
 	if out, _, code := run(t, "matrix", "--plan", none); code != 0 || out != `{"include":[]}`+"\n" {
 		t.Errorf("matrix --plan of nothing = %q (%d)", out, code)
 	}
