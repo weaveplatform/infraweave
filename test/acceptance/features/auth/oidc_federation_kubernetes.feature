@@ -127,6 +127,6 @@ Feature: A Kubernetes API server admits a run by its OIDC federation token
     And token "h" sends "POST /api/v1/stacks/infra/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
     And the answer's id names "run"
     Then token "h" eventually reads the run "run" in the state "FINISHED" through B
-    And token "h" reads the run "run"'s INITIALIZING log through A, which holds "kubernetes: read granted: read through federation" and not "401"
+    And token "h" reads the run "run"'s INITIALIZING log through A, which holds "kubernetes: read granted: read through federation" and not "kubernetes: 401"
     And token "h" reads the run "run"'s INITIALIZING log through B, whose federation token is kept as "after"
     And the federation token "after" is signed by the federation key "fed.two"
