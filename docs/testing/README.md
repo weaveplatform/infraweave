@@ -116,8 +116,9 @@ the whole run, so CI never shuffles.
 **`infraweave-lab plan` decides the rest.** One selector reads the diff
 and prints one plan for what the cache cannot see: the feature files
 `TestAccFeatures` runs, grouped by partition, the suites, the images and
-FIPS. Each entry carries the reason it was selected. CI fans out from the
-plan, and a developer runs the same command locally.
+FIPS. It also decides whether each Go job runs at all. Each entry carries
+the reason it was selected. CI fans out from the plan, and a developer
+runs the same command locally.
 
 - **Base.** The plan diffs the pull request's head against its merge-base
   with `main`. It reads the maps recorded at that merge-base, or the
@@ -149,6 +150,19 @@ plan, and a developer runs the same command locally.
   `golang.org/x/crypto/...` package directly, or the build flags (the
   `Makefile`, the workflows). They then run the same selection as their
   non-FIPS jobs.
+- **Go jobs.** A Go job runs only when one of its inputs changed:
+  - `tests` (unit on every system, and native): a path in a package's
+    directory, or one a package's recorded reads match;
+  - `build` (cross-compile, govulncheck): a package's source;
+  - `lint`: a Go file, `test/depguard/`, `test/terraform/` or
+    `.github/golangci-lint-version`;
+  - `workers` (worker image and chart): `deploy/infraweave-image/`,
+    `deploy/helm/`, `deploy/images/images.lock.json` or `imagectl.py`, or
+    a package `cmd/infraweave` links.
+
+  Unit and native run together or not at all. When they run, they run
+  every package on the cache. A docs change that no test reads runs no Go
+  job.
 - **Non-Go files.** Tests read repository files only through
   `test/repofiles` (see [unit.md](unit.md#repository-reads)). A package
   whose tests read a changed file runs again through the cache. A file the
@@ -162,9 +176,9 @@ plan, and a developer runs the same command locally.
   `tools/infraweave-lab`), or the selection maps. Anything the plan
   cannot attribute also selects everything: a base or head that does not
   resolve, a `go list` failure, a feature it cannot parse or place.
-  Everything is every feature, every runner-local suite, every image and
-  FIPS, each with the rule as its reason; Go's cache still decides the
-  packages. None of these is an error exit.
+  Everything is every feature, every runner-local suite, every image,
+  FIPS and every Go job, each with the rule as its reason; Go's cache
+  still decides the packages. None of these is an error exit.
 
 The plan is JSON, `schema: 1`:
 
@@ -178,15 +192,22 @@ The plan is JSON, `schema: 1`:
   "features": {"partitions": [{"name": "core", "entries": [{"name": "features/<area>/<topic>.feature", "reasons": ["..."]}]}]},
   "suites": {"entries": [{"name": "policies", "reasons": ["runs selected feature features/..."]}]},
   "images": {"entries": [{"name": "server-image", "reasons": ["the server binary links ..."]}]},
-  "fips": {"selected": true, "reasons": ["changed internal/platform/crypt/kek/kek.go, whose package imports crypto/aes, crypto/cipher"]}
+  "fips": {"selected": true, "reasons": ["changed internal/platform/crypt/kek/kek.go, whose package imports crypto/aes, crypto/cipher"]},
+  "go": {
+    "tests": {"selected": true, "reasons": ["changed internal/platform/crypt/kek/kek.go in package .../kek"]},
+    "build": {"selected": true, "reasons": ["changed internal/platform/crypt/kek/kek.go, a source of package .../kek"]},
+    "lint": {"selected": true, "reasons": ["changed internal/platform/crypt/kek/kek.go"]},
+    "workers": {"selected": true, "reasons": ["the server binary links .../kek"]}
+  }
 }
 ```
 
 `everything` is `null` or `{"rule": "<base|head|path|go-list|features|maps>",
 "detail": "..."}`. Without FIPS, `fips` is `{"selected": false,
-"reasons": [], "reason": "..."}`. `--format text` prints the same, and
-`--explain <feature|suite|image|fips|path>` prints the chain of reasons
-behind an entry.
+"reasons": [], "reason": "..."}`, and so is each Go job it skips.
+`--format text` prints the same, and
+`--explain <feature|suite|image|fips|tests|build|lint|workers|path>`
+prints the chain of reasons behind an entry.
 The maps' formats are in [unit.md](unit.md#repository-reads) and
 [acceptance-process.md](acceptance-process.md#selection).
 
@@ -218,7 +239,9 @@ merge-base with `main`, uploads the plan as the `plan` artifact and hands
 each job its part:
 
 - `unit`, on three systems, and `native` run every package on the cache
-  restored from `main`;
+  restored from `main` when the plan selects the Go tests;
+- `lint`, `build` and `vuln`, and `worker-artifacts` run when the plan
+  selects `lint`, `build` and `workers`;
 - `accept` and `fips-tests` take the matrix
   `infraweave-lab matrix [--fips] --plan plan.json` prints;
 - `lab-suite` runs the plan's `policies` and `kubernetes` suites, and

@@ -1,10 +1,13 @@
 // Package plan is infraweave-lab plan: it reads a change and prints the
 // one plan that CI and developers run from, the acceptance features,
-// runner-local suites and images the change selects and whether the FIPS
-// shards run, each with its reasons, or everything with the rule that
-// forced it. Go packages are not in the plan: the unit and native runs
-// leave them to Go's test cache restored from main, which reruns a
-// package whose test binary, opened files or read environment changed.
+// runner-local suites and images the change selects, whether the FIPS
+// shards run and which Go jobs run, each with its reasons, or everything
+// with the rule that forced it. Which packages the unit and native runs
+// test again is not in the plan: Go's test cache restored from main
+// reruns a package whose test binary, opened files or read environment
+// changed. The plan decides only whether those runs start: a change to no
+// package's directory and to nothing a package's tests read starts
+// neither.
 //
 // The change is the diff from the merge-base of HEAD and origin/main, or
 // --base, to the working tree, or to --head when it is the checked-out
@@ -21,7 +24,7 @@
 // packages or reads a changed path; a feature the map lacks is selected
 // too, unless its scenarios all run in labs, which no pull request
 // partition's run records. The features' test binary is the one package whose recorded reads
-// the plan consults: a file it read, a path below a directory it walked,
+// select features: a file it read, a path below a directory it walked,
 // or, when it listed the root ("."), a path directly at the root that the
 // change adds or deletes, both sides of a rename included. Features are
 // grouped by the pull request partitions their scenarios run in. A suite
@@ -39,7 +42,13 @@
 // FIPS is selected when a changed path belongs to a package whose own code
 // or tests import crypto, crypto/..., golang.org/x/crypto or
 // golang.org/x/crypto/... directly; a dependency change reaches FIPS
-// through go.mod and go.sum, which select everything.
+// through go.mod and go.sum, which select everything. Each Go job runs
+// when an input of it changed: the tests for a path in a package's
+// directory or one a package of the tree read, as the read map records;
+// the build for a package's source; the lint for a Go file, the depguard
+// fixtures, a lab root or the pinned linter version; and the workers for
+// their build tooling, chart, base image lock or a package cmd/infraweave
+// links.
 //
 // Everything is selected, never as an error exit, when a path on the
 // closed list changes (go.mod, go.sum, the Makefile, the workflows, the
@@ -47,7 +56,7 @@
 // itself), the base or head does not resolve, go list fails, a feature
 // cannot be read or placed, or the maps are missing, of another schema,
 // undecodable or of two commits. Every section then lists all its entries,
-// and FIPS is selected.
+// and FIPS and every Go job are selected.
 //
 // # Input and output
 //

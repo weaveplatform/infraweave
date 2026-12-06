@@ -11,8 +11,10 @@ import (
 // place of setup-go's, which keys on go.sum and holds whatever the first
 // run of a go.sum wrote. The jobs that run go test first stamp each file
 // with its content's time, so Go's test cache replays every package whose
-// inputs did not change, on a pull request and on main alike; unit
-// and native then run every package whatever the plan selects.
+// inputs did not change, on a pull request and on main alike. unit and
+// native run under the plan's one Go tests verdict, together or not at
+// all, so a system's published cache is never packed from a part of its
+// jobs, and each runs every package when it runs.
 func TestUnitCIRunsEveryPackageOnMainsGoCache(t *testing.T) {
 	for _, file := range []string{
 		"quality-gate.yml", "nightly.yml", "vcs-lab.yml", "scim-compliance.yml", "objectstore-cloud.yml",
@@ -79,8 +81,8 @@ func TestUnitCIRunsEveryPackageOnMainsGoCache(t *testing.T) {
 		}
 	}
 	for _, name := range []string{"unit", "native"} {
-		if job := workflow.Jobs[name]; job.If != "" || len(job.Needs) != 0 {
-			t.Errorf("%s waits for the plan or runs under %q, though Go's cache selects its packages", name, job.If)
+		if job := workflow.Jobs[name]; job.If != "needs.plan.outputs.go-tests == 'true'" || !slices.Equal(job.Needs, []string{"plan"}) {
+			t.Errorf("%s runs under %q after %v, not under the plan's Go tests verdict", name, job.If, job.Needs)
 		}
 	}
 	if !slices.ContainsFunc(workflow.Jobs["unit"].Steps, func(step partitionStep) bool {

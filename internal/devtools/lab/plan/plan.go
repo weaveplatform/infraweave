@@ -33,10 +33,10 @@ const (
 )
 
 // Plan is what a change selects: the acceptance features, the
-// runner-local suites, the images and whether the FIPS shards run. Go
-// packages are not in it: Go's test cache restored from main decides
-// which of them run. Every section lists entries with the reasons each
-// was selected; an empty section says why it is empty.
+// runner-local suites, the images, whether the FIPS shards run and which
+// Go jobs run. Which packages a Go test job reruns is not in it: Go's test
+// cache restored from main decides that. Every section lists entries with
+// the reasons each was selected; an empty section says why it is empty.
 type Plan struct {
 	Schema int    `json:"schema"`
 	Base   string `json:"base"`
@@ -51,7 +51,8 @@ type Plan struct {
 	Features   FeaturesSection `json:"features"`
 	Suites     Section         `json:"suites"`
 	Images     Section         `json:"images"`
-	FIPS       FIPS            `json:"fips"`
+	FIPS       Verdict         `json:"fips"`
+	Go         Go              `json:"go"`
 
 	causes map[string][]cause
 }
@@ -88,17 +89,54 @@ type Partition struct {
 	Entries []Entry `json:"entries"`
 }
 
-// FIPS is whether the certified FIPS shards run, and why.
-type FIPS struct {
+// Verdict is whether a job runs, and why: the FIPS shards or a Go job.
+type Verdict struct {
 	Selected bool `json:"selected"`
-	// Reasons say why FIPS is selected; empty when it is not.
+	// Reasons say why the job is selected; empty when it is not.
 	Reasons []string `json:"reasons"`
-	// Reason says why FIPS is not selected.
+	// Reason says why the job is not selected.
 	Reason string `json:"reason,omitempty"`
 }
 
-// fipsKey is the FIPS verdict's key among the causes --explain reads.
-const fipsKey = "fips:shards"
+// Go is which Go jobs run. A job none of whose inputs changed is skipped:
+// the coverage baseline, the selection maps and the Go cache main
+// published stand in for its results.
+type Go struct {
+	// Tests are the unit tests on every system and the native suite, which
+	// run every package on Go's test cache or are skipped together, so a
+	// system's published cache is never packed from a part of its jobs.
+	Tests Verdict `json:"tests"`
+	// Build is the cross-compile of every cmd binary and govulncheck.
+	Build Verdict `json:"build"`
+	// Lint is golangci-lint, its fixtures, the signatures and the lab
+	// roots' terraform validate.
+	Lint Verdict `json:"lint"`
+	// Workers is the worker image and chart build.
+	Workers Verdict `json:"workers"`
+}
+
+// The Go jobs as --explain names them.
+const (
+	GoTests   = "tests"
+	GoBuild   = "build"
+	GoLint    = "lint"
+	GoWorkers = "workers"
+)
+
+// GoJobs are the Go jobs in the order the plan prints them.
+var GoJobs = []string{GoTests, GoBuild, GoLint, GoWorkers}
+
+// Job returns the verdict of the Go job named name, one of GoJobs.
+func (g *Go) Job(name string) *Verdict {
+	return map[string]*Verdict{GoTests: &g.Tests, GoBuild: &g.Build, GoLint: &g.Lint, GoWorkers: &g.Workers}[name]
+}
+
+// fipsKey is the FIPS verdict's key among the causes --explain reads, and
+// goPrefix the prefix of a Go job's.
+const (
+	fipsKey  = "fips:shards"
+	goPrefix = "go:"
+)
 
 // ErrRead is returned for a plan file that does not decode as schema 1.
 var ErrRead = errors.New("plan file")
@@ -157,13 +195,21 @@ func (p *Plan) WriteText(w io.Writer) error {
 	}
 	section("suites", p.Suites)
 	section("images", p.Images)
-	if p.FIPS.Selected {
-		b.WriteString("\nfips: selected\n")
-		for _, r := range p.FIPS.Reasons {
-			fmt.Fprintf(&b, "  - %s\n", r)
+	verdict := func(indent, name string, v Verdict) {
+		if !v.Selected {
+			fmt.Fprintf(&b, "%s%s: not selected: %s\n", indent, name, v.Reason)
+			return
 		}
-	} else {
-		fmt.Fprintf(&b, "\nfips: not selected: %s\n", p.FIPS.Reason)
+		fmt.Fprintf(&b, "%s%s: selected\n", indent, name)
+		for _, r := range v.Reasons {
+			fmt.Fprintf(&b, "%s  - %s\n", indent, r)
+		}
+	}
+	b.WriteString("\n")
+	verdict("", "fips", p.FIPS)
+	b.WriteString("\ngo:\n")
+	for _, name := range GoJobs {
+		verdict("  ", name, *p.Go.Job(name))
 	}
 	if _, err := io.WriteString(w, b.String()); err != nil {
 		return fmt.Errorf("print the plan: %w", err)

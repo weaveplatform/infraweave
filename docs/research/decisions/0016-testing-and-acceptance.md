@@ -45,7 +45,7 @@ The sections below apply them; a section cites a decision by its label.
 | D-A | A failed required check blocks a merge, with no exceptions. A red `main` is fixed before anything else merges. Pull requests merge by squash only. |
 | D-L | There is no merge queue. The ruleset requires a branch to be up to date with `main`, so a pull request's run tests exactly the tree that lands. That run is the only gating run. A push to `main` runs no tests: it publishes the landed run's selection maps, coverage baseline and Go caches, and checks the maps. |
 | D-P | Nothing reruns unchanged code on a schedule. A confirmed selection miss widens the plan's maps; it adds no rerun. The nightly keeps only what pull requests never run (the VCS providers, the newest tool releases and postgres-next), each only when something it covers changed. |
-| D-K | Every CI job restores Go's build and test cache from `main`, and `go test` skips any package whose code, files read and environment are unchanged. `infraweave-lab plan` covers only what the cache cannot see: feature scenarios, suites, images and FIPS. |
+| D-K | Every CI job restores Go's build and test cache from `main`, and `go test` skips any package whose code, files read and environment are unchanged. `infraweave-lab plan` covers what the cache cannot see: feature scenarios, suites, images and FIPS. It also decides whether each Go job runs at all. A Go job none of whose inputs changed is skipped, and `main`'s baseline, maps and cache stand in for it. |
 | D-M | The coverage gate (95% in total, 90% per package) runs on every pull request. It merges the coverage of what the run ran with `main`'s baseline for everything it skipped. |
 | D-N | The FIPS shards run only when a change touches `go.mod` or `go.sum`, a package that imports a cryptographic package, or the build flags. |
 | D-O | The Windows and macOS unit jobs run the same packages as Linux, each on its own system's cache from `main`. |
@@ -610,6 +610,24 @@ inputs did not change is not run again.
   last commit that changed it, a squash merge would give every file it
   changed a time the cache published from the pull request's run does not
   hold.
+- **Go jobs the change cannot reach are skipped (D-K).** The plan gives
+  each Go job a verdict with its reasons:
+  - `tests` (unit on three systems and native): a path in a package's
+    directory, or one a package's recorded reads match;
+  - `build` (the cross-compile and govulncheck): a package's source;
+  - `lint` (golangci-lint, its fixtures, the signatures and the lab
+    roots' validation): a Go file, `test/depguard/`, `test/terraform/` or
+    the pinned linter version;
+  - `workers` (the worker image and chart): `deploy/infraweave-image/`,
+    `deploy/helm/`, the base image lock, or a package `cmd/infraweave`
+    links.
+
+  A job with nothing selected is skipped. Unit and native run together or
+  not at all, so a system's published cache is never packed from only
+  some of its jobs. When they run, they run every package, and Go's
+  cache decides which run again. When they are skipped, `main`'s
+  coverage baseline and read map stand in for them. A docs change that
+  no test reads runs no Go job.
 - **One selector for the rest (D4).** `infraweave-lab plan` covers what
   the cache cannot see: the feature files `TestAccFeatures` runs, the
   suites, the images and FIPS. It diffs the pull request's head against
@@ -683,10 +701,10 @@ What runs where and when, scenario by scenario, is in
 
 | Job | Runner | Runs | Pull request | Required |
 |---|---|---|---|---|
-| `plan` | `ubuntu-latest` | `infraweave-lab plan --head <merge commit>`: the features, suites, images and FIPS the change selects | always | yes |
-| `unit` | `ubuntu-latest`, `macos-latest`, `windows-latest` | `make test` on the system's cache from `main` | every package; the cache skips the unchanged | yes |
+| `plan` | `ubuntu-latest` | `infraweave-lab plan --head <merge commit>`: the features, suites, images, FIPS and Go jobs the change selects | always | yes |
+| `unit` | `ubuntu-latest`, `macos-latest`, `windows-latest` | `make test` on the system's cache from `main` | every package when the plan selects the Go tests; the cache skips the unchanged | yes |
 | `accept-<partition>` | `ubuntu-latest` | `infraweave-lab run <partition>` for `core`, `identity`, `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials`, `runs` and `integrations` | selected features | yes |
-| `accept-native` | `ubuntu-latest` | `infraweave-lab run native`, a suite of kind `packages`: every `TestAcc` but `TestAccFeatures`, captures and contract suites included, on the cache | every package; the cache skips the unchanged | yes |
+| `accept-native` | `ubuntu-latest` | `infraweave-lab run native`, a suite of kind `packages`: every `TestAcc` but `TestAccFeatures`, captures and contract suites included, on the cache | every package when the plan selects the Go tests; the cache skips the unchanged | yes |
 | `lab-suite` | `ubuntu-latest` | `infraweave-lab run policies` on `dockerservices` and `run kubernetes` on `kubecluster`: `TestE2EFeatures` against servers from the build | when selected | yes |
 | `deployed` | `ubuntu-latest` | `infraweave-lab run deployed`: `TestE2EFeatures` runs the `@target:deployed` features against the server image on `dockerservices` | when selected | yes |
 | `provider-parity` | `ubuntu-latest` | `specref provider-parity` and `TestAccProvider`; the job joins the gate when the provider exists in `weaveplatform/terraform-provider-infraweave` ([0001](0001-rest-first-spacelift-surface.md)) | when selected | yes |
