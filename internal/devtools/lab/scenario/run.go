@@ -137,16 +137,22 @@ func (l Lab) scenarios(ctx context.Context, p platform.Platform, j journal.Deplo
 		return err
 	}
 	result.Census = c.Record()
-	if !inv.Record {
-		return nil
-	}
 	file := filepath.Join(o.Directory, selection.FeaturesFile)
 	r := featuremap.Recorder{Commands: l.Commands, Go: l.Go, Dir: o.Root}
-	m, err := r.Record(ctx, inv.Cover, result.Revision, file)
-	if err != nil {
-		return err //nolint:wrapcheck // featuremap names the map
+	switch {
+	case inv.Record:
+		m, err := r.Record(ctx, inv.Cover, result.Revision, file)
+		if err != nil {
+			return err //nolint:wrapcheck // featuremap names the map
+		}
+		l.line(o.Suite.Name, fmt.Sprintf("recorded %d features in %s", len(m.Features), file))
+	case inv.RecordSuite:
+		m, err := r.RecordSuite(ctx, inv.Cover, o.Suite.Name, result.Revision, file)
+		if err != nil {
+			return err //nolint:wrapcheck // featuremap names the map
+		}
+		l.line(o.Suite.Name, fmt.Sprintf("recorded suite %s covering %d packages in %s", o.Suite.Name, len(m.Suites[o.Suite.Name].Packages), file))
 	}
-	l.line(o.Suite.Name, fmt.Sprintf("recorded %d features in %s", len(m.Features), file))
 	return nil
 }
 

@@ -619,7 +619,10 @@ inputs did not change is not run again.
   feature covers. A changed package selects those features, and a changed
   feature file or step package selects its own. Selected features run in
   their partitions' jobs, and a partition with nothing selected does not
-  start.
+  start. Coverage is recorded at the grain the platform can attribute:
+  per feature on `containers`, whose servers are the harness's
+  subprocesses, and per suite on a deployment. A feature whose scenarios
+  all run in labs has no entry.
 - **Other files (D6, D9).** Tests read repository files only through
   `test/repofiles`, which records each read; forbidigo rejects
   `os.ReadFile`, `os.Open` and `os.DirFS` in test code. A package whose
@@ -628,9 +631,13 @@ inputs did not change is not run again.
   records. A diagram-only change reruns docscheck, whose tests read the
   diagrams. A path nothing reads selects nothing.
 - **Suites.** A suite whose platform runs on the runner is selected when
-  it runs a selected feature, or when its suite file, a listed root or its
-  platform package changes. A suite that needs outside infrastructure is
-  never selected.
+  it runs a selected feature, or when its suite file, a listed root, or
+  its platform package or a package that one links changes. A suite on
+  `dockerservices` or `kubecluster` records its whole run's coverage as
+  its own entry, and is also selected when that entry covers a changed
+  package or the map has none: the gate runs a suite whole, so a finer
+  grain would select nothing less. A suite that needs outside
+  infrastructure is never selected.
 - **FIPS (D-N).** The FIPS shards run only when a change touches `go.mod`
   or `go.sum`, a package that imports a `crypto/...` or
   `golang.org/x/crypto/...` package directly, or the build flags (the

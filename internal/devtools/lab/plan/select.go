@@ -32,6 +32,9 @@ const (
 	serverImageDir = "deploy/infraweave-image"
 	// serverBinaryDir is the package the server image ships.
 	serverBinaryDir = "cmd/infraweave"
+	// platformsDir holds each platform's package, named for the platform,
+	// which infraweave-lab runs a suite through.
+	platformsDir = "internal/devtools/lab"
 )
 
 var runnerImagesIgnored = []string{
@@ -92,6 +95,8 @@ type selected struct {
 	srcPkgs []string
 	// featured are the selected features, by path.
 	featured map[string]bool
+	// platforms caches platformCauses.
+	platforms map[suite.Platform][]cause
 }
 
 func (s *selected) add(key string, cs ...cause) {
@@ -117,7 +122,10 @@ func choose(in input) *Plan {
 	if in.maps != nil {
 		p.Maps = &in.maps.Commit
 	}
-	s := &selected{in: in, plan: p, src: map[string][]string{}, own: map[string][]string{}, featured: map[string]bool{}}
+	s := &selected{
+		in: in, plan: p, src: map[string][]string{}, own: map[string][]string{},
+		featured: map[string]bool{}, platforms: map[suite.Platform][]cause{},
+	}
 	for _, rule := range []*Everything{in.revision, pathRule(in.changed), in.goList, in.featErr, in.mapsErr} {
 		if rule != nil {
 			p.Everything = rule
@@ -265,8 +273,11 @@ func (s *selected) selectFeatures() {
 		if slices.Contains(s.in.changed, f.repoPath()) {
 			cs = append(cs, cause{text: "changed " + f.repoPath(), files: []string{f.repoPath()}})
 		}
+		// A feature whose scenarios all run in labs has no entry: only a
+		// pull request partition's run records features, and the suite
+		// that runs it in the gate records its own entry.
 		mf, ok := m.Features[f.path]
-		if !ok {
+		if !ok && len(f.pullRequestPartitions(s.in.catalog.Partitions())) > 0 {
 			cs = append(cs, cause{text: "absent from the feature map recorded at " + m.Commit})
 		}
 		for _, c := range mf.Packages {
@@ -290,6 +301,7 @@ func (s *selected) selectFeatures() {
 			}
 		}
 		cs = append(cs, runner...)
+		cs = append(cs, s.containersPlatform(f)...)
 		if len(cs) > 0 {
 			s.featured[f.path] = true
 			s.featureEntry(f, cs)
@@ -297,8 +309,56 @@ func (s *selected) selectFeatures() {
 	}
 }
 
-// suites selects each runner-local suite that runs a selected feature or
-// applies a changed Terraform root.
+// containersPlatform is a cause for each changed package the containers
+// platform's package is or links, through each suite on that platform
+// that runs f: the partitions' jobs, which run f's suite, are what select
+// a containers suite.
+func (s *selected) containersPlatform(f feature) []cause {
+	var cs []cause
+	for _, st := range s.in.catalog.Suites() {
+		if st.Platform != suite.PlatformContainers || st.Kind == suite.KindPackages {
+			continue
+		}
+		if runs, _ := f.runs(st, s.in.catalog.Partitions()); !runs {
+			continue
+		}
+		for _, c := range s.platformCauses(st.Platform) {
+			c.text = "suite " + st.Name + " runs it, and " + c.text
+			cs = append(cs, c)
+		}
+	}
+	return cs
+}
+
+// platformCauses is a cause for each changed package that platform p's
+// package is or links.
+func (s *selected) platformCauses(p suite.Platform) []cause {
+	if cs, ok := s.platforms[p]; ok {
+		return cs
+	}
+	var cs []cause
+	if pkg := s.in.graph.InDir(path.Join(platformsDir, string(p))); pkg != nil {
+		if files, ok := s.src[pkg.ImportPath]; ok {
+			cs = append(cs, cause{text: "the platform package " + pkg.ImportPath + " changed", chain: []string{pkg.ImportPath}, files: files})
+		}
+		cs = append(cs, s.linked(s.in.graph.Links(pkg.ImportPath, false, nil), pkg.ImportPath, "the platform package "+pkg.ImportPath+" links ")...)
+	}
+	s.platforms[p] = cs
+	return cs
+}
+
+// RecordsSuite reports whether st records its own entry in the feature
+// map: a features suite that runs on the runner against a deployment,
+// whose servers are not the harness's subprocesses, so its run's coverage
+// has no feature. Every other features suite's features are recorded.
+func RecordsSuite(st suite.Suite) bool {
+	return st.Kind != suite.KindPackages && st.Platform.RunnerLocal() && st.Platform != suite.PlatformContainers
+}
+
+// suites selects each runner-local suite that runs a selected feature,
+// applies a changed Terraform root or runs on a platform whose package is
+// or links a changed package, and each that records its own entry when
+// the entry covers a changed package or the map has none.
 func (s *selected) suites() {
 	p := s.in.catalog.Partitions()
 	for _, st := range s.in.catalog.Suites() {
@@ -306,6 +366,17 @@ func (s *selected) suites() {
 			continue
 		}
 		var cs []cause
+		if RecordsSuite(st) {
+			e, ok := s.in.maps.Suites[st.Name]
+			if !ok {
+				cs = append(cs, cause{text: "absent from the suite map recorded at " + s.in.maps.Commit})
+			}
+			for _, c := range e.Packages {
+				if files, ok := s.src[c]; ok {
+					cs = append(cs, cause{text: "covers " + c + " (recorded)", chain: []string{c}, files: files})
+				}
+			}
+		}
 		for _, f := range s.in.features {
 			if !s.featured[f.path] {
 				continue
@@ -320,6 +391,9 @@ func (s *selected) suites() {
 					cs = append(cs, cause{text: "changed " + f + " in root " + r, files: []string{f}})
 				}
 			}
+		}
+		if st.Kind != suite.KindPackages && st.Platform != suite.PlatformContainers {
+			cs = append(cs, s.platformCauses(st.Platform)...)
 		}
 		if len(cs) > 0 {
 			s.entry(&s.plan.Suites, "suite:", st.Name, cs)
@@ -371,14 +445,16 @@ func (s *selected) fips() {
 	}
 }
 
+// emptyReasons explains each section that selected nothing. A change that
+// touches no path can still select a suite whose entry the map lacks.
 func (s *selected) emptyReasons() {
-	if len(s.in.changed) == 0 {
-		const none = "the change touches no path"
-		s.plan.Features.Reason, s.plan.Suites.Reason, s.plan.Images.Reason, s.plan.FIPS.Reason = none, none, none, none
-		return
-	}
+	none := len(s.in.changed) == 0
 	set := func(empty bool, reason *string, text string) {
-		if empty {
+		switch {
+		case !empty:
+		case none:
+			*reason = "the change touches no path"
+		default:
 			*reason = text
 		}
 	}
@@ -387,7 +463,7 @@ func (s *selected) emptyReasons() {
 	set(len(s.plan.Features.Partitions) == 0, &s.plan.Features.Reason,
 		"no changed path is a feature or is covered or linked by one in a pull request partition")
 	set(len(s.plan.Suites.Entries) == 0, &s.plan.Suites.Reason,
-		"no runner-local suite runs a selected feature or applies a changed root")
+		"no runner-local suite runs a selected feature, covers a changed package, or applies a changed root or platform")
 	set(len(s.plan.Images.Entries) == 0, &s.plan.Images.Reason,
 		fmt.Sprintf("no changed path is under %s or %s, or linked by the server binary", runnerImagesDir, serverImageDir))
 }

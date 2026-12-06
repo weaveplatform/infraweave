@@ -575,7 +575,9 @@ jobs:
       # FIPS stays out of the job's environment, which Terraform inherits:
       # it authenticates provider releases with OpenPGP, whose key IDs need
       # SHA-1. --fips builds and runs the server under acceptance with the
-      # certified module.
+      # certified module. --record-features writes the suite's entry in the
+      # feature map: its deployment's servers are not the harness's
+      # subprocesses, so the run's coverage has no feature.
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/infraweave-lab" ./tools/infraweave-lab
       - name: Prove the cluster's ownership and readiness failure controls
@@ -585,7 +587,7 @@ jobs:
         id: suite
         env:
           SUITE: ${{ matrix.suite }}
-        run: '"$RUNNER_TEMP/infraweave-lab" run "$SUITE" --fips --directory "$RUNNER_TEMP/infraweave-lab-$SUITE"'
+        run: '"$RUNNER_TEMP/infraweave-lab" run "$SUITE" --fips --record-features --directory "$RUNNER_TEMP/infraweave-lab-$SUITE"'
       # A run and the controls remove what they provision on every exit
       # they handle; this removes what a cancelled job left.
       - name: Verify Terraform cleanup even after interruption
@@ -620,6 +622,14 @@ jobs:
           name: cover-lab-${{ matrix.suite }}
           path: ${{ runner.temp }}/infraweave-lab-${{ matrix.suite }}/coverage
           include-hidden-files: true
+          retention-days: 7
+      - name: Upload the suite's feature map
+        if: steps.suite.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: features-lab-${{ matrix.suite }}
+          path: ${{ runner.temp }}/infraweave-lab-${{ matrix.suite }}/features.json
+          if-no-files-found: error
           retention-days: 7
 
   # Each complete suite has its own package deadline and runner. The stable
@@ -1209,7 +1219,7 @@ jobs:
   # ref: docs/testing/unit.md
   maps:
     name: selection maps
-    needs: [plan, unit, native, accept]
+    needs: [plan, unit, native, accept, lab-suite]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10

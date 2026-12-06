@@ -111,8 +111,9 @@ type Options struct {
 	Manifest string
 	// Environ is the environment infraweave-lab was started with.
 	Environ []string
-	// RecordFeatures records each feature's coverage apart and writes the
-	// run's feature map into Directory.
+	// RecordFeatures writes the run's feature map into Directory: each
+	// feature's coverage apart on platform containers, the whole run's as
+	// the suite's entry on any other.
 	RecordFeatures bool
 	// All runs a suite of kind packages with Go's test cache off and its
 	// tests shuffled; a features suite always runs with -count=1.
@@ -149,8 +150,9 @@ type Invocation struct {
 	// Lab is set for a run against a lab platform's deployment: the
 	// command and variables of cloudlab.py run.
 	Lab bool
-	// Record is set when the run records each feature's coverage apart.
-	Record bool
+	// Record is set when the run records each feature's coverage apart;
+	// RecordSuite when it records the whole run's as the suite's entry.
+	Record, RecordSuite bool
 }
 
 // owned are the variables a run sets itself; Environ's values are dropped.
@@ -199,13 +201,13 @@ func Build(o Options) (Invocation, error) {
 	if inv.Lab || !slices.Equal(features, []string{DefaultFeatures}) {
 		set[EnvFeatures] = strings.Join(features, FeatureSeparator)
 	}
-	if o.RecordFeatures {
+	switch {
+	case !o.RecordFeatures:
+	case inv.Lab:
 		// A lab deployment's servers are not the harness's subprocesses,
-		// so only a run on platform containers can attribute coverage.
-		if inv.Lab {
-			return Invocation{}, fmt.Errorf("%w: suite %s on platform %s cannot record features; only platform %s runs the servers as the harness's subprocesses",
-				ErrOptions, o.Suite.Name, o.Platform, suite.PlatformContainers)
-		}
+		// so the run's coverage has no feature: it is the suite's.
+		inv.RecordSuite = true
+	default:
 		inv.Record = true
 		set[EnvFeatureCoverage] = "1"
 	}

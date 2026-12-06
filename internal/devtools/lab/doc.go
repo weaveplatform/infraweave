@@ -21,12 +21,14 @@
 //     kind packages, over every package on Go's test cache; --plan keeps
 //     what a plan selects, --features runs exactly the listed feature
 //     files, --tags narrows the scenarios, --record-features writes the
-//     run's feature map, features.json, into the run directory (the
-//     subpackage featuremap), and --fips and --stress set what the
+//     run's feature map, features.json, into the run directory, per
+//     feature on containers and per suite elsewhere (the subpackage
+//     featuremap), and --fips and --stress set what the
 //     Makefile sets (the subpackage scenario);
 //   - maps features -o features.json [--base <directory>] <fragment>...
-//     joins the partitions' recorded feature maps into one, with main's
-//     entries for the features the run skipped, and maps reads -o
+//     joins the partitions' and suites' recorded feature maps into one,
+//     with main's entries for the features and suites the run skipped,
+//     and maps reads -o
 //     reads.json --commit <commit> [--base <directory>] <directory>
 //     merges the reads recorded runs wrote into the read map, with an
 //     entry for every tested package; maps fetch -o <directory> <commit>

@@ -43,8 +43,9 @@ type RunSettings struct {
 	// selects in the suite's partition, and a suite on any platform but
 	// containers only when it lists it.
 	Plan string `mapstructure:"plan"`
-	// RecordFeatures records each feature's coverage apart and writes the
-	// run's feature map, features.json, into the run directory.
+	// RecordFeatures writes the run's feature map, features.json, into the
+	// run directory: each feature's coverage apart on platform containers,
+	// the whole run's as the suite's entry on any other.
 	RecordFeatures bool `mapstructure:"record-features"`
 	// All runs the native suite with Go's test cache off and its tests
 	// shuffled.
@@ -132,9 +133,10 @@ func newRun(t tools) *cobra.Command {
 			"features the plan selects in its partition; any other suite runs only when the\n" +
 			"plan lists it, over those features or, without any, whole. A suite with nothing\n" +
 			"selected prints \"nothing selected\" and exits 0; the native suite always runs.\n" +
-			"--record-features gives each feature its own GOCOVERDIR, writes the feature map,\n" +
-			"features.json, into the run directory, and keeps each feature's GOCOVERDIR below\n" +
-			"cover/accept for the coverage baseline.\n" +
+			"--record-features writes the feature map, features.json, into the run directory.\n" +
+			"On platform containers it gives each feature its own GOCOVERDIR, kept below\n" +
+			"cover/accept for the coverage baseline; on any other platform, whose servers are\n" +
+			"not the harness's subprocesses, the whole run's coverage is the suite's entry.\n" +
 			"--all runs the native suite with Go's test cache off and its tests shuffled, as\n" +
 			"make accept ALL=1 and make gate do; a features suite always runs uncached.\n\n" +
 			"A features run passes only when at least one scenario ran and every step passed,\n" +
@@ -203,12 +205,14 @@ func newRun(t tools) *cobra.Command {
 		"Default: none; the suite runs whole.\n"+
 		"When: to run only what a change selects.")
 	cmd.Flags().Bool("record-features", false, "")
-	setting("record-features", "Give each feature its own GOCOVERDIR and write features.json, the feature map,\n"+
-		"into the run directory; the GOCOVERDIRs stay below cover/accept.\n"+
+	setting("record-features", "Write features.json, the feature map, into the run directory: on platform\n"+
+		"containers each feature's coverage, from its own GOCOVERDIR below cover/accept;\n"+
+		"on any other platform the whole run's, as the suite's entry.\n"+
 		"Values: true or false. A working tree with uncommitted changes is refused,\n"+
 		"because the map is keyed by the commit.\n"+
 		"Default: false.\n"+
-		"When: in every pull request's accept jobs, whose maps the next plans read.")
+		"When: in every pull request's accept and lab-suite jobs, whose maps the next\n"+
+		"plans read.")
 	cmd.Flags().Bool("all", false, "")
 	setting("all", "Turn Go's test cache off and shuffle the native suite's tests: -count=1\n"+
 		"-shuffle=on. A features suite always runs uncached, so it refuses --all.\n"+
