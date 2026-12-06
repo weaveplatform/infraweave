@@ -8,7 +8,8 @@ terraform-provider-spacelift v1.57.0; for Flows, flowctl `96bdd03303a6` (read
 
 Research baseline: **2026-10-28**; flowctl re-read 2026-11-04.
 
-How `internal/devtools/specref` turns each of Spacelift's 665 root fields into a
+How `internal/devtools/specref` turns each of Spacelift's 679 root fields, at
+the pinned snapshot ([coverage](../../../api/reference/spacelift/coverage.md)), into a
 resource-oriented route, and how `rest-mapping.yaml` handles the fields that
 no rule can infer. Flows has no GraphQL API, so its reference is projected
 from RPC paths by the rules of [Flows: RPC to REST](#flows-rpc-to-rest).

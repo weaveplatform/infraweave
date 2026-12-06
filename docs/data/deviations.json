@@ -4,7 +4,7 @@
     {
       "id": "DV-001",
       "group": "API surface: decisions 0001 and 0003",
-      "spacelift": "One GraphQL endpoint with 285 queries and 380 mutations ([report 02](../research/reference/02-graphql-to-rest-mapping.md))",
+      "spacelift": "One GraphQL endpoint with 290 queries and 389 mutations ([report 02](../research/reference/02-graphql-to-rest-mapping.md))",
       "infraweave": "REST over JSON described by OpenAPI 3 (`api/api.openapi.yaml`, Deploy and Flows in one document); no GraphQL endpoint and no GraphQL facade. The reference spec projects every root field to a route, and the served spec is scaffolded from it family by family",
       "why": "Standard HTTP status codes, caching, per-route authorization and rate limits; the chi and oapi-codegen toolchain; Spacelift's clients use fixed selections, so GraphQL's client-shaped queries buy nothing",
       "impact": "spacectl, `terraform-provider-spacelift`, the Bruno collection and direct GraphQL callers cannot talk to infraweave; a port changes transport, paths and bodies. Migration from Spacelift is a data import",
