@@ -1,13 +1,14 @@
 package misses
 
 import (
-	"bufio"
-	"bytes"
+	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -16,74 +17,279 @@ import (
 	"strings"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 )
 
-// The kinds of failure a report lists.
+// The files a job's results hold: a features run's cucumber report and
+// infraweave-lab run's result record, which names the suite.
 const (
-	KindPackage = "package"
-	KindFeature = "feature"
+	CucumberFile = "cucumber.json"
+	ResultFile   = "result.json"
 )
 
-// CucumberFile is the name of a features run's report among the results.
-const CucumberFile = "cucumber.json"
+// What a failed feature did when it ran again on the base.
+const (
+	BaseFailed   = "failed"
+	BasePassed   = "passed"
+	BaseNotRerun = "not rerun"
+)
 
-// ErrInput is returned for plans or results the report cannot read.
+// Schema is the format of the misses file Output writes.
+const Schema = 1
+
+// ErrInput is returned for results, maps or a misses file the report
+// cannot read.
 var ErrInput = errors.New("miss report")
 
-// Failure is one package or feature that failed in the queue's run.
+// Git runs git with args in the repository and returns its standard
+// output.
+type Git func(ctx context.Context, args ...string) (string, error)
+
+// Failure is a feature that failed in a pull request's run.
 type Failure struct {
-	Kind string `json:"kind"`
-	// Name is an import path, or a feature path relative to
-	// test/acceptance.
-	Name string `json:"name"`
+	// Feature is the feature file, relative to test/acceptance.
+	Feature string `json:"feature"`
+	// Suite and FIPS are how the failing run ran it, from its result
+	// record; an empty Suite cannot run again.
+	Suite string `json:"suite"`
+	FIPS  bool   `json:"fips"`
 	// Sources are the result directories it failed in, such as
-	// results-unit-ubuntu-latest.
+	// results-accept-core.
 	Sources []string `json:"sources"`
-	// SelectedBy are the plans that selected it; none makes it a miss.
-	SelectedBy []string `json:"selectedBy"`
+	// Base is BaseFailed, BasePassed or BaseNotRerun.
+	Base string `json:"base"`
 }
 
-// Miss reports whether no grouped pull request's plan selected the
-// failure.
-func (f Failure) Miss() bool { return len(f.SelectedBy) == 0 }
+// Miss is a confirmed selection miss: a feature that failed on the pull
+// request and on its base, so an earlier change broke it unselected.
+type Miss struct {
+	Feature string `json:"feature"`
+	// Recorded is the commit whose run recorded the feature's entry in
+	// main's maps, its last pass, or empty when the maps hold none.
+	Recorded string `json:"recorded"`
+	// Paths are the paths changed between Recorded and the base, among
+	// them the change that broke the feature.
+	Paths []string `json:"paths"`
+	// Note says why Paths is empty.
+	Note string `json:"note,omitempty"`
+}
 
-// Report is every failure of a queue run against the plans of the pull
-// requests grouped in it.
+// Output is the misses file: the confirmed misses of a run against Base.
+type Output struct {
+	Schema int    `json:"schema"`
+	Base   string `json:"base"`
+	Misses []Miss `json:"misses"`
+}
+
+// Report is a pull request's failed features, what each did on the base,
+// and the confirmed misses among them.
 type Report struct {
-	// Plans are the plans' labels, the file names without .json.
-	Plans    []string  `json:"plans"`
+	Base     string    `json:"base"`
 	Failures []Failure `json:"failures"`
+	Misses   []Miss    `json:"misses"`
 }
 
-// Misses are the failures no plan selected.
-func (r *Report) Misses() []Failure {
-	return slices.DeleteFunc(slices.Clone(r.Failures), func(f Failure) bool { return !f.Miss() })
+// Inputs are what Build reads.
+type Inputs struct {
+	// Results holds the pull request's results, BaseResults the reruns on
+	// the base, each a directory per job.
+	Results, BaseResults string
+	// Base is the commit the reruns tested.
+	Base string
+	// Maps holds main's features.json, which the pull request's plan read;
+	// empty when the plan found no maps.
+	Maps string
 }
 
-// Build reads every plan file in plans and every result under results,
-// and returns the failures, each with the plans that selected it. A
-// result directory's first component names its source. cucumber.json is
-// a features run's report; any other file is go test output, as -json
-// events or as text, whose failed packages it lists.
-func Build(plans, results string) (*Report, error) {
-	labelled, err := readPlans(plans)
+// Rerun is one run the base needs: the suite's failed features, as the
+// pull request ran them.
+type Rerun struct {
+	Suite    string   `json:"suite"`
+	FIPS     bool     `json:"fips"`
+	Features []string `json:"features"`
+}
+
+var commitPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+// Failed returns the features that failed in results, a directory per
+// job: each source's cucumber reports give the features with a failed or
+// undefined step, and its result record the suite and FIPS mode they ran
+// in.
+func Failed(results string) ([]Failure, error) {
+	outcomes, err := read(results)
 	if err != nil {
 		return nil, err
 	}
 	failed := map[string]*Failure{}
-	add := func(kind, name, source string) {
-		key := kind + ":" + name
-		f, ok := failed[key]
-		if !ok {
-			f = &Failure{Kind: kind, Name: name, Sources: []string{}, SelectedBy: []string{}}
-			failed[key] = f
-		}
-		if !slices.Contains(f.Sources, source) {
-			f.Sources = append(f.Sources, source)
+	for _, o := range outcomes {
+		for feature, ok := range o.features {
+			if ok {
+				continue
+			}
+			f, seen := failed[feature]
+			if !seen {
+				f = &Failure{Feature: feature, Suite: o.suite, FIPS: o.fips, Sources: []string{}, Base: BaseNotRerun}
+				failed[feature] = f
+			}
+			f.Suite = cmp.Or(f.Suite, o.suite)
+			f.Sources = append(f.Sources, o.source)
 		}
 	}
-	err = filepath.WalkDir(results, func(file string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+	out := make([]Failure, 0, len(failed))
+	for _, name := range slices.Sorted(maps.Keys(failed)) {
+		f := failed[name]
+		slices.Sort(f.Sources)
+		out = append(out, *f)
+	}
+	return out, nil
+}
+
+// Reruns groups the failures by the suite and FIPS mode they ran in, for
+// the runs on the base; a failure whose suite is unknown cannot run.
+func Reruns(failures []Failure) []Rerun {
+	out := []Rerun{}
+	for _, f := range failures {
+		if f.Suite == "" {
+			continue
+		}
+		i := slices.IndexFunc(out, func(r Rerun) bool { return r.Suite == f.Suite && r.FIPS == f.FIPS })
+		if i < 0 {
+			out = append(out, Rerun{Suite: f.Suite, FIPS: f.FIPS, Features: []string{}})
+			i = len(out) - 1
+		}
+		out[i].Features = append(out[i].Features, f.Feature)
+	}
+	slices.SortFunc(out, func(a, b Rerun) int { return strings.Compare(a.Suite, b.Suite) })
+	return out
+}
+
+// Build reads the pull request's failures and the base's reruns, and
+// confirms as a miss each feature that failed on both. A miss's paths are
+// those changed between the feature's recorded commit in main's maps and
+// the base, through git; a feature main's maps lack, or a diff git cannot
+// make, leaves them empty with a note.
+func Build(ctx context.Context, git Git, in Inputs) (*Report, error) {
+	if !commitPattern.MatchString(in.Base) {
+		return nil, fmt.Errorf("%w: base %q is not a full commit hash", ErrInput, in.Base)
+	}
+	failures, err := Failed(in.Results)
+	if err != nil {
+		return nil, err
+	}
+	base, err := read(in.BaseResults)
+	if err != nil {
+		return nil, err
+	}
+	var features map[string]selection.Feature
+	if in.Maps != "" {
+		raw, err := os.ReadFile(filepath.Join(in.Maps, selection.FeaturesFile)) //nolint:gosec // the maps the caller names
+		if err != nil {
+			return nil, fmt.Errorf("%w: main's maps: %w", ErrInput, err)
+		}
+		m, err := selection.ParseFeatures(raw)
+		if err != nil {
+			return nil, fmt.Errorf("%w: main's maps: %w", ErrInput, err)
+		}
+		features = m.Features
+	}
+	r := &Report{Base: in.Base, Failures: failures, Misses: []Miss{}}
+	for i, f := range r.Failures {
+		// A failure in any rerun outweighs a pass in another.
+		for _, o := range base {
+			passed, ran := o.features[f.Feature]
+			switch {
+			case !ran:
+			case !passed:
+				r.Failures[i].Base = BaseFailed
+			case r.Failures[i].Base == BaseNotRerun:
+				r.Failures[i].Base = BasePassed
+			}
+		}
+		if r.Failures[i].Base == BaseFailed {
+			r.Misses = append(r.Misses, miss(ctx, git, f.Feature, features, in.Base))
+		}
+	}
+	return r, nil
+}
+
+// miss confirms feature, with the paths changed since its last pass.
+func miss(ctx context.Context, git Git, feature string, features map[string]selection.Feature, base string) Miss {
+	m := Miss{Feature: feature, Paths: []string{}}
+	entry, ok := features[feature]
+	if !ok {
+		m.Note = "main's maps hold no entry for it, so nothing records its last pass"
+		return m
+	}
+	m.Recorded = entry.Commit
+	out, err := git(ctx, "diff", "--no-renames", "--name-only", "-z", entry.Commit, base)
+	if err != nil {
+		m.Note = fmt.Sprintf("git cannot compare %s with the base: %v", entry.Commit, err)
+		return m
+	}
+	for _, p := range strings.Split(out, "\x00") {
+		if p != "" {
+			m.Paths = append(m.Paths, p)
+		}
+	}
+	slices.Sort(m.Paths)
+	if len(m.Paths) == 0 {
+		m.Note = "no path changed since its last pass"
+	}
+	return m
+}
+
+// Output returns the misses file of r.
+func (r *Report) Output() Output {
+	return Output{Schema: Schema, Base: r.Base, Misses: r.Misses}
+}
+
+// ReadOutput reads and checks a misses file: its schema, a full base
+// commit, and each miss's clean relative feature and paths.
+func ReadOutput(file string) (*Output, error) {
+	raw, err := os.ReadFile(file) //nolint:gosec // a misses file the caller names
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrInput, err)
+	}
+	var o Output
+	if err := json.Unmarshal(raw, &o); err != nil {
+		return nil, fmt.Errorf("%w: %s: %w", ErrInput, file, err)
+	}
+	if o.Schema != Schema {
+		return nil, fmt.Errorf("%w: %s has schema %d; this reader decodes %d", ErrInput, file, o.Schema, Schema)
+	}
+	if !commitPattern.MatchString(o.Base) {
+		return nil, fmt.Errorf("%w: %s base %q is not a full commit hash", ErrInput, file, o.Base)
+	}
+	for _, m := range o.Misses {
+		for _, p := range append([]string{m.Feature}, m.Paths...) {
+			if !clean(p) {
+				return nil, fmt.Errorf("%w: %s path %q is not clean and relative", ErrInput, file, p)
+			}
+		}
+	}
+	return &o, nil
+}
+
+func clean(p string) bool {
+	return p != "" && p != "." && path.Clean(p) == p && !path.IsAbs(p) && !strings.HasPrefix(p, "../") && p != ".." &&
+		!strings.Contains(p, "\\")
+}
+
+// outcome is what one source's reports hold: each feature that ran, true
+// when it passed, and the suite its result record names.
+type outcome struct {
+	source   string
+	suite    string
+	fips     bool
+	features map[string]bool
+}
+
+// read walks a results directory: each top-level directory is a source,
+// whose cucumber reports and result record it reads wherever they lie.
+func read(results string) ([]outcome, error) {
+	by := map[string]*outcome{}
+	err := filepath.WalkDir(results, func(file string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || (d.Name() != CucumberFile && d.Name() != ResultFile) {
 			return err
 		}
 		rel, err := filepath.Rel(results, file)
@@ -91,123 +297,45 @@ func Build(plans, results string) (*Report, error) {
 			return err //nolint:wrapcheck // wrapped below with ErrInput
 		}
 		source, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
-		raw, err := os.ReadFile(file) //nolint:gosec // a result the queue's jobs uploaded
+		o, ok := by[source]
+		if !ok {
+			o = &outcome{source: source, features: map[string]bool{}}
+			by[source] = o
+		}
+		raw, err := os.ReadFile(file) //nolint:gosec // a result a job uploaded
 		if err != nil {
 			return err //nolint:wrapcheck // wrapped below with ErrInput
 		}
-		if d.Name() == CucumberFile {
-			features, err := failedFeatures(raw)
-			if err != nil {
+		if d.Name() == ResultFile {
+			var result struct {
+				Suite string `json:"suite"`
+				FIPS  bool   `json:"fips"`
+			}
+			if err := json.Unmarshal(raw, &result); err != nil {
 				return fmt.Errorf("%s: %w", rel, err)
 			}
-			for _, name := range features {
-				add(KindFeature, name, source)
-			}
+			o.suite, o.fips = result.Suite, result.FIPS
 			return nil
 		}
-		for _, name := range failedPackages(raw) {
-			add(KindPackage, name, source)
+		if err := features(raw, o.features); err != nil {
+			return fmt.Errorf("%s: %w", rel, err)
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("%w: results: %w", ErrInput, err)
 	}
-	r := &Report{Plans: make([]string, 0, len(labelled)), Failures: make([]Failure, 0, len(failed))}
-	for _, l := range labelled {
-		r.Plans = append(r.Plans, l.label)
-	}
-	for _, f := range failed {
-		for _, l := range labelled {
-			if selects(l.plan, f.Kind, f.Name) {
-				f.SelectedBy = append(f.SelectedBy, l.label)
-			}
-		}
-		slices.Sort(f.Sources)
-		r.Failures = append(r.Failures, *f)
-	}
-	slices.SortFunc(r.Failures, func(a, b Failure) int {
-		return strings.Compare(a.Kind+":"+a.Name, b.Kind+":"+b.Name)
-	})
-	return r, nil
-}
-
-type labelledPlan struct {
-	label string
-	plan  *plan.Plan
-}
-
-func readPlans(dir string) ([]labelledPlan, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, fmt.Errorf("%w: plans: %w", ErrInput, err)
-	}
-	var out []labelledPlan
-	for _, e := range entries {
-		if e.IsDir() || filepath.Ext(e.Name()) != ".json" {
-			continue
-		}
-		p, err := plan.Read(filepath.Join(dir, e.Name()))
-		if err != nil {
-			return nil, fmt.Errorf("%w: %w", ErrInput, err)
-		}
-		out = append(out, labelledPlan{label: strings.TrimSuffix(e.Name(), ".json"), plan: p})
-	}
-	if len(out) == 0 {
-		return nil, fmt.Errorf("%w: %s holds no plan, so no failure can be judged", ErrInput, dir)
+	out := make([]outcome, 0, len(by))
+	for _, name := range slices.Sorted(maps.Keys(by)) {
+		out = append(out, *by[name])
 	}
 	return out, nil
 }
 
-// selects reports whether p selected the package or feature: everything
-// selects both, a package is selected through its unit or acc entry, and
-// a feature through any partition's.
-func selects(p *plan.Plan, kind, name string) bool {
-	if p.Everything != nil {
-		return true
-	}
-	named := func(e plan.Entry) bool { return e.Name == name }
-	if kind == KindPackage {
-		return slices.ContainsFunc(p.Unit.Entries, named) || slices.ContainsFunc(p.Acc.Entries, named)
-	}
-	return slices.ContainsFunc(p.Features.Partitions, func(q plan.Partition) bool { return slices.ContainsFunc(q.Entries, named) })
-}
-
-// textFail is go test's line for a failed package: FAIL, a tab or spaces,
-// the import path, then its time or "[build failed]".
-var textFail = regexp.MustCompile(`^FAIL\s+(\S+/\S+)`)
-
-// failedPackages lists the packages go test output reports as failed,
-// from a -json event of Action fail without a Test, or a text FAIL line.
-func failedPackages(raw []byte) []string {
-	var out []string
-	sc := bufio.NewScanner(bytes.NewReader(raw))
-	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
-	for sc.Scan() {
-		line := sc.Bytes()
-		var event struct {
-			Action  string `json:"Action"`  //nolint:tagliatelle // go test's event field
-			Package string `json:"Package"` //nolint:tagliatelle // go test's event field
-			Test    string `json:"Test"`    //nolint:tagliatelle // go test's event field
-		}
-		name := ""
-		if json.Unmarshal(line, &event) == nil {
-			if event.Action == "fail" && event.Test == "" {
-				name = event.Package
-			}
-		} else if m := textFail.FindSubmatch(line); m != nil {
-			name = string(m[1])
-		}
-		if name != "" && !slices.Contains(out, name) {
-			out = append(out, name)
-		}
-	}
-	return out
-}
-
-// failedFeatures lists the features of a cucumber report with a step that
-// failed or is undefined, each relative to test/acceptance.
-func failedFeatures(raw []byte) ([]string, error) {
+// features adds each feature of a cucumber report to into, relative to
+// test/acceptance: false when a step failed or is undefined, which a
+// failure elsewhere in the report also keeps.
+func features(raw []byte, into map[string]bool) error {
 	var report []struct {
 		URI      string `json:"uri"`
 		Elements []struct {
@@ -219,42 +347,59 @@ func failedFeatures(raw []byte) ([]string, error) {
 		} `json:"elements"`
 	}
 	if err := json.Unmarshal(raw, &report); err != nil {
-		return nil, err //nolint:wrapcheck // the caller names the file
+		return err //nolint:wrapcheck // the caller names the file
 	}
-	var out []string
 	for _, f := range report {
-		failed := false
+		passed := true
 		for _, e := range f.Elements {
 			for _, s := range e.Steps {
-				failed = failed || s.Result.Status == "failed" || s.Result.Status == "undefined"
+				passed = passed && s.Result.Status != "failed" && s.Result.Status != "undefined"
 			}
 		}
 		name := strings.TrimPrefix(path.Clean(f.URI), plan.AcceptanceDir+"/")
-		if failed && !slices.Contains(out, name) {
-			out = append(out, name)
+		if had, ok := into[name]; ok {
+			passed = passed && had
 		}
+		into[name] = passed
 	}
-	return out, nil
+	return nil
 }
 
-// WriteMarkdown writes the report for a job summary: each failure, where
-// it failed and which plans selected it, misses first named as such.
+// WriteMarkdown writes the report for a job summary: each failed feature,
+// where it failed and what it did on the base, then each confirmed miss
+// with the paths that join its entry.
 func (r *Report) WriteMarkdown(w io.Writer) error {
 	var b strings.Builder
 	b.WriteString("### Miss report\n\n")
-	fmt.Fprintf(&b, "Plans: %s.\n\n", strings.Join(r.Plans, ", "))
 	if len(r.Failures) == 0 {
-		b.WriteString("No package or feature failed.\n")
+		b.WriteString("No feature failed.\n")
 	} else {
-		fmt.Fprintf(&b, "%d failed; %d outside every grouped pull request's plan, each a selector bug.\n\n", len(r.Failures), len(r.Misses()))
-		b.WriteString("| Failure | Kind | Failed in | Selected by |\n|---|---|---|---|\n")
+		fmt.Fprintf(&b, "%d features failed; %d failed on the base %s too, each a confirmed miss: main is red.\n\n",
+			len(r.Failures), len(r.Misses), r.Base)
+		b.WriteString("| Feature | Suite | Failed in | On the base |\n|---|---|---|---|\n")
 		for _, f := range r.Failures {
-			by := strings.Join(f.SelectedBy, ", ")
-			if f.Miss() {
-				by = "**none: a miss**"
+			base := f.Base
+			if base == BaseFailed {
+				base = "**failed: a confirmed miss**"
 			}
-			fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", f.Name, f.Kind, strings.Join(f.Sources, ", "), by)
+			fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", f.Feature, cmp.Or(f.Suite, "unknown"), strings.Join(f.Sources, ", "), base)
 		}
+	}
+	const shown = 20
+	for _, m := range r.Misses {
+		fmt.Fprintf(&b, "\n`%s`", m.Feature)
+		if m.Note != "" {
+			fmt.Fprintf(&b, ": %s.\n", m.Note)
+			continue
+		}
+		fmt.Fprintf(&b, ", last passed at %s: %d paths changed since, which join its entry in the next maps main publishes:", m.Recorded, len(m.Paths))
+		for _, p := range m.Paths[:min(len(m.Paths), shown)] {
+			fmt.Fprintf(&b, " `%s`", p)
+		}
+		if len(m.Paths) > shown {
+			fmt.Fprintf(&b, " and %d more", len(m.Paths)-shown)
+		}
+		b.WriteString(".\n")
 	}
 	if _, err := io.WriteString(w, b.String()); err != nil {
 		return fmt.Errorf("print the report: %w", err)

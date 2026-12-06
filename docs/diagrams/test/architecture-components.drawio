@@ -37,7 +37,7 @@
         <mxCell id="qg-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="quality-gate.yml" vertex="1">
           <mxGeometry height="22" width="125" x="367.5" y="224" as="geometry" />
         </mxCell>
-        <mxCell id="qg-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="pull requests, the only gating run: the plan&#39;s selection · unit, features, suites" vertex="1">
+        <mxCell id="qg-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="pull requests, the only gating run: make test and cover; infraweave-lab plan, then run for the selected features and suites" vertex="1">
           <mxGeometry height="56" width="160" x="350" y="252" as="geometry" />
         </mxCell>
         <mxCell id="vcsw" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;" value="" vertex="1">
@@ -91,7 +91,7 @@
         <mxCell id="aff-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="infraweave-lab plan" vertex="1">
           <mxGeometry height="22" width="145" x="57.5" y="454" as="geometry" />
         </mxCell>
-        <mxCell id="aff-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="features, suites and images a diff selects, with reasons; go test&#39;s cache from main skips unchanged packages" vertex="1">
+        <mxCell id="aff-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="features, suites, images and FIPS a diff selects, with reasons; unit tests take no plan" vertex="1">
           <mxGeometry height="56" width="160" x="50" y="482" as="geometry" />
         </mxCell>
         <mxCell id="make" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#34d399;strokeWidth=1.5;" value="" vertex="1">
@@ -307,7 +307,7 @@
         <mxCell id="pcloud-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="cloudplatform" vertex="1">
           <mxGeometry height="22" width="105" x="1537.5" y="844" as="geometry" />
         </mxCell>
-        <mxCell id="pcloud-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="platforms aws · azure · google · multicloud" vertex="1">
+        <mxCell id="pcloud-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="platforms aws · azure · google: the host, with pools on all three clouds" vertex="1">
           <mxGeometry height="56" width="160" x="1510" y="872" as="geometry" />
         </mxCell>
         <mxCell id="L4" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#3b82f6;strokeWidth=1.2;" value="" vertex="1">
@@ -559,16 +559,17 @@
         <mxCell id="e-gate" edge="1" parent="1" source="gate" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#64748b;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;jumpStyle=arc;jumpSize=8;dashed=1;dashPattern=2 3;exitX=0;exitY=0.3;exitDx=0;exitDy=0;entryX=1;entryY=0.3;entryDx=0;entryDy=0;" target="mcw" value="approves">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e-aff" edge="1" parent="1" source="make" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;jumpStyle=arc;jumpSize=8;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="aff" value="test">
+        <mxCell id="e-aff" edge="1" parent="1" source="make" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;jumpStyle=arc;jumpSize=8;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="aff" value="accept">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="e-mlab" edge="1" parent="1" source="make" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;jumpStyle=arc;jumpSize=8;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="lab" value="accept · accept-native · accept-stress">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e-unit" edge="1" parent="1" source="aff" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;jumpStyle=arc;jumpSize=8;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="unit" value="PACKAGES">
-          <mxGeometry relative="1" x="0.21" as="geometry">
+        <mxCell id="e-unit" edge="1" parent="1" source="make" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;jumpStyle=arc;jumpSize=8;exitX=0.15;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="unit" value="test · every package">
+          <mxGeometry relative="1" x="-0.45" as="geometry">
             <Array as="points">
-              <mxPoint x="40" y="418" />
+              <mxPoint x="310" y="374" />
+              <mxPoint x="40" y="374" />
               <mxPoint x="40" y="648" />
             </Array>
           </mxGeometry>

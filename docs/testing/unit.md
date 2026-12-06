@@ -31,8 +31,16 @@ The three systems run the same packages, `./...`, each on its own cache.
 
 The cache keys an opened file by its size and modification time, not its
 content. CI therefore sets each checked-out file's modification time to
-the time of the last commit that changed it before `make test` runs; with
-the checkout's own times, every test that opens a file would run again.
+the time of the last commit that changed it before `make test` runs, with
+`infraweave-lab mtimes`; with the checkout's own times, every test that
+opens a file would run again. It sets every directory, `.git` included,
+to one fixed time, so a test that lists a directory, as the test-name and
+documentation checks list the root, runs again only when the entries it
+lists change. Git moves `.git`'s time whenever it takes its index lock,
+and a run's outputs move `cover`'s and `bin`'s, so `make test` restamps
+the root and every directory in it and runs its tests' git commands with
+`GIT_OPTIONAL_LOCKS=0`. Those checks skip `cover`, `bin`, `node_modules`
+and `vendor`, which hold outputs and installed dependencies.
 
 `make test` uses only flags the cache accepts: `-race`, `-run`,
 `-coverprofile` and `-timeout`. `-count=1` or `-shuffle` turn the cache
@@ -54,9 +62,14 @@ make test FIPS=1     # the same under certified FIPS 140-3, on its own cache
 make test PACKAGES='./internal/x ./pkg/y'   # these packages only
 ```
 
-`make test` runs `go test -race -run '^TestUnit'` with a coverage profile
-of every module package to `cover/unit`. A cached package's profile is
-the one Go replays.
+`make test` runs [`infraweave-lab unit`](infraweave-lab.md#infraweave-lab-unit),
+which runs `go test -race -run '^TestUnit'` once per package, a CPU count
+at a time, each with the module-wide `-coverpkg`, and merges their
+profiles into `cover/unit/coverage.out`. One invocation per package keeps
+each package's cache entry keyed on its own test binary; one invocation
+over every package would key each on every package's coverage metadata,
+and a change to one package would rerun them all. A cached package's
+profile is the one Go replays.
 
 ## System under test
 

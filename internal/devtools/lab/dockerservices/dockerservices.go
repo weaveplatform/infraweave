@@ -19,12 +19,13 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
 // DefaultRoot is the services root, relative to the repository, that a run
 // applies unless its settings name another.
-const DefaultRoot = "test/terraform/lab/services"
+const DefaultRoot = "test/terraform/dockerservices"
 
 // Output is the services root's output the platform reads.
 const Output = "acceptance"
@@ -101,6 +102,9 @@ type Platform struct {
 	// applies the k3s cluster beside the services, and Cluster waits for
 	// it and diagnoses it.
 	Cluster Cluster
+	// VCS, when set, makes this the vcs platform: the run's manifest
+	// carries the vcs section VCS reads beside the services.
+	VCS VCS
 
 	mu       sync.Mutex
 	services map[string]Services
@@ -117,11 +121,21 @@ type Cluster interface {
 	Diagnostics(ctx context.Context, r platform.Run) error
 }
 
-// Name is the platform this is: kubecluster with a Cluster, else
-// dockerservices.
+// VCS is what the vcs platform adds to the services: the manifest's vcs
+// section, the webhook path and provider root prepared outside the run.
+type VCS interface {
+	// Section reads the vcs section, refusing one a manifest would refuse.
+	Section() (deployment.VCS, error)
+}
+
+// Name is the platform this is: kubecluster with a Cluster, vcs with a
+// VCS, else dockerservices.
 func (p *Platform) Name() suite.Platform {
-	if p.Cluster != nil {
+	switch {
+	case p.Cluster != nil:
 		return suite.PlatformKubeCluster
+	case p.VCS != nil:
+		return suite.PlatformVCS
 	}
 	return suite.PlatformDockerServices
 }
@@ -161,13 +175,13 @@ func (p *Platform) environ() []string {
 // Services is the services root's output: what it applied for the owner
 // and suite it names.
 type Services struct {
-	Schema      int                      `json:"schema"`
-	Owner       string                   `json:"owner"`
-	Suite       string                   `json:"batch"`
-	Postgres    deps.DeployedPostgres    `json:"postgres"`
-	ObjectStore deps.DeployedObjectStore `json:"objectstore"`
-	Gitea       deps.DeployedGitea       `json:"gitea"`
-	Kubernetes  *deps.DeployedKubernetes `json:"kubernetes,omitempty"`
+	Schema      int                    `json:"schema"`
+	Owner       string                 `json:"owner"`
+	Suite       string                 `json:"suite"`
+	Postgres    deployment.Postgres    `json:"postgres"`
+	ObjectStore deployment.ObjectStore `json:"objectstore"`
+	Gitea       deployment.Gitea       `json:"gitea"`
+	Kubernetes  *deployment.Kubernetes `json:"kubernetes,omitempty"`
 }
 
 // Variables are the services root's variables: the image pins of
@@ -179,7 +193,7 @@ type Variables struct {
 	GiteaImage        string `json:"gitea_image"`       //nolint:tagliatelle // the root's variable
 	K3sImage          string `json:"k3s_image"`         //nolint:tagliatelle // the root's variable
 	Owner             string `json:"owner"`
-	Suite             string `json:"batch"`
+	Suite             string `json:"suite"`
 	PKIDirectory      string `json:"pki_directory"`      //nolint:tagliatelle // the root's variable
 	KubernetesEnabled bool   `json:"kubernetes_enabled"` //nolint:tagliatelle // the root's variable
 }
@@ -196,7 +210,9 @@ func Pins() map[string]string {
 // Docker daemon, the Terraform release test/deps pins and the services
 // root, and returns that Terraform's version.
 func (p *Platform) Preflight(ctx context.Context, r platform.Run) (platform.Prerequisites, error) {
-	if len(r.Suite.Optional) > 0 {
+	// The vcs section names the one provider the run reaches, so whether
+	// an optional provider runs is decided where the section is prepared.
+	if len(r.Suite.Optional) > 0 && p.VCS == nil {
 		return platform.Prerequisites{}, fmt.Errorf("%w: suite %s declares optional providers %v, and nothing on platform %s is optional",
 			ErrPrerequisite, r.Suite.Name, r.Suite.Optional, p.Name())
 	}
@@ -217,6 +233,11 @@ func (p *Platform) Preflight(ctx context.Context, r platform.Run) (platform.Prer
 	}
 	if _, err := os.Stat(filepath.Join(p.Root, "main.tf")); err != nil {
 		return platform.Prerequisites{}, fmt.Errorf("%w: the services root %s: %w", ErrPrerequisite, p.Root, err)
+	}
+	if p.VCS != nil {
+		if _, err := p.VCS.Section(); err != nil {
+			return platform.Prerequisites{}, fmt.Errorf("%w: %w", ErrPrerequisite, err)
+		}
 	}
 	return platform.Prerequisites{TerraformVersion: version}, nil
 }
@@ -358,23 +379,31 @@ func (p *Platform) environment(ctx context.Context) ([]string, error) {
 }
 
 // Attach returns the services section of the deployment manifest for the
-// journal Up returned.
-func (p *Platform) Attach(_ context.Context, j journal.Deployment) (deps.Deployment, error) {
+// journal Up returned, and on vcs the vcs section VCS reads.
+func (p *Platform) Attach(_ context.Context, j journal.Deployment) (deployment.Manifest, error) {
 	p.mu.Lock()
 	s, ok := p.services[j.Owner]
 	p.mu.Unlock()
 	if !ok {
-		return deps.Deployment{}, fmt.Errorf("%w: %s", ErrNotUp, j.Owner)
+		return deployment.Manifest{}, fmt.Errorf("%w: %s", ErrNotUp, j.Owner)
 	}
-	return Manifest(s, p.Name()), nil
+	m := Manifest(s, p.Name())
+	if p.VCS != nil {
+		v, err := p.VCS.Section()
+		if err != nil {
+			return deployment.Manifest{}, err //nolint:wrapcheck // the section names the problem
+		}
+		m.VCS = &v
+	}
+	return m, nil
 }
 
 // Manifest is the deployment manifest of the services s, which the
 // platform on applied: its services and, on kubecluster, its cluster.
-func Manifest(s Services, on suite.Platform) deps.Deployment {
-	return deps.Deployment{
-		Schema: deps.DeploymentSchema, Owner: s.Owner, Suite: s.Suite, DeployedOn: on,
-		Services:   &deps.Services{Postgres: s.Postgres, ObjectStore: s.ObjectStore, Gitea: s.Gitea},
+func Manifest(s Services, on suite.Platform) deployment.Manifest {
+	return deployment.Manifest{
+		Schema: deployment.Schema, Owner: s.Owner, Suite: s.Suite, DeployedOn: on,
+		Services:   &deployment.Services{Postgres: s.Postgres, ObjectStore: s.ObjectStore, Gitea: s.Gitea},
 		Kubernetes: s.Kubernetes,
 	}
 }

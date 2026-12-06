@@ -1,0 +1,462 @@
+package deployment
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+
+	"github.com/weaveplatform/infraweave/test/lab/suite"
+)
+
+// EnvManifest names the deployment manifest of the suite run whose
+// dependencies the acceptance suite borrows. It is the only lab setting
+// the suite reads from its environment.
+const EnvManifest = "INFRAWEAVE_LAB_MANIFEST"
+
+// Schema is the manifest version this package reads and writes.
+// test/terraform/lab/cloudlab.py checks the same number.
+const Schema = 2
+
+// limit bounds the manifest read; the largest, a managed cloud run's, is a
+// few kilobytes.
+const limit = 64 << 10
+
+// ErrManifest identifies a deployment manifest that is invalid or names
+// services its owner does not run.
+var ErrManifest = errors.New("lab deployment")
+
+// Manifest is what a suite run deployed, handed to the acceptance suite
+// as one file. Services is always present; which other sections a run
+// carries follows its suite's platform.
+type Manifest struct {
+	Schema int    `json:"schema"`
+	Owner  string `json:"owner"`
+	Suite  string `json:"suite"`
+	// DeployedOn is the platform that deployed the manifest, whose
+	// sections it carries; empty is the suite's platform. Its key differs
+	// from the managed cloud section's, platform.
+	DeployedOn suite.Platform `json:"deployedOn,omitempty"`
+	// Services are the Terraform-owned PostgreSQL, object store and TLS
+	// Gitea on the runner's Docker.
+	Services *Services `json:"services,omitempty"`
+	// Kubernetes is the k3s cluster a kubecluster suite adds.
+	Kubernetes *Kubernetes `json:"kubernetes,omitempty"`
+	// Workers are a managed cloud suite's worker installations, one per
+	// cloud.
+	Workers []WorkerHosting `json:"workers,omitempty"`
+	// Platform is the deployed infraweave a managed cloud suite onboards.
+	Platform *Platform `json:"platform,omitempty"`
+	// VCS is how a vcs suite's scenarios reach and are reached by the
+	// hosted provider.
+	VCS *VCS `json:"vcs,omitempty"`
+}
+
+// Services are the Docker services every suite run deploys.
+type Services struct {
+	Postgres    Postgres    `json:"postgres"`
+	ObjectStore ObjectStore `json:"objectStore"`
+	Gitea       Gitea       `json:"gitea"`
+}
+
+// Postgres is the run's PostgreSQL container and its loopback DSN.
+type Postgres struct {
+	Container string `json:"container"`
+	DSN       string `json:"dsn"`
+}
+
+// ObjectStore is the run's object store container and endpoint.
+type ObjectStore struct {
+	Container string `json:"container"`
+	Endpoint  string `json:"endpoint"`
+}
+
+// Gitea is the run's Gitea container, its HTTPS URL and the file of
+// the CA that issued its certificate.
+type Gitea struct {
+	Container string `json:"container"`
+	URL       string `json:"url"`
+	CAFile    string `json:"caFile"`
+}
+
+// Kubernetes is the run's one-node cluster: its container, API
+// endpoint, the namespace the run owns and the private kubeconfig file.
+type Kubernetes struct {
+	Container  string `json:"container"`
+	Endpoint   string `json:"endpoint"`
+	Namespace  string `json:"namespace"`
+	Kubeconfig string `json:"kubeconfig"`
+}
+
+// WorkerHosting is one cloud's attached, non-secret worker installation.
+type WorkerHosting struct {
+	Provider     string   `json:"provider"`
+	Owner        string   `json:"owner"`
+	Suite        string   `json:"suite"`
+	ClusterID    string   `json:"clusterId"`
+	Namespace    string   `json:"namespace"`
+	NamespaceUID string   `json:"namespaceUid"`
+	Pools        []string `json:"pools"`
+}
+
+// Platform is the platform a managed cloud suite deployed and the
+// organization and account onboarding created on it. CAFile is the
+// certificate authority its public URL is verified against beside the
+// system roots. KeyFiles names each tenant's private API key file; a key
+// never appears in the manifest.
+type Platform struct {
+	Provider     string            `json:"provider"`
+	PublicURL    string            `json:"publicUrl"`
+	CAFile       string            `json:"caFile"`
+	Organization string            `json:"organization"`
+	Account      string            `json:"account"`
+	KeyFiles     map[string]string `json:"keyFiles"`
+	// RunSpace is the ID of the space onboarding created under the
+	// account's top space for the run; every stack, pool and context the
+	// run creates goes in it. A manifest without one leaves the harness to
+	// take the top space the API lists.
+	RunSpace string `json:"runSpace,omitempty"`
+}
+
+// VCS is where a vcs suite's provider delivers webhooks to the run:
+// the public URL that reaches the run's ingress, the address the ingress
+// listens on, the private directory of hook cleanup journals and the
+// provider's Terraform root. GitHub is the dedicated App's hook parking,
+// which the github provider alone needs.
+type VCS struct {
+	PublicURL     string     `json:"publicUrl"`
+	WebhookListen string     `json:"webhookListen"`
+	HookJournals  string     `json:"hookJournals"`
+	TerraformRoot string     `json:"terraformRoot"`
+	GitHub        *GitHubApp `json:"github,omitempty"`
+}
+
+// GitHubApp is the dedicated App's setup readiness attestation and the URL
+// its webhook is parked at between runs.
+type GitHubApp struct {
+	Ready     string `json:"ready"`
+	ParkedURL string `json:"parkedUrl"`
+}
+
+// The manifest's sections, as its keys name them and its errors report.
+const (
+	sectionServices   = "services"
+	sectionKubernetes = "kubernetes"
+	sectionWorkers    = "workers"
+	sectionPlatform   = "platform"
+	sectionVCS        = "vcs"
+)
+
+var (
+	labOwner     = regexp.MustCompile(`^iw-lab-[a-z0-9-]{1,60}$`)
+	labContainer = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	envelopeKeys = []string{"schema", "owner", "suite", "deployedOn"}
+	sectionKeys  = []string{sectionServices, sectionKubernetes, sectionWorkers, sectionPlatform, sectionVCS}
+)
+
+func sectionError(section, problem string) error {
+	return fmt.Errorf("%w: deployment manifest %s: %s", ErrManifest, section, problem)
+}
+
+// sections are the sections a suite on platform deploys. A containers
+// suite starts its own dependencies unless a lab run hands it the Docker
+// services.
+func sections(platform suite.Platform) []string {
+	switch platform {
+	case suite.PlatformContainers, suite.PlatformDockerServices:
+		return []string{sectionServices}
+	case suite.PlatformKubeCluster:
+		return []string{sectionServices, sectionKubernetes}
+	case suite.PlatformVCS:
+		return []string{sectionServices, sectionVCS}
+	case suite.PlatformAWS, suite.PlatformAzure, suite.PlatformGoogle:
+	}
+	return []string{sectionServices, sectionWorkers, sectionPlatform}
+}
+
+// Decode decodes and validates a manifest: one JSON object of the current
+// schema, no unknown key in any section, an owner of the lab's pattern, a
+// suite the catalog defines, and exactly the sections the platform
+// deployedOn names deploys, or its suite's platform when it names none,
+// each owned by that owner and suite. It reads no file the manifest names
+// and asks no daemon.
+func Decode(data []byte) (*Manifest, error) {
+	var keys map[string]json.RawMessage
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	if decoder.Decode(&keys) != nil || keys == nil {
+		return nil, sectionError("envelope", "not a JSON object")
+	}
+	if decoder.Decode(new(any)) != io.EOF {
+		return nil, sectionError("envelope", "trailing data")
+	}
+	for key := range keys {
+		if !slices.Contains(envelopeKeys, key) && !slices.Contains(sectionKeys, key) {
+			return nil, sectionError("envelope", "unknown key")
+		}
+	}
+	var d Manifest
+	if strict(keys["schema"], &d.Schema) != nil || d.Schema != Schema {
+		return nil, sectionError("envelope", fmt.Sprintf("schema is not %d", Schema))
+	}
+	if strict(keys["owner"], &d.Owner) != nil || !labOwner.MatchString(d.Owner) {
+		return nil, sectionError("envelope", "owner is not a lab owner")
+	}
+	if strict(keys["suite"], &d.Suite) != nil {
+		return nil, sectionError("envelope", "suite is not a name")
+	}
+	catalog, err := suite.Load()
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrManifest, err)
+	}
+	s, err := catalog.Suite(d.Suite)
+	if err != nil {
+		return nil, sectionError("envelope", "suite is not in the catalog")
+	}
+	deployedBy := s.Platform
+	if raw, present := keys["deployedOn"]; present {
+		if strict(raw, &d.DeployedOn) != nil || !slices.Contains(suite.Platforms, d.DeployedOn) {
+			return nil, sectionError("envelope", "deployedOn is not a platform")
+		}
+		deployedBy = d.DeployedOn
+	}
+	deployed := sections(deployedBy)
+	targets := map[string]any{
+		sectionServices: &d.Services, sectionKubernetes: &d.Kubernetes, sectionWorkers: &d.Workers,
+		sectionPlatform: &d.Platform, sectionVCS: &d.VCS,
+	}
+	for _, section := range sectionKeys {
+		raw, present := keys[section]
+		switch {
+		case present && !slices.Contains(deployed, section):
+			return nil, sectionError(section, "platform "+string(deployedBy)+" does not deploy it")
+		case !present && slices.Contains(deployed, section):
+			return nil, sectionError(section, "missing; platform "+string(deployedBy)+" deploys it")
+		case present && strict(raw, targets[section]) != nil:
+			return nil, sectionError(section, "malformed or unknown key")
+		}
+	}
+	for _, section := range deployed {
+		if err := d.validate(section, s); err != nil {
+			return nil, err
+		}
+	}
+	return &d, nil
+}
+
+func strict(raw json.RawMessage, target any) error {
+	if raw == nil {
+		return errors.New("missing")
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(target); err != nil {
+		return fmt.Errorf("decode: %w", err)
+	}
+	return nil
+}
+
+func (d *Manifest) validate(section string, s suite.Suite) error {
+	switch section {
+	case sectionKubernetes:
+		return d.validateKubernetes()
+	case sectionWorkers:
+		return d.validateWorkers(s.Clouds)
+	case sectionPlatform:
+		return d.validatePlatform(s.PlatformCloud())
+	case sectionVCS:
+		return d.validateVCS()
+	}
+	return d.validateServices()
+}
+
+func (d *Manifest) validateServices() error {
+	if d.Services == nil {
+		return sectionError(sectionServices, "missing")
+	}
+	sv := d.Services
+	for _, id := range []string{sv.Postgres.Container, sv.ObjectStore.Container, sv.Gitea.Container} {
+		if !labContainer.MatchString(id) {
+			return sectionError(sectionServices, "container identity")
+		}
+	}
+	for _, endpoint := range []struct{ address, scheme string }{
+		{sv.Postgres.DSN, "postgres"}, {sv.ObjectStore.Endpoint, "http"}, {sv.Gitea.URL, "https"},
+	} {
+		if !loopback(endpoint.address, endpoint.scheme) {
+			return sectionError(sectionServices, "expected local service endpoint")
+		}
+	}
+	if !absolute(sv.Gitea.CAFile) {
+		return sectionError(sectionServices, "absolute Gitea CA path required")
+	}
+	return nil
+}
+
+func (d *Manifest) validateKubernetes() error {
+	cluster := d.Kubernetes
+	if cluster == nil {
+		return sectionError(sectionKubernetes, "missing")
+	}
+	endpoint, err := url.Parse(cluster.Endpoint)
+	if !labContainer.MatchString(cluster.Container) || err != nil || !loopback(cluster.Endpoint, "https") ||
+		endpoint.User != nil || endpoint.Path != "" || endpoint.RawQuery != "" || endpoint.Fragment != "" {
+		return sectionError(sectionKubernetes, "cluster identity")
+	}
+	if !absolute(cluster.Kubeconfig) || filepath.Dir(cluster.Kubeconfig) != filepath.Dir(d.Services.Gitea.CAFile) {
+		return sectionError(sectionKubernetes, "kubeconfig is not in the run's private PKI directory")
+	}
+	if cluster.Namespace != KubernetesNamespace(d.Owner) {
+		return sectionError(sectionKubernetes, "namespace belongs to another owner")
+	}
+	return nil
+}
+
+// KubernetesNamespace is the namespace a local cluster's run owns: the
+// services root names it from the owner the same way.
+func KubernetesNamespace(owner string) string {
+	sum := sha256.Sum256([]byte(owner))
+	return "iw-" + hex.EncodeToString(sum[:16])
+}
+
+func (d *Manifest) validateWorkers(clouds []string) error {
+	var providers []string
+	for _, h := range d.Workers {
+		if h.Owner != d.Owner || h.Suite != d.Suite {
+			return sectionError(sectionWorkers, h.Provider+" hosting belongs to another owner or suite")
+		}
+		if slices.Contains(providers, h.Provider) {
+			return sectionError(sectionWorkers, h.Provider+" hosting appears twice")
+		}
+		if h.ClusterID == "" || h.Namespace == "" || h.NamespaceUID == "" || len(h.Pools) == 0 || slices.Contains(h.Pools, "") {
+			return sectionError(sectionWorkers, h.Provider+" hosting is incomplete")
+		}
+		providers = append(providers, h.Provider)
+	}
+	if !slices.Equal(providers, clouds) {
+		return sectionError(sectionWorkers, "clouds differ from the suite's")
+	}
+	return nil
+}
+
+func (d *Manifest) validatePlatform(cloud string) error {
+	p := d.Platform
+	if p == nil {
+		return sectionError(sectionPlatform, "missing")
+	}
+	if p.Provider != cloud {
+		return sectionError(sectionPlatform, "provider is not the suite's platform cloud")
+	}
+	u, err := url.Parse(p.PublicURL)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
+		return sectionError(sectionPlatform, "public URL is not an HTTPS origin")
+	}
+	if !absolute(p.CAFile) {
+		return sectionError(sectionPlatform, "CA file is not an absolute path")
+	}
+	if p.Organization == "" || p.Account == "" {
+		return sectionError(sectionPlatform, "organization or account is missing")
+	}
+	if len(p.KeyFiles) == 0 {
+		return sectionError(sectionPlatform, "no tenant key file")
+	}
+	for tenant, file := range p.KeyFiles {
+		if tenant == "" || !absolute(file) {
+			return sectionError(sectionPlatform, "a tenant key file is not an absolute path")
+		}
+	}
+	return nil
+}
+
+// Validate refuses a vcs section that a manifest would refuse, naming the
+// problem and echoing no value.
+func (v VCS) Validate() error {
+	return (&Manifest{VCS: &v}).validateVCS()
+}
+
+func (d *Manifest) validateVCS() error {
+	v := d.VCS
+	if v == nil {
+		return sectionError(sectionVCS, "missing")
+	}
+	u, err := url.Parse(v.PublicURL)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return sectionError(sectionVCS, "public URL is not an HTTP origin")
+	}
+	if _, _, err := net.SplitHostPort(v.WebhookListen); err != nil {
+		return sectionError(sectionVCS, "webhook listen address is not host:port")
+	}
+	if !absolute(v.HookJournals) || !absolute(v.TerraformRoot) {
+		return sectionError(sectionVCS, "hook journals and Terraform root must be absolute paths")
+	}
+	if v.GitHub != nil && (v.GitHub.Ready == "" || v.GitHub.ParkedURL == "") {
+		return sectionError(sectionVCS, "github readiness or parked URL is missing")
+	}
+	return nil
+}
+
+func loopback(address, scheme string) bool {
+	u, err := url.Parse(address)
+	if err != nil || u.Scheme != scheme || u.Port() == "" {
+		return false
+	}
+	ip := net.ParseIP(u.Hostname())
+	return ip != nil && ip.IsLoopback()
+}
+
+// absolute accepts the rooted slash paths the lab writes on every host, so
+// a manifest decodes alike on Windows, where no lab runs.
+func absolute(p string) bool {
+	return filepath.IsAbs(p) || path.IsAbs(filepath.ToSlash(p))
+}
+
+// Read reads the manifest file, which must be a regular file only its
+// owner may read or write, and decodes it with Decode. Windows reports no
+// owner-only mode, so there every file is refused.
+func Read(file string) (*Manifest, error) {
+	info, err := os.Stat(file)
+	if err != nil {
+		return nil, fmt.Errorf("%w: read deployment manifest: %w", ErrManifest, err)
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || info.Size() > limit {
+		return nil, fmt.Errorf("%w: deployment manifest must be a private (0600) regular file of at most 64 KiB", ErrManifest)
+	}
+	raw, err := os.ReadFile(file) //nolint:gosec,forbidigo // runs from infraweave-lab without a test; reads the manifest the lab names, outside the module
+	if err != nil {
+		return nil, fmt.Errorf("%w: read deployment manifest: %w", ErrManifest, err)
+	}
+	return Decode(raw)
+}
+
+// Write validates d and writes it to a new file only its owner may read or
+// write; an existing file is never replaced.
+func Write(file string, d *Manifest) error {
+	raw, err := json.MarshalIndent(d, "", "  ")
+	if err != nil {
+		return fmt.Errorf("%w: encode deployment manifest: %w", ErrManifest, err)
+	}
+	if _, err := Decode(raw); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return fmt.Errorf("%w: write deployment manifest: %w", ErrManifest, err)
+	}
+	_, err = f.Write(append(raw, '\n'))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return fmt.Errorf("%w: write deployment manifest: %w", ErrManifest, err)
+	}
+	return nil
+}

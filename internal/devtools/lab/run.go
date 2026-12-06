@@ -21,6 +21,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/trace"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -38,11 +39,16 @@ type RunSettings struct {
 	Stress string `mapstructure:"stress"`
 	// Directory is the run directory; empty is DefaultRunDirectory/<suite>.
 	Directory string `mapstructure:"directory"`
-	// Plan is a plan file whose acc section the native suite runs.
+	// Plan is a plan file whose selection the run keeps: the features it
+	// selects in the suite's partition, and a suite on any platform but
+	// containers only when it lists it.
 	Plan string `mapstructure:"plan"`
 	// RecordFeatures records each feature's coverage apart and writes the
 	// run's feature map, features.json, into the run directory.
 	RecordFeatures bool `mapstructure:"record-features"`
+	// All runs the native suite with Go's test cache off and its tests
+	// shuffled.
+	All bool `mapstructure:"all"`
 	// Root is the Terraform root the dockerservices and kubecluster
 	// platforms apply; a relative path is relative to the repository, and
 	// empty is dockerservices.DefaultRoot.
@@ -52,6 +58,9 @@ type RunSettings struct {
 	// PATH.
 	Terraform string `mapstructure:"terraform"`
 	Docker    string `mapstructure:"docker"`
+	// VCS is the VCS lab file whose vcs section the vcs platform adds to
+	// the manifest.
+	VCS string `mapstructure:"vcs"`
 }
 
 // services are the dockerservices and kubecluster platforms' settings of
@@ -96,6 +105,7 @@ func registry(c *Config, root string) *platform.Registry {
 	r.Register(suite.PlatformContainers, containers.Platform{})
 	r.Register(suite.PlatformDockerServices, dockerservices.New(c.Run.services(), root))
 	r.Register(suite.PlatformKubeCluster, kubecluster.New(c.Run.services(), root))
+	r.Register(suite.PlatformVCS, vcsplatform.New(c.Run.services(), root, c.Run.VCS))
 	return &r
 }
 
@@ -104,32 +114,41 @@ func newRun(t tools) *cobra.Command {
 		Use:   "run <suite>",
 		Short: "Run a suite's scenarios or packages",
 		Long: "run runs one suite of test/lab/suites and fails unless it passes:\n\n" +
-			"  - a features suite on platform containers runs TestAccFeatures, as make accept\n" +
-			"    PARTITION=<partition> does: testcontainers starts what each scenario needs,\n" +
-			"    and the coverage and cucumber.json go to cover/accept;\n" +
+			"  - a features suite on platform containers runs TestAccFeatures: testcontainers\n" +
+			"    starts what each scenario needs, and the coverage and cucumber.json go to\n" +
+			"    cover/accept;\n" +
 			"  - a features suite on any other platform, its own or --platform's, runs\n" +
 			"    TestE2EFeatures: the platform provisions a deployment, the scenarios run\n" +
 			"    against its manifest acceptance.json, and the platform removes the deployment\n" +
 			"    and verifies its absence on every exit; the coverage goes to coverage/ in the\n" +
 			"    run directory;\n" +
 			"  - the native suite, of kind packages, runs every TestAcc test but\n" +
-			"    TestAccFeatures, as make accept-native does, or only the acc packages of\n" +
-			"    --plan, with the coverage in cover/native.\n\n" +
+			"    TestAccFeatures in every package, with the coverage in cover/native; Go's\n" +
+			"    test cache decides which packages run again.\n\n" +
+			"make accept and make accept-native call run; it is the only entry point to the\n" +
+			"acceptance suites.\n\n" +
 			"--features runs exactly the listed feature files of the suite's partition.\n" +
+			"--plan runs what a plan selects: a suite on platform containers runs the\n" +
+			"features the plan selects in its partition; any other suite runs only when the\n" +
+			"plan lists it, over those features or, without any, whole. A suite with nothing\n" +
+			"selected prints \"nothing selected\" and exits 0; the native suite always runs.\n" +
 			"--record-features gives each feature its own GOCOVERDIR, writes the feature map,\n" +
-			"features.json, into the run directory, and merges the coverage into cover/accept.\n\n" +
+			"features.json, into the run directory, and keeps each feature's GOCOVERDIR below\n" +
+			"cover/accept for the coverage baseline.\n" +
+			"--all runs the native suite with Go's test cache off and its tests shuffled, as\n" +
+			"make accept ALL=1 and make gate do; a features suite always runs uncached.\n\n" +
 			"A features run passes only when at least one scenario ran and every step passed,\n" +
 			"so a skipped or undefined step fails it. The run directory receives the platform's\n" +
 			"records, evidence/acceptance.log and result.json, which run also prints to\n" +
 			"standard output; progress lines go to standard error.",
-		Example: "  # The core partition, as make accept PARTITION=core runs it\n" +
+		Example: "  # The core partition; make accept PARTITION=core runs the same\n" +
 			"  infraweave-lab run core\n\n" +
 			"  # The policies suite on Terraform-owned Docker services, under FIPS\n" +
 			"  infraweave-lab run policies --fips --directory /tmp/lab-policies\n\n" +
 			"  # Two feature files of the core partition, narrowed to one tag\n" +
 			"  infraweave-lab run core --features features/stacks/destroy.feature,features/stacks/dependencies.feature --tags @case:success\n\n" +
-			"  # The native packages a plan selects\n" +
-			"  infraweave-lab plan > plan.json && infraweave-lab run native --plan plan.json",
+			"  # The core features a plan selects\n" +
+			"  infraweave-lab plan > plan.json && infraweave-lab run core --plan plan.json",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error { return t.run(cmd, args[0]) },
 	}
@@ -174,18 +193,28 @@ func newRun(t tools) *cobra.Command {
 		"When: in CI, to place the run under the runner's temporary directory; locally,\n"+
 		"to keep two runs' records side by side.")
 	cmd.Flags().String("plan", "", "")
-	setting("plan", "Plan file whose acc section the native suite runs.\n"+
-		"Values: the JSON file infraweave-lab plan printed. Only a suite of kind\n"+
-		"packages takes it; an empty acc section prints \"nothing selected\" and exits 0.\n"+
-		"Default: none; the native suite runs every package.\n"+
-		"When: in CI, to run only the native packages a change selects.")
+	setting("plan", "Plan file whose selection the run keeps.\n"+
+		"Values: the JSON file infraweave-lab plan printed. A suite on platform containers\n"+
+		"runs the features the plan selects in its partition. Any other suite runs only\n"+
+		"when the plan lists it, over those features or, without any, whole. A suite with\n"+
+		"nothing selected prints \"nothing selected\" and exits 0. A plan that selects\n"+
+		"everything runs the whole suite, and the native suite always runs: Go's test\n"+
+		"cache decides its packages. --features with --plan is refused.\n"+
+		"Default: none; the suite runs whole.\n"+
+		"When: to run only what a change selects.")
 	cmd.Flags().Bool("record-features", false, "")
 	setting("record-features", "Give each feature its own GOCOVERDIR and write features.json, the feature map,\n"+
-		"into the run directory, then merge the coverage into cover/accept.\n"+
+		"into the run directory; the GOCOVERDIRs stay below cover/accept.\n"+
 		"Values: true or false. A working tree with uncommitted changes is refused,\n"+
 		"because the map is keyed by the commit.\n"+
 		"Default: false.\n"+
-		"When: on merge-queue and main runs that refresh the selection maps.")
+		"When: in every pull request's accept jobs, whose maps the next plans read.")
+	cmd.Flags().Bool("all", false, "")
+	setting("all", "Turn Go's test cache off and shuffle the native suite's tests: -count=1\n"+
+		"-shuffle=on. A features suite always runs uncached, so it refuses --all.\n"+
+		"Values: true or false.\n"+
+		"Default: false: the cache replays every unchanged package.\n"+
+		"When: in a local full run, as make accept ALL=1 and make gate do; never in CI.")
 	cmd.Flags().Bool("fips", false, "Build and run under the certified FIPS 140-3 module: GOFIPS140=certified\n"+
 		"and GODEBUG=fips140=only, as the Makefile's FIPS=1 sets.\n"+
 		"Values: true or false.\n"+
@@ -193,6 +222,7 @@ func newRun(t tools) *cobra.Command {
 		"When: to reproduce a FIPS shard; it is the fips setting, so INFRAWEAVE_LAB_FIPS\n"+
 		"or fips in --config sets it too.")
 	dockerServicesFlags(cmd)
+	vcsFlag(cmd)
 	return cmd
 }
 
@@ -211,7 +241,7 @@ func (t tools) run(cmd *cobra.Command, name string) error {
 	}
 	o := scenario.Options{
 		Suite: s, Platform: suite.Platform(c.Run.Platform), Tags: c.Run.Tags, Features: c.Run.Features,
-		FIPS: c.FIPS, Stress: c.Run.Stress, Environ: t.environ(), RecordFeatures: c.Run.RecordFeatures,
+		FIPS: c.FIPS, Stress: c.Run.Stress, Environ: t.environ(), RecordFeatures: c.Run.RecordFeatures, All: c.Run.All,
 	}
 	if o.Platform == "" {
 		o.Platform = s.Platform
@@ -220,18 +250,19 @@ func (t tools) run(cmd *cobra.Command, name string) error {
 		return fmt.Errorf("%w: platform %q is not one of %v", ErrRun, o.Platform, suite.Platforms)
 	}
 	if c.Run.Plan != "" {
-		if s.Kind != suite.KindPackages {
-			return fmt.Errorf("%w: --plan selects the packages of a suite of kind %s, and %s runs features", ErrRun, suite.KindPackages, s.Name)
+		if len(c.Run.Features) > 0 {
+			return fmt.Errorf("%w: --plan and --features both choose the features to run; give one", ErrRun)
 		}
-		packages, reason, err := scenario.PlanPackages(c.Run.Plan)
+		pl, err := plan.Read(c.Run.Plan)
 		if err != nil {
 			return fmt.Errorf("%w: %w", ErrRun, err)
 		}
-		if len(packages) == 0 {
+		features, reason := planned(pl, s)
+		if reason != "" {
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s: nothing selected: %s\n", s.Name, reason)
 			return nil
 		}
-		o.Packages = packages
+		o.Features = features
 	}
 	if o.Root, err = repositoryRoot(t.dir); err != nil {
 		return err
@@ -292,8 +323,51 @@ func module(file string) string {
 	return ""
 }
 
+// planned is what a plan selects of suite s: the feature files to run,
+// nil for the whole suite, or the reason it selects nothing. The native
+// suite always runs, since Go's test cache decides its packages, and so
+// does every suite of a plan that selects everything. A suite on platform
+// containers runs the features the plan selects in its partition below
+// its own features, as the matrix's shards do, and nothing without them.
+// Any other suite runs only when the plan lists it, and then those
+// features too, or the whole suite when there are none: the plan groups
+// features by pull request partition alone, so a lab suite, whose
+// partition is none of those or which has none, runs whole, as does one
+// the plan lists for a changed root.
+func planned(pl *plan.Plan, s suite.Suite) ([]string, string) {
+	if s.Kind == suite.KindPackages || pl.Everything != nil {
+		return nil, ""
+	}
+	listed := slices.ContainsFunc(pl.Suites.Entries, func(e plan.Entry) bool { return e.Name == s.Name })
+	if s.Platform != suite.PlatformContainers && !listed {
+		if pl.Suites.Reason != "" {
+			return nil, pl.Suites.Reason
+		}
+		return nil, "the plan does not list suite " + s.Name
+	}
+	var features []string
+	for _, q := range pl.Features.Partitions {
+		if q.Name != s.Partition {
+			continue
+		}
+		for _, e := range q.Entries {
+			if e.Name == s.Features || strings.HasPrefix(e.Name, s.Features+"/") {
+				features = append(features, e.Name)
+			}
+		}
+	}
+	if len(features) == 0 && s.Platform == suite.PlatformContainers {
+		if pl.Features.Reason != "" {
+			return nil, pl.Features.Reason
+		}
+		return nil, "the plan selects none of suite " + s.Name + "'s features"
+	}
+	return features, ""
+}
+
 // runDirectory prepares the run directory: the one --directory names, new
-// or empty, or the default, emptied as make accept empties cover/accept.
+// or empty, or the default, emptied first as a containers run empties
+// cover/accept.
 func runDirectory(root, named, suiteName string) (string, error) {
 	if named == "" {
 		dir := filepath.Join(root, filepath.FromSlash(DefaultRunDirectory), suiteName)

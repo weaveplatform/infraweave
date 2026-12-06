@@ -427,7 +427,7 @@ keys.
 | `cmd/<binary>/` | Entry points: thin shims over `internal/`, such as `cmd/infraweave`, one cobra file per process mode over `internal/app`; excluded from the coverage gate |
 | `internal/` | Project-only packages, placed as [the repo layout](docs/implementation/repo-layout.md) says: the composition root in `internal/app`, shared value types in `internal/kernel`, infrastructure in `internal/platform` (`internal/platform/buildinfo` carries the version stamped in by `make build`), and the libraries behind `tools/` in `internal/devtools` |
 | `pkg/` | Public, importable packages: the generated client `pkg/client/api` and the SDK over it, `pkg/sdk` |
-| `tools/` | Developer tooling (`tools/specref`, `tools/openapi-bundle`); excluded from the coverage gate |
+| `tools/` | Developer tooling (`tools/specref`, `tools/openapi-bundle`, `tools/infraweave-lab`, `tools/jobtimings`); excluded from the coverage gate |
 | `docs/` | Research and decision records |
 | `test/acceptance/` | Gherkin features run by godog (`TestAccFeatures`) against the committed reference and the built `infraweave` binary: `features/<area>/`, each area's steps in `internal/steps/<area>/` and the harness in `internal/harness/`; a failed scenario leaves its logs, configuration and database dump in `test/acceptance/out/<scenario>/` |
 | `test/deps/` | The Docker dependencies of every `TestAcc` test, PostgreSQL, the object store, Vault, Gitea and the OIDC issuer, started by testcontainers from the digests in `images.go` |
@@ -438,10 +438,10 @@ keys.
 
 | Target | What |
 |---|---|
-| `make gate` | Everything the merge queue runs but its `FIPS=1` rerun, always in full: docs-check, vet, lint, actionlint, lint-fixtures, test, accept, verify-parity, verify-reference, verify-generate, cover, vuln, build |
+| `make gate` | Everything a pull request's run can select but its `FIPS=1` rerun, always in full and with Go's test cache off: docs-check, vet, lint, actionlint, lint-fixtures, labs-cloud, labs-vcs, test, accept, verify-parity, verify-reference, verify-generate, cover, vuln, build |
 | `make docs-check` | Fails on a broken link under `docs/`, a research report without its header or sources, a decision without a valid status or index row, a stale `docs/…` path anywhere in the repository, a register under `docs/data/` that fails its schema or cites a missing ID, a reference spec tag with no record in `docs/data/capabilities.json`, a superseded `operations` entry that is not an operation of its product's reference, a superseded `enumValues` or `fields` entry that is not a value or field of its type in Deploy's GraphQL inventory, or a report with *(unverified)* claims that no record of `docs/data/open-questions.json` lists, or a Go package under `internal/` or `pkg/` without a `doc.go` that has its `# Input and output` and `# Dependencies` sections |
-| `make test` | Every `TestUnit…` test in every package, with `-race -shuffle=on`, coverage to `cover/unit` ([unit tests](docs/testing/unit.md)). `PACKAGES='./internal/x ./pkg/y'` runs those packages alone, as a pull request's unit jobs run the plan's. `TEST_JSON=<file>` also keeps `go test -json`'s events in the file, as the merge queue's unit jobs do for the miss report. Planned in #1057: the packages `infraweave-lab plan` selects for the working tree against `origin/main`, with `ALL=1` for every package; neither works yet |
-| `make accept` | Every `TestAcc…` test: the Gherkin features (godog) of every partition and the suites beside the code, such as specref's fetcher tests; coverage, the subprocess's included, and `cucumber.json` to `cover/accept` ([acceptance](docs/testing/acceptance-process.md)). Planned in #1057: the tests `infraweave-lab plan` selects for the working tree against `origin/main`, with `ALL=1` for everything; neither works yet. `PARTITION=core\|identity\|terraform-plans\|terraform-vcs\|terraform\|run-credentials\|runs\|integrations` runs one partition's scenarios in full, as the `accept-<partition>` jobs do, and `make accept-native` the suites beside the code; each job reports how many scenarios it ran, or that its partition has none yet. Without Docker, scenarios that need it are skipped and listed; `INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1`, as CI sets, fails them instead. `INFRAWEAVE_POSTGRES=next` runs `@postgres` and the `sqltest` suites on the next PostgreSQL major instead of the floor, as the nightly `postgres-next` job does on `core`, `identity` and the suites beside the code; that job reports the version it ran and never blocks a merge. `INFRAWEAVE_ACCEPT_SEED` repeats the printed scenario order. `TestUnitTestNames` fails on a test named neither way ([decision 0016](docs/research/decisions/0016-testing-and-acceptance.md#test-kinds)) |
+| `make test` | Every `TestUnit…` test of every package, one `go test` per package through `infraweave-lab unit`, with `-race` and coverage to `cover/unit` ([unit tests](docs/testing/unit.md)). Go's test cache replays a package whose test binary, opened files and read variables did not change, coverage included, as every pull request's unit jobs do. `PACKAGES='./internal/x ./pkg/y'` runs those packages alone. `ALL=1` turns the cache off and shuffles, as `make gate` does |
+| `make accept` | The acceptance suites through `infraweave-lab run` ([acceptance](docs/testing/acceptance-process.md)): the Gherkin features (godog) that `infraweave-lab plan` selects for the working tree against `origin/main`, partition by partition, as a pull request's `accept` jobs run them, then the suites beside the code, such as specref's fetcher tests, on Go's test cache; coverage, the subprocess's included, and `cucumber.json` to `cover/accept`, and the plan to `cover/plan.json`. Without `gh`, or with no maps of `main` published, the plan selects everything. `ALL=1` runs every partition in full and the suites beside the code with the cache off and shuffled, as `make gate` does. `PARTITION=core\|identity\|terraform-plans\|terraform-vcs\|terraform\|run-credentials\|runs\|integrations` runs one partition's scenarios in full, and `make accept-native` the suites beside the code; each run reports how many scenarios it ran, or that its partition has none yet. Without Docker, scenarios that need it are skipped and listed; `INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1`, as CI sets, fails them instead. `INFRAWEAVE_POSTGRES=next` runs `@postgres` and the `sqltest` suites on the next PostgreSQL major instead of the floor, as the nightly `postgres-next` job does on `core`, `identity` and the suites beside the code; that job reports the version it ran and never blocks a merge. `INFRAWEAVE_ACCEPT_SEED` repeats the printed scenario order. `TestUnitTestNames` fails on a test named neither way ([decision 0016](docs/research/decisions/0016-testing-and-acceptance.md#test-kinds)) |
 | `make test FIPS=1`, `make accept FIPS=1` | The same tests with every binary, the one under acceptance included, built with the certified FIPS 140-3 Go Cryptographic Module (`GOFIPS140=certified`) and every process run with `GODEBUG=fips140=only`, as the required `fips-only` job runs `make test` and every partition: a call to MD5, SHA-1 or another algorithm the mode refuses fails, in a test or a library as in product code. Its coverage is not merged. `infraweave version` prints the binary's FIPS 140-3 mode and module version |
 | `make scaffold TAG=Stacks FAMILY=stacks` | Copies one reference tag (Deploy's, or Flows' with `PRODUCT=flows`) into `api/src/api/paths-<family>.yaml` with the decision 0003 conventions, then bundles |
 | `make parity` | Prints, for Deploy and then Flows, each reference operation's outcome (served, served with divergence, superseded, missing) and the infraweave-only operations by tag, and how they differ from `api/parity-baseline.<product>.json` |
@@ -463,17 +463,17 @@ keys.
 
 Three scheduled workflows report beside the gate and never block a
 merge; each opens an issue on failure, or comments on the open one.
-`nightly.yml` runs on `main` what pull requests and the merge queue
-never run: the acceptance on the next PostgreSQL major
-(`postgres-next`), the selection map drift check and, on Saturdays, the
-stress partitions.
+`nightly.yml` runs on `main` what pull requests never run, each only
+when something it covers changed since its last pass
+(`infraweave-lab changed`): the acceptance on the next PostgreSQL major
+(`postgres-next`) and, on Saturdays, the stress partitions.
 `objectstore-cloud.yml` runs the object store contract (`objectstoretest`)
 each night against real Amazon S3, Google Cloud Storage and Azure Blob
 Storage, as `serve`'s writer identity, whose delete the cloud must refuse,
 and as the `scheduler`'s deleter, through GitHub's OIDC token with no
 stored key; the issue is per cloud.
-[`test/terraform/platform`](test/terraform/platform/README.md) provisions the
-buckets and the trust. `infraweave-lab.yml` makes private repositories on
+[`test/terraform/cloud`](test/terraform/cloud/README.md) provisions the
+buckets and the trust. `vcs-lab.yml` makes private repositories on
 GitHub, GitLab, Bitbucket Cloud, Azure DevOps and a Bitbucket Data Center
 container each night, runs every provider's source contract and a stack
 through `infraweave` against them, and destroys them; the issue is per
@@ -487,7 +487,7 @@ skipped, and the run's summary names what it lacks.
 |---|---|---|
 | `deps-refresh.yml` | The `go` directive (latest stable Go), every module and every `go.mod` tool, and `.github/golangci-lint-version` | Daily and on demand |
 | Dependabot | Go modules and GitHub Actions pins, one grouped PR per ecosystem | Daily |
-| Merge queue | Merges either kind of PR once the quality gate passes on the merge commit | When a maintainer adds the PR to the queue |
+| A maintainer | Merges either kind of PR by squash once its quality gate passes on a branch up to date with `main` | By hand; nothing merges on its own |
 
 ## Licence notices
 

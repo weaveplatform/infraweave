@@ -1,0 +1,35 @@
+name: Pack what the job used of Go's cache
+description: >-
+  Packs the entries of the Go build and test cache the job used or wrote
+  since go-cache-age into the go-cache-<kind>-<system>-<arch>-<name>
+  artifact. A pull request's Actions cache is its own, so publish unpacks
+  the landed run's artifacts on each system and saves them as the cache
+  go-cache restores. Runs last in a job that ran go-cache-age.
+
+inputs:
+  kind:
+    description: go, or fips for the certified FIPS 140-3 builds, as go-cache's kind.
+    default: go
+  name:
+    description: The job's name within the artifact's, unique among the run's jobs of one system and kind.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Pack the cache entries the job used
+      shell: bash
+      run: |
+        set -euo pipefail
+        go run ./tools/infraweave-lab gocache pack --directory "$(go env GOCACHE)" -o "$RUNNER_TEMP/go-cache.tar.zst" \
+          | tee -a "$GITHUB_STEP_SUMMARY"
+
+    # The archive is zstd already.
+    - name: Upload the packed entries
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: go-cache-${{ inputs.kind }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.name }}
+        path: ${{ runner.temp }}/go-cache.tar.zst
+        compression-level: 0
+        if-no-files-found: error
+        retention-days: 7

@@ -48,6 +48,10 @@ type Package struct {
 	// TestImports are the module packages its in-package and external
 	// tests import, beside Imports.
 	TestImports []string
+	// Crypto are the cryptographic packages, crypto, crypto/... ,
+	// golang.org/x/crypto and golang.org/x/crypto/..., that its own code
+	// or its tests import directly.
+	Crypto []string
 	// Unit, Acc and E2E report whether the tests declare a TestUnit, a
 	// TestAcc other than TestAccFeatures, or a TestE2E function.
 	Unit, Acc, E2E bool
@@ -105,6 +109,8 @@ func Load(ctx context.Context, run Runner, root string) (*Graph, error) {
 	for ip, p := range g.packages {
 		p.Imports = g.inModule(p.Imports, ip)
 		p.TestImports = g.inModule(p.TestImports, ip)
+		slices.Sort(p.Crypto)
+		p.Crypto = slices.Compact(p.Crypto)
 		if err := p.scan(root, tests[ip]); err != nil {
 			return nil, err
 		}
@@ -168,6 +174,9 @@ func (g *Graph) add(root, goos string, out []byte, tests map[string][]string) er
 		p.Imports = append(p.Imports, l.Imports...)
 		p.TestImports = append(p.TestImports, l.TestImports...)
 		p.TestImports = append(p.TestImports, l.XTestImports...)
+		for _, imports := range [][]string{l.Imports, l.TestImports, l.XTestImports} {
+			p.Crypto = append(p.Crypto, slices.DeleteFunc(slices.Clone(imports), func(ip string) bool { return !Cryptographic(ip) })...)
+		}
 		tests[l.ImportPath] = append(tests[l.ImportPath], l.TestGoFiles...)
 		tests[l.ImportPath] = append(tests[l.ImportPath], l.XTestGoFiles...)
 		tests[l.ImportPath] = append(tests[l.ImportPath], testFiles...)
@@ -175,6 +184,18 @@ func (g *Graph) add(root, goos string, out []byte, tests map[string][]string) er
 		p.Sources = slices.Compact(p.Sources)
 	}
 	return nil
+}
+
+// Cryptographic reports whether importPath is crypto, a package below it,
+// golang.org/x/crypto or a package below that: the packages the certified
+// FIPS 140-3 module governs or that implement algorithms it may refuse.
+func Cryptographic(importPath string) bool {
+	for _, root := range []string{"crypto", "golang.org/x/crypto"} {
+		if importPath == root || strings.HasPrefix(importPath, root+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // inModule keeps the module packages of imports other than self, sorted

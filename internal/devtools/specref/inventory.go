@@ -8,6 +8,8 @@ import (
 	"os"
 	"sort"
 	"strings"
+
+	refgen "github.com/weaveplatform/infraweave/test/specref"
 )
 
 // The inventory is two files: the register docs/data/graphql-inventory.json,
@@ -62,12 +64,12 @@ type inventoryValue struct {
 
 // inventoryKinds orders the register's records and the report's summary.
 var inventoryKinds = []struct{ kind, title string }{
-	{KindObject, "Object types"},
-	{KindInterface, "Interfaces"},
-	{KindUnion, "Unions"},
-	{KindInputObject, "Input objects"},
-	{KindEnum, "Enums"},
-	{KindScalar, "Scalars"},
+	{refgen.KindObject, "Object types"},
+	{refgen.KindInterface, "Interfaces"},
+	{refgen.KindUnion, "Unions"},
+	{refgen.KindInputObject, "Input objects"},
+	{refgen.KindEnum, "Enums"},
+	{refgen.KindScalar, "Scalars"},
 }
 
 // RegisterSchema is the $schema member of the inventory register, relative to
@@ -77,15 +79,15 @@ const RegisterSchema = "schema/graphql-inventory.schema.json"
 // inventoryTypes groups the schema's named types by kind, each group sorted
 // by name. GraphQL's own __Schema, __Type, … describe introspection, not
 // Spacelift, so they are left out.
-func inventoryTypes(s *Schema) map[string][]*Type {
-	types := make([]*Type, 0, len(s.Types))
+func inventoryTypes(s *refgen.Schema) map[string][]*refgen.Type {
+	types := make([]*refgen.Type, 0, len(s.Types))
 	for _, t := range s.Types {
 		if !strings.HasPrefix(t.Name, "__") {
 			types = append(types, t)
 		}
 	}
 	sort.Slice(types, func(i, j int) bool { return types[i].Name < types[j].Name })
-	byKind := map[string][]*Type{}
+	byKind := map[string][]*refgen.Type{}
 	for _, t := range types {
 		byKind[t.Kind] = append(byKind[t.Kind], t)
 	}
@@ -95,7 +97,7 @@ func inventoryTypes(s *Schema) map[string][]*Type {
 // InventoryRegister renders the register: two-space indented JSON with a
 // trailing newline, records ordered by kind as inventoryKinds lists them and
 // then by name, fields and values in upstream order.
-func InventoryRegister(s *Schema) []byte {
+func InventoryRegister(s *refgen.Schema) []byte {
 	byKind := inventoryTypes(s)
 	doc := inventoryRegister{Schema: RegisterSchema, Records: []inventoryType{}}
 	for _, k := range inventoryKinds {
@@ -114,10 +116,10 @@ func InventoryRegister(s *Schema) []byte {
 	return b.Bytes()
 }
 
-func inventoryRecord(t *Type) inventoryType {
+func inventoryRecord(t *refgen.Type) inventoryType {
 	r := inventoryType{ID: t.Name, Kind: t.Kind}
 	switch t.Kind {
-	case KindObject, KindInterface:
+	case refgen.KindObject, refgen.KindInterface:
 		r.Implements = refNames(t.Interfaces)
 		r.ImplementedBy = refNames(t.PossibleTypes)
 		for _, f := range t.Fields {
@@ -135,13 +137,13 @@ func inventoryRecord(t *Type) inventoryType {
 			}
 			r.Fields = append(r.Fields, out)
 		}
-	case KindUnion:
+	case refgen.KindUnion:
 		r.Members = refNames(t.PossibleTypes)
-	case KindInputObject:
+	case refgen.KindInputObject:
 		for _, f := range t.InputFields {
 			r.Fields = append(r.Fields, inventoryInput(f))
 		}
-	case KindEnum:
+	case refgen.KindEnum:
 		for _, v := range t.EnumValues {
 			out := inventoryValue{Name: v.Name, Deprecated: v.IsDeprecated}
 			if v.IsDeprecated {
@@ -153,7 +155,7 @@ func inventoryRecord(t *Type) inventoryType {
 	return r
 }
 
-func inventoryInput(v InputValue) inventoryField {
+func inventoryInput(v refgen.InputValue) inventoryField {
 	return inventoryField{
 		Name:     v.Name,
 		Type:     v.Type.String(),
@@ -164,7 +166,7 @@ func inventoryInput(v InputValue) inventoryField {
 
 // Inventory renders the data-model inventory report. Its links assume it
 // lives in docs/research/reference and the register in docs/data.
-func Inventory(s *Schema, lock *Lock) []byte {
+func Inventory(s *refgen.Schema, lock *refgen.Lock) []byte {
 	byKind := inventoryTypes(s)
 	var b strings.Builder
 	w := func(format string, args ...any) { fmt.Fprintf(&b, format, args...) }
@@ -191,7 +193,7 @@ func Inventory(s *Schema, lock *Lock) []byte {
 		members := 0
 		for _, t := range byKind[k.kind] {
 			members += len(t.Fields) + len(t.InputFields) + len(t.EnumValues)
-			if t.Kind == KindUnion {
+			if t.Kind == refgen.KindUnion {
 				members += len(t.PossibleTypes)
 			}
 		}
@@ -212,7 +214,7 @@ func Inventory(s *Schema, lock *Lock) []byte {
 
 type pinText struct{ short, sha, fetched, date, endpoint string }
 
-func inventoryPins(lock *Lock) pinText {
+func inventoryPins(lock *refgen.Lock) pinText {
 	const unknown = "not recorded"
 	p := pinText{short: unknown, sha: unknown, fetched: unknown, date: unknown, endpoint: unknown}
 	if lock == nil {
@@ -221,7 +223,7 @@ func inventoryPins(lock *Lock) pinText {
 	in := lock.Introspection
 	if in.SHA256 != "" {
 		p.sha = in.SHA256
-		p.short = strings.TrimPrefix(lock.version(), "schema-")
+		p.short = strings.TrimPrefix(lock.Version(), "schema-")
 	}
 	if in.FetchedAt != "" {
 		p.fetched = in.FetchedAt
@@ -233,7 +235,7 @@ func inventoryPins(lock *Lock) pinText {
 	return p
 }
 
-func refNames(refs []TypeRef) []string {
+func refNames(refs []refgen.TypeRef) []string {
 	if len(refs) == 0 {
 		return nil
 	}
@@ -251,9 +253,9 @@ type InventoryOutputs struct {
 }
 
 func inventoryFiles(dir string, out InventoryOutputs) (map[string][]byte, error) {
-	src, err := ReadSources(dir)
+	src, err := refgen.ReadSources(dir)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("inventory sources: %w", err)
 	}
 	return map[string][]byte{
 		out.Report:   Inventory(src.Schema, src.Lock),
@@ -288,7 +290,7 @@ func CheckInventory(dir string, out InventoryOutputs) error {
 		if err != nil || !bytes.Equal(got, files[p]) {
 			drift = errors.Join(
 				drift,
-				fmt.Errorf("%w: %s (run make reference-inventory)", ErrDrift, p),
+				fmt.Errorf("%w: %s (run make reference-inventory)", refgen.ErrDrift, p),
 			)
 		}
 	}

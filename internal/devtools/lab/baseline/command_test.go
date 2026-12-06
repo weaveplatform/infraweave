@@ -1,0 +1,141 @@
+package baseline_test
+
+import (
+	"context"
+	"errors"
+	"io"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/spf13/cobra"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/baseline"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
+)
+
+// repository is a Repository whose root is root and whose tree keeps every
+// feature and suite firstRun writes but features/gone.feature.
+func repository(root string, gh selection.GH) baseline.Repository {
+	return baseline.Repository{
+		Root: func(context.Context) (string, error) { return root, nil },
+		Tree: func(string) (baseline.Tree, error) {
+			return baseline.Tree{Features: []string{"features/kept.feature"}, Suites: []string{"core", "policies", "retired"}}, nil
+		},
+		Changed:  func(context.Context, string, string) ([]string, error) { return nil, nil },
+		Module:   "example.com/cov",
+		GH:       func(string) selection.GH { return gh },
+		Go:       "go",
+		Commands: command.Exec{},
+	}
+}
+
+func runBaseline(t *testing.T, s baseline.Settings, repo baseline.Repository, args ...string) (string, error) {
+	t.Helper()
+	cmd := baseline.NewCommand(func(*cobra.Command) (baseline.Settings, error) { return s, nil }, repo)
+	var out strings.Builder
+	cmd.SetOut(&out)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs(args)
+	err := cmd.ExecuteContext(t.Context())
+	return out.String(), err
+}
+
+func TestUnitTheBaselineCommandsMergeFetchAndPublish(t *testing.T) {
+	bin := coverBinary(t)
+	root := t.TempDir()
+	repo := repository(root, nil)
+	base := filepath.Join(t.TempDir(), "base")
+	out, err := runBaseline(t, baseline.Settings{Output: base, Commit: first}, repo, "merge", firstRun(t, bin))
+	if err != nil || out != "### Coverage baseline\n\n8 entries from this run.\n" {
+		t.Fatalf("merge without a base = %q, %v", out, err)
+	}
+
+	// The second run ran the native packages alone, and the tree no longer
+	// has features/gone.feature.
+	merged, cover := filepath.Join(t.TempDir(), "merged"), filepath.Join(t.TempDir(), "cover")
+	run := t.TempDir()
+	writeFile(t, filepath.Join(run, "cover-native", baseline.ProfileFile), profile)
+	out, err = runBaseline(t, baseline.Settings{Output: merged, Commit: second, Base: base, Cover: cover}, repo, "merge", run)
+	if err != nil || out != "### Coverage baseline\n\n1 entries from this run, 6 kept from main's baseline, 1 dropped with their feature or suite, 0 suite parts superseded.\n\n"+
+		"- dropped `feature/features/gone.feature`\n" {
+		t.Fatalf("merge with a base = %q, %v", out, err)
+	}
+	if got := profiled(t, filepath.Join(cover, filepath.FromSlash(baseline.ExpandedProfile))); len(got) != 4 {
+		t.Errorf("merge --cover wrote the coverage of %v; want main's kept entries, which cover every package", got)
+	}
+
+	published := filepath.Join(t.TempDir(), "published")
+	if _, err := runBaseline(t, baseline.Settings{Output: published, Commit: landed}, repo, "publish", merged); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := baseline.Load(published); err != nil || b.Commit != landed {
+		t.Errorf("published = %+v, %v", b, err)
+	}
+
+	zipped := archive(t, map[string]string{baseline.File: `{"schema": 1, "commit": "` + landed + `", "entries": {}}`})
+	fetched := filepath.Join(t.TempDir(), "fetched")
+	if _, err := runBaseline(t, baseline.Settings{Output: fetched}, repository(root, artifactGH(landed, zipped)), "fetch", landed); err != nil {
+		t.Fatal(err)
+	}
+
+	if out, err := runBaseline(t, baseline.Settings{}, repo); err != nil || !strings.Contains(out, "merge") {
+		t.Errorf("baseline alone = %q, %v; want its help", out, err)
+	}
+}
+
+func TestUnitTheBaselineCommandsRefuseMissingSettingsAndRepositories(t *testing.T) {
+	repo := repository(t.TempDir(), nil)
+	for _, args := range [][]string{{"merge", "run"}, {"fetch", first}, {"publish", "dir"}} {
+		if _, err := runBaseline(t, baseline.Settings{Commit: first}, repo, args...); !errors.Is(err, baseline.ErrSettings) {
+			t.Errorf("%v without --output: %v", args, err)
+		}
+	}
+	failing := errors.New("no settings")
+	cmd := func(args ...string) error {
+		c := baseline.NewCommand(func(*cobra.Command) (baseline.Settings, error) { return baseline.Settings{}, failing }, repo)
+		c.SetOut(io.Discard)
+		c.SetErr(io.Discard)
+		c.SetArgs(args)
+		return c.ExecuteContext(t.Context())
+	}
+	for _, args := range [][]string{{"merge", "run"}, {"fetch", first}, {"publish", "dir"}} {
+		if err := cmd(args...); !errors.Is(err, failing) {
+			t.Errorf("%v with settings that fail to load: %v", args, err)
+		}
+	}
+	lost := errors.New("not a repository")
+	noRoot := repo
+	noRoot.Root = func(context.Context) (string, error) { return "", lost }
+	noTree := repo
+	noTree.Tree = func(string) (baseline.Tree, error) { return baseline.Tree{}, lost }
+	s := baseline.Settings{Output: t.TempDir(), Commit: first}
+	for name, r := range map[string]baseline.Repository{"no root": noRoot, "no tree": noTree} {
+		if _, err := runBaseline(t, s, r, "merge", t.TempDir()); !errors.Is(err, lost) {
+			t.Errorf("merge with %s: %v", name, err)
+		}
+	}
+	if _, err := runBaseline(t, s, noRoot, "fetch", first); !errors.Is(err, lost) {
+		t.Errorf("fetch with no root: %v", err)
+	}
+	if _, err := runBaseline(
+		t,
+		baseline.Settings{Output: t.TempDir(), Commit: first},
+		repo,
+		"merge",
+		filepath.Join(t.TempDir(), "missing"),
+	); !errors.Is(
+		err,
+		baseline.ErrBaseline,
+	) {
+		t.Errorf("merge of a missing run: %v", err)
+	}
+	run := t.TempDir()
+	writeFile(t, filepath.Join(run, "cover-native", baseline.ProfileFile), profile)
+	full := t.TempDir()
+	writeFile(t, filepath.Join(full, "x"), "")
+	if _, err := runBaseline(t, baseline.Settings{Output: t.TempDir(), Commit: first, Cover: full}, repo, "merge", run); !errors.Is(err, baseline.ErrBaseline) {
+		t.Errorf("merge --cover into a full directory: %v", err)
+	}
+}

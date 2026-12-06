@@ -19,6 +19,7 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -64,13 +65,12 @@ type Suite struct {
 	// write coverage to a directory of their own.
 	recordFeatures bool
 	dockerErr      error
-	// labErr is why the EnvLabManifest deployment cannot be borrowed;
-	// the first scenario fails with it, so the run's report names the
-	// manifest's section.
-	labErr error
 	// target is what the scenarios' servers and tenants come from.
 	target Target
 	Deps   *deps.Dependencies
+	// Deployment is the verified manifest whose services Deps borrows: an
+	// E2E run's, or nil.
+	Deployment *deployment.Manifest
 	// T is the test that runs the features; steps read files through
 	// test/repofiles with it.
 	T testing.TB
@@ -113,9 +113,6 @@ func newSuite(t *testing.T) *Suite {
 	var err error
 	if s.Stress, err = ParseStress(os.Getenv(EnvStress)); err != nil {
 		t.Fatal(err)
-	}
-	if file := os.Getenv(deps.EnvLabManifest); file != "" {
-		s.labErr = s.Deps.UseLab(t.Context(), file)
 	}
 	s.Deps.Migrate = func(ctx context.Context, dsn string) error {
 		bin, err := Binary(ctx)
@@ -214,6 +211,14 @@ func DockerTags(tags []string) []string {
 	return out
 }
 
+// launchersBound bounds the one-time Linux builds and runner image pull
+// that every @docker scenario of the test binary shares. They run apart
+// from the first caller's deadline: a capture replay gives its scenarios
+// three minutes, and a cold build on a busy runner can take longer, so
+// the first caller's deadline would kill the build and fail every later
+// scenario with the error it left.
+const launchersBound = 15 * time.Minute
+
 // Launchers returns what a @docker scenario's launchers need, building it
 // into buildDir from the module on first use. Close retains the shared
 // immutable image cache for other suites.
@@ -224,7 +229,9 @@ func (s *Suite) Launchers(ctx context.Context) (*Launchers, error) {
 			s.launchErr = fmt.Errorf("repository root: %w", err)
 			return
 		}
-		s.launchErr = s.launchers.prepare(ctx, root, buildDir)
+		prepare, cancel := context.WithTimeout(context.WithoutCancel(ctx), launchersBound)
+		defer cancel()
+		s.launchErr = s.launchers.prepare(prepare, root, buildDir)
 		s.Deps.OnClose(s.launchers.Close)
 		if s.launchErr == nil && s.Stress.CPUs > 0 {
 			s.launchers.capRuns(ctx, s.Stress.CPUs)
@@ -263,38 +270,43 @@ type Run struct {
 	// Partition and Tags select the scenarios as EnvPartition and EnvTags
 	// do.
 	Partition, Tags string
-	// E2E requires every prerequisite: the deployment EnvLabManifest names
-	// and a Docker daemon. Without one the run fails before any scenario
+	// Manifest is the deployment manifest of an infraweave-lab suite run.
+	// The run borrows the services it names, targets what its suite file
+	// names unless Target is set, and requires a Docker daemon; a manifest
+	// it cannot read, verify or borrow fails the run before any scenario
 	// starts.
-	E2E bool
+	Manifest string
 	// Report is the file godog's cucumber report goes to, over the
 	// suite's; "-" writes none.
 	Report string
 }
 
 // Features runs the features of the suite's settings with godog on the
-// process target, each scenario with the steps areas register.
+// process target, each scenario with the steps areas register. It serves
+// platform containers alone: with deployment.EnvManifest set it fails
+// before any scenario starts, because a run against a deployment goes
+// through E2EFeatures.
 func Features(t *testing.T, areas []func(*godog.ScenarioContext, *World)) {
 	t.Helper()
+	if os.Getenv(deployment.EnvManifest) != "" {
+		t.Fatalf("%s is set: TestAccFeatures serves platform containers, and a run against a deployment manifest goes through TestE2EFeatures",
+			deployment.EnvManifest)
+	}
 	RunFeatures(t, areas, Run{Partition: os.Getenv(EnvPartition), Tags: os.Getenv(EnvTags)})
 }
 
 // E2EFeatures runs the features of the suite's settings against the
-// deployment of the infraweave-lab suite run EnvLabManifest names, on the
+// deployment of the infraweave-lab suite run deployment.EnvManifest names, on the
 // target its suite file names. A missing or unusable manifest, or no
 // Docker daemon, fails the run before any scenario starts; nothing skips.
 func E2EFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World)) {
 	t.Helper()
-	file := os.Getenv(deps.EnvLabManifest)
+	file := os.Getenv(deployment.EnvManifest)
 	if file == "" {
 		t.Fatalf("%s is not set: TestE2EFeatures runs against an infraweave-lab suite run's deployment",
-			deps.EnvLabManifest)
+			deployment.EnvManifest)
 	}
-	target, err := LabTarget(t, file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	RunFeatures(t, areas, Run{Target: target, Partition: os.Getenv(EnvPartition), Tags: os.Getenv(EnvTags), E2E: true})
+	RunFeatures(t, areas, Run{Manifest: file, Partition: os.Getenv(EnvPartition), Tags: os.Getenv(EnvTags)})
 }
 
 // RunFeatures runs the features of the suite's settings that run selects
@@ -306,6 +318,11 @@ func RunFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World), run
 	t.Helper()
 	s := newSuite(t)
 	s.areas = areas
+	if run.Manifest != "" {
+		if err := s.borrow(t, run.Manifest); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if run.Target != nil {
 		s.target = run.Target
 	}
@@ -315,12 +332,6 @@ func RunFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World), run
 		s.cucumber = ""
 	default:
 		s.cucumber = run.Report
-	}
-	if run.E2E {
-		if s.labErr != nil {
-			t.Fatal(s.labErr)
-		}
-		s.requireDocker = true
 	}
 	// A selection of no scenario fails before the Docker daemon is asked
 	// for, so it fails the same way on a host without one.
@@ -356,7 +367,7 @@ func RunFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World), run
 		}
 	}
 	partition, cpus := run.Partition, 0
-	if partition == kubernetesLab && s.labErr == nil {
+	if partition == kubernetesLab {
 		if cpus, err = s.labNodeCPUs(t.Context()); err != nil {
 			t.Fatal(err)
 		}
@@ -380,9 +391,6 @@ func RunFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World), run
 			Strict:      true,
 			Randomize:   seed,
 			Concurrency: concurrency,
-			// The run stops at the first scenario an unusable deployment
-			// fails rather than failing each one the same way.
-			StopOnFailure: s.labErr != nil,
 		},
 	}.Run()
 	if s.Stress.store() {
@@ -434,9 +442,9 @@ func featureConcurrency(partition string, nodeCPUs int) int {
 		// the cluster's one node. Beyond one scenario per CPU, Pod start,
 		// bootstrap and API latency grow with the host's GOMAXPROCS until
 		// they spend deadlines a scenario sets for the product's own work,
-		// such as a worker initialization policy's, and the batch fails
+		// such as a worker initialization policy's, and the suite fails
 		// on a host with more CPUs than CI's. Bounded by the node, the
-		// batch loads it alike at any host concurrency.
+		// suite loads it alike at any host concurrency.
 		return min(runtime.GOMAXPROCS(0), nodeCPUs)
 	}
 	return runtime.GOMAXPROCS(0)
@@ -445,6 +453,22 @@ func featureConcurrency(partition string, nodeCPUs int) int {
 // kubernetesLab is the partition whose scenarios share the Terraform-owned
 // lab cluster.
 const kubernetesLab = "kubernetes-lab"
+
+// borrow lends Deps the services of the deployment manifest file names,
+// once verified, targets what its suite file names, and requires a
+// Docker daemon.
+func (s *Suite) borrow(t *testing.T, file string) error {
+	m, err := deployment.Borrow(t.Context(), s.Deps, file)
+	if err != nil {
+		return err //nolint:wrapcheck // names the manifest's section
+	}
+	target, err := LabTarget(t, m)
+	if err != nil {
+		return err
+	}
+	s.Deployment, s.target, s.requireDocker = m, target, true
+	return nil
+}
 
 // labNodeCPUs is the CPU limit of the lab cluster's node container,
 // rounded up, or 0 when the container has none. The node's kubelet reports
@@ -467,7 +491,7 @@ func (s *Suite) labNodeCPUs(ctx context.Context) (int, error) {
 func nodeCPUs(nano string) (int, error) {
 	n, err := strconv.ParseInt(strings.TrimSpace(nano), 10, 64)
 	if err != nil || n < 0 {
-		return 0, fmt.Errorf("%w: the lab node's CPU limit %q", deps.ErrLab, strings.TrimSpace(nano))
+		return 0, fmt.Errorf("%w: the borrowed node's CPU limit %q", deps.ErrBorrowed, strings.TrimSpace(nano))
 	}
 	return int((n + 1e9 - 1) / 1e9), nil
 }
@@ -487,9 +511,6 @@ func (s *Suite) initScenario(sc *godog.ScenarioContext) {
 		w.Name = p.Name
 		for _, t := range p.Tags {
 			w.Tags = append(w.Tags, t.Name)
-		}
-		if s.labErr != nil {
-			return ctx, s.labErr
 		}
 		if need := DockerTags(w.Tags); len(need) > 0 && s.dockerErr != nil {
 			s.skip(p.Name, need)

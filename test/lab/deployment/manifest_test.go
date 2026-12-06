@@ -1,0 +1,329 @@
+package deployment
+
+import (
+	"encoding/json"
+	"errors"
+	"maps"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
+)
+
+// The fixtures are the manifests the lab writes for a services,
+// Kubernetes, VCS and managed cloud run; the writers' tests assert their own
+// output has the same shape.
+func fixture(t *testing.T, name string) *Manifest {
+	t.Helper()
+	raw, err := repofiles.Read(t, filepath.Join("test/lab/deployment/testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := Decode(raw)
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	return d
+}
+
+func TestUnitManifestDecodesTheLabWritersFixtures(t *testing.T) {
+	services := fixture(t, "manifest-services.json")
+	if services.Suite != "policies" || services.Services.Gitea.CAFile != "/lab/run/pki/gitea-ca.pem" ||
+		services.Kubernetes != nil || services.VCS != nil || services.Workers != nil || services.Platform != nil {
+		t.Fatalf("services = %+v", services)
+	}
+	cluster := fixture(t, "manifest-kubernetes.json")
+	if cluster.Kubernetes == nil || cluster.Kubernetes.Namespace != KubernetesNamespace(cluster.Owner) {
+		t.Fatalf("kubernetes = %+v", cluster.Kubernetes)
+	}
+	vcs := fixture(t, "manifest-vcs.json")
+	if vcs.VCS == nil || vcs.VCS.WebhookListen != "127.0.0.1:8765" || vcs.VCS.GitHub == nil || vcs.VCS.GitHub.ParkedURL == "" {
+		t.Fatalf("vcs = %+v", vcs.VCS)
+	}
+	managed := fixture(t, "manifest-cloud.json")
+	if len(managed.Workers) != 3 || managed.Workers[1].Provider != "azure" || managed.Platform.Account != "lab" {
+		t.Fatalf("managed cloud = %+v", managed)
+	}
+}
+
+func TestUnitManifestPlatformCarriesTheRunSpaceWhenOnboardingNamedIt(t *testing.T) {
+	if space := fixture(t, "manifest-cloud.json").Platform.RunSpace; space != "" {
+		t.Fatalf("a manifest without a run space decoded one: %q", space)
+	}
+	m := asMap(t, fixture(t, "manifest-cloud.json"))
+	m["platform"].(map[string]any)["runSpace"] = "iw-lab-0123456789abcdef0123456789abcdef"
+	d, err := Decode(encode(t, m))
+	if err != nil || d.Platform.RunSpace != "iw-lab-0123456789abcdef0123456789abcdef" {
+		t.Fatalf("runSpace = %+v, %v", d, err)
+	}
+	if again := asMap(t, d); again["platform"].(map[string]any)["runSpace"] != d.Platform.RunSpace {
+		t.Fatalf("re-encoded platform = %v", again["platform"])
+	}
+	d.Platform.RunSpace = ""
+	if _, present := asMap(t, d)["platform"].(map[string]any)["runSpace"]; present {
+		t.Fatal("an empty run space was written")
+	}
+	m["platform"].(map[string]any)["runSpace"] = 7
+	refuses(t, encode(t, m), "platform")
+}
+
+func encode(t *testing.T, value any) []byte {
+	t.Helper()
+	raw, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func asMap(t *testing.T, d *Manifest) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal(encode(t, d), &m); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// refuses asserts that raw fails to decode with an error naming section
+// and echoing no value.
+func refuses(t *testing.T, raw []byte, section string) {
+	t.Helper()
+	_, err := Decode(raw)
+	if !errors.Is(err, ErrManifest) || !strings.Contains(err.Error(), "deployment manifest "+section+":") {
+		t.Fatalf("want a refusal naming %s, got %v", section, err)
+	}
+	if strings.Contains(err.Error(), "secret") {
+		t.Fatalf("refusal echoes a value: %v", err)
+	}
+}
+
+func TestUnitManifestRefusesAWrongEnvelope(t *testing.T) {
+	for name, mutate := range map[string]func(map[string]any){
+		"schema":             func(m map[string]any) { m["schema"] = 1 },
+		"schema type":        func(m map[string]any) { m["schema"] = "2" },
+		"foreign owner":      func(m map[string]any) { m["owner"] = "secret-user" },
+		"no owner":           func(m map[string]any) { delete(m, "owner") },
+		"suite type":         func(m map[string]any) { m["suite"] = 1 },
+		"unknown suite":      func(m map[string]any) { m["suite"] = "secret-suite" },
+		"unknown key":        func(m map[string]any) { m["kubeconfig"] = "secret" },
+		"unknown deployedOn": func(m map[string]any) { m["deployedOn"] = "secret-platform" },
+		"deployedOn type":    func(m map[string]any) { m["deployedOn"] = 1 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := asMap(t, fixture(t, "manifest-services.json"))
+			mutate(m)
+			refuses(t, encode(t, m), "envelope")
+		})
+	}
+	for name, raw := range map[string]string{"malformed": "{secret", "array": "[]", "null": "null", "trailing": `{"schema":2} {}`} {
+		t.Run(name, func(t *testing.T) {
+			refuses(t, []byte(raw), "envelope")
+		})
+	}
+}
+
+func TestUnitManifestSectionsFollowThePlatformThatDeployedIt(t *testing.T) {
+	m := asMap(t, fixture(t, "manifest-kubernetes.json"))
+	m["suite"] = "policies"
+	refuses(t, encode(t, m), "kubernetes")
+	m["deployedOn"] = "kubecluster"
+	d, err := Decode(encode(t, m))
+	if err != nil || d.DeployedOn != "kubecluster" || d.Kubernetes == nil {
+		t.Fatalf("policies deployed on kubecluster = %+v, %v", d, err)
+	}
+	m = asMap(t, fixture(t, "manifest-kubernetes.json"))
+	m["deployedOn"] = "dockerservices"
+	refuses(t, encode(t, m), "kubernetes")
+	delete(m, "kubernetes")
+	services, err := Decode(encode(t, m))
+	if err != nil || services.Kubernetes != nil {
+		t.Fatalf("kubernetes deployed on dockerservices = %+v, %v", services, err)
+	}
+	file := filepath.Join(t.TempDir(), "acceptance.json")
+	if err := Write(file, services); err != nil {
+		t.Fatal(err)
+	}
+	written, err := repofiles.Read(t, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read, err := Decode(written); err != nil || read.DeployedOn != "dockerservices" {
+		t.Fatalf("written manifest = %+v, %v", read, err)
+	}
+}
+
+func TestUnitManifestRefusesSectionsTheSuiteDoesNotDeploy(t *testing.T) {
+	cases := map[string]struct {
+		fixture, section string
+		mutate           func(map[string]any)
+	}{
+		"missing services":       {"manifest-services.json", "services", func(m map[string]any) { delete(m, "services") }},
+		"null services":          {"manifest-services.json", "services", func(m map[string]any) { m["services"] = nil }},
+		"missing kubernetes":     {"manifest-kubernetes.json", "kubernetes", func(m map[string]any) { delete(m, "kubernetes") }},
+		"null kubernetes":        {"manifest-kubernetes.json", "kubernetes", func(m map[string]any) { m["kubernetes"] = nil }},
+		"missing vcs":            {"manifest-vcs.json", "vcs", func(m map[string]any) { delete(m, "vcs") }},
+		"null vcs":               {"manifest-vcs.json", "vcs", func(m map[string]any) { m["vcs"] = nil }},
+		"missing workers":        {"manifest-cloud.json", "workers", func(m map[string]any) { delete(m, "workers") }},
+		"missing platform":       {"manifest-cloud.json", "platform", func(m map[string]any) { delete(m, "platform") }},
+		"null platform":          {"manifest-cloud.json", "platform", func(m map[string]any) { m["platform"] = nil }},
+		"kubernetes on policies": {"manifest-services.json", "kubernetes", func(m map[string]any) { m["kubernetes"] = map[string]any{} }},
+		"workers on kubernetes":  {"manifest-kubernetes.json", "workers", func(m map[string]any) { m["workers"] = []any{} }},
+		"unknown services key": {"manifest-services.json", "services", func(m map[string]any) {
+			m["services"].(map[string]any)["vault"] = "secret"
+		}},
+		"unknown gitea key": {"manifest-services.json", "services", func(m map[string]any) {
+			m["services"].(map[string]any)["gitea"].(map[string]any)["password"] = "secret"
+		}},
+		"unknown kubernetes key": {"manifest-kubernetes.json", "kubernetes", func(m map[string]any) {
+			m["kubernetes"].(map[string]any)["token"] = "secret"
+		}},
+		"unknown workers key": {"manifest-cloud.json", "workers", func(m map[string]any) {
+			m["workers"].([]any)[0].(map[string]any)["kubeconfig"] = "secret"
+		}},
+		"unknown platform key": {"manifest-cloud.json", "platform", func(m map[string]any) {
+			m["platform"].(map[string]any)["adminKey"] = "secret"
+		}},
+		"unknown vcs key": {"manifest-vcs.json", "vcs", func(m map[string]any) {
+			m["vcs"].(map[string]any)["token"] = "secret"
+		}},
+		"unknown github key": {"manifest-vcs.json", "vcs", func(m map[string]any) {
+			m["vcs"].(map[string]any)["github"].(map[string]any)["privateKey"] = "secret"
+		}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			m := asMap(t, fixture(t, c.fixture))
+			c.mutate(m)
+			refuses(t, encode(t, m), c.section)
+		})
+	}
+}
+
+func TestUnitManifestRefusesForeignOrIncompleteSections(t *testing.T) {
+	cases := map[string]struct {
+		fixture, section string
+		mutate           func(*Manifest)
+	}{
+		"foreign hosting":       {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[1].Owner = "iw-lab-other" }},
+		"hosting of a suite":    {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0].Suite = "workers-azure" }},
+		"duplicate hosting":     {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[2] = d.Workers[0] }},
+		"missing cloud":         {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers = d.Workers[:2] }},
+		"reordered clouds":      {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0], d.Workers[1] = d.Workers[1], d.Workers[0] }},
+		"no cluster":            {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0].ClusterID = "" }},
+		"no namespace UID":      {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0].NamespaceUID = "" }},
+		"no pools":              {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0].Pools = nil }},
+		"unnamed pool":          {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0].Pools = []string{""} }},
+		"another platform":      {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.Provider = "google" }},
+		"plain platform URL":    {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.PublicURL = "http://aws.lab.example.test" }},
+		"platform URL path":     {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.PublicURL += "/secret" }},
+		"platform credentials":  {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.PublicURL = "https://secret@aws.example.test" }},
+		"no platform CA":        {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.CAFile = "" }},
+		"relative platform CA":  {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.CAFile = "pki/ca.pem" }},
+		"no organization":       {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.Organization = "" }},
+		"no key files":          {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.KeyFiles = nil }},
+		"relative key file":     {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.KeyFiles["admin"] = "admin.json" }},
+		"unnamed tenant":        {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.KeyFiles[""] = "/lab/key.json" }},
+		"foreign namespace":     {"manifest-kubernetes.json", "kubernetes", func(d *Manifest) { d.Kubernetes.Namespace = "default" }},
+		"remote cluster":        {"manifest-kubernetes.json", "kubernetes", func(d *Manifest) { d.Kubernetes.Endpoint = "https://example.com:6443" }},
+		"cluster container":     {"manifest-kubernetes.json", "kubernetes", func(d *Manifest) { d.Kubernetes.Container = "secret" }},
+		"kubeconfig elsewhere":  {"manifest-kubernetes.json", "kubernetes", func(d *Manifest) { d.Kubernetes.Kubeconfig = "/outside/kubeconfig.json" }},
+		"cluster fragment":      {"manifest-kubernetes.json", "kubernetes", func(d *Manifest) { d.Kubernetes.Endpoint += "#secret" }},
+		"vcs URL":               {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.PublicURL = "ftp://lab.example.test" }},
+		"vcs listen":            {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.WebhookListen = "8765" }},
+		"relative hook journal": {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.HookJournals = "hooks" }},
+		"relative root":         {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.TerraformRoot = "test/terraform/vcs/github" }},
+		"github readiness":      {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.GitHub.Ready = "" }},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			d := fixture(t, c.fixture)
+			if d.Platform != nil {
+				d.Platform.KeyFiles = maps.Clone(d.Platform.KeyFiles)
+			}
+			c.mutate(d)
+			refuses(t, encode(t, d), c.section)
+		})
+	}
+}
+
+func TestUnitManifestFileIsTheOwnersAlone(t *testing.T) {
+	d := fixture(t, "manifest-kubernetes.json")
+	file := filepath.Join(t.TempDir(), "acceptance.json")
+	if err := Write(file, d); err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(file, d); !errors.Is(err, ErrManifest) {
+		t.Fatalf("replaced an existing manifest: %v", err)
+	}
+	written, err := repofiles.Read(t, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := Decode(written); err != nil || again.Kubernetes.Kubeconfig != d.Kubernetes.Kubeconfig {
+		t.Fatalf("written manifest = %+v, %v", again, err)
+	}
+	read, err := Read(file)
+	if runtime.GOOS == "windows" {
+		if !errors.Is(err, ErrManifest) {
+			t.Fatalf("Windows has no owner-only mode, yet the manifest was read: %v", err)
+		}
+	} else if err != nil || read.Owner != d.Owner {
+		t.Fatalf("Read = %+v, %v", read, err)
+	}
+	if _, err := Read(filepath.Join(t.TempDir(), "missing.json")); !errors.Is(err, ErrManifest) {
+		t.Fatalf("missing manifest: %v", err)
+	}
+	shared := filepath.Join(t.TempDir(), "shared.json")
+	if err := os.WriteFile(shared, written, 0o644); err != nil { //nolint:gosec // the mode under test
+		t.Fatal(err)
+	}
+	if _, err := Read(shared); !errors.Is(err, ErrManifest) {
+		t.Fatalf("shared manifest read: %v", err)
+	}
+	if _, err := Read(t.TempDir()); !errors.Is(err, ErrManifest) {
+		t.Fatalf("directory read as a manifest: %v", err)
+	}
+	d.Owner = "secret"
+	if err := Write(filepath.Join(t.TempDir(), "invalid.json"), d); !errors.Is(err, ErrManifest) {
+		t.Fatalf("wrote an invalid manifest: %v", err)
+	}
+	valid := fixture(t, "manifest-services.json")
+	if err := Write(filepath.Join(t.TempDir(), "missing", "acceptance.json"), valid); !errors.Is(err, ErrManifest) {
+		t.Fatalf("wrote into a missing directory: %v", err)
+	}
+}
+
+func TestUnitManifestServicesAreLocalAndEchoNoValue(t *testing.T) {
+	for name, mutate := range map[string]func(*Services){
+		"container":             func(s *Services) { s.Postgres.Container = "--privileged" },
+		"remote database":       func(s *Services) { s.Postgres.DSN = "postgres://secret@example.com:5432/prod" },
+		"overlapping endpoints": func(s *Services) { s.Postgres.DSN = s.ObjectStore.Endpoint },
+		"remote store":          func(s *Services) { s.ObjectStore.Endpoint = "http://example.com:9000" },
+		"malformed URL":         func(s *Services) { s.Gitea.URL = "https://127.0.0.1:%/" },
+		"missing port":          func(s *Services) { s.Gitea.URL = "https://127.0.0.1" },
+		"insecure Gitea":        func(s *Services) { s.Gitea.URL = "http://127.0.0.1:3000" },
+		"relative CA":           func(s *Services) { s.Gitea.CAFile = "ca.pem" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := fixture(t, "manifest-services.json")
+			mutate(m.Services)
+			refuses(t, encode(t, m), "services")
+		})
+	}
+}
+
+func TestUnitAVCSSectionValidatesAsTheManifestDoes(t *testing.T) {
+	v := *fixture(t, "manifest-vcs.json").VCS
+	if err := v.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	v.HookJournals = "relative/hooks"
+	if err := v.Validate(); !errors.Is(err, ErrManifest) || !strings.Contains(err.Error(), "deployment manifest vcs:") ||
+		strings.Contains(err.Error(), v.HookJournals) {
+		t.Errorf("a relative hook journal directory: %v", err)
+	}
+}

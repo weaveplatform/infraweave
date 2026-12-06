@@ -18,6 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -102,7 +103,7 @@ func TestUnitFailedAndSuccessfulRunsAlwaysCleanUp(t *testing.T) {
 		test := <-g.started
 		for _, want := range []string{
 			"GOFIPS140=certified", "GODEBUG=fips140=only", scenario.EnvRequireDocker + "=1",
-			deps.EnvLabManifest + "=" + filepath.Join(directory, scenario.ManifestFile),
+			deployment.EnvManifest + "=" + filepath.Join(directory, scenario.ManifestFile),
 		} {
 			if !slices.Contains(test.Env, want) {
 				t.Errorf("go test's environment lacks %s: %v", want, test.Env)
@@ -117,7 +118,7 @@ func TestUnitFailedAndSuccessfulRunsAlwaysCleanUp(t *testing.T) {
 		r := recorded(t, directory)
 		cleanup, _ := r["cleanup"].(map[string]any)
 		if r["passed"] != (code == 0) || cleanup["passed"] != true || r["terraformVersion"] != deps.Terraform.Version ||
-			r["batch"] != "policies" || r["fips"] != true {
+			r["suite"] != "policies" || r["fips"] != true {
 			t.Errorf("go test exiting %d: result.json = %v", code, r)
 		}
 		for _, key := range []string{"revision", "dirty", "features", "tags", "partition", "images", "opa"} {

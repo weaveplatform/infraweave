@@ -11,7 +11,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/featuremap"
-	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -26,6 +26,9 @@ const (
 	// FeaturesOnLab runs the features of a suite on every other platform,
 	// against the deployment its manifest names.
 	FeaturesOnLab = "TestE2EFeatures"
+	// CryptoMode checks the application's crypto mode and, given a
+	// coverage directory, writes it there for fips-gate.
+	CryptoMode = "TestAccRuntimeCryptoMode"
 )
 
 // The acceptance suite's environment, as test/acceptance/internal/harness
@@ -52,20 +55,30 @@ const FeatureSeparator = ";"
 // a CPU for each run container. It is make accept-stress's default.
 const DefaultStress = "refuse=0.2,latency=500ms,cpus=0.5"
 
+// EnvNoGitLocks keeps a git command from taking the index lock for an
+// optional index refresh, as go build's git status otherwise does. The
+// lock moves the git directory's time, which every listing of the
+// repository root holds, so Go's test cache would rerun each test that
+// lists the root.
+const EnvNoGitLocks = "GIT_OPTIONAL_LOCKS=0"
+
 // The FIPS settings --fips adds: every binary built with the certified
 // FIPS 140-3 module, and every process run with fips140=only. They are
 // the Makefile's FIPS=1.
 var FIPSEnv = []string{"GOFIPS140=certified", "GODEBUG=fips140=only"}
 
 // The layout of a run. Coverage of a features suite on platform containers
-// and its cucumber report go where make accept writes them, the native
-// suite's where make accept-native does; every other suite's below its run
-// directory, as labctl.py run writes them.
+// and its cucumber report go to cover/accept, the native suite's to
+// cover/native, where make cover merges them; every other suite's below its
+// run directory, as cloudlab.py run writes a managed cloud suite's.
 const (
 	CoverAccept  = "cover/accept"
 	CoverNative  = "cover/native"
 	CoverLab     = "coverage"
 	CucumberFile = "cucumber.json"
+	// ProfileFile is the native suite's merged coverage profile in
+	// cover/native.
+	ProfileFile  = "coverage.out"
 	LogFile      = "acceptance.log"
 	ManifestFile = "acceptance.json"
 	// FeaturesRoot is the directory feature paths are relative to.
@@ -89,9 +102,6 @@ type Options struct {
 	// Features are feature files relative to test/acceptance, each under
 	// the suite's features; the run reads exactly these.
 	Features []string
-	// Packages are the import paths a suite of kind packages runs; nil runs
-	// every package.
-	Packages []string
 	FIPS     bool
 	// Stress is INFRAWEAVE_ACCEPT_STRESS; empty leaves Environ's.
 	Stress string
@@ -104,6 +114,9 @@ type Options struct {
 	// RecordFeatures records each feature's coverage apart and writes the
 	// run's feature map into Directory.
 	RecordFeatures bool
+	// All runs a suite of kind packages with Go's test cache off and its
+	// tests shuffled; a features suite always runs with -count=1.
+	All bool
 }
 
 // Invocation is the go test command a suite run is, and where it writes.
@@ -112,10 +125,16 @@ type Invocation struct {
 	// packages.
 	Entry string
 	// Args are go's arguments; Env its whole environment; Dir the
-	// directory it runs in.
+	// directory it runs in. For a suite of kind packages, Args are the go
+	// test flags each package of Packages runs with, one go test each.
 	Args []string
-	Env  []string
-	Dir  string
+	// Packages are the go list patterns of a suite of kind packages.
+	Packages []string
+	// Fresh, when set, are go's arguments for a run after the packages
+	// that Go's test cache never replays.
+	Fresh []string
+	Env   []string
+	Dir   string
 	// Cover is the coverage directory, which the run starts empty.
 	Cover string
 	// Cucumber is the cucumber report a features suite writes; Log the
@@ -127,8 +146,8 @@ type Invocation struct {
 	Features        []string
 	// Listed is set when Features are the files --features named.
 	Listed bool
-	// Lab is set for a run against a lab platform's deployment, which
-	// runs labctl.py run's command and variables.
+	// Lab is set for a run against a lab platform's deployment: the
+	// command and variables of cloudlab.py run.
 	Lab bool
 	// Record is set when the run records each feature's coverage apart.
 	Record bool
@@ -136,7 +155,7 @@ type Invocation struct {
 
 // owned are the variables a run sets itself; Environ's values are dropped.
 var owned = []string{
-	EnvPartition, EnvTags, EnvFeatures, EnvCucumber, EnvOut, EnvBinary, deps.EnvLabManifest, "GOWORK", EnvFeatureCoverage,
+	EnvPartition, EnvTags, EnvFeatures, EnvCucumber, EnvOut, EnvBinary, deployment.EnvManifest, "GOWORK", EnvFeatureCoverage,
 }
 
 // Entry is the test function that runs a features suite on platform p.
@@ -148,9 +167,12 @@ func Entry(p suite.Platform) string {
 }
 
 // Build returns the go test command that runs o: for a features suite on
-// platform containers, make accept PARTITION=<partition>'s; on any other
-// platform, labctl.py run's, through TestE2EFeatures; for the suite of
-// kind packages, make accept-native's.
+// platform containers, TestAccFeatures; on any other platform,
+// TestE2EFeatures, as cloudlab.py run runs it; for the suite of kind
+// packages, every TestAcc but TestAccFeatures, one package at a time on
+// Go's test cache. A containers or native run has sixty minutes, well
+// above the longest partition under certified FIPS, so a slow runner
+// never times out a passing suite.
 func Build(o Options) (Invocation, error) {
 	if o.Platform == "" {
 		o.Platform = o.Suite.Platform
@@ -158,9 +180,9 @@ func Build(o Options) (Invocation, error) {
 	if o.Suite.Kind == suite.KindPackages {
 		return buildPackages(o)
 	}
-	if len(o.Packages) > 0 {
-		return Invocation{}, fmt.Errorf("%w: suite %s runs features; a plan's packages belong to a suite of kind %s",
-			ErrOptions, o.Suite.Name, suite.KindPackages)
+	if o.All {
+		return Invocation{}, fmt.Errorf("%w: suite %s runs feature files, always with Go's test cache off; only the native suite takes all",
+			ErrOptions, o.Suite.Name)
 	}
 	features, listed, err := o.features()
 	if err != nil {
@@ -204,7 +226,7 @@ func Build(o Options) (Invocation, error) {
 		inv.Cucumber = filepath.Join(inv.Cover, CucumberFile)
 	}
 	if o.Manifest != "" {
-		set[deps.EnvLabManifest] = o.Manifest
+		set[deployment.EnvManifest] = o.Manifest
 	}
 	inv.Args = append(inv.Args, coverArgs("./"+FeaturesRoot, inv.Cover)...)
 	inv.Log = filepath.Join(o.Directory, evidence.Directory, LogFile)
@@ -217,22 +239,30 @@ func buildPackages(o Options) (Invocation, error) {
 		return Invocation{}, fmt.Errorf("%w: suite %s runs packages on platform %s, without tags, features, a deployment or a feature record",
 			ErrOptions, o.Suite.Name, suite.PlatformContainers)
 	}
-	packages := []string{"./..."}
-	if o.Packages != nil {
-		packages = o.Packages
-	}
 	inv := Invocation{
 		Entry: "TestAcc", Dir: o.Root, Cover: filepath.Join(o.Root, filepath.FromSlash(CoverNative)),
-		Log: filepath.Join(o.Directory, evidence.Directory, LogFile),
+		Log: filepath.Join(o.Directory, evidence.Directory, LogFile), Packages: []string{"./..."},
+		// Only flags Go's test cache accepts, unless All turns it off.
+		Args: []string{"-timeout", "60m", "-run", "^TestAcc", "-skip", "^" + FeaturesOnContainers + "$"},
 	}
-	inv.Args = append([]string{"test", "-count=1", "-timeout", "60m", "-run", "^TestAcc", "-skip", "^" + FeaturesOnContainers + "$"},
-		coverArgs(strings.Join(packages, " "), inv.Cover)...)
-	inv.Env = o.environ(map[string]string{"GOWORK": "off", EnvPartition: ""})
+	if o.All {
+		inv.Args = append([]string{"-count=1", "-shuffle=on"}, inv.Args...)
+	}
+	if o.FIPS {
+		// fips-gate requires this run's application to report fips140=only,
+		// and a result the cache replays writes no record.
+		inv.Fresh = append([]string{"test", "-count=1", "-timeout", "60m", "-run", "^" + CryptoMode + "$"},
+			coverArgs("./"+FeaturesRoot, inv.Cover)...)
+	}
+	key, value, _ := strings.Cut(EnvNoGitLocks, "=")
+	inv.Env = o.environ(map[string]string{"GOWORK": "off", EnvPartition: "", key: value})
 	return inv, nil
 }
 
-// coverArgs are the coverage flags of make accept, the packages, and the
+// coverArgs are an acceptance run's coverage flags, the packages, and the
 // directory the test binary and its subprocesses write coverage to.
+// atomic matches the counter mode -race forces on the unit run; covdata
+// refuses to merge profiles whose modes differ.
 func coverArgs(packages, cover string) []string {
 	out := []string{"-covermode=atomic", "-cover", "-coverpkg=" + Module + "/..."}
 	out = append(out, strings.Fields(packages)...)
@@ -240,7 +270,7 @@ func coverArgs(packages, cover string) []string {
 }
 
 // tags is the suite's tag expression narrowed by the run's focus, as
-// labctl.py run joins them.
+// cloudlab.py run joins them.
 func (o Options) tags() string {
 	focus := o.Tags
 	if focus == "" {

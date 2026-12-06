@@ -16,7 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
-	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -34,11 +34,13 @@ func setting(cmd *cobra.Command, name, key, usage string) {
 const platformValues = "Values: containers provisions nothing, and testcontainers starts what each\n" +
 	"scenario needs; dockerservices applies Terraform-owned PostgreSQL, RustFS and TLS\n" +
 	"Gitea on the runner's Docker; kubecluster applies those services and a k3s\n" +
-	"cluster beside them. vcs, aws, azure, google and multicloud are platforms a suite\n" +
-	"file may name that this build does not provide yet, and are refused.\n"
+	"cluster beside them; vcs applies the services and adds the vcs section of the\n" +
+	"file --vcs names. aws, azure and google, each hosting the platform with every\n" +
+	"cloud's worker pools, are platforms a suite file may name that this build does\n" +
+	"not provide yet, and are refused.\n"
 
-// dockerServicesFlags adds the dockerservices and kubecluster platforms'
-// settings to cmd.
+// dockerServicesFlags adds the dockerservices, kubecluster and vcs
+// platforms' shared settings to cmd.
 func dockerServicesFlags(cmd *cobra.Command) {
 	cmd.Flags().String("root", "", "")
 	setting(cmd, "root", "run.root",
@@ -65,9 +67,23 @@ func dockerServicesFlags(cmd *cobra.Command) {
 			"When: when the Docker CLI is not on your PATH.")
 }
 
+// vcsFlag adds the vcs platform's VCS lab file to cmd, which provisions.
+func vcsFlag(cmd *cobra.Command) {
+	cmd.Flags().String("vcs", "", "")
+	setting(cmd, "vcs", "run.vcs",
+		"VCS lab file whose vcs section the vcs platform adds to the deployment manifest:\n"+
+			"the provider's public webhook URL, the listen address behind it, the hook\n"+
+			"journals' directory, the provider's applied Terraform root and, for GitHub, the\n"+
+			"App's readiness and parked hook URL. Other platforms ignore it.\n"+
+			"Values: a JSON file of those keys, as the manifest's vcs section names them.\n"+
+			"Default: none; preflight on platform vcs fails without it.\n"+
+			"When: in vcs-lab.yml, once a provider's root is applied and its webhook path\n"+
+			"is open.")
+}
+
 // deploymentDirectory is the usage of down's and verify's --directory.
 const deploymentDirectory = "Directory of the deployment that up provisioned.\n" +
-	"Values: a directory holding the journal of a dockerservices or kubecluster\n" +
+	"Values: a directory holding the journal of a dockerservices, kubecluster or vcs\n" +
 	"deployment, deployment.json, and its manifest, acceptance.json, whose deployedOn\n" +
 	"names the platform to act through; any other journal is refused.\n" +
 	"Default: none; it is required.\n" +
@@ -105,6 +121,7 @@ func newUp(t tools) *cobra.Command {
 		"When: to provision Terraform-owned services for a suite whose own platform is\n"+
 		"containers.")
 	dockerServicesFlags(cmd)
+	vcsFlag(cmd)
 	return cmd
 }
 
@@ -206,20 +223,20 @@ func (t tools) up(cmd *cobra.Command, name string) error {
 // provision runs Preflight, Up and Attach and writes the manifest. After a
 // failure once Up has provisioned anything it retains the diagnostics and
 // removes the deployment.
-func provision(ctx context.Context, p platform.Platform, r platform.Run) (deps.Deployment, error) {
+func provision(ctx context.Context, p platform.Platform, r platform.Run) (deployment.Manifest, error) {
 	if _, err := p.Preflight(ctx, r); err != nil {
-		return deps.Deployment{}, fmt.Errorf("preflight: %w", err)
+		return deployment.Manifest{}, fmt.Errorf("preflight: %w", err)
 	}
 	j, err := p.Up(ctx, r)
 	if j.Owner == "" && err == nil {
-		return deps.Deployment{}, fmt.Errorf("%w: platform %s provisions nothing; its scenarios start their own dependencies", ErrDeployment, r.Platform)
+		return deployment.Manifest{}, fmt.Errorf("%w: platform %s provisions nothing; its scenarios start their own dependencies", ErrDeployment, r.Platform)
 	}
-	var d deps.Deployment
+	var d deployment.Manifest
 	if err == nil {
 		d, err = p.Attach(ctx, j)
 	}
 	if err == nil {
-		err = deps.WriteDeployment(filepath.Join(r.Directory, scenario.ManifestFile), &d)
+		err = deployment.Write(filepath.Join(r.Directory, scenario.ManifestFile), &d)
 	}
 	if err != nil && j.Owner == r.Owner {
 		cleanup := context.WithoutCancel(ctx)
@@ -228,7 +245,7 @@ func provision(ctx context.Context, p platform.Platform, r platform.Run) (deps.D
 		err = errors.Join(err, downErr)
 	}
 	if err != nil {
-		return deps.Deployment{}, fmt.Errorf("up: %w", err)
+		return deployment.Manifest{}, fmt.Errorf("up: %w", err)
 	}
 	return d, nil
 }
@@ -262,7 +279,7 @@ func (t tools) deployed(cmd *cobra.Command) (platform.Platform, platform.Run, er
 		return nil, platform.Run{}, err
 	}
 	on := suite.PlatformDockerServices
-	if d, err := deps.ReadDeployment(filepath.Join(directory, scenario.ManifestFile)); err == nil && d.DeployedOn != "" {
+	if d, err := deployment.Read(filepath.Join(directory, scenario.ManifestFile)); err == nil && d.DeployedOn != "" {
 		on = d.DeployedOn
 	}
 	p, err := t.platforms(c, root).Lookup(on)

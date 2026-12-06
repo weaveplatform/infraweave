@@ -14,6 +14,8 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"gopkg.in/yaml.v3"
+
+	refgen "github.com/weaveplatform/infraweave/test/specref"
 )
 
 // FileFlowsSDK is the snapshot of the app SDK's identifiers, from which
@@ -86,7 +88,7 @@ func FetchFlows(ctx context.Context, o FlowsFetchOptions) error {
 	if err := enc.Encode(lock); err != nil {
 		return fmt.Errorf("encode lock: %w", err)
 	}
-	files[FileLock] = lockBuf.Bytes()
+	files[refgen.FileLock] = lockBuf.Bytes()
 	return writeFiles(o.Dir, files)
 }
 
@@ -151,12 +153,12 @@ func fetchFlowsClients(ctx context.Context, o FlowsFetchOptions, lock *FlowsLock
 			return err
 		}
 	}
-	lock.Provider = LockRepo{
+	lock.Provider = refgen.LockRepo{
 		Repository: o.ProviderRepo,
 		Ref:        o.ProviderRef,
 		SHA256:     digest(providerTGZ),
 	}
-	lock.Flowctl = LockRepo{
+	lock.Flowctl = refgen.LockRepo{
 		Repository: o.FlowctlRepo,
 		Ref:        o.FlowctlRef,
 		SHA256:     digest(flowctlTGZ),

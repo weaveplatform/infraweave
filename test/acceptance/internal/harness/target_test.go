@@ -18,7 +18,7 @@ import (
 	"github.com/cucumber/godog"
 	"github.com/go-chi/chi/v5"
 
-	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -129,7 +129,7 @@ func TestUnitTheProcessTargetKeepsNamesAsWritten(t *testing.T) {
 	if err := Process.begin(t.Context(), w); err != nil || Process.end(t.Context(), w) != nil {
 		t.Fatal(err)
 	}
-	if w.IDs[PrefixID] != "" || w.IDs[RootID] != "acme" || w.IDs[noRoleName+keyID] != NoRole.Key {
+	if w.IDs[PrefixID] != "" || w.IDs[SpaceID] != "acme" || w.IDs[TopID] != "acme" || w.IDs[noRoleName+keyID] != NoRole.Key {
 		t.Errorf("the process target's names = %v", w.IDs)
 	}
 	if w.Deployed() || w.Origin() != PublicURL || Process.Name() != suite.TargetProcess {
@@ -146,7 +146,7 @@ func TestUnitTheProcessTargetKeepsNamesAsWritten(t *testing.T) {
 func TestUnitADeployedTargetGivesEveryServerStepTheDeployedServer(t *testing.T) {
 	d := deployedFixture(t, &deployedAPI{kept: map[string][]string{}})
 	w := deployedWorld(t, d)
-	if !strings.HasPrefix(w.IDs[PrefixID], scenarioPrefix) || w.IDs[RootID] != "top" || w.IDs[noRoleName+keyID] != noRoleName+"-key" {
+	if !strings.HasPrefix(w.IDs[PrefixID], scenarioPrefix) || w.IDs[SpaceID] != "top" || w.IDs[TopID] != "top" || w.IDs[noRoleName+keyID] != noRoleName+"-key" {
 		t.Errorf("the deployed target's names = %v", w.IDs)
 	}
 	if err := w.TwoReplicas(t.Context()); err != nil {
@@ -311,13 +311,13 @@ func TestUnitNewDeployedRefusesAnUnusableDeployment(t *testing.T) {
 		"no secret":     {"https://infraweave.test", "", map[string]string{accountAdminName: write("bare.json", `{"id":"k"}`, 0o600)}},
 		"unknown field": {"https://infraweave.test", "", map[string]string{accountAdminName: write("extra.json", `{"id":"k","secret":"s","x":1}`, 0o600)}},
 	} {
-		if _, err := NewDeployed(t, tc.url, []byte(tc.roots), tc.files); !errors.Is(err, deps.ErrLab) {
+		if _, err := NewDeployed(t, tc.url, []byte(tc.roots), tc.files); !errors.Is(err, deployment.ErrManifest) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	d, err := NewDeployed(t, "https://infraweave.test:8443/", nil, map[string]string{accountAdminName: good})
 	if !ownerOnlyFiles {
-		if !errors.Is(err, deps.ErrLab) {
+		if !errors.Is(err, deployment.ErrManifest) {
 			t.Errorf("Windows has no owner-only mode, yet a key file was read: %v", err)
 		}
 		return
@@ -355,13 +355,33 @@ func TestUnitATopSpaceTheHomeKeyCannotReadFailsTheScenario(t *testing.T) {
 	}
 }
 
+func TestUnitADeployedTargetCreatesInTheRunSpaceItsManifestNames(t *testing.T) {
+	r := chi.NewRouter()
+	r.Post("/api/v1/auth/token", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"jwt":"t"}`)) })
+	r.Get("/api/v1/spaces", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"items":[{"id":"top","parentSpace":null},{"id":"run-space","parentSpace":"top"}]}`))
+	})
+	srv := httptest.NewTLSServer(r)
+	t.Cleanup(srv.Close)
+	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
+	d, err := newDeployed(srv.URL, ca, map[string]Tenant{accountAdminName: {Key: "k", secret: "s"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.RunSpace = "run-space"
+	w := newWorld(&Suite{target: d})
+	if err := d.begin(t.Context(), w); err != nil || w.IDs[SpaceID] != "run-space" || w.IDs[TopID] != "top" {
+		t.Errorf("{space} = %q, {top} = %q, %v; want the run space and the top space", w.IDs[SpaceID], w.IDs[TopID], err)
+	}
+}
+
 func TestUnitALabRunTargetsWhatItsSuiteFileNames(t *testing.T) {
 	process := suite.Suite{Name: "core", Target: suite.TargetProcess}
 	deployed := suite.Suite{Name: "deployed", Target: suite.TargetDeployed}
-	if got, err := labTarget(t, &deps.Deployment{}, process); err != nil || got != Process {
+	if got, err := labTarget(t, &deployment.Manifest{}, process); err != nil || got != Process {
 		t.Errorf("a process suite: %v, %v", got, err)
 	}
-	if _, err := labTarget(t, &deps.Deployment{}, deployed); !errors.Is(err, deps.ErrLab) || !strings.Contains(err.Error(), "platform") {
+	if _, err := labTarget(t, &deployment.Manifest{}, deployed); !errors.Is(err, deployment.ErrManifest) || !strings.Contains(err.Error(), "platform") {
 		t.Errorf("a deployed suite whose run deployed no platform: %v", err)
 	}
 	dir := t.TempDir()
@@ -375,22 +395,27 @@ func TestUnitALabRunTargetsWhatItsSuiteFileNames(t *testing.T) {
 	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	m := &deps.Deployment{
-		Platform: &deps.DeployedPlatform{PublicURL: "https://infraweave.test", CAFile: ca, KeyFiles: map[string]string{accountAdminName: key}},
+	m := &deployment.Manifest{
+		Platform: &deployment.Platform{
+			PublicURL: "https://infraweave.test", CAFile: ca, KeyFiles: map[string]string{accountAdminName: key}, RunSpace: "run-space",
+		},
 	}
 	got, err := labTarget(t, m, deployed)
-	if d, ok := got.(*Deployed); ownerOnlyFiles && (err != nil || !ok || d.URL != "https://infraweave.test") {
+	if d, ok := got.(*Deployed); ownerOnlyFiles && (err != nil || !ok || d.URL != "https://infraweave.test" || d.RunSpace != "run-space") {
 		t.Errorf("a deployed suite: %v, %v", got, err)
 	}
-	if !ownerOnlyFiles && !errors.Is(err, deps.ErrLab) {
+	if !ownerOnlyFiles && !errors.Is(err, deployment.ErrManifest) {
 		t.Errorf("Windows has no owner-only mode, yet a key file was read: %v", err)
 	}
 	m.Platform.CAFile = filepath.Join(dir, "absent.pem")
-	if _, err := labTarget(t, m, deployed); !errors.Is(err, deps.ErrLab) {
+	if _, err := labTarget(t, m, deployed); !errors.Is(err, deployment.ErrManifest) {
 		t.Errorf("an absent certificate authority: %v", err)
 	}
-	if _, err := LabTarget(t, filepath.Join(dir, "absent.json")); !errors.Is(err, deps.ErrLab) {
-		t.Errorf("an absent manifest: %v", err)
+	if got, err := LabTarget(t, &deployment.Manifest{Suite: "core"}); err != nil || got != Process {
+		t.Errorf("the core suite's run: %v, %v", got, err)
+	}
+	if _, err := LabTarget(t, &deployment.Manifest{Suite: "absent"}); !errors.Is(err, deployment.ErrManifest) {
+		t.Errorf("a suite the catalog lacks: %v", err)
 	}
 }
 

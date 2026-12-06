@@ -33,7 +33,7 @@ const OwnerLabel = "io.infraweave.lab.owner"
 // dots.
 const GoogleOwnerLabel = "io_infraweave_lab_owner"
 
-// ownerPattern is labctl.py's OWNER_PATTERN.
+// ownerPattern is cloudlab.py's OWNER_PATTERN.
 var ownerPattern = regexp.MustCompile(`^iw-lab-[a-z0-9-]{1,60}$`)
 
 var (
@@ -45,7 +45,7 @@ var (
 )
 
 // NewOwner returns a fresh owner, iw-lab- and 32 hexadecimal digits, as
-// labctl.py's "iw-lab-" + uuid4().hex does.
+// cloudlab.py's "iw-lab-" + uuid4().hex does.
 func NewOwner() string {
 	b := make([]byte, 16)
 	// crypto/rand.Read never returns an error.
@@ -64,13 +64,13 @@ func CheckOwner(owner string) error {
 
 // Deployment is deployment.json: who owns a suite run's resources and, for
 // a managed cloud suite, each cloud's stages and inventory. Its keys and
-// their order are labctl.py's and cloudlab.py's.
+// their order are cloudlab.py's.
 type Deployment struct {
 	Schema int    `json:"schema"`
 	Kind   string `json:"kind,omitempty"`
 	Owner  string `json:"owner"`
-	// Suite is the suite name; the journal calls it the batch.
-	Suite     string `json:"batch"`
+	// Suite is the suite name.
+	Suite     string `json:"suite"`
 	Terraform string `json:"terraform"`
 	// DefinitionSHA256 is the suite file's digest.
 	DefinitionSHA256 string `json:"definitionSHA256,omitempty"` //nolint:tagliatelle // cloudlab.py's journal key
@@ -110,7 +110,7 @@ func (d *Deployment) Redactor() *evidence.Redactor {
 // cloudlab.py's ownership.
 type Ownership struct {
 	Owner     string            `json:"owner"`
-	Suite     string            `json:"batch"`
+	Suite     string            `json:"suite"`
 	ExpiresAt string            `json:"expires_at"` //nolint:tagliatelle // the Terraform roots' ownership variable
 	Labels    map[string]string `json:"labels"`
 }
@@ -120,12 +120,12 @@ func (d *Deployment) Ownership() Ownership {
 	return Ownership{
 		Owner: d.Owner, Suite: d.Suite, ExpiresAt: d.ExpiresAt.UTC().Format(time.RFC3339),
 		Labels: map[string]string{
-			OwnerLabel: d.Owner, "io.infraweave.lab.batch": d.Suite, "io.infraweave.lab.managed-by": "terraform",
+			OwnerLabel: d.Owner, "io.infraweave.lab.suite": d.Suite, "io.infraweave.lab.managed-by": "terraform",
 		},
 	}
 }
 
-// WriteJSON writes value to path as labctl.py's write_json does: indented
+// WriteJSON writes value to path as cloudlab.py's write_json does: indented
 // JSON with a final newline, in a file its owner alone reads.
 func WriteJSON(path string, value any) error {
 	raw, err := evidence.MarshalJSON(value)

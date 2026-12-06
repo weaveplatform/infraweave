@@ -3,6 +3,8 @@ package specref
 import (
 	"fmt"
 	"strings"
+
+	refgen "github.com/weaveplatform/infraweave/test/specref"
 )
 
 // authorize writes the authorization extensions x-infraweave-action and
@@ -21,7 +23,7 @@ import (
 // ref: decision 0007
 func authorize(method, path string, op ymap, rows map[string]ActionRow) {
 	id, _ := op["operationId"].(string)
-	name := strings.ToUpper(strings.Join(words(id), "_"))
+	name := strings.ToUpper(strings.Join(refgen.Words(id), "_"))
 	candidates := []string{name}
 	if method == "get" {
 		candidates = append(candidates, name+"_READ", strings.TrimSuffix(name, "S")+"_READ",
@@ -51,7 +53,7 @@ func authorize(method, path string, op ymap, rows map[string]ActionRow) {
 		op["x-infraweave-subject"] = "list"
 	default:
 		for _, p := range params {
-			entity := strings.ToLower(strings.Join(words(strings.TrimSuffix(p[1], "Id")), "_"))
+			entity := strings.ToLower(strings.Join(refgen.Words(strings.TrimSuffix(p[1], "Id")), "_"))
 			if entity == row.Subject || name == "SPACE_READ" && kinds(rows)[entity] {
 				op["x-infraweave-subject"] = fmt.Sprintf("path:%s:%s", p[1], entity)
 				return

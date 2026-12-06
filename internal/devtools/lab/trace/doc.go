@@ -5,8 +5,8 @@
 // scenario, uri, step, failed, seconds and exitCode, each a string cut to
 // 240 runes, a number or a boolean. Request bodies, errors, nested values
 // and a line still being written never reach the output. Watch prints a
-// snapshot as one line, "acceptance progress " and JSON in the layout
-// .github/accept_progress.py prints, at once and every 30 seconds.
+// snapshot as one line, "acceptance progress " and JSON, at once and
+// every 30 seconds.
 //
 // # Input and output
 //

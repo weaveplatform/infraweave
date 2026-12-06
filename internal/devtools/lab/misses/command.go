@@ -12,49 +12,57 @@ import (
 // Settings are the misses command's settings, the misses section of
 // infraweave-lab's configuration.
 type Settings struct {
-	// Plans is the directory of the grouped pull requests' plan files.
-	Plans string `mapstructure:"plans"`
-	// Results is the directory of the queue run's results.
+	// Results is the directory of the pull request's results.
 	Results string `mapstructure:"results"`
+	// BaseResults is the directory of the reruns on the base.
+	BaseResults string `mapstructure:"base-results"`
+	// Base is the commit the reruns tested.
+	Base string `mapstructure:"base"`
+	// Maps is the directory of main's maps the pull request's plan read;
+	// empty when it found none.
+	Maps string `mapstructure:"maps"`
 	// Output is the file the misses are written to as JSON; empty writes
 	// none.
 	Output string `mapstructure:"output"`
 }
 
-// ErrSettings is returned when --plans or --results names no directory.
-var ErrSettings = errors.New("misses: --plans and --results name the directories to read")
+// ErrSettings is returned when a setting the command needs is empty.
+var ErrSettings = errors.New("misses: --results, --base-results and --base name the results and the base")
 
-// NewCommand returns the misses command; load reads its settings.
-func NewCommand(load func(*cobra.Command) (Settings, error)) *cobra.Command {
+// NewCommand returns the misses command and its rerun subcommand; load
+// reads their settings, and git runs in the repository.
+func NewCommand(load func(*cobra.Command) (Settings, error), git Git) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "misses --plans <directory> --results <directory>",
-		Short: "Report the queue's failures that no grouped pull request's plan selected",
-		Long: "misses reads the plans of the pull requests a merge queue group holds, each\n" +
-			"recomputed against the queue's base, and the results the group's run left:\n" +
-			"go test output, as -json events or text, and the partitions' cucumber.json. It\n" +
-			"prints, as Markdown for the job summary, every package and feature that failed,\n" +
-			"where it failed and which plans selected it. A failure no plan selected is a\n" +
-			"miss, a selector bug, and --output lists the misses as JSON for the workflow to\n" +
-			"open an issue for each. The report never fails for a failure: it exits 0\n" +
-			"whatever failed, and 1 only when it cannot read the plans or results.",
-		Example: "  # The merge queue's miss report, with each pull request's plan in plans/\n" +
-			"  # and every job's results downloaded into results/\n" +
-			"  infraweave-lab misses --plans plans --results results --output misses.json",
+		Use:   "misses --results <directory> --base-results <directory> --base <commit>",
+		Short: "Confirm the pull request's failed features that fail on its base too",
+		Long: "misses reads a pull request's results, a directory per job holding the\n" +
+			"partitions' and suites' cucumber.json and result.json, and the reruns of its\n" +
+			"failed features on its base, laid out alike. A feature that failed on the pull\n" +
+			"request and on the base is a confirmed miss: an earlier change broke it while no\n" +
+			"plan selected it, and main is red. For each, misses lists the paths changed\n" +
+			"between the feature's recorded commit in main's maps, its last pass, and the\n" +
+			"base; --output writes them as JSON, which maps publish joins into the feature's\n" +
+			"entry. It prints the report as Markdown for the job summary, exits 0 whatever\n" +
+			"failed, and 1 only when it cannot read the results, the maps or the base.\n\n" +
+			"misses rerun lists the runs the base needs.",
+		Example: "  # The pull request's results in results/ and the base's reruns in base/\n" +
+			"  infraweave-lab misses --results results --base-results base --base \"$BASE\" \\\n" +
+			"    --maps main-maps --output misses.json",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := load(cmd)
 			if err != nil {
 				return err
 			}
-			if s.Plans == "" || s.Results == "" {
+			if s.Results == "" || s.BaseResults == "" || s.Base == "" {
 				return ErrSettings
 			}
-			r, err := Build(s.Plans, s.Results)
+			r, err := Build(cmd.Context(), git, Inputs{Results: s.Results, BaseResults: s.BaseResults, Base: s.Base, Maps: s.Maps})
 			if err != nil {
 				return err
 			}
 			if s.Output != "" {
-				raw, err := evidence.MarshalJSON(r.Misses())
+				raw, err := evidence.MarshalJSON(r.Output())
 				if err != nil {
 					return fmt.Errorf("%w: %w", ErrInput, err)
 				}
@@ -65,19 +73,66 @@ func NewCommand(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 			return r.WriteMarkdown(cmd.OutOrStdout())
 		},
 	}
-	cmd.Flags().String("plans", "", "Directory of the grouped pull requests' plan files.\n"+
-		"Values: a directory of <label>.json files infraweave-lab plan wrote; the label\n"+
-		"names the plan in the report, such as the pull request's number.\n"+
+	cmd.Flags().String("results", "", "Directory of the pull request's results.\n"+
+		"Values: a directory with a subdirectory per job, holding its cucumber.json files and\n"+
+		"the result.json infraweave-lab run wrote; the subdirectory names where each failure\n"+
+		"failed.\n"+
 		"Default: none; the command refuses to run without it.\n"+
 		"When: always.")
-	cmd.Flags().String("results", "", "Directory of the queue run's results.\n"+
-		"Values: a directory whose subdirectories, one per job, hold go test output and\n"+
-		"cucumber.json files; the subdirectory names where each failure failed.\n"+
+	cmd.Flags().String("base-results", "", "Directory of the reruns on the base.\n"+
+		"Values: a directory laid out as --results, one subdirectory per rerun.\n"+
 		"Default: none; the command refuses to run without it.\n"+
 		"When: always.")
-	cmd.Flags().String("output", "", "File to write the misses to as JSON.\n"+
+	cmd.Flags().String("base", "", "Commit the reruns tested: the pull request's base.\n"+
+		"Values: a full 40-hex commit hash.\n"+
+		"Default: none; the command refuses to run without it.\n"+
+		"When: always; in CI, the pull request's base commit.")
+	cmd.Flags().String("maps", "", "Directory of main's maps the pull request's plan read.\n"+
+		"Values: a directory holding features.json, as maps fetch writes it.\n"+
+		"Default: none; each confirmed miss then lists no path.\n"+
+		"When: whenever the plan read maps.")
+	cmd.Flags().String("output", "", "File to write the confirmed misses to as JSON.\n"+
 		"Values: a path; its directory must exist, and an existing file is replaced.\n"+
 		"Default: none; only the Markdown report prints.\n"+
-		"When: in CI, for the step that opens or updates a selector-miss issue per miss.")
+		"When: in CI, for the selector-miss issues and the maps main publishes next.")
+	cmd.AddCommand(newRerun(load))
+	return cmd
+}
+
+func newRerun(load func(*cobra.Command) (Settings, error)) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "rerun --results <directory>",
+		Short: "List the runs the base needs for the pull request's failed features",
+		Long: "rerun reads the pull request's results as misses does and prints, as JSON, one run\n" +
+			"per suite and FIPS mode with that suite's failed features:\n" +
+			"[{\"suite\": \"core\", \"fips\": false, \"features\": [\"features/x.feature\"]}].\n" +
+			"A failure whose result.json is missing names no suite and is left out.",
+		Example: "  # Each run, for infraweave-lab run <suite> --features <features> on the base\n" +
+			"  infraweave-lab misses rerun --results results",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			s, err := load(cmd)
+			if err != nil {
+				return err
+			}
+			if s.Results == "" {
+				return ErrSettings
+			}
+			failures, err := Failed(s.Results)
+			if err != nil {
+				return err
+			}
+			raw, err := evidence.MarshalJSON(Reruns(failures))
+			if err != nil {
+				return fmt.Errorf("%w: %w", ErrInput, err)
+			}
+			_, err = cmd.OutOrStdout().Write(raw)
+			return err //nolint:wrapcheck // a write to the caller's writer
+		},
+	}
+	cmd.Flags().String("results", "", "Directory of the pull request's results.\n"+
+		"Values: as misses --results.\n"+
+		"Default: none; the command refuses to run without it.\n"+
+		"When: always.")
 	return cmd
 }

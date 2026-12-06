@@ -10,25 +10,18 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	refgen "github.com/weaveplatform/infraweave/test/specref"
 )
 
 // providerPrefix is the Terraform type prefix of every Spacelift resource.
 const providerPrefix = "spacelift_"
 
-// TerraformOperations records which GraphQL root fields each Terraform
-// resource and data source calls. The provider declares its operations as
-// struct tags (`graphql:"stackCreate(input: $input)"`) in the file that
-// implements the resource, so the file name gives the Terraform type.
-type TerraformOperations struct {
-	Resources   map[string][]string `json:"resources"`
-	DataSources map[string][]string `json:"dataSources"`
-}
-
 // ReadProviderTarball scans the provider source for GraphQL operations.
 // Every graphql tag is collected; the caller keeps those naming a root field,
 // which drops nested selections such as `graphql:"localPreviewEnabled"`.
-func ReadProviderTarball(tgz []byte) (*TerraformOperations, error) {
-	ops := &TerraformOperations{
+func ReadProviderTarball(tgz []byte) (*refgen.TerraformOperations, error) {
+	ops := &refgen.TerraformOperations{
 		Resources:   map[string][]string{},
 		DataSources: map[string][]string{},
 	}
@@ -93,31 +86,4 @@ func graphqlTagFields(filename string, src []byte) ([]string, error) {
 	}
 	sort.Strings(out)
 	return out, nil
-}
-
-// RetainRootFields drops every recorded field that is not a root query or
-// mutation of s, and resources left without operations.
-func (t *TerraformOperations) RetainRootFields(s *Schema) {
-	roots := map[string]bool{}
-	for _, f := range s.Queries() {
-		roots[f.Name] = true
-	}
-	for _, f := range s.Mutations() {
-		roots[f.Name] = true
-	}
-	for _, m := range []map[string][]string{t.Resources, t.DataSources} {
-		for k, fields := range m {
-			kept := fields[:0]
-			for _, f := range fields {
-				if roots[f] {
-					kept = append(kept, f)
-				}
-			}
-			if len(kept) == 0 {
-				delete(m, k)
-			} else {
-				m[k] = kept
-			}
-		}
-	}
 }

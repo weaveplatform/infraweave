@@ -20,7 +20,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/pkg/client/api"
-	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -594,7 +594,7 @@ func TestUnitTheEvidenceAndPlatformSectionNameNoSecret(t *testing.T) {
 		section.KeyFiles[NoRole] != filepath.Join(keys, "noRole.json") || len(section.KeyFiles) != 5 {
 		t.Fatalf("section = %+v", section)
 	}
-	m := deps.Deployment{Platform: &section}
+	m := deployment.Manifest{Platform: &section}
 	if m.Platform.KeyFiles[AccountAdmin] != KeyFile(keys, AccountAdmin) {
 		t.Fatalf("manifest platform = %+v", m.Platform)
 	}

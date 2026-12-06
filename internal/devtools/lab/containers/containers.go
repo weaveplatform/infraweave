@@ -5,7 +5,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
-	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
 // Platform runs a suite's scenarios against the dependencies the
@@ -28,8 +28,8 @@ func (Platform) Up(context.Context, platform.Run) (journal.Deployment, error) {
 }
 
 // Attach hands the scenarios no manifest.
-func (Platform) Attach(context.Context, journal.Deployment) (deps.Deployment, error) {
-	return deps.Deployment{}, nil
+func (Platform) Attach(context.Context, journal.Deployment) (deployment.Manifest, error) {
+	return deployment.Manifest{}, nil
 }
 
 // Diagnostics retains nothing: a failed scenario leaves its own evidence.

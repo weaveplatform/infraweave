@@ -32,8 +32,11 @@ const (
 	RuleMaps = "maps"
 )
 
-// Plan is what a change selects. Every section lists entries with the
-// reasons each was selected; an empty section says why it is empty.
+// Plan is what a change selects: the acceptance features, the
+// runner-local suites, the images and whether the FIPS shards run. Go
+// packages are not in it: Go's test cache restored from main decides
+// which of them run. Every section lists entries with the reasons each
+// was selected; an empty section says why it is empty.
 type Plan struct {
 	Schema int    `json:"schema"`
 	Base   string `json:"base"`
@@ -42,16 +45,15 @@ type Plan struct {
 	// Maps is the commit the maps were recorded at, or null without maps.
 	Maps *string `json:"maps"`
 	// Everything is set when a rule selects everything: every section then
-	// lists all its entries, each with the rule as its reason.
+	// lists all its entries, each with the rule as its reason, and FIPS
+	// is selected.
 	Everything *Everything     `json:"everything"`
-	Unit       Section         `json:"unit"`
-	Acc        Section         `json:"acc"`
 	Features   FeaturesSection `json:"features"`
 	Suites     Section         `json:"suites"`
 	Images     Section         `json:"images"`
+	FIPS       FIPS            `json:"fips"`
 
 	causes map[string][]cause
-	module string
 }
 
 // Everything names the rule that selected everything.
@@ -67,7 +69,7 @@ type Section struct {
 	Reason string `json:"reason,omitempty"`
 }
 
-// Entry is one selected package, feature, suite or image.
+// Entry is one selected feature, suite or image.
 type Entry struct {
 	Name    string   `json:"name"`
 	Reasons []string `json:"reasons"`
@@ -85,6 +87,18 @@ type Partition struct {
 	Name    string  `json:"name"`
 	Entries []Entry `json:"entries"`
 }
+
+// FIPS is whether the certified FIPS shards run, and why.
+type FIPS struct {
+	Selected bool `json:"selected"`
+	// Reasons say why FIPS is selected; empty when it is not.
+	Reasons []string `json:"reasons"`
+	// Reason says why FIPS is not selected.
+	Reason string `json:"reason,omitempty"`
+}
+
+// fipsKey is the FIPS verdict's key among the causes --explain reads.
+const fipsKey = "fips:shards"
 
 // ErrRead is returned for a plan file that does not decode as schema 1.
 var ErrRead = errors.New("plan file")
@@ -133,8 +147,6 @@ func (p *Plan) WriteText(w io.Writer) error {
 		fmt.Fprintf(&b, "\n%s:\n", name)
 		writeEntries(&b, "  ", s.Entries, s.Reason)
 	}
-	section("unit", p.Unit)
-	section("acc", p.Acc)
 	b.WriteString("\nfeatures:\n")
 	if len(p.Features.Partitions) == 0 {
 		fmt.Fprintf(&b, "  nothing selected: %s\n", p.Features.Reason)
@@ -145,6 +157,14 @@ func (p *Plan) WriteText(w io.Writer) error {
 	}
 	section("suites", p.Suites)
 	section("images", p.Images)
+	if p.FIPS.Selected {
+		b.WriteString("\nfips: selected\n")
+		for _, r := range p.FIPS.Reasons {
+			fmt.Fprintf(&b, "  - %s\n", r)
+		}
+	} else {
+		fmt.Fprintf(&b, "\nfips: not selected: %s\n", p.FIPS.Reason)
+	}
 	if _, err := io.WriteString(w, b.String()); err != nil {
 		return fmt.Errorf("print the plan: %w", err)
 	}

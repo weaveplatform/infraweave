@@ -23,7 +23,7 @@ func write(t *testing.T, path, content string) {
 	}
 }
 
-// decoded is a snapshot line as accept_progress.py's tests read it.
+// decoded is a snapshot line's JSON.
 func decoded(t *testing.T, line string) map[string]any {
 	t.Helper()
 	var out map[string]any
@@ -33,7 +33,7 @@ func decoded(t *testing.T, line string) map[string]any {
 	return out
 }
 
-func TestUnitSnapshotMatchesAcceptProgressPy(t *testing.T) {
+func TestUnitASnapshotOfCRLFAndLFTracesMatchesItsGolden(t *testing.T) {
 	golden, err := repofiles.Read(t, "internal/devtools/lab/trace/testdata/parity.golden")
 	if err != nil {
 		t.Fatal(err)

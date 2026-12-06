@@ -1,13 +1,15 @@
 // Package harness runs the acceptance suite's scenarios: Features runs the
 // Gherkin features with godog, giving every scenario a World that each
-// area's steps share, on the process target, and E2EFeatures runs them
-// against the deployment an infraweave-lab run's manifest names, on the
-// Target its suite file names (LabTarget), failing rather than skipping
-// without one; RunFeatures runs them against any Target. Process starts the
+// area's steps share, on the process target, and refuses a deployment
+// manifest; E2EFeatures borrows the deployment an infraweave-lab run's
+// manifest names and runs them on the Target its suite file names
+// (LabTarget), failing rather than skipping without one; RunFeatures runs
+// them against any Target. Process starts the
 // build's infraweave on each scenario's database and seeds its tenants
 // there; a Deployed target gives every server step one server at its
 // public HTTPS URL and the tenants onboarding created, prefixes every name
-// a scenario creates ({prefix}, beside the top space {root} and each
+// a scenario creates ({prefix}, beside the space it creates in, {space}:
+// the run space the manifest names or the account's top space, and each
 // tenant's key ID {<tenant>.key}), deletes what the scenario created
 // through the API and reads each back as not found. Steps registered with
 // ProcessOnly need the process target; on a deployed target the run
@@ -82,7 +84,8 @@
 // # Dependencies
 //
 // godog runs the features and test/deps starts the containers a
-// scenario's tags name. pkg/sdk is every request's client, and
+// scenario's tags name. test/buildinputs stats the files the infraweave
+// build reads, so Go's test cache keys a test that runs it on them. pkg/sdk is every request's client, and
 // platform/crypt/kek the Vault KEK settings a rewrap leaves. It imports no
 // step package; each area registers itself through the function Features
 // is given. Suite.T is the test that runs the features; the harness and

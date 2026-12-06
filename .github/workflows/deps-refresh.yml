@@ -16,12 +16,12 @@ name: deps | Refresh
 #     pins by SHA-256 in test/deps/tools.go, and with them the recorded
 #     release indexes, whose newest releases the suite's runs take;
 #   - the kubelogin release and its archive's SHA-256 in
-#     .github/kubelogin-version, which the managed cloud worker batches
+#     .github/kubelogin-version, which the managed cloud worker suites
 #     install for AKS.
 #
 # The result goes up as one PR from the org App, so the quality gate runs on
-# it like any other change, and waits for a maintainer to add it to the
-# merge queue, which merges it once the gate passes on the merge commit.
+# it like any other change, and waits for a maintainer, who merges it by
+# squash once the gate passes on a branch up to date with main.
 # Nothing here edits workflow files: Dependabot owns action pins, and
 # an App push that touched .github/workflows would need the workflows
 # permission the App deliberately lacks.
@@ -208,7 +208,7 @@ jobs:
             sed -i -E "/^var Cloudflared = /,/^}/ s#(\"cloudflared-linux-$arch\": +\")[0-9a-f]{64}\"#\1$sum\"#" test/deps/tools.go
           done
           git diff --stat test/deps/tools.go
-          # The managed cloud worker batches install kubelogin's Linux
+          # The managed cloud worker suites install kubelogin's Linux
           # build, checked against the .sha256 file its release publishes.
           kubelogin=$(gh api repos/Azure/kubelogin/releases/latest -q .tag_name)
           sum=$(curl -fsSL "https://github.com/Azure/kubelogin/releases/download/$kubelogin/kubelogin-linux-amd64.zip.sha256" | awk '{ print $1 }')
@@ -252,5 +252,5 @@ jobs:
           if [ -z "$(gh pr list --head "$BRANCH" --state open --json number -q '.[].number')" ]; then
             gh pr create --head "$BRANCH" \
               --title "chore(deps): refresh Go, modules, tools, golangci-lint and images to latest" \
-              --body "Raised by deps-refresh.yml. A maintainer merges it through the merge queue once the quality gate passes."
+              --body "Raised by deps-refresh.yml. A maintainer merges it by squash once the quality gate passes on a branch up to date with main."
           fi

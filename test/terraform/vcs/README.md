@@ -1,7 +1,7 @@
 # VCS test labs
 
 The repositories that decision 0016's scheduled `vcs-lab` job
-(`.github/workflows/infraweave-lab.yml`) runs against, as one Terraform root per
+(`.github/workflows/vcs-lab.yml`) runs against, as one Terraform root per
 VCS provider. Each run applies its provider's root, runs that provider's
 `TestAcc<Provider>Lab`, then its `@vcs-lab` source, webhook and feedback
 scenarios in that order, and destroys the root, pass or fail. Each source,
@@ -86,7 +86,7 @@ does not expose them. This permanent App hook is restored after a lab, not
 deleted. Never use an App whose previous secret or other consumers are unknown.
 
 The signing secret is derived from the **existing dedicated App private key**;
-there is no additional long-lived workflow secret. The verification helper
+there is no additional long-lived workflow secret. `infraweave-lab app`
 parses and validates RSA, canonicalizes PKCS1 or PKCS8 PEM to PKCS8 DER, then
 derives 32 bytes with HKDF-SHA256, no salt, and the context
 `infraweave/vcs-lab/github-app-webhook/v1/<canonical numeric App ID>`. The secret
@@ -99,7 +99,7 @@ On a trusted local machine, put the existing App ID and PEM key into
 then run:
 
 ```sh
-GOWORK=off go run ./test/acceptance/cmd/infraweave-lab app-setup --secret-file /private/local/lab-hook-secret
+GOWORK=off go run ./tools/infraweave-lab app secret --secret-file /private/local/lab-hook-secret
 ```
 
 The requested file must not exist: files and symlinks are refused. It is created
@@ -191,8 +191,8 @@ fully joined tunnel startup failure are skips, with an explicit summary reason.
 Configured authentication, permissions, native assertions and cleanup failures
 fail and use the existing provider-issue reporting. An established tunnel's
 unexpected exit also fails. A fresh private session has a random identity and
-complete readiness/stop/result receipts: cleanup asks the owning helper to stop
-its actual child, then checks the terminal result written after both process
+complete readiness/stop/result receipts: cleanup asks the owning `infraweave-lab
+tunnel run` to stop its actual child, then checks the terminal result written after both process
 and stream-reader joins. It never signals a persisted PID or adopts stale files.
 
 After each scenario the hook is removed, or the permanent App hook is restored
@@ -230,19 +230,23 @@ description names its variable.
 ```sh
 INFRAWEAVE_TEST_VCS_HOST=… INFRAWEAVE_TEST_VCS_TOKEN=… … \
   go test -run '^TestAccGitLabLab$' ./internal/vcs/internal/adapters/gitlab
-INFRAWEAVE_ACCEPT_FEATURES=features/vcs/sources.feature INFRAWEAVE_ACCEPT_TAGS=@lab:gitlab … make accept PARTITION=vcs-lab
 terraform destroy -var suffix=…
 docker rm -f gitlab
 ```
 
-For the full webhook/feedback proof, configure the delivery listener, public
-origin, private hook-journal directory and absolute Terraform root exactly as
-the workflow does, then select **one provider and one feature per process**:
+The `@vcs-lab` scenarios run against the applied root through the `vcs`
+platform. Write the VCS lab file the workflow writes: the public origin
+(`publicUrl`), the delivery listener (`webhookListen`), a private
+hook-journal directory (`hookJournals`) and the absolute Terraform root
+(`terraformRoot`), with `github` holding the App's readiness and parked URL
+for GitHub. Then run **one provider and one feature per run**, each in a new
+directory:
 
 ```sh
 for topic in sources webhooks feedback; do
-  INFRAWEAVE_ACCEPT_FEATURES="features/vcs/${topic}.feature" \
-    INFRAWEAVE_ACCEPT_TAGS=@lab:gitlab make accept PARTITION=vcs-lab || exit 1
+  go run ./tools/infraweave-lab run vcs --vcs /tmp/gitlab-lab/vcs-lab.json \
+    --features "features/vcs/${topic}.feature" --tags @lab:gitlab \
+    --directory "/tmp/gitlab-lab/run-${topic}" || exit 1
 done
 ```
 
@@ -258,4 +262,4 @@ Docker Desktop, a direct webhook URL uses `host.docker.internal` to reach the
 host's webhook-only listener; Linux runners use their Docker bridge gateway.
 
 `make labs-vcs` validates every root against its lock file;
-`make labs-cloud` does the same for `test/terraform/platform`.
+`make labs-cloud` does the same for `test/terraform/cloud`.

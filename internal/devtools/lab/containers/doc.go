@@ -1,7 +1,7 @@
 // Package containers is the containers platform: the acceptance suite
 // starts each dependency a scenario's tags name on the runner's Docker
 // through testcontainers, so the platform provisions, hands over and
-// removes nothing. Its suites run TestAccFeatures, as make accept does.
+// removes nothing. Its suites run TestAccFeatures.
 //
 // # Input and output
 //

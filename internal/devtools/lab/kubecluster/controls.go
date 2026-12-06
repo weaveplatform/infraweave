@@ -14,7 +14,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
-	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -79,7 +79,7 @@ type Controls struct {
 // invocation is one owner's deployment.
 type invocation struct {
 	run      platform.Run
-	manifest *deps.Deployment
+	manifest *deployment.Manifest
 }
 
 // Run provisions two owners' deployments and requires, in order: both
@@ -208,7 +208,7 @@ func (c *Controls) up(ctx context.Context, name string, owned *[]invocation) (in
 	}
 	d, err := c.Platform.Attach(ctx, j)
 	if err == nil {
-		err = deps.WriteDeployment(filepath.Join(directory, scenario.ManifestFile), &d)
+		err = deployment.Write(filepath.Join(directory, scenario.ManifestFile), &d)
 	}
 	if err != nil {
 		return inv, fmt.Errorf("up %s: %w", name, err)
@@ -238,10 +238,10 @@ func (c *Controls) foreignManifest(ctx context.Context, a, b invocation) error {
 	if err := journal.WriteJSON(file, foreign); err != nil {
 		return fmt.Errorf("%s: %w", ControlForeignRefused, err)
 	}
-	if _, err := deps.ReadDeployment(file); err == nil {
+	if _, err := deployment.Read(file); err == nil {
 		return fmt.Errorf("%w: %s: a manifest naming another owner was read", ErrControls, ControlForeignRefused)
 	}
-	if err := deps.VerifyDeployment(ctx, &foreign, c.Platform.DockerCommand); err == nil {
+	if err := deployment.Verify(ctx, &foreign, c.Platform.DockerCommand); err == nil {
 		return fmt.Errorf("%w: %s: another owner attached the deployment", ErrControls, ControlForeignRefused)
 	}
 	return nil

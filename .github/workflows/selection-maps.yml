@@ -1,14 +1,16 @@
-name: go | Selection maps
+name: go | Publish
 
-# Push to main reruns no test: the merge queue tested the commit main now
-# points at, and its maps job uploaded selection-maps-<commit>, the read map
-# and the feature map infraweave-lab plan reads. This workflow re-publishes
-# that artifact from main's own run, so the maps of every main commit live
-# as long as the repository keeps artifacts rather than as long as a queue
-# run's. A commit that landed without a queue run, such as a squash made
-# while the queue is off, has no maps: the job says so in its summary and
-# passes, and pull requests plan against the newest older maps or, with
-# none, run everything.
+# A pull request's run is the only gating run: the ruleset requires the
+# branch to be up to date with main, so the run tested the tree main now
+# points at. A push to main runs no test. It finds the landed pull
+# request's last successful quality-gate run whose merge commit has the
+# pushed commit's tree and publishes what that run recorded under the
+# pushed commit: its selection maps, joined with the selection misses
+# confirmed since the last publish, its coverage baseline, and each
+# system's Go build and test cache from the entries its jobs packed. It
+# then checks the newest published maps. A push no such run tested
+# publishes nothing and says so: the next plans read the newest older maps
+# and diff from their commit, so what landed unpublished stays selected.
 # ref: docs/testing/README.md
 
 on:
@@ -19,14 +21,73 @@ permissions:
   contents: read
 
 concurrency:
-  group: selection-maps-${{ github.sha }}
+  group: publish-${{ github.sha }}
   cancel-in-progress: false
 
+env:
+  GOWORK: 'off'
+
 jobs:
-  maps:
-    name: Re-publish the queue's selection maps
+  find:
+    name: Find the landed run
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.find.outputs.run }}
+      merge: ${{ steps.find.outputs.merge }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      # A run's merge commit is the one its selection-maps artifact names.
+      # A run of an older head, or of the same head before main moved,
+      # tested another tree, and only the pushed tree's maps are main's.
+      - name: Find the landed pull request's run of this tree
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          none() {
+            echo "::notice title=publish::$1"
+            echo "$1 Nothing is published for $SHA." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          }
+          tree=$(gh api "repos/$GH_REPO/git/commits/$SHA" --jq .tree.sha)
+          pr=$(gh api "repos/$GH_REPO/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null)] | first | .number // empty')
+          [ -n "$pr" ] || none "No merged pull request landed $SHA."
+          head=$(gh api "repos/$GH_REPO/pulls/$pr" --jq .head.sha)
+          runs=$(gh api "repos/$GH_REPO/actions/workflows/quality-gate.yml/runs?event=pull_request&status=success&head_sha=$head&per_page=20" \
+            --jq '.workflow_runs | sort_by(.run_number, .run_attempt) | reverse | .[].id')
+          for run in $runs; do
+            merge=$(gh api "repos/$GH_REPO/actions/runs/$run/artifacts?per_page=100" \
+              --jq '[.artifacts[] | select(.name | startswith("selection-maps-")) | select(.expired | not) | .name | ltrimstr("selection-maps-")] | first // empty')
+            if [ -n "$merge" ] && [ "$(gh api "repos/$GH_REPO/git/commits/$merge" --jq .tree.sha)" = "$tree" ]; then
+              {
+                echo "run=$run"
+                echo "merge=$merge"
+              } >> "$GITHUB_OUTPUT"
+              echo "Publishing for $SHA what run $run of #$pr recorded at $merge, of the same tree." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          done
+          none "No successful quality-gate run of #$pr at $head tested the tree of $SHA."
+
+  # The maps job keeps its name: the plan, maps fetch and baseline fetch
+  # read the selection-maps and coverage-baseline artifacts it uploads.
+  maps:
+    name: Publish the selection maps and coverage baseline
+    needs: [find]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       actions: read
@@ -36,39 +97,89 @@ jobs:
         with:
           egress-policy: audit
 
-      # The queue merges the commit it tested, so its run's head is main's
-      # commit. That run may still be finishing jobs the gate does not need
-      # when main moves, and its maps job finished before the gate passed.
-      - name: Download the merge queue's maps
-        id: download
+      # The whole history, so maps check can walk HEAD's first parents to
+      # the newest published maps.
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+
+      - name: Restore Go's caches from main
+        uses: ./.github/actions/go-cache
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
+      - name: Download the landed run's maps and baseline
+        if: needs.find.outputs.run != ''
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
+          RUN: ${{ needs.find.outputs.run }}
+          MERGE: ${{ needs.find.outputs.merge }}
         run: |
           set -euo pipefail
-          run=$(gh api "repos/$GH_REPO/actions/runs?head_sha=$SHA&event=merge_group&per_page=20" \
-            --jq '[.workflow_runs[] | select(.path == ".github/workflows/quality-gate.yml")] | sort_by(.run_number) | last | .id // empty')
-          if [ -z "$run" ]; then
-            line="No merge queue run of the quality gate tested $SHA, so it has no selection maps to re-publish."
-            echo "::notice::$line"
-            echo "$line" >> "$GITHUB_STEP_SUMMARY"
-            echo "found=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          gh run download "$run" --name "selection-maps-$SHA" --dir "$RUNNER_TEMP/selection-maps"
-          for map in reads features; do
-            commit=$(jq -r .commit "$RUNNER_TEMP/selection-maps/$map.json")
-            if [ "$commit" != "$SHA" ]; then
-              echo "$map.json of run $run records commit $commit, not $SHA" >&2
-              exit 1
+          gh run download "$RUN" --name "selection-maps-$MERGE" --dir "$RUNNER_TEMP/landed-maps"
+          gh run download "$RUN" --name "coverage-baseline-$MERGE" --dir "$RUNNER_TEMP/landed-baseline"
+
+      # Joining a miss the maps already hold changes nothing, so the misses
+      # of every run since the last successful publish, with a week's
+      # margin for a publish that found no run, are joined, newest
+      # artifacts first, until one is older.
+      - name: Download the selection misses confirmed since the last publish
+        if: needs.find.outputs.run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          last=$(gh api "repos/$GH_REPO/actions/workflows/selection-maps.yml/runs?branch=main&status=success&per_page=1" \
+            --jq '.workflow_runs[0].created_at // empty')
+          cutoff=$(jq -n --arg last "$last" 'if $last == "" then now - 90 * 86400 else ($last | fromdateiso8601) - 7 * 86400 end | floor')
+          mkdir -p "$RUNNER_TEMP/misses"
+          page=1
+          while :; do
+            json=$(gh api "repos/$GH_REPO/actions/artifacts?per_page=100&page=$page")
+            jq -r --argjson cutoff "$cutoff" '.artifacts[]
+              | select(.name | startswith("selector-misses-")) | select(.expired | not)
+              | select((.created_at | fromdateiso8601) >= $cutoff) | "\(.id) \(.name)"' <<<"$json" |
+              while read -r id name; do
+                gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$RUNNER_TEMP/misses/$name.zip"
+                unzip -q -d "$RUNNER_TEMP/misses/$name" "$RUNNER_TEMP/misses/$name.zip"
+              done
+            oldest=$(jq -r '.artifacts | last | .created_at // empty' <<<"$json")
+            if [ -z "$oldest" ] || [ "$(jq -n --arg t "$oldest" '$t | fromdateiso8601')" -lt "$cutoff" ]; then
+              break
             fi
+            page=$((page + 1))
           done
-          echo "found=true" >> "$GITHUB_OUTPUT"
-          echo "Re-published selection-maps-$SHA from merge queue run $run." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish under the pushed commit
+        if: needs.find.outputs.run != ''
+        run: |
+          set -euo pipefail
+          lab="$RUNNER_TEMP/bin/infraweave-lab"
+          shopt -s nullglob
+          misses=()
+          for file in "$RUNNER_TEMP"/misses/*/misses.json; do
+            misses+=(--misses "$file")
+          done
+          "$lab" maps publish -o "$RUNNER_TEMP/selection-maps" --commit "$GITHUB_SHA" "${misses[@]}" "$RUNNER_TEMP/landed-maps"
+          "$lab" baseline publish -o "$RUNNER_TEMP/coverage-baseline" --commit "$GITHUB_SHA" "$RUNNER_TEMP/landed-baseline"
+          echo "Published the selection maps, joined with ${#misses[@]} misses files, and the coverage baseline." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the selection maps
-        if: steps.download.outputs.found == 'true'
+        if: needs.find.outputs.run != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: selection-maps-${{ github.sha }}
@@ -77,3 +188,107 @@ jobs:
             ${{ runner.temp }}/selection-maps/features.json
           if-no-files-found: error
           retention-days: 90
+
+      - name: Upload the coverage baseline
+        if: needs.find.outputs.run != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-baseline-${{ github.sha }}
+          path: ${{ runner.temp }}/coverage-baseline
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 90
+
+      # The newest published maps, these or an older commit's: stale or
+      # incomplete maps fail here, on main, rather than in the next plan.
+      - name: Check the published maps
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" maps check >> "$GITHUB_STEP_SUMMARY"'
+
+  # Each system's cache is saved on a runner of that system, under the
+  # path go-cache restores it to there, from the entries the landed run's
+  # jobs of that system and kind packed. infraweave-lab builds into a
+  # cache of its own, so the saved cache holds the packed entries alone.
+  caches:
+    name: Publish Go's ${{ matrix.kind }} cache (${{ matrix.os }})
+    needs: [find]
+    if: needs.find.outputs.run != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            kind: go
+          - os: ubuntu-latest
+            kind: fips
+          - os: macos-latest
+            kind: go
+          - os: windows-latest
+            kind: go
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      - name: Unpack the landed run's entries
+        id: unpack
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ needs.find.outputs.run }}
+          KIND: ${{ matrix.kind }}
+        run: |
+          set -euo pipefail
+          GOCACHE="$RUNNER_TEMP/lab-cache" go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+          pattern="go-cache-$KIND-$RUNNER_OS-$RUNNER_ARCH-*"
+          if ! gh run download "$RUN" --pattern "$pattern" --dir "$RUNNER_TEMP/packs"; then
+            line="Run $RUN left no $pattern artifact: its packs expired or its jobs packed nothing, so main's $KIND cache stays as it is."
+            echo "::notice title=publish::$line"
+            echo "$line" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          build=$(go env GOCACHE)
+          "$RUNNER_TEMP/bin/infraweave-lab" gocache unpack --directory "$build" "$RUNNER_TEMP"/packs/*/go-cache.tar.zst \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          {
+            echo "build=$build"
+            echo "downloads=$(go env GOMODCACHE)/cache/download"
+          } >> "$GITHUB_OUTPUT"
+
+      # The names go-cache restores: the build cache by kind, system,
+      # architecture and main commit, the module downloads by go.sum.
+      - name: Save the build and test cache
+        if: steps.unpack.outputs.build != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.unpack.outputs.build }}
+          key: go-cache-v1-${{ matrix.kind }}-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+
+      - name: Save the module downloads
+        if: steps.unpack.outputs.build != '' && matrix.kind == 'go'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.unpack.outputs.downloads }}
+          key: go-modules-v1-${{ runner.os }}-${{ hashFiles('go.sum') }}

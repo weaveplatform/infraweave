@@ -1,9 +1,9 @@
 // Package api breaks the time.Sleep ban, which covers every file under
-// test/, and acceptance-areas, by importing another area's steps. It
-// passes api-packages, which no package of the acceptance suite is held
-// to, with an import a domain's api package would be refused, and devtools,
-// whose exemption covers the suite's steps, which check the committed
-// documents with specref.
+// test/, acceptance-areas, by importing another area's steps, and devtools,
+// by importing specref from internal/devtools: the suite's steps read the
+// references through test/specref. It passes api-packages, which no package
+// of the acceptance suite is held to, with an import a domain's api package
+// would be refused.
 package api
 
 import (

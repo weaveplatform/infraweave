@@ -15,6 +15,6 @@
 // # Dependencies
 //
 // It builds on harness.World. api and kin-openapi load the bundle,
-// devtools/openapibundle bundles its sources to compare, and
-// devtools/specref regenerates the reference from its sources.
+// test/openapibundle bundles its sources to compare, and test/specref
+// regenerates the reference from its sources.
 package api

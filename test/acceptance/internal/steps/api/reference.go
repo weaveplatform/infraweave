@@ -12,8 +12,8 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 
 	"github.com/weaveplatform/infraweave/api"
-	"github.com/weaveplatform/infraweave/internal/devtools/specref"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	"github.com/weaveplatform/infraweave/test/specref"
 )
 
 // referenceDir is the committed reference, relative to this package.
@@ -84,7 +84,7 @@ func (s *referenceSteps) committedReference() error {
 }
 
 func (s *referenceSteps) upToDate(ctx context.Context) error {
-	return specref.Deploy.CheckDir(ctx, referenceDir)
+	return specref.CheckDir(ctx, referenceDir)
 }
 
 func (s *referenceSteps) validates(ctx context.Context) error {

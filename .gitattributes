@@ -11,10 +11,11 @@
 api/reference/** text eol=lf
 docs/research/reference/29-data-model-inventory.md text eol=lf
 internal/devtools/specref/testdata/golden/** text eol=lf
+test/specref/testdata/golden/** text eol=lf
 api/*.openapi.yaml text eol=lf
 api/src/** text eol=lf
 *.gen.go text eol=lf
-internal/devtools/openapibundle/testdata/golden/** text eol=lf
+test/openapibundle/testdata/golden/** text eol=lf
 internal/agent/backend/testdata/** text eol=lf
 # The Kubernetes goldens are compared byte for byte with what the lab writes
 # and prints, LF on every OS.
@@ -33,8 +34,8 @@ internal/policies/internal/catalogue/upstream/** -text
 # Recorded tool JSON/provenance has byte-exact NONE and checksum assertions.
 test/fixtures/plan-payloads/** text eol=lf
 
-# The progress traces hold CRLF and LF lines and the snapshot golden what
-# accept_progress.py printed for them, compared byte for byte on every OS.
+# The progress traces hold CRLF and LF lines and the snapshot golden the
+# line progress prints for them, compared byte for byte on every OS.
 internal/devtools/lab/trace/testdata/** -text
 # The run command goldens are compared byte for byte with what the lab
 # builds, LF on every OS.

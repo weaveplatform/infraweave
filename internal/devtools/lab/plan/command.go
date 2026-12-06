@@ -67,13 +67,15 @@ func Default() Planner {
 func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "plan",
-		Short: "Print the tests, features, suites and images a change selects",
+		Short: "Print the features, suites, images and FIPS shards a change selects",
 		Long: "plan diffs the working tree, or --head, against the merge-base of HEAD and " + Mainline + ",\n" +
 			"or --base, and prints what the change selects, each entry with its reasons: the\n" +
-			"unit packages, the native acc packages, the acceptance features by partition, the\n" +
-			"runner-local suites and the images. It reads the selection maps of the base, or\n" +
-			"of the newest of its first parents that has them, to learn which packages each\n" +
-			"feature covers and which files each package's tests read.\n\n" +
+			"acceptance features by partition, the runner-local suites, the images, and\n" +
+			"whether the FIPS shards run, which a change to a package that imports crypto\n" +
+			"selects. Go packages are not in the plan: Go's test cache restored from main\n" +
+			"decides which of them run. It reads the selection maps of the base, or of the\n" +
+			"newest of its first parents that has them, to learn which packages each feature\n" +
+			"covers and which files the features' test binary reads.\n\n" +
 			"A change it cannot attribute selects everything rather than nothing, naming the\n" +
 			"rule: base or head that does not resolve, a path that forces everything (go.mod,\n" +
 			"the Makefile, the workflows, the suite files, the selector itself), a go list\n" +
@@ -81,7 +83,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.
 			"error: plan fails only outside a repository or when the suite files do not load.\n\n" +
 			"plan runs git and go list, and gh to fetch the maps unless --maps names them. It\n" +
 			"writes nothing and provisions nothing. --explain prints the chain of reasons for\n" +
-			"one package, feature, suite, image or changed path instead of the plan.",
+			"one feature, suite, image, the FIPS shards or a changed path instead of the plan.",
 		Example: "  # The plan for the working tree against origin/main, for a reader\n" +
 			"  infraweave-lab plan --format text\n\n" +
 			"  # Why does this change select the stack destroy feature?\n" +
@@ -135,9 +137,9 @@ func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.
 		"same entries and reasons for a reader.\n"+
 		"When: text at a terminal, json in CI.")
 	cmd.Flags().String("explain", "", "Print the chain of reasons behind one entry instead of the plan.\n"+
-		"Values: a package, as an import path or a directory; a feature, relative to\n"+
-		"test/acceptance or to the repository; a suite; an image; or any other path, for\n"+
-		"every entry a change to it selected.\n"+
+		"Values: a feature, relative to test/acceptance or to the repository; a suite; an\n"+
+		"image; fips, for the FIPS shards; or any other path, for every entry a change to\n"+
+		"it selected.\n"+
 		"Default: none; the plan prints.\n"+
 		"When: to learn why a change selects something. It is no setting, so no variable\n"+
 		"or file key sets it.")
@@ -180,12 +182,27 @@ func (pl Planner) Plan(ctx context.Context, s Settings) (*Plan, error) {
 	}
 	if in.revision == nil && pathRule(in.changed) == nil && in.goList == nil && in.featErr == nil {
 		pl.loadMaps(ctx, r, s, &in)
+		if s.Maps == "" {
+			sinceMaps(ctx, r, head, &in)
+		}
 	}
-	p := choose(in)
-	if in.graph != nil {
-		p.module = in.graph.Module
+	return choose(in), nil
+}
+
+// sinceMaps diffs from the commit of fetched maps older than the base: a
+// commit between them landed without publishing, so the maps and the
+// baseline describe none of its changes, and the plan selects for them as
+// for its own.
+func sinceMaps(ctx context.Context, r *repo.Repo, head string, in *input) {
+	if in.maps == nil || in.maps.Commit == in.base {
+		return
 	}
-	return p, nil
+	changed, err := r.Changed(ctx, in.maps.Commit, head)
+	if err != nil {
+		in.revision = &Everything{Rule: RuleBase, Detail: err.Error()}
+		return
+	}
+	in.base, in.changed, in.rootChanged = in.maps.Commit, changed.Paths, changed.Root
 }
 
 // revisions resolves the base and head into in, setting the base or head

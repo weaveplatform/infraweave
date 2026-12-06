@@ -9,6 +9,10 @@
       ],
       "steps": [
         "example.com/fixture/test/acceptance/steps/stacks"
+      ],
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "paths": [
+        "docs/runbooks"
       ]
     },
     "features/policies/check.feature": {

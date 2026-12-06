@@ -168,7 +168,7 @@ func (r *Readiness) checkContainer(ctx context.Context) error {
 	}
 	labels := inspected[0].Config.Labels
 	for key, want := range map[string]string{
-		journal.OwnerLabel: r.Owner, "io.infraweave.lab.batch": r.Suite,
+		journal.OwnerLabel: r.Owner, "io.infraweave.lab.suite": r.Suite,
 		"io.infraweave.lab.managed-by": "terraform", "io.infraweave.lab.service": "kubernetes",
 	} {
 		if got, ok := labels[key]; !ok || got != want {

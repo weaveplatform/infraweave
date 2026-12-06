@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
-	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -19,7 +19,11 @@ type makefile struct {
 	recipes map[string][]string
 }
 
-var assignment = regexp.MustCompile(`^(?:export )?([A-Z][A-Z0-9_]*) *(?:\?=|:=|=) *(.*)$`)
+var (
+	assignment = regexp.MustCompile(`^(?:export )?([A-Z][A-Z0-9_]*) *(?:\?=|:=|=) *(.*)$`)
+	// conditional is a make conditional, which keeps the recipe it is in.
+	conditional = regexp.MustCompile(`^(?:ifeq|ifneq|ifdef|ifndef|else|endif)\b`)
+)
 
 func readMakefile(t *testing.T) makefile {
 	t.Helper()
@@ -33,6 +37,7 @@ func readMakefile(t *testing.T) makefile {
 		switch {
 		case strings.HasPrefix(line, "\t") && target != "":
 			m.recipes[target] = append(m.recipes[target], strings.TrimSpace(line))
+		case conditional.MatchString(line):
 		case assignment.MatchString(line):
 			v := assignment.FindStringSubmatch(line)
 			if _, ok := m.vars[v[1]]; !ok {
@@ -114,65 +119,21 @@ func splitArgs(s string) []string {
 	return append(out, s[start:])
 }
 
-// command is the expanded go test command of target's recipe, split into
-// its environment prefix and the arguments after $(GO).
-func (m makefile) command(t *testing.T, target string) (env, args []string) {
-	t.Helper()
-	i := slices.IndexFunc(m.recipes[target], func(l string) bool { return strings.Contains(l, "$(GO) test") })
-	if i < 0 {
-		t.Fatalf("make %s runs no go test: %v", target, m.recipes[target])
-	}
-	words := strings.Fields(m.expand(m.recipes[target][i]))
-	at := slices.Index(words, "go")
-	for j, w := range words {
-		words[j] = strings.Trim(w, "'")
-	}
-	return words[:at], words[at+1:]
-}
-
-// slashed are the arguments with slash paths: the Makefile joins
-// $(CURDIR) and the coverage directory with a slash on every system.
-func slashed(args []string) []string {
-	out := make([]string, len(args))
-	for i, a := range args {
-		out[i] = filepath.ToSlash(a)
-	}
-	return out
-}
-
-func TestUnitPartitionRunsMakeAcceptsCommand(t *testing.T) {
+// No Make target runs an acceptance or end-to-end test itself:
+// infraweave-lab run is the only entry point to them.
+func TestUnitNoMakeTargetRunsAnAcceptanceTestDirectly(t *testing.T) {
 	m := readMakefile(t)
-	for _, name := range []string{"core", "identity", "terraform-plans", "terraform-vcs", "terraform", "run-credentials", "runs", "integrations"} {
-		m.vars["GO"], m.vars["MODULE"], m.vars["CURDIR"], m.vars["PARTITION"] = "go", scenario.Module, root, name
-		env, args := m.command(t, "accept")
-		inv, err := scenario.Build(scenario.Options{Suite: suiteNamed(t, name), Root: root, Directory: directory})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !slices.Equal(slashed(inv.Args), slashed(args)) {
-			t.Errorf("%s: the lab runs go %v; make accept runs go %v", name, inv.Args, args)
-		}
-		for _, kv := range env {
-			if !slices.Contains(inv.Env, filepath.FromSlash(kv)) {
-				t.Errorf("%s: make accept sets %s; the lab's environment %v", name, kv, inv.Env)
+	for target, recipe := range m.recipes {
+		for _, line := range recipe {
+			if strings.Contains(line, "$(GO) test") && (strings.Contains(line, "TestAcc") || strings.Contains(line, "TestE2E")) {
+				t.Errorf("make %s runs %q; it runs the acceptance suite through infraweave-lab run", target, line)
 			}
 		}
 	}
-}
-
-func TestUnitNativeRunsMakeAcceptNativesCommand(t *testing.T) {
-	m := readMakefile(t)
-	m.vars["GO"], m.vars["MODULE"], m.vars["CURDIR"] = "go", scenario.Module, root
-	env, args := m.command(t, "accept-native")
-	inv, err := scenario.Build(scenario.Options{Suite: suiteNamed(t, "native"), Root: root, Directory: directory})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(slashed(inv.Args), slashed(args)) {
-		t.Errorf("the lab runs go %v; make accept-native runs go %v", inv.Args, args)
-	}
-	if !slices.Equal(env, []string{scenario.EnvPartition + "="}) || !slices.Contains(inv.Env, env[0]) {
-		t.Errorf("make accept-native sets %v; the lab's environment %v", env, inv.Env)
+	for _, target := range []string{"accept", "accept-native"} {
+		if !slices.ContainsFunc(m.recipes[target], func(l string) bool { return strings.Contains(l, "$(LAB) run") }) {
+			t.Errorf("make %s does not call infraweave-lab run: %v", target, m.recipes[target])
+		}
 	}
 }
 
@@ -190,23 +151,23 @@ func TestUnitFIPSAndStressAreTheMakefiles(t *testing.T) {
 }
 
 var (
-	labctlCommand = regexp.MustCompile(`(?s)command = \[("go", "test".*?)\]`)
-	labctlEnv     = regexp.MustCompile(`(?s)env = dict\(os\.environ, (GOWORK=.*?)\)\n`)
-	labctlKey     = regexp.MustCompile(`([A-Z][A-Z0-9_]+)=`)
-	labctlFIPS    = regexp.MustCompile(`env\.update\((GOFIPS140="certified", GODEBUG="fips140=only")\)`)
+	cloudlabCommand = regexp.MustCompile(`(?s)command = \[("go", "test".*?)\]`)
+	cloudlabEnv     = regexp.MustCompile(`(?s)env = dict\(os\.environ, (GOWORK=.*?)\)\n`)
+	cloudlabKey     = regexp.MustCompile(`([A-Z][A-Z0-9_]+)=`)
+	cloudlabFIPS    = regexp.MustCompile(`env\.update\((GOFIPS140="certified", GODEBUG="fips140=only")\)`)
 )
 
-// A features suite on a lab platform runs labctl.py run's go test command
-// and variables, through TestE2EFeatures rather than TestAccFeatures.
-func TestUnitLabPlatformRunsLabctlsCommand(t *testing.T) {
-	raw, err := repofiles.Read(t, "test/terraform/lab/labctl.py")
+// A managed cloud suite runs the go test command and variables of
+// cloudlab.py run, which runs those suites in CI.
+func TestUnitLabPlatformRunsCloudlabsCommand(t *testing.T) {
+	raw, err := repofiles.Read(t, "test/terraform/lab/cloudlab.py")
 	if err != nil {
 		t.Fatal(err)
 	}
 	source := strings.ReplaceAll(string(raw), "\r\n", "\n")
-	list := labctlCommand.FindStringSubmatch(source)
+	list := cloudlabCommand.FindStringSubmatch(source)
 	if list == nil {
-		t.Fatal("labctl.py run builds no go test command")
+		t.Fatal("cloudlab.py run builds no go test command")
 	}
 	var args []string
 	for _, w := range strings.Split(list[1], ",") {
@@ -216,38 +177,38 @@ func TestUnitLabPlatformRunsLabctlsCommand(t *testing.T) {
 		}
 	}
 	inv, err := scenario.Build(scenario.Options{
-		Suite: suiteNamed(t, "policies"), Root: root, Directory: directory, Manifest: filepath.Join(directory, scenario.ManifestFile),
+		Suite: suiteNamed(t, "workers-aws"), Root: root, Directory: directory, Manifest: filepath.Join(directory, scenario.ManifestFile),
+		Tags: "@aws",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := slices.Clone(args[1:])
-	want[slices.Index(want, "^TestAccFeatures$")] = "^TestE2EFeatures$"
+	want := args[1:]
 	got := inv.Args[:len(want)]
 	if !slices.Equal(got, want) || inv.Args[len(inv.Args)-1] != "-test.gocoverdir="+filepath.Join(directory, "coverage") {
-		t.Errorf("the lab runs go %v; labctl.py go %v with the scenario renamed", inv.Args, want)
+		t.Errorf("the lab runs go %v; cloudlab.py go %v", inv.Args, want)
 	}
-	environment := labctlEnv.FindStringSubmatch(source)
+	environment := cloudlabEnv.FindStringSubmatch(source)
 	if environment == nil {
-		t.Fatal("labctl.py run builds no go test environment")
+		t.Fatal("cloudlab.py run builds no go test environment")
 	}
-	keys := labctlKey.FindAllStringSubmatch(environment[1], -1)
-	keys = append(keys, []string{"", deps.EnvLabManifest})
+	keys := cloudlabKey.FindAllStringSubmatch(environment[1], -1)
+	keys = append(keys, []string{"", deployment.EnvManifest})
 	for _, k := range keys {
 		if !slices.ContainsFunc(inv.Env, func(kv string) bool { return strings.HasPrefix(kv, k[1]+"=") }) {
-			t.Errorf("labctl.py run sets %s; the lab's environment %v", k[1], inv.Env)
+			t.Errorf("cloudlab.py run sets %s; the lab's environment %v", k[1], inv.Env)
 		}
 	}
 	if !strings.Contains(source, `env.pop("INFRAWEAVE_ACCEPT_BINARY", None)`) || slices.ContainsFunc(inv.Env, func(kv string) bool {
 		return strings.HasPrefix(kv, scenario.EnvBinary+"=")
 	}) {
-		t.Error("labctl.py run drops INFRAWEAVE_ACCEPT_BINARY, and so must the lab")
+		t.Error("cloudlab.py run drops INFRAWEAVE_ACCEPT_BINARY, and so must the lab")
 	}
-	if fips := labctlFIPS.FindStringSubmatch(source); fips == nil ||
+	if fips := cloudlabFIPS.FindStringSubmatch(source); fips == nil ||
 		strings.ReplaceAll(fips[1], `"`, "") != strings.Join(scenario.FIPSEnv, ", ") {
-		t.Errorf("labctl.py --fips sets %v; the lab %v", fips, scenario.FIPSEnv)
+		t.Errorf("cloudlab.py --fips sets %v; the lab %v", fips, scenario.FIPSEnv)
 	}
 	if !strings.Contains(source, `MANIFEST = "`+scenario.ManifestFile+`"`) {
-		t.Errorf("labctl.py names the manifest otherwise than %s", scenario.ManifestFile)
+		t.Errorf("cloudlab.py names the manifest otherwise than %s", scenario.ManifestFile)
 	}
 }

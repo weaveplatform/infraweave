@@ -1,12 +1,19 @@
 name: go | Release index contract upstream
 
 # indextest against the vendors' real release indexes, HashiCorp's
-# releases API and OpenTofu's installer index, each night on main. Every
-# pull request runs the same suite against fixtures recorded from them
-# (make vendors-fixtures), so this job is where a change to a real index's
-# format shows first; the fixing pull request refreshes the fixtures. It
-# needs no credential. The job is informational: the quality gate does not
-# need it, and a failure opens an issue, or comments on the open one.
+# releases API, OpenTofu's installer index and Terragrunt's GitHub
+# releases, on main each night that an index or its readers changed since
+# the last pass. Every pull request runs the same suite against fixtures
+# recorded from them (make vendors-fixtures), so this job is where a change
+# to a real index's format shows first; the fixing pull request refreshes
+# the fixtures. The changed job fetches the indexes as make
+# vendors-fixtures trims them, keeps them as the run's
+# inputs-vendors-upstream artifact and runs infraweave-lab changed, which
+# compares them with the last pass's; a night with nothing changed skips
+# the contract, which the changed job's summary says. A dispatched run
+# always runs. It needs no credential. The job is informational: the
+# quality gate does not need it, and a failure opens an issue, or comments
+# on the open one.
 # ref: decision 0016
 on:
   schedule:
@@ -29,8 +36,86 @@ env:
   GOWORK: 'off'
 
 jobs:
+  # Whether the contract has something to run: on its schedule, only when
+  # a release index or a reader changed since its last pass. An index that
+  # cannot be fetched counts as changed, so the contract runs and reports
+  # it. changed diffs from the last pass's commit, so the checkout holds
+  # the full history.
+  # ref: docs/testing/infraweave-lab.md
+  changed:
+    name: changed since the last pass
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # changed reads the workflow's runs, jobs and artifacts.
+      actions: read
+    outputs:
+      run: ${{ github.event_name != 'schedule' || steps.fetch.outcome != 'success' || steps.changed.outputs.run == 'true' }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+
+      - name: Restore Go's caches from main
+        uses: ./.github/actions/go-cache
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
+      # Trimmed as the fixtures are, an index changes only when it lists a
+      # new newest release or changes what its fixed releases say; the
+      # fetch date, which changes every night, is dropped.
+      - name: Fetch the release indexes
+        id: fetch
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          go run ./tools/vendorsfixtures "$RUNNER_TEMP/indexes"
+          mkdir -p "$RUNNER_TEMP/inputs"
+          jq -S 'del(.fetched)' "$RUNNER_TEMP"/indexes/*.json > "$RUNNER_TEMP/inputs/indexes.json"
+
+      - name: Keep the release indexes
+        if: steps.fetch.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: inputs-vendors-upstream
+          path: ${{ runner.temp }}/inputs/indexes.json
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Decide
+        id: changed
+        if: github.event_name == 'schedule' && steps.fetch.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/bin/infraweave-lab" changed --workflow vendors-upstream.yml --job vendors-upstream \
+            --packages ./internal/vendors/internal/index/... --inputs "$RUNNER_TEMP/inputs/indexes.json" \
+            --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+
   contract:
     name: 'vendors-upstream'
+    needs: [changed]
+    if: needs.changed.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -51,6 +136,10 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
+          cache: false
+
+      - name: Restore Go's caches from main
+        uses: ./.github/actions/go-cache
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download

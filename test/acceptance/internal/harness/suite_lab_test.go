@@ -4,10 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"runtime"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -127,30 +125,8 @@ func TestUnitLabNodeCPUsRoundUpItsDockerLimit(t *testing.T) {
 		}
 	}
 	for _, nano := range []string{"", "two", "-1"} {
-		if _, err := nodeCPUs(nano); !errors.Is(err, deps.ErrLab) {
-			t.Errorf("nodeCPUs(%q) = %v, want ErrLab", nano, err)
+		if _, err := nodeCPUs(nano); !errors.Is(err, deps.ErrBorrowed) {
+			t.Errorf("nodeCPUs(%q) = %v, want ErrBorrowed", nano, err)
 		}
-	}
-}
-
-func TestUnitAnUnusableDeploymentFailsTheScenarioWithItsSection(t *testing.T) {
-	refusal := fmt.Errorf("%w: deployment manifest kubernetes: missing", deps.ErrLab)
-	s := &Suite{labErr: refusal, Deps: &deps.Dependencies{}, skipped: map[string][]string{}}
-	var steps atomic.Int32
-	var output bytes.Buffer
-	status := godog.TestSuite{ScenarioInitializer: func(sc *godog.ScenarioContext) {
-		s.initScenario(sc)
-		sc.Step(`^a lab step$`, func() { steps.Add(1) })
-	}, Options: &godog.Options{
-		Format: "pretty", Output: &output, Strict: true, StopOnFailure: true,
-		FeatureContents: []godog.Feature{{Name: "lab.feature", Contents: []byte(`Feature: A borrowed deployment
-  Scenario: first
-    Given a lab step
-  Scenario: second
-    Given a lab step
-`)}},
-	}}.Run()
-	if status == 0 || steps.Load() != 0 || !strings.Contains(output.String(), "deployment manifest kubernetes: missing") {
-		t.Fatalf("status %d, %d steps ran:\n%s", status, steps.Load(), output.String())
 	}
 }

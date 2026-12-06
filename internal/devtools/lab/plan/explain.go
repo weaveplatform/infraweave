@@ -8,11 +8,10 @@ import (
 	"strings"
 )
 
-// Explain writes the chain of reasons for target: a package (import path,
-// or directory relative to the module), a feature (relative to
-// test/acceptance or to the repository), a suite or an image. Any other
-// target is a changed path, and Explain writes every entry that path
-// selected directly.
+// Explain writes the chain of reasons for target: a feature (relative to
+// test/acceptance or to the repository), a suite, an image, or fips for
+// the FIPS shards. Any other target is a changed path, and Explain writes
+// every entry that path selected directly.
 func (p *Plan) Explain(w io.Writer, target string) error {
 	var b strings.Builder
 	keys := p.explained(target)
@@ -32,8 +31,13 @@ func (p *Plan) Explain(w io.Writer, target string) error {
 
 func (p *Plan) explained(target string) []string {
 	target = strings.TrimSuffix(target, "/")
+	if target == "fips" {
+		if _, ok := p.causes[fipsKey]; ok {
+			return []string{fipsKey}
+		}
+		return nil
+	}
 	for _, k := range []string{
-		"package:" + target, "package:" + p.module + "/" + target,
 		"feature:" + target, "feature:" + strings.TrimPrefix(target, AcceptanceDir+"/"),
 		"suite:" + target, "image:" + target,
 	} {

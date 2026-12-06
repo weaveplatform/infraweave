@@ -13,6 +13,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/weaveplatform/infraweave/test/repofiles"
+	refgen "github.com/weaveplatform/infraweave/test/specref"
 )
 
 func TestUnitFlowsProviderExtract(t *testing.T) {
@@ -403,7 +404,7 @@ func TestUnitFlowsGenerateGolden(t *testing.T) {
 	) != `[{"client":"flowctl","path":"/cli/flows/export"},{"client":"provider","path":"/provider/flows/export_definition"}]` {
 		t.Errorf("x-rpc = %s", rpcs)
 	}
-	def := export.Responses.Status(200).Value.Content.Get(jsonMedia).Schema.Value.Properties["definition"].Value
+	def := export.Responses.Status(200).Value.Content.Get(refgen.JSONMedia).Schema.Value.Properties["definition"].Value
 	if def.Extensions["x-yaml-schema"] != "#/components/schemas/FlowDefinition" {
 		t.Errorf("definition = %+v", def)
 	}
@@ -422,7 +423,7 @@ func TestUnitFlowsGenerateGolden(t *testing.T) {
 		writeFlowsFixtureDirWith(t, FileFlowsSpec, "stale"),
 	); !errors.Is(
 		err,
-		ErrDrift,
+		refgen.ErrDrift,
 	) {
 		t.Errorf("stale spec: %v", err)
 	}
@@ -447,39 +448,39 @@ func TestUnitFlowsGenerateErrors(t *testing.T) {
 	for name, tc := range map[string]struct {
 		file, content, want string
 	}{
-		"unmapped": {FileMapping, mapping(func(s string) string {
+		"unmapped": {refgen.FileMapping, mapping(func(s string) string {
 			return strings.Replace(s, "  /provider/widgets/delete: {operationId: deleteWidget}\n", "", 1)
 		}), "/provider/widgets/delete (provider) is not mapped"},
-		"stale": {FileMapping, mapping(func(s string) string {
+		"stale": {refgen.FileMapping, mapping(func(s string) string {
 			return strings.Replace(s, "rpcs:\n", "rpcs:\n  /provider/widgets/gone: {operationId: gone}\n", 1)
 		}), "/provider/widgets/gone is mapped but no client calls it"},
-		"stale exclude": {FileMapping, mapping(func(s string) string {
+		"stale exclude": {refgen.FileMapping, mapping(func(s string) string {
 			return strings.Replace(s, "exclude:\n", "exclude:\n  /cli/gone: Gone.\n", 1)
 		}), "/cli/gone is excluded but no client calls it"},
-		"route clash": {FileMapping, mapping(func(s string) string {
+		"route clash": {refgen.FileMapping, mapping(func(s string) string {
 			return strings.Replace(s, "{operationId: deleteWidget}", "{operationId: getWidget}", 1)
 		}), "maps it to DELETE /flows/widgets/{widgetId}"},
-		"same route": {FileMapping, mapping(func(s string) string {
+		"same route": {refgen.FileMapping, mapping(func(s string) string {
 			return strings.Replace(s, "path: /flows/widgets, resource: widget}", "path: '/flows/widgets/{widgetId}', resource: widget}", 1)
 		}), "no request property carries {widgetId}"},
-		"two operations": {FileMapping, mapping(func(s string) string {
+		"two operations": {refgen.FileMapping, mapping(func(s string) string {
 			return strings.Replace(s, "{operationId: confirmWidget}", "{operationId: confirmWidget, method: GET, path: '/flows/widgets/{widgetId}', resource: widget}", 1)
 		}), "two operations share GET /flows/widgets/{widgetId}"},
-		"query object": {FileMapping, mapping(func(s string) string {
+		"query object": {refgen.FileMapping, mapping(func(s string) string {
 			return strings.Replace(s, "{operationId: createWidget}", "{operationId: createWidget, method: GET, path: /flows/widgets/all, resource: widget}", 1)
 		}), "labels (object) cannot be a query parameter"},
-		"merge conflict": {FileMapping, mapping(func(s string) string {
+		"merge conflict": {refgen.FileMapping, mapping(func(s string) string {
 			return strings.Replace(s, "{operationId: getSecret}", "{operationId: listProjects, method: GET, path: /flows/projects/all, resource: project}", 1)
 		}), "maps listProjects to GET /flows/projects/all (Flows Projects), but"},
-		"bad yaml schema": {FileMapping, mapping(func(s string) string {
+		"bad yaml schema": {refgen.FileMapping, mapping(func(s string) string {
 			return strings.Replace(s, "definition: FlowDefinition", "definition: Nope", 1)
 		}), "the schema Nope, which schemas.yaml lacks"},
 		"overlay clash": {FileFlowsOverlay, flowsOverlayFixture + "Style: {type: object}\n", "names both a client type and an overlay schema"},
 		"bad overlay":   {FileFlowsOverlay, "A: {type: nope}\n", "validate schemas.yaml"},
 		"overlay yaml":  {FileFlowsOverlay, "A: [\n", "schemas.yaml"},
-		"bad lock":      {FileLock, "nope: 1\n", FileLock},
+		"bad lock":      {refgen.FileLock, "nope: 1\n", refgen.FileLock},
 		"bad provider":  {FileFlowsProvider, "{", "decode " + FileFlowsProvider},
-		"bad mapping":   {FileMapping, "nope: 1\n", FileMapping},
+		"bad mapping":   {refgen.FileMapping, "nope: 1\n", refgen.FileMapping},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := writeFlowsFixtureDir(t)
@@ -496,7 +497,7 @@ func TestUnitFlowsGenerateErrors(t *testing.T) {
 			}
 		})
 	}
-	for _, name := range []string{FileLock, FileFlowsFlowctl, FileMapping, FileFlowsOverlay} {
+	for _, name := range []string{refgen.FileLock, FileFlowsFlowctl, refgen.FileMapping, FileFlowsOverlay} {
 		dir := writeFlowsFixtureDir(t)
 		if err := os.Remove(filepath.Join(dir, name)); err != nil {
 			t.Fatal(err)
@@ -550,7 +551,7 @@ func TestUnitFlowsShapes(t *testing.T) {
 	if summaryWords("getFlowDefinition") != "Get flow definition" {
 		t.Error(summaryWords("getFlowDefinition"))
 	}
-	if (&FlowsLock{Provider: LockRepo{Ref: "abc"}, Flowctl: LockRepo{Ref: "def"}}).version() != "provider-abc.flowctl-def" {
+	if (&FlowsLock{Provider: refgen.LockRepo{Ref: "abc"}, Flowctl: refgen.LockRepo{Ref: "def"}}).version() != "provider-abc.flowctl-def" {
 		t.Error("short refs stay whole")
 	}
 }
@@ -606,7 +607,7 @@ func TestUnitFlowsInventory(t *testing.T) {
 	if err := os.WriteFile(register, []byte("{}"), filePerm); err != nil {
 		t.Fatal(err)
 	}
-	if err := Flows.Inventory(dir, out, true); !errors.Is(err, ErrDrift) {
+	if err := Flows.Inventory(dir, out, true); !errors.Is(err, refgen.ErrDrift) {
 		t.Errorf("stale register: %v", err)
 	}
 	for name, tc := range map[string]struct {
@@ -622,7 +623,7 @@ func TestUnitFlowsInventory(t *testing.T) {
 			t.Errorf("%s: want an error", name)
 		}
 	}
-	for file, content := range map[string]string{FileFlowsSDK: "{", FileLock: "nope: 1\n"} {
+	for file, content := range map[string]string{FileFlowsSDK: "{", refgen.FileLock: "nope: 1\n"} {
 		d := writeFlowsFixtureDir(t)
 		if err := os.WriteFile(filepath.Join(d, file), []byte(content), filePerm); err != nil {
 			t.Fatal(err)
@@ -631,7 +632,7 @@ func TestUnitFlowsInventory(t *testing.T) {
 			t.Errorf("bad %s: want an error", file)
 		}
 	}
-	for _, file := range []string{FileFlowsSDK, FileLock} {
+	for _, file := range []string{FileFlowsSDK, refgen.FileLock} {
 		d := writeFlowsFixtureDir(t)
 		if err := os.Remove(filepath.Join(d, file)); err != nil {
 			t.Fatal(err)
@@ -662,7 +663,7 @@ func TestUnitFlowsPins(t *testing.T) {
 		t.Errorf("pins (-want +got):\n%s", d)
 	}
 	if err := os.WriteFile(
-		filepath.Join(dir, FileLock),
+		filepath.Join(dir, refgen.FileLock),
 		[]byte("provider: {ref: x}\n"),
 		filePerm,
 	); err != nil {
@@ -672,7 +673,7 @@ func TestUnitFlowsPins(t *testing.T) {
 		t.Errorf("a pin the lock lacks keeps the flag default: %v %v", pins, err)
 	}
 	if err := os.WriteFile(
-		filepath.Join(dir, FileLock),
+		filepath.Join(dir, refgen.FileLock),
 		[]byte("provider: [\n"),
 		filePerm,
 	); err != nil {

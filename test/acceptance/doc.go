@@ -14,13 +14,15 @@
 // @docker, @terraform, @tofu, @terragrunt) once, on first use, from test/deps. Without a Docker daemon it skips the
 // scenarios that need one, unless INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1, which
 // fails the run instead. A failed scenario leaves its evidence in
-// out/<scenario>/. make accept PARTITION=core|terraform-plans|terraform-vcs|terraform|runs|integrations selects one
-// CI partition of test/lab/suites/partitions.yaml, which internal/harness
-// reads through test/lab/suite; PARTITION=vcs-lab selects the @vcs-lab
-// scenarios, which reach the real VCS providers only the scheduled vcs-lab
-// job provisions, and which every other run excludes; likewise
-// PARTITION=scim-compliance selects the @scim-compliance scenario, which
-// runs scim2-tester against /scim/v2 in the optional SCIM compliance job.
+// out/<scenario>/. INFRAWEAVE_ACCEPT_PARTITION selects one partition of
+// test/lab/suites/partitions.yaml, which internal/harness reads through
+// test/lab/suite, and each suite's run sets it: make accept
+// PARTITION=core runs the core suite through infraweave-lab run. The
+// vcs-lab partition holds the @vcs-lab scenarios, which reach the real VCS
+// providers only the vcs suite's run provisions, and which every other
+// run excludes; likewise the scim-compliance partition holds the
+// @scim-compliance scenario, which runs scim2-tester against /scim/v2 in
+// the optional SCIM compliance job.
 // INFRAWEAVE_ACCEPT_TAGS narrows a run further, as the job does to one
 // provider's @lab: tag, with a Cucumber tag expression such as
 // "@op:a or (@op:b and not @quarantine)"; godog's ",", "&&" and "~" mean
@@ -33,8 +35,9 @@
 // TestE2EFeatures runs the same features against the deployment of an
 // infraweave-lab suite run, which INFRAWEAVE_LAB_MANIFEST names, on the
 // target its suite file names; without the manifest or a Docker daemon it
-// fails rather than skips. infraweave-lab run runs TestAccFeatures for a
-// suite on platform containers and TestE2EFeatures for every other. On a deployed target the @target:deployed scenarios run
+// fails rather than skips. TestAccFeatures refuses the manifest, before
+// any scenario starts. infraweave-lab run runs TestAccFeatures for a suite
+// on platform containers and TestE2EFeatures for every other. On a deployed target the @target:deployed scenarios run
 // against one server at its public URL; a selected scenario that uses a
 // process-only step is refused, naming the step, before any starts.
 // TestUnitDeployedFeaturesUseNoProcessOnlyStep holds every

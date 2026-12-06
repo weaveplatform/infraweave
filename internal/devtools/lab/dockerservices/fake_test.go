@@ -25,6 +25,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -186,7 +187,7 @@ func (h *host) terraform(args []string, out, errOut io.Writer) int {
 		_ = json.NewEncoder(out).Encode(h.servicesOutput())
 	case "state":
 		if h.applied {
-			_, _ = io.WriteString(out, "docker_container.service[\"postgres\"]\ndocker_network.batch\n")
+			_, _ = io.WriteString(out, "docker_container.service[\"postgres\"]\ndocker_network.suite\n")
 		}
 	case "show":
 		_ = json.NewEncoder(out).Encode(map[string]any{"values": map[string]any{"root_module": map[string]any{
@@ -223,7 +224,7 @@ func (h *host) servicesOutput() map[string]any {
 		return h.output
 	}
 	owner, _ := h.variables["owner"].(string)
-	suite, _ := h.variables["batch"].(string)
+	suite, _ := h.variables["suite"].(string)
 	directory, _ := h.variables["pki_directory"].(string)
 	objectStore, gitea := "http://127.0.0.1:1", "https://127.0.0.1:1"
 	ca := pki.CA
@@ -234,7 +235,7 @@ func (h *host) servicesOutput() map[string]any {
 		objectStore, gitea = h.services.start(h.t, directory)
 	}
 	out := map[string]any{
-		"schema": 1, "owner": owner, "batch": suite,
+		"schema": 1, "owner": owner, "suite": suite,
 		"postgres":    map[string]any{"container": strings.Repeat("a", 64), "dsn": "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable"},
 		"objectstore": map[string]any{"container": strings.Repeat("b", 64), "endpoint": objectStore},
 		"gitea":       map[string]any{"container": strings.Repeat("c", 64), "url": gitea, "caFile": filepath.Join(directory, ca)},
@@ -242,7 +243,7 @@ func (h *host) servicesOutput() map[string]any {
 	if enabled, _ := h.variables["kubernetes_enabled"].(bool); h.cluster == "with" || enabled && h.cluster != "without" {
 		out["kubernetes"] = map[string]any{
 			"container": strings.Repeat("d", 64), "endpoint": "https://127.0.0.1:6443",
-			"namespace": deps.KubernetesNamespace(owner), "kubeconfig": filepath.Join(directory, "kubernetes.json"),
+			"namespace": deployment.KubernetesNamespace(owner), "kubeconfig": filepath.Join(directory, "kubernetes.json"),
 		}
 	}
 	return out

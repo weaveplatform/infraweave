@@ -141,8 +141,8 @@ acceptance partition against the certified-FIPS build.
 
 Decision 0016 names a `scim2-tester` compliance run as an optional job.
 `go | SCIM compliance` (`.github/workflows/scim-compliance.yml`) runs it on
-pull requests that touch the SCIM service provider, each night and on
-demand; the quality gate does not need it. Its `scim-compliance` acceptance
+pull requests that touch the SCIM service provider and on demand; the
+quality gate does not need it. Its `scim-compliance` acceptance
 partition starts two `infraweave all` replicas on PostgreSQL, enables the
 accountAdmin organization's OIDC provider, creates its SCIM client, trades the
 client's credentials for a bearer token and runs `scim2-tester` 0.6.6

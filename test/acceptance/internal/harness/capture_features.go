@@ -34,6 +34,11 @@ func NewFeatureReplay(t *testing.T, areas []func(*godog.ScenarioContext, *World)
 			t.Error(err)
 		}
 	})
+	// Every replay runs worker scenarios on the launchers, whose one-time
+	// builds would otherwise fall inside the first replay's three minutes.
+	if _, err := s.Launchers(t.Context()); err != nil {
+		t.Fatalf("capture workflow launchers: %v", err)
+	}
 	return &FeatureReplay{suite: s}
 }
 

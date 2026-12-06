@@ -229,7 +229,7 @@
         <mxCell id="gitea-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="gitea" vertex="1">
           <mxGeometry height="22" width="56" x="812" y="594" as="geometry" />
         </mxCell>
-        <mxCell id="gitea-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="HTTPS 3000 → 127.0.0.1:random · per-run PKI from infraweave-lab pki" vertex="1">
+        <mxCell id="gitea-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="HTTPS 3000 → 127.0.0.1:random · per-run PKI from infraweave-lab tls issue" vertex="1">
           <mxGeometry height="56" width="130" x="775" y="622" as="geometry" />
         </mxCell>
         <mxCell id="k3s" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">

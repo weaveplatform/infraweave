@@ -1,0 +1,65 @@
+{
+  "schema": 2,
+  "owner": "iw-lab-00000000000000000000000000000000",
+  "suite": "workers-aws",
+  "services": {
+    "postgres": {
+      "container": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "dsn": "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable"
+    },
+    "objectStore": {
+      "container": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "endpoint": "http://127.0.0.1:9000"
+    },
+    "gitea": {
+      "container": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "url": "https://127.0.0.1:3000",
+      "caFile": "/lab/run/platform/pki/gitea-ca.pem"
+    }
+  },
+  "workers": [
+    {
+      "provider": "aws",
+      "owner": "iw-lab-00000000000000000000000000000000",
+      "suite": "workers-aws",
+      "clusterId": "arn:aws:eks:eu-west-1:123456789012:cluster/lab-workers",
+      "namespace": "iw-workers",
+      "namespaceUid": "af8244cd-1424-3bd0-9e33-5c19238cd719",
+      "pools": [
+        "stable"
+      ]
+    },
+    {
+      "provider": "azure",
+      "owner": "iw-lab-00000000000000000000000000000000",
+      "suite": "workers-aws",
+      "clusterId": "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/iw-lab-workers/providers/Microsoft.ContainerService/managedClusters/lab-workers",
+      "namespace": "iw-workers",
+      "namespaceUid": "ca3ec080-02aa-6d95-a863-6fddece84d52",
+      "pools": [
+        "stable"
+      ]
+    },
+    {
+      "provider": "google",
+      "owner": "iw-lab-00000000000000000000000000000000",
+      "suite": "workers-aws",
+      "clusterId": "projects/iw-lab-project/locations/europe-west1/clusters/lab-workers",
+      "namespace": "iw-workers",
+      "namespaceUid": "03d21ccb-602b-146e-ceaa-a831f027ee40",
+      "pools": [
+        "stable"
+      ]
+    }
+  ],
+  "platform": {
+    "provider": "aws",
+    "publicUrl": "https://aws.lab.example.test",
+    "caFile": "/lab/run/platform/pki/gitea-ca.pem",
+    "organization": "iwlab-0000000000",
+    "account": "lab",
+    "keyFiles": {
+      "admin": "/lab/run/onboarding/admin.json"
+    }
+  }
+}

@@ -6,9 +6,9 @@ name: go | Object store contract in the clouds
 # identities a deployment grants: the writer (serve's grants, which hold no
 # delete, so the cloud must refuse one) and the deleter (scheduler's, which
 # deletes expired objects). GitHub's OIDC token is federated to each cloud;
-# no key is stored. test/terraform/platform/objectstore holds the Terraform
+# no key is stored. test/terraform/cloud/objectstore holds the Terraform
 # that provisions the buckets and the trust in each cloud's dedicated
-# account from test/terraform/platform/landing-zone, and its outputs are
+# account from test/terraform/cloud/landing-zone, and its outputs are
 # this workflow's environment secrets: none is a credential, but they name
 # the clouds' accounts, and a public repository's logs mask only secrets. A
 # cloud without them is skipped: its job passes having run nothing, and the
@@ -84,6 +84,10 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
+          cache: false
+
+      - name: Restore Go's caches from main
+        uses: ./.github/actions/go-cache
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -123,7 +127,7 @@ jobs:
         env:
           MISSING: ${{ steps.config.outputs.missing }}
         run: |
-          line="objectstore-cloud ${CLOUD} is skipped: the objectstore-cloud environment's secrets for ${MISSING} are not set. test/terraform/platform/README.md provisions the cloud and lists them."
+          line="objectstore-cloud ${CLOUD} is skipped: the objectstore-cloud environment's secrets for ${MISSING} are not set. test/terraform/cloud/README.md provisions the cloud and lists them."
           echo "::notice title=objectstore-cloud ${CLOUD} skipped::${line}"
           echo "$line" >> "$GITHUB_STEP_SUMMARY"
 

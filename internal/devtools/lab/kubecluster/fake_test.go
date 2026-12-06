@@ -35,6 +35,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -47,7 +48,7 @@ type host struct {
 	t  *testing.T
 	mu sync.Mutex
 	// deployments are keyed by run directory.
-	deployments map[string]*deployment
+	deployments map[string]*fakeDeployment
 	// calls are every command as its executable's base name and args.
 	calls [][]string
 	// fail names a command, such as "terraform show", that exits 1;
@@ -66,8 +67,8 @@ type host struct {
 	onCall func(verb string)
 }
 
-// deployment is one run directory's applied root.
-type deployment struct {
+// fakeDeployment is one run directory's applied root.
+type fakeDeployment struct {
 	directory  string
 	variables  map[string]any
 	applied    bool
@@ -79,7 +80,7 @@ type deployment struct {
 
 func newHost(t *testing.T) *host {
 	t.Helper()
-	return &host{t: t, deployments: map[string]*deployment{}, seen: map[string]int{}}
+	return &host{t: t, deployments: map[string]*fakeDeployment{}, seen: map[string]int{}}
 }
 
 // platform is the kubecluster platform on h, with readiness bounds a test
@@ -151,7 +152,7 @@ func (h *host) terraform(env, args []string, out io.Writer) int {
 	}
 	d := h.deployments[directory]
 	if d == nil {
-		d = &deployment{directory: directory}
+		d = &fakeDeployment{directory: directory}
 		h.deployments[directory] = d
 	}
 	switch args[0] {
@@ -174,7 +175,7 @@ func (h *host) terraform(env, args []string, out io.Writer) int {
 		_ = json.NewEncoder(out).Encode(h.output(d))
 	case "state":
 		if d.applied {
-			_, _ = io.WriteString(out, "docker_container.kubernetes[0]\ndocker_network.batch\n")
+			_, _ = io.WriteString(out, "docker_container.kubernetes[0]\ndocker_network.suite\n")
 		}
 	case "show":
 		_ = json.NewEncoder(out).Encode(map[string]any{"values": map[string]any{"root_module": map[string]any{
@@ -188,19 +189,19 @@ func (h *host) terraform(env, args []string, out io.Writer) int {
 	return 0
 }
 
-func (d *deployment) owner() string {
+func (d *fakeDeployment) owner() string {
 	owner, _ := d.variables["owner"].(string)
 	return owner
 }
 
-func (d *deployment) suite() string {
-	s, _ := d.variables["batch"].(string)
+func (d *fakeDeployment) suite() string {
+	s, _ := d.variables["suite"].(string)
 	return s
 }
 
 // output starts the deployment's services and cluster and returns the
 // root's acceptance output for them.
-func (h *host) output(d *deployment) map[string]any {
+func (h *host) output(d *fakeDeployment) map[string]any {
 	pkiDirectory, _ := d.variables["pki_directory"].(string)
 	d.identity = newIdentity(h.t)
 	plain := httptest.NewServer(answering())
@@ -227,7 +228,7 @@ func (h *host) output(d *deployment) map[string]any {
 		d.containers[service] = hex.EncodeToString(sum[:])
 	}
 	return map[string]any{
-		"schema": 1, "owner": d.owner(), "batch": d.suite(),
+		"schema": 1, "owner": d.owner(), "suite": d.suite(),
 		"postgres": map[string]any{
 			"container": d.containers["postgres"], "dsn": "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable",
 		},
@@ -237,7 +238,7 @@ func (h *host) output(d *deployment) map[string]any {
 		},
 		"kubernetes": map[string]any{
 			"container": d.containers["kubernetes"], "endpoint": "https://127.0.0.1:" + d.ports["kubernetes"],
-			"namespace": deps.KubernetesNamespace(d.owner()), "kubeconfig": filepath.Join(pkiDirectory, kubecluster.KubeconfigFile),
+			"namespace": deployment.KubernetesNamespace(d.owner()), "kubeconfig": filepath.Join(pkiDirectory, kubecluster.KubeconfigFile),
 		},
 	}
 }
@@ -254,7 +255,7 @@ func answering() http.Handler {
 }
 
 // api is the deployment's cluster API: unavailable while it is paused.
-func (h *host) api(d *deployment) http.Handler {
+func (h *host) api(d *fakeDeployment) http.Handler {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -277,7 +278,7 @@ func (h *host) api(d *deployment) http.Handler {
 	})
 	r.Get("/api/v1/namespaces/{namespace}", func(w http.ResponseWriter, req *http.Request) {
 		ns := chi.URLParam(req, "namespace")
-		if ns != deps.KubernetesNamespace(d.owner()) {
+		if ns != deployment.KubernetesNamespace(d.owner()) {
 			http.NotFound(w, req)
 			return
 		}
@@ -320,7 +321,7 @@ func (h *host) docker(args []string, out io.Writer) int {
 		_ = json.NewEncoder(out).Encode([]any{map[string]any{
 			"Id": args[1], "State": map[string]any{"Running": d.applied, "Paused": d.paused},
 			"Config": map[string]any{"Labels": map[string]string{
-				journal.OwnerLabel: d.owner(), "io.infraweave.lab.batch": d.suite(),
+				journal.OwnerLabel: d.owner(), "io.infraweave.lab.suite": d.suite(),
 				"io.infraweave.lab.managed-by": "terraform", "io.infraweave.lab.service": service,
 			}},
 			"NetworkSettings": map[string]any{"Ports": map[string]any{
@@ -348,7 +349,7 @@ func (h *host) docker(args []string, out io.Writer) int {
 }
 
 // container is the applied deployment and service of the container id.
-func (h *host) container(id string) (*deployment, string) {
+func (h *host) container(id string) (*fakeDeployment, string) {
 	for _, d := range h.deployments {
 		for service, cid := range d.containers {
 			if cid == id && d.applied {

@@ -56,6 +56,14 @@ func TestUnitLoadDecodesTheFixtureMaps(t *testing.T) {
 		!slices.Equal(m.Features["features/policies/check.feature"].Steps, []string{"example.com/fixture/test/acceptance/steps/policies"}) {
 		t.Errorf("maps = %+v", m)
 	}
+	// A feature entry without a commit was recorded by the run that wrote
+	// the map; paths are what confirmed misses joined.
+	if f := m.Features["features/policies/check.feature"]; f.Commit != commit || len(f.Paths) != 0 {
+		t.Errorf("an entry without a commit = %+v", f)
+	}
+	if f := m.Features["features/stacks/create.feature"]; f.Commit != commit || !slices.Equal(f.Paths, []string{"docs/runbooks"}) {
+		t.Errorf("an entry with missed paths = %+v", f)
+	}
 }
 
 // A map that is missing, of another schema, carries an unknown key, does
@@ -84,6 +92,11 @@ func TestUnitInvalidMapsAreRefused(t *testing.T) {
 		"root package":       {strings.Replace(r, `"internal/top"`, `"."`, 1), f},
 		"parent listing":     {strings.Replace(r, `"docs/diagrams"`, `".."`, 1), f},
 		"not a feature path": {r, strings.Replace(f, `"features/vcs/lab.feature"`, `"features/vcs/lab.txt"`, 1)},
+		"short entry commit": {r, strings.Replace(f, `"`+commit+`",
+      "paths"`, `"abc",
+      "paths"`, 1)},
+		"escaping path": {r, strings.Replace(f, `"docs/runbooks"`, `"../runbooks"`, 1)},
+		"absolute path": {r, strings.Replace(f, `"docs/runbooks"`, `"/docs/runbooks"`, 1)},
 	} {
 		if _, err := Parse([]byte(c[0]), []byte(c[1])); !errors.Is(err, ErrMaps) {
 			t.Errorf("%s: %v", name, err)
@@ -127,8 +140,9 @@ func archive(t *testing.T, files map[string][]byte) []byte {
 }
 
 // fakeGH serves artifact listings and downloads: artifacts maps a commit
-// to its archive.
-func fakeGH(artifacts map[string][]byte, calls *[]string) GH {
+// to its maps archive, and each such commit has a coverage baseline unless
+// it is one of unbaselined.
+func fakeGH(artifacts map[string][]byte, calls *[]string, unbaselined ...string) GH {
 	ids := map[string]string{}
 	i := 0
 	for c := range artifacts {
@@ -146,12 +160,16 @@ func fakeGH(artifacts map[string][]byte, calls *[]string) GH {
 			return nil, errors.New("404")
 		}
 		var name string
+		baseline := false
 		for _, a := range args {
 			if n, ok := strings.CutPrefix(a, "name="+ArtifactPrefix); ok {
 				name = n
 			}
+			if n, ok := strings.CutPrefix(a, "name="+BaselinePrefix); ok {
+				name, baseline = n, true
+			}
 		}
-		if id, ok := ids[name]; ok {
+		if id, ok := ids[name]; ok && (!baseline || !slices.Contains(unbaselined, name)) {
 			return []byte(`{"artifacts":[{"id":1000,"expired":true},{"id":` + id + `,"expired":false}]}`), nil
 		}
 		return []byte(`{"artifacts":[]}`), nil
@@ -167,7 +185,8 @@ func TestUnitFetchTakesTheNewestRecordedAncestor(t *testing.T) {
 	if err != nil || m.Commit != commit {
 		t.Fatalf("Fetch = %v, %v", m, err)
 	}
-	if len(calls) != 3 || !strings.Contains(calls[0], "name=selection-maps-"+other) || !strings.HasSuffix(calls[2], "/zip") {
+	if len(calls) != 4 || !strings.Contains(calls[0], "name=selection-maps-"+other) ||
+		!strings.Contains(calls[2], "name=coverage-baseline-"+commit) || !strings.HasSuffix(calls[3], "/zip") {
 		t.Errorf("calls %q", calls)
 	}
 	calls = nil
@@ -203,5 +222,33 @@ func TestUnitFetchFailures(t *testing.T) {
 	gh := Command(t.TempDir())
 	if _, err := gh(context.Background(), "no-such-gh-command"); err == nil {
 		t.Error("a failing gh passed")
+	}
+}
+
+func TestUnitFetchSkipsMapsWithoutABaseline(t *testing.T) {
+	reads, features := fixture(t)
+	newer := strings.Repeat("b", 40)
+	var calls []string
+	gh := fakeGH(map[string][]byte{
+		newer: archive(
+			t,
+			map[string][]byte{ReadsFile: []byte(strings.ReplaceAll(string(reads), commit, newer)), FeaturesFile: []byte(strings.ReplaceAll(string(features), commit, newer))},
+		),
+		commit: archive(t, map[string][]byte{ReadsFile: reads, FeaturesFile: features}),
+	}, &calls, newer)
+	if m, err := Fetch(t.Context(), gh, []string{newer, commit}); err != nil || m.Commit != commit {
+		t.Fatalf("Fetch = %v, %v; want the older commit, the newer having maps and no baseline", m, err)
+	}
+	if _, err := Fetch(t.Context(), gh, []string{newer}); !errors.Is(err, ErrMaps) || !strings.Contains(err.Error(), BaselinePrefix) {
+		t.Errorf("maps without a baseline: %v", err)
+	}
+	failing := func(ctx context.Context, args ...string) ([]byte, error) {
+		if strings.Contains(strings.Join(args, " "), "name="+BaselinePrefix) {
+			return nil, errors.New("rate limited")
+		}
+		return gh(ctx, args...)
+	}
+	if _, err := Fetch(t.Context(), failing, []string{commit}); !errors.Is(err, ErrMaps) || !strings.Contains(err.Error(), "rate limited") {
+		t.Errorf("a failing baseline listing: %v", err)
 	}
 }

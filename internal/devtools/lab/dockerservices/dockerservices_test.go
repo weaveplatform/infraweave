@@ -21,6 +21,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
@@ -112,7 +113,7 @@ func TestUnitUpWritesTheManifestTestDepsDecodes(t *testing.T) {
 		t.Errorf("deployment.json = %+v", j)
 	}
 	want := map[string]any{
-		"owner": r.Owner, "batch": "policies", "pki_directory": filepath.Join(r.Directory, dockerservices.PKIDirectory),
+		"owner": r.Owner, "suite": "policies", "pki_directory": filepath.Join(r.Directory, dockerservices.PKIDirectory),
 		"kubernetes_enabled": false, "postgres_image": deps.ImagePostgres, "objectstore_image": deps.ImageObjectStore,
 		"gitea_image": deps.ImageGitea, "k3s_image": deps.ImageK3s,
 	}
@@ -129,13 +130,13 @@ func TestUnitUpWritesTheManifestTestDepsDecodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	file := filepath.Join(t.TempDir(), "acceptance.json")
-	if err := deps.WriteDeployment(file, &d); err != nil {
+	if err := deployment.Write(file, &d); err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]any
 	var fixture any
 	readJSON(t, file, &got)
-	readJSON(t, "test/deps/testdata/deployment-services.json", &fixture)
+	readJSON(t, "test/lab/deployment/testdata/manifest-services.json", &fixture)
 	if got["deployedOn"] != string(suite.PlatformDockerServices) {
 		t.Errorf("deployedOn = %v", got["deployedOn"])
 	}
@@ -223,7 +224,7 @@ func TestUnitAFailedUpReturnsItsJournalForCleanup(t *testing.T) {
 		"apply fails":     func(h *host) { h.fail = "terraform apply" },
 		"Gitea bootstrap": func(h *host) { h.fail = "docker exec" },
 		"another owner's out": func(h *host) {
-			h.output = map[string]any{"schema": 1, "owner": journal.NewOwner(), "batch": "policies"}
+			h.output = map[string]any{"schema": 1, "owner": journal.NewOwner(), "suite": "policies"}
 		},
 		"an unknown key": func(h *host) { h.output = map[string]any{"schema": 1, "extra": true} },
 	} {

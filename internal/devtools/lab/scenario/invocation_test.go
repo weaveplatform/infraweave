@@ -52,6 +52,12 @@ func render(inv scenario.Invocation) string {
 	for _, a := range inv.Args {
 		fmt.Fprintf(&b, "  %s\n", norm(a))
 	}
+	if len(inv.Packages) > 0 {
+		fmt.Fprintf(&b, "packages: %s\nfresh:\n", strings.Join(inv.Packages, " "))
+		for _, a := range inv.Fresh {
+			fmt.Fprintf(&b, "  %s\n", norm(a))
+		}
+	}
 	b.WriteString("env:\n")
 	for _, e := range inv.Env {
 		fmt.Fprintf(&b, "  %s\n", norm(e))
@@ -83,9 +89,8 @@ func TestUnitBuildMatchesTheGoldenCommands(t *testing.T) {
 		{"core-dockerservices", scenario.Options{Suite: suiteNamed(t, "core"), Platform: suite.PlatformDockerServices, Manifest: manifest}},
 		{"workers-aws", scenario.Options{Suite: suiteNamed(t, "workers-aws"), Manifest: manifest, FIPS: true}},
 		{"native", scenario.Options{Suite: suiteNamed(t, "native")}},
-		{"native-plan", scenario.Options{Suite: suiteNamed(t, "native"), Packages: []string{
-			scenario.Module + "/internal/platform/sql", scenario.Module + "/test/acceptance",
-		}}},
+		{"native-fips", scenario.Options{Suite: suiteNamed(t, "native"), FIPS: true}},
+		{"native-all", scenario.Options{Suite: suiteNamed(t, "native"), All: true}},
 	} {
 		t.Run(tc.golden, func(t *testing.T) {
 			tc.o.Root, tc.o.Directory = root, directory
@@ -133,12 +138,12 @@ func TestUnitListedFeaturesJoinWithASemicolon(t *testing.T) {
 func TestUnitBuildRefusesWhatASuiteCannotRun(t *testing.T) {
 	for name, o := range map[string]scenario.Options{
 		"a lab platform without a manifest": {Suite: suiteNamed(t, "policies")},
-		"packages for a features suite":     {Suite: suiteNamed(t, "core"), Packages: []string{scenario.Module + "/x"}},
 		"tags for the packages suite":       {Suite: suiteNamed(t, "native"), Tags: "@x"},
 		"features for the packages suite":   {Suite: suiteNamed(t, "native"), Features: []string{"features/a.feature"}},
 		"the packages suite on a lab":       {Suite: suiteNamed(t, "native"), Platform: suite.PlatformDockerServices},
 		"a manifest for the packages suite": {Suite: suiteNamed(t, "native"), Manifest: "/run/acceptance.json"},
 		"a feature record of packages":      {Suite: suiteNamed(t, "native"), RecordFeatures: true},
+		"all for a features suite":          {Suite: suiteNamed(t, "core"), All: true},
 		"a feature record on a lab": {
 			Suite: suiteNamed(t, "core"), Platform: suite.PlatformDockerServices, Manifest: "/run/acceptance.json", RecordFeatures: true,
 		},

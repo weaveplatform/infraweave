@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"io/fs"
 	"path"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -29,8 +30,12 @@ var testKinds = []string{"TestUnit", "TestAcc", "TestE2E"}
 // and names each top-level test whose name is not a test kind followed by an
 // upper-case letter, a digit or nothing. That boundary matters because the
 // make targets select by prefix: TestAccount would run as acceptance.
-// Hidden directories, testdata and nested modules (a go.mod below the root,
-// such as test/depguard) are not part of the module and are skipped.
+// Hidden directories, testdata, the build's outputs (cover, bin), installed
+// dependencies (node_modules, vendor) and nested modules (a go.mod below
+// the root, such as test/depguard) are not part of the module and are
+// skipped; Go's test cache keys the test on every directory it lists.
+var notModule = []string{"testdata", "cover", "bin", "node_modules", "vendor"}
+
 func testNameProblems(fsys fs.FS) ([]string, error) {
 	var out []string
 	fset := token.NewFileSet()
@@ -42,7 +47,7 @@ func testNameProblems(fsys fs.FS) ([]string, error) {
 			if p == "." {
 				return nil
 			}
-			if strings.HasPrefix(d.Name(), ".") || d.Name() == "testdata" {
+			if strings.HasPrefix(d.Name(), ".") || slices.Contains(notModule, d.Name()) {
 				return fs.SkipDir
 			}
 			if _, err := fs.Stat(fsys, path.Join(p, "go.mod")); err == nil {

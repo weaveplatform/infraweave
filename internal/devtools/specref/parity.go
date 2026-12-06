@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -108,6 +109,9 @@ func (o ParityOperation) Route() string { return o.Method + " " + o.Path }
 // pathKey ignores path parameter names: renaming {id} to {stackId} changes
 // no request a client sends, so it does not move the route.
 func pathKey(p string) string { return pathParam.ReplaceAllString(p, "{}") }
+
+// pathParam matches a path parameter and captures its name.
+var pathParam = regexp.MustCompile(`\{([^}]+)\}`)
 
 // OperationParity is the outcome for one reference operation. Served is its
 // served match, absent when the outcome is missing, or superseded and not

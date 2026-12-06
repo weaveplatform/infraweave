@@ -23,7 +23,7 @@ const owner = "iw-lab-0123456789abcdef0123456789abcdef"
 
 const clusterID = "arn:aws:eks:eu-west-1:123456789012:cluster/lab-workers"
 
-// ids are test_journals.py's IDS.
+// ids are the cloud identities labctl-cloud.json's journal records.
 var ids = map[string]map[string]string{
 	"aws": {"account_id": "123456789012", "region": "eu-west-1"},
 	"azure": {
@@ -35,12 +35,12 @@ var ids = map[string]map[string]string{
 
 func raw(s string) json.RawMessage { return json.RawMessage(s) }
 
-// cloudJournal builds, through Journal, the journal test_journals.py's
-// cloud_journal builds through cloudlab.Journal.
+// cloudJournal builds, through Journal, the managed cloud journal of
+// labctl-cloud.json.
 func cloudJournal(t *testing.T, dir string) {
 	t.Helper()
 	d := &journal.Deployment{
-		Schema: journal.Schema, Kind: journal.KindManagedCloudWorkers, Owner: owner, Suite: "workers-multicloud",
+		Schema: journal.Schema, Kind: journal.KindManagedCloudWorkers, Owner: owner, Suite: "workers-aws",
 		Terraform: "terraform", DefinitionSHA256: strings.Repeat("ab", 32), Parallelism: 3, CleanupSeconds: 3600,
 		ExpiresAt: time.Date(2026, 12, 2, 12, 0, 0, 999, time.FixedZone("x", 0)), Platform: "aws",
 		Clouds: map[string]*journal.Cloud{},
@@ -51,7 +51,7 @@ func cloudJournal(t *testing.T, dir string) {
 			stages["platform"] = "pending"
 		}
 		d.Clouds[name] = &journal.Cloud{
-			Root: "/lab/test/terraform/platform/workers/" + name, Stages: stages, Identifiers: ids[name],
+			Root: "/lab/test/terraform/cloud/workers/" + name, Stages: stages, Identifiers: ids[name],
 			Cluster: raw(`{"name": "lab-workers", "owned": true}`),
 		}
 	}
@@ -96,9 +96,9 @@ func decoded(t *testing.T, path string) any {
 	return v
 }
 
-// A journal this package writes is byte for byte its golden file, which
-// test_journals.py hands labctl.py down; and it means what labctl.py writes
-// for the same run.
+// A journal this package writes is byte for byte its golden file and means
+// what the Python lab's journal of the same run, labctl-<kind>.json, says:
+// cloudlab.py still writes the managed cloud kind.
 func TestUnitGoJournalsMatchTheirGoldenAndPythonsMeaning(t *testing.T) {
 	for kind, build := range map[string]func(*testing.T, string){"local": localJournal, "cloud": cloudJournal} {
 		dir := t.TempDir()
@@ -130,8 +130,8 @@ func TestUnitGoJournalsMatchTheirGoldenAndPythonsMeaning(t *testing.T) {
 	}
 }
 
-// A journal labctl.py wrote reads strictly and writes back with nothing
-// lost.
+// A journal in the Python lab's format reads strictly and writes back with
+// nothing lost.
 func TestUnitPythonJournalsRoundTrip(t *testing.T) {
 	for _, kind := range []string{"local", "cloud"} {
 		src := filepath.Join("internal/devtools/lab/journal/testdata", "labctl-"+kind+".json")
@@ -187,9 +187,9 @@ func readFixture(t *testing.T, name string) *journal.Deployment {
 
 func TestUnitReadRefusesForeignJournals(t *testing.T) {
 	for name, body := range map[string]string{
-		"schema":  `{"schema": 2, "owner": "` + owner + `", "batch": "x", "terraform": "t"}`,
-		"owner":   `{"schema": 1, "owner": "someone", "batch": "x", "terraform": "t"}`,
-		"unknown": `{"schema": 1, "owner": "` + owner + `", "batch": "x", "terraform": "t", "extra": 1}`,
+		"schema":  `{"schema": 2, "owner": "` + owner + `", "suite": "x", "terraform": "t"}`,
+		"owner":   `{"schema": 1, "owner": "someone", "suite": "x", "terraform": "t"}`,
+		"unknown": `{"schema": 1, "owner": "` + owner + `", "suite": "x", "terraform": "t", "extra": 1}`,
 		"json":    `{"schema":`,
 	} {
 		dir := t.TempDir()
@@ -243,14 +243,14 @@ func TestUnitOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"owner":"` + owner + `","batch":"workers-multicloud","expires_at":"2026-12-02T12:00:00Z","labels":{` +
-		`"io.infraweave.lab.batch":"workers-multicloud","io.infraweave.lab.managed-by":"terraform","io.infraweave.lab.owner":"` + owner + `"}}`
+	want := `{"owner":"` + owner + `","suite":"workers-aws","expires_at":"2026-12-02T12:00:00Z","labels":{` +
+		`"io.infraweave.lab.managed-by":"terraform","io.infraweave.lab.owner":"` + owner + `","io.infraweave.lab.suite":"workers-aws"}}`
 	if string(got) != want {
 		t.Errorf("ownership %s; want %s", got, want)
 	}
 }
 
-// The outcome records carry labctl.py's keys in its order, with an empty
+// The outcome records carry cloudlab.py's keys in its order, with an empty
 // list for each kind of resource none remains of.
 func TestUnitRecords(t *testing.T) {
 	dir := t.TempDir()
@@ -298,7 +298,7 @@ func TestUnitRecords(t *testing.T) {
 }
 `,
 		journal.ResultFile: `{
-  "batch": "policies",
+  "suite": "policies",
   "revision": "abc",
   "dirty": false,
   "passed": true,

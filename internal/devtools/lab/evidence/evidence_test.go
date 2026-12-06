@@ -45,7 +45,7 @@ func mode(t *testing.T, path string) os.FileMode {
 	return info.Mode().Perm()
 }
 
-// Ports test_multicloud_batch_applies_runs_and_verifies_absence_with_real_terraform's
+// Ports test_cloud_batch_applies_runs_and_verifies_absence_with_real_terraform's
 // evidence assertions: an ID that embeds an account reads [account_id], no
 // redacted identifier is published, and the files are the owner's alone.
 func TestUnitPublishedEvidenceNamesNoAccount(t *testing.T) {
@@ -107,8 +107,7 @@ func TestUnitPublishedEvidenceNamesNoAccount(t *testing.T) {
 	}
 }
 
-// Ports test_labctl.py's test_failure_diagnostics_never_publish_the_lab_private_key:
-// a key in any of the forms a log carries it never reaches evidence.
+// A key in any of the forms a log carries it never reaches evidence.
 func TestUnitFailureDiagnosticsNeverPublishTheLabPrivateKey(t *testing.T) {
 	key := "-----BEGIN PRIVATE KEY-----\nlocal-test-key\n-----END PRIVATE KEY-----\n"
 	quoted, err := json.Marshal(key)
@@ -175,13 +174,13 @@ func TestUnitScrubErrorKeepsTheChain(t *testing.T) {
 func TestUnitProgressLinesAndGroups(t *testing.T) {
 	var out bytes.Buffer
 	p := evidence.NewProgress(&out, redactor())
-	p.Line("batch", "workers-google: preflight passed; project iw-lab-project")
+	p.Line("suite", "workers-google: preflight passed; project iw-lab-project")
 	p.Line("google", "cluster: apply (bound "+evidence.Duration(time.Hour)+")")
 	p.Group("google cluster apply: Terraform log excerpt", []string{
 		"Error: local-exec provisioner error in 987654321\n", "-----BEGIN PRIVATE KEY-----\nk\n-----END PRIVATE KEY-----",
 	})
 	text := out.String()
-	if !regexp.MustCompile(`\[\+\d\d:\d\d:\d\d\] batch    workers-google: preflight passed; project \[project_id\]`).MatchString(text) {
+	if !regexp.MustCompile(`\[\+\d\d:\d\d:\d\d] suite    workers-google: preflight passed; project \[project_id\]`).MatchString(text) {
 		t.Errorf("no preflight line:\n%s", text)
 	}
 	for _, want := range []string{

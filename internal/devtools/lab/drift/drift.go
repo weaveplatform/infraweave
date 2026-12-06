@@ -20,8 +20,9 @@ import (
 )
 
 // DefaultMaxAge is how much older than the head commit the newest maps
-// may be: the merge queue publishes maps for every commit it merges, so a
-// day's gap means its maps job stopped publishing.
+// may be: publish publishes maps for every pull request that lands, so a
+// day's gap means landed pull requests stopped leaving a run it can
+// publish.
 const DefaultMaxAge = 24 * time.Hour
 
 // featuresDir is the directory, relative to the repository, of the feature
@@ -143,7 +144,7 @@ func (c Checker) Check(ctx context.Context, s Settings) (*Result, error) {
 			res.Packages = append(res.Packages, d)
 		}
 	}
-	features, err := featureFiles(r.Root)
+	features, err := FeatureFiles(r.Root)
 	if err != nil {
 		return nil, err
 	}
@@ -168,9 +169,9 @@ func (c Checker) commitTime(ctx context.Context, root, commit string) (time.Time
 	return time.Unix(secs, 0), nil
 }
 
-// featureFiles are the feature files under root, relative to
+// FeatureFiles are the feature files under root, relative to
 // test/acceptance, in walk order.
-func featureFiles(root string) ([]string, error) {
+func FeatureFiles(root string) ([]string, error) {
 	base := filepath.Join(root, filepath.FromSlash(acceptanceDir))
 	var out []string
 	err := filepath.WalkDir(filepath.Join(root, filepath.FromSlash(featuresDir)), func(file string, d fs.DirEntry, err error) error {
@@ -221,7 +222,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), c Checker) *cobra.C
 			"entry in reads.json, or when a feature file of HEAD has no entry in\n" +
 			"features.json. It prints what it compared and each problem as Markdown for the\n" +
 			"job summary. It runs git, go list and gh, and writes nothing.",
-		Example: "  # The nightly drift check on main\n" +
+		Example: "  # The check publish runs on main\n" +
 			"  infraweave-lab maps check\n\n" +
 			"  # Check maps you downloaded\n" +
 			"  infraweave-lab maps check --directory selection-maps",

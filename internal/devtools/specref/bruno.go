@@ -8,6 +8,8 @@ import (
 	"path"
 	"sort"
 	"strings"
+
+	refgen "github.com/weaveplatform/infraweave/test/specref"
 )
 
 // brunoRoot is the collection directory inside spacelift-api-bruno.
@@ -21,33 +23,6 @@ var (
 	ErrBruUnterminated = errors.New("unterminated .bru block")
 	ErrNoOperation     = errors.New("graphql body has no operation")
 )
-
-// BrunoOperation is one request from the collection, reduced to what the
-// reference needs. The committed inventory holds these, not the .bru files.
-type BrunoOperation struct {
-	Path       string          `json:"path"`
-	Folder     string          `json:"folder"`
-	Subfolder  string          `json:"subfolder,omitempty"`
-	Name       string          `json:"name"`
-	Operation  string          `json:"operation"`
-	RootFields []string        `json:"rootFields"`
-	Docs       string          `json:"docs,omitempty"`
-	Variables  json.RawMessage `json:"variables,omitempty"`
-}
-
-// BrunoFolder is a collection folder; its docs describe the API area and
-// become the OpenAPI tag description.
-type BrunoFolder struct {
-	Path string `json:"path"`
-	Name string `json:"name"`
-	Docs string `json:"docs,omitempty"`
-}
-
-// BrunoInventory is the committed extract of the collection.
-type BrunoInventory struct {
-	Folders  []BrunoFolder    `json:"folders"`
-	Requests []BrunoOperation `json:"requests"`
-}
 
 // parseBru splits a .bru file into its top-level blocks. Block bodies are
 // indented two spaces; the indentation is removed.
@@ -89,7 +64,7 @@ func metaName(meta string) string {
 
 // ParseBrunoRequest reads one request file. rel is its path inside the
 // collection directory, e.g. "Stacks/Create Stack.bru".
-func ParseBrunoRequest(rel string, content []byte) (*BrunoOperation, error) {
+func ParseBrunoRequest(rel string, content []byte) (*refgen.BrunoOperation, error) {
 	blocks, err := parseBru(content)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", rel, err)
@@ -103,7 +78,7 @@ func ParseBrunoRequest(rel string, content []byte) (*BrunoOperation, error) {
 		return nil, fmt.Errorf("%s: %w", rel, err)
 	}
 	dirs := strings.Split(path.Dir(rel), "/")
-	b := &BrunoOperation{
+	b := &refgen.BrunoOperation{
 		Path:       rel,
 		Folder:     dirs[0],
 		Name:       metaName(blocks["meta"]),
@@ -129,8 +104,8 @@ func ParseBrunoRequest(rel string, content []byte) (*BrunoOperation, error) {
 
 // ReadBrunoTarball extracts every folder and request in the collection,
 // sorted by path.
-func ReadBrunoTarball(tgz []byte) (*BrunoInventory, error) {
-	inv := &BrunoInventory{}
+func ReadBrunoTarball(tgz []byte) (*refgen.BrunoInventory, error) {
+	inv := &refgen.BrunoInventory{}
 	err := walkTarball(tgz, func(p string, content []byte) error {
 		rel, ok := strings.CutPrefix(p, brunoRoot)
 		if !ok || !strings.HasSuffix(rel, ".bru") || rel == "collection.bru" ||
@@ -145,7 +120,7 @@ func ReadBrunoTarball(tgz []byte) (*BrunoInventory, error) {
 			docs, _, _ := strings.Cut(blocks["docs"], notesMarker)
 			inv.Folders = append(
 				inv.Folders,
-				BrunoFolder{
+				refgen.BrunoFolder{
 					Path: path.Dir(rel),
 					Name: metaName(blocks["meta"]),
 					Docs: strings.TrimSpace(docs),

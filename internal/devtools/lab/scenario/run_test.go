@@ -20,6 +20,7 @@ import (
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -241,27 +242,120 @@ func TestUnitARecordedRunWithoutItsStepsRecordFails(t *testing.T) {
 	}
 }
 
-func TestUnitTheNativeSuiteReadsNoCucumberReport(t *testing.T) {
+// packagesGo answers go list with two packages, each of whose go test
+// writes a profile and exits with the code codes gives its name; any
+// other go test exits fresh.
+func packagesGo(codes map[string]int, fresh int) *commands {
+	pass := goTest("", 0)
+	return &commands{answer: func(s command.Spec, out io.Writer) int {
+		switch {
+		case len(s.Args) == 2 && s.Args[0] == "list":
+			_, _ = io.WriteString(out, "example.com/m/a\nexample.com/m/b\n")
+			return 0
+		case s.Args[0] != "test":
+			return pass.answer(s, out)
+		}
+		for _, a := range s.Args {
+			if profile, ok := strings.CutPrefix(a, "-coverprofile="); ok {
+				pkg := s.Args[len(s.Args)-1]
+				if err := os.WriteFile(profile, []byte("mode: atomic\n"+pkg+"/x.go:1.1,2.2 1 1\n"), 0o600); err != nil {
+					panic(err)
+				}
+				_, _ = io.WriteString(out, "ok  \t"+pkg+"\t(cached)\n")
+				return codes[pkg]
+			}
+		}
+		return fresh
+	}}
+}
+
+func TestUnitTheNativeSuiteRunsEachPackageOnTheCacheAndReadsNoCucumberReport(t *testing.T) {
 	o, progress := newRun(t, "native")
-	c := goTest("", 0)
+	c := packagesGo(nil, 0)
 	if _, err := labOf(c, nil, progress).Run(t.Context(), containers.Platform{}, o); err != nil {
 		t.Fatal(err)
 	}
-	if test := c.test(); test == nil || !strings.HasSuffix(filepath.ToSlash(test.Args[len(test.Args)-1]), "/cover/native") {
+	test := c.test()
+	if test == nil || slices.Contains(test.Args, "-count=1") || !slices.ContainsFunc(test.Args, func(a string) bool {
+		return strings.HasPrefix(a, "-coverprofile=")
+	}) {
 		t.Errorf("go test ran as %+v", test)
+	}
+	raw, err := repofiles.Read(t, filepath.Join(o.Root, "cover", "native", scenario.ProfileFile))
+	if err != nil || strings.Count(string(raw), "x.go") != 2 {
+		t.Errorf("profile %s: %v", raw, err)
+	}
+	if !strings.Contains(progress.String(), "2 packages, 2 replayed from the cache, 0 failed") {
+		t.Errorf("progress %q", progress.String())
 	}
 	if got := readResult(t, o.Directory); !got.Passed || got.Census != nil || got.Features != "" {
 		t.Errorf("result.json = %+v", got)
 	}
 }
 
-func servicesManifest(t *testing.T) deps.Deployment {
+func TestUnitAFailedNativePackageOrFIPSCryptoModeCheckFailsTheRun(t *testing.T) {
+	for name, tc := range map[string]struct {
+		codes map[string]int
+		fresh int
+		runs  int
+	}{
+		"a package":   {codes: map[string]int{"example.com/m/b": 1}, runs: 2},
+		"crypto mode": {fresh: 1, runs: 3},
+	} {
+		t.Run(name, func(t *testing.T) {
+			o, progress := newRun(t, "native")
+			o.FIPS = true
+			c := packagesGo(tc.codes, tc.fresh)
+			if _, err := labOf(c, nil, progress).Run(t.Context(), containers.Platform{}, o); !errors.Is(err, scenario.ErrFailed) {
+				t.Errorf("Run = %v, want ErrFailed", err)
+			}
+			var tests [][]string
+			for _, s := range c.specs {
+				if s.Args[0] == "test" {
+					tests = append(tests, s.Args)
+				}
+			}
+			if len(tests) != tc.runs {
+				t.Errorf("go test ran %d times: %v", len(tests), tests)
+			}
+		})
+	}
+	o, progress := newRun(t, "native")
+	o.FIPS = true
+	c := packagesGo(nil, 0)
+	if _, err := labOf(c, nil, progress).Run(t.Context(), containers.Platform{}, o); err != nil {
+		t.Fatal(err)
+	}
+	last := c.specs[len(c.specs)-1]
+	if !slices.Equal(last.Args[:6], []string{"test", "-count=1", "-timeout", "60m", "-run", "^" + scenario.CryptoMode + "$"}) ||
+		!strings.HasSuffix(filepath.ToSlash(last.Args[len(last.Args)-1]), "/cover/native") || env(&last, "GODEBUG") != "fips140=only" {
+		t.Errorf("the crypto mode check ran as %v with %v", last.Args, last.Env)
+	}
+}
+
+func TestUnitANativeRunWhoseGoListFailsIsNoTestFailure(t *testing.T) {
+	o, progress := newRun(t, "native")
+	c := goTest("", 0)
+	list := c.answer
+	c.answer = func(s command.Spec, out io.Writer) int {
+		if len(s.Args) == 2 && s.Args[0] == "list" {
+			return 1
+		}
+		return list(s, out)
+	}
+	_, err := labOf(c, nil, progress).Run(t.Context(), containers.Platform{}, o)
+	if err == nil || errors.Is(err, scenario.ErrFailed) || !strings.Contains(err.Error(), "go list ./...") {
+		t.Errorf("Run = %v", err)
+	}
+}
+
+func servicesManifest(t *testing.T) deployment.Manifest {
 	t.Helper()
-	raw, err := repofiles.Read(t, "test/deps/testdata/deployment-services.json")
+	raw, err := repofiles.Read(t, "test/lab/deployment/testdata/manifest-services.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := deps.DecodeDeployment(raw)
+	d, err := deployment.Decode(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,12 +370,12 @@ func TestUnitALabRunHandsOverItsManifestAndCleansUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	manifest := filepath.Join(o.Directory, scenario.ManifestFile)
-	if test := c.test(); env(test, deps.EnvLabManifest) != manifest || !slices.Contains(test.Args, "^TestE2EFeatures$") {
+	if test := c.test(); env(test, deployment.EnvManifest) != manifest || !slices.Contains(test.Args, "^TestE2EFeatures$") {
 		t.Errorf("go test ran as %+v", test)
 	}
-	d, err := deps.ReadDeployment(manifest)
+	d, err := deployment.Read(manifest)
 	if runtime.GOOS == "windows" {
-		if !errors.Is(err, deps.ErrLab) {
+		if !errors.Is(err, deployment.ErrManifest) {
 			t.Errorf("Windows has no owner-only mode, yet the manifest was read: %v", err)
 		}
 	} else if err != nil || d.Owner != p.manifest.Owner {
@@ -343,8 +437,8 @@ func TestUnitPlatformFailuresAreRecorded(t *testing.T) {
 
 func TestUnitAManifestTheSuiteCannotReadFailsTheRun(t *testing.T) {
 	o, progress := newRun(t, "policies")
-	p := &lab{manifest: deps.Deployment{Schema: deps.DeploymentSchema, Suite: "policies"}, owned: true}
-	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), p, o); !errors.Is(err, deps.ErrLab) {
+	p := &lab{manifest: deployment.Manifest{Schema: deployment.Schema, Suite: "policies"}, owned: true}
+	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), p, o); !errors.Is(err, deployment.ErrManifest) {
 		t.Errorf("Run = %v", err)
 	}
 	o, progress = newRun(t, "policies")

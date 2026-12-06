@@ -34,7 +34,7 @@ func shown(resources []map[string]any, children ...map[string]any) string {
 }
 
 func dockerLabels(owner string) []any {
-	labels := []any{map[string]any{"label": "io.infraweave.lab.batch", "value": "policies"}}
+	labels := []any{map[string]any{"label": "io.infraweave.lab.suite", "value": "policies"}}
 	if owner != "" {
 		labels = append(labels, map[string]any{"label": "io.infraweave.lab.owner", "value": owner})
 	}

@@ -13,16 +13,28 @@
 // The test binary's own counters stay at the top of the coverage
 // directory and are credited to no feature: the plan already selects
 // every feature when that binary links a changed package outside the step
-// packages. Recorder.Merge then merges the per-feature and shared
-// directories into the coverage directory and removes them, leaving the
-// counters an unrecorded run writes there. Join takes the union of the
+// packages. Recorder.Record writes the map and keeps the per-feature and
+// shared directories, from which the coverage baseline takes one entry per
+// feature. Join takes the union of the
 // maps of the partitions' runs at one commit, as a feature whose
 // scenarios run in several partitions has its coverage recorded by each,
 // and refuses maps of two commits and a feature that covers no package.
-// NewCommand is infraweave-lab maps, whose features subcommand joins the
-// files it is given into the one --output names, and whose reads
-// subcommand merges the recordings test/repofiles writes under
-// INFRAWEAVE_TEST_READS into the read map, reads.json, for --commit.
+// Each feature entry records the commit whose run recorded it, its last
+// pass, and the paths confirmed selection misses joined to it. Rebase
+// joins a pull request's run with main's maps: a feature the run recorded
+// replaces main's entry, keeping main's missed paths, one it skipped keeps
+// main's entry, and one no longer in the repository drops out. AddPaths
+// joins a miss's paths into an entry, and Rekey moves a landed run's maps
+// to the main commit it lands as.
+//
+// NewCommand is infraweave-lab maps. Its features subcommand joins the
+// files it is given, with main's maps under --base, into the one --output
+// names; reads merges the recordings test/repofiles writes under
+// INFRAWEAVE_TEST_READS into the read map, reads.json, for --commit, with
+// main's entries for the tested packages the run did not record; fetch
+// downloads the maps of a commit or its newest first parent that has
+// them; and publish rekeys a landed run's maps and joins the misses files
+// misses --output writes.
 //
 // ref: docs/testing/acceptance-process.md
 //
@@ -31,15 +43,20 @@
 // Recorder reads the coverage directory and runs go tool covdata textfmt
 // and merge through a command.Runner; Record writes the map to the file
 // it is given, readable by its owner alone, merges, and removes the
-// per-feature directories and the steps record. Read reads one map; Join
-// reads nothing; maps features reads its fragments and maps reads the
-// recording directory, and each writes --output.
-// Nothing touches the network.
+// per-feature directories and the steps record. Read reads one map; Join,
+// Rebase, AddPaths and Rekey read nothing; maps features reads its
+// fragments, maps reads the recording directory, both main's maps under
+// --base, and maps publish the maps directory and the misses files, and
+// each writes --output. The tested packages, the feature files and the
+// fetched maps come through a Repository, which infraweave-lab backs with
+// go list, the repository's tree and gh; nothing else touches the
+// network.
 //
 // # Dependencies
 //
 // cobra for the command, whose settings infraweave-lab loads, and
-// internal/devtools/lab's command, evidence and plan/maps for the bounded
-// commands, owner-only files and the map's format, which the plan reads,
-// and test/repofiles to merge the recorded reads.
+// internal/devtools/lab's command, evidence, misses and plan/maps for the
+// bounded commands, owner-only files, the misses file and the map's
+// format, which the plan reads, and test/repofiles to merge the recorded
+// reads.
 package featuremap

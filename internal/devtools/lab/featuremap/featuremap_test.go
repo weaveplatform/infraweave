@@ -22,16 +22,22 @@ import (
 
 const commit = "0123456789abcdef0123456789abcdef01234567"
 
-// coverBinary builds testdata/cov with coverage of its packages a, b and c.
+// coverBinary builds testdata/cov with coverage of its packages a, b and c,
+// from a copy made through repofiles, so Go's test cache keys the tests
+// on its files, which only the go build it starts reads otherwise.
 func coverBinary(t *testing.T) string {
 	t.Helper()
+	module := filepath.Join(t.TempDir(), "module")
+	if err := os.CopyFS(module, repofiles.FS(t, filepath.Join(repofiles.Root(t), "internal", "devtools", "lab", "featuremap", "testdata", "cov"))); err != nil {
+		t.Fatal(err)
+	}
 	bin := filepath.Join(t.TempDir(), "cov")
 	if runtime.GOOS == "windows" {
 		bin += ".exe"
 	}
 	build := exec.CommandContext(t.Context(), "go", "build", "-cover", "-covermode=atomic",
 		"-coverpkg=example.com/cov/...", "-o", bin, ".")
-	build.Dir = filepath.Join(repofiles.Root(t), "internal", "devtools", "lab", "featuremap", "testdata", "cov")
+	build.Dir = module
 	build.Env = append(os.Environ(), "GOWORK=off")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build testdata/cov: %v\n%s", err, out)
@@ -82,7 +88,7 @@ func writeFile(t *testing.T, file, content string) {
 	}
 }
 
-func TestUnitRecordMapsEachFeatureAndMergesAsAnUnrecordedRun(t *testing.T) {
+func TestUnitRecordMapsEachFeatureAndKeepsTheCoverageOfAnUnrecordedRun(t *testing.T) {
 	bin := coverBinary(t)
 	plain := t.TempDir()
 	runCovered(t, bin, plain, "c")
@@ -129,13 +135,14 @@ func TestUnitRecordMapsEachFeatureAndMergesAsAnUnrecordedRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertFeatures(t, written, want)
-	if got, want := profile(t, cover), profile(t, plain); !slices.Equal(got, want) {
-		t.Errorf("merged profile differs from the unrecorded run's:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	dirs := []string{
+		cover,
+		filepath.Join(cover, featuremap.FeatureCoverDir, "features", "stacks", "stack_create.feature"),
+		filepath.Join(cover, featuremap.FeatureCoverDir, "features", "auth", "sessions.feature"),
+		filepath.Join(cover, featuremap.SharedCoverDir),
 	}
-	for _, name := range []string{featuremap.FeatureCoverDir, featuremap.SharedCoverDir, featuremap.FeatureStepsFile} {
-		if _, err := os.Stat(filepath.Join(cover, name)); !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("%s remains after the merge: %v", name, err)
-		}
+	if got, want := profile(t, strings.Join(dirs, ",")), profile(t, plain); !slices.Equal(got, want) {
+		t.Errorf("the recorded run's coverage differs from the unrecorded run's:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
 
@@ -222,9 +229,6 @@ func TestUnitCovdataFailuresFailTheRecord(t *testing.T) {
 	if _, err := failing.Map(context.Background(), cover, commit); !errors.Is(err, featuremap.ErrRecord) || !strings.Contains(err.Error(), "bad counters") {
 		t.Errorf("Map with a failing textfmt = %v", err)
 	}
-	if err := failing.Merge(context.Background(), cover); !errors.Is(err, featuremap.ErrRecord) || !strings.Contains(err.Error(), "bad counters") {
-		t.Errorf("Merge with a failing merge = %v", err)
-	}
 	if _, err := failing.Record(context.Background(), cover, commit, filepath.Join(t.TempDir(), "features.json")); !errors.Is(err, featuremap.ErrRecord) {
 		t.Errorf("Record with a failing textfmt = %v", err)
 	}
@@ -240,9 +244,6 @@ func TestUnitRecordFailsToWriteIntoAMissingDirectory(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "missing", "features.json")
 	if _, err := recorder().Record(t.Context(), cover, commit, file); !errors.Is(err, featuremap.ErrRecord) {
 		t.Errorf("Record into a missing directory = %v, want ErrRecord", err)
-	}
-	if err := recorder().Merge(t.Context(), cover); err != nil {
-		t.Errorf("Merge with no coverage = %v", err)
 	}
 }
 

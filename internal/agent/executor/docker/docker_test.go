@@ -21,6 +21,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/agent/executor/docker"
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/test/buildinputs"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -327,6 +328,15 @@ func probe(t *testing.T, cli *client.Client) string {
 	arch := map[string]string{"x86_64": "amd64", "aarch64": "arm64"}[info.Info.Architecture]
 	if arch == "" {
 		t.Fatalf("no GOARCH for the daemon's architecture %q", info.Info.Architecture)
+	}
+	// Go's test cache keys the test on the probe's files only once the
+	// test process stats them.
+	listing, err := exec.CommandContext(t.Context(), "go", buildinputs.Args("./testdata/probe")...).Output()
+	if err != nil {
+		t.Fatalf("list the probe: %v", err)
+	}
+	if _, err := buildinputs.Stat(bytes.NewReader(listing)); err != nil {
+		t.Fatal(err)
 	}
 	bin := filepath.Join(t.TempDir(), "infraweave")
 	cmd := exec.CommandContext(t.Context(), "go", "build", "-o", bin, "./testdata/probe")

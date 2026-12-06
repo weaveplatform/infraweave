@@ -45,7 +45,7 @@ type harnessSteps struct {
 func (h *harnessSteps) register(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^the scenario's PostgreSQL database$`, h.postgres)
 	sc.Step(`^the owned Terraform Kubernetes API and namespace are ready$`, h.kubernetes)
-	sc.Step(`^the attached managed cloud worker hosting belongs to this batch$`, h.workerHosting)
+	sc.Step(`^the attached managed cloud worker hosting belongs to this suite$`, h.workerHosting)
 	harness.ProcessOnly(sc, `^it answers "([^"]+)" with "([^"]*)"$`, h.query)
 	sc.Step(`^the shared object store$`, h.objectStore)
 	sc.Step(`^its health endpoint answers 200$`, h.storeHealthy)
@@ -181,7 +181,10 @@ func (h *harnessSteps) fixtureFeatures(dir string) error {
 // runNested runs this test binary's TestAccFeatures over the fixtures,
 // with Docker out of reach when without is set. The nested run shares the
 // built binary and writes its evidence and coverage into the scenario's own
-// directory; with Docker it starts dependencies of its own.
+// directory; with Docker it starts dependencies of its own. It records no
+// feature coverage whatever the outer run records: its fixtures lie
+// outside test/acceptance/features, so a recorded nested run would refuse
+// their paths before its server starts.
 func (h *harnessSteps) runNested(ctx context.Context, without, requiring string) error {
 	bin, err := harness.Binary(ctx)
 	if err != nil {
@@ -206,6 +209,7 @@ func (h *harnessSteps) runNested(ctx context.Context, without, requiring string)
 		harness.EnvCucumber+"=",
 		harness.EnvPartition+"=",
 		harness.EnvTags+"=",
+		harness.EnvFeatureCoverage+"=",
 	)
 	if without != "" {
 		cmd.Env = append(cmd.Env, harness.EnvNoDocker+"=1")
@@ -273,6 +277,6 @@ func (h *harnessSteps) kubernetes(ctx context.Context) error {
 }
 
 func (h *harnessSteps) workerHosting() error {
-	_, err := h.w.Suite.Deps.WorkerHosting()
+	_, err := h.w.Suite.Deployment.WorkerHosting()
 	return err
 }

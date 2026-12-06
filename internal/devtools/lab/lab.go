@@ -1,6 +1,7 @@
 package lab
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,22 +11,33 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/app"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/baseline"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/bootstrap"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/changed"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/drift"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/featuremap"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/githubapp"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/fipsgate"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/gocache"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/misses"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/mtimes"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/password"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/repo"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
+	"github.com/weaveplatform/infraweave/test/lab/githubapp"
+	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
 // EnvPrefix prefixes every setting's environment variable:
@@ -51,7 +63,7 @@ type Config struct {
 	Tunnel tunnel.Settings `mapstructure:"tunnel"`
 	// App holds the app commands' settings; the App's credentials are no
 	// setting and come from the environment alone.
-	App githubapp.Settings `mapstructure:"app"`
+	App app.Settings `mapstructure:"app"`
 	// TLS holds the tls commands' settings.
 	TLS pki.Settings `mapstructure:"tls"`
 	// Password holds the password commands' settings.
@@ -63,12 +75,27 @@ type Config struct {
 	// Bootstrap holds bootstrap's settings: INFRAWEAVE_LAB_BOOTSTRAP_REPO
 	// sets bootstrap.repo.
 	Bootstrap bootstrap.Settings `mapstructure:"bootstrap"`
+	// Unit holds unit's settings: INFRAWEAVE_LAB_UNIT_PACKAGES sets
+	// unit.packages.
+	Unit UnitSettings `mapstructure:"unit"`
+	// FIPSGate holds the fips-gate commands' settings:
+	// INFRAWEAVE_LAB_FIPS_GATE_DIRECTORY sets fips-gate.directory.
+	FIPSGate fipsgate.Settings `mapstructure:"fips-gate"`
+	// Changed holds changed's settings: INFRAWEAVE_LAB_CHANGED_JOB sets
+	// changed.job.
+	Changed changed.Settings `mapstructure:"changed"`
+	// Baseline holds the baseline commands' settings:
+	// INFRAWEAVE_LAB_BASELINE_COMMIT sets baseline.commit.
+	Baseline baseline.Settings `mapstructure:"baseline"`
+	// GoCache holds the gocache commands' settings:
+	// INFRAWEAVE_LAB_GOCACHE_SINCE sets gocache.since.
+	GoCache gocache.Settings `mapstructure:"gocache"`
 }
 
 // sections are the commands whose flags are settings of the section of
 // the command's name: tunnel url's --session-directory is
 // tunnel.session-directory.
-var sections = []string{"tunnel", "app", "tls", "password", "maps", "misses", "bootstrap"}
+var sections = []string{"tunnel", "app", "tls", "password", "maps", "misses", "bootstrap", "fips-gate", "changed", "baseline", "gocache"}
 
 // Execute runs infraweave-lab with the process's arguments, cancelling the
 // command's context on an interrupt or SIGTERM, and returns its exit code.
@@ -104,13 +131,24 @@ func newRoot(t tools) *cobra.Command {
 			"places scenarios by, and:\n\n" +
 			"  - lists the suites and prints the CI matrix built from them (suite, matrix);\n" +
 			"  - prints what a change selects, and why (plan);\n" +
+			"  - runs the unit tests one package at a time on Go's test cache (unit);\n" +
 			"  - runs a suite on its platform (run), or provisions, checks and removes a\n" +
 			"    platform's deployment on its own (up, verify, down), and prints a running\n" +
 			"    suite's progress (progress);\n" +
 			"  - prepares the VCS lab's fixtures: its tunnel, its GitHub App, its TLS fixture\n" +
 			"    and its password hashes (tunnel, app, tls, password);\n" +
 			"  - applies the one-time cloud roots and writes the GitHub environment secrets\n" +
-			"    their outputs feed (bootstrap).\n\n" +
+			"    their outputs feed (bootstrap);\n" +
+			"  - sets each tracked file's modification time to its last commit's time, so Go's\n" +
+			"    test cache hits in every checkout (mtimes);\n" +
+			"  - records each certified FIPS shard's execution and requires every selected\n" +
+			"    shard to pass (fips-gate);\n" +
+			"  - decides whether a scheduled job has something to run, because something it\n" +
+			"    covers changed since its last pass (changed);\n" +
+			"  - merges a run's coverage with main's coverage baseline, and fetches and\n" +
+			"    publishes the baseline (baseline);\n" +
+			"  - packs what a job used of Go's build and test cache, for main to publish\n" +
+			"    (gocache).\n\n" +
 			"Every setting is a flag, an INFRAWEAVE_LAB_* environment variable or a key of the\n" +
 			"--config YAML file, in that order of precedence. Every command exits 0 when it\n" +
 			"succeeds and 1, printing \"infraweave-lab: <error>\" to standard error, when it\n" +
@@ -119,7 +157,7 @@ func newRoot(t tools) *cobra.Command {
 			"docs/testing/infraweave-lab.md.",
 		Example: "  # What does my change select, and why?\n" +
 			"  infraweave-lab plan --format text\n\n" +
-			"  # Run the core partition's scenarios, as make accept PARTITION=core does\n" +
+			"  # Run the core partition's scenarios; make accept PARTITION=core does the same\n" +
 			"  infraweave-lab run core\n\n" +
 			"  # Provision the Docker services, check them and remove them\n" +
 			"  infraweave-lab up policies --directory /tmp/lab-policies\n" +
@@ -131,8 +169,9 @@ func newRoot(t tools) *cobra.Command {
 		SilenceErrors: true,
 		RunE:          func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	root.PersistentFlags().String("config", "", "YAML file of settings: fips at the top, and the sections plan, run, tunnel,\n"+
-		"app, tls, password, maps, misses and bootstrap, whose keys are their commands' flag names.\n"+
+	root.PersistentFlags().String("config", "", "YAML file of settings: fips at the top, and the sections plan, unit, run,\n"+
+		"tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed, baseline\n"+
+		"and gocache, whose keys are their commands' flag names.\n"+
 		"Values: the path of a YAML file. A key that names no setting fails the command.\n"+
 		"Default: none; the settings come from flags and INFRAWEAVE_LAB_* variables alone.\n"+
 		"When: to keep settings across commands, such as run.root and run.terraform for\n"+
@@ -144,17 +183,140 @@ func newRoot(t tools) *cobra.Command {
 		}
 		return c.Plan, nil
 	}, plan.Default()),
-		newRun(t), newUp(t), newDown(t), newVerify(t), newControls(t), newProgress(),
+		newUnit(t), newRun(t), newUp(t), newDown(t), newVerify(t), newControls(t), newProgress(),
 		tunnel.NewCommand(section(func(c *Config) tunnel.Settings { return c.Tunnel }), tunnel.Pinned),
-		githubapp.NewCommand(section(func(c *Config) githubapp.Settings { return c.App }), os.Getenv, githubapp.NewAppHooks),
+		app.NewCommand(section(func(c *Config) app.Settings { return c.App }), os.Getenv, githubapp.NewAppHooks),
 		pki.NewCommand(section(func(c *Config) pki.Settings { return c.TLS })),
 		password.NewCommand(section(func(c *Config) password.Settings { return c.Password })),
 		newMaps(),
-		misses.NewCommand(section(func(c *Config) misses.Settings { return c.Misses })),
+		misses.NewCommand(section(func(c *Config) misses.Settings { return c.Misses }),
+			t.gitIn(func() (string, error) { return repositoryRoot(t.dir) })),
 		bootstrap.NewCommand(section(func(c *Config) bootstrap.Settings { return c.Bootstrap }),
 			bootstrap.DefaultTools(func() (string, error) { return repositoryRoot(t.dir) })),
+		newFIPSGate(t), newMtimes(t), newChanged(t), newBaseline(t),
+		gocache.NewCommand(section(func(c *Config) gocache.Settings { return c.GoCache }), time.Now),
 	)
 	return root
+}
+
+// newBaseline returns baseline, which runs go tool covdata and gh in the
+// repository holding the working directory and keeps the entries of its
+// feature files and of the suites infraweave-lab was built with.
+func newBaseline(t tools) *cobra.Command {
+	return baseline.NewCommand(section(func(c *Config) baseline.Settings { return c.Baseline }), baseline.Repository{
+		Root: func(context.Context) (string, error) { return repositoryRoot(t.dir) },
+		Tree: func(root string) (baseline.Tree, error) {
+			features, err := drift.FeatureFiles(root)
+			if err != nil {
+				return baseline.Tree{}, err //nolint:wrapcheck // drift names the failure
+			}
+			c, err := suite.Load()
+			if err != nil {
+				return baseline.Tree{}, err //nolint:wrapcheck // suite names the failure
+			}
+			tree := baseline.Tree{Features: features}
+			for _, s := range c.Suites() {
+				tree.Suites = append(tree.Suites, s.Name)
+			}
+			return tree, nil
+		},
+		Changed: func(ctx context.Context, root, commit string) ([]string, error) {
+			r, err := repo.Open(ctx, repo.Command, root)
+			if err != nil {
+				return nil, err //nolint:wrapcheck // repo names the failure
+			}
+			c, err := r.Changed(ctx, commit, "HEAD")
+			if err != nil {
+				return nil, err //nolint:wrapcheck // repo names the failure
+			}
+			return c.Paths, nil
+		},
+		Module:   scenario.Module,
+		GH:       selection.Command,
+		Go:       t.goTool,
+		Commands: t.commands,
+	})
+}
+
+// newChanged returns changed, which runs gh, git and go list in the
+// repository holding the working directory, each query within gitBound,
+// and plans from the last pass's commit to HEAD, the plan finding the
+// repository itself; GITHUB_RUN_ID names the deciding run.
+func newChanged(t tools) *cobra.Command {
+	pl := plan.Default()
+	if t.dir != "" {
+		pl.Dir = t.dir
+	}
+	root := func() (string, error) { return repositoryRoot(t.dir) }
+	query := func(ctx context.Context, path string, args, env []string) ([]byte, error) {
+		dir, err := root()
+		if err != nil {
+			return nil, err
+		}
+		var out bytes.Buffer
+		err = command.Run(ctx, t.commands, command.Spec{Path: path, Args: args, Dir: dir, Env: env, Stdout: &out, Bound: gitBound})
+		return out.Bytes(), err //nolint:wrapcheck // command names the query
+	}
+	return changed.NewCommand(section(func(c *Config) changed.Settings { return c.Changed }), changed.Tools{
+		GH:  func(ctx context.Context, args ...string) ([]byte, error) { return query(ctx, "gh", args, t.environ()) },
+		Git: t.gitIn(root),
+		Go: func(ctx context.Context, args ...string) ([]byte, error) {
+			return query(ctx, t.goTool, args, append(t.environ(), "GOWORK=off"))
+		},
+		Plan: func(ctx context.Context, base string) (*plan.Plan, error) {
+			return pl.Plan(ctx, plan.Settings{Base: base, Head: "HEAD"}) //nolint:wrapcheck // plan names the failure
+		},
+		RunID: t.getenv("GITHUB_RUN_ID"),
+	})
+}
+
+// getenv returns key's value in t's environment, the last one when it is
+// set twice, or "".
+func (t tools) getenv(key string) string {
+	for _, kv := range slices.Backward(t.environ()) {
+		if k, v, ok := strings.Cut(kv, "="); ok && k == key {
+			return v
+		}
+	}
+	return ""
+}
+
+// newFIPSGate returns fips-gate, reading the run's identity from t's
+// environment and the checkout's commit and tree from git in the
+// repository holding the working directory.
+func newFIPSGate(t tools) *cobra.Command {
+	root := func() (string, error) { return repositoryRoot(t.dir) }
+	return fipsgate.NewCommand(section(func(c *Config) fipsgate.Settings { return c.FIPSGate }), fipsgate.Tools{
+		Getenv: t.getenv,
+		Git:    t.gitIn(root),
+		Root:   root,
+		Now:    time.Now,
+	})
+}
+
+// newMtimes returns mtimes, which runs git in the repository holding the
+// working directory.
+func newMtimes(t tools) *cobra.Command {
+	root := func() (string, error) { return repositoryRoot(t.dir) }
+	check := func(cmd *cobra.Command) error {
+		_, err := load(cmd)
+		return err
+	}
+	return mtimes.NewCommand(check, mtimes.Tools{Git: t.gitIn(root), Root: root})
+}
+
+// gitIn runs git in the directory root returns, each query within
+// gitBound, and returns its standard output.
+func (t tools) gitIn(root func() (string, error)) func(ctx context.Context, args ...string) (string, error) {
+	return func(ctx context.Context, args ...string) (string, error) {
+		dir, err := root()
+		if err != nil {
+			return "", err
+		}
+		var out bytes.Buffer
+		err = command.Run(ctx, t.commands, command.Spec{Path: t.git, Args: append([]string{"-C", dir}, args...), Stdout: &out, Bound: gitBound})
+		return out.String(), err //nolint:wrapcheck // command names the git query
+	}
 }
 
 // section returns a function that loads a command's settings and returns
@@ -218,23 +380,57 @@ func load(cmd *cobra.Command) (*Config, error) {
 	return &c, nil
 }
 
-// newMaps returns maps with features and reads from featuremap, reads
-// listing the tested packages of the repository holding the working
-// directory, and check from drift; the three share the maps section.
+// newMaps returns maps with features, reads, fetch and publish from
+// featuremap, which read the tested packages and feature files of the
+// repository holding the working directory and fetch with gh there, and
+// check from drift; they share the maps section.
 func newMaps() *cobra.Command {
 	load := section(func(c *Config) featuremap.Settings { return c.Maps })
 	checker := drift.Default()
-	tested := func(ctx context.Context) ([]string, error) {
-		r, err := repo.Open(ctx, checker.Git, checker.Dir)
-		if err != nil {
-			return nil, err //nolint:wrapcheck // repo names the failure
-		}
-		return checker.Tested(ctx, r.Root)
-	}
-	cmd := featuremap.NewCommand(load, tested)
+	cmd := featuremap.NewCommand(load, mapsRepository(checker))
 	cmd.AddCommand(drift.NewCommand(func(cmd *cobra.Command) (drift.Settings, error) {
 		s, err := load(cmd)
 		return drift.Settings{Directory: s.Directory, MaxAge: s.MaxAge}, err
 	}, checker))
 	return cmd
+}
+
+// mapsRepository reads, through checker, the repository holding its
+// directory: the tested packages, the feature files, and the maps of a
+// commit or its newest first parent that has them, as plan finds them.
+func mapsRepository(checker drift.Checker) featuremap.Repository {
+	open := func(ctx context.Context) (*repo.Repo, error) {
+		r, err := repo.Open(ctx, checker.Git, checker.Dir)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // repo names the failure
+		}
+		return r, nil
+	}
+	return featuremap.Repository{
+		Tested: func(ctx context.Context) ([]string, error) {
+			r, err := open(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return checker.Tested(ctx, r.Root)
+		},
+		Features: func(ctx context.Context) ([]string, error) {
+			r, err := open(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return drift.FeatureFiles(r.Root)
+		},
+		Fetch: func(ctx context.Context, commit string) (*selection.Maps, error) {
+			r, err := open(ctx)
+			if err != nil {
+				return nil, err
+			}
+			commits, err := r.FirstParents(ctx, commit, selection.Window)
+			if err != nil {
+				return nil, err //nolint:wrapcheck // repo names the failure
+			}
+			return selection.Fetch(ctx, checker.GH(r.Root), commits)
+		},
+	}
 }

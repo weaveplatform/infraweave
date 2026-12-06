@@ -16,21 +16,11 @@ it.
 
 | Component | Target | Today | Ticket |
 |---|---|---|---|
-| Acceptance entry point | `infraweave-lab run` starts every suite; `make accept` calls it | The Go lab runs the `containers`, `dockerservices` and `kubecluster` suites, but the required `lab-batch` job still runs `test/terraform/lab/labctl.py` with the older helper binary `test/acceptance/cmd/infraweave-lab`, and `make accept` runs `go test` directly | #1033 |
-| Parity jobs | none | `lab-run-parity` (`identity`) and `lab-kubecluster-parity` run the Go lab beside the Python, and block nothing | #1033 |
-| Pull request selection | Go's cache decides packages; the plan decides features, suites, images and FIPS | `infraweave-lab plan` runs on every pull request, but no selection maps have been published, so it selects everything: 48 jobs, 40 to 50 minutes | #1033 |
-| Go test cache | restored from `main` in every job | `make test` runs with `-count=1 -shuffle=on`, so no result is cached | #1033 |
-| Coverage gate | every pull request, merged with `main`'s baseline | `coverage` runs only on `merge_group`, and the merge queue is off, so no run enforces 95/90 | #1033 |
-| Ruleset | branches up to date, no merge queue | ruleset 28655565 requires a merge queue and is disabled; a maintainer merges by squash | #1033 |
-| FIPS selection | only when a change touches `go.mod`, a cryptographic package or the build flags | every FIPS shard the plan selects runs, which is every shard | #1033 |
-| Scheduled runs | nightly only for the VCS providers, the newest tools and postgres-next; weekly for stress and the approved cloud suites; each only when what it covers changed since its last pass | the nightly acceptance rerun is gone; `nightly.yml` runs postgres-next, the map drift check and Saturday's stress every night or week, changed or not | #1033 |
-| Names and paths | `test/terraform/cloud`, `test/terraform/dockerservices`, `vcs-lab.yml`, `{space}`, suites | `test/terraform/platform`, `test/terraform/lab/services`, `infraweave-lab.yml`, `{root}`, and batch files in `test/terraform/lab/batches` | #1033 |
-| Layering | the manifest in `test/lab/deployment`; the App client in `test/lab/githubapp`; no `test/` package imports `internal/devtools` | the manifest types are in `test/deps`; the App client is `internal/devtools/lab/githubapp` | #1033 |
 | Deployed suite | `deployed` on Docker services with Dex, on the pull requests that select it | no suite uses `target: deployed`; no Dex container in the Docker services root | #1046 |
 | Onboarding | Go onboarding through the runner's one Dex creates the deployed tenants; the clouds reach that Dex through the run's tunnel | `internal/devtools/lab/onboard` exists, but nothing calls it; the clouds use `onboard.py` | #1046, #1028 |
 | Deployed and cloud coverage | images built with `-cover`; each platform copies `GOCOVERDIR` out before Down | not collected | #1046, #1028 |
-| VCS providers | the Go `vcs` platform, nightly when what it covers changed | no Go platform: `labctl.py` and workflow shell in `infraweave-lab.yml`, every night | #1027 |
-| Cloud platforms | the Go `aws`, `azure` and `google` platforms, each hosting the deployment with pools on all three clouds, weekly when what they cover changed, and before each release | no Go platform: `cloudlab.py`, `onboard.py` and workflow shell in `managed-cloud-workers.yml` | #1028 |
+| VCS providers | the Go `vcs` platform, nightly when what it covers changed | `infraweave-lab run vcs` runs each feature on an interim `vcs` platform, but the shell of `vcs-lab.yml` applies and destroys each provider's Terraform root, opens the webhook path and checks cleanup, every night, changed or not | #1027 |
+| Cloud platforms | the Go `aws`, `azure` and `google` platforms, each hosting the deployment with pools on all three clouds, and their `workers-<cloud>` suites, weekly when what they cover changed, and before each release | no Go platform: `cloudlab.py`, its batch files in `test/terraform/lab/batches`, `onboard.py` and workflow shell in `managed-cloud-workers.yml` | #1028 |
 | Real-cloud object store and KEK | the `objectstore-cloud` and `kek-cloud` suites, on the cloud suites' weekly cadence | `objectstore-cloud.yml` runs `go test` directly every night; the KEK and signer tests have no CI path | #1028 |
 | One-time cloud roots | remote, locked state; `infraweave-lab bootstrap` | `bootstrap` exists; the roots' state has not moved to the remote state bucket | #1028 |
 | Product proofs on the clouds | the worker grant and federation suites on the deployed target | wait on the cloud cut-over | #759, #870, #871, #872 |
@@ -114,10 +104,14 @@ its `-coverprofile`. That decides every unit package and every native
 `TestAcc` package on Linux, macOS and Windows alike: each system's job
 runs `./...` on its own cache. Go keys an opened file by its size and
 modification time, so CI sets each checked-out file's modification time to
-the time of the last commit that changed it; with the checkout's own
-times, every test that opens a file would run again. The test commands use
-only the flags the cache accepts: `-count=1` or `-shuffle` would turn it
-off for the whole run, so CI never shuffles.
+the time of the last commit that changed it, and every directory's to one
+fixed time; with the checkout's own times, every test that opens a file
+would run again. A test that builds a
+program and runs it stats every main-module file the build reads, through
+`test/buildinputs`, so a change to the program runs it again though its
+test binary does not link the program. The test commands use only the
+flags the cache accepts: `-count=1` or `-shuffle` would turn it off for
+the whole run, so CI never shuffles.
 
 **`infraweave-lab plan` decides the rest.** One selector reads the diff
 and prints one plan for what the cache cannot see: the feature files
@@ -178,25 +172,30 @@ The plan is JSON, `schema: 1`:
   "features": {"partitions": [{"name": "core", "entries": [{"name": "features/<area>/<topic>.feature", "reasons": ["..."]}]}]},
   "suites": {"entries": [{"name": "policies", "reasons": ["runs selected feature features/..."]}]},
   "images": {"entries": [{"name": "server-image", "reasons": ["the server binary links ..."]}]},
-  "fips": {"selected": true, "reasons": ["changed internal/platform/crypt/kek/kek.go, which imports crypto/aes"]}
+  "fips": {"selected": true, "reasons": ["changed internal/platform/crypt/kek/kek.go, whose package imports crypto/aes, crypto/cipher"]}
 }
 ```
 
 `everything` is `null` or `{"rule": "<base|head|path|go-list|features|maps>",
-"detail": "..."}`. `--format text` prints the same, and `--explain
-<feature|suite|image|path>` prints the chain of reasons behind an entry.
+"detail": "..."}`. Without FIPS, `fips` is `{"selected": false,
+"reasons": [], "reason": "..."}`. `--format text` prints the same, and
+`--explain <feature|suite|image|fips|path>` prints the chain of reasons
+behind an entry.
 The maps' formats are in [unit.md](unit.md#repository-reads) and
 [acceptance-process.md](acceptance-process.md#selection).
 
 A selection miss is a test the plan should have selected and did not.
-When a job of a pull request fails, `infraweave-lab misses` runs each
-failed feature and suite again on the pull request's base. One that fails
-on the base too is a confirmed miss of an earlier change: `main` is red,
-and is fixed before anything else merges. The paths of the change that
-broke it join that feature's entry in the next maps `main` publishes, so
-the plan selects it when they change again. Each confirmed miss opens a
-`selector-miss` issue, labelled `area:testing` and `bug`, or comments on
-the open one. Nothing reruns on a schedule to look for misses.
+When a job of a pull request fails, and no newer push has superseded the
+run, the `misses` job runs each failed feature again on the pull
+request's base, in the suite and FIPS mode it failed in, and
+`infraweave-lab misses` compares the results. One that fails on the base
+too is a confirmed miss of an earlier change: `main` is red, and is fixed
+before anything else merges. The paths changed since the feature's last
+pass, which hold the change that broke it, join that feature's entry in
+the next maps `main` publishes, so the plan selects it when they change
+again. Each confirmed miss opens a `selector-miss` issue, labelled
+`area:testing` and `bug`, or comments on the open one. Nothing reruns on
+a schedule to look for misses.
 
 ## The gate
 
@@ -235,14 +234,24 @@ Every run records what the next plan reads: its partitions run with
 `--record-features`, its unit and native runs set `INFRAWEAVE_TEST_READS`,
 and the `maps` job joins them, with the maps of `main` for what the run
 skipped, into `selection-maps-<merge commit>`. The `coverage` job leaves
-the merged coverage as `coverage-baseline-<merge commit>`.
+the merged coverage as `coverage-baseline-<merge commit>`. A pull
+request's Actions cache is its own, so `unit`, `native`, `fips-unit` and
+the FIPS shards age the cache entries restored from `main` before their
+builds and pack the entries they used or wrote into
+`go-cache-<kind>-<system>-<arch>-<job>` at their end
+([`infraweave-lab gocache`](infraweave-lab.md#infraweave-lab-gocache)).
 
 On a push to `main`, `publish` finds the landed pull request's last
-passing run whose tree equals the pushed commit's, and publishes its
-selection maps, its coverage baseline and each system's Go build and test
-cache under the pushed commit. It runs no test. It then runs
-`infraweave-lab maps check`, which fails when the published maps lack a
-feature file of `main`'s tree.
+passing run whose tree equals the pushed commit's, and publishes under
+the pushed commit its selection maps, joined with the selection misses
+confirmed since the last publish, its coverage baseline, and each
+system's Go build and test cache, unpacked from its jobs' packs on a
+runner of that system. It runs no test. It then runs `infraweave-lab maps
+check`, which fails when the newest published maps are stale or lack a
+feature file of `main`'s tree. A push no passing run tested publishes
+nothing and says so in its summary; the next plans read the newest older
+maps and diff from their commit, so what landed unpublished stays
+selected.
 
 ### Ruleset
 
@@ -317,9 +326,11 @@ after selection is on.
 
 ## Local development
 
-`make test` and `make accept` run the plan for the working tree against
-`origin/main`, on the local Go cache, and `make accept` calls
-`infraweave-lab run`. `ALL=1` runs everything with the cache off and
+`make test` runs every package on the local Go cache, which skips the
+unchanged ones. `make accept` runs the plan for the working tree against
+`origin/main`, writes it to `cover/plan.json`, and calls
+`infraweave-lab run` for each partition the plan selects, then for
+`native`. `ALL=1` runs everything with the cache off and
 tests in random order (`-count=1 -shuffle=on`), and `make gate` always
 does; these local full runs are the only ones that shuffle.
 `make accept PARTITION=<name>` runs one partition in full.

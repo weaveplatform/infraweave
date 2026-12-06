@@ -1,0 +1,135 @@
+package changed
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/spf13/cobra"
+)
+
+// NewCommand returns changed; load reads its settings.
+func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "changed",
+		Short: "Report whether anything a scheduled job covers changed since its last pass",
+		Long: "changed decides whether a scheduled job has something to run. It finds the job's\n" +
+			"last pass, the newest of the workflow's newest " + strconv.Itoa(Window) + " completed runs on " + Branch + " in which\n" +
+			"every job of that name, or matrix leg of it, concluded success, diffs that run's\n" +
+			"commit to HEAD, and reports a change when a changed path matches --paths, is an\n" +
+			"input of the main-module packages --packages and their tests depend on, or makes\n" +
+			"the plan from the last pass select a feature of one of --partitions, or when the\n" +
+			"--inputs file differs from the inputs-<job> artifact the last pass uploaded.\n\n" +
+			"Whatever it cannot establish counts as a change, so the job runs: no pass, or a\n" +
+			"gh, git or go list failure. It prints its decision as one Markdown line, for the\n" +
+			"job summary, and appends run=<true|false> and last-pass=<commit> to --output. It\n" +
+			"exits 0 whatever it decides, and 1 only when the settings name no workflow, no\n" +
+			"job or nothing the job covers.",
+		Example: "  # postgres-next: the store packages and the next major's image\n" +
+			"  infraweave-lab changed --workflow nightly.yml --job postgres-next \\\n" +
+			"    --packages ./internal/.../pg --paths test/deps/images.go --output \"$GITHUB_OUTPUT\"\n\n" +
+			"  # stress: the features of the partitions it runs\n" +
+			"  infraweave-lab changed --workflow nightly.yml --job stress --partitions runs,terraform\n\n" +
+			"  # vendors-upstream: the release indexes it reads\n" +
+			"  infraweave-lab changed --workflow vendors-upstream.yml --job vendors-upstream \\\n" +
+			"    --inputs \"$RUNNER_TEMP/indexes.json\"",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			s, err := load(cmd)
+			if err != nil {
+				return err
+			}
+			d, err := Decide(cmd.Context(), s, t)
+			if err != nil {
+				return err
+			}
+			if err := Write(cmd.OutOrStdout(), s.Job, d); err != nil {
+				return err
+			}
+			if s.Output == "" {
+				return nil
+			}
+			return appendOutput(s.Output, d)
+		},
+	}
+	cmd.Flags().String("workflow", "", "Workflow file whose runs hold the job's passes.\n"+
+		"Values: a file name under .github/workflows, such as nightly.yml.\n"+
+		"Default: none; required.\n"+
+		"When: always.")
+	cmd.Flags().String("job", "", "The job's name in the workflow's runs.\n"+
+		"Values: a job's name; a matrix job's legs, named it, a space and more, count as it.\n"+
+		"Default: none; required.\n"+
+		"When: always.")
+	cmd.Flags().StringSlice("packages", nil, "go list patterns whose main-module dependencies, tests included, the job covers.\n"+
+		"Values: patterns, comma-separated or repeated, such as ./internal/.../pg; a change\n"+
+		"to a source, test or embedded file, a Go file of their directories, their testdata,\n"+
+		"go.mod or go.sum counts.\n"+
+		"Default: none.\n"+
+		"When: for a job that tests packages, such as postgres-next.")
+	cmd.Flags().StringSlice("paths", nil, "Paths the job covers beyond its packages.\n"+
+		"Values: slash-separated patterns relative to the repository: one ending in / matches\n"+
+		"every path below it, any other is matched as path.Match matches.\n"+
+		"Default: none.\n"+
+		"When: for a file no package lists, such as an image reference.")
+	cmd.Flags().StringSlice("partitions", nil, "Suite partitions whose features the job runs.\n"+
+		"Values: partition names; a change counts when the plan from the last pass selects one\n"+
+		"of their features, or everything.\n"+
+		"Default: none.\n"+
+		"When: for a job that runs acceptance features, such as stress.")
+	cmd.Flags().String("inputs", "", "File of the job's inputs from outside the repository.\n"+
+		"Values: a path; it counts as changed when it differs from the one file of the last\n"+
+		"pass's inputs-<job> artifact, or when that pass kept none.\n"+
+		"Default: none.\n"+
+		"When: for a job that reads the network, such as the release indexes\n"+
+		"vendors-upstream reads; its run uploads the file as inputs-<job>.")
+	cmd.Flags().String("output", "", "File the decision is appended to as run=<true|false> and last-pass=<commit>.\n"+
+		"Values: a path.\n"+
+		"Default: none; only the Markdown line prints.\n"+
+		"When: in Actions, as \"$GITHUB_OUTPUT\".")
+	return cmd
+}
+
+// Write prints d as one Markdown line for the job summary.
+func Write(w io.Writer, job string, d Decision) error {
+	var line string
+	switch {
+	case d.Run && d.Pass == nil:
+		line = fmt.Sprintf("**%s** runs: %s.", job, strings.Join(d.Reasons, "; "))
+	case d.Run:
+		line = fmt.Sprintf("**%s** runs: %s. Its last pass: `%s`, %s.", job, strings.Join(d.Reasons, "; "), short(d.Pass.Commit), d.Pass.URL)
+	default:
+		line = fmt.Sprintf("**%s** has nothing to run: nothing it covers changed since its last pass, `%s`, %s.", job, short(d.Pass.Commit), d.Pass.URL)
+	}
+	_, err := fmt.Fprintln(w, line)
+	return err //nolint:wrapcheck // a write to the command's output
+}
+
+// appendOutput appends d to file in GITHUB_OUTPUT's name=value form.
+func appendOutput(file string, d Decision) error {
+	pass := ""
+	if d.Pass != nil {
+		pass = d.Pass.Commit
+	}
+	f, err := os.OpenFile(file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) //nolint:gosec // the output file the caller names
+	if err != nil {
+		return fmt.Errorf("output: %w", err)
+	}
+	_, werr := fmt.Fprintf(f, "run=%t\nlast-pass=%s\n", d.Run, pass)
+	if err := f.Close(); werr == nil && err != nil {
+		werr = err
+	}
+	if werr != nil {
+		return fmt.Errorf("output: %w", werr)
+	}
+	return nil
+}
+
+// short is a commit's first twelve characters.
+func short(commit string) string {
+	if len(commit) > 12 {
+		return commit[:12]
+	}
+	return commit
+}

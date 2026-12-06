@@ -110,8 +110,8 @@ func reasons(cs []cause) []string {
 func choose(in input) *Plan {
 	p := &Plan{
 		Schema: Schema, Base: in.base, Head: in.head,
-		Unit: Section{Entries: []Entry{}}, Acc: Section{Entries: []Entry{}}, Suites: Section{Entries: []Entry{}},
-		Images: Section{Entries: []Entry{}}, Features: FeaturesSection{Partitions: []Partition{}},
+		Features: FeaturesSection{Partitions: []Partition{}}, Suites: Section{Entries: []Entry{}},
+		Images: Section{Entries: []Entry{}}, FIPS: FIPS{Reasons: []string{}},
 		causes: map[string][]cause{},
 	}
 	if in.maps != nil {
@@ -125,25 +125,18 @@ func choose(in input) *Plan {
 			return p
 		}
 	}
-	s.packages()
+	s.changes()
 	s.selectFeatures()
 	s.suites()
 	s.images()
+	s.fips()
 	s.emptyReasons()
 	return p
 }
 
-// everything fills every section with all its entries.
+// everything fills every section with all its entries and selects FIPS.
 func (s *selected) everything() {
 	c := cause{text: "everything: " + s.plan.Everything.Rule}
-	if g := s.in.graph; g != nil {
-		for _, pkg := range g.Packages() {
-			s.packageEntry(pkg, []cause{c})
-		}
-	} else {
-		s.plan.Unit.Reason = "go list failed, so no package is known; everything runs"
-		s.plan.Acc.Reason = s.plan.Unit.Reason
-	}
 	for _, f := range s.in.features {
 		s.featured[f.path] = true
 		s.featureEntry(f, []cause{c})
@@ -158,6 +151,7 @@ func (s *selected) everything() {
 	}
 	s.entry(&s.plan.Images, "image:", RunnerImages, []cause{c})
 	s.entry(&s.plan.Images, "image:", ServerImage, []cause{c})
+	s.selectFIPS([]cause{c})
 }
 
 func (s *selected) entry(sec *Section, kind, name string, cs []cause) {
@@ -165,18 +159,11 @@ func (s *selected) entry(sec *Section, kind, name string, cs []cause) {
 	sec.Entries = append(sec.Entries, Entry{Name: name, Reasons: reasons(cs)})
 }
 
-func (s *selected) packageEntry(pkg *graph.Package, cs []cause) {
-	if !pkg.Unit && !pkg.Acc {
-		return
-	}
-	s.add("package:"+pkg.ImportPath, cs...)
-	e := Entry{Name: pkg.ImportPath, Reasons: reasons(cs)}
-	if pkg.Unit {
-		s.plan.Unit.Entries = append(s.plan.Unit.Entries, e)
-	}
-	if pkg.Acc {
-		s.plan.Acc.Entries = append(s.plan.Acc.Entries, e)
-	}
+// selectFIPS selects the FIPS shards for cs.
+func (s *selected) selectFIPS(cs []cause) {
+	s.add(fipsKey, cs...)
+	s.plan.FIPS.Selected = true
+	s.plan.FIPS.Reasons = append(s.plan.FIPS.Reasons, reasons(cs)...)
 }
 
 func (s *selected) featureEntry(f feature, cs []cause) {
@@ -195,12 +182,12 @@ func (s *selected) featureEntry(f feature, cs []cause) {
 	})
 }
 
-// packages selects each tested package whose own files changed, whose test
-// binary links a changed package, or whose tests read a changed path.
-func (s *selected) packages() {
-	g := s.in.graph
+// changes sorts the changed paths by the package that owns them: a source
+// of the package, which changes what it compiles to, or any other file
+// under its directory, such as a test or testdata.
+func (s *selected) changes() {
 	for _, f := range s.in.changed {
-		pkg, source := g.Owner(f)
+		pkg, source := s.in.graph.Owner(f)
 		switch {
 		case pkg == nil:
 		case source:
@@ -210,34 +197,26 @@ func (s *selected) packages() {
 		}
 	}
 	s.srcPkgs = slices.Sorted(maps.Keys(s.src))
-	reads := map[string][]cause{}
-	for _, dir := range slices.Sorted(maps.Keys(s.in.maps.Reads)) {
-		pkg := g.InDir(dir)
-		if pkg == nil {
-			continue
-		}
-		r := s.in.maps.Reads[dir]
-		for _, f := range s.in.changed {
-			switch {
-			case slices.Contains(r.Files, f) || slices.ContainsFunc(r.Dirs, func(d string) bool { return under(f, d) }):
-				reads[pkg.ImportPath] = append(reads[pkg.ImportPath], cause{text: "reads " + f + " (recorded)", files: []string{f}})
-			case slices.Contains(r.Dirs, selection.RootListing) && slices.Contains(s.in.rootChanged, f):
-				reads[pkg.ImportPath] = append(reads[pkg.ImportPath], cause{text: "lists the root, where " + f + " is added or deleted (recorded)", files: []string{f}})
-			}
+}
+
+// read is a cause for each changed path that dir's recorded reads match:
+// a file it read, a path below a directory it walked, or, when it listed
+// the root, a path the change adds or deletes there.
+func (s *selected) read(dir, text string) []cause {
+	r, ok := s.in.maps.Reads[dir]
+	if !ok {
+		return nil
+	}
+	var cs []cause
+	for _, f := range s.in.changed {
+		switch {
+		case slices.Contains(r.Files, f) || slices.ContainsFunc(r.Dirs, func(d string) bool { return under(f, d) }):
+			cs = append(cs, cause{text: text + "reads " + f + " (recorded)", files: []string{f}})
+		case slices.Contains(r.Dirs, selection.RootListing) && slices.Contains(s.in.rootChanged, f):
+			cs = append(cs, cause{text: text + "lists the root, where " + f + " is added or deleted (recorded)", files: []string{f}})
 		}
 	}
-	for _, pkg := range g.Packages() {
-		ip := pkg.ImportPath
-		var cs []cause
-		for _, f := range append(slices.Clone(s.src[ip]), s.own[ip]...) {
-			cs = append(cs, cause{text: "changed " + f, files: []string{f}})
-		}
-		cs = append(cs, s.linked(g.Links(ip, true, nil), ip, "test binary links ")...)
-		cs = append(cs, reads[ip]...)
-		if len(cs) > 0 {
-			s.packageEntry(pkg, cs)
-		}
-	}
+	return cs
 }
 
 // linked is a cause for each changed package other than self that links
@@ -254,8 +233,11 @@ func (s *selected) linked(links map[string]string, self, text string) []cause {
 
 // selectFeatures selects each feature whose file changed, that covers a
 // changed package, whose step packages link one, or whose test binary
-// does outside the step packages. A feature absent from the map is
-// selected, since nothing records what it covers.
+// does outside the step packages or reads a changed path. A feature absent
+// from the map is selected, since nothing records what it covers. The
+// features' test binary is the one package whose recorded reads the plan
+// consults: Go's test cache reruns any other package whose tests read a
+// changed file.
 func (s *selected) selectFeatures() {
 	g, m := s.in.graph, s.in.maps
 	steps := map[string]bool{}
@@ -275,6 +257,7 @@ func (s *selected) selectFeatures() {
 				runner = append(runner, cause{text: "changed " + f + " of the features' test binary", files: []string{f}})
 			}
 			runner = append(runner, s.linked(g.Links(pkg.ImportPath, true, steps), "", "the features' test binary links ")...)
+			runner = append(runner, s.read(pkg.Dir, "the features' test binary ")...)
 		}
 	}
 	for _, f := range s.in.features {
@@ -296,6 +279,13 @@ func (s *selected) selectFeatures() {
 				cs = append(cs, s.linked(g.Links(st, false, nil), st, "uses step package "+st+", which links ")...)
 				if files, ok := s.src[st]; ok {
 					cs = append(cs, cause{text: "uses step package " + st, chain: []string{st}, files: files})
+				}
+			}
+		}
+		for _, p := range mf.Paths {
+			for _, c := range s.in.changed {
+				if under(c, p) {
+					cs = append(cs, cause{text: "changed " + c + ", which a confirmed selection miss joined to its entry (recorded)", files: []string{c}})
 				}
 			}
 		}
@@ -364,10 +354,27 @@ func (s *selected) images() {
 	}
 }
 
+// fips selects the FIPS shards when a changed path belongs to a package
+// whose own code or tests import a cryptographic package directly: the
+// certified module's refusals surface where crypto is called, and a
+// change elsewhere leaves FIPS behaviour as main tested it. go.mod,
+// go.sum and the build flags select everything, FIPS included.
+func (s *selected) fips() {
+	var cs []cause
+	for _, f := range s.in.changed {
+		if pkg, _ := s.in.graph.Owner(f); pkg != nil && len(pkg.Crypto) > 0 {
+			cs = append(cs, cause{text: "changed " + f + ", whose package imports " + strings.Join(pkg.Crypto, ", "), files: []string{f}})
+		}
+	}
+	if len(cs) > 0 {
+		s.selectFIPS(cs)
+	}
+}
+
 func (s *selected) emptyReasons() {
 	if len(s.in.changed) == 0 {
 		const none = "the change touches no path"
-		s.plan.Unit.Reason, s.plan.Acc.Reason, s.plan.Features.Reason, s.plan.Suites.Reason, s.plan.Images.Reason = none, none, none, none, none
+		s.plan.Features.Reason, s.plan.Suites.Reason, s.plan.Images.Reason, s.plan.FIPS.Reason = none, none, none, none
 		return
 	}
 	set := func(empty bool, reason *string, text string) {
@@ -375,10 +382,8 @@ func (s *selected) emptyReasons() {
 			*reason = text
 		}
 	}
-	set(len(s.plan.Unit.Entries) == 0, &s.plan.Unit.Reason,
-		"no changed path is in, linked by or read by the tests of a package with TestUnit tests")
-	set(len(s.plan.Acc.Entries) == 0, &s.plan.Acc.Reason,
-		"no changed path is in, linked by or read by the tests of a package with TestAcc tests")
+	set(!s.plan.FIPS.Selected, &s.plan.FIPS.Reason,
+		"no changed path is in a package that imports a crypto/... or golang.org/x/crypto/... package")
 	set(len(s.plan.Features.Partitions) == 0, &s.plan.Features.Reason,
 		"no changed path is a feature or is covered or linked by one in a pull request partition")
 	set(len(s.plan.Suites.Entries) == 0, &s.plan.Suites.Reason,
