@@ -1,6 +1,6 @@
 <mxfile host="localhost">
   <diagram id="test-architecture-components" name="Test architecture components">
-    <mxGraphModel dx="4156" dy="2192" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1740" pageHeight="1620" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="2969" dy="1566" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1740" pageHeight="1620" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -223,7 +223,7 @@
         <mxCell id="tunnel-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="tunnel · githubapp · pki" vertex="1">
           <mxGeometry height="22" width="178" x="1281" y="684" as="geometry" />
         </mxCell>
-        <mxCell id="tunnel-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="webhook path, Dex for cloud onboarding, GitHub App, run TLS" vertex="1">
+        <mxCell id="tunnel-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="webhook path, Dex for cloud onboarding, run TLS · the GitHub App lives in test/lab/githubapp" vertex="1">
           <mxGeometry height="56" width="160" x="1290" y="712" as="geometry" />
         </mxCell>
         <mxCell id="cmd" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#34d399;strokeWidth=1.5;" value="" vertex="1">
@@ -499,8 +499,8 @@
         <mxCell id="sched-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="nightly.yml · schedules" vertex="1">
           <mxGeometry height="22" width="172" x="1514" y="224" as="geometry" />
         </mxCell>
-        <mxCell id="sched-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="nightly if changed: newest tools, postgres-next · weekly if changed: stress, and approved objectstore-cloud, kek-cloud" vertex="1">
-          <mxGeometry height="56" width="160" x="1520" y="252" as="geometry" />
+        <mxCell id="sched-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="if changed: nightly postgres-next, weekly stress · vendors-upstream.yml: newest tools · objectstore-cloud, kek-cloud: weekly if changed, approved; always before a release and on dispatch" vertex="1">
+          <mxGeometry height="64" width="185" x="1502" y="252" as="geometry" />
         </mxCell>
         <mxCell id="boot" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#34d399;strokeWidth=1.5;" value="" vertex="1">
           <mxGeometry height="56" width="56" x="1322" y="390" as="geometry" />
@@ -526,17 +526,17 @@
         <mxCell id="suites-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="YAML suites and partitions, optional providers; read through test/lab/suite" vertex="1">
           <mxGeometry height="56" width="160" x="50" y="872" as="geometry" />
         </mxCell>
-        <mxCell id="e-dev" edge="1" parent="1" source="dev" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;jumpStyle=arc;jumpSize=8;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.3036;entryY=0;entryDx=0;entryDy=0;" target="make" value="make">
+        <mxCell id="e-dev" edge="1" parent="1" source="dev" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;jumpStyle=arc;jumpSize=8;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.2;entryY=0;entryDx=0;entryDy=0;" target="make" value="make">
           <mxGeometry relative="1" x="-0.77" as="geometry">
             <Array as="points">
-              <mxPoint x="319" y="188" />
+              <mxPoint x="313.2" y="188" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="e-qg" edge="1" parent="1" source="qg" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;jumpStyle=arc;jumpSize=8;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.6964;entryY=0;entryDx=0;entryDy=0;" target="make" value="">
+        <mxCell id="e-qg" edge="1" parent="1" source="qg" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;jumpStyle=arc;jumpSize=8;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.8;entryY=0;entryDx=0;entryDy=0;" target="make" value="">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="341" y="188" />
+              <mxPoint x="346.8" y="188" />
             </Array>
           </mxGeometry>
         </mxCell>
@@ -547,7 +547,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="e-mcw" edge="1" parent="1" source="mcw" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;jumpStyle=arc;jumpSize=8;exitX=1;exitY=0.7;exitDx=0;exitDy=0;entryX=0.643;entryY=0;entryDx=0;entryDy=0;" target="lab" value="run workers-&amp;lt;cloud&amp;gt;">
+        <mxCell id="e-mcw" edge="1" parent="1" source="mcw" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;jumpStyle=arc;jumpSize=8;exitX=1;exitY=0.7;exitDx=0;exitDy=0;entryX=0.643;entryY=0;entryDx=0;entryDy=0;" target="lab" value="run workers-&amp;lt;cloud&amp;gt; · federation-&amp;lt;cloud&amp;gt;">
           <mxGeometry relative="1" x="0.35" as="geometry">
             <Array as="points">
               <mxPoint x="1300" y="199.2" />
@@ -686,8 +686,8 @@
         <mxCell id="e-sched" edge="1" parent="1" source="sched" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;jumpStyle=arc;jumpSize=8;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.893;entryY=0;entryDx=0;entryDy=0;" target="lab" value="run objectstore-cloud · kek-cloud">
           <mxGeometry relative="1" x="0.276" as="geometry">
             <Array as="points">
-              <mxPoint x="1500" y="188" />
-              <mxPoint x="1500" y="345" />
+              <mxPoint x="1493" y="188" />
+              <mxPoint x="1493" y="345" />
               <mxPoint x="1072" y="345" />
             </Array>
           </mxGeometry>
@@ -748,6 +748,35 @@
         </mxCell>
         <mxCell id="lge2t" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontSize=11;fontStyle=0;" value="Approves or hands over" vertex="1">
           <mxGeometry height="16" width="160" x="1640" y="1580" as="geometry" />
+        </mxCell>
+        <mxCell id="e-qglab" edge="1" parent="1" source="qg" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;jumpStyle=arc;jumpSize=8;exitX=1;exitY=0.7;exitDx=0;exitDy=0;entryX=0.1;entryY=0;entryDx=0;entryDy=0;" target="lab" value="plan · run · baseline · misses">
+          <mxGeometry relative="1" x="0.2" as="geometry">
+            <Array as="points">
+              <mxPoint x="530" y="199.2" />
+              <mxPoint x="530" y="336" />
+              <mxPoint x="1027.6" y="336" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-schedmake" edge="1" parent="1" source="sched" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;jumpStyle=arc;jumpSize=8;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="make" value="accept · accept-native · accept-stress">
+          <mxGeometry relative="1" x="0.1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1600" y="102" />
+              <mxPoint x="330" y="102" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sel" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#34d399;strokeWidth=1.5;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="56" width="56" x="1552" y="390" as="geometry" />
+        </mxCell>
+        <mxCell id="sel-i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLWdpdC1icmFuY2giCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzM0ZDM5OSIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxsaW5lIHgxPSI2IiB4Mj0iNiIgeTE9IjMiIHkyPSIxNSIgLz4KICA8Y2lyY2xlIGN4PSIxOCIgY3k9IjYiIHI9IjMiIC8+CiAgPGNpcmNsZSBjeD0iNiIgY3k9IjE4IiByPSIzIiAvPgogIDxwYXRoIGQ9Ik0xOCA5YTkgOSAwIDAgMS05IDkiIC8+Cjwvc3ZnPgo=;imageAspect=1;html=1;" value="" vertex="1">
+          <mxGeometry height="28" width="28" x="1566" y="404" as="geometry" />
+        </mxCell>
+        <mxCell id="sel-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="selection · coverage" vertex="1">
+          <mxGeometry height="22" width="145" x="1507.5" y="454" as="geometry" />
+        </mxCell>
+        <mxCell id="sel-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="maps · featuremap · baseline · gocache · misses · changed: selection maps, coverage baseline, Go cache carry, miss reports" vertex="1">
+          <mxGeometry height="56" width="160" x="1500" y="482" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

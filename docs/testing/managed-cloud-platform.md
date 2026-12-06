@@ -2,20 +2,33 @@
 
 ## What it proves
 
-That one infraweave deployment, behind public HTTPS in a cloud's
-dedicated account, serves real runs on that cloud's managed worker pool:
+That one infraweave deployment, behind public HTTPS in its host cloud's
+dedicated account, serves real runs on worker pools in all three clouds
+at once, whichever cloud hosts it. Each suite names its host:
 
 - **`workers-aws`:** `cloud/aws` (ECS Fargate, RDS for PostgreSQL, S3,
-  KMS) with an EKS pool.
+  KMS).
 - **`workers-azure`:** `cloud/azure` (Container Apps, PostgreSQL
-  Flexible Server, Blob Storage, Key Vault) with an AKS pool.
+  Flexible Server, Blob Storage, Key Vault).
 - **`workers-google`:** `cloud/google` (Cloud Run, Cloud SQL, GCS,
-  Cloud KMS) with a GKE pool.
+  Cloud KMS).
 
-Through the deployed server, a stack in the run space selects the pool; a
-registered worker on the cluster claims the run, which executes in a Pod
-of its runner image, and its state, logs and outputs read back through
-the API. Another tenant's run never lands on the pool.
+Each attaches an EKS, an AKS and a GKE pool. Through the deployed server,
+a stack in the run space selects a pool; a registered worker on that
+cluster claims the run, which executes in a Pod of its runner image, and
+its state, logs and outputs read back through the API. Every pool runs
+the same scenarios, concurrently:
+
+- the operator API grants the test organization four private workers,
+  and the unchanged Business default of three refuses a fourth;
+- pools on every cloud, two in one cluster: selection, capacity, account
+  and space isolation, and signed initialization; another tenant's run
+  never lands on a pool;
+- one cloud disrupted: the others continue, and its work stays queued or
+  follows loss and recovery, never rerouted; the pool recovers and its
+  queued work completes;
+- reruns of the GitHub, GitLab, Bitbucket Cloud and Azure DevOps
+  [VCS suites](vcs-providers.md), and the run under certified FIPS.
 
 **Kind.** `TestE2E`, on outside infrastructure: the managed clouds.
 
@@ -46,10 +59,13 @@ the base, and the suites run again on the new one.
 
 ## Platform and prerequisites
 
-The `aws`, `azure` and `google` platforms apply, in the cloud's dedicated
-account, `test/terraform/cloud/<cloud>`, then
-`cloud/workers/<cloud>/cluster`, then `cloud/workers/<cloud>/deployment`,
-and destroy them in reverse.
+The `aws`, `azure` and `google` platforms apply the host's
+`test/terraform/cloud/<cloud>` in its dedicated account, then, in each of
+the three clouds' dedicated accounts and in parallel,
+`cloud/workers/<cloud>/cluster`, a TLS check and
+`cloud/workers/<cloud>/deployment`, and destroy them in reverse, the
+host's deployment last. Bounds: parallelism 3, a 300-minute TTL, pool
+capacity 4 and 16 vCPUs of headroom per cloud.
 
 - **One-time roots.** `landing-zone/<cloud>`, `dns/<cloud>` and
   `workers-identity/<cloud>`, with remote state, applied through
@@ -78,7 +94,7 @@ and destroy them in reverse.
   from `test/terraform/dockerservices`, which the run's `cloudflared`
   tunnel exposes. The cloud deployment trusts that issuer for
   onboarding. No cloud root runs Dex.
-- **Optional.** Nothing: a cloud a suite names is required.
+- **Optional.** Nothing: every cloud is required.
 
 ## Entry point
 
@@ -88,15 +104,16 @@ infraweave-lab run workers-azure --fips
 infraweave-lab run workers-google --fips
 ```
 
-Preflight checks the committed roots and lock files, the private inputs,
-that the credentials resolve to the inputs' account, the quota (16 vCPUs),
+Preflight checks, in every cloud, the committed roots and lock files,
+the private inputs, that the credentials resolve to the inputs' account,
+the quota (16 vCPUs),
 any existing cluster, the run-state role's access to `runs/` and that the
 lab zone resolves, before anything is provisioned.
 
 ## System under test
 
 The cloud deployment at its public URL, onboarded through the public API,
-with the cloud's pool attached. Onboarding alone signs in through the
+with the EKS, AKS and GKE pools attached concurrently under one owner. Onboarding alone signs in through the
 runner's Dex, over the tunnel: it signs the test user in, as a customer would, creates the organization,
 the account and one run space, and writes the tenants' key files.
 Scenarios authenticate with those key files only and create everything
@@ -106,9 +123,12 @@ in the run space, which `{space}` names. The suite's target is
 
 ## Evidence
 
-Redacted evidence only leaves the runner: each run's ID, pool, worker and
-cluster, the organization, account and run space IDs onboarding created,
-Cucumber counts, and the review, result and cleanup records, with
+Redacted evidence only leaves the runner, after cleanup readback: each
+run's ID, pool, worker and cluster, the organization, account and run
+space IDs onboarding created, provider deliveries, Cucumber counts,
+cloud resource inventories and post-destroy absence checks, and the
+review, result and cleanup records, at exact revisions and image and
+chart pins, with
 account, tenant, subscription and project IDs replaced by names.
 Journals, inputs and state stay private.
 
@@ -118,9 +138,9 @@ server's containers and the workers' Pods. That coverage merges into
 
 ## Cleanup and readback
 
-Every exit path copies out coverage, then destroys `deployment/`, then
-`cluster/`, then the cloud deployment, and reads back by owner tag or
-label that nothing owned remains. A cancelled, failed or lost run's
+Every exit path, per cloud and in parallel, copies out coverage, then
+destroys `deployment/`, then `cluster/`, then reads back by owner tag or
+label that nothing owned remains; the host's cloud deployment goes last. A cancelled, failed or lost run's
 cleanup resumes on a fresh runner from its state and journal under
 `runs/`, and both are deleted once readback finds nothing left. Every
 taggable resource carries
@@ -128,23 +148,29 @@ taggable resource carries
 
 ## Pass, skip and fail rules
 
-- Pass: at least one run completes on the cloud's pool through the
-  deployed server, every step passes, and cleanup readback is clean.
+- Pass: every pool, on every cloud, executes a nonzero number of real
+  scenarios concurrently through the deployed server, every step passes,
+  and cleanup readback is clean. Local k3s or sequential single-cloud
+  runs never stand in.
 - Fail: a missing secret, credential or quota fails preflight; any failed
   step or cleanup fails the run.
-- Skip: none; a missing prerequisite fails.
+- Skip: none; a missing prerequisite fails. An unlicensed Bitbucket Data
+  Center in the VCS reruns is reported as skipped and not counted.
 - A failure never blocks a merge.
 
 ## Cost and approval
 
-Billable: the cloud deployment and a cluster for up to 240 minutes per
-cloud. The `workers-cloud` environment's required reviewers approve each
+Billable: the host's cloud deployment and three clusters, one per cloud,
+for up to 300 minutes per suite; the job allows 330, so cleanup finishes
+after the TTL. The `workers-cloud` environment's required reviewers approve each
 run once.
 
 ## Owning tickets
 
 - #1028: the cloud platforms in Go, the `workers-<cloud>` suites on the
-  deployed target, onboarding through Dex, coverage collection, the
-  weekly and pre-release runs, and the deletion of `onboard.py` and
-  `cloudlab.py`. It is frozen until #1033 has landed and `main` is green.
+  deployed target with pools on all three clouds, onboarding through Dex,
+  coverage collection, the weekly and pre-release runs, and the deletion
+  of `onboard.py` and `cloudlab.py`. It is frozen until #1033 has landed and `main` is green.
 - #1033: the `test/terraform/cloud` paths.
+- HOST-06 #759: the product proof of the worker grant, which builds on
+  #1028.

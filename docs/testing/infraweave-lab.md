@@ -68,14 +68,12 @@ scenarios start, and so whether a pull request may run it at all.
 | `dockerservices` | Terraform-owned PostgreSQL, RustFS, TLS Gitea and Dex on the runner's Docker, from `test/terraform/dockerservices`, and for the `deployed` suite the server image beside them | yes |
 | `kubecluster` | the Docker services and a privileged k3s cluster beside them | yes |
 | `vcs` | repositories on the hosted VCS providers, from `test/terraform/vcs` | no |
-| `aws`, `azure`, `google` | the platform and worker pools on one managed cloud, from `test/terraform/cloud` | no |
-| `multicloud` | every cloud's pools against one platform | no |
+| `aws`, `azure`, `google` | the platform in the named host cloud and worker pools in all three clouds, from `test/terraform/cloud` | no |
 
 The Registry (`registry` in `internal/devtools/lab/run.go`) maps each
 platform to the package that provides it: `containers`,
 `dockerservices`, `kubecluster`, `vcsplatform`, and `cloudplatform` with
-its `aws`, `azure` and `google` providers for the clouds and
-`multicloud`. A platform without an entry is refused by `run`
+its `aws`, `azure` and `google` providers for the host clouds. A platform without an entry is refused by `run`
 and `up`, naming it. Every provided platform does the same five things in
 order: Preflight checks the prerequisites and applies nothing when one is
 missing; Up provisions; Attach writes the deployment manifest; Diagnostics
@@ -90,7 +88,8 @@ path from a manifest to the scenarios. `--platform` on `run` and `up` replaces t
 ### Providers
 
 A provider is one external service a platform reaches: a VCS provider
-(`github`, `gitlab`, `bitbucketcloud`, `bitbucketdc`, `azuredevops`) or a
+(`github`, `gitlab`, `bitbucket-cloud`, `bitbucket-dc`, `azure-devops`,
+the suffix of its `@lab:` tag) or a
 managed cloud. A provider is required unless its suite file lists it under
 `optional`; an optional provider whose prerequisites are missing reports
 as skipped. A `TestE2E` test fails, and never skips, when any other
@@ -791,8 +790,7 @@ GitHub, the App that `tunnel` and `app` manage.
 **Weekly, before a release and on dispatch.** `run --stress` on the
 stress partitions, weekly and on dispatch with no approval; and,
 approved once per run, the cloud suites (`objectstore-cloud`,
-`kek-cloud`, `federation-<cloud>`, `workers-<cloud>`,
-`workers-multicloud`). A weekly run is skipped when nothing it covers
+`kek-cloud`, `federation-<cloud>` and `workers-<cloud>`). A weekly run is skipped when nothing it covers
 changed since its last pass; a pre-release or dispatched run always
 runs. A cloud suite's run on `main` posts the commit status
 `cloud/<suite>`, which `release-check` reads on release-please's pull

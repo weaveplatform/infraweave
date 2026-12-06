@@ -1,14 +1,14 @@
 <mxfile host="localhost">
   <diagram id="managed-cloud-workers" name="Managed cloud workers">
-    <mxGraphModel dx="1598" dy="843" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1770" pageHeight="1050" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="2078" dy="1096" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1770" pageHeight="1050" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="Managed cloud workers: one dedicated account per cloud, two stages per cluster" vertex="1">
+        <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="Managed cloud workers: pools on all three clouds in every suite, one dedicated account per cloud, two stages per cluster" vertex="1">
           <mxGeometry height="24" width="1710" x="30" y="24" as="geometry" />
         </mxCell>
-        <mxCell id="sub" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="infraweave-lab&#39;s cloud platform applies each selected cloud&#39;s cloud/workers cluster/ stage, verifies the cluster&#39;s TLS endpoint, then applies its deployment/ stage; each stage keeps its state under runs/ in the remote state bucket and receives the injected ownership, cloud and cluster_stage variables. A maintainer applies landing-zone and workers-identity once per cloud through infraweave-lab bootstrap. Controllers and Pods reach the platform scenario in AWS, Azure or GCP over public HTTPS." vertex="1">
-          <mxGeometry height="32" width="1710" x="30" y="52" as="geometry" />
+        <mxCell id="sub" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Every workers-&amp;lt;cloud&amp;gt; and federation-&amp;lt;cloud&amp;gt; suite applies its host&#39;s cloud/&amp;lt;host&amp;gt; platform root, then, in all three clouds in parallel, the cloud/workers cluster/ stage, verifies the cluster&#39;s TLS endpoint, and applies its deployment/ stage; it destroys them in reverse, the host&#39;s platform last. Each cloud&#39;s identity applies its own stages and the host&#39;s identity also applies the platform root. Every root keeps its state under runs/ in the remote state bucket and receives the injected ownership, cloud and cluster_stage variables. A maintainer applies landing-zone, dns and workers-identity once per cloud through infraweave-lab bootstrap. Controllers and Pods reach the host&#39;s platform scenario over public HTTPS." vertex="1">
+          <mxGeometry height="44" width="1710" x="30" y="52" as="geometry" />
         </mxCell>
         <mxCell id="gh" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#64748b;strokeWidth=1.2;dashed=1;" value="" vertex="1">
           <mxGeometry height="350" width="270" x="30" y="130" as="geometry" />
@@ -25,8 +25,8 @@
         <mxCell id="wf-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="managed-cloud-workers.yml" vertex="1">
           <mxGeometry height="22" width="174" x="78" y="229" as="geometry" />
         </mxCell>
-        <mxCell id="wf-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="weekly if changed, approved; pre-release, dispatch · main only · 240 min · workers-&amp;lt;cloud&amp;gt; or -multicloud" vertex="1">
-          <mxGeometry height="44" width="230" x="50" y="257" as="geometry" />
+        <mxCell id="wf-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="330 min per suite (300 min TTL) · workers-&amp;lt;cloud&amp;gt; and federation-&amp;lt;cloud&amp;gt; · weekly if changed, approved; pre-release, dispatch · main only · environment workers-cloud" vertex="1">
+          <mxGeometry height="56" width="230" x="50" y="257" as="geometry" />
         </mxCell>
         <mxCell id="env" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;" value="" vertex="1">
           <mxGeometry height="56" width="56" x="137" y="330" as="geometry" />
@@ -55,8 +55,8 @@
         <mxCell id="coord-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="infraweave-lab" vertex="1">
           <mxGeometry height="22" width="122" x="104" y="624" as="geometry" />
         </mxCell>
-        <mxCell id="coord-c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="preflight of roots, inputs, credentials, quota and DNS · cluster/ then deployment/ per cloud, in parallel · cleanup with owner tag or label readback" vertex="1">
-          <mxGeometry height="70" width="240" x="45" y="652" as="geometry" />
+        <mxCell id="coord-c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="preflight of roots, inputs, credentials, quota, DNS, existing clusters and run-state access to runs/ · cloud/&amp;lt;host&amp;gt;, then cluster/ and deployment/ in all three clouds in parallel · destroy in reverse, the host&#39;s platform last · cleanup with owner tag or label readback" vertex="1">
+          <mxGeometry height="84" width="240" x="45" y="652" as="geometry" />
         </mxCell>
         <mxCell id="cp" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;" value="" vertex="1">
           <mxGeometry height="56" width="56" x="137" y="760" as="geometry" />
@@ -67,10 +67,10 @@
         <mxCell id="cp-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="go test" vertex="1">
           <mxGeometry height="22" width="63" x="133.5" y="824" as="geometry" />
         </mxCell>
-        <mxCell id="cp-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="acceptance scenarios against the platform scenario&#39;s public URL" vertex="1">
+        <mxCell id="cp-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="acceptance scenarios against the host platform&#39;s public URL" vertex="1">
           <mxGeometry height="44" width="240" x="45" y="852" as="geometry" />
         </mxCell>
-        <mxCell id="bounds" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="workers-multicloud: three clouds in parallel · TTL 300 min · 16 vCPU quota headroom · pool capacity 4 per cloud" vertex="1">
+        <mxCell id="bounds" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="every suite: three clouds in parallel · parallelism 3 · TTL 300 min · 16 vCPU per cloud · pool capacity 4 per cloud" vertex="1">
           <mxGeometry height="60" width="240" x="45" y="905" as="geometry" />
         </mxCell>
         <mxCell id="aws" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
@@ -88,8 +88,8 @@
         <mxCell id="aws-id-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="workers-cloud role" vertex="1">
           <mxGeometry height="22" width="130" x="345" y="254" as="geometry" />
         </mxCell>
-        <mxCell id="aws-id-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="cloud/workers-identity/aws · OIDC from workers-cloud · 4 h sessions · iw-workers- prefix, /infraweave-workers/ path, permissions boundary, owner tag" vertex="1">
-          <mxGeometry height="98" width="140" x="340" y="282" as="geometry" />
+        <mxCell id="aws-id-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="cloud/workers-identity/aws · OIDC from workers-cloud · 4 h sessions · iw-workers- prefix, boundary, owner tag · grants for the platform root and the lab DNS zone · the run-state role, confined to runs/*" vertex="1">
+          <mxGeometry height="110" width="134" x="346" y="282" as="geometry" />
         </mxCell>
         <mxCell id="aws-cl" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="226" width="440" x="488" y="158" as="geometry" />
@@ -184,8 +184,8 @@
         <mxCell id="aws-wi-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="EKS Pod Identity" vertex="1">
           <mxGeometry height="22" width="118" x="1381" y="254" as="geometry" />
         </mxCell>
-        <mxCell id="aws-wi-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="cloud role for the controller where it needs one" vertex="1">
-          <mxGeometry height="56" width="125" x="1377.5" y="282" as="geometry" />
+        <mxCell id="aws-wi-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="workload identity: worker-assumed credentials into all three clouds (federation suites); none bound by default" vertex="1">
+          <mxGeometry height="84" width="125" x="1377.5" y="282" as="geometry" />
         </mxCell>
         <mxCell id="aws-oidc" edge="1" parent="1" source="coord" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="aws-id" value="">
           <mxGeometry relative="1" as="geometry">
@@ -230,8 +230,8 @@
         <mxCell id="azure-id-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="CI managed identity" vertex="1">
           <mxGeometry height="22" width="137" x="341.5" y="544" as="geometry" />
         </mxCell>
-        <mxCell id="azure-id-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="cloud/workers-identity/azure · federated credential for workers-cloud · Contributor on infraweave-workers-lab-rg · scoped RBAC admin · subscription reader" vertex="1">
-          <mxGeometry height="98" width="140" x="340" y="572" as="geometry" />
+        <mxCell id="azure-id-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="cloud/workers-identity/azure · federated credential for workers-cloud · Contributor on infraweave-workers-lab-rg · scoped RBAC admin · custom reader role (quota, inventory, AKS reads) · grants for the platform root and the lab DNS zone" vertex="1">
+          <mxGeometry height="110" width="134" x="346" y="572" as="geometry" />
         </mxCell>
         <mxCell id="azure-cl" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="226" width="440" x="488" y="448" as="geometry" />
@@ -269,10 +269,10 @@
         <mxCell id="azure-c2-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtY3B1IgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiNlYzQ4OTkiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cmVjdCB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHg9IjQiIHk9IjQiIHJ4PSIyIiAvPgogIDxyZWN0IHdpZHRoPSI2IiBoZWlnaHQ9IjYiIHg9IjkiIHk9IjkiIHJ4PSIxIiAvPgogIDxwYXRoIGQ9Ik0xNSAydjIiIC8+CiAgPHBhdGggZD0iTTE1IDIwdjIiIC8+CiAgPHBhdGggZD0iTTIgMTVoMiIgLz4KICA8cGF0aCBkPSJNMiA5aDIiIC8+CiAgPHBhdGggZD0iTTIwIDE1aDIiIC8+CiAgPHBhdGggZD0iTTIwIDloMiIgLz4KICA8cGF0aCBkPSJNOSAydjIiIC8+CiAgPHBhdGggZD0iTTkgMjB2MiIgLz4KPC9zdmc+Cg==;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="28" width="28" x="836" y="494" as="geometry" />
         </mxCell>
-        <mxCell id="azure-c2-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="Linux node pool" vertex="1">
-          <mxGeometry height="22" width="112" x="794" y="544" as="geometry" />
+        <mxCell id="azure-c2-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="node pools" vertex="1">
+          <mxGeometry height="22" width="81" x="809.5" y="544" as="geometry" />
         </mxCell>
-        <mxCell id="azure-c2-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="explicit pool and VM size; disk for the 12 GiB run budget" vertex="1">
+        <mxCell id="azure-c2-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="system node pool beside the Linux workers pool; explicit VM size; disk for the 12 GiB run budget" vertex="1">
           <mxGeometry height="70" width="135" x="782.5" y="572" as="geometry" />
         </mxCell>
         <mxCell id="azure-dp" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
@@ -326,8 +326,8 @@
         <mxCell id="azure-wi-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="Entra Workload ID" vertex="1">
           <mxGeometry height="22" width="124" x="1378" y="544" as="geometry" />
         </mxCell>
-        <mxCell id="azure-wi-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="federated identity for the controller where it needs one" vertex="1">
-          <mxGeometry height="56" width="125" x="1377.5" y="572" as="geometry" />
+        <mxCell id="azure-wi-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="workload identity: worker-assumed credentials into all three clouds (federation suites); none bound by default" vertex="1">
+          <mxGeometry height="84" width="125" x="1377.5" y="572" as="geometry" />
         </mxCell>
         <mxCell id="azure-oidc" edge="1" parent="1" source="coord" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="azure-id" value="">
           <mxGeometry relative="1" as="geometry">
@@ -372,8 +372,8 @@
         <mxCell id="google-id-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="WIF pool · CI SA" vertex="1">
           <mxGeometry height="22" width="118" x="351" y="834" as="geometry" />
         </mxCell>
-        <mxCell id="google-id-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="cloud/workers-identity/google · condition: environment, workflow, repository · infraweave-workers-ci: container.admin, compute.networkAdmin, cloudasset.viewer" vertex="1">
-          <mxGeometry height="98" width="140" x="340" y="862" as="geometry" />
+        <mxCell id="google-id-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="cloud/workers-identity/google · condition: environment, workflow, repository · infraweave-workers-ci: container.admin, compute.networkAdmin, cloudasset.viewer · grants for the platform root and the lab DNS zone" vertex="1">
+          <mxGeometry height="110" width="134" x="346" y="862" as="geometry" />
         </mxCell>
         <mxCell id="google-cl" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="226" width="440" x="488" y="738" as="geometry" />
@@ -468,8 +468,8 @@
         <mxCell id="google-wi-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="GKE Workload Identity" vertex="1">
           <mxGeometry height="22" width="149" x="1365.5" y="834" as="geometry" />
         </mxCell>
-        <mxCell id="google-wi-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="Workload Identity Federation for GKE where the controller needs a role" vertex="1">
-          <mxGeometry height="56" width="125" x="1377.5" y="862" as="geometry" />
+        <mxCell id="google-wi-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="workload identity: worker-assumed credentials into all three clouds (federation suites); none bound by default" vertex="1">
+          <mxGeometry height="84" width="125" x="1377.5" y="862" as="geometry" />
         </mxCell>
         <mxCell id="google-oidc" edge="1" parent="1" source="coord" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="google-id" value="">
           <mxGeometry relative="1" as="geometry">
@@ -502,8 +502,8 @@
         <mxCell id="epg" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="300" width="150" x="1585" y="440" as="geometry" />
         </mxCell>
-        <mxCell id="epg-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;" value="Platform cloud" vertex="1">
-          <mxGeometry height="22" width="106" x="1607" y="429" as="geometry" />
+        <mxCell id="epg-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;" value="Host cloud" vertex="1">
+          <mxGeometry height="22" width="80" x="1620" y="429" as="geometry" />
         </mxCell>
         <mxCell id="ep" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#8b5cf6;strokeWidth=1.5;" value="" vertex="1">
           <mxGeometry height="56" width="56" x="1632" y="572" as="geometry" />
@@ -514,8 +514,8 @@
         <mxCell id="ep-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="platform scenario" vertex="1">
           <mxGeometry height="22" width="124" x="1598" y="636" as="geometry" />
         </mxCell>
-        <mxCell id="ep-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="infraweave in AWS, Azure or GCP: /worker/v1, signed object URLs and /state/v1 over public HTTPS" vertex="1">
-          <mxGeometry height="98" width="130" x="1595" y="664" as="geometry" />
+        <mxCell id="ep-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="cloud/&amp;lt;host&amp;gt;: AWS, Azure or GCP, named by the suite · /worker/v1, signed object URLs and /state/v1 over public HTTPS" vertex="1">
+          <mxGeometry height="70" width="130" x="1595" y="664" as="geometry" />
         </mxCell>
         <mxCell id="wf-env" edge="1" parent="1" source="wf-c" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="env" value="">
           <mxGeometry relative="1" as="geometry" />

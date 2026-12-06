@@ -39,11 +39,15 @@ changed since the last nightly run, and on dispatch.
 
 ## Platform and prerequisites
 
-The `vcs` platform applies `test/terraform/vcs/<provider>` (`github`,
-`gitlab`, `bitbucketcloud`, `bitbucketdc`, `azuredevops`), which creates
-two private repositories named `infraweave-lab-<Unix time>-<run>`, and
-`seed.sh` pushes one fixed history to each. Each run of the `vcs` suite,
-one per provider, applies one fresh `dockerservices` deployment.
+The `vcs` platform applies the provider's root under `test/terraform/vcs`
+(`github`, `gitlab`, `bitbucketcloud`, `bitbucketdc`, `azuredevops`),
+which creates two private repositories named
+`infraweave-lab-<Unix time>-<run>` and `…-other`, and `seed.sh` pushes one
+fixed history to each. Each run of the `vcs` suite, one per provider,
+runs its three features in order, `sources`, `webhooks`, then `feedback`,
+each on a fresh `dockerservices` deployment of its own: the features
+share one webhook listener, and the source-history checks must finish
+before a webhook scenario changes `main`.
 
 - **Credentials.** Secrets of the `vcs-lab` environment, which admits only
   `main`: `VCS_GITHUB_*`, `VCS_BITBUCKET_CLOUD_*`, `VCS_AZURE_DEVOPS_*` and
@@ -60,7 +64,7 @@ one per provider, applies one fresh `dockerservices` deployment.
 ## Entry point
 
 ```sh
-infraweave-lab run vcs --provider github|gitlab|bitbucketcloud|bitbucketdc|azuredevops
+infraweave-lab run vcs --provider github|gitlab|bitbucket-cloud|bitbucket-dc|azure-devops
 ```
 
 The `vcs-lab.yml` workflow calls it once per provider, with no shell or

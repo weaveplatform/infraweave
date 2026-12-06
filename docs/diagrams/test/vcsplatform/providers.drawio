@@ -1,13 +1,13 @@
 <mxfile host="localhost">
   <diagram id="vcs-providers" name="vcs platform">
-    <mxGraphModel dx="1889" dy="996" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1480" pageHeight="830" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="1598" dy="843" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1480" pageHeight="830" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
         <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="vcs platform: five providers, their roots and the webhook paths" vertex="1">
           <mxGeometry height="24" width="1420" x="30" y="24" as="geometry" />
         </mxCell>
-        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="Each provider job runs infraweave-lab run vcs --provider &amp;lt;provider&amp;gt;. Its vcs platform applies the test/terraform/vcs root, writes the deployment manifest, then runs the @lab:&amp;lt;provider&amp;gt; features on three fresh dockerservices deployments. Hosted providers deliver webhooks through a pinned cloudflared quick tunnel; GitLab CE and Bitbucket Data Center run as containers on the runner and call the listener through the Docker bridge gateway. A missing prerequisite fails its provider unless the suite file declares the provider optional." vertex="1">
+        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="Each provider job runs infraweave-lab run vcs --provider &amp;lt;provider&amp;gt; (github, gitlab, bitbucket-cloud, bitbucket-dc or azure-devops). Its vcs platform applies the provider&#39;s test/terraform/vcs root, writes the deployment manifest, then runs the @vcs-lab scenarios tagged @lab:&amp;lt;provider&amp;gt; in order, sources, webhooks, feedback, each on a fresh dockerservices deployment. Hosted providers deliver webhooks through a pinned cloudflared quick tunnel; GitLab CE and Bitbucket DC run as containers on the runner and call the listener through the Docker bridge gateway." vertex="1">
           <mxGeometry height="32" width="1420" x="30" y="52" as="geometry" />
         </mxCell>
         <mxCell id="ctl" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#64748b;strokeWidth=1.2;dashed=1;" value="" vertex="1">
@@ -25,50 +25,50 @@
         <mxCell id="wf-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="vcs-lab.yml" vertex="1">
           <mxGeometry height="22" width="90" x="145" y="229" as="geometry" />
         </mxCell>
-        <mxCell id="wf-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="nightly when covered code changes, and dispatch · main only · environment vcs-lab · VCS_* secrets, no OIDC · calls infraweave-lab · coverage feeds main&#39;s baseline" vertex="1">
-          <mxGeometry height="44" width="260" x="60" y="257" as="geometry" />
+        <mxCell id="wf-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="nightly when covered code changes, and dispatch · main only · environment vcs-lab · VCS_* secrets and variables, no OIDC · calls infraweave-lab · coverage feeds main&#39;s baseline" vertex="1">
+          <mxGeometry height="56" width="260" x="60" y="257" as="geometry" />
         </mxCell>
-        <mxCell id="s0" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="1 · Preflight: a missing secret or tunnel fails; only Bitbucket DC is optional, reported as skipped. Then sweep test repositories older than a day" vertex="1">
-          <mxGeometry height="40" width="266" x="66" y="318" as="geometry" />
+        <mxCell id="s0" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="1 · Preflight: a missing secret or tunnel fails; only Bitbucket DC is optional, reported as skipped. infraweave-lab app check proves GitHub&#39;s App; then sweep hosted infraweave-lab- repositories over a day old, the age read from the name" vertex="1">
+          <mxGeometry height="68" width="266" x="66" y="322" as="geometry" />
         </mxCell>
         <mxCell id="s0-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">
-          <mxGeometry height="8" width="8" x="50" y="334" as="geometry" />
+          <mxGeometry height="8" width="8" x="50" y="352" as="geometry" />
         </mxCell>
         <mxCell id="s1" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="2 · GitLab CE or Bitbucket DC: start the container and its certificate" vertex="1">
-          <mxGeometry height="40" width="266" x="66" y="368" as="geometry" />
+          <mxGeometry height="40" width="266" x="66" y="398" as="geometry" />
         </mxCell>
         <mxCell id="s1-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">
-          <mxGeometry height="8" width="8" x="50" y="384" as="geometry" />
+          <mxGeometry height="8" width="8" x="50" y="414" as="geometry" />
         </mxCell>
-        <mxCell id="s2" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="3 · Apply vcs/&amp;lt;provider&amp;gt;: repos named infraweave-lab-&amp;lt;time&amp;gt;-&amp;lt;run&amp;gt;" vertex="1">
-          <mxGeometry height="40" width="266" x="66" y="418" as="geometry" />
+        <mxCell id="s2" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="3 · Apply vcs/&amp;lt;root&amp;gt;: repos infraweave-lab-&amp;lt;Unix time&amp;gt;-&amp;lt;run&amp;gt; and …-other" vertex="1">
+          <mxGeometry height="40" width="266" x="66" y="446" as="geometry" />
         </mxCell>
         <mxCell id="s2-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">
-          <mxGeometry height="8" width="8" x="50" y="434" as="geometry" />
+          <mxGeometry height="8" width="8" x="50" y="462" as="geometry" />
         </mxCell>
         <mxCell id="s3" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="4 · Seed the same fixed history to both repositories; write the deployment manifest" vertex="1">
-          <mxGeometry height="40" width="266" x="66" y="468" as="geometry" />
+          <mxGeometry height="40" width="266" x="66" y="494" as="geometry" />
         </mxCell>
         <mxCell id="s3-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">
-          <mxGeometry height="8" width="8" x="50" y="484" as="geometry" />
+          <mxGeometry height="8" width="8" x="50" y="510" as="geometry" />
         </mxCell>
-        <mxCell id="s4" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="5 · TestE2E&amp;lt;Provider&amp;gt;Lab proves the source contract" vertex="1">
-          <mxGeometry height="40" width="266" x="66" y="518" as="geometry" />
+        <mxCell id="s4" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="5 · TestE2E&amp;lt;Provider&amp;gt;Lab: the source contract through sourcetest, and a run credential&#39;s reach" vertex="1">
+          <mxGeometry height="40" width="266" x="66" y="542" as="geometry" />
         </mxCell>
         <mxCell id="s4-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">
-          <mxGeometry height="8" width="8" x="50" y="534" as="geometry" />
+          <mxGeometry height="8" width="8" x="50" y="558" as="geometry" />
         </mxCell>
-        <mxCell id="s5" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="6 · TestE2EFeatures: @lab:&amp;lt;provider&amp;gt; features on three fresh dockerservices runs: sources, webhooks, feedback" vertex="1">
-          <mxGeometry height="40" width="266" x="66" y="568" as="geometry" />
+        <mxCell id="s5" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="6 · TestE2EFeatures: the @lab:&amp;lt;provider&amp;gt; scenarios in order, sources, webhooks, feedback, each on a fresh dockerservices deployment" vertex="1">
+          <mxGeometry height="52" width="266" x="66" y="590" as="geometry" />
         </mxCell>
         <mxCell id="s5-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">
-          <mxGeometry height="8" width="8" x="50" y="584" as="geometry" />
+          <mxGeometry height="8" width="8" x="50" y="612" as="geometry" />
         </mxCell>
-        <mxCell id="s6" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="7 · Always: restore the App hook or remove hooks, destroy the root, stop the tunnel and containers, read back ownership" vertex="1">
-          <mxGeometry height="40" width="266" x="66" y="618" as="geometry" />
+        <mxCell id="s6" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="7 · Always: restore the App hook or remove repository hooks, Down each dockerservices deployment, destroy the root, stop the tunnel and containers, read back that no owned repository or hook remains. A failure opens or updates the provider&#39;s issue" vertex="1">
+          <mxGeometry height="84" width="266" x="66" y="650" as="geometry" />
         </mxCell>
         <mxCell id="s6-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">
-          <mxGeometry height="8" width="8" x="50" y="634" as="geometry" />
+          <mxGeometry height="8" width="8" x="50" y="688" as="geometry" />
         </mxCell>
         <mxCell id="runner" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="630" width="600" x="390" y="130" as="geometry" />
@@ -92,7 +92,7 @@
           <mxGeometry height="22" width="118" x="431" y="276" as="geometry" />
         </mxCell>
         <mxCell id="srv-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="process target: started from the build on the run&#39;s fresh dockerservices deployment" vertex="1">
-          <mxGeometry height="44" width="150" x="415" y="304" as="geometry" />
+          <mxGeometry height="70" width="130" x="425" y="304" as="geometry" />
         </mxCell>
         <mxCell id="lsn" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#8b5cf6;strokeWidth=1.5;" value="" vertex="1">
           <mxGeometry height="56" width="56" x="652" y="212" as="geometry" />
@@ -103,8 +103,8 @@
         <mxCell id="lsn-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="webhook listener" vertex="1">
           <mxGeometry height="22" width="118" x="621" y="276" as="geometry" />
         </mxCell>
-        <mxCell id="lsn-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="hosted: 127.0.0.1:8765 · GitLab CE and Bitbucket DC: 0.0.0.0:8765" vertex="1">
-          <mxGeometry height="44" width="150" x="605" y="304" as="geometry" />
+        <mxCell id="lsn-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="harness ingress inside the TestE2EFeatures process · hosted: 127.0.0.1:8765 · GitLab CE and Bitbucket DC: 0.0.0.0:8765" vertex="1">
+          <mxGeometry height="70" width="150" x="605" y="304" as="geometry" />
         </mxCell>
         <mxCell id="cfd" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#8b5cf6;strokeWidth=1.5;" value="" vertex="1">
           <mxGeometry height="56" width="56" x="842" y="212" as="geometry" />
@@ -122,7 +122,7 @@
           <mxGeometry height="300" width="560" x="410" y="440" as="geometry" />
         </mxCell>
         <mxCell id="docker-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;" value="Docker engine" vertex="1">
-          <mxGeometry height="22" width="100" x="430" y="429" as="geometry" />
+          <mxGeometry height="22" width="100" x="740" y="429" as="geometry" />
         </mxCell>
         <mxCell id="plat" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#3b82f6;strokeWidth=1.5;" value="" vertex="1">
           <mxGeometry height="56" width="56" x="462" y="500" as="geometry" />
@@ -133,7 +133,7 @@
         <mxCell id="plat-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="platform services" vertex="1">
           <mxGeometry height="22" width="124" x="428" y="564" as="geometry" />
         </mxCell>
-        <mxCell id="plat-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="postgres, objectstore and gitea from the dockerservices root" vertex="1">
+        <mxCell id="plat-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="postgres, RustFS object store, TLS Gitea and Dex from the dockerservices root" vertex="1">
           <mxGeometry height="44" width="150" x="415" y="592" as="geometry" />
         </mxCell>
         <mxCell id="gl" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;" value="" vertex="1">
@@ -145,8 +145,8 @@
         <mxCell id="gl-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="GitLab CE" vertex="1">
           <mxGeometry height="22" width="75" x="642.5" y="564" as="geometry" />
         </mxCell>
-        <mxCell id="gl-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="vcs/gitlab · localhost:8443 · group, two projects, a user, its PAT and a hook" vertex="1">
-          <mxGeometry height="56" width="150" x="605" y="592" as="geometry" />
+        <mxCell id="gl-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="vcs/gitlab · localhost:8443 · group, two projects, a user and its PAT · per scenario, a hook on the first project" vertex="1">
+          <mxGeometry height="70" width="150" x="605" y="592" as="geometry" />
         </mxCell>
         <mxCell id="bbdc" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;" value="" vertex="1">
           <mxGeometry height="56" width="56" x="842" y="500" as="geometry" />
@@ -157,8 +157,8 @@
         <mxCell id="bbdc-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="Bitbucket DC" vertex="1">
           <mxGeometry height="22" width="93" x="823.5" y="564" as="geometry" />
         </mxCell>
-        <mxCell id="bbdc-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="vcs/bitbucketdc · optional, needs a licence · :7990 · project, two repos, a token and a hook" vertex="1">
-          <mxGeometry height="56" width="150" x="795" y="592" as="geometry" />
+        <mxCell id="bbdc-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="vcs/bitbucketdc · optional, needs a licence · :7990 · project, two repos, a token · per scenario, a hook on the first repo" vertex="1">
+          <mxGeometry height="70" width="150" x="795" y="592" as="geometry" />
         </mxCell>
         <mxCell id="cf" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;dashed=1;" value="" vertex="1">
           <mxGeometry height="56" width="56" x="1062" y="212" as="geometry" />
@@ -169,8 +169,8 @@
         <mxCell id="cf-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="Cloudflare edge" vertex="1">
           <mxGeometry height="22" width="112" x="1034" y="276" as="geometry" />
         </mxCell>
-        <mxCell id="cf-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="random trycloudflare.com origin; no account" vertex="1">
-          <mxGeometry height="44" width="140" x="1020" y="304" as="geometry" />
+        <mxCell id="cf-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="random trycloudflare.com URL; no account" vertex="1">
+          <mxGeometry height="44" width="120" x="1030" y="304" as="geometry" />
         </mxCell>
         <mxCell id="hosted" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#64748b;strokeWidth=1.2;dashed=1;" value="" vertex="1">
           <mxGeometry height="630" width="260" x="1190" y="130" as="geometry" />
@@ -199,7 +199,7 @@
         <mxCell id="bbc-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="Bitbucket Cloud" vertex="1">
           <mxGeometry height="22" width="112" x="1264" y="466" as="geometry" />
         </mxCell>
-        <mxCell id="bbc-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="vcs/bitbucketcloud · two repos in the test workspace&#39;s project · repository hooks" vertex="1">
+        <mxCell id="bbc-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="vcs/bitbucketcloud · two repos in the test workspace&#39;s project · per scenario, one repository hook on the first repository" vertex="1">
           <mxGeometry height="56" width="220" x="1210" y="494" as="geometry" />
         </mxCell>
         <mxCell id="ado" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;" value="" vertex="1">
@@ -211,49 +211,49 @@
         <mxCell id="ado-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="Azure DevOps" vertex="1">
           <mxGeometry height="22" width="93" x="1273.5" y="656" as="geometry" />
         </mxCell>
-        <mxCell id="ado-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="vcs/azuredevops · two repos in the test project · a service hook subscription" vertex="1">
-          <mxGeometry height="56" width="220" x="1210" y="684" as="geometry" />
+        <mxCell id="ado-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="vcs/azuredevops · two repos in the test project · per scenario, five service hook subscriptions on the first repository (push, PR created, updated, merge attempted, commented)" vertex="1">
+          <mxGeometry height="70" width="220" x="1210" y="684" as="geometry" />
         </mxCell>
         <mxCell id="w-gh" edge="1" parent="1" source="gh" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="cf" value="signed webhook">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="w-bbc" edge="1" parent="1" source="bbc" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="cf" value="">
-          <mxGeometry relative="1" as="geometry">
+        <mxCell id="w-bbc" edge="1" parent="1" source="bbc" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="cf" value="signed webhook">
+          <mxGeometry relative="1" x="-0.72" as="geometry">
             <Array as="points">
               <mxPoint x="1160" y="430" />
               <mxPoint x="1160" y="240" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="w-ado" edge="1" parent="1" source="ado" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="cf" value="">
-          <mxGeometry relative="1" as="geometry">
+        <mxCell id="w-ado" edge="1" parent="1" source="ado" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="cf" value="service hook,&lt;br&gt;basic-auth&lt;br&gt;password">
+          <mxGeometry relative="1" x="-0.816" as="geometry">
             <Array as="points">
               <mxPoint x="1160" y="620" />
               <mxPoint x="1160" y="240" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="w-cf" edge="1" parent="1" source="cf" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="cfd" value="POST path only">
+        <mxCell id="w-cf" edge="1" parent="1" source="cf" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="cfd" value="all requests">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="w-cfd" edge="1" parent="1" source="cfd" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="lsn" value="">
+        <mxCell id="w-cfd" edge="1" parent="1" source="cfd" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="lsn" value="127.0.0.1:8765">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="w-gl" edge="1" parent="1" source="gl" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" target="lsn-c" value="bridge gateway:8765">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="w-gl" edge="1" parent="1" source="gl" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" target="lsn-c" value="token ·&lt;br&gt;http://bridge gateway:8765">
+          <mxGeometry relative="1" x="-0.38" as="geometry" />
         </mxCell>
-        <mxCell id="w-bbdc" edge="1" parent="1" source="bbdc" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.77;entryY=1;entryDx=0;entryDy=0;" target="lsn-c" value="">
+        <mxCell id="w-bbdc" edge="1" parent="1" source="bbdc" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.77;entryY=1;entryDx=0;entryDy=0;" target="lsn-c" value="bridge gateway:8765">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="870" y="425" />
-              <mxPoint x="720.5" y="425" />
+              <mxPoint x="870" y="410" />
+              <mxPoint x="720.5" y="410" />
             </Array>
           </mxGeometry>
         </mxCell>
         <mxCell id="a-plat" edge="1" parent="1" source="srv-c" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="plat" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="a-api" edge="1" parent="1" source="srv" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.1;entryY=0;entryDx=0;entryDy=0;" target="hosted" value="provider APIs: repositories, checks, comments">
+        <mxCell id="a-api" edge="1" parent="1" source="srv" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.1;entryY=0;entryDx=0;entryDy=0;" target="hosted" value="provider APIs: repositories, commit statuses, checks, comments, tokens">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
               <mxPoint x="490" y="104" />
@@ -302,6 +302,27 @@
         </mxCell>
         <mxCell id="lg5t" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="Internal traffic" vertex="1">
           <mxGeometry height="16" width="108" x="908" y="790" as="geometry" />
+        </mxCell>
+        <mxCell id="w-lsn" edge="1" parent="1" source="lsn" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="srv" value="POST /webhooks/&lt;br&gt;vcs/… only,&lt;br&gt;to server A">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="a-api-gl" edge="1" parent="1" source="srv-c" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.7;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="gl" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="572" y="353" />
+              <mxPoint x="572" y="528" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="a-api-bbdc" edge="1" parent="1" source="srv-c" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.9;exitDx=0;exitDy=0;entryX=0;entryY=0.3;entryDx=0;entryDy=0;" target="bbdc" value="provider APIs">
+          <mxGeometry relative="1" x="0.5" as="geometry">
+            <Array as="points">
+              <mxPoint x="590" y="367" />
+              <mxPoint x="590" y="480" />
+              <mxPoint x="820" y="480" />
+              <mxPoint x="820" y="516.8" />
+            </Array>
+          </mxGeometry>
         </mxCell>
       </root>
     </mxGraphModel>
