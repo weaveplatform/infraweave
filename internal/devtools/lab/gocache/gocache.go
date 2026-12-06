@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/klauspost/compress/zstd"
@@ -60,7 +61,8 @@ type Report struct {
 }
 
 // Pack writes the entries of the cache dir whose time is after since, the
-// ones the job used or wrote since Aged, to out as a zstd-compressed tar.
+// ones the job used or wrote since Aged, with the output each such index
+// entry names, to out as a zstd-compressed tar.
 func Pack(dir, out string, since time.Time) (*Report, error) {
 	f, err := os.Create(out) //nolint:gosec // the caller's archive
 	if err != nil {
@@ -81,23 +83,53 @@ func Pack(dir, out string, since time.Time) (*Report, error) {
 	return r, nil
 }
 
+// cached is one entry of a cache directory.
+type cached struct {
+	name string
+	info fs.FileInfo
+}
+
 func pack(dir string, w io.Writer, since time.Time) (*Report, error) {
+	var all []cached
+	if err := entries(dir, func(name string, info fs.FileInfo) error {
+		all = append(all, cached{name, info})
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	// Go does not rewrite an output it puts again with the same content, so
+	// the output keeps its aged time while the index entry naming it is
+	// new: a test that reruns and reads the same variables or writes the
+	// same coverage profile as before writes such an entry. Packed without
+	// its output, the index entry makes the next job rerun the test.
+	keep := make(map[string]bool, len(all))
+	for _, e := range all {
+		if !e.info.ModTime().After(since) {
+			continue
+		}
+		keep[e.name] = true
+		named, err := output(dir, e)
+		if err != nil {
+			return nil, err
+		}
+		if named != "" {
+			keep[named] = true
+		}
+	}
 	zw, err := zstd.NewWriter(w)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrCache, err)
 	}
 	tw := tar.NewWriter(zw)
-	r := &Report{}
-	err = entries(dir, func(name string, info fs.FileInfo) error {
-		r.Entries++
-		if !info.ModTime().After(since) {
-			return nil
+	r := &Report{Entries: len(all)}
+	for _, e := range all {
+		if !keep[e.name] {
+			continue
 		}
 		r.Packed++
-		return add(tw, filepath.Join(dir, filepath.FromSlash(name)), name, info)
-	})
-	if err != nil {
-		return nil, err
+		if err := add(tw, filepath.Join(dir, filepath.FromSlash(e.name)), e.name, e.info); err != nil {
+			return nil, err
+		}
 	}
 	if err := tw.Close(); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrCache, err)
@@ -106,6 +138,33 @@ func pack(dir string, w io.Writer, since time.Time) (*Report, error) {
 		return nil, fmt.Errorf("%w: %w", ErrCache, err)
 	}
 	return r, nil
+}
+
+// indexEntry matches Go's index entry, the file <action>-a: the format
+// version, the action and output IDs in hex, and the output's size and
+// time.
+var indexEntry = regexp.MustCompile(`^v1 [0-9a-f]{64} ([0-9a-f]{64}) +[0-9]+ +[0-9]+\n$`)
+
+// indexSize is the size of Go's index entry.
+const indexSize = 175
+
+// output returns the slash name of the output file the index entry e of
+// the cache dir names, <output>-d in the directory of its first byte, or
+// "" when e is no index entry.
+func output(dir string, e cached) (string, error) {
+	if !strings.HasSuffix(e.name, "-a") || e.info.Size() != indexSize {
+		return "", nil
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(e.name))) //nolint:gosec // an entry of the caller's cache
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrCache, err)
+	}
+	m := indexEntry.FindSubmatch(raw)
+	if m == nil {
+		return "", nil
+	}
+	id := string(m[1])
+	return id[:2] + "/" + id + "-d", nil
 }
 
 func add(tw *tar.Writer, file, name string, info fs.FileInfo) error {

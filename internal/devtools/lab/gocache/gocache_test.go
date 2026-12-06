@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -102,6 +103,59 @@ func TestUnitAJobPacksTheEntriesItUsedOrWroteAfterAging(t *testing.T) {
 	}
 	if out, err := runGocache(t, gocache.Settings{}); err != nil || !strings.Contains(out, "unpack") {
 		t.Errorf("gocache alone = %q, %v; want its help", out, err)
+	}
+}
+
+// id is a 32-byte hash in hex, every byte b.
+func id(b byte) string {
+	return strings.Repeat(fmt.Sprintf("%02x", b), 32)
+}
+
+// index is Go's index entry, in the file <action>-a, naming the output
+// file <output>-d of size bytes.
+func index(output string, size int) string {
+	return fmt.Sprintf("v1 %s %s %20d %20d\n", id(0xee), output, size, now.UnixNano())
+}
+
+// A test that reruns and writes an output the cache holds already, such as
+// the same coverage profile, writes a new index entry naming that output
+// and leaves the output's time where age set it. The pack carries the
+// output with the entry, or the next job finds the entry, not its output,
+// and reruns the test.
+func TestUnitPackCarriesTheAgedOutputANewIndexEntryNames(t *testing.T) {
+	dir := t.TempDir()
+	written := id(0x1a)[:2] + "/" + id(0x1a) + "-a"
+	same := id(0x2b)[:2] + "/" + id(0x2b) + "-d"
+	aged := id(0x3c)[:2] + "/" + id(0x3c) + "-a"
+	other := id(0x4d)[:2] + "/" + id(0x4d) + "-d"
+	malformed := "5e/5e11-a"
+	writeEntry(t, dir, written, index(id(0x2b), 6))
+	writeEntry(t, dir, same, "output")
+	writeEntry(t, dir, aged, index(id(0x4d), 5))
+	writeEntry(t, dir, other, "other")
+	writeEntry(t, dir, malformed, strings.Repeat("x", len(index(id(0x4d), 5))))
+	since, n, err := gocache.Aged(dir, now)
+	if err != nil || n != 5 {
+		t.Fatalf("age: %d entries, %v", n, err)
+	}
+	for _, name := range []string{written, malformed} {
+		if err := os.Chtimes(filepath.Join(dir, filepath.FromSlash(name)), now, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	archive := filepath.Join(t.TempDir(), "go-cache.tar.zst")
+	r, err := gocache.Pack(dir, archive, since)
+	if err != nil || r.Packed != 3 || r.Entries != 5 {
+		t.Fatalf("pack = %+v, %v; want 3 of 5 packed", r, err)
+	}
+	into := t.TempDir()
+	if _, err := gocache.Unpack(into, []string{archive}, now); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]bool{written: true, same: true, malformed: true, aged: false, other: false} {
+		if _, err := os.Stat(filepath.Join(into, filepath.FromSlash(name))); (err == nil) != want {
+			t.Errorf("%s unpacked = %t, want %t", name, err == nil, want)
+		}
 	}
 }
 
@@ -240,8 +294,10 @@ func TestUnitPackFailsOnAnEntryItCannotRead(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("permissions do not stop this user's reads")
 	}
-	for _, name := range []string{"0a/0a11-a", "0a"} {
+	entry := id(0x1a)[:2] + "/" + id(0x1a) + "-a"
+	for _, name := range []string{"0a/0a11-a", "0a", entry} {
 		dir := cache(t)
+		writeEntry(t, dir, entry, index(id(0x2b), 6))
 		locked := filepath.Join(dir, filepath.FromSlash(name))
 		if err := os.Chmod(locked, 0); err != nil {
 			t.Fatal(err)

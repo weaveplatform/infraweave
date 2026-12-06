@@ -28,6 +28,11 @@ result and its coverage profile. A change to a Go file reruns every
 package whose test binary links it; a change to a file a test read reruns
 that package. Build-tagged and OS-suffixed files count as their package.
 The three systems run the same packages, `./...`, each on its own cache.
+A package that reruns can write an output the cache already holds,
+such as the same list of variables read or the same coverage profile, and
+Go leaves that output's time unchanged; `gocache pack` carries it with the
+new entry that names it, so the next pull request replays the package
+([`infraweave-lab gocache pack`](infraweave-lab.md#infraweave-lab-gocache-pack)).
 
 The cache keys an opened file by its size and modification time, not its
 content. CI therefore sets each checked-out file's modification time to

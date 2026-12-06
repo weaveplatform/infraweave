@@ -1095,9 +1095,14 @@ prints that time in RFC 3339. The `go-cache` action writes it to
 
 `gocache pack --directory <cache> --since <time> -o <archive>` writes the
 entries whose time is after `--since`, those the job used or wrote since
-`age`, to a zstd-compressed tar, and prints `Go cache: packed <n> of <m>
-entries, used or written since <time>, into <size> MB.` for the job
-summary.
+`age`, with the output each such index entry names, to a zstd-compressed
+tar, and prints `Go cache: packed <n> of <m> entries, used or written
+since <time>, into <size> MB.` for the job summary. Go does not rewrite
+an output it puts again with the same content, so its time stays where
+`age` set it: a test that reruns and reads the same variables, or writes
+the same coverage profile, as an earlier run writes a new index entry
+naming such an output. Packed alone, that entry would send the next job
+to an output `main`'s cache lacks, and the test would rerun.
 
 | Flag | Setting | Meaning |
 |---|---|---|

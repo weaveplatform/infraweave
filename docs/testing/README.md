@@ -111,7 +111,9 @@ program and runs it stats every main-module file the build reads, through
 `test/buildinputs`, so a change to the program runs it again though its
 test binary does not link the program. The test commands use only the
 flags the cache accepts: `-count=1` or `-shuffle` would turn it off for
-the whole run, so CI never shuffles.
+the whole run, so CI never shuffles. The cache `main` publishes holds the
+entries the landed run used or wrote and every output those entries name,
+so a package that reran there replays in the next pull request.
 
 **`infraweave-lab plan` decides the rest.** One selector reads the diff
 and prints one plan for what the cache cannot see: the feature files
@@ -267,8 +269,8 @@ skipped, into `selection-maps-<merge commit>`. The `coverage` job leaves
 the merged coverage as `coverage-baseline-<merge commit>`. A pull
 request's Actions cache is its own, so `unit`, `native`, `fips-unit` and
 the FIPS shards age the cache entries restored from `main` before their
-builds and pack the entries they used or wrote into
-`go-cache-<kind>-<system>-<arch>-<job>` at their end
+builds and pack the entries they used or wrote, with the outputs those
+entries name, into `go-cache-<kind>-<system>-<arch>-<job>` at their end
 ([`infraweave-lab gocache`](infraweave-lab.md#infraweave-lab-gocache)).
 
 On a push to `main`, `publish` finds the landed pull request's last
