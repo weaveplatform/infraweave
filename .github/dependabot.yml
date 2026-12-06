@@ -1,7 +1,7 @@
 # Every dependency tracks its latest release. Updates arrive daily, grouped
-# into one PR per ecosystem, majors included. Each PR waits for a maintainer
-# to add it to the merge queue, which merges it once the quality gate passes
-# on its merge commit.
+# into one PR per ecosystem, majors included. Each PR waits for a maintainer,
+# who merges it by squash once the quality gate passes on a branch up to
+# date with main.
 # https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
 version: 2
 updates:

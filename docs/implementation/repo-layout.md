@@ -80,10 +80,16 @@ infraweave/
 │   │   ├── openapibundle/         fragment bundler                                         ← internal/openapibundle
 │   │   ├── stubgen/               501 UnimplementedStrict generator                        ← internal/stubgen
 │   │   ├── dataview/              tiers.md from the docs/data registers                    ← internal/dataview
-│   │   ├── lab/                   infraweave-lab: suites, matrix; journal/ (deployment.json, result and
-│   │   │                          cleanup records) and evidence/ (redaction, private files, progress);
-│   │   │                          tunnel/, githubapp/, pki/, password/ (the VCS lab's tunnel, GitHub App,
-│   │   │                          TLS fixture and password hashes)
+│   │   ├── lab/                   infraweave-lab: run, up, verify and down over platform/'s Registry
+│   │   │                          (containers/, dockerservices/, kubecluster/, vcsplatform/) and scenario/,
+│   │   │                          the go test a suite run is; unit over perpackage/ and mtimes/; plan/ and
+│   │   │                          matrix, which select a change's tests; featuremap/, misses/ and drift/ (maps
+│   │   │                          check), the selection maps; baseline/, main's coverage baseline; gocache/,
+│   │   │                          Go's cache carried to main; changed/, the scheduled jobs' change check;
+│   │   │                          fipsgate/; journal/ (deployment.json, result and cleanup records) and
+│   │   │                          evidence/ (redaction, private files, progress); tunnel/, app/, pki/,
+│   │   │                          password/ (the VCS lab's tunnel, App setup, TLS fixture and password
+│   │   │                          hashes); bootstrap/ and onboard/, the cloud roots and lab tenants
 │   │   └── docscheck/             links, report headers, decision statuses, plan structure ← internal/docscheck
 │   ├── kernel/                    value types shared by domain APIs; parsing only, no I/O
 │   │   ├── ids.go                 ULID, Slug, UUID (Flows)
@@ -267,6 +273,8 @@ infraweave/
 │       ├── cloud/                 the cloud roots: the platform scenario, worker pools and the one-time roots
 │       │                          (landing zone, DNS, identities, objectstore-cloud's buckets, kek-cloud's keys)
 │       ├── dockerservices/        the dockerservices and kubecluster platforms' Docker services, Dex and k3s
+│       ├── lab/                   cloudlab.py, onboard.py and the managed cloud worker batches, until the
+│       │                          Go cloud platforms replace them (#1028)
 │       └── vcs/<provider>/        vcs-lab's repositories on every VCS provider (P12), seeded by
 │                                  seed.sh and swept by sweep.sh; local state, locked providers
 ├── web/console/                   the console: React and TypeScript, built by Vite into platform/httpkit/console/dist (P24c)
@@ -275,6 +283,7 @@ infraweave/
 │   ├── specref/                   fetch, generate, check, scaffold, inventory, parity, provider-parity
 │   ├── openapi-bundle/
 │   ├── infraweave-lab/            over internal/devtools/lab
+│   ├── jobtimings/                each job's queue and run time in a workflow run's summary
 │   ├── stubgen/
 │   └── dataview/
 ├── deploy/                        decision 0020's packaging and reference deployments (P27)

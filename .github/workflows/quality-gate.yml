@@ -372,8 +372,6 @@ jobs:
             ${{ runner.temp }}/lab
           retention-days: 7
 
-      # cover/accept also holds the partition's cucumber.json, which the
-      # parity job reads.
       - name: Record tested revision
         if: always()
         shell: bash
@@ -396,6 +394,8 @@ jobs:
           path: ${{ runner.temp }}/validation/revision.json
           retention-days: 7
 
+      # cover/accept also holds the partition's cucumber.json, which the
+      # parity job reads.
       - name: Upload acceptance coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

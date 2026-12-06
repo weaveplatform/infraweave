@@ -79,8 +79,8 @@ var Platforms = []Platform{
 }
 
 // RunnerLocal reports whether the platform runs entirely on the CI runner.
-// Only such a suite may run on a pull request or in the merge queue; every
-// other one needs outside infrastructure and runs on its own cadence.
+// Only such a suite may run on a pull request; every other one needs
+// outside infrastructure and runs on its own cadence.
 func (p Platform) RunnerLocal() bool {
 	return p == PlatformContainers || p == PlatformDockerServices || p == PlatformKubeCluster
 }

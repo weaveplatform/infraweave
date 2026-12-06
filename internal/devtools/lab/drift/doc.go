@@ -1,9 +1,10 @@
-// Package drift is infraweave-lab maps check, the nightly check that the
-// selection maps keep up with main.
+// Package drift is infraweave-lab maps check, the check that the
+// selection maps keep up with main, which publish runs after each push.
 //
-// The plan selects a pull request's tests from the maps the merge queue
-// records, so maps that stop being published, or that leave out a package
-// or feature, make the plan select too little without failing. Check
+// The plan selects a pull request's tests from the maps publish takes from
+// the landed pull request's run, so maps that stop being published, or
+// that leave out a package or feature, make the plan select too little
+// without failing. Check
 // takes the newest maps of HEAD or its first parents, or a directory of
 // them, and reports how much older their commit is than HEAD, each
 // package of HEAD with TestUnit or native TestAcc tests that reads.json

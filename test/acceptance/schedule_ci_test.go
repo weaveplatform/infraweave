@@ -1,6 +1,7 @@
 package acceptance
 
 import (
+	"io/fs"
 	"slices"
 	"strings"
 	"testing"
@@ -117,4 +118,49 @@ func TestUnitVendorsUpstreamRunsOnlyWhenAReleaseIndexChanged(t *testing.T) {
 		vendors.Jobs["changed"].Outputs["run"] != "${{ github.event_name != 'schedule' || steps.fetch.outcome != 'success' || steps.changed.outputs.run == 'true' }}" {
 		t.Errorf("the contract runs without the change check, or skips a dispatch or an unfetchable index: needs %v, if %q", contract.Needs, contract.If)
 	}
+}
+
+// A schedule runs only what pull requests never run: a workflow that runs
+// on the pull requests that touch it reruns unchanged code on a schedule.
+func TestUnitNoScheduleRerunsAPullRequestsWorkflow(t *testing.T) {
+	workflows := repofiles.FS(t, ".github/workflows")
+	names, err := fs.Glob(workflows, "*.yml")
+	if err != nil || len(names) == 0 {
+		t.Fatalf("workflows %v: %v", names, err)
+	}
+	for _, name := range names {
+		raw, err := fs.ReadFile(workflows, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var w struct {
+			On yaml.Node `yaml:"on"`
+		}
+		if err := yaml.Unmarshal(raw, &w); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if events := triggers(w.On); events["pull_request"] && events["schedule"] {
+			t.Errorf("%s runs on pull requests and on a schedule", name)
+		}
+	}
+}
+
+// triggers are the events of a workflow's on, which names one event, lists
+// several or maps each to its settings.
+func triggers(on yaml.Node) map[string]bool {
+	events := map[string]bool{}
+	switch on.Kind {
+	case yaml.ScalarNode:
+		events[on.Value] = true
+	case yaml.SequenceNode:
+		for _, e := range on.Content {
+			events[e.Value] = true
+		}
+	case yaml.MappingNode:
+		for i := 0; i < len(on.Content); i += 2 {
+			events[on.Content[i].Value] = true
+		}
+	case yaml.DocumentNode, yaml.AliasNode:
+	}
+	return events
 }
