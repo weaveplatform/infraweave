@@ -211,6 +211,14 @@ func DockerTags(tags []string) []string {
 	return out
 }
 
+// launchersBound bounds the one-time Linux builds and runner image pull
+// that every @docker scenario of the test binary shares. They run apart
+// from the first caller's deadline: a capture replay gives its scenarios
+// three minutes, and a cold build on a busy runner can take longer, so
+// the first caller's deadline would kill the build and fail every later
+// scenario with the error it left.
+const launchersBound = 15 * time.Minute
+
 // Launchers returns what a @docker scenario's launchers need, building it
 // into buildDir from the module on first use. Close retains the shared
 // immutable image cache for other suites.
@@ -221,7 +229,9 @@ func (s *Suite) Launchers(ctx context.Context) (*Launchers, error) {
 			s.launchErr = fmt.Errorf("repository root: %w", err)
 			return
 		}
-		s.launchErr = s.launchers.prepare(ctx, root, buildDir)
+		prepare, cancel := context.WithTimeout(context.WithoutCancel(ctx), launchersBound)
+		defer cancel()
+		s.launchErr = s.launchers.prepare(prepare, root, buildDir)
 		s.Deps.OnClose(s.launchers.Close)
 		if s.launchErr == nil && s.Stress.CPUs > 0 {
 			s.launchers.capRuns(ctx, s.Stress.CPUs)
