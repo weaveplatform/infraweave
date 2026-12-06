@@ -2,12 +2,16 @@
 
 The repositories that decision 0016's scheduled `vcs-lab` job
 (`.github/workflows/vcs-lab.yml`) runs against, as one Terraform root per
-VCS provider. Each run applies its provider's root, runs that provider's
-`TestE2E<Provider>Lab`, then its `@vcs-lab` source, webhook and feedback
-scenarios in that order, and destroys the root, pass or fail. Each source,
-webhook and feedback batch also provisions and destroys its backing services
-through [the shared Terraform services root](../lab/README.md). Nothing here
-is part of infraweave or its reference deployments.
+VCS provider. `infraweave-lab run vcs --provider <provider>` applies its
+provider's root, runs that provider's `TestE2E<Provider>Lab`, then its
+`@vcs-lab` sources, webhooks and feedback features in that order, and
+destroys the root, pass or fail. Each feature runs on a Docker services
+deployment of its own, which [the shared Terraform services
+root](../dockerservices/) provisions and destroys.
+[vcs-providers.md](../../../docs/testing/vcs-providers.md) and
+[infraweave-lab.md](../../../docs/testing/infraweave-lab.md#the-vcs-platform)
+describe the run. Nothing here is part of infraweave or its reference
+deployments.
 
 | Root | Creates |
 |---|---|
@@ -31,9 +35,11 @@ the first:
 - **Bitbucket Cloud, Azure DevOps:** these mint no narrower token, so a
   run borrows the integration's, which reaches both.
 
-Before applying, the job runs `sweep.sh`. It deletes any lab repository
-more than a day old that a run whose destroy never ran left behind,
-reading the age from the name.
+Each root's `owner.tf` records the run's owner, `iw-lab-` and a unique
+suffix, in its state: the run destroys a root only once its state names
+the run's owner. Before applying, the run sweeps a hosted provider's lab
+repositories more than a day old that a run whose destroy never ran left
+behind, reading the age from the name.
 
 ## The lab accounts
 
@@ -51,9 +57,9 @@ repositories.
     organization's repositories; the lab holds nothing else for it to
     reach.
 - **GitLab:** nothing. GitLab.com offers group and project access tokens
-  only on paid tiers, so the job starts GitLab Community Edition
-  (`start-gitlab.sh`), which offers them on every tier, and makes its
-  administrator's token and HTTPS certificate for each run.
+  only on paid tiers, so the run starts GitLab Community Edition, which
+  offers them on every tier, and makes its administrator's token and
+  HTTPS certificate.
 - **Bitbucket Cloud:** a workspace with a project, and an Atlassian
   account's API token with repository admin/delete/read/write and pull request
   read/write scopes on it. Repository hooks also require
@@ -65,8 +71,7 @@ repositories.
   Administrators have both by default. See Microsoft's
   [service-hook permissions guidance](https://learn.microsoft.com/en-us/azure/devops/service-hooks/overview?view=azure-devops#q-what-permissions-do-i-need-to-set-up-a-subscription).
 - **Bitbucket Data Center:** a licence; a developer licence will do. The
-  job makes the system administrator's password and the HTTPS certificate
-  for each run.
+  run makes the system administrator's password and the HTTPS certificate.
 
 ## Secrets
 
@@ -133,8 +138,11 @@ retained private journal remain the recovery contract.
 They are the `vcs-lab` environment's secrets, set with
 `gh secret set --env vcs-lab`. Give the environment a deployment branch
 rule that admits only `main`. A provider with any of its secrets unset
-is skipped: its job passes having run nothing, and the run's summary
-names the secrets it lacks.
+fails, naming the secrets it lacks; Bitbucket Data Center alone, which
+the suite file lists as optional, is skipped without its licence, and
+the run's summary reports it skipped, never passed. Each provider's
+package declares the secrets it reads, and
+`TestUnitTheVCSLabMatrixIsTheRegistry` holds `vcs-lab.yml` to them.
 
 | Provider | Secret | What it holds |
 |---|---|---|
@@ -151,7 +159,7 @@ names the secrets it lacks.
 
 ### Verification phases and cleanup
 
-The workflow opens one checksum-pinned, account-free cloudflared quick tunnel
+The run opens one checksum-pinned, account-free cloudflared quick tunnel
 before a hosted provider's servers start. Its temporary URL is their public
 origin; only the canonical POST webhook path is forwarded to the current
 scenario. GitLab CE and licensed Bitbucket Data Center instead reach that
@@ -186,20 +194,23 @@ logical named context, so the lab asserts the latest context's owner and result,
 never an older successful history row or a fabricated one-row-per-run guarantee.
 GitHub reads filter the current App and reject duplicate owned check resources.
 
-Only missing configured secrets, the absent optional Data Center licence, and a
-fully joined tunnel startup failure are skips, with an explicit summary reason.
-Configured authentication, permissions, native assertions and cleanup failures
-fail and use the existing provider-issue reporting. An established tunnel's
-unexpected exit also fails. A fresh private session has a random identity and
-complete readiness/stop/result receipts: cleanup asks the owning `infraweave-lab
-tunnel run` to stop its actual child, then checks the terminal result written after both process
-and stream-reader joins. It never signals a persisted PID or adopts stale files.
+Only the absent optional Data Center licence is a skip, with an explicit
+summary reason. A missing secret, a tunnel that does not open, and
+authentication, permission, native assertion and cleanup failures fail
+and use the provider-issue reporting. An established tunnel's unexpected
+exit also fails. A fresh private session has a random identity and
+complete readiness/stop/result receipts: cleanup asks the run's tunnel to
+stop its actual child, then checks the terminal result written after both
+process and stream-reader joins. It never signals a persisted PID or
+adopts stale files.
 
 After each scenario the hook is removed, or the permanent App hook is restored
 to its attested parking baseline. Independent cleanup deadlines bound Terraform
-and App restoration. Workflow `always()` steps retry owned App cleanup, detach
-repository hooks, destroy the disposable repositories and close the run's
-tunnel/local containers even after failure. Variable files, local Terraform
+and App restoration. On every exit the run restores the App's hook from the
+scenarios' journals, detaches repository hooks a failed scenario left,
+destroys the disposable repositories, reads back that none remains and
+closes its tunnel and local container; `infraweave-lab down` resumes that
+cleanup from the run's journals after a cancelled job. Variable files, local Terraform
 state, captured tool diagnostics and cleanup journals are private; no secret or
 masked secret is copied into an App PATCH or public failure message.
 
@@ -208,58 +219,26 @@ In that case the code PR references the ticket rather than closing it: a new
 successful main lab run on every configured provider is still required evidence,
 and the earlier source-only run does not satisfy these webhook/feedback proofs.
 
-### Manual source contract
+### Running a provider locally
 
 State is local and ignored, and the provider lock files are committed.
-Each root reads its provider's credentials as the comment in its
-`versions.tf` says; the GitHub root reads its token from `TF_VAR_token`.
-`seed.sh` reads `SEED_USER` and `SEED_TOKEN`.
+GitLab needs only Docker:
 
 ```sh
-image=$(sed -nE 's/^[[:space:]]*ImageGitLabCE = "([^"]+)"/\1/p' test/acceptance/images.go)
-test/terraform/vcs/start-gitlab.sh "$image" /tmp/gitlab-lab
-set -a; . /tmp/gitlab-lab/env; set +a
-cd test/terraform/vcs/gitlab
-terraform init
-terraform apply -var suffix="$(date +%s)-local"
+GOWORK=off go run ./tools/infraweave-lab run vcs --provider gitlab \
+  --directory /tmp/gitlab-lab
 ```
 
-Then set the tests' variables from `terraform output`. Each output's
-description names its variable.
-
-```sh
-INFRAWEAVE_TEST_VCS_HOST=… INFRAWEAVE_TEST_VCS_TOKEN=… … \
-  go test -run '^TestE2EGitLabLab$' ./internal/vcs/internal/adapters/gitlab
-terraform destroy -var suffix=…
-docker rm -f gitlab
-```
-
-The `@vcs-lab` scenarios run against the applied root through the `vcs`
-platform. Write the VCS lab file the workflow writes: the public origin
-(`publicUrl`), the delivery listener (`webhookListen`), a private
-hook-journal directory (`hookJournals`) and the absolute Terraform root
-(`terraformRoot`), with `github` holding the App's readiness and parked URL
-for GitHub. Then run **one provider and one feature per run**, each in a new
-directory:
-
-```sh
-for topic in sources webhooks feedback; do
-  go run ./tools/infraweave-lab run vcs --vcs /tmp/gitlab-lab/vcs-lab.json \
-    --features "features/vcs/${topic}.feature" --tags @lab:gitlab \
-    --directory "/tmp/gitlab-lab/run-${topic}" || exit 1
-done
-```
-
-The generic combined lab corpus is not the manual recipe: the harness runs
-scenarios concurrently and in randomized order. Combining these features can
-race the single hook listener and run source-history assertions after mutations.
-For a local container, `LAB_GITLAB_CONTAINER` and `LAB_GITLAB_PORT` optionally
-name its run-owned container and host port; CI keeps the default name/port.
-`LAB_CA_BUNDLE` can explicitly select the host trust bundle; on macOS use
-`/etc/ssl/cert.pem`. The script refuses an unreadable bundle before creating
-resources, with the existing Linux bundle remaining the default. On
-Docker Desktop, a direct webhook URL uses `host.docker.internal` to reach the
-host's webhook-only listener; Linux runners use their Docker bridge gateway.
+A hosted provider needs its `LAB_*` variables, the ones `vcs-lab.yml`
+sets from the environment's secrets, and a Linux runner: the pinned
+cloudflared is a Linux build. `--tags` narrows the features' scenarios,
+which run on their own deployments in the order the platform sets. The
+run directory keeps the provider root's stage in `provider/terraform`
+and each feature's records in its own directory;
+`infraweave-lab down --directory /tmp/gitlab-lab` removes what an
+interrupted run left. `LAB_CA_BUNDLE` can select the host trust bundle
+that a container's CA joins; on macOS the platform reads
+`/etc/ssl/cert.pem`.
 
 `make labs-vcs` validates every root against its lock file;
 `make labs-cloud` does the same for `test/terraform/cloud`.

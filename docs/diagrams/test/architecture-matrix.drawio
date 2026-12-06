@@ -1,6 +1,6 @@
 <mxfile host="localhost">
   <diagram id="test-architecture-matrix" name="Test architecture">
-    <mxGraphModel dx="2969" dy="1566" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1760" pageHeight="1440" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="3463" dy="1827" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1760" pageHeight="1440" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -181,7 +181,7 @@
         <mxCell id="t30i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLXdvcmtmbG93IgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiM5NGEzYjgiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cmVjdCB3aWR0aD0iOCIgaGVpZ2h0PSI4IiB4PSIzIiB5PSIzIiByeD0iMiIgLz4KICA8cGF0aCBkPSJNNyAxMXY0YTIgMiAwIDAgMCAyIDJoNCIgLz4KICA8cmVjdCB3aWR0aD0iOCIgaGVpZ2h0PSI4IiB4PSIxMyIgeT0iMTMiIHJ4PSIyIiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="26" width="26" x="252" y="634" as="geometry" />
         </mxCell>
-        <mxCell id="t31" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#1d263b;strokeColor=#60a5fa;spacingLeft=44;" value="&lt;b&gt;infraweave-lab run vcs&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;--provider github | gitlab |&lt;br&gt;bitbucketcloud | bitbucketdc |&lt;br&gt;azuredevops&lt;/font&gt;" vertex="1">
+        <mxCell id="t31" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#1d263b;strokeColor=#60a5fa;spacingLeft=44;" value="&lt;b&gt;infraweave-lab run vcs&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;--provider github | gitlab |&lt;br&gt;bitbucket-cloud | bitbucket-dc |&lt;br&gt;azure-devops&lt;/font&gt;" vertex="1">
           <mxGeometry height="112" width="240" x="550" y="622" as="geometry" />
         </mxCell>
         <mxCell id="t31i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLXRlcm1pbmFsIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiM2MGE1ZmEiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cG9seWxpbmUgcG9pbnRzPSI0IDE3IDEwIDExIDQgNSIgLz4KICA8bGluZSB4MT0iMTIiIHgyPSIyMCIgeTE9IjE5IiB5Mj0iMTkiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
