@@ -471,6 +471,17 @@ data "aws_iam_policy_document" "network" {
     }
   }
 
+  # DisassociateAddress authorizes against the network interface as well as
+  # the address, and a NAT gateway's interface is AWS-managed and untagged,
+  # so the owner tag above holds for the address alone. Destroying a NAT
+  # gateway's address disassociates it first.
+  # ref: https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonec2.html
+  statement {
+    sid       = "DisassociateFromInterfaces"
+    actions   = ["ec2:DisassociateAddress"]
+    resources = ["arn:${local.partition}:ec2:${var.region}:${local.account}:network-interface/*"]
+  }
+
   # Tags arrive with the create call, or later on a resource that already
   # carries the owner tag; tagging anything else would let a stage adopt it.
   statement {
