@@ -31,9 +31,11 @@ The three systems run the same packages, `./...`, each on its own cache.
 
 The cache keys an opened file by its size and modification time, not its
 content. CI therefore sets each checked-out file's modification time to
-the time of the last commit that changed it before `make test` runs, with
+a time derived from its content before `make test` runs, with
 `infraweave-lab mtimes`; with the checkout's own times, every test that
-opens a file would run again. It sets every directory, `.git` included,
+opens a file would run again, and with a commit's time, every test that
+opens a file a merge changed would run again on the pull requests after
+it, since a squash merge commits the same content at another time. It sets every directory, `.git` included,
 to one fixed time, so a test that lists a directory, as the test-name and
 documentation checks list the root, runs again only when the entries it
 lists change. Git moves `.git`'s time whenever it takes its index lock,

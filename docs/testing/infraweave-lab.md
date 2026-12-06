@@ -231,7 +231,7 @@ the next `down` can finish it; a second `down` verifies absence again.
 | [`password hash`](#infraweave-lab-password-hash) | hashes a password | no | no | no |
 | [`bootstrap`](#infraweave-lab-bootstrap) | applies a one-time cloud root and writes its secrets | the root, after you confirm | no | AWS, the root's cloud and GitHub |
 | [`fips-gate`](#infraweave-lab-fips-gate) | records each FIPS shard's receipt and requires every selected shard to pass | no | no | no |
-| [`mtimes`](#infraweave-lab-mtimes) | sets each tracked file's modification time to its last commit's time, and every directory's to one fixed time | no | no | no |
+| [`mtimes`](#infraweave-lab-mtimes) | sets each tracked file's modification time to a time derived from its content, and every directory's to one fixed time | no | no | no |
 | [`changed`](#infraweave-lab-changed) | decides whether a scheduled job has something to run, because something it covers changed since its last pass | no | no | `gh`, for the job's runs and the maps |
 | [`baseline merge`](#infraweave-lab-baseline-merge) | merges a run's coverage with `main`'s coverage baseline | no | no | no |
 | [`baseline fetch`](#infraweave-lab-baseline-fetch) | downloads the coverage baseline `main` published for a commit | no | no | `gh`, for the baseline |
@@ -870,14 +870,17 @@ seconds and attempt. Give the booleans as `--unit=<value>`.
 
 ### `infraweave-lab mtimes`
 
-Sets every file tracked in the repository holding the working directory
-to the committer time of the newest commit reachable from `HEAD` that
-changed it, then every directory holding one, the root and every
-directory directly in it to one fixed time, 2000-01-01. Go's test cache keys
-a file a test opens by its size and modification time, and a directory a
-test lists by its own stat and its entries' names and stats; a checkout
-stamps every file with the time it wrote it, so without this a test that
-opens a file runs again in every checkout. The fixed directory time keys
+Sets every file of `HEAD`'s tree in the repository holding the working
+directory to a time derived from its content, then every directory
+holding one, the root and every directory directly in it to one fixed
+time, 2000-01-01. Go's test cache keys a file a test opens by its size and
+modification time, and a directory a test lists by its own stat and its
+entries' names and stats; a checkout stamps every file with the time it
+wrote it, so without this a test that opens a file runs again in every
+checkout. A time taken from content is the same in every checkout that
+holds the content, a pull request's run and its squash merge on `main`
+alike, where a commit's time would differ and rerun, on every pull request
+after a merge, each test that opens a file the merge changed. The fixed directory time keys
 a listing on what the directory holds, so a change below it reaches only
 the tests that read the changed file. The root's directories are entries
 of every listing of the root, and their times move without a tracked file
@@ -886,19 +889,22 @@ status` of `go build`'s version stamping does, and a run's outputs move
 `cover`'s and `bin`'s. `unit` restamps them before its tests, and its
 tests' and the native suite's git commands run with
 `GIT_OPTIONAL_LOCKS=0`, which takes no lock for an optional index
-refresh. CI runs `mtimes` after a checkout with the full history
-(`fetch-depth: 0`) and before `make test`.
+refresh. CI runs `mtimes` after the checkout, which needs no history,
+and before `make test`.
 
-It runs `git rev-parse --is-shallow-repository`, `git ls-files -z`,
-`git diff --no-renames --name-only -z HEAD` and one `git log --no-renames
---name-only -z --format=%x00%ct HEAD`, the first commit that lists a path
-giving its time. It refuses a shallow repository, whose boundary commit
-would stamp every file alike. A path missing from the working tree, a
-symbolic link, a file that differs from `HEAD` and one no commit changed
-keep their times: stamped with an older commit's time, an edit of the
-same size would replay a stale cached result. It changes times alone,
-never content, takes no flag and prints `mtimes: set <n> files to their
-last commit's time and <m> directories to 2000-01-01`.
+It runs `git ls-tree -r -z --full-tree HEAD` and `git diff --no-renames
+--name-only -z HEAD`. A file's time is 1980-01-01 plus the first 60 bits
+of its object ID, as 100-nanosecond ticks, modulo the ticks before
+2000-01-01: in the past, as Go refuses to cache a test that opened a file
+modified in its last two seconds, and on a tick NTFS stores exactly. Two
+contents of one file that share both a size and a time replay each
+other's results; with about 6.3e15 ticks that is a chance of about one in
+6e15. A path missing from the working tree, a symbolic link, a file that
+differs from `HEAD` and one `HEAD` does not hold keep their times: stamped
+with `HEAD`'s content's time, an edit of the same size would replay a
+stale cached result. It changes times alone, never content, takes no flag
+and prints `mtimes: set <n> files to their content's time and <m>
+directories to 2000-01-01`.
 
 ### `infraweave-lab changed`
 

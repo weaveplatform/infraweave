@@ -11,7 +11,8 @@
 // from the test process, each main-module file they compile or embed and
 // the main module's go.mod and go.sum, so the test log records them and
 // a change to any of them runs the test again. A stat records the file's
-// size and modification time, which CI sets to the last commit's time.
+// size and modification time, which CI sets to a time derived from the
+// file's content.
 //
 // # Input and output
 //
