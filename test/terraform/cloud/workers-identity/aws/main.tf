@@ -432,6 +432,9 @@ data "aws_iam_policy_document" "network" {
       "ec2:UpdateSecurityGroupRuleDescriptionsEgress",
       "ec2:CreateVpcEndpoint",
       "ec2:ModifyVpcEndpoint",
+      # CreateLoadBalancer checks the caller for this before it attaches
+      # the load balancer's security groups to its interfaces.
+      "ec2:ValidateSecurityGroupQuotasForInterface",
     ]
     resources = ["*"]
     condition {
@@ -452,7 +455,6 @@ data "aws_iam_policy_document" "network" {
       "ec2:DisassociateRouteTable",
       "ec2:DeleteRouteTable",
       "ec2:DeleteNatGateway",
-      "ec2:DisassociateAddress",
       "ec2:ReleaseAddress",
       "ec2:DeleteSecurityGroup",
       "ec2:DeleteVpcEndpoints",
@@ -471,15 +473,20 @@ data "aws_iam_policy_document" "network" {
     }
   }
 
-  # DisassociateAddress authorizes against the network interface as well as
-  # the address, and a NAT gateway's interface is AWS-managed and untagged,
-  # so the owner tag above holds for the address alone. Destroying a NAT
-  # gateway's address disassociates it first.
+  # Destroying a NAT gateway's address disassociates it by association ID
+  # first, and AWS authorizes that call against "*": neither the owner tag
+  # nor an address or interface ARN can scope it. Releasing the address
+  # still needs the owner tag above.
   # ref: https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonec2.html
   statement {
-    sid       = "DisassociateFromInterfaces"
+    sid       = "DisassociateAddresses"
     actions   = ["ec2:DisassociateAddress"]
-    resources = ["arn:${local.partition}:ec2:${var.region}:${local.account}:network-interface/*"]
+    resources = ["*"]
+    condition {
+      test     = local.region.test
+      variable = local.region.variable
+      values   = local.region.values
+    }
   }
 
   # Tags arrive with the create call, or later on a resource that already
