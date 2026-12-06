@@ -137,21 +137,39 @@ build:
 LAB = $(if $(filter 1,$(FIPS)),env -u GOFIPS140 -u GODEBUG )$(GO) run ./tools/infraweave-lab
 LAB_FIPS = $(if $(filter 1,$(FIPS)),--fips)
 
-## accept: the acceptance suites through infraweave-lab run: make accept PARTITION=<suite> runs one suite of test/lab/suites (core, identity, scim-compliance, policies on Terraform-owned Docker services, ...); with no PARTITION, every pull request partition, each into cover/accept-<partition> with their cucumber.json joined in cover/accept, then native into cover/native (INFRAWEAVE_ACCEPT_TAGS='@a or (@b and not @c)' narrows a run with Cucumber's or, and, not and parentheses, and fails when it selects no scenario)
+## accept: the acceptance suites through infraweave-lab run: make accept PARTITION=<suite> runs one suite of test/lab/suites (core, identity, scim-compliance, policies on Terraform-owned Docker services, ...) in full; with no PARTITION, the pull request partitions' features infraweave-lab plan selects for the working tree against origin/main, as a pull request's accept jobs run them, each partition into cover/accept-<partition> with their cucumber.json joined in cover/accept, then native, on Go's test cache, into cover/native; ALL=1 runs every partition in full and native with the cache off and shuffled, as make gate does (INFRAWEAVE_ACCEPT_TAGS='@a or (@b and not @c)' narrows a run with Cucumber's or, and, not and parentheses, and fails when it selects no scenario)
+# The plan goes to cover/plan.json; infraweave-lab plan --format text
+# prints its reasons for a reader. Without gh, or with no maps of main
+# published, the plan selects everything under rule maps, so a local run
+# never runs less than a pull request's would.
+# ref: docs/testing/README.md
 accept:
-	@rm -rf $(COVER_DIR)/accept $(COVER_DIR)/accept-*
+	@rm -rf $(COVER_DIR)/accept $(COVER_DIR)/accept-* $(COVER_DIR)/plan.json
 ifneq ($(strip $(PARTITION)),)
 	$(LAB) run $(PARTITION) $(LAB_FIPS)
 else
 	@set -euo pipefail; \
-	partitions=$$($(LAB) matrix | jq -r '.include[].partition'); \
-	for p in $$partitions; do \
-		$(LAB) run "$$p" $(LAB_FIPS); \
+	plan=; \
+	if [ "$(ALL)" != 1 ]; then \
+		mkdir -p $(COVER_DIR); \
+		$(LAB) plan > $(COVER_DIR)/plan.json; \
+		plan=$(COVER_DIR)/plan.json; \
+		jq -r 'if .everything then "make accept: the plan selects everything, under rule \(.everything.rule): \(.everything.detail)" \
+			else "make accept: the plan selects \([.features.partitions[].entries[]] | length) features" end' "$$plan"; \
+	fi; \
+	for p in $$($(LAB) matrix $${plan:+--plan "$$plan"} | jq -r '.include[].partition'); do \
+		$(LAB) run "$$p" $(LAB_FIPS) $${plan:+--plan "$$plan"}; \
 		mv $(COVER_DIR)/accept $(COVER_DIR)/accept-$$p; \
 	done; \
 	mkdir -p $(COVER_DIR)/accept; \
-	jq -s add $(COVER_DIR)/accept-*/cucumber.json > $(COVER_DIR)/accept/cucumber.json
-	$(LAB) run native $(LAB_FIPS)
+	shopt -s nullglob; \
+	reports=($(COVER_DIR)/accept-*/cucumber.json); \
+	if [ $${#reports[@]} -eq 0 ]; then \
+		echo '[]' > $(COVER_DIR)/accept/cucumber.json; \
+	else \
+		jq -s add "$${reports[@]}" > $(COVER_DIR)/accept/cucumber.json; \
+	fi
+	$(LAB) run native $(LAB_FIPS)$(if $(filter 1,$(ALL)), --all)
 endif
 
 ## accept-native: every non-feature TestAcc, including captures and real PostgreSQL contracts, through infraweave-lab run native

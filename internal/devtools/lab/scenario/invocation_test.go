@@ -90,6 +90,7 @@ func TestUnitBuildMatchesTheGoldenCommands(t *testing.T) {
 		{"workers-aws", scenario.Options{Suite: suiteNamed(t, "workers-aws"), Manifest: manifest, FIPS: true}},
 		{"native", scenario.Options{Suite: suiteNamed(t, "native")}},
 		{"native-fips", scenario.Options{Suite: suiteNamed(t, "native"), FIPS: true}},
+		{"native-all", scenario.Options{Suite: suiteNamed(t, "native"), All: true}},
 	} {
 		t.Run(tc.golden, func(t *testing.T) {
 			tc.o.Root, tc.o.Directory = root, directory
@@ -142,6 +143,7 @@ func TestUnitBuildRefusesWhatASuiteCannotRun(t *testing.T) {
 		"the packages suite on a lab":       {Suite: suiteNamed(t, "native"), Platform: suite.PlatformDockerServices},
 		"a manifest for the packages suite": {Suite: suiteNamed(t, "native"), Manifest: "/run/acceptance.json"},
 		"a feature record of packages":      {Suite: suiteNamed(t, "native"), RecordFeatures: true},
+		"all for a features suite":          {Suite: suiteNamed(t, "core"), All: true},
 		"a feature record on a lab": {
 			Suite: suiteNamed(t, "core"), Platform: suite.PlatformDockerServices, Manifest: "/run/acceptance.json", RecordFeatures: true,
 		},

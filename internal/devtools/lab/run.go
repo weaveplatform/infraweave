@@ -46,6 +46,9 @@ type RunSettings struct {
 	// RecordFeatures records each feature's coverage apart and writes the
 	// run's feature map, features.json, into the run directory.
 	RecordFeatures bool `mapstructure:"record-features"`
+	// All runs the native suite with Go's test cache off and its tests
+	// shuffled.
+	All bool `mapstructure:"all"`
 	// Root is the Terraform root the dockerservices and kubecluster
 	// platforms apply; a relative path is relative to the repository, and
 	// empty is dockerservices.DefaultRoot.
@@ -131,7 +134,9 @@ func newRun(t tools) *cobra.Command {
 			"selected prints \"nothing selected\" and exits 0; the native suite always runs.\n" +
 			"--record-features gives each feature its own GOCOVERDIR, writes the feature map,\n" +
 			"features.json, into the run directory, and keeps each feature's GOCOVERDIR below\n" +
-			"cover/accept for the coverage baseline.\n\n" +
+			"cover/accept for the coverage baseline.\n" +
+			"--all runs the native suite with Go's test cache off and its tests shuffled, as\n" +
+			"make accept ALL=1 and make gate do; a features suite always runs uncached.\n\n" +
 			"A features run passes only when at least one scenario ran and every step passed,\n" +
 			"so a skipped or undefined step fails it. The run directory receives the platform's\n" +
 			"records, evidence/acceptance.log and result.json, which run also prints to\n" +
@@ -199,11 +204,17 @@ func newRun(t tools) *cobra.Command {
 		"When: to run only what a change selects.")
 	cmd.Flags().Bool("record-features", false, "")
 	setting("record-features", "Give each feature its own GOCOVERDIR and write features.json, the feature map,\n"+
-		"into the run directory, then merge the coverage into cover/accept.\n"+
+		"into the run directory; the GOCOVERDIRs stay below cover/accept.\n"+
 		"Values: true or false. A working tree with uncommitted changes is refused,\n"+
 		"because the map is keyed by the commit.\n"+
 		"Default: false.\n"+
-		"When: on merge-queue and main runs that refresh the selection maps.")
+		"When: in every pull request's accept jobs, whose maps the next plans read.")
+	cmd.Flags().Bool("all", false, "")
+	setting("all", "Turn Go's test cache off and shuffle the native suite's tests: -count=1\n"+
+		"-shuffle=on. A features suite always runs uncached, so it refuses --all.\n"+
+		"Values: true or false.\n"+
+		"Default: false: the cache replays every unchanged package.\n"+
+		"When: in a local full run, as make accept ALL=1 and make gate do; never in CI.")
 	cmd.Flags().Bool("fips", false, "Build and run under the certified FIPS 140-3 module: GOFIPS140=certified\n"+
 		"and GODEBUG=fips140=only, as the Makefile's FIPS=1 sets.\n"+
 		"Values: true or false.\n"+
@@ -230,7 +241,7 @@ func (t tools) run(cmd *cobra.Command, name string) error {
 	}
 	o := scenario.Options{
 		Suite: s, Platform: suite.Platform(c.Run.Platform), Tags: c.Run.Tags, Features: c.Run.Features,
-		FIPS: c.FIPS, Stress: c.Run.Stress, Environ: t.environ(), RecordFeatures: c.Run.RecordFeatures,
+		FIPS: c.FIPS, Stress: c.Run.Stress, Environ: t.environ(), RecordFeatures: c.Run.RecordFeatures, All: c.Run.All,
 	}
 	if o.Platform == "" {
 		o.Platform = s.Platform

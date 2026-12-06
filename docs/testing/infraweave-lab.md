@@ -402,6 +402,7 @@ only when every scenario came from the list.
 | `--directory` | `run.directory` | new or empty run directory; default `test/acceptance/out/lab/<suite>`, emptied |
 | `--plan` | `run.plan` | plan file whose selection the suite runs; a suite the plan selects nothing for prints `nothing selected` and exits 0 |
 | `--record-features` | `run.record-features` | give each feature its own GOCOVERDIR and write `features.json` beside `result.json`; refuses a working tree with uncommitted changes |
+| `--all` | `run.all` | the native suite with Go's test cache off and its tests shuffled, `-count=1 -shuffle=on`, as `make accept ALL=1` and `make gate` run it; a features suite, which always runs uncached, refuses it; never in CI |
 | `--fips` | `fips` | build with `GOFIPS140=certified` and run with `GODEBUG=fips140=only`, as `FIPS=1` |
 | `--root`, `--terraform`, `--docker` | `run.root`, `run.terraform`, `run.docker` | the `dockerservices` and `kubecluster` platforms' Terraform root, `test/terraform/dockerservices` by default, and executables |
 | `--vcs` | `run.vcs` | the VCS lab file whose vcs section the `vcs` platform adds to the manifest: the provider's public webhook URL, the listen address behind it, the hook journals, the provider's applied Terraform root and, for GitHub, the App's readiness and parked URL; required on `vcs` |

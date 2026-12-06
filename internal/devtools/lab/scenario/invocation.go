@@ -114,6 +114,9 @@ type Options struct {
 	// RecordFeatures records each feature's coverage apart and writes the
 	// run's feature map into Directory.
 	RecordFeatures bool
+	// All runs a suite of kind packages with Go's test cache off and its
+	// tests shuffled; a features suite always runs with -count=1.
+	All bool
 }
 
 // Invocation is the go test command a suite run is, and where it writes.
@@ -177,6 +180,10 @@ func Build(o Options) (Invocation, error) {
 	if o.Suite.Kind == suite.KindPackages {
 		return buildPackages(o)
 	}
+	if o.All {
+		return Invocation{}, fmt.Errorf("%w: suite %s runs feature files, always with Go's test cache off; only the native suite takes all",
+			ErrOptions, o.Suite.Name)
+	}
 	features, listed, err := o.features()
 	if err != nil {
 		return Invocation{}, err
@@ -235,8 +242,11 @@ func buildPackages(o Options) (Invocation, error) {
 	inv := Invocation{
 		Entry: "TestAcc", Dir: o.Root, Cover: filepath.Join(o.Root, filepath.FromSlash(CoverNative)),
 		Log: filepath.Join(o.Directory, evidence.Directory, LogFile), Packages: []string{"./..."},
-		// Only flags Go's test cache accepts.
+		// Only flags Go's test cache accepts, unless All turns it off.
 		Args: []string{"-timeout", "60m", "-run", "^TestAcc", "-skip", "^" + FeaturesOnContainers + "$"},
+	}
+	if o.All {
+		inv.Args = append([]string{"-count=1", "-shuffle=on"}, inv.Args...)
 	}
 	if o.FIPS {
 		// fips-gate requires this run's application to report fips140=only,
