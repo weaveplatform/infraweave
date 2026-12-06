@@ -1,0 +1,96 @@
+# Configuration
+
+Every process mode of `infraweave` reads the same settings, from flags,
+`INFRAWEAVE_*` environment variables and a YAML file named by `--config`.
+A flag beats the environment, which beats the YAML file named by
+`--config`. The file is strict: an unknown key fails startup.
+
+The decisions behind each group of settings are linked from the
+[decision index](../research/decisions/README.md); this page is the one
+list of the settings themselves.
+
+## Settings
+
+| Setting | Flag | Environment | Default |
+|---|---|---|---|
+| `server.listen` | `--listen` | `INFRAWEAVE_SERVER_LISTEN` | `:8080` |
+| `server.admin_listen` | `--admin-listen` | `INFRAWEAVE_SERVER_ADMIN_LISTEN` | `:9090` |
+| `server.shutdown.ready_delay` | | `INFRAWEAVE_SERVER_SHUTDOWN_READY_DELAY` | `5s` |
+| `server.shutdown.timeout` | `--shutdown-timeout` | `INFRAWEAVE_SERVER_SHUTDOWN_TIMEOUT` | `30s` |
+| `server.rate_limit.standard.rate` | | `INFRAWEAVE_SERVER_RATE_LIMIT_STANDARD_RATE` | `10` (per second) |
+| `server.rate_limit.standard.burst` | | `INFRAWEAVE_SERVER_RATE_LIMIT_STANDARD_BURST` | `100` |
+| `server.rate_limit.expensive.rate` | | `INFRAWEAVE_SERVER_RATE_LIMIT_EXPENSIVE_RATE` | `1` (per second) |
+| `server.rate_limit.expensive.burst` | | `INFRAWEAVE_SERVER_RATE_LIMIT_EXPENSIVE_BURST` | `10` |
+| `server.rate_limit.disabled_callers` | | `INFRAWEAVE_SERVER_RATE_LIMIT_DISABLED_CALLERS` (comma-separated) | none |
+| `server.idempotency.ttl` | | `INFRAWEAVE_SERVER_IDEMPOTENCY_TTL` | `24h` |
+| `server.idempotency.lock` | | `INFRAWEAVE_SERVER_IDEMPOTENCY_LOCK` | `5m` |
+| `server.public_url` | | `INFRAWEAVE_SERVER_PUBLIC_URL` | required by `serve` and `all`: the http or https origin clients reach infraweave at, such as `https://infraweave.example.com` |
+| `auth.api_issuer` | | `INFRAWEAVE_AUTH_API_ISSUER` | `server.public_url`: the `iss` of every API token |
+| `auth.tokens.api.ttl` | | `INFRAWEAVE_AUTH_TOKENS_API_TTL` | `10h`: the lifetime of the token an API key or operator key exchanges for; must be positive |
+| `auth.tokens.oauth_access.ttl` | | `INFRAWEAVE_AUTH_TOKENS_OAUTH_ACCESS_TTL` | `1h`: the most an MCP client's access token lasts, never past its grant; must be positive |
+| `auth.tokens.oauth_refresh.ttl` | | `INFRAWEAVE_AUTH_TOKENS_OAUTH_REFRESH_TTL` | `720h`: how long an MCP client's grant lasts after its last refresh; must be positive |
+| `auth.tokens.oauth_code.ttl` | | `INFRAWEAVE_AUTH_TOKENS_OAUTH_CODE_TTL` | `1m`: how long an authorization code waits to be redeemed; must be positive |
+| `auth.tokens.worker.ttl` | | `INFRAWEAVE_AUTH_TOKENS_WORKER_TTL` | `1h`: a worker session token's lifetime, which each poll renews before it ends; must be positive |
+| `auth.tokens.run.ttl` | | `INFRAWEAVE_AUTH_TOKENS_RUN_TTL` | `24h`: the most a run token lasts; the worker protocol accepts it only while its run is with a worker; must be positive |
+| `auth.tokens.run_api.ttl` | | `INFRAWEAVE_AUTH_TOKENS_RUN_API_TTL` | `3h`: an in-run API token's lifetime; it authenticates only while its run is planning, applying or performing; must be positive |
+| `auth.tokens.federation.ttl` | | `INFRAWEAVE_AUTH_TOKENS_FEDERATION_TTL` | `1h`: an OIDC federation token's lifetime, which also keeps a retiring federation key published until its last token has expired plus 24 hours; must be positive |
+| `auth.run_api_token.issuer` | | `INFRAWEAVE_AUTH_RUN_API_TOKEN_ISSUER` | `server.public_url`: the `iss` of in-run API tokens |
+| `auth.session.idle_timeout` | | `INFRAWEAVE_AUTH_SESSION_IDLE_TIMEOUT` | `10h`: how long a browser session lasts without a request; must be positive |
+| `auth.session.max_age` | | `INFRAWEAVE_AUTH_SESSION_MAX_AGE` | `10h`: a browser session's absolute lifetime, which its CLI tokens share; must be positive |
+| `auth.signing.backend` | | `INFRAWEAVE_AUTH_SIGNING_BACKEND` | `local`: signing keys generated in process and sealed under the keyring; `kms` signs through the KMS keys of `auth.signing.kms_keys`, whose private halves never enter infraweave |
+| `auth.signing.rotation` | | `INFRAWEAVE_AUTH_SIGNING_ROTATION` | `automatic`: the daily `authn.keys.rotate` task replaces each local signing key, `api-token` and `federation` alike, every 90 days, and moves to a KMS key added to `auth.signing.kms_keys` or `auth.federation.kms_keys`; `manual` never replaces one, and is refused with `kms` |
+| `auth.federation.issuer` | | `INFRAWEAVE_AUTH_FEDERATION_ISSUER` | `server.public_url`: the `iss` of OIDC federation tokens and the `issuer` of their discovery document; an absolute `http` or `https` URL without a query or fragment, `https` for a cloud relying party. A path, of segments of letters, digits and `-._~`, serves the discovery routes under it too |
+| `auth.federation.jwks_uri` | | `INFRAWEAVE_AUTH_FEDERATION_JWKS_URI` | `<issuer>/.well-known/jwks`: the discovery document's `jwks_uri`, answered verbatim; an absolute `http` or `https` URL without a query or fragment, for a JWKS the operator serves elsewhere |
+| `auth.federation.audience` | | `INFRAWEAVE_AUTH_FEDERATION_AUDIENCE` | the issuer's host: the prefix of a federation token's `aud`, which the account's slug follows |
+| `auth.federation.algorithm` | | `INFRAWEAVE_AUTH_FEDERATION_ALGORITHM` | `RS256`: what the federation signing keys sign, `RS256` or `PS256` on RSA 3072, or `ES256` on P-256. The first federation token signed, or the first read of the published keys, creates the first federation key; the daily rotation never does. Each successor is published 48 hours before it signs. A change applies to the next key under `local`; under `kms` every reference opens for the new algorithm at start, and a key created for another refuses to sign |
+| `auth.oidc_api_keys.allowed_issuers` | | `INFRAWEAVE_AUTH_OIDC_API_KEYS_ALLOWED_ISSUERS` (comma-separated) | none: an OIDC API key may name any `https` issuer; when set, only these, at creation and at every exchange |
+| `auth.oidc_api_keys.ca_file` | | `INFRAWEAVE_AUTH_OIDC_API_KEYS_CA_FILE` | none: a PEM file of certificate authorities trusted beside the system's when fetching an OIDC issuer's documents, for an issuer under a private CA; read at start |
+| `auth.operator.keys` | | file only | none: a list of `{id, secret_sha256}`, each an operator key's ULID, named once, and the lower-case hex SHA-256 of its secret. Each exchanges at `POST /api/v1/auth/token` for an operator token, which only the operator API under `/operator/v1` accepts |
+| `auth.signing.kms_keys` | | file only | none; required by `kms`: a list of `{provider, ref}`, oldest first, whose newest key signs once it has been published for 48 hours. `awskms`: a key ID or key ARN of an `ECC_NIST_P256` `SIGN_VERIFY` key, not an alias. `gcpkms`: an `EC_SIGN_P256_SHA256` CryptoKeyVersion's resource name. `azurekv`: an EC P-256 key's ID with its version, `https://<vault>/keys/<name>/<version>`. `vault`: `<mount>/<key name>/<version>` of an `ecdsa-p256` Transit key, on the Vault `secrets.kek.vault.address` and `.auth` reach. Credentials are each KEK provider's. Every key is read at start, and one that cannot sign ES256 stops it, naming the key |
+| `auth.federation.kms_keys` | | file only | none; required by `kms`, which otherwise stops the start, naming the setting: the federation signing keys, a list of `{provider, ref}` in `auth.signing.kms_keys`' forms, oldest first, none of them in that list, whose newest key signs once it has been published for 48 hours. Each must sign `auth.federation.algorithm`: under `RS256` and `PS256` an RSA key of at least 3072 bits (`awskms`: `RSA_3072` or `RSA_4096` `SIGN_VERIFY`; `gcpkms`: `RSA_SIGN_PKCS1_3072_SHA256` or its 4096 form for `RS256`, `RSA_SIGN_PSS_3072_SHA256` or its 4096 form for `PS256`; `azurekv`: an RSA key; `vault`: `rsa-3072` or `rsa-4096`), under `ES256` a P-256 key as above. Every key is read at start, and one that cannot sign the algorithm stops it, naming the key |
+| `database.url` | | `INFRAWEAVE_DATABASE_URL` | required |
+| `features.disabled` | | `INFRAWEAVE_FEATURES_DISABLED` (comma-separated) | none: the capabilities and options of [the catalogue](tiers.md) switched off for every organization of the installation, read at start; an operation of one answers `403 feature-disabled`, and an unknown name, a limit, `billing` or `operator` fails startup |
+| `secrets.kek.provider` | | `INFRAWEAVE_SECRETS_KEK_PROVIDER` | required by `serve`, `scheduler` and `all`: `local`, `awskms`, `gcpkms`, `azurekv` or `vault` |
+| `secrets.kek.local.key_file` | | `INFRAWEAVE_SECRETS_KEK_LOCAL_KEY_FILE` | a file holding the KEK, base64 of 32 bytes; or the KEK itself in `INFRAWEAVE_SECRETS_KEK` |
+| `secrets.kek.awskms.key_id`, `.region` | | `INFRAWEAVE_SECRETS_KEK_AWSKMS_KEY_ID` and so on | a KMS key ID, ARN or alias; the SDK's region; credentials from the AWS SDK's default chain |
+| `secrets.kek.gcpkms.key_name` | | `INFRAWEAVE_SECRETS_KEK_GCPKMS_KEY_NAME` | a CryptoKey resource name; Application Default Credentials |
+| `secrets.kek.azurekv.vault_url`, `.key_name`, `.key_version` | | `INFRAWEAVE_SECRETS_KEK_AZUREKV_VAULT_URL` and so on | an RSA key; the key's current version; `azidentity`'s default chain |
+| `secrets.kek.vault.address`, `.mount`, `.key_name` | | `INFRAWEAVE_SECRETS_KEK_VAULT_ADDRESS` and so on | mount `transit`; a Transit key of an AEAD type, such as the default `aes256-gcm96`; the `vault` signing keys use the address and auth whatever the KEK provider |
+| `secrets.rotation_interval` | | `INFRAWEAVE_SECRETS_ROTATION_INTERVAL` | `8760h` (365 days): the age at which the daily `secrets.rotate` task rotates the data key; `0` never rotates |
+| `secrets.kek.vault.auth.method`, `.mount`, `.token_file`, `.role`, `.jwt_file`, `.role_id`, `.secret_id_file` | | `INFRAWEAVE_SECRETS_KEK_VAULT_AUTH_METHOD` and so on | `token`, from `token_file` or `VAULT_TOKEN`; `kubernetes` with `role` and `jwt_file` (`/var/run/secrets/kubernetes.io/serviceaccount/token`); `approle` with `role_id` and `secret_id_file`; the auth mount defaults to the method's name |
+| `objectstore.driver` | | `INFRAWEAVE_OBJECTSTORE_DRIVER` | required by `serve`, `scheduler` and `all`: `s3`, `gcs`, `azureblob` or `fs` |
+| `objectstore.s3.bucket`, `.endpoint`, `.region`, `.path_style` | | `INFRAWEAVE_OBJECTSTORE_S3_BUCKET` and so on | region `us-east-1`; credentials from the AWS SDK's default chain |
+| `objectstore.s3.encryption`, `.kms_key_id` | | `INFRAWEAVE_OBJECTSTORE_S3_ENCRYPTION`, `INFRAWEAVE_OBJECTSTORE_S3_KMS_KEY_ID` | `none` (`s3`, or `kms` with a key) |
+| `objectstore.gcs.bucket` | | `INFRAWEAVE_OBJECTSTORE_GCS_BUCKET` | Application Default Credentials |
+| `objectstore.azureblob.account_url`, `.container` | | `INFRAWEAVE_OBJECTSTORE_AZUREBLOB_ACCOUNT_URL`, `INFRAWEAVE_OBJECTSTORE_AZUREBLOB_CONTAINER` | `azidentity`'s default chain |
+| `objectstore.fs.root`, `.url` | | `INFRAWEAVE_OBJECTSTORE_FS_ROOT`, `INFRAWEAVE_OBJECTSTORE_FS_URL` | a directory every replica shares, and the API listener's public URL for signed URLs |
+| `objectstore.buckets.<store>` | | `INFRAWEAVE_OBJECTSTORE_BUCKETS_RUN_LOGS` and so on | the driver's bucket; not with `fs` |
+| `objectstore.retention.<store>` | | `INFRAWEAVE_OBJECTSTORE_RETENTION_RUN_LOGS` and so on | `run-logs` and `run-observability` `1440h`, `run-artifacts` `720h`, `workspaces` and `policy-inputs` `168h`, `inbox` `48h`, `uploads` `24h`; `0` keeps objects; `states` and `modules` take none and fail startup when set, since their objects live as long as their rows |
+| `objectstore.part_size` | | `INFRAWEAVE_OBJECTSTORE_PART_SIZE` | `16777216` (16 MiB; at least 5 MiB) |
+| `objectstore.signed_url_ttl` | | `INFRAWEAVE_OBJECTSTORE_SIGNED_URL_TTL` | `15m` |
+| `vcs.ca_file` | | `INFRAWEAVE_VCS_CA_FILE` | none: a PEM file of certificate authorities trusted beside the system's when reaching a repository's host, for a host under a private CA; read at start |
+| `vcs.deliveries.retention` | | `INFRAWEAVE_VCS_DELIVERIES_RETENTION` | `168h`, positive; delivery rows are pruned hourly, separately from the inbox bodies' `48h` object retention |
+| `vcs.webhook_secret_overlap` | | `INFRAWEAVE_VCS_WEBHOOK_SECRET_OVERLAP` | `24h`, positive; regenerating a webhook secret keeps the preceding secret valid for this window; another regenerate replaces that preceding secret |
+| `vcs.event_runs_ceiling` | | `INFRAWEAVE_VCS_EVENT_RUNS_CEILING` | `500`, at least 1; bounds the runs created by one delivery, including when its account has no configured cap; account limits can be null or 1 through this ceiling |
+| `policy.timeouts.push_event` | | `INFRAWEAVE_POLICY_TIMEOUTS_PUSH_EVENT` | `10m`, positive; verified deliveries keep a received-time deadline across queue attempts |
+| `log.format` | | `INFRAWEAVE_LOG_FORMAT` | `json` (or `text`) |
+| `log.level` | `--log-level` | `INFRAWEAVE_LOG_LEVEL` | `info` (`debug`, `warn`, `error`) |
+
+## Bootstrapping an installation
+
+The operator API under `/operator/v1` creates organizations
+([decision 0021](../research/decisions/0021-capability-scope-and-supersession.md#billing)),
+and its callers are the operator keys listed in `auth.operator.keys`, so
+the operator can act before any organization exists.
+
+To bootstrap an installation:
+
+1. Make an operator key: a ULID and a secret, such as `iwk_` and 43
+   base64url characters. Put the ID and the lower-case hex SHA-256 of the
+   secret in `auth.operator.keys`, and keep the secret in your secret
+   store.
+2. Hash the break-glass password with `infraweave auth hash-password`,
+   which reads the password's first line from stdin and prints its hash:
+   `infraweave auth hash-password < password.txt`.
+3. Exchange the operator key at `POST /api/v1/auth/token`, then `POST
+   /operator/v1/organizations` with the hash as `breakGlass.passwordHash`.

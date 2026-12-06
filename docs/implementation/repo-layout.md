@@ -631,6 +631,15 @@ Generated files are committed and drift-checked; nobody edits them by hand.
 | `internal/access/api/actions.gen.go` | the `Action` enum of the introspection snapshot | `specref` | `make verify-reference` ([0007](../research/decisions/0007-authorization-spaces-and-roles.md)) |
 | `api/reference/provider-parity.yaml` | hand-maintained mapping (P24) | none | `specref provider-parity` |
 
+`make bundle` merges each spec's fragments, `info.yaml` with the document head
+and `components-*.yaml` and `paths-<family>.yaml` with only `paths` and
+`components`, and fails when any of these happens:
+
+- `info.yaml` is missing, or holds keys other than its own;
+- a fragment holds anything besides `paths` and `components`;
+- a path, `operationId` or component is defined twice, and the error names both files;
+- the result is not valid OpenAPI 3.0.3.
+
 One generated `StrictServerInterface` spans many domains. `internal/app`
 composes it by embedding, and each domain's `assembly/` package re-exports its
 partial under its domain's name (`StacksAPI`), because `internal/app` cannot import the domain's
