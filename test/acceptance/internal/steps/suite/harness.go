@@ -181,7 +181,10 @@ func (h *harnessSteps) fixtureFeatures(dir string) error {
 // runNested runs this test binary's TestAccFeatures over the fixtures,
 // with Docker out of reach when without is set. The nested run shares the
 // built binary and writes its evidence and coverage into the scenario's own
-// directory; with Docker it starts dependencies of its own.
+// directory; with Docker it starts dependencies of its own. It records no
+// feature coverage whatever the outer run records: its fixtures lie
+// outside test/acceptance/features, so a recorded nested run would refuse
+// their paths before its server starts.
 func (h *harnessSteps) runNested(ctx context.Context, without, requiring string) error {
 	bin, err := harness.Binary(ctx)
 	if err != nil {
@@ -206,6 +209,7 @@ func (h *harnessSteps) runNested(ctx context.Context, without, requiring string)
 		harness.EnvCucumber+"=",
 		harness.EnvPartition+"=",
 		harness.EnvTags+"=",
+		harness.EnvFeatureCoverage+"=",
 	)
 	if without != "" {
 		cmd.Env = append(cmd.Env, harness.EnvNoDocker+"=1")
