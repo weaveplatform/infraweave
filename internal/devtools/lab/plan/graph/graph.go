@@ -6,6 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"os"
 	"os/exec"
@@ -211,24 +214,35 @@ func (g *Graph) inModule(imports []string, self string) []string {
 	return slices.Compact(out)
 }
 
-// testFunc matches a top-level test function; TestUnitTestNames holds
+// testFunc matches the name of a test function; TestUnitTestNames holds
 // every one to the TestUnit, TestAcc and TestE2E prefixes.
-var testFunc = regexp.MustCompile(`(?m)^func (Test(Unit|Acc|E2E)\w*)\(`)
+var testFunc = regexp.MustCompile(`^Test(Unit|Acc|E2E)\w*$`)
 
+// scan parses the test files and reads only their top-level functions: a
+// test file that quotes Go source, as a checker's fixture does, would
+// otherwise declare the tests its strings contain.
 func (p *Package) scan(root string, files []string) error {
 	slices.Sort(files)
+	fset := token.NewFileSet()
 	for _, f := range slices.Compact(files) {
-		raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(p.Dir), f))
+		name := path.Join(p.Dir, f)
+		file, err := parser.ParseFile(fset, filepath.Join(root, filepath.FromSlash(name)), nil, parser.SkipObjectResolution)
 		if err != nil {
-			return fmt.Errorf("%w: read %s: %w", ErrList, path.Join(p.Dir, f), err)
+			return fmt.Errorf("%w: parse %s: %w", ErrList, name, err)
 		}
-		for _, m := range testFunc.FindAllSubmatch(raw, -1) {
+		for _, d := range file.Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok || fn.Recv != nil {
+				continue
+			}
+			m := testFunc.FindStringSubmatch(fn.Name.Name)
 			switch {
-			case string(m[1]) == "TestAccFeatures":
+			case m == nil:
+			case m[0] == "TestAccFeatures":
 				p.Features = true
-			case string(m[2]) == "Unit":
+			case m[1] == "Unit":
 				p.Unit = true
-			case string(m[2]) == "Acc":
+			case m[1] == "Acc":
 				p.Acc = true
 			default:
 				p.E2E = true
