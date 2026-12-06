@@ -239,6 +239,7 @@ the next `down` can finish it; a second `down` verifies absence again.
 | [`gocache age`](#infraweave-lab-gocache-age) | sets every Go cache entry's time two hours back | no | no | no |
 | [`gocache pack`](#infraweave-lab-gocache-pack) | archives the Go cache entries a job used or wrote | no | no | no |
 | [`gocache unpack`](#infraweave-lab-gocache-unpack) | writes archived entries into a Go cache | no | no | no |
+| [`issue`](#infraweave-lab-issue) | opens or comments on the issue that tracks a scheduled job's failures | no | no | `gh`, for the issue |
 
 Every command exits 0 when it succeeds and 1 when it fails, after printing
 `infraweave-lab: <error>` to standard error; an unknown command, a missing
@@ -1117,6 +1118,17 @@ Go names an entry by its content's hash.
 |---|---|---|
 | `--directory` | `gocache.directory` | Go's build and test cache; required |
 
+### `infraweave-lab issue`
+
+Files a failed scheduled run: it comments on the open issue whose title
+is `--title` (`issue.title`) exactly, or opens one with that title. The
+text names the run's suite and provider, its commit, the Actions run and
+each phase that failed with the first line of its error, from the run's
+`--result` (`issue.result`); a result it cannot read still files the
+issue, naming why. It runs `gh`, which reads `GH_TOKEN` and `GH_REPO`.
+`vcs-lab.yml` runs it for a provider whose run failed, with the title
+`vcs-lab failed on <provider>`.
+
 ### Commands that do not exist
 
 - There is no `onboard` or `offboard` command: a platform that deploys
@@ -1207,6 +1219,8 @@ passwords are never settings.
 | `gocache.directory` | `--directory` | `INFRAWEAVE_LAB_GOCACHE_DIRECTORY` | required | `gocache age`, `pack`, `unpack` |
 | `gocache.since` | `--since` | `INFRAWEAVE_LAB_GOCACHE_SINCE` | required | `gocache pack` |
 | `gocache.output` | `--output`, `-o` | `INFRAWEAVE_LAB_GOCACHE_OUTPUT` | required | `gocache pack` |
+| `issue.title` | `--title` | `INFRAWEAVE_LAB_ISSUE_TITLE` | required | `issue` |
+| `issue.result` | `--result` | `INFRAWEAVE_LAB_ISSUE_RESULT` | required | `issue` |
 
 A file that keeps a local deployment's settings:
 
