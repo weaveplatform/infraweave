@@ -13,6 +13,7 @@
 | [`implementation/plan.md`](implementation/plan.md) | The implementation plan: build status, milestones, sequence and the phases P0 to P28, with the organization level in P3 and P3b, Flows in P18c and P18d and the console in P24c |
 | [`implementation/capability-roadmap.md`](implementation/capability-roadmap.md) | How to read the feature catalogue, the reference rows and the supersession register that `data/features.json`, `data/capabilities.json` and `data/supersessions.json` hold |
 | [`implementation/tiers.md`](implementation/tiers.md) | Generated from the registers: every feature against the seeded tiers, the seeded limits and the reference rows each phase owns |
+| [`implementation/configuration.md`](implementation/configuration.md) | Every setting of the `infraweave` process modes, with its flag, environment variable and default, and how to bootstrap an installation's first organization |
 | [`implementation/definition-of-done.md`](implementation/definition-of-done.md) | What every pull request and every phase must show before they count as done |
 | [`implementation/deviations.md`](implementation/deviations.md) | What counts as a departure from Spacelift and how to record one; the records, `DV-001` onwards, are in [`data/deviations.json`](data/deviations.json) |
 | [`implementation/repo-layout.md`](implementation/repo-layout.md) | The repository tree the plan builds, with the phase that creates each part |

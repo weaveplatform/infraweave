@@ -123,7 +123,8 @@ make accept ALL=1                  # every partition, and native with the cache 
 ```
 
 `INFRAWEAVE_ACCEPT_TAGS`, or `--tags`, narrows a run with a Cucumber tag
-expression. `make accept` and `make accept PARTITION=<partition>` call
+expression. Each run prints the seed of its scenario order, and
+`INFRAWEAVE_ACCEPT_SEED` set to it repeats that order. `make accept` and `make accept PARTITION=<partition>` call
 `infraweave-lab run`, which is the only entry point to the acceptance
 suites. `run <partition>` writes coverage and `cucumber.json` to
 `cover/accept`; `run native` writes its coverage profile to
