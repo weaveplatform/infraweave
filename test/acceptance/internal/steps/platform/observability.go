@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/fips140"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -72,6 +73,8 @@ func (s *observeSteps) register(sc *godog.ScenarioContext) {
 		`^every line the server logged has the standard fields with mode "([^"]+)"$`,
 		s.standardFields,
 	)
+	harness.ProcessOnly(sc, `^the server "(\w+)" logged its commit and its FIPS 140-3 mode and module as it started$`,
+		s.logsProvenance)
 	sc.Step(
 		`^the server logs a "request" line with request_id "([^"]+)", route "([^"]+)" and status (\d+)$`,
 		s.accessLogged,
@@ -476,4 +479,41 @@ func (s *observeSteps) retriedAnswer(ctx context.Context, code, slug string) err
 	case <-ctx.Done():
 		return fmt.Errorf("the retried POST: %w", ctx.Err())
 	}
+}
+
+// logsProvenance checks the server that runs process mode name, one of
+// all, serve or scheduler: its first line is "server starting" and names
+// the commit the harness built and the FIPS 140-3 mode and module of this
+// test process, which the harness starts the server under.
+func (s *observeSteps) logsProvenance(ctx context.Context, name string) error {
+	roles, ok := map[string]string{"all": "serve,scheduler", "serve": "serve", "scheduler": "scheduler"}[name]
+	if !ok {
+		return fmt.Errorf("%w: %q is not a server process mode", harness.ErrStep, name)
+	}
+	commit, err := harness.ModuleCommit(ctx, harness.RepoRoot)
+	if err != nil {
+		return err //nolint:wrapcheck // names the commit
+	}
+	mode := "off"
+	if fips140.Enforced() {
+		mode = "only"
+	} else if fips140.Enabled() {
+		mode = "on"
+	}
+	for _, srv := range s.w.Servers {
+		sc := bufio.NewScanner(bytes.NewReader(srv.Stdout()))
+		for sc.Scan() {
+			var line map[string]any
+			if json.Unmarshal(sc.Bytes(), &line) != nil || line["msg"] != "server starting" || line["mode"] != roles {
+				continue
+			}
+			if line["commit"] != commit || line["fips140"] != mode ||
+				line["fips140_module"] == "" || line["fips140_module"] != fips140.Version() {
+				return fmt.Errorf("%w: the server started with %v, not commit %s in FIPS 140-3 mode %s, module %s",
+					harness.ErrStep, line, commit, mode, fips140.Version())
+			}
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: no server of mode %s logged a server starting line", harness.ErrStep, name)
 }

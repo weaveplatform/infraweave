@@ -35,6 +35,10 @@ Feature: Observability and health
     When "GET /api/v1/metrics" is sent on the API listener with X-Request-Id "not a valid id"
     Then the response carries a generated X-Request-Id
 
+  Scenario: A server logs its commit and its FIPS 140-3 mode and module as it starts
+    Given a running infraweave server
+    Then the server "all" logged its commit and its FIPS 140-3 mode and module as it started
+
   Scenario: SIGTERM drains a request in flight
     Given a running infraweave server whose shutdown ready delay is 3s
     And the accountAdmin tenant holds the stack "probe"
