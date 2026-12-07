@@ -54,7 +54,7 @@ The sections below apply them; a section cites a decision by its label.
 | D-G | Dex is used only by onboarding: it signs the test user in to create the organization and the account, as a customer would. Gherkin feature scenarios on a deployed target authenticate with tenant key files only. Dex is a container in the `test/terraform/local-docker-services` root. |
 | D-Y | One Dex serves every platform hosting environment. Cloud onboarding uses the runner's Dex container, which the run's `cloudflared` tunnel exposes, and the cloud deployment trusts that issuer. No cloud root runs Dex. |
 | D-H | Gherkin feature scenarios create everything in the run space, `{space}`: the run space the manifest names on a deployed target, the top space on a process target. |
-| D-J | "Lab" names only the `infraweave-lab` tool and its data under `test/lab`. A run proves one platform capability profile on one platform hosting environment (`local-machine`, `aws`, `azure` or `gcp`); "platform" names only the infraweave under test. What `infraweave-lab` stands up before tests is the provisioned test infrastructure: `local-testcontainers`, `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`, `managed-cloud-platform` or `bootstrapped-cloud-resources`. Capability profile files live in `test/lab/hosting-environments/<hosting-environment>/<capability-profile>.yaml`. The cloud roots live in `test/terraform/cloud`, the Docker services root in `test/terraform/local-docker-services`, the version control providers' roots in `test/terraform/hosted-vcs-providers`, and the version control providers' workflow is `vcs-provider-integration.yml`. The cloud ID is `gcp` everywhere; `google` appears only where Terraform's provider name requires it. |
+| D-J | "Lab" names only the `infraweave-lab` tool and its data under `test/lab`. A run proves one platform capability profile on one platform hosting environment (`local-machine`, `aws`, `azure` or `gcp`); "platform" names only the infraweave under test. What `infraweave-lab` stands up before tests is the provisioned test infrastructure: `local-testcontainers`, `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`, `managed-cloud-platform` or `bootstrapped-cloud-resources`. Capability profile files live in `test/lab/hosting-environments/<hosting-environment>/<capability-profile>.yaml`. The cloud roots live in `test/terraform/cloud`, the Docker services root in `test/terraform/local-docker-services`, the version control providers' roots in `test/terraform/hosted-vcs-providers`, and the version control providers' workflow is `vcs-provider-integration.yml`. The cloud ID is `gcp` everywhere; `google` appears only where Terraform's provider name requires it. | <!-- vocabulary:allow -->
 | D-X | `test/deps` only starts dependencies. The deployment manifest's type and validation, the Kubernetes namespace rule, owner-label verification and the worker-hosting schema are in the public package `test/lab/deployment`. `test/deps` does not import `test/lab/capabilityprofile`. |
 | D-U | Imports point one way: `internal/devtools/lab` may import `test/...`, and no package under `test/` imports `internal/devtools`. The GitHub App client is `test/lab/githubapp`. Lint enforces both. |
 | D-T | A migration ticket closes only when CI runs the new path and the same pull request deletes the old path and any parity job; every acceptance criterion is ticked with a link to the CI job that proves it; every required check is green on the merged commit; and the documentation, diagrams and ticket text match the code. |
@@ -102,7 +102,7 @@ not used where a row of this table applies.
 | **provisioned test infrastructure** | What `infraweave-lab` stands up before the tests start | `local-testcontainers`, `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`, `managed-cloud-platform`, `bootstrapped-cloud-resources` |
 | **run trigger cadence** | What started a run | `developer-machine`, `pull-request`, `main-publish`, `nightly-if-changed`, `weekly-if-changed`, `pre-release`, `manual-dispatch` |
 | **parallel job partition** | A split of one platform capability profile across CI jobs; it has no meaning outside CI | the eight parallel job partitions of `product-feature-acceptance` |
-| **lab** | The tool `infraweave-lab` and its data under `test/lab`; nothing else | |
+| **lab** | The tool `infraweave-lab` and its data under `test/lab`; nothing else | | <!-- vocabulary:allow -->
 
 "Platform" means only the infraweave under test. One `Scenario:` or
 `Example:` block of a feature file, or one row of a `Scenario Outline`, is
@@ -113,11 +113,11 @@ These phrases are retired:
 
 | Retired | Write instead |
 |---|---|
-| capability scenario, platform capability scenario, platform scenario | platform capability profile (first use in a section), capability profile (later uses) |
-| test scenario, gherkin test scenario, bare "scenario" | gherkin feature scenario |
-| suite, lab suite, batch, cell, case (for what a run proves) | platform capability profile |
-| case, test (for one Gherkin block) | gherkin feature scenario |
-| test, case, suite (for one Go function) | go test function |
+| capability scenario, platform capability scenario, platform scenario | platform capability profile (first use in a section), capability profile (later uses) | <!-- vocabulary:allow -->
+| test scenario, gherkin test scenario, bare "scenario" | gherkin feature scenario | <!-- vocabulary:allow -->
+| suite, lab suite, batch, cell, case (for what a run proves) | platform capability profile | <!-- vocabulary:allow -->
+| case, test (for one Gherkin block) | gherkin feature scenario | <!-- vocabulary:allow -->
+| test, case, suite (for one Go function) | go test function | <!-- vocabulary:allow -->
 
 Gherkin's keywords `Scenario:`, `Scenario Outline:` and `Example:`, and
 godog's identifiers (`ScenarioContext`, `godog.Scenario`), are other

@@ -243,3 +243,53 @@ func TestUnitVocabularyReadErrors(t *testing.T) {
 		}
 	}
 }
+
+// TestUnitVocabularySkipsMarkedLines checks that a line ending in the allow
+// marker and the lines of an off/on block are not held to the vocabulary,
+// in the glossary's Testing section as in any other markdown file.
+func TestUnitVocabularySkipsMarkedLines(t *testing.T) {
+	repo := fstest.MapFS{
+		"docs/testing/a.md": file("| suite, batch | platform capability profile | " + markerAllow + "\n\n" +
+			markerOff + "\n**Lab**:\nThe scenario.\n" + markerOn + "\n"),
+		"GLOSSARY.md": file("# G\n\n### Testing\n\n" + markerOff + "\n**Lab**:\nA tool.\n_Avoid_: lab\n" + markerOn + "\n" +
+			"The word \"scenario\". " + markerAllow + "\n"),
+	}
+	if got := vocabularyFindings(t, repo, nil); len(got) != 0 {
+		t.Errorf("findings:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+// TestUnitVocabularyRejectsAnUnbalancedMarker checks that an off with no
+// on, and an on with no off, are each a finding, and that the words after
+// an unclosed off stay hidden rather than doubling the report.
+func TestUnitVocabularyRejectsAnUnbalancedMarker(t *testing.T) {
+	repo := fstest.MapFS{
+		"docs/testing/a.md": file(markerOn + "\nthe platform\n" + markerOff + "\nthe suite\n"),
+		"docs/testing/b.md": file(markerOff + "\nthe suite\n" + markerOff + "\nthe batch\n" + markerOn + "\n"),
+	}
+	want := []string{
+		`docs/testing/a.md:1: vocabulary marker: ` + markerOn + ` has no ` + markerOff,
+		`docs/testing/a.md:3: vocabulary marker: ` + markerOff + ` has no ` + markerOn,
+		`docs/testing/b.md:1: vocabulary marker: ` + markerOff + ` has no ` + markerOn,
+	}
+	if got := vocabularyFindings(t, repo, nil); !slices.Equal(got, want) {
+		t.Errorf("findings:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// TestUnitVocabularyRejectsAMarkerThatHidesNothing checks that an allow
+// line and an off/on block with no banned word are each a finding, so a
+// marker goes when the words it hid are reworded.
+func TestUnitVocabularyRejectsAMarkerThatHidesNothing(t *testing.T) {
+	repo := fstest.MapFS{
+		"docs/testing/a.md": file("a platform capability profile " + markerAllow + "\n\n" +
+			markerOff + "\none gherkin feature scenario\n" + markerOn + "\n"),
+	}
+	want := []string{
+		`docs/testing/a.md:1: vocabulary marker: the allow marker hides no banned word; delete it`,
+		`docs/testing/a.md:3: vocabulary marker: the off/on block hides no banned word; delete it`,
+	}
+	if got := vocabularyFindings(t, repo, nil); !slices.Equal(got, want) {
+		t.Errorf("findings:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}

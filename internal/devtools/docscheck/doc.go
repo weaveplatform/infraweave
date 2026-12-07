@@ -51,9 +51,10 @@
 //     the Makefile, infraweave-lab's comments and strings and the feature
 //     files' tags use the test taxonomy of GLOSSARY.md's Testing section:
 //     no bare suite, scenario, partition, case, batch, cell or substrate,
-//     no retired lab or profile name and no cloud ID google, except under
-//     an entry of the pending list, which fails once it matches nothing
-//     (vocabulary.go).
+//     no retired lab or profile name and no cloud ID google, except on a
+//     markdown line marked vocabulary:allow or in a vocabulary:off/on
+//     block, or under an entry of the pending list; a marker or an entry
+//     that hides nothing is itself a finding (vocabulary.go).
 //
 // # Input and output
 //

@@ -32,16 +32,12 @@ var vocabularyPending = []pending{
 	{".github/workflows/", "bare-suite"},                                                 // until the workflows run capability profiles
 	{".github/workflows/", "retired-lab"},                                                // until the workflows run capability profiles
 	{".github/workflows/", "retired-profile-name"},                                       // until the workflows run capability profiles
-	{"GLOSSARY.md", "bare-scenario"},                                                     // the Testing section names the word it defines
-	{"GLOSSARY.md", "retired-lab"},                                                       // the Testing section names the word it defines
 	{"Makefile", "bare-partition"},                                                       // until the make targets run capability profiles
 	{"Makefile", "bare-scenario"},                                                        // until the make targets run capability profiles
 	{"Makefile", "bare-suite"},                                                           // until the make targets run capability profiles
 	{"Makefile", "retired-lab"},                                                          // until the make targets run capability profiles
 	{"Makefile", "retired-profile-name"},                                                 // until the make targets run capability profiles
-	{"docs/research/decisions/0016-testing-and-acceptance.md", "bare-batch"},             // until the decision takes the test taxonomy throughout
 	{"docs/research/decisions/0016-testing-and-acceptance.md", "bare-case"},              // until the decision takes the test taxonomy throughout
-	{"docs/research/decisions/0016-testing-and-acceptance.md", "bare-cell"},              // until the decision takes the test taxonomy throughout
 	{"docs/research/decisions/0016-testing-and-acceptance.md", "bare-partition"},         // until the decision takes the test taxonomy throughout
 	{"docs/research/decisions/0016-testing-and-acceptance.md", "bare-scenario"},          // until the decision takes the test taxonomy throughout
 	{"docs/research/decisions/0016-testing-and-acceptance.md", "bare-suite"},             // until the decision takes the test taxonomy throughout
@@ -273,9 +269,7 @@ func (c *checker) vocabulary() error {
 			if err != nil {
 				return fmt.Errorf("read %s: %w", p, err)
 			}
-			for _, t := range scanText(root.kind, string(b)) {
-				c.vocabularyLine(p, t, root.kind == scanTags, report)
-			}
+			c.vocabularyText(p, root.kind, string(b), report)
 			return nil
 		})
 		if err != nil {
@@ -286,9 +280,7 @@ func (c *checker) vocabulary() error {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("read %s: %w", glossaryDoc, err)
 	}
-	for _, t := range glossaryTesting(string(b)) {
-		c.vocabularyLine(glossaryDoc, t, false, report)
-	}
+	c.vocabularyText(glossaryDoc, scanDocs, glossaryTesting(string(b)), report)
 	for i, w := range c.pending {
 		if !used[i] {
 			c.add(vocabularyFile, 1, "pending entry {%s, %s} matches nothing; delete it", w.Path, w.Rule)
@@ -334,10 +326,96 @@ func (c *checker) vocabularyLine(p string, t scanned, tags bool, report func(p s
 	}
 }
 
-// scanned is one piece of a file's text the vocabulary applies to.
+// The vocabulary markers of a markdown file. A line that names a retired
+// word on purpose, such as a row of a table of retired phrases, ends in
+// markerAllow; a longer passage sits between markerOff and markerOn.
+const (
+	markerAllow = "<!-- vocabulary:allow -->"
+	markerOff   = "<!-- vocabulary:off -->"
+	markerOn    = "<!-- vocabulary:on -->"
+)
+
+// vocabularyText reports the banned words of one file's text, read as
+// kind. A marked line's words are not reported: they are what keeps its
+// marker in place, so a marker that hides nothing is itself a finding.
+func (c *checker) vocabularyText(p string, kind scanKind, src string, report func(p string, line int, rule, format string, args ...any)) {
+	var text []scanned
+	var markers []textMarker
+	if kind == scanDocs {
+		text, markers = docsText(src)
+	} else {
+		text = scanText(kind, src)
+	}
+	hidden := map[int]bool{}
+	for _, t := range text {
+		if t.marker == 0 {
+			c.vocabularyLine(p, t, kind == scanTags, report)
+			continue
+		}
+		c.vocabularyLine(p, t, false, func(string, int, string, string, ...any) { hidden[t.marker] = true })
+	}
+	for _, m := range markers {
+		switch {
+		case m.problem != "":
+			c.add(p, m.line, "vocabulary marker: %s", m.problem)
+		case !hidden[m.line]:
+			c.add(p, m.line, "vocabulary marker: %s hides no banned word; delete it", m.what)
+		}
+	}
+}
+
+// scanned is one piece of a file's text the vocabulary applies to. marker
+// is the line of the marker that exempts it, or 0.
 type scanned struct {
-	line int
-	text string
+	line   int
+	text   string
+	marker int
+}
+
+// textMarker is an allow line or an off/on block of a markdown file, or a
+// marker without its partner when problem is set.
+type textMarker struct {
+	line    int
+	what    string
+	problem string
+}
+
+// docsText is a markdown file's lines outside fenced code and without the
+// _Avoid_: lines, which name the avoided words on purpose, and its
+// vocabulary markers.
+func docsText(src string) ([]scanned, []textMarker) {
+	var out []scanned
+	var markers []textMarker
+	fenced, off := false, 0
+	unclosed := func() textMarker { return textMarker{line: off, problem: markerOff + " has no " + markerOn} }
+	for i, l := range strings.Split(src, "\n") {
+		trimmed := strings.TrimSpace(l)
+		switch {
+		case strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~"):
+			fenced = !fenced
+		case fenced || trimmed == "" || strings.HasPrefix(trimmed, "_Avoid_:"):
+		case trimmed == markerOff:
+			if off != 0 {
+				markers = append(markers, unclosed())
+			}
+			off = i + 1
+			markers = append(markers, textMarker{line: off, what: "the off/on block"})
+		case trimmed == markerOn:
+			if off == 0 {
+				markers = append(markers, textMarker{line: i + 1, problem: markerOn + " has no " + markerOff})
+			}
+			off = 0
+		case strings.HasSuffix(trimmed, markerAllow):
+			markers = append(markers, textMarker{line: i + 1, what: "the allow marker"})
+			out = append(out, scanned{i + 1, strings.TrimSuffix(trimmed, markerAllow), i + 1})
+		default:
+			out = append(out, scanned{i + 1, l, off})
+		}
+	}
+	if off != 0 {
+		markers = append(markers, unclosed())
+	}
+	return out, markers
 }
 
 func scanText(kind scanKind, src string) []scanned {
@@ -345,19 +423,9 @@ func scanText(kind scanKind, src string) []scanned {
 		return goText(src)
 	}
 	var out []scanned
-	fenced := false
 	for i, l := range strings.Split(src, "\n") {
 		t := ""
 		switch kind {
-		case scanDocs:
-			trimmed := strings.TrimSpace(l)
-			if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
-				fenced = !fenced
-				continue
-			}
-			if !fenced && !strings.HasPrefix(trimmed, "_Avoid_:") {
-				t = l
-			}
 		case scanData:
 			t = hashComment(l)
 			key := strings.TrimPrefix(strings.TrimSpace(l), "- ")
@@ -372,7 +440,7 @@ func scanText(kind scanKind, src string) []scanned {
 			}
 		}
 		if t != "" {
-			out = append(out, scanned{i + 1, t})
+			out = append(out, scanned{line: i + 1, text: t})
 		}
 	}
 	return out
@@ -413,27 +481,31 @@ func goText(src string) []scanned {
 		}
 		line := fset.Position(pos).Line
 		for i, l := range strings.Split(lit, "\n") {
-			out = append(out, scanned{line + i, l})
+			out = append(out, scanned{line: line + i, text: l})
 		}
 	}
 }
 
-// glossaryTesting is GLOSSARY.md's Testing section, from its ### heading
-// to the next, without fenced code and the _Avoid_: lines, which name the
-// avoided words on purpose.
-func glossaryTesting(src string) []scanned {
-	var out []scanned
-	in := false
-	for _, t := range scanText(scanDocs, src) {
-		if strings.HasPrefix(t.text, "### ") || strings.HasPrefix(t.text, "## ") {
-			in = strings.TrimSpace(t.text) == "### Testing"
-			continue
+// glossaryTesting is GLOSSARY.md with every line outside its Testing
+// section, from the ### heading to the next heading, blanked, so that
+// findings keep the file's line numbers.
+func glossaryTesting(src string) string {
+	lines := strings.Split(src, "\n")
+	in, fenced := false, false
+	for i, l := range lines {
+		trimmed := strings.TrimSpace(l)
+		switch {
+		case strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~"):
+			fenced = !fenced
+		case !fenced && (strings.HasPrefix(l, "### ") || strings.HasPrefix(l, "## ")):
+			in = trimmed == "### Testing"
+			lines[i] = ""
 		}
-		if in {
-			out = append(out, t)
+		if !in {
+			lines[i] = ""
 		}
 	}
-	return out
+	return strings.Join(lines, "\n")
 }
 
 func precededBy(l string, s int, words ...string) bool {
