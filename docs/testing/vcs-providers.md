@@ -153,6 +153,5 @@ branch rule is the only approval.
 
 - #1027: the `vcs` platform in Go, its provider registry, the optional
   provider rule, the `TestE2E<Provider>Lab` names, and `vcs-lab.yml`
-  calling `infraweave-lab run vcs` with no shell or Python. It starts
-  once #1033 has landed and `main` is green.
-- #1033: the `vcs-lab.yml` workflow name and the deletion of `labctl.py`.
+  calling `infraweave-lab run vcs` with no shell or Python. The GitLab
+  leg is what remains open.

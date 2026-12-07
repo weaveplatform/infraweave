@@ -6,11 +6,12 @@ name: go | Quality gate
 # against the merge-base; the unit tests on Linux, macOS and Windows and
 # the native TestAcc packages run every package on the Go cache restored
 # from main, and the acceptance partitions, their FIPS 140-only twins, the
-# lab suites and the images fan out from the plan, each job starting only
-# when the plan selects something for it. A change the plan cannot
-# attribute selects everything. Vet, lint, govulncheck, the cross-compile,
-# the generated code and reference checks and the worker artifacts run on
-# every pull request.
+# lab suites, the deployed suite and the images fan out from the plan, each
+# job starting only when the plan selects something for it. A change the
+# plan cannot attribute selects everything. The generated code and reference
+# checks run on every pull request; vet runs in the unit job, and lint,
+# govulncheck, the cross-compile and the worker artifacts run when the plan
+# selects their Go job.
 #
 # Every run records what the next plan reads and what main publishes when
 # the pull request lands: the unit and native runs record the repository
