@@ -1244,7 +1244,8 @@ class CloudBatchTests(unittest.TestCase):
     def test_aws_owner_search_reads_back_what_the_tag_search_still_lists(self):
         arn = "arn:aws:{}:eu-west-1:123456789012:{}".format
         listed = [arn("ecs", "cluster/iwlab-gone"), arn("ecs", "cluster/iwlab-live"),
-                  arn("ecs", "task-definition/iwlab-idp:1"), arn("kms", "key/pending"), arn("kms", "key/missing"),
+                  arn("ecs", "task-definition/iwlab-idp:1"), arn("ecs", "service/iwlab-gone/infraweave"),
+                  arn("ecs", "service/iwlab-live/dex"), arn("kms", "key/pending"), arn("kms", "key/missing"),
                   arn("ec2", "natgateway/nat-deleted"), arn("ec2", "vpc-endpoint/vpce-missing"),
                   arn("ec2", "security-group-rule/sgr-missing"), arn("ec2", "vpc/vpc-live"),
                   arn("s3", "bucket-without-a-type")]
@@ -1256,6 +1257,10 @@ class CloudBatchTests(unittest.TestCase):
              "stdout": json.dumps({"clusters": [{"status": "INACTIVE"}]})},
             {"cli": "aws", "match": ["describe-clusters", "iwlab-live"],
              "stdout": json.dumps({"clusters": [{"status": "ACTIVE"}]})},
+            {"cli": "aws", "match": ["describe-services", "service/iwlab-gone/infraweave"],
+             "stdout": json.dumps({"services": [{"status": "INACTIVE"}], "failures": []})},
+            {"cli": "aws", "match": ["describe-services", "service/iwlab-live/dex"],
+             "stdout": json.dumps({"services": [{"status": "ACTIVE"}], "failures": []})},
             {"cli": "aws", "match": ["describe-task-definition"],
              "stdout": json.dumps({"taskDefinition": {"status": "INACTIVE"}})},
             {"cli": "aws", "match": ["describe-key", "key/pending"],
@@ -1271,7 +1276,8 @@ class CloudBatchTests(unittest.TestCase):
         ])
         with workspace.active():
             self.assertEqual(cloud.owner_search("aws", IDS["aws"], "iw-lab-owner"),
-                             [arn("ecs", "cluster/iwlab-live"), arn("ec2", "vpc/vpc-live"),
+                             [arn("ecs", "cluster/iwlab-live"), arn("ecs", "service/iwlab-live/dex"),
+                              arn("ec2", "vpc/vpc-live"),
                               arn("s3", "bucket-without-a-type")])
             workspace.answer([
                 {"cli": "aws", "match": ["resourcegroupstaggingapi get-resources"],

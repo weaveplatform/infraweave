@@ -484,8 +484,8 @@ def owner_search(cloud, ids, owner):
 
 
 # AWS's tag search goes on listing a resource for hours or days after it is
-# deleted, or while its deletion is pending: an INACTIVE ECS cluster or task
-# definition stays listed indefinitely, a KMS key until its deletion date,
+# deleted, or while its deletion is pending: an INACTIVE ECS cluster,
+# service or task definition stays listed indefinitely, a KMS key until its deletion date,
 # and a deleted NAT gateway, VPC endpoint or security group rule until the
 # search catches up. Each such kind is read back from its own service, by
 # (service, resource type): the describe command, the error markers that
@@ -494,6 +494,11 @@ def owner_search(cloud, ids, owner):
 AWS_READBACK = {
     ("ecs", "cluster"): (lambda arn, _name: ["ecs", "describe-clusters", "--clusters", arn], (),
                          lambda body: all(c.get("status") == "INACTIVE" for c in body.get("clusters", []))),
+    ("ecs", "service"): (lambda arn, name: ["ecs", "describe-services", "--cluster", name.split("/")[0],
+                                            "--services", arn],
+                         ("ClusterNotFoundException",),
+                         lambda body: all(s.get("status") == "INACTIVE" for s in body.get("services", []))
+                         and all(f.get("reason") == "MISSING" for f in body.get("failures", []))),
     ("ecs", "task-definition"): (lambda arn, _name: ["ecs", "describe-task-definition", "--task-definition", arn],
                                  ("Unable to describe task definition",),
                                  lambda body: body["taskDefinition"]["status"] in ("INACTIVE", "DELETE_IN_PROGRESS")),
