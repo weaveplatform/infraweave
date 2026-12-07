@@ -6,8 +6,10 @@
 // Start issues the run's certificate, starts the container on the
 // loopback with it, waits for the sign-in page and makes the
 // administrator's token, which the root and seed.sh use. Its hooks reach
-// the run over the Docker bridge. Remaining reads back the run's projects;
-// Stop removes the container and reads back that it is gone.
+// the run over the Docker bridge. Remaining reads back the run's projects
+// and removes for good any it finds, marking it for deletion first, as
+// GitLab requires; Stop removes the container and reads back that it is
+// gone.
 //
 // # Input and output
 //

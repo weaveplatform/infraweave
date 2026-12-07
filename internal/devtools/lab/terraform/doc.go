@@ -2,15 +2,17 @@
 // applied from a private directory that holds the stage's provider data,
 // variables, saved plan, log and, on the local backend, its state. Init
 // initializes the root against the local backend or a remote backend's
-// configuration without changing its lock file; Plan writes the variables
-// and a saved plan; Apply applies exactly that plan, refusing one that
-// changed since; PlanSummary names what the plan changes, redacted, and no
-// value; Output reads an output and Outputs every output, keeping the
-// values out of the log; Up runs them in order with the stage's
-// progress lines. Destroy destroys a stage only once VerifyStateOwner
-// shows that every owner its state and variables name is the journal's.
-// Version reads Terraform's version and refuses one that is not a stable
-// release.
+// configuration without changing its lock file, and refuses, on the local
+// backend, a root that declares no backend "local" block, whose state
+// Terraform would keep outside the stage's directory; Plan writes the
+// variables and a saved plan; Apply applies exactly that plan, refusing
+// one that changed since; PlanSummary names what the plan changes,
+// redacted, and no value; Output reads an output and Outputs every
+// output, keeping the values out of the log; Up runs them in order with
+// the stage's progress lines. Destroy destroys a stage only once
+// VerifyStateOwner shows that every owner its state and variables name is
+// the journal's. Version reads Terraform's version and refuses one that
+// is not a stable release.
 //
 // Every command runs within a bound, 600 seconds unless the suite bounds an
 // apply or a destroy, with Terraform's verbose logs off, and appends its

@@ -35,7 +35,10 @@ the first:
 - **Bitbucket Cloud, Azure DevOps:** these mint no narrower token, so a
   run borrows the integration's, which reaches both.
 
-Each root's `owner.tf` records the run's owner, `iw-lab-` and a unique
+Each root declares `backend "local" {}`, so its state lives in the run's
+private stage directory, where the destroy reads it; the run refuses to
+initialize a root whose state Terraform would keep elsewhere. Each
+root's `owner.tf` records the run's owner, `iw-lab-` and a unique
 suffix, in its state: the run destroys a root only once its state names
 the run's owner. Before applying, the run sweeps a hosted provider's lab
 repositories more than a day old that a run whose destroy never ran left

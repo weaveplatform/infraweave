@@ -168,6 +168,11 @@ func (h *host) terraform(args []string, out, errOut io.Writer) int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	switch args[0] {
+	case "init":
+		if err := recordBackend(args); err != nil {
+			h.t.Error(err)
+			return 1
+		}
 	case "version":
 		_, _ = fmt.Fprintf(out, `{"terraform_version": %q}`, h.version)
 	case "plan":
@@ -279,6 +284,22 @@ func writer(w io.Writer) io.Writer {
 		return io.Discard
 	}
 	return w
+}
+
+// recordBackend records, for an init, the local backend at the path its
+// -backend-config names in the stage's data directory, as Terraform does
+// for the services root, which declares backend "local".
+func recordBackend(args []string) error {
+	path := flagValue(args, "backend-config=path")
+	data := filepath.Join(filepath.Dir(path), terraform.DataDirectory)
+	if err := os.MkdirAll(data, 0o700); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(map[string]any{"backend": map[string]any{"type": "local", "config": map[string]string{"path": path}}})
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(data, terraform.BackendFile), raw, 0o600)
 }
 
 func flagValue(args []string, name string) string {

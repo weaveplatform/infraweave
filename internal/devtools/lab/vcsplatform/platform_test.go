@@ -46,12 +46,12 @@ func newRun(t *testing.T, pv vcsplatform.Provider, store *vcsplatformtest.Store)
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(d, "main.tf"), nil, 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(d, "main.tf"), []byte("terraform {\n  backend \"local\" {}\n}\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	r := &run{events: &vcsplatformtest.Events{}, env: map[string]string{"LAB_HOSTED_TOKEN": "hosted-token"}, out: &strings.Builder{}}
-	r.cmds = vcsplatformtest.NewCommands(api{store}, r.events, true)
+	r.cmds = vcsplatformtest.NewCommands(t, api{store}, r.events, true)
 	r.tunnels = &vcsplatformtest.Tunnels{Events: r.events, Public: "https://run.trycloudflare.com"}
 	r.p = vcsplatform.New(vcsplatform.Settings{Provider: pv.Spec().Name}, repo, vcsplatform.MustRegistry(pv))
 	r.p.Commands, r.p.Tunnels = r.cmds, r.tunnels

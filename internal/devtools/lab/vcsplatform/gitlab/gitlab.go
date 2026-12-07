@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
@@ -210,8 +211,42 @@ func (p Provider) Remaining(ctx context.Context, h vcsplatform.Host, r vcsplatfo
 	return vcsplatform.ReadBack(ctx, h, r, func(ctx context.Context, name string) (bool, error) {
 		return vcsplatform.Exists(ctx, th, project(name), auth)
 	}, func(ctx context.Context, name string) error {
-		return vcsplatform.Delete(ctx, th, project(name)+"?permanently_remove=true&full_path="+url.QueryEscape("lab/"+name), auth)
+		return p.remove(ctx, th, project(name), auth)
 	})
+}
+
+// remove deletes the project at u for good. GitLab first marks a project
+// for deletion and renames it, and removes it at once only when asked
+// again, by its id, with the renamed path as full_path: asking that of a
+// project not yet marked answers 400.
+func (p Provider) remove(ctx context.Context, h vcsplatform.Host, u string, auth func(*http.Request)) error {
+	var found struct {
+		ID int64 `json:"id"`
+	}
+	read := vcsplatform.Request{Method: http.MethodGet, URL: u, Authorize: auth, Decode: &found}
+	status, err := vcsplatform.Call(ctx, h, read)
+	if err != nil || status == http.StatusNotFound {
+		return err
+	}
+	if err := vcsplatform.Expect(read, status, http.StatusOK); err != nil {
+		return err
+	}
+	byID := p.host() + "/api/v4/projects/" + strconv.FormatInt(found.ID, 10)
+	if err := vcsplatform.Delete(ctx, h, byID, auth); err != nil {
+		return err
+	}
+	var marked struct {
+		Path string `json:"path_with_namespace"` //nolint:tagliatelle // GitLab's key
+	}
+	read = vcsplatform.Request{Method: http.MethodGet, URL: byID, Authorize: auth, Decode: &marked}
+	status, err = vcsplatform.Call(ctx, h, read)
+	if err != nil || status == http.StatusNotFound {
+		return err
+	}
+	if err := vcsplatform.Expect(read, status, http.StatusOK); err != nil {
+		return err
+	}
+	return vcsplatform.Delete(ctx, h, byID+"?permanently_remove=true&full_path="+url.QueryEscape(marked.Path), auth)
 }
 
 // Stop removes the container and reads back that it is gone.

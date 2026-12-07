@@ -8,9 +8,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
@@ -18,6 +20,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // API is a fake of a provider's API, which the contract drives. Its
@@ -126,7 +129,12 @@ func (e *Events) All() []string {
 // Commands stands in for docker, terraform, go and git: a run's
 // containers, its Terraform state and its source contract. An apply
 // creates the run's repositories on the API and a destroy destroys them.
+// An init keeps a stage's state where Terraform keeps it: at the
+// -backend-config path, recorded in the data directory, for a root that
+// declares backend "local", and beside the root for one that declares no
+// backend, which ignores that path.
 type Commands struct {
+	tb  testing.TB
 	api API
 	// Events records each command.
 	Events *Events
@@ -149,6 +157,8 @@ type Commands struct {
 
 // stage is the fake Terraform state of one stage directory.
 type stage struct {
+	// state is the file the stage's applies write.
+	state     string
 	variables map[string]string
 	applied   bool
 	// applies counts the applies that passed: the first applies the
@@ -159,8 +169,8 @@ type stage struct {
 
 // NewCommands returns the fake commands of a run against api, recording
 // into e.
-func NewCommands(api API, e *Events, hooks bool) *Commands {
-	return &Commands{api: api, Events: e, Hooks: hooks, Fail: map[string]int{}, Gateway: "172.17.0.1", containers: map[string]bool{}, stages: map[string]*stage{}}
+func NewCommands(tb testing.TB, api API, e *Events, hooks bool) *Commands {
+	return &Commands{tb: tb, api: api, Events: e, Hooks: hooks, Fail: map[string]int{}, Gateway: "172.17.0.1", containers: map[string]bool{}, stages: map[string]*stage{}}
 }
 
 func (c *Commands) Start(s command.Spec) (command.Process, error) {
@@ -276,6 +286,13 @@ func (c *Commands) terraform(s command.Spec, out io.Writer) int {
 	verb := s.Args[1]
 	c.Events.Add("terraform " + verb)
 	switch verb {
+	case "init":
+		state, err := initialize(c.tb, s, dir)
+		if err != nil {
+			_, _ = fmt.Fprintf(out, "Error: %v\n", err)
+			return 1
+		}
+		st.state = state
 	case "plan":
 		if err := journal.ReadJSON(flagValue(s.Args, "var-file"), &st.variables); err != nil {
 			_, _ = fmt.Fprintf(out, "Error: %v\n", err)
@@ -300,7 +317,8 @@ func (c *Commands) terraform(s command.Spec, out io.Writer) int {
 		}
 		st.applied = true
 		st.applies++
-		if err := os.WriteFile(filepath.Join(dir, terraform.StateFile), []byte("{}"), 0o600); err != nil {
+		if err := os.WriteFile(st.state, []byte("{}"), 0o600); err != nil {
+			_, _ = fmt.Fprintf(out, "Error: %v\n", err)
 			return 1
 		}
 	case "output":
@@ -329,6 +347,41 @@ func (c *Commands) terraform(s command.Spec, out io.Writer) int {
 		st.applied = false
 	}
 	return 0
+}
+
+// localBackend matches a root's backend "local" block.
+var localBackend = regexp.MustCompile(`(?m)^\s*backend\s+"local"\s*\{`)
+
+// initialize initializes the root s names for the stage in dir and
+// returns the file its state is kept in.
+func initialize(tb testing.TB, s command.Spec, dir string) (string, error) {
+	tb.Helper()
+	root := flagValue(s.Args, "chdir")
+	files, err := filepath.Glob(filepath.Join(root, "*.tf"))
+	if err != nil {
+		return "", fmt.Errorf("read the root %s: %w", root, err)
+	}
+	declared := false
+	for _, f := range files {
+		b, err := repofiles.Read(tb, f)
+		if err != nil {
+			return "", fmt.Errorf("read the root %s: %w", root, err)
+		}
+		declared = declared || localBackend.Match(b)
+	}
+	path := flagValue(s.Args, "backend-config=path")
+	if !declared || path == "" {
+		return filepath.Join(root, terraform.StateFile), nil
+	}
+	data := filepath.Join(dir, terraform.DataDirectory)
+	if err := os.MkdirAll(data, 0o700); err != nil {
+		return "", fmt.Errorf("the data directory: %w", err)
+	}
+	recorded := map[string]any{"backend": map[string]any{"type": "local", "config": map[string]string{"path": path}}}
+	if err := journal.WriteJSON(filepath.Join(data, terraform.BackendFile), recorded); err != nil {
+		return "", fmt.Errorf("record the backend: %w", err)
+	}
+	return path, nil
 }
 
 // Ran returns the specs of the commands the fake ran whose path's base
