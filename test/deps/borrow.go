@@ -83,9 +83,12 @@ func (d *Dependencies) borrowedGitea() (*Gitea, error) {
 
 // WriteFixturePKI writes the CA, the server certificate it signs and the
 // server's key that the harness's Gitea serves with, as gitea-ca.pem,
-// gitea-cert.pem and gitea-key.pem in dir, each readable by its owner
-// alone.
-func WriteFixturePKI(dir string) error {
-	_, err := newGiteaPKI(dir)
+// gitea-cert.pem and gitea-key.pem in dir, and for each of services a
+// server certificate and key the same CA signs, as <service>-cert.pem and
+// <service>-key.pem, each readable by its owner alone. Every certificate
+// names the loopback addresses and its service's network alias, gitea
+// for Gitea's.
+func WriteFixturePKI(dir string, services ...string) error {
+	_, err := newGiteaPKI(dir, services...)
 	return err
 }

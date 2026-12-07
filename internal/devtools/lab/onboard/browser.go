@@ -106,10 +106,14 @@ func newBrowser(c *Config) *browser {
 	jar, _ := cookiejar.New(nil) // New never fails without options
 	transport := c.transport
 	if transport == nil {
-		transport = &http.Transport{
+		t := &http.Transport{
 			Proxy:           http.ProxyFromEnvironment,
 			TLSClientConfig: &tls.Config{RootCAs: c.RootCAs, MinVersion: tls.VersionTLS12},
 		}
+		if c.Dial != nil {
+			t.Proxy, t.DialContext = nil, c.Dial
+		}
+		transport = t
 	}
 	b := &browser{
 		origin: strings.TrimRight(c.Platform.PublicURL, "/"),

@@ -188,8 +188,9 @@ cancelled or lost run.
 | `vcs.json`, `provider/`, `hooks/` | `run` on `vcs` | the provider's journal, its private files and Terraform stage, and the scenarios' hook cleanup journals |
 | `source/`, `sources/`, `webhooks/`, `feedback/` | `run` on `vcs` | the source contract's log and coverage, and each feature file's run directory |
 | `evidence/` | `run`, a failed `up` | `acceptance.log`, the cucumber report, and redacted diagnostics such as `terraform.log` |
-| `coverage/` | `run` on a provisioning platform | the covered profiles |
-| `pki/`, the Terraform stage's files, `bootstrap.log` | `dockerservices` and `kubecluster` Up; `kubecluster` adds the cluster's CA, client identity and kubeconfig under `pki/` | private inputs; Down deletes the keys, the saved plan and the state backup once absence is verified |
+| `coverage/` | `run` on a provisioning platform | the covered profiles; `coverage/server` the deployed server's |
+| `pki/`, the Terraform stage's files, `bootstrap.log` | `dockerservices` and `kubecluster` Up; `kubecluster` adds the cluster's CA, client identity and kubeconfig under `pki/`, and the `deployed` suite Dex's and the server front's certificates | private inputs; Down deletes the keys, the saved plan and the state backup once absence is verified |
+| `server/`, `keys/` | `run deployed` | private inputs: the server's configuration and KEK and Dex's secrets, and the tenants' key files; Down deletes them, and the server image, once absence is verified |
 
 `run` on `containers` writes its coverage and `cucumber.json` to
 `cover/accept`, and `run native` to `cover/native`, where `make accept`
@@ -229,6 +230,11 @@ JSON, schema 2:
 }
 ```
 
+The `deployed` suite's manifest adds `services.dex` (`container`, the
+loopback `endpoint` and the `issuer`), `services.gitea.networkUrl`, the
+origin the deployed server reaches Gitea at on the services' network,
+and the `platform` section.
+
 The envelope is `schema`, `owner`, `suite` and, optionally, `deployedOn`,
 the platform that deployed the manifest. `platform` is a section, the
 deployed infraweave, so the platform that deployed it has a key of its
@@ -238,7 +244,7 @@ decoder and writer refuse any other section and any unknown key:
 
 | Section | Platforms | Holds |
 |---|---|---|
-| `services` | every platform | the Docker services: PostgreSQL's DSN, the object store's endpoint, Gitea's URL and the file of the CA that issued its certificate (`caFile`) |
+| `services` | every platform | the Docker services: PostgreSQL's DSN, the object store's endpoint, Gitea's URL and the file of the CA that issued its certificate (`caFile`), and for the `deployed` suite Dex and Gitea's `networkUrl` |
 | `kubernetes` | `kubecluster` | the k3s container, API endpoint, the owned namespace and the private kubeconfig file |
 | `vcs` | `vcs` | the public webhook URL, the ingress's listen address, the hook journal directory, the provider's Terraform root with its stage's data directory and variables file, and, for GitHub, the App's readiness and parked URL |
 | `workers` | the clouds | each cloud's worker installation: cluster, namespace and pools |
@@ -496,7 +502,14 @@ stays below `cover/accept`, where the coverage baseline takes one entry
 per feature from it; together they hold what an unrecorded run writes. On
 `dockerservices` and `kubecluster` the deployment's servers are not the
 harness's subprocesses, so it records the suite's entry: every package
-that ran in any `GOCOVERDIR` below the run's `coverage` directory.
+that ran in any `GOCOVERDIR` below the run's `coverage` directory, the
+deployed server's `coverage/server` among them.
+
+`run deployed` builds the pull request's server image with `-cover`,
+deploys it beside the Docker services behind an HTTPS front it serves on
+loopback, onboards through Dex, and once the scenarios pass offboards,
+stops the server and copies its coverage to `coverage/server`; the
+[deployed target](deployed-target.md) has the details.
 
 ### `infraweave-lab up`
 
@@ -515,8 +528,9 @@ fails `up`, and `run`, naming the check that last failed. Attach writes
 `acceptance.json`, which `up` also prints. A
 failed `up` keeps its diagnostics in `evidence/` and destroys what it
 applied. `containers`, which provisions nothing, is refused, and so is
-`vcs`, which deploys the Docker services once for each feature file as
-`run` runs it.
+the `deployed` suite, whose server's public URL is a front that lives
+only as long as the `run` that serves it, and `vcs`, which deploys the
+Docker services once for each feature file as `run` runs it.
 
 Flags: `--directory` (`run.directory`, required), `--platform`
 (`run.platform`), and `--root`, `--terraform` and `--docker` as for
@@ -549,7 +563,10 @@ any other journal.
 Destroys what the journal in `--directory` owns once the Terraform state
 and variables name the journal's owner, then reads back an empty state and
 no container, volume or network with the owner's label, and only then
-deletes the private inputs. It writes and prints `cleanup.json`, and fails
+deletes the private inputs. A `deployed` run's Down first offboards and
+copies the server's coverage out when the run's own process still holds
+the server, and afterwards removes the image labelled with the owner and
+reads its absence back. It writes and prints `cleanup.json`, and fails
 when anything the run owned remains, keeping the journal. Run again, it
 verifies absence again. On a `vcs` run directory, whose journal names
 platform `vcs`, it resumes the run's own cleanup from `vcs.json`: each
@@ -1176,9 +1193,14 @@ prints that time in RFC 3339. The `go-cache` action writes it to
 
 `gocache pack --directory <cache> --since <time> -o <archive>` writes the
 entries whose time is after `--since`, those the job used or wrote since
-`age`, to a zstd-compressed tar, and prints `Go cache: packed <n> of <m>
-entries, used or written since <time>, into <size> MB.` for the job
-summary.
+`age`, with the output each such index entry names, to a zstd-compressed
+tar, and prints `Go cache: packed <n> of <m> entries, used or written
+since <time>, into <size> MB.` for the job summary. Go does not rewrite
+an output it puts again with the same content, so its time stays where
+`age` set it: a test that reruns and reads the same variables, or writes
+the same coverage profile, as an earlier run writes a new index entry
+naming such an output. Packed alone, that entry would send the next job
+to an output `main`'s cache lacks, and the test would rerun.
 
 | Flag | Setting | Meaning |
 |---|---|---|
@@ -1435,6 +1457,16 @@ recorded it, so a confirmed miss knows the feature's last pass.
 present. Scenarios create everything in the run space, `{space}`, and
 authenticate with the key files alone; Dex serves onboarding only. There
 is no `onboard` or `offboard` command.
+
+**The deployed server is the release image, covered, behind a front.**
+`run deployed` builds the server image from the release Dockerfile around
+a `-cover` binary built as a release is, rather than pulling one, so the
+pull request's own server runs. The server listens on plain HTTP, as
+behind an ingress, and its public URL is an HTTPS front on loopback,
+signed by the run's CA, that lives as long as the run; `up` refuses the
+suite. Dex's issuer, `https://dex:5556`, is the name the services'
+network resolves; onboarding dials Dex's loopback port for it and TLS
+verifies the name, so the server and onboarding see one issuer.
 
 **Imports point one way.** `internal/devtools/lab` may import packages
 under `test/`, and nothing under `test/` imports `internal/devtools`:

@@ -142,6 +142,7 @@ func TestUnitUpRefusesWhatItCannotProvision(t *testing.T) {
 		{[]string{"up", "policies", "--platform", "aws", "--directory", t.TempDir()}, "not available to infraweave-lab"},
 		{[]string{"up", "core", "--directory", t.TempDir()}, "platform containers provisions nothing"},
 		{[]string{"up", "policies", "--directory", used}, "is not empty"},
+		{[]string{"up", "deployed", "--directory", t.TempDir()}, "use infraweave-lab run deployed"},
 	} {
 		p := &services{}
 		if _, errOut, code := runWith(t, deploymentTools(t, p), tc.args...); code != 1 || !strings.Contains(errOut, tc.want) {

@@ -149,7 +149,11 @@ func (p *Platform) present(ctx context.Context, owner string, s *deployment.Serv
 	if err != nil {
 		return err
 	}
-	for _, id := range []string{s.Postgres.Container, s.ObjectStore.Container, s.Gitea.Container} {
+	ids := []string{s.Postgres.Container, s.ObjectStore.Container, s.Gitea.Container}
+	if s.Dex != nil {
+		ids = append(ids, s.Dex.Container)
+	}
+	for _, id := range ids {
 		if !slices.ContainsFunc(owned.Containers, func(listed string) bool { return listed != "" && strings.HasPrefix(id, listed) }) {
 			return fmt.Errorf("container %.12s is %w", id, errMissing)
 		}

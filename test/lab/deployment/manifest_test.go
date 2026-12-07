@@ -329,3 +329,51 @@ func TestUnitAVCSSectionValidatesAsTheManifestDoes(t *testing.T) {
 		t.Errorf("a relative hook journal directory: %v", err)
 	}
 }
+
+func TestUnitADeployedSuiteOnDockerServicesCarriesItsPlatformAndDex(t *testing.T) {
+	d := fixture(t, "manifest-deployed.json")
+	if d.Platform == nil || d.Platform.Provider != "dockerservices" || d.Services.Dex == nil ||
+		d.Services.Dex.Issuer != "https://dex:5556" || d.Services.Gitea.NetworkURL != "https://gitea:3000" {
+		t.Fatalf("deployed = %+v", d)
+	}
+	m := asMap(t, d)
+	delete(m, "platform")
+	refuses(t, encode(t, m), "platform")
+	m = asMap(t, fixture(t, "manifest-services.json"))
+	m["platform"] = asMap(t, d)["platform"]
+	refuses(t, encode(t, m), "platform")
+	m = asMap(t, d)
+	m["platform"].(map[string]any)["provider"] = "aws"
+	refuses(t, encode(t, m), "platform")
+	m = asMap(t, d)
+	m["services"].(map[string]any)["dex"].(map[string]any)["clientSecret"] = "secret"
+	refuses(t, encode(t, m), "services")
+	for _, issuer := range []string{"https://dex:5556", "https://dex:5556/", "https://dex:5556/dex", "https://idp.lab.example.test"} {
+		d.Services.Dex.Issuer = issuer
+		if _, err := Decode(encode(t, d)); err != nil {
+			t.Errorf("issuer %s: %v", issuer, err)
+		}
+	}
+}
+
+func TestUnitManifestRefusesADexOrGiteaNetworkURLItCannotUse(t *testing.T) {
+	for name, mutate := range map[string]func(*Services){
+		"Dex container":         func(s *Services) { s.Dex.Container = "--privileged" },
+		"remote Dex":            func(s *Services) { s.Dex.Endpoint = "https://example.com:5556" },
+		"plain Dex":             func(s *Services) { s.Dex.Endpoint = "http://127.0.0.1:5556" },
+		"plain issuer":          func(s *Services) { s.Dex.Issuer = "http://dex:5556" },
+		"issuer credentials":    func(s *Services) { s.Dex.Issuer = "https://secret@dex:5556" },
+		"issuer query":          func(s *Services) { s.Dex.Issuer = "https://dex:5556?secret" },
+		"issuer fragment":       func(s *Services) { s.Dex.Issuer = "https://dex:5556#secret" },
+		"no issuer":             func(s *Services) { s.Dex.Issuer = "" },
+		"plain network URL":     func(s *Services) { s.Gitea.NetworkURL = "http://gitea:3000" },
+		"network URL path":      func(s *Services) { s.Gitea.NetworkURL = "https://gitea:3000/secret" },
+		"network URL with user": func(s *Services) { s.Gitea.NetworkURL = "https://secret@gitea:3000" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := fixture(t, "manifest-deployed.json")
+			mutate(m.Services)
+			refuses(t, encode(t, m), "services")
+		})
+	}
+}

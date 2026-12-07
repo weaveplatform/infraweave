@@ -14,6 +14,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/containers"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/deployed"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
@@ -113,7 +114,9 @@ func defaultTools() tools {
 func registry(c *Config, root string) *platform.Registry {
 	var r platform.Registry
 	r.Register(suite.PlatformContainers, containers.Platform{})
-	r.Register(suite.PlatformDockerServices, dockerservices.New(c.Run.services(), root))
+	services := dockerservices.New(c.Run.services(), root)
+	services.Deployed = deployed.New(c.Run.services(), root)
+	r.Register(suite.PlatformDockerServices, services)
 	r.Register(suite.PlatformKubeCluster, kubecluster.New(c.Run.services(), root))
 	r.Register(suite.PlatformVCS, vcsplatform.New(vcsplatform.Settings{Services: c.Run.services(), Provider: c.Run.Provider}, root, vcsProviders()))
 	return &r

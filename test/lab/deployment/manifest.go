@@ -62,11 +62,13 @@ type Manifest struct {
 	VCS *VCS `json:"vcs,omitempty"`
 }
 
-// Services are the Docker services every suite run deploys.
+// Services are the Docker services every suite run deploys. Dex is there
+// for a run that onboards a deployed server.
 type Services struct {
 	Postgres    Postgres    `json:"postgres"`
 	ObjectStore ObjectStore `json:"objectStore"`
 	Gitea       Gitea       `json:"gitea"`
+	Dex         *Dex        `json:"dex,omitempty"`
 }
 
 // Postgres is the run's PostgreSQL container and its loopback DSN.
@@ -82,11 +84,24 @@ type ObjectStore struct {
 }
 
 // Gitea is the run's Gitea container, its HTTPS URL and the file of
-// the CA that issued its certificate.
+// the CA that issued its certificate. NetworkURL, for a run that deploys
+// a server, is the origin that server reaches Gitea at on the services'
+// network, which a repository URL the server clones names.
 type Gitea struct {
+	Container  string `json:"container"`
+	URL        string `json:"url"`
+	CAFile     string `json:"caFile"`
+	NetworkURL string `json:"networkUrl,omitempty"`
+}
+
+// Dex is the identity provider onboarding signs the test user in
+// through: its container, its HTTPS endpoint on loopback, and the issuer
+// the deployed server and onboarding both name it by, which the run CA
+// signs for.
+type Dex struct {
 	Container string `json:"container"`
-	URL       string `json:"url"`
-	CAFile    string `json:"caFile"`
+	Endpoint  string `json:"endpoint"`
+	Issuer    string `json:"issuer"`
 }
 
 // Kubernetes is the run's one-node cluster: its container, API
@@ -109,8 +124,9 @@ type WorkerHosting struct {
 	Pools        []string `json:"pools"`
 }
 
-// Platform is the platform a managed cloud suite deployed and the
-// organization and account onboarding created on it. CAFile is the
+// Platform is the platform a managed cloud suite, or the deployed suite on
+// Docker services, deployed and the organization and account onboarding
+// created on it. CAFile is the
 // certificate authority its public URL is verified against beside the
 // system roots. KeyFiles names each tenant's private API key file; a key
 // never appears in the manifest.
@@ -234,6 +250,9 @@ func Decode(data []byte) (*Manifest, error) {
 		deployedBy = d.DeployedOn
 	}
 	deployed := sections(deployedBy)
+	if s.Target == suite.TargetDeployed && deployedBy == suite.PlatformDockerServices {
+		deployed = append(deployed, sectionPlatform)
+	}
 	targets := map[string]any{
 		sectionServices: &d.Services, sectionKubernetes: &d.Kubernetes, sectionWorkers: &d.Workers,
 		sectionPlatform: &d.Platform, sectionVCS: &d.VCS,
@@ -276,7 +295,11 @@ func (d *Manifest) validate(section string, s suite.Suite) error {
 	case sectionWorkers:
 		return d.validateWorkers(s.Clouds)
 	case sectionPlatform:
-		return d.validatePlatform(s.PlatformCloud())
+		provider := s.PlatformCloud()
+		if provider == "" {
+			provider = string(s.Platform)
+		}
+		return d.validatePlatform(provider)
 	case sectionVCS:
 		return d.validateVCS()
 	}
@@ -303,7 +326,26 @@ func (d *Manifest) validateServices() error {
 	if !absolute(sv.Gitea.CAFile) {
 		return sectionError(sectionServices, "absolute Gitea CA path required")
 	}
+	if sv.Gitea.NetworkURL != "" && !origin(sv.Gitea.NetworkURL) {
+		return sectionError(sectionServices, "Gitea's network URL is not an HTTPS origin")
+	}
+	if dex := sv.Dex; dex != nil {
+		if !labContainer.MatchString(dex.Container) || !loopback(dex.Endpoint, "https") {
+			return sectionError(sectionServices, "Dex needs a container identity and a local HTTPS endpoint")
+		}
+		u, err := url.Parse(dex.Issuer)
+		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+			return sectionError(sectionServices, "Dex's issuer is not an HTTPS URL without credentials, query or fragment")
+		}
+	}
 	return nil
+}
+
+// origin reports whether address is an HTTPS origin: a scheme and a host,
+// nothing more.
+func origin(address string) bool {
+	u, err := url.Parse(address)
+	return err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil && u.Path == "" && u.RawQuery == "" && u.Fragment == ""
 }
 
 func (d *Manifest) validateKubernetes() error {

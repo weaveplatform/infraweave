@@ -35,10 +35,12 @@
 // partitions' jobs run them. A suite on dockerservices or kubecluster,
 // whose deployment's servers are not the harness's subprocesses, records
 // its whole run as its own entry in the feature map, and is selected
-// when that entry covers a changed package or the map has none.
-// runner-images
-// follows the paths of deploy/images that build an image; server-image
-// follows deploy/infraweave-image and the packages cmd/infraweave links.
+// when that entry covers a changed package or the map has none. A suite
+// of target deployed runs the server image, so it is also selected with
+// server-image, or when internal/devtools/lab/deployed is or links a
+// changed package. runner-images follows the paths of deploy/images that
+// build an image; server-image follows deploy/infraweave-image and the
+// packages cmd/infraweave links.
 // FIPS is selected when a changed path belongs to a package whose own code
 // or tests import crypto, crypto/..., golang.org/x/crypto or
 // golang.org/x/crypto/... directly; a dependency change reaches FIPS

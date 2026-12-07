@@ -41,10 +41,9 @@
 // against one server at its public URL; a selected scenario that uses a
 // process-only step is refused, naming the step, before any starts.
 // TestUnitDeployedFeaturesUseNoProcessOnlyStep holds every
-// @target:deployed scenario to that, and
-// TestAccDeployedServerImagePassesTheDeployedFeaturesAndKeepsNothing runs
-// them against a container of the server image and reads back that they
-// left nothing.
+// @target:deployed scenario to that; the deployed suite runs them against
+// the pull request's own server image, which infraweave-lab deploys and
+// onboards on Docker services.
 // INFRAWEAVE_ACCEPT_PROGRESS=1 also writes incremental, body-free progress to
 // out/progress.jsonl, retaining completed boundaries if the process times out.
 //

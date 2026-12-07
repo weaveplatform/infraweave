@@ -448,6 +448,48 @@ func TestUnitAnUntrustedOrUnreadyPlatformIsRefused(t *testing.T) {
 	}
 }
 
+// An issuer names Dex by a host only the services' network resolves, at
+// its root or below a path; Dial reaches that host from outside, and TLS
+// still verifies the issuer's name.
+func TestUnitDialReachesAnIssuerAtItsRootOrBelowAPathByItsOwnName(t *testing.T) {
+	f := newFake(t)
+	nested := tlsServer(t, http.StripPrefix("/dex", f.idpRoutes()))
+	for name, idp := range map[string]string{"root": f.idp.Listener.Addr().String(), "path": nested.Listener.Addr().String()} {
+		t.Run(name, func(t *testing.T) {
+			_, port, err := net.SplitHostPort(idp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := f.config()
+			c.RootCAs.AddCert(nested.Certificate())
+			// httptest's certificate names example.com, which the test never
+			// resolves: Dial is the only way to it.
+			c.Platform.Issuer = "https://example.com:" + port
+			if name == "path" {
+				c.Platform.Issuer += "/dex/"
+			}
+			var dialed []string
+			c.Dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+				dialed = append(dialed, address)
+				if address == "example.com:"+port {
+					address = idp
+				}
+				return (&net.Dialer{}).DialContext(ctx, network, address)
+			}
+			if err := WaitReady(context.Background(), c, time.Now().Add(5*time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Contains(dialed, "example.com:"+port) {
+				t.Fatalf("dialed %v", dialed)
+			}
+			c.Platform.Issuer = strings.Replace(c.Platform.Issuer, "example.com", "localhost", 1)
+			if err := WaitReady(context.Background(), c, time.Now()); err == nil {
+				t.Fatal("an issuer the certificate does not name read as ready")
+			}
+		})
+	}
+}
+
 func TestUnitAFailedOffboardingDeletionIsRefused(t *testing.T) {
 	f := newFake(t)
 	r := onboardRun(t, f)

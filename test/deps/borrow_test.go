@@ -1,11 +1,15 @@
 package deps
 
 import (
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func borrowedServices(t *testing.T) Borrowed {
@@ -67,5 +71,42 @@ func TestUnitBorrowingNamespacesAndPKI(t *testing.T) {
 	}
 	if _, err := a.borrowedGitea(); !errors.Is(err, ErrBorrowed) {
 		t.Fatal("missing CA passed")
+	}
+}
+
+func TestUnitFixturePKISignsEachServiceForItsAliasAndLoopback(t *testing.T) {
+	dir := t.TempDir()
+	if err := WriteFixturePKI(dir, "dex", "server"); err != nil {
+		t.Fatal(err)
+	}
+	ca, err := repofiles.Read(t, filepath.Join(dir, "gitea-ca.pem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(ca) {
+		t.Fatal("the CA holds no certificate")
+	}
+	for _, service := range []string{"gitea", "dex", "server"} {
+		raw, err := repofiles.Read(t, filepath.Join(dir, service+"-cert.pem"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		block, _ := pem.Decode(raw)
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{service, "127.0.0.1", "localhost"} {
+			if _, err := cert.Verify(x509.VerifyOptions{Roots: roots, DNSName: name}); err != nil {
+				t.Errorf("%s's certificate for %s: %v", service, name, err)
+			}
+		}
+		if _, err := cert.Verify(x509.VerifyOptions{Roots: roots, DNSName: "other"}); err == nil {
+			t.Errorf("%s's certificate verifies for a name it was not issued for", service)
+		}
+		if _, err := os.Stat(filepath.Join(dir, service+"-key.pem")); err != nil {
+			t.Errorf("%s's key: %v", service, err)
+		}
 	}
 }

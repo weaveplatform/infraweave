@@ -16,9 +16,8 @@ it.
 
 | Component | Target | Today | Ticket |
 |---|---|---|---|
-| Deployed suite | `deployed` on Docker services with Dex, on the pull requests that select it | no suite uses `target: deployed`; no Dex container in the Docker services root | #1046 |
-| Onboarding | Go onboarding through the runner's one Dex creates the deployed tenants; the clouds reach that Dex through the run's tunnel | `internal/devtools/lab/onboard` exists, but nothing calls it; the clouds use `onboard.py` | #1046, #1028 |
-| Deployed and cloud coverage | images built with `-cover`; each platform copies `GOCOVERDIR` out before Down | not collected | #1046, #1028 |
+| Onboarding | Go onboarding through the runner's one Dex creates the deployed tenants; the clouds reach that Dex through the run's tunnel | the `deployed` suite onboards through the Dex in the Docker services root with `internal/devtools/lab/onboard`; the clouds use `onboard.py` | #1028 |
+| Deployed and cloud coverage | images built with `-cover`; each platform copies `GOCOVERDIR` out before Down | the `deployed` suite's server image is built with `-cover` and its coverage copied out before Down; the clouds collect none | #1028 |
 | Cloud platforms | the Go `aws`, `azure` and `google` platforms, each hosting the deployment with pools on all three clouds, and their `workers-<cloud>` suites, weekly when what they cover changed, and before each release | no Go platform: `cloudlab.py`, its batch files in `test/terraform/lab/batches`, `onboard.py` and workflow shell in `managed-cloud-workers.yml` | #1028 |
 | Real-cloud object store and KEK | the `objectstore-cloud` and `kek-cloud` suites, on the cloud suites' weekly cadence | `objectstore-cloud.yml` runs `go test` directly every night; the KEK and signer tests have no CI path | #1028 |
 | One-time cloud roots | remote, locked state; `infraweave-lab bootstrap` | `bootstrap` exists; the roots' state has not moved to the remote state bucket | #1028 |
@@ -110,7 +109,9 @@ program and runs it stats every main-module file the build reads, through
 `test/buildinputs`, so a change to the program runs it again though its
 test binary does not link the program. The test commands use only the
 flags the cache accepts: `-count=1` or `-shuffle` would turn it off for
-the whole run, so CI never shuffles.
+the whole run, so CI never shuffles. The cache `main` publishes holds the
+entries the landed run used or wrote and every output those entries name,
+so a package that reran there replays in the next pull request.
 
 **`infraweave-lab plan` decides the rest.** One selector reads the diff
 and prints one plan for what the cache cannot see: the feature files
@@ -139,7 +140,11 @@ runs the same command locally.
   deployment whose servers are not the harness's subprocesses, so its
   coverage has no feature: its run records the suite's own entry, and it
   is also selected when that entry covers a changed package or the map
-  has none. A suite that needs outside infrastructure is never selected.
+  has none. A suite whose `target` is `deployed` runs the server image,
+  so it is also selected when the plan selects `server-image` or
+  `internal/devtools/lab/deployed`, which deploys that image, or a
+  package it links changes. A suite that needs outside infrastructure is
+  never selected.
 - **Images.** `runner-images` is selected by a change under
   `deploy/images/` other than its lock, upstream and notes files;
   `server-image` by a change under `deploy/infraweave-image/` or to a
@@ -266,8 +271,8 @@ skipped, into `selection-maps-<merge commit>`. The `coverage` job leaves
 the merged coverage as `coverage-baseline-<merge commit>`. A pull
 request's Actions cache is its own, so `unit`, `native`, `fips-unit` and
 the FIPS shards age the cache entries restored from `main` before their
-builds and pack the entries they used or wrote into
-`go-cache-<kind>-<system>-<arch>-<job>` at their end
+builds and pack the entries they used or wrote, with the outputs those
+entries name, into `go-cache-<kind>-<system>-<arch>-<job>` at their end
 ([`infraweave-lab gocache`](infraweave-lab.md#infraweave-lab-gocache)).
 
 On a push to `main`, `publish` finds the landed pull request's last
