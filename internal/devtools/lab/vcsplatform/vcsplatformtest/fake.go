@@ -62,6 +62,10 @@ type faults struct {
 	// refuseAt is the request, counted from refuse, answered 403.
 	refuseAt, counted int
 	refusedOne        bool
+	// unreachable, when set, reports whether the API's server is gone:
+	// each request then has its connection closed unanswered, as a
+	// container that no longer runs refuses it.
+	unreachable func() bool
 }
 
 // refuse answers the nth request from now 403.
@@ -85,6 +89,15 @@ func (f *faults) fail(statuses ...int) {
 }
 
 func (f *faults) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	gone := f.unreachable
+	f.mu.Unlock()
+	if gone != nil && gone() {
+		if conn, _, err := http.NewResponseController(w).Hijack(); err == nil {
+			_ = conn.Close()
+		}
+		return
+	}
 	f.mu.Lock()
 	f.served = append(f.served, r.Method+" "+r.URL.Path)
 	status := 0
