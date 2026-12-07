@@ -48,7 +48,7 @@ const dockerBound = 60 * time.Second
 // keys, the kubeconfig, the saved plan and the state backup. The variables
 // file stays, since a second Down reads the owner it names.
 var privateInputs = []string{
-	"pki/gitea-key.pem", "pki/kubernetes.json", "pki/kubernetes-key.pem",
+	"pki/gitea-key.pem", "pki/dex-key.pem", "pki/server-key.pem", "pki/kubernetes.json", "pki/kubernetes-key.pem",
 	"pki/kubernetes-cert.pem", "pki/kubernetes-ca.pem", terraform.PlanFile, terraform.StateFile + ".backup",
 }
 
@@ -105,9 +105,15 @@ type Platform struct {
 	// VCS, when set, makes this the vcs platform: the run's manifest
 	// carries the vcs section VCS reads beside the services.
 	VCS VCS
+	// Deployed, when set, deploys the server a suite of target deployed
+	// runs against: the root applies Dex and the server container beside
+	// the services, and Deployed builds the server's image, starts and
+	// onboards it, and finishes it before Down.
+	Deployed Deployed
 
-	mu       sync.Mutex
-	services map[string]Services
+	mu        sync.Mutex
+	services  map[string]Services
+	platforms map[string]deployment.Platform
 }
 
 var _ platform.Platform = (*Platform)(nil)
@@ -126,6 +132,29 @@ type Cluster interface {
 type VCS interface {
 	// Section reads the vcs section, refusing one a manifest would refuse.
 	Section() (deployment.VCS, error)
+}
+
+// Deployed is what a suite of target deployed adds to the services: Dex,
+// which onboarding signs the test user in through, and a server container
+// from the image the run builds of the checkout, which onboarding reaches
+// through its public URL alone.
+type Deployed interface {
+	// Prepare readies the server's and Dex's inputs before the root is
+	// applied, once the run's PKI directory holds Dex's and the server
+	// front's certificates, and sets their variables in v.
+	Prepare(ctx context.Context, r platform.Run, v *Variables) error
+	// Start starts the server of the services s Up applied for r, waits
+	// for it and onboards it, and returns the manifest's platform section.
+	Start(ctx context.Context, r platform.Run, s Services) (deployment.Platform, error)
+	// Finish offboards the server r started and copies its coverage into
+	// the run's coverage directory; once finished, or for a run it did not
+	// start, it does nothing.
+	Finish(ctx context.Context, r platform.Run) error
+	// Diagnostics retains the server's and Dex's logs after a failed run.
+	Diagnostics(ctx context.Context, r platform.Run) error
+	// Remove removes what r made outside the root once Down has verified
+	// its absence: the server's image and the run's private inputs.
+	Remove(ctx context.Context, r platform.Run) error
 }
 
 // Name is the platform this is: kubecluster with a Cluster, vcs with a
@@ -181,21 +210,60 @@ type Services struct {
 	Postgres    deployment.Postgres    `json:"postgres"`
 	ObjectStore deployment.ObjectStore `json:"objectstore"`
 	Gitea       deployment.Gitea       `json:"gitea"`
+	Dex         *deployment.Dex        `json:"dex,omitempty"`
+	Server      *Server                `json:"server,omitempty"`
 	Kubernetes  *deployment.Kubernetes `json:"kubernetes,omitempty"`
 }
 
+// Server is the server container the root created, not yet started, and
+// the image it runs.
+type Server struct {
+	Container string `json:"container"`
+	Image     string `json:"image"`
+}
+
 // Variables are the services root's variables: the image pins of
-// test/deps, the owner and suite every resource is labelled with, and the
-// directory of the Gitea TLS fixture.
+// test/deps, the owner and suite every resource is labelled with, the
+// directory of the TLS fixture and, for a deployed suite, Dex and the
+// server container.
 type Variables struct {
-	PostgresImage     string `json:"postgres_image"`    //nolint:tagliatelle // the root's variable
-	ObjectStoreImage  string `json:"objectstore_image"` //nolint:tagliatelle // the root's variable
-	GiteaImage        string `json:"gitea_image"`       //nolint:tagliatelle // the root's variable
-	K3sImage          string `json:"k3s_image"`         //nolint:tagliatelle // the root's variable
-	Owner             string `json:"owner"`
-	Suite             string `json:"suite"`
-	PKIDirectory      string `json:"pki_directory"`      //nolint:tagliatelle // the root's variable
-	KubernetesEnabled bool   `json:"kubernetes_enabled"` //nolint:tagliatelle // the root's variable
+	PostgresImage     string           `json:"postgres_image"`    //nolint:tagliatelle // the root's variable
+	ObjectStoreImage  string           `json:"objectstore_image"` //nolint:tagliatelle // the root's variable
+	GiteaImage        string           `json:"gitea_image"`       //nolint:tagliatelle // the root's variable
+	K3sImage          string           `json:"k3s_image"`         //nolint:tagliatelle // the root's variable
+	Owner             string           `json:"owner"`
+	Suite             string           `json:"suite"`
+	PKIDirectory      string           `json:"pki_directory"`      //nolint:tagliatelle // the root's variable
+	KubernetesEnabled bool             `json:"kubernetes_enabled"` //nolint:tagliatelle // the root's variable
+	Dex               *DexVariables    `json:"dex,omitempty"`
+	Server            *ServerVariables `json:"server,omitempty"`
+}
+
+// DexVariables are the root's dex variable: Dex's image, the issuer every
+// reach of it names, its static client and the redirect URI of the
+// server's callback, the test user's email, and the private file of the
+// client's secret and the user's bcrypt hash, which DexSecrets holds.
+type DexVariables struct {
+	Image       string `json:"image"`
+	Issuer      string `json:"issuer"`
+	ClientID    string `json:"client_id"`    //nolint:tagliatelle // the root's variable
+	RedirectURI string `json:"redirect_uri"` //nolint:tagliatelle // the root's variable
+	UserEmail   string `json:"user_email"`   //nolint:tagliatelle // the root's variable
+	SecretsFile string `json:"secrets_file"` //nolint:tagliatelle // the root's variable
+}
+
+// DexSecrets are the contents of DexVariables.SecretsFile.
+type DexSecrets struct {
+	ClientSecret       string `json:"client_secret"`        //nolint:tagliatelle // the root reads it
+	UserPasswordBcrypt string `json:"user_password_bcrypt"` //nolint:tagliatelle // the root reads it
+}
+
+// ServerVariables are the root's server variable: the image the run built,
+// by ID, and the private files of the server's configuration and KEK.
+type ServerVariables struct {
+	Image      string `json:"image"`
+	ConfigFile string `json:"config_file"` //nolint:tagliatelle // the root's variable
+	KEKFile    string `json:"kek_file"`    //nolint:tagliatelle // the root's variable
 }
 
 // Pins are the service images the root runs, by their variable names.
@@ -215,6 +283,10 @@ func (p *Platform) Preflight(ctx context.Context, r platform.Run) (platform.Prer
 	if len(r.Suite.Optional) > 0 && p.VCS == nil {
 		return platform.Prerequisites{}, fmt.Errorf("%w: suite %s declares optional providers %v, and nothing on platform %s is optional",
 			ErrPrerequisite, r.Suite.Name, r.Suite.Optional, p.Name())
+	}
+	if p.deploys(r) && (p.Deployed == nil || p.Name() != suite.PlatformDockerServices) {
+		return platform.Prerequisites{}, fmt.Errorf("%w: suite %s targets a deployed server, which platform %s does not deploy",
+			ErrPrerequisite, r.Suite.Name, p.Name())
 	}
 	var out bytes.Buffer
 	if err := command.Run(ctx, p.runner(), command.Spec{
@@ -269,22 +341,30 @@ func (p *Platform) Up(ctx context.Context, r platform.Run) (journal.Deployment, 
 
 func (p *Platform) up(ctx context.Context, r platform.Run, j journal.Deployment) error {
 	directory := filepath.Join(r.Directory, PKIDirectory)
-	if err := pki.Issue(directory); err != nil {
+	deploys := p.deploys(r)
+	var front []string
+	if deploys {
+		front = []string{pki.Dex, pki.Server}
+	}
+	if err := pki.Issue(directory, front...); err != nil {
 		return fmt.Errorf("services TLS fixture: %w", err)
+	}
+	pins := Pins()
+	vars := Variables{
+		PostgresImage: pins["postgres_image"], ObjectStoreImage: pins["objectstore_image"],
+		GiteaImage: pins["gitea_image"], K3sImage: pins["k3s_image"],
+		Owner: j.Owner, Suite: j.Suite, PKIDirectory: directory, KubernetesEnabled: p.Cluster != nil,
+	}
+	if deploys {
+		if err := p.Deployed.Prepare(ctx, r, &vars); err != nil {
+			return fmt.Errorf("deployed server: %w", err)
+		}
 	}
 	stage, err := p.stage(ctx, r.Directory, j.Terraform, r)
 	if err != nil {
 		return err
 	}
-	pins := Pins()
-	raw, err := stage.Up(ctx, terraform.Up{
-		Variables: Variables{
-			PostgresImage: pins["postgres_image"], ObjectStoreImage: pins["objectstore_image"],
-			GiteaImage: pins["gitea_image"], K3sImage: pins["k3s_image"],
-			Owner: j.Owner, Suite: j.Suite, PKIDirectory: directory, KubernetesEnabled: p.Cluster != nil,
-		},
-		Bound: terraform.Timeout, Output: Output,
-	})
+	raw, err := stage.Up(ctx, terraform.Up{Variables: vars, Bound: terraform.Timeout, Output: Output})
 	if err != nil {
 		return fmt.Errorf("services: %w", err)
 	}
@@ -295,8 +375,23 @@ func (p *Platform) up(ctx context.Context, r platform.Run, j journal.Deployment)
 	if (services.Kubernetes != nil) != (p.Cluster != nil) {
 		return fmt.Errorf("%w: platform %s, and the output has a kubernetes section: %t", ErrOutput, p.Name(), services.Kubernetes != nil)
 	}
+	if (services.Dex != nil || services.Server != nil) != deploys {
+		return fmt.Errorf("%w: suite %s, and the output has Dex %t and a server %t", ErrOutput, j.Suite, services.Dex != nil, services.Server != nil)
+	}
 	if err := p.ready(ctx, r, services); err != nil {
 		return err
+	}
+	if deploys {
+		section, err := p.Deployed.Start(ctx, r, services)
+		if err != nil {
+			return fmt.Errorf("deployed server: %w", err)
+		}
+		p.mu.Lock()
+		if p.platforms == nil {
+			p.platforms = map[string]deployment.Platform{}
+		}
+		p.platforms[j.Owner] = section
+		p.mu.Unlock()
 	}
 	if p.Cluster != nil {
 		if err := p.Cluster.Ready(ctx, r, services); err != nil {
@@ -318,6 +413,10 @@ func (p *Platform) up(ctx context.Context, r platform.Run, j journal.Deployment)
 	p.services[j.Owner] = services
 	return nil
 }
+
+// deploys reports whether r's suite runs against a server the platform
+// deploys.
+func (*Platform) deploys(r platform.Run) bool { return r.Suite.Target == suite.TargetDeployed }
 
 // readiness is readiness.json: the services passed readiness, and the
 // Docker resources then carrying the owner label.
@@ -383,11 +482,15 @@ func (p *Platform) environment(ctx context.Context) ([]string, error) {
 func (p *Platform) Attach(_ context.Context, j journal.Deployment) (deployment.Manifest, error) {
 	p.mu.Lock()
 	s, ok := p.services[j.Owner]
+	section, deployed := p.platforms[j.Owner]
 	p.mu.Unlock()
 	if !ok {
 		return deployment.Manifest{}, fmt.Errorf("%w: %s", ErrNotUp, j.Owner)
 	}
 	m := Manifest(s, p.Name())
+	if deployed {
+		m.Platform = &section
+	}
 	if p.VCS != nil {
 		v, err := p.VCS.Section()
 		if err != nil {
@@ -403,21 +506,37 @@ func (p *Platform) Attach(_ context.Context, j journal.Deployment) (deployment.M
 func Manifest(s Services, on suite.Platform) deployment.Manifest {
 	return deployment.Manifest{
 		Schema: deployment.Schema, Owner: s.Owner, Suite: s.Suite, DeployedOn: on,
-		Services:   &deployment.Services{Postgres: s.Postgres, ObjectStore: s.ObjectStore, Gitea: s.Gitea},
+		Services:   &deployment.Services{Postgres: s.Postgres, ObjectStore: s.ObjectStore, Gitea: s.Gitea, Dex: s.Dex},
 		Kubernetes: s.Kubernetes,
 	}
 }
 
 // Diagnostics keeps the run's Terraform log as evidence/terraform.log,
 // with the Gitea key, in each form a log can carry it, and every private
-// key block redacted, and then the cluster's diagnostics. A run that never
-// ran Terraform keeps no log.
+// key block redacted, and then the cluster's or the deployed server's
+// diagnostics. A run that never ran Terraform keeps no log.
 func (p *Platform) Diagnostics(ctx context.Context, r platform.Run) error {
 	err := p.terraformLog(r)
 	if p.Cluster != nil {
 		err = errors.Join(err, p.Cluster.Diagnostics(ctx, r))
 	}
+	if p.Deployed != nil && p.deploys(r) {
+		err = errors.Join(err, p.Deployed.Diagnostics(ctx, r))
+	}
 	return err
+}
+
+// Finish finishes the deployed server of r once its scenarios have run:
+// it offboards the server and copies its coverage into the run's coverage
+// directory. A run without one has nothing to finish.
+func (p *Platform) Finish(ctx context.Context, r platform.Run) error {
+	if p.Deployed == nil {
+		return nil
+	}
+	if err := p.Deployed.Finish(ctx, r); err != nil {
+		return fmt.Errorf("deployed server: %w", err)
+	}
+	return nil
 }
 
 func (p *Platform) terraformLog(r platform.Run) error {
@@ -456,14 +575,17 @@ func (p *Platform) Down(ctx context.Context, r platform.Run) (journal.Cleanup, e
 	if err != nil {
 		return journal.Cleanup{}, err
 	}
-	r.Suite.Name = j.Suite
+	r.Suite.Name, r.Owner = j.Suite, j.Owner
+	// Offboarding needs the server, which the destroy removes, so a run
+	// whose scenarios ended before Finish finishes here.
+	finished := p.Finish(ctx, r)
 	stage, err := p.stage(ctx, r.Directory, j.Terraform, r)
 	if err != nil {
-		return journal.Cleanup{}, err
+		return journal.Cleanup{}, errors.Join(finished, err)
 	}
 	destroyed, err := stage.Destroy(ctx, j.Owner, terraform.Timeout)
 	if err != nil {
-		return journal.Cleanup{}, fmt.Errorf("cleanup: %w", err)
+		return journal.Cleanup{}, errors.Join(finished, fmt.Errorf("cleanup: %w", err))
 	}
 	after, err := p.Owned(ctx, j.Owner)
 	if err != nil {
@@ -479,16 +601,21 @@ func (p *Platform) Down(ctx context.Context, r platform.Run) (journal.Cleanup, e
 				return c, fmt.Errorf("cleanup: %w", err)
 			}
 		}
+		if p.Deployed != nil {
+			if err := p.Deployed.Remove(ctx, r); err != nil {
+				return c, errors.Join(finished, fmt.Errorf("cleanup: %w", err))
+			}
+		}
 		c.PrivateInputsRemoved = true
 	}
 	if err := journal.WriteJSON(filepath.Join(r.Directory, journal.CleanupFile), c); err != nil {
-		return c, fmt.Errorf("cleanup record: %w", err)
+		return c, errors.Join(finished, fmt.Errorf("cleanup record: %w", err))
 	}
 	if !c.Passed {
-		return c, fmt.Errorf("%w: empty state %t; still labelled %s: containers %v, volumes %v, networks %v",
-			ErrAbsence, destroyed.EmptyState, j.Owner, after.Containers, after.Volumes, after.Networks)
+		return c, errors.Join(finished, fmt.Errorf("%w: empty state %t; still labelled %s: containers %v, volumes %v, networks %v",
+			ErrAbsence, destroyed.EmptyState, j.Owner, after.Containers, after.Volumes, after.Networks))
 	}
-	return c, nil
+	return c, finished
 }
 
 // Owned lists the containers, volumes and networks that carry owner's

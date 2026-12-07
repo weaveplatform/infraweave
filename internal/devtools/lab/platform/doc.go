@@ -3,7 +3,9 @@
 // result.json records (Preflight), provisions what the scenarios run
 // against (Up), hands it to them as a deployment manifest (Attach),
 // retains evidence of a failed run (Diagnostics) and removes everything
-// the run owns (Down). A Registry maps each suite platform of
+// the run owns (Down). A Finisher also finishes a run between its passing
+// scenarios and Down, while what it deployed still runs. A Registry maps
+// each suite platform of
 // test/lab/suite to the Platform that provides it; a platform without an
 // entry cannot run.
 //

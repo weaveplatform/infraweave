@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -93,6 +94,11 @@ type Config struct {
 	// Progress, when set, is called with each request's step before it is
 	// sent; a step names no value.
 	Progress func(step string)
+	// Dial, when set, opens every connection instead of the system's
+	// resolver and any proxy: it reaches a platform or provider whose
+	// issuer names a host only its own network resolves, while TLS still
+	// verifies that name.
+	Dial func(ctx context.Context, network, address string) (net.Conn, error)
 
 	transport http.RoundTripper
 	clock     clock

@@ -154,10 +154,18 @@ type giteaPKI struct {
 	pool          *x509.CertPool
 }
 
-// newGiteaPKI makes a CA and a server certificate it signs for the names
-// the host reaches a mapped port by. ECDSA P-256 is approved under
-// fips140=only, so the fips-only job runs the fixture unchanged.
-func newGiteaPKI(dir string) (*giteaPKI, error) {
+// giteaService is the name Gitea's certificate is issued for beside the
+// loopback names: the network alias a server container on the services'
+// network reaches it at.
+const giteaService = "gitea"
+
+// newGiteaPKI makes a CA and Gitea's server certificate, which it signs,
+// and for each of services another server certificate it signs, written
+// as <service>-cert.pem and <service>-key.pem. Each certificate names the
+// loopback addresses the host reaches a mapped port by and its service's
+// network alias. ECDSA P-256 is approved under fips140=only, so the
+// fips-only job runs the fixture unchanged.
+func newGiteaPKI(dir string, services ...string) (*giteaPKI, error) {
 	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, fmt.Errorf("CA key: %w", err)
@@ -180,27 +188,6 @@ func newGiteaPKI(dir string) (*giteaPKI, error) {
 	if err != nil {
 		return nil, fmt.Errorf("CA: %w", err)
 	}
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return nil, fmt.Errorf("server key: %w", err)
-	}
-	der, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{
-		SerialNumber: big.NewInt(2),
-		Subject:      pkix.Name{CommonName: "localhost"},
-		DNSNames:     []string{"localhost"},
-		IPAddresses:  []net.IP{net.IPv4(127, 0, 0, 1), net.IPv6loopback},
-		NotBefore:    now.Add(-time.Hour),
-		NotAfter:     now.Add(24 * time.Hour),
-		KeyUsage:     x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-	}, caCert, &key.PublicKey, caKey)
-	if err != nil {
-		return nil, fmt.Errorf("server certificate: %w", err)
-	}
-	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
-	if err != nil {
-		return nil, fmt.Errorf("server key: %w", err)
-	}
 	p := &giteaPKI{
 		ca:   filepath.Join(dir, "gitea-ca.pem"),
 		cert: filepath.Join(dir, "gitea-cert.pem"),
@@ -208,16 +195,47 @@ func newGiteaPKI(dir string) (*giteaPKI, error) {
 		pool: x509.NewCertPool(),
 	}
 	p.pool.AddCert(caCert)
-	for path, block := range map[string]*pem.Block{
-		p.ca:   {Type: "CERTIFICATE", Bytes: caDER},
-		p.cert: {Type: "CERTIFICATE", Bytes: der},
-		p.key:  {Type: "PRIVATE KEY", Bytes: keyDER},
-	} {
-		if err := os.WriteFile(path, pem.EncodeToMemory(block), 0o600); err != nil {
-			return nil, fmt.Errorf("write %s: %w", filepath.Base(path), err)
+	if err := writePEM(p.ca, "CERTIFICATE", caDER); err != nil {
+		return nil, err
+	}
+	for i, service := range append([]string{giteaService}, services...) {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			return nil, fmt.Errorf("%s key: %w", service, err)
+		}
+		der, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{
+			SerialNumber: big.NewInt(int64(i) + 2),
+			Subject:      pkix.Name{CommonName: "localhost"},
+			DNSNames:     []string{"localhost", service},
+			IPAddresses:  []net.IP{net.IPv4(127, 0, 0, 1), net.IPv6loopback},
+			NotBefore:    now.Add(-time.Hour),
+			NotAfter:     now.Add(24 * time.Hour),
+			KeyUsage:     x509.KeyUsageDigitalSignature,
+			ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		}, caCert, &key.PublicKey, caKey)
+		if err != nil {
+			return nil, fmt.Errorf("%s certificate: %w", service, err)
+		}
+		keyDER, err := x509.MarshalPKCS8PrivateKey(key)
+		if err != nil {
+			return nil, fmt.Errorf("%s key: %w", service, err)
+		}
+		if err := writePEM(filepath.Join(dir, service+"-cert.pem"), "CERTIFICATE", der); err != nil {
+			return nil, err
+		}
+		if err := writePEM(filepath.Join(dir, service+"-key.pem"), "PRIVATE KEY", keyDER); err != nil {
+			return nil, err
 		}
 	}
 	return p, nil
+}
+
+// writePEM writes one PEM block to path, readable by its owner alone.
+func writePEM(path, kind string, der []byte) error {
+	if err := os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: kind, Bytes: der}), 0o600); err != nil {
+		return fmt.Errorf("write %s: %w", filepath.Base(path), err)
+	}
+	return nil
 }
 
 // ErrGitea is returned when Gitea refuses a call the harness makes.

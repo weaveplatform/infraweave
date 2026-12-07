@@ -33,6 +33,18 @@
 // optional providers, since the section names the one provider the run
 // reaches, and Attach's manifest carries the section and names vcs.
 //
+// A Deployed deploys the server a suite of target deployed runs against,
+// on dockerservices alone. Up issues Dex's and the server front's
+// certificates beside Gitea's, has Deployed prepare the server's inputs,
+// applies the root with Dex and a server container that the root creates
+// stopped, and once the services are ready has Deployed start and onboard
+// the server; Attach's manifest carries Dex, Gitea's address on the
+// services' network and the platform section onboarding returned. Finish,
+// which the run calls once the scenarios have passed, and Down, before
+// the destroy, have Deployed offboard the server and copy its coverage
+// out; Down has it remove its image and private inputs once the root's
+// absence is read back, and Diagnostics adds the server's and Dex's logs.
+//
 // # Input and output
 //
 // Terraform and the Docker CLI run through a command.Runner within their
@@ -48,6 +60,6 @@
 // internal/devtools/lab's platform for the interface it implements,
 // terraform for the owned stage, command for bounded commands, journal for
 // the run's records, evidence for redaction and private files, and pki for
-// the Gitea TLS fixture; test/deps for the image and Terraform pins and
-// the manifest's types.
+// the TLS fixture; test/deps for the image and Terraform pins and the
+// manifest's types.
 package dockerservices

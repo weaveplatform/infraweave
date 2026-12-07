@@ -39,6 +39,11 @@
     }
   },
   "suites": {
+    "deployed": {
+      "packages": [
+        "example.com/fixture/cmd/infraweave"
+      ]
+    },
     "kubernetes": {
       "packages": [
         "example.com/fixture/cmd/infraweave",

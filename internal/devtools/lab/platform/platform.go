@@ -53,6 +53,14 @@ type Platform interface {
 	Down(ctx context.Context, r Run) (journal.Cleanup, error)
 }
 
+// Finisher is a platform with work between a run's passing scenarios and
+// Down, such as copying a deployed server's coverage out of it while it
+// still runs; its scenarios' feature map then credits that coverage. Down
+// finishes a run whose scenarios ended first.
+type Finisher interface {
+	Finish(ctx context.Context, r Run) error
+}
+
 // ErrUnregistered is returned for a platform no Registry entry provides.
 var ErrUnregistered = errors.New("the platform is not available to infraweave-lab")
 

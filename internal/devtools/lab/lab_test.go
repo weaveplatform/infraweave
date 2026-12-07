@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -126,7 +127,7 @@ func TestUnitSuiteListCoversEverySuite(t *testing.T) {
 			t.Errorf("line %q; want suite %s, target %s", lines[i+1], s.Name, s.Target)
 		}
 	}
-	if !strings.Contains(out, "policies         process  dockerservices  -                      @policies  -") {
+	if !regexp.MustCompile(`(?m)^policies +process +dockerservices +- +@policies +-$`).MatchString(out) {
 		t.Errorf("an empty column is not a dash:\n%s", out)
 	}
 }
