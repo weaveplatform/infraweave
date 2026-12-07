@@ -297,6 +297,7 @@ func TestUnitCIPullRequestReportsConfirmedMisses(t *testing.T) {
 	for job, artifact := range map[string]string{
 		"accept":    "results-accept-${{ matrix.partition }}",
 		"lab-suite": "terraform-${{ matrix.suite }}-lab-evidence",
+		"deployed":  "terraform-deployed-lab-evidence",
 	} {
 		if !slices.ContainsFunc(workflow.Jobs[job].Steps, func(step partitionStep) bool {
 			return step.With["name"] == artifact && (step.If == "always()" || step.If == "${{ !cancelled() }}") &&
@@ -306,7 +307,7 @@ func TestUnitCIPullRequestReportsConfirmedMisses(t *testing.T) {
 		}
 	}
 	misses := workflow.Jobs["misses"]
-	samePartitions(t, "miss report's needs", misses.Needs, []string{"accept", "lab-suite"})
+	samePartitions(t, "miss report's needs", misses.Needs, []string{"accept", "lab-suite", "deployed"})
 	if slices.Contains(workflow.Jobs["gate"].Needs, "misses") {
 		t.Error("the required check needs the miss report, which reports and never blocks")
 	}
@@ -404,7 +405,7 @@ func TestUnitCIPullRequestRunIsTheOnlyGate(t *testing.T) {
 			t.Errorf("%s runs under %q, which the plan does not decide", name, job.If)
 		}
 	}
-	for _, name := range []string{"plan", "unit", "accept", "native", "lab-suite", "fips-only", "parity", "coverage", "maps", "images", "server-image"} {
+	for _, name := range []string{"plan", "unit", "accept", "native", "lab-suite", "deployed", "fips-only", "parity", "coverage", "maps", "images", "server-image"} {
 		if !slices.Contains(gate.Needs, name) {
 			t.Errorf("the required check passes without %s", name)
 		}
@@ -458,5 +459,49 @@ func TestUnitCIPullRequestRunIsTheOnlyGate(t *testing.T) {
 	}
 	if _, err := os.Stat("../../.github/workflows/auto-merge.yml"); !os.IsNotExist(err) {
 		t.Error("auto-merge.yml merges a pull request no maintainer merged")
+	}
+}
+
+// The deployed suite runs when the plan selects it, on a job of its own
+// that records the suite's feature map and uploads its coverage, the
+// server's included, for coverage and maps to merge, and the required
+// check passes without it only when the plan did not select it.
+func TestUnitCIDeployedJobFeedsTheCoverageGateAndTheMaps(t *testing.T) {
+	workflow := partitionWorkflowAt(t, "quality-gate.yml")
+	deployed := workflow.Jobs["deployed"]
+	if deployed.If != "needs.plan.outputs.deployed == 'true'" || !slices.Equal(deployed.Needs, []string{"plan"}) {
+		t.Errorf("the deployed job runs under %q after %v", deployed.If, deployed.Needs)
+	}
+	if !slices.ContainsFunc(deployed.Steps, func(s partitionStep) bool {
+		return s.ID == "suite" && strings.Contains(s.Run, `run deployed --fips --record-features --directory "$RUNNER_TEMP/infraweave-deployed"`)
+	}) {
+		t.Error("the deployed job does not run the deployed suite recording its features")
+	}
+	if !slices.ContainsFunc(deployed.Steps, func(s partitionStep) bool {
+		return s.If == "always()" && strings.Contains(s.Run, `down --directory "$RUNNER_TEMP/infraweave-deployed"`)
+	}) {
+		t.Error("the deployed job does not remove what a cancelled run left")
+	}
+	for _, artifact := range []string{"cover-lab-deployed", "features-lab-deployed"} {
+		if !slices.ContainsFunc(deployed.Steps, func(s partitionStep) bool {
+			return s.With["name"] == artifact && s.If == "steps.suite.outcome == 'success'"
+		}) {
+			t.Errorf("the deployed job does not upload %s after a passing run", artifact)
+		}
+	}
+	for _, job := range []string{"coverage", "maps", "gate"} {
+		if !slices.Contains(workflow.Jobs[job].Needs, "deployed") {
+			t.Errorf("%s does not wait for the deployed suite", job)
+		}
+	}
+	if !slices.ContainsFunc(workflow.Jobs["gate"].Steps, func(s partitionStep) bool {
+		return strings.Contains(s.Run, `deployed: $p.deployed`)
+	}) {
+		t.Error("the required check passes a skipped deployed job the plan selected")
+	}
+	if !slices.ContainsFunc(workflow.Jobs["plan"].Steps, func(s partitionStep) bool {
+		return s.ID == "plan" && strings.Contains(s.Run, `deployed=$(jq 'any(.suites.entries[]; .name == "deployed")' "$plan")`)
+	}) {
+		t.Error("the plan does not decide the deployed job from its suites")
 	}
 }

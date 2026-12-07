@@ -24,6 +24,44 @@ variable "pki_directory" { type = string }
 variable "postgres_image" { type = string }
 variable "objectstore_image" { type = string }
 variable "gitea_image" { type = string }
+
+# Dex, which onboarding signs the test user in through, for a run that
+# deploys a server. The issuer is an input because every reach of Dex
+# names it: the server container on the suite's network, onboarding on
+# the host and, for a cloud run, the run's tunnel. secrets_file is a
+# private JSON object of the static client's secret and the test user's
+# bcrypt hash.
+variable "dex" {
+  type = object({
+    image        = string
+    issuer       = string
+    client_id    = string
+    redirect_uri = string
+    user_email   = string
+    secrets_file = string
+  })
+  default = null
+  validation {
+    condition     = var.dex == null || can(regex("^https://[^/?#@]+(/[^?#]*)?$", var.dex.issuer))
+    error_message = "Dex's issuer is an HTTPS URL without credentials, query or fragment."
+  }
+}
+
+# The server container of a deployed suite: the image the run built, by
+# its ID, and the private files of its configuration and its KEK. The
+# platform starts it once the object store holds its bucket.
+variable "server" {
+  type = object({
+    image       = string
+    config_file = string
+    kek_file    = string
+  })
+  default = null
+  validation {
+    condition     = var.server == null || can(regex("^sha256:[0-9a-f]{64}$", var.server.image))
+    error_message = "The server container runs the image the run built, named by its ID."
+  }
+}
 variable "kubernetes_enabled" {
   type    = bool
   default = false
@@ -166,6 +204,131 @@ resource "docker_container" "service" {
   }
 }
 
+resource "docker_image" "dex" {
+  count        = var.dex == null ? 0 : 1
+  name         = var.dex.image
+  keep_locally = true
+  lifecycle {
+    precondition {
+      condition     = can(regex("@sha256:[0-9a-f]{64}$", var.dex.image))
+      error_message = "Dex must use its committed immutable digest pin."
+    }
+  }
+}
+
+# Dex keeps its state in memory and answers HTTPS at the alias dex with the
+# certificate the run's CA signs for it, so the server and onboarding
+# verify the same issuer.
+resource "docker_container" "dex" {
+  count        = var.dex == null ? 0 : 1
+  name         = "${var.owner}-dex"
+  image        = docker_image.dex[0].image_id
+  command      = ["dex", "serve", "/etc/dex/infraweave.yaml"]
+  stop_timeout = 10
+  ports {
+    internal = 5556
+    external = 0
+    ip       = "127.0.0.1"
+  }
+  networks_advanced {
+    name    = docker_network.suite.name
+    aliases = ["dex"]
+  }
+  dynamic "labels" {
+    for_each = merge(local.labels, { "io.infraweave.lab.service" = "dex" })
+    content {
+      label = labels.key
+      value = labels.value
+    }
+  }
+  upload {
+    file        = "/etc/dex/infraweave.yaml"
+    permissions = "0444"
+    content = sensitive(yamlencode({
+      issuer  = var.dex.issuer
+      storage = { type = "memory" }
+      web = {
+        https   = "0.0.0.0:5556"
+        tlsCert = "/etc/dex/tls.crt"
+        tlsKey  = "/etc/dex/tls.key"
+      }
+      oauth2 = {
+        skipApprovalScreen = true
+        passwordConnector  = "local"
+      }
+      enablePasswordDB = true
+      staticPasswords = [{
+        email    = var.dex.user_email
+        hash     = jsondecode(file(var.dex.secrets_file)).user_password_bcrypt
+        username = split("@", var.dex.user_email)[0]
+        userID   = "infraweave-lab-user"
+      }]
+      staticClients = [{
+        id           = var.dex.client_id
+        secret       = jsondecode(file(var.dex.secrets_file)).client_secret
+        name         = "infraweave"
+        redirectURIs = [var.dex.redirect_uri]
+      }]
+    }))
+  }
+  dynamic "upload" {
+    for_each = { "tls.crt" = "dex-cert.pem", "tls.key" = "dex-key.pem" }
+    content {
+      content     = sensitive(file("${var.pki_directory}/${upload.value}"))
+      file        = "/etc/dex/${upload.key}"
+      permissions = "0444"
+    }
+  }
+}
+
+# The server runs `infraweave all` with its configuration, its KEK and the
+# run's CA, which verifies Dex and Gitea. Its coverage counters go to
+# GOCOVERDIR, which the platform copies out once it has stopped it.
+resource "docker_container" "server" {
+  count        = var.server == null ? 0 : 1
+  name         = "${var.owner}-server"
+  image        = var.server.image
+  command      = ["--config", "/etc/infraweave/config.yaml"]
+  start        = false
+  must_run     = false
+  stop_timeout = 30
+  env = [
+    "AWS_ACCESS_KEY_ID=infraweave",
+    "AWS_SECRET_ACCESS_KEY=infraweave-secret",
+    "AWS_EC2_METADATA_DISABLED=true",
+    "GOCOVERDIR=/tmp",
+    "SSL_CERT_FILE=/etc/infraweave/ca.pem",
+  ]
+  ports {
+    internal = 8080
+    external = 0
+    ip       = "127.0.0.1"
+  }
+  networks_advanced {
+    name    = docker_network.suite.name
+    aliases = ["infraweave"]
+  }
+  dynamic "labels" {
+    for_each = merge(local.labels, { "io.infraweave.lab.service" = "server" })
+    content {
+      label = labels.key
+      value = labels.value
+    }
+  }
+  dynamic "upload" {
+    for_each = {
+      "config.yaml" = var.server.config_file
+      "kek"         = var.server.kek_file
+      "ca.pem"      = "${var.pki_directory}/gitea-ca.pem"
+    }
+    content {
+      content     = sensitive(file(upload.value))
+      file        = "/etc/infraweave/${upload.key}"
+      permissions = "0444"
+    }
+  }
+}
+
 resource "docker_volume" "kubernetes" {
   count = var.kubernetes_enabled ? 1 : 0
   name  = "${var.owner}-kubernetes"
@@ -251,10 +414,21 @@ output "acceptance" {
       container = docker_container.service["objectstore"].id
       endpoint  = "http://127.0.0.1:${docker_container.service["objectstore"].ports[0].external}"
     }
-    gitea = {
+    gitea = merge({
       container = docker_container.service["gitea"].id
       url       = "https://127.0.0.1:${docker_container.service["gitea"].ports[0].external}"
       caFile    = "${var.pki_directory}/gitea-ca.pem"
+    }, var.server == null ? {} : { networkUrl = "https://gitea:3000" })
+    }, var.dex == null ? {} : {
+    dex = {
+      container = docker_container.dex[0].id
+      endpoint  = "https://127.0.0.1:${docker_container.dex[0].ports[0].external}"
+      issuer    = var.dex.issuer
+    }
+    }, var.server == null ? {} : {
+    server = {
+      container = docker_container.server[0].id
+      image     = var.server.image
     }
     }, var.kubernetes_enabled ? {
     kubernetes = {

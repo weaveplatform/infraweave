@@ -100,7 +100,8 @@ func newUp(t tools) *cobra.Command {
 			"exists; applies the owned resources; waits for each service; and writes the\n" +
 			"deployment manifest acceptance.json, which it also prints. A failed up keeps\n" +
 			"its diagnostics in evidence/ and destroys what it applied. A platform that\n" +
-			"provisions nothing, containers, is refused.\n\n" +
+			"provisions nothing, containers, is refused, and so is a suite of target\n" +
+			"deployed, whose server's public URL lives only as long as infraweave-lab run.\n\n" +
 			"up provisions; verify reads the deployment, and down destroys it.",
 		Example: "  infraweave-lab up policies --directory /tmp/lab-policies\n" +
 			"  infraweave-lab verify --directory /tmp/lab-policies\n" +
@@ -201,6 +202,12 @@ func (t tools) up(cmd *cobra.Command, name string) error {
 	}
 	if !slices.Contains(suite.Platforms, r.Platform) {
 		return fmt.Errorf("%w: platform %q is not one of %v", ErrDeployment, r.Platform, suite.Platforms)
+	}
+	if s.Target == suite.TargetDeployed {
+		// The server's public URL is a front that lives only as long as
+		// the process that started it.
+		return fmt.Errorf("%w: suite %s runs a deployed server, whose front lives only as long as the run; use infraweave-lab run %s",
+			ErrDeployment, s.Name, s.Name)
 	}
 	root, err := repositoryRoot(t.dir)
 	if err != nil {

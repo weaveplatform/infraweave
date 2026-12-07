@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/cucumber/godog"
 
@@ -31,7 +32,7 @@ type giteaSteps struct {
 }
 
 func (g *giteaSteps) register(sc *godog.ScenarioContext) {
-	harness.ProcessOnly(sc, `^a Gitea repository "([^"]+)" with the files:$`, g.repository)
+	sc.Step(`^a Gitea repository "([^"]+)" with the files:$`, g.repository)
 	harness.ProcessOnly(sc, `^a commit to "([^"]+)" of "([^"]+)" changing "([^"]+)"$`, g.commit)
 	sc.Step(`^a commit to "([^"]+)" of "([^"]+)" writing "([^"]+)":$`, g.writeFile)
 	sc.Step(`^a commit to "([^"]+)" of "([^"]+)" writing the files:$`, g.writeFiles)
@@ -46,9 +47,11 @@ func (g *giteaSteps) register(sc *godog.ScenarioContext) {
 var ErrGiteaStep = errors.New("gitea step")
 
 // VCS starts the scenario's Gitea for a @vcs scenario, whose CA every
-// server of the scenario trusts.
+// server of the scenario trusts. A deployed server trusts the run's CA,
+// which issued the deployment's Gitea its certificate, from the start, so
+// on the deployed target there is nothing to configure.
 func (g *giteaSteps) VCS(ctx context.Context, w *harness.World) (map[string]any, []byte, error) {
-	if !slices.Contains(w.Tags, "@vcs") {
+	if w.Deployed() || !slices.Contains(w.Tags, "@vcs") {
 		return nil, nil, nil
 	}
 	if err := g.start(ctx); err != nil {
@@ -95,9 +98,28 @@ func (g *giteaSteps) repository(ctx context.Context, name string, table *godog.T
 	}
 	g.repos[name], g.last[name] = repo, sha
 	if g.w.IDs != nil {
-		g.w.IDs[name+".url"] = g.gitea.CloneURL(repo)
+		url, err := g.cloneURL(repo)
+		if err != nil {
+			return err
+		}
+		g.w.IDs[name+".url"] = url
 	}
 	return nil
+}
+
+// cloneURL is the URL the scenario's server clones repo from: Gitea's own
+// for a server the scenario starts on the host, and on the deployed target
+// the origin the deployment's server reaches Gitea at on its network.
+func (g *giteaSteps) cloneURL(repo string) (string, error) {
+	url := g.gitea.CloneURL(repo)
+	if !g.w.Deployed() {
+		return url, nil
+	}
+	m := g.w.Suite.Deployment
+	if m == nil || m.Services == nil || m.Services.Gitea.NetworkURL == "" {
+		return "", fmt.Errorf("%w: the deployment names no Gitea URL its server reaches", ErrGiteaStep)
+	}
+	return m.Services.Gitea.NetworkURL + strings.TrimPrefix(url, g.gitea.URL), nil
 }
 
 func (g *giteaSteps) repo(name string) (string, error) {

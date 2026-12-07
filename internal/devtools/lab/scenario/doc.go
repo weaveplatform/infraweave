@@ -19,7 +19,8 @@
 // Lab.Run asks git for the revision, runs the platform's Preflight, Up
 // and Attach, writes the manifest, runs the command into an emptied
 // coverage directory while copying its output to evidence/acceptance.log,
-// and reads the cucumber census. A features run on any platform passes
+// finishes a platform that is a platform.Finisher once the command has
+// passed, and reads the cucumber census. A features run on any platform passes
 // only with at least one scenario and every step passed, so a skipped or
 // undefined step fails it where go test alone passes, and a run of listed
 // features only when every scenario came from the list and, without a tag
