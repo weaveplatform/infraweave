@@ -399,19 +399,25 @@ does; these local full runs are the only ones that shuffle.
 
 ## Diagrams
 
+The diagrams show the target state of the
+[test harness plan](../implementation/test-harness-plan.md), in its
+vocabulary; the pages above describe what runs today.
+
+- [taxonomy](../diagrams/test/taxonomy.drawio.svg): the terms and their
+  values.
 - [architecture-matrix](../diagrams/test/architecture-matrix.drawio.svg):
-  each scenario's trigger, entry point, platform, tests and system under
-  test.
+  each kind of run's cadence, entry point, provisioned test infrastructure,
+  tests and system under test.
 - [architecture-components](../diagrams/test/architecture-components.drawio.svg):
-  the triggers, entry points, `infraweave-lab`'s packages, the suite files
-  and the Terraform roots.
+  the triggers, entry points, `infraweave-lab`'s packages, the capability
+  profile files and the Terraform roots.
 - [scheduling-and-selection](../diagrams/test/scheduling-and-selection.drawio.svg):
-  when each test kind runs, and what decides each run: the Go cache, the
-  plan's feature map, suite selection or FIPS rule, or a change since the
-  last pass.
+  when each test dependency kind runs, and what decides each run: the Go
+  cache, the plan's feature map, capability profile selection or FIPS rule,
+  or a change since the last pass.
 - [terraform-layout](../diagrams/test/terraform-layout.drawio.svg): the
   `test/terraform` tree, with the one-time roots' remote state.
-- [kubecluster/lab](../diagrams/test/kubecluster/lab.drawio.svg),
-  [vcsplatform/providers](../diagrams/test/vcsplatform/providers.drawio.svg)
-  and the [cloudplatform](../diagrams/README.md#test) diagrams: one
-  platform each.
+- [image-build](../diagrams/test/image-build.drawio.svg): the bake file,
+  the image tool and the publishing workflows.
+- One folder for each provisioned test infrastructure, listed in the
+  [diagram index](../diagrams/README.md#test).

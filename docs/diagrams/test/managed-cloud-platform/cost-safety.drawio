@@ -1,0 +1,211 @@
+<mxfile host="localhost">
+  <diagram id="cloud-cost-safety" name="Cloud cost safety">
+    <mxGraphModel dx="2347" dy="1402" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1960" pageHeight="1046" background="#161823" math="0" shadow="0" adaptiveColors="none">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=25;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=1;" value="Cloud cost safety · what stops a cloud run from leaving a bill" vertex="1">
+          <mxGeometry height="34" width="1880" x="40" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;fontStyle=0;" value="Six guards, in the order a run meets them. The first four belong to the run itself; the reaper and the budget alerts work when the run, its job or the tool has failed. All six exist before the first cloud run starts from new code." vertex="1">
+          <mxGeometry height="40" width="1880" x="40" y="68" as="geometry" />
+        </mxCell>
+        <mxCell id="h-g" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=1;" value="THE GUARDS" vertex="1">
+          <mxGeometry height="18" width="900" x="40" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="g0" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#252a35;strokeColor=#94a3b8;spacingLeft=44;" value="&lt;b&gt;1 · Approval&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#cbd5e1&quot;&gt;A cloud run starts weekly-if-changed, pre-release or on dispatch, and nothing else starts one.&lt;br&gt;&lt;br&gt;Unchanged since the last pass: skipped, nothing to approve.&lt;br&gt;&lt;br&gt;Changed: the maintainer approves the run before anything is spent.&lt;/font&gt;" vertex="1">
+          <mxGeometry height="262" width="300" x="40" y="160" as="geometry" />
+        </mxCell>
+        <mxCell id="g0-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtY2FsZW5kYXItY2xvY2siCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzk0YTNiOCIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxwYXRoIGQ9Ik0yMSA3LjVWNmEyIDIgMCAwIDAtMi0ySDVhMiAyIDAgMCAwLTIgMnYxNGEyIDIgMCAwIDAgMiAyaDMuNSIgLz4KICA8cGF0aCBkPSJNMTYgMnY0IiAvPgogIDxwYXRoIGQ9Ik04IDJ2NCIgLz4KICA8cGF0aCBkPSJNMyAxMGg1IiAvPgogIDxwYXRoIGQ9Ik0xNy41IDE3LjUgMTYgMTYuM1YxNCIgLz4KICA8Y2lyY2xlIGN4PSIxNiIgY3k9IjE2IiByPSI2IiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="24" width="24" x="54" y="172" as="geometry" />
+        </mxCell>
+        <mxCell id="g1" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#16323a;strokeColor=#2dd4bf;spacingLeft=44;" value="&lt;b&gt;2 · Bounds in preflight&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#cbd5e1&quot;&gt;Refused before anything is applied when the run asks for more than its hosting environment allows:&lt;br&gt;· 3 clouds at once&lt;br&gt;· 300 minutes to live&lt;br&gt;· 16 vCPU per cloud&lt;br&gt;· pool capacity 4&lt;br&gt;· provision 3600 s, readiness 900 s, cleanup 3600 s&lt;br&gt;· a job timeout shorter than the time to live&lt;br&gt;&lt;br&gt;During the run the running vCPUs are summed; past the bound the run fails and cleans up.&lt;/font&gt;" vertex="1">
+          <mxGeometry height="262" width="300" x="356" y="160" as="geometry" />
+        </mxCell>
+        <mxCell id="g1-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtc2hpZWxkLWNoZWNrIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiMyZGQ0YmYiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNMjAgMTNjMCA1LTMuNSA3LjUtNy42NiA4Ljk1YTEgMSAwIDAgMS0uNjctLjAxQzcuNSAyMC41IDQgMTggNCAxM1Y2YTEgMSAwIDAgMSAxLTFjMiAwIDQuNS0xLjIgNi4yNC0yLjcyYTEuMTcgMS4xNyAwIDAgMSAxLjUyIDBDMTQuNTEgMy44MSAxNyA1IDE5IDVhMSAxIDAgMCAxIDEgMXoiIC8+CiAgPHBhdGggZD0ibTkgMTIgMiAyIDQtNCIgLz4KPC9zdmc+Cg==;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="24" width="24" x="370" y="172" as="geometry" />
+        </mxCell>
+        <mxCell id="ge1" edge="1" parent="1" source="g0" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.08;entryX=0;entryY=0.08;html=1;" target="g1" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="g2" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#352b1b;strokeColor=#fbbf24;spacingLeft=44;" value="&lt;b&gt;3 · Ownership on everything&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#cbd5e1&quot;&gt;Every resource carries four labels: owner &lt;b&gt;iw-lab-…&lt;/b&gt;, hosting environment, workflow run, expires-at.&lt;br&gt;&lt;br&gt;The run&#39;s Terraform state is kept remotely under &lt;b&gt;runs/&amp;lt;owner&amp;gt;/&lt;/b&gt; in the state bucket until a readback finds nothing, so a fresh process can always finish the cleanup.&lt;/font&gt;" vertex="1">
+          <mxGeometry height="262" width="300" x="672" y="160" as="geometry" />
+        </mxCell>
+        <mxCell id="g2-i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLWlkLWNhcmQiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iI2ZiYmYyNCIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxwYXRoIGQ9Ik0xNiAxMGgyIiAvPgogIDxwYXRoIGQ9Ik0xNiAxNGgyIiAvPgogIDxwYXRoIGQ9Ik02LjE3IDE1YTMgMyAwIDAgMSA1LjY2IDAiIC8+CiAgPGNpcmNsZSBjeD0iOSIgY3k9IjExIiByPSIyIiAvPgogIDxyZWN0IHg9IjIiIHk9IjUiIHdpZHRoPSIyMCIgaGVpZ2h0PSIxNCIgcng9IjIiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="24" width="24" x="686" y="172" as="geometry" />
+        </mxCell>
+        <mxCell id="ge2" edge="1" parent="1" source="g1" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.08;entryX=0;entryY=0.08;html=1;" target="g2" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="g3" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#352b1b;strokeColor=#fbbf24;spacingLeft=44;" value="&lt;b&gt;4 · Teardown and readback&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#cbd5e1&quot;&gt;Runs in every exit path: an always-run step calls &lt;b&gt;infraweave-lab down&lt;/b&gt;.&lt;br&gt;&lt;br&gt;If the run directory is lost, &lt;b&gt;down --owner … --run-state …&lt;/b&gt; resumes from the remote state.&lt;br&gt;&lt;br&gt;Nothing counts as removed until each cloud is read back and the owner is absent. The per-run repository is read back too.&lt;/font&gt;" vertex="1">
+          <mxGeometry height="262" width="300" x="988" y="160" as="geometry" />
+        </mxCell>
+        <mxCell id="g3-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtYXJjaGl2ZSIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjZmJiZjI0IgogIHN0cm9rZS13aWR0aD0iMS42IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHJlY3Qgd2lkdGg9IjIwIiBoZWlnaHQ9IjUiIHg9IjIiIHk9IjMiIHJ4PSIxIiAvPgogIDxwYXRoIGQ9Ik00IDh2MTFhMiAyIDAgMCAwIDIgMmgxMmEyIDIgMCAwIDAgMi0yVjgiIC8+CiAgPHBhdGggZD0iTTEwIDEyaDQiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="24" width="24" x="1002" y="172" as="geometry" />
+        </mxCell>
+        <mxCell id="ge3" edge="1" parent="1" source="g2" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.08;entryX=0;entryY=0.08;html=1;" target="g3" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="g4" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#3a1f24;strokeColor=#fb7185;spacingLeft=44;" value="&lt;b&gt;5 · Reaper&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#cbd5e1&quot;&gt;Every two hours, from main, in an environment with no reviewer.&lt;br&gt;&lt;br&gt;Leaves alone a run inside its time to live or whose workflow run is still active.&lt;br&gt;&lt;br&gt;Destroys the rest through their remote state, then by direct deletion; reads all three clouds back; removes a leaked per-run repository.&lt;br&gt;&lt;br&gt;Anything left: one issue is opened or commented on.&lt;/font&gt;" vertex="1">
+          <mxGeometry height="262" width="300" x="1304" y="160" as="geometry" />
+        </mxCell>
+        <mxCell id="g4-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtYWxhcm0tY2xvY2siCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iI2ZiNzE4NSIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxjaXJjbGUgY3g9IjEyIiBjeT0iMTMiIHI9IjgiIC8+CiAgPHBhdGggZD0iTTEyIDl2NGwyIDIiIC8+CiAgPHBhdGggZD0iTTUgMyAyIDYiIC8+CiAgPHBhdGggZD0ibTIyIDYtMy0zIiAvPgogIDxwYXRoIGQ9Ik02LjM4IDE4LjcgNCAyMSIgLz4KICA8cGF0aCBkPSJNMTcuNjQgMTguNjcgMjAgMjEiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="24" width="24" x="1318" y="172" as="geometry" />
+        </mxCell>
+        <mxCell id="ge4" edge="1" parent="1" source="g3" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.08;entryX=0;entryY=0.08;html=1;" target="g4" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="g5" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#251f38;strokeColor=#a78bfa;spacingLeft=44;" value="&lt;b&gt;6 · Budget alerts&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#cbd5e1&quot;&gt;Independent of the tool and of labels.&lt;br&gt;&lt;br&gt;· aws: 50 USD a month and 15 USD a day&lt;br&gt;· azure: 50 USD a month&lt;br&gt;· gcp: 50 USD a month&lt;br&gt;&lt;br&gt;E-mail to the maintainer at 50%, 80% and 100% of actual spend and at 100% of forecast.&lt;/font&gt;" vertex="1">
+          <mxGeometry height="262" width="300" x="1620" y="160" as="geometry" />
+        </mxCell>
+        <mxCell id="g5-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtemFwIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiNhNzhiZmEiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNNCAxNGExIDEgMCAwIDEtLjc4LTEuNjNsOS45LTEwLjJhLjUuNSAwIDAgMSAuODYuNDZsLTEuOTIgNi4wMkExIDEgMCAwIDAgMTMgMTBoN2ExIDEgMCAwIDEgLjc4IDEuNjNsLTkuOSAxMC4yYS41LjUgMCAwIDEtLjg2LS40NmwxLjkyLTYuMDJBMSAxIDAgMCAwIDExIDE0eiIgLz4KPC9zdmc+Cg==;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="24" width="24" x="1634" y="172" as="geometry" />
+        </mxCell>
+        <mxCell id="ge5" edge="1" parent="1" source="g4" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.08;entryX=0;entryY=0.08;html=1;" target="g5" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="h-r" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=1;" value="WHAT THE REAPER CAN DELETE · one identity per cloud, trusted only from the cloud-cleanup environment on main" vertex="1">
+          <mxGeometry height="18" width="900" x="40" y="462" as="geometry" />
+        </mxCell>
+        <mxCell id="id0" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#3a1f24;strokeColor=#fb7185;spacingLeft=44;" value="&lt;b&gt;aws · infraweave-lab-reaper&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#cbd5e1&quot;&gt;A role that can read the lab account&#39;s inventory and delete only resources that carry the owner tag. The few actions AWS cannot condition on a tag are scoped another way. It can assume the run-state role to read and delete under runs/.&lt;/font&gt;" vertex="1">
+          <mxGeometry height="100" width="616" x="40" y="492" as="geometry" />
+        </mxCell>
+        <mxCell id="id0-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUta2V5LXJvdW5kIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiNmYjcxODUiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNMi41ODYgMTcuNDE0QTIgMiAwIDAgMCAyIDE4LjgyOFYyMWExIDEgMCAwIDAgMSAxaDNhMSAxIDAgMCAwIDEtMXYtMWExIDEgMCAwIDEgMS0xaDFhMSAxIDAgMCAwIDEtMXYtMWExIDEgMCAwIDEgMS0xaC4xNzJhMiAyIDAgMCAwIDEuNDE0LS41ODZsLjgxNC0uODE0YTYuNSA2LjUgMCAxIDAtNC00eiIgLz4KICA8Y2lyY2xlIGN4PSIxNi41IiBjeT0iNy41IiByPSIuNSIgZmlsbD0iY3VycmVudENvbG9yIiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="24" width="24" x="54" y="504" as="geometry" />
+        </mxCell>
+        <mxCell id="id1" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#3a1f24;strokeColor=#fb7185;spacingLeft=44;" value="&lt;b&gt;azure · infraweave-lab-reaper&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#cbd5e1&quot;&gt;A user-assigned identity that reads the lab subscription and can delete only inside the resource groups that hold run resources, and the record sets of the lab DNS zone. The owner label is checked before every deletion.&lt;/font&gt;" vertex="1">
+          <mxGeometry height="100" width="616" x="672" y="492" as="geometry" />
+        </mxCell>
+        <mxCell id="id1-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUta2V5LXJvdW5kIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiNmYjcxODUiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNMi41ODYgMTcuNDE0QTIgMiAwIDAgMCAyIDE4LjgyOFYyMWExIDEgMCAwIDAgMSAxaDNhMSAxIDAgMCAwIDEtMXYtMWExIDEgMCAwIDEgMS0xaDFhMSAxIDAgMCAwIDEtMXYtMWExIDEgMCAwIDEgMS0xaC4xNzJhMiAyIDAgMCAwIDEuNDE0LS41ODZsLjgxNC0uODE0YTYuNSA2LjUgMCAxIDAtNC00eiIgLz4KICA8Y2lyY2xlIGN4PSIxNi41IiBjeT0iNy41IiByPSIuNSIgZmlsbD0iY3VycmVudENvbG9yIiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="24" width="24" x="686" y="504" as="geometry" />
+        </mxCell>
+        <mxCell id="id2" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#3a1f24;strokeColor=#fb7185;spacingLeft=44;" value="&lt;b&gt;gcp · infraweave-lab-reaper&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#cbd5e1&quot;&gt;A service account that reads the lab project and can delete only the resource types a run creates. The one-time roots&#39; keys, bucket and identities are excluded wherever IAM can express it. The owner label is checked before every deletion.&lt;/font&gt;" vertex="1">
+          <mxGeometry height="100" width="616" x="1304" y="492" as="geometry" />
+        </mxCell>
+        <mxCell id="id2-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUta2V5LXJvdW5kIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiNmYjcxODUiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNMi41ODYgMTcuNDE0QTIgMiAwIDAgMCAyIDE4LjgyOFYyMWExIDEgMCAwIDAgMSAxaDNhMSAxIDAgMCAwIDEtMXYtMWExIDEgMCAwIDEgMS0xaDFhMSAxIDAgMCAwIDEtMXYtMWExIDEgMCAwIDEgMS0xaC4xNzJhMiAyIDAgMCAwIDEuNDE0LS41ODZsLjgxNC0uODE0YTYuNSA2LjUgMCAxIDAtNC00eiIgLz4KICA8Y2lyY2xlIGN4PSIxNi41IiBjeT0iNy41IiByPSIuNSIgZmlsbD0iY3VycmVudENvbG9yIiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
+          <mxGeometry height="24" width="24" x="1318" y="504" as="geometry" />
+        </mxCell>
+        <mxCell id="h-f" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=1;" value="WHAT CAN GO WRONG, AND WHICH GUARD CATCHES IT" vertex="1">
+          <mxGeometry height="18" width="900" x="40" y="632" as="geometry" />
+        </mxCell>
+        <mxCell id="th0" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;fontStyle=0;" value="What happens" vertex="1">
+          <mxGeometry height="16" width="520" x="60" y="660" as="geometry" />
+        </mxCell>
+        <mxCell id="th1" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;fontStyle=0;" value="What the run itself sees" vertex="1">
+          <mxGeometry height="16" width="560" x="600" y="660" as="geometry" />
+        </mxCell>
+        <mxCell id="th2" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;fontStyle=0;" value="Guard that catches it" vertex="1">
+          <mxGeometry height="16" width="700" x="1180" y="660" as="geometry" />
+        </mxCell>
+        <mxCell id="row0" parent="1" style="rounded=1;arcSize=4;absoluteArcSize=0;whiteSpace=wrap;html=1;fillColor=#191d2b;strokeColor=#3a3f55;strokeWidth=1.2;" value="" vertex="1">
+          <mxGeometry height="54" width="1880" x="40" y="682" as="geometry" />
+        </mxCell>
+        <mxCell id="r0a" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="&lt;b&gt;The CI job is cancelled or killed in the middle of a run&lt;/b&gt;" vertex="1">
+          <mxGeometry height="40" width="520" x="60" y="690" as="geometry" />
+        </mxCell>
+        <mxCell id="r0b" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="The always-run teardown step does not finish." vertex="1">
+          <mxGeometry height="40" width="560" x="600" y="690" as="geometry" />
+        </mxCell>
+        <mxCell id="r0c" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#3a1f24;strokeColor=#fb7185;spacingLeft=12;" value="&lt;b&gt;&lt;/b&gt;" vertex="1">
+          <mxGeometry height="42" width="720" x="1180" y="688" as="geometry" />
+        </mxCell>
+        <mxCell id="r0ct" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="Reaper, after the run&#39;s time to live: at most 300 minutes plus one two-hour period." vertex="1">
+          <mxGeometry height="38" width="696" x="1194" y="690" as="geometry" />
+        </mxCell>
+        <mxCell id="row1" parent="1" style="rounded=1;arcSize=4;absoluteArcSize=0;whiteSpace=wrap;html=1;fillColor=#191d2b;strokeColor=#3a3f55;strokeWidth=1.2;" value="" vertex="1">
+          <mxGeometry height="54" width="1880" x="40" y="744" as="geometry" />
+        </mxCell>
+        <mxCell id="r1a" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="&lt;b&gt;Teardown fails half way, or one cloud&#39;s API is down&lt;/b&gt;" vertex="1">
+          <mxGeometry height="40" width="520" x="60" y="752" as="geometry" />
+        </mxCell>
+        <mxCell id="r1b" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="cleanup.json records what remains; the run fails and says so." vertex="1">
+          <mxGeometry height="40" width="560" x="600" y="752" as="geometry" />
+        </mxCell>
+        <mxCell id="r1c" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#352b1b;strokeColor=#fbbf24;spacingLeft=12;" value="&lt;b&gt;&lt;/b&gt;" vertex="1">
+          <mxGeometry height="42" width="720" x="1180" y="750" as="geometry" />
+        </mxCell>
+        <mxCell id="r1ct" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="A second &lt;b&gt;down --owner&lt;/b&gt; from the remote state; otherwise the reaper." vertex="1">
+          <mxGeometry height="38" width="696" x="1194" y="752" as="geometry" />
+        </mxCell>
+        <mxCell id="row2" parent="1" style="rounded=1;arcSize=4;absoluteArcSize=0;whiteSpace=wrap;html=1;fillColor=#191d2b;strokeColor=#3a3f55;strokeWidth=1.2;" value="" vertex="1">
+          <mxGeometry height="54" width="1880" x="40" y="806" as="geometry" />
+        </mxCell>
+        <mxCell id="r2a" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="&lt;b&gt;A cluster grows past its vCPU bound during the run&lt;/b&gt;" vertex="1">
+          <mxGeometry height="40" width="520" x="60" y="814" as="geometry" />
+        </mxCell>
+        <mxCell id="r2b" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="The running vCPUs are summed while the run is in progress." vertex="1">
+          <mxGeometry height="40" width="560" x="600" y="814" as="geometry" />
+        </mxCell>
+        <mxCell id="r2c" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#16323a;strokeColor=#2dd4bf;spacingLeft=12;" value="&lt;b&gt;&lt;/b&gt;" vertex="1">
+          <mxGeometry height="42" width="720" x="1180" y="812" as="geometry" />
+        </mxCell>
+        <mxCell id="r2ct" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="Bounds: the run fails and tears down." vertex="1">
+          <mxGeometry height="38" width="696" x="1194" y="814" as="geometry" />
+        </mxCell>
+        <mxCell id="row3" parent="1" style="rounded=1;arcSize=4;absoluteArcSize=0;whiteSpace=wrap;html=1;fillColor=#191d2b;strokeColor=#3a3f55;strokeWidth=1.2;" value="" vertex="1">
+          <mxGeometry height="54" width="1880" x="40" y="868" as="geometry" />
+        </mxCell>
+        <mxCell id="r3a" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="&lt;b&gt;A resource exists without the owner labels&lt;/b&gt;" vertex="1">
+          <mxGeometry height="40" width="520" x="60" y="876" as="geometry" />
+        </mxCell>
+        <mxCell id="r3b" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="The reaper cannot see it and the readback does not look for it." vertex="1">
+          <mxGeometry height="40" width="560" x="600" y="876" as="geometry" />
+        </mxCell>
+        <mxCell id="r3c" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#251f38;strokeColor=#a78bfa;spacingLeft=12;" value="&lt;b&gt;&lt;/b&gt;" vertex="1">
+          <mxGeometry height="42" width="720" x="1180" y="874" as="geometry" />
+        </mxCell>
+        <mxCell id="r3ct" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="Budget alerts. The pull-request gate also runs the whole lifecycle on a fake cloud and fails when a label is dropped." vertex="1">
+          <mxGeometry height="38" width="696" x="1194" y="876" as="geometry" />
+        </mxCell>
+        <mxCell id="row4" parent="1" style="rounded=1;arcSize=4;absoluteArcSize=0;whiteSpace=wrap;html=1;fillColor=#191d2b;strokeColor=#3a3f55;strokeWidth=1.2;" value="" vertex="1">
+          <mxGeometry height="54" width="1880" x="40" y="930" as="geometry" />
+        </mxCell>
+        <mxCell id="r4a" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="&lt;b&gt;The reaper itself fails or loses its sign-in&lt;/b&gt;" vertex="1">
+          <mxGeometry height="40" width="520" x="60" y="938" as="geometry" />
+        </mxCell>
+        <mxCell id="r4b" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="Its run is red and opens an issue; nothing is deleted." vertex="1">
+          <mxGeometry height="40" width="560" x="600" y="938" as="geometry" />
+        </mxCell>
+        <mxCell id="r4c" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#251f38;strokeColor=#a78bfa;spacingLeft=12;" value="&lt;b&gt;&lt;/b&gt;" vertex="1">
+          <mxGeometry height="42" width="720" x="1180" y="936" as="geometry" />
+        </mxCell>
+        <mxCell id="r4ct" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="Budget alerts, and the reaper&#39;s own failure issue." vertex="1">
+          <mxGeometry height="38" width="696" x="1194" y="938" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-h" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=1;" value="Colours" vertex="1">
+          <mxGeometry height="20" width="70" x="40" y="1006" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-s0" parent="1" style="rounded=1;arcSize=30;fillColor=#252a35;strokeColor=#94a3b8;strokeWidth=1.5;" value="" vertex="1">
+          <mxGeometry height="14" width="14" x="106" y="1009" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-t0" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="who may start a run" vertex="1">
+          <mxGeometry height="20" width="131" x="128" y="1006" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-s1" parent="1" style="rounded=1;arcSize=30;fillColor=#16323a;strokeColor=#2dd4bf;strokeWidth=1.5;" value="" vertex="1">
+          <mxGeometry height="14" width="14" x="271" y="1009" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-t1" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="limits" vertex="1">
+          <mxGeometry height="20" width="49" x="293" y="1006" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-s2" parent="1" style="rounded=1;arcSize=30;fillColor=#352b1b;strokeColor=#fbbf24;strokeWidth=1.5;" value="" vertex="1">
+          <mxGeometry height="14" width="14" x="354" y="1009" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-t2" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="the run&#39;s own cleanup" vertex="1">
+          <mxGeometry height="20" width="144" x="376" y="1006" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-s3" parent="1" style="rounded=1;arcSize=30;fillColor=#3a1f24;strokeColor=#fb7185;strokeWidth=1.5;" value="" vertex="1">
+          <mxGeometry height="14" width="14" x="532" y="1009" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-t3" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="the reaper" vertex="1">
+          <mxGeometry height="20" width="75" x="554" y="1006" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-s4" parent="1" style="rounded=1;arcSize=30;fillColor=#251f38;strokeColor=#a78bfa;strokeWidth=1.5;" value="" vertex="1">
+          <mxGeometry height="14" width="14" x="641" y="1009" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-t4" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="budget alerts" vertex="1">
+          <mxGeometry height="20" width="93" x="663" y="1006" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

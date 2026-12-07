@@ -4,7 +4,7 @@ One infraweave platform in the dedicated lab account that
 [`landing-zone/aws`](../landing-zone/aws) creates, behind public HTTPS at
 `server.public_url`. The acceptance runner drives scenarios against it, and the
 worker clusters of all three clouds (`platform/workers/<cloud>`) attach to it.
-The [`test/cloudplatform/platform-aws` diagram](../../../../docs/diagrams/test/cloudplatform/platform-aws.drawio.svg)
+The [`test/managed-cloud-platform/hosting-environment-aws` diagram](../../../../docs/diagrams/test/managed-cloud-platform/hosting-environment-aws.drawio.svg)
 draws it.
 
 ## What it creates

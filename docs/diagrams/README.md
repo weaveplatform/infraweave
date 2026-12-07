@@ -4,7 +4,7 @@ Each diagram is one draw.io source (`.drawio`) with an SVG export (`.drawio.svg`
 
 ## Naming
 
-- **Folder:** the scope the diagram describes. `system/` holds views of the whole product. `access/`, `runs/`, `stacks/` and `workers/` take the name of the `internal/` domain that owns the behaviour. `test/` holds the test architecture, with one subfolder per `infraweave-lab` platform (`kubecluster/`, `vcsplatform/`, `cloudplatform/`).
+- **Folder:** the scope the diagram describes. `system/` holds views of the whole product. `access/`, `runs/`, `stacks/` and `workers/` take the name of the `internal/` domain that owns the behaviour. `test/` holds the test architecture, with one subfolder per provisioned test infrastructure (`local-k3s-cluster/`, `hosted-vcs-providers/`, `managed-cloud-platform/`, `bootstrapped-cloud-resources/`).
 - **File:** a lowercase, hyphenated subject in the product's vocabulary. The folder already says the scope, so the file name does not repeat it, and no name starts with `infraweave-`. A flow or lifecycle ends in `-flow`. Related diagrams share a prefix, such as `integration-context` and `integration-containers`.
 - **One page, one export:** every diagram is a single-page `<name>.drawio` with exactly one export, `<name>.drawio.svg`. A view that needs several pages is several diagrams.
 - **Page names** are short titles without numbers.
@@ -49,22 +49,24 @@ The four worker configurations differ in who runs the workers, where the launche
 
 ## Test
 
-The [test strategy](../testing/README.md) describes each scenario these diagrams show: what selects it, where and when it runs, and its pass, skip and fail rules.
+These diagrams show the target state of the [test harness plan](../implementation/test-harness-plan.md), in its vocabulary. The [test strategy](../testing/README.md) describes what runs today.
 
-- [architecture-matrix](test/architecture-matrix.drawio.svg): the target test architecture. It follows unit tests and each kind of acceptance run (process target, local platforms, live VCS providers, managed clouds, the cloud object store and KEK contracts, and federation). For each, it shows the trigger and where the tests run, the entry point (`make test` or `infraweave-lab`), what the run deploys, what kind of tests run and the infraweave under test. It ends with the lifecycle every `infraweave-lab` run shares.
-- [architecture-components](test/architecture-components.drawio.svg): the target test architecture's components. It shows the triggers and the one acceptance entry point, `infraweave-lab`, which the Makefile calls. It also shows the test code, `infraweave-lab`'s packages, the Terraform roots, and where tests run against the infraweave under test.
-- [scheduling-and-selection](test/scheduling-and-selection.drawio.svg): when each kind of test runs (pull request, push to `main`, nightly, weekly, pre-release and dispatch), with what decides each run overlaid: Go's test cache, the plan's feature map, suite selection or FIPS rule, a change since the last pass, or always. Above the grid, the selection flow from a change to the coverage gate.
-- [terraform-layout](test/terraform-layout.drawio.svg): the `test/terraform` tree in its target state.
-  - It covers the `dockerservices` root, the VCS provider roots under `vcs/` and the per-cloud roots under `cloud/`, with the landing zone that every other cloud root applies into.
-  - `infraweave-lab` applies every per-run root, and its suites are defined in `test/lab/suites`.
-- [kubecluster/lab](test/kubecluster/lab.drawio.svg): the `dockerservices` and `kubecluster` platforms on a runner: the Docker services root, the owned k3s cluster and the `kubernetes` suite's lifecycle.
-- [vcsplatform/providers](test/vcsplatform/providers.drawio.svg): the five VCS providers, their roots, and the webhook paths through the tunnel or the Docker bridge gateway, as `infraweave-lab run vcs` runs them.
+- [taxonomy](test/taxonomy.drawio.svg): the terms and their values: the test dependency kinds, platform hosting environment, platform capability profile and the named dimensions, the provisioned test infrastructure and the run trigger cadences, with how a run, a file and a job are named.
+- [architecture-matrix](test/architecture-matrix.drawio.svg): the target test architecture. For unit tests and each kind of acceptance run it shows the cadence and where the tests run, the entry point (`make test` or `infraweave-lab`), the provisioned test infrastructure, the tests and the infraweave under test. It ends with the lifecycle every `infraweave-lab` run shares.
+- [architecture-components](test/architecture-components.drawio.svg): the triggers and the one acceptance entry point, `infraweave-lab`, which the Makefile calls; the test code, `infraweave-lab`'s packages, the Terraform roots, and where tests run against the infraweave under test.
+- [scheduling-and-selection](test/scheduling-and-selection.drawio.svg): when each test dependency kind runs, by run trigger cadence, with what decides each run overlaid: Go's test cache, the plan's feature map, capability profile selection or FIPS rule, a change since the last pass, or always. Above the grid, the selection flow from a change to the coverage gate.
+- [terraform-layout](test/terraform-layout.drawio.svg): the `test/terraform` tree in its target state: the local Docker services root, the hosted version control provider roots and the per-cloud roots, with the landing zone that every other cloud root applies into.
+- [image-build](test/image-build.drawio.svg): the one bake file and its nine targets, what `tools/infraweave-image` adds, and the three publishing workflows.
+- [local-k3s-cluster/kubernetes-worker-execution](test/local-k3s-cluster/kubernetes-worker-execution.drawio.svg): `local-docker-services` and `local-k3s-cluster` on the CI machine: the Docker services root, the owned k3s cluster and the lifecycle of `kubernetes-worker-execution`.
+- [hosted-vcs-providers/version-control-providers](test/hosted-vcs-providers/version-control-providers.drawio.svg): the five version control providers on `local-machine`, their roots, and the webhook paths through the tunnel or the Docker bridge gateway.
+- [bootstrapped-cloud-resources/object-storage-and-keys](test/bootstrapped-cloud-resources/object-storage-and-keys.drawio.svg): `object-storage-drivers` and `key-encryption-keys` in the dedicated AWS account, Azure subscription and Google Cloud project that the landing zone creates.
 
-The platform scenario is one infraweave platform behind public HTTPS in a cloud's dedicated account, with worker clusters on all three clouds attached. There is one diagram per cloud:
+A cloud platform hosting environment is one infraweave behind public HTTPS in a cloud's dedicated account, with worker clusters on all three clouds attached:
 
-- [AWS: ALB, ECS Fargate, RDS for PostgreSQL, S3](test/cloudplatform/platform-aws.drawio.svg)
-- [Azure: Container Apps, PostgreSQL Flexible Server, Blob Storage](test/cloudplatform/platform-azure.drawio.svg)
-- [GCP: HTTPS load balancer, Cloud Run, Cloud SQL, GCS](test/cloudplatform/platform-google.drawio.svg)
-- [cloudplatform/objectstore-kek](test/cloudplatform/objectstore-kek.drawio.svg): the object store and KEK scenarios in the dedicated AWS account, Azure subscription and Google project that the landing zone creates.
-- [cloudplatform/workers](test/cloudplatform/workers.drawio.svg): each cloud's dedicated account, its workers identity, and the cluster and deployment stages every cloud suite applies in all three clouds.
-- [cloudplatform/workers-run](test/cloudplatform/workers-run.drawio.svg): one `workers-<cloud>` run, the platform scenario in its host cloud with pools on all three clouds at once, from preflight to verified cleanup.
+- [managed-cloud-platform/hosting-environment-run](test/managed-cloud-platform/hosting-environment-run.drawio.svg): one run from start to verified cleanup: the CI machine, the hosted services, the hosting deployment, the relying parties and the three worker pool clouds.
+- [aws: ALB, ECS Fargate, RDS for PostgreSQL, S3](test/managed-cloud-platform/hosting-environment-aws.drawio.svg)
+- [azure: Container Apps, PostgreSQL Flexible Server, Blob Storage](test/managed-cloud-platform/hosting-environment-azure.drawio.svg)
+- [gcp: HTTPS load balancer, Cloud Run, Cloud SQL, GCS](test/managed-cloud-platform/hosting-environment-gcp.drawio.svg)
+- [managed-cloud-platform/cross-cloud-workers](test/managed-cloud-platform/cross-cloud-workers.drawio.svg): each cloud's dedicated account, its workers identity, and the cluster and deployment stages a run applies in all three clouds.
+- [managed-cloud-platform/cloud-credential-federation](test/managed-cloud-platform/cloud-credential-federation.drawio.svg): the three credential issuing paths, and the 27 combinations of path, worker pool cloud and cloud deployed into.
+- [managed-cloud-platform/cost-safety](test/managed-cloud-platform/cost-safety.drawio.svg): the guards between a cloud run and a bill: approval, preflight's bounds, ownership, teardown with readback, the reaper and the budget alerts.
