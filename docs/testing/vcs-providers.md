@@ -115,7 +115,9 @@ tunnel and the containers, and reads back that no owned repository or
 hook remains. A repository that still answers is asked again every five
 seconds for up to two minutes, since GitHub answers for a repository a
 while after deleting it; one that outlives that is deleted and still
-fails the run;
+fails the run. GitLab removes a project for good only once it is marked
+for deletion, so its readback marks a project first, then removes it by
+its id under the path GitLab renamed it to;
 on Azure DevOps it purges the run's repositories from the recycle bin and
 deletes the service hook subscriptions that deliver to the run. The
 cleanup reads the run from its journals, so `infraweave-lab down` in

@@ -2,12 +2,16 @@ package gitlab_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,20 +23,61 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/vcsplatformtest"
 )
 
-// fake is the GitLab container's API for the lab group.
+// fake is the GitLab container's API for the lab group. A delete marks
+// a project for deletion, into the Store's bin, and renames it, so its
+// path no longer answers; a delete of a marked project, by its id, with
+// permanently_remove and the renamed path as full_path, removes it for
+// good, and any other permanent delete answers 400, as GitLab does.
 type fake struct {
 	vcsplatformtest.Store
 	router chi.Router
 	// starting answers the sign-in page 502 until it is cleared.
 	starting int
+
+	mu  sync.Mutex
+	ids []string
 }
 
-func project(r *http.Request) string {
-	return strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, "/api/v4/projects/"), "lab/")
+// Destroy removes the project called name for good, as the root's
+// permanently_delete_on_destroy does.
+func (f *fake) Destroy(name string) {
+	f.Delete(name)
+	f.Purge(name)
+}
+
+// id is the project id of name.
+func (f *fake) id(name string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if i := slices.Index(f.ids, name); i >= 0 {
+		return i + 1
+	}
+	f.ids = append(f.ids, name)
+	return len(f.ids)
+}
+
+// named is the project an id or a path in the lab group names, and
+// whether it was named by its id.
+func (f *fake) named(r *http.Request) (string, bool) {
+	ref := strings.TrimPrefix(r.URL.Path, "/api/v4/projects/")
+	if n, err := strconv.Atoi(ref); err == nil {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if n < 1 || n > len(f.ids) {
+			return "", true
+		}
+		return f.ids[n-1], true
+	}
+	return strings.TrimPrefix(ref, "lab/"), false
+}
+
+// marked is the path GitLab renames a project marked for deletion to.
+func (f *fake) marked(name string) string {
+	return "lab/" + name + "-deletion_scheduled-" + strconv.Itoa(f.id(name))
 }
 
 func newFake() *fake {
-	f := &fake{router: chi.NewRouter()}
+	f := &fake{Store: vcsplatformtest.Store{Bin: true}, router: chi.NewRouter()}
 	// Rails serves the sign-in page as HTML alone: a request for JSON is
 	// 404, however ready GitLab is.
 	f.router.Get("/users/sign_in", func(w http.ResponseWriter, r *http.Request) {
@@ -48,18 +93,38 @@ func newFake() *fake {
 		w.WriteHeader(http.StatusOK)
 	})
 	f.router.Get("/api/v4/projects/*", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("PRIVATE-TOKEN") == "" || !f.Has(project(r)) {
+		name, byID := f.named(r)
+		path := "lab/" + name
+		switch {
+		case r.Header.Get("PRIVATE-TOKEN") == "" || name == "":
+			http.NotFound(w, r)
+			return
+		case f.Has(name):
+		case byID && slices.Contains(f.Binned(), name):
+			path = f.marked(name)
+		default:
 			http.NotFound(w, r)
 			return
 		}
-		_, _ = w.Write([]byte(`{}`))
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": f.id(name), "path_with_namespace": path})
 	})
 	f.router.Delete("/api/v4/projects/*", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("permanently_remove") != "true" || !f.Delete(project(r)) {
+		name, byID := f.named(r)
+		q := r.URL.Query()
+		switch {
+		case name == "":
 			http.NotFound(w, r)
-			return
+		case q.Get("permanently_remove") == "":
+			if !f.Delete(name) {
+				http.NotFound(w, r)
+				return
+			}
+			w.WriteHeader(http.StatusAccepted)
+		case q.Get("permanently_remove") == "true" && byID && q.Get("full_path") == f.marked(name) && f.Purge(name):
+			w.WriteHeader(http.StatusAccepted)
+		default:
+			w.WriteHeader(http.StatusBadRequest)
 		}
-		w.WriteHeader(http.StatusAccepted)
 	})
 	return f
 }
