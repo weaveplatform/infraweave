@@ -433,7 +433,8 @@
       "managedUserGroups"
     ],
     "spacelift_ips": [
-      "outgoingIPAddresses"
+      "outgoingIPAddresses",
+      "outgoingIPv6CIDRs"
     ],
     "spacelift_module": [
       "module"

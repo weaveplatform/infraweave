@@ -1,13 +1,13 @@
 # Written by `specref fetch`; pins every upstream input of this directory.
 introspection:
   endpoint: https://demo.app.spacelift.io/graphql
-  sha256: 9795c7cf85ad0a483c9cf09b7ed4097f31683aafe7e5b84815602286972388b9
-  fetchedAt: "2026-11-30T16:10:01Z"
+  sha256: 4b669b24ab2ad0fc7b3c0fd942b93520e644c331a216db0f7f2c779b0bdc2034
+  fetchedAt: "2026-12-07T16:13:36Z"
 bruno:
   repository: spacelift-io/spacelift-api-bruno
-  ref: bb9ee53ee694cfb20e1a1ee310846af9286b7b77
-  sha256: 817063417c689a8529a56519905968a30a8f373de67c2fe046403d1703b06bb6
+  ref: addefaad78138f597c51ab7b5196ffdfed36dd0e
+  sha256: 62806b08a2a8d8fc41b262c4b58b4a961085c9f783d345830d760a236ac819ab
 provider:
   repository: spacelift-io/terraform-provider-spacelift
-  ref: v1.61.0
-  sha256: eae23004113cdc65b03d28a5167c6067271345b839ba140561d0cb426487387c
+  ref: v1.62.0
+  sha256: 1f313ca68f4a2540b61fa20f15d75b2b11577778d8f71aef23f6afceace2928e
