@@ -33,10 +33,11 @@ Pull requests when selected, and locally. A push to `main` runs no tests.
 `ubuntu-latest` with Docker, and Terraform at the release
 `test/deps/tools.go` pins. `dockerservices` applies the Docker services
 root, `test/terraform/dockerservices`, with the `kreuzwerker/docker`
-provider: PostgreSQL, RustFS, TLS Gitea and Dex on an owned network, each
-published to a random `127.0.0.1` port. Only onboarding on a deployed
-target signs in through Dex; these suites' scenarios use the seeded
-tenant keys. `kubecluster` adds k3s at the `ImageK3s` digest, privileged,
+provider: PostgreSQL, RustFS and TLS Gitea on an owned network, each
+published to a random `127.0.0.1` port. The root adds Dex and the server
+container only for the `deployed` suite, whose onboarding alone signs in
+through Dex ([deployed-target.md](deployed-target.md)); these suites'
+scenarios use the seeded tenant keys. `kubecluster` adds k3s at the `ImageK3s` digest, privileged,
 with its image-pulling add-ons off. Nothing is optional.
 
 ## Entry point

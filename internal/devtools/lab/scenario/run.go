@@ -72,7 +72,7 @@ func (l Lab) Run(ctx context.Context, p platform.Platform, o Options) (journal.R
 		if err != nil {
 			return fmt.Errorf("up on %s: %w", r.Platform, err)
 		}
-		return l.scenarios(ctx, p, j, o, &result)
+		return l.scenarios(ctx, p, r, j, o, &result)
 	}()
 	if err != nil {
 		result.Error = err.Error()
@@ -99,8 +99,10 @@ func (l Lab) Run(ctx context.Context, p platform.Platform, o Options) (journal.R
 	return result, err
 }
 
-// scenarios hands the scenarios the deployment of j and runs them.
-func (l Lab) scenarios(ctx context.Context, p platform.Platform, j journal.Deployment, o Options, result *journal.Result) error {
+// scenarios hands the scenarios the deployment of j and runs them, then
+// finishes the run on a platform that is a Finisher, before the feature
+// map is recorded from the run's coverage.
+func (l Lab) scenarios(ctx context.Context, p platform.Platform, r platform.Run, j journal.Deployment, o Options, result *journal.Result) error {
 	d, err := p.Attach(ctx, j)
 	if err != nil {
 		return fmt.Errorf("attach: %w", err)
@@ -126,6 +128,11 @@ func (l Lab) scenarios(ctx context.Context, p platform.Platform, j journal.Deplo
 	if err := l.test(ctx, inv, o); err != nil {
 		return err
 	}
+	if f, ok := p.(platform.Finisher); ok {
+		if err := f.Finish(ctx, r); err != nil {
+			return fmt.Errorf("finish on %s: %w", r.Platform, err)
+		}
+	}
 	if inv.Cucumber == "" {
 		return nil
 	}
@@ -138,16 +145,16 @@ func (l Lab) scenarios(ctx context.Context, p platform.Platform, j journal.Deplo
 	}
 	result.Census = c.Record()
 	file := filepath.Join(o.Directory, selection.FeaturesFile)
-	r := featuremap.Recorder{Commands: l.Commands, Go: l.Go, Dir: o.Root}
+	recorder := featuremap.Recorder{Commands: l.Commands, Go: l.Go, Dir: o.Root}
 	switch {
 	case inv.Record:
-		m, err := r.Record(ctx, inv.Cover, result.Revision, file)
+		m, err := recorder.Record(ctx, inv.Cover, result.Revision, file)
 		if err != nil {
 			return err //nolint:wrapcheck // featuremap names the map
 		}
 		l.line(o.Suite.Name, fmt.Sprintf("recorded %d features in %s", len(m.Features), file))
 	case inv.RecordSuite:
-		m, err := r.RecordSuite(ctx, inv.Cover, o.Suite.Name, result.Revision, file)
+		m, err := recorder.RecordSuite(ctx, inv.Cover, o.Suite.Name, result.Revision, file)
 		if err != nil {
 			return err //nolint:wrapcheck // featuremap names the map
 		}

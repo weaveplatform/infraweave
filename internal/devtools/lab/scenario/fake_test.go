@@ -112,3 +112,22 @@ func (l *lab) Diagnostics(context.Context, platform.Run) error { return l.step("
 func (l *lab) Down(_ context.Context, r platform.Run) (journal.Cleanup, error) {
 	return journal.Cleanup{Owner: r.Owner, Passed: l.fail != "down"}, l.step("down")
 }
+
+// finishing is a lab that finishes a run between its scenarios and Down,
+// and checks that the run it finishes is the one Up provisioned.
+type finishing struct {
+	*lab
+	owner string
+}
+
+func (f *finishing) Up(ctx context.Context, r platform.Run) (journal.Deployment, error) {
+	f.owner = r.Owner
+	return f.lab.Up(ctx, r)
+}
+
+func (f *finishing) Finish(_ context.Context, r platform.Run) error {
+	if r.Owner != f.owner {
+		return errors.New("finished another run")
+	}
+	return f.step("finish")
+}

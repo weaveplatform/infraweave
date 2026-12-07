@@ -65,7 +65,7 @@ func TestUnitLoadDecodesTheFixtureMaps(t *testing.T) {
 		t.Errorf("an entry with missed paths = %+v", f)
 	}
 	// A suite entry without a commit was recorded by the same run.
-	if s := m.Suites["policies"]; s.Commit != commit || !slices.Equal(s.Packages, []string{"example.com/fixture/internal/store"}) || len(m.Suites) != 2 {
+	if s := m.Suites["policies"]; s.Commit != commit || !slices.Equal(s.Packages, []string{"example.com/fixture/internal/store"}) || len(m.Suites) != 3 {
 		t.Errorf("suites = %+v", m.Suites)
 	}
 }

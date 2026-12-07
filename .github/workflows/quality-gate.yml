@@ -72,6 +72,7 @@ jobs:
       fips-any: ${{ steps.plan.outputs.fips-any }}
       labs: ${{ steps.plan.outputs.labs }}
       labs-any: ${{ steps.plan.outputs.labs-any }}
+      deployed: ${{ steps.plan.outputs.deployed }}
       runner-images: ${{ steps.plan.outputs.runner-images }}
       server-image: ${{ steps.plan.outputs.server-image }}
       go-tests: ${{ steps.plan.outputs.go-tests }}
@@ -134,11 +135,13 @@ jobs:
           if [ "$everything" = true ]; then
             selected=true
             labs="{\"include\":$suites}"
+            deployed=true
             runner=true
             server=true
           else
             selected=$(jq '.fips.selected' "$plan")
             labs=$(jq -c --argjson all "$suites" '. as $p | {include: [$all[] | select(.suite as $b | any($p.suites.entries[]; .name == $b))]}' "$plan")
+            deployed=$(jq 'any(.suites.entries[]; .name == "deployed")' "$plan")
             runner=$(jq 'any(.images.entries[]; .name == "runner-images")' "$plan")
             server=$(jq 'any(.images.entries[]; .name == "server-image")' "$plan")
           fi
@@ -152,6 +155,7 @@ jobs:
             echo "fips-any=$(any "$fips")"
             echo "labs=$labs"
             echo "labs-any=$(any "$labs")"
+            echo "deployed=$deployed"
             echo "runner-images=$runner"
             echo "server-image=$server"
             for job in tests build lint workers; do
@@ -179,6 +183,7 @@ jobs:
             echo "| accept jobs | $(jq '.include | length' <<<"$accept") |"
             echo "| FIPS shards | $(jq '.include | length' <<<"$fips") |"
             echo "| lab suites | $(jq '.include | length' <<<"$labs") |"
+            echo "| deployed suite | $deployed |"
             jq -r '.go | to_entries[] | "| go \(.key) | \(if .value.selected then "selected" else "not selected: \(.value.reason)" end) |"' "$plan"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -636,6 +641,93 @@ jobs:
         with:
           name: features-lab-${{ matrix.suite }}
           path: ${{ runner.temp }}/infraweave-lab-${{ matrix.suite }}/features.json
+          if-no-files-found: error
+          retention-days: 7
+
+  # The deployed suite runs the @target:deployed features against the pull
+  # request's own server image, built with coverage, which infraweave-lab
+  # deploys beside the Docker services and onboards through Dex. Its
+  # server's coverage joins the run's in coverage/.
+  # ref: decision 0016
+  deployed:
+    name: Deployed suite
+    needs: [plan]
+    if: needs.plan.outputs.deployed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GOFLAGS: '-p=1'
+      GOMAXPROCS: '2'
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+      - name: Restore Go's caches from main
+        uses: ./.github/actions/go-cache
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+      - name: Read the pinned Terraform release
+        id: pins
+        run: |
+          version=$(sed -n '/^var Terraform = /,/^}/ s/.*Version: *"\([^"]*\)".*/\1/p' test/deps/tools.go)
+          test -n "$version"
+          echo "terraform=$version" >> "$GITHUB_OUTPUT"
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+          terraform_version: ${{ steps.pins.outputs.terraform }}
+      # As in the lab suites, FIPS stays out of the job's environment, and
+      # --fips puts the feature runner under the certified module; the
+      # server's image is the release build's, certified module and all.
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/infraweave-lab" ./tools/infraweave-lab
+      - name: Run the deployed features against the pull request's server image
+        id: suite
+        run: '"$RUNNER_TEMP/infraweave-lab" run deployed --fips --record-features --directory "$RUNNER_TEMP/infraweave-deployed"'
+      # A run removes its deployment, its image and its private inputs on
+      # every exit it handles; this removes what a cancelled job left.
+      - name: Verify cleanup even after interruption
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/infraweave-deployed/deployment.json" ]; then
+            "$RUNNER_TEMP/infraweave-lab" down --directory "$RUNNER_TEMP/infraweave-deployed"
+          fi
+      - name: Retain executed scenarios, onboarding and cleanup proof
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: terraform-deployed-lab-evidence
+          path: |
+            ${{ runner.temp }}/infraweave-deployed/evidence
+            ${{ runner.temp }}/infraweave-deployed/result.json
+            ${{ runner.temp }}/infraweave-deployed/readiness.json
+            ${{ runner.temp }}/infraweave-deployed/cleanup.json
+          retention-days: 7
+      - name: Upload the deployed suite's coverage
+        if: steps.suite.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cover-lab-deployed
+          path: ${{ runner.temp }}/infraweave-deployed/coverage
+          include-hidden-files: true
+          retention-days: 7
+      - name: Upload the suite's feature map
+        if: steps.suite.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: features-lab-deployed
+          path: ${{ runner.temp }}/infraweave-deployed/features.json
           if-no-files-found: error
           retention-days: 7
 
@@ -1135,7 +1227,7 @@ jobs:
   # ref: docs/testing/README.md
   coverage:
     name: 'Coverage gate (≥95% total, ≥90% per package)'
-    needs: [plan, unit, accept, native, lab-suite]
+    needs: [plan, unit, accept, native, lab-suite, deployed]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -1226,7 +1318,7 @@ jobs:
   # ref: docs/testing/unit.md
   maps:
     name: selection maps
-    needs: [plan, unit, native, accept, lab-suite]
+    needs: [plan, unit, native, accept, lab-suite, deployed]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1350,7 +1442,7 @@ jobs:
   # ref: docs/testing/README.md
   misses:
     name: miss report
-    needs: [accept, lab-suite]
+    needs: [accept, lab-suite, deployed]
     if: ${{ !cancelled() && contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -1755,7 +1847,7 @@ jobs:
   gate:
     name: 'Quality gate'
     if: always()
-    needs: [plan, unit, accept, native, lab-suite, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, images, worker-artifacts, server-image]
+    needs: [plan, unit, accept, native, lab-suite, deployed, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, images, worker-artifacts, server-image]
     runs-on: ubuntu-latest
     steps:
       - name: Every gate job passed
@@ -1765,7 +1857,7 @@ jobs:
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
           jq -e '
             (.plan.outputs // {}) as $p
-            | {accept: $p["accept-any"], "lab-suite": $p["labs-any"],
+            | {accept: $p["accept-any"], "lab-suite": $p["labs-any"], deployed: $p.deployed,
                parity: $p.everything, images: $p["runner-images"], "server-image": $p["server-image"],
                unit: $p["go-tests"], native: $p["go-tests"], build: $p["go-build"], vuln: $p["go-build"],
                lint: $p["go-lint"], "worker-artifacts": $p["go-workers"]} as $selected
@@ -1777,7 +1869,7 @@ jobs:
   # after every other job, whatever its result.
   timings:
     name: timings
-    needs: [plan, unit, accept, native, lab-suite, fips-unit, fips-tests, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, misses, images, worker-artifacts, server-image, gate]
+    needs: [plan, unit, accept, native, lab-suite, deployed, fips-unit, fips-tests, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, misses, images, worker-artifacts, server-image, gate]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

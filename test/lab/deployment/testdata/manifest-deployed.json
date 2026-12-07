@@ -1,0 +1,38 @@
+{
+  "schema": 2,
+  "owner": "iw-lab-00000000000000000000000000000000",
+  "suite": "deployed",
+  "services": {
+    "postgres": {
+      "container": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "dsn": "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable"
+    },
+    "objectStore": {
+      "container": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "endpoint": "http://127.0.0.1:9000"
+    },
+    "gitea": {
+      "container": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "url": "https://127.0.0.1:3000",
+      "caFile": "/lab/run/pki/gitea-ca.pem",
+      "networkUrl": "https://gitea:3000"
+    },
+    "dex": {
+      "container": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "endpoint": "https://127.0.0.1:5556",
+      "issuer": "https://dex:5556"
+    }
+  },
+  "platform": {
+    "provider": "dockerservices",
+    "publicUrl": "https://127.0.0.1:8443",
+    "caFile": "/lab/run/pki/gitea-ca.pem",
+    "organization": "iwlab-0000000000",
+    "account": "lab",
+    "keyFiles": {
+      "accountAdmin": "/lab/run/keys/accountAdmin.json",
+      "noRole": "/lab/run/keys/noRole.json"
+    },
+    "runSpace": "iw-lab-00000000000000000000000000000000-01KBQ6Q4V2ZK5Y3W8N7M6P5R4T"
+  }
+}
