@@ -18,6 +18,9 @@ exclude:
     # stage.
     - ^test/acceptance/
     - ^test/deps/
+    # The harness's reach into the live VCS providers, for the same reason:
+    # only the vcs suite's runs against those providers exercise it.
+    - ^test/lab/vcslive/
     # The plan fixture recorder, which make iac-fixtures runs against real
     # Terraform and OpenTofu releases and no test runs.
     - ^test/planfixtures/
