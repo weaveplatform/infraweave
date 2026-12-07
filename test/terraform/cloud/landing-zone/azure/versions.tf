@@ -22,10 +22,6 @@ terraform {
 }
 
 provider "azurerm" {
-  features {
-    subscription {
-      prevent_cancellation_on_destroy = !var.cancel_on_destroy
-    }
-  }
+  features {}
   subscription_id = var.subscription_id
 }

@@ -31,7 +31,7 @@ scope's owner.
 
 Both stages use the caller's own Azure CLI sign-in, which must resolve to
 the lab tenant and subscription that [`landing-zone/azure`](../../landing-zone/azure)
-creates: the provider asks for no other, the cluster module refuses a sign-in
+records: the provider asks for no other, the cluster module refuses a sign-in
 that resolves elsewhere, and the coordinator's preflight compares
 `az account show` with `cloud.identifiers`.
 
