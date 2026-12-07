@@ -60,6 +60,10 @@ type Request struct {
 	Authorize func(*http.Request)
 	// Decode, when set, receives a 200's body as JSON.
 	Decode any
+	// Accept is the media type asked for; empty is application/json.
+	// A page that serves HTML alone, such as GitLab's sign-in page,
+	// answers a request for JSON 404.
+	Accept string
 }
 
 // Call makes r through h's client and returns the status of the final
@@ -96,7 +100,11 @@ func call(ctx context.Context, h Host, r Request) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("%w: %s %s: %w", ErrAPI, r.Method, redactQuery(r.URL), err)
 	}
-	req.Header.Set("Accept", "application/json")
+	accept := r.Accept
+	if accept == "" {
+		accept = "application/json"
+	}
+	req.Header.Set("Accept", accept)
 	if r.Authorize != nil {
 		r.Authorize(req)
 	}
@@ -194,14 +202,24 @@ func SweepStale(ctx context.Context, h Host, names []string, remove func(context
 	return swept, nil
 }
 
-// ReadBack checks each repository of r with exists and deletes, with
-// remove, each that still exists, so nothing of a run outlives the
-// readback that reports it: those it found are the Remaining
-// repositories, which fail the cleanup.
-func ReadBack(ctx context.Context, r Readback, exists func(context.Context, string) (bool, error), remove func(context.Context, string) error) (Remaining, error) {
+// ReadbackBound is how long ReadBack waits for a repository the destroy
+// deleted to stop answering, and ReadbackInterval how often it asks: a
+// provider that deletes asynchronously, as GitHub does, still answers for
+// a repository for a while after its delete succeeded.
+const (
+	ReadbackBound    = 2 * time.Minute
+	ReadbackInterval = 5 * time.Second
+)
+
+// ReadBack checks each repository of r with exists, through h, until it
+// is absent or ReadbackBound passes, and deletes, with remove, each that
+// still exists then, so nothing of a run outlives the readback that
+// reports it: those it found are the Remaining repositories, which fail
+// the cleanup.
+func ReadBack(ctx context.Context, h Host, r Readback, exists func(context.Context, string) (bool, error), remove func(context.Context, string) error) (Remaining, error) {
 	out := Remaining{Repositories: []string{}, Hooks: []string{}}
 	for _, name := range r.Repositories {
-		found, err := exists(ctx, name)
+		found, err := lingers(ctx, h, name, exists)
 		if err != nil {
 			return out, err
 		}
@@ -214,6 +232,27 @@ func ReadBack(ctx context.Context, r Readback, exists func(context.Context, stri
 		}
 	}
 	return out, nil
+}
+
+// lingers reports whether the repository called name still exists once
+// ReadbackBound has passed, asking every ReadbackInterval. It counts its
+// checks as well as bounding the time, which keeps the bound where h's
+// Wait returns at once.
+func lingers(ctx context.Context, h Host, name string, exists func(context.Context, string) (bool, error)) (bool, error) {
+	checks := int(ReadbackBound / ReadbackInterval)
+	for i := 1; ; i++ {
+		found, err := exists(ctx, name)
+		if err != nil || !found {
+			return found, err
+		}
+		if i >= checks {
+			return true, nil
+		}
+		h.Line(fmt.Sprintf("%s still answers after its delete; reading it back again in %s", name, ReadbackInterval))
+		if err := h.Wait(ctx, ReadbackInterval); err != nil {
+			return true, fmt.Errorf("%w: read back %s: %w", ErrAPI, name, err)
+		}
+	}
 }
 
 // Bearer authorizes a request with token as a bearer token.

@@ -69,11 +69,11 @@ func (p *provider) TestEnv(_ vcsplatform.Host, outputs map[string]string) (map[s
 	return vcsplatform.Outputs(outputs, nil)
 }
 
-func (p *provider) Remaining(ctx context.Context, _ vcsplatform.Host, r vcsplatform.Readback) (vcsplatform.Remaining, error) {
+func (p *provider) Remaining(ctx context.Context, h vcsplatform.Host, r vcsplatform.Readback) (vcsplatform.Remaining, error) {
 	if err := p.errs["remaining"]; err != nil {
 		return vcsplatform.Remaining{}, err
 	}
-	got, err := vcsplatform.ReadBack(ctx, r, func(_ context.Context, name string) (bool, error) {
+	got, err := vcsplatform.ReadBack(ctx, h, r, func(_ context.Context, name string) (bool, error) {
 		return p.store.Has(name), nil
 	}, func(_ context.Context, name string) error {
 		p.store.Delete(name)
@@ -217,6 +217,30 @@ func testHost(t *testing.T, client *http.Client) (vcsplatform.Host, *[]time.Dura
 	}, &waits
 }
 
+// A provider that deletes asynchronously still answers for a repository
+// a while after its delete: the readback asks again until it is gone, and
+// only one that outlives ReadbackBound remains.
+func TestUnitAReadbackWaitsForAnAsynchronousDelete(t *testing.T) {
+	h, waits := testHost(t, nil)
+	rb := vcsplatform.Readback{Repositories: vcsplatform.Names("1-run")[:1]}
+	answers := 3
+	got, err := vcsplatform.ReadBack(t.Context(), h, rb, func(context.Context, string) (bool, error) {
+		answers--
+		return answers >= 0, nil
+	}, nil)
+	if err != nil || !got.Absent() || len(*waits) != 3 {
+		t.Errorf("a repository that answers three more reads = %+v, %v after %v", got, err, *waits)
+	}
+	*waits = nil
+	var removed []string
+	got, err = vcsplatform.ReadBack(t.Context(), h, rb, func(context.Context, string) (bool, error) { return true, nil },
+		func(_ context.Context, name string) error { removed = append(removed, name); return nil })
+	checks := int(vcsplatform.ReadbackBound / vcsplatform.ReadbackInterval)
+	if err != nil || !slices.Equal(got.Repositories, rb.Repositories) || !slices.Equal(removed, rb.Repositories) || len(*waits) != checks-1 {
+		t.Errorf("a repository that outlives the bound = %+v, %v, removed %v after %d waits", got, err, removed, len(*waits))
+	}
+}
+
 func TestUnitAnAPICallFailsWithoutTheAnswersBody(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -287,13 +311,18 @@ func TestUnitASweepAndAReadbackStopAtAFailure(t *testing.T) {
 		t.Error("an unparsable time is stale")
 	}
 	rb := vcsplatform.Readback{Repositories: vcsplatform.Names("1-run")}
-	if _, err := vcsplatform.ReadBack(t.Context(), rb, func(context.Context, string) (bool, error) { return false, errStep }, nil); !errors.Is(err, errStep) {
+	if _, err := vcsplatform.ReadBack(t.Context(), h, rb, func(context.Context, string) (bool, error) { return false, errStep }, nil); !errors.Is(err, errStep) {
 		t.Errorf("a readback that cannot read = %v", err)
 	}
-	got, err := vcsplatform.ReadBack(t.Context(), rb, func(context.Context, string) (bool, error) { return true, nil },
+	got, err := vcsplatform.ReadBack(t.Context(), h, rb, func(context.Context, string) (bool, error) { return true, nil },
 		func(context.Context, string) error { return errStep })
 	if !errors.Is(err, errStep) || !slices.Equal(got.Repositories, rb.Repositories[:1]) {
 		t.Errorf("a readback that cannot delete = %v, %v", got, err)
+	}
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := vcsplatform.ReadBack(ended, h, rb, func(context.Context, string) (bool, error) { return true, nil }, nil); !errors.Is(err, vcsplatform.ErrAPI) {
+		t.Errorf("a readback whose wait ends = %v", err)
 	}
 	if (vcsplatform.Remaining{Purged: []string{"x"}}).Absent() != true || (vcsplatform.Remaining{Hooks: []string{"x"}}).Absent() {
 		t.Error("Absent counts what the readback purged, or misses a hook")

@@ -113,10 +113,14 @@ fails:
    preflight.
 2. **Start.** The journal and `vcs.json` are written first. GitLab and
    Bitbucket Data Center start their container, owner-labelled, under a
-   certificate `tls issue`'s fixture signs, and wait for it to answer.
+   certificate `tls issue`'s fixture signs, and wait for it to answer:
+   GitLab's sign-in page, asked for HTML, which is all it serves.
 3. **Webhook path.** A hosted provider's webhooks reach the run through a
-   quick tunnel the platform opens in process; one that does not open
-   fails the run. A container reaches the listener over the Docker
+   quick tunnel the platform opens in process. A session that ends
+   without opening, as one does while trycloudflare.com refuses quick
+   tunnels, is started again after 15 and then 30 seconds; one that has
+   not opened after three sessions fails the run, naming how each
+   cloudflared ended. A container reaches the listener over the Docker
    bridge's gateway.
 4. **Sweep.** A hosted provider's `infraweave-lab-` repositories more than
    a day old, which an interrupted run left, are deleted; Azure DevOps's
@@ -139,8 +143,10 @@ fails:
    deployment, then GitHub's App hook parked again from the scenarios'
    journals or the hooks a root still holds detached, the root destroyed,
    a readback through the provider's API that neither repository remains
-   (deleting and reporting any that does, and purging Azure DevOps's
-   recycle bin and its service hook subscriptions to the run's URL), the
+   (asking again every 5 seconds for up to 2 minutes, since GitHub still
+   answers for a repository a while after deleting it, then deleting and
+   reporting any that does, and purging Azure DevOps's recycle bin and
+   its service hook subscriptions to the run's URL), the
    tunnel stopped and the container removed and read back absent.
 
 `down --directory <run directory>` resumes a cleanup from the journals, so
@@ -647,8 +653,9 @@ interrupt, and records how the session ended.
 #### `infraweave-lab tunnel url`
 
 Waits up to `--wait` (`tunnel.wait`, default 1m0s; 0 checks once) for the
-tunnel in `--session-directory` to open and prints its URL, failing and
-naming the bound when it does not open within 45 seconds or the wait.
+tunnel in `--session-directory` to open and prints its URL. It fails
+naming how cloudflared ended when it ended before printing its URL, the
+45-second bound when it printed none within it, or the wait.
 
 #### `infraweave-lab tunnel stop`
 

@@ -125,7 +125,7 @@ func (p Provider) Sweep(ctx context.Context, h vcsplatform.Host) ([]string, erro
 
 // Remaining reads back the run's repositories; their hooks go with them.
 func (p Provider) Remaining(ctx context.Context, h vcsplatform.Host, r vcsplatform.Readback) (vcsplatform.Remaining, error) {
-	return vcsplatform.ReadBack(ctx, r, func(ctx context.Context, name string) (bool, error) {
+	return vcsplatform.ReadBack(ctx, h, r, func(ctx context.Context, name string) (bool, error) {
 		return vcsplatform.Exists(ctx, h, p.repositories(h)+"/"+url.PathEscape(name), auth(h))
 	}, p.remove(h))
 }

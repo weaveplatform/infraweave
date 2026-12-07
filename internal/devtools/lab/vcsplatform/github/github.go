@@ -163,7 +163,7 @@ func (p Provider) Sweep(ctx context.Context, h vcsplatform.Host) ([]string, erro
 // Remaining reads back the run's repositories. The App's hook is the
 // App's, which Restore parks.
 func (p Provider) Remaining(ctx context.Context, h vcsplatform.Host, r vcsplatform.Readback) (vcsplatform.Remaining, error) {
-	return vcsplatform.ReadBack(ctx, r, func(ctx context.Context, name string) (bool, error) {
+	return vcsplatform.ReadBack(ctx, h, r, func(ctx context.Context, name string) (bool, error) {
 		return vcsplatform.Exists(ctx, h, p.repository(h, name), vcsplatform.Bearer(h.Getenv(EnvAdminToken)))
 	}, p.remove(h))
 }

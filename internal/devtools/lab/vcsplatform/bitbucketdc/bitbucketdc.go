@@ -276,7 +276,7 @@ func (p Provider) Remaining(ctx context.Context, h vcsplatform.Host, r vcsplatfo
 	repo := func(name string) string {
 		return p.host() + "/rest/api/1.0/projects/" + Project + "/repos/" + url.PathEscape(name)
 	}
-	return vcsplatform.ReadBack(ctx, r, func(ctx context.Context, name string) (bool, error) {
+	return vcsplatform.ReadBack(ctx, h, r, func(ctx context.Context, name string) (bool, error) {
 		return vcsplatform.Exists(ctx, th, repo(name), auth)
 	}, func(ctx context.Context, name string) error {
 		return vcsplatform.Delete(ctx, th, repo(name), auth)

@@ -63,7 +63,10 @@ before a webhook scenario changes `main`.
   scenarios and parks it again from its journals.
 - **Webhook path.** GitHub, Bitbucket Cloud and Azure DevOps deliver
   through a pinned, checksum-verified `cloudflared` quick tunnel to
-  `127.0.0.1:8765`. GitLab CE and Bitbucket Data Center call the listener
+  `127.0.0.1:8765`. trycloudflare.com refuses quick tunnels for a while
+  once asked for many, as the provider jobs that start together do, so a
+  session that ends without opening is started again, up to three
+  sessions. GitLab CE and Bitbucket Data Center call the listener
   through the Docker bridge gateway.
 - **Optional.** The suite file declares Bitbucket Data Center optional.
   Every other provider, its secrets and its tunnel are required.
@@ -109,7 +112,10 @@ also purges them from the project's recycle bin. Every exit path removes
 each feature's deployment, restores the GitHub App's hook or detaches the
 repository hooks a failed scenario left, destroys the root, stops the
 tunnel and the containers, and reads back that no owned repository or
-hook remains. A readback deletes what it finds and still fails the run;
+hook remains. A repository that still answers is asked again every five
+seconds for up to two minutes, since GitHub answers for a repository a
+while after deleting it; one that outlives that is deleted and still
+fails the run;
 on Azure DevOps it purges the run's repositories from the recycle bin and
 deletes the service hook subscriptions that deliver to the run. The
 cleanup reads the run from its journals, so `infraweave-lab down` in
