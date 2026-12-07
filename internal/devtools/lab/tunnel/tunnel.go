@@ -13,6 +13,12 @@ import (
 // ErrTunnel identifies a failed tunnel lifecycle without native log material.
 var ErrTunnel = errors.New("vcs lab: quick tunnel lifecycle failed")
 
+// ErrUnopened is a session that ended without opening its tunnel:
+// cloudflared ended, or did not print its URL within OpenBound. A new
+// session may open where this one did not, as trycloudflare.com refuses
+// quick tunnels for a while once asked for many.
+var ErrUnopened = errors.New("the tunnel did not open")
+
 // OpenBound is how long cloudflared has to print its quick-tunnel URL
 // before Run stops it as a tunnel that did not open.
 const OpenBound = 45 * time.Second
@@ -21,7 +27,18 @@ var quickURL = regexp.MustCompile(`(https://[a-z0-9-]+\.trycloudflare\.com)(?:[[
 
 type tunnelOutcome struct {
 	Ready, Requested bool
-	Err              error
+	// Exited is how a child that ended before it opened exited, as its
+	// process state says: an exit status or signal, never its output.
+	Exited string
+	Err    error
+}
+
+// endedAs is how command ended, once its Wait has returned.
+func endedAs(command *exec.Cmd) string {
+	if command.ProcessState == nil {
+		return "without an exit status"
+	}
+	return command.ProcessState.String()
 }
 
 // runTunnel alone owns the process handle and publishes readiness. It joins both
@@ -73,9 +90,12 @@ func runTunnel(ctx context.Context, command *exec.Cmd, readyFile, identity strin
 		out.Ready = true
 	case <-exited:
 		join()
-		return tunnelOutcome{Err: ErrTunnel}
+		return tunnelOutcome{Err: ErrTunnel, Exited: endedAs(command)}
 	case <-readDone:
-		return end(tunnelOutcome{Err: ErrTunnel})
+		// The child closed its output, which it does as it ends.
+		out := end(tunnelOutcome{Err: ErrTunnel})
+		out.Exited = endedAs(command)
+		return out
 	case <-timer.C:
 		return end(tunnelOutcome{Err: ErrTunnel})
 	case <-ctx.Done():
