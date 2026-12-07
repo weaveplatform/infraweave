@@ -1257,7 +1257,11 @@ of the `--config` YAML file, and the first of those that is set wins:
 The file is decoded strictly, with viper's `UnmarshalExact`: a key that
 names no setting fails every command, including one that ignores that
 setting. A command binds only its own flags, so a file may hold every
-command's settings. Flags that are no setting are never bound: `--config`,
+command's settings. The file holds `fips` at the top and one section each
+for `plan`, `matrix`, `unit`, `run`, `tunnel`, `app`, `tls`, `password`,
+`maps`, `misses`, `bootstrap`, `fips-gate`, `changed`, `baseline`, `gocache`
+and `issue`, whose keys are their commands' flag names. Flags that are no
+setting are never bound: `--config`,
 `--help`, `--version`, `plan --explain`, `progress --once` and
 `bootstrap --check`. The App's credentials, the GitHub token and
 passwords are never settings.

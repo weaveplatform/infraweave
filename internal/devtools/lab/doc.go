@@ -66,8 +66,8 @@
 //     --wait, 60s by default, and fails, naming the bound, when the tunnel
 //     does not open;
 //   - app secret, check and restore set up, check and restore the GitHub
-//     lab's dedicated App (the subpackage githubapp); check fails, naming
-//     the variable at fault, when the App is not ready;
+//     lab's dedicated App (the subpackage app, over test/lab/githubapp);
+//     check fails, naming the variable at fault, when the App is not ready;
 //   - tls issue writes the TLS fixture of a lab deployment's Gitea (the
 //     subpackage pki);
 //   - password hash prints the pbkdf2 or bcrypt hash of the password on
@@ -75,13 +75,34 @@
 //   - changed decides whether a scheduled job has something to run: it
 //     finds the job's last pass and reports whether a path, package
 //     input, partition's feature or inputs file it covers changed since
-//     (the subpackage changed).
+//     (the subpackage changed);
+//   - unit runs every TestUnit test, one go test per package on Go's test
+//     cache (the subpackages perpackage and mtimes);
+//   - bootstrap applies a one-time cloud root on remote state and writes
+//     its GitHub environment secrets (the subpackage bootstrap);
+//   - fips-gate record writes a FIPS shard's receipt and the revision it
+//     tested, and fips-gate check fails unless every FIPS shard the plan
+//     selects passed on the tested source (the subpackage fipsgate);
+//   - mtimes sets each tracked file's modification time to a time derived
+//     from its content, so Go's test cache hits in every checkout (the
+//     subpackage mtimes);
+//   - baseline merge merges a run's coverage with main's baseline into the
+//     run's baseline, baseline fetch downloads the baseline main published
+//     for a commit, and baseline publish rekeys a landed run's baseline to
+//     the main commit it lands as (the subpackage baseline);
+//   - gocache age sets every cache entry's time two hours back, gocache
+//     pack archives the entries a job used or wrote since that, and
+//     gocache unpack writes packed entries into a cache (the subpackage
+//     gocache);
+//   - issue opens or comments on the issue that tracks a scheduled job's
+//     failures (the subpackage issue).
 //
 // The root cancels the command's context on an interrupt or SIGTERM.
 // Settings come from flag > INFRAWEAVE_LAB_* environment > the --config
 // YAML file, decoded strictly; plan's sit under plan, so --base,
 // INFRAWEAVE_LAB_PLAN_BASE and plan.base in the file are one setting, and
-// the flags of tunnel, app, tls, password, maps, misses and changed sit under their command's
+// the flags of tunnel, app, tls, password, maps, misses, bootstrap,
+// fips-gate, changed, baseline, gocache and issue sit under their command's
 // name, so tunnel url's --session-directory is tunnel.session-directory.
 // up, down, verify and controls kubernetes share run's section: their
 // --directory and --platform are run.directory and run.platform, and the
@@ -96,9 +117,11 @@
 // suite's Kubernetes cluster. onboard creates and removes a deployed
 // platform's lab organizations, accounts, run space and keys through its
 // public API. platform is what a suite runs on, and run's Registry holds
-// containers, dockerservices and kubecluster, the subpackages of those
-// names. Every command's help says what each flag does, its values, its
-// default and when to use it, and the design document describes every
+// containers, dockerservices, kubecluster and vcsplatform (platform vcs),
+// the subpackages of those names; dockerservices' Deployed is the deployed
+// subpackage, which deploys the server image on Docker services. Every
+// command's help says what each flag does, its values, its default and when
+// to use it, and the design document describes every
 // command; help_test.go holds both to the command tree.
 //
 // ref: docs/testing/infraweave-lab.md
@@ -128,12 +151,13 @@
 //
 // cobra and viper for the command line and its settings, yaml.v3 to print
 // a suite, test/lab/suite for the suites and partitions, the subpackages
-// plan, scenario, featuremap, drift, misses, platform, containers,
-// dockerservices, kubecluster, journal, evidence, trace, tunnel,
-// githubapp, pki, password and bootstrap for their commands, test/deps
-// for the deployment manifest, and
-// internal/platform/buildinfo for the
-// version. tools/infraweave-lab runs
-// Execute. It may import test/deps and test/lab/suite and nothing else
-// under test/.
+// app (over test/lab/githubapp), baseline, bootstrap, changed, command,
+// containers, deployed, dockerservices, drift, evidence, featuremap,
+// fipsgate, gocache, issue, journal, kube, kubecluster, misses, mtimes,
+// onboard, perpackage, pki, password, plan, platform, scenario, terraform,
+// trace, tunnel and vcsplatform for their commands, test/deps for the
+// deployment manifest, and internal/platform/buildinfo for the version.
+// tools/infraweave-lab runs Execute. It may import test/deps,
+// test/repofiles and the packages under test/lab, and nothing else under
+// test/.
 package lab
