@@ -114,6 +114,11 @@ type Remaining struct {
 	// Purged are the run's repositories the readback deleted for good,
 	// such as Azure DevOps keeps in its recycle bin after a delete.
 	Purged []string `json:"purged,omitempty"`
+	// ContainerGone is set for a provider whose server is the run's
+	// container when the readback found that container gone: the
+	// repositories and hooks lived in it, so its absence is the proof
+	// that none remains, and its API has nothing left to answer.
+	ContainerGone bool `json:"containerGone,omitempty"`
 }
 
 // Absent reports whether nothing of the run remains.

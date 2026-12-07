@@ -283,6 +283,27 @@ func TestUnitABridgedProviderDeliversOverTheDockerBridge(t *testing.T) {
 	}
 }
 
+func TestUnitABridgedProvidersReadbackAfterItsContainerIsGoneIsTheContainersAbsence(t *testing.T) {
+	pv := newBridged()
+	r := newRun(t, pv, pv.store)
+	if result, err := r.suite(t); err != nil || !result.Passed {
+		t.Fatalf("the run = %+v, %v", result, err)
+	}
+	down := platform.Run{Suite: r.o.Suite, Platform: r.o.Platform, Directory: r.o.Directory}
+	c, err := r.p.Down(t.Context(), down)
+	_, v := r.cleanup(t)
+	if err != nil || !c.Passed || v.Remaining == nil || !v.Remaining.ContainerGone || !v.Remaining.Absent() {
+		t.Fatalf("a down after the container went = %+v, %+v, %v", c, v, err)
+	}
+	r.cmds.Fail["docker ps"] = 1
+	if _, err := r.p.Down(t.Context(), down); !errors.Is(err, vcsplatform.ErrRemains) || !strings.Contains(err.Error(), "docker ps") {
+		t.Errorf("a down that cannot list the container = %v", err)
+	}
+	if _, v := r.cleanup(t); v.Remaining != nil {
+		t.Errorf("a readback that could not list the container = %+v", *v.Remaining)
+	}
+}
+
 func TestUnitAnAppProviderRestoresItsHook(t *testing.T) {
 	pv := &app{provider: newProvider()}
 	pv.spec.Name, pv.spec.Root, pv.spec.Test = "apped", "apped", "TestE2EAppedLab"

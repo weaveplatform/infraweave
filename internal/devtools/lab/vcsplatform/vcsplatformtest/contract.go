@@ -2,6 +2,7 @@ package vcsplatformtest
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -72,8 +73,20 @@ func (c Contract) fixture(t *testing.T) *fixture {
 
 func (f *fixture) getenv(k string) string { return f.env[k] }
 
+// serveWhile makes a bridged provider's API answer only while cmds runs
+// a container: the provider's server is its container, and goes with it.
+func (f *fixture) serveWhile(cmds *Commands) {
+	if _, bridged := f.provider.(vcsplatform.Bridged); !bridged {
+		return
+	}
+	f.faults.mu.Lock()
+	f.faults.unreachable = func() bool { return len(cmds.Running()) == 0 }
+	f.faults.mu.Unlock()
+}
+
 func (f *fixture) host(t *testing.T, cmds *Commands) vcsplatform.Host {
 	t.Helper()
+	f.serveWhile(cmds)
 	dir := filepath.Join(t.TempDir(), "provider")
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
@@ -192,6 +205,7 @@ type phase struct {
 // repository, with its fakes, and the phases its runs hand.
 func (f *fixture) platformOf(t *testing.T, cmds *Commands, tun *Tunnels, env map[string]string) (*vcsplatform.Platform, *[]phase) {
 	t.Helper()
+	f.serveWhile(cmds)
 	spec := f.provider.Spec()
 	registry, err := vcsplatform.NewRegistry(f.provider)
 	if err != nil {
@@ -534,6 +548,28 @@ func (c Contract) run(t *testing.T) {
 	var cleanup journal.Cleanup
 	if err := journal.ReadJSON(filepath.Join(o.Directory, journal.CleanupFile), &cleanup); err != nil || !cleanup.Passed {
 		t.Errorf("cleanup.json = %+v, %v", cleanup, err)
+	}
+	c.downAgain(t, f, cmds, p.Repository, o.Directory)
+}
+
+// downAgain runs a cleanup in another process over the finished run in
+// dir, as the job's down step does after every run: it verifies absence
+// again and passes, a bridged provider's through its container's
+// absence, since its API went with the container.
+func (c Contract) downAgain(t *testing.T, f *fixture, cmds *Commands, repo, dir string) {
+	t.Helper()
+	other, _ := f.platformOf(t, cmds, &Tunnels{Events: f.events}, f.env)
+	other.Repository = repo
+	again, err := other.Down(t.Context(), platform.Run{Suite: vcsSuite(nil), Platform: suite.PlatformVCS, Directory: dir})
+	if err != nil || !again.Passed {
+		t.Fatalf("a second down = %+v, %v", again, err)
+	}
+	var v vcsplatform.Cleanup
+	if err := json.Unmarshal(again.VCS, &v); err != nil || v.Remaining == nil {
+		t.Fatalf("a second down's vcs section %s: %v", again.VCS, err)
+	}
+	if _, bridged := f.provider.(vcsplatform.Bridged); v.Remaining.ContainerGone != bridged || !v.Remaining.Absent() {
+		t.Errorf("a second down's readback = %+v", *v.Remaining)
 	}
 }
 

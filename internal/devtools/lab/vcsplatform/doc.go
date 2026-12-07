@@ -24,9 +24,11 @@
 // the root without one), the root destroyed once its state names the
 // owner, the provider's readback of repositories and hooks, which waits
 // for a repository the provider still answers for after its delete, then
-// deletes and reports what is left, the tunnel and the container. It reads the
-// run from vcs.json and deployment.json, so a cleanup in another process
-// resumes where a run stopped.
+// deletes and reports what is left, the tunnel and the container. A
+// bridged provider's server is its container, so once the container is
+// gone its absence is the readback. Down reads the run from vcs.json and
+// deployment.json, so a cleanup in another process resumes where a run
+// stopped, and a second cleanup verifies absence again.
 //
 // Call is a provider API call that retries server errors and failed
 // connections and never quotes an answer's body; Exists, Delete,

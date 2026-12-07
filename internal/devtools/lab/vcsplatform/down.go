@@ -144,7 +144,7 @@ func (p *Platform) provide(ctx context.Context, r platform.Run, pv Provider, rec
 			if !destroyed.EmptyState {
 				fail(fmt.Errorf("%w: the state of %s's root is not empty", errAfterDestroy, spec.Name))
 			}
-			remaining, err := pv.Remaining(ctx, h, Readback{Repositories: Names(rec.Suffix), PublicURL: rec.PublicURL})
+			remaining, err := p.readBack(ctx, h, pv, rec)
 			fail(err)
 			if err == nil {
 				v.Remaining = &remaining
@@ -170,6 +170,23 @@ func (p *Platform) provide(ctx context.Context, r platform.Run, pv Provider, rec
 		v.Stopped = err == nil
 	}
 	return v
+}
+
+// readBack reads back the run's repositories and hooks after the destroy.
+// A bridged provider's server is the run's container, so once a cleanup
+// has removed that container its API no longer answers, and the
+// container's absence is the readback: what the run made went with it.
+func (p *Platform) readBack(ctx context.Context, h Host, pv Provider, rec *record) (Remaining, error) {
+	if b, bridged := pv.(Bridged); bridged {
+		exists, err := ContainerExists(ctx, h, b.Container(h))
+		if err != nil {
+			return Remaining{}, err
+		}
+		if !exists {
+			return Remaining{Repositories: []string{}, Hooks: []string{}, ContainerGone: true}, nil
+		}
+	}
+	return pv.Remaining(ctx, h, Readback{Repositories: Names(rec.Suffix), PublicURL: rec.PublicURL}) //nolint:wrapcheck // the provider names its readback
 }
 
 // detach applies the provider's root with no hooks once its state holds

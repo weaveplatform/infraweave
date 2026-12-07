@@ -121,7 +121,11 @@ its id under the path GitLab renamed it to;
 on Azure DevOps it purges the run's repositories from the recycle bin and
 deletes the service hook subscriptions that deliver to the run. The
 cleanup reads the run from its journals, so `infraweave-lab down` in
-another process resumes where a run stopped.
+another process resumes where a run stopped. GitLab and Bitbucket Data
+Center serve the run from its own container, so once a cleanup has
+removed the container its absence is the readback: their repositories and
+hooks went with it, and the job's `down` after a finished run passes
+without asking an API that no longer answers.
 
 A provider's server errors and failed connections are retried four times,
 from five seconds apart; an apply or destroy of its root that fails with a

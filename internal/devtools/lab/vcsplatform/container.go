@@ -74,24 +74,31 @@ func Gateway(ctx context.Context, h Host, name string) (string, error) {
 	return gateway, nil
 }
 
+// ContainerExists reports whether a container called name exists, running
+// or not.
+func ContainerExists(ctx context.Context, h Host, name string) (bool, error) {
+	var listed bytes.Buffer
+	if err := Docker(ctx, h, dockerBound, &listed, nil, "ps", "-aq", "--filter", "name=^"+name+"$"); err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(listed.String()) != "", nil
+}
+
 // RemoveContainer removes the container name, if there is one, and reads
 // back that no container of that name remains.
 func RemoveContainer(ctx context.Context, h Host, name string) error {
-	var listed bytes.Buffer
-	if err := Docker(ctx, h, dockerBound, &listed, nil, "ps", "-aq", "--filter", "name=^"+name+"$"); err != nil {
+	exists, err := ContainerExists(ctx, h, name)
+	if err != nil || !exists {
 		return err
-	}
-	if strings.TrimSpace(listed.String()) == "" {
-		return nil
 	}
 	if err := Docker(ctx, h, dockerBound, nil, nil, "rm", "-f", name); err != nil {
 		return err
 	}
-	listed.Reset()
-	if err := Docker(ctx, h, dockerBound, &listed, nil, "ps", "-aq", "--filter", "name=^"+name+"$"); err != nil {
+	exists, err = ContainerExists(ctx, h, name)
+	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(listed.String()) != "" {
+	if exists {
 		return fmt.Errorf("%w: %s remains after docker rm", ErrContainer, name)
 	}
 	return nil
