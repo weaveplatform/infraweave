@@ -18,7 +18,7 @@ it creates.
 |---|---|---|
 | `state/aws` | every root here | the state bucket `infraweave-lab-tfstate` in the management account: versioned, encrypted, public access blocked, and a policy admitting only the `infraweave-lab-operator` user and the `admin_principal_arns`, over TLS; it keeps its own state too, and is never destroyed |
 | `landing-zone/aws` | every AWS root | the AWS Organization, with all features and no trusted services, which makes the applying account its management account and payer for the lab account; an organizational unit under the organization's root, or `parent_id`, holding one member account, `infraweave-lab`, whose `OrganizationAccountAccessRole` the management account assumes; a destroy closes the account only with `close_on_destroy` |
-| `landing-zone/azure` | every Azure root | a subscription, `infraweave-lab`, created through a subscription alias at `billing_scope_id`; a destroy cancels it only with `cancel_on_destroy` |
+| `landing-zone/azure` | every Azure root | nothing: it adopts the existing lab subscription by `subscription_id` and records it and its tenant for the other Azure roots; the subscription holds the cloud tests' resources alone, and a destroy leaves it |
 | `landing-zone/google` | every Google root | a project linked to `billing_account`, in `org_id` or `folder_id`, with no default network and the APIs the other roots use enabled; a destroy deletes it only with `delete_on_destroy` |
 | `dns/aws` | every platform root | the public Route 53 zone `infraweave-lab.weaveplatform.run` in the lab account, which the organization's registrar delegates to once, and an NS delegation for each zone in `child_zones` (`azure.` and `gcp.`); platforms borrow it through `route53_zone_id` |
 | `dns/azure` | `azure` | the public zone `azure.infraweave-lab.weaveplatform.run`, in a resource group of its own; `dns/aws` delegates it through `child_zones`, and `azure` borrows it through `dns_zone` |
@@ -52,7 +52,7 @@ bucket and how a root is destroyed.
 | Root | `terraform.tfvars` |
 |---|---|
 | `landing-zone/aws` | `email`, the new account's root user email, unique across AWS; optionally `parent_id` |
-| `landing-zone/azure` | `subscription_id`, an existing subscription to sign in through; `billing_scope_id`, the invoice section, enrollment account or partner customer to bill |
+| `landing-zone/azure` | `subscription_id`, the dedicated lab subscription |
 | `landing-zone/google` | `project_id`, unique across Google Cloud; `billing_account`; one of `org_id` and `folder_id` |
 | AWS roots | `landing_zone_role_arn`, `landing-zone/aws`'s `role_arn`, which the provider assumes from the management account's credentials; for `objectstore/aws` and `workers-identity/aws`, the ARN of an existing GitHub OIDC provider, if the account has one, including one the other root created |
 | Azure roots | `subscription_id`, `landing-zone/azure`'s `subscription_id` |

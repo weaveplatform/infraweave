@@ -1,7 +1,7 @@
 # Platform scenario on Azure
 
 One infraweave platform in the dedicated lab subscription that
-[`landing-zone/azure`](../landing-zone/azure) creates, behind public HTTPS
+[`landing-zone/azure`](../landing-zone/azure) records, behind public HTTPS
 at `https://<domain_name>`. The acceptance runner drives scenarios against
 it, and the worker clusters of all three clouds attach to it. The page
 [`test/cloudplatform/platform-azure`](../../../../docs/diagrams/test/cloudplatform/platform-azure.drawio.svg)
