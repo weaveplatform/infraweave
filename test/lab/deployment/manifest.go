@@ -146,15 +146,19 @@ type Platform struct {
 
 // VCS is where a vcs suite's provider delivers webhooks to the run:
 // the public URL that reaches the run's ingress, the address the ingress
-// listens on, the private directory of hook cleanup journals and the
-// provider's Terraform root. GitHub is the dedicated App's hook parking,
-// which the github provider alone needs.
+// listens on, the private directory of hook cleanup journals, and the
+// provider's Terraform root with the data directory and variables file
+// of the stage the platform applied it as, which a scenario's repository
+// hooks apply against. GitHub is the dedicated App's hook parking, which
+// the github provider alone needs.
 type VCS struct {
-	PublicURL     string     `json:"publicUrl"`
-	WebhookListen string     `json:"webhookListen"`
-	HookJournals  string     `json:"hookJournals"`
-	TerraformRoot string     `json:"terraformRoot"`
-	GitHub        *GitHubApp `json:"github,omitempty"`
+	PublicURL          string     `json:"publicUrl"`
+	WebhookListen      string     `json:"webhookListen"`
+	HookJournals       string     `json:"hookJournals"`
+	TerraformRoot      string     `json:"terraformRoot"`
+	TerraformData      string     `json:"terraformData"`
+	TerraformVariables string     `json:"terraformVariables"`
+	GitHub             *GitHubApp `json:"github,omitempty"`
 }
 
 // GitHubApp is the dedicated App's setup readiness attestation and the URL
@@ -437,8 +441,8 @@ func (d *Manifest) validateVCS() error {
 	if _, _, err := net.SplitHostPort(v.WebhookListen); err != nil {
 		return sectionError(sectionVCS, "webhook listen address is not host:port")
 	}
-	if !absolute(v.HookJournals) || !absolute(v.TerraformRoot) {
-		return sectionError(sectionVCS, "hook journals and Terraform root must be absolute paths")
+	if !absolute(v.HookJournals) || !absolute(v.TerraformRoot) || !absolute(v.TerraformData) || !absolute(v.TerraformVariables) {
+		return sectionError(sectionVCS, "hook journals and the Terraform root, data directory and variables must be absolute paths")
 	}
 	if v.GitHub != nil && (v.GitHub.Ready == "" || v.GitHub.ParkedURL == "") {
 		return sectionError(sectionVCS, "github readiness or parked URL is missing")

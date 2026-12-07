@@ -22,9 +22,30 @@ type Result struct {
 	*Run
 	// Census is set once every selected scenario passed.
 	*Census
+	// Provider is the provider a vcs run reached, as its @lab: tag's
+	// suffix names it.
+	Provider string `json:"provider,omitempty"`
+	// Skipped is why an optional provider's run ran nothing. A skipped
+	// run never passed: Passed stays false.
+	Skipped string `json:"skipped,omitempty"`
+	// Phases are the parts of a run that ran apart, in order: the vcs
+	// platform's source contract and each feature file's deployment.
+	Phases       []Phase          `json:"phases,omitempty"`
 	Error        string           `json:"error,omitempty"`
 	Cleanup      *json.RawMessage `json:"cleanup,omitempty"`
 	CleanupError string           `json:"cleanupError,omitempty"`
+}
+
+// Phase is one part of a run that ran apart: what it ran, where its
+// records are, relative to the run directory, and how it ended.
+type Phase struct {
+	Name      string `json:"name"`
+	Directory string `json:"directory"`
+	Passed    bool   `json:"passed"`
+	// Census is set once every selected scenario of a feature phase
+	// passed.
+	*Census
+	Error string `json:"error,omitempty"`
 }
 
 // Run is what a suite run handed the acceptance suite.
@@ -58,10 +79,16 @@ func (r Resources) Absent() bool {
 // Cleanup is cleanup.json: what a run's cleanup found before and after,
 // and whether it verified that nothing it owned remains. A local platform
 // records its resources and state; a managed cloud suite records each
-// cloud's outcome and its local platform's cleanup. A cleanup that could
-// not run records only Passed false and Error.
+// cloud's outcome and its local platform's cleanup; a vcs run records
+// each deployment's cleanup and its provider's. A cleanup that could not
+// run records only Passed false and Error.
 type Cleanup struct {
-	Owner                string                     `json:"owner,omitempty"`
+	Owner string `json:"owner,omitempty"`
+	// Phases are the cleanups of a vcs run's deployments, by phase.
+	Phases map[string]Cleanup `json:"phases,omitempty"`
+	// VCS is what a vcs run's cleanup did to its provider: hooks,
+	// Terraform, readback, tunnel and container.
+	VCS                  json.RawMessage            `json:"vcs,omitempty"`
 	Before               *Resources                 `json:"before,omitempty"`
 	After                *Resources                 `json:"after,omitempty"`
 	EmptyState           *bool                      `json:"emptyState,omitempty"`

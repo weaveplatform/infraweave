@@ -1,26 +1,56 @@
-// Package vcsplatform is the vcs platform: the dockerservices platform
-// whose deployment manifest also carries the vcs section, which the vcs
-// suite's scenarios reach a live VCS provider through. The section comes
-// from the VCS lab file the run's --vcs names: the public URL the
-// provider delivers webhooks to, the listen address behind it, the hook
-// journals' directory, the provider's applied Terraform root and, for
-// GitHub, the App's hook parking. Applying the provider's root, seeding
-// its repositories and opening the webhook path happen before the run,
-// where the file is written.
+// Package vcsplatform is the vcs platform: the vcs suite run against one
+// live VCS provider, which --provider names by the suffix of its @lab:
+// tag. A provider is a package that implements Provider and is registered
+// in infraweave-lab's Registry; this package holds what every provider
+// shares.
 //
-// New returns the platform; File reads a VCS lab file strictly and
-// validates its section as a manifest does, so Preflight refuses a bad
-// file before anything is applied.
+// RunSuite owns the whole run. Preflight admits the provider: a missing
+// prerequisite fails the run unless the suite file lists the provider as
+// optional, which skips it, recorded in result.json as skipped and never
+// as passed. Then the provider starts (a hosted service checks its setup;
+// a container is started on the runner), its webhooks get a path to the
+// run (a quick tunnel for a hosted service, the Docker bridge for a
+// container), its lab repositories a day old are swept, and its root
+// under test/terraform/vcs is applied with the run's owner and repository
+// suffix, retrying the failures Transient finds. The provider's source
+// contract, TestE2E<Provider>Lab, runs in its adapter's package, and each
+// feature file of Phases runs on a Docker services deployment of its own
+// whose manifest carries the vcs section. Every phase runs even after one
+// fails.
+//
+// Down removes what the run made and reads back its absence: each phase's
+// Docker services, then the run's hooks (an App's restored from the hook
+// journals, a repository hook a failed scenario left detached by applying
+// the root without one), the root destroyed once its state names the
+// owner, the provider's readback of repositories and hooks, which deletes
+// and reports what is left, the tunnel and the container. It reads the
+// run from vcs.json and deployment.json, so a cleanup in another process
+// resumes where a run stopped.
+//
+// Call is a provider API call that retries server errors and failed
+// connections and never quotes an answer's body; Exists, Delete,
+// SweepStale and ReadBack build a provider's sweep and readback on it.
+// RunContainer, Gateway, RemoveContainer, Poll, Bundle, Mounted and
+// Trusting serve a provider the run starts as a container.
 //
 // ref: decision 0016
 //
 // # Input and output
 //
-// File reads the VCS lab file, at most 64 KiB. Everything else is the
-// dockerservices platform's.
+// Terraform, the Docker CLI, go and git run through a command.Runner
+// within their bounds; the providers' APIs are reached over HTTPS; the
+// quick tunnel runs the pinned cloudflared. Below the run directory the
+// package writes deployment.json and vcs.json before anything is started,
+// provider/ with the provider's private files, its Terraform stage and
+// the tunnel's session, hooks/ for the scenarios' hook journals, source/
+// with the source contract's coverage and log, a directory for each phase,
+// and result.json and cleanup.json. Values the run treats as credentials
+// are redacted from every record and, in GitHub Actions, masked in the
+// job's log.
 //
 // # Dependencies
 //
-// internal/devtools/lab/dockerservices for the platform it extends and
-// test/lab/deployment for the vcs section and its validation.
+// internal/devtools/lab's dockerservices, scenario, terraform, journal,
+// evidence, platform, command and tunnel; test/lab/deployment for the vcs
+// section and test/lab/suite for the platform's name.
 package vcsplatform

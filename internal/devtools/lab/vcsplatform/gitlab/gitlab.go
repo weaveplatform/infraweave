@@ -1,0 +1,220 @@
+package gitlab
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform"
+	"github.com/weaveplatform/infraweave/test/deps"
+)
+
+// Host is where the container serves GitLab: its external URL, which
+// its certificate names and its clone URLs carry.
+const Host = "https://localhost:8443"
+
+// The container's start: GitLab's first start takes several minutes.
+const (
+	readyBound    = 15 * time.Minute
+	readyInterval = 5 * time.Second
+)
+
+// The files Start keeps in the provider's directory.
+const (
+	pkiDirectory = "gitlab-pki"
+	bundleFile   = "gitlab-bundle.pem"
+	accessFile   = "gitlab-token.json"
+)
+
+// omnibus configures the container: the run's certificate, and the
+// services the lab never calls off, which shortens the start.
+const omnibus = `external_url '` + Host + `'
+letsencrypt['enable'] = false
+nginx['ssl_certificate'] = '/lab-ssl/cert.pem'
+nginx['ssl_certificate_key'] = '/lab-ssl/key.pem'
+prometheus_monitoring['enable'] = false
+registry['enable'] = false
+gitlab_kas['enable'] = false
+gitlab_rails['usage_ping_enabled'] = false`
+
+// grant lets the container's hooks reach the runner and makes the
+// administrator's token the run made, which it reads from LAB_TOKEN.
+const grant = `ApplicationSetting.current.update!(allow_local_requests_from_web_hooks_and_services: true)
+t = User.find_by_username("root").personal_access_tokens.create!(
+  name: "infraweave-lab", scopes: ["api"], expires_at: 2.days.from_now)
+t.set_token(ENV.fetch("LAB_TOKEN"))
+t.save!`
+
+// ErrStart is returned for a container that does not start.
+var ErrStart = errors.New("GitLab did not start")
+
+// Provider is GitLab Community Edition in a container the run starts:
+// GitLab.com offers group and project access tokens on paid tiers alone,
+// and a self-managed instance on every tier. It serves Host under a
+// certificate the run issues, with an administrator's token the run
+// makes, and its hooks reach the run over the Docker bridge.
+type Provider struct {
+	// Image is the container's image; empty is test/deps' pin.
+	Image string
+	// Host is where GitLab answers the runner; empty is Host.
+	Host string
+}
+
+var (
+	_ vcsplatform.Provider = Provider{}
+	_ vcsplatform.Bridged  = Provider{}
+)
+
+// Spec is GitLab's: it needs no prerequisite, since the run makes every
+// credential.
+func (Provider) Spec() vcsplatform.Spec {
+	return vcsplatform.Spec{Name: "gitlab", Root: "gitlab", Test: "TestE2EGitLabLab", Delivery: vcsplatform.Bridge}
+}
+
+func (p Provider) host() string {
+	if p.Host != "" {
+		return p.Host
+	}
+	return Host
+}
+
+func (p Provider) image() string {
+	if p.Image != "" {
+		return p.Image
+	}
+	return deps.ImageGitLabCE
+}
+
+// Container is the run's GitLab container.
+func (Provider) Container(h vcsplatform.Host) string {
+	return vcsplatform.ContainerName(h.Owner, "gitlab")
+}
+
+// Check checks nothing: the Docker services' preflight checks Docker.
+func (Provider) Check(context.Context, vcsplatform.Host) error { return nil }
+
+func ca(h vcsplatform.Host) string { return filepath.Join(h.Directory, pkiDirectory, pki.CA) }
+
+// Start issues the run's certificate, starts the container, waits for
+// its sign-in page and makes the administrator's token.
+func (p Provider) Start(ctx context.Context, h vcsplatform.Host) error {
+	if err := pki.Issue(filepath.Join(h.Directory, pkiDirectory)); err != nil {
+		return fmt.Errorf("%w: %w", ErrStart, err)
+	}
+	if err := vcsplatform.Bundle(h.Getenv, ca(h), filepath.Join(h.Directory, bundleFile)); err != nil {
+		return err
+	}
+	mount, err := vcsplatform.Mounted(h.Directory, map[string]string{
+		filepath.Join(h.Directory, pkiDirectory, pki.Certificate): "cert.pem",
+		filepath.Join(h.Directory, pkiDirectory, pki.Key):         "key.pem",
+	})
+	if err != nil {
+		return err
+	}
+	token := vcsplatform.Token(10)
+	h.Secret(token)
+	if err := journal.WriteJSON(filepath.Join(h.Directory, accessFile), map[string]string{"token": token}); err != nil {
+		return fmt.Errorf("%w: %w", ErrStart, err)
+	}
+	u, err := url.Parse(Host)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrStart, err)
+	}
+	name := p.Container(h)
+	if err := vcsplatform.RunContainer(ctx, h, name, p.image(), []string{"GITLAB_OMNIBUS_CONFIG=" + omnibus},
+		"-p", "127.0.0.1:"+u.Port()+":"+u.Port(), "--shm-size", "256m", "-v", mount+":/lab-ssl:ro",
+		"-e", "GITLAB_OMNIBUS_CONFIG"); err != nil {
+		return err
+	}
+	th, err := vcsplatform.Trusting(h, ca(h))
+	if err != nil {
+		return err
+	}
+	err = vcsplatform.Poll(ctx, h, readyBound, readyInterval, "GitLab's sign-in page answered 200", func(ctx context.Context) (bool, string, error) {
+		r := vcsplatform.Request{Method: http.MethodGet, URL: p.host() + "/users/sign_in"}
+		status, err := vcsplatform.Call(ctx, th, r)
+		if err != nil {
+			return false, err.Error(), nil
+		}
+		return status == http.StatusOK, fmt.Sprintf("HTTP %d", status), nil
+	})
+	if err != nil {
+		return fmt.Errorf("%w: %w\n%s", ErrStart, err, vcsplatform.Logs(context.WithoutCancel(ctx), h, name))
+	}
+	return vcsplatform.Docker(ctx, h, readyBound, nil, []string{"LAB_TOKEN=" + token},
+		"exec", "-e", "LAB_TOKEN", name, "gitlab-rails", "runner", grant)
+}
+
+func token(h vcsplatform.Host) (string, error) {
+	var t struct {
+		Token string `json:"token"`
+	}
+	raw, err := os.ReadFile(filepath.Join(h.Directory, accessFile)) //nolint:gosec // the run's own file
+	if err == nil {
+		err = json.Unmarshal(raw, &t)
+	}
+	if err != nil || t.Token == "" {
+		return "", fmt.Errorf("%w: the administrator's token Start made is unreadable", ErrStart)
+	}
+	return t.Token, nil
+}
+
+// Environment is the administrator's token for the root and seed.sh, and
+// the run's CA for Terraform, git and the tests.
+func (p Provider) Environment(h vcsplatform.Host) (map[string]string, error) {
+	t, err := token(h)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]string{
+		"GITLAB_TOKEN": t, "TF_VAR_host": p.host(), "TF_VAR_ca_file": ca(h),
+		"SEED_USER": "oauth2", "SEED_TOKEN": t,
+		"GIT_SSL_CAINFO": filepath.Join(h.Directory, bundleFile), vcsplatform.EnvTestCAFile: ca(h),
+	}, nil
+}
+
+// TestEnv names the repositories, the host and the integration's token
+// the root made.
+func (Provider) TestEnv(_ vcsplatform.Host, outputs map[string]string) (map[string]string, error) {
+	return vcsplatform.Outputs(outputs, map[string]string{
+		vcsplatform.EnvTestHost: outputs["host"], vcsplatform.EnvTestToken: outputs["token"],
+	})
+}
+
+// Sweep sweeps nothing: the container lives for one run.
+func (Provider) Sweep(context.Context, vcsplatform.Host) ([]string, error) { return nil, nil }
+
+// Remaining reads back the run's projects in the lab group; their hooks
+// go with them.
+func (p Provider) Remaining(ctx context.Context, h vcsplatform.Host, r vcsplatform.Readback) (vcsplatform.Remaining, error) {
+	t, err := token(h)
+	if err != nil {
+		return vcsplatform.Remaining{}, err
+	}
+	th, err := vcsplatform.Trusting(h, ca(h))
+	if err != nil {
+		return vcsplatform.Remaining{}, err
+	}
+	auth := func(r *http.Request) { r.Header.Set("PRIVATE-TOKEN", t) }
+	project := func(name string) string {
+		return p.host() + "/api/v4/projects/" + url.PathEscape("lab/"+name)
+	}
+	return vcsplatform.ReadBack(ctx, r, func(ctx context.Context, name string) (bool, error) {
+		return vcsplatform.Exists(ctx, th, project(name), auth)
+	}, func(ctx context.Context, name string) error {
+		return vcsplatform.Delete(ctx, th, project(name)+"?permanently_remove=true&full_path="+url.QueryEscape("lab/"+name), auth)
+	})
+}
+
+// Stop removes the container and reads back that it is gone.
+func (p Provider) Stop(ctx context.Context, h vcsplatform.Host) error {
+	return vcsplatform.RemoveContainer(ctx, h, p.Container(h))
+}

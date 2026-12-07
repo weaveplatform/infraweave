@@ -1,6 +1,8 @@
-# The @vcs-lab scenarios against repositories on each hosted VCS provider.
-# Bitbucket Data Center runs only with a licence, so its provider alone is
-# optional: a run without one reports it skipped, never passed.
+# The @vcs-lab scenarios against repositories on each VCS provider, one
+# run per provider: infraweave-lab run vcs --provider <provider>, which
+# names the provider as its @lab: tag's suffix. Bitbucket Data Center runs
+# only with a licence, so its provider alone is optional: a run without
+# one reports it skipped, never passed.
 target: process
 platform: vcs
 roots:
@@ -12,4 +14,4 @@ roots:
 partition: vcs-lab
 features: features
 optional:
-  - bitbucketdc
+  - bitbucket-dc

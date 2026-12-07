@@ -17,12 +17,18 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/deployed"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/kubecluster"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/trace"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/azuredevops"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/bitbucketcloud"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/bitbucketdc"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/github"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/gitlab"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
@@ -60,9 +66,12 @@ type RunSettings struct {
 	// PATH.
 	Terraform string `mapstructure:"terraform"`
 	Docker    string `mapstructure:"docker"`
-	// VCS is the VCS lab file whose vcs section the vcs platform adds to
-	// the manifest.
-	VCS string `mapstructure:"vcs"`
+	// Provider is the VCS provider a run on platform vcs reaches, as its
+	// @lab: tag's suffix names it.
+	Provider string `mapstructure:"provider"`
+	// Summary is a file, such as $GITHUB_STEP_SUMMARY, the run appends
+	// its outcome to as one Markdown line.
+	Summary string `mapstructure:"summary"`
 }
 
 // services are the dockerservices and kubecluster platforms' settings of
@@ -109,8 +118,20 @@ func registry(c *Config, root string) *platform.Registry {
 	services.Deployed = deployed.New(c.Run.services(), root)
 	r.Register(suite.PlatformDockerServices, services)
 	r.Register(suite.PlatformKubeCluster, kubecluster.New(c.Run.services(), root))
-	r.Register(suite.PlatformVCS, vcsplatform.New(c.Run.services(), root, c.Run.VCS))
+	r.Register(suite.PlatformVCS, vcsplatform.New(vcsplatform.Settings{Services: c.Run.services(), Provider: c.Run.Provider}, root, vcsProviders()))
 	return &r
+}
+
+// vcsProviders are the providers platform vcs runs the vcs suite
+// against; a new provider is its package and one line here.
+func vcsProviders() *vcsplatform.Registry {
+	return vcsplatform.MustRegistry(
+		github.Provider{},
+		gitlab.Provider{},
+		bitbucketcloud.Provider{},
+		azuredevops.Provider{},
+		bitbucketdc.Provider{},
+	)
 }
 
 func newRun(t tools) *cobra.Command {
@@ -229,7 +250,19 @@ func newRun(t tools) *cobra.Command {
 		"When: to reproduce a FIPS shard; it is the fips setting, so INFRAWEAVE_LAB_FIPS\n"+
 		"or fips in --config sets it too.")
 	dockerServicesFlags(cmd)
-	vcsFlag(cmd)
+	cmd.Flags().String("provider", "", "")
+	setting("provider", "VCS provider a run on platform vcs reaches; other platforms ignore it.\n"+
+		"Values: "+strings.Join(vcsProviders().Names(), ", ")+", as each\n"+
+		"provider's @lab: tag names it.\n"+
+		"Default: none; a run on platform vcs fails without it.\n"+
+		"When: run vcs --provider <provider>, once for each provider, as vcs-lab.yml's\n"+
+		"matrix does.")
+	cmd.Flags().String("summary", "", "")
+	setting("summary", "File to append the run's outcome to, as one Markdown line: passed, failed with\n"+
+		"what failed, or skipped with why.\n"+
+		"Values: a path; the file is created when it does not exist.\n"+
+		"Default: none; no summary is written.\n"+
+		"When: in CI, naming $GITHUB_STEP_SUMMARY.")
 	return cmd
 }
 
@@ -285,12 +318,65 @@ func (t tools) run(cmd *cobra.Command, name string) error {
 		Commands: t.commands, Go: t.goTool, Git: t.git, Out: cmd.OutOrStdout(),
 		Progress: evidence.NewProgress(cmd.ErrOrStderr(), &evidence.Redactor{}),
 	}
-	result, err := lab.Run(cmd.Context(), p, o)
+	var result journal.Result
+	if runner, ok := p.(scenario.SuiteRunner); ok {
+		result, err = runner.RunSuite(cmd.Context(), lab, o)
+	} else {
+		result, err = lab.Run(cmd.Context(), p, o)
+	}
 	if raw, merr := json.Marshal(result); merr == nil {
 		_, _ = fmt.Fprintln(cmd.OutOrStdout(), string(raw))
 	}
+	if c.Run.Summary != "" {
+		err = errors.Join(err, appendSummary(c.Run.Summary, result, err))
+	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", s.Name, err)
+	}
+	return nil
+}
+
+// appendSummary appends the run's outcome to file as one Markdown line:
+// passed with its census, skipped with why, or failed with the phases or
+// error that failed it.
+func appendSummary(file string, r journal.Result, err error) error {
+	name := r.Suite
+	if r.Provider != "" {
+		name += " on " + r.Provider
+	}
+	var line string
+	switch {
+	case r.Skipped != "":
+		line = fmt.Sprintf("- **%s skipped**, not passed: %s", name, r.Skipped)
+	case err == nil && r.Passed:
+		line = fmt.Sprintf("- **%s passed**", name)
+		if r.Census != nil {
+			line += fmt.Sprintf(": %d scenarios, %d steps", r.Scenarios, r.Steps)
+		}
+	default:
+		var failed []string
+		for _, ph := range r.Phases {
+			if !ph.Passed {
+				failed = append(failed, ph.Name)
+			}
+		}
+		line = fmt.Sprintf("- **%s failed**", name)
+		if len(failed) > 0 {
+			line += ": " + strings.Join(failed, ", ")
+		} else if r.Error != "" {
+			line += ": " + strings.SplitN(r.Error, "\n", 2)[0]
+		}
+	}
+	f, ferr := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600) //nolint:gosec // the summary file the caller names
+	if ferr != nil {
+		return fmt.Errorf("%w: the summary: %w", ErrRun, ferr)
+	}
+	_, werr := fmt.Fprintln(f, line)
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		return fmt.Errorf("%w: the summary: %w", ErrRun, werr)
 	}
 	return nil
 }

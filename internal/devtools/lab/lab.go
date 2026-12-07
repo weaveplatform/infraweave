@@ -26,6 +26,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/featuremap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/fipsgate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/gocache"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/issue"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/misses"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/mtimes"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/password"
@@ -90,12 +91,15 @@ type Config struct {
 	// GoCache holds the gocache commands' settings:
 	// INFRAWEAVE_LAB_GOCACHE_SINCE sets gocache.since.
 	GoCache gocache.Settings `mapstructure:"gocache"`
+	// Issue holds issue's settings: INFRAWEAVE_LAB_ISSUE_TITLE sets
+	// issue.title.
+	Issue issue.Settings `mapstructure:"issue"`
 }
 
 // sections are the commands whose flags are settings of the section of
 // the command's name: tunnel url's --session-directory is
 // tunnel.session-directory.
-var sections = []string{"tunnel", "app", "tls", "password", "maps", "misses", "bootstrap", "fips-gate", "changed", "baseline", "gocache"}
+var sections = []string{"tunnel", "app", "tls", "password", "maps", "misses", "bootstrap", "fips-gate", "changed", "baseline", "gocache", "issue"}
 
 // Execute runs infraweave-lab with the process's arguments, cancelling the
 // command's context on an interrupt or SIGTERM, and returns its exit code.
@@ -195,6 +199,8 @@ func newRoot(t tools) *cobra.Command {
 			bootstrap.DefaultTools(func() (string, error) { return repositoryRoot(t.dir) })),
 		newFIPSGate(t), newMtimes(t), newChanged(t), newBaseline(t),
 		gocache.NewCommand(section(func(c *Config) gocache.Settings { return c.GoCache }), time.Now),
+		issue.NewCommand(section(func(c *Config) issue.Settings { return c.Issue }),
+			issue.Tools{Commands: t.commands, GH: "gh", Getenv: os.Getenv}),
 	)
 	return root
 }

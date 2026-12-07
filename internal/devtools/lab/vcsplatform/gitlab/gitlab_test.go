@@ -1,0 +1,222 @@
+package gitlab_test
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/gitlab"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/vcsplatformtest"
+)
+
+// fake is the GitLab container's API for the lab group.
+type fake struct {
+	vcsplatformtest.Store
+	router chi.Router
+	// starting answers the sign-in page 502 until it is cleared.
+	starting int
+}
+
+func project(r *http.Request) string {
+	return strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, "/api/v4/projects/"), "lab/")
+}
+
+func newFake() *fake {
+	f := &fake{router: chi.NewRouter()}
+	f.router.Get("/users/sign_in", func(w http.ResponseWriter, _ *http.Request) {
+		if f.starting > 0 {
+			f.starting--
+			w.WriteHeader(http.StatusFound)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	})
+	f.router.Get("/api/v4/projects/*", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("PRIVATE-TOKEN") == "" || !f.Has(project(r)) {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{}`))
+	})
+	f.router.Delete("/api/v4/projects/*", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("permanently_remove") != "true" || !f.Delete(project(r)) {
+			http.NotFound(w, r)
+			return
+		}
+		w.WriteHeader(http.StatusAccepted)
+	})
+	return f
+}
+
+func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) { f.router.ServeHTTP(w, r) }
+
+func TestUnitGitLabPassesTheProviderContract(t *testing.T) {
+	vcsplatformtest.Run(t, vcsplatformtest.Contract{
+		New: func(api string) vcsplatform.Provider {
+			return gitlab.Provider{Host: api, Image: "gitlab/gitlab-ce:lab"}
+		},
+		API: func() vcsplatformtest.API { return newFake() },
+		Env: func(string) map[string]string { return map[string]string{} },
+	})
+}
+
+// docker answers every docker call, exiting with code.
+type docker struct {
+	code  int
+	specs []command.Spec
+}
+
+func (d *docker) Start(s command.Spec) (command.Process, error) {
+	d.specs = append(d.specs, s)
+	p := &process{done: make(chan struct{})}
+	if d.code != 0 {
+		p.err = &command.ExitError{Code: d.code}
+	}
+	close(p.done)
+	return p, nil
+}
+
+type process struct {
+	done chan struct{}
+	err  error
+}
+
+func (p *process) Done() <-chan struct{}                        { return p.done }
+func (p *process) Wait() error                                  { <-p.done; return p.err }
+func (p *process) Terminate(time.Duration, time.Duration) error { return nil }
+
+func host(t *testing.T, server *httptest.Server, d *docker) vcsplatform.Host {
+	t.Helper()
+	bundle := filepath.Join(t.TempDir(), "roots.pem")
+	if err := os.WriteFile(bundle, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return vcsplatform.Host{
+		Getenv: func(k string) string {
+			if k == "LAB_CA_BUNDLE" {
+				return bundle
+			}
+			return ""
+		},
+		Directory: t.TempDir(), Owner: "iw-lab-gitlab", Docker: "docker", Commands: d, Client: server.Client(), Now: time.Now,
+		Wait: func(ctx context.Context, _ time.Duration) error { return ctx.Err() }, Secret: func(string) {},
+	}
+}
+
+func TestUnitGitLabWaitsForItsSignInPageAndKeepsItsTokenOutOfTheArguments(t *testing.T) {
+	f := newFake()
+	f.starting = 3
+	server := httptest.NewServer(f)
+	t.Cleanup(server.Close)
+	d := &docker{}
+	h := host(t, server, d)
+	p := gitlab.Provider{Host: server.URL}
+	if err := p.Start(t.Context(), h); err != nil {
+		t.Fatal(err)
+	}
+	env, err := p.Environment(h)
+	if err != nil || len(env["GITLAB_TOKEN"]) != 20 || env["SEED_USER"] != "oauth2" {
+		t.Fatalf("environment %v, %v", env, err)
+	}
+	for _, s := range d.specs {
+		if strings.Contains(strings.Join(s.Args, " "), env["GITLAB_TOKEN"]) {
+			t.Errorf("docker %s carries the token in its arguments", s.Args[0])
+		}
+	}
+	if run := d.specs[0]; run.Args[0] != "run" || !strings.Contains(strings.Join(run.Args, " "), "--label io.infraweave.lab.owner=iw-lab-gitlab") {
+		t.Errorf("docker run %v", run.Args)
+	}
+	if last := d.specs[len(d.specs)-1]; last.Args[0] != "exec" || !strings.Contains(strings.Join(last.Env, "\n"), "LAB_TOKEN="+env["GITLAB_TOKEN"]) {
+		t.Errorf("the token's exec %v", last.Args)
+	}
+}
+
+func TestUnitGitLabNamesWhyItDidNotStart(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(server.Close)
+	h := host(t, server, &docker{})
+	err := gitlab.Provider{Host: server.URL}.Start(t.Context(), h)
+	if !errors.Is(err, gitlab.ErrStart) || !strings.Contains(err.Error(), "HTTP 404") {
+		t.Errorf("a sign-in page that never answers = %v", err)
+	}
+	if _, err := (gitlab.Provider{}).Environment(vcsplatform.Host{Directory: t.TempDir()}); !errors.Is(err, gitlab.ErrStart) {
+		t.Errorf("an environment without a token = %v", err)
+	}
+	failing := host(t, server, &docker{code: 1})
+	if err := (gitlab.Provider{Host: server.URL}).Start(t.Context(), failing); !errors.Is(err, vcsplatform.ErrContainer) {
+		t.Errorf("a docker run that fails = %v", err)
+	}
+}
+
+func TestUnitGitLabNamesWhatItCannotPrepare(t *testing.T) {
+	server := httptest.NewServer(newFake())
+	t.Cleanup(server.Close)
+	for name, spoil := range map[string]func(h *vcsplatform.Host) string{
+		"pki":    func(h *vcsplatform.Host) string { return filepath.Join(h.Directory, "gitlab-pki") },
+		"token":  func(h *vcsplatform.Host) string { return filepath.Join(h.Directory, "gitlab-token.json") },
+		"mount":  func(h *vcsplatform.Host) string { return filepath.Join(h.Directory, "mount") },
+		"bundle": func(h *vcsplatform.Host) string { return filepath.Join(h.Directory, "gitlab-bundle.pem") },
+	} {
+		h := host(t, server, &docker{})
+		if err := os.Mkdir(spoil(&h), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := (gitlab.Provider{Host: server.URL}).Start(t.Context(), h); err == nil {
+			t.Errorf("%s: Start passed", name)
+		}
+	}
+	h := host(t, server, &docker{})
+	bundle := h.Getenv("LAB_CA_BUNDLE")
+	if err := os.Remove(bundle); err != nil {
+		t.Fatal(err)
+	}
+	if err := (gitlab.Provider{Host: server.URL}).Start(t.Context(), h); !errors.Is(err, vcsplatform.ErrContainer) {
+		t.Errorf("no system roots = %v", err)
+	}
+}
+
+func TestUnitGitLabReadsBackThroughItsOwnCA(t *testing.T) {
+	server := httptest.NewServer(newFake())
+	t.Cleanup(server.Close)
+	h := host(t, server, &docker{})
+	if err := (gitlab.Provider{Host: server.URL}).Start(t.Context(), h); err != nil {
+		t.Fatal(err)
+	}
+	env, err := gitlab.Provider{}.Environment(h)
+	if err != nil || env["TF_VAR_host"] != gitlab.Host {
+		t.Errorf("the default host %v, %v", env, err)
+	}
+	if _, err := (gitlab.Provider{}).Remaining(t.Context(), vcsplatform.Host{Directory: t.TempDir()}, vcsplatform.Readback{}); !errors.Is(err, gitlab.ErrStart) {
+		t.Errorf("a readback without a token = %v", err)
+	}
+	h.Client = nil
+	if err := os.Remove(env[vcsplatform.EnvTestCAFile]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (gitlab.Provider{}).Remaining(t.Context(), h, vcsplatform.Readback{}); !errors.Is(err, vcsplatform.ErrContainer) {
+		t.Errorf("a readback without the CA = %v", err)
+	}
+	if err := (gitlab.Provider{}).Start(t.Context(), h); err == nil {
+		t.Error("a second start in one directory passed")
+	}
+}
+
+func TestUnitGitLabWaitsThroughAConnectionThatFails(t *testing.T) {
+	server := httptest.NewServer(newFake())
+	h := host(t, server, &docker{})
+	server.Close()
+	err := gitlab.Provider{Host: server.URL}.Start(t.Context(), h)
+	if !errors.Is(err, gitlab.ErrStart) || !strings.Contains(err.Error(), "the connection failed") {
+		t.Errorf("a GitLab that never answers = %v", err)
+	}
+}

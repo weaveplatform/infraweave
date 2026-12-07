@@ -1,4 +1,4 @@
-package vcslab
+package vcslive
 
 import (
 	"crypto/hmac"

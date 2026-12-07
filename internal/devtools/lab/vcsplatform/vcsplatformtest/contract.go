@@ -1,0 +1,551 @@
+package vcsplatformtest
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
+	"github.com/weaveplatform/infraweave/test/lab/suite"
+)
+
+// Contract is one provider under the contract every provider passes.
+type Contract struct {
+	// New returns the provider reaching its API at api, the fake's URL.
+	New func(api string) vcsplatform.Provider
+	// API returns a new fake of the provider's API.
+	API func() API
+	// Env returns the run's environment with every prerequisite set, for
+	// the fake at api.
+	Env func(api string) map[string]string
+}
+
+// errContract stands for what the contract's fakes refuse, and for a run
+// another process interrupts.
+var errContract = errors.New("the provider contract")
+
+// fixture is one provider, its fake API and a run's host, ready for a
+// contract test.
+type fixture struct {
+	provider vcsplatform.Provider
+	api      API
+	faults   *faults
+	server   *httptest.Server
+	env      map[string]string
+	events   *Events
+	waits    []time.Duration
+}
+
+func (c Contract) fixture(t *testing.T) *fixture {
+	t.Helper()
+	api := c.API()
+	f := &fixture{api: api, events: &Events{}}
+	f.faults = &faults{h: api}
+	f.server = httptest.NewServer(f.faults)
+	t.Cleanup(f.server.Close)
+	f.provider = c.New(f.server.URL)
+	f.env = c.Env(f.server.URL)
+	bundle := filepath.Join(t.TempDir(), "roots.pem")
+	if err := os.WriteFile(bundle, []byte("-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.env["LAB_CA_BUNDLE"] = bundle
+	return f
+}
+
+func (f *fixture) getenv(k string) string { return f.env[k] }
+
+func (f *fixture) host(t *testing.T, cmds *Commands) vcsplatform.Host {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "provider")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return vcsplatform.Host{
+		Getenv: f.getenv, Directory: dir, Owner: journal.NewOwner(), Docker: "docker", Commands: cmds,
+		Client: f.server.Client(), Now: time.Now,
+		Wait: func(_ context.Context, d time.Duration) error {
+			f.waits = append(f.waits, d)
+			return nil
+		},
+		Secret: func(string) {},
+	}
+}
+
+// Run holds the provider of c to the contract every provider passes:
+// a valid spec; prerequisites that fail a run unless the suite lists the
+// provider as optional, which skips it, reported as skipped and never as
+// passed; a sweep that deletes only lab repositories a day old;
+// transient server errors retried and persistent ones failing; a readback
+// that finds, deletes and reports what a destroy left; any one call the
+// API refuses failing the sweep or readback that makes it; and a whole run,
+// from the provider's start to its cleanup's readback, in order.
+func Run(t *testing.T, c Contract) {
+	t.Helper()
+	t.Run("spec", func(t *testing.T) { c.spec(t) })
+	t.Run("fail unless optional", func(t *testing.T) { c.optional(t) })
+	t.Run("sweep", func(t *testing.T) { c.sweep(t) })
+	t.Run("transient answers", func(t *testing.T) { c.transient(t) })
+	t.Run("readback", func(t *testing.T) { c.readback(t) })
+	t.Run("refused calls", func(t *testing.T) { c.refused(t) })
+	t.Run("run", func(t *testing.T) { c.run(t) })
+	t.Run("interrupted run", func(t *testing.T) { c.interrupted(t) })
+}
+
+func (c Contract) spec(t *testing.T) {
+	f := c.fixture(t)
+	s := f.provider.Spec()
+	if _, err := vcsplatform.NewRegistry(f.provider); err != nil {
+		t.Fatalf("the registry refuses %s: %v", s.Name, err)
+	}
+	if err := s.Admit(f.getenv, nil); err != nil {
+		t.Errorf("with every prerequisite set: %v", err)
+	}
+	for _, q := range s.Prerequisites {
+		env := maps.Clone(f.env)
+		delete(env, q.Env)
+		get := func(k string) string { return env[k] }
+		err := s.Admit(get, nil)
+		if !errors.Is(err, vcsplatform.ErrPrerequisite) || !strings.Contains(err.Error(), q.Setting) {
+			t.Errorf("without %s, a required %s = %v", q.Env, s.Name, err)
+		}
+		err = s.Admit(get, []string{s.Name})
+		if !errors.Is(err, vcsplatform.ErrSkipped) || !strings.Contains(err.Error(), q.Setting) {
+			t.Errorf("without %s, an optional %s = %v", q.Env, s.Name, err)
+		}
+	}
+}
+
+// repository makes a temporary repository with the provider's root and
+// the services root, which Preflight requires.
+func repository(t *testing.T, s vcsplatform.Spec) string {
+	t.Helper()
+	repo := t.TempDir()
+	for _, dir := range []string{filepath.Join(vcsplatform.Roots, s.Root), dockerservices.DefaultRoot} {
+		d := filepath.Join(repo, filepath.FromSlash(dir))
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d, "main.tf"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return repo
+}
+
+// phase is what a feature phase was handed.
+type phase struct {
+	options scenario.Options
+	section deployment.VCS
+}
+
+// platformOf returns the vcs platform of f's provider in a temporary
+// repository, with its fakes, and the phases its runs hand.
+func (f *fixture) platformOf(t *testing.T, cmds *Commands, tun *Tunnels, env map[string]string) (*vcsplatform.Platform, *[]phase) {
+	t.Helper()
+	spec := f.provider.Spec()
+	registry, err := vcsplatform.NewRegistry(f.provider)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var phases []phase
+	p := vcsplatform.New(vcsplatform.Settings{Provider: spec.Name}, repository(t, spec), registry)
+	p.Commands, p.Client, p.Tunnels = cmds, f.server.Client(), tun
+	p.Environ = func() []string {
+		out := make([]string, 0, len(env))
+		for k, v := range env {
+			out = append(out, k+"="+v)
+		}
+		return out
+	}
+	p.Wait = func(context.Context, time.Duration) error { return nil }
+	p.RunPhase = func(_ context.Context, _ scenario.Lab, pl platform.Platform, o scenario.Options) (journal.Result, error) {
+		f.events.Add("phase " + filepath.Base(o.Directory))
+		ds, ok := pl.(*dockerservices.Platform)
+		if !ok || ds.VCS == nil {
+			return journal.Result{}, fmt.Errorf("%w: phase on %T without a vcs section", errContract, pl)
+		}
+		section, err := ds.VCS.Section()
+		if err != nil {
+			return journal.Result{}, fmt.Errorf("%w: %w", errContract, err)
+		}
+		phases = append(phases, phase{options: o, section: section})
+		return journal.Result{Passed: true, Census: &journal.Census{Scenarios: 1, Steps: 3}}, nil
+	}
+	return p, &phases
+}
+
+func vcsSuite(optional []string) suite.Suite {
+	return suite.Suite{
+		Name: "vcs", Target: suite.TargetProcess, Platform: suite.PlatformVCS, Partition: "vcs-lab", Features: "features",
+		Optional: optional,
+	}
+}
+
+func (c Contract) lab(cmds *Commands) scenario.Lab {
+	return scenario.Lab{Commands: cmds, Go: "go", Git: "git", Progress: evidence.NewProgress(&strings.Builder{}, &evidence.Redactor{})}
+}
+
+func (c Contract) options(t *testing.T, repo string, optional []string) scenario.Options {
+	t.Helper()
+	return scenario.Options{Suite: vcsSuite(optional), Platform: suite.PlatformVCS, Root: repo, Directory: t.TempDir(), Environ: []string{"HOME=/home/lab"}}
+}
+
+func (c Contract) optional(t *testing.T) {
+	f := c.fixture(t)
+	spec := f.provider.Spec()
+	if len(spec.Prerequisites) == 0 {
+		if err := spec.Admit(func(string) string { return "" }, nil); err != nil {
+			t.Errorf("%s declares no prerequisite and is refused without them: %v", spec.Name, err)
+		}
+		return
+	}
+	missing := maps.Clone(f.env)
+	delete(missing, spec.Prerequisites[0].Env)
+	for _, optional := range [][]string{{spec.Name}, nil} {
+		cmds := NewCommands(f.api, f.events, false)
+		p, phases := f.platformOf(t, cmds, &Tunnels{Events: f.events}, missing)
+		o := c.options(t, p.Repository, optional)
+		result, err := p.RunSuite(t.Context(), c.lab(cmds), o)
+		var recorded journal.Result
+		if rerr := journal.ReadJSON(filepath.Join(o.Directory, journal.ResultFile), &recorded); rerr != nil {
+			t.Fatalf("result.json: %v", rerr)
+		}
+		switch {
+		case recorded.Passed || result.Passed:
+			t.Errorf("optional %v: a run without %s passed", optional, spec.Prerequisites[0].Env)
+		case optional != nil && (err != nil || recorded.Skipped == "" || !strings.Contains(recorded.Skipped, spec.Prerequisites[0].Setting)):
+			t.Errorf("an optional %s without its prerequisite = %v, skipped %q", spec.Name, err, recorded.Skipped)
+		case optional == nil && (!errors.Is(err, vcsplatform.ErrPrerequisite) || recorded.Skipped != ""):
+			t.Errorf("a required %s without its prerequisite = %v, skipped %q", spec.Name, err, recorded.Skipped)
+		}
+		if len(*phases) > 0 || len(cmds.Ran("docker"))+len(cmds.Ran("terraform")) > 0 {
+			t.Errorf("optional %v: a run without its prerequisites started something", optional)
+		}
+	}
+}
+
+// stale is a lab repository name made the given time before now.
+func stale(age time.Duration, run int) string {
+	return vcsplatform.RepositoryPrefix + strconv.FormatInt(time.Now().Add(-age).Unix(), 10) + "-" + strconv.Itoa(run)
+}
+
+func (c Contract) sweep(t *testing.T) {
+	f := c.fixture(t)
+	cmds := NewCommands(f.api, f.events, false)
+	h := f.host(t, cmds)
+	if err := f.provider.Start(t.Context(), h); err != nil {
+		t.Fatal(err)
+	}
+	old := make([]string, 0, 120)
+	for i := range 120 {
+		old = append(old, stale(48*time.Hour, i))
+	}
+	keep := []string{stale(time.Hour, 1), "infraweave-lab-other", "unrelated"}
+	for _, name := range slices.Concat(old, keep) {
+		f.api.Create(name)
+	}
+	swept, err := f.provider.Sweep(t.Context(), h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, bridged := f.provider.(vcsplatform.Bridged); bridged {
+		if len(swept) > 0 || !f.api.Exists(old[0]) {
+			t.Errorf("a container that lives for one run swept %v", swept)
+		}
+		return
+	}
+	slices.Sort(swept)
+	slices.Sort(old)
+	if !slices.Equal(swept, old) {
+		t.Errorf("swept %d repositories, want the %d a day old", len(swept), len(old))
+	}
+	for _, name := range old {
+		if f.api.Exists(name) {
+			t.Errorf("%s survived the sweep", name)
+		}
+	}
+	for _, name := range keep {
+		if !f.api.Exists(name) {
+			t.Errorf("the sweep deleted %s", name)
+		}
+	}
+}
+
+func (c Contract) transient(t *testing.T) {
+	f := c.fixture(t)
+	cmds := NewCommands(f.api, f.events, false)
+	h := f.host(t, cmds)
+	if err := f.provider.Start(t.Context(), h); err != nil {
+		t.Fatal(err)
+	}
+	rb := vcsplatform.Readback{Repositories: vcsplatform.Names("1-run")}
+	f.faults.fail(http.StatusInternalServerError, http.StatusServiceUnavailable)
+	if _, err := f.provider.Remaining(t.Context(), h, rb); err != nil {
+		t.Errorf("two server errors are not retried: %v", err)
+	}
+	if !slices.Equal(f.waits, []time.Duration{vcsplatform.APIBackoff, 2 * vcsplatform.APIBackoff}) {
+		t.Errorf("the retries waited %v", f.waits)
+	}
+	statuses := make([]int, vcsplatform.APIAttempts)
+	for i := range statuses {
+		statuses[i] = http.StatusBadGateway
+	}
+	f.faults.fail(statuses...)
+	_, err := f.provider.Remaining(t.Context(), h, rb)
+	if !errors.Is(err, vcsplatform.ErrAPI) || !strings.Contains(err.Error(), "HTTP 502") {
+		t.Errorf("persistent server errors = %v", err)
+	}
+}
+
+func (c Contract) readback(t *testing.T) {
+	f := c.fixture(t)
+	cmds := NewCommands(f.api, f.events, false)
+	h := f.host(t, cmds)
+	if err := f.provider.Start(t.Context(), h); err != nil {
+		t.Fatal(err)
+	}
+	names := vcsplatform.Names("1-run")
+	rb := vcsplatform.Readback{Repositories: names, PublicURL: "https://run.trycloudflare.com"}
+	got, err := f.provider.Remaining(t.Context(), h, rb)
+	if err != nil || !got.Absent() {
+		t.Fatalf("a run with nothing left = %+v, %v", got, err)
+	}
+	f.api.Create(names[0])
+	f.api.Create(names[1])
+	f.api.Destroy(names[1])
+	hooks, hooked := f.api.(Hooks)
+	if hooked {
+		hooks.Hook(rb.PublicURL + "/webhooks/1")
+		hooks.Hook("https://elsewhere.example.test/hook")
+	}
+	got, err = f.provider.Remaining(t.Context(), h, rb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got.Repositories, names[:1]) || got.Absent() {
+		t.Errorf("a repository the destroy left = %+v", got)
+	}
+	if hooked && (len(got.Hooks) != 1 || hooks.Hooked(rb.PublicURL+"/webhooks/1") != 0 || hooks.Hooked("https://elsewhere.example.test/hook") != 1) {
+		t.Errorf("the run's hook = %+v", got)
+	}
+	for _, name := range names {
+		if f.api.Exists(name) {
+			t.Errorf("%s survived the readback", name)
+		}
+	}
+	if got, err := f.provider.Remaining(t.Context(), h, rb); err != nil || !got.Absent() {
+		t.Errorf("a second readback = %+v, %v", got, err)
+	}
+}
+
+// refusals bounds the calls one sweep or readback of the contract makes.
+const refusals = 400
+
+// refused refuses each call of a sweep and of a readback in turn, until
+// one makes no more calls than that: each refusal fails the step with
+// ErrAPI.
+func (c Contract) refused(t *testing.T) {
+	names := vcsplatform.Names("1-run")
+	steps := []struct {
+		name  string
+		setup func(api API)
+		run   func(ctx context.Context, p vcsplatform.Provider, h vcsplatform.Host) error
+	}{
+		{"sweep", func(api API) {
+			for i := range 3 {
+				api.Create(stale(48*time.Hour, i))
+			}
+			api.Create(stale(48*time.Hour, 9))
+			api.Destroy(stale(48*time.Hour, 9))
+		}, func(ctx context.Context, p vcsplatform.Provider, h vcsplatform.Host) error {
+			_, err := p.Sweep(ctx, h)
+			return err //nolint:wrapcheck // the contract checks the provider's own error
+		}},
+		{"readback", func(api API) {
+			api.Create(names[0])
+			api.Create(names[1])
+			api.Destroy(names[1])
+			if hooks, ok := api.(Hooks); ok {
+				hooks.Hook("https://run.trycloudflare.com/webhooks/1")
+			}
+		}, func(ctx context.Context, p vcsplatform.Provider, h vcsplatform.Host) error {
+			_, err := p.Remaining(ctx, h, vcsplatform.Readback{Repositories: names, PublicURL: "https://run.trycloudflare.com"})
+			return err //nolint:wrapcheck // the contract checks the provider's own error
+		}},
+	}
+	for _, step := range steps {
+		for n := 1; ; n++ {
+			if n > refusals {
+				t.Fatalf("%s makes more than %d calls", step.name, refusals)
+			}
+			f := c.fixture(t)
+			h := f.host(t, NewCommands(f.api, f.events, false))
+			if err := f.provider.Start(t.Context(), h); err != nil {
+				t.Fatal(err)
+			}
+			step.setup(f.api)
+			f.faults.refuse(n)
+			err := step.run(t.Context(), f.provider, h)
+			if !f.faults.refused() {
+				if err != nil {
+					t.Errorf("%s = %v", step.name, err)
+				}
+				break
+			}
+			if !errors.Is(err, vcsplatform.ErrAPI) {
+				t.Errorf("%s with call %d refused = %v", step.name, n, err)
+			}
+		}
+	}
+}
+
+// before reports whether the first event of first comes before the first
+// event of then in list, and both occur.
+func before(list []string, first, then string) bool {
+	a := slices.IndexFunc(list, func(e string) bool { return strings.HasPrefix(e, first) })
+	b := slices.IndexFunc(list, func(e string) bool { return strings.HasPrefix(e, then) })
+	return a >= 0 && b >= 0 && a < b
+}
+
+func (c Contract) run(t *testing.T) {
+	f := c.fixture(t)
+	spec := f.provider.Spec()
+	_, app := f.provider.(vcsplatform.AppHook)
+	cmds := NewCommands(f.api, f.events, !app)
+	cmds.FailApply = []string{"Error: POST /repositories: 500 Internal Server Error", "Error: local-exec provisioner error\n  error: failed to push some refs (failed)"}
+	tun := &Tunnels{Events: f.events, Public: "https://run.trycloudflare.com"}
+	p, phases := f.platformOf(t, cmds, tun, f.env)
+	o := c.options(t, p.Repository, nil)
+	o.Tags = "@case:success"
+	result, err := p.RunSuite(t.Context(), c.lab(cmds), o)
+	if err != nil || !result.Passed {
+		t.Fatalf("the run = %+v, %v", result, err)
+	}
+	names := make([]string, 0, len(result.Phases))
+	for _, ph := range result.Phases {
+		names = append(names, ph.Name)
+	}
+	if !slices.Equal(names, append([]string{vcsplatform.SourcePhase}, vcsplatform.Phases...)) || result.Provider != spec.Name {
+		t.Errorf("phases %v of %s", names, result.Provider)
+	}
+	if len(*phases) != len(vcsplatform.Phases) {
+		t.Fatalf("%d feature phases ran", len(*phases))
+	}
+	for i, ph := range *phases {
+		want := vcsplatform.FeatureFile(vcsplatform.Phases[i])
+		if !slices.Equal(ph.options.Features, []string{want}) || ph.options.Tags != "(@lab:"+spec.Name+") and (@case:success)" ||
+			ph.options.Directory != filepath.Join(o.Directory, vcsplatform.Phases[i]) {
+			t.Errorf("phase %d ran %v with %q in %s", i, ph.options.Features, ph.options.Tags, ph.options.Directory)
+		}
+		env := strings.Join(ph.options.Environ, "\n")
+		for _, k := range []string{vcsplatform.EnvTestNamespace, vcsplatform.EnvTestRepository, vcsplatform.EnvTestOther, "SEED_USER"} {
+			if !strings.Contains(env, k+"=") {
+				t.Errorf("phase %d's environment lacks %s", i, k)
+			}
+		}
+		if (ph.section.GitHub != nil) != app || ph.section.HookJournals != filepath.Join(o.Directory, vcsplatform.HookDirectory) {
+			t.Errorf("phase %d's vcs section %+v", i, ph.section)
+		}
+	}
+	tests := cmds.Ran("go")
+	if len(tests) != 1 || !slices.Contains(tests[0].Args, "^"+spec.Test+"$") ||
+		!slices.Contains(tests[0].Args, "./"+vcsplatform.Adapters+"/"+spec.Root) {
+		t.Errorf("the source contract ran %v", tests)
+	}
+	list := f.events.All()
+	start := "tunnel open"
+	stop := "tunnel stop"
+	if _, bridged := f.provider.(vcsplatform.Bridged); bridged {
+		start, stop = "docker run", "docker rm"
+	}
+	order := []string{start, "terraform apply", "go test", "phase sources", "phase webhooks", "phase feedback", "terraform destroy", stop}
+	for i := 1; i < len(order); i++ {
+		if !before(list, order[i-1], order[i]) {
+			t.Errorf("%s does not come before %s: %v", order[i-1], order[i], list)
+		}
+	}
+	if n := strings.Count(strings.Join(list, "\n"), "terraform apply"); n != 3+boolInt(!app) {
+		t.Errorf("%d applies: two transient failures, the apply that passed and, with repository hooks, the detach", n)
+	}
+	for _, name := range vcsplatform.Names(suffixOf(t, o.Directory)) {
+		if f.api.Exists(name) {
+			t.Errorf("%s survived the run", name)
+		}
+	}
+	if len(cmds.Running()) > 0 || tun.Opened() > 0 {
+		t.Errorf("the run left containers %v or %d tunnels", cmds.Running(), tun.Opened())
+	}
+	var cleanup journal.Cleanup
+	if err := journal.ReadJSON(filepath.Join(o.Directory, journal.CleanupFile), &cleanup); err != nil || !cleanup.Passed {
+		t.Errorf("cleanup.json = %+v, %v", cleanup, err)
+	}
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// suffixOf reads the run's repository suffix from its provider journal.
+func suffixOf(t *testing.T, dir string) string {
+	t.Helper()
+	var rec map[string]any
+	if err := journal.ReadJSON(filepath.Join(dir, vcsplatform.RecordFile), &rec); err != nil {
+		t.Fatal(err)
+	}
+	suffix, _ := rec["suffix"].(string)
+	return suffix
+}
+
+func (c Contract) interrupted(t *testing.T) {
+	f := c.fixture(t)
+	cmds := NewCommands(f.api, f.events, false)
+	tun := &Tunnels{Events: f.events, Public: "https://run.trycloudflare.com"}
+	p, _ := f.platformOf(t, cmds, tun, f.env)
+	o := c.options(t, p.Repository, nil)
+	var resumed journal.Cleanup
+	var resumeErr error
+	p.RunPhase = func(ctx context.Context, _ scenario.Lab, _ platform.Platform, _ scenario.Options) (journal.Result, error) {
+		other, _ := f.platformOf(t, cmds, &Tunnels{Events: f.events}, f.env)
+		other.Repository = p.Repository
+		resumed, resumeErr = other.Down(ctx, platform.Run{Suite: vcsSuite(nil), Platform: suite.PlatformVCS, Directory: o.Directory})
+		return journal.Result{}, errContract
+	}
+	result, err := p.RunSuite(t.Context(), c.lab(cmds), o)
+	if !errors.Is(err, scenario.ErrFailed) || result.Passed {
+		t.Errorf("an interrupted run = %+v, %v", result, err)
+	}
+	if resumeErr != nil || !resumed.Passed {
+		t.Errorf("down from another process = %+v, %v", resumed, resumeErr)
+	}
+	for _, name := range vcsplatform.Names(suffixOf(t, o.Directory)) {
+		if f.api.Exists(name) {
+			t.Errorf("%s survived the resumed cleanup", name)
+		}
+	}
+	if len(cmds.Running()) > 0 {
+		t.Errorf("containers %v remain", cmds.Running())
+	}
+	if result.Cleanup == nil {
+		t.Error("the run's own cleanup, after the resumed one, recorded nothing")
+	}
+}

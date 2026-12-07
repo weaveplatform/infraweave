@@ -22,10 +22,10 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	sourcelab "github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
-	lab "github.com/weaveplatform/infraweave/test/acceptance/internal/vcslab"
 	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/githubapp"
+	lab "github.com/weaveplatform/infraweave/test/lab/vcslive"
 )
 
 type liveLabSteps struct {
@@ -167,7 +167,9 @@ func (s *liveLabSteps) setup(ctx context.Context, provider, comments string) err
 			return err
 		}
 	} else {
-		s.hooks = &lab.TerraformHooks{Root: s.vcs.TerraformRoot, Directory: directory}
+		s.hooks = &lab.TerraformHooks{
+			Root: s.vcs.TerraformRoot, Data: s.vcs.TerraformData, Variables: s.vcs.TerraformVariables, Directory: directory,
+		}
 		if err := s.hooks.Set(ctx, integration.URL, secret); err != nil {
 			return err
 		}

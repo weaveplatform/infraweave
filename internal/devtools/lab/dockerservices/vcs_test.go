@@ -27,6 +27,7 @@ func labVCS() deployment.VCS {
 	return deployment.VCS{
 		PublicURL: "https://lab.trycloudflare.com", WebhookListen: "127.0.0.1:8765",
 		HookJournals: "/lab/vcs-lab-hooks", TerraformRoot: "/lab/test/terraform/vcs/gitlab",
+		TerraformData: "/lab/run/provider/terraform/terraform-data", TerraformVariables: "/lab/run/provider/terraform/variables.tfvars.json",
 	}
 }
 
