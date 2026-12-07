@@ -18,6 +18,9 @@ exclude:
     # stage.
     - ^test/acceptance/
     - ^test/deps/
+    # The harness's reach into the live VCS providers, for the same reason:
+    # only the vcs suite's runs against those providers exercise it.
+    - ^test/lab/vcslive/
     # The plan fixture recorder, which make iac-fixtures runs against real
     # Terraform and OpenTofu releases and no test runs.
     - ^test/planfixtures/
@@ -38,6 +41,9 @@ exclude:
     # what no backend's test reaches is a backend failing a clause, or the
     # standard library failing to generate or marshal a key.
     - ^internal/platform/crypt/signer/signertest/
+    # The VCS providers' contract and its fakes, for the same reason: what
+    # no provider's test reaches is a provider failing a clause.
+    - ^internal/devtools/lab/vcsplatform/vcsplatformtest/
     # oapi-codegen and stubgen output; the generators are tested instead.
     - ^internal/platform/gen/
     - ^internal/agent/wire/

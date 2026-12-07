@@ -1,4 +1,4 @@
-package vcslab
+package vcslive
 
 import (
 	"context"
@@ -18,13 +18,16 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/weaveplatform/infraweave/internal/platform/sql/sqltest"
 	"github.com/weaveplatform/infraweave/test/deps"
 )
 
+// requireDocker is the variable that makes a missing Docker daemon a
+// failure rather than a skip, as the acceptance harness reads it.
+const requireDocker = "INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"
+
 func TestAccNativeAzureCloneFallback(t *testing.T) {
 	if err := deps.DockerReachable(t.Context()); err != nil {
-		if os.Getenv(sqltest.RequireDocker) != "1" {
+		if os.Getenv(requireDocker) != "1" {
 			t.Skipf("Gitea unavailable: %v", err)
 		}
 		t.Fatal(err)

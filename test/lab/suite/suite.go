@@ -110,7 +110,8 @@ type Suite struct {
 	Clouds []string `yaml:"clouds,omitempty"`
 	Bounds *Bounds  `yaml:"bounds,omitempty"`
 	// Optional names the providers whose missing prerequisites skip their
-	// run, reported as skipped; every other provider is required.
+	// run, reported as skipped; every other provider is required. A
+	// provider is named as its @lab: tag's suffix, such as bitbucket-dc.
 	Optional []string `yaml:"optional,omitempty"`
 	// Digest is the SHA-256 of the file, which a deployment journal records.
 	Digest string `yaml:"-"`
@@ -152,7 +153,7 @@ var ErrInvalidSuite = errors.New("invalid suite")
 
 var (
 	suiteName    = regexp.MustCompile(`^[a-z0-9-]+$`)
-	providerName = regexp.MustCompile(`^[a-z0-9]+$`)
+	providerName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 )
 
 // PlatformCloud is the cloud that hosts the platform, the one the platform

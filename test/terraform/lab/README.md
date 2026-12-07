@@ -42,7 +42,7 @@ fixture namespace, including nested capture replays.
 |---|---|---|
 | `policies` | `dockerservices` | `@policies` across partitions: real Rego V0/V1, approvals, warnings, flags, isolation and limits |
 | `kubernetes` | `kubecluster` | the `kubernetes-lab` partition: real owned k3s API/node/namespace, the worker CRDs, replicated `infraweave worker-controller` processes reconciling pools against two servers, and runs executed in Pods |
-| `vcs` | `vcs` | the `vcs-lab` partition against repositories on a hosted VCS provider: `--vcs` names the provider's VCS lab file, and `--tags '@lab:github'` and `--features features/vcs/feedback.feature` narrow it to one provider and feature |
+| `vcs` | `vcs` | the `vcs-lab` partition against repositories on one VCS provider, which `--provider` names: its sources, webhooks and feedback features, each on a Docker services deployment of its own |
 | `workers-aws`, `workers-azure`, `workers-google` | `aws`, `azure`, `google` | the `managed-cloud-workers` partition with the platform in the cloud the suite names and every cloud's committed `test/terraform/cloud/workers/<cloud>` root attached concurrently under one owner and one control plane |
 
 `infraweave-lab` refuses the managed cloud platforms; `cloudlab.py` runs those
@@ -97,7 +97,7 @@ writes it with `Write`; its schema is 2:
 | `schema`, `owner`, `suite`, `deployedOn` | the schema, the run's owner, its suite and the platform that deployed it | every run |
 | `services` | `postgres`, `objectStore` and `gitea`: container, loopback endpoint, Gitea's CA file | every run |
 | `kubernetes` | the k3s container, endpoint, owned namespace and private kubeconfig file | `kubecluster` suites |
-| `vcs` | `publicUrl`, `webhookListen`, `hookJournals`, `terraformRoot`, and for GitHub `github.ready` and `github.parkedUrl` | `vcs` suites, from the private file `--vcs` names |
+| `vcs` | `publicUrl`, `webhookListen`, `hookJournals`, `terraformRoot`, `terraformData`, `terraformVariables`, and for GitHub `github.ready` and `github.parkedUrl` | `vcs` suites, which the `vcs` platform prepares for each feature's deployment |
 | `workers` | per cloud: provider, owner, suite, cluster ID, namespace and its UID, pool names | managed cloud suites |
 | `platform` | provider, public URL, `caFile`, the certificate authority the URL is verified against beside the system roots, organization, account, and `keyFiles`, each tenant's private API key file | managed cloud suites |
 
@@ -109,11 +109,12 @@ paths to owner-only files. The shared fixtures in `test/lab/deployment/testdata/
 the shape these writers' tests produce for a services, Kubernetes, VCS and
 managed cloud run, and the Go tests decode them, so neither side changes alone.
 
-`.github/workflows/vcs-lab.yml` applies each real provider's Terraform
-repository and hook root, then runs `infraweave-lab run vcs` with the
-provider's VCS lab file once for each source, webhook and feedback feature,
-each on a new deployment. The protected `vcs-lab` environment, its main-only
-rule and a stable concurrency key keep two runs from sharing a GitHub App.
+`.github/workflows/vcs-lab.yml` runs `infraweave-lab run vcs --provider
+<provider>` once for each provider: the `vcs` platform applies the
+provider's repository and hook root and runs each source, webhook and
+feedback feature on a new deployment. The protected `vcs-lab` environment,
+its main-only rule and a stable concurrency key keep two runs from sharing
+a GitHub App.
 
 ## The Kubernetes suite
 

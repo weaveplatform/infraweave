@@ -89,6 +89,7 @@ require (
 	k8s.io/client-go v0.37.3
 	k8s.io/streaming v0.37.3
 	sigs.k8s.io/yaml v1.6.0
+	software.sslmate.com/src/go-pkcs12 v0.8.0
 )
 
 require (

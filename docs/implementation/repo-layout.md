@@ -276,7 +276,7 @@ infraweave/
 │       ├── lab/                   cloudlab.py, onboard.py and the managed cloud worker batches, until the
 │       │                          Go cloud platforms replace them (#1028)
 │       └── vcs/<provider>/        vcs-lab's repositories on every VCS provider (P12), seeded by
-│                                  seed.sh and swept by sweep.sh; local state, locked providers
+│                                  seed.sh; the vcs platform's sweep; local state, locked providers
 ├── web/console/                   the console: React and TypeScript, built by Vite into platform/httpkit/console/dist (P24c)
 │   └── src/api/                   GENERATED orval client and hooks; committed; drift-checked
 ├── tools/                         thin mains over internal/devtools; excluded from coverage

@@ -3,12 +3,14 @@ package sourcetest
 import (
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -17,18 +19,24 @@ import (
 	"github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 )
 
-// TestUnitLabEnv checks that LabEnv skips a test whose lab is not
-// configured and returns the lab that is.
+// fatalRecorder records the message a Fatalf would end the test with.
+type fatalRecorder struct {
+	testing.TB
+
+	message string
+}
+
+func (f *fatalRecorder) Fatalf(format string, args ...any) { f.message = fmt.Sprintf(format, args...) }
+
+// TestUnitLabEnv checks that LabEnv fails a test whose lab is not
+// configured, naming the variable, and returns the lab that is.
 func TestUnitLabEnv(t *testing.T) {
 	t.Setenv(labrepo.EnvHost, "")
-	t.Run("unset", func(t *testing.T) {
-		defer func() {
-			if !t.Skipped() {
-				t.Error("a test with an unset lab ran")
-			}
-		}()
-		LabEnv(t, labrepo.EnvHost)
-	})
+	unset := &fatalRecorder{TB: t}
+	LabEnv(unset, labrepo.EnvHost)
+	if !strings.Contains(unset.message, labrepo.EnvHost) {
+		t.Errorf("an unset lab failed with %q; want it to name %s", unset.message, labrepo.EnvHost)
+	}
 	t.Setenv(labrepo.EnvHost, "https://gitlab.example")
 	if lab := LabEnv(t, labrepo.EnvHost); lab.Host != "https://gitlab.example" {
 		t.Errorf("LabEnv = %+v", lab)

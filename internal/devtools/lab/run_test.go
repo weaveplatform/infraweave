@@ -3,6 +3,7 @@ package lab
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -12,14 +13,18 @@ import (
 	"testing"
 	"time"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/containers"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // fakeGo answers git and go list, and passes every go test, a features run with a report
@@ -316,20 +321,136 @@ func TestUnitProgressPrintsOneSnapshot(t *testing.T) {
 }
 
 func TestUnitTheShippedRegistryRunsContainersDockerServicesKubeClusterAndVCS(t *testing.T) {
-	r := defaultTools().platforms(&Config{Run: RunSettings{Root: "roots/services", VCS: "/lab/vcs-lab.json"}}, "/repo")
+	r := defaultTools().platforms(&Config{Run: RunSettings{Root: "roots/services", Provider: "gitlab"}}, "/repo")
 	if got := r.Names(); !slices.Equal(got, []suite.Platform{
 		suite.PlatformContainers, suite.PlatformDockerServices, suite.PlatformKubeCluster, suite.PlatformVCS,
 	}) {
 		t.Errorf("platforms %v", got)
 	}
-	for _, name := range []suite.Platform{suite.PlatformDockerServices, suite.PlatformKubeCluster, suite.PlatformVCS} {
+	for _, name := range []suite.Platform{suite.PlatformDockerServices, suite.PlatformKubeCluster} {
 		p, err := r.Lookup(name)
 		if ds, ok := p.(*dockerservices.Platform); err != nil || !ok || ds.Root != filepath.Join("/repo", "roots", "services") || ds.Name() != name {
 			t.Errorf("%s = %+v, %v", name, p, err)
 		}
 	}
 	p, _ := r.Lookup(suite.PlatformVCS)
-	if ds, _ := p.(*dockerservices.Platform); ds.VCS != vcsplatform.File("/lab/vcs-lab.json") {
-		t.Errorf("the vcs platform reads %v", ds.VCS)
+	vp, ok := p.(*vcsplatform.Platform)
+	if !ok || vp.Provider != "gitlab" || vp.Repository != "/repo" || vp.Services.Root != "roots/services" {
+		t.Fatalf("the vcs platform is %+v", p)
+	}
+	if _, ok := p.(scenario.SuiteRunner); !ok {
+		t.Error("the vcs platform runs no suite of its own")
+	}
+}
+
+func TestUnitTheVCSPlatformRunsEveryProviderTheSuiteTags(t *testing.T) {
+	want := []string{"github", "gitlab", "bitbucket-cloud", "azure-devops", "bitbucket-dc"}
+	if got := vcsProviders().Names(); !slices.Equal(got, want) {
+		t.Errorf("providers %v, want %v", got, want)
+	}
+}
+
+// suiteRunner is a platform that runs its suites itself.
+type suiteRunner struct {
+	platform.Platform
+	result journal.Result
+	err    error
+}
+
+func (s suiteRunner) RunSuite(context.Context, scenario.Lab, scenario.Options) (journal.Result, error) {
+	return s.result, s.err
+}
+
+func TestUnitRunHandsASuiteToThePlatformThatRunsItAndSummarisesIt(t *testing.T) {
+	repo := repository(t)
+	tl, _ := labTools(t, repo)
+	var r platform.Registry
+	r.Register(suite.PlatformVCS, suiteRunner{result: journal.Result{Suite: "vcs", Provider: "gitlab", Passed: true, Census: &journal.Census{Scenarios: 4, Steps: 20}}})
+	tl.platforms = func(*Config, string) *platform.Registry { return &r }
+	summary := filepath.Join(t.TempDir(), "summary.md")
+	out, errOut, code := runWith(t, tl, "run", "vcs", "--provider", "gitlab", "--summary", summary)
+	if code != 0 || !strings.Contains(out, `"provider":"gitlab"`) {
+		t.Fatalf("run vcs: %d\n%s\n%s", code, out, errOut)
+	}
+	raw, err := repofiles.Read(t, summary)
+	if err != nil || string(raw) != "- **vcs on gitlab passed**: 4 scenarios, 20 steps\n" {
+		t.Errorf("the summary %q, %v", raw, err)
+	}
+	r.Register(suite.PlatformVCS, suiteRunner{result: journal.Result{Suite: "vcs", Provider: "github", Error: "up on vcs: start"}, err: scenario.ErrFailed})
+	if _, _, code := runWith(t, tl, "run", "vcs", "--provider", "github", "--summary", summary); code != 1 {
+		t.Error("a failed suite passed")
+	}
+	if raw, _ := repofiles.Read(t, summary); !strings.HasSuffix(string(raw), "- **vcs on github failed**: up on vcs: start\n") {
+		t.Errorf("the summary %q", raw)
+	}
+}
+
+func TestUnitTheSummaryLineSaysHowTheRunEnded(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "summary.md")
+	for _, c := range []struct {
+		result journal.Result
+		err    error
+		want   string
+	}{
+		{journal.Result{Suite: "vcs", Provider: "bitbucket-dc", Skipped: "no licence"}, nil, "- **vcs on bitbucket-dc skipped**, not passed: no licence"},
+		{journal.Result{Suite: "core", Passed: true}, nil, "- **core passed**"},
+		{journal.Result{Suite: "vcs", Provider: "github", Phases: []journal.Phase{{Name: "source", Passed: true}, {Name: "webhooks"}, {Name: "feedback"}}}, scenario.ErrFailed, "- **vcs on github failed**: webhooks, feedback"},
+		{journal.Result{Suite: "vcs", Passed: true}, ErrRun, "- **vcs failed**"},
+		{journal.Result{Suite: "vcs", Error: "first\nsecond"}, ErrRun, "- **vcs failed**: first"},
+	} {
+		if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		if err := appendSummary(file, c.result, c.err); err != nil {
+			t.Fatal(err)
+		}
+		if raw, err := repofiles.Read(t, file); err != nil || string(raw) != c.want+"\n" {
+			t.Errorf("%+v: %q, %v", c.result, raw, err)
+		}
+	}
+	if err := appendSummary(t.TempDir(), journal.Result{}, nil); !errors.Is(err, ErrRun) {
+		t.Errorf("a summary that is a directory = %v", err)
+	}
+}
+
+// vcsLabJob is the part of vcs-lab.yml's vcs-lab job the registry
+// decides.
+type vcsLabJob struct {
+	Strategy struct {
+		Matrix struct {
+			Provider []string `yaml:"provider"`
+		} `yaml:"matrix"`
+	} `yaml:"strategy"`
+	Env map[string]string `yaml:"env"`
+}
+
+// vcs-lab.yml runs a leg for each provider the platform registers, in its
+// order, and sets each provider's prerequisites from the vcs-lab
+// environment's secret or variable that its spec names.
+func TestUnitTheVCSLabMatrixIsTheRegistry(t *testing.T) {
+	raw, err := repofiles.Read(t, ".github/workflows/vcs-lab.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var w struct {
+		Jobs map[string]vcsLabJob `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(raw, &w); err != nil {
+		t.Fatal(err)
+	}
+	job, ok := w.Jobs["vcs-lab"]
+	if !ok {
+		t.Fatal("vcs-lab.yml has no vcs-lab job")
+	}
+	registry := vcsProviders()
+	if got := job.Strategy.Matrix.Provider; !slices.Equal(got, registry.Names()) {
+		t.Errorf("vcs-lab.yml's legs %v; the registry's providers %v", got, registry.Names())
+	}
+	for _, p := range registry.Providers() {
+		for _, q := range p.Spec().Prerequisites {
+			if v := job.Env[q.Env]; v != "${{ secrets."+q.Setting+" }}" && v != "${{ vars."+q.Setting+" }}" {
+				t.Errorf("vcs-lab.yml sets %s's %s to %q; want the vcs-lab environment's %s", p.Spec().Name, q.Env, v, q.Setting)
+			}
+		}
 	}
 }

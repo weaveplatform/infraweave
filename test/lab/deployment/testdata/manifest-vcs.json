@@ -22,6 +22,8 @@
     "webhookListen": "127.0.0.1:8765",
     "hookJournals": "/lab/vcs-lab-hooks",
     "terraformRoot": "/lab/test/terraform/vcs/github",
+    "terraformData": "/lab/run/provider/terraform-data",
+    "terraformVariables": "/lab/run/provider/variables.tfvars.json",
     "github": {
       "ready": "readiness",
       "parkedUrl": "https://parked.example.test/hook"

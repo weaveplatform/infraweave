@@ -7,7 +7,7 @@
         <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="vcs platform: five providers, their roots and the webhook paths" vertex="1">
           <mxGeometry height="24" width="1420" x="30" y="24" as="geometry" />
         </mxCell>
-        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="Each provider job runs infraweave-lab run vcs --provider &amp;lt;provider&amp;gt; (github, gitlab, bitbucket-cloud, bitbucket-dc or azure-devops). Its vcs platform applies the provider&#39;s test/terraform/vcs root, writes the deployment manifest, then runs the @vcs-lab scenarios tagged @lab:&amp;lt;provider&amp;gt; in order, sources, webhooks, feedback, each on a fresh dockerservices deployment. Hosted providers deliver webhooks through a pinned cloudflared quick tunnel; GitLab CE and Bitbucket DC run as containers on the runner and call the listener through the Docker bridge gateway." vertex="1">
+        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="Each provider job runs infraweave-lab run vcs --provider &amp;lt;provider&amp;gt; (github, gitlab, bitbucket-cloud, bitbucket-dc or azure-devops). Its vcs platform applies the provider&#39;s test/terraform/vcs root with the run&#39;s owner, then runs the @vcs-lab scenarios tagged @lab:&amp;lt;provider&amp;gt; in order, sources, webhooks, feedback, each on a fresh dockerservices deployment whose manifest carries the vcs section. Hosted providers deliver webhooks through a pinned cloudflared quick tunnel; GitLab CE and Bitbucket DC run as containers on the runner and call the listener through the Docker bridge gateway." vertex="1">
           <mxGeometry height="32" width="1420" x="30" y="52" as="geometry" />
         </mxCell>
         <mxCell id="ctl" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#64748b;strokeWidth=1.2;dashed=1;" value="" vertex="1">
@@ -28,25 +28,25 @@
         <mxCell id="wf-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="nightly when covered code changes, and dispatch · main only · environment vcs-lab · VCS_* secrets and variables, no OIDC · calls infraweave-lab · coverage feeds main&#39;s baseline" vertex="1">
           <mxGeometry height="56" width="260" x="60" y="257" as="geometry" />
         </mxCell>
-        <mxCell id="s0" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="1 · Preflight: a missing secret or tunnel fails; only Bitbucket DC is optional, reported as skipped. infraweave-lab app check proves GitHub&#39;s App; then sweep hosted infraweave-lab- repositories over a day old, the age read from the name" vertex="1">
+        <mxCell id="s0" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="1 · Preflight: a missing secret fails; only Bitbucket DC is optional, reported as skipped, never passed. For GitHub, the App&#39;s setup and its live hook parked; then the Docker services&#39; preflight" vertex="1">
           <mxGeometry height="68" width="266" x="66" y="322" as="geometry" />
         </mxCell>
         <mxCell id="s0-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">
           <mxGeometry height="8" width="8" x="50" y="352" as="geometry" />
         </mxCell>
-        <mxCell id="s1" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="2 · GitLab CE or Bitbucket DC: start the container and its certificate" vertex="1">
+        <mxCell id="s1" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="2 · Start GitLab CE or Bitbucket DC, or open the quick tunnel; sweep hosted lab repos a day old" vertex="1">
           <mxGeometry height="40" width="266" x="66" y="398" as="geometry" />
         </mxCell>
         <mxCell id="s1-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">
           <mxGeometry height="8" width="8" x="50" y="414" as="geometry" />
         </mxCell>
-        <mxCell id="s2" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="3 · Apply vcs/&amp;lt;root&amp;gt;: repos infraweave-lab-&amp;lt;Unix time&amp;gt;-&amp;lt;run&amp;gt; and …-other" vertex="1">
+        <mxCell id="s2" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="3 · Apply vcs/&amp;lt;root&amp;gt;, retrying transient failures: infraweave-lab-&amp;lt;Unix time&amp;gt;-&amp;lt;run&amp;gt; and …-other" vertex="1">
           <mxGeometry height="40" width="266" x="66" y="446" as="geometry" />
         </mxCell>
         <mxCell id="s2-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">
           <mxGeometry height="8" width="8" x="50" y="462" as="geometry" />
         </mxCell>
-        <mxCell id="s3" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="4 · Seed the same fixed history to both repositories; write the deployment manifest" vertex="1">
+        <mxCell id="s3" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="4 · seed.sh pushes the same fixed history to both repositories" vertex="1">
           <mxGeometry height="40" width="266" x="66" y="494" as="geometry" />
         </mxCell>
         <mxCell id="s3-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">
@@ -58,13 +58,13 @@
         <mxCell id="s4-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">
           <mxGeometry height="8" width="8" x="50" y="558" as="geometry" />
         </mxCell>
-        <mxCell id="s5" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="6 · TestE2EFeatures: the @lab:&amp;lt;provider&amp;gt; scenarios in order, sources, webhooks, feedback, each on a fresh dockerservices deployment" vertex="1">
+        <mxCell id="s5" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="6 · TestE2EFeatures: the @lab:&amp;lt;provider&amp;gt; scenarios in order, sources, webhooks, feedback, each on a fresh dockerservices deployment with the vcs section" vertex="1">
           <mxGeometry height="52" width="266" x="66" y="590" as="geometry" />
         </mxCell>
         <mxCell id="s5-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">
           <mxGeometry height="8" width="8" x="50" y="612" as="geometry" />
         </mxCell>
-        <mxCell id="s6" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="7 · Always: restore the App hook or remove repository hooks, Down each dockerservices deployment, destroy the root, stop the tunnel and containers, read back that no owned repository or hook remains. A failure opens or updates the provider&#39;s issue" vertex="1">
+        <mxCell id="s6" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="7 · Always: Down each dockerservices deployment, restore the App hook or detach repository hooks, destroy the root, read back and delete what remains, stop the tunnel and container; down resumes it from the journals. A failure opens or updates the provider&#39;s issue" vertex="1">
           <mxGeometry height="84" width="266" x="66" y="650" as="geometry" />
         </mxCell>
         <mxCell id="s6-dot" parent="1" style="ellipse;fillColor=#f5b13d;strokeColor=none;" value="" vertex="1">

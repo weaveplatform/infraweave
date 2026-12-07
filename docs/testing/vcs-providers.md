@@ -53,7 +53,14 @@ before a webhook scenario changes `main`.
   `main`: `VCS_GITHUB_*`, `VCS_BITBUCKET_CLOUD_*`, `VCS_AZURE_DEVOPS_*` and
   the Bitbucket Data Center licence. No provider federates OIDC.
 - **Containers.** GitLab CE (`ImageGitLabCE`) on every run; Bitbucket Data
-  Center (`ImageBitbucketDC`) when its licence is set.
+  Center (`ImageBitbucketDC`) when its licence is set. Each is the run's
+  own, named after its owner and bound to the runner's loopback, and
+  serves a certificate the run issues; the run makes its administrator's
+  credentials.
+- **GitHub App.** Before a GitHub run, its preflight checks the App's setup
+  and reads the App's live webhook configuration: one that is not the
+  parked URL fails the run, naming it. The run leases the hook for its
+  scenarios and parks it again from its journals.
 - **Webhook path.** GitHub, Bitbucket Cloud and Azure DevOps deliver
   through a pinned, checksum-verified `cloudflared` quick tunnel to
   `127.0.0.1:8765`. GitLab CE and Bitbucket Data Center call the listener
@@ -65,10 +72,15 @@ before a webhook scenario changes `main`.
 
 ```sh
 infraweave-lab run vcs --provider github|gitlab|bitbucket-cloud|bitbucket-dc|azure-devops
+infraweave-lab down --directory <the run's directory>
 ```
 
 The `vcs-lab.yml` workflow calls it once per provider, with no shell or
-Python steps of its own.
+Python steps of its own; `down` resumes a cleanup a cancelled job left.
+Each provider is a package under `internal/devtools/lab/vcsplatform`,
+registered in infraweave-lab's registry;
+[infraweave-lab.md](infraweave-lab.md#the-vcs-platform) says how to add
+one.
 
 ## System under test
 
@@ -80,18 +92,33 @@ target `{space}` is the top space.
 
 ## Evidence
 
-Per provider: the run's `run.json` with the revision, attempt and
-outcome of each step, the Cucumber report and the `TestE2E<Provider>Lab`
-log, with every value derived from a secret masked. The run's coverage
-merges into `main`'s coverage baseline.
+Per provider: the run's `result.json`, with the revision, each phase's
+outcome and census, or the reason a run was skipped; `cleanup.json`, with
+what the cleanup removed and read back; the provider root's Terraform
+log; the `TestE2E<Provider>Lab` log; and each feature's own records. Every
+value the run treats as a credential is redacted from them and masked in
+the job's log. The job summary has one line per provider: passed, skipped
+or failed. The runs' coverage replaces the `vcs` suite's entry of
+`main`'s coverage baseline.
 
 ## Cleanup and readback
 
-Before applying, a sweep deletes any `infraweave-lab-` repository older
-than a day, reading its age from the name. Every exit path restores the
-GitHub App's hook or removes repository hooks, destroys the root, stops
-the tunnel and the containers, and reads back that no owned repository or
-hook remains.
+Before applying, a hosted provider's sweep deletes any `infraweave-lab-`
+repository older than a day, reading its age from the name; Azure DevOps
+also purges them from the project's recycle bin. Every exit path removes
+each feature's deployment, restores the GitHub App's hook or detaches the
+repository hooks a failed scenario left, destroys the root, stops the
+tunnel and the containers, and reads back that no owned repository or
+hook remains. A readback deletes what it finds and still fails the run;
+on Azure DevOps it purges the run's repositories from the recycle bin and
+deletes the service hook subscriptions that deliver to the run. The
+cleanup reads the run from its journals, so `infraweave-lab down` in
+another process resumes where a run stopped.
+
+A provider's server errors and failed connections are retried four times,
+from five seconds apart; an apply or destroy of its root that fails with a
+server error, a reset connection or a rejected push, three times, from
+thirty seconds apart.
 
 ## Pass, skip and fail rules
 

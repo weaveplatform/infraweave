@@ -67,13 +67,14 @@ scenarios start, and so whether a pull request may run it at all.
 | `containers` | nothing: testcontainers starts what each scenario's tags name | yes |
 | `dockerservices` | Terraform-owned PostgreSQL, RustFS, TLS Gitea and Dex on the runner's Docker, from `test/terraform/dockerservices`, and for the `deployed` suite the server image beside them | yes |
 | `kubecluster` | the Docker services and a privileged k3s cluster beside them | yes |
-| `vcs` | repositories on the hosted VCS providers, from `test/terraform/vcs` | no |
+| `vcs` | one VCS provider's repositories, from its root in `test/terraform/vcs`, its webhook path, its container for GitLab and Bitbucket Data Center, and the Docker services once for each feature file | no |
 | `aws`, `azure`, `google` | the platform in the named host cloud and worker pools in all three clouds, from `test/terraform/cloud` | no |
 
 The Registry (`registry` in `internal/devtools/lab/run.go`) maps each
 platform to the package that provides it: `containers`,
-`dockerservices`, `kubecluster`, `vcsplatform`, and `cloudplatform` with
-its `aws`, `azure` and `google` providers for the host clouds. A platform without an entry is refused by `run`
+`dockerservices`, `kubecluster`, `vcsplatform` with its five VCS
+providers, and `cloudplatform` with its `aws`, `azure` and `google`
+providers for the host clouds. A platform without an entry is refused by `run`
 and `up`, naming it. Every provided platform does the same five things in
 order: Preflight checks the prerequisites and applies nothing when one is
 missing; Up provisions; Attach writes the deployment manifest; Diagnostics
@@ -95,6 +96,70 @@ managed cloud. A provider is required unless its suite file lists it under
 as skipped. A `TestE2E` test fails, and never skips, when any other
 prerequisite is missing. `dockerservices` refuses a suite that declares an
 optional provider, since nothing on that platform is optional.
+
+### The vcs platform
+
+`run vcs --provider <provider>` runs the `vcs` suite against one VCS
+provider; `vcs-lab.yml` runs it once for each. The `vcsplatform` package
+does the whole run, in order, and the run fails at the first step that
+fails:
+
+1. **Preflight.** Every prerequisite the provider declares is set, or,
+   for a provider the suite file lists under `optional`, the run is
+   skipped: `result.json` records `skipped` with the missing secrets and
+   `passed: false`, the job summary says so, and `run` exits 0. Then the
+   provider's own check (for GitHub, `app check` and the App's live hook
+   against `LAB_GITHUB_HOOK_PARKED_URL`) and the Docker services'
+   preflight.
+2. **Start.** The journal and `vcs.json` are written first. GitLab and
+   Bitbucket Data Center start their container, owner-labelled, under a
+   certificate `tls issue`'s fixture signs, and wait for it to answer.
+3. **Webhook path.** A hosted provider's webhooks reach the run through a
+   quick tunnel the platform opens in process; one that does not open
+   fails the run. A container reaches the listener over the Docker
+   bridge's gateway.
+4. **Sweep.** A hosted provider's `infraweave-lab-` repositories more than
+   a day old, which an interrupted run left, are deleted; Azure DevOps's
+   are purged from its recycle bin too.
+5. **Apply.** The provider's root, `test/terraform/vcs/<root>`, applies
+   from its own stage in `provider/terraform`, with the run's owner and
+   repository suffix in its variables and the provider's credentials in
+   the environment, and `seed.sh` pushes each repository's history. A
+   failure that names a server error, a reset or timed-out connection or
+   a push that ended `(failed)` is applied again, up to three attempts.
+6. **Source contract.** `TestE2E<Provider>Lab` in the provider's adapter
+   package, with its coverage in `source/coverage`.
+7. **Features.** `sources.feature`, `webhooks.feature` and
+   `feedback.feature`, in that order, each on a Docker services
+   deployment of its own in `sources/`, `webhooks/` and `feedback/`, with
+   the `@lab:<provider>` tag. Each deployment's manifest carries the
+   `vcs` section, and the scenarios reach the provider through
+   `test/lab/vcslive`. Every phase runs even after one fails.
+8. **Down**, on every exit once anything started: each phase's
+   deployment, then GitHub's App hook parked again from the scenarios'
+   journals or the hooks a root still holds detached, the root destroyed,
+   a readback through the provider's API that neither repository remains
+   (deleting and reporting any that does, and purging Azure DevOps's
+   recycle bin and its service hook subscriptions to the run's URL), the
+   tunnel stopped and the container removed and read back absent.
+
+`down --directory <run directory>` resumes a cleanup from the journals, so
+a run cancelled midway is cleaned up by the next `down`.
+
+**Adding a provider.** A provider is a package under
+`internal/devtools/lab/vcsplatform/<provider>` that implements
+`vcsplatform.Provider`: its `Spec` (its tag name, root, source contract
+test, prerequisites and delivery), `Check`, `Start`, `Environment`,
+`Sweep`, `TestEnv`, `Remaining` and `Stop`, and `vcsplatform.AppHook` or
+`vcsplatform.Bridged` when its webhooks are an App's or it runs as a
+container. Register it with one line in `vcsProviders` in
+`internal/devtools/lab/run.go`. Its package's tests run
+`vcsplatformtest.Run` against a fake of its API, which holds it to the
+contract every provider passes. Then add its root under
+`test/terraform/vcs` with `owner.tf`, its `@lab:<provider>` examples to
+the three feature files, and its leg and secrets to `vcs-lab.yml`'s
+matrix, which `TestUnitTheVCSLabMatrixIsTheRegistry` holds to the
+registry.
 
 ### The run directory and the journal
 
@@ -119,7 +184,9 @@ cancelled or lost run.
 | `verify.json` | `verify` | each control and whether it passed |
 | `controls.json` | `controls kubernetes` | the checkout, each failure control that passed, both owners' cleanups and whether all passed |
 | `cleanup.json` | `down`, every `run` that provisioned | what Down destroyed and found remaining |
-| `result.json` | `run` | the outcome: suite, revision, dirty tree, passed, Terraform version, partition, tags, features, FIPS, images, the scenario and step census, the error and the cleanup |
+| `result.json` | `run` | the outcome: suite, revision, dirty tree, passed, Terraform version, partition, tags, features, FIPS, images, the scenario and step census, the error and the cleanup; on `vcs` also the provider, `skipped` and each phase's outcome |
+| `vcs.json`, `provider/`, `hooks/` | `run` on `vcs` | the provider's journal, its private files and Terraform stage, and the scenarios' hook cleanup journals |
+| `source/`, `sources/`, `webhooks/`, `feedback/` | `run` on `vcs` | the source contract's log and coverage, and each feature file's run directory |
 | `evidence/` | `run`, a failed `up` | `acceptance.log`, the cucumber report, and redacted diagnostics such as `terraform.log` |
 | `coverage/` | `run` on a provisioning platform | the covered profiles; `coverage/server` the deployed server's |
 | `pki/`, the Terraform stage's files, `bootstrap.log` | `dockerservices` and `kubecluster` Up; `kubecluster` adds the cluster's CA, client identity and kubeconfig under `pki/`, and the `deployed` suite Dex's and the server front's certificates | private inputs; Down deletes the keys, the saved plan and the state backup once absence is verified |
@@ -179,7 +246,7 @@ decoder and writer refuse any other section and any unknown key:
 |---|---|---|
 | `services` | every platform | the Docker services: PostgreSQL's DSN, the object store's endpoint, Gitea's URL and the file of the CA that issued its certificate (`caFile`), and for the `deployed` suite Dex and Gitea's `networkUrl` |
 | `kubernetes` | `kubecluster` | the k3s container, API endpoint, the owned namespace and the private kubeconfig file |
-| `vcs` | `vcs` | the public webhook URL, the ingress's listen address, the hook journal directory, the provider's Terraform root and, for GitHub, the App's readiness and parked URL |
+| `vcs` | `vcs` | the public webhook URL, the ingress's listen address, the hook journal directory, the provider's Terraform root with its stage's data directory and variables file, and, for GitHub, the App's readiness and parked URL |
 | `workers` | the clouds | each cloud's worker installation: cluster, namespace and pools |
 | `platform` | `dockerservices` for the `deployed` suite, and the clouds | the deployed infraweave: provider, public URL, organization, account, and `keyFiles`, each tenant's private API key file; a key never appears in the manifest |
 
@@ -245,6 +312,7 @@ the next `down` can finish it; a second `down` verifies absence again.
 | [`gocache age`](#infraweave-lab-gocache-age) | sets every Go cache entry's time two hours back | no | no | no |
 | [`gocache pack`](#infraweave-lab-gocache-pack) | archives the Go cache entries a job used or wrote | no | no | no |
 | [`gocache unpack`](#infraweave-lab-gocache-unpack) | writes archived entries into a Go cache | no | no | no |
+| [`issue`](#infraweave-lab-issue) | opens or comments on the issue that tracks a scheduled job's failures | no | no | `gh`, for the issue |
 
 Every command exits 0 when it succeeds and 1 when it fails, after printing
 `infraweave-lab: <error>` to standard error; an unknown command, a missing
@@ -399,6 +467,13 @@ passed, so a skipped or undefined step fails it, and with `--features`
 only when every scenario came from the list.
 `run` prints `result.json` on standard output.
 
+On `vcs`, `run` runs the whole of [the vcs platform](#the-vcs-platform)'s
+run for `--provider`: the source contract and each feature file on a
+deployment of its own. `--tags` narrows every phase beside its
+`@lab:<provider>` tag, and `--features` and `--record-features` are
+refused, since the platform runs its three feature files and its coverage
+is the suite's entry of `main`'s baseline.
+
 | Flag | Setting | Meaning |
 |---|---|---|
 | `--platform` | `run.platform` | platform to run on instead of the suite's; any platform the Registry provides |
@@ -411,7 +486,8 @@ only when every scenario came from the list.
 | `--all` | `run.all` | the native suite with Go's test cache off and its tests shuffled, `-count=1 -shuffle=on`, as `make accept ALL=1` and `make gate` run it; a features suite, which always runs uncached, refuses it; never in CI |
 | `--fips` | `fips` | build with `GOFIPS140=certified` and run with `GODEBUG=fips140=only`, as `FIPS=1` |
 | `--root`, `--terraform`, `--docker` | `run.root`, `run.terraform`, `run.docker` | the `dockerservices` and `kubecluster` platforms' Terraform root, `test/terraform/dockerservices` by default, and executables |
-| `--vcs` | `run.vcs` | the VCS lab file whose vcs section the `vcs` platform adds to the manifest: the provider's public webhook URL, the listen address behind it, the hook journals, the provider's applied Terraform root and, for GitHub, the App's readiness and parked URL; required on `vcs` |
+| `--provider` | `run.provider` | the VCS provider a run on `vcs` reaches, as its `@lab:` tag names it: `github`, `gitlab`, `bitbucket-cloud`, `azure-devops` or `bitbucket-dc`; required on `vcs` |
+| `--summary` | `run.summary` | a file, such as `$GITHUB_STEP_SUMMARY`, to append the run's outcome to as one Markdown line: passed, failed with what failed, or skipped with why |
 
 The variables `run` sets for the acceptance suite (`INFRAWEAVE_ACCEPT_PARTITION`,
 `_TAGS`, `_FEATURES`, `_CUCUMBER`, `_OUT`, `_BINARY`, `INFRAWEAVE_LAB_MANIFEST`
@@ -453,14 +529,12 @@ fails `up`, and `run`, naming the check that last failed. Attach writes
 failed `up` keeps its diagnostics in `evidence/` and destroys what it
 applied. `containers`, which provisions nothing, is refused, and so is
 the `deployed` suite, whose server's public URL is a front that lives
-only as long as the `run` that serves it. On `vcs`,
-Preflight also reads the VCS lab file `--vcs` names, refusing one whose
-section a manifest would refuse, and admits the suite's optional
-providers, since the file names the one provider the run reaches.
+only as long as the `run` that serves it, and `vcs`, which deploys the
+Docker services once for each feature file as `run` runs it.
 
 Flags: `--directory` (`run.directory`, required), `--platform`
-(`run.platform`), and `--root`, `--terraform`, `--docker` and `--vcs` as
-for `run`.
+(`run.platform`), and `--root`, `--terraform` and `--docker` as for
+`run`.
 Use `up` to keep a deployment between runs while you work against it, and
 `down` when you are done.
 
@@ -494,7 +568,10 @@ copies the server's coverage out when the run's own process still holds
 the server, and afterwards removes the image labelled with the owner and
 reads its absence back. It writes and prints `cleanup.json`, and fails
 when anything the run owned remains, keeping the journal. Run again, it
-verifies absence again.
+verifies absence again. On a `vcs` run directory, whose journal names
+platform `vcs`, it resumes the run's own cleanup from `vcs.json`: each
+phase's deployment, the hooks, the root, the readback, the tunnel and the
+container, recording each in `cleanup.json`'s `phases` and `vcs`.
 
 Flags: `--directory` (`run.directory`, required), and `--root`,
 `--terraform` and `--docker` as for `run`, naming what `up` used. It reads
@@ -546,10 +623,10 @@ it is no setting.
 
 Runs a cloudflared quick tunnel, which needs no account, from a public
 `trycloudflare.com` URL to a local origin on the runner. The `vcs`
-platform's tunnel is its webhook path, so GitHub, Bitbucket Cloud and
-Azure DevOps can reach a run's ingress; a cloud platform's tunnel
-exposes the runner's Dex, which the cloud deployment trusts for
-onboarding. A session directory, readable by its owner alone, holds one
+platform opens its own tunnel in process, through the same package, as
+its webhook path, so GitHub, Bitbucket Cloud and Azure DevOps can reach a
+run's ingress; a cloud platform's tunnel exposes the runner's Dex, which
+the cloud deployment trusts for onboarding. A session directory, readable by its owner alone, holds one
 session's `session.json`, `ready.json`, `stop.json` and `result.json`.
 
 #### `infraweave-lab tunnel install`
@@ -602,15 +679,18 @@ Fails, naming the variable at fault, unless `LAB_GITHUB_APP_ID` and
 `LAB_GITHUB_APP_PRIVATE_KEY` hold a valid App key,
 `LAB_GITHUB_HOOK_READY` is that key's readiness and
 `LAB_GITHUB_HOOK_PARKED_URL` is a valid parked URL. No API call, no
-file. Run it before a GitHub lab run provisions anything.
+file. The `vcs` platform's github provider runs the same check in its
+preflight and then compares the App's live hook with the parked one; `app
+check` stays the local check an operator runs after setup.
 
 #### `infraweave-lab app restore`
 
 Restores the App hook of every cleanup journal in `--journal-directory`
 (`app.journal-directory`, the manifest's `vcs.hookJournals`) through the
 GitHub API, verifying every changed property, and fails naming each hook
-it cannot restore. A directory without journals needs no credential. Run
-it after a GitHub lab run that failed.
+it cannot restore. A directory without journals needs no credential. The
+`vcs` platform's Down restores the hooks of its run's journals itself;
+run it by hand for a run whose directory is gone.
 
 ### `infraweave-lab tls`
 
@@ -1140,6 +1220,17 @@ Go names an entry by its content's hash.
 |---|---|---|
 | `--directory` | `gocache.directory` | Go's build and test cache; required |
 
+### `infraweave-lab issue`
+
+Files a failed scheduled run: it comments on the open issue whose title
+is `--title` (`issue.title`) exactly, or opens one with that title. The
+text names the run's suite and provider, its commit, the Actions run and
+each phase that failed with the first line of its error, from the run's
+`--result` (`issue.result`); a result it cannot read still files the
+issue, naming why. It runs `gh`, which reads `GH_TOKEN` and `GH_REPO`.
+`vcs-lab.yml` runs it for a provider whose run failed, with the title
+`vcs-lab failed on <provider>`.
+
 ### Commands that do not exist
 
 - There is no `onboard` or `offboard` command: a platform that deploys
@@ -1185,7 +1276,8 @@ passwords are never settings.
 | `run.root` | `--root` | `INFRAWEAVE_LAB_RUN_ROOT` | `test/terraform/dockerservices` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
 | `run.terraform` | `--terraform` | `INFRAWEAVE_LAB_RUN_TERRAFORM` | `terraform` on the `PATH` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
 | `run.docker` | `--docker` | `INFRAWEAVE_LAB_RUN_DOCKER` | `docker` on the `PATH` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
-| `run.vcs` | `--vcs` | `INFRAWEAVE_LAB_RUN_VCS` | none; required on platform `vcs` | `run`, `up` |
+| `run.provider` | `--provider` | `INFRAWEAVE_LAB_RUN_PROVIDER` | none; required on platform `vcs` | `run` |
+| `run.summary` | `--summary` | `INFRAWEAVE_LAB_RUN_SUMMARY` | none | `run` |
 | `tunnel.destination` | `--destination` | `INFRAWEAVE_LAB_TUNNEL_DESTINATION` | required | `tunnel install` |
 | `tunnel.binary` | `--binary` | `INFRAWEAVE_LAB_TUNNEL_BINARY` | required | `tunnel run` |
 | `tunnel.origin` | `--origin` | `INFRAWEAVE_LAB_TUNNEL_ORIGIN` | required | `tunnel run` |
@@ -1230,6 +1322,8 @@ passwords are never settings.
 | `gocache.directory` | `--directory` | `INFRAWEAVE_LAB_GOCACHE_DIRECTORY` | required | `gocache age`, `pack`, `unpack` |
 | `gocache.since` | `--since` | `INFRAWEAVE_LAB_GOCACHE_SINCE` | required | `gocache pack` |
 | `gocache.output` | `--output`, `-o` | `INFRAWEAVE_LAB_GOCACHE_OUTPUT` | required | `gocache pack` |
+| `issue.title` | `--title` | `INFRAWEAVE_LAB_ISSUE_TITLE` | required | `issue` |
+| `issue.result` | `--result` | `INFRAWEAVE_LAB_ISSUE_RESULT` | required | `issue` |
 
 A file that keeps a local deployment's settings:
 
@@ -1280,8 +1374,9 @@ run's maps, coverage baseline and Go caches, and runs `maps check`.
 
 **Nightly.** Only what pull requests never run, each only when something
 it covers changed since its last pass: postgres-next, the newest tool
-releases, and the VCS providers, whose runs need the tunnel and, for
-GitHub, the App that `tunnel` and `app` manage.
+releases, and the VCS providers, one `run vcs --provider <provider>` each,
+whose coverage then replaces the `vcs` suite's entry of `main`'s
+baseline.
 
 **Weekly, before a release and on dispatch.** `run --stress` on the
 stress partitions, weekly and on dispatch with no approval; and,
@@ -1387,7 +1482,14 @@ it.
 
 **`TestE2E` fails, never skips.** A missing prerequisite fails an
 end-to-end run; only a provider the suite file lists under `optional`
-reports as skipped.
+reports as skipped, and a skip is never a pass.
+
+**A VCS provider is a package.** `--provider` and a suite file's
+`optional` name a provider as its `@lab:` tag's suffix (`bitbucket-dc`),
+and the platform maps it to its root's directory
+(`test/terraform/vcs/bitbucketdc`). Each provider runs its three feature
+files on three deployments, in the order sources, webhooks, feedback.
+Bitbucket Data Center is the only optional provider.
 
 **A watch ends cleanly.** An interrupt ends `progress` with exit 0, and
 nothing prints after it.
