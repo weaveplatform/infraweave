@@ -462,25 +462,33 @@ func (s *session) writeRecord(path string, record Record, failure error) error {
 }
 
 // check prints, per environment, the secrets the mapping expects that the
-// environment lacks, for the root named name or, when name is empty,
-// every root that writes secrets; it returns ErrMissing when any is.
+// environment lacks, then, per root, whether its state is in the state
+// bucket, for the root named name or, when name is empty, every root. It
+// returns ErrMissing when a secret or a state is missing. It reads the
+// bucket as the state profile, so it needs that profile even for a root
+// whose environment has no secrets to write.
 func (s *session) check(ctx context.Context, name string) error {
 	order, roots := s.mapping.Environments()
+	checked := s.mapping.Roots
 	if name != "" {
 		root, err := s.mapping.Lookup(name)
 		if err != nil {
 			return err
 		}
-		if root.Environment == "" {
-			return fmt.Errorf("%w: %s writes no secrets", ErrMapping, root.Name)
+		checked = []Root{root}
+		order, roots = nil, map[string][]Root{}
+		if root.Environment != "" {
+			order, roots = []string{root.Environment}, map[string][]Root{root.Environment: {root}}
 		}
-		order, roots = []string{root.Environment}, map[string][]Root{root.Environment: {root}}
-	}
-	secrets, err := s.github(ctx)
-	if err != nil {
-		return err
 	}
 	missingTotal := 0
+	var secrets Secrets
+	if len(order) > 0 {
+		var err error
+		if secrets, err = s.github(ctx); err != nil {
+			return err
+		}
+	}
 	for _, env := range order {
 		var expected []string
 		for _, r := range roots[env] {
@@ -512,6 +520,23 @@ func (s *session) check(ctx context.Context, name string) error {
 		} else {
 			_, _ = fmt.Fprintf(s.stdout, "%s: missing %s\n", env, strings.Join(missing, ", "))
 		}
+	}
+	state := s.mapping.State
+	backend, err := s.tools.AWS(ctx, state)
+	if err != nil {
+		return fmt.Errorf("check state: profile %s: %w", state.Profile, err)
+	}
+	for _, r := range checked {
+		ok, err := backend.Object(ctx, r.Key)
+		if err != nil {
+			return fmt.Errorf("check state of %s: profile %s: %w", r.Name, state.Profile, err)
+		}
+		if ok {
+			_, _ = fmt.Fprintf(s.stdout, "%s: applied\n", r.Name)
+			continue
+		}
+		_, _ = fmt.Fprintf(s.stdout, "%s: not applied (no state at %s)\n", r.Name, r.Key)
+		missingTotal++
 	}
 	if missingTotal > 0 {
 		return fmt.Errorf("%w: %d", ErrMissing, missingTotal)

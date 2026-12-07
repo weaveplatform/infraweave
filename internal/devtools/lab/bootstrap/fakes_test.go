@@ -183,7 +183,7 @@ type awsFake struct {
 
 func newAWSFake(t *testing.T) (*awsFake, string) {
 	t.Helper()
-	f := &awsFake{arn: operatorARN, bucket: http.StatusOK, objects: map[string]bool{"base/aws/terraform.tfstate": true}}
+	f := &awsFake{arn: operatorARN, bucket: http.StatusOK, objects: map[string]bool{"base/aws/terraform.tfstate": true, "fixture/aws/terraform.tfstate": true}}
 	r := chi.NewRouter()
 	r.Post("/", func(w http.ResponseWriter, req *http.Request) {
 		if req.ParseForm() != nil || req.Form.Get("Action") != "GetCallerIdentity" {
