@@ -151,7 +151,5 @@ branch rule is the only approval.
 
 ## Owning tickets
 
-- #1027: the `vcs` platform in Go, its provider registry, the optional
-  provider rule, the `TestE2E<Provider>Lab` names, and `vcs-lab.yml`
-  calling `infraweave-lab run vcs` with no shell or Python. The GitLab
-  leg is what remains open.
+- #1231 (STABILISE-01): the `vcs-lab gitlab` job green twice in a row,
+  its cleanup included.
