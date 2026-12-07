@@ -45,8 +45,9 @@ var (
 	// ErrNoState is returned for a prerequisite whose state is not in the
 	// bucket.
 	ErrNoState = errors.New("no state")
-	// ErrMissing is returned by check when an environment lacks a secret.
-	ErrMissing = errors.New("secrets missing")
+	// ErrMissing is returned by check when an environment lacks a secret or a
+	// root has no state.
+	ErrMissing = errors.New("secrets or states missing")
 )
 
 // Settings are bootstrap's settings, the bootstrap section of

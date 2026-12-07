@@ -13,7 +13,7 @@ import (
 func TestUnitCheckListsTheSecretsEachEnvironmentLacks(t *testing.T) {
 	h := newHarness(t)
 	err := h.run(t, "", "--check")
-	if !errors.Is(err, bootstrap.ErrMissing) || !strings.Contains(err.Error(), "secrets missing: 2") {
+	if !errors.Is(err, bootstrap.ErrMissing) || !strings.Contains(err.Error(), "secrets or states missing: 2") {
 		t.Fatalf("check = %v, want 2 missing", err)
 	}
 	if want := "fixture-cloud: missing FIXTURE_BUCKET, FIXTURE_WRITER_ROLE\nbase/aws: applied\nfixture/aws: applied\n"; h.stdout.String() != want {
@@ -82,7 +82,7 @@ func TestUnitCheckReportsARootWhoseStateIsMissing(t *testing.T) {
 	}
 	delete(h.aws.objects, "base/aws/terraform.tfstate")
 	err := h.run(t, "", "--check")
-	if !errors.Is(err, bootstrap.ErrMissing) || !strings.Contains(err.Error(), "secrets missing: 1") {
+	if !errors.Is(err, bootstrap.ErrMissing) || !strings.Contains(err.Error(), "secrets or states missing: 1") {
 		t.Fatalf("check = %v, want 1 missing", err)
 	}
 	want := "fixture-cloud: all 3 secrets present\n" +
