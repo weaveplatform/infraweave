@@ -139,7 +139,7 @@ func (p Provider) Start(ctx context.Context, h vcsplatform.Host) error {
 		return err
 	}
 	err = vcsplatform.Poll(ctx, h, readyBound, readyInterval, "GitLab's sign-in page answered 200", func(ctx context.Context) (bool, string, error) {
-		r := vcsplatform.Request{Method: http.MethodGet, URL: p.host() + "/users/sign_in"}
+		r := vcsplatform.Request{Method: http.MethodGet, URL: p.host() + "/users/sign_in", Accept: "text/html"}
 		status, err := vcsplatform.Call(ctx, th, r)
 		if err != nil {
 			return false, err.Error(), nil

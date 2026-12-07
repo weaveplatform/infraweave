@@ -60,6 +60,10 @@ type Request struct {
 	Authorize func(*http.Request)
 	// Decode, when set, receives a 200's body as JSON.
 	Decode any
+	// Accept is the media type asked for; empty is application/json.
+	// A page that serves HTML alone, such as GitLab's sign-in page,
+	// answers a request for JSON 404.
+	Accept string
 }
 
 // Call makes r through h's client and returns the status of the final
@@ -96,7 +100,11 @@ func call(ctx context.Context, h Host, r Request) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("%w: %s %s: %w", ErrAPI, r.Method, redactQuery(r.URL), err)
 	}
-	req.Header.Set("Accept", "application/json")
+	accept := r.Accept
+	if accept == "" {
+		accept = "application/json"
+	}
+	req.Header.Set("Accept", accept)
 	if r.Authorize != nil {
 		r.Authorize(req)
 	}

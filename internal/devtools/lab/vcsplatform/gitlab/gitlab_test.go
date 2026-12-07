@@ -33,7 +33,13 @@ func project(r *http.Request) string {
 
 func newFake() *fake {
 	f := &fake{router: chi.NewRouter()}
-	f.router.Get("/users/sign_in", func(w http.ResponseWriter, _ *http.Request) {
+	// Rails serves the sign-in page as HTML alone: a request for JSON is
+	// 404, however ready GitLab is.
+	f.router.Get("/users/sign_in", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Accept") != "text/html" {
+			http.NotFound(w, r)
+			return
+		}
 		if f.starting > 0 {
 			f.starting--
 			w.WriteHeader(http.StatusFound)
