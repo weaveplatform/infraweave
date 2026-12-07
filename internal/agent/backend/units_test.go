@@ -390,12 +390,12 @@ func TestUnitBackendUnitsRelative(t *testing.T) {
 		"infra/a/terragrunt.hcl": "include {\n  path = find_in_parent_folders(\"root.hcl\")\n}\n",
 		"infra/b/terragrunt.hcl": "include {\n  path = \"/etc/root.hcl\"\n}\n",
 	})
-	t.Chdir(ws)
+	backend.SetWorkingDirectory(t, ws)
 	if _, err := backend.Configure(".", "infra", terragrunt()); !errors.Is(err,
 		backend.ErrOwnBackend) || !strings.Contains(err.Error(), "remote_state in ../root.hcl") {
 		t.Errorf("a relative include: %v", err)
 	}
-	if err := os.WriteFile("root.hcl", nil, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(ws, "root.hcl"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := backend.Configure(".", "infra", terragrunt()); err == nil ||
