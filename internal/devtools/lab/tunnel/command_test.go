@@ -81,14 +81,58 @@ func TestUnitTunnelURLWaitsForTheTunnelToOpen(t *testing.T) {
 	}
 }
 
-func TestUnitTunnelURLFailsNamingTheBoundWhenTheTunnelDoesNotOpen(t *testing.T) {
+func TestUnitTunnelURLFailsNamingHowCloudflaredEndedBeforeItOpened(t *testing.T) {
 	dir := t.TempDir()
 	if err := Run(t.Context(), tunnelFixture(t.Context(), "invalid", ""), dir); !errors.Is(err, ErrTunnel) {
 		t.Fatalf("Run of a tunnel that never opens = %v", err)
 	}
 	_, err := execute(t, nil, "url", "--session-directory", dir)
-	if !errors.Is(err, ErrTunnel) || !strings.Contains(err.Error(), "did not open within its 45s bound") {
+	if !errors.Is(err, ErrUnopened) || !strings.Contains(err.Error(), "cloudflared ended exit status 0 before it printed") ||
+		strings.Contains(err.Error(), "private-native-error") {
 		t.Errorf("tunnel url = %v", err)
+	}
+}
+
+func TestUnitTunnelURLFailsNamingTheBoundWhenTheTunnelDoesNotOpen(t *testing.T) {
+	dir := t.TempDir()
+	id := strings.Repeat("c", 32)
+	for name, value := range map[string]any{"session.json": tunnelSession{ID: id}, "result.json": tunnelResult{ID: id}} {
+		if err := writePrivateJSON(filepath.Join(dir, name), value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := execute(t, nil, "url", "--session-directory", dir)
+	if !errors.Is(err, ErrUnopened) || !strings.Contains(err.Error(), "did not open within its 45s bound") {
+		t.Errorf("tunnel url = %v", err)
+	}
+}
+
+// A session that ended leaves its directory to a new one once Reset;
+// one without a result may still run, and keeps it.
+func TestUnitResetClearsOnlyAnEndedSession(t *testing.T) {
+	dir := t.TempDir()
+	if err := Run(t.Context(), tunnelFixture(t.Context(), "invalid", ""), dir); !errors.Is(err, ErrTunnel) {
+		t.Fatalf("Run of a tunnel that never opens = %v", err)
+	}
+	if err := Reset(dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range sessionFiles {
+		if _, err := os.Lstat(filepath.Join(dir, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s survived the reset", name)
+		}
+	}
+	if err := Run(t.Context(), tunnelFixture(t.Context(), "invalid", ""), dir); !errors.Is(err, ErrTunnel) {
+		t.Fatalf("a second Run = %v", err)
+	}
+	if _, err := URL(t.Context(), dir, 0); !errors.Is(err, ErrUnopened) {
+		t.Errorf("the second session = %v", err)
+	}
+	if err := Reset(readySession(t)); !errors.Is(err, ErrTunnel) {
+		t.Errorf("Reset of a session without a result = %v", err)
+	}
+	if err := Reset(t.TempDir()); !errors.Is(err, ErrTunnel) {
+		t.Errorf("Reset of no session = %v", err)
 	}
 }
 

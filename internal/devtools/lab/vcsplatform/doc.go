@@ -22,8 +22,9 @@
 // Docker services, then the run's hooks (an App's restored from the hook
 // journals, a repository hook a failed scenario left detached by applying
 // the root without one), the root destroyed once its state names the
-// owner, the provider's readback of repositories and hooks, which deletes
-// and reports what is left, the tunnel and the container. It reads the
+// owner, the provider's readback of repositories and hooks, which waits
+// for a repository the provider still answers for after its delete, then
+// deletes and reports what is left, the tunnel and the container. It reads the
 // run from vcs.json and deployment.json, so a cleanup in another process
 // resumes where a run stopped.
 //

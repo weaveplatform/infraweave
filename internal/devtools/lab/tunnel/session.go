@@ -30,6 +30,7 @@ type (
 		Ready     bool   `json:"ready"`
 		Requested bool   `json:"requested"`
 		Success   bool   `json:"success"`
+		Exited    string `json:"exited,omitempty"`
 	}
 )
 
@@ -126,7 +127,7 @@ func Run(ctx context.Context, command *exec.Cmd, directory string) error {
 	out := runTunnel(ctx, command, filepath.Join(directory, "ready.json"), session.ID, stop)
 	cancel()
 	<-monitorDone
-	result := tunnelResult{ID: session.ID, Ready: out.Ready, Requested: out.Requested, Success: out.Requested && out.Err == nil}
+	result := tunnelResult{ID: session.ID, Ready: out.Ready, Requested: out.Requested, Success: out.Requested && out.Err == nil, Exited: out.Exited}
 	if err := writePrivateJSON(filepath.Join(directory, "result.json"), result); err != nil {
 		return err
 	}
@@ -163,9 +164,9 @@ const DefaultWait = OpenBound + 15*time.Second
 
 // URL waits up to wait for the session in directory to open and returns its
 // URL; a wait of 0 checks once. A session that ends without opening is
-// ErrTunnel naming its OpenBound, one still unopened when wait ends is
-// ErrTunnel naming wait, and one that opened and then ended is ErrTunnel
-// saying so.
+// ErrUnopened, naming how cloudflared ended or its OpenBound; one still
+// unopened when wait ends is ErrTunnel naming wait, and one that opened
+// and then ended is ErrTunnel saying so.
 func URL(ctx context.Context, directory string, wait time.Duration) (string, error) {
 	if wait < 0 {
 		return "", fmt.Errorf("%w: the wait %s is negative", ErrTunnel, wait)
@@ -182,8 +183,12 @@ func URL(ctx context.Context, directory string, wait time.Duration) (string, err
 		switch err := readPrivateJSON(filepath.Join(directory, "result.json"), &result); {
 		case err == nil && result.Ready:
 			return "", fmt.Errorf("%w: the tunnel opened and then ended", ErrTunnel)
+		case err == nil && result.Requested:
+			return "", fmt.Errorf("%w: %w: it was stopped first", ErrTunnel, ErrUnopened)
+		case err == nil && result.Exited != "":
+			return "", fmt.Errorf("%w: %w: cloudflared ended %s before it printed the tunnel's URL", ErrTunnel, ErrUnopened, result.Exited)
 		case err == nil:
-			return "", fmt.Errorf("%w: the tunnel did not open within its %s bound", ErrTunnel, OpenBound)
+			return "", fmt.Errorf("%w: %w within its %s bound", ErrTunnel, ErrUnopened, OpenBound)
 		case !errors.Is(err, os.ErrNotExist):
 			return "", ErrTunnel
 		}
@@ -193,6 +198,28 @@ func URL(ctx context.Context, directory string, wait time.Duration) (string, err
 		case <-tick.C:
 		}
 	}
+}
+
+// sessionFiles are the files of a session in its directory, its result
+// last, so that a Reset cut short still leaves an ended session.
+var sessionFiles = []string{"session.json", "ready.json", "stop.json", "cloudflared-config.yml", "result.json"}
+
+// Reset removes the files of the session in directory once it has ended,
+// so that a new session can run there. A session without a result, which
+// may still be running, is refused.
+func Reset(directory string) error {
+	var session tunnelSession
+	var result tunnelResult
+	if readPrivateJSON(filepath.Join(directory, "session.json"), &session) != nil ||
+		readPrivateJSON(filepath.Join(directory, "result.json"), &result) != nil || result.ID != session.ID {
+		return fmt.Errorf("%w: no ended session to reset", ErrTunnel)
+	}
+	for _, name := range sessionFiles {
+		if err := os.Remove(filepath.Join(directory, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("%w: reset the session: %w", ErrTunnel, err)
+		}
+	}
+	return nil
 }
 
 // Stop requests an owned stop and waits for its terminal receipt. An

@@ -149,7 +149,7 @@ func (Provider) Sweep(ctx context.Context, h vcsplatform.Host) ([]string, error)
 // finds.
 func (Provider) Remaining(ctx context.Context, h vcsplatform.Host, rb vcsplatform.Readback) (vcsplatform.Remaining, error) {
 	ids := map[string]string{}
-	out, err := vcsplatform.ReadBack(ctx, rb, func(ctx context.Context, name string) (bool, error) {
+	out, err := vcsplatform.ReadBack(ctx, h, rb, func(ctx context.Context, name string) (bool, error) {
 		var repo repository
 		r := vcsplatform.Request{Method: http.MethodGet, URL: git(h) + "/repositories/" + url.PathEscape(name) + "?" + version, Authorize: auth(h), Decode: &repo}
 		status, err := vcsplatform.Call(ctx, h, r)
