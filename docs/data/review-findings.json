@@ -11252,7 +11252,7 @@
         {
           "file": "docs/implementation/repo-layout.md",
           "present": [
-            "contract suite: TestAcc on RustFS, fake-gcs-server and Azurite"
+            "contract tests: TestAcc on RustFS, fake-gcs-server and Azurite"
           ],
           "absent": [
             "MinIO",

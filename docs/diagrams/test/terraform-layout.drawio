@@ -1,19 +1,19 @@
 <mxfile host="localhost">
-  <diagram id="test-terraform-layout" name="Test Terraform layout">
-    <mxGraphModel dx="1598" dy="843" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1560" pageHeight="880" background="#161823" math="0" shadow="0" adaptiveColors="none">
+  <diagram id="terraform-layout" name="Test Terraform layout">
+    <mxGraphModel dx="2816" dy="1682" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1560" pageHeight="880" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="test/terraform: dockerservices, vcs and the cloud tree" vertex="1">
+        <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="test/terraform: local-docker-services, hosted-vcs-providers and the cloud tree" vertex="1">
           <mxGeometry height="24" width="1500" x="30" y="24" as="geometry" />
         </mxCell>
-        <mxCell id="sub" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="dockerservices/ holds the Docker services root, vcs/ the VCS provider roots, and cloud/ the cloud roots, with one directory per cloud below each. infraweave-lab applies and destroys every per-run root; suites are defined in test/lab/suites. state/aws and the AWS Organization live in the management account; landing-zone creates the dedicated account of a cloud, and every other cloud root applies into it. Every cloud root keeps its state in one remote, versioned, locked bucket, a run&#39;s roots under runs/." vertex="1">
+        <mxCell id="sub" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="local-docker-services/ holds the Docker services root, hosted-vcs-providers/ the version control provider roots, and cloud/ the cloud roots, with one directory per cloud below each role. infraweave-lab applies and destroys every per-run root; capability profiles are defined in test/lab/hosting-environments. state/aws and the AWS Organization live in the management account; landing-zone creates the dedicated account of a cloud, and every other cloud root applies into it. Every cloud root keeps its state in one remote, versioned, locked bucket, a run&#39;s roots under runs/&amp;lt;owner&amp;gt;/." vertex="1">
           <mxGeometry height="32" width="1500" x="30" y="52" as="geometry" />
         </mxCell>
         <mxCell id="lab" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#3b82f6;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="550" width="340" x="30" y="130" as="geometry" />
         </mxCell>
-        <mxCell id="lab-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3b82f6;align=center;verticalAlign=middle;spacing=2;" value="dockerservices/" vertex="1">
+        <mxCell id="lab-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3b82f6;align=center;verticalAlign=middle;spacing=2;" value="local-docker-services/" vertex="1">
           <mxGeometry height="22" width="230" x="85" y="119" as="geometry" />
         </mxCell>
         <mxCell id="lab-p" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#3b82f6;strokeWidth=1.5;" value="" vertex="1">
@@ -22,10 +22,10 @@
         <mxCell id="lab-p-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtZmlsZS1jb2RlIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiMzYjgyZjYiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNMTAgMTIuNSA4IDE1bDIgMi41IiAvPgogIDxwYXRoIGQ9Im0xNCAxMi41IDIgMi41LTIgMi41IiAvPgogIDxwYXRoIGQ9Ik0xNCAydjRhMiAyIDAgMCAwIDIgMmg0IiAvPgogIDxwYXRoIGQ9Ik0xNSAySDZhMiAyIDAgMCAwLTIgMnYxNmEyIDIgMCAwIDAgMiAyaDEyYTIgMiAwIDAgMCAyLTJWN3oiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="28" width="28" x="101" y="189" as="geometry" />
         </mxCell>
-        <mxCell id="lab-p-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="dockerservices" vertex="1">
+        <mxCell id="lab-p-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="local-docker-services" vertex="1">
           <mxGeometry height="22" width="106" x="62" y="239" as="geometry" />
         </mxCell>
-        <mxCell id="lab-p-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="PostgreSQL, RustFS and TLS Gitea · Dex and the PR&#39;s -cover server container for the deployed suite · k3s when kubernetes_enabled · local state" vertex="1">
+        <mxCell id="lab-p-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="PostgreSQL, RustFS and TLS Gitea · Dex and the PR&#39;s -cover server container for deployed-server-journeys · k3s when kubernetes_enabled · local state" vertex="1">
           <mxGeometry height="84" width="150" x="40" y="267" as="geometry" />
         </mxCell>
         <mxCell id="lab-b" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;" value="" vertex="1">
@@ -34,10 +34,10 @@
         <mxCell id="lab-b-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtZm9sZGVyIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiM2NDc0OGIiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNMjAgMjBhMiAyIDAgMCAwIDItMlY4YTIgMiAwIDAgMC0yLTJoLTcuOWEyIDIgMCAwIDEtMS42OS0uOUw5LjYgMy45QTIgMiAwIDAgMCA3LjkzIDNINGEyIDIgMCAwIDAtMiAydjEzYTIgMiAwIDAgMCAyIDJaIiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="28" width="28" x="271" y="189" as="geometry" />
         </mxCell>
-        <mxCell id="lab-b-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="test/lab/suites" vertex="1">
+        <mxCell id="lab-b-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="test/lab/hosting-environments" vertex="1">
           <mxGeometry height="22" width="102" x="234" y="239" as="geometry" />
         </mxCell>
-        <mxCell id="lab-b-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="suite definitions outside test/terraform: kind, target, partition, tags, features, platform, roots, clouds, hostCloud, bounds, optional" vertex="1">
+        <mxCell id="lab-b-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="capability profile files and environment.yaml, not under test/terraform: terraformRoots, workerPoolClouds, bounds" vertex="1">
           <mxGeometry height="70" width="150" x="210" y="267" as="geometry" />
         </mxCell>
         <mxCell id="lab-ctl" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;" value="" vertex="1">
@@ -58,16 +58,16 @@
         <mxCell id="lab-cl-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtdGVybWluYWwiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzY0NzQ4YiIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxwb2x5bGluZSBwb2ludHM9IjQgMTcgMTAgMTEgNCA1IiAvPgogIDxsaW5lIHgxPSIxMiIgeDI9IjIwIiB5MT0iMTkiIHkyPSIxOSIgLz4KPC9zdmc+Cg==;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="28" width="28" x="271" y="389" as="geometry" />
         </mxCell>
-        <mxCell id="lab-cl-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="cloudplatform" vertex="1">
+        <mxCell id="lab-cl-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="managedcloudplatform" vertex="1">
           <mxGeometry height="22" width="96" x="237" y="439" as="geometry" />
         </mxCell>
-        <mxCell id="lab-cl-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="infraweave-lab&#39;s cloud platform: applies the cloud/ roots of a cloud suite and destroys them in reverse" vertex="1">
+        <mxCell id="lab-cl-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="infraweave-lab&#39;s managed-cloud-platform package: applies the cloud/ roots of a hosting environment run and destroys them in reverse" vertex="1">
           <mxGeometry height="70" width="150" x="210" y="467" as="geometry" />
         </mxCell>
         <mxCell id="vcs" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#3b82f6;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="550" width="200" x="400" y="130" as="geometry" />
         </mxCell>
-        <mxCell id="vcs-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3b82f6;align=center;verticalAlign=middle;spacing=2;" value="vcs/ · VCS provider roots" vertex="1">
+        <mxCell id="vcs-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3b82f6;align=center;verticalAlign=middle;spacing=2;" value="hosted-vcs-providers/" vertex="1">
           <mxGeometry height="22" width="165" x="417.5" y="119" as="geometry" />
         </mxCell>
         <mxCell id="vcs-p" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#3b82f6;strokeWidth=1.5;" value="" vertex="1">
@@ -76,16 +76,16 @@
         <mxCell id="vcs-p-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtZmlsZS1jb2RlIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiMzYjgyZjYiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNMTAgMTIuNSA4IDE1bDIgMi41IiAvPgogIDxwYXRoIGQ9Im0xNCAxMi41IDIgMi41LTIgMi41IiAvPgogIDxwYXRoIGQ9Ik0xNCAydjRhMiAyIDAgMCAwIDIgMmg0IiAvPgogIDxwYXRoIGQ9Ik0xNSAySDZhMiAyIDAgMCAwLTIgMnYxNmEyIDIgMCAwIDAgMiAyaDEyYTIgMiAwIDAgMCAyLTJWN3oiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="28" width="28" x="486" y="189" as="geometry" />
         </mxCell>
-        <mxCell id="vcs-p-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="vcs/&amp;lt;provider&amp;gt;" vertex="1">
+        <mxCell id="vcs-p-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="&amp;lt;provider&amp;gt;/" vertex="1">
           <mxGeometry height="22" width="106" x="447" y="239" as="geometry" />
         </mxCell>
-        <mxCell id="vcs-p-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="github, gitlab, bitbucketcloud, bitbucketdc, azuredevops" vertex="1">
+        <mxCell id="vcs-p-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="github, gitlab, bitbucket-cloud, bitbucket-data-center, azure-devops · github-run-sources" vertex="1">
           <mxGeometry height="56" width="170" x="415" y="267" as="geometry" />
         </mxCell>
         <mxCell id="plat" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#3b82f6;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="550" width="900" x="630" y="130" as="geometry" />
         </mxCell>
-        <mxCell id="plat-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3b82f6;align=center;verticalAlign=middle;spacing=2;" value="cloud/ · one directory per cloud: aws, azure, google" vertex="1">
+        <mxCell id="plat-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3b82f6;align=center;verticalAlign=middle;spacing=2;" value="cloud/ · one directory per cloud: aws, azure, gcp" vertex="1">
           <mxGeometry height="22" width="358" x="901" y="119" as="geometry" />
         </mxCell>
         <mxCell id="once" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#64748b;strokeWidth=1.2;dashed=1;" value="" vertex="1">
@@ -103,7 +103,7 @@
         <mxCell id="lz-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="landing-zone/&amp;lt;cloud&amp;gt;" vertex="1">
           <mxGeometry height="22" width="143" x="688.5" y="409" as="geometry" />
         </mxCell>
-        <mxCell id="lz-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="the dedicated AWS account in the Organization, Azure subscription or Google project" vertex="1">
+        <mxCell id="lz-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="the dedicated AWS account in the Organization, Azure subscription or Google Cloud project" vertex="1">
           <mxGeometry height="56" width="180" x="670" y="437" as="geometry" />
         </mxCell>
         <mxCell id="wid" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#3b82f6;strokeWidth=1.5;dashed=1;" value="" vertex="1">
@@ -115,7 +115,7 @@
         <mxCell id="wid-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="workers-identity/&amp;lt;cloud&amp;gt;" vertex="1">
           <mxGeometry height="22" width="167" x="896.5" y="259" as="geometry" />
         </mxCell>
-        <mxCell id="wid-c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="CI identity and, on AWS, the run-state role, trusted from workers-cloud · outputs are WORKERS_* secrets" vertex="1">
+        <mxCell id="wid-c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="CI identity and, on AWS, the run-state role, trusted from managed-cloud-platform · outputs are WORKERS_* secrets" vertex="1">
           <mxGeometry height="56" width="180" x="890" y="287" as="geometry" />
         </mxCell>
         <mxCell id="os" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#3b82f6;strokeWidth=1.5;dashed=1;" value="" vertex="1">
@@ -139,7 +139,7 @@
         <mxCell id="kek-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="kek/&amp;lt;cloud&amp;gt;" vertex="1">
           <mxGeometry height="22" width="87" x="936.5" y="559" as="geometry" />
         </mxCell>
-        <mxCell id="kek-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="AWS KMS: signing and federation keys, no kek · Azure Key Vault, Google Cloud KMS: a kek, a signing key and federation keys" vertex="1">
+        <mxCell id="kek-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="AWS KMS, Azure Key Vault, Google Cloud KMS: a key-encryption key, a signing key and federation keys · a CI identity" vertex="1">
           <mxGeometry height="56" width="180" x="890" y="587" as="geometry" />
         </mxCell>
         <mxCell id="perrun" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#3b82f6;strokeWidth=1.2;" value="" vertex="1">
@@ -157,7 +157,7 @@
         <mxCell id="pc-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="&amp;lt;cloud&amp;gt;" vertex="1">
           <mxGeometry height="22" width="63" x="1178.5" y="409" as="geometry" />
         </mxCell>
-        <mxCell id="pc-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="the platform scenario: TLS ingress, two server replicas, PostgreSQL, object store and keys · the deployed target of the cloud suites" vertex="1">
+        <mxCell id="pc-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="the hosting deployment: TLS ingress, two server replicas, PostgreSQL, object store and keys · the deployed target of the run&#39;s capability profiles" vertex="1">
           <mxGeometry height="84" width="170" x="1125" y="437" as="geometry" />
         </mxCell>
         <mxCell id="pw" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#3b82f6;strokeWidth=1.5;" value="" vertex="1">
@@ -190,10 +190,10 @@
         <mxCell id="fed-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtYm94ZXMiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzNiODJmNiIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxwYXRoIGQ9Ik0yLjk3IDEyLjkyQTIgMiAwIDAgMCAyIDE0LjYzdjMuMjRhMiAyIDAgMCAwIC45NyAxLjcxbDMgMS44YTIgMiAwIDAgMCAyLjA2IDBMMTIgMTl2LTUuNWwtNS0zLTQuMDMgMi40MloiIC8+CiAgPHBhdGggZD0ibTcgMTYuNS00Ljc0LTIuODUiIC8+CiAgPHBhdGggZD0ibTcgMTYuNSA1LTMiIC8+CiAgPHBhdGggZD0iTTcgMTYuNXY1LjE3IiAvPgogIDxwYXRoIGQ9Ik0xMiAxMy41VjE5bDMuOTcgMi4zOGEyIDIgMCAwIDAgMi4wNiAwbDMtMS44YTIgMiAwIDAgMCAuOTctMS43MXYtMy4yNGEyIDIgMCAwIDAtLjk3LTEuNzFMMTcgMTAuNWwtNSAzWiIgLz4KICA8cGF0aCBkPSJtMTcgMTYuNS01LTMiIC8+CiAgPHBhdGggZD0ibTE3IDE2LjUgNC43NC0yLjg1IiAvPgogIDxwYXRoIGQ9Ik0xNyAxNi41djUuMTciIC8+CiAgPHBhdGggZD0iTTcuOTcgNC40MkEyIDIgMCAwIDAgNyA2LjEzdjQuMzdsNSAzIDUtM1Y2LjEzYTIgMiAwIDAgMC0uOTctMS43MWwtMy0xLjhhMiAyIDAgMCAwLTIuMDYgMGwtMyAxLjhaIiAvPgogIDxwYXRoIGQ9Ik0xMiA4IDcuMjYgNS4xNSIgLz4KICA8cGF0aCBkPSJtMTIgOCA0Ljc0LTIuODUiIC8+CiAgPHBhdGggZD0iTTEyIDEzLjVWOCIgLz4KPC9zdmc+Cg==;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="28" width="28" x="1396" y="514" as="geometry" />
         </mxCell>
-        <mxCell id="fed-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="federation/&amp;lt;cloud&amp;gt;" vertex="1">
+        <mxCell id="fed-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="credential-federation/&amp;lt;cloud&amp;gt;" vertex="1">
           <mxGeometry height="22" width="132" x="1344" y="564" as="geometry" />
         </mxCell>
-        <mxCell id="fed-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="relying parties of the federation suites: roles, trust, one value per role" vertex="1">
+        <mxCell id="fed-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="relying parties of cloud-credential-federation: roles, trust, one value per role" vertex="1">
           <mxGeometry height="56" width="170" x="1325" y="592" as="geometry" />
         </mxCell>
         <mxCell id="pc-pw" edge="1" parent="1" source="pc" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="pw" value="platform.public_url&lt;br&gt;→ server.endpoint">
@@ -220,13 +220,13 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="cap0" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;dockerservices/ and vcs/&lt;/b&gt;&lt;br&gt;The Docker services run on the developer machine or GitHub runner. The vcs platform adds the providers beside a fresh dockerservices root: GitLab CE and Bitbucket DC as containers on the runner; GitHub, Bitbucket Cloud and Azure DevOps hosted. Neither root applies into a cloud account. Cloud deployments onboard through the runner&#39;s Dex over the run&#39;s cloudflared tunnel; no cloud root runs Dex." vertex="1">
+        <mxCell id="cap0" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;local-docker-services/ and hosted-vcs-providers/&lt;/b&gt;&lt;br&gt;The Docker services run on the developer machine or GitHub runner. hosted-vcs-providers adds the providers beside a fresh local-docker-services root: GitLab CE and Bitbucket DC as containers on the runner; GitHub, Bitbucket Cloud and Azure DevOps hosted. Neither root applies into a cloud account. Cloud deployments onboard through the runner&#39;s Dex over the run&#39;s cloudflared tunnel; no cloud root runs Dex." vertex="1">
           <mxGeometry height="100" width="489.333" x="30" y="710" as="geometry" />
         </mxCell>
-        <mxCell id="cap1" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Once&lt;/b&gt;&lt;br&gt;A maintainer runs infraweave-lab bootstrap: state/aws on a local backend, then migrated into its bucket; landing-zone; dns/azure and dns/google, then dns/aws; workers-identity, objectstore and kek in the account landing-zone creates; then state/aws again with the run-state role&#39;s ARN. landing-zone and dns outputs become the next roots&#39; variables; workers-identity, objectstore and kek outputs become environment secrets." vertex="1">
+        <mxCell id="cap1" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Once&lt;/b&gt;&lt;br&gt;A maintainer runs infraweave-lab bootstrap: state/aws on a local backend, then migrated into its bucket; landing-zone; dns/azure and dns/gcp, then dns/aws; workers-identity, objectstore, kek, budget-alerts and reaper-identity in the account landing-zone creates; then state/aws again with the run-state role&#39;s ARN. landing-zone and dns outputs become the next roots&#39; variables; workers-identity, objectstore and kek outputs become environment secrets." vertex="1">
           <mxGeometry height="100" width="489.333" x="535.333" y="710" as="geometry" />
         </mxCell>
-        <mxCell id="cap2" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Per run&lt;/b&gt;&lt;br&gt;In the dedicated accounts, infraweave-lab&#39;s cloud platform applies &amp;lt;cloud&amp;gt; for the platform cloud, then workers/&amp;lt;cloud&amp;gt; for each worker cloud and federation/&amp;lt;cloud&amp;gt; for a federation suite, and destroys them in reverse. The platform&#39;s platform.public_url becomes the deployment stage&#39;s server.endpoint, where workers attach; the deployment manifest hands it to the deployed scenarios." vertex="1">
+        <mxCell id="cap2" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Per run&lt;/b&gt;&lt;br&gt;In the dedicated accounts, infraweave-lab applies &amp;lt;cloud&amp;gt; for the hosting environment, then workers/&amp;lt;cloud&amp;gt; for each worker pool cloud and credential-federation/&amp;lt;cloud&amp;gt; for cloud-credential-federation, and destroys them in reverse. The hosting deployment&#39;s platform.public_url becomes the deployment stage&#39;s server.endpoint, where workers attach; the deployment manifest hands it to the gherkin feature scenarios." vertex="1">
           <mxGeometry height="100" width="489.333" x="1040.67" y="710" as="geometry" />
         </mxCell>
         <mxCell id="pc-fed" edge="1" parent="1" source="pc" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.75;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="fed" value="issuer">
@@ -246,7 +246,7 @@
         <mxCell id="lg1" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#64748b;" value="" vertex="1">
           <mxGeometry height="14" width="16" x="290" y="845" as="geometry" />
         </mxCell>
-        <mxCell id="lg1t" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="Tooling, suites or directory" vertex="1">
+        <mxCell id="lg1t" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="Tooling, files or directory" vertex="1">
           <mxGeometry height="16" width="166" x="314" y="845" as="geometry" />
         </mxCell>
         <mxCell id="lg2" edge="1" parent="1" style="endArrow=block;endFill=1;endSize=5;strokeColor=#f5b13d;strokeWidth=1.6;" value="">
@@ -276,7 +276,7 @@
         <mxCell id="dns-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="dns/&amp;lt;cloud&amp;gt;" vertex="1">
           <mxGeometry height="22" width="86" x="717" y="576" as="geometry" />
         </mxCell>
-        <mxCell id="dns-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="dns/aws: the parent zone, delegating azure. and gcp. to dns/azure and dns/google · ingress records and certificate validation" vertex="1">
+        <mxCell id="dns-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="dns/aws: the parent zone, delegating azure. and gcp. to dns/azure and dns/gcp · ingress records and certificate validation" vertex="1">
           <mxGeometry height="50" width="180" x="670" y="604" as="geometry" />
         </mxCell>
         <mxCell id="lz-dns" edge="1" parent="1" source="lz" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#64748b;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;dashed=1;dashPattern=2 3;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="dns" value="">

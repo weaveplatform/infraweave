@@ -1,31 +1,31 @@
 <mxfile host="localhost">
-  <diagram id="lab-platform-kubernetes" name="dockerservices and kubecluster">
-    <mxGraphModel dx="1732" dy="913" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1660" pageHeight="925" background="#161823" math="0" shadow="0" adaptiveColors="none">
+  <diagram id="kubernetes-worker-execution" name="kubernetes-worker-execution on local-k3s-cluster">
+    <mxGraphModel dx="2816" dy="1682" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1660" pageHeight="925" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="dockerservices and kubecluster platforms on one runner" vertex="1">
+        <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="local-docker-services and local-k3s-cluster on one runner" vertex="1">
           <mxGeometry height="24" width="1600" x="30" y="24" as="geometry" />
         </mxCell>
-        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="One Terraform root, test/terraform/dockerservices, creates the Docker services under one owner. The Go harness, not Terraform, starts the infraweave servers, launchers and worker controllers as host processes. Every container publishes only to a random 127.0.0.1 port. The kubernetes suite adds k3s, whose run Pods reach the servers through the scenario&#39;s HTTPS front." vertex="1">
+        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="One Terraform root, test/terraform/local-docker-services, creates the Docker services under one owner. The Go harness, not Terraform, starts the infraweave servers, launchers and worker controllers as host processes. Every container publishes only to a random 127.0.0.1 port. kubernetes-worker-execution adds k3s, whose run Pods reach the servers through the gherkin feature scenario&#39;s HTTPS front." vertex="1">
           <mxGeometry height="32" width="1600" x="30" y="52" as="geometry" />
         </mxCell>
         <mxCell id="ctl" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#64748b;strokeWidth=1.2;dashed=1;" value="" vertex="1">
           <mxGeometry height="730" width="320" x="30" y="130" as="geometry" />
         </mxCell>
-        <mxCell id="ctl-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#64748b;align=center;verticalAlign=middle;spacing=2;" value="infraweave-lab run kubernetes · one suite" vertex="1">
+        <mxCell id="ctl-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#64748b;align=center;verticalAlign=middle;spacing=2;" value="kubernetes-worker-execution · local-machine" vertex="1">
           <mxGeometry height="22" width="286" x="47" y="119" as="geometry" />
         </mxCell>
-        <mxCell id="labctl" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;" value="" vertex="1">
+        <mxCell id="labtool" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;" value="" vertex="1">
           <mxGeometry height="56" width="56" x="162" y="165" as="geometry" />
         </mxCell>
-        <mxCell id="labctl-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtdGVybWluYWwiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzY0NzQ4YiIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxwb2x5bGluZSBwb2ludHM9IjQgMTcgMTAgMTEgNCA1IiAvPgogIDxsaW5lIHgxPSIxMiIgeDI9IjIwIiB5MT0iMTkiIHkyPSIxOSIgLz4KPC9zdmc+Cg==;imageAspect=1;" value="" vertex="1">
+        <mxCell id="labtool-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtdGVybWluYWwiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzY0NzQ4YiIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxwb2x5bGluZSBwb2ludHM9IjQgMTcgMTAgMTEgNCA1IiAvPgogIDxsaW5lIHgxPSIxMiIgeDI9IjIwIiB5MT0iMTkiIHkyPSIxOSIgLz4KPC9zdmc+Cg==;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="28" width="28" x="176" y="179" as="geometry" />
         </mxCell>
-        <mxCell id="labctl-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="infraweave-lab" vertex="1">
+        <mxCell id="labtool-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="infraweave-lab" vertex="1">
           <mxGeometry height="22" width="122" x="129" y="229" as="geometry" />
         </mxCell>
-        <mxCell id="labctl-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="test/lab/suites/kubernetes.yaml names platform kubecluster, target process, partition kubernetes-lab · --fips builds and runs under certified FIPS" vertex="1">
+        <mxCell id="labtool-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="local-machine/kubernetes-worker-execution.yaml names local-k3s-cluster, target process and its own placement tag · --fips builds and runs under certified FIPS" vertex="1">
           <mxGeometry height="44" width="260" x="60" y="257" as="geometry" />
         </mxCell>
         <mxCell id="s0" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#f5b13d;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;" value="1 · Preflight: Docker, pinned Terraform, services root; new directory and owner, never adopted" vertex="1">
@@ -82,7 +82,7 @@
         <mxCell id="tf-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtZmlsZS1jb2RlIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiMzYjgyZjYiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNMTAgMTIuNSA4IDE1bDIgMi41IiAvPgogIDxwYXRoIGQ9Im0xNCAxMi41IDIgMi41LTIgMi41IiAvPgogIDxwYXRoIGQ9Ik0xNCAydjRhMiAyIDAgMCAwIDIgMmg0IiAvPgogIDxwYXRoIGQ9Ik0xNSAySDZhMiAyIDAgMCAwLTIgMnYxNmEyIDIgMCAwIDAgMiAyaDEyYTIgMiAwIDAgMCAyLTJWN3oiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="28" width="28" x="176" y="729" as="geometry" />
         </mxCell>
-        <mxCell id="tf-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="dockerservices" vertex="1">
+        <mxCell id="tf-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="local-docker-services" vertex="1">
           <mxGeometry height="22" width="122" x="129" y="779" as="geometry" />
         </mxCell>
         <mxCell id="tf-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="kreuzwerker/docker provider · local state in the run directory · io.infraweave.lab.* labels" vertex="1">
@@ -109,7 +109,7 @@
         <mxCell id="gotest-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="go test" vertex="1">
           <mxGeometry height="22" width="63" x="458.5" y="276" as="geometry" />
         </mxCell>
-        <mxCell id="gotest-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="TestE2EFeatures for the suite, against the manifest" vertex="1">
+        <mxCell id="gotest-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="TestE2EFeatures for the capability profile, against the manifest" vertex="1">
           <mxGeometry height="44" width="140" x="420" y="304" as="geometry" />
         </mxCell>
         <mxCell id="srvA" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#8b5cf6;strokeWidth=1.5;" value="" vertex="1">
@@ -157,7 +157,7 @@
         <mxCell id="ctrl-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="worker-controller ×N" vertex="1">
           <mxGeometry height="22" width="143" x="1008.5" y="276" as="geometry" />
         </mxCell>
-        <mxCell id="ctrl-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="kubernetes suite: replicated, leader Lease, private kubeconfig" vertex="1">
+        <mxCell id="ctrl-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="local-k3s-cluster only: replicated, leader Lease, private kubeconfig" vertex="1">
           <mxGeometry height="44" width="140" x="1010" y="304" as="geometry" />
         </mxCell>
         <mxCell id="front" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#8b5cf6;strokeWidth=1.5;" value="" vertex="1">
@@ -169,7 +169,7 @@
         <mxCell id="front-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="HTTPS front" vertex="1">
           <mxGeometry height="22" width="87" x="1176.5" y="276" as="geometry" />
         </mxCell>
-        <mxCell id="front-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="listener in go test · self-signed per scenario · round-robin over the scenario&#39;s servers · fs object store signs URLs here" vertex="1">
+        <mxCell id="front-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="listener in go test · self-signed per gherkin feature scenario · round-robin over its servers · fs object store signs URLs here" vertex="1">
           <mxGeometry height="80" width="135" x="1152.5" y="304" as="geometry" />
         </mxCell>
         <mxCell id="proxy" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#8b5cf6;strokeWidth=1.5;dashed=1;" value="" vertex="1">
@@ -253,7 +253,7 @@
         <mxCell id="ns" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
           <mxGeometry height="225" width="320" x="1070" y="560" as="geometry" />
         </mxCell>
-        <mxCell id="ns-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;" value="per-scenario namespaces&lt;br&gt;iw-c-&amp;lt;marker&amp;gt;-&amp;lt;name&amp;gt; · run Pods" vertex="1">
+        <mxCell id="ns-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;" value="namespaces per gherkin feature scenario&lt;br&gt;iw-c-&amp;lt;marker&amp;gt;-&amp;lt;name&amp;gt; · run Pods" vertex="1">
           <mxGeometry height="34" width="200" x="1092" y="543" as="geometry" />
         </mxCell>
         <mxCell id="boot" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#8b5cf6;strokeWidth=1.5;" value="" vertex="1">
@@ -476,7 +476,7 @@
         <mxCell id="srvc-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="server container" vertex="1">
           <mxGeometry height="22" width="112" x="784" y="758" as="geometry" />
         </mxCell>
-        <mxCell id="srvc-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="deployed suite only: the coverage-built image" vertex="1">
+        <mxCell id="srvc-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="deployed-server-journeys only: the server-cover image" vertex="1">
           <mxGeometry height="28" width="130" x="775" y="786" as="geometry" />
         </mxCell>
       </root>

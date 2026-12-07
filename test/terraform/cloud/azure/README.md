@@ -4,7 +4,7 @@ One infraweave platform in the dedicated lab subscription that
 [`landing-zone/azure`](../landing-zone/azure) records, behind public HTTPS
 at `https://<domain_name>`. The acceptance runner drives scenarios against
 it, and the worker clusters of all three clouds attach to it. The page
-[`test/cloudplatform/platform-azure`](../../../../docs/diagrams/test/cloudplatform/platform-azure.drawio.svg)
+[`test/managed-cloud-platform/hosting-environment-azure`](../../../../docs/diagrams/test/managed-cloud-platform/hosting-environment-azure.drawio.svg)
 draws it.
 
 ## What it creates
