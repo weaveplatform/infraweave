@@ -98,9 +98,11 @@ func newPack(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 		Use:   "pack --directory <cache> --since <time> -o <archive>",
 		Short: "Archive the cache entries a job used or wrote since gocache age",
 		Long: "pack writes the cache entries whose time is after --since, those the job used or\n" +
-			"wrote since gocache age, to a zstd-compressed tar, and prints how many of the\n" +
-			"cache's entries it packed and the archive's size as one Markdown line for the\n" +
-			"job summary.",
+			"wrote since gocache age, with the output each such index entry names, to a\n" +
+			"zstd-compressed tar, and prints how many of the cache's entries it packed and the\n" +
+			"archive's size as one Markdown line for the job summary. Go keeps the time of an\n" +
+			"output it writes again with the same content, so a job's new index entry can\n" +
+			"name an output the job never marked.",
 		Example: "  infraweave-lab gocache pack --directory \"$(go env GOCACHE)\" -o \"$RUNNER_TEMP/go-cache.tar.zst\"",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
