@@ -34,7 +34,9 @@ task. Each task's bootstrap container (`bootstrap_image`, which needs `sh` and
 `psql`) writes the file into task storage that the server container mounts
 read-only. It also creates the `infraweave` database role with `rds_iam` and
 makes the role the database owner, all inside one transaction under an
-advisory lock, before the server container starts. The file sets:
+advisory lock, before the server container starts. The master user joins the
+role only for that transaction: a committed membership would make it an
+indirect member of `rds_iam`, which RDS admits by IAM token alone. The file sets:
 
 | Key | Value | Read by |
 |---|---|---|

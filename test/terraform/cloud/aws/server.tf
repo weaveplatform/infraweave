@@ -75,7 +75,13 @@ locals {
   # it is missing, lets it log in with an IAM token (rds_iam), and makes it
   # the database's owner, which owns the public schema the migrations
   # create in. The master user joins the role first, because only a member
-  # may hand a database to a role.
+  # may hand a database to a role, and leaves it before the transaction
+  # commits. RDS sends every direct or indirect member of rds_iam to IAM
+  # authentication, so a master user still in the role would fail every
+  # later password login, the other task's bootstrap and every restart
+  # among them. The admin-only membership CREATE ROLE gives its creator
+  # stays, and RDS does not count it.
+  # ref: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.IAMDBAuth.DBAccounts.html
   bootstrap_script = <<-EOT
     set -eu
     umask 022
@@ -86,6 +92,7 @@ locals {
     GRANT rds_iam TO :"role";
     GRANT :"role" TO CURRENT_USER;
     ALTER DATABASE :"DBNAME" OWNER TO :"role";
+    REVOKE :"role" FROM CURRENT_USER;
     SQL
   EOT
 }
