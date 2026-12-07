@@ -331,7 +331,7 @@ func TestUnitASweepAndAReadbackStopAtAFailure(t *testing.T) {
 
 func TestUnitContainersAreTheOwnersAndGoAway(t *testing.T) {
 	e := &vcsplatformtest.Events{}
-	cmds := vcsplatformtest.NewCommands(api{&vcsplatformtest.Store{}}, e, false)
+	cmds := vcsplatformtest.NewCommands(t, api{&vcsplatformtest.Store{}}, e, false)
 	h, _ := testHost(t, nil)
 	h.Owner, h.Docker, h.Commands = "iw-lab-test", "docker", cmds
 	name := vcsplatform.ContainerName(h.Owner, "bridged")

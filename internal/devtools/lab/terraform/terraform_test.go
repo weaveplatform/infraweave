@@ -316,3 +316,30 @@ func TestUnitOutputsReadsEveryOutputValueAndKeepsThemOutOfTheLog(t *testing.T) {
 		t.Errorf("failed outputs = %v, want ErrFailed", err)
 	}
 }
+
+func TestUnitInitRefusesARootWhoseStateTerraformWouldKeepElsewhere(t *testing.T) {
+	for _, tc := range []struct{ name, recorded, want string }{
+		{name: "no backend block", recorded: "none", want: `the root declares no backend "local" block`},
+		{name: "another path", recorded: `{"backend":{"type":"local","config":{"path":"/roots/cluster/terraform.tfstate"}}}`, want: "would not keep its state in"},
+		{name: "another backend", recorded: `{"backend":{"type":"s3","config":{}}}`, want: "would not keep its state in"},
+		{name: "unreadable record", recorded: "not json", want: "read the backend init recorded"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _ := stage(t, &fake{recorded: tc.recorded})
+			err := s.Init(t.Context())
+			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.HasPrefix(err.Error(), "aws cluster: ") {
+				t.Errorf("Init = %v, want %q", err, tc.want)
+			}
+			if tc.recorded != "not json" && !errors.Is(err, terraform.ErrBackend) {
+				t.Errorf("Init = %v, want ErrBackend", err)
+			}
+		})
+	}
+	s, _ := stage(t, &fake{recorded: "none"})
+	if err := os.MkdirAll(filepath.Join(s.Directory, terraform.DataDirectory, terraform.BackendFile), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Init(t.Context()); err == nil || !strings.Contains(err.Error(), "read the backend init recorded") {
+		t.Errorf("Init with an unreadable record = %v", err)
+	}
+}

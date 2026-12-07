@@ -52,6 +52,11 @@ var (
 	ErrVariablesRemoved = errors.New("state is not empty but its variables were removed")
 	// ErrNotJSON is returned for an output Terraform did not print as JSON.
 	ErrNotJSON = errors.New("the output is not JSON")
+	// ErrBackend is returned for a stage on the local backend whose root
+	// declares no backend "local" block: Terraform then ignores the
+	// stage's state path and keeps the state beside the root, where
+	// Destroy never looks, so a destroy would find nothing to remove.
+	ErrBackend = errors.New(`the root declares no backend "local" block`)
 	// ErrUnstable is returned for a Terraform that is not a stable release.
 	ErrUnstable = errors.New("the control-plane Terraform must be an official stable release")
 )
@@ -202,7 +207,9 @@ func (s *Stage) run(ctx context.Context, bound time.Duration, capture bool, args
 }
 
 // Init initializes the stage's root against its backend, refusing to
-// change the root's lock file.
+// change the root's lock file. On the local backend it then reads back
+// the backend Terraform recorded in the stage's data directory and
+// refuses a root whose state would not be kept in the stage's directory.
 func (s *Stage) Init(ctx context.Context) error {
 	args := []string{"init", "-input=false", "-no-color", "-lockfile=readonly"}
 	if s.Backend == nil {
@@ -211,8 +218,45 @@ func (s *Stage) Init(ctx context.Context) error {
 	for _, b := range s.Backend {
 		args = append(args, "-backend-config="+b)
 	}
-	_, err := s.run(ctx, s.timeout(), false, args...)
-	return err
+	if _, err := s.run(ctx, s.timeout(), false, args...); err != nil {
+		return err
+	}
+	if s.Backend == nil {
+		return s.verifyLocalBackend()
+	}
+	return nil
+}
+
+// BackendFile is the file of the stage's data directory in which
+// Terraform's init records the backend it configured. Terraform writes
+// it only for a root that declares a backend block, and ignores
+// -backend-config for one that does not.
+const BackendFile = "terraform.tfstate"
+
+// verifyLocalBackend fails unless Terraform recorded the local backend
+// with the stage's state file as its path.
+func (s *Stage) verifyLocalBackend() error {
+	var recorded struct {
+		Backend struct {
+			Type   string `json:"type"`
+			Config struct {
+				Path string `json:"path"`
+			} `json:"config"`
+		} `json:"backend"`
+	}
+	raw, err := os.ReadFile(filepath.Join(s.path(DataDirectory), BackendFile))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("%s %s: read the backend init recorded: %w", s.where(), s.name(), err)
+	}
+	if err == nil {
+		if err := json.Unmarshal(raw, &recorded); err != nil {
+			return fmt.Errorf("%s %s: read the backend init recorded: %w", s.where(), s.name(), err)
+		}
+	}
+	if recorded.Backend.Type != "local" || recorded.Backend.Config.Path != s.path(StateFile) {
+		return fmt.Errorf("%s %s: %w, so Terraform would not keep its state in %s", s.where(), s.name(), ErrBackend, s.path(StateFile))
+	}
+	return nil
 }
 
 // Plan writes variables, when not nil, as the stage's private variables

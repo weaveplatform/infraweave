@@ -23,6 +23,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // Contract is one provider under the contract every provider passes.
@@ -132,21 +133,53 @@ func (c Contract) spec(t *testing.T) {
 	}
 }
 
-// repository makes a temporary repository with the provider's root and
-// the services root, which Preflight requires.
+// repository makes a temporary repository with copies of the module's
+// Terraform files of the provider's root and the services root, which
+// Preflight requires and whose backend the fake Terraform reads.
 func repository(t *testing.T, s vcsplatform.Spec) string {
 	t.Helper()
+	module := moduleRoot(t)
 	repo := t.TempDir()
 	for _, dir := range []string{filepath.Join(vcsplatform.Roots, s.Root), dockerservices.DefaultRoot} {
-		d := filepath.Join(repo, filepath.FromSlash(dir))
-		if err := os.MkdirAll(d, 0o700); err != nil {
+		from := filepath.Join(module, filepath.FromSlash(dir))
+		to := filepath.Join(repo, filepath.FromSlash(dir))
+		if err := os.MkdirAll(to, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(d, "main.tf"), nil, 0o600); err != nil {
-			t.Fatal(err)
+		files, err := filepath.Glob(filepath.Join(from, "*.tf"))
+		if err != nil || len(files) == 0 {
+			t.Fatalf("the root %s has no Terraform files: %v", from, err)
+		}
+		for _, f := range files {
+			b, err := repofiles.Read(t, f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(to, filepath.Base(f)), b, 0o600); err != nil { //nolint:gosec // f is one of the module's own root files
+				t.Fatal(err)
+			}
 		}
 	}
 	return repo
+}
+
+// moduleRoot is the directory of the go.mod above the test's package.
+func moduleRoot(t *testing.T) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Fatal("no go.mod above the test's package")
+		}
+		dir = parent
+	}
 }
 
 // phase is what a feature phase was handed.
@@ -219,7 +252,7 @@ func (c Contract) optional(t *testing.T) {
 	missing := maps.Clone(f.env)
 	delete(missing, spec.Prerequisites[0].Env)
 	for _, optional := range [][]string{{spec.Name}, nil} {
-		cmds := NewCommands(f.api, f.events, false)
+		cmds := NewCommands(t, f.api, f.events, false)
 		p, phases := f.platformOf(t, cmds, &Tunnels{Events: f.events}, missing)
 		o := c.options(t, p.Repository, optional)
 		result, err := p.RunSuite(t.Context(), c.lab(cmds), o)
@@ -248,7 +281,7 @@ func stale(age time.Duration, run int) string {
 
 func (c Contract) sweep(t *testing.T) {
 	f := c.fixture(t)
-	cmds := NewCommands(f.api, f.events, false)
+	cmds := NewCommands(t, f.api, f.events, false)
 	h := f.host(t, cmds)
 	if err := f.provider.Start(t.Context(), h); err != nil {
 		t.Fatal(err)
@@ -290,7 +323,7 @@ func (c Contract) sweep(t *testing.T) {
 
 func (c Contract) transient(t *testing.T) {
 	f := c.fixture(t)
-	cmds := NewCommands(f.api, f.events, false)
+	cmds := NewCommands(t, f.api, f.events, false)
 	h := f.host(t, cmds)
 	if err := f.provider.Start(t.Context(), h); err != nil {
 		t.Fatal(err)
@@ -316,7 +349,7 @@ func (c Contract) transient(t *testing.T) {
 
 func (c Contract) readback(t *testing.T) {
 	f := c.fixture(t)
-	cmds := NewCommands(f.api, f.events, false)
+	cmds := NewCommands(t, f.api, f.events, false)
 	h := f.host(t, cmds)
 	if err := f.provider.Start(t.Context(), h); err != nil {
 		t.Fatal(err)
@@ -402,7 +435,7 @@ func (c Contract) refused(t *testing.T) {
 				t.Fatalf("%s makes more than %d calls", step.name, refusals)
 			}
 			f := c.fixture(t)
-			h := f.host(t, NewCommands(f.api, f.events, false))
+			h := f.host(t, NewCommands(t, f.api, f.events, false))
 			if err := f.provider.Start(t.Context(), h); err != nil {
 				t.Fatal(err)
 			}
@@ -434,7 +467,7 @@ func (c Contract) run(t *testing.T) {
 	f := c.fixture(t)
 	spec := f.provider.Spec()
 	_, app := f.provider.(vcsplatform.AppHook)
-	cmds := NewCommands(f.api, f.events, !app)
+	cmds := NewCommands(t, f.api, f.events, !app)
 	cmds.FailApply = []string{"Error: POST /repositories: 500 Internal Server Error", "Error: local-exec provisioner error\n  error: failed to push some refs (failed)"}
 	tun := &Tunnels{Events: f.events, Public: "https://run.trycloudflare.com"}
 	p, phases := f.platformOf(t, cmds, tun, f.env)
@@ -524,7 +557,7 @@ func suffixOf(t *testing.T, dir string) string {
 
 func (c Contract) interrupted(t *testing.T) {
 	f := c.fixture(t)
-	cmds := NewCommands(f.api, f.events, false)
+	cmds := NewCommands(t, f.api, f.events, false)
 	tun := &Tunnels{Events: f.events, Public: "https://run.trycloudflare.com"}
 	p, _ := f.platformOf(t, cmds, tun, f.env)
 	o := c.options(t, p.Repository, nil)

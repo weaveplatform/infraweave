@@ -1,8 +1,11 @@
 package terraform_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -26,11 +29,16 @@ func (c call) verb() string {
 }
 
 // fake stands in for Terraform: answer writes a command's output and
-// returns its exit status, or -1 for a command that never ends.
+// returns its exit status, or -1 for a command that never ends. An init
+// that passes records the local backend its -backend-config path names
+// in the data directory, as Terraform does for a root that declares
+// backend "local"; recorded, when set, is what it records instead, and
+// "none" records nothing, as for a root that declares no backend.
 type fake struct {
-	mu     sync.Mutex
-	calls  []call
-	answer func(args []string, stdout, stderr io.Writer) int
+	mu       sync.Mutex
+	calls    []call
+	answer   func(args []string, stdout, stderr io.Writer) int
+	recorded string
 }
 
 func (f *fake) Start(s command.Spec) (command.Process, error) {
@@ -42,6 +50,11 @@ func (f *fake) Start(s command.Spec) (command.Process, error) {
 	if f.answer != nil {
 		code = f.answer(s.Args, writer(s.Stdout), writer(s.Stderr))
 	}
+	if code == 0 && len(s.Args) > 1 && s.Args[1] == "init" {
+		if err := f.record(s); err != nil {
+			code = 9
+		}
+	}
 	if code < 0 {
 		return p, nil
 	}
@@ -50,6 +63,37 @@ func (f *fake) Start(s command.Spec) (command.Process, error) {
 	}
 	close(p.done)
 	return p, nil
+}
+
+// record writes the backend an init of s records in its data directory.
+func (f *fake) record(s command.Spec) error {
+	var path string
+	for _, a := range s.Args {
+		if v, ok := strings.CutPrefix(a, "-backend-config=path="); ok {
+			path = v
+		}
+	}
+	if f.recorded == "none" || path == "" {
+		return nil
+	}
+	body := f.recorded
+	if body == "" {
+		b, err := json.Marshal(map[string]any{"backend": map[string]any{"type": "local", "config": map[string]string{"path": path}}})
+		if err != nil {
+			return err
+		}
+		body = string(b)
+	}
+	var data string
+	for _, kv := range s.Env {
+		if v, ok := strings.CutPrefix(kv, "TF_DATA_DIR="); ok {
+			data = v
+		}
+	}
+	if err := os.MkdirAll(data, 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(data, "terraform.tfstate"), []byte(body), 0o600)
 }
 
 func writer(w io.Writer) io.Writer {
