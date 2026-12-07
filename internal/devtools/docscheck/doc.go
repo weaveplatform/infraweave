@@ -46,7 +46,14 @@
 //   - every citation of a decision, a report or a register record in a Go
 //     comment, a migration, a YAML file, the Makefile or a scenario sits on
 //     a ref: line of its own, so the comment around it stands on its own
-//     (refs.go).
+//     (refs.go);
+//   - the test documentation, the capability profile files, the workflows,
+//     the Makefile, infraweave-lab's comments and strings and the feature
+//     files' tags use the test taxonomy of GLOSSARY.md's Testing section:
+//     no bare suite, scenario, partition, case, batch, cell or substrate,
+//     no retired lab or profile name and no cloud ID google, except under
+//     an entry of the pending list, which fails once it matches nothing
+//     (vocabulary.go).
 //
 // # Input and output
 //
@@ -54,8 +61,11 @@
 // file under docs/, GLOSSARY.md, the registers and schemas under docs/data,
 // each Spacelift product's reference spec, the source and configuration
 // files it scans for docs/ paths and citations, and the doc.go of every Go
-// package under internal/, pkg/, test/acceptance/, test/deps/ and test/lab/. It writes nothing and touches no
-// network; it returns the findings, sorted by path and line.
+// package under internal/, pkg/, test/acceptance/, test/deps/ and test/lab/,
+// and, for the vocabulary, the test documentation, the capability profile
+// files, the workflows and actions, the Makefile, the Go files of
+// infraweave-lab and the acceptance feature files. It writes nothing and
+// touches no network; it returns the findings, sorted by path and line.
 //
 // # Dependencies
 //

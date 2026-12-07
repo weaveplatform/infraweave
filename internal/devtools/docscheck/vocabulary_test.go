@@ -1,0 +1,245 @@
+package docscheck
+
+import (
+	"cmp"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+// vocabularyFindings runs the vocabulary check alone over repo with the
+// pending list waiting and returns its findings as strings.
+func vocabularyFindings(t *testing.T, repo fstest.MapFS, waiting []pending) []string {
+	t.Helper()
+	c := &checker{repo: repo, pending: waiting}
+	if err := c.vocabulary(); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, 0, len(c.found))
+	for _, f := range c.found {
+		got = append(got, f.String())
+	}
+	slices.Sort(got)
+	return got
+}
+
+// TestUnitVocabularyRefusesEachBannedBareWord puts one line per rule in
+// each kind of file the check scans and expects each finding to name the
+// rule, the file and the line.
+func TestUnitVocabularyRefusesEachBannedBareWord(t *testing.T) {
+	// words is one fixture line per rule; the tag rule has its own line in
+	// the feature file.
+	words := []struct{ rule, text string }{
+		{"bare-suite", "the suite"},
+		{"bare-scenario", "the scenario"},
+		{"bare-partition", "a partition"},
+		{"bare-case", "a case"},
+		{"bare-batch", "a batch"},
+		{"bare-cell", "a cell"},
+		{"bare-substrate", "the substrate"},
+		{"retired-lab", "the labs"},
+		{"retired-infrastructure", "dockerservices"},
+		{"retired-profile-name", "workers-aws"},
+		{"google-cloud-id", "on google"},
+	}
+	lines := func(prefix, suffix string) string {
+		var b strings.Builder
+		for _, w := range words {
+			b.WriteString(prefix + w.text + suffix + "\n")
+		}
+		return b.String()
+	}
+	tags := lines("@", "")
+	tags = strings.NewReplacer(" ", "-").Replace(tags)
+	repo := fstest.MapFS{
+		"docs/testing/a.md": file(lines("", "")),
+		"docs/research/decisions/0016-testing-and-acceptance.md": file(lines("", "")),
+		"test/terraform/x/README.md":                             file(lines("", "")),
+		"test/lab/a.md":                                          file(lines("", "")),
+		"test/lab/a.yaml":                                        file(lines("# ", "")),
+		".github/workflows/a.yml":                                file(lines("- name: ", "")),
+		".github/actions/a/action.yml":                           file(lines("x: 1 # ", "")),
+		"Makefile":                                               file(lines("## t: ", "") + "suite-run: x\n"),
+		"internal/devtools/lab/a.go":                             file("package a\n\n" + lines("// ", "")),
+		"tools/infraweave-lab/a.go":                              file("package a\n\nvar _ = []string{\n" + lines(`"`, `",`) + "}\n"),
+		"test/lab/a.go":                                          file("package a\n\n" + lines("// ", "")),
+		"test/acceptance/features/a.feature":                     file(tags + "@lab:github @policies\nFeature: f\n"),
+		"GLOSSARY.md":                                            file("# G\n\n### Testing\n\n" + lines("", "")),
+	}
+	want := make([]string, 0, len(words)*len(repo)+4)
+	for p := range repo {
+		start := 1
+		switch {
+		case p == "tools/infraweave-lab/a.go":
+			start = 4
+		case strings.HasSuffix(p, ".go"):
+			start = 3
+		case p == "GLOSSARY.md":
+			start = 5
+		}
+		for i, w := range words {
+			msg := "is retired; use the terms of GLOSSARY.md's Testing section"
+			word := strings.Fields(w.text)[len(strings.Fields(w.text))-1]
+			if w.rule == "bare-scenario" {
+				msg = `is retired; write "gherkin feature scenario"`
+			}
+			f := Finding{Path: p, Line: start + i, Message: "vocabulary " + w.rule + `: "` + word + `" ` + msg}
+			want = append(want, f.String())
+		}
+	}
+	want = append(want,
+		`test/acceptance/features/a.feature:12: vocabulary retired-lab: "lab" is retired; use the terms of GLOSSARY.md's Testing section`,
+		`test/acceptance/features/a.feature:12: vocabulary retired-tag: "@lab:github" is retired`,
+		`test/acceptance/features/a.feature:12: vocabulary retired-tag: "@policies" is retired`,
+		`Makefile:12: vocabulary bare-suite: "suite" is retired; use the terms of GLOSSARY.md's Testing section`,
+	)
+	slices.Sort(want)
+	if got := vocabularyFindings(t, repo, nil); !slices.Equal(got, want) {
+		t.Errorf("findings:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// TestUnitVocabularyAdmitsTheQualifiedTerms checks that the permitted
+// phrases, other people's words and code as it is today produce no
+// finding, and that the files and lines outside the scan are not read.
+func TestUnitVocabularyAdmitsTheQualifiedTerms(t *testing.T) {
+	admitted := strings.Join([]string{
+		"A platform capability profile, one gherkin feature scenario, one parallel job partition.",
+		"Run it with --capability-profile through infraweave-lab and test/lab/deployment.",
+		`It needs provider "google" and google_container_cluster, hashicorp/google, google.golang.org,`,
+		"cloud.google.com, google-github-actions/auth and googleapis/release-please-action.",
+		"In that case, in case, in this case, in either case, in which case: case-insensitive, lower case.",
+		"Scenario: A pool is created",
+		"Scenario Outline: pools",
+		"It quotes `internal/devtools/lab/scenario/run.go`, `scenario.Build` and internal/devtools/lab/scenario/.",
+		"It imports `github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices` from test/terraform/google/.",
+		"A godog.Scenario, a sc.Scenario and the INFRAWEAVE_LAB_ROOT variable.",
+	}, "\n")
+	repo := fstest.MapFS{
+		"docs/testing/a.md":                         file(admitted + "\n```\nthe suite\n```\n"),
+		"docs/testing/testdata/a.md":                file("the suite\n"),
+		"docs/research/decisions/0001-a.md":         file("the suite\n"),
+		"docs/research/decisions/0016-x.md":         file("the suite\n"),
+		"test/terraform/x/main.md":                  file("the suite\n"),
+		"test/terraform/google/README.md":           file("Roots under test/terraform/google/ hold provider \"google\".\n"),
+		"test/lab/a.yaml":                           file("suite: x # in that case\n  - name: parallel job partition\n"),
+		"test/lab/a.yml":                            file("# the suite\n"),
+		".github/workflows/nightly.yml":             file("# the suite\n"),
+		".github/workflows/vendors-upstream.yml":    file("# the suite\n"),
+		".github/workflows/sub/a.yml":               file("# the suite\n"),
+		".github/actions/a/other.yml":               file("# the suite\n"),
+		"Makefile":                                  file("SUITE := x\nA := suite\n\techo suite\nprofile-run: x ## run the infraweave-lab tool\n"),
+		"internal/devtools/lab/scenario/run.go":     file("package scenario\n\n// ScenarioContext is godog's.\nvar suiteName = 1\n"),
+		"internal/devtools/lab/dockerservices/a.go": file("package dockerservices\n"),
+		"test/acceptance/features/a.feature":        file("@case:success @op:stackCreate\nFeature: the suite\n  Scenario: a case\n"),
+		"test/acceptance/steps.go":                  file("// the suite\npackage acceptance\n"),
+		"GLOSSARY.md": file("# G\n\nthe suite\n\n### Testing\n\n**Term**:\nA term.\n_Avoid_: suite, scenario, lab\n\n" +
+			"### Other\n\nthe suite\n"),
+	}
+	if got := vocabularyFindings(t, repo, nil); len(got) != 0 {
+		t.Errorf("findings:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+// TestUnitVocabularyRefusesTheRetiredScenarioPhrases checks that each
+// retired phrase is reported once, naming what to write instead, and that
+// a quoted path stops admitting the word once the path is gone.
+func TestUnitVocabularyRefusesTheRetiredScenarioPhrases(t *testing.T) {
+	repo := fstest.MapFS{
+		"docs/testing/a.md": file("a capability scenario\na platform capability scenario\na platform scenario\n" +
+			"a test scenario\na gherkin test scenario\nthe scenario\n" +
+			"`internal/devtools/lab/scenario/gone.go`\n`scenario`\n"),
+	}
+	want := []string{
+		`docs/testing/a.md:1: vocabulary bare-scenario: "capability scenario" is retired; write "capability profile"`,
+		`docs/testing/a.md:2: vocabulary bare-scenario: "platform capability scenario" is retired; write "capability profile"`,
+		`docs/testing/a.md:3: vocabulary bare-scenario: "platform scenario" is retired; write "capability profile"`,
+		`docs/testing/a.md:4: vocabulary bare-scenario: "test scenario" is retired; write "gherkin feature scenario"`,
+		`docs/testing/a.md:5: vocabulary bare-scenario: "gherkin test scenario" is retired; write "gherkin feature scenario"`,
+		`docs/testing/a.md:6: vocabulary bare-scenario: "scenario" is retired; write "gherkin feature scenario"`,
+		`docs/testing/a.md:7: vocabulary bare-scenario: "scenario" is retired; write "gherkin feature scenario"`,
+		`docs/testing/a.md:8: vocabulary bare-scenario: "scenario" is retired; write "gherkin feature scenario"`,
+	}
+	if got := vocabularyFindings(t, repo, nil); !slices.Equal(got, want) {
+		t.Errorf("findings:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// TestUnitVocabularyScansGoCommentsAndStringsOnly checks that a Go file's
+// comments and string literals are held to the vocabulary and its
+// identifiers are not.
+func TestUnitVocabularyScansGoCommentsAndStringsOnly(t *testing.T) {
+	repo := fstest.MapFS{
+		"tools/infraweave-lab/a.go": file("package a\n\n// the suite\nvar suiteName = \"suite\"\n"),
+	}
+	want := []string{
+		`tools/infraweave-lab/a.go:3: vocabulary bare-suite: "suite" is retired; use the terms of GLOSSARY.md's Testing section`,
+		`tools/infraweave-lab/a.go:4: vocabulary bare-suite: "suite" is retired; use the terms of GLOSSARY.md's Testing section`,
+	}
+	if got := vocabularyFindings(t, repo, nil); !slices.Equal(got, want) {
+		t.Errorf("findings:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// TestUnitVocabularyPendingEntriesMustStillMatch checks that a pending
+// entry suppresses its rule's findings under its path and nothing else,
+// and that an entry over a clean file is itself a finding.
+func TestUnitVocabularyPendingEntriesMustStillMatch(t *testing.T) {
+	repo := fstest.MapFS{
+		"docs/testing/a.md":     file("the suite\n"),
+		"docs/testing/b.md":     file("the batch\n"),
+		"docs/testing/clean.md": file("a platform capability profile\n"),
+		"Makefile":              file("## t: the suite\n"),
+	}
+	waiting := []pending{
+		{"Makefile", "bare-suite"},
+		{"docs/testing/", "bare-suite"},
+		{"docs/testing/clean.md", "bare-cell"},
+	}
+	want := []string{
+		`docs/testing/b.md:1: vocabulary bare-batch: "batch" is retired; use the terms of GLOSSARY.md's Testing section`,
+		vocabularyFile + `:1: pending entry {docs/testing/clean.md, bare-cell} matches nothing; delete it`,
+	}
+	if got := vocabularyFindings(t, repo, waiting); !slices.Equal(got, want) {
+		t.Errorf("findings:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// TestUnitVocabularyPendingListIsSorted keeps the pending list sorted by
+// path then rule with no duplicates, so each rename's diff to it is
+// deletions alone.
+func TestUnitVocabularyPendingListIsSorted(t *testing.T) {
+	order := func(a, b pending) int { return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Rule, b.Rule)) }
+	if !slices.IsSortedFunc(vocabularyPending, order) {
+		t.Error("vocabularyPending is not sorted by Path then Rule")
+	}
+	if len(slices.Compact(slices.Clone(vocabularyPending))) != len(vocabularyPending) {
+		t.Error("vocabularyPending has a duplicate entry")
+	}
+	ids := make([]string, 0, len(vocabularyRules))
+	for _, r := range vocabularyRules {
+		ids = append(ids, r.id)
+	}
+	for _, w := range vocabularyPending {
+		if !slices.Contains(ids, w.Rule) {
+			t.Errorf("pending entry {%s, %s} names no rule", w.Path, w.Rule)
+		}
+	}
+}
+
+// TestUnitVocabularyReadErrors checks that a file or tree the check cannot
+// read fails it rather than passing unchecked.
+func TestUnitVocabularyReadErrors(t *testing.T) {
+	m := fstest.MapFS{
+		"docs/testing/a.md": file("x\n"),
+		"GLOSSARY.md":       file("x\n"),
+	}
+	for _, name := range []string{"docs/testing/a.md", "GLOSSARY.md"} {
+		c := &checker{repo: failFS{m: m, name: name}}
+		if err := c.vocabulary(); !errors.Is(err, errRead) {
+			t.Errorf("vocabulary with %s unreadable = %v, want %v", name, err, errRead)
+		}
+	}
+}
