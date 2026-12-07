@@ -207,7 +207,7 @@ func (p Provider) Remaining(ctx context.Context, h vcsplatform.Host, r vcsplatfo
 	project := func(name string) string {
 		return p.host() + "/api/v4/projects/" + url.PathEscape("lab/"+name)
 	}
-	return vcsplatform.ReadBack(ctx, r, func(ctx context.Context, name string) (bool, error) {
+	return vcsplatform.ReadBack(ctx, h, r, func(ctx context.Context, name string) (bool, error) {
 		return vcsplatform.Exists(ctx, th, project(name), auth)
 	}, func(ctx context.Context, name string) error {
 		return vcsplatform.Delete(ctx, th, project(name)+"?permanently_remove=true&full_path="+url.QueryEscape("lab/"+name), auth)

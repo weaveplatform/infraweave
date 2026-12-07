@@ -34,6 +34,10 @@ type API interface {
 	// Exists reports whether anything of the repository called name is
 	// left, wherever the provider keeps it.
 	Exists(name string) bool
+	// Linger makes the repository called name, once deleted, still
+	// answer the provider's next reads reads of it, as a provider that
+	// deletes asynchronously does.
+	Linger(name string, reads int)
 }
 
 // Hooks is an API whose provider keeps hooks apart from repositories,
@@ -422,6 +426,7 @@ type Store struct {
 	repos  []string
 	binned []string
 	hooks  []string
+	linger map[string]int
 }
 
 // Create makes a repository called name exist.
@@ -472,11 +477,31 @@ func (s *Store) Exists(name string) bool {
 	return slices.Contains(s.repos, name) || slices.Contains(s.binned, name)
 }
 
-// Has reports whether the repository called name exists outside the bin.
+// Has reports whether the repository called name exists outside the bin,
+// as the provider's API answers a read of it: a deleted repository that
+// lingers still answers.
 func (s *Store) Has(name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.Contains(s.repos, name)
+	if slices.Contains(s.repos, name) {
+		return true
+	}
+	if s.linger[name] > 0 {
+		s.linger[name]--
+		return true
+	}
+	return false
+}
+
+// Linger makes the repository called name, once deleted, still answer the
+// next reads calls of Has.
+func (s *Store) Linger(name string, reads int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.linger == nil {
+		s.linger = map[string]int{}
+	}
+	s.linger[name] = reads
 }
 
 // Repositories are the repositories outside the bin, in creation order.

@@ -327,6 +327,12 @@ func (c Contract) readback(t *testing.T) {
 	if err != nil || !got.Absent() {
 		t.Fatalf("a run with nothing left = %+v, %v", got, err)
 	}
+	f.api.Create(names[1])
+	f.api.Destroy(names[1])
+	f.api.Linger(names[1], 3)
+	if got, err := f.provider.Remaining(t.Context(), h, rb); err != nil || !got.Absent() {
+		t.Fatalf("a deleted repository that still answers for a while = %+v, %v", got, err)
+	}
 	f.api.Create(names[0])
 	f.api.Create(names[1])
 	f.api.Destroy(names[1])
