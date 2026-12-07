@@ -44,97 +44,179 @@ The sections below apply them; a section cites a decision by its label.
 |---|---|
 | D-A | A failed required check blocks a merge, with no exceptions. A red `main` is fixed before anything else merges. Pull requests merge by squash only. |
 | D-L | There is no merge queue. The ruleset requires a branch to be up to date with `main`, so a pull request's run tests exactly the tree that lands. That run is the only gating run. A push to `main` runs no tests: it publishes the landed run's selection maps, coverage baseline and Go caches, and checks the maps. |
-| D-P | Nothing reruns unchanged code on a schedule. A confirmed selection miss widens the plan's maps; it adds no rerun. The nightly keeps only what pull requests never run (the VCS providers, the newest tool releases and postgres-next), each only when something it covers changed. |
-| D-K | Every CI job restores Go's build and test cache from `main`, and `go test` skips any package whose code, files read and environment are unchanged. `infraweave-lab plan` covers what the cache cannot see: feature scenarios, suites, images and FIPS. It also decides whether each Go job runs at all. A Go job none of whose inputs changed is skipped, and `main`'s baseline, maps and cache stand in for it. |
+| D-P | Nothing reruns unchanged code on a schedule. A confirmed selection miss widens the plan's maps; it adds no rerun. The nightly keeps only what pull requests never run (the version control providers, the newest tool releases and postgres-next), each only when something it covers changed. |
+| D-K | Every CI job restores Go's build and test cache from `main`, and `go test` skips any package whose code, files read and environment are unchanged. `infraweave-lab plan` covers what the cache cannot see: gherkin feature scenarios, platform capability profiles, images and FIPS. It also decides whether each Go job runs at all. A Go job none of whose inputs changed is skipped, and `main`'s baseline, maps and cache stand in for it. |
 | D-M | The coverage gate (95% in total, 90% per package) runs on every pull request. It merges the coverage of what the run ran with `main`'s baseline for everything it skipped. |
 | D-N | The FIPS shards run only when a change touches `go.mod` or `go.sum`, a package that imports a cryptographic package, or the build flags. |
 | D-O | The Windows and macOS unit jobs run the same packages as Linux, each on its own system's cache from `main`. |
-| D-R | The server and worker images are built with `-cover`. Each platform copies `GOCOVERDIR` out of its containers and pods before Down. The deployed suite on Docker services feeds a pull request's gate; the cloud suites and the VCS providers' nightly run feed `main`'s baseline when they run. |
-| D-E | One harness path per target. `TestAccFeatures` serves platform `containers` only and refuses `INFRAWEAVE_LAB_MANIFEST`; every run against a deployment manifest goes through `TestE2EFeatures`. `infraweave-lab` is the only acceptance entry point, and `make accept` calls `infraweave-lab run`. |
-| D-G | Dex is used only by onboarding: it signs the test user in to create the organization and the account, as a customer would. Scenarios on a deployed target authenticate with tenant key files only. Dex is a container in the `test/terraform/dockerservices` root. |
-| D-Y | One Dex serves every platform. Cloud onboarding uses the runner's Dex container, which the run's `cloudflared` tunnel exposes, and the cloud deployment trusts that issuer. No cloud root runs Dex. |
-| D-H | Scenarios create everything in the run space, `{space}`: the run space the manifest names on a deployed target, the top space on a process target. |
-| D-J | "Lab" names only the `infraweave-lab` tool and its runs. A suite is what a run runs; "platform" names only a suite's lab platform: `containers`, `dockerservices`, `kubecluster`, `vcs`, `aws`, `azure` or `google`. The cloud roots live in `test/terraform/cloud`, the Docker services root in `test/terraform/dockerservices`, and the VCS providers' workflow is `vcs-lab.yml`. |
-| D-X | `test/deps` only starts dependencies. The deployment manifest's type and validation, the Kubernetes namespace rule, owner-label verification and the worker-hosting schema are in the public package `test/lab/deployment`. `test/deps` does not import `test/lab/suite`. |
+| D-R | The server and worker images are built with `-cover`. Each provisioned test infrastructure copies `GOCOVERDIR` out of its containers and pods before Down. `deployed-server-journeys` on `local-machine` feeds a pull request's gate; the cloud hosting environments' runs and `vcs-provider-integration`'s nightly run feed `main`'s baseline when they run. |
+| D-E | One harness path per target. `TestAccFeatures` serves provisioned test infrastructure `local-testcontainers` only and refuses `INFRAWEAVE_LAB_MANIFEST`; every run against a deployment manifest goes through `TestE2EFeatures`. `infraweave-lab` is the only acceptance entry point, and `make accept` calls `infraweave-lab run`. |
+| D-G | Dex is used only by onboarding: it signs the test user in to create the organization and the account, as a customer would. Gherkin feature scenarios on a deployed target authenticate with tenant key files only. Dex is a container in the `test/terraform/local-docker-services` root. |
+| D-Y | One Dex serves every platform hosting environment. Cloud onboarding uses the runner's Dex container, which the run's `cloudflared` tunnel exposes, and the cloud deployment trusts that issuer. No cloud root runs Dex. |
+| D-H | Gherkin feature scenarios create everything in the run space, `{space}`: the run space the manifest names on a deployed target, the top space on a process target. |
+| D-J | "Lab" names only the `infraweave-lab` tool and its data under `test/lab`. A run proves one platform capability profile on one platform hosting environment (`local-machine`, `aws`, `azure` or `gcp`); "platform" names only the infraweave under test. What `infraweave-lab` stands up before tests is the provisioned test infrastructure: `local-testcontainers`, `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`, `managed-cloud-platform` or `bootstrapped-cloud-resources`. Capability profile files live in `test/lab/hosting-environments/<hosting-environment>/<capability-profile>.yaml`. The cloud roots live in `test/terraform/cloud`, the Docker services root in `test/terraform/local-docker-services`, the version control providers' roots in `test/terraform/hosted-vcs-providers`, and the version control providers' workflow is `vcs-provider-integration.yml`. The cloud ID is `gcp` everywhere; `google` appears only where Terraform's provider name requires it. |
+| D-X | `test/deps` only starts dependencies. The deployment manifest's type and validation, the Kubernetes namespace rule, owner-label verification and the worker-hosting schema are in the public package `test/lab/deployment`. `test/deps` does not import `test/lab/capabilityprofile`. |
 | D-U | Imports point one way: `internal/devtools/lab` may import `test/...`, and no package under `test/` imports `internal/devtools`. The GitHub App client is `test/lab/githubapp`. Lint enforces both. |
 | D-T | A migration ticket closes only when CI runs the new path and the same pull request deletes the old path and any parity job; every acceptance criterion is ticked with a link to the CI job that proves it; every required check is green on the merged commit; and the documentation, diagrams and ticket text match the code. |
-| D-Z | The cloud suites (`workers-<cloud>`, `federation-<cloud>`, `objectstore-cloud`, `kek-cloud`) run weekly, approved once per run, and are skipped when nothing they cover changed since their last pass. Before each release and on dispatch they always run. A maintainer dispatches them on `main` before a release; each run posts the commit status `cloud/<suite>` on the commit it tested, and release-please's pull request merges only when its base carries `success` for every cloud suite. |
+| D-Z | The cloud hosting environments' platform capability profiles (`object-storage-drivers`, `key-encryption-keys`, `deployed-server-journeys`, `cross-cloud-workers`, `cloud-credential-federation`, `vcs-provider-integration` on `aws`, `azure` and `gcp`) run weekly, approved once per run, and are skipped when nothing they cover changed since their last pass. Before each release and on dispatch they always run. A maintainer dispatches them on `main` before a release; each run posts the commit status `cloud/<hosting-environment>/<capability-profile>` on the commit it tested, and release-please's pull request merges only when its base carries `success` for every one of them. |
 | D-AA | `-shuffle` and `-count=1` run only in local full runs (`make test ALL=1`, `make gate`). CI never shuffles, so Go's test cache stays on. |
 | D-AB | The stress run stays: weekly and on dispatch, with no approval, skipped when nothing it covers changed since its last pass. |
-| D-C | The VCS and cloud cut-overs start only after the local cut-over has landed and `main` is green. |
+| D-C | The version control provider and cloud cut-overs start only after the local cut-over has landed and `main` is green. |
 | D1 | Anything the plan cannot attribute selects everything. |
 | D4 | One selector, `infraweave-lab plan`, prints one plan with a reason for each entry. CI and developers use the same command. |
 | D5 | After a merge, `main` runs release-please and publishing, and no test. |
 | D6 | There is no documentation rule: a non-Go file selects what reads it. |
-| D7 | The deployed suite on Docker services runs on the pull requests the plan selects it for. The cloud suites run on D-Z's cadence. |
-| D8 | A missing prerequisite fails a suite unless its suite file declares that provider optional; an optional provider's skip is reported as skipped, never as passed. Bitbucket Data Center is the one optional provider. |
+| D7 | `deployed-server-journeys` on `local-machine` runs on the pull requests the plan selects it for. The cloud hosting environments' platform capability profiles run on D-Z's cadence. |
+| D8 | A missing prerequisite fails a platform capability profile unless its capability profile file declares that version control provider optional; an optional version control provider's skip is reported as skipped, never as passed. `bitbucket-data-center` is the one optional version control provider. |
 | D9 | Tests read repository files only through `test/repofiles`, which records each read for the read map. |
 | D10 | Selection has no report-only period. Every confirmed miss is a selector bug. |
 | D11 | The unit tests run on Linux, macOS and Windows. |
-| D13 | Features are selected by file, through a coverage map recorded with one `GOCOVERDIR` per feature, and run in their partitions' jobs. A partition with nothing selected does not start. |
-| D14 | Suites and partitions are strict YAML files in `test/lab/suites`, read by `infraweave-lab` and the harness through the public package `test/lab/suite`. |
-| D15 | The one-time cloud roots keep remote, versioned, locked state in the AWS management account, and `infraweave-lab bootstrap <root>` applies them. They stand: no run creates or deletes an account, zone, bucket or key. Each cloud suite run keeps its roots' state and its cleanup journal in the same bucket under `runs/`, reached only through a run-state role confined to that prefix, and deletes them once owner readback finds nothing left. |
-| D16 | The deployed-target scenarios on each cloud come first; the product proofs (the worker grant, federation) build on them. Every cloud suite proves its host cloud's deployment with worker pools on all three clouds, whichever cloud hosts it: `workers-<cloud>` proves execution on every pool, and `federation-<cloud>` proves every credential path from every pool into every cloud. |
+| D13 | Features are selected by file, through a coverage map recorded with one `GOCOVERDIR` per feature, and run in their parallel job partitions' jobs. A parallel job partition with nothing selected does not start. |
+| D14 | Platform capability profiles, with their parallel job partitions, are strict YAML files in `test/lab/hosting-environments/<hosting-environment>/`, beside the Gherkin placement file `test/lab/hosting-environments/gherkin-placement.yaml`, read by `infraweave-lab` and the harness through the public package `test/lab/capabilityprofile`. |
+| D15 | The one-time cloud roots keep remote, versioned, locked state in the AWS management account, and `infraweave-lab bootstrap <root>` applies them. They stand: no run creates or deletes an account, zone, bucket or key. Each cloud hosting environment's run keeps its roots' state and its cleanup journal in the same bucket under `runs/`, reached only through a run-state role confined to that prefix, and deletes them once owner readback finds nothing left. |
+| D16 | The deployed-target gherkin feature scenarios on each cloud (`deployed-server-journeys`) come first; the product proofs (the worker grant, federation) build on them. Every cloud platform hosting environment proves its own deployment with worker pools on all three worker pool clouds, whichever cloud hosts it: `cross-cloud-workers` proves execution on every pool, and `cloud-credential-federation` proves every credential issuing path from every worker pool cloud into every run deploys into cloud. |
 | D17 | The plan diffs a pull request's head against its merge-base with `main`, using the maps recorded at that merge-base or the newest older ones. The run-everything list is closed. Build-tagged and OS-suffixed files count as their package. |
-| D19 | The real-cloud object store and KEK tests are the suites `objectstore-cloud` and `kek-cloud`. |
+| D19 | The real-cloud object store and KEK tests are the platform capability profiles `object-storage-drivers` and `key-encryption-keys` of each cloud platform hosting environment. |
 | D20 | This record is amended in place. |
 | D21 | Locally, `make test` and `make accept` run the plan for the working tree against `origin/main`; `ALL=1` runs everything, and `make gate` always does. |
 | D22 | All test tooling is Go; Python baked into images stays. |
 | D23 | Every job's summary records its queue and run times. Larger runners are a separate decision. |
-| D26 | `docs/testing/` is the source of truth for each scenario's trigger, prerequisites, entry point and pass, skip and fail rules. |
-| D27 | A test's kind is its name's prefix, set by what it needs (below). |
+| D26 | `docs/testing/` is the source of truth for each platform capability profile's trigger, prerequisites, entry point and pass, skip and fail rules. |
+| D27 | A go test function's test dependency kind is its name's prefix, set by what it needs (below). |
 
-### Test kinds
+### Test taxonomy
 
-A test's kind is what it needs to run (D27):
+One term has one meaning, and the [glossary](../../../GLOSSARY.md#testing)
+defines each. The terms are long on purpose: a single word on its own is
+not used where a row of this table applies.
+
+| Term | Meaning | Values |
+|---|---|---|
+| **test dependency kind** | What a go test function needs, read from its name prefix | `TestUnit` needs nothing. `TestAcc` needs Docker on the machine. `TestE2E` needs provisioned or live infrastructure, and fails when a prerequisite is missing; it never skips. |
+| **platform hosting environment** | Where the infraweave under test is hosted | `local-machine`, `aws`, `azure`, `gcp` |
+| **platform capability profile** | One capability proven on a platform hosting environment: one YAML file, one page under `docs/testing/`, one result | the catalogue below |
+| **worker pool cloud** | The cloud a worker pool's cluster runs in | `aws`, `azure`, `gcp` |
+| **version control provider** | The provider under test | `github`, `gitlab`, `bitbucket-cloud`, `bitbucket-data-center`, `azure-devops` |
+| **credential issuing path** | Whose identity the cloud trusts | `infraweave-issued-oidc-token`, `server-assumed-cloud-role`, `worker-assumed-cloud-role` |
+| **run deploys into cloud** | The cloud whose role a run ends up holding | `aws`, `azure`, `gcp` |
+| **provisioned test infrastructure** | What `infraweave-lab` stands up before the tests start | `local-testcontainers`, `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`, `managed-cloud-platform`, `bootstrapped-cloud-resources` |
+| **run trigger cadence** | What started a run | `developer-machine`, `pull-request`, `main-publish`, `nightly-if-changed`, `weekly-if-changed`, `pre-release`, `manual-dispatch` |
+| **parallel job partition** | A split of one platform capability profile across CI jobs; it has no meaning outside CI | the eight parallel job partitions of `product-feature-acceptance` |
+| **lab** | The tool `infraweave-lab` and its data under `test/lab`; nothing else | |
+
+"Platform" means only the infraweave under test. One `Scenario:` or
+`Example:` block of a feature file, or one row of a `Scenario Outline`, is
+a gherkin feature scenario; one top-level `Test…` function of a
+`_test.go` file is a go test function.
+
+These phrases are retired:
+
+| Retired | Write instead |
+|---|---|
+| capability scenario, platform capability scenario, platform scenario | platform capability profile (first use in a section), capability profile (later uses) |
+| test scenario, gherkin test scenario, bare "scenario" | gherkin feature scenario |
+| suite, lab suite, batch, cell, case (for what a run proves) | platform capability profile |
+| case, test (for one Gherkin block) | gherkin feature scenario |
+| test, case, suite (for one Go function) | go test function |
+
+Gherkin's keywords `Scenario:`, `Scenario Outline:` and `Example:`, and
+godog's identifiers (`ScenarioContext`, `godog.Scenario`), are other
+people's words and are not retired. The `@case:` Gherkin tags keep their
+spelling.
+
+The catalogue of platform capability profiles:
+
+| Hosting environment | Platform capability profile | Provisioned test infrastructure | Run trigger cadence |
+|---|---|---|---|
+| (none) | Go unit tests through `make test` | none | pull-request |
+| local-machine | `go-acceptance-packages` | local-testcontainers | pull-request |
+| local-machine | `product-feature-acceptance` (parallel job partitions `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials`, `runs`, `integrations`, `identity`, `core`) | local-testcontainers | pull-request |
+| local-machine | `policy-workflows` | local-docker-services | pull-request |
+| local-machine | `kubernetes-worker-execution` | local-k3s-cluster | pull-request |
+| local-machine | `deployed-server-journeys` | local-docker-services and the pull request's `-cover` server image | pull-request |
+| local-machine | `scim-protocol-compliance` | local-testcontainers | pull-request |
+| local-machine | `vcs-provider-integration` (five version control providers; `bitbucket-data-center` optional) | hosted-vcs-providers | nightly-if-changed |
+| aws, azure, gcp | `object-storage-drivers` | bootstrapped-cloud-resources | weekly-if-changed |
+| aws, azure, gcp | `key-encryption-keys` | bootstrapped-cloud-resources | weekly-if-changed |
+| aws, azure, gcp | `deployed-server-journeys` | managed-cloud-platform | weekly-if-changed |
+| aws, azure, gcp | `cross-cloud-workers` (three worker pool clouds at once) | managed-cloud-platform | weekly-if-changed |
+| aws, azure, gcp | `cloud-credential-federation` | managed-cloud-platform | weekly-if-changed |
+| aws, azure, gcp | `vcs-provider-integration` (`github`, `gitlab`, `bitbucket-cloud`, `azure-devops`) | managed-cloud-platform | weekly-if-changed |
+
+The next-PostgreSQL run and the stress run (jobs postgres-next and stress of nightly.yml) and the upstream release index run (vendors-upstream.yml) have no row yet.
+
+A run, its file and its CI job are named by the same two terms:
+
+```text
+command  infraweave-lab run --hosting-environment <hosting-environment> [--capability-profile <capability-profile>]
+file     test/lab/hosting-environments/<hosting-environment>/<capability-profile>.yaml
+job      <hosting-environment> · <capability-profile>[ · <dimension>=<value>]
+```
+
+### Test dependency kinds
+
+A go test function's test dependency kind is what it needs to run (D27):
 
 | Kind | Name | Needs | Runs on | On a pull request |
 |---|---|---|---|---|
 | Unit | `TestUnit<Name>` | nothing outside the test process | ubuntu, macOS and Windows | every package, on Go's test cache from `main`, which skips a package whose inputs are unchanged |
-| Acceptance | `TestAcc<Name>` | only Docker on the runner: containers through testcontainers-go, the binary built from the checkout, and emulators | ubuntu only | native packages as unit packages are, on the cache; `TestAccFeatures`, on platform `containers`, per feature file the plan selects |
-| End-to-end | `TestE2E<Name>` | infrastructure `infraweave-lab` provisions, or a live service | ubuntu only | only a suite whose platform runs entirely on the runner, when the plan selects it |
+| Acceptance | `TestAcc<Name>` | only Docker on the runner: containers through testcontainers-go, the binary built from the checkout, and emulators | ubuntu only | native packages as unit packages are, on the cache; `TestAccFeatures`, on `local-testcontainers`, per feature file the plan selects |
+| End-to-end | `TestE2E<Name>` | infrastructure `infraweave-lab` provisions, or a live service | ubuntu only | only a platform capability profile whose provisioned test infrastructure runs entirely on the runner, when the plan selects it |
 
-The kind belongs to the test function, not the package. A guard test,
-`TestUnitTestNames`, parses every `_test.go` file and fails on a top-level
-`Test` function that is not `TestUnit…`, `TestAcc…` or `TestE2E…`, so
-`make test` can select `-run '^TestUnit'`, `make accept` `-run '^TestAcc'`
-and an end-to-end suite `-run '^TestE2E'`.
+The kind belongs to the go test function, not the package. A guard go
+test function, `TestUnitTestNames`, parses every `_test.go` file and fails
+on a top-level `Test` function that is not `TestUnit…`, `TestAcc…` or
+`TestE2E…`, so `make test` can select `-run '^TestUnit'`, `make accept`
+`-run '^TestAcc'` and an end-to-end platform capability profile
+`-run '^TestE2E'`.
 
 - **Unit.** A unit test starts nothing: no Docker, no network, no
   subprocess it did not build in the test. It never skips for a missing
   dependency.
-- **Native acceptance.** A `TestAcc` function beside the code, such as a
-  contract suite or `TestAccCaptures`. `infraweave-lab run native` runs
-  every one as one suite of kind `packages`, on the cache, so Go runs only
-  the packages whose inputs changed.
+- **Native acceptance.** A `TestAcc` go test function beside the code,
+  such as a contract test or `TestAccCaptures`.
+  `infraweave-lab run --hosting-environment local-machine --capability-profile go-acceptance-packages`
+  runs every one as the one platform capability profile that runs Go
+  packages, on the cache, so Go runs only the packages whose inputs
+  changed.
 - **Feature acceptance.** `TestAccFeatures` runs the godog features for
-  suites on platform `containers` only, against the process target, and
-  the plan selects it per feature file. It refuses to start when
-  `INFRAWEAVE_LAB_MANIFEST` is set (D-E). Each suite file declares its
-  platform and Terraform roots (`platform:`, `roots:`).
-- **End-to-end.** A `TestE2E` test runs against a platform `infraweave-lab`
-  provisions, or a live service. It fails, and never skips, when a
-  prerequisite is missing; a provider its suite file declares optional is
-  reported as skipped, never as passed (D8). Every suite on a platform
-  other than `containers` (`dockerservices`, `kubecluster`, `vcs` and the
-  clouds) runs the same feature files through `TestE2EFeatures`, whether
-  its server is a process from the build or a deployed image. Where a
-  suite runs depends on its platform:
-  - a suite whose platform runs entirely on the runner (`dockerservices`,
-    `kubecluster`, or the `deployed` suite on Docker services) runs on a
-    pull request when the plan selects it;
-  - a suite that needs outside infrastructure (managed clouds, live VCS
-    providers, real buckets and keys) never runs on a pull request. The
-    VCS providers run nightly when something they cover changed;
-    `objectstore-cloud`, `kek-cloud` and the cloud platforms run weekly,
-    approved once per run, when something they cover changed, and always
-    before each release and on dispatch (D-Z).
+  platform capability profiles on `local-testcontainers` only, against
+  the process target, and the plan selects it per feature file. It
+  refuses to start when `INFRAWEAVE_LAB_MANIFEST` is set (D-E). Each
+  capability profile file declares its provisioned test infrastructure
+  and Terraform roots.
+- **End-to-end.** A `TestE2E` go test function runs against provisioned
+  test infrastructure, or a live service. It fails, and never skips,
+  when a prerequisite is missing; a version control provider its
+  capability profile file declares optional is reported as skipped,
+  never as passed (D8). Every platform capability profile on provisioned
+  test infrastructure other than `local-testcontainers`
+  (`local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`
+  and `managed-cloud-platform`) runs the same feature files through
+  `TestE2EFeatures`, whether its server is a process from the build or
+  a deployed image; the capability profiles on
+  `bootstrapped-cloud-resources` run the real-cloud tests named below.
+  Where a capability profile runs depends on its
+  provisioned test infrastructure:
+  - one that runs entirely on the runner (`local-docker-services`, which
+    `deployed-server-journeys` on `local-machine` also uses, or
+    `local-k3s-cluster`) runs on a pull request when the plan selects
+    it;
+  - one that needs outside infrastructure (managed clouds, live version
+    control providers, real buckets and keys) never runs on a pull
+    request. `vcs-provider-integration` on `local-machine` runs nightly
+    when something it covers changed; the cloud hosting environments'
+    capability profiles, `object-storage-drivers` and
+    `key-encryption-keys` among them, run weekly, approved once per run,
+    when something they cover changed, and always before each release
+    and on dispatch (D-Z).
 
-  The end-to-end tests are `TestE2E<Provider>Lab`, each VCS provider's
-  source contract; the real-cloud object store, KEK and signer tests
-  (`TestE2ES3Cloud`, `TestE2EGCSCloud`, `TestE2EAzureBlobCloud` and the
-  `TestE2E…Live` KEK and signer tests); and `TestE2EFeatures`, which runs
-  the feature files for every suite not on `containers`.
+  The end-to-end go test functions are `TestE2E<Provider>SourceContract`,
+  each version control provider's source contract; the real-cloud object
+  store, KEK and signer tests (`TestE2ES3Cloud`, `TestE2EGCSCloud`,
+  `TestE2EAzureBlobCloud` and the `TestE2E…Live` KEK and signer tests);
+  and `TestE2EFeatures`, which runs the feature files for every platform
+  capability profile not on `local-testcontainers`.
 
 ### Unit tests
 

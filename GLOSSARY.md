@@ -384,3 +384,59 @@ _Avoid_: authentication strategy, identity provider
 Replacing applicable plan value strings with comparable hashes before the plan
 is made available to server-side policy evaluation.
 _Avoid_: encryption, log masking
+
+### Testing
+
+In test vocabulary, "platform" means only the infraweave under test.
+
+**Test dependency kind**:
+What a go test function needs in order to run, carried by its name prefix: `TestUnit` needs nothing outside the test process, `TestAcc` needs only Docker on the machine, and `TestE2E` needs provisioned or live infrastructure and fails, never skips, when a prerequisite is missing.
+_Avoid_: test type, test level, test tier
+
+**Platform hosting environment**:
+Where the infraweave under test is hosted for a run: `local-machine`, `aws`, `azure` or `gcp`.
+_Avoid_: platform, target, lab, cloud platform, google
+
+**Platform capability profile**:
+One capability of infraweave proven on one platform hosting environment. It has one YAML file under `test/lab/hosting-environments/<hosting-environment>/`, one page under `docs/testing/` and one result.
+_Avoid_: suite, lab suite, scenario, capability scenario, platform capability scenario, platform scenario, lab, batch, cell, case
+
+**Worker pool cloud**:
+The cloud a worker pool's cluster runs in during a run: `aws`, `azure` or `gcp`.
+_Avoid_: pool provider, clouds
+
+**Version control provider**:
+The provider a run tests against: `github`, `gitlab`, `bitbucket-cloud`, `bitbucket-data-center` or `azure-devops`.
+_Avoid_: VCS lab, provider, bitbucket-dc
+
+**Credential issuing path**:
+Whose identity the cloud trusts when a run obtains credentials: `infraweave-issued-oidc-token`, `server-assumed-cloud-role` or `worker-assumed-cloud-role`.
+_Avoid_: federation mode, auth path
+
+**Run deploys into cloud**:
+The cloud whose role a run ends up holding: `aws`, `azure` or `gcp`.
+_Avoid_: target cloud, destination cloud
+
+**Provisioned test infrastructure**:
+What `infraweave-lab` stands up before tests run: `local-testcontainers`, `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`, `managed-cloud-platform` or `bootstrapped-cloud-resources`.
+_Avoid_: platform, lab platform, substrate, containers, dockerservices, kubecluster
+
+**Run trigger cadence**:
+What started a run: `developer-machine`, `pull-request`, `main-publish`, `nightly-if-changed`, `weekly-if-changed`, `pre-release` or `manual-dispatch`.
+_Avoid_: schedule, nightly, weekly
+
+**Parallel job partition**:
+A split of one platform capability profile across CI jobs. It exists only in CI and has no meaning for what is proven.
+_Avoid_: partition, shard, suite
+
+**Lab**:
+The tool `infraweave-lab` and its data under `test/lab`, and nothing else.
+_Avoid_: lab for a run, a deployment, a workflow, a provider's repositories or a cloud account
+
+**Gherkin feature scenario**:
+One `Scenario:` or `Example:` block, or one row of a `Scenario Outline`, of a feature file under `test/acceptance/features`. It is the only meaning of the word "scenario".
+_Avoid_: scenario on its own, test scenario, gherkin test scenario, case, test
+
+**Go test function**:
+One top-level `Test…` function of a `_test.go` file.
+_Avoid_: test, case, suite
