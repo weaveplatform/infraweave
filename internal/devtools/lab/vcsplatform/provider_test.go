@@ -35,7 +35,10 @@ func newProvider() *provider {
 	return &provider{
 		spec: vcsplatform.Spec{
 			Name: "hosted", Root: "hosted", Test: "TestE2EHostedLab", Delivery: vcsplatform.Tunnel,
-			Prerequisites: []vcsplatform.Prerequisite{{Env: "LAB_HOSTED_TOKEN", Setting: "VCS_HOSTED_TOKEN"}},
+			Prerequisites: []vcsplatform.Prerequisite{
+				{Env: "LAB_HOSTED_ORGANIZATION", Setting: "VCS_HOSTED_ORGANIZATION"},
+				{Env: "LAB_HOSTED_TOKEN", Setting: "VCS_HOSTED_TOKEN", Secret: true},
+			},
 		},
 		store: &vcsplatformtest.Store{}, errs: map[string]error{},
 	}

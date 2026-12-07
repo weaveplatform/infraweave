@@ -50,9 +50,9 @@ func (Provider) Spec() vcsplatform.Spec {
 		Name: "github", Root: "github", Test: "TestE2EGitHubLab", Delivery: vcsplatform.Tunnel,
 		Prerequisites: []vcsplatform.Prerequisite{
 			{Env: EnvOrganization, Setting: "VCS_GITHUB_ORGANIZATION"},
-			{Env: EnvAdminToken, Setting: "VCS_GITHUB_ADMIN_TOKEN"},
-			{Env: githubapp.EnvAppID, Setting: "VCS_GITHUB_APP_ID"},
-			{Env: githubapp.EnvAppKey, Setting: "VCS_GITHUB_APP_PRIVATE_KEY"},
+			{Env: EnvAdminToken, Setting: "VCS_GITHUB_ADMIN_TOKEN", Secret: true},
+			{Env: githubapp.EnvAppID, Setting: "VCS_GITHUB_APP_ID", Secret: true},
+			{Env: githubapp.EnvAppKey, Setting: "VCS_GITHUB_APP_PRIVATE_KEY", Secret: true},
 			{Env: githubapp.EnvReady, Setting: "VCS_GITHUB_HOOK_READY"},
 			{Env: githubapp.EnvParkedURL, Setting: "VCS_GITHUB_HOOK_PARKED_URL"},
 		},

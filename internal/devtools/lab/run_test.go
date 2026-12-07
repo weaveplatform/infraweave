@@ -426,7 +426,7 @@ type vcsLabJob struct {
 
 // vcs-lab.yml runs a leg for each provider the platform registers, in its
 // order, and sets each provider's prerequisites from the vcs-lab
-// environment's secret or variable that its spec names.
+// environment's secret, for a credential, or variable that its spec names.
 func TestUnitTheVCSLabMatrixIsTheRegistry(t *testing.T) {
 	raw, err := repofiles.Read(t, ".github/workflows/vcs-lab.yml")
 	if err != nil {
@@ -448,8 +448,12 @@ func TestUnitTheVCSLabMatrixIsTheRegistry(t *testing.T) {
 	}
 	for _, p := range registry.Providers() {
 		for _, q := range p.Spec().Prerequisites {
-			if v := job.Env[q.Env]; v != "${{ secrets."+q.Setting+" }}" && v != "${{ vars."+q.Setting+" }}" {
-				t.Errorf("vcs-lab.yml sets %s's %s to %q; want the vcs-lab environment's %s", p.Spec().Name, q.Env, v, q.Setting)
+			kind := "vars"
+			if q.Secret {
+				kind = "secrets"
+			}
+			if v := job.Env[q.Env]; v != "${{ "+kind+"."+q.Setting+" }}" {
+				t.Errorf("vcs-lab.yml sets %s's %s to %q; want the vcs-lab environment's %s %s", p.Spec().Name, q.Env, v, kind, q.Setting)
 			}
 		}
 	}
