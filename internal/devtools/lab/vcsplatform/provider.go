@@ -42,6 +42,12 @@ func (d Delivery) String() string {
 // sets it in CI, which a missing prerequisite's error names.
 type Prerequisite struct {
 	Env, Setting string
+	// Secret is set for a credential, or a value as private as one, which
+	// the vcs-lab environment keeps as a secret and the run keeps out of
+	// its evidence and masks; the rest are the environment's variables,
+	// such as the names of the lab's organization and projects, which
+	// the evidence and the logs keep.
+	Secret bool
 }
 
 // Spec is what a provider is, which the platform reads without starting

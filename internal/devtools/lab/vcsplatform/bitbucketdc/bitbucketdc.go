@@ -71,7 +71,7 @@ var (
 func (Provider) Spec() vcsplatform.Spec {
 	return vcsplatform.Spec{
 		Name: "bitbucket-dc", Root: "bitbucketdc", Test: "TestE2EBitbucketDCLab", Delivery: vcsplatform.Bridge,
-		Prerequisites: []vcsplatform.Prerequisite{{Env: EnvLicense, Setting: "VCS_BITBUCKET_DC_LICENSE"}},
+		Prerequisites: []vcsplatform.Prerequisite{{Env: EnvLicense, Setting: "VCS_BITBUCKET_DC_LICENSE", Secret: true}},
 	}
 }
 

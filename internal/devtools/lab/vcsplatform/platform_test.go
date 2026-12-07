@@ -50,7 +50,7 @@ func newRun(t *testing.T, pv vcsplatform.Provider, store *vcsplatformtest.Store)
 			t.Fatal(err)
 		}
 	}
-	r := &run{events: &vcsplatformtest.Events{}, env: map[string]string{"LAB_HOSTED_TOKEN": "hosted-token"}, out: &strings.Builder{}}
+	r := &run{events: &vcsplatformtest.Events{}, env: map[string]string{"LAB_HOSTED_ORGANIZATION": "hosted-lab", "LAB_HOSTED_TOKEN": "hosted-token"}, out: &strings.Builder{}}
 	r.cmds = vcsplatformtest.NewCommands(t, api{store}, r.events, true)
 	r.tunnels = &vcsplatformtest.Tunnels{Events: r.events, Public: "https://run.trycloudflare.com"}
 	r.p = vcsplatform.New(vcsplatform.Settings{Provider: pv.Spec().Name}, repo, vcsplatform.MustRegistry(pv))
@@ -239,6 +239,9 @@ func TestUnitAVCSRunCountsItsPhasesScenarios(t *testing.T) {
 	}
 	if !strings.Contains(r.out.String(), "::add-mask::hosted-token") {
 		t.Error("the token is not masked in Actions")
+	}
+	if strings.Contains(r.out.String(), "::add-mask::hosted-lab") {
+		t.Error("the organization's name, a variable, is masked as a credential")
 	}
 	var rec map[string]any
 	if err := journal.ReadJSON(filepath.Join(r.o.Directory, vcsplatform.RecordFile), &rec); err != nil || !strings.HasSuffix(rec["suffix"].(string), "-777") {

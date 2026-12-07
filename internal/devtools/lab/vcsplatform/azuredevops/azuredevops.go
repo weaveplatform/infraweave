@@ -36,7 +36,7 @@ func (Provider) Spec() vcsplatform.Spec {
 		Prerequisites: []vcsplatform.Prerequisite{
 			{Env: EnvOrganizationURL, Setting: "VCS_AZURE_DEVOPS_ORGANIZATION_URL"},
 			{Env: EnvProject, Setting: "VCS_AZURE_DEVOPS_PROJECT"},
-			{Env: EnvPAT, Setting: "VCS_AZURE_DEVOPS_PAT"},
+			{Env: EnvPAT, Setting: "VCS_AZURE_DEVOPS_PAT", Secret: true},
 		},
 	}
 }

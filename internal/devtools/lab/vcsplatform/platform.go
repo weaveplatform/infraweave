@@ -275,7 +275,9 @@ func (p *Platform) Preflight(ctx context.Context, r platform.Run) (platform.Prer
 	spec := pv.Spec()
 	getenv := p.getenv()
 	for _, q := range spec.Prerequisites {
-		p.secret(getenv(q.Env))
+		if q.Secret {
+			p.secret(getenv(q.Env))
+		}
 	}
 	if err := spec.Admit(getenv, r.Suite.Optional); err != nil {
 		return platform.Prerequisites{}, err

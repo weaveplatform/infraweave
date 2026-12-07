@@ -138,25 +138,31 @@ retained private journal remain the recovery contract.
 
 ### Existing environment credentials
 
-They are the `vcs-lab` environment's secrets, set with
-`gh secret set --env vcs-lab`. Give the environment a deployment branch
-rule that admits only `main`. A provider with any of its secrets unset
-fails, naming the secrets it lacks; Bitbucket Data Center alone, which
-the suite file lists as optional, is skipped without its licence, and
-the run's summary reports it skipped, never passed. Each provider's
-package declares the secrets it reads, and
-`TestUnitTheVCSLabMatrixIsTheRegistry` holds `vcs-lab.yml` to them.
+They are the `vcs-lab` environment's secrets and variables: a credential,
+or a value as private as one, is a secret, set with
+`gh secret set --env vcs-lab`, which the run keeps out of its evidence and
+masks in the job's log; a name of the lab's organization, workspace or
+project is a variable, set with `gh variable set --env vcs-lab`, which the
+evidence and the log keep, so a repository name that contains it stays
+readable. Give the environment a deployment branch rule that admits only
+`main`. A provider with any of them unset fails, naming those it lacks;
+Bitbucket Data Center alone, which the suite file lists as optional, is
+skipped without its licence, and the run's summary reports it skipped,
+never passed. Each provider's package declares what it reads and which
+are secrets, and `TestUnitTheVCSLabMatrixIsTheRegistry` holds
+`vcs-lab.yml` to them.
 
-| Provider | Secret | What it holds |
-|---|---|---|
-| GitHub | `VCS_GITHUB_ORGANIZATION` | the organization's login |
-| | `VCS_GITHUB_ADMIN_TOKEN` | the owner's token |
-| | `VCS_GITHUB_APP_ID`, `VCS_GITHUB_APP_PRIVATE_KEY` | the App's ID and PEM private key |
-| Bitbucket Cloud | `VCS_BITBUCKET_CLOUD_WORKSPACE`, `VCS_BITBUCKET_CLOUD_PROJECT_KEY` | the workspace and its project |
-| | `VCS_BITBUCKET_CLOUD_EMAIL`, `VCS_BITBUCKET_CLOUD_API_TOKEN` | the account's e-mail and API token |
-| Azure DevOps | `VCS_AZURE_DEVOPS_ORGANIZATION_URL`, `VCS_AZURE_DEVOPS_PROJECT` | `https://dev.azure.com/<organization>` and the project |
-| | `VCS_AZURE_DEVOPS_PAT` | the personal access token |
-| Bitbucket Data Center | `VCS_BITBUCKET_DC_LICENSE` | the licence |
+| Provider | Setting | Kind | What it holds |
+|---|---|---|---|
+| GitHub | `VCS_GITHUB_ORGANIZATION` | variable | the organization's login |
+| | `VCS_GITHUB_ADMIN_TOKEN` | secret | the owner's token |
+| | `VCS_GITHUB_APP_ID`, `VCS_GITHUB_APP_PRIVATE_KEY` | secret | the App's ID and PEM private key |
+| | `VCS_GITHUB_HOOK_READY`, `VCS_GITHUB_HOOK_PARKED_URL` | variable | the hook's readiness value and parking URL |
+| Bitbucket Cloud | `VCS_BITBUCKET_CLOUD_WORKSPACE`, `VCS_BITBUCKET_CLOUD_PROJECT_KEY` | variable | the workspace and its project |
+| | `VCS_BITBUCKET_CLOUD_EMAIL`, `VCS_BITBUCKET_CLOUD_API_TOKEN` | secret | the account's e-mail and API token |
+| Azure DevOps | `VCS_AZURE_DEVOPS_ORGANIZATION_URL`, `VCS_AZURE_DEVOPS_PROJECT` | variable | `https://dev.azure.com/<organization>` and the project |
+| | `VCS_AZURE_DEVOPS_PAT` | secret | the personal access token |
+| Bitbucket Data Center | `VCS_BITBUCKET_DC_LICENSE` | secret | the licence |
 
 ## Running a lab by hand
 

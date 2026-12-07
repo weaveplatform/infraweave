@@ -38,8 +38,8 @@ func (Provider) Spec() vcsplatform.Spec {
 		Prerequisites: []vcsplatform.Prerequisite{
 			{Env: EnvWorkspace, Setting: "VCS_BITBUCKET_CLOUD_WORKSPACE"},
 			{Env: EnvProjectKey, Setting: "VCS_BITBUCKET_CLOUD_PROJECT_KEY"},
-			{Env: EnvEmail, Setting: "VCS_BITBUCKET_CLOUD_EMAIL"},
-			{Env: EnvAPIToken, Setting: "VCS_BITBUCKET_CLOUD_API_TOKEN"},
+			{Env: EnvEmail, Setting: "VCS_BITBUCKET_CLOUD_EMAIL", Secret: true},
+			{Env: EnvAPIToken, Setting: "VCS_BITBUCKET_CLOUD_API_TOKEN", Secret: true},
 		},
 	}
 }
