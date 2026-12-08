@@ -103,7 +103,7 @@ func (f *federationSteps) serve(replica string) error {
 		return fmt.Errorf("%w: the token services are already served", harness.ErrStep)
 	}
 	client := &http.Client{Transport: toReplica{w: f.w, replica: replica}, Timeout: 30 * time.Second}
-	f.aws, f.gcp, f.entra = awsfake.New(), gcpfake.New(), entrafake.New()
+	f.aws, f.gcp, f.entra = awsfake.New(), gcpfake.New(gcpfake.Options{}), entrafake.New()
 	served := map[string]http.Handler{"aws.sts": f.aws, "gcp.url": f.gcp, "entra.url": f.entra}
 	if f.sts.fake != nil {
 		f.aws = f.sts.fake

@@ -23,14 +23,20 @@
 // on AWS hold only a role's session from the fake's container
 // credentials endpoint, and sign in to Entra ID with the role's outbound
 // web identity tokens, or, for the servers, with their own federation
-// issuer's assertions.
+// issuer's assertions. A stack's Google Cloud integration's service
+// account is created in a fake Google Cloud project served over TLS,
+// which the servers reach as their Google Cloud host's service account,
+// or as the installation's service account their AWS role's or managed
+// identity's token impersonates; steps check the accounts the project
+// holds and the tokens it issued, whose digests the runs' hooks print.
 //
 // # Input and output
 //
 // It serves the fake AWS STS on a local listener and the fake Entra ID and
 // Graph over TLS on another, writing its certificate to the scenario's
-// directory; sets the scenario's servers' cloud.aws and cloud.azure
-// settings and their AWS and AZURE_* environment; reads the answers the
+// directory, and the fake Google Cloud over TLS, writing its certificate
+// there too; sets the scenario's servers' cloud.aws, cloud.azure and
+// cloud.gcp settings and their AWS and AZURE_* environment; reads the answers the
 // scenario's requests recorded, the fakes' calls and applications and the
 // servers' logs; and searches the scenario's bucket for the credentials
 // the fake STS issued. The federation token services listen on the host's
