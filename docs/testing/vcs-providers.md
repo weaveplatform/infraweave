@@ -148,8 +148,3 @@ thirty seconds apart.
 Free GitHub-hosted runners, and the test organization, workspace and
 project the maintainer provides once on each provider. The environment's
 branch rule is the only approval.
-
-## Owning tickets
-
-- #1231 (STABILISE-01): the `vcs-lab gitlab` job green twice in a row,
-  its cleanup included.
