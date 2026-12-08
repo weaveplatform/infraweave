@@ -36,7 +36,13 @@ const (
 )
 
 // omnibus configures the container: the run's certificate, and the
-// services the lab never calls off, which shortens the start.
+// services the lab never calls off, which shortens the start. Every
+// GitLab process caches its application settings in memory for
+// application_settings_cache_seconds (60 by default), and the grant runs
+// in a separate process that clears only its own cache. Sidekiq would
+// keep refusing a hook to the runner's local address for up to that long
+// after the grant, and GitLab never retries a refused delivery, so the
+// cache lives one second.
 const omnibus = `external_url '` + Host + `'
 letsencrypt['enable'] = false
 nginx['ssl_certificate'] = '/lab-ssl/cert.pem'
@@ -44,7 +50,8 @@ nginx['ssl_certificate_key'] = '/lab-ssl/key.pem'
 prometheus_monitoring['enable'] = false
 registry['enable'] = false
 gitlab_kas['enable'] = false
-gitlab_rails['usage_ping_enabled'] = false`
+gitlab_rails['usage_ping_enabled'] = false
+gitlab_rails['application_settings_cache_seconds'] = 1`
 
 // grant lets the container's hooks reach the runner and makes the
 // administrator's token the run made, which it reads from LAB_TOKEN.
