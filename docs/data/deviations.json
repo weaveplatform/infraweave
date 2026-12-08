@@ -1440,6 +1440,15 @@
       "why": "The next fire time a stack's view answers is one its schedule names, so a reader can tell when detection will next try; an unexplained shift would make it unpredictable",
       "impact": "A client that reads `nextSchedule` on a public-pool stack sees the next cron time rather than a time about three hours on",
       "source": "[0011 Scheduling and cron](../research/decisions/0011-persistent-work-queue.md#scheduling-and-cron)"
+    },
+    {
+      "id": "DV-144",
+      "group": "Identity and access: decisions 0006 and 0007",
+      "spacelift": "A stack's GCP integration always generates the token on Spacelift's side, for a service account Spacelift creates, and `stackIntegrationGcpCreate` takes only `tokenScopes` (report [12](../research/reference/12-cloud-integrations-and-oidc.md#5-gcp-service-account-integration-deprecated) section 5)",
+      "infraweave": "`stackIntegrationGcpCreate` also takes `generateCredentialsInWorker`, `workloadIdentityProvider` and `serviceAccountEmail`, and `audience` for a pool whose identity is `AZURE_MANAGED_IDENTITY`. With `generateCredentialsInWorker` true the installation creates no service account: before each phase the stack's private worker exchanges its pool's own identity at Google's Security Token Service through the customer's workload identity provider, impersonates the customer's service account and hands the run `GOOGLE_OAUTH_ACCESS_TOKEN`; `StackIntegrationGcp` also shows `generateCredentialsInWorker` and `workloadIdentityProvider`",
+      "why": "The worker-assumed path reaches Google Cloud as it reaches AWS and Azure, and the server then holds no Google credential for that stack",
+      "impact": "None for a Spacelift client, which never sends the new members and reads Spacelift's members unchanged",
+      "source": "[0006 Google Cloud integration credentials](../research/decisions/0006-authentication-and-tokens.md#google-cloud-integration-credentials)"
     }
   ]
 }
