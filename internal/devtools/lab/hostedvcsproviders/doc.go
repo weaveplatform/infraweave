@@ -15,7 +15,7 @@
 // suffix, retrying the failures Transient finds. Before each plan an
 // Adopter names the run's repositories the service holds and the state
 // lacks, which its root imports rather than creates. The provider's source
-// contract, TestE2E<Provider>Lab, runs in its adapter's package, and each
+// contract, TestE2E<Provider>SourceContract, runs in its adapter's package, and each
 // feature file of Phases runs on a Docker services deployment of its own
 // whose manifest carries the vcs section. Every phase runs even after one
 // fails.

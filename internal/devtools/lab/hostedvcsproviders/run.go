@@ -386,7 +386,7 @@ func (p *Provisioner) retry(ctx context.Context, stage *terraform.Stage, attempt
 	}
 }
 
-// source runs the provider's source contract, TestE2E<Provider>Lab, in its
+// source runs the provider's source contract, TestE2E<Provider>SourceContract, in its
 // adapter's package, with its coverage in source/coverage and its output
 // in source/evidence.
 func (p *Provisioner) source(ctx context.Context, l acceptancerun.Lab, o acceptancerun.Options, pv Provider, env map[string]string) journal.Phase {

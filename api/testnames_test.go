@@ -19,8 +19,9 @@ import (
 // testKinds are the test kinds: TestUnit needs nothing outside the test
 // process, TestAcc only Docker on the runner, and TestE2E the
 // infrastructure infraweave-lab provisions or a live service. make test
-// selects -run '^TestUnit', make accept -run '^TestAcc' and infraweave-lab
-// runs the TestE2E tests, so a test named otherwise runs nowhere.
+// selects -run '^TestUnit' and infraweave-lab run ... go-acceptance-packages
+// selects -run '^TestAcc'; a TestE2E test runs only where a capability
+// profile or a workflow names it. A test named otherwise runs nowhere.
 //
 // ref: decision 0016
 // ref: docs/testing/README.md
@@ -36,10 +37,11 @@ var testKinds = []string{"TestUnit", "TestAcc", "TestE2E"}
 // skipped; Go's test cache keys the test on every directory it lists.
 var notModule = []string{"testdata", "cover", "bin", "node_modules", "vendor"}
 
-func testNameProblems(fsys fs.FS) ([]string, error) {
-	var out []string
+// eachTestFile parses every _test.go file of the module rooted at fsys, in
+// walk order, and passes each to visit with the file set that positions it.
+func eachTestFile(fsys fs.FS, visit func(fset *token.FileSet, f *ast.File)) error {
 	fset := token.NewFileSet()
-	err := fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
+	return fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -66,9 +68,16 @@ func testNameProblems(fsys fs.FS) ([]string, error) {
 		if err != nil {
 			return err
 		}
-		for _, decl := range f.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Recv != nil || !isTest(fn.Name.Name) || hasKind(fn.Name.Name) {
+		visit(fset, f)
+		return nil
+	})
+}
+
+func testNameProblems(fsys fs.FS) ([]string, error) {
+	var out []string
+	err := eachTestFile(fsys, func(fset *token.FileSet, f *ast.File) {
+		for _, fn := range topLevelTests(f) {
+			if hasKind(fn.Name.Name) {
 				continue
 			}
 			out = append(
@@ -78,7 +87,44 @@ func testNameProblems(fsys fs.FS) ([]string, error) {
 					": "+fn.Name.Name+" is not TestUnit…, TestAcc… or TestE2E…",
 			)
 		}
-		return nil
+	})
+	return out, err
+}
+
+// topLevelTests are the functions of f that go test runs.
+func topLevelTests(f *ast.File) []*ast.FuncDecl {
+	var out []*ast.FuncDecl
+	for _, decl := range f.Decls {
+		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && isTest(fn.Name.Name) {
+			out = append(out, fn)
+		}
+	}
+	return out
+}
+
+// e2eSkipProblems names each call to Skip, Skipf or SkipNow in the body of
+// a TestE2E function, closures included. A skip reports a run that proved
+// nothing as passed, so a TestE2E test fails on a missing prerequisite.
+func e2eSkipProblems(fsys fs.FS) ([]string, error) {
+	var out []string
+	err := eachTestFile(fsys, func(fset *token.FileSet, f *ast.File) {
+		for _, fn := range topLevelTests(f) {
+			if !strings.HasPrefix(fn.Name.Name, "TestE2E") || fn.Body == nil {
+				continue
+			}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				sel, ok := call.Fun.(*ast.SelectorExpr)
+				if ok && slices.Contains([]string{"Skip", "Skipf", "SkipNow"}, sel.Sel.Name) {
+					out = append(out, fset.Position(call.Pos()).String()+": "+
+						fn.Name.Name+" calls "+sel.Sel.Name+": a TestE2E test fails on a missing prerequisite")
+				}
+				return true
+			})
+		}
 	})
 	return out, err
 }
@@ -166,5 +212,56 @@ func (s) TestNotTopLevel(t *testing.T) {}
 	tree["broken/broken_test.go"] = broken
 	if _, err := testNameProblems(tree); err == nil {
 		t.Error("a test file that does not parse must fail")
+	}
+}
+
+func TestUnitE2ETestsNeverSkip(t *testing.T) {
+	got, err := e2eSkipProblems(repofiles.FS(t, "."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range got {
+		t.Error(p)
+	}
+
+	tree := fstest.MapFS{
+		"go.mod": {},
+		"a/a_test.go": {Data: []byte(`package a
+
+import "testing"
+
+func TestE2EClean(t *testing.T) {
+	t.Run("x", func(t *testing.T) { t.Fatal("missing") })
+}
+
+func TestE2EDirect(t *testing.T) {
+	t.Skip("no")
+}
+
+func TestE2EClosure(t *testing.T) {
+	t.Run("x", func(t *testing.T) {
+		if true {
+			t.Skipf("no %d", 1)
+		}
+		t.SkipNow()
+	})
+}
+
+func TestUnitMayName(t *testing.T) {
+	t.Skip("not an E2E test")
+}
+`)},
+	}
+	got, err = e2eSkipProblems(tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"a/a_test.go:10:2: TestE2EDirect calls Skip: a TestE2E test fails on a missing prerequisite",
+		"a/a_test.go:16:4: TestE2EClosure calls Skipf: a TestE2E test fails on a missing prerequisite",
+		"a/a_test.go:18:3: TestE2EClosure calls SkipNow: a TestE2E test fails on a missing prerequisite",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }

@@ -81,8 +81,9 @@ leaves. `kek-cloud` creates no key; it uses the keys `kek/<cloud>` holds.
 ## Pass, skip and fail rules
 
 - Pass: every case passes on every cloud, as each identity.
-- Fail: a cloud's secret is missing, a sign-in fails, or any case fails.
-  A missing prerequisite never passes and never skips.
+- Fail: a cloud's secret is missing (the configuration step names each one,
+  and the test names the variable it reads), a sign-in fails, or any case
+  fails. A missing prerequisite never passes and never skips.
 - Skip: none.
 - A failure opens an issue for that cloud, or comments on the open one. It
   never blocks a merge.

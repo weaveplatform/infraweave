@@ -236,7 +236,7 @@ func TestUnitAVCSRunRunsEveryPhaseAndReportsThoseThatFailed(t *testing.T) {
 	if len(result.Phases) != 4 || !result.Phases[3].Passed || result.Phases[2].Error == "" || strings.Contains(result.Phases[2].Error, "hosted-token") {
 		t.Errorf("phases %+v", result.Phases)
 	}
-	if !strings.Contains(result.Phases[0].Error, "TestE2EHostedLab") {
+	if !strings.Contains(result.Phases[0].Error, "TestE2EHostedSourceContract") {
 		t.Errorf("the source contract's failure %q", result.Phases[0].Error)
 	}
 }
@@ -326,7 +326,7 @@ func TestUnitABridgedProvidersReadbackAfterItsContainerIsGoneIsTheContainersAbse
 
 func TestUnitAnAppProviderRestoresItsHook(t *testing.T) {
 	pv := &app{provider: newProvider()}
-	pv.spec.Name, pv.spec.Test = "apped", "TestE2EAppedLab"
+	pv.spec.Name, pv.spec.Test = "apped", "TestE2EAppedSourceContract"
 	r := newRun(t, pv, pv.store)
 	if result, err := r.suite(t); err != nil || !result.Passed {
 		t.Fatalf("the run = %+v, %v", result, err)
