@@ -97,15 +97,24 @@ func (r *relyingPartySteps) register(sc *godog.ScenarioContext) {
 // JWT authenticator refused a token, beside the failed scenario's other
 // evidence.
 func (r *relyingPartySteps) evidence(ctx context.Context) error {
-	logs, err := r.cluster.Logs(ctx)
-	if err != nil {
-		return err //nolint:wrapcheck // names the container
-	}
+	return r.writeEvidence(ctx, r.cluster.Logs)
+}
+
+// writeEvidence writes what logs returns to kubernetes-api.log in the
+// scenario's evidence directory. A failed read leaves the directory in place
+// with kubernetes-api.log.error naming the failure, and returns it, so the
+// hook's caller joins it to the scenario's own error instead of losing either.
+func (r *relyingPartySteps) writeEvidence(ctx context.Context, logs func(context.Context) ([]byte, error)) error {
 	dir := filepath.Join(r.w.Suite.Out, harness.Slug(r.w.Name))
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return fmt.Errorf("evidence: %w", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "kubernetes-api.log"), logs, 0o600); err != nil {
+	b, readErr := logs(ctx)
+	if readErr != nil {
+		note := []byte(readErr.Error() + "\n")
+		return errors.Join(readErr, os.WriteFile(filepath.Join(dir, "kubernetes-api.log.error"), note, 0o600)) //nolint:wrapcheck // names the container
+	}
+	if err := os.WriteFile(filepath.Join(dir, "kubernetes-api.log"), b, 0o600); err != nil {
 		return fmt.Errorf("evidence: %w", err)
 	}
 	return nil
