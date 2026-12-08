@@ -146,10 +146,16 @@ func (c *Cloud) forget(r Record) {
 }
 
 func listRecords(dir string, kind func(string) bool) ([]Record, error) {
-	kinds, err := os.ReadDir(dir)
+	// Only a missing directory is an empty cloud. Windows answers ReadDir
+	// of a file with a not-exist error, so the path is checked itself.
+	info, err := os.Stat(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
+	if err == nil && !info.IsDir() {
+		return nil, fmt.Errorf("fake cloud: %s is not a directory", dir)
+	}
+	kinds, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, fmt.Errorf("fake cloud: %w", err)
 	}
