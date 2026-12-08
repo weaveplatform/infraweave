@@ -5,11 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -132,4 +134,40 @@ func TestUnitLabIngressRejectsCanonicalizationAndPreservesSignedBytes(t *testing
 	if r.StatusCode != 202 || calls.Load() != 1 {
 		t.Fatal("canonical signed delivery did not reach exactly one receiver")
 	}
+}
+
+func TestUnitIngressCountsConnectionsClosedBeforeARequest(t *testing.T) {
+	in, err := StartIngress(t.Context(), "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = in.Close(t.Context()) })
+	waitFor := func(want Connections) {
+		t.Helper()
+		for ctx := t.Context(); in.Connections() != want; {
+			select {
+			case <-ctx.Done():
+				t.Fatalf("connections=%+v want %+v", in.Connections(), want)
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+	}
+	dial := func() net.Conn {
+		t.Helper()
+		c, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", in.Address())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	dial().Close() //nolint:errcheck,gosec // the connection carries no request
+	waitFor(Connections{Accepted: 1, Early: 1})
+
+	c := dial()
+	if _, err := c.Write([]byte("POST /webhooks/vcs/gitlab/one HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.Copy(io.Discard, c)
+	_ = c.Close()
+	waitFor(Connections{Accepted: 2, Early: 1})
 }

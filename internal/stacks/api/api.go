@@ -541,11 +541,15 @@ type StackCredentials interface {
 }
 
 // GCPIntegration is a stack's Google Cloud integration as its view shows
-// it: the service account the installation created for the stack and the
-// scopes of each run's token for it.
+// it: the service account, which the installation created for the stack
+// or, when Worker, the customer's own, the scopes of each run's token for
+// it, and when Worker the customer's workload identity provider the
+// stack's worker exchanges its identity through.
 type GCPIntegration struct {
-	ServiceAccountEmail string
-	TokenScopes         []string
+	ServiceAccountEmail      string
+	TokenScopes              []string
+	Worker                   bool
+	WorkloadIdentityProvider string
 }
 
 // StackStatus is what the stack view reads of the runs domain, which is

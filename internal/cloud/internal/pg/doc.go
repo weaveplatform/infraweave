@@ -17,7 +17,9 @@
 // Maintainable finds the integrations of every account that maintenance
 // is due for. Store implements core.GCPStore over gcp_integrations too,
 // one row per stack with a Google Cloud integration, keyed by the stack,
-// with its service account's email and unique ID and its token scopes;
+// with its service account's email and unique ID, its token scopes, and
+// for one generated in the worker its workload identity provider and
+// audience;
 // no column holds a token.
 // Stream is the cloud migration stream, Held the
 // columns that hold other domains' rows for the nightly orphan count, and

@@ -158,11 +158,16 @@ func TestUnitHandoverCloudCredentials(t *testing.T) {
 		Integration: integration, IntegrationName: "Azure", TenantID: "9a9b9c9d-0000-1111-2222-333344445555",
 		ClientID: "5a5b5c5d-6666-7777-8888-999900001111", Provider: cloudapi.IdentityAzureManaged,
 	}
+	gcpX := cloudapi.GCPExchange{
+		Integration: w.run.Stack, IntegrationName: "gcp:infra", Audience: "//iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/workers/providers/aws-hosts",
+		ServiceAccount: "deploy@customer.iam.gserviceaccount.com", Scopes: []string{"https://www.googleapis.com/auth/compute"},
+		LifetimeSeconds: 3600, Provider: cloudapi.IdentityAWSRole,
+	}
 	c.phase = cloudapi.Phase{WorkerAssumptions: []cloudapi.Assumption{{
 		Integration: integration, IntegrationName: "Deploy", AssumeWith: cloudapi.AssumeWithRunToken,
 		RoleARN: "arn:aws:iam::222222222222:role/deploy", ExternalID: "ours", SessionName: "s",
 		DurationSeconds: 7200, Region: "eu-west-1", Tags: tags,
-	}}, AzureExchange: &exchange}
+	}}, AzureExchange: &exchange, GCPExchange: &gcpX}
 	h, err = w.firstHandover(t, w.run.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -182,6 +187,11 @@ func TestUnitHandoverCloudCredentials(t *testing.T) {
 		Provider: workersapi.IdentityAzureManaged,
 	}) {
 		t.Errorf("exchange = %+v", h.Spec.AzureExchange)
+	}
+	if x := h.Spec.GCPExchange; x == nil || x.Integration != gcpX.Integration || x.IntegrationName != "gcp:infra" ||
+		x.Audience != gcpX.Audience || x.ServiceAccount != gcpX.ServiceAccount || !slices.Equal(x.Scopes, gcpX.Scopes) ||
+		x.LifetimeSeconds != 3600 || x.TokenAudience != "" || x.Provider != workersapi.IdentityAWSRole {
+		t.Errorf("Google Cloud exchange = %+v", h.Spec.GCPExchange)
 	}
 	var worker sealed
 	if err := json.Unmarshal(h.Secrets.Reveal(), &worker); err != nil {

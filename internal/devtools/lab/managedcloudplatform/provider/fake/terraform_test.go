@@ -1,0 +1,332 @@
+package fake_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/fake"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
+	"github.com/weaveplatform/infraweave/test/repofiles"
+)
+
+const (
+	owner     = "iw-lab-fixture-owner"
+	bound     = time.Minute
+	clusterOf = "workers-north"
+)
+
+// variablesOf are a stage's variables for the fixture root of kind, as
+// the managed cloud platform writes them.
+func variablesOf(p *fake.Provider, kind, owner string) map[string]any {
+	ownership := map[string]any{
+		"owner": owner, "batch": "contract", "expires_at": "2026-12-08T12:00:00Z",
+		"labels": map[string]string{fake.OwnerLabel: owner, "io.infraweave.lab.workflow-run": "4242"},
+	}
+	cloud := map[string]any{"provider": "fake", "identifiers": ids}
+	switch kind {
+	case fake.RootHosting:
+		return map[string]any{
+			"ownership": ownership, "provider_name": "fake", "domain_name": "lab.example.test", "operator_keys": []any{},
+			"idp":       map[string]string{"client_id": "c", "client_secret": "s", "user_email": "u", "user_password_bcrypt": "b"},
+			"idp_image": "dex@sha256:aa", "image": "infraweave@sha256:bb",
+		}
+	case fake.RootCluster:
+		return map[string]any{
+			"ownership": ownership, "cloud": cloud, "cluster_id": p.ClusterID(ids, clusterOf), "name": clusterOf,
+			"endpoint": "https://cluster.example.test", "ca_certificate": "-----BEGIN CERTIFICATE-----",
+		}
+	}
+	return map[string]any{
+		"ownership": ownership, "cloud": cloud,
+		"cluster_stage":   map[string]any{"id": p.ClusterID(ids, clusterOf), "name": clusterOf, "owned": true},
+		"cluster":         map[string]any{"cluster_id": clusterOf},
+		"server":          map[string]any{"endpoint": "https://platform.example.test", "tls": map[string]bool{"system_roots": true}},
+		"pools":           []any{map[string]any{"resource_name": "pool-a", "capacity": 2}},
+		"module_revision": "0123456789abcdef",
+		"artifacts": map[string]any{
+			"controller_image": "controller@sha256:cc", "bootstrap_image": "bootstrap@sha256:dd",
+			"runner_images": map[string]string{"terraform": "runner@sha256:ee"},
+		},
+	}
+}
+
+// outputOf is the output each fixture root's stage returns.
+var outputOf = map[string]string{fake.RootHosting: "platform", fake.RootCluster: "cluster", fake.RootPoolDeployment: "hosting"}
+
+// stage is a stage of the fixture root of kind, run by tf, in a new
+// directory.
+func stage(t *testing.T, tf *fake.Terraform, kind string) *terraform.Stage {
+	t.Helper()
+	return &terraform.Stage{
+		Directory: t.TempDir(), Root: filepath.Join(repofiles.Root(t), fake.Root(kind)),
+		Terraform: "terraform", Runner: tf, Name: kind, Env: []string{"PATH=/usr/bin"},
+	}
+}
+
+func up(t *testing.T, st *terraform.Stage, p *fake.Provider, kind string) json.RawMessage {
+	t.Helper()
+	out, err := st.Up(t.Context(), terraform.Up{Variables: variablesOf(p, kind, owner), Bound: bound, Output: outputOf[kind]})
+	if err != nil {
+		t.Fatalf("%s up: %v", kind, err)
+	}
+	return out
+}
+
+func TestUnitTerraformCreatesAndRemovesWhatARootDeclares(t *testing.T) {
+	cloud := &fake.Cloud{Directory: t.TempDir()}
+	p := fake.New("fake", cloud)
+	tf := &fake.Terraform{Cloud: cloud}
+	clusterID := p.ClusterID(ids, clusterOf)
+	want := map[string]fake.Record{
+		fake.RootHosting:        {Kind: fake.KindPlatform, ID: "platform/" + owner, Scope: "region"},
+		fake.RootCluster:        {Kind: fake.KindCluster, ID: clusterID, Scope: "region", State: fake.ClusterReadyState},
+		fake.RootPoolDeployment: {Kind: fake.KindNamespace, ID: clusterID + "/namespace/iw-workers", Scope: clusterID},
+	}
+	stages := map[string]*terraform.Stage{}
+	for _, kind := range fake.RootKinds {
+		st := stage(t, tf, kind)
+		stages[kind] = st
+		out := up(t, st, p, kind)
+		var o struct {
+			Inventory []map[string]any `json:"inventory"`
+			Owner     string           `json:"owner"`
+		}
+		if err := json.Unmarshal(out, &o); err != nil || o.Owner != owner {
+			t.Fatalf("%s output = %s, %v", kind, out, err)
+		}
+		got, ok, err := cloud.Get(want[kind].Kind, want[kind].ID)
+		if err != nil || !ok || got.Scope != want[kind].Scope || got.State != want[kind].State {
+			t.Fatalf("%s created %+v, %t, %v; want %+v", kind, got, ok, err, want[kind])
+		}
+		if got.Labels[fake.OwnerLabel] != owner || got.Labels[fake.ExpiresAtLabel] == "" || got.Labels[fake.WorkflowRunLabel] != "4242" {
+			t.Errorf("%s labels = %v", kind, got.Labels)
+		}
+		if kind != fake.RootHosting && (len(o.Inventory) != 1 || o.Inventory[0]["id"] != want[kind].ID) {
+			t.Errorf("%s inventory = %v, want the resource it created", kind, o.Inventory)
+		}
+		listed, err := st.StateList(t.Context())
+		if err != nil || len(listed) != 1 {
+			t.Errorf("%s state list = %v, %v", kind, listed, err)
+		}
+	}
+	all, err := stages[fake.RootHosting].Outputs(t.Context())
+	if err != nil || len(all) != 2 || all["inventory"] == nil {
+		t.Errorf("hosting outputs = %v, %v", all, err)
+	}
+	if state, err := p.Cluster(t.Context(), ids, clusterOf); err != nil || state != provider.ClusterReady {
+		t.Errorf("Cluster after the cluster root = %s, %v", state, err)
+	}
+	for _, kind := range slices.Backward(fake.RootKinds) {
+		d, err := stages[kind].Destroy(t.Context(), owner, bound)
+		if err != nil || d.State != "destroyed" || !d.EmptyState {
+			t.Fatalf("%s destroy = %+v, %v", kind, d, err)
+		}
+	}
+	if left, err := cloud.List(); err != nil || len(left) != 0 {
+		t.Errorf("the cloud holds %v, %v after every destroy", left, err)
+	}
+	d, err := stages[fake.RootCluster].Destroy(t.Context(), owner, bound)
+	if err != nil || d.State != "empty" {
+		t.Errorf("a second destroy = %+v, %v", d, err)
+	}
+	if strings.Join(tf.Ran()[:4], ",") != "hosting init,hosting plan,hosting apply,hosting output" {
+		t.Errorf("ran %v", tf.Ran())
+	}
+}
+
+func TestUnitTerraformStateNamesItsOwner(t *testing.T) {
+	cloud := &fake.Cloud{Directory: t.TempDir()}
+	p := fake.New("fake", cloud)
+	tf := &fake.Terraform{Cloud: cloud}
+	st := stage(t, tf, fake.RootCluster)
+	up(t, st, p, fake.RootCluster)
+	if err := st.VerifyStateOwner(t.Context(), owner); err != nil {
+		t.Errorf("VerifyStateOwner of the owner = %v", err)
+	}
+	if err := st.VerifyStateOwner(t.Context(), "iw-lab-someone-else"); !errors.Is(err, terraform.ErrOwner) {
+		t.Errorf("VerifyStateOwner of another owner = %v, want ErrOwner", err)
+	}
+	if _, err := st.Destroy(t.Context(), "iw-lab-someone-else", bound); !errors.Is(err, terraform.ErrOwner) {
+		t.Errorf("Destroy for another owner = %v, want ErrOwner", err)
+	}
+	if left, _ := cloud.List(); len(left) != 1 {
+		t.Errorf("a refused destroy removed %v", left)
+	}
+}
+
+func TestUnitTerraformFaultsFailBlockAndLeaveBehind(t *testing.T) {
+	t.Run("a failed apply leaves its resource for the destroy", func(t *testing.T) {
+		cloud := &fake.Cloud{Directory: t.TempDir()}
+		p := fake.New("fake", cloud)
+		tf := &fake.Terraform{Cloud: cloud}
+		tf.FailApply(fake.RootHosting)
+		st := stage(t, tf, fake.RootHosting)
+		_, err := st.Up(t.Context(), terraform.Up{Variables: variablesOf(p, fake.RootHosting, owner), Bound: bound, Output: "platform"})
+		var f *terraform.Failure
+		if !errors.As(err, &f) || f.Verb != "apply" || !strings.Contains(f.Summary, "local-exec provisioner error") {
+			t.Fatalf("Up = %v, want an apply failure", err)
+		}
+		if left, _ := cloud.List(); len(left) != 1 {
+			t.Fatalf("the failed apply created %v", left)
+		}
+		if d, err := st.Destroy(t.Context(), owner, bound); err != nil || !d.EmptyState {
+			t.Fatalf("Destroy = %+v, %v", d, err)
+		}
+	})
+	t.Run("the fail variable fails an apply", func(t *testing.T) {
+		cloud := &fake.Cloud{Directory: t.TempDir()}
+		p := fake.New("fake", cloud)
+		v := variablesOf(p, fake.RootCluster, owner)
+		v["fail"] = true
+		_, err := stage(t, &fake.Terraform{Cloud: cloud}, fake.RootCluster).Up(t.Context(), terraform.Up{Variables: v, Bound: bound, Output: "cluster"})
+		if !errors.Is(err, terraform.ErrFailed) {
+			t.Errorf("Up = %v", err)
+		}
+	})
+	t.Run("a blocked apply waits for its release", func(t *testing.T) {
+		cloud := &fake.Cloud{Directory: t.TempDir()}
+		p := fake.New("fake", cloud)
+		tf := &fake.Terraform{Cloud: cloud}
+		release := tf.BlockApply(fake.RootCluster)
+		applying := make(chan struct{})
+		done := make(chan error, 1)
+		st := stage(t, tf, fake.RootCluster)
+		go func() {
+			_, err := st.Up(t.Context(), terraform.Up{
+				Variables: variablesOf(p, fake.RootCluster, owner), Bound: bound, Output: "cluster",
+				Applying: func() error { close(applying); return nil },
+			})
+			done <- err
+		}()
+		<-applying
+		select {
+		case err := <-done:
+			t.Fatalf("Up finished before its release: %v", err)
+		case <-time.After(50 * time.Millisecond):
+		}
+		if left, _ := cloud.List(); len(left) != 0 {
+			t.Fatalf("a blocked apply created %v", left)
+		}
+		release()
+		release()
+		if err := <-done; err != nil {
+			t.Fatalf("Up after the release = %v", err)
+		}
+		if left, _ := cloud.List(); len(left) != 1 {
+			t.Errorf("the released apply created %v", left)
+		}
+	})
+	t.Run("a blocked apply is terminated with its context", func(t *testing.T) {
+		cloud := &fake.Cloud{Directory: t.TempDir()}
+		p := fake.New("fake", cloud)
+		tf := &fake.Terraform{Cloud: cloud}
+		defer tf.BlockApply(fake.RootHosting)()
+		ctx, cancel := context.WithCancel(t.Context())
+		_, err := stage(t, tf, fake.RootHosting).Up(ctx, terraform.Up{
+			Variables: variablesOf(p, fake.RootHosting, owner), Bound: bound, Output: "platform",
+			Applying: func() error { time.AfterFunc(10*time.Millisecond, cancel); return nil },
+		})
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("Up = %v, want it cancelled", err)
+		}
+		if left, _ := cloud.List(); len(left) != 0 {
+			t.Errorf("a terminated apply created %v", left)
+		}
+	})
+	t.Run("a destroy can leave a resource behind", func(t *testing.T) {
+		cloud := &fake.Cloud{Directory: t.TempDir()}
+		p := fake.New("fake", cloud)
+		tf := &fake.Terraform{Cloud: cloud}
+		tf.LeaveBehind(fake.KindNamespace)
+		st := stage(t, tf, fake.RootPoolDeployment)
+		up(t, st, p, fake.RootPoolDeployment)
+		if d, err := st.Destroy(t.Context(), owner, bound); err != nil || !d.EmptyState {
+			t.Fatalf("Destroy = %+v, %v", d, err)
+		}
+		left, err := p.Owned(t.Context(), ids, owner)
+		if err != nil || len(left) != 1 || left[0].Kind != fake.KindNamespace {
+			t.Errorf("Owned after the destroy = %v, %v; want the namespace left behind", left, err)
+		}
+	})
+}
+
+func TestUnitTerraformRefusesWhatTerraformRefuses(t *testing.T) {
+	cloud := &fake.Cloud{Directory: t.TempDir()}
+	tf := &fake.Terraform{Cloud: cloud}
+	run := func(env []string, args ...string) (string, error) {
+		var out strings.Builder
+		err := command.Run(t.Context(), tf, command.Spec{Path: "terraform", Args: args, Env: env, Stdout: &out, Stderr: &out})
+		return out.String(), err
+	}
+	data := "TF_DATA_DIR=" + filepath.Join(t.TempDir(), "terraform-data")
+	v, err := terraform.Version(t.Context(), tf, "terraform")
+	if err != nil || v != fake.TerraformVersion {
+		t.Errorf("Version = %s, %v", v, err)
+	}
+	for _, tt := range []struct {
+		name string
+		env  []string
+		args []string
+		want string
+	}{
+		{"no command", nil, nil, "no Terraform command"},
+		{"a root that is not a fixture", []string{data}, []string{"-chdir=roots/elsewhere", "init"}, "is not a fixture root"},
+		{"no data directory", nil, []string{"-chdir=roots/cluster", "init"}, "no TF_DATA_DIR"},
+		{"an unknown command", []string{data}, []string{"-chdir=roots/cluster", "import"}, `does not answer "import"`},
+		{"a plan without its variables", []string{data}, []string{"-chdir=roots/cluster", "plan", "-out=" + filepath.Join(t.TempDir(), "p")}, "No value for required variable: ownership, cloud"},
+		{"a missing variables file", []string{data}, []string{"-chdir=roots/cluster", "plan", "-var-file=" + filepath.Join(t.TempDir(), "none")}, "Error:"},
+		{"a variables file that is not JSON", []string{data}, []string{"-chdir=roots/cluster", "plan", "-var-file=" + write(t, "{")}, "the variables file"},
+		{"a cloud variable that is not an object", []string{data}, []string{"-chdir=roots/cluster", "plan", "-var-file=" + write(t, `{"cloud":1}`)}, "the cloud variable"},
+		{"an apply of another root's plan", []string{data}, []string{"-chdir=roots/cluster", "apply", write(t, `{"root":"hosting"}`)}, "not this root's"},
+		{"an output never applied", []string{data}, []string{"-chdir=roots/cluster", "output", "-json", "cluster"}, `Output "cluster" not found`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			out, err := run(tt.env, tt.args...)
+			if !errors.Is(err, command.ErrExit) || !strings.Contains(out, tt.want) {
+				t.Errorf("= %q, %v; want %q", out, err, tt.want)
+			}
+		})
+	}
+	t.Run("a stage never applied lists and shows nothing", func(t *testing.T) {
+		for _, args := range [][]string{{"state", "list"}, {"output", "-json"}, {"show", "-json"}, {"destroy", "-auto-approve"}} {
+			if out, err := run([]string{data}, append([]string{"-chdir=roots/cluster"}, args...)...); err != nil {
+				t.Errorf("%v = %q, %v", args, out, err)
+			}
+		}
+	})
+	t.Run("an init without a backend path records nothing", func(t *testing.T) {
+		if out, err := run([]string{data}, "-chdir=roots/cluster", "init", "-backend=false"); err != nil {
+			t.Errorf("init = %q, %v", out, err)
+		}
+	})
+	t.Run("a corrupt state is refused", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "terraform.tfstate"), []byte("{"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		env := []string{"TF_DATA_DIR=" + filepath.Join(dir, "terraform-data")}
+		for _, args := range [][]string{{"state", "list"}, {"output", "-json"}, {"show", "-json"}, {"destroy"}} {
+			if _, err := run(env, append([]string{"-chdir=roots/cluster"}, args...)...); err == nil {
+				t.Errorf("%v of a corrupt state succeeded", args)
+			}
+		}
+	})
+}
+
+func write(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "file.json")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}

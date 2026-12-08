@@ -310,3 +310,55 @@ func (w *workerSteps) noAWS(csr string) error {
 	}
 	return nil
 }
+
+// gcpVariables are the names a run receives a Google Cloud credential
+// in, none of which the specification of a worker-generated
+// integration's run sets.
+var gcpVariables = []string{"GOOGLE_OAUTH_ACCESS_TOKEN", "GOOGLE_APPLICATION_CREDENTIALS"}
+
+// gcpExchange checks that the last answer, a run's specification, has its
+// worker exchange its pool's identity of provider, with an identity token
+// for tokenAudience when given, at the workload identity provider wif for
+// an access token of account with scopes, comma-separated, lasting
+// seconds, for the integration named name of the run's stack; and that
+// its clear part names no Google Cloud credential variable.
+func (w *workerSteps) gcpExchange(provider, tokenAudience, wif, account, scopes string, seconds int, name string) error {
+	s, err := w.spec()
+	if err != nil {
+		return err
+	}
+	for _, v := range s.Environment {
+		if slices.Contains(gcpVariables, v.Name) {
+			return fmt.Errorf("%w: the specification sets %s", harness.ErrStep, v.Name)
+		}
+	}
+	x := s.GcpExchange
+	if x == nil {
+		return fmt.Errorf("%w: the specification has its worker exchange nothing for Google Cloud", harness.ErrStep)
+	}
+	gotAudience := ""
+	if x.TokenAudience != nil {
+		gotAudience = *x.TokenAudience
+	}
+	if string(x.IdentityProvider) != provider || gotAudience != tokenAudience || x.Audience != "//iam.googleapis.com/"+wif ||
+		x.ServiceAccount != account || !slices.Equal(x.Scopes, strings.Split(scopes, ", ")) ||
+		int(x.LifetimeSeconds) != seconds || x.Integration != name || len(x.IntegrationId) != 26 {
+		return fmt.Errorf("%w: the specification exchanges %+v", harness.ErrStep, *x)
+	}
+	return nil
+}
+
+// noGCP checks that the sealed part, opened with the key of csr, holds no
+// Google Cloud credential variable.
+func (w *workerSteps) noGCP(csr string) error {
+	secrets, err := w.open(csr)
+	if err != nil {
+		return err
+	}
+	for name := range secrets.Environment {
+		if slices.Contains(gcpVariables, name) {
+			return fmt.Errorf("%w: the secrets hold %s", harness.ErrStep, name)
+		}
+	}
+	return nil
+}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
+	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
 
 // errDown is a dependency that fails.
@@ -62,15 +64,21 @@ func (unitAzure) Labelled(context.Context, kernel.AccountID, []kernel.ULID, []st
 	return nil, nil
 }
 
-// unitGCP keeps Google Cloud integrations by stack.
+// unitGCP keeps Google Cloud integrations by stack; racing, when set, is
+// stored as the first read answers, as a concurrent create would.
 type unitGCP struct {
-	rows map[kernel.ULID]GCPIntegration
-	err  error
+	rows   map[kernel.ULID]GCPIntegration
+	err    error
+	racing *GCPIntegration
 }
 
 func (u *unitGCP) GetGCP(_ context.Context, _ kernel.AccountID, stack kernel.ULID) (GCPIntegration, error) {
 	if u.err != nil {
 		return GCPIntegration{}, u.err
+	}
+	if r := u.racing; r != nil {
+		u.racing = nil
+		defer func() { u.rows[r.Stack] = *r }()
 	}
 	i, ok := u.rows[stack]
 	if !ok {
@@ -103,26 +111,50 @@ func (u *unitGCP) OldestGCP(context.Context, kernel.AccountID, int) ([]GCPIntegr
 	return nil, u.err
 }
 
-// unitStacks holds one stack.
+// unitStacks holds one stack, which runs on pool, the public pool when
+// nil.
 type unitStacks struct {
 	stacksapi.Stacks
-	st stacksapi.Stack
+	st   stacksapi.Stack
+	pool *kernel.ULID
+	err  error
 }
 
-func (u unitStacks) Get(context.Context, kernel.AccountID, kernel.ULID) (stacksapi.Stack, error) {
+func (u *unitStacks) Settings(context.Context, kernel.AccountID, kernel.ULID) (stacksapi.Settings, error) {
+	return stacksapi.Settings{Stack: u.st, WorkerPool: u.pool}, u.err
+}
+
+// unitPools holds the identities the account's private pools declare,
+// or fails with err.
+type unitPools struct {
+	pools map[kernel.ULID]workersapi.PoolIdentity
+	err   error
+}
+
+func (u *unitPools) PoolIdentities(_ context.Context, _ kernel.AccountID, ids []kernel.ULID) (map[kernel.ULID]workersapi.PoolIdentity, error) {
+	out := map[kernel.ULID]workersapi.PoolIdentity{}
+	for _, id := range ids {
+		if p, ok := u.pools[id]; ok {
+			out[id] = p
+		}
+	}
+	return out, u.err
+}
+
+func (u *unitStacks) Get(context.Context, kernel.AccountID, kernel.ULID) (stacksapi.Stack, error) {
 	return u.st, nil
 }
 
-func (u unitStacks) BySlug(_ context.Context, _ kernel.AccountID, slug string) (stacksapi.Stack, error) {
+func (u *unitStacks) BySlug(_ context.Context, _ kernel.AccountID, slug string) (stacksapi.Stack, error) {
 	if slug != u.st.Slug {
 		return stacksapi.Stack{}, stacksapi.ErrNotFound
 	}
 	return u.st, nil
 }
 
-func (unitStacks) Hold(context.Context, kernel.AccountID, kernel.ULID) error { return nil }
+func (*unitStacks) Hold(context.Context, kernel.AccountID, kernel.ULID) error { return nil }
 
-func (unitStacks) Labels(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID][]string, error) {
+func (*unitStacks) Labels(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID][]string, error) {
 	return map[kernel.ULID][]string{}, nil
 }
 
@@ -192,14 +224,16 @@ func (u *unitServiceAccounts) Token(_ context.Context, email string, scopes []st
 // installation's Google Cloud identity, none without one; now is its
 // clock and waits the waits it made.
 type gcpUnit struct {
-	svc   *Service
-	store *unitStore
-	gcp   *unitGCP
-	sas   *unitServiceAccounts
-	st    stacksapi.Stack
-	p     kernel.Principal
-	now   time.Time
-	waits []time.Duration
+	svc    *Service
+	store  *unitStore
+	stacks *unitStacks
+	pools  *unitPools
+	gcp    *unitGCP
+	sas    *unitServiceAccounts
+	st     stacksapi.Stack
+	p      kernel.Principal
+	now    time.Time
+	waits  []time.Duration
 }
 
 func newGCPUnit(t *testing.T, project bool) *gcpUnit {
@@ -211,9 +245,11 @@ func newGCPUnit(t *testing.T, project bool) *gcpUnit {
 		p:   kernel.Principal{Kind: kernel.PrincipalAPIKey, ActorID: kernel.NewULID(), AccountID: acct, Login: "admin"},
 		now: time.Unix(1_800_000_000, 0),
 	}
+	u.stacks = &unitStacks{st: u.st}
+	u.pools = &unitPools{pools: map[kernel.ULID]workersapi.PoolIdentity{}}
 	d := Deps{
 		Store: u.store, Azure: unitAzure{}, GCP: u.gcp, DB: unitDB{}, Spaces: unitSpaces{},
-		Accounts: unitAccounts{}, Stacks: unitStacks{st: u.st}, Now: func() time.Time { return u.now },
+		Accounts: unitAccounts{}, Stacks: u.stacks, Pools: u.pools, Now: func() time.Time { return u.now },
 	}
 	if project {
 		u.sas = &unitServiceAccounts{created: map[string]ServiceAccount{}}
@@ -348,15 +384,11 @@ func TestUnitForPhaseHandsTheMintedTokenOnBothSides(t *testing.T) {
 	if err != nil || len(vars) != 1 {
 		t.Fatalf("GCPOf = %v, %v", vars, err)
 	}
-	// A stack without an integration, or one whose worker generates the
-	// token, receives nothing.
+	// A stack whose worker generates the token has no computed variable,
+	// and a stack without an integration receives nothing.
 	worker := u.gcp.rows[u.st.ID]
 	worker.Worker = true
 	u.gcp.rows[u.st.ID] = worker
-	if ph, err := u.svc.ForPhase(ctx, cloudapi.PhaseRequest{Account: u.st.Account, Stack: u.st.ID, Scope: cloudapi.ScopeRead}); err != nil ||
-		len(ph.Environment) != 0 {
-		t.Fatalf("a worker's integration = %+v, %v", ph, err)
-	}
 	out := map[kernel.ULID][]string{}
 	if err := u.svc.gcpVariables(ctx, u.st.Account, []kernel.ULID{u.st.ID}, out); err != nil || len(out) != 0 {
 		t.Fatalf("a worker's integration's variables = %v, %v", out, err)
@@ -504,4 +536,261 @@ func TestUnitAServiceWithoutAGCPStoreHoldsNoIntegration(t *testing.T) {
 	if err := svc.gcpStore.DeleteGCP(ctx, acct, stack); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// The customer's provider and service account of a worker-generated
+// integration.
+const (
+	wifProvider = "projects/123456789012/locations/global/workloadIdentityPools/workers/providers/aws-hosts"
+	customerSA  = "deploy@customer.iam.gserviceaccount.com"
+)
+
+// workerInput is a worker-generated integration's create.
+func workerInput() GCPInput {
+	return GCPInput{TokenScopes: compute, Worker: true, WorkloadIdentityProvider: wifProvider, ServiceAccountEmail: customerSA}
+}
+
+// onPool puts the unit's stack on a pool named Builders that declares an
+// identity of provider, none when empty, and answers the pool's ID.
+func (u *gcpUnit) onPool(t *testing.T, provider workersapi.IdentityProvider) kernel.ULID {
+	t.Helper()
+	pool := mustULID(t, "01JC0000000000000000000009")
+	u.stacks.pool = &pool
+	p := workersapi.PoolIdentity{ID: pool, Name: "Builders"}
+	if provider != "" {
+		p.Identity = &workersapi.WorkerIdentity{Provider: provider, Issuer: "https://issuer.example", Subject: "workers"}
+	}
+	u.pools.pools[pool] = p
+	return pool
+}
+
+func TestUnitAWorkerGCPIntegrationAnswersAnExchangeAndNoVariable(t *testing.T) {
+	// The installation has no project: a worker-generated integration
+	// needs none.
+	u := newGCPUnit(t, false)
+	ctx := t.Context()
+	i, err := u.svc.SetGCP(ctx, u.p, "infra", workerInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !i.Worker || i.ServiceAccountEmail != customerSA || i.WorkloadIdentityProvider != wifProvider || i.Audience != "" ||
+		i.ServiceAccountUniqueID != "" || !slices.Equal(i.TokenScopes, compute) || i.Version != 1 {
+		t.Fatalf("SetGCP = %+v", i)
+	}
+	if body := string(u.store.audits[0].Body); !strings.Contains(body, `"generateCredentialsInWorker":true`) ||
+		!strings.Contains(body, wifProvider) {
+		t.Fatalf("audit body %s", body)
+	}
+	u.onPool(t, workersapi.IdentityAWSRole)
+	for _, scope := range []cloudapi.Scope{cloudapi.ScopeRead, cloudapi.ScopeWrite} {
+		ph, err := u.svc.ForPhase(ctx, cloudapi.PhaseRequest{Account: u.st.Account, Stack: u.st.ID, Run: kernel.NewULID(), Scope: scope})
+		if err != nil {
+			t.Fatalf("%s: %v", scope, err)
+		}
+		want := &cloudapi.GCPExchange{
+			Integration: u.st.ID, IntegrationName: "gcp:infra", Audience: "//iam.googleapis.com/" + wifProvider,
+			ServiceAccount: customerSA, Scopes: compute, LifetimeSeconds: 3600, Provider: cloudapi.IdentityAWSRole,
+		}
+		if len(ph.Environment) != 0 || ph.AzureExchange != nil || len(ph.WorkerAssumptions) != 0 ||
+			ph.GCPExchange == nil || !reflect.DeepEqual(*ph.GCPExchange, *want) {
+			t.Fatalf("%s: %+v", scope, ph)
+		}
+	}
+	all, err := u.svc.GCPIntegrations(ctx, u.st.Account, []kernel.ULID{u.st.ID})
+	if got := all[u.st.ID]; err != nil || !got.Worker || got.WorkloadIdentityProvider != wifProvider || got.ServiceAccountEmail != customerSA {
+		t.Fatalf("GCPIntegrations = %+v, %v", all, err)
+	}
+	// Creating it again replaces its members; deleting it leaves the
+	// customer's account alone.
+	again := workerInput()
+	again.ServiceAccountEmail, again.Audience = "other@customer.iam.gserviceaccount.com", "api://infraweave-gcp"
+	if i, err = u.svc.SetGCP(ctx, u.p, "infra", again); err != nil || i.ServiceAccountEmail != again.ServiceAccountEmail ||
+		i.Audience != again.Audience || i.Version != 2 {
+		t.Fatalf("again = %+v, %v", i, err)
+	}
+	got, found, err := u.svc.DeleteGCP(ctx, u.p, "infra")
+	if err != nil || !found || !got.Worker || len(u.gcp.rows) != 0 {
+		t.Fatalf("DeleteGCP = %+v %t %v", got, found, err)
+	}
+	if _, _, err := u.svc.DeleteGCP(ctx, u.p, "infra"); !errors.Is(err, ErrGCPUnsupported) {
+		t.Fatalf("no integration and no project = %v", err)
+	}
+	// Reading the stack or its pool fails the phase with that failure.
+	if _, err := u.svc.SetGCP(ctx, u.p, "infra", workerInput()); err != nil {
+		t.Fatal(err)
+	}
+	read := cloudapi.PhaseRequest{Account: u.st.Account, Stack: u.st.ID, Scope: cloudapi.ScopeRead}
+	u.pools.err = errDown
+	if _, err := u.svc.ForPhase(ctx, read); !errors.Is(err, errDown) {
+		t.Fatalf("the pools down = %v", err)
+	}
+	u.stacks.err = errDown
+	if _, err := u.svc.ForPhase(ctx, read); !errors.Is(err, errDown) {
+		t.Fatalf("the stacks down = %v", err)
+	}
+	u.stacks.err = nil
+	u.svc.pools = nil
+	if _, err := u.svc.ForPhase(ctx, read); !errors.Is(err, errNoPools) {
+		t.Fatalf("no pools = %v", err)
+	}
+}
+
+func TestUnitAWorkerGCPIntegrationOnThePublicPoolIsRefused(t *testing.T) {
+	u := newGCPUnit(t, false)
+	ctx := t.Context()
+	if _, err := u.svc.SetGCP(ctx, u.p, "infra", workerInput()); err != nil {
+		t.Fatal(err)
+	}
+	_, err := u.svc.ForPhase(ctx, cloudapi.PhaseRequest{Account: u.st.Account, Stack: u.st.ID, Scope: cloudapi.ScopeRead})
+	want := "Google Cloud integration gcp:infra presents the identity of the worker pool its stack runs on, " +
+		"and stack infra runs on the public worker pool, which declares none."
+	if inv, ok := errors.AsType[*kernel.Invalid](err); !ok || inv.Detail != want {
+		t.Fatalf("ForPhase = %v", err)
+	}
+}
+
+func TestUnitAWorkerGCPIntegrationOnAPoolWithoutAnIdentityIsRefused(t *testing.T) {
+	u := newGCPUnit(t, false)
+	ctx := t.Context()
+	if _, err := u.svc.SetGCP(ctx, u.p, "infra", workerInput()); err != nil {
+		t.Fatal(err)
+	}
+	pool := u.onPool(t, "")
+	read := cloudapi.PhaseRequest{Account: u.st.Account, Stack: u.st.ID, Scope: cloudapi.ScopeRead}
+	want := "Google Cloud integration gcp:infra presents the identity of the worker pool its stack runs on, " +
+		"and worker pool Builders declares no identity."
+	if _, err := u.svc.ForPhase(ctx, read); !isInvalid(err, want) {
+		t.Fatalf("ForPhase = %v", err)
+	}
+	// A pool the account no longer holds is named by its ID.
+	delete(u.pools.pools, pool)
+	if _, err := u.svc.ForPhase(ctx, read); err == nil || !strings.Contains(err.Error(), "worker pool "+pool.String()+" declares no identity") {
+		t.Fatalf("ForPhase = %v", err)
+	}
+}
+
+func TestUnitAnAzurePoolNeedsATokenAudience(t *testing.T) {
+	u := newGCPUnit(t, false)
+	ctx := t.Context()
+	if _, err := u.svc.SetGCP(ctx, u.p, "infra", workerInput()); err != nil {
+		t.Fatal(err)
+	}
+	u.onPool(t, workersapi.IdentityAzureManaged)
+	read := cloudapi.PhaseRequest{Account: u.st.Account, Stack: u.st.ID, Scope: cloudapi.ScopeRead}
+	want := "Google Cloud integration gcp:infra presents the Azure managed identity of worker pool Builders, " +
+		"which Entra ID issues a token for only with an audience, and the integration sets none."
+	if _, err := u.svc.ForPhase(ctx, read); !isInvalid(err, want) {
+		t.Fatalf("ForPhase = %v", err)
+	}
+	in := workerInput()
+	in.Audience = "api://infraweave-gcp"
+	if _, err := u.svc.SetGCP(ctx, u.p, "infra", in); err != nil {
+		t.Fatal(err)
+	}
+	ph, err := u.svc.ForPhase(ctx, read)
+	if err != nil || ph.GCPExchange == nil || ph.GCPExchange.TokenAudience != "api://infraweave-gcp" ||
+		ph.GCPExchange.Provider != cloudapi.IdentityAzureManaged {
+		t.Fatalf("ForPhase = %+v, %v", ph, err)
+	}
+	// Another provider's pool presents its own default audience, so the
+	// integration's audience is not handed on.
+	u.onPool(t, workersapi.IdentityGCPServiceAccount)
+	if ph, err = u.svc.ForPhase(ctx, read); err != nil || ph.GCPExchange.TokenAudience != "" {
+		t.Fatalf("ForPhase = %+v, %v", ph, err)
+	}
+}
+
+func TestUnitSwitchingAnIntegrationsModeIsRefused(t *testing.T) {
+	u := newGCPUnit(t, true)
+	ctx := t.Context()
+	minted, err := u.svc.SetGCP(ctx, u.p, "infra", GCPInput{TokenScopes: compute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = u.svc.SetGCP(ctx, u.p, "infra", workerInput())
+	inv, ok := errors.AsType[*kernel.Invalid](err)
+	if !ok || len(inv.Errors) != 1 || inv.Errors[0].Pointer != "/generateCredentialsInWorker" ||
+		!strings.Contains(inv.Errors[0].Message, "delete the integration first") {
+		t.Fatalf("to the worker = %v", err)
+	}
+	if got := u.gcp.rows[u.st.ID]; got.Worker || got.ServiceAccountEmail != minted.ServiceAccountEmail || len(u.sas.created) != 1 {
+		t.Fatalf("the integration changed: %+v", got)
+	}
+	if _, _, err := u.svc.DeleteGCP(ctx, u.p, "infra"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := u.svc.SetGCP(ctx, u.p, "infra", workerInput()); err != nil {
+		t.Fatal(err)
+	}
+	_, err = u.svc.SetGCP(ctx, u.p, "infra", GCPInput{TokenScopes: compute})
+	if inv, ok := errors.AsType[*kernel.Invalid](err); !ok || len(inv.Errors) != 1 ||
+		!strings.Contains(inv.Errors[0].Message, "delete the integration before the installation creates a service account") {
+		t.Fatalf("to the server = %v", err)
+	}
+	if !u.gcp.rows[u.st.ID].Worker || len(u.sas.created) != 0 {
+		t.Fatalf("the integration changed: %+v", u.gcp.rows[u.st.ID])
+	}
+	// A server-minted integration whose project is gone cannot be deleted
+	// through the installation.
+	other := newGCPUnit(t, false)
+	other.gcp.rows[other.st.ID] = GCPIntegration{Account: other.st.Account, Stack: other.st.ID, ServiceAccountEmail: "x@installation.iam.gserviceaccount.com", TokenScopes: compute}
+	if _, _, err := other.svc.DeleteGCP(ctx, other.p, "infra"); !errors.Is(err, ErrGCPUnsupported) {
+		t.Fatalf("DeleteGCP = %v", err)
+	}
+}
+
+// A switch whose integration appears between the read and the write is
+// refused all the same.
+func TestUnitASwitchRacingACreateIsRefused(t *testing.T) {
+	u := newGCPUnit(t, false)
+	u.gcp.racing = &GCPIntegration{Account: u.st.Account, Stack: u.st.ID, ServiceAccountEmail: "x@installation.iam.gserviceaccount.com", TokenScopes: compute}
+	_, err := u.svc.SetGCP(t.Context(), u.p, "infra", workerInput())
+	if inv, ok := errors.AsType[*kernel.Invalid](err); !ok || inv.Errors[0].Pointer != "/generateCredentialsInWorker" {
+		t.Fatalf("SetGCP = %v", err)
+	}
+}
+
+func TestUnitSetGCPRefusesWorkerMembersByMode(t *testing.T) {
+	u := newGCPUnit(t, true)
+	for _, c := range []struct {
+		in       GCPInput
+		pointers []string
+	}{
+		{
+			GCPInput{TokenScopes: compute, WorkloadIdentityProvider: wifProvider, ServiceAccountEmail: customerSA, Audience: "api://x"},
+			[]string{"/workloadIdentityProvider", "/serviceAccountEmail", "/audience"},
+		},
+		{GCPInput{TokenScopes: compute, Worker: true}, []string{"/workloadIdentityProvider", "/serviceAccountEmail"}},
+		{GCPInput{
+			TokenScopes: compute, Worker: true, WorkloadIdentityProvider: "projects/p/locations/global/workloadIdentityPools/workers/providers/aws",
+			ServiceAccountEmail: "deploy",
+		}, []string{"/workloadIdentityProvider", "/serviceAccountEmail"}},
+		{GCPInput{
+			TokenScopes: []string{"compute"}, Worker: true, WorkloadIdentityProvider: wifProvider, ServiceAccountEmail: customerSA,
+			Audience: "api://in fra",
+		}, []string{"/tokenScopes/0", "/audience"}},
+	} {
+		_, err := u.svc.SetGCP(t.Context(), u.p, "infra", c.in)
+		inv, ok := errors.AsType[*kernel.Invalid](err)
+		if !ok {
+			t.Fatalf("%+v: %v", c.in, err)
+		}
+		var got []string
+		for _, e := range inv.Errors {
+			got = append(got, e.Pointer)
+		}
+		if !slices.Equal(got, c.pointers) {
+			t.Errorf("%+v: pointers %v, want %v", c.in, got, c.pointers)
+		}
+	}
+	if len(u.sas.calls) != 0 || len(u.gcp.rows) != 0 {
+		t.Fatalf("a refused input reached Google Cloud or the store: %v", u.sas.calls)
+	}
+}
+
+// isInvalid reports whether err is a *kernel.Invalid whose detail is
+// detail.
+func isInvalid(err error, detail string) bool {
+	inv, ok := errors.AsType[*kernel.Invalid](err)
+	return ok && inv.Detail == detail
 }

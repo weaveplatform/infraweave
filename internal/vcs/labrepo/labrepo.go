@@ -49,6 +49,9 @@ const (
 	// EnvCAFile is a PEM file of the certificates the host's chain ends
 	// in, for a host the system does not trust; it is optional.
 	EnvCAFile = "INFRAWEAVE_TEST_VCS_CA_FILE"
+	// EnvContainer names the provider's container, for a provider that runs
+	// in one; it is optional.
+	EnvContainer = "INFRAWEAVE_TEST_VCS_CONTAINER"
 )
 
 // Lab is one provider's lab, as the variables name it.

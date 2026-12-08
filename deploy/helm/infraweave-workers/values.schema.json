@@ -719,6 +719,22 @@
             "roleArn"
           ],
           "type": "object"
+        },
+        "gcp": {
+          "additionalProperties": false,
+          "properties": {
+            "iamCredentialsEndpoint": {
+              "maxLength": 2048,
+              "pattern": "^$|^https://[^\\s/]+(/\\S*)?$",
+              "type": "string"
+            },
+            "stsEndpoint": {
+              "maxLength": 2048,
+              "pattern": "^$|^https://[^\\s/]+(/\\S*)?$",
+              "type": "string"
+            }
+          },
+          "type": "object"
         }
       },
       "required": [

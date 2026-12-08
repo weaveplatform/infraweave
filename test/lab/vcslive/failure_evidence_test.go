@@ -103,7 +103,7 @@ func TestUnitFailureEvidenceKeepsHookEventsSidekiqMetricsAndDeliveries(t *testin
 	}
 	t.Cleanup(func() { _ = in.Close(t.Context()) })
 	dir := filepath.Join(t.TempDir(), "scenario")
-	err = WriteFailureEvidence(t.Context(), dir, in, gitlabFake(t, http.StatusNotFound), "admin-token", "leaked-hook-secret")
+	err = WriteFailureEvidence(t.Context(), dir, in, gitlabFake(t, http.StatusNotFound), "admin-token", nil, "leaked-hook-secret")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,11 +138,14 @@ func TestUnitFailureEvidenceKeepsHookEventsSidekiqMetricsAndDeliveries(t *testin
 	if strings.TrimSpace(read(DeliveriesFile)) != "[]" {
 		t.Fatal("a listener without deliveries writes an empty list")
 	}
+	if !strings.Contains(read(ConnectionsFile), `"accepted": 0`) || !strings.Contains(read(ConnectionsFile), `"closedBeforeRequest": 0`) {
+		t.Fatal("the listener's connection counts are not kept")
+	}
 }
 
 func TestUnitFailureEvidenceWritesNothingForAnOtherProviderOrNoClients(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "none")
-	if err := WriteFailureEvidence(t.Context(), dir, nil, nil, ""); err != nil {
+	if err := WriteFailureEvidence(t.Context(), dir, nil, nil, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(dir); err == nil {
@@ -150,7 +153,7 @@ func TestUnitFailureEvidenceWritesNothingForAnOtherProviderOrNoClients(t *testin
 	}
 	n := gitlabFake(t, http.StatusOK)
 	n.Provider = "github"
-	if err := WriteFailureEvidence(t.Context(), dir, nil, n, ""); err != nil {
+	if err := WriteFailureEvidence(t.Context(), dir, nil, n, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	entries, err := os.ReadDir(dir)
@@ -166,7 +169,7 @@ func TestUnitFailureEvidenceReportsAGitLabThatCannotAnswer(t *testing.T) {
 	defer srv.Close()
 	n := &Native{Provider: "gitlab", Host: srv.URL, Namespace: "lab", Repository: "repo", token: "t", client: srv.Client()}
 	dir := t.TempDir()
-	err := WriteFailureEvidence(t.Context(), dir, nil, n, "")
+	err := WriteFailureEvidence(t.Context(), dir, nil, n, "", nil)
 	if err == nil || !strings.Contains(err.Error(), "list GitLab hooks") || !strings.Contains(err.Error(), "read Sidekiq metrics") {
 		t.Fatalf("err=%v", err)
 	}
@@ -181,7 +184,7 @@ func TestUnitFailureEvidenceRefusesAnUnwritableDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	in := &Ingress{}
-	if err := WriteFailureEvidence(t.Context(), filepath.Join(file, "sub"), in, nil, ""); err == nil {
+	if err := WriteFailureEvidence(t.Context(), filepath.Join(file, "sub"), in, nil, "", nil); err == nil {
 		t.Fatal("an unwritable directory is not reported")
 	}
 }
@@ -219,7 +222,7 @@ func bitbucketFake(t *testing.T) *Native {
 
 func TestUnitFailureEvidenceKeepsBitbucketHooksAndNamesTheMissingHistory(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "scenario")
-	if err := WriteFailureEvidence(t.Context(), dir, nil, bitbucketFake(t), "", "leaked-hook-secret", "leaked-token"); err != nil {
+	if err := WriteFailureEvidence(t.Context(), dir, nil, bitbucketFake(t), "", nil, "leaked-hook-secret", "leaked-token"); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, BitbucketHooksFile)) //nolint:forbidigo // the evidence file the test just wrote
@@ -252,7 +255,7 @@ func TestUnitFailureEvidenceReportsABitbucketThatCannotListHooks(t *testing.T) {
 	defer srv.Close()
 	n := &Native{Provider: "bitbucket-cloud", Host: srv.URL, Namespace: "ws", Repository: "repo", token: "t", client: srv.Client()}
 	dir := t.TempDir()
-	err := WriteFailureEvidence(t.Context(), dir, nil, n, "")
+	err := WriteFailureEvidence(t.Context(), dir, nil, n, "", nil)
 	if err == nil || !strings.Contains(err.Error(), "list Bitbucket Cloud hooks") {
 		t.Fatalf("err=%v", err)
 	}

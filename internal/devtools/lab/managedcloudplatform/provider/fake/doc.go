@@ -1,0 +1,37 @@
+// Package fake is a cloud that lives in a directory, so the managed cloud
+// platform can be provisioned, verified and torn down without a cloud.
+// Cloud keeps one JSON file per resource at <Directory>/<kind>/<FileName(id)>
+// holding its kind, ID, scope, labels and, for a cluster, its state.
+// Provider is the provider.Provider and provider.Reaper over a Cloud, with
+// programmable faults: Unavailable (the next call of a method refuses),
+// Lag (an owner search that still lists a removed resource), VCPUs (quota
+// headroom and running vCPUs) and Hide (a kind no owner search returns,
+// which only Present reads back), and SignIn for whom its credentials
+// resolve to. Terraform is a command.Runner that answers what
+// terraform.Stage issues for the fixture roots, writing and removing each
+// root's resource in the Cloud and keeping a state file that names its
+// owner, with the faults FailApply, BlockApply and LeaveBehind.
+//
+// The fixture roots, under roots/ (hosting, cluster and pool-deployment),
+// are the same three roots for real Terraform: they take a hosting, a
+// cluster and a pool deployment stage's variables, print outputs of the
+// real roots' shapes, and create and remove the same resource files with
+// terraform_data and local-exec provisioners, which need a POSIX shell.
+// Provider.Environment hands them the Cloud's directory as
+// TF_VAR_fake_cloud_directory.
+//
+// # Input and output
+//
+// Cloud, Provider and Terraform read and write files below the Cloud's
+// directory; Terraform also writes the stage directory's state, backend
+// record and saved plan. Provider.Refresh asks the job's token endpoint
+// for a token when one is set. Nothing else touches the network.
+//
+// # Dependencies
+//
+// internal/devtools/lab/managedcloudplatform/provider for the interface,
+// internal/devtools/lab/ciidentity for the token endpoint,
+// internal/devtools/lab/command for the runner, internal/devtools/lab/kube
+// for the cluster credential and internal/devtools/lab/journal for the
+// owner label.
+package fake

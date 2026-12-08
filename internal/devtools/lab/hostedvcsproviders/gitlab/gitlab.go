@@ -189,11 +189,13 @@ func (p Provider) Environment(h hostedvcsproviders.Host) (map[string]string, err
 	}, nil
 }
 
-// TestEnv names the repositories, the host and the integration's token
-// the root made.
-func (Provider) TestEnv(_ hostedvcsproviders.Host, outputs map[string]string) (map[string]string, error) {
+// TestEnv names the repositories, the host, the integration's token the root
+// made and the container, which the tests read GitLab's own logs from when a
+// webhook delivery fails.
+func (p Provider) TestEnv(h hostedvcsproviders.Host, outputs map[string]string) (map[string]string, error) {
 	return hostedvcsproviders.Outputs(outputs, map[string]string{
 		hostedvcsproviders.EnvTestHost: outputs["host"], hostedvcsproviders.EnvTestToken: outputs["token"],
+		hostedvcsproviders.EnvTestContainer: p.Container(h),
 	})
 }
 

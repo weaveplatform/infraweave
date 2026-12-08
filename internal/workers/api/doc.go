@@ -16,8 +16,8 @@
 // samples that the usage assessment and the usage read models make.
 // PoolIdentities reads the WorkerIdentity each private pool declares its
 // workers hold, which an Azure integration's federated credentials trust,
-// and AzureExchange is the Entra exchange a Spec asks the worker to make
-// with that identity.
+// AzureExchange is the Entra exchange a Spec asks the worker to make
+// with that identity, and GCPExchange the Google Cloud exchange.
 //
 // # Input and output
 //
