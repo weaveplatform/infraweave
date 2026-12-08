@@ -11,7 +11,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/drift"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
 // The maps commands read the repository that holds the checker's
@@ -68,11 +68,12 @@ func TestUnitMapsReadTheRepositoryOfTheirDirectory(t *testing.T) {
 	if features, err := r.Features(t.Context()); err != nil || !slices.Equal(features, []string{"features/stacks/create.feature"}) {
 		t.Errorf("Features = %v, %v", features, err)
 	}
-	checker.Catalog = suite.Load
-	if suites, err := mapsRepository(checker).Suites(t.Context()); err != nil || !slices.Contains(suites, "kubernetes") || !slices.Contains(suites, "core") {
+	checker.Catalog = capabilityprofile.Load
+	if suites, err := mapsRepository(checker).Suites(t.Context()); err != nil || !slices.Contains(suites, "local-machine/kubernetes-worker-execution") ||
+		!slices.Contains(suites, "local-machine/product-feature-acceptance") {
 		t.Errorf("Suites = %v, %v", suites, err)
 	}
-	checker.Catalog = func() (*suite.Catalog, error) { return nil, errors.New("no suites") }
+	checker.Catalog = func() (*capabilityprofile.Catalog, error) { return nil, errors.New("no suites") }
 	if _, err := mapsRepository(checker).Suites(t.Context()); err == nil || !strings.Contains(err.Error(), "the suites") {
 		t.Errorf("Suites without a catalog = %v", err)
 	}

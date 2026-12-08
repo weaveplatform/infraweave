@@ -13,8 +13,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
 // server is a Deployed that records its hooks in order and fails the one
@@ -49,7 +49,7 @@ func (s *server) Prepare(_ context.Context, r platform.Run, v *dockerservices.Va
 func (s *server) Start(_ context.Context, r platform.Run, sv dockerservices.Services) (deployment.Platform, error) {
 	s.services = sv
 	return deployment.Platform{
-		Provider: string(suite.PlatformDockerServices), PublicURL: "https://127.0.0.1:8443",
+		Provider: string(capabilityprofile.PlatformDockerServices), PublicURL: "https://127.0.0.1:8443",
 		CAFile: filepath.Join(r.Directory, dockerservices.PKIDirectory, pki.CA), Organization: "iwlab-0000000000",
 		Account: "lab", KeyFiles: map[string]string{"accountAdmin": filepath.Join(r.Directory, "keys", "accountAdmin.json")},
 	}, s.hook("start")
@@ -63,7 +63,7 @@ func (s *server) Remove(context.Context, platform.Run) error      { return s.hoo
 func deployedRun(t *testing.T) platform.Run {
 	t.Helper()
 	r, _ := newRun(t)
-	r.Suite = suiteNamed(t, "deployed")
+	r.Suite = suiteNamed(t, "local-machine/deployed-server-journeys")
 	return r
 }
 

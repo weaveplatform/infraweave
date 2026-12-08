@@ -1,5 +1,0 @@
-# The terraform-vcs partition's pull request job.
-target: process
-platform: containers
-partition: terraform-vcs
-features: features

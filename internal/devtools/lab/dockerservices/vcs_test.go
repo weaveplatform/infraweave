@@ -8,8 +8,8 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
 // section is a VCS that returns its vcs section, or err.
@@ -35,7 +35,7 @@ func TestUnitAVCSMakesThePlatformVCS(t *testing.T) {
 	h := newHost(t)
 	p := h.platform(root(t))
 	p.VCS = section{vcs: labVCS()}
-	if p.Name() != suite.PlatformVCS {
+	if p.Name() != capabilityprofile.PlatformVCS {
 		t.Errorf("named %s", p.Name())
 	}
 	r := up(t, h, p)
@@ -46,7 +46,7 @@ func TestUnitAVCSMakesThePlatformVCS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.DeployedOn != suite.PlatformVCS || d.Services == nil || d.Kubernetes != nil || d.VCS == nil || *d.VCS != labVCS() {
+	if d.DeployedOn != capabilityprofile.PlatformVCS || d.Services == nil || d.Kubernetes != nil || d.VCS == nil || *d.VCS != labVCS() {
 		t.Fatalf("manifest %+v", d)
 	}
 	if runtime.GOOS != "windows" {
@@ -65,8 +65,8 @@ func TestUnitAVCSPreflightReadsItsSectionAndAdmitsOptionalProviders(t *testing.T
 	p := h.platform(root(t))
 	p.VCS = section{vcs: labVCS()}
 	r, _ := newRun(t)
-	r.Suite = suiteNamed(t, "vcs")
-	if len(r.Suite.Optional) == 0 {
+	r.Suite = suiteNamed(t, "local-machine/vcs-provider-integration")
+	if len(r.Suite.OptionalVersionControlProviders) == 0 {
 		t.Fatal("the vcs suite declares no optional provider")
 	}
 	if _, err := p.Preflight(t.Context(), r); err != nil {

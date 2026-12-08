@@ -18,8 +18,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/kubecluster"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
 // controlRun records the controls it was asked to run and fails when
@@ -61,7 +61,7 @@ func TestUnitControlsRunTheClusterControlsInANewDirectory(t *testing.T) {
 	if code != 0 || !strings.Contains(out, `"passed":true`) || !strings.Contains(out, kubecluster.ControlAttached) {
 		t.Fatalf("controls: %d\n%s\n%s", code, out, errOut)
 	}
-	if run.base.Directory != dir || run.base.Suite.Name != "kubernetes" || run.base.Revision != "0123456789abcdef0123456789abcdef01234567" ||
+	if run.base.Directory != dir || run.base.Suite.ID() != "local-machine/kubernetes-worker-execution" || run.base.Revision != "0123456789abcdef0123456789abcdef01234567" ||
 		run.base.Progress == nil || run.settings.Run.Docker != "/bin/docker" {
 		t.Errorf("controls ran %+v with %+v", run.base, run.settings.Run)
 	}
@@ -88,7 +88,7 @@ func TestUnitControlsRefuseWhatTheyCannotProve(t *testing.T) {
 			t.Errorf("%v: %d %s; want %q", tc.args, code, errOut, tc.want)
 		}
 	}
-	for suiteName, want := range map[string]string{"missing": "missing", "policies": "controls prove platform kubecluster"} {
+	for suiteName, want := range map[string]string{"missing": "missing", "policy-workflows": "controls prove platform kubecluster"} {
 		tl := controlTools(t, &controlRun{})
 		root := newRoot(tl)
 		cmd, _, err := root.Find([]string{"controls", "kubernetes"})
@@ -123,7 +123,7 @@ func (failing) Start(command.Spec) (command.Process, error) { return nil, os.Err
 func TestUnitTheShippedControlsRunOnTheKubeClusterPlatform(t *testing.T) {
 	c := clusterControls(&Config{Run: RunSettings{Root: "roots/services"}}, "/repo", kubecluster.Controls{Directory: "/run"})
 	k, ok := c.(*kubecluster.Controls)
-	if !ok || k.Platform == nil || k.Platform.Name() != suite.PlatformKubeCluster || k.Cluster == nil || k.Cluster.Services != k.Platform ||
+	if !ok || k.Platform == nil || k.Platform.Name() != capabilityprofile.PlatformKubeCluster || k.Cluster == nil || k.Cluster.Services != k.Platform ||
 		k.Directory != "/run" || k.Platform.Root != filepath.Join("/repo", "roots", "services") {
 		t.Errorf("controls %+v", c)
 	}
@@ -135,11 +135,11 @@ func TestUnitDownAndVerifyUseThePlatformTheManifestNames(t *testing.T) {
 	}
 	dir := t.TempDir()
 	owner := journal.NewOwner()
-	if err := journal.Write(dir, &journal.Deployment{Schema: journal.Schema, Owner: owner, Suite: "kubernetes"}); err != nil {
+	if err := journal.Write(dir, &journal.Deployment{Schema: journal.Schema, Owner: owner, Suite: "local-machine/kubernetes-worker-execution"}); err != nil {
 		t.Fatal(err)
 	}
 	d := dockerservices.Manifest(dockerservices.Services{
-		Owner: owner, Suite: "kubernetes",
+		Owner: owner, Suite: "local-machine/kubernetes-worker-execution",
 		Postgres:    deployment.Postgres{Container: strings.Repeat("a", 64), DSN: "postgres://infraweave@127.0.0.1:5432/infraweave"},
 		ObjectStore: deployment.ObjectStore{Container: strings.Repeat("b", 64), Endpoint: "http://127.0.0.1:9000"},
 		Gitea:       deployment.Gitea{Container: strings.Repeat("c", 64), URL: "https://127.0.0.1:3000", CAFile: "/lab/pki/gitea-ca.pem"},
@@ -147,7 +147,7 @@ func TestUnitDownAndVerifyUseThePlatformTheManifestNames(t *testing.T) {
 			Container: strings.Repeat("d", 64), Endpoint: "https://127.0.0.1:6443",
 			Namespace: deployment.KubernetesNamespace(owner), Kubeconfig: "/lab/pki/kubernetes.json",
 		},
-	}, suite.PlatformKubeCluster)
+	}, capabilityprofile.PlatformKubeCluster)
 	if err := deployment.Write(filepath.Join(dir, scenario.ManifestFile), &d); err != nil {
 		t.Fatal(err)
 	}
@@ -155,9 +155,9 @@ func TestUnitDownAndVerifyUseThePlatformTheManifestNames(t *testing.T) {
 	tl, _ := labTools(t, repository(t))
 	tl.platforms = func(*Config, string) *platform.Registry {
 		var r platform.Registry
-		r.Register(suite.PlatformContainers, containers.Platform{})
-		r.Register(suite.PlatformDockerServices, services)
-		r.Register(suite.PlatformKubeCluster, cluster)
+		r.Register(capabilityprofile.PlatformContainers, containers.Platform{})
+		r.Register(capabilityprofile.PlatformDockerServices, services)
+		r.Register(capabilityprofile.PlatformKubeCluster, cluster)
 		return &r
 	}
 	for _, verb := range []string{"verify", "down"} {

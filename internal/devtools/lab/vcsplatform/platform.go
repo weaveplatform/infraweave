@@ -85,7 +85,7 @@ const (
 var ErrPlatform = errors.New("platform vcs")
 
 // Settings are what New builds the platform from: infraweave-lab's
-// run.root, run.terraform, run.docker and run.provider.
+// run.root, run.terraform, run.docker and run.version-control-provider.
 type Settings struct {
 	Services dockerservices.Settings
 	// Provider is the provider a run reaches, as its @lab: tag's suffix
@@ -264,7 +264,7 @@ func (p *Platform) host(r platform.Run, owner string) Host {
 }
 
 // Preflight requires a provider whose prerequisites are all set, or one
-// the suite lists as optional, whose missing prerequisites skip the run
+// the capability profile lists as optional, whose missing prerequisites skip the run
 // with ErrSkipped; the provider's Terraform root; what the provider checks
 // of its live setup; and the Docker services' prerequisites.
 func (p *Platform) Preflight(ctx context.Context, r platform.Run) (platform.Prerequisites, error) {
@@ -279,7 +279,7 @@ func (p *Platform) Preflight(ctx context.Context, r platform.Run) (platform.Prer
 			p.secret(getenv(q.Env))
 		}
 	}
-	if err := spec.Admit(getenv, r.Suite.Optional); err != nil {
+	if err := spec.Admit(getenv, r.Suite.OptionalVersionControlProviders); err != nil {
 		return platform.Prerequisites{}, err
 	}
 	if _, err := os.Stat(filepath.Join(p.root(spec), "main.tf")); err != nil {
@@ -289,7 +289,7 @@ func (p *Platform) Preflight(ctx context.Context, r platform.Run) (platform.Prer
 		return platform.Prerequisites{}, fmt.Errorf("%w: %s: %w", ErrPrerequisite, spec.Name, err)
 	}
 	local := r
-	local.Suite.Optional = nil
+	local.Suite.OptionalVersionControlProviders = nil
 	pre, err := p.services(nil).Preflight(ctx, local)
 	if err != nil {
 		return platform.Prerequisites{}, fmt.Errorf("the Docker services: %w", err)
@@ -328,7 +328,8 @@ func (f fixedSection) Section() (deployment.VCS, error) {
 // file, so only run provisions it.
 func (p *Platform) Up(context.Context, platform.Run) (journal.Deployment, error) {
 	return journal.Deployment{}, fmt.Errorf(
-		"%w provisions a Docker services deployment for each feature file as it runs it, so only run provisions it: infraweave-lab run vcs --provider <provider>",
+		"%w provisions a Docker services deployment for each feature file as it runs it, so only run provisions it: infraweave-lab run --hosting-environment local-machine "+
+			"--capability-profile vcs-provider-integration --version-control-provider <provider>",
 		ErrPlatform,
 	)
 }

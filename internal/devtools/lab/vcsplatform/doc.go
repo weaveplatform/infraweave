@@ -58,5 +58,5 @@
 //
 // internal/devtools/lab's dockerservices, scenario, terraform, journal,
 // evidence, platform, command and tunnel; test/lab/deployment for the vcs
-// section and test/lab/suite for the platform's name.
+// section and test/lab/capabilityprofile for the platform's name.
 package vcsplatform

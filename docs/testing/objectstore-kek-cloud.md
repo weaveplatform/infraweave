@@ -53,11 +53,11 @@ suites. No cloud is optional.
 ## Entry point
 
 ```sh
-infraweave-lab run objectstore-cloud [--cloud aws|gcp|azure]
-infraweave-lab run kek-cloud [--cloud aws|gcp|azure]
+infraweave-lab run --hosting-environment aws|azure|gcp --capability-profile object-storage-drivers
+infraweave-lab run --hosting-environment aws|azure|gcp --capability-profile key-encryption-keys
 ```
 
-The suite names the Go tests; `infraweave-lab` signs in as each identity
+The capability profile names the Go tests; `infraweave-lab` signs in as each identity
 in turn.
 
 ## System under test

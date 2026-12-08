@@ -2,7 +2,7 @@
 
 The required `fips-only` check aggregates complete, separately bounded suites.
 `fips-unit` runs the existing race/shuffle unit command and emits a matrix from
-the pull request partitions of `test/lab/suites/partitions.yaml`. That matrix contains exactly
+the pull request partitions of `test/lab/hosting-environments/partitions.yaml`. That matrix contains exactly
 one native suite and every regular scenario partition. No new workload list or
 tag filter is maintained in the workflow. Scheduled lab partitions retain their
 existing explicit infrastructure jobs.
@@ -10,8 +10,8 @@ existing explicit infrastructure jobs.
 | Suite | Command | Go package deadline | Actions job budget |
 | --- | --- | --- | --- |
 | Unit | `make test FIPS=1` | existing Go default, 10 minutes | 20 minutes |
-| Native/component/capture | `make accept-native FIPS=1` | 60 minutes | 75 minutes |
-| Every scenario partition | `make accept FIPS=1 PARTITION=<name>` | 60 minutes each | 75 minutes each |
+| Native/component/capture | `make accept-go-packages FIPS=1` | 60 minutes | 75 minutes |
+| Every scenario partition | `make accept FIPS=1 PARALLEL_JOB_PARTITION=<name>` | 60 minutes each | 75 minutes each |
 | Required aggregate | `infraweave-lab fips-gate check`: validate complete execution receipts and dependency results | no Go test | 10 minutes, building `infraweave-lab` included |
 
 These match the regular acceptance partition budgets. The sixty-minute

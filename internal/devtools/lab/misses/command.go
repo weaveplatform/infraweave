@@ -75,7 +75,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), git Git) *cobra.Com
 	}
 	cmd.Flags().String("results", "", "Directory of the pull request's results.\n"+
 		"Values: a directory with a subdirectory per job, holding its cucumber.json files and\n"+
-		"the result.json infraweave-lab run wrote; the subdirectory names where each failure\n"+
+		"the result.json infraweave-lab's run wrote; the subdirectory names where each failure\n"+
 		"failed.\n"+
 		"Default: none; the command refuses to run without it.\n"+
 		"When: always.")
@@ -105,7 +105,7 @@ func newRerun(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 		Short: "List the runs the base needs for the pull request's failed features",
 		Long: "rerun reads the pull request's results as misses does and prints, as JSON, one run\n" +
 			"per suite and FIPS mode with that suite's failed features:\n" +
-			"[{\"suite\": \"core\", \"fips\": false, \"features\": [\"features/x.feature\"]}].\n" +
+			"[{\"suite\": \"local-machine/product-feature-acceptance\", \"fips\": false, \"features\": [\"features/x.feature\"]}].\n" +
 			"A failure whose result.json is missing names no suite and is left out.",
 		Example: "  # Each run, for infraweave-lab run <suite> --features <features> on the base\n" +
 			"  infraweave-lab misses rerun --results results",

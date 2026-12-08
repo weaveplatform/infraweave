@@ -32,7 +32,7 @@ func fixture(t *testing.T, name string) *Manifest {
 
 func TestUnitManifestDecodesTheLabWritersFixtures(t *testing.T) {
 	services := fixture(t, "manifest-services.json")
-	if services.Suite != "policies" || services.Services.Gitea.CAFile != "/lab/run/pki/gitea-ca.pem" ||
+	if services.Suite != "local-machine/policy-workflows" || services.Services.Gitea.CAFile != "/lab/run/pki/gitea-ca.pem" ||
 		services.Kubernetes != nil || services.VCS != nil || services.Workers != nil || services.Platform != nil {
 		t.Fatalf("services = %+v", services)
 	}
@@ -129,7 +129,7 @@ func TestUnitManifestRefusesAWrongEnvelope(t *testing.T) {
 
 func TestUnitManifestSectionsFollowThePlatformThatDeployedIt(t *testing.T) {
 	m := asMap(t, fixture(t, "manifest-kubernetes.json"))
-	m["suite"] = "policies"
+	m["suite"] = "local-machine/policy-workflows"
 	refuses(t, encode(t, m), "kubernetes")
 	m["deployedOn"] = "kubecluster"
 	d, err := Decode(encode(t, m))

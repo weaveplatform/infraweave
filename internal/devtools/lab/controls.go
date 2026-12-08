@@ -12,7 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/kubecluster"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
 // gitBound bounds each git query controls asks.
@@ -58,7 +58,7 @@ func newControls(t tools) *cobra.Command {
 			"verify reads one deployment; controls kubernetes provisions and destroys two.",
 		Example: "  infraweave-lab controls kubernetes --directory /tmp/lab-controls",
 		Args:    cobra.NoArgs,
-		RunE:    func(cmd *cobra.Command, _ []string) error { return t.controlsRun(cmd, "kubernetes") },
+		RunE:    func(cmd *cobra.Command, _ []string) error { return t.controlsRun(cmd, "kubernetes-worker-execution") },
 	}
 	kubernetes.Flags().String("directory", "", "")
 	setting(kubernetes, "directory", "run.directory", "Directory to provision both owners' deployments into, one subdirectory each,\n"+
@@ -80,23 +80,23 @@ func (t tools) controlsRun(cmd *cobra.Command, name string) error {
 	if c.Run.Directory == "" {
 		return fmt.Errorf("%w: --directory is required", ErrDeployment)
 	}
-	cat, err := suite.Load()
+	cat, err := capabilityprofile.Load()
 	if err != nil {
-		return fmt.Errorf("suite files: %w", err)
+		return fmt.Errorf("capability profile files: %w", err)
 	}
-	s, err := cat.Suite(name)
+	s, err := cat.Definition(capabilityprofile.HostingEnvironmentLocalMachine, name)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrDeployment, err)
 	}
-	if s.Platform != suite.PlatformKubeCluster {
-		return fmt.Errorf("%w: suite %s is on platform %s, and controls prove platform %s", ErrDeployment, s.Name, s.Platform, suite.PlatformKubeCluster)
+	if s.Platform != capabilityprofile.PlatformKubeCluster {
+		return fmt.Errorf("%w: suite %s is on platform %s, and controls prove platform %s", ErrDeployment, s.ID(), s.Platform, capabilityprofile.PlatformKubeCluster)
 	}
 	root, err := repositoryRoot(t.dir)
 	if err != nil {
 		return err
 	}
 	base := kubecluster.Controls{Suite: s, Progress: evidence.NewProgress(cmd.ErrOrStderr(), &evidence.Redactor{})}
-	if base.Directory, err = runDirectory(root, c.Run.Directory, s.Name); err != nil {
+	if base.Directory, err = runDirectory(root, c.Run.Directory, s); err != nil {
 		return err
 	}
 	if base.Revision, base.Dirty, err = t.revision(cmd.Context(), root); err != nil {

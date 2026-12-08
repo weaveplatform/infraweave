@@ -83,8 +83,9 @@ pass.
   `runs`, `integrations`, `identity` and `core` that lists one of its
   tags. A partition with no selected feature does not start.
 - **Native `TestAcc`.** Selected by Go's test cache, as unit packages
-  are: `infraweave-lab run native` runs every package as one suite of kind
-  `packages`, with only the flags the cache accepts and a coverage
+  are: `infraweave-lab run --hosting-environment local-machine
+  --capability-profile go-acceptance-packages` runs every package as one
+  capability profile that runs `go-packages`, with only the flags the cache accepts and a coverage
   profile, and Go skips each package whose test binary, files read and
   environment are unchanged. A cached package's result and coverage are
   replayed. A test that builds and runs `infraweave` stats every file the
@@ -93,9 +94,9 @@ pass.
   `go.mod` or `go.sum`, a package that imports a `crypto/...` or
   `golang.org/x/crypto/...` package directly, or the build flags.
 
-Partitions and suites are YAML files in `test/lab/suites`. Both
-`infraweave-lab` and the harness read them through the public package
-`test/lab/suite`. `TestUnitFeaturePartitions` moves with them, and a tag
+Partitions and capability profiles are YAML files in
+`test/lab/hosting-environments`. Both `infraweave-lab` and the harness read
+them through the public package `test/lab/capabilityprofile`. `TestUnitFeaturePartitions` moves with them, and a tag
 no partition lists still fails.
 
 ## Platform and prerequisites
@@ -111,26 +112,32 @@ None is optional in CI.
 ## Entry point
 
 ```sh
-infraweave-lab run core            # one partition, as make accept PARTITION=core
-infraweave-lab run core --fips     # the same under certified FIPS
-infraweave-lab run identity --features features/auth/sessions_unavailable.feature   # exactly these feature files of the partition
-infraweave-lab run identity --record-features   # also write the partition's feature map, features.json
+# one partition, as make accept PARALLEL_JOB_PARTITION=core
+infraweave-lab run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition core
+# the same under certified FIPS
+infraweave-lab run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition core --fips
+# exactly these feature files of the partition
+infraweave-lab run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition identity \
+  --features features/auth/sessions_unavailable.feature
+# also write the partition's feature map, features.json
+infraweave-lab run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition identity --record-features
 infraweave-lab maps features -o features.json out/*/features.json   # join the partitions' maps into one
-infraweave-lab run native         # a suite of kind packages: every TestAcc except TestAccFeatures, on the cache
+# every TestAcc except TestAccFeatures, on the cache
+infraweave-lab run --hosting-environment local-machine --capability-profile go-acceptance-packages
 infraweave-lab progress test/acceptance/out    # the bounded progress trace while go test buffers output
-make accept                        # infraweave-lab run for the plan's features, and native on the cache
-make accept ALL=1                  # every partition, and native with the cache off and shuffled
+make accept                        # infraweave-lab run, for the plan's features, and go-acceptance-packages on the cache
+make accept ALL=1                  # every partition, and go-acceptance-packages with the cache off and shuffled
 ```
 
 `INFRAWEAVE_ACCEPT_TAGS`, or `--tags`, narrows a run with a Cucumber tag
 expression. Each run prints the seed of its scenario order, and
-`INFRAWEAVE_ACCEPT_SEED` set to it repeats that order. `make accept` and `make accept PARTITION=<partition>` call
+`INFRAWEAVE_ACCEPT_SEED` set to it repeats that order. `make accept` and `make accept PARALLEL_JOB_PARTITION=<partition>` call
 `infraweave-lab run`, which is the only entry point to the acceptance
-suites. `run <partition>` writes coverage and `cucumber.json` to
-`cover/accept`; `run native` writes its coverage profile to
-`cover/native`. Its log and
+suites. A `run` of a parallel job partition writes coverage and
+`cucumber.json` to `cover/accept`; a `run` of `go-acceptance-packages`
+writes its coverage profile to `cover/native`. Its log and
 `result.json` go to `--directory`, by default
-`test/acceptance/out/lab/<suite>`. `--features` takes feature files
+`test/acceptance/out/lab/<hosting-environment>/<capability-profile>`. `--features` takes feature files
 relative to `test/acceptance`, joined into `INFRAWEAVE_ACCEPT_FEATURES`
 with ";" on every operating system; a list that selects no scenario in the
 partition fails, as a focus expression that selects none does, and so does

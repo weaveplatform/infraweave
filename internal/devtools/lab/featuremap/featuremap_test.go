@@ -302,7 +302,7 @@ func TestUnitRecordSuiteCoversEveryGOCOVERDIRBelowTheRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	file := filepath.Join(t.TempDir(), selection.FeaturesFile)
-	m, err := recorder().RecordSuite(t.Context(), cover, "kubernetes", commit, file)
+	m, err := recorder().RecordSuite(t.Context(), cover, "local-machine/kubernetes-worker-execution", commit, file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -311,21 +311,27 @@ func TestUnitRecordSuiteCoversEveryGOCOVERDIRBelowTheRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, got := range []*selection.Features{m, written} {
-		k := got.Suites["kubernetes"]
+		k := got.Suites["local-machine/kubernetes-worker-execution"]
 		if got.Commit != commit || len(got.Features) != 0 || len(got.Suites) != 1 || k.Commit != commit ||
 			!slices.Equal(k.Packages, []string{"example.com/cov", "example.com/cov/a", "example.com/cov/b"}) {
 			t.Errorf("suite map = %+v", got)
 		}
 	}
-	if _, err := recorder().RecordSuite(t.Context(), filepath.Join(cover, "empty"), "kubernetes", commit, file); !errors.Is(err, featuremap.ErrRecord) ||
+	if _, err := recorder().RecordSuite(t.Context(), filepath.Join(cover, "empty"), "local-machine/kubernetes-worker-execution", commit, file); !errors.Is(
+		err,
+		featuremap.ErrRecord,
+	) ||
 		!strings.Contains(err.Error(), "covered no package") {
 		t.Errorf("a run without coverage = %v", err)
 	}
 	failing := featuremap.Recorder{Commands: &commands{code: 1, stderr: "bad counters"}, Go: "go"}
-	if _, err := failing.RecordSuite(t.Context(), cover, "kubernetes", commit, file); !errors.Is(err, featuremap.ErrRecord) {
+	if _, err := failing.RecordSuite(t.Context(), cover, "local-machine/kubernetes-worker-execution", commit, file); !errors.Is(err, featuremap.ErrRecord) {
 		t.Errorf("a failing covdata = %v", err)
 	}
-	if _, err := recorder().RecordSuite(t.Context(), cover, "kubernetes", commit, filepath.Join(t.TempDir(), "none", "x.json")); !errors.Is(err, featuremap.ErrRecord) {
+	if _, err := recorder().RecordSuite(t.Context(), cover, "local-machine/kubernetes-worker-execution", commit, filepath.Join(t.TempDir(), "none", "x.json")); !errors.Is(
+		err,
+		featuremap.ErrRecord,
+	) {
 		t.Errorf("an unwritable map = %v", err)
 	}
 	if dirs, err := featuremap.CoverDirs(filepath.Join(cover, "missing")); err != nil || len(dirs) != 0 {
@@ -382,12 +388,12 @@ func TestUnitWriteGivesASuiteTheMapsCommit(t *testing.T) {
 	file := filepath.Join(t.TempDir(), selection.FeaturesFile)
 	m := &selection.Features{
 		Schema: 1, Commit: commit, Features: map[string]selection.Feature{},
-		Suites: map[string]selection.Suite{"kubernetes": {Packages: []string{"p"}}},
+		Suites: map[string]selection.Suite{"local-machine/kubernetes-worker-execution": {Packages: []string{"p"}}},
 	}
 	if err := featuremap.Write(file, m); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := featuremap.Read(file); err != nil || got.Suites["kubernetes"].Commit != commit {
+	if got, err := featuremap.Read(file); err != nil || got.Suites["local-machine/kubernetes-worker-execution"].Commit != commit {
 		t.Errorf("written = %+v, %v", got, err)
 	}
 }
@@ -395,25 +401,29 @@ func TestUnitWriteGivesASuiteTheMapsCommit(t *testing.T) {
 func TestUnitJoinUnionsTheSuitesMaps(t *testing.T) {
 	first := &selection.Features{
 		Schema: 1, Commit: commit, Features: map[string]selection.Feature{},
-		Suites: map[string]selection.Suite{"kubernetes": {Packages: []string{"p/b", "p/a"}}},
+		Suites: map[string]selection.Suite{"local-machine/kubernetes-worker-execution": {Packages: []string{"p/b", "p/a"}}},
 	}
 	second := &selection.Features{
 		Schema: 1, Commit: commit, Features: map[string]selection.Feature{},
-		Suites: map[string]selection.Suite{"kubernetes": {Packages: []string{"p/c"}}, "policies": {Packages: []string{"p/p"}}},
+		Suites: map[string]selection.Suite{"local-machine/kubernetes-worker-execution": {Packages: []string{"p/c"}}, "local-machine/policy-workflows": {Packages: []string{"p/p"}}},
 	}
 	got, err := featuremap.Join(first, second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if k, p := got.Suites["kubernetes"], got.Suites["policies"]; !slices.Equal(k.Packages, []string{"p/a", "p/b", "p/c"}) || k.Commit != commit ||
+	if k, p := got.Suites["local-machine/kubernetes-worker-execution"], got.Suites["local-machine/policy-workflows"]; !slices.Equal(k.Packages, []string{"p/a", "p/b", "p/c"}) ||
+		k.Commit != commit ||
 		!slices.Equal(p.Packages, []string{"p/p"}) {
 		t.Errorf("joined suites = %+v", got.Suites)
 	}
 	empty := &selection.Features{
 		Schema: 1, Commit: commit, Features: map[string]selection.Feature{},
-		Suites: map[string]selection.Suite{"kubernetes": {Packages: []string{}}},
+		Suites: map[string]selection.Suite{"local-machine/kubernetes-worker-execution": {Packages: []string{}}},
 	}
-	if _, err := featuremap.Join(empty); !errors.Is(err, featuremap.ErrRecord) || !strings.Contains(err.Error(), "suite kubernetes covers no package") {
+	if _, err := featuremap.Join(
+		empty,
+	); !errors.Is(err, featuremap.ErrRecord) ||
+		!strings.Contains(err.Error(), "suite local-machine/kubernetes-worker-execution covers no package") {
 		t.Errorf("Join of an empty suite = %v", err)
 	}
 	misnamed := &selection.Features{

@@ -38,5 +38,6 @@
 // lifecycle, kube for the cluster's readiness and diagnostics, platform,
 // journal, evidence, scenario and terraform for the run's records and
 // refusals; test/deps for the manifest, its namespace and the attachment
-// check the acceptance suite shares; test/lab/suite for the suite.
+// check the acceptance suite shares; test/lab/capabilityprofile for the
+// capability profile.
 package kubecluster

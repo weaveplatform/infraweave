@@ -1,5 +1,0 @@
-# The core partition's pull request job.
-target: process
-platform: containers
-partition: core
-features: features

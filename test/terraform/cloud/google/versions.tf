@@ -12,7 +12,7 @@ terraform {
     }
   }
 
-  # cloudlab.py supplies an owner-private state path at init.
+  # The cloud run supplies an owner-private state path at init.
   backend "local" {}
 }
 

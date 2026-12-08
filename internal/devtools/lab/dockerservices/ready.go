@@ -18,8 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/test/deps"
 )
 
-// ReadyBound bounds the wait for every service to answer, as cloudlab.py's
-// services_ready does.
+// ReadyBound bounds the wait for every service to answer.
 const ReadyBound = 90 * time.Second
 
 // Poll is the interval between readiness probes.
@@ -64,7 +63,7 @@ func (p *Platform) ready(ctx context.Context, r platform.Run, s Services) error 
 		return fmt.Errorf("gitea bootstrap: %w", err)
 	}
 	if r.Progress != nil {
-		r.Progress.Line(r.Suite.Name, "services ready")
+		r.Progress.Line(r.Suite.ID(), "services ready")
 	}
 	return nil
 }

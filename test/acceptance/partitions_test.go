@@ -11,7 +11,7 @@ import (
 	messages "github.com/cucumber/messages/go/v34"
 
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
 func TestUnitTagExpression(t *testing.T) {
@@ -195,7 +195,7 @@ func TestUnitSlug(t *testing.T) {
 func TestUnitPartitionSelections(t *testing.T) {
 	all := godogScenarios(t, "")
 	owners := map[string][]string{}
-	catalog, err := suite.Load()
+	catalog, err := capabilityprofile.Load()
 	if err != nil {
 		t.Fatal(err)
 	}

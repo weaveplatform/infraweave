@@ -9,8 +9,7 @@ const (
 )
 
 // Result is result.json: what a suite run ran, against which checkout, and
-// whether it passed with its cleanup verified. Its keys are cloudlab.py's
-// run record.
+// whether it passed with its cleanup verified.
 type Result struct {
 	// Suite is the suite name.
 	Suite            string `json:"suite"`
@@ -99,8 +98,8 @@ type Cleanup struct {
 	PrivateInputsRemoved bool                       `json:"privateInputsRemoved,omitempty"`
 }
 
-// MarshalJSON writes an empty list for each kind without resources, as
-// cloudlab.py's owned_resources does.
+// MarshalJSON writes an empty list for each kind without resources, so an
+// absent kind reads as none rather than unchecked.
 func (r Resources) MarshalJSON() ([]byte, error) {
 	type plain Resources
 	p := plain(r)

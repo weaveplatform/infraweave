@@ -21,7 +21,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek"
 	"github.com/weaveplatform/infraweave/pkg/sdk"
 	"github.com/weaveplatform/infraweave/test/deps"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
 // ErrStep is the failure of a step whose check does not hold, which each
@@ -127,7 +127,7 @@ func (w *World) target() Target {
 
 // Deployed reports whether the scenario reaches a server the run did not
 // start.
-func (w *World) Deployed() bool { return w.target().Name() == suite.TargetDeployed }
+func (w *World) Deployed() bool { return w.target().Name() == capabilityprofile.TargetDeployed }
 
 // Tenant is the named tenant, home, member, sibling or stranger, ready for
 // its key to be exchanged on the scenario's servers: seeded in the

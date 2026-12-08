@@ -52,7 +52,7 @@ type Lab struct {
 // once Up has provisioned anything. It writes result.json into the run
 // directory, which must exist, and returns the result.
 func (l Lab) Run(ctx context.Context, p platform.Platform, o Options) (journal.Result, error) {
-	result := journal.Result{Suite: o.Suite.Name}
+	result := journal.Result{Suite: o.Suite.ID()}
 	revision, changed, err := l.Revision(ctx, o.Root)
 	if err != nil {
 		return result, err
@@ -160,13 +160,13 @@ func (l Lab) scenarios(ctx context.Context, p platform.Platform, r platform.Run,
 		if err != nil {
 			return err //nolint:wrapcheck // featuremap names the map
 		}
-		l.line(o.Suite.Name, fmt.Sprintf("recorded %d features in %s", len(m.Features), file))
+		l.line(o.Suite.ID(), fmt.Sprintf("recorded %d features in %s", len(m.Features), file))
 	case inv.RecordSuite:
-		m, err := recorder.RecordSuite(ctx, inv.Cover, o.Suite.Name, result.Revision, file)
+		m, err := recorder.RecordSuite(ctx, inv.Cover, o.Suite.ID(), result.Revision, file)
 		if err != nil {
 			return err //nolint:wrapcheck // featuremap names the map
 		}
-		l.line(o.Suite.Name, fmt.Sprintf("recorded suite %s covering %d packages in %s", o.Suite.Name, len(m.Suites[o.Suite.Name].Packages), file))
+		l.line(o.Suite.ID(), fmt.Sprintf("recorded suite %s covering %d packages in %s", o.Suite.ID(), len(m.Suites[o.Suite.ID()].Packages), file))
 	}
 	return nil
 }
@@ -198,16 +198,16 @@ func (l Lab) test(ctx context.Context, inv Invocation, o Options) error {
 		out = io.MultiWriter(l.Out, log)
 	}
 	started := time.Now()
-	l.line(o.Suite.Name, inv.Entry+" started; output in "+inv.Log)
-	err = l.goTest(ctx, inv, o.Suite.Name, out)
+	l.line(o.Suite.ID(), inv.Entry+" started; output in "+inv.Log)
+	err = l.goTest(ctx, inv, o.Suite.ID(), out)
 	if errors.Is(err, errTests) {
-		l.line(o.Suite.Name, inv.Entry+" failed after "+evidence.Duration(time.Since(started)))
+		l.line(o.Suite.ID(), inv.Entry+" failed after "+evidence.Duration(time.Since(started)))
 		return fmt.Errorf("%w; complete evidence retained in %s", ErrFailed, filepath.Dir(inv.Log))
 	}
 	if err != nil {
-		return fmt.Errorf("run %s: %w", o.Suite.Name, err)
+		return fmt.Errorf("run %s: %w", o.Suite.ID(), err)
 	}
-	l.line(o.Suite.Name, inv.Entry+" passed after "+evidence.Duration(time.Since(started)))
+	l.line(o.Suite.ID(), inv.Entry+" passed after "+evidence.Duration(time.Since(started)))
 	return nil
 }
 
@@ -282,8 +282,8 @@ func (l Lab) query(ctx context.Context, dir, executable string, args ...string) 
 	return out.String(), nil
 }
 
-// Images are the service images result.json records, with cloudlab.py's
-// keys: the digests test/deps pins.
+// Images are the service images result.json records, keyed
+// <service>_image: the digests test/deps pins.
 func Images() map[string]string {
 	return map[string]string{
 		"postgres_image": deps.ImagePostgres, "objectstore_image": deps.ImageObjectStore,

@@ -15,11 +15,14 @@
 // scenarios that need one, unless INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1, which
 // fails the run instead. A failed scenario leaves its evidence in
 // out/<scenario>/. INFRAWEAVE_ACCEPT_PARTITION selects one partition of
-// test/lab/suites/partitions.yaml, which internal/harness reads through
-// test/lab/suite, and each suite's run sets it: make accept
-// PARTITION=core runs the core suite through infraweave-lab run. The
-// vcs-lab partition holds the @vcs-lab scenarios, which reach the real VCS
-// providers only the vcs suite's run provisions, and which every other
+// test/lab/hosting-environments/partitions.yaml, which internal/harness
+// reads through test/lab/capabilityprofile, and each capability profile's
+// run sets it: make accept PARALLEL_JOB_PARTITION=core runs the core
+// parallel job partition of product-feature-acceptance through
+// infraweave-lab run, and empty runs every scenario outside the reserved
+// groups. The vcs-lab partition holds the @vcs-lab scenarios, which reach
+// the real VCS providers only vcs-provider-integration's run provisions,
+// and which every other
 // run excludes; likewise the scim-compliance partition holds the
 // @scim-compliance scenario, which runs scim2-tester against /scim/v2 in
 // the optional SCIM compliance job.
@@ -33,11 +36,11 @@
 // GOCOVERDIR of their own below the coverage directory, from which
 // infraweave-lab run --record-features writes the feature map.
 // TestE2EFeatures runs the same features against the deployment of an
-// infraweave-lab suite run, which INFRAWEAVE_LAB_MANIFEST names, on the
-// target its suite file names; without the manifest or a Docker daemon it
+// infraweave-lab run, which INFRAWEAVE_LAB_MANIFEST names, on the target
+// its capability profile names; without the manifest or a Docker daemon it
 // fails rather than skips. TestAccFeatures refuses the manifest, before
-// any scenario starts. infraweave-lab run runs TestAccFeatures for a suite
-// on platform containers and TestE2EFeatures for every other. On a deployed target the @target:deployed scenarios run
+// any scenario starts. infraweave-lab's run command runs TestAccFeatures for a
+// capability profile on platform containers and TestE2EFeatures for every other. On a deployed target the @target:deployed scenarios run
 // against one server at its public URL; a selected scenario that uses a
 // process-only step is refused, naming the step, before any starts.
 // TestUnitDeployedFeaturesUseNoProcessOnlyStep holds every

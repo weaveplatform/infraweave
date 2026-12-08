@@ -187,8 +187,8 @@ func TestUnitMapsJoinTheRunsRecordingsWithMainsMaps(t *testing.T) {
 		"features/skipped.feature": {"packages": ["p/s"], "steps": [], "commit": "`+strings.Repeat("b", 40)+`"},
 		"features/recorded.feature": {"packages": ["p/old"], "steps": [], "paths": ["docs/runbooks"]},
 		"features/deleted.feature": {"packages": ["p/d"], "steps": []}},
-		"suites": {"kubernetes": {"packages": ["p/k"], "commit": "`+strings.Repeat("b", 40)+`"}, "policies": {"packages": ["p/old"]},
-			"gone": {"packages": ["p/g"]}}}`)
+		"suites": {"local-machine/kubernetes-worker-execution": {"packages": ["p/k"], "commit": "`+strings.Repeat("b", 40)+`"}, "local-machine/policy-workflows": {"packages": ["p/old"]},
+			"local-machine/gone": {"packages": ["p/g"]}}}`)
 	recordings := filepath.Join(dir, "reads")
 	writeFile(t, filepath.Join(recordings, "a-1.jsonl"), `{"package":"internal/recorded","path":"docs/new.md","kind":"file"}`+"\n"+
 		`{"package":"fixture","path":"go.mod","kind":"file"}`+"\n")
@@ -199,7 +199,9 @@ func TestUnitMapsJoinTheRunsRecordingsWithMainsMaps(t *testing.T) {
 		Features: func(context.Context) ([]string, error) {
 			return []string{"features/skipped.feature", "features/recorded.feature"}, nil
 		},
-		Suites: func(context.Context) ([]string, error) { return []string{"kubernetes", "policies"}, nil },
+		Suites: func(context.Context) ([]string, error) {
+			return []string{"local-machine/kubernetes-worker-execution", "local-machine/policy-workflows"}, nil
+		},
 	}
 	reads := filepath.Join(dir, "out", selection.ReadsFile)
 	if err := os.MkdirAll(filepath.Dir(reads), 0o750); err != nil {
@@ -213,7 +215,7 @@ func TestUnitMapsJoinTheRunsRecordingsWithMainsMaps(t *testing.T) {
 		"features/recorded.feature": {"packages": ["p/new"], "steps": []},
 		"features/fixture.feature": {"packages": ["p/f"], "steps": []}}}`)
 	suiteFragment := filepath.Join(dir, "suite.json")
-	writeFile(t, suiteFragment, `{"schema": 1, "commit": "`+commit+`", "features": {}, "suites": {"policies": {"packages": ["p/new"]}}}`)
+	writeFile(t, suiteFragment, `{"schema": 1, "commit": "`+commit+`", "features": {}, "suites": {"local-machine/policy-workflows": {"packages": ["p/new"]}}}`)
 	features := filepath.Join(dir, "out", selection.FeaturesFile)
 	out, err := runMapsIn(t, featuremap.Settings{Output: features, Base: base}, repo, "features", fragment, suiteFragment)
 	if err != nil || !strings.Contains(out, "2 features and 2 suites at "+commit+", 1 features and 1 suites recorded by this run") {
@@ -237,7 +239,7 @@ func TestUnitMapsJoinTheRunsRecordingsWithMainsMaps(t *testing.T) {
 		recorded.Commit != commit || !slices.Equal(recorded.Packages, []string{"p/new"}) || !slices.Equal(recorded.Paths, []string{"docs/runbooks"}) {
 		t.Errorf("features = %+v", m.Features)
 	}
-	if k, p := m.Suites["kubernetes"], m.Suites["policies"]; len(m.Suites) != 2 || k.Commit != strings.Repeat("b", 40) ||
+	if k, p := m.Suites["local-machine/kubernetes-worker-execution"], m.Suites["local-machine/policy-workflows"]; len(m.Suites) != 2 || k.Commit != strings.Repeat("b", 40) ||
 		!slices.Equal(k.Packages, []string{"p/k"}) || p.Commit != commit || !slices.Equal(p.Packages, []string{"p/new"}) {
 		t.Errorf("suites = %+v", m.Suites)
 	}
@@ -271,7 +273,7 @@ func TestUnitMapsJoinTheRunsRecordingsWithMainsMaps(t *testing.T) {
 	}
 	failing = featuremap.Repository{Suites: func(context.Context) ([]string, error) { return nil, errors.New("no catalog") }}
 	if _, err := runMapsIn(t, featuremap.Settings{Output: features}, failing, "features", fragment); !errors.Is(err, featuremap.ErrRecord) {
-		t.Errorf("a failing suite list: %v", err)
+		t.Errorf("a failing Suites: %v", err)
 	}
 	// Without a package list, main's entries fill in every package the
 	// run did not record.
@@ -298,8 +300,8 @@ func TestUnitMapsFetchAndPublish(t *testing.T) {
 			"features/y.feature": {Packages: []string{"p/y"}, Steps: []string{}, Commit: older},
 		},
 		Suites: map[string]selection.Suite{
-			"kubernetes": {Packages: []string{"p/k"}, Commit: commit},
-			"policies":   {Packages: []string{"p/p"}, Commit: older},
+			"local-machine/kubernetes-worker-execution": {Packages: []string{"p/k"}, Commit: commit},
+			"local-machine/policy-workflows":            {Packages: []string{"p/p"}, Commit: older},
 		},
 	}
 	repo := featuremap.Repository{Fetch: func(_ context.Context, c string) (*selection.Maps, error) {
@@ -349,7 +351,7 @@ func TestUnitMapsFetchAndPublish(t *testing.T) {
 		!slices.Equal(x.Paths, []string{"docs/a.md", "docs/b.md"}) || len(y.Paths) != 0 {
 		t.Errorf("published = %+v", m)
 	}
-	if k, p := m.Suites["kubernetes"], m.Suites["policies"]; k.Commit != main || p.Commit != older {
+	if k, p := m.Suites["local-machine/kubernetes-worker-execution"], m.Suites["local-machine/policy-workflows"]; k.Commit != main || p.Commit != older {
 		t.Errorf("published suites = %+v", m.Suites)
 	}
 	for name, c := range map[string]struct {

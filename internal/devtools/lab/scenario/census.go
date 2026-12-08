@@ -37,8 +37,7 @@ type report []struct {
 	} `json:"elements"`
 }
 
-// ReadCensus counts the scenarios and steps of the cucumber report file,
-// as cloudlab.py's census does.
+// ReadCensus counts the scenarios and steps of the cucumber report file.
 func ReadCensus(file string) (Census, error) {
 	raw, err := os.ReadFile(file) //nolint:gosec // the report the run wrote
 	if err != nil {

@@ -27,8 +27,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/onboard"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -206,16 +206,16 @@ func newFixture(t *testing.T) *fixture {
 	if err := pki.Issue(filepath.Join(dir, dockerservices.PKIDirectory), pki.Dex, pki.Server); err != nil {
 		t.Fatal(err)
 	}
-	cat, err := suite.Load()
+	cat, err := capabilityprofile.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := cat.Suite("deployed")
+	s, err := cat.ByID("local-machine/deployed-server-journeys")
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.r = platform.Run{
-		Suite: s, Platform: suite.PlatformDockerServices, Directory: dir, Owner: journal.NewOwner(),
+		Suite: s, Platform: capabilityprofile.PlatformDockerServices, Directory: dir, Owner: journal.NewOwner(),
 		Progress: evidence.NewProgress(f.progress, &evidence.Redactor{}),
 	}
 	f.s = New(dockerservices.Settings{Docker: "docker"}, "/repo")

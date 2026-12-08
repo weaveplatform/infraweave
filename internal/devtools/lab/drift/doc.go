@@ -28,5 +28,5 @@
 // cobra for the command; internal/devtools/lab/plan for the features and
 // suites the map must hold, and its repo, graph and maps for the
 // repository, the package graph and the maps' format and fetch;
-// test/lab/suite for the catalog.
+// test/lab/capabilityprofile for the catalogue.
 package drift

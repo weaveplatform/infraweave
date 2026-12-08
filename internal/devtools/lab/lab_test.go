@@ -6,13 +6,14 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -112,55 +113,77 @@ func TestUnitMatrixKeepsWhatThePlanSelects(t *testing.T) {
 	}
 }
 
-func TestUnitSuiteListCoversEverySuite(t *testing.T) {
-	c, err := suite.Load()
+func TestUnitCapabilityProfileListCoversEveryDefinition(t *testing.T) {
+	c, err := capabilityprofile.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, _, code := run(t, "suite", "list")
+	out, _, code := run(t, "capability-profile", "list")
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if code != 0 || len(lines) != 1+len(c.Suites()) || !strings.HasPrefix(lines[0], "SUITE") {
-		t.Fatalf("suite list (%d):\n%s", code, out)
+	if code != 0 || len(lines) != 1+len(c.Definitions()) || !strings.HasPrefix(lines[0], "HOSTING ENVIRONMENT  CAPABILITY PROFILE") {
+		t.Fatalf("capability-profile list (%d):\n%s", code, out)
 	}
-	for i, s := range c.Suites() {
-		if fields := strings.Fields(lines[i+1]); fields[0] != s.Name || fields[1] != dash(string(s.Target)) {
-			t.Errorf("line %q; want suite %s, target %s", lines[i+1], s.Name, s.Target)
+	for i, s := range c.Definitions() {
+		if fields := strings.Fields(lines[i+1]); fields[0] != s.HostingEnvironment || fields[1] != s.Name || fields[2] != dash(string(s.Target)) {
+			t.Errorf("line %q; want %s, %s, target %s", lines[i+1], s.HostingEnvironment, s.Name, s.Target)
 		}
 	}
-	if !regexp.MustCompile(`(?m)^policies +process +dockerservices +- +@policies +-$`).MatchString(out) {
+	if !regexp.MustCompile(`(?m)^local-machine +policy-workflows +process +dockerservices +- +@policies +-$`).MatchString(out) {
 		t.Errorf("an empty column is not a dash:\n%s", out)
+	}
+	out, _, code = run(t, "capability-profile", "list", "--hosting-environment", "gcp")
+	if lines := strings.Split(strings.TrimSpace(out), "\n"); code != 0 || len(lines) != 2 || !strings.HasPrefix(lines[1], "gcp ") {
+		t.Errorf("capability-profile list --hosting-environment gcp (%d):\n%s", code, out)
+	}
+	if _, errOut, code := run(t, "capability-profile", "list", "--hosting-environment", "google"); code != 1 ||
+		!strings.Contains(errOut, `--hosting-environment "google" is none of the hosting environments local-machine, aws, azure, gcp`) {
+		t.Errorf("an unknown hosting environment: %d %s", code, errOut)
 	}
 }
 
-func TestUnitSuiteShowPrintsTheTarget(t *testing.T) {
-	out, _, code := run(t, "suite", "show", "workers-aws")
+func TestUnitCapabilityProfileShowPrintsTheDefinition(t *testing.T) {
+	out, _, code := run(t, "capability-profile", "show", "--hosting-environment", "aws", "--capability-profile", "cross-cloud-workers")
 	for _, want := range []string{
-		"name: workers-aws\n", "target: process\n", "partition: managed-cloud-workers\n", "partitionTags:\n  - '@managed-cloud-workers'\n",
-		"platform: aws\n", "roots:\n  - test/terraform/cloud/aws\n", "platformCloud: aws\n", "clouds:\n  - aws\n  - azure\n  - gcp\n", "  ttlMinutes: 300\n", "digest: ",
+		"hostingEnvironment: aws\ncapabilityProfile: cross-cloud-workers\n", "target: process\n",
+		"gherkinPlacement: managed-cloud-workers\n", "gherkinPlacementTags:\n  - '@managed-cloud-workers'\n",
+		"provisionedTestInfrastructure: aws\n", "terraformRoots:\n  - test/terraform/cloud/aws\n",
+		"workerPoolClouds:\n  - aws\n  - azure\n  - gcp\n", "  ttlMinutes: 300\n", "digest: ",
 	} {
 		if code != 0 || !strings.Contains(out, want) {
-			t.Errorf("suite show lacks %q (%d):\n%s", want, code, out)
+			t.Errorf("capability-profile show lacks %q (%d):\n%s", want, code, out)
 		}
 	}
-	out, _, _ = run(t, "suite", "show", "vcs")
-	if !strings.Contains(out, "optional:\n  - bitbucket-dc\n") || strings.Contains(out, "bounds") {
-		t.Errorf("suite show vcs:\n%s", out)
+	if strings.Contains(out, "platformCloud") {
+		t.Errorf("capability-profile show prints platformCloud:\n%s", out)
 	}
-	out, _, _ = run(t, "suite", "show", "native")
-	if !strings.Contains(out, "name: native\nkind: packages\npartition: \"\"\ntags: \"\"\nplatform: containers\n") {
-		t.Errorf("suite show native:\n%s", out)
+	out, _, _ = run(t, "capability-profile", "show", "--hosting-environment", "local-machine", "--capability-profile", "vcs-provider-integration")
+	if !strings.Contains(out, "optionalVersionControlProviders:\n  - bitbucket-dc\n") || strings.Contains(out, "bounds") {
+		t.Errorf("capability-profile show vcs-provider-integration:\n%s", out)
 	}
-	_, errOut, code := run(t, "suite", "show", "nothing")
-	if code != 1 || !strings.Contains(errOut, `infraweave-lab: show: unknown suite "nothing"`) {
-		t.Errorf("an unknown suite: %d %s", code, errOut)
+	out, _, _ = run(t, "capability-profile", "show", "--hosting-environment", "local-machine", "--capability-profile", "go-acceptance-packages")
+	if !strings.Contains(out, "hostingEnvironment: local-machine\ncapabilityProfile: go-acceptance-packages\nruns: go-packages\n"+
+		"gherkinPlacement: \"\"\ngherkinTagExpression: \"\"\nprovisionedTestInfrastructure: containers\n") {
+		t.Errorf("capability-profile show go-acceptance-packages:\n%s", out)
 	}
-	if _, errOut, code := run(t, "suite", "show"); code != 1 || !strings.Contains(errOut, "accepts 1 arg") {
-		t.Errorf("show without a suite: %d %s", code, errOut)
+	out, _, _ = run(t, "capability-profile", "show", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance")
+	if !strings.Contains(out, "gherkinPlacement: parallel-job-partitions\ngherkinPlacementTags:\n  - '@terraform-plans'\n") ||
+		!strings.Contains(out, "  - '@postgres'\n") || strings.Contains(out, "'@vcs-lab'") {
+		t.Errorf("capability-profile show product-feature-acceptance names not every pull request partition's tags:\n%s", out)
+	}
+	_, errOut, code := run(t, "capability-profile", "show", "--hosting-environment", "local-machine", "--capability-profile", "nothing")
+	if code != 1 || !strings.Contains(errOut, `infraweave-lab: show: selection: --capability-profile "nothing" is none of hosting environment local-machine's`) {
+		t.Errorf("an unknown capability profile: %d %s", code, errOut)
+	}
+	if _, errOut, code := run(t, "capability-profile", "show"); code != 1 || !strings.Contains(errOut, `--hosting-environment "" is none of`) {
+		t.Errorf("show without a selection: %d %s", code, errOut)
+	}
+	if _, errOut, code := run(t, "capability-profile", "show", "policy-workflows"); code != 1 || !strings.Contains(errOut, "unknown command") {
+		t.Errorf("show with an argument: %d %s", code, errOut)
 	}
 }
 
 func TestUnitHelpAndVersion(t *testing.T) {
-	for _, args := range [][]string{nil, {"suite"}, {"--help"}} {
+	for _, args := range [][]string{nil, {"capability-profile"}, {"--help"}} {
 		if out, _, code := run(t, args...); code != 0 || !strings.Contains(out, "Usage:") {
 			t.Errorf("%v: %d\n%s", args, code, out)
 		}
@@ -223,13 +246,13 @@ func TestUnitSettingsPrecedenceAndStrictFile(t *testing.T) {
 	if c, err := settings(t, "--config", on, "--fips=true"); err != nil || !c.FIPS {
 		t.Errorf("flag over environment = %+v, %v", c, err)
 	}
-	for name, body := range map[string]string{"unknown.yaml": "fips: true\nsuites: test/lab/suites\n", "broken.yaml": "fips: [\n"} {
+	for name, body := range map[string]string{"unknown.yaml": "fips: true\ncatalogue: test/lab/hosting-environments\n", "broken.yaml": "fips: [\n"} {
 		if _, err := settings(t, "--config", file(name, body)); err == nil {
 			t.Errorf("%s loaded", name)
 		}
 	}
-	if _, errOut, code := run(t, "suite", "list", "--config", file("bad.yaml", "nothing: 1\n")); code != 1 || !strings.Contains(errOut, "config") {
-		t.Errorf("suite list with an unknown key: %d %s", code, errOut)
+	if _, errOut, code := run(t, "capability-profile", "list", "--config", file("bad.yaml", "nothing: 1\n")); code != 1 || !strings.Contains(errOut, "config") {
+		t.Errorf("capability-profile list with an unknown key: %d %s", code, errOut)
 	}
 }
 
@@ -289,5 +312,29 @@ func TestUnitPlanSettings(t *testing.T) {
 	}
 	if _, errOut, code := run(t, "plan", "--format", "yaml", "--explain", "x"); code != 1 || !strings.Contains(errOut, `format "yaml"`) {
 		t.Errorf("plan --format yaml: %d %s", code, errOut)
+	}
+}
+
+// A merged baseline keeps the entries of every capability profile by ID and
+// of every pull request partition, whose test binary is a suite entry too.
+func TestUnitTheBaselineTreeKeepsCapabilityProfilesAndPartitions(t *testing.T) {
+	root, err := repositoryRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree, err := baselineTree(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"local-machine/policy-workflows", "aws/cross-cloud-workers", "core", "identity"} {
+		if !slices.Contains(tree.Suites, want) {
+			t.Errorf("the tree's suites %v lack %s", tree.Suites, want)
+		}
+	}
+	if slices.Contains(tree.Suites, "vcs-lab") || !slices.Contains(tree.Features, "features/stacks/stacks.feature") {
+		t.Errorf("the tree %+v keeps a reserved group or lacks a feature", tree)
+	}
+	if _, err := baselineTree(t.TempDir()); err == nil {
+		t.Error("a tree without feature files loaded")
 	}
 }

@@ -18,19 +18,19 @@ import (
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-// ids are test_cloudlab.py's IDS.
+// ids are one identity of each cloud, as a cloud run's inputs name them.
 var ids = map[string]map[string]string{
 	"aws": {"account_id": "123456789012", "region": "eu-west-1"},
 	"azure": {
 		"tenant_id": "11111111-1111-1111-1111-111111111111", "subscription_id": "22222222-2222-2222-2222-222222222222",
 		"location": "westeurope", "resource_group_name": "iw-lab-workers",
 	},
-	"google": {"project_id": "iw-lab-project", "project_number": "987654321", "location": "europe-west1"},
+	"gcp": {"project_id": "iw-lab-project", "project_number": "987654321", "location": "europe-west1"},
 }
 
 func redactor() *evidence.Redactor {
 	r := &evidence.Redactor{}
-	for _, cloud := range []string{"aws", "azure", "google"} {
+	for _, cloud := range []string{"aws", "azure", "gcp"} {
 		r.Identifiers(ids[cloud])
 	}
 	return r
@@ -45,17 +45,17 @@ func mode(t *testing.T, path string) os.FileMode {
 	return info.Mode().Perm()
 }
 
-// Ports test_cloud_batch_applies_runs_and_verifies_absence_with_real_terraform's
-// evidence assertions: an ID that embeds an account reads [account_id], no
-// redacted identifier is published, and the files are the owner's alone.
+// Published evidence names no account: an ID that embeds an account reads
+// [account_id], no redacted identifier is published, and the files are the
+// owner's alone.
 func TestUnitPublishedEvidenceNamesNoAccount(t *testing.T) {
 	dir := t.TempDir()
 	r := redactor()
 	cleanup := map[string]any{
 		"clouds": map[string]any{
-			"aws":    map[string]any{"inventory": []map[string]string{{"kind": "cluster", "id": "arn:aws:eks:eu-west-1:123456789012:cluster/lab-workers"}}},
-			"azure":  map[string]any{"subscription": "/subscriptions/22222222-2222-2222-2222-222222222222", "tenant": "11111111-1111-1111-1111-111111111111"},
-			"google": map[string]any{"project": "projects/iw-lab-project", "number": "987654321"},
+			"aws":   map[string]any{"inventory": []map[string]string{{"kind": "cluster", "id": "arn:aws:eks:eu-west-1:123456789012:cluster/lab-workers"}}},
+			"azure": map[string]any{"subscription": "/subscriptions/22222222-2222-2222-2222-222222222222", "tenant": "11111111-1111-1111-1111-111111111111"},
+			"gcp":   map[string]any{"project": "projects/iw-lab-project", "number": "987654321"},
 		},
 		"passed": true,
 	}
@@ -168,24 +168,24 @@ func TestUnitScrubErrorKeepsTheChain(t *testing.T) {
 	}
 }
 
-// Ports test_a_failed_apply_names_terraforms_error_and_prints_its_progress's
-// output: timestamped lines padded as cloudlab.py pads them, a log group,
-// and no account identifier.
+// A failed apply's progress is timestamped lines whose source is padded to
+// eight columns, a log group holding Terraform's error, and no account
+// identifier.
 func TestUnitProgressLinesAndGroups(t *testing.T) {
 	var out bytes.Buffer
 	p := evidence.NewProgress(&out, redactor())
-	p.Line("suite", "workers-google: preflight passed; project iw-lab-project")
-	p.Line("google", "cluster: apply (bound "+evidence.Duration(time.Hour)+")")
-	p.Group("google cluster apply: Terraform log excerpt", []string{
+	p.Line("suite", "workers-gcp: preflight passed; project iw-lab-project")
+	p.Line("gcp", "cluster: apply (bound "+evidence.Duration(time.Hour)+")")
+	p.Group("gcp cluster apply: Terraform log excerpt", []string{
 		"Error: local-exec provisioner error in 987654321\n", "-----BEGIN PRIVATE KEY-----\nk\n-----END PRIVATE KEY-----",
 	})
 	text := out.String()
-	if !regexp.MustCompile(`\[\+\d\d:\d\d:\d\d] suite    workers-google: preflight passed; project \[project_id\]`).MatchString(text) {
+	if !regexp.MustCompile(`\[\+\d\d:\d\d:\d\d] suite    workers-gcp: preflight passed; project \[project_id\]`).MatchString(text) {
 		t.Errorf("no preflight line:\n%s", text)
 	}
 	for _, want := range []string{
-		"google   cluster: apply (bound 60m00s)\n",
-		"::group::google cluster apply: Terraform log excerpt\nError: local-exec provisioner error in [project_number]\n" +
+		"gcp      cluster: apply (bound 60m00s)\n",
+		"::group::gcp cluster apply: Terraform log excerpt\nError: local-exec provisioner error in [project_number]\n" +
 			"[redacted private key]\n::endgroup::\n",
 	} {
 		if !strings.Contains(text, want) {

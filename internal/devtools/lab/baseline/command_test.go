@@ -21,7 +21,7 @@ func repository(root string, gh selection.GH) baseline.Repository {
 	return baseline.Repository{
 		Root: func(context.Context) (string, error) { return root, nil },
 		Tree: func(string) (baseline.Tree, error) {
-			return baseline.Tree{Features: []string{"features/kept.feature"}, Suites: []string{"core", "policies", "retired"}}, nil
+			return baseline.Tree{Features: []string{"features/kept.feature"}, Suites: []string{"core", "local-machine/policy-workflows", "local-machine/retired-profile"}}, nil
 		},
 		Changed:  func(context.Context, string, string) ([]string, error) { return nil, nil },
 		Module:   "example.com/cov",

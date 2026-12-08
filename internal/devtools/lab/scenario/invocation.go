@@ -11,8 +11,8 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/featuremap"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
 // Module is the module whose packages the runs cover.
@@ -70,7 +70,7 @@ var FIPSEnv = []string{"GOFIPS140=certified", "GODEBUG=fips140=only"}
 // The layout of a run. Coverage of a features suite on platform containers
 // and its cucumber report go to cover/accept, the native suite's to
 // cover/native, where make cover merges them; every other suite's below its
-// run directory, as cloudlab.py run writes a managed cloud suite's.
+// run directory, beside the deployment it ran against.
 const (
 	CoverAccept  = "cover/accept"
 	CoverNative  = "cover/native"
@@ -91,11 +91,16 @@ const (
 // ErrOptions is returned for options a suite cannot run with.
 var ErrOptions = errors.New("run options")
 
-// Options are what infraweave-lab run hands one suite run.
+// Options are what the run command of infraweave-lab hands one capability
+// profile run.
 type Options struct {
-	Suite suite.Suite
+	Suite capabilityprofile.Definition
+	// ParallelJobPartition is the pull request's parallel job partition a
+	// definition placed in capabilityprofile.PlacementParallelJobPartitions
+	// runs; empty runs every one of them.
+	ParallelJobPartition string
 	// Platform is where the scenarios run; empty is the suite's.
-	Platform suite.Platform
+	Platform capabilityprofile.Platform
 	// Tags narrows the suite's scenarios with a Cucumber tag expression;
 	// empty takes INFRAWEAVE_ACCEPT_TAGS from Environ.
 	Tags string
@@ -147,8 +152,8 @@ type Invocation struct {
 	Features        []string
 	// Listed is set when Features are the files --features named.
 	Listed bool
-	// Lab is set for a run against a lab platform's deployment: the
-	// command and variables of cloudlab.py run.
+	// Lab is set for a run against a lab platform's deployment, which
+	// reads the deployment manifest instead of starting the services.
 	Lab bool
 	// Record is set when the run records each feature's coverage apart;
 	// RecordSuite when it records the whole run's as the suite's entry.
@@ -161,8 +166,8 @@ var owned = []string{
 }
 
 // Entry is the test function that runs a features suite on platform p.
-func Entry(p suite.Platform) string {
-	if p == suite.PlatformContainers {
+func Entry(p capabilityprofile.Platform) string {
+	if p == capabilityprofile.PlatformContainers {
 		return FeaturesOnContainers
 	}
 	return FeaturesOnLab
@@ -170,7 +175,7 @@ func Entry(p suite.Platform) string {
 
 // Build returns the go test command that runs o: for a features suite on
 // platform containers, TestAccFeatures; on any other platform,
-// TestE2EFeatures, as cloudlab.py run runs it; for the suite of kind
+// TestE2EFeatures against the deployment's manifest; for the suite of kind
 // packages, every TestAcc but TestAccFeatures, one package at a time on
 // Go's test cache. A containers or native run has sixty minutes, well
 // above the longest partition under certified FIPS, so a slow runner
@@ -179,20 +184,24 @@ func Build(o Options) (Invocation, error) {
 	if o.Platform == "" {
 		o.Platform = o.Suite.Platform
 	}
-	if o.Suite.Kind == suite.KindPackages {
+	if o.Suite.Runs == capabilityprofile.RunsGoPackages {
 		return buildPackages(o)
 	}
 	if o.All {
 		return Invocation{}, fmt.Errorf("%w: suite %s runs feature files, always with Go's test cache off; only the native suite takes all",
-			ErrOptions, o.Suite.Name)
+			ErrOptions, o.Suite.ID())
+	}
+	partition, err := o.partition()
+	if err != nil {
+		return Invocation{}, err
 	}
 	features, listed, err := o.features()
 	if err != nil {
 		return Invocation{}, err
 	}
 	inv := Invocation{
-		Entry: Entry(o.Platform), Dir: o.Root, Partition: o.Suite.Partition, Tags: o.tags(),
-		Features: features, Listed: listed, Lab: o.Platform != suite.PlatformContainers,
+		Entry: Entry(o.Platform), Dir: o.Root, Partition: partition, Tags: o.tags(),
+		Features: features, Listed: listed, Lab: o.Platform != capabilityprofile.PlatformContainers,
 	}
 	set := map[string]string{"GOWORK": "off", EnvPartition: inv.Partition}
 	if inv.Tags != "" {
@@ -220,7 +229,7 @@ func Build(o Options) (Invocation, error) {
 		set[EnvRequireDocker] = "1"
 		if o.Manifest == "" {
 			return Invocation{}, fmt.Errorf("%w: suite %s on platform %s runs against a deployment manifest, and its platform handed none",
-				ErrOptions, o.Suite.Name, o.Platform)
+				ErrOptions, o.Suite.ID(), o.Platform)
 		}
 	} else {
 		inv.Args = []string{"test", "-count=1", "-timeout", "60m", "-run", "^" + inv.Entry + "$"}
@@ -237,9 +246,10 @@ func Build(o Options) (Invocation, error) {
 }
 
 func buildPackages(o Options) (Invocation, error) {
-	if o.Platform != suite.PlatformContainers || o.Tags != "" || len(o.Features) > 0 || o.Manifest != "" || o.RecordFeatures {
+	if o.Platform != capabilityprofile.PlatformContainers || o.Tags != "" || len(o.Features) > 0 || o.Manifest != "" || o.RecordFeatures ||
+		o.ParallelJobPartition != "" {
 		return Invocation{}, fmt.Errorf("%w: suite %s runs packages on platform %s, without tags, features, a deployment or a feature record",
-			ErrOptions, o.Suite.Name, suite.PlatformContainers)
+			ErrOptions, o.Suite.ID(), capabilityprofile.PlatformContainers)
 	}
 	inv := Invocation{
 		Entry: "TestAcc", Dir: o.Root, Cover: filepath.Join(o.Root, filepath.FromSlash(CoverNative)),
@@ -271,35 +281,50 @@ func coverArgs(packages, cover string) []string {
 	return append(out, "-args", "-test.gocoverdir="+cover)
 }
 
-// tags is the suite's tag expression narrowed by the run's focus, as
-// cloudlab.py run joins them.
+// partition is the INFRAWEAVE_ACCEPT_PARTITION of the run: the selected
+// parallel job partition of a definition placed in the pull request's
+// parallel job partitions, where empty runs them all, or the definition's
+// reserved group.
+func (o Options) partition() (string, error) {
+	if o.Suite.GherkinPlacement == capabilityprofile.PlacementParallelJobPartitions {
+		return o.ParallelJobPartition, nil
+	}
+	if o.ParallelJobPartition != "" {
+		return "", fmt.Errorf("%w: capability profile %s is not placed in %s, so it takes no parallel job partition",
+			ErrOptions, o.Suite.ID(), capabilityprofile.PlacementParallelJobPartitions)
+	}
+	return o.Suite.GherkinPlacement, nil
+}
+
+// tags is the suite's tag expression narrowed by the run's focus: both in
+// parentheses, joined by and.
 func (o Options) tags() string {
 	focus := o.Tags
 	if focus == "" {
 		focus = lookup(o.Environ, EnvTags)
 	}
 	switch {
-	case o.Suite.Tags == "":
+	case o.Suite.GherkinTagExpression == "":
 		return focus
 	case focus == "":
-		return o.Suite.Tags
+		return o.Suite.GherkinTagExpression
 	}
-	return "(" + o.Suite.Tags + ") and (" + focus + ")"
+	return "(" + o.Suite.GherkinTagExpression + ") and (" + focus + ")"
 }
 
 // features are the paths the run reads, and whether --features listed
 // them: each a clean .feature file under the suite's features.
 func (o Options) features() ([]string, bool, error) {
 	if len(o.Features) == 0 {
-		return []string{o.Suite.Features}, false, nil
+		return []string{o.Suite.GherkinFeaturePath}, false, nil
 	}
 	var out []string
 	for _, f := range o.Features {
 		f = filepath.ToSlash(f)
 		if path.Clean(f) != f || path.Ext(f) != ".feature" ||
-			f != o.Suite.Features && !strings.HasPrefix(f, o.Suite.Features+"/") {
+			f != o.Suite.GherkinFeaturePath && !strings.HasPrefix(f, o.Suite.GherkinFeaturePath+"/") {
 			return nil, false, fmt.Errorf("%w: feature %q is not a .feature file under suite %s's %s, relative to %s",
-				ErrOptions, f, o.Suite.Name, o.Suite.Features, FeaturesRoot)
+				ErrOptions, f, o.Suite.ID(), o.Suite.GherkinFeaturePath, FeaturesRoot)
 		}
 		if !slices.Contains(out, f) {
 			out = append(out, f)

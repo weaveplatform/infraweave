@@ -37,8 +37,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/githubapp"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
 // EnvPrefix prefixes every setting's environment variable:
@@ -139,12 +139,13 @@ func newRoot(t tools) *cobra.Command {
 		Use:   "infraweave-lab",
 		Short: "Plan, run and provision the acceptance suites and prepare the labs' fixtures",
 		Long: "infraweave-lab is the entry point to the acceptance suites, locally and in CI. It\n" +
-			"reads the suite files of test/lab/suites, the definitions the acceptance harness\n" +
-			"places scenarios by, and:\n\n" +
-			"  - lists the suites and prints the CI matrix built from them (suite, matrix);\n" +
+			"reads the capability profile files of test/lab/hosting-environments, the\n" +
+			"definitions the acceptance harness places scenarios by, and:\n\n" +
+			"  - lists the capability profiles and prints the CI matrix built from them\n" +
+			"    (capability-profile, matrix);\n" +
 			"  - prints what a change selects, and why (plan);\n" +
 			"  - runs the unit tests one package at a time on Go's test cache (unit);\n" +
-			"  - runs a suite on its platform (run), or provisions, checks and removes a\n" +
+			"  - runs a capability profile on its platform (run), or provisions, checks and removes a\n" +
 			"    platform's deployment on its own (up, verify, down), and prints a running\n" +
 			"    suite's progress (progress);\n" +
 			"  - prepares the VCS lab's fixtures: its tunnel, its GitHub App, its TLS fixture\n" +
@@ -169,10 +170,12 @@ func newRoot(t tools) *cobra.Command {
 			"docs/testing/infraweave-lab.md.",
 		Example: "  # What does my change select, and why?\n" +
 			"  infraweave-lab plan --format text\n\n" +
-			"  # Run the core partition's scenarios; make accept PARTITION=core does the same\n" +
-			"  infraweave-lab run core\n\n" +
+			"  # Run the core parallel job partition; make accept PARALLEL_JOB_PARTITION=core does the same\n" +
+			"  infraweave-lab run --hosting-environment local-machine --capability-profile product-feature-acceptance \\\n" +
+			"    --parallel-job-partition core\n\n" +
 			"  # Provision the Docker services, check them and remove them\n" +
-			"  infraweave-lab up policies --directory /tmp/lab-policies\n" +
+			"  infraweave-lab up --hosting-environment local-machine --capability-profile policy-workflows \\\n" +
+			"    --directory /tmp/lab-policies\n" +
 			"  infraweave-lab verify --directory /tmp/lab-policies\n" +
 			"  infraweave-lab down --directory /tmp/lab-policies",
 		Version:       buildinfo.Version(),
@@ -188,7 +191,7 @@ func newRoot(t tools) *cobra.Command {
 		"Default: none; the settings come from flags and INFRAWEAVE_LAB_* variables alone.\n"+
 		"When: to keep settings across commands, such as run.root and run.terraform for\n"+
 		"up, verify and down; a flag or variable overrides the file.")
-	root.AddCommand(newSuite(), newMatrix(), plan.NewCommand(func(cmd *cobra.Command) (plan.Settings, error) {
+	root.AddCommand(newCapabilityProfile(), newMatrix(), plan.NewCommand(func(cmd *cobra.Command) (plan.Settings, error) {
 		c, err := load(cmd)
 		if err != nil {
 			return plan.Settings{}, err
@@ -213,9 +216,33 @@ func newRoot(t tools) *cobra.Command {
 	return root
 }
 
+// baselineTree is what a merged baseline keeps of root's checkout: its
+// feature files, its capability profiles' IDs and its pull request
+// partitions.
+func baselineTree(root string) (baseline.Tree, error) {
+	features, err := drift.FeatureFiles(root)
+	if err != nil {
+		return baseline.Tree{}, err //nolint:wrapcheck // drift names the failure
+	}
+	c, err := capabilityprofile.Load()
+	if err != nil {
+		return baseline.Tree{}, err //nolint:wrapcheck // capabilityprofile names the failure
+	}
+	tree := baseline.Tree{Features: features}
+	for _, s := range c.Definitions() {
+		tree.Suites = append(tree.Suites, s.ID())
+	}
+	// Each pull request partition's test binary is entry
+	// suite/<partition>, so the tree keeps the partitions too.
+	for _, p := range c.Partitions().PullRequest {
+		tree.Suites = append(tree.Suites, p.Name)
+	}
+	return tree, nil
+}
+
 // newBaseline returns baseline, which runs go tool covdata and gh in the
 // repository holding the working directory and keeps the entries of its
-// feature files and of the suites infraweave-lab was built with.
+// feature files, capability profiles and partitions.
 func newBaseline(t tools) *cobra.Command {
 	gh := t.gh
 	if gh == nil {
@@ -223,21 +250,7 @@ func newBaseline(t tools) *cobra.Command {
 	}
 	return baseline.NewCommand(section(func(c *Config) baseline.Settings { return c.Baseline }), baseline.Repository{
 		Root: func(context.Context) (string, error) { return repositoryRoot(t.dir) },
-		Tree: func(root string) (baseline.Tree, error) {
-			features, err := drift.FeatureFiles(root)
-			if err != nil {
-				return baseline.Tree{}, err //nolint:wrapcheck // drift names the failure
-			}
-			c, err := suite.Load()
-			if err != nil {
-				return baseline.Tree{}, err //nolint:wrapcheck // suite names the failure
-			}
-			tree := baseline.Tree{Features: features}
-			for _, s := range c.Suites() {
-				tree.Suites = append(tree.Suites, s.Name)
-			}
-			return tree, nil
-		},
+		Tree: baselineTree,
 		Changed: func(ctx context.Context, root, commit string) ([]string, error) {
 			r, err := repo.Open(ctx, repo.Command, root)
 			if err != nil {
@@ -446,8 +459,8 @@ func mapsRepository(checker drift.Checker) featuremap.Repository {
 				return nil, fmt.Errorf("the suites: %w", err)
 			}
 			var names []string
-			for _, st := range c.Suites() {
-				names = append(names, st.Name)
+			for _, st := range c.Definitions() {
+				names = append(names, st.ID())
 			}
 			return names, nil
 		},

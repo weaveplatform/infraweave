@@ -60,10 +60,19 @@ func goTest(report string, code int) *commands {
 	}}
 }
 
-func newRun(t *testing.T, name string) (scenario.Options, *bytes.Buffer) {
+func newRun(t *testing.T, id string) (scenario.Options, *bytes.Buffer) {
 	t.Helper()
 	var progress bytes.Buffer
-	return scenario.Options{Suite: suiteNamed(t, name), Root: t.TempDir(), Directory: t.TempDir(), Environ: inherited}, &progress
+	return scenario.Options{Suite: suiteNamed(t, id), Root: t.TempDir(), Directory: t.TempDir(), Environ: inherited}, &progress
+}
+
+// newPartitionRun runs product-feature-acceptance's parallel job partition
+// partition.
+func newPartitionRun(t *testing.T, partition string) (scenario.Options, *bytes.Buffer) {
+	t.Helper()
+	o, progress := newRun(t, "local-machine/product-feature-acceptance")
+	o.ParallelJobPartition = partition
+	return o, progress
 }
 
 func labOf(c *commands, out io.Writer, progress *bytes.Buffer) scenario.Lab {
@@ -84,7 +93,7 @@ func readResult(t *testing.T, dir string) journal.Result {
 }
 
 func TestUnitAContainersRunWritesMakesLayoutAndResult(t *testing.T) {
-	o, progress := newRun(t, "identity")
+	o, progress := newPartitionRun(t, "identity")
 	stale := filepath.Join(o.Root, "cover", "accept", "covcounters.stale")
 	if err := os.MkdirAll(filepath.Dir(stale), 0o700); err != nil {
 		t.Fatal(err)
@@ -108,12 +117,12 @@ func TestUnitAContainersRunWritesMakesLayoutAndResult(t *testing.T) {
 	if err != nil || !strings.Contains(string(log), "ok  \tgithub.com") || out.String() != string(log) {
 		t.Errorf("acceptance.log %q (%v); streamed %q", log, err, out.String())
 	}
-	if got := readResult(t, o.Directory); !got.Passed || got.Suite != "identity" || got.Revision != revision || !got.Dirty ||
+	if got := readResult(t, o.Directory); !got.Passed || got.Suite != "local-machine/product-feature-acceptance" || got.Revision != revision || !got.Dirty ||
 		got.Run == nil || got.Partition != "identity" || got.OPA != "v1.23.0" || got.Images["postgres_image"] != deps.ImagePostgres ||
 		got.Census == nil || got.Scenarios != 1 || got.Steps != 2 || got.Cleanup != nil {
 		t.Errorf("result.json = %+v", got)
 	}
-	if result.Error != "" || !strings.Contains(progress.String(), "identity TestAccFeatures passed after") {
+	if result.Error != "" || !strings.Contains(progress.String(), "local-machine/product-feature-acceptance TestAccFeatures passed after") {
 		t.Errorf("result %+v; progress %q", result, progress.String())
 	}
 	if test := c.test(); test == nil || test.Dir != o.Root || test.Path != "go" {
@@ -122,7 +131,7 @@ func TestUnitAContainersRunWritesMakesLayoutAndResult(t *testing.T) {
 }
 
 func TestUnitAFailedTestFailsTheRun(t *testing.T) {
-	o, progress := newRun(t, "core")
+	o, progress := newPartitionRun(t, "core")
 	_, err := labOf(goTest(passed, 1), nil, progress).Run(t.Context(), containers.Platform{}, o)
 	if !errors.Is(err, scenario.ErrFailed) {
 		t.Fatalf("Run = %v", err)
@@ -130,14 +139,14 @@ func TestUnitAFailedTestFailsTheRun(t *testing.T) {
 	if got := readResult(t, o.Directory); got.Passed || !strings.Contains(got.Error, "acceptance failed") || got.Census != nil {
 		t.Errorf("result.json = %+v", got)
 	}
-	if !strings.Contains(progress.String(), "core     TestAccFeatures failed after") {
+	if !strings.Contains(progress.String(), "local-machine/product-feature-acceptance TestAccFeatures failed after") {
 		t.Errorf("progress %q", progress.String())
 	}
 }
 
 func TestUnitAContainersRunFailsOnASkippedOrUndefinedStep(t *testing.T) {
 	for _, status := range []string{"skipped", "undefined"} {
-		o, progress := newRun(t, "core")
+		o, progress := newPartitionRun(t, "core")
 		report := strings.Replace(passed, `"passed"}}]}]}]`, `"`+status+`"}}]}]}]`, 1)
 		if _, err := labOf(goTest(report, 0), nil, progress).Run(t.Context(), containers.Platform{}, o); !errors.Is(err, scenario.ErrCensus) {
 			t.Errorf("a %s step: %v", status, err)
@@ -146,14 +155,14 @@ func TestUnitAContainersRunFailsOnASkippedOrUndefinedStep(t *testing.T) {
 }
 
 func TestUnitAContainersRunFailsWithoutAScenario(t *testing.T) {
-	o, progress := newRun(t, "core")
+	o, progress := newPartitionRun(t, "core")
 	if _, err := labOf(goTest(`[]`, 0), nil, progress).Run(t.Context(), containers.Platform{}, o); !errors.Is(err, scenario.ErrCensus) {
 		t.Errorf("Run = %v", err)
 	}
 }
 
 func TestUnitListedFeaturesMustBeAllThatRan(t *testing.T) {
-	o, progress := newRun(t, "identity")
+	o, progress := newPartitionRun(t, "identity")
 	o.Features = []string{"features/auth/api_keys_unavailable.feature"}
 	_, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), containers.Platform{}, o)
 	if !errors.Is(err, scenario.ErrCensus) || !strings.Contains(err.Error(), "features/auth/sessions_unavailable.feature ran") {
@@ -162,13 +171,13 @@ func TestUnitListedFeaturesMustBeAllThatRan(t *testing.T) {
 }
 
 func TestUnitEveryListedFeatureMustRun(t *testing.T) {
-	o, progress := newRun(t, "identity")
+	o, progress := newPartitionRun(t, "identity")
 	o.Features = []string{"features/auth/sessions_unavailable.feature", "features/auth/api_keys_unavailable.feature"}
 	_, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), containers.Platform{}, o)
 	if !errors.Is(err, scenario.ErrCensus) || !strings.Contains(err.Error(), "lists features/auth/api_keys_unavailable.feature, and none") {
 		t.Errorf("Run = %v", err)
 	}
-	o, progress = newRun(t, "identity")
+	o, progress = newPartitionRun(t, "identity")
 	o.Features = []string{"features/auth/sessions_unavailable.feature", "features/auth/api_keys_unavailable.feature"}
 	o.Tags = "@narrowed"
 	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), containers.Platform{}, o); err != nil {
@@ -189,7 +198,7 @@ func clean(c *commands) *commands {
 }
 
 func TestUnitARecordedRunRefusesADirtyWorkingTree(t *testing.T) {
-	o, progress := newRun(t, "identity")
+	o, progress := newPartitionRun(t, "identity")
 	o.RecordFeatures = true
 	c := goTest(passed, 0)
 	_, err := labOf(c, nil, progress).Run(t.Context(), containers.Platform{}, o)
@@ -202,7 +211,7 @@ func TestUnitARecordedRunRefusesADirtyWorkingTree(t *testing.T) {
 }
 
 func TestUnitARecordedRunWritesTheFeatureMapBesideItsResult(t *testing.T) {
-	o, progress := newRun(t, "identity")
+	o, progress := newPartitionRun(t, "identity")
 	o.RecordFeatures = true
 	c := clean(goTest(passed, 0))
 	answer := c.answer
@@ -235,7 +244,7 @@ func TestUnitARecordedRunWritesTheFeatureMapBesideItsResult(t *testing.T) {
 }
 
 func TestUnitARecordedRunWithoutItsStepsRecordFails(t *testing.T) {
-	o, progress := newRun(t, "identity")
+	o, progress := newPartitionRun(t, "identity")
 	o.RecordFeatures = true
 	if _, err := labOf(clean(goTest(passed, 0)), nil, progress).Run(t.Context(), containers.Platform{}, o); !errors.Is(err, featuremap.ErrRecord) {
 		t.Errorf("Run = %v, want ErrRecord", err)
@@ -270,7 +279,7 @@ func packagesGo(codes map[string]int, fresh int) *commands {
 }
 
 func TestUnitTheNativeSuiteRunsEachPackageOnTheCacheAndReadsNoCucumberReport(t *testing.T) {
-	o, progress := newRun(t, "native")
+	o, progress := newRun(t, "local-machine/go-acceptance-packages")
 	c := packagesGo(nil, 0)
 	if _, err := labOf(c, nil, progress).Run(t.Context(), containers.Platform{}, o); err != nil {
 		t.Fatal(err)
@@ -303,7 +312,7 @@ func TestUnitAFailedNativePackageOrFIPSCryptoModeCheckFailsTheRun(t *testing.T) 
 		"crypto mode": {fresh: 1, runs: 3},
 	} {
 		t.Run(name, func(t *testing.T) {
-			o, progress := newRun(t, "native")
+			o, progress := newRun(t, "local-machine/go-acceptance-packages")
 			o.FIPS = true
 			c := packagesGo(tc.codes, tc.fresh)
 			if _, err := labOf(c, nil, progress).Run(t.Context(), containers.Platform{}, o); !errors.Is(err, scenario.ErrFailed) {
@@ -320,7 +329,7 @@ func TestUnitAFailedNativePackageOrFIPSCryptoModeCheckFailsTheRun(t *testing.T) 
 			}
 		})
 	}
-	o, progress := newRun(t, "native")
+	o, progress := newRun(t, "local-machine/go-acceptance-packages")
 	o.FIPS = true
 	c := packagesGo(nil, 0)
 	if _, err := labOf(c, nil, progress).Run(t.Context(), containers.Platform{}, o); err != nil {
@@ -334,7 +343,7 @@ func TestUnitAFailedNativePackageOrFIPSCryptoModeCheckFailsTheRun(t *testing.T) 
 }
 
 func TestUnitANativeRunWhoseGoListFailsIsNoTestFailure(t *testing.T) {
-	o, progress := newRun(t, "native")
+	o, progress := newRun(t, "local-machine/go-acceptance-packages")
 	c := goTest("", 0)
 	list := c.answer
 	c.answer = func(s command.Spec, out io.Writer) int {
@@ -363,7 +372,7 @@ func servicesManifest(t *testing.T) deployment.Manifest {
 }
 
 func TestUnitALabRunHandsOverItsManifestAndCleansUp(t *testing.T) {
-	o, progress := newRun(t, "policies")
+	o, progress := newRun(t, "local-machine/policy-workflows")
 	p := &lab{manifest: servicesManifest(t), owned: true, terraform: "1.17.2"}
 	c := goTest(passed, 0)
 	if _, err := labOf(c, nil, progress).Run(t.Context(), p, o); err != nil {
@@ -395,7 +404,7 @@ func TestUnitALabRunHandsOverItsManifestAndCleansUp(t *testing.T) {
 // lab run writes the suite's entry: every package any GOCOVERDIR below the
 // run's coverage covered.
 func TestUnitARecordedLabRunWritesTheSuitesEntry(t *testing.T) {
-	o, progress := newRun(t, "policies")
+	o, progress := newRun(t, "local-machine/policy-workflows")
 	o.RecordFeatures = true
 	c := clean(goTest(passed, 0))
 	answer := c.answer
@@ -425,13 +434,13 @@ func TestUnitARecordedLabRunWritesTheSuitesEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e := m.Suites["policies"]; m.Commit != revision || len(m.Features) != 0 || !slices.Equal(e.Packages, []string{"example.com/policies"}) {
+	if e := m.Suites["local-machine/policy-workflows"]; m.Commit != revision || len(m.Features) != 0 || !slices.Equal(e.Packages, []string{"example.com/policies"}) {
 		t.Errorf("features.json = %+v", m)
 	}
-	if !strings.Contains(progress.String(), "recorded suite policies covering 1 packages in") {
+	if !strings.Contains(progress.String(), "recorded suite local-machine/policy-workflows covering 1 packages in") {
 		t.Errorf("progress %q", progress.String())
 	}
-	o, progress = newRun(t, "policies")
+	o, progress = newRun(t, "local-machine/policy-workflows")
 	o.RecordFeatures = true
 	if _, err := labOf(clean(goTest(passed, 0)), nil, progress).Run(t.Context(), &lab{manifest: servicesManifest(t), owned: true}, o); !errors.Is(err, featuremap.ErrRecord) {
 		t.Errorf("a recorded lab run without coverage = %v, want ErrRecord", err)
@@ -439,7 +448,7 @@ func TestUnitARecordedLabRunWritesTheSuitesEntry(t *testing.T) {
 }
 
 func TestUnitAFinisherFinishesAfterPassingScenariosAndBeforeDown(t *testing.T) {
-	o, progress := newRun(t, "policies")
+	o, progress := newRun(t, "local-machine/policy-workflows")
 	p := &finishing{lab: &lab{manifest: servicesManifest(t), owned: true}}
 	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), p, o); err != nil {
 		t.Fatal(err)
@@ -447,7 +456,7 @@ func TestUnitAFinisherFinishesAfterPassingScenariosAndBeforeDown(t *testing.T) {
 	if !slices.Equal(p.steps, []string{"preflight", "up", "attach", "finish", "down"}) {
 		t.Errorf("steps %v", p.steps)
 	}
-	o, progress = newRun(t, "policies")
+	o, progress = newRun(t, "local-machine/policy-workflows")
 	p = &finishing{lab: &lab{manifest: servicesManifest(t), owned: true, fail: "finish"}}
 	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), p, o); !errors.Is(err, errStep) || !strings.Contains(err.Error(), "finish on") {
 		t.Errorf("a failed finish = %v", err)
@@ -455,7 +464,7 @@ func TestUnitAFinisherFinishesAfterPassingScenariosAndBeforeDown(t *testing.T) {
 	if !slices.Equal(p.steps, []string{"preflight", "up", "attach", "finish", "diagnostics", "down"}) {
 		t.Errorf("steps %v", p.steps)
 	}
-	o, progress = newRun(t, "policies")
+	o, progress = newRun(t, "local-machine/policy-workflows")
 	p = &finishing{lab: &lab{manifest: servicesManifest(t), owned: true}}
 	if _, err := labOf(goTest(passed, 1), nil, progress).Run(t.Context(), p, o); err == nil {
 		t.Fatal("a failed test passed")
@@ -466,7 +475,7 @@ func TestUnitAFinisherFinishesAfterPassingScenariosAndBeforeDown(t *testing.T) {
 }
 
 func TestUnitALabRunNeedsEveryStepPassed(t *testing.T) {
-	o, progress := newRun(t, "policies")
+	o, progress := newRun(t, "local-machine/policy-workflows")
 	p := &lab{manifest: servicesManifest(t), owned: true}
 	skipped := strings.Replace(passed, `"passed"}}]}]}]`, `"skipped"}}]}]}]`, 1)
 	_, err := labOf(goTest(skipped, 0), nil, progress).Run(t.Context(), p, o)
@@ -477,7 +486,7 @@ func TestUnitALabRunNeedsEveryStepPassed(t *testing.T) {
 		t.Errorf("steps %v", p.steps)
 	}
 	for _, report := range []string{`[]`, `[{"uri": "f", "elements": [{"type": "scenario"}]}]`, `{`} {
-		o, progress := newRun(t, "policies")
+		o, progress := newRun(t, "local-machine/policy-workflows")
 		if _, err := labOf(goTest(report, 0), nil, progress).Run(t.Context(), &lab{manifest: servicesManifest(t), owned: true}, o); !errors.Is(err, scenario.ErrCensus) {
 			t.Errorf("report %s: %v", report, err)
 		}
@@ -496,7 +505,7 @@ func TestUnitPlatformFailuresAreRecorded(t *testing.T) {
 		{"attach", true, []string{"preflight", "up", "attach", "diagnostics", "down"}},
 		{"down", true, []string{"preflight", "up", "attach", "down", "diagnostics"}},
 	} {
-		o, progress := newRun(t, "policies")
+		o, progress := newRun(t, "local-machine/policy-workflows")
 		p := &lab{manifest: servicesManifest(t), owned: tc.owned, fail: tc.fail}
 		_, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), p, o)
 		if !errors.Is(err, errStep) || !slices.Equal(p.steps, tc.steps) {
@@ -510,12 +519,12 @@ func TestUnitPlatformFailuresAreRecorded(t *testing.T) {
 }
 
 func TestUnitAManifestTheSuiteCannotReadFailsTheRun(t *testing.T) {
-	o, progress := newRun(t, "policies")
-	p := &lab{manifest: deployment.Manifest{Schema: deployment.Schema, Suite: "policies"}, owned: true}
+	o, progress := newRun(t, "local-machine/policy-workflows")
+	p := &lab{manifest: deployment.Manifest{Schema: deployment.Schema, Suite: "local-machine/policy-workflows"}, owned: true}
 	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), p, o); !errors.Is(err, deployment.ErrManifest) {
 		t.Errorf("Run = %v", err)
 	}
-	o, progress = newRun(t, "policies")
+	o, progress = newRun(t, "local-machine/policy-workflows")
 	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), &lab{}, o); !errors.Is(err, scenario.ErrOptions) {
 		t.Errorf("a lab platform that hands over no manifest: %v", err)
 	}
@@ -523,7 +532,7 @@ func TestUnitAManifestTheSuiteCannotReadFailsTheRun(t *testing.T) {
 
 func TestUnitQueriesThatFailStopTheRun(t *testing.T) {
 	for _, failing := range []string{"rev-parse", "status", "list"} {
-		o, progress := newRun(t, "core")
+		o, progress := newPartitionRun(t, "core")
 		c := goTest(passed, 0)
 		answer := c.answer
 		c.answer = func(s command.Spec, out io.Writer) int {
@@ -539,7 +548,7 @@ func TestUnitQueriesThatFailStopTheRun(t *testing.T) {
 }
 
 func TestUnitAnUnwritableRunDirectoryFailsTheRun(t *testing.T) {
-	o, progress := newRun(t, "core")
+	o, progress := newPartitionRun(t, "core")
 	o.Directory = filepath.Join(o.Directory, "file")
 	if err := os.WriteFile(o.Directory, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -547,7 +556,7 @@ func TestUnitAnUnwritableRunDirectoryFailsTheRun(t *testing.T) {
 	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), containers.Platform{}, o); err == nil {
 		t.Error("a run without its directory passed")
 	}
-	o, progress = newRun(t, "core")
+	o, progress = newPartitionRun(t, "core")
 	if err := os.WriteFile(filepath.Join(o.Root, "cover"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}

@@ -54,7 +54,7 @@ var ErrStart = errors.New("bitbucket Data Center did not start")
 // the lab's licence. It serves Host under a certificate the run issues,
 // with a system administrator whose password the run makes, and its hooks
 // reach the run over the Docker bridge. It is the one provider without a
-// hosted service, so the vcs suite lists it as optional.
+// hosted service, so vcs-provider-integration lists it as optional.
 type Provider struct {
 	// Image is the container's image; empty is test/deps' pin.
 	Image string

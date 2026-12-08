@@ -19,8 +19,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
 // DefaultRoot is the services root, relative to the repository, that a run
@@ -159,14 +159,14 @@ type Deployed interface {
 
 // Name is the platform this is: kubecluster with a Cluster, vcs with a
 // VCS, else dockerservices.
-func (p *Platform) Name() suite.Platform {
+func (p *Platform) Name() capabilityprofile.Platform {
 	switch {
 	case p.Cluster != nil:
-		return suite.PlatformKubeCluster
+		return capabilityprofile.PlatformKubeCluster
 	case p.VCS != nil:
-		return suite.PlatformVCS
+		return capabilityprofile.PlatformVCS
 	}
-	return suite.PlatformDockerServices
+	return capabilityprofile.PlatformDockerServices
 }
 
 // New returns the platform of s for the repository at repo.
@@ -280,13 +280,13 @@ func Pins() map[string]string {
 func (p *Platform) Preflight(ctx context.Context, r platform.Run) (platform.Prerequisites, error) {
 	// The vcs section names the one provider the run reaches, so whether
 	// an optional provider runs is decided where the section is prepared.
-	if len(r.Suite.Optional) > 0 && p.VCS == nil {
+	if len(r.Suite.OptionalVersionControlProviders) > 0 && p.VCS == nil {
 		return platform.Prerequisites{}, fmt.Errorf("%w: suite %s declares optional providers %v, and nothing on platform %s is optional",
-			ErrPrerequisite, r.Suite.Name, r.Suite.Optional, p.Name())
+			ErrPrerequisite, r.Suite.ID(), r.Suite.OptionalVersionControlProviders, p.Name())
 	}
-	if p.deploys(r) && (p.Deployed == nil || p.Name() != suite.PlatformDockerServices) {
+	if p.deploys(r) && (p.Deployed == nil || p.Name() != capabilityprofile.PlatformDockerServices) {
 		return platform.Prerequisites{}, fmt.Errorf("%w: suite %s targets a deployed server, which platform %s does not deploy",
-			ErrPrerequisite, r.Suite.Name, p.Name())
+			ErrPrerequisite, r.Suite.ID(), p.Name())
 	}
 	var out bytes.Buffer
 	if err := command.Run(ctx, p.runner(), command.Spec{
@@ -332,7 +332,7 @@ func (p *Platform) Up(ctx context.Context, r platform.Run) (journal.Deployment, 
 	if _, err := os.Lstat(filepath.Join(r.Directory, journal.File)); !errors.Is(err, os.ErrNotExist) {
 		return journal.Deployment{}, fmt.Errorf("%w: %s", ErrAdopt, r.Directory)
 	}
-	j := journal.Deployment{Schema: journal.Schema, Owner: r.Owner, Suite: r.Suite.Name, Terraform: p.Terraform}
+	j := journal.Deployment{Schema: journal.Schema, Owner: r.Owner, Suite: r.Suite.ID(), Terraform: p.Terraform}
 	if err := journal.Write(r.Directory, &j); err != nil {
 		return journal.Deployment{}, fmt.Errorf("deployment journal: %w", err)
 	}
@@ -416,7 +416,9 @@ func (p *Platform) up(ctx context.Context, r platform.Run, j journal.Deployment)
 
 // deploys reports whether r's suite runs against a server the platform
 // deploys.
-func (*Platform) deploys(r platform.Run) bool { return r.Suite.Target == suite.TargetDeployed }
+func (*Platform) deploys(r platform.Run) bool {
+	return r.Suite.Target == capabilityprofile.TargetDeployed
+}
 
 // readiness is readiness.json: the services passed readiness, and the
 // Docker resources then carrying the owner label.
@@ -447,7 +449,7 @@ func (p *Platform) stage(ctx context.Context, directory, executable string, r pl
 	if err != nil {
 		return nil, err
 	}
-	where := r.Suite.Name
+	where := r.Suite.ID()
 	if where == "" {
 		where = string(p.Name())
 	}
@@ -503,7 +505,7 @@ func (p *Platform) Attach(_ context.Context, j journal.Deployment) (deployment.M
 
 // Manifest is the deployment manifest of the services s, which the
 // platform on applied: its services and, on kubecluster, its cluster.
-func Manifest(s Services, on suite.Platform) deployment.Manifest {
+func Manifest(s Services, on capabilityprofile.Platform) deployment.Manifest {
 	return deployment.Manifest{
 		Schema: deployment.Schema, Owner: s.Owner, Suite: s.Suite, DeployedOn: on,
 		Services:   &deployment.Services{Postgres: s.Postgres, ObjectStore: s.ObjectStore, Gitea: s.Gitea, Dex: s.Dex},
@@ -575,7 +577,8 @@ func (p *Platform) Down(ctx context.Context, r platform.Run) (journal.Cleanup, e
 	if err != nil {
 		return journal.Cleanup{}, err
 	}
-	r.Suite.Name, r.Owner = j.Suite, j.Owner
+	r.Suite.HostingEnvironment, r.Suite.Name = capabilityprofile.SplitID(j.Suite)
+	r.Owner = j.Owner
 	// Offboarding needs the server, which the destroy removes, so a run
 	// whose scenarios ended before Finish finishes here.
 	finished := p.Finish(ctx, r)

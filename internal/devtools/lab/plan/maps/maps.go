@@ -101,9 +101,10 @@ const RootListing = "."
 
 var commitPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
-// suiteName is the form of a suite file's base name, as test/lab/suite
-// accepts it.
-var suiteName = regexp.MustCompile(`^[a-z0-9-]+$`)
+// suiteName is the form of a capability profile's ID,
+// <hosting-environment>/<capability-profile>, as test/lab/capabilityprofile
+// names it.
+var suiteName = regexp.MustCompile(`^[a-z0-9-]+/[a-z0-9-]+$`)
 
 // Parse decodes reads.json and features.json and holds them to one commit.
 func Parse(reads, features []byte) (*Maps, error) {
@@ -241,7 +242,7 @@ func (f *Features) validate() error {
 	}
 	for name, s := range f.Suites {
 		if !suiteName.MatchString(name) {
-			return fmt.Errorf("%w: %s suite %q is not a suite name", ErrMaps, FeaturesFile, name)
+			return fmt.Errorf("%w: %s suite %q is not a capability profile ID", ErrMaps, FeaturesFile, name)
 		}
 		if s.Commit == "" {
 			s.Commit = f.Commit

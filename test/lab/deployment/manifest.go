@@ -16,7 +16,7 @@ import (
 	"regexp"
 	"slices"
 
-	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
 // EnvManifest names the deployment manifest of the suite run whose
@@ -24,8 +24,8 @@ import (
 // the suite reads from its environment.
 const EnvManifest = "INFRAWEAVE_LAB_MANIFEST"
 
-// Schema is the manifest version this package reads and writes.
-// test/terraform/lab/cloudlab.py checks the same number.
+// Schema is the manifest version this package reads and writes; a
+// manifest of another version is refused.
 const Schema = 2
 
 // limit bounds the manifest read; the largest, a managed cloud run's, is a
@@ -46,7 +46,7 @@ type Manifest struct {
 	// DeployedOn is the platform that deployed the manifest, whose
 	// sections it carries; empty is the suite's platform. Its key differs
 	// from the managed cloud section's, platform.
-	DeployedOn suite.Platform `json:"deployedOn,omitempty"`
+	DeployedOn capabilityprofile.Platform `json:"deployedOn,omitempty"`
 	// Services are the Terraform-owned PostgreSQL, object store and TLS
 	// Gitea on the runner's Docker.
 	Services *Services `json:"services,omitempty"`
@@ -191,15 +191,15 @@ func sectionError(section, problem string) error {
 // sections are the sections a suite on platform deploys. A containers
 // suite starts its own dependencies unless a lab run hands it the Docker
 // services.
-func sections(platform suite.Platform) []string {
+func sections(platform capabilityprofile.Platform) []string {
 	switch platform {
-	case suite.PlatformContainers, suite.PlatformDockerServices:
+	case capabilityprofile.PlatformContainers, capabilityprofile.PlatformDockerServices:
 		return []string{sectionServices}
-	case suite.PlatformKubeCluster:
+	case capabilityprofile.PlatformKubeCluster:
 		return []string{sectionServices, sectionKubernetes}
-	case suite.PlatformVCS:
+	case capabilityprofile.PlatformVCS:
 		return []string{sectionServices, sectionVCS}
-	case suite.PlatformAWS, suite.PlatformAzure, suite.PlatformGCP:
+	case capabilityprofile.PlatformAWS, capabilityprofile.PlatformAzure, capabilityprofile.PlatformGCP:
 	}
 	return []string{sectionServices, sectionWorkers, sectionPlatform}
 }
@@ -234,23 +234,23 @@ func Decode(data []byte) (*Manifest, error) {
 	if strict(keys["suite"], &d.Suite) != nil {
 		return nil, sectionError("envelope", "suite is not a name")
 	}
-	catalog, err := suite.Load()
+	catalog, err := capabilityprofile.Load()
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrManifest, err)
 	}
-	s, err := catalog.Suite(d.Suite)
+	s, err := catalog.ByID(d.Suite)
 	if err != nil {
-		return nil, sectionError("envelope", "suite is not in the catalog")
+		return nil, sectionError("envelope", "suite is not a capability profile of the catalog")
 	}
 	deployedBy := s.Platform
 	if raw, present := keys["deployedOn"]; present {
-		if strict(raw, &d.DeployedOn) != nil || !slices.Contains(suite.Platforms, d.DeployedOn) {
+		if strict(raw, &d.DeployedOn) != nil || !slices.Contains(capabilityprofile.Platforms, d.DeployedOn) {
 			return nil, sectionError("envelope", "deployedOn is not a platform")
 		}
 		deployedBy = d.DeployedOn
 	}
 	deployed := sections(deployedBy)
-	if s.Target == suite.TargetDeployed && deployedBy == suite.PlatformDockerServices {
+	if s.Target == capabilityprofile.TargetDeployed && deployedBy == capabilityprofile.PlatformDockerServices {
 		deployed = append(deployed, sectionPlatform)
 	}
 	targets := map[string]any{
@@ -288,15 +288,17 @@ func strict(raw json.RawMessage, target any) error {
 	return nil
 }
 
-func (d *Manifest) validate(section string, s suite.Suite) error {
+func (d *Manifest) validate(section string, s capabilityprofile.Definition) error {
 	switch section {
 	case sectionKubernetes:
 		return d.validateKubernetes()
 	case sectionWorkers:
-		return d.validateWorkers(s.Clouds)
+		return d.validateWorkers(s.WorkerPoolClouds)
 	case sectionPlatform:
-		provider := s.PlatformCloud()
-		if provider == "" {
+		// A cloud hosting environment hosts the platform itself; on the
+		// local machine the provisioned test infrastructure does.
+		provider := s.HostingEnvironment
+		if provider == capabilityprofile.HostingEnvironmentLocalMachine {
 			provider = string(s.Platform)
 		}
 		return d.validatePlatform(provider)

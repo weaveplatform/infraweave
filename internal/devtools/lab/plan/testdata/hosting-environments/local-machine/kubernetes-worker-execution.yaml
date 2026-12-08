@@ -1,0 +1,6 @@
+target: process
+provisionedTestInfrastructure: kubecluster
+terraformRoots:
+  - test/terraform/dockerservices
+gherkinPlacement: kubernetes-lab
+gherkinFeaturePath: features

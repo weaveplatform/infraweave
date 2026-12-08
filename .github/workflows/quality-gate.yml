@@ -132,7 +132,7 @@ jobs:
           fi
           accept=$("$lab" matrix "${narrow[@]}")
           fips=$("$lab" matrix --fips "${narrow[@]}")
-          suites='[{"suite":"policies","label":"policy"},{"suite":"kubernetes","label":"Kubernetes"}]'
+          suites='[{"suite":"local-machine/policy-workflows","capabilityProfile":"policy-workflows","label":"policy"},{"suite":"local-machine/kubernetes-worker-execution","capabilityProfile":"kubernetes-worker-execution","label":"Kubernetes"}]'
           if [ "$everything" = true ]; then
             selected=true
             labs="{\"include\":$suites}"
@@ -142,7 +142,7 @@ jobs:
           else
             selected=$(jq '.fips.selected' "$plan")
             labs=$(jq -c --argjson all "$suites" '. as $p | {include: [$all[] | select(.suite as $b | any($p.suites.entries[]; .name == $b))]}' "$plan")
-            deployed=$(jq 'any(.suites.entries[]; .name == "deployed")' "$plan")
+            deployed=$(jq 'any(.suites.entries[]; .name == "local-machine/deployed-server-journeys")' "$plan")
             runner=$(jq 'any(.images.entries[]; .name == "runner-images")' "$plan")
             server=$(jq 'any(.images.entries[]; .name == "server-image")' "$plan")
           fi
@@ -358,7 +358,8 @@ jobs:
           PARTITION: ${{ matrix.partition }}
           FEATURES: ${{ matrix.features }}
         run: |
-          args=(run "$PARTITION" --directory "$RUNNER_TEMP/lab" --record-features)
+          args=(run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition "$PARTITION"
+            --directory "$RUNNER_TEMP/lab" --record-features)
           if [ -n "$FEATURES" ]; then
             args+=(--features "$FEATURES")
           fi
@@ -486,7 +487,7 @@ jobs:
         run: |
           export INFRAWEAVE_TEST_READS="$RUNNER_TEMP/reads"
           mkdir -p "$INFRAWEAVE_TEST_READS"
-          "$RUNNER_TEMP/bin/infraweave-lab" run native --directory "$RUNNER_TEMP/lab"
+          "$RUNNER_TEMP/bin/infraweave-lab" run --hosting-environment local-machine --capability-profile go-acceptance-packages --directory "$RUNNER_TEMP/lab"
 
       - name: Upload failed native evidence
         if: failure()
@@ -583,8 +584,6 @@ jobs:
         with:
           terraform_wrapper: false
           terraform_version: ${{ steps.pins.outputs.terraform }}
-      - name: Test the managed cloud lab's coordinator
-        run: python3 -m unittest discover -s test/terraform/lab -p 'test_*.py'
       # FIPS stays out of the job's environment, which Terraform inherits:
       # it authenticates provider releases with OpenPGP, whose key IDs need
       # SHA-1. --fips builds and runs the server under acceptance with the
@@ -594,22 +593,24 @@ jobs:
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/infraweave-lab" ./tools/infraweave-lab
       - name: Prove the cluster's ownership and readiness failure controls
-        if: matrix.suite == 'kubernetes'
+        if: matrix.suite == 'local-machine/kubernetes-worker-execution'
         run: '"$RUNNER_TEMP/infraweave-lab" controls kubernetes --directory "$RUNNER_TEMP/infraweave-kubernetes-controls"'
       - name: Run real OPA and worker scenarios on Terraform infrastructure
         id: suite
         env:
-          SUITE: ${{ matrix.suite }}
-        run: '"$RUNNER_TEMP/infraweave-lab" run "$SUITE" --fips --record-features --directory "$RUNNER_TEMP/infraweave-lab-$SUITE"'
+          CAPABILITY_PROFILE: ${{ matrix.capabilityProfile }}
+        run: |
+          "$RUNNER_TEMP/infraweave-lab" run --hosting-environment local-machine --capability-profile "$CAPABILITY_PROFILE" \
+            --fips --record-features --directory "$RUNNER_TEMP/infraweave-lab-$CAPABILITY_PROFILE"
       # A run and the controls remove what they provision on every exit
       # they handle; this removes what a cancelled job left.
       - name: Verify Terraform cleanup even after interruption
         if: always()
         env:
-          SUITE: ${{ matrix.suite }}
+          CAPABILITY_PROFILE: ${{ matrix.capabilityProfile }}
         run: |
           outcome=0
-          for directory in "$RUNNER_TEMP/infraweave-lab-$SUITE" \
+          for directory in "$RUNNER_TEMP/infraweave-lab-$CAPABILITY_PROFILE" \
             "$RUNNER_TEMP/infraweave-kubernetes-controls"/a "$RUNNER_TEMP/infraweave-kubernetes-controls"/b; do
             if [ -f "$directory/deployment.json" ]; then
               "$RUNNER_TEMP/infraweave-lab" down --directory "$directory" || outcome=$?
@@ -620,28 +621,28 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: terraform-${{ matrix.suite }}-lab-evidence
+          name: terraform-${{ matrix.capabilityProfile }}-lab-evidence
           path: |
-            ${{ runner.temp }}/infraweave-lab-${{ matrix.suite }}/evidence
-            ${{ runner.temp }}/infraweave-lab-${{ matrix.suite }}/result.json
-            ${{ runner.temp }}/infraweave-lab-${{ matrix.suite }}/readiness.json
-            ${{ runner.temp }}/infraweave-lab-${{ matrix.suite }}/cleanup.json
+            ${{ runner.temp }}/infraweave-lab-${{ matrix.capabilityProfile }}/evidence
+            ${{ runner.temp }}/infraweave-lab-${{ matrix.capabilityProfile }}/result.json
+            ${{ runner.temp }}/infraweave-lab-${{ matrix.capabilityProfile }}/readiness.json
+            ${{ runner.temp }}/infraweave-lab-${{ matrix.capabilityProfile }}/cleanup.json
             ${{ runner.temp }}/infraweave-kubernetes-controls/controls.json
           retention-days: 7
       - name: Upload Terraform lab coverage
         if: steps.suite.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cover-lab-${{ matrix.suite }}
-          path: ${{ runner.temp }}/infraweave-lab-${{ matrix.suite }}/coverage
+          name: cover-lab-${{ matrix.capabilityProfile }}
+          path: ${{ runner.temp }}/infraweave-lab-${{ matrix.capabilityProfile }}/coverage
           include-hidden-files: true
           retention-days: 7
       - name: Upload the suite's feature map
         if: steps.suite.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: features-lab-${{ matrix.suite }}
-          path: ${{ runner.temp }}/infraweave-lab-${{ matrix.suite }}/features.json
+          name: features-lab-${{ matrix.capabilityProfile }}
+          path: ${{ runner.temp }}/infraweave-lab-${{ matrix.capabilityProfile }}/features.json
           if-no-files-found: error
           retention-days: 7
 
@@ -695,7 +696,9 @@ jobs:
         run: go build -o "$RUNNER_TEMP/infraweave-lab" ./tools/infraweave-lab
       - name: Run the deployed features against the pull request's server image
         id: suite
-        run: '"$RUNNER_TEMP/infraweave-lab" run deployed --fips --record-features --directory "$RUNNER_TEMP/infraweave-deployed"'
+        run: |
+          "$RUNNER_TEMP/infraweave-lab" run --hosting-environment local-machine --capability-profile deployed-server-journeys \
+            --fips --record-features --directory "$RUNNER_TEMP/infraweave-deployed"
       # A run removes its deployment, its image and its private inputs on
       # every exit it handles; this removes what a cancelled job left.
       - name: Verify cleanup even after interruption
@@ -719,7 +722,7 @@ jobs:
         if: steps.suite.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cover-lab-deployed
+          name: cover-lab-deployed-server-journeys
           path: ${{ runner.temp }}/infraweave-deployed/coverage
           include-hidden-files: true
           retention-days: 7
@@ -863,9 +866,10 @@ jobs:
           progress=$!
           trap 'kill "$progress" 2>/dev/null || true; wait "$progress" 2>/dev/null || true' EXIT
           if [ "$SHARD" = native ]; then
-            args=(run native --fips --directory "$RUNNER_TEMP/lab")
+            args=(run --hosting-environment local-machine --capability-profile go-acceptance-packages --fips --directory "$RUNNER_TEMP/lab")
           else
-            args=(run "$PARTITION" --fips --directory "$RUNNER_TEMP/lab")
+            args=(run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition "$PARTITION"
+              --fips --directory "$RUNNER_TEMP/lab")
             if [ -n "$FEATURES" ]; then
               args+=(--features "$FEATURES")
             fi
@@ -1569,9 +1573,16 @@ jobs:
           (cd "$base" && go build -o "$lab" ./tools/infraweave-lab)
           jq -c '.[]' "$RUNNER_TEMP/reruns.json" | while read -r rerun; do
             suite=$(jq -r .suite <<<"$rerun")
-            label=$suite
-            if [ ! -f "$base/test/lab/suites/$suite.yaml" ]; then
-              echo "The base has no suite $suite."
+            if [ ! -d "$base/test/lab/hosting-environments" ]; then
+              echo "The base predates the capability profile catalogue; no rerun."
+              continue
+            fi
+            hosting_environment=${suite%%/*}
+            capability_profile=${suite#*/}
+            label=$capability_profile
+            definition="$base/test/lab/hosting-environments/$hosting_environment/$capability_profile.yaml"
+            if [ ! -f "$definition" ]; then
+              echo "The base has no capability profile $suite."
               continue
             fi
             features=()
@@ -1584,9 +1595,10 @@ jobs:
               echo "The base has none of $suite's failed features."
               continue
             fi
-            args=(run "$suite" --features "$(IFS=,; echo "${features[*]}")")
+            args=(run --hosting-environment "$hosting_environment" --capability-profile "$capability_profile"
+              --features "$(IFS=,; echo "${features[*]}")")
             if [ "$(jq -r .fips <<<"$rerun")" = true ]; then
-              label="$suite-fips"
+              label="$capability_profile-fips"
               args+=(--fips)
             fi
             dir="$RUNNER_TEMP/base-runs/$label"
@@ -1594,7 +1606,7 @@ jobs:
             args+=(--directory "$dir")
             mkdir -p "$out"
             rm -f "$base/cover/accept/cucumber.json"
-            platform=$(sed -n 's/^platform: *//p' "$base/test/lab/suites/$suite.yaml")
+            platform=$(sed -n 's/^provisionedTestInfrastructure: *//p' "$definition")
             echo "::group::$label on $BASE: ${features[*]}"
             if [ "$platform" = containers ]; then
               (cd "$base" && "$lab" "${args[@]}") || echo "$label failed on the base."

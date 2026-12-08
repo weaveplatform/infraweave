@@ -47,12 +47,12 @@ The server listens on plain HTTP, as behind a deployment's ingress. Its
 public URL is the run's front: an HTTPS listener `infraweave-lab` opens on
 loopback under a certificate the run's CA signs, which proxies to the
 container's published API port. The front lives as long as the run, so
-`infraweave-lab up` refuses the `deployed` suite and names `run`.
+`infraweave-lab up` refuses `deployed-server-journeys` and names `run`.
 
 ## Entry point
 
 ```sh
-infraweave-lab run deployed --directory <new dir>
+infraweave-lab run --hosting-environment local-machine --capability-profile deployed-server-journeys --directory <new dir>
 ```
 
 `infraweave-lab run` writes the deployment manifest and runs

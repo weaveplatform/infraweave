@@ -3,7 +3,7 @@
 // calls Run with its Contract.
 //
 // The contract holds a provider to its spec and to the rule that a
-// missing prerequisite fails a run unless the suite lists the provider as
+// missing prerequisite fails a run unless the capability profile lists the provider as
 // optional, which skips it, recorded as skipped and never as passed. It
 // sweeps only lab repositories a day old, following every page; retries
 // transient server errors and fails on persistent ones; and reads back,
@@ -27,6 +27,6 @@
 //
 // internal/devtools/lab's vcsplatform, dockerservices, scenario,
 // platform, journal, evidence and terraform, test/lab/deployment and
-// test/lab/suite for the types the platform hands its phases, and
-// test/deps for the pinned Terraform release.
+// test/lab/capabilityprofile for the types the platform hands its phases,
+// and test/deps for the pinned Terraform release.
 package vcsplatformtest

@@ -1,5 +1,0 @@
-# The terraform partition's pull request job.
-target: process
-platform: containers
-partition: terraform
-features: features

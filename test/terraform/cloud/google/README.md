@@ -58,8 +58,8 @@ Its entrypoint must be `infraweave all`. `image` is the `image` field of
 for `ghcr.io/weaveplatform/infraweave`: a release's asset
 (`gh release download v<version> --pattern server-image.json`), or the
 `server-image` artifact of a dispatch on `main`, which publishes main's
-head. In a managed cloud worker batch the lab coordinator sets `image` from
-`cloudlab.py --server-image`, so the batch's inputs file leaves it out.
+head. In a cloud run the run sets `image` to the server image it
+is given, so the run's inputs file leaves it out.
 
 ## Variables
 
@@ -67,12 +67,12 @@ head. In a managed cloud worker batch the lab coordinator sets `image` from
 |---|---|---|
 | `project_id` | | `landing-zone/google`'s `project_id` |
 | `region` | `us-central1` | every regional resource |
-| `ownership` | | `{owner, batch, expires_at, labels}`, which `cloudlab.py` supplies to every stage |
+| `ownership` | | `{owner, batch, expires_at, labels}`, which the cloud run supplies to every stage |
 | `image` | | the digest-pinned GHCR image |
 | `domain_name` | | the lab domain, `server.public_url`'s host |
 | `dns_managed_zone` | `null` | a Cloud DNS zone in the project holding `domain_name`, `dns/google`'s `dns_managed_zone`; null leaves both A records to you |
 | `idp_image` | | Dex on GHCR pinned by digest: `test/deps/images.go`'s `ImageDex` |
-| `idp` | | `{client_id, client_secret, user_email, user_password_bcrypt}`, sensitive, which `cloudlab.py` generates per batch: Dex's one client, whose redirect URI is `<public_url>/auth/oidc/callback`, and its one static user |
+| `idp` | | `{client_id, client_secret, user_email, user_password_bcrypt}`, sensitive, which the cloud run generates per batch: Dex's one client, whose redirect URI is `<public_url>/auth/oidc/callback`, and its one static user |
 | `operator_keys` | `[]` | `auth.operator.keys`: `{id, secret_sha256}` |
 | `service_accounts` | `null` | `{platform, idp}` emails, `workers-identity/google`'s `platform_service_accounts`, when its CI service account applies the root; they hold one batch's platform at a time. Null makes both accounts here |
 | `network` | `null` | `{network, subnetwork}`, `workers-identity/google`'s `platform_network`: a network that outlives the root, behind a private services peering. Cloud Run keeps a deleted service's egress addresses reserved in its subnet for one to two hours, so a lab batch passes it for its cleanup to finish. Null makes a network here |
@@ -97,7 +97,7 @@ the owner search would never read the batch absent.
   name, private IP, name and user, and the `network` and `subnetwork`.
   Worker clusters reach `public_url` and trust it through the system roots.
 - `inventory`: `{kind, id, scope, owned, owner, lifecycle}` for every
-  resource, as `cloudlab.py` reads inventories; each `id` is a suffix of
+  resource, as the cloud run reads inventories; each `id` is a suffix of
   the resource's Cloud Asset Inventory name. The key ring is listed
   `owned = false`, `lifecycle = "external"`: Cloud KMS never deletes one.
 

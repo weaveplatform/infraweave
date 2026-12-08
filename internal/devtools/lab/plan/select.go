@@ -9,7 +9,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/graph"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
 // everythingFiles and everythingDirs are the closed run-everything list:
@@ -18,7 +18,7 @@ import (
 // links, covers or applies it.
 var (
 	everythingFiles = []string{"go.mod", "go.sum", "Makefile", ".golangci.yml", ".testcoverage.yml"}
-	everythingDirs  = []string{".github/workflows", "test/lab/suites", "internal/devtools/lab/plan", "tools/infraweave-lab"}
+	everythingDirs  = []string{".github/workflows", "test/lab/hosting-environments", "internal/devtools/lab/plan", "tools/infraweave-lab"}
 )
 
 // The image families and what selects each.
@@ -90,7 +90,7 @@ type input struct {
 	featErr     *Everything
 	maps        *selection.Maps
 	mapsErr     *Everything
-	catalog     *suite.Catalog
+	catalog     *capabilityprofile.Catalog
 }
 
 func under(p, dir string) bool { return p == dir || strings.HasPrefix(p, dir+"/") }
@@ -176,9 +176,9 @@ func (s *selected) everything() {
 	if s.in.features == nil {
 		s.plan.Features.Reason = "the features could not be read; everything runs"
 	}
-	for _, st := range s.in.catalog.Suites() {
+	for _, st := range s.in.catalog.Definitions() {
 		if st.Platform.RunnerLocal() {
-			s.entry(&s.plan.Suites, "suite:", st.Name, []cause{c})
+			s.entry(&s.plan.Suites, "suite:", st.ID(), []cause{c})
 		}
 	}
 	s.entry(&s.plan.Images, "image:", RunnerImages, []cause{c})
@@ -342,15 +342,15 @@ func (s *selected) selectFeatures() {
 // a containers suite.
 func (s *selected) containersPlatform(f feature) []cause {
 	var cs []cause
-	for _, st := range s.in.catalog.Suites() {
-		if st.Platform != suite.PlatformContainers || st.Kind == suite.KindPackages {
+	for _, st := range s.in.catalog.Definitions() {
+		if st.Platform != capabilityprofile.PlatformContainers || st.Runs == capabilityprofile.RunsGoPackages {
 			continue
 		}
 		if runs, _ := f.runs(st, s.in.catalog.Partitions()); !runs {
 			continue
 		}
 		for _, c := range s.platformCauses(st.Platform) {
-			c.text = "suite " + st.Name + " runs it, and " + c.text
+			c.text = "suite " + st.ID() + " runs it, and " + c.text
 			cs = append(cs, c)
 		}
 	}
@@ -359,7 +359,7 @@ func (s *selected) containersPlatform(f feature) []cause {
 
 // platformCauses is a cause for each changed package that platform p's
 // package is or links.
-func (s *selected) platformCauses(p suite.Platform) []cause {
+func (s *selected) platformCauses(p capabilityprofile.Platform) []cause {
 	return s.labPackageCauses(string(p), "the platform package ")
 }
 
@@ -397,8 +397,8 @@ func (s *selected) deployedCauses() []cause {
 // map: a features suite that runs on the runner against a deployment,
 // whose servers are not the harness's subprocesses, so its run's coverage
 // has no feature. Every other features suite's features are recorded.
-func RecordsSuite(st suite.Suite) bool {
-	return st.Kind != suite.KindPackages && st.Platform.RunnerLocal() && st.Platform != suite.PlatformContainers
+func RecordsSuite(st capabilityprofile.Definition) bool {
+	return st.Runs != capabilityprofile.RunsGoPackages && st.Platform.RunnerLocal() && st.Platform != capabilityprofile.PlatformContainers
 }
 
 // suites selects each runner-local suite that runs a selected feature,
@@ -407,13 +407,13 @@ func RecordsSuite(st suite.Suite) bool {
 // the entry covers a changed package or the map has none.
 func (s *selected) suites() {
 	p := s.in.catalog.Partitions()
-	for _, st := range s.in.catalog.Suites() {
+	for _, st := range s.in.catalog.Definitions() {
 		if !st.Platform.RunnerLocal() {
 			continue
 		}
 		var cs []cause
 		if RecordsSuite(st) {
-			e, ok := s.in.maps.Suites[st.Name]
+			e, ok := s.in.maps.Suites[st.ID()]
 			if !ok {
 				cs = append(cs, cause{text: "absent from the suite map recorded at " + s.in.maps.Commit})
 			}
@@ -431,21 +431,21 @@ func (s *selected) suites() {
 				cs = append(cs, cause{text: "runs selected feature " + f.path, via: "feature:" + f.path})
 			}
 		}
-		for _, r := range st.Roots {
+		for _, r := range st.TerraformRoots {
 			for _, f := range s.in.changed {
 				if under(f, r) {
 					cs = append(cs, cause{text: "changed " + f + " in root " + r, files: []string{f}})
 				}
 			}
 		}
-		if st.Kind != suite.KindPackages && st.Platform != suite.PlatformContainers {
+		if st.Runs != capabilityprofile.RunsGoPackages && st.Platform != capabilityprofile.PlatformContainers {
 			cs = append(cs, s.platformCauses(st.Platform)...)
 		}
-		if st.Target == suite.TargetDeployed {
+		if st.Target == capabilityprofile.TargetDeployed {
 			cs = append(cs, s.deployedCauses()...)
 		}
 		if len(cs) > 0 {
-			s.entry(&s.plan.Suites, "suite:", st.Name, cs)
+			s.entry(&s.plan.Suites, "suite:", st.ID(), cs)
 		}
 	}
 }
