@@ -216,6 +216,7 @@ Terraform's provider and the S3 backend assume the role themselves from a
 web identity token file for audience `sts.amazonaws.com`, which `Refresh`
 rewrites with a token that is still valid. Elsewhere the
 caller's own AWS profile is used.
+
 ### What the tool asks azure
 
 `internal/devtools/lab/managedcloudplatform/provider/azure` runs these
