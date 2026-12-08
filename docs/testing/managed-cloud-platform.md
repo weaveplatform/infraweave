@@ -10,7 +10,7 @@ at once, whichever cloud hosts it. Each suite names its host:
   KMS).
 - **`workers-azure`:** `cloud/azure` (Container Apps, PostgreSQL
   Flexible Server, Blob Storage, Key Vault).
-- **`workers-google`:** `cloud/google` (Cloud Run, Cloud SQL, GCS,
+- **`workers-gcp`:** `cloud/google` (Cloud Run, Cloud SQL, GCS,
   Cloud KMS).
 
 Each attaches an EKS, an AKS and a GKE pool. Through the deployed server,
@@ -55,11 +55,11 @@ the base, and the suites run again on the new one.
 |---|---|
 | Pull request | never: pull requests run the `kubernetes` suite on k3s (see [local-platforms.md](local-platforms.md)) |
 | Push to `main`, nightly | nothing |
-| Weekly when changed, release, dispatch | `workers-aws`, `workers-azure` and `workers-google` |
+| Weekly when changed, release, dispatch | `workers-aws`, `workers-azure` and `workers-gcp` |
 
 ## Platform and prerequisites
 
-The `aws`, `azure` and `google` platforms apply the host's
+The `aws`, `azure` and `gcp` platforms apply the host's
 `test/terraform/cloud/<cloud>` in its dedicated account, then, in each of
 the three clouds' dedicated accounts and in parallel,
 `cloud/workers/<cloud>/cluster`, a TLS check and
@@ -101,7 +101,7 @@ capacity 4 and 16 vCPUs of headroom per cloud.
 ```sh
 infraweave-lab run workers-aws --fips
 infraweave-lab run workers-azure --fips
-infraweave-lab run workers-google --fips
+infraweave-lab run workers-gcp --fips
 ```
 
 Preflight checks, in every cloud, the committed roots and lock files,

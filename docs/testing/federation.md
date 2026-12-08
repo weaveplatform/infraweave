@@ -5,7 +5,7 @@
 That real runs reach every cloud along each path infraweave offers,
 whichever cloud hosts the deployment and whichever pool runs them. Each
 suite names its host (`federation-aws`, `federation-azure`,
-`federation-google`), attaches an EKS, an AKS and a GKE pool, and proves
+`federation-gcp`), attaches an EKS, an AKS and a GKE pool, and proves
 every path from runs on each of the three pools into roles in AWS, Azure
 and Google Cloud:
 
@@ -38,11 +38,11 @@ last pass. Before every release and on dispatch, it always runs.
 |---|---|
 | Pull request | never: pull requests run run credentials against `awsfake`, `entrafake` and `gcpfake` in the `run-credentials` partition |
 | Push to `main`, nightly | nothing |
-| Weekly when changed, release, dispatch | `federation-aws`, `federation-azure` and `federation-google` |
+| Weekly when changed, release, dispatch | `federation-aws`, `federation-azure` and `federation-gcp` |
 
 ## Platform and prerequisites
 
-The `aws`, `azure` and `google` platforms apply, under
+The `aws`, `azure` and `gcp` platforms apply, under
 `test/terraform/cloud`, the host's `<cloud>` (the cloud deployment) in its
 dedicated account, then in each of the three clouds' dedicated accounts
 `workers/<cloud>` (the pool) and `federation/<cloud>` (the relying
@@ -58,7 +58,7 @@ applies. No cloud is optional.
 ```sh
 infraweave-lab run federation-aws
 infraweave-lab run federation-azure
-infraweave-lab run federation-google
+infraweave-lab run federation-gcp
 ```
 
 ## System under test

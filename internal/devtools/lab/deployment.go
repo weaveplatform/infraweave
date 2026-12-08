@@ -36,7 +36,7 @@ const platformValues = "Values: containers provisions nothing, and testcontainer
 	"Gitea on the runner's Docker; kubecluster applies those services and a k3s\n" +
 	"cluster beside them; vcs, which run alone provisions, starts the provider\n" +
 	"--provider names and runs each feature file on services of its own. aws, azure\n" +
-	"and google, each hosting the platform with every\n" +
+	"and gcp, each hosting the platform with every\n" +
 	"cloud's worker pools, are platforms a suite file may name that this build does\n" +
 	"not provide yet, and are refused.\n"
 

@@ -142,14 +142,16 @@ var keys = []string{"lab", "other"}
 // Adopt returns the keys of the run's repositories that the workspace
 // holds and managed lacks. The provider's read straight after a create
 // can answer 404 for a repository Bitbucket Cloud has just made, which
-// leaves it in the workspace and out of the state.
+// leaves it in the workspace and out of the state; present looks past
+// that 404 so the apply imports the repository instead of creating it
+// again.
 func (p Provider) Adopt(ctx context.Context, h vcsplatform.Host, suffix string, managed []string) ([]string, error) {
 	adopt := []string{}
 	for i, name := range vcsplatform.Names(suffix) {
 		if slices.Contains(managed, `bitbucket_repository.lab["`+keys[i]+`"]`) {
 			continue
 		}
-		found, err := vcsplatform.Exists(ctx, h, p.repositories(h)+"/"+url.PathEscape(name), auth(h))
+		found, err := p.present(ctx, h, name)
 		if err != nil {
 			return nil, err
 		}
@@ -160,18 +162,24 @@ func (p Provider) Adopt(ctx context.Context, h vcsplatform.Host, suffix string, 
 	return adopt, nil
 }
 
+// present reports whether the workspace holds the repository: while its
+// GET answers it or the workspace's listing names it. Bitbucket Cloud can
+// answer 404 to the GET of a repository it holds, as the Terraform
+// provider's read straight after a create finds, so that 404 alone is no
+// proof the repository is gone.
+func (p Provider) present(ctx context.Context, h vcsplatform.Host, name string) (bool, error) {
+	found, err := vcsplatform.Exists(ctx, h, p.repositories(h)+"/"+url.PathEscape(name), auth(h))
+	if err != nil || found {
+		return found, err
+	}
+	listed, err := p.labRepositories(ctx, h)
+	return slices.Contains(listed, name), err
+}
+
 // Remaining reads back the run's repositories; their hooks go with them.
-// A repository remains while its GET answers it or the workspace's
-// listing names it: Bitbucket Cloud can answer 404 to the GET of a
-// repository it holds, as the Terraform provider's read straight after a
-// create finds, so that 404 alone is no proof the repository is gone.
+// A repository remains while present says so.
 func (p Provider) Remaining(ctx context.Context, h vcsplatform.Host, r vcsplatform.Readback) (vcsplatform.Remaining, error) {
 	return vcsplatform.ReadBack(ctx, h, r, func(ctx context.Context, name string) (bool, error) {
-		found, err := vcsplatform.Exists(ctx, h, p.repositories(h)+"/"+url.PathEscape(name), auth(h))
-		if err != nil || found {
-			return found, err
-		}
-		listed, err := p.labRepositories(ctx, h)
-		return slices.Contains(listed, name), err
+		return p.present(ctx, h, name)
 	}, p.remove(h))
 }

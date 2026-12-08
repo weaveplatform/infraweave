@@ -43,7 +43,7 @@ var Kinds = []Kind{KindFeatures, KindPackages}
 
 // Clouds are the managed clouds a suite may select, in the order the lab
 // provisions them.
-var Clouds = []string{"aws", "azure", "google"}
+var Clouds = []string{"aws", "azure", "gcp"}
 
 // Platform is where a suite's scenarios run: what infraweave-lab provisions
 // before the scenarios start, and so whether a pull request may run the
@@ -62,17 +62,17 @@ const (
 	PlatformKubeCluster Platform = "kubecluster"
 	// PlatformVCS reaches repositories on the hosted VCS providers.
 	PlatformVCS Platform = "vcs"
-	// PlatformAWS, PlatformAzure and PlatformGoogle host the platform on the
+	// PlatformAWS, PlatformAzure and PlatformGCP host the platform on the
 	// cloud they name, with worker pools on every cloud attached to it.
-	PlatformAWS    Platform = "aws"
-	PlatformAzure  Platform = "azure"
-	PlatformGoogle Platform = "google"
+	PlatformAWS   Platform = "aws"
+	PlatformAzure Platform = "azure"
+	PlatformGCP   Platform = "gcp"
 )
 
 // Platforms are the platforms a suite file may name.
 var Platforms = []Platform{
 	PlatformContainers, PlatformDockerServices, PlatformKubeCluster, PlatformVCS,
-	PlatformAWS, PlatformAzure, PlatformGoogle,
+	PlatformAWS, PlatformAzure, PlatformGCP,
 }
 
 // RunnerLocal reports whether the platform runs entirely on the CI runner.
@@ -265,7 +265,7 @@ func (s Suite) validatePlatform() error {
 	}
 	var ok bool
 	switch s.Platform {
-	case PlatformAWS, PlatformAzure, PlatformGoogle:
+	case PlatformAWS, PlatformAzure, PlatformGCP:
 		ok = slices.Equal(s.Clouds, Clouds)
 	default:
 		ok = len(s.Clouds) == 0

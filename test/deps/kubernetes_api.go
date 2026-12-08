@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/moby/moby/api/types/container"
 	"github.com/testcontainers/testcontainers-go"
@@ -109,22 +110,65 @@ func serving(kubeconfig []byte, endpoint string) ([]byte, error) {
 	return []byte(strings.Replace(string(kubeconfig), inside, "server: "+endpoint, 1)), nil
 }
 
+// LogReadLimit bounds a read of the control plane's log. The log is the
+// output of one k3s process that has run for a minute or two, a few
+// megabytes at most, which a responsive Docker daemon streams in well under
+// a second; a read still open after this long is a daemon that has stopped
+// answering, and waiting longer only loses the scenario's report to the
+// test binary's timeout.
+const LogReadLimit = 30 * time.Second
+
+// logStream is the part of a testcontainers container that Logs reads.
+type logStream interface {
+	Logs(ctx context.Context) (io.ReadCloser, error)
+}
+
+// ErrKubernetesLogsTimeout is a control plane's log read that did not
+// finish within LogReadLimit.
+var ErrKubernetesLogsTimeout = errors.New("the Kubernetes API server's logs: the read timed out")
+
 // Logs is what the control plane's container has logged so far, its API
-// server's authenticators' included.
+// server's authenticators' included. It gives up after LogReadLimit, or when
+// ctx ends, whichever is first.
 func (k *KubernetesAPI) Logs(ctx context.Context) ([]byte, error) {
 	if k == nil || k.c == nil {
 		return nil, nil
 	}
-	r, err := k.c.Logs(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("the Kubernetes API server's logs: %w", err)
+	return readLogs(ctx, k.c, LogReadLimit)
+}
+
+// readLogs reads s's log under its own deadline of limit from ctx. The read
+// runs in its own goroutine because a stalled daemon leaves a stream's Read
+// blocked without regard to the context; the buffered channel lets that
+// goroutine finish whenever the stream finally ends.
+func readLogs(ctx context.Context, s logStream, limit time.Duration) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	type result struct {
+		logs []byte
+		err  error
 	}
-	defer r.Close()
-	b, err := io.ReadAll(r)
-	if err != nil {
-		return nil, fmt.Errorf("the Kubernetes API server's logs: %w", err)
+	done := make(chan result, 1)
+	go func() {
+		r, err := s.Logs(ctx)
+		if err != nil {
+			done <- result{err: fmt.Errorf("the Kubernetes API server's logs: %w", err)}
+			return
+		}
+		defer r.Close()
+		b, err := io.ReadAll(r)
+		if err != nil {
+			done <- result{err: fmt.Errorf("the Kubernetes API server's logs: %w", err)}
+			return
+		}
+		done <- result{logs: b}
+	}()
+	select {
+	case res := <-done:
+		return res.logs, res.err
+	case <-ctx.Done():
+		return nil, fmt.Errorf("%w after %s: %w", ErrKubernetesLogsTimeout, limit, context.Cause(ctx))
 	}
-	return b, nil
 }
 
 // Terminate removes the control plane's container, if it started one.
