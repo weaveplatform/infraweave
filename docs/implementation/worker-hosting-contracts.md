@@ -24,7 +24,7 @@ a skipped cloud job cannot complete that delivery.
 | [#755](https://github.com/weaveplatform/infraweave/issues/755) | `deploy/terraform/modules/workers/aws` | Ship `test/terraform/cloud/workers/aws`, EKS Auto Mode create and explicit existing EKS cases, exact pins, cloud cleanup/readback |
 | [#756](https://github.com/weaveplatform/infraweave/issues/756) | `deploy/terraform/modules/workers/azure` | Ship `test/terraform/cloud/workers/azure`, AKS create and explicit existing AKS cases, exact pins, cloud cleanup/readback |
 | [#757](https://github.com/weaveplatform/infraweave/issues/757) | `deploy/terraform/modules/workers/google` | Ship `test/terraform/cloud/workers/google`, GKE Standard create with an explicit node pool and explicit existing GKE cases, exact pins, cloud cleanup/readback |
-| [#741](https://github.com/weaveplatform/infraweave/issues/741) | the `kubecluster` lab platform on `test/terraform/dockerservices` | Local Kubernetes lifecycle and real application execution; supplies no managed-cloud evidence |
+| [#741](https://github.com/weaveplatform/infraweave/issues/741) | the `kubecluster` lab platform on `test/terraform/local-docker-services` | Local Kubernetes lifecycle and real application execution; supplies no managed-cloud evidence |
 | [#758](https://github.com/weaveplatform/infraweave/issues/758) | `infraweave-lab` lifecycle extended to cloud roots | Common manifest validation, private journals, failure/interruption cleanup, two-owner isolation and evidence retention |
 | [#759](https://github.com/weaveplatform/infraweave/issues/759) | Concurrent acceptance through those roots | Distinct stable pools executing simultaneously on all three clouds, selected-pool loss with no fallback, complete cleanup |
 

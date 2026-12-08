@@ -2138,7 +2138,7 @@ a source credential for its repository.
    access token, a Bitbucket Data Center repository access token), revoked
    when the run ends, and hands the integration's token otherwise.
    Feature: `vcs/sources.feature` gains a private stack on each provider.
-8. The VCS lab: Terraform roots under `test/terraform/vcs/` that create
+8. The VCS lab: Terraform roots under `test/terraform/hosted-vcs-providers/` that create
    a repository per run on GitHub, GitLab, Bitbucket Cloud and Azure DevOps,
    a Bitbucket Data Center container the job starts with a licence from its
    secrets, and the scheduled `vcs-lab.yml` that applies them, runs

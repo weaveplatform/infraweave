@@ -25,7 +25,7 @@ changes. The weekly and pre-release cloud suites depend on it.
 
 | Where | What runs |
 |---|---|
-| Pull request | `make labs-cloud`: `terraform validate` of every root against its committed lock file, without its backend; `TestUnit` tests of `internal/devtools/lab/bootstrap` with a fake runner, a fixture root and fake AWS and GitHub APIs on chi |
+| Pull request | `make terraform-validate-cloud-roots`: `terraform validate` of every root against its committed lock file, without its backend; `TestUnit` tests of `internal/devtools/lab/bootstrap` with a fake runner, a fixture root and fake AWS and GitHub APIs on chi |
 | Push to `main`, nightly, weekly | nothing applies; the cloud suites' preflight fails when a root's output or secret is missing |
 
 ## Platform and prerequisites

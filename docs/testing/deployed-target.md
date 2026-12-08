@@ -20,13 +20,13 @@ no tests.
 
 | Where | What runs |
 |---|---|
-| Pull request | the `deployed` suite when `infraweave-lab plan` selects it: a package its map entry covers, a `@target:deployed` feature, the suite file, the `dockerservices` root, the `localdockerservices` package or `internal/devtools/lab/deployedserver` changes, or the plan selects the server image (its definition, the server binary or a package the binary links) |
+| Pull request | the `deployed` suite when `infraweave-lab plan` selects it: a package its map entry covers, a `@target:deployed` feature, the suite file, the `local-docker-services` root, the `localdockerservices` package or `internal/devtools/lab/deployedserver` changes, or the plan selects the server image (its definition, the server binary or a package the binary links) |
 | Push to `main`, nightly, weekly | nothing |
 
 ## Platform and prerequisites
 
 `ubuntu-latest` with Docker, Go and the pinned Terraform. The
-`dockerservices` root, `test/terraform/dockerservices`, applies
+`local-docker-services` root, `test/terraform/local-docker-services`, applies
 PostgreSQL, RustFS and TLS Gitea for every suite, and for the `deployed`
 suite Dex and a server container beside them, each labelled with the
 run's owner. Nothing is optional.
@@ -154,7 +154,7 @@ Free GitHub-hosted runners. No approval.
 
 ## Owning tickets
 
-- #1046: Dex in the `dockerservices` root, onboarding, the server
+- #1046: Dex in the `local-docker-services` root, onboarding, the server
   container, the `deployed` suite, its coverage and its job.
 - #1033: `TestE2EFeatures` as the only manifest entry point, `{space}`,
-  the `test/terraform/dockerservices` root and the gate the suite feeds.
+  the `test/terraform/local-docker-services` root and the gate the suite feeds.

@@ -6,6 +6,6 @@
 target: deployed
 provisionedTestInfrastructure: local-docker-services
 terraformRoots:
-  - test/terraform/dockerservices
+  - test/terraform/local-docker-services
 gherkinTagExpression: "@target:deployed and not @managed-cloud-workers"
 gherkinFeaturePath: features

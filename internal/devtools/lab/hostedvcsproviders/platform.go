@@ -27,7 +27,7 @@ import (
 
 // Roots is the directory of the providers' Terraform roots, relative to
 // the repository.
-const Roots = "test/terraform/vcs"
+const Roots = "test/terraform/hosted-vcs-providers"
 
 // Adapters is the directory of the providers' adapters, whose packages
 // hold their source contracts, relative to the repository.

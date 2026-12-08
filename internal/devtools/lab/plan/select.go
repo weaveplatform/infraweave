@@ -49,7 +49,7 @@ var runnerImagesIgnored = []string{
 var (
 	// lintDirs are the lint job's other inputs: the depguard fixtures, a
 	// module of their own that make lint-fixtures lints, and the lab roots
-	// make labs-cloud and labs-vcs validate.
+	// make terraform-validate-cloud-roots and terraform-validate-hosted-vcs-providers validate.
 	lintDirs = []string{"test/depguard", "test/terraform"}
 	// lintFiles pins the golangci-lint the lint job installs.
 	lintFiles = []string{".github/golangci-lint-version"}

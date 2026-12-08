@@ -37,7 +37,7 @@ func TestUnitSeed(t *testing.T) {
 	seed := exec.CommandContext(
 		t.Context(),
 		"bash",
-		filepath.Join("..", "..", "..", "test", "terraform", "vcs", "seed.sh"),
+		filepath.Join("..", "..", "..", "test", "terraform", "hosted-vcs-providers", "seed.sh"),
 	)
 	seed.Env = append(os.Environ(), "SEED_URL="+bare, "SEED_TOKEN=")
 	if out, err := seed.CombinedOutput(); err != nil {

@@ -34,13 +34,13 @@ changed since the last nightly run, and on dispatch.
 |---|---|
 | Pull request | never: pull requests run the provider fakes in the `integrations` partition |
 | Push to `main` | nothing |
-| Nightly | all five providers, one job each, when a covered package, a `@vcs-lab` feature, the suite file or a `test/terraform/vcs` root changed; otherwise nothing |
+| Nightly | all five providers, one job each, when a covered package, a `@vcs-lab` feature, the suite file or a `test/terraform/hosted-vcs-providers` root changed; otherwise nothing |
 | Weekly | nothing |
 
 ## Platform and prerequisites
 
-The `vcs` platform applies the provider's root under `test/terraform/vcs`
-(`github`, `gitlab`, `bitbucketcloud`, `bitbucketdc`, `azuredevops`),
+The `vcs` platform applies the provider's root under `test/terraform/hosted-vcs-providers`
+(`github`, `gitlab`, `bitbucket-cloud`, `bitbucket-data-center`, `azure-devops`),
 which creates two private repositories named
 `infraweave-lab-<Unix time>-<run>` and `…-other`, and `seed.sh` pushes one
 fixed history to each. Each run of the `vcs` suite, one per provider,

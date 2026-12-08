@@ -284,8 +284,8 @@ verify-parity:
 parity-baseline:
 	@for p in $(PRODUCTS); do $(GO) run ./tools/specref parity --product $$p --write-baseline || exit 1; done
 
-## labs-cloud: terraform validate each cloud-platform lab root under test/terraform/cloud (the landing zones, objectstore-cloud, the KMS live tests, the managed cloud worker identities and each managed cloud worker stage)
-## labs-vcs: terraform validate each VCS lab root under test/terraform/vcs (vcs-lab)
+## terraform-validate-cloud-roots: terraform validate each cloud-platform lab root under test/terraform/cloud (the landing zones, objectstore-cloud, the KMS live tests, the managed cloud worker identities and each managed cloud worker stage)
+## terraform-validate-hosted-vcs-providers: terraform validate each VCS lab root under test/terraform/hosted-vcs-providers (vcs-lab)
 # Each root initializes without its backend and against its committed lock
 # file, which init must not change, so a provider bump missing from a lock
 # fails here. The roots share one plugin cache. Managed cloud worker roots
@@ -293,11 +293,11 @@ parity-baseline:
 # host refuses a provider download for a moment now and then, so init tries
 # three times, 5 s then 15 s apart; validate does not retry, so a
 # configuration error fails at once.
-LAB_ROOTS_CLOUD = $(sort $(dir $(wildcard test/terraform/cloud/*/versions.tf test/terraform/cloud/*/*/versions.tf test/terraform/cloud/workers/*/*/versions.tf)))
-LAB_ROOTS_VCS = $(sort $(dir $(wildcard test/terraform/vcs/*/versions.tf)))
+TERRAFORM_ROOTS_CLOUD = $(sort $(dir $(wildcard test/terraform/cloud/*/versions.tf test/terraform/cloud/*/*/versions.tf test/terraform/cloud/workers/*/*/versions.tf)))
+TERRAFORM_ROOTS_HOSTED_VCS_PROVIDERS = $(sort $(dir $(wildcard test/terraform/hosted-vcs-providers/*/versions.tf)))
 TF_PLUGIN_CACHE_DIR ?= $(CURDIR)/.terraform.d/plugin-cache
 export TF_PLUGIN_CACHE_DIR
-define validate-labs
+define terraform-validate-roots
 	@mkdir -p $(TF_PLUGIN_CACHE_DIR)
 	@for r in $(1); do \
 		echo "terraform validate $$r"; \
@@ -310,11 +310,11 @@ define validate-labs
 	done
 endef
 
-labs-cloud:
-	$(call validate-labs,$(LAB_ROOTS_CLOUD))
+terraform-validate-cloud-roots:
+	$(call terraform-validate-roots,$(TERRAFORM_ROOTS_CLOUD))
 
-labs-vcs:
-	$(call validate-labs,$(LAB_ROOTS_VCS))
+terraform-validate-hosted-vcs-providers:
+	$(call terraform-validate-roots,$(TERRAFORM_ROOTS_HOSTED_VCS_PROVIDERS))
 
 ## docs-check: links, report headers and decision statuses under docs/ (internal/devtools/docscheck)
 docs-check:
@@ -322,6 +322,6 @@ docs-check:
 
 ## gate: everything CI runs, in order, as a full run: the cache off and the tests shuffled
 gate: ALL := 1
-gate: docs-check vet lint actionlint lint-fixtures labs-cloud labs-vcs test accept verify-parity verify-reference verify-generate cover vuln build
+gate: docs-check vet lint actionlint lint-fixtures terraform-validate-cloud-roots terraform-validate-hosted-vcs-providers test accept verify-parity verify-reference verify-generate cover vuln build
 
-.PHONY: help init docs-check fmt lint actionlint sig-check sig-join lint-fixtures labs-cloud labs-vcs vet test accept accept-go-packages accept-stress reference-fetch scaffold vendors-fixtures iac-fixtures bundle generate verify-generate reference reference-inventory verify-reference parity verify-parity parity-baseline cover vuln build gate
+.PHONY: help init docs-check fmt lint actionlint sig-check sig-join lint-fixtures terraform-validate-cloud-roots terraform-validate-hosted-vcs-providers vet test accept accept-go-packages accept-stress reference-fetch scaffold vendors-fixtures iac-fixtures bundle generate verify-generate reference reference-inventory verify-reference parity verify-parity parity-baseline cover vuln build gate
