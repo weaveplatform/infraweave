@@ -23,6 +23,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
+	"github.com/weaveplatform/infraweave/internal/platform/private"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
@@ -543,6 +544,10 @@ func TestUnitAVCSRunKeepsTheTunnelsLogAndMetricsOfAFailedPhaseOnly(t *testing.T)
 		}
 		for file, text := range session {
 			if err := os.WriteFile(filepath.Join(tunnelDir, file), []byte(text), 0o600); err != nil {
+				return journal.Result{}, err
+			}
+			// The tunnel reads only files its owner alone can read, Windows included.
+			if err := private.Restrict(filepath.Join(tunnelDir, file)); err != nil {
 				return journal.Result{}, err
 			}
 		}

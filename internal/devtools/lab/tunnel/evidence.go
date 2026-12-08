@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/weaveplatform/infraweave/internal/platform/private"
 )
 
 const (
@@ -53,6 +55,11 @@ func redactLine(line string) string { return secretValue.ReplaceAllString(line, 
 func logSession(directory, identity string) (func(string), func(), error) {
 	f, err := os.OpenFile(filepath.Join(directory, LogFile), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // the session's own file
 	if err != nil {
+		return nil, nil, ErrTunnel
+	}
+	// The mode alone does not make the log its owner's on Windows.
+	if err := private.Restrict(f.Name()); err != nil {
+		_ = f.Close()
 		return nil, nil, ErrTunnel
 	}
 	var kept int
