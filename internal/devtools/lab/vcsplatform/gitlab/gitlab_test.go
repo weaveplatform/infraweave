@@ -212,6 +212,24 @@ func TestUnitGitLabWaitsForItsSignInPageAndKeepsItsTokenOutOfTheArguments(t *tes
 	}
 }
 
+func TestUnitGitLabShortensTheSettingsCacheSoTheGrantReachesSidekiq(t *testing.T) {
+	server := httptest.NewServer(newFake())
+	t.Cleanup(server.Close)
+	d := &docker{}
+	if err := (gitlab.Provider{Host: server.URL}).Start(t.Context(), host(t, server, d)); err != nil {
+		t.Fatal(err)
+	}
+	var config string
+	for _, e := range d.specs[0].Env {
+		if v, ok := strings.CutPrefix(e, "GITLAB_OMNIBUS_CONFIG="); ok {
+			config = v
+		}
+	}
+	if !strings.HasSuffix(config, "\ngitlab_rails['application_settings_cache_seconds'] = 1") {
+		t.Errorf("the container's GitLab configuration leaves the settings cache at its default:\n%s", config)
+	}
+}
+
 func TestUnitGitLabNamesWhyItDidNotStart(t *testing.T) {
 	server := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(server.Close)
