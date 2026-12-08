@@ -1,0 +1,1 @@
+[{"cli": "aws", "match": ["sts get-caller-identity"], "stdout": "{\"UserId\": \"AROAEXAMPLE:lab\", \"Account\": \"555555555555\", \"Arn\": \"arn:aws:sts::555555555555:assumed-role/lab/lab\"}"}]

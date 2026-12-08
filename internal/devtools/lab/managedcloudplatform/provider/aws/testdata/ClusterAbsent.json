@@ -1,0 +1,1 @@
+[{"cli": "aws", "match": ["eks describe-cluster"], "exit": 254, "stderr": "An error occurred (ResourceNotFoundException) when calling the DescribeCluster operation: No cluster found for name: iw-lab-contract-cluster."}]

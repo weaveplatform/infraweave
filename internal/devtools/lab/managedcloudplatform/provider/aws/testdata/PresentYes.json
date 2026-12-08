@@ -1,0 +1,1 @@
+[{"cli": "aws", "match": ["ecs describe-clusters"], "stdout": "{\"clusters\": [{\"status\": \"ACTIVE\"}], \"failures\": []}"}]
