@@ -42,7 +42,7 @@ func runBaseline(t *testing.T, s baseline.Settings, repo baseline.Repository, ar
 	return out.String(), err
 }
 
-func TestUnitTheBaselineCommandsMergeFetchAndPublish(t *testing.T) {
+func TestUnitTheBaselineCommandsMergeCheckFetchAndPublish(t *testing.T) {
 	bin := coverBinary(t)
 	root := t.TempDir()
 	repo := repository(root, nil)
@@ -73,6 +73,12 @@ func TestUnitTheBaselineCommandsMergeFetchAndPublish(t *testing.T) {
 	if b, err := baseline.Load(published); err != nil || b.Commit != landed {
 		t.Errorf("published = %+v, %v", b, err)
 	}
+	if _, err := runBaseline(t, baseline.Settings{Commit: landed}, repo, "check", published); err != nil {
+		t.Errorf("check of the published baseline: %v", err)
+	}
+	if _, err := runBaseline(t, baseline.Settings{Commit: landed}, repo, "check", t.TempDir()); !errors.Is(err, baseline.ErrBaseline) {
+		t.Errorf("check of a directory without %s: %v", baseline.File, err)
+	}
 
 	zipped := archive(t, map[string]string{baseline.File: `{"schema": 1, "commit": "` + landed + `", "entries": {}}`})
 	fetched := filepath.Join(t.TempDir(), "fetched")
@@ -92,6 +98,9 @@ func TestUnitTheBaselineCommandsRefuseMissingSettingsAndRepositories(t *testing.
 			t.Errorf("%v without --output: %v", args, err)
 		}
 	}
+	if _, err := runBaseline(t, baseline.Settings{}, repo, "check", "dir"); !errors.Is(err, baseline.ErrSettings) {
+		t.Errorf("check without --commit: %v", err)
+	}
 	failing := errors.New("no settings")
 	cmd := func(args ...string) error {
 		c := baseline.NewCommand(func(*cobra.Command) (baseline.Settings, error) { return baseline.Settings{}, failing }, repo)
@@ -100,7 +109,7 @@ func TestUnitTheBaselineCommandsRefuseMissingSettingsAndRepositories(t *testing.
 		c.SetArgs(args)
 		return c.ExecuteContext(t.Context())
 	}
-	for _, args := range [][]string{{"merge", "run"}, {"fetch", first}, {"publish", "dir"}} {
+	for _, args := range [][]string{{"merge", "run"}, {"check", "dir"}, {"fetch", first}, {"publish", "dir"}} {
 		if err := cmd(args...); !errors.Is(err, failing) {
 			t.Errorf("%v with settings that fail to load: %v", args, err)
 		}

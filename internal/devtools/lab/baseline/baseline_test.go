@@ -675,3 +675,93 @@ func TestUnitFetchReportsACommitWithoutABaselineApartFromAFailure(t *testing.T) 
 		t.Errorf("fetch with an API error = %v; want ErrBaseline, not ErrNoBaseline", err)
 	}
 }
+
+// The vcs lab's merge replaces the vcs suite's entry and keeps main's as a
+// part, so it reads the files changed since that part's commit. A checkout
+// without that commit fails the merge partway, after the entries and meta
+// files are written and before baseline.json is; Check refuses what is
+// left, and with the history the merge's baseline passes it.
+func TestUnitCheckRefusesWhatAMergeThatCannotReadAPartsHistoryLeaves(t *testing.T) {
+	bin := coverBinary(t)
+	tree := baseline.Tree{Suites: []string{"core", "vcs"}}
+	lab := func() string {
+		run := t.TempDir()
+		runCovered(t, bin, filepath.Join(run, "cover-lab-vcs", "cover-lab-vcs-github", "source", "coverage"), "a")
+		runCovered(t, bin, filepath.Join(run, "cover-lab-vcs", "cover-lab-vcs-azure-devops", "source", "coverage"), "b")
+		return run
+	}
+	main := filepath.Join(t.TempDir(), "main")
+	if _, err := baseline.Merge(t.Context(), options("", lab(), first, main, tree)); err != nil {
+		t.Fatal(err)
+	}
+
+	shallow := layout(nil)
+	shallow.Changed = func(_ context.Context, commit string) ([]string, error) {
+		if commit == first {
+			return nil, errors.New("fatal: bad object " + commit)
+		}
+		return nil, nil
+	}
+	partial := filepath.Join(t.TempDir(), "partial")
+	o := options(main, lab(), second, partial, tree)
+	o.Layout = shallow
+	if _, err := baseline.Merge(t.Context(), o); !errors.Is(err, baseline.ErrBaseline) || !strings.Contains(err.Error(), first) {
+		t.Fatalf("merge without the part's commit = %v; want ErrBaseline naming %s", err, first)
+	}
+	left, err := os.ReadDir(partial)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := make([]string, 0, len(left))
+	for _, e := range left {
+		names = append(names, e.Name())
+	}
+	if !slices.Equal(names, []string{baseline.EntriesDir, baseline.MetaDir}) {
+		t.Fatalf("the failed merge left %v; want the entries and meta an upload would publish", names)
+	}
+	if err := baseline.Check(partial, second); !errors.Is(err, baseline.ErrBaseline) || !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("Check of what the failed merge left = %v; want ErrBaseline for the missing %s", err, baseline.File)
+	}
+
+	merged := filepath.Join(t.TempDir(), "merged")
+	r, err := baseline.Merge(t.Context(), options(main, lab(), second, merged, tree))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(r.Ran, []string{"suite/vcs"}) {
+		t.Errorf("the merge ran %v; want the vcs suite's entry", r.Ran)
+	}
+	if err := baseline.Check(merged, second); err != nil {
+		t.Errorf("Check of the merged baseline: %v", err)
+	}
+	if b, err := baseline.Load(merged); err != nil || b.Entries["suite/vcs"].Commit != second {
+		t.Errorf("the merged baseline = %+v, %v; want suite/vcs at %s", b, err, second)
+	}
+	if err := baseline.Check(merged, first); !errors.Is(err, baseline.ErrBaseline) || !strings.Contains(err.Error(), first) {
+		t.Errorf("Check for another commit = %v", err)
+	}
+}
+
+func TestUnitCheckRefusesABaselineMissingAFileAGateReads(t *testing.T) {
+	if err := baseline.Check(handmade(t, map[string][]string{"suite/core": {"covcounters.ab.1.2", "README"}}, "ab"), first); err != nil {
+		t.Errorf("Check of a whole baseline: %v", err)
+	}
+	noMeta := handmade(t, map[string][]string{"suite/core": {"covcounters.ab.1.2"}})
+	if err := baseline.Check(noMeta, first); !errors.Is(err, baseline.ErrBaseline) || !strings.Contains(err.Error(), "suite/core") {
+		t.Errorf("Check without the counters' meta file: %v", err)
+	}
+	noProfile := handmade(t, nil)
+	if err := os.Remove(filepath.Join(noProfile, baseline.EntriesDir, "native", baseline.ProfileFile)); err != nil {
+		t.Fatal(err)
+	}
+	if err := baseline.Check(noProfile, first); !errors.Is(err, baseline.ErrBaseline) || !strings.Contains(err.Error(), "native") {
+		t.Errorf("Check without a profile entry's profile: %v", err)
+	}
+	noEntry := handmade(t, map[string][]string{"suite/core": {"covcounters.ab.1.2"}}, "ab")
+	if err := os.RemoveAll(filepath.Join(noEntry, baseline.EntriesDir, "suite", "core")); err != nil {
+		t.Fatal(err)
+	}
+	if err := baseline.Check(noEntry, first); !errors.Is(err, baseline.ErrBaseline) || !strings.Contains(err.Error(), "suite/core") {
+		t.Errorf("Check without a covdata entry's directory: %v", err)
+	}
+}

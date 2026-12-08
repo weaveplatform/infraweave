@@ -52,13 +52,13 @@ type Repository struct {
 // needs.
 var ErrSettings = errors.New("baseline")
 
-// NewCommand returns the baseline command with its merge, fetch and
-// publish subcommands; load reads their settings and repo the repository
+// NewCommand returns the baseline command with its merge, check, fetch
+// and publish subcommands; load reads their settings and repo the repository
 // and GitHub they read.
 func NewCommand(load func(*cobra.Command) (Settings, error), repo Repository) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "baseline",
-		Short: "Merge, fetch and publish main's coverage baseline",
+		Short: "Merge, check, fetch and publish main's coverage baseline",
 		Long: "baseline keeps main's coverage baseline: one entry per unit system, for the native\n" +
 			"packages, per feature and per suite. A pull request's coverage job fetches the\n" +
 			"baseline its plan named, merges the run's coverage into it, replacing the entries\n" +
@@ -72,7 +72,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), repo Repository) *c
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(newMerge(load, repo), newFetch(load, repo), newPublish(load))
+	cmd.AddCommand(newMerge(load, repo), newCheck(load), newFetch(load, repo), newPublish(load))
 	return cmd
 }
 
@@ -178,6 +178,32 @@ func (r *Report) write(w io.Writer, base bool) error {
 	}
 	_, err := io.WriteString(w, b.String())
 	return err //nolint:wrapcheck // a write to standard output
+}
+
+func newCheck(load func(*cobra.Command) (Settings, error)) *cobra.Command {
+	check := &cobra.Command{
+		Use:   "check --commit <commit> <directory>",
+		Short: "Read back a baseline as a coverage gate reads it",
+		Long: "check reads back the baseline in the directory as a pull request's coverage gate\n" +
+			"reads it: " + File + " loads and names --commit, each profile entry holds its\n" +
+			"profile and each covdata entry's counters have their meta files. A job runs it\n" +
+			"before it uploads the coverage-baseline-<commit> artifact, so a baseline that\n" +
+			"does not load fails the job instead of being published.",
+		Example: "  infraweave-lab baseline check --commit \"$GITHUB_SHA\" baseline/",
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := load(cmd)
+			if err != nil {
+				return err
+			}
+			if s.Commit == "" {
+				return fmt.Errorf("%w: --commit names no commit", ErrSettings)
+			}
+			return Check(args[0], s.Commit)
+		},
+	}
+	commitFlag(check, "Commit the baseline must name")
+	return check
 }
 
 func newFetch(load func(*cobra.Command) (Settings, error), repo Repository) *cobra.Command {
