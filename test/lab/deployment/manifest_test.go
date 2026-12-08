@@ -131,18 +131,18 @@ func TestUnitManifestSectionsFollowThePlatformThatDeployedIt(t *testing.T) {
 	m := asMap(t, fixture(t, "manifest-kubernetes.json"))
 	m["suite"] = "local-machine/policy-workflows"
 	refuses(t, encode(t, m), "kubernetes")
-	m["deployedOn"] = "kubecluster"
+	m["deployedOn"] = "local-k3s-cluster"
 	d, err := Decode(encode(t, m))
-	if err != nil || d.DeployedOn != "kubecluster" || d.Kubernetes == nil {
-		t.Fatalf("policies deployed on kubecluster = %+v, %v", d, err)
+	if err != nil || d.DeployedOn != "local-k3s-cluster" || d.Kubernetes == nil {
+		t.Fatalf("policies deployed on local-k3s-cluster = %+v, %v", d, err)
 	}
 	m = asMap(t, fixture(t, "manifest-kubernetes.json"))
-	m["deployedOn"] = "dockerservices"
+	m["deployedOn"] = "local-docker-services"
 	refuses(t, encode(t, m), "kubernetes")
 	delete(m, "kubernetes")
 	services, err := Decode(encode(t, m))
 	if err != nil || services.Kubernetes != nil {
-		t.Fatalf("kubernetes deployed on dockerservices = %+v, %v", services, err)
+		t.Fatalf("kubernetes deployed on local-docker-services = %+v, %v", services, err)
 	}
 	file := filepath.Join(t.TempDir(), "acceptance.json")
 	if err := Write(file, services); err != nil {
@@ -152,7 +152,7 @@ func TestUnitManifestSectionsFollowThePlatformThatDeployedIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if read, err := Decode(written); err != nil || read.DeployedOn != "dockerservices" {
+	if read, err := Decode(written); err != nil || read.DeployedOn != "local-docker-services" {
 		t.Fatalf("written manifest = %+v, %v", read, err)
 	}
 }
@@ -333,7 +333,7 @@ func TestUnitAVCSSectionValidatesAsTheManifestDoes(t *testing.T) {
 
 func TestUnitADeployedSuiteOnDockerServicesCarriesItsPlatformAndDex(t *testing.T) {
 	d := fixture(t, "manifest-deployed.json")
-	if d.Platform == nil || d.Platform.Provider != "dockerservices" || d.Services.Dex == nil ||
+	if d.Platform == nil || d.Platform.Provider != "local-docker-services" || d.Services.Dex == nil ||
 		d.Services.Dex.Issuer != "https://dex:5556" || d.Services.Gitea.NetworkURL != "https://gitea:3000" {
 		t.Fatalf("deployed = %+v", d)
 	}

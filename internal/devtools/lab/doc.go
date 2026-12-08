@@ -18,12 +18,12 @@
 //   - plan prints the features, suites, images, FIPS shards and Go jobs
 //     a change selects (the subpackage plan);
 //   - run --hosting-environment <hosting-environment> --capability-profile
-//     <capability-profile> runs a capability profile on its platform, or
-//     on --platform, and is what make accept and make accept-go-packages
-//     call: a capability profile on platform containers through
+//     <capability-profile> runs a capability profile on its provisioned test
+//     infrastructure, or on --provisioned-test-infrastructure, and is what make accept and make accept-go-packages
+//     call: a capability profile on local-testcontainers through
 //     TestAccFeatures, narrowed to one pull request partition by
 //     --parallel-job-partition, any other through TestE2EFeatures against
-//     its platform's deployment, and go-acceptance-packages, which runs
+//     its infrastructure's deployment, and go-acceptance-packages, which runs
 //     go-packages, over every package on Go's test cache; --plan keeps
 //     what a plan selects, --features runs exactly the listed feature
 //     files, --tags narrows the scenarios, --record-features writes the
@@ -51,7 +51,8 @@
 //     misses rerun lists the reruns the base needs (the subpackage
 //     misses);
 //   - up --hosting-environment <hosting-environment> --capability-profile
-//     <capability-profile> provisions its platform, or --platform's, into a
+//     <capability-profile> provisions its infrastructure, or
+//     --provisioned-test-infrastructure's, into a
 //     new or empty --directory and writes its deployment manifest,
 //     removing what it applied when it fails; down --directory removes
 //     that deployment and verifies its absence, and verifies it again
@@ -60,9 +61,9 @@
 //     state ownership and the owner-labelled resources, failing naming
 //     the first that fails, and, for a deployment with a cluster, the
 //     cluster control the acceptance suite attaches with; down and verify
-//     use the platform the manifest names as having deployed it;
+//     use the infrastructure the manifest names as having deployed it;
 //   - controls prints its help; controls kubernetes provisions two
-//     owners' deployments of kubernetes-worker-execution on platform kubecluster
+//     owners' deployments of kubernetes-worker-execution on local-k3s-cluster
 //     into a new or empty --directory and proves its ownership and
 //     readiness failure controls, destroying both on every exit path and
 //     writing controls.json (the subpackage kubecluster);
@@ -114,9 +115,10 @@
 // name, so tunnel url's --session-directory is tunnel.session-directory.
 // up, down, verify, controls kubernetes and capability-profile share run's
 // section: their --hosting-environment, --capability-profile, --directory
-// and --platform are run.hosting-environment, run.capability-profile,
-// run.directory and run.platform, and the
-// dockerservices and kubecluster platforms' --root, --terraform and
+// and --provisioned-test-infrastructure are run.hosting-environment,
+// run.capability-profile, run.directory and
+// run.provisioned-test-infrastructure, and the local-docker-services and
+// local-k3s-cluster infrastructures' --root, --terraform and
 // --docker, which all five take, are run.root, run.terraform and
 // run.docker.
 // Credentials and passwords are no setting: the App's come from the
@@ -127,7 +129,7 @@
 // suite's Kubernetes cluster. onboard creates and removes a deployed
 // platform's lab organizations, accounts, run space and keys through its
 // public API. platform is what a suite runs on, and run's Registry holds
-// containers, dockerservices, kubecluster and vcsplatform (platform vcs),
+// containers, dockerservices, kubecluster and vcsplatform (hosted-vcs-providers),
 // the subpackages of those names; dockerservices' Deployed is the deployed
 // subpackage, which deploys the server image on Docker services. Every
 // command's help says what each flag does, its values, its default and when

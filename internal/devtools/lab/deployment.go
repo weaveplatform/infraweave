@@ -29,31 +29,34 @@ func setting(cmd *cobra.Command, name, key, usage string) {
 	cmd.Flags().Lookup(name).Usage = usage
 }
 
-// platformValues describes the values of run's and up's --platform: every
-// suite platform, and which of them the Registry provides.
-const platformValues = "Values: containers provisions nothing, and testcontainers starts what each\n" +
-	"scenario needs; dockerservices applies Terraform-owned PostgreSQL, RustFS and TLS\n" +
-	"Gitea on the runner's Docker; kubecluster applies those services and a k3s\n" +
-	"cluster beside them; vcs, which run alone provisions, starts the provider\n" +
-	"--version-control-provider names and runs each feature file on services of its own. aws, azure\n" +
-	"and gcp, each hosting the platform with every\n" +
-	"cloud's worker pools, are platforms a suite file may name that this build does\n" +
-	"not provide yet, and are refused.\n"
+// infrastructureValues describes the values of run's and up's
+// --provisioned-test-infrastructure: every provisioned test infrastructure,
+// and which of them the Registry provides.
+const infrastructureValues = "Values: local-testcontainers provisions nothing, and testcontainers starts what\n" +
+	"each scenario needs; local-docker-services applies Terraform-owned PostgreSQL,\n" +
+	"RustFS and TLS Gitea on the runner's Docker; local-k3s-cluster applies those\n" +
+	"services and a k3s cluster beside them; hosted-vcs-providers, which run alone\n" +
+	"provisions, starts the provider --version-control-provider names and runs each\n" +
+	"feature file on services of its own. managed-cloud-platform, which hosts the\n" +
+	"platform on the cloud of the hosting environment with every cloud's worker pools,\n" +
+	"is one a capability profile file may name that this build does not provide yet,\n" +
+	"and is refused.\n"
 
-// dockerServicesFlags adds the dockerservices, kubecluster and vcs
-// platforms' shared settings to cmd.
+// dockerServicesFlags adds the settings the local-docker-services,
+// local-k3s-cluster and hosted-vcs-providers infrastructures share to cmd.
 func dockerServicesFlags(cmd *cobra.Command) {
 	cmd.Flags().String("root", "", "")
 	setting(cmd, "root", "run.root",
-		"Terraform root the dockerservices and kubecluster platforms apply; other\n"+
-			"platforms ignore it.\n"+
+		"Terraform root the local-docker-services and local-k3s-cluster infrastructures\n"+
+			"apply; other infrastructures ignore it.\n"+
 			"Values: a directory, relative to the repository or absolute.\n"+
 			"Default: "+dockerservices.DefaultRoot+".\n"+
 			"When: to try a changed copy of the services root. up, verify and down of one\n"+
 			"deployment must name the same root.")
 	cmd.Flags().String("terraform", "", "")
 	setting(cmd, "terraform", "run.terraform",
-		"Terraform executable the dockerservices and kubecluster platforms run.\n"+
+		"Terraform executable the local-docker-services and local-k3s-cluster\n"+
+			"infrastructures run.\n"+
 			"Preflight requires the release test/deps pins, and fails naming both versions\n"+
 			"when it differs.\n"+
 			"Values: a path, or a name looked up on the PATH.\n"+
@@ -61,7 +64,8 @@ func dockerServicesFlags(cmd *cobra.Command) {
 			"When: when the terraform on your PATH is not the pinned release.")
 	cmd.Flags().String("docker", "", "")
 	setting(cmd, "docker", "run.docker",
-		"Docker CLI the dockerservices and kubecluster platforms run. Preflight requires\n"+
+		"Docker CLI the local-docker-services and local-k3s-cluster infrastructures\n"+
+			"run. Preflight requires\n"+
 			"it to reach a daemon.\n"+
 			"Values: a path, or a name looked up on the PATH.\n"+
 			"Default: docker on the PATH.\n"+
@@ -69,10 +73,11 @@ func dockerServicesFlags(cmd *cobra.Command) {
 }
 
 // deploymentDirectory is the usage of down's and verify's --directory.
-const deploymentDirectory = "Directory of the deployment that up provisioned, or of a run on platform vcs.\n" +
-	"Values: a directory holding the journal of a dockerservices, kubecluster or vcs\n" +
-	"deployment, deployment.json, and its manifest, acceptance.json, whose deployedOn\n" +
-	"names the platform to act through; a vcs run's journal names platform vcs, and\n" +
+const deploymentDirectory = "Directory of the deployment that up provisioned, or of a run on hosted-vcs-providers.\n" +
+	"Values: a directory holding the journal of a local-docker-services,\n" +
+	"local-k3s-cluster or hosted-vcs-providers deployment, deployment.json, and its\n" +
+	"manifest, acceptance.json, whose deployedOn names the infrastructure to act\n" +
+	"through; a hosted-vcs-providers run's journal names it, and\n" +
 	"down removes its phases, its provider's repositories, hooks, tunnel and\n" +
 	"container. Any other journal is refused.\n" +
 	"Default: none; it is required.\n" +
@@ -81,17 +86,17 @@ const deploymentDirectory = "Directory of the deployment that up provisioned, or
 func newUp(t tools) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "up",
-		Short: "Provision a capability profile's platform and write its deployment manifest",
-		Long: "up provisions the platform of the capability profile --hosting-environment and\n" +
-			"--capability-profile select, or --platform's, into\n" +
+		Short: "Provision a capability profile's infrastructure and write its deployment manifest",
+		Long: "up provisions the infrastructure of the capability profile --hosting-environment and\n" +
+			"--capability-profile select, or --provisioned-test-infrastructure's, into\n" +
 			"a new or empty --directory and runs no scenario. Preflight first checks the\n" +
 			"platform's prerequisites and applies nothing when one is missing. up then writes\n" +
 			"the journal deployment.json, which names the run's owner, before anything\n" +
 			"exists; applies the owned resources; waits for each service; and writes the\n" +
 			"deployment manifest acceptance.json, which it also prints. A failed up keeps\n" +
-			"its diagnostics in evidence/ and destroys what it applied. A platform that\n" +
-			"provisions nothing, containers, is refused, and so is a capability profile of target\n" +
-			"deployed, whose server's public URL lives only as long as infraweave-lab run.\n\n" +
+			"its diagnostics in evidence/ and destroys what it applied. An infrastructure that\n" +
+			"provisions nothing, local-testcontainers, is refused, and so is a capability\n" +
+			"profile of target deployed, whose server's public URL lives only as long as infraweave-lab run.\n\n" +
 			"up provisions; verify reads the deployment, and down destroys it.",
 		Example: "  infraweave-lab up --hosting-environment local-machine --capability-profile policy-workflows \\\n" +
 			"    --directory /tmp/lab-policies\n" +
@@ -108,11 +113,13 @@ func newUp(t tools) *cobra.Command {
 		"earlier deployment is never adopted.\n"+
 		"Default: none; it is required.\n"+
 		"When: always; pass the same directory to verify and down.")
-	cmd.Flags().String("platform", "", "")
-	setting(cmd, "platform", "run.platform", "Platform to provision, in place of the one the suite's file names.\n"+platformValues+
-		"Default: the suite's platform.\n"+
-		"When: to provision Terraform-owned services for a suite whose own platform is\n"+
-		"containers.")
+	cmd.Flags().String("provisioned-test-infrastructure", "", "")
+	setting(cmd, "provisioned-test-infrastructure", "run.provisioned-test-infrastructure",
+		"Provisioned test infrastructure to stand up, in place of the one the capability\n"+
+			"profile's file names.\n"+infrastructureValues+
+			"Default: the capability profile's provisioned test infrastructure.\n"+
+			"When: to provision Terraform-owned services for a capability profile whose own\n"+
+			"infrastructure is local-testcontainers.")
 	dockerServicesFlags(cmd)
 	return cmd
 }
@@ -182,14 +189,14 @@ func (t tools) up(cmd *cobra.Command) error {
 		return fmt.Errorf("%w: %w", ErrDeployment, err)
 	}
 	r := platform.Run{
-		Suite: s, Platform: capabilityprofile.Platform(c.Run.Platform), Owner: journal.NewOwner(),
+		Suite: s, Platform: capabilityprofile.Infrastructure(c.Run.ProvisionedTestInfrastructure), Owner: journal.NewOwner(),
 		Progress: evidence.NewProgress(cmd.ErrOrStderr(), &evidence.Redactor{}),
 	}
 	if r.Platform == "" {
-		r.Platform = s.Platform
+		r.Platform = s.ProvisionedTestInfrastructure
 	}
-	if !slices.Contains(capabilityprofile.Platforms, r.Platform) {
-		return fmt.Errorf("%w: platform %q is not one of %v", ErrDeployment, r.Platform, capabilityprofile.Platforms)
+	if !slices.Contains(capabilityprofile.Infrastructures, r.Platform) {
+		return fmt.Errorf("%w: provisioned test infrastructure %q is not one of %v", ErrDeployment, r.Platform, capabilityprofile.Infrastructures)
 	}
 	if s.Target == capabilityprofile.TargetDeployed {
 		// The server's public URL is a front that lives only as long as
@@ -224,7 +231,7 @@ func provision(ctx context.Context, p platform.Platform, r platform.Run) (deploy
 	}
 	j, err := p.Up(ctx, r)
 	if j.Owner == "" && err == nil {
-		return deployment.Manifest{}, fmt.Errorf("%w: platform %s provisions nothing; its scenarios start their own dependencies", ErrDeployment, r.Platform)
+		return deployment.Manifest{}, fmt.Errorf("%w: infrastructure %s provisions nothing; its scenarios start their own dependencies", ErrDeployment, r.Platform)
 	}
 	var d deployment.Manifest
 	if err == nil {
@@ -247,9 +254,9 @@ func provision(ctx context.Context, p platform.Platform, r platform.Run) (deploy
 
 // deployed returns the platform and the run of the deployment in the
 // directory the settings of cmd name: the journal there must be a local
-// platform's. The platform is the one its manifest names as having
+// platform's. The infrastructure is the one its manifest names as having
 // deployed it; without a manifest, as after a failed up, it is
-// dockerservices, whose cleanup is kubecluster's too.
+// local-docker-services, whose cleanup is local-k3s-cluster's too.
 func (t tools) deployed(cmd *cobra.Command) (platform.Platform, platform.Run, error) {
 	c, err := load(cmd)
 	if err != nil {
@@ -273,12 +280,12 @@ func (t tools) deployed(cmd *cobra.Command) (platform.Platform, platform.Run, er
 	if err != nil {
 		return nil, platform.Run{}, err
 	}
-	on := capabilityprofile.PlatformDockerServices
+	on := capabilityprofile.InfrastructureLocalDockerServices
 	if d, err := deployment.Read(filepath.Join(directory, scenario.ManifestFile)); err == nil && d.DeployedOn != "" {
 		on = d.DeployedOn
 	}
-	if j.Platform == string(capabilityprofile.PlatformVCS) {
-		on = capabilityprofile.PlatformVCS
+	if j.Platform == string(capabilityprofile.InfrastructureHostedVCSProviders) {
+		on = capabilityprofile.InfrastructureHostedVCSProviders
 	}
 	p, err := t.platforms(c, root).Lookup(on)
 	if err != nil {
@@ -297,7 +304,7 @@ func (t tools) verify(cmd *cobra.Command) error {
 	}
 	v, ok := p.(verifier)
 	if !ok {
-		return fmt.Errorf("%w: platform %s has no controls to verify", ErrDeployment, r.Platform)
+		return fmt.Errorf("%w: infrastructure %s has no controls to verify", ErrDeployment, r.Platform)
 	}
 	result, err := v.Verify(cmd.Context(), r)
 	if perr := printJSON(cmd, result); err == nil {

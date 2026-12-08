@@ -1,5 +1,5 @@
 // Package vcslive is how the vcs suite's scenarios reach the live VCS
-// provider of a run on platform vcs: the webhook ingress the provider
+// provider of a run on hosted-vcs-providers: the webhook ingress the provider
 // delivers to, the repository hooks Terraform sets on the providers
 // without an App, Git pushes to the run's repositories and the native
 // feedback the providers show. It is not part of infraweave's provider

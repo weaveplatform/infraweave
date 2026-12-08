@@ -1,5 +1,5 @@
 // Package deployed deploys the server a suite of target deployed runs
-// against on the dockerservices platform, as that platform's Deployed:
+// against on the local-docker-services infrastructure, as that platform's Deployed:
 // the pull request's own server image with coverage, on the run's Docker
 // services, onboarded through Dex as a customer would.
 //

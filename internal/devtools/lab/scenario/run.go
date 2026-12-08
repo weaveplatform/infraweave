@@ -66,7 +66,7 @@ func (l Lab) Run(ctx context.Context, p platform.Platform, o Options) (journal.R
 	}
 	r := platform.Run{Suite: o.Suite, Platform: o.Platform, Directory: o.Directory, Owner: journal.NewOwner(), Progress: l.Progress}
 	if r.Platform == "" {
-		r.Platform = o.Suite.Platform
+		r.Platform = o.Suite.ProvisionedTestInfrastructure
 	}
 	var owned bool
 	err = func() error {

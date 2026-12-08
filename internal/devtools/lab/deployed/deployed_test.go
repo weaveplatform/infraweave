@@ -114,7 +114,7 @@ func TestUnitStartOnboardsThroughTheFrontAndDexByTheIssuersName(t *testing.T) {
 	}
 	ca := filepath.Join(f.r.Directory, dockerservices.PKIDirectory, pki.CA)
 	keys := filepath.Join(f.r.Directory, KeysDirectory)
-	if section.Provider != "dockerservices" || section.PublicURL != front || section.CAFile != ca ||
+	if section.Provider != "local-docker-services" || section.PublicURL != front || section.CAFile != ca ||
 		section.KeyFiles["accountAdmin"] != filepath.Join(keys, "accountAdmin.json") || section.RunSpace != f.r.Owner+"-01JSPACE" {
 		t.Errorf("platform section %+v", section)
 	}

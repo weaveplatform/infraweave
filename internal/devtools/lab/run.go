@@ -45,8 +45,9 @@ type RunSettings struct {
 	// profile placed in the parallel job partitions runs; empty runs them
 	// all.
 	ParallelJobPartition string `mapstructure:"parallel-job-partition"`
-	// Platform runs the suite on another platform than its file names.
-	Platform string `mapstructure:"platform"`
+	// ProvisionedTestInfrastructure stands up another infrastructure than
+	// the capability profile's file names.
+	ProvisionedTestInfrastructure string `mapstructure:"provisioned-test-infrastructure"`
 	// Tags narrows the suite's scenarios with a Cucumber tag expression.
 	Tags string `mapstructure:"tags"`
 	// Features are the feature files, relative to test/acceptance, the run
@@ -58,26 +59,26 @@ type RunSettings struct {
 	// DefaultRunDirectory/<hosting-environment>/<capability-profile>.
 	Directory string `mapstructure:"directory"`
 	// Plan is a plan file whose selection the run keeps: the features it
-	// selects in the suite's partition, and a suite on any platform but
-	// containers only when it lists it.
+	// selects in the suite's partition, and a suite on any infrastructure but
+	// local-testcontainers only when it lists it.
 	Plan string `mapstructure:"plan"`
 	// RecordFeatures writes the run's feature map, features.json, into the
-	// run directory: each feature's coverage apart on platform containers,
+	// run directory: each feature's coverage apart on local-testcontainers,
 	// the whole run's as the suite's entry on any other.
 	RecordFeatures bool `mapstructure:"record-features"`
 	// All runs the native suite with Go's test cache off and its tests
 	// shuffled.
 	All bool `mapstructure:"all"`
-	// Root is the Terraform root the dockerservices and kubecluster
-	// platforms apply; a relative path is relative to the repository, and
-	// empty is dockerservices.DefaultRoot.
+	// Root is the Terraform root the local-docker-services and
+	// local-k3s-cluster infrastructures apply; a relative path is relative
+	// to the repository, and empty is dockerservices.DefaultRoot.
 	Root string `mapstructure:"root"`
-	// Terraform and Docker are the executables the dockerservices and
-	// kubecluster platforms run; empty is terraform and docker on the
-	// PATH.
+	// Terraform and Docker are the executables the local-docker-services
+	// and local-k3s-cluster infrastructures run; empty is terraform and
+	// docker on the PATH.
 	Terraform string `mapstructure:"terraform"`
 	Docker    string `mapstructure:"docker"`
-	// VersionControlProvider is the provider a run on platform vcs
+	// VersionControlProvider is the provider a run on hosted-vcs-providers
 	// reaches, as its @lab: tag's suffix names it.
 	VersionControlProvider string `mapstructure:"version-control-provider"`
 	// Summary is a file, such as $GITHUB_STEP_SUMMARY, the run appends
@@ -85,7 +86,8 @@ type RunSettings struct {
 	Summary string `mapstructure:"summary"`
 }
 
-// services are the dockerservices and kubecluster platforms' settings of
+// services are the local-docker-services and local-k3s-cluster
+// infrastructures' settings of
 // s.
 func (s RunSettings) services() dockerservices.Settings {
 	return dockerservices.Settings{Root: s.Root, Terraform: s.Terraform, Docker: s.Docker}
@@ -107,9 +109,9 @@ type tools struct {
 	// platforms returns the platforms a command run with c in the
 	// repository at root can run a suite on.
 	platforms func(c *Config, root string) *platform.Registry
-	// controls returns the failure controls of the kubecluster platform
+	// controls returns the failure controls of the local-k3s-cluster infrastructure
 	// a command run with c in the repository at root provisions, from
-	// base, which names everything but that platform.
+	// base, which names everything but that infrastructure.
 	controls func(c *Config, root string, base kubecluster.Controls) controller
 	// dir is where the repository is looked for; empty is the working
 	// directory.
@@ -126,16 +128,19 @@ func defaultTools() tools {
 // registry holds every platform infraweave-lab provides.
 func registry(c *Config, root string) *platform.Registry {
 	var r platform.Registry
-	r.Register(capabilityprofile.PlatformContainers, containers.Platform{})
+	r.Register(capabilityprofile.InfrastructureLocalTestcontainers, containers.Platform{})
 	services := dockerservices.New(c.Run.services(), root)
 	services.Deployed = deployed.New(c.Run.services(), root)
-	r.Register(capabilityprofile.PlatformDockerServices, services)
-	r.Register(capabilityprofile.PlatformKubeCluster, kubecluster.New(c.Run.services(), root))
-	r.Register(capabilityprofile.PlatformVCS, vcsplatform.New(vcsplatform.Settings{Services: c.Run.services(), Provider: c.Run.VersionControlProvider}, root, vcsProviders()))
+	r.Register(capabilityprofile.InfrastructureLocalDockerServices, services)
+	r.Register(capabilityprofile.InfrastructureLocalK3sCluster, kubecluster.New(c.Run.services(), root))
+	r.Register(
+		capabilityprofile.InfrastructureHostedVCSProviders,
+		vcsplatform.New(vcsplatform.Settings{Services: c.Run.services(), Provider: c.Run.VersionControlProvider}, root, vcsProviders()),
+	)
 	return &r
 }
 
-// vcsProviders are the providers platform vcs runs the vcs suite
+// vcsProviders are the providers hosted-vcs-providers runs the vcs suite
 // against; a new provider is its package and one line here.
 func vcsProviders() *vcsplatform.Registry {
 	return vcsplatform.MustRegistry(
@@ -153,10 +158,11 @@ func newRun(t tools) *cobra.Command {
 		Short: "Run a capability profile's gherkin feature scenarios or Go packages",
 		Long: "run runs one capability profile of test/lab/hosting-environments, selected by\n" +
 			"--hosting-environment and --capability-profile, and fails unless it passes:\n\n" +
-			"  - a capability profile of gherkin feature scenarios on platform containers runs\n" +
+			"  - a capability profile of gherkin feature scenarios on local-testcontainers runs\n" +
 			"    TestAccFeatures: testcontainers starts what each scenario needs, and the\n" +
 			"    coverage and cucumber.json go to cover/accept;\n" +
-			"  - one on any other platform, its own or --platform's, runs TestE2EFeatures:\n" +
+			"  - one on any other infrastructure, its own or the one the flag below names,\n" +
+			"    runs TestE2EFeatures:\n" +
 			"    the platform provisions a deployment, the scenarios run against its manifest\n" +
 			"    acceptance.json, and the platform removes the deployment and verifies its\n" +
 			"    absence on every exit; the coverage goes to coverage/ in the run directory;\n" +
@@ -168,13 +174,13 @@ func newRun(t tools) *cobra.Command {
 			"parallel job partitions: --parallel-job-partition runs one of them, as each pull\n" +
 			"request job does, and without it the run takes them all in one go test.\n\n" +
 			"--features runs exactly the listed feature files of the placement.\n" +
-			"--plan runs what a plan selects: a capability profile on platform containers runs\n" +
+			"--plan runs what a plan selects: a capability profile on local-testcontainers runs\n" +
 			"the features the plan selects in its partition; any other runs only when the\n" +
 			"plan lists it, over those features or, without any, whole. One with nothing\n" +
 			"selected prints \"nothing selected\" and exits 0; go-acceptance-packages always\n" +
 			"runs. --record-features writes the feature map, features.json, into the run\n" +
-			"directory. On platform containers it gives each feature its own GOCOVERDIR, kept\n" +
-			"below cover/accept for the coverage baseline; on any other platform, whose\n" +
+			"directory. On local-testcontainers it gives each feature its own GOCOVERDIR, kept\n" +
+			"below cover/accept for the coverage baseline; on any other infrastructure, whose\n" +
 			"servers are not the harness's subprocesses, the whole run's coverage is the\n" +
 			"capability profile's entry. --all runs go-acceptance-packages with Go's test\n" +
 			"cache off and its tests shuffled, as make accept ALL=1 and make gate do; gherkin\n" +
@@ -202,11 +208,13 @@ func newRun(t tools) *cobra.Command {
 		_ = cmd.Flags().SetAnnotation(name, plan.SettingKey, []string{"run." + name})
 		cmd.Flags().Lookup(name).Usage = usage
 	}
-	cmd.Flags().String("platform", "", "")
-	setting("platform", "Platform to run the suite on, in place of the one its file names.\n"+platformValues+
-		"Default: the suite's platform.\n"+
-		"When: to run a containers suite's scenarios against Terraform-owned services,\n"+
-		"such as product-feature-acceptance with --platform dockerservices.")
+	cmd.Flags().String("provisioned-test-infrastructure", "", "")
+	setting("provisioned-test-infrastructure", "Provisioned test infrastructure to run the capability profile on, in place of the\n"+
+		"one its file names.\n"+infrastructureValues+
+		"Default: the capability profile's provisioned test infrastructure.\n"+
+		"When: to run a local-testcontainers capability profile's scenarios against\n"+
+		"Terraform-owned services, such as product-feature-acceptance on\n"+
+		"local-docker-services.")
 	cmd.Flags().String("tags", "", "")
 	setting("tags", "Cucumber tag expression that narrows the suite's scenarios: the run takes the\n"+
 		"scenarios that match both the suite's tags and this expression.\n"+
@@ -232,7 +240,7 @@ func newRun(t tools) *cobra.Command {
 		"When: to reproduce the weekly stress run, or a timing failure on a busy host.")
 	cmd.Flags().String("directory", "", "")
 	setting("directory", "Run directory: the platform's records, the deployment manifest, the evidence\n"+
-		"and result.json, and the coverage of a run on any platform but containers.\n"+
+		"and result.json, and the coverage of a run on any infrastructure but local-testcontainers.\n"+
 		"Values: a new or empty directory. One with anything in it is refused, so an\n"+
 		"earlier run is never adopted.\n"+
 		"Default: "+DefaultRunDirectory+"/<hosting-environment>/<capability-profile> in the\n"+
@@ -241,7 +249,7 @@ func newRun(t tools) *cobra.Command {
 		"to keep two runs' records side by side.")
 	cmd.Flags().String("plan", "", "")
 	setting("plan", "Plan file whose selection the run keeps.\n"+
-		"Values: the JSON file infraweave-lab plan printed. A suite on platform containers\n"+
+		"Values: the JSON file infraweave-lab plan printed. A suite on local-testcontainers\n"+
 		"runs the features the plan selects in its partition. Any other suite runs only\n"+
 		"when the plan lists it, over those features or, without any, whole. A suite with\n"+
 		"nothing selected prints \"nothing selected\" and exits 0. A plan that selects\n"+
@@ -250,9 +258,9 @@ func newRun(t tools) *cobra.Command {
 		"Default: none; the suite runs whole.\n"+
 		"When: to run only what a change selects.")
 	cmd.Flags().Bool("record-features", false, "")
-	setting("record-features", "Write features.json, the feature map, into the run directory: on platform\n"+
-		"containers each feature's coverage, from its own GOCOVERDIR below cover/accept;\n"+
-		"on any other platform the whole run's, as the suite's entry.\n"+
+	setting("record-features", "Write features.json, the feature map, into the run directory: on\n"+
+		"local-testcontainers each feature's coverage, from its own GOCOVERDIR below cover/accept;\n"+
+		"on any other infrastructure the whole run's, as the suite's entry.\n"+
 		"Values: true or false. A working tree with uncommitted changes is refused,\n"+
 		"because the map is keyed by the commit.\n"+
 		"Default: false.\n"+
@@ -272,11 +280,11 @@ func newRun(t tools) *cobra.Command {
 		"or fips in --config sets it too.")
 	dockerServicesFlags(cmd)
 	cmd.Flags().String("version-control-provider", "", "")
-	setting("version-control-provider", "Version control provider a run on platform vcs reaches; other platforms\n"+
+	setting("version-control-provider", "Version control provider a run on hosted-vcs-providers reaches; other infrastructures\n"+
 		"ignore it.\n"+
 		"Values: "+strings.Join(vcsProviders().Names(), ", ")+", as each\n"+
 		"provider's @lab: tag names it.\n"+
-		"Default: none; a run on platform vcs fails without it.\n"+
+		"Default: none; a run on hosted-vcs-providers fails without it.\n"+
 		"When: with --capability-profile vcs-provider-integration, once for each\n"+
 		"provider, as vcs-lab.yml's matrix does.")
 	cmd.Flags().String("summary", "", "")
@@ -301,14 +309,22 @@ func (t tools) run(cmd *cobra.Command) error {
 		return fmt.Errorf("%w: %w", ErrRun, err)
 	}
 	o := scenario.Options{
-		Suite: s, ParallelJobPartition: c.Run.ParallelJobPartition, Platform: capabilityprofile.Platform(c.Run.Platform), Tags: c.Run.Tags, Features: c.Run.Features,
-		FIPS: c.FIPS, Stress: c.Run.Stress, Environ: t.environ(), RecordFeatures: c.Run.RecordFeatures, All: c.Run.All,
+		Suite:                s,
+		ParallelJobPartition: c.Run.ParallelJobPartition,
+		Platform:             capabilityprofile.Infrastructure(c.Run.ProvisionedTestInfrastructure),
+		Tags:                 c.Run.Tags,
+		Features:             c.Run.Features,
+		FIPS:                 c.FIPS,
+		Stress:               c.Run.Stress,
+		Environ:              t.environ(),
+		RecordFeatures:       c.Run.RecordFeatures,
+		All:                  c.Run.All,
 	}
 	if o.Platform == "" {
-		o.Platform = s.Platform
+		o.Platform = s.ProvisionedTestInfrastructure
 	}
-	if !slices.Contains(capabilityprofile.Platforms, o.Platform) {
-		return fmt.Errorf("%w: platform %q is not one of %v", ErrRun, o.Platform, capabilityprofile.Platforms)
+	if !slices.Contains(capabilityprofile.Infrastructures, o.Platform) {
+		return fmt.Errorf("%w: provisioned test infrastructure %q is not one of %v", ErrRun, o.Platform, capabilityprofile.Infrastructures)
 	}
 	if c.Run.Plan != "" {
 		if len(c.Run.Features) > 0 {
@@ -441,8 +457,8 @@ func module(file string) string {
 // partition partition when s is placed in them: the feature files to run,
 // nil for the whole suite, or the reason it selects nothing. The native
 // suite always runs, since Go's test cache decides its packages, and so
-// does every suite of a plan that selects everything. A suite on platform
-// containers runs the features the plan selects in its partition below
+// does every suite of a plan that selects everything. A suite on
+// local-testcontainers runs the features the plan selects in its partition below
 // its own features, as the matrix's shards do, and nothing without them.
 // Any other suite runs only when the plan lists it, and then those
 // features too, or the whole suite when there are none: the plan groups
@@ -456,7 +472,7 @@ func planned(pl *plan.Plan, s capabilityprofile.Definition, partition string) ([
 		return nil, ""
 	}
 	listed := slices.ContainsFunc(pl.Suites.Entries, func(e plan.Entry) bool { return e.Name == s.ID() })
-	if s.Platform != capabilityprofile.PlatformContainers && !listed {
+	if s.ProvisionedTestInfrastructure != capabilityprofile.InfrastructureLocalTestcontainers && !listed {
 		if pl.Suites.Reason != "" {
 			return nil, pl.Suites.Reason
 		}
@@ -478,7 +494,7 @@ func planned(pl *plan.Plan, s capabilityprofile.Definition, partition string) ([
 			}
 		}
 	}
-	if len(features) == 0 && s.Platform == capabilityprofile.PlatformContainers {
+	if len(features) == 0 && s.ProvisionedTestInfrastructure == capabilityprofile.InfrastructureLocalTestcontainers {
 		if pl.Features.Reason != "" {
 			return nil, pl.Features.Reason
 		}
@@ -489,7 +505,7 @@ func planned(pl *plan.Plan, s capabilityprofile.Definition, partition string) ([
 
 // runDirectory prepares the run directory: the one --directory names, new
 // or empty, or the default, DefaultRunDirectory/<hosting-environment>/<name>
-// of d, emptied first as a containers run empties cover/accept.
+// of d, emptied first as a local-testcontainers run empties cover/accept.
 func runDirectory(root, named string, d capabilityprofile.Definition) (string, error) {
 	if named == "" {
 		dir := filepath.Join(root, filepath.FromSlash(DefaultRunDirectory), d.HostingEnvironment, d.Name)

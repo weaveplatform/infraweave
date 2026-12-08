@@ -81,8 +81,8 @@ const (
 	sourceBound = 20 * time.Minute
 )
 
-// ErrPlatform is returned for what platform vcs cannot do.
-var ErrPlatform = errors.New("platform vcs")
+// ErrPlatform is returned for what hosted-vcs-providers cannot do.
+var ErrPlatform = errors.New("hosted-vcs-providers")
 
 // Settings are what New builds the platform from: infraweave-lab's
 // run.root, run.terraform, run.docker and run.version-control-provider.
@@ -249,7 +249,7 @@ func (p *Platform) redact(text string) string {
 // provider returns the provider the run reaches, or ErrProvider.
 func (p *Platform) provider() (Provider, error) {
 	if p.Provider == "" {
-		return nil, fmt.Errorf("%w: platform vcs reaches the provider --provider names, and none is named (one of %s)",
+		return nil, fmt.Errorf("%w: hosted-vcs-providers reaches the provider --provider names, and none is named (one of %s)",
 			ErrProvider, strings.Join(p.Registry.Names(), ", "))
 	}
 	return p.Registry.Lookup(p.Provider)

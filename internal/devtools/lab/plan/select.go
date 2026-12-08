@@ -1,6 +1,7 @@
 package plan
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"path"
@@ -130,8 +131,22 @@ func reasons(cs []cause) []string {
 	return out
 }
 
+// ErrUnknownInfrastructure is returned for a capability profile whose
+// provisioned test infrastructure no package of platformsDir provisions.
+var ErrUnknownInfrastructure = errors.New("no package provisions the infrastructure")
+
+// infrastructurePackages names the package under platformsDir that
+// provisions each infrastructure: a change to it reruns what runs on it.
+// The managed cloud platform has none, since a pull request never runs it.
+var infrastructurePackages = map[capabilityprofile.Infrastructure]string{
+	capabilityprofile.InfrastructureLocalTestcontainers: "containers",
+	capabilityprofile.InfrastructureLocalDockerServices: "dockerservices",
+	capabilityprofile.InfrastructureLocalK3sCluster:     "kubecluster",
+	capabilityprofile.InfrastructureHostedVCSProviders:  "vcsplatform",
+}
+
 // choose builds the plan of in.
-func choose(in input) *Plan {
+func choose(in input) (*Plan, error) {
 	p := &Plan{
 		Schema: Schema, Base: in.base, Head: in.head,
 		Features: FeaturesSection{Partitions: []Partition{}}, Suites: Section{Entries: []Entry{}},
@@ -153,17 +168,21 @@ func choose(in input) *Plan {
 		if rule != nil {
 			p.Everything = rule
 			s.everything()
-			return p
+			return p, nil
 		}
 	}
 	s.changes()
-	s.selectFeatures()
+	if err := s.selectFeatures(); err != nil {
+		return nil, err
+	}
 	s.images()
-	s.suites()
+	if err := s.suites(); err != nil {
+		return nil, err
+	}
 	s.fips()
 	s.goJobs()
 	s.emptyReasons()
-	return p
+	return p, nil
 }
 
 // everything fills every section with all its entries and selects FIPS.
@@ -177,7 +196,7 @@ func (s *selected) everything() {
 		s.plan.Features.Reason = "the features could not be read; everything runs"
 	}
 	for _, st := range s.in.catalog.Definitions() {
-		if st.Platform.RunnerLocal() {
+		if st.ProvisionedTestInfrastructure.RunnerLocal() {
 			s.entry(&s.plan.Suites, "suite:", st.ID(), []cause{c})
 		}
 	}
@@ -273,7 +292,7 @@ func (s *selected) linked(links map[string]string, self, text string) []cause {
 // features' test binary is the one package whose recorded reads the plan
 // consults: Go's test cache reruns any other package whose tests read a
 // changed file.
-func (s *selected) selectFeatures() {
+func (s *selected) selectFeatures() error {
 	g, m := s.in.graph, s.in.maps
 	steps := map[string]bool{}
 	for _, f := range m.Features {
@@ -328,39 +347,55 @@ func (s *selected) selectFeatures() {
 			}
 		}
 		cs = append(cs, runner...)
-		cs = append(cs, s.containersPlatform(f)...)
+		local, err := s.onLocalTestcontainers(f)
+		if err != nil {
+			return err
+		}
+		cs = append(cs, local...)
 		if len(cs) > 0 {
 			s.featured[f.path] = true
 			s.featureEntry(f, cs)
 		}
 	}
+	return nil
 }
 
-// containersPlatform is a cause for each changed package the containers
-// platform's package is or links, through each suite on that platform
-// that runs f: the partitions' jobs, which run f's suite, are what select
-// a containers suite.
-func (s *selected) containersPlatform(f feature) []cause {
+// onLocalTestcontainers is a cause for each changed package the local
+// testcontainers infrastructure's package is or links, through each
+// capability profile on that infrastructure that runs f: the partitions'
+// jobs, which run f's profile, are what select a local testcontainers
+// profile.
+func (s *selected) onLocalTestcontainers(f feature) ([]cause, error) {
 	var cs []cause
 	for _, st := range s.in.catalog.Definitions() {
-		if st.Platform != capabilityprofile.PlatformContainers || st.Runs == capabilityprofile.RunsGoPackages {
+		if st.ProvisionedTestInfrastructure != capabilityprofile.InfrastructureLocalTestcontainers || st.Runs == capabilityprofile.RunsGoPackages {
 			continue
 		}
 		if runs, _ := f.runs(st, s.in.catalog.Partitions()); !runs {
 			continue
 		}
-		for _, c := range s.platformCauses(st.Platform) {
+		causes, err := s.infrastructureCauses(st.ProvisionedTestInfrastructure)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range causes {
 			c.text = "suite " + st.ID() + " runs it, and " + c.text
 			cs = append(cs, c)
 		}
 	}
-	return cs
+	return cs, nil
 }
 
-// platformCauses is a cause for each changed package that platform p's
-// package is or links.
-func (s *selected) platformCauses(p capabilityprofile.Platform) []cause {
-	return s.labPackageCauses(string(p), "the platform package ")
+// infrastructureCauses is a cause for each changed package that the
+// package provisioning infrastructure i is or links. An infrastructure
+// without a package fails the plan: an empty list would claim that nothing
+// it runs on changed.
+func (s *selected) infrastructureCauses(i capabilityprofile.Infrastructure) ([]cause, error) {
+	name, ok := infrastructurePackages[i]
+	if !ok {
+		return nil, fmt.Errorf("%w: %q", ErrUnknownInfrastructure, i)
+	}
+	return s.labPackageCauses(name, "the platform package "), nil
 }
 
 // labPackageCauses is a cause for each changed package that the package
@@ -398,17 +433,18 @@ func (s *selected) deployedCauses() []cause {
 // whose servers are not the harness's subprocesses, so its run's coverage
 // has no feature. Every other features suite's features are recorded.
 func RecordsSuite(st capabilityprofile.Definition) bool {
-	return st.Runs != capabilityprofile.RunsGoPackages && st.Platform.RunnerLocal() && st.Platform != capabilityprofile.PlatformContainers
+	return st.Runs != capabilityprofile.RunsGoPackages && st.ProvisionedTestInfrastructure.RunnerLocal() &&
+		st.ProvisionedTestInfrastructure != capabilityprofile.InfrastructureLocalTestcontainers
 }
 
 // suites selects each runner-local suite that runs a selected feature,
 // applies a changed Terraform root or runs on a platform whose package is
 // or links a changed package, and each that records its own entry when
 // the entry covers a changed package or the map has none.
-func (s *selected) suites() {
+func (s *selected) suites() error {
 	p := s.in.catalog.Partitions()
 	for _, st := range s.in.catalog.Definitions() {
-		if !st.Platform.RunnerLocal() {
+		if !st.ProvisionedTestInfrastructure.RunnerLocal() {
 			continue
 		}
 		var cs []cause
@@ -438,8 +474,12 @@ func (s *selected) suites() {
 				}
 			}
 		}
-		if st.Runs != capabilityprofile.RunsGoPackages && st.Platform != capabilityprofile.PlatformContainers {
-			cs = append(cs, s.platformCauses(st.Platform)...)
+		if st.Runs != capabilityprofile.RunsGoPackages && st.ProvisionedTestInfrastructure != capabilityprofile.InfrastructureLocalTestcontainers {
+			causes, err := s.infrastructureCauses(st.ProvisionedTestInfrastructure)
+			if err != nil {
+				return err
+			}
+			cs = append(cs, causes...)
 		}
 		if st.Target == capabilityprofile.TargetDeployed {
 			cs = append(cs, s.deployedCauses()...)
@@ -448,6 +488,7 @@ func (s *selected) suites() {
 			s.entry(&s.plan.Suites, "suite:", st.ID(), cs)
 		}
 	}
+	return nil
 }
 
 // images selects the runner images by their definitions, and the server

@@ -1,5 +1,5 @@
 target: deployed
-provisionedTestInfrastructure: dockerservices
+provisionedTestInfrastructure: local-docker-services
 terraformRoots:
   - test/terraform/dockerservices
 gherkinTagExpression: "@target:deployed"

@@ -1,10 +1,10 @@
-// Package kubecluster is the kubecluster platform: the dockerservices
+// Package kubecluster is the local-k3s-cluster infrastructure: the dockerservices
 // platform with a privileged k3s cluster at the ImageK3s digest beside
 // its services, on the same owned network, publishing its API to a
 // random loopback port. Its suites run TestE2EFeatures against the
 // services and the cluster.
 //
-// New returns the dockerservices platform with a Cluster. Preflight is
+// New returns the local-docker-services infrastructure with a Cluster. Preflight is
 // the services' own, since nothing more on this platform is optional. Up
 // applies the services root with the cluster enabled and, once the
 // services are ready, waits for the cluster: its container's owner
@@ -28,7 +28,7 @@
 // command.Runner; the cluster's API is probed over HTTPS with the
 // identity it exports. Below the run directory the package writes the
 // cluster's exported CA and client identity and the kubeconfig in the pki
-// directory, and after a failure evidence/kubecluster-kubernetes-failure.log.
+// directory, and after a failure evidence/local-k3s-cluster-kubernetes-failure.log.
 // Controls writes controls.json in its directory and each owner's
 // deployment, manifest and foreign-manifest.json below it.
 //

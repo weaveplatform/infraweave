@@ -73,13 +73,13 @@ func newRun(t *testing.T, pv vcsplatform.Provider, store *vcsplatformtest.Store)
 	r.lab = scenario.Lab{Commands: r.cmds, Go: "go", Git: "git", Out: r.out, Progress: evidence.NewProgress(r.out, &evidence.Redactor{})}
 	r.o = scenario.Options{
 		Suite: capabilityprofile.Definition{
-			Name:               "vcs",
-			Target:             capabilityprofile.TargetProcess,
-			Platform:           capabilityprofile.PlatformVCS,
-			GherkinPlacement:   "vcs-lab",
-			GherkinFeaturePath: "features",
+			Name:                          "vcs",
+			Target:                        capabilityprofile.TargetProcess,
+			ProvisionedTestInfrastructure: capabilityprofile.InfrastructureHostedVCSProviders,
+			GherkinPlacement:              "vcs-lab",
+			GherkinFeaturePath:            "features",
 		},
-		Platform:  capabilityprofile.PlatformVCS,
+		Platform:  capabilityprofile.InfrastructureHostedVCSProviders,
 		Root:      repo,
 		Directory: t.TempDir(),
 	}
@@ -378,7 +378,7 @@ func TestUnitDownResumesFromTheRunsJournals(t *testing.T) {
 	if pc, ok := c.Phases["sources"]; !ok || !pc.Passed || len(c.Phases) != 1 {
 		t.Errorf("the phases' cleanup %+v", c.Phases)
 	}
-	run := platform.Run{Suite: r.o.Suite, Platform: capabilityprofile.PlatformVCS, Directory: r.o.Directory}
+	run := platform.Run{Suite: r.o.Suite, Platform: capabilityprofile.InfrastructureHostedVCSProviders, Directory: r.o.Directory}
 	r.p.Registry = vcsplatform.MustRegistry(newBridged())
 	if _, err := r.p.Down(t.Context(), run); !errors.Is(err, vcsplatform.ErrProvider) {
 		t.Errorf("a journal of a provider the registry lacks = %v", err)

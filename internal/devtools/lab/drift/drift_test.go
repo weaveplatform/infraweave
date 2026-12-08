@@ -44,9 +44,9 @@ func write(t *testing.T, file, content string) {
 func catalog() (*capabilityprofile.Catalog, error) {
 	return capabilityprofile.Parse(fstest.MapFS{
 		"partitions.yaml": {Data: []byte("labs:\n  - name: kube\n    tags: [\"@kube\"]\npullRequest:\n  - name: core\n    tags: [\"@postgres\"]\nfallback: core\n")},
-		"local-machine/core.yaml": {Data: []byte("target: process\nprovisionedTestInfrastructure: containers\n" +
+		"local-machine/core.yaml": {Data: []byte("target: process\nprovisionedTestInfrastructure: local-testcontainers\n" +
 			"gherkinPlacement: parallel-job-partitions\ngherkinFeaturePath: features\n")},
-		"local-machine/kube.yaml": {Data: []byte("target: process\nprovisionedTestInfrastructure: kubecluster\n" +
+		"local-machine/kube.yaml": {Data: []byte("target: process\nprovisionedTestInfrastructure: local-k3s-cluster\n" +
 			"gherkinPlacement: kube\ngherkinFeaturePath: features\n")},
 	})
 }

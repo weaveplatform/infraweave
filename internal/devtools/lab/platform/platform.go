@@ -17,7 +17,7 @@ type Run struct {
 	Suite capabilityprofile.Definition
 	// Platform is where the run's scenarios run: the suite's platform, or
 	// the one the run names instead.
-	Platform capabilityprofile.Platform
+	Platform capabilityprofile.Infrastructure
 	// Directory is the run directory, absolute; the platform keeps its
 	// journal, state and evidence there.
 	Directory string
@@ -66,30 +66,30 @@ var ErrUnregistered = errors.New("the platform is not available to infraweave-la
 
 // Registry holds the platforms infraweave-lab can run a suite on.
 type Registry struct {
-	platforms map[capabilityprofile.Platform]Platform
+	platforms map[capabilityprofile.Infrastructure]Platform
 }
 
 // Register makes p the platform called name, replacing any before it.
-func (r *Registry) Register(name capabilityprofile.Platform, p Platform) {
+func (r *Registry) Register(name capabilityprofile.Infrastructure, p Platform) {
 	if r.platforms == nil {
-		r.platforms = map[capabilityprofile.Platform]Platform{}
+		r.platforms = map[capabilityprofile.Infrastructure]Platform{}
 	}
 	r.platforms[name] = p
 }
 
 // Lookup returns the platform called name, or ErrUnregistered naming the
 // platforms there are.
-func (r *Registry) Lookup(name capabilityprofile.Platform) (Platform, error) {
+func (r *Registry) Lookup(name capabilityprofile.Infrastructure) (Platform, error) {
 	if p, ok := r.platforms[name]; ok {
 		return p, nil
 	}
 	return nil, fmt.Errorf("%w: %s (available: %v)", ErrUnregistered, name, r.Names())
 }
 
-// Names are the registered platforms, in the order of capabilityprofile.Platforms.
-func (r *Registry) Names() []capabilityprofile.Platform {
-	var out []capabilityprofile.Platform
-	for _, name := range capabilityprofile.Platforms {
+// Names are the registered platforms, in the order of capabilityprofile.Infrastructures.
+func (r *Registry) Names() []capabilityprofile.Infrastructure {
+	var out []capabilityprofile.Infrastructure
+	for _, name := range capabilityprofile.Infrastructures {
 		if _, ok := r.platforms[name]; ok {
 			out = append(out, name)
 		}

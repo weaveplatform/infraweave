@@ -283,13 +283,13 @@ type Run struct {
 
 // Features runs the features of the suite's settings with godog on the
 // process target, each scenario with the steps areas register. It serves
-// platform containers alone: with deployment.EnvManifest set it fails
+// local-testcontainers alone: with deployment.EnvManifest set it fails
 // before any scenario starts, because a run against a deployment goes
 // through E2EFeatures.
 func Features(t *testing.T, areas []func(*godog.ScenarioContext, *World)) {
 	t.Helper()
 	if os.Getenv(deployment.EnvManifest) != "" {
-		t.Fatalf("%s is set: TestAccFeatures serves platform containers, and a run against a deployment manifest goes through TestE2EFeatures",
+		t.Fatalf("%s is set: TestAccFeatures serves local-testcontainers, and a run against a deployment manifest goes through TestE2EFeatures",
 			deployment.EnvManifest)
 	}
 	RunFeatures(t, areas, Run{Partition: os.Getenv(EnvPartition), Tags: os.Getenv(EnvTags)})

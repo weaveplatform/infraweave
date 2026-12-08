@@ -62,7 +62,7 @@ type Record struct {
 // Controls proves a local cluster's ownership and readiness failure
 // controls on two deployments of their own.
 type Controls struct {
-	// Platform is the kubecluster platform and Cluster its cluster.
+	// Platform is the local-k3s-cluster infrastructure and Cluster its cluster.
 	Platform *dockerservices.Platform
 	Cluster  *Cluster
 	// Suite is the kubecluster suite both owners deploy.

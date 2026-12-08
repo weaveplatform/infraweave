@@ -240,7 +240,11 @@ func (f *fixture) platformOf(t *testing.T, cmds *Commands, tun *Tunnels, env map
 
 func vcsSuite(optional []string) capabilityprofile.Definition {
 	return capabilityprofile.Definition{
-		Name: "vcs", Target: capabilityprofile.TargetProcess, Platform: capabilityprofile.PlatformVCS, GherkinPlacement: "vcs-lab", GherkinFeaturePath: "features",
+		Name:                            "vcs",
+		Target:                          capabilityprofile.TargetProcess,
+		ProvisionedTestInfrastructure:   capabilityprofile.InfrastructureHostedVCSProviders,
+		GherkinPlacement:                "vcs-lab",
+		GherkinFeaturePath:              "features",
 		OptionalVersionControlProviders: optional,
 	}
 }
@@ -251,7 +255,13 @@ func (c Contract) lab(cmds *Commands) scenario.Lab {
 
 func (c Contract) options(t *testing.T, repo string, optional []string) scenario.Options {
 	t.Helper()
-	return scenario.Options{Suite: vcsSuite(optional), Platform: capabilityprofile.PlatformVCS, Root: repo, Directory: t.TempDir(), Environ: []string{"HOME=/home/lab"}}
+	return scenario.Options{
+		Suite:     vcsSuite(optional),
+		Platform:  capabilityprofile.InfrastructureHostedVCSProviders,
+		Root:      repo,
+		Directory: t.TempDir(),
+		Environ:   []string{"HOME=/home/lab"},
+	}
 }
 
 func (c Contract) optional(t *testing.T) {
@@ -560,7 +570,7 @@ func (c Contract) downAgain(t *testing.T, f *fixture, cmds *Commands, repo, dir 
 	t.Helper()
 	other, _ := f.platformOf(t, cmds, &Tunnels{Events: f.events}, f.env)
 	other.Repository = repo
-	again, err := other.Down(t.Context(), platform.Run{Suite: vcsSuite(nil), Platform: capabilityprofile.PlatformVCS, Directory: dir})
+	again, err := other.Down(t.Context(), platform.Run{Suite: vcsSuite(nil), Platform: capabilityprofile.InfrastructureHostedVCSProviders, Directory: dir})
 	if err != nil || !again.Passed {
 		t.Fatalf("a second down = %+v, %v", again, err)
 	}
@@ -602,7 +612,7 @@ func (c Contract) interrupted(t *testing.T) {
 	p.RunPhase = func(ctx context.Context, _ scenario.Lab, _ platform.Platform, _ scenario.Options) (journal.Result, error) {
 		other, _ := f.platformOf(t, cmds, &Tunnels{Events: f.events}, f.env)
 		other.Repository = p.Repository
-		resumed, resumeErr = other.Down(ctx, platform.Run{Suite: vcsSuite(nil), Platform: capabilityprofile.PlatformVCS, Directory: o.Directory})
+		resumed, resumeErr = other.Down(ctx, platform.Run{Suite: vcsSuite(nil), Platform: capabilityprofile.InfrastructureHostedVCSProviders, Directory: o.Directory})
 		return journal.Result{}, errContract
 	}
 	result, err := p.RunSuite(t.Context(), c.lab(cmds), o)

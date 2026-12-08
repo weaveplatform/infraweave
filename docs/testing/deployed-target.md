@@ -5,7 +5,7 @@
 That the server image a release ships behaves as the process target does,
 reached only through its public paths. The `deployed` suite runs the
 `@target:deployed` features against a server container from the pull
-request's server image, on the `dockerservices` platform, at no cloud
+request's server image, on `local-docker-services`, at no cloud
 cost.
 
 **Kind.** `TestE2E`, on the runner: `TestE2EFeatures` runs the feature
@@ -20,7 +20,7 @@ no tests.
 
 | Where | What runs |
 |---|---|
-| Pull request | the `deployed` suite when `infraweave-lab plan` selects it: a package its map entry covers, a `@target:deployed` feature, the suite file, the `dockerservices` root, the `dockerservices` platform or `internal/devtools/lab/deployed` changes, or the plan selects the server image (its definition, the server binary or a package the binary links) |
+| Pull request | the `deployed` suite when `infraweave-lab plan` selects it: a package its map entry covers, a `@target:deployed` feature, the suite file, the `dockerservices` root, the `dockerservices` package or `internal/devtools/lab/deployed` changes, or the plan selects the server image (its definition, the server binary or a package the binary links) |
 | Push to `main`, nightly, weekly | nothing |
 
 ## Platform and prerequisites

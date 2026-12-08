@@ -33,20 +33,23 @@ func (named) Down(context.Context, platform.Run) (journal.Cleanup, error) {
 
 func TestUnitRegistryLooksUpWhatWasRegistered(t *testing.T) {
 	var r platform.Registry
-	if _, err := r.Lookup(capabilityprofile.PlatformContainers); !errors.Is(err, platform.ErrUnregistered) {
+	if _, err := r.Lookup(capabilityprofile.InfrastructureLocalTestcontainers); !errors.Is(err, platform.ErrUnregistered) {
 		t.Errorf("an empty registry: %v", err)
 	}
-	r.Register(capabilityprofile.PlatformKubeCluster, named("cluster"))
-	r.Register(capabilityprofile.PlatformContainers, named("old"))
-	r.Register(capabilityprofile.PlatformContainers, named("containers"))
-	if p, err := r.Lookup(capabilityprofile.PlatformContainers); err != nil || p != named("containers") {
+	r.Register(capabilityprofile.InfrastructureLocalK3sCluster, named("cluster"))
+	r.Register(capabilityprofile.InfrastructureLocalTestcontainers, named("old"))
+	r.Register(capabilityprofile.InfrastructureLocalTestcontainers, named("containers"))
+	if p, err := r.Lookup(capabilityprofile.InfrastructureLocalTestcontainers); err != nil || p != named("containers") {
 		t.Errorf("containers = %v, %v; want the later registration", p, err)
 	}
-	if got := r.Names(); !slices.Equal(got, []capabilityprofile.Platform{capabilityprofile.PlatformContainers, capabilityprofile.PlatformKubeCluster}) {
+	if got := r.Names(); !slices.Equal(
+		got,
+		[]capabilityprofile.Infrastructure{capabilityprofile.InfrastructureLocalTestcontainers, capabilityprofile.InfrastructureLocalK3sCluster},
+	) {
 		t.Errorf("Names = %v", got)
 	}
-	_, err := r.Lookup(capabilityprofile.PlatformAWS)
-	if !errors.Is(err, platform.ErrUnregistered) || !strings.Contains(err.Error(), "aws (available: [containers kubecluster])") {
+	_, err := r.Lookup(capabilityprofile.InfrastructureManagedCloudPlatform)
+	if !errors.Is(err, platform.ErrUnregistered) || !strings.Contains(err.Error(), "managed-cloud-platform (available: [local-testcontainers local-k3s-cluster])") {
 		t.Errorf("an unregistered platform: %v", err)
 	}
 }

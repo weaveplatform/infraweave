@@ -26,8 +26,8 @@ var enumerated = map[string][]string{
 	"scheme":              {password.PBKDF2, password.Bcrypt},
 	"hosting-environment": capabilityprofile.HostingEnvironments,
 	"platform": func() []string {
-		values := make([]string, 0, len(capabilityprofile.Platforms))
-		for _, p := range capabilityprofile.Platforms {
+		values := make([]string, 0, len(capabilityprofile.Infrastructures))
+		for _, p := range capabilityprofile.Infrastructures {
 			values = append(values, string(p))
 		}
 		return values

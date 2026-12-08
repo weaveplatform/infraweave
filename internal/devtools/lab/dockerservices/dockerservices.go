@@ -98,7 +98,7 @@ type Platform struct {
 	ReadyBound time.Duration
 	// Poll is the interval between readiness probes; zero is Poll.
 	Poll time.Duration
-	// Cluster, when set, makes this the kubecluster platform: the root
+	// Cluster, when set, makes this the local-k3s-cluster infrastructure: the root
 	// applies the k3s cluster beside the services, and Cluster waits for
 	// it and diagnoses it.
 	Cluster Cluster
@@ -118,7 +118,7 @@ type Platform struct {
 
 var _ platform.Platform = (*Platform)(nil)
 
-// Cluster is what the kubecluster platform adds to the services: the k3s
+// Cluster is what the local-k3s-cluster infrastructure adds to the services: the k3s
 // cluster the root applies beside them.
 type Cluster interface {
 	// Ready waits for the cluster of the services s Up applied for r.
@@ -159,14 +159,14 @@ type Deployed interface {
 
 // Name is the platform this is: kubecluster with a Cluster, vcs with a
 // VCS, else dockerservices.
-func (p *Platform) Name() capabilityprofile.Platform {
+func (p *Platform) Name() capabilityprofile.Infrastructure {
 	switch {
 	case p.Cluster != nil:
-		return capabilityprofile.PlatformKubeCluster
+		return capabilityprofile.InfrastructureLocalK3sCluster
 	case p.VCS != nil:
-		return capabilityprofile.PlatformVCS
+		return capabilityprofile.InfrastructureHostedVCSProviders
 	}
-	return capabilityprofile.PlatformDockerServices
+	return capabilityprofile.InfrastructureLocalDockerServices
 }
 
 // New returns the platform of s for the repository at repo.
@@ -281,10 +281,10 @@ func (p *Platform) Preflight(ctx context.Context, r platform.Run) (platform.Prer
 	// The vcs section names the one provider the run reaches, so whether
 	// an optional provider runs is decided where the section is prepared.
 	if len(r.Suite.OptionalVersionControlProviders) > 0 && p.VCS == nil {
-		return platform.Prerequisites{}, fmt.Errorf("%w: suite %s declares optional providers %v, and nothing on platform %s is optional",
+		return platform.Prerequisites{}, fmt.Errorf("%w: suite %s declares optional providers %v, and nothing on %s is optional",
 			ErrPrerequisite, r.Suite.ID(), r.Suite.OptionalVersionControlProviders, p.Name())
 	}
-	if p.deploys(r) && (p.Deployed == nil || p.Name() != capabilityprofile.PlatformDockerServices) {
+	if p.deploys(r) && (p.Deployed == nil || p.Name() != capabilityprofile.InfrastructureLocalDockerServices) {
 		return platform.Prerequisites{}, fmt.Errorf("%w: suite %s targets a deployed server, which platform %s does not deploy",
 			ErrPrerequisite, r.Suite.ID(), p.Name())
 	}
@@ -505,7 +505,7 @@ func (p *Platform) Attach(_ context.Context, j journal.Deployment) (deployment.M
 
 // Manifest is the deployment manifest of the services s, which the
 // platform on applied: its services and, on kubecluster, its cluster.
-func Manifest(s Services, on capabilityprofile.Platform) deployment.Manifest {
+func Manifest(s Services, on capabilityprofile.Infrastructure) deployment.Manifest {
 	return deployment.Manifest{
 		Schema: deployment.Schema, Owner: s.Owner, Suite: s.Suite, DeployedOn: on,
 		Services:   &deployment.Services{Postgres: s.Postgres, ObjectStore: s.ObjectStore, Gitea: s.Gitea, Dex: s.Dex},

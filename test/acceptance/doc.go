@@ -40,7 +40,7 @@
 // its capability profile names; without the manifest or a Docker daemon it
 // fails rather than skips. TestAccFeatures refuses the manifest, before
 // any scenario starts. infraweave-lab's run command runs TestAccFeatures for a
-// capability profile on platform containers and TestE2EFeatures for every other. On a deployed target the @target:deployed scenarios run
+// capability profile on local-testcontainers and TestE2EFeatures for every other. On a deployed target the @target:deployed scenarios run
 // against one server at its public URL; a selected scenario that uses a
 // process-only step is refused, naming the step, before any starts.
 // TestUnitDeployedFeaturesUseNoProcessOnlyStep holds every

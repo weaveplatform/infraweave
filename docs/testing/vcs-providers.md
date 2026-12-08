@@ -45,7 +45,7 @@ which creates two private repositories named
 `infraweave-lab-<Unix time>-<run>` and `…-other`, and `seed.sh` pushes one
 fixed history to each. Each run of the `vcs` suite, one per provider,
 runs its three features in order, `sources`, `webhooks`, then `feedback`,
-each on a fresh `dockerservices` deployment of its own: the features
+each on a fresh `local-docker-services` deployment of its own: the features
 share one webhook listener, and the source-history checks must finish
 before a webhook scenario changes `main`.
 
@@ -89,7 +89,7 @@ one.
 ## System under test
 
 Servers A and B from the build, as the process target, on the run's
-`dockerservices` deployment, reached by the real provider through the
+`local-docker-services` deployment, reached by the real provider through the
 webhook path. `TestE2EFeatures` runs the provider's `@vcs-lab`
 scenarios, which create everything in the run space; on this process
 target `{space}` is the top space.

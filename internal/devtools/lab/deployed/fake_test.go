@@ -173,7 +173,7 @@ func (p *process) Wait() error                                  { <-p.done; retu
 func (p *process) Terminate(time.Duration, time.Duration) error { return nil }
 
 // fixture is a deployed server on a fake host, with the run directory
-// and its PKI that the dockerservices platform writes before Prepare, and
+// and its PKI that the local-docker-services infrastructure writes before Prepare, and
 // fakes of the bucket and of onboarding that record what they were given.
 type fixture struct {
 	h        *host
@@ -215,7 +215,7 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	f.r = platform.Run{
-		Suite: s, Platform: capabilityprofile.PlatformDockerServices, Directory: dir, Owner: journal.NewOwner(),
+		Suite: s, Platform: capabilityprofile.InfrastructureLocalDockerServices, Directory: dir, Owner: journal.NewOwner(),
 		Progress: evidence.NewProgress(f.progress, &evidence.Redactor{}),
 	}
 	f.s = New(dockerservices.Settings{Docker: "docker"}, "/repo")

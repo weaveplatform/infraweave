@@ -46,7 +46,7 @@ type Manifest struct {
 	// DeployedOn is the platform that deployed the manifest, whose
 	// sections it carries; empty is the suite's platform. Its key differs
 	// from the managed cloud section's, platform.
-	DeployedOn capabilityprofile.Platform `json:"deployedOn,omitempty"`
+	DeployedOn capabilityprofile.Infrastructure `json:"deployedOn,omitempty"`
 	// Services are the Terraform-owned PostgreSQL, object store and TLS
 	// Gitea on the runner's Docker.
 	Services *Services `json:"services,omitempty"`
@@ -191,15 +191,15 @@ func sectionError(section, problem string) error {
 // sections are the sections a suite on platform deploys. A containers
 // suite starts its own dependencies unless a lab run hands it the Docker
 // services.
-func sections(platform capabilityprofile.Platform) []string {
+func sections(platform capabilityprofile.Infrastructure) []string {
 	switch platform {
-	case capabilityprofile.PlatformContainers, capabilityprofile.PlatformDockerServices:
+	case capabilityprofile.InfrastructureLocalTestcontainers, capabilityprofile.InfrastructureLocalDockerServices:
 		return []string{sectionServices}
-	case capabilityprofile.PlatformKubeCluster:
+	case capabilityprofile.InfrastructureLocalK3sCluster:
 		return []string{sectionServices, sectionKubernetes}
-	case capabilityprofile.PlatformVCS:
+	case capabilityprofile.InfrastructureHostedVCSProviders:
 		return []string{sectionServices, sectionVCS}
-	case capabilityprofile.PlatformAWS, capabilityprofile.PlatformAzure, capabilityprofile.PlatformGCP:
+	case capabilityprofile.InfrastructureManagedCloudPlatform:
 	}
 	return []string{sectionServices, sectionWorkers, sectionPlatform}
 }
@@ -242,15 +242,15 @@ func Decode(data []byte) (*Manifest, error) {
 	if err != nil {
 		return nil, sectionError("envelope", "suite is not a capability profile of the catalog")
 	}
-	deployedBy := s.Platform
+	deployedBy := s.ProvisionedTestInfrastructure
 	if raw, present := keys["deployedOn"]; present {
-		if strict(raw, &d.DeployedOn) != nil || !slices.Contains(capabilityprofile.Platforms, d.DeployedOn) {
+		if strict(raw, &d.DeployedOn) != nil || !slices.Contains(capabilityprofile.Infrastructures, d.DeployedOn) {
 			return nil, sectionError("envelope", "deployedOn is not a platform")
 		}
 		deployedBy = d.DeployedOn
 	}
 	deployed := sections(deployedBy)
-	if s.Target == capabilityprofile.TargetDeployed && deployedBy == capabilityprofile.PlatformDockerServices {
+	if s.Target == capabilityprofile.TargetDeployed && deployedBy == capabilityprofile.InfrastructureLocalDockerServices {
 		deployed = append(deployed, sectionPlatform)
 	}
 	targets := map[string]any{
@@ -299,7 +299,7 @@ func (d *Manifest) validate(section string, s capabilityprofile.Definition) erro
 		// local machine the provisioned test infrastructure does.
 		provider := s.HostingEnvironment
 		if provider == capabilityprofile.HostingEnvironmentLocalMachine {
-			provider = string(s.Platform)
+			provider = string(s.ProvisionedTestInfrastructure)
 		}
 		return d.validatePlatform(provider)
 	case sectionVCS:
