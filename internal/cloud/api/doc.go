@@ -6,7 +6,8 @@
 // naming the IdentityProvider of its pool; AWSVariables, the names of the
 // computed AWS credential variables; and the names of the computed Azure
 // ones, ARMClientID to ARMOIDCToken, with OIDCTokenPath, where a run's
-// container reads its OIDC federation token.
+// container reads its OIDC federation token; and GCPAccessToken, with
+// GCPVariables, the computed Google Cloud access token variable.
 //
 // # Input and output
 //

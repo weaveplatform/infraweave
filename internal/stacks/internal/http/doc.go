@@ -19,7 +19,8 @@
 // once for a whole page, without those whose integration lives in a space
 // the caller may not read, and empty until one is bound, the computed
 // cloud credential variables the stacksapi.StackCredentials
-// BindCredentials binds names, listed in its runtimeConfig as computed
+// BindCredentials binds names, with the Google Cloud integration it
+// answers in the stack's integrations, listed in its runtimeConfig as computed
 // write-only elements unless a stored variable of the same name replaces
 // one, and each input a reference of its dependencies maps, listed there
 // as a computed element whose stackDependency is its source unless an

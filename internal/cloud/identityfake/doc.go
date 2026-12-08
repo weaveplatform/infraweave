@@ -28,7 +28,10 @@
 // /gcp/.well-known/openid-configuration and /gcp/jwks, and GET
 // /computeMetadata/v1/instance/service-accounts/default/identity with an
 // audience and Metadata-Flavor: Google, answering 403 without the header
-// and the token as text. Azure's issuer is the fake's URL followed by
+// and the token as text, and GET
+// /computeMetadata/v1/instance/service-accounts/default/token, answering
+// the default service account's access token, the one AccessToken names,
+// as JSON, and recording the scopes asked for as the call's audience. Azure's issuer is the fake's URL followed by
 // /azure/{AzureTenant}/v2.0, and Google's by /gcp.
 //
 // # Dependencies

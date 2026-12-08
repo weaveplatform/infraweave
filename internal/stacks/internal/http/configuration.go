@@ -67,6 +67,10 @@ func (unbound) CredentialVariables(context.Context, kernel.AccountID, []kernel.U
 	return map[kernel.ULID][]string{}, nil
 }
 
+func (unbound) GCPIntegrations(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]stacksapi.GCPIntegration, error) {
+	return map[kernel.ULID]stacksapi.GCPIntegration{}, nil
+}
+
 func (unbound) Schedules(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID][]stacksapi.Schedule, error) {
 	return map[kernel.ULID][]stacksapi.Schedule{}, nil
 }
@@ -204,20 +208,29 @@ func scheduleViews(v *api.Stack, slug string, ss []stacksapi.Schedule) error {
 // a stack with the drift detection configuration d: awsV2 its AWS
 // attachments, aws, azure, slack and webhooks empty, as no domain keeps
 // them.
-func integrationsView(aws []api.StackAwsIntegrationAttachment, d stacksapi.DriftDetection) *api.StackIntegrations {
-	var next *int32
-	if d.NextFire != nil {
-		next = new(unix(d.NextFire.Unix()))
-	}
-	return &api.StackIntegrations{
+func integrationsView(aws []api.StackAwsIntegrationAttachment, d *stacksapi.DriftDetection, gcp *stacksapi.GCPIntegration) *api.StackIntegrations {
+	v := &api.StackIntegrations{
 		AwsV2: aws, Azure: []api.StackAzureIntegrationAttachment{},
+		Gcp:      api.StackIntegrationGcp{TokenScopes: []string{}},
 		Slack:    api.StackIntegrationSlack{ChannelNames: []string{}},
 		Webhooks: []api.WebhooksIntegration{},
-		DriftDetection: &api.DriftDetectionIntegration{
+	}
+	if gcp != nil {
+		v.Gcp = api.StackIntegrationGcp{
+			Activated: true, ServiceAccountEmail: new(gcp.ServiceAccountEmail), TokenScopes: slices.Clone(gcp.TokenScopes),
+		}
+	}
+	if d != nil {
+		var next *int32
+		if d.NextFire != nil {
+			next = new(unix(d.NextFire.Unix()))
+		}
+		v.DriftDetection = &api.DriftDetectionIntegration{
 			Schedule: slices.Clone(d.Cron), Timezone: d.Timezone, Reconcile: d.Reconcile,
 			IgnoreState: d.IgnoreState, NextSchedule: next,
-		},
+		}
 	}
+	return v
 }
 
 // contextView is a context attachment as the API answers it.
@@ -348,4 +361,27 @@ func runtimeViews(es []stacksapi.ConfigElementWithSource) []api.ConfigElementWit
 		out = append(out, v)
 	}
 	return out
+}
+
+// stackIntegrations are the integrations of the stack id as its view
+// answers them, given its AWS attachments, the page's drift detections
+// and Google Cloud integrations; none when the stack has neither of the
+// last two.
+func stackIntegrations(aws []api.StackAwsIntegrationAttachment, detections map[kernel.ULID]stacksapi.DriftDetection,
+	gcp map[kernel.ULID]stacksapi.GCPIntegration, id kernel.ULID,
+) *api.StackIntegrations {
+	d, detects := detections[id]
+	g, integrated := gcp[id]
+	if !detects && !integrated {
+		return nil
+	}
+	return integrationsView(aws, optional(d, detects), optional(g, integrated))
+}
+
+// optional is &v when ok, nil otherwise.
+func optional[T any](v T, ok bool) *T {
+	if !ok {
+		return nil
+	}
+	return &v
 }

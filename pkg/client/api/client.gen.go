@@ -10138,6 +10138,29 @@ type StackIntegrationAwsCreateRequest struct {
 	RoleArn string `json:"roleArn"`
 }
 
+// StackIntegrationGcp Google Cloud integration - with that set up, a Stack gets its dedicated
+// Google Cloud service account and each run and task receives a temporary
+// access token for it.
+type StackIntegrationGcp struct {
+	// Activated Is this integration activated. If not, serviceAccountEmail is null and
+	// tokenScopes is empty.
+	Activated bool `json:"activated"`
+
+	// ServiceAccountEmail Email of the Google Cloud service account created for this stack. Runs
+	// and tasks receive a temporary access token for this account.
+	ServiceAccountEmail *string `json:"serviceAccountEmail,omitempty"`
+
+	// TokenScopes The scopes of each run's access token for the service account. It is
+	// empty when the integration is not activated.
+	TokenScopes []string `json:"tokenScopes"`
+}
+
+// StackIntegrationGcpCreateRequest The arguments of stackIntegrationGcpCreate not carried in the path.
+type StackIntegrationGcpCreateRequest struct {
+	// TokenScopes The OAuth scopes each run's access token for the stack's service account carries: at least one, each an https://www.googleapis.com/auth/ URL, none empty or repeated.
+	TokenScopes []string `json:"tokenScopes"`
+}
+
 // StackIntegrationSlack Slack integration - with that set up, a Stack or Module can send notifications
 // about various events to a number of Slack channels.
 type StackIntegrationSlack struct {
@@ -10164,6 +10187,11 @@ type StackIntegrations struct {
 
 	// DriftDetection DriftDetectionIntegration describes a Stack's drift detection configuration.
 	DriftDetection *DriftDetectionIntegration `json:"driftDetection,omitempty"`
+
+	// Gcp Google Cloud integration - with that set up, a Stack gets its dedicated
+	// Google Cloud service account and each run and task receives a temporary
+	// access token for it.
+	Gcp StackIntegrationGcp `json:"gcp"`
 
 	// Slack Slack integration - with that set up, a Stack or Module can send notifications
 	// about various events to a number of Slack channels.
@@ -14256,6 +14284,11 @@ type StackIntegrationDriftDetectionCreateJSONRequestBody = DriftDetectionIntegra
 
 // StackIntegrationDriftDetectionUpdateJSONRequestBody defines body for StackIntegrationDriftDetectionUpdate for application/json ContentType.
 type StackIntegrationDriftDetectionUpdateJSONRequestBody = DriftDetectionIntegrationInput
+
+// StackIntegrationGcpCreateJSONRequestBody defines body for StackIntegrationGcpCreate for application/json ContentType.
+//
+// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+type StackIntegrationGcpCreateJSONRequestBody = StackIntegrationGcpCreateRequest
 
 // UploadLocalWorkspaceJSONRequestBody defines body for UploadLocalWorkspace for application/json ContentType.
 type UploadLocalWorkspaceJSONRequestBody = LocalWorkspaceUploadRequest
@@ -20519,6 +20552,37 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /stacks/{stackId}/entity (the `StackEntity` operationId).
 	StackEntity(ctx context.Context, stackId string, params *StackEntityParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StackIntegrationGcpDelete Delete the stack's Google Cloud service account
+	//
+	// Deletes the stack's Google Cloud integration: the service account the installation created for the stack, then the integration, answering it inactive. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
+	//
+	// Corresponds with DELETE /stacks/{stackId}/gcp-service-account (the `StackIntegrationGcpDelete` operationId).
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	StackIntegrationGcpDelete(ctx context.Context, stackId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StackIntegrationGcpCreateWithBody Create the stack's Google Cloud service account
+	//
+	// Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting it again keeps the service account and replaces the scopes. The customer grants the account roles in their own projects. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /stacks/{stackId}/gcp-service-account (the `StackIntegrationGcpCreate` operationId).
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	StackIntegrationGcpCreateWithBody(ctx context.Context, stackId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StackIntegrationGcpCreate Create the stack's Google Cloud service account
+	//
+	// Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting it again keeps the service account and replaces the scopes. The customer grants the account roles in their own projects. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /stacks/{stackId}/gcp-service-account (the `StackIntegrationGcpCreate` operationId).
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	StackIntegrationGcpCreate(ctx context.Context, stackId string, body StackIntegrationGcpCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UploadLocalWorkspaceWithBody Upload Local Workspace
 	//
@@ -31121,6 +31185,64 @@ func (c *Client) StackEnable(ctx context.Context, stackId string, params *StackE
 // Corresponds with GET /stacks/{stackId}/entity (the `StackEntity` operationId).
 func (c *Client) StackEntity(ctx context.Context, stackId string, params *StackEntityParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewStackEntityRequest(c.Server, stackId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StackIntegrationGcpDelete Delete the stack's Google Cloud service account
+//
+// Deletes the stack's Google Cloud integration: the service account the installation created for the stack, then the integration, answering it inactive. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
+//
+// Corresponds with DELETE /stacks/{stackId}/gcp-service-account (the `StackIntegrationGcpDelete` operationId).
+// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+func (c *Client) StackIntegrationGcpDelete(ctx context.Context, stackId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStackIntegrationGcpDeleteRequest(c.Server, stackId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StackIntegrationGcpCreateWithBody Create the stack's Google Cloud service account
+//
+// Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting it again keeps the service account and replaces the scopes. The customer grants the account roles in their own projects. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /stacks/{stackId}/gcp-service-account (the `StackIntegrationGcpCreate` operationId).
+// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+func (c *Client) StackIntegrationGcpCreateWithBody(ctx context.Context, stackId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStackIntegrationGcpCreateRequestWithBody(c.Server, stackId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StackIntegrationGcpCreate Create the stack's Google Cloud service account
+//
+// Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting it again keeps the service account and replaces the scopes. The customer grants the account roles in their own projects. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /stacks/{stackId}/gcp-service-account (the `StackIntegrationGcpCreate` operationId).
+// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+func (c *Client) StackIntegrationGcpCreate(ctx context.Context, stackId string, body StackIntegrationGcpCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStackIntegrationGcpCreateRequest(c.Server, stackId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -52156,6 +52278,87 @@ func NewStackEntityRequest(server string, stackId string, params *StackEntityPar
 	return req, nil
 }
 
+// NewStackIntegrationGcpDeleteRequest constructs an http.Request for the StackIntegrationGcpDelete method
+func NewStackIntegrationGcpDeleteRequest(server string, stackId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "stackId", stackId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/stacks/%s/gcp-service-account", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewStackIntegrationGcpCreateRequest calls the generic StackIntegrationGcpCreate builder with application/json body
+func NewStackIntegrationGcpCreateRequest(server string, stackId string, body StackIntegrationGcpCreateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewStackIntegrationGcpCreateRequestWithBody(server, stackId, "application/json", bodyReader)
+}
+
+// NewStackIntegrationGcpCreateRequestWithBody constructs an http.Request for the StackIntegrationGcpCreate method, with any body, and a specified content type
+func NewStackIntegrationGcpCreateRequestWithBody(server string, stackId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "stackId", stackId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/stacks/%s/gcp-service-account", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewUploadLocalWorkspaceRequest calls the generic UploadLocalWorkspace builder with application/json body
 func NewUploadLocalWorkspaceRequest(server string, stackId string, params *UploadLocalWorkspaceParams, body UploadLocalWorkspaceJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -64115,6 +64318,39 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /stacks/{stackId}/entity (the `StackEntity` operationId).
 	StackEntityWithResponse(ctx context.Context, stackId string, params *StackEntityParams, reqEditors ...RequestEditorFn) (*StackEntityResponse, error)
+
+	// StackIntegrationGcpDeleteWithResponse Delete the stack's Google Cloud service account
+	//
+	// Deletes the stack's Google Cloud integration: the service account the installation created for the stack, then the integration, answering it inactive. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /stacks/{stackId}/gcp-service-account (the `StackIntegrationGcpDelete` operationId).
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	StackIntegrationGcpDeleteWithResponse(ctx context.Context, stackId string, reqEditors ...RequestEditorFn) (*StackIntegrationGcpDeleteResponse, error)
+
+	// StackIntegrationGcpCreateWithBodyWithResponse Create the stack's Google Cloud service account
+	//
+	// Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting it again keeps the service account and replaces the scopes. The customer grants the account roles in their own projects. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /stacks/{stackId}/gcp-service-account (the `StackIntegrationGcpCreate` operationId).
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	StackIntegrationGcpCreateWithBodyWithResponse(ctx context.Context, stackId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StackIntegrationGcpCreateResponse, error)
+
+	// StackIntegrationGcpCreateWithResponse Create the stack's Google Cloud service account
+	//
+	// Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting it again keeps the service account and replaces the scopes. The customer grants the account roles in their own projects. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /stacks/{stackId}/gcp-service-account (the `StackIntegrationGcpCreate` operationId).
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	StackIntegrationGcpCreateWithResponse(ctx context.Context, stackId string, body StackIntegrationGcpCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*StackIntegrationGcpCreateResponse, error)
 
 	// UploadLocalWorkspaceWithBodyWithResponse Upload Local Workspace
 	//
@@ -101106,6 +101342,196 @@ func (r StackEntityResponse) ContentType() string {
 	return ""
 }
 
+// StackIntegrationGcpDeleteResponse200Headers the declared response headers of an HTTP 200 response for StackIntegrationGcpDelete
+type StackIntegrationGcpDeleteResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// StackIntegrationGcpDeleteResponse429Headers the declared response headers of an HTTP 429 response for StackIntegrationGcpDelete
+type StackIntegrationGcpDeleteResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// StackIntegrationGcpDeleteResponse503Headers the declared response headers of an HTTP 503 response for StackIntegrationGcpDelete
+type StackIntegrationGcpDeleteResponse503Headers struct {
+	RetryAfter *int
+}
+
+type StackIntegrationGcpDeleteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *StackIntegrationGcp
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *StackIntegrationGcpDeleteResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *StackIntegrationGcpDeleteResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *StackIntegrationGcpDeleteResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r StackIntegrationGcpDeleteResponse) GetJSON200() *StackIntegrationGcp {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StackIntegrationGcpDeleteResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r StackIntegrationGcpDeleteResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r StackIntegrationGcpDeleteResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StackIntegrationGcpDeleteResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StackIntegrationGcpDeleteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StackIntegrationGcpDeleteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StackIntegrationGcpDeleteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StackIntegrationGcpDeleteResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// StackIntegrationGcpCreateResponse200Headers the declared response headers of an HTTP 200 response for StackIntegrationGcpCreate
+type StackIntegrationGcpCreateResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// StackIntegrationGcpCreateResponse429Headers the declared response headers of an HTTP 429 response for StackIntegrationGcpCreate
+type StackIntegrationGcpCreateResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// StackIntegrationGcpCreateResponse503Headers the declared response headers of an HTTP 503 response for StackIntegrationGcpCreate
+type StackIntegrationGcpCreateResponse503Headers struct {
+	RetryAfter *int
+}
+
+type StackIntegrationGcpCreateResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *StackIntegrationGcp
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *StackIntegrationGcpCreateResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *StackIntegrationGcpCreateResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *StackIntegrationGcpCreateResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r StackIntegrationGcpCreateResponse) GetJSON200() *StackIntegrationGcp {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StackIntegrationGcpCreateResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r StackIntegrationGcpCreateResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r StackIntegrationGcpCreateResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StackIntegrationGcpCreateResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StackIntegrationGcpCreateResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StackIntegrationGcpCreateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StackIntegrationGcpCreateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StackIntegrationGcpCreateResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // UploadLocalWorkspaceResponse201Headers the declared response headers of an HTTP 201 response for UploadLocalWorkspace
 type UploadLocalWorkspaceResponse201Headers struct {
 	XRateLimitLimit     *int
@@ -121447,6 +121873,56 @@ func (c *ClientWithResponses) StackEntityWithResponse(ctx context.Context, stack
 		return nil, err
 	}
 	return ParseStackEntityResponse(rsp)
+}
+
+// StackIntegrationGcpDeleteWithResponse Delete the stack's Google Cloud service account
+//
+// Deletes the stack's Google Cloud integration: the service account the installation created for the stack, then the integration, answering it inactive. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /stacks/{stackId}/gcp-service-account (the `StackIntegrationGcpDelete` operationId).
+//
+// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+func (c *ClientWithResponses) StackIntegrationGcpDeleteWithResponse(ctx context.Context, stackId string, reqEditors ...RequestEditorFn) (*StackIntegrationGcpDeleteResponse, error) {
+	rsp, err := c.StackIntegrationGcpDelete(ctx, stackId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStackIntegrationGcpDeleteResponse(rsp)
+}
+
+// StackIntegrationGcpCreateWithBodyWithResponse Create the stack's Google Cloud service account
+//
+// Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting it again keeps the service account and replaces the scopes. The customer grants the account roles in their own projects. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /stacks/{stackId}/gcp-service-account (the `StackIntegrationGcpCreate` operationId).
+//
+// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+func (c *ClientWithResponses) StackIntegrationGcpCreateWithBodyWithResponse(ctx context.Context, stackId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StackIntegrationGcpCreateResponse, error) {
+	rsp, err := c.StackIntegrationGcpCreateWithBody(ctx, stackId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStackIntegrationGcpCreateResponse(rsp)
+}
+
+// StackIntegrationGcpCreateWithResponse Create the stack's Google Cloud service account
+//
+// Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting it again keeps the service account and replaces the scopes. The customer grants the account roles in their own projects. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /stacks/{stackId}/gcp-service-account (the `StackIntegrationGcpCreate` operationId).
+// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+func (c *ClientWithResponses) StackIntegrationGcpCreateWithResponse(ctx context.Context, stackId string, body StackIntegrationGcpCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*StackIntegrationGcpCreateResponse, error) {
+	rsp, err := c.StackIntegrationGcpCreate(ctx, stackId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStackIntegrationGcpCreateResponse(rsp)
 }
 
 // UploadLocalWorkspaceWithBodyWithResponse Upload Local Workspace
@@ -169429,6 +169905,250 @@ func ParseStackEntityResponse(rsp *http.Response) (*StackEntityResponse, error) 
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers StackEntityResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseStackIntegrationGcpDeleteResponse parses an HTTP response from a StackIntegrationGcpDeleteWithResponse call
+func ParseStackIntegrationGcpDeleteResponse(rsp *http.Response) (*StackIntegrationGcpDeleteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StackIntegrationGcpDeleteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest StackIntegrationGcp
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers StackIntegrationGcpDeleteResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers StackIntegrationGcpDeleteResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers StackIntegrationGcpDeleteResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseStackIntegrationGcpCreateResponse parses an HTTP response from a StackIntegrationGcpCreateWithResponse call
+func ParseStackIntegrationGcpCreateResponse(rsp *http.Response) (*StackIntegrationGcpCreateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StackIntegrationGcpCreateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest StackIntegrationGcp
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers StackIntegrationGcpCreateResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers StackIntegrationGcpCreateResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers StackIntegrationGcpCreateResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

@@ -199,9 +199,6 @@ them live (decision 0021, "Deprecated and superseded candidates"). Each
 names the phase that serves it and why it stays.
 
 The per-stack Google Cloud integration (`stackIntegrationGcpCreate`,
-`stackIntegrationGcpDelete` and `StackIntegrations.gcp`) joins the `DEP-`
-records in the pull request that serves it,
-[FEDERATION-10 (#1285)](https://github.com/weaveplatform/infraweave/issues/1285),
-because `api/supersession_test.go` binds the register to the served
-specification; until then `SUP-10` lists it. The Terraform provider's
-`spacelift_gcp_service_account` resources stay superseded (`SUP-23`).
+`stackIntegrationGcpDelete` and `StackIntegrations.gcp`) is served as
+`DEP-09`. The Terraform provider's `spacelift_gcp_service_account`
+resources stay superseded (`SUP-23`).

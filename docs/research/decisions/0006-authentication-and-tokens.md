@@ -837,8 +837,11 @@ serves it, deprecated in favour of the OIDC federation token
 with a second mode that Spacelift does not have (DV-144).
 `PUT /stacks/{stackId}/gcp-service-account` (`stackIntegrationGcpCreate`)
 creates or replaces it, `DELETE` on the same path
-(`stackIntegrationGcpDelete`) removes it, and both answer the stack's
-`StackIntegrations`, whose `gcp` is a `StackIntegrationGcp`. Both carry
+(`stackIntegrationGcpDelete`) removes it, and both answer a
+`StackIntegrationGcp`, as Spacelift's do: create the integration
+(`StackIntegrationGcp!`), delete it inactive, with `serviceAccountEmail`
+null and `tokenScopes` empty. `StackIntegrations.gcp`, a required
+`StackIntegrationGcp`, shows it on the stack. Both carry
 `deprecated: true` and are authorized as `STACK_GCP_INTEGRATION_CREATE` and
 `STACK_GCP_INTEGRATION_DELETE` on the stack. Its `generateCredentialsInWorker`
 chooses the mode:

@@ -1,5 +1,5 @@
-// Package gcpfake is Google's Security Token Service and IAM Credentials
-// for tests: Fake holds workload identity pool providers, each with the
+// Package gcpfake is Google's Security Token Service, IAM Credentials and
+// IAM's service accounts for tests: Fake holds workload identity pool providers, each with the
 // OIDC issuer and allowed audiences it trusts, an attribute mapping and an
 // attribute condition in CEL, and service accounts with the IAM policy
 // whose roles/iam.workloadIdentityUser bindings name the federated
@@ -15,8 +15,17 @@
 // at most 127 bytes, and a condition that holds over the mapped
 // attributes. It records every call with the token's claims, whether they
 // verified, the mapped subject and attributes and the answer, and FailNext
-// makes it answer with a server error, quota exhaustion, a body that is
-// not JSON or no answer at all.
+// makes it answer with a server error, quota exhaustion, a permission or
+// not-found refusal, a body that is not JSON or no answer at all.
+//
+// Options name an installation: the project its IAM creates service
+// accounts in, the installation's own service account and a fixed token,
+// as a Google Cloud host's metadata server issues its default account. A
+// bearer is the installation's when it is that fixed token or an access
+// token impersonation issued for that account; it alone creates, reads
+// and deletes accounts, and generateAccessToken issues it a token for any
+// account the fake's IAM created, recording the scopes, the lifetime and
+// the token.
 //
 // # Input and output
 //
@@ -28,7 +37,13 @@
 // /v1/projects/-/serviceAccounts/{email}:generateAccessToken with a
 // federated access token as its bearer, answering 401 UNAUTHENTICATED for
 // another token, 404 NOT_FOUND for an unknown account and 403
-// PERMISSION_DENIED where no binding names the principal. Issuers are
+// PERMISSION_DENIED where no binding names the principal. It serves POST
+// /v1/projects/{project}/serviceAccounts, answering 409 ALREADY_EXISTS
+// for an account ID the project holds, and GET and DELETE
+// /v1/projects/{project}/serviceAccounts/{email}, answering 404 NOT_FOUND
+// for an account it does not hold; each answers 401 UNAUTHENTICATED for a
+// bearer that is not the installation's and 403 PERMISSION_DENIED for
+// another project. Created lists the accounts it holds. Issuers are
 // discovered through SetIssuerClient's client, and SetClock moves the
 // time tokens expire against.
 //

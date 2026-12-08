@@ -483,7 +483,15 @@ func deref[T any](v *T) T {
 func cloudError(err error) error {
 	var upstream *core.Upstream
 	var graph *core.GraphFailure
+	var refused *core.GCPRefused
 	switch {
+	case errors.Is(err, core.ErrGCPUnsupported):
+		//nolint:wrapcheck // a problem, answered as it is
+		return problem.InstallationUnsupported.Error(
+			"The installation has no Google Cloud project to create stacks' service accounts in.")
+	case errors.As(err, &refused):
+		//nolint:wrapcheck // as above
+		return problem.UpstreamError.Error("The stack's Google Cloud integration failed: " + refused.Detail() + ".")
 	case errors.Is(err, core.ErrAzureUnsupported):
 		//nolint:wrapcheck // a problem, answered as it is
 		return problem.InstallationUnsupported.Error(

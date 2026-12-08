@@ -2,11 +2,13 @@ package identityfake
 
 import (
 	"crypto/ecdsa"
+	"crypto/rand"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -55,6 +57,10 @@ type Fake struct {
 	router chi.Router
 	key    *ecdsa.PrivateKey
 
+	// access is the access token the metadata server issues the default
+	// service account.
+	access string
+
 	mu       sync.Mutex
 	url      string
 	header   string
@@ -73,7 +79,7 @@ type Fake struct {
 // account is the unique ID gcp.
 func New(azure, header, gcp string) *Fake {
 	f := &Fake{
-		key: federationtest.NewKey(), header: header,
+		key: federationtest.NewKey(), header: header, access: "ya29.metadata-" + strings.ToLower(rand.Text()),
 		subjects: map[string]string{Azure: azure, GCP: gcp}, fail: map[string]int{},
 	}
 	f.idle = sync.NewCond(&f.mu)
@@ -85,6 +91,7 @@ func New(azure, header, gcp string) *Fake {
 	}
 	r.Get("/azure/msi/token", f.managed)
 	r.Get("/computeMetadata/v1/instance/service-accounts/default/identity", f.metadata)
+	r.Get("/computeMetadata/v1/instance/service-accounts/default/token", f.accessToken)
 	f.router = r
 	return f
 }
@@ -238,6 +245,32 @@ func (f *Fake) metadata(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain")
 	c.Status = http.StatusOK
 	_, _ = w.Write([]byte(c.Token)) // the client gone mid-answer is its own failure
+}
+
+// AccessToken is the access token the metadata server issues the
+// default service account, the same for every request.
+func (f *Fake) AccessToken() string { return f.access }
+
+// accessToken answers an access token request as Google's metadata
+// server does, recording the scopes asked for as the call's audience.
+func (f *Fake) accessToken(w http.ResponseWriter, r *http.Request) {
+	c := Call{Platform: GCP, Audience: r.URL.Query().Get("scopes")}
+	defer f.record(&c)
+	w.Header().Set("Metadata-Flavor", "Google")
+	switch {
+	case r.Header.Get("Metadata-Flavor") != "Google":
+		c.Status = http.StatusForbidden
+		http.Error(w, "Missing Metadata-Flavor:Google header.", c.Status)
+		return
+	case f.failing(GCP):
+		c.Status = http.StatusInternalServerError
+		http.Error(w, "The metadata server is unavailable.", c.Status)
+		return
+	}
+	c.Token = f.access
+	c.Status = writeJSON(w, http.StatusOK, map[string]any{
+		"access_token": c.Token, "expires_in": int(tokenLifetime.Seconds()), "token_type": "Bearer",
+	})
 }
 
 // failing takes one of platform's pending failures, reporting whether

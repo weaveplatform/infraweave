@@ -480,6 +480,10 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the cloud domain names the read
 	}
+	gcp, err := s.edges.credentials.GCPIntegrations(ctx, p.AccountID, ids)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // as above
+	}
 	blockers, outputs, drifted, err := s.runStatus(ctx, p.AccountID, ids)
 	if err != nil {
 		return nil, err
@@ -539,9 +543,7 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 		if err := scheduleViews(&v, st.Slug, schedules[st.ID]); err != nil {
 			return nil, err
 		}
-		if d, ok := detections[st.ID]; ok {
-			v.Integrations = integrationsView(v.AttachedAwsIntegrations, d)
-		}
+		v.Integrations = stackIntegrations(v.AttachedAwsIntegrations, detections, gcp, st.ID)
 		v.IsDrifted, v.DriftDetectedBy = driftView(drifted, st.ID)
 		if b, ok := blockers[st.ID]; ok {
 			v.Blocker = &api.RunRef{Id: b.Run.String()}

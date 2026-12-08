@@ -98,17 +98,6 @@
       "fields": ["Stack.blueprintDeployment"]
     },
     {
-      "id": "SUP-10",
-      "treatment": "superseded",
-      "interface": "`stackIntegrationGcpCreate`, `stackIntegrationGcpDelete`, `StackIntegrations.gcp`",
-      "kind": "Operations and field",
-      "rule": "S2",
-      "replacement": "The OIDC federation token",
-      "replacementPhase": "P15",
-      "evidence": "Deprecated on 2026-07-16 (report 26 section 7.6)",
-      "fields": ["StackIntegrations.gcp"]
-    },
-    {
       "id": "SUP-11",
       "treatment": "superseded",
       "interface": "`ApiKeyInput.admin`",
@@ -379,6 +368,13 @@
       "interface": "`WebhooksIntegration.secret`",
       "phase": "P18",
       "why": "Live in the schema and no longer used: always an empty string ([0015](../research/decisions/0015-events-notifications-webhooks-audit.md))"
+    },
+    {
+      "id": "DEP-09",
+      "treatment": "served",
+      "interface": "`stackIntegrationGcpCreate`, `stackIntegrationGcpDelete`, `StackIntegrations.gcp`",
+      "phase": "P15",
+      "why": "Live in the schema, deprecated there in favour of OIDC (report 26 section 7.6); served so every credential issuing path reaches Google Cloud ([0006](../research/decisions/0006-authentication-and-tokens.md#google-cloud-integration-credentials))"
     }
   ]
 }

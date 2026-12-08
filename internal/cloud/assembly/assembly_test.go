@@ -17,9 +17,11 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/weaveplatform/infraweave/internal/cloud/awsfake"
+	"github.com/weaveplatform/infraweave/internal/cloud/identityfake"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/aws"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/azure"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/internal/gcp"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
@@ -267,5 +269,56 @@ func TestUnitRotate(t *testing.T) {
 	}
 	if sum, ok := rm.ScopeMetrics[0].Metrics[0].Data.(metricdata.Sum[int64]); !ok || sum.DataPoints[0].Value != 1 {
 		t.Fatalf("count %+v", rm.ScopeMetrics[0].Metrics[0].Data)
+	}
+}
+
+// A project whose default identity answers no token stops the server
+// before it serves, naming the setting; one that does is the Google Cloud
+// identity the service creates integrations with.
+func TestUnitAProjectWithoutAGCPIdentityStopsTheServer(t *testing.T) {
+	t.Setenv("GCE_METADATA_HOST", "127.0.0.1:1")
+	project := Deps{Settings: Settings{GCP: gcp.Settings{Project: "infraweave-installation"}}}
+	d, err := New(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Ready(t.Context()); !errors.Is(err, ErrConfig) || !strings.Contains(err.Error(), "cloud.gcp.identity default") {
+		t.Fatalf("Ready = %v", err)
+	}
+	if _, err := New(Deps{Settings: Settings{GCP: gcp.Settings{Project: "infraweave-installation", CAFile: "missing.pem"}}}); !errors.Is(err, ErrConfig) {
+		t.Fatalf("New with a missing CA file = %v", err)
+	}
+	host := identityfake.New("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "header", "1")
+	srv := host.Start()
+	t.Cleanup(srv.Close)
+	t.Setenv("GCE_METADATA_HOST", strings.TrimPrefix(srv.URL, "http://"))
+	d, err = New(project)
+	if err != nil || !d.svc.GCPEnabled() {
+		t.Fatalf("New = %v", err)
+	}
+	if err := d.Ready(t.Context()); err != nil {
+		t.Fatalf("Ready = %v", err)
+	}
+	// A federated identity is not asked before it serves.
+	t.Setenv("GCE_METADATA_HOST", "127.0.0.1:1")
+	federated, err := New(Deps{Settings: Settings{GCP: gcp.Settings{
+		Project: "infraweave-installation", Identity: gcp.IdentityAWS, ServiceAccount: "infraweave@infraweave-installation.iam.gserviceaccount.com",
+		WorkloadIdentityProvider: "projects/1/locations/global/workloadIdentityPools/p/providers/aws",
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := federated.Ready(t.Context()); err != nil {
+		t.Fatalf("Ready with a federated identity = %v", err)
+	}
+	none, err := New(Deps{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := none.Ready(t.Context()); err != nil {
+		t.Fatalf("Ready without a project = %v", err)
+	}
+	if err := (Settings{GCP: gcp.Settings{Project: "Infraweave"}}).Validate(); !errors.Is(err, ErrConfig) {
+		t.Fatalf("Validate = %v", err)
 	}
 }
