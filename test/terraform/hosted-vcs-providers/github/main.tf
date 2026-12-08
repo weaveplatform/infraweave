@@ -1,5 +1,5 @@
-# The vcs-lab job's GitHub lab: two private repositories, each holding
-# seed.sh's history. The lab App is installed on all of the
+# vcs-provider-integration's GitHub repositories: two private ones, each
+# holding seed.sh's history. The lab App is installed on all of the
 # organization's repositories, so it reaches the second and a run's token
 # minted for the first must not.
 

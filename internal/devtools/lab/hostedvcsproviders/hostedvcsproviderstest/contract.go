@@ -131,6 +131,11 @@ func (c Contract) spec(t *testing.T) {
 	if err := s.Admit(f.getenv, nil); err != nil {
 		t.Errorf("with every prerequisite set: %v", err)
 	}
+	// The source contract runs `go test` on the adapter's directory, so a
+	// directory that does not declare the test would run no test at all.
+	if !declares(t, filepath.Join(moduleRoot(t), filepath.FromSlash(hostedvcsproviders.Adapters), s.Adapter), s.Test) {
+		t.Errorf("%s/%s declares no func %s", hostedvcsproviders.Adapters, s.Adapter, s.Test)
+	}
 	for _, q := range s.Prerequisites {
 		env := maps.Clone(f.env)
 		delete(env, q.Env)
@@ -144,6 +149,25 @@ func (c Contract) spec(t *testing.T) {
 			t.Errorf("without %s, an optional %s = %v", q.Env, s.Name, err)
 		}
 	}
+}
+
+// declares reports whether a test file in dir declares func test.
+func declares(t *testing.T, dir, test string) bool {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(dir, "*_test.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range files {
+		src, err := repofiles.Read(t, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(src), "\nfunc "+test+"(") {
+			return true
+		}
+	}
+	return false
 }
 
 // repository makes a temporary repository with copies of the module's
@@ -529,7 +553,7 @@ func (c Contract) run(t *testing.T) {
 	}
 	tests := cmds.Ran("go")
 	if len(tests) != 1 || !slices.Contains(tests[0].Args, "^"+spec.Test+"$") ||
-		!slices.Contains(tests[0].Args, "./"+hostedvcsproviders.Adapters+"/"+spec.Root) {
+		!slices.Contains(tests[0].Args, "./"+hostedvcsproviders.Adapters+"/"+spec.Adapter) {
 		t.Errorf("the source contract ran %v", tests)
 	}
 	list := f.events.All()

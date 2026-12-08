@@ -11,7 +11,7 @@
 // a container is started on the runner), its webhooks get a path to the
 // run (a quick tunnel for a hosted service, the Docker bridge for a
 // container), its lab repositories a day old are swept, and its root
-// under test/terraform/vcs is applied with the run's owner and repository
+// under test/terraform/hosted-vcs-providers is applied with the run's owner and repository
 // suffix, retrying the failures Transient finds. Before each plan an
 // Adopter names the run's repositories the service holds and the state
 // lacks, which its root imports rather than creates. The provider's source

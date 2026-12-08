@@ -75,9 +75,9 @@ pull request may run it at all.
 | Provisioned test infrastructure | What it provisions | Runs on the runner |
 |---|---|---|
 | `local-testcontainers` | nothing: testcontainers starts what each scenario's tags name | yes |
-| `local-docker-services` | Terraform-owned PostgreSQL, RustFS, TLS Gitea and Dex on the runner's Docker, from `test/terraform/dockerservices`, and for the `deployed` suite the server image beside them | yes |
+| `local-docker-services` | Terraform-owned PostgreSQL, RustFS, TLS Gitea and Dex on the runner's Docker, from `test/terraform/local-docker-services`, and for the `deployed` suite the server image beside them | yes |
 | `local-k3s-cluster` | the Docker services and a privileged k3s cluster beside them | yes |
-| `hosted-vcs-providers` | one VCS provider's repositories, from its root in `test/terraform/vcs`, its webhook path, its container for GitLab and Bitbucket Data Center, and the Docker services once for each feature file | no |
+| `hosted-vcs-providers` | one VCS provider's repositories, from its root in `test/terraform/hosted-vcs-providers`, its webhook path, its container for GitLab and Bitbucket Data Center, and the Docker services once for each feature file | no |
 | `managed-cloud-platform` | the platform in the hosting environment's cloud (`aws`, `azure` or `gcp`) and worker pools in all three clouds, from `test/terraform/cloud` | no |
 
 The Registry (`registry` in `internal/devtools/lab/run.go`) maps each
@@ -141,7 +141,7 @@ fails:
 4. **Sweep.** A hosted provider's `infraweave-lab-` repositories more than
    a day old, which an interrupted run left, are deleted; Azure DevOps's
    are purged from its recycle bin too.
-5. **Apply.** The provider's root, `test/terraform/vcs/<root>`, applies
+5. **Apply.** The provider's root, `test/terraform/hosted-vcs-providers/<root>`, applies
    from its own stage in `provider/terraform`, with the run's owner and
    repository suffix in its variables and the provider's credentials in
    the environment, and `seed.sh` pushes each repository's history. A
@@ -178,7 +178,7 @@ container. Register it with one line in `vcsProviders` in
 `internal/devtools/lab/run.go`. Its package's tests run
 `hostedvcsproviderstest.Run` against a fake of its API, which holds it to the
 contract every provider passes. Then add its root under
-`test/terraform/vcs` with `owner.tf`, its `@lab:<provider>` examples to
+`test/terraform/hosted-vcs-providers` with `owner.tf`, its `@lab:<provider>` examples to
 the three feature files, and its leg and secrets to `vcs-lab.yml`'s
 matrix, which `TestUnitTheVCSLabMatrixIsTheRegistry` holds to the
 registry.
@@ -528,7 +528,7 @@ is the suite's entry of `main`'s baseline.
 | `--record-features` | `run.record-features` | write `features.json` beside `result.json`: on `local-testcontainers` each feature's coverage from its own GOCOVERDIR, on any other infrastructure the whole run's as the suite's entry; refuses a working tree with uncommitted changes |
 | `--all` | `run.all` | the native suite with Go's test cache off and its tests shuffled, `-count=1 -shuffle=on`, as `make accept ALL=1` and `make gate` run it; a features suite, which always runs uncached, refuses it; never in CI |
 | `--fips` | `fips` | build with `GOFIPS140=certified` and run with `GODEBUG=fips140=only`, as `FIPS=1` |
-| `--root`, `--terraform`, `--docker` | `run.root`, `run.terraform`, `run.docker` | the `local-docker-services` and `local-k3s-cluster` infrastructures' Terraform root, `test/terraform/dockerservices` by default, and executables |
+| `--root`, `--terraform`, `--docker` | `run.root`, `run.terraform`, `run.docker` | the `local-docker-services` and `local-k3s-cluster` infrastructures' Terraform root, `test/terraform/local-docker-services` by default, and executables |
 | `--version-control-provider` | `run.version-control-provider` | the VCS provider a run on `hosted-vcs-providers` reaches, as its `@lab:` tag names it: `github`, `gitlab`, `bitbucket-cloud`, `azure-devops` or `bitbucket-dc`; required on `hosted-vcs-providers` |
 | `--summary` | `run.summary` | a file, such as `$GITHUB_STEP_SUMMARY`, to append the run's outcome to as one Markdown line: passed, failed with what failed, or skipped with why |
 
@@ -1347,7 +1347,7 @@ passwords are never settings.
 | `run.stress` | `--stress` | `INFRAWEAVE_LAB_RUN_STRESS` | none | `run` |
 | `run.directory` | `--directory` | `INFRAWEAVE_LAB_RUN_DIRECTORY` | `test/acceptance/out/lab/<hosting-environment>/<capability-profile>` for `run`; required for `up`, `verify`, `down`, `controls kubernetes` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
 | `run.plan` | `--plan` | `INFRAWEAVE_LAB_RUN_PLAN` | none | `run` |
-| `run.root` | `--root` | `INFRAWEAVE_LAB_RUN_ROOT` | `test/terraform/dockerservices` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
+| `run.root` | `--root` | `INFRAWEAVE_LAB_RUN_ROOT` | `test/terraform/local-docker-services` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
 | `run.terraform` | `--terraform` | `INFRAWEAVE_LAB_RUN_TERRAFORM` | `terraform` on the `PATH` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
 | `run.docker` | `--docker` | `INFRAWEAVE_LAB_RUN_DOCKER` | `docker` on the `PATH` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
 | `run.version-control-provider` | `--version-control-provider` | `INFRAWEAVE_LAB_RUN_VERSION_CONTROL_PROVIDER` | none; required on `hosted-vcs-providers` | `run` |
@@ -1513,7 +1513,7 @@ as the Docker services', with no further k3s check.
 
 **The services root is a setting.** `run.root` names the Terraform root
 the `local-docker-services` infrastructure applies, by default
-`test/terraform/dockerservices`, and `run.terraform` and `run.docker` the
+`test/terraform/local-docker-services`, and `run.terraform` and `run.docker` the
 executables, beside it.
 
 **The manifest names the platform that deployed it.** The optional
@@ -1567,7 +1567,7 @@ reports as skipped, and a skip is never a pass.
 **A VCS provider is a package.** `--version-control-provider` and a
 capability profile's `optionalVersionControlProviders` name a provider as its `@lab:` tag's suffix (`bitbucket-dc`),
 and the platform maps it to its root's directory
-(`test/terraform/vcs/bitbucketdc`). Each provider runs its three feature
+(`test/terraform/hosted-vcs-providers/bitbucket-data-center`). Each provider runs its three feature
 files on three deployments, in the order sources, webhooks, feedback.
 Bitbucket Data Center is the only optional provider.
 

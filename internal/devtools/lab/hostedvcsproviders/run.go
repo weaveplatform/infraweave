@@ -415,7 +415,7 @@ func (p *Provisioner) source(ctx context.Context, l acceptancerun.Lab, o accepta
 	args := []string{
 		"test", "-count=1", "-v", "-run", "^" + spec.Test + "$", "-timeout", sourceBound.String(),
 		"-covermode=atomic", "-cover", "-coverpkg=" + acceptancerun.Module + "/...",
-		"./" + Adapters + "/" + spec.Root, "-args", "-test.gocoverdir=" + cover,
+		"./" + Adapters + "/" + spec.Adapter, "-args", "-test.gocoverdir=" + cover,
 	}
 	environ := append(slices.Clone(o.Environ), "GOWORK=off")
 	for _, k := range slices.Sorted(maps.Keys(env)) {

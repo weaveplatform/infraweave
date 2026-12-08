@@ -41,7 +41,6 @@ var vocabularyPending = []pending{
 	{"docs/testing/", "bare-partition"},                                                // until the testing pages take the test taxonomy
 	{"docs/testing/", "bare-scenario"},                                                 // until the testing pages take the test taxonomy
 	{"docs/testing/", "bare-suite"},                                                    // until the testing pages take the test taxonomy
-	{"docs/testing/", "retired-infrastructure"},                                        // until the testing pages take the test taxonomy
 	{"docs/testing/", "retired-lab"},                                                   // until the testing pages take the test taxonomy
 	{"docs/testing/", "retired-profile-name"},                                          // until the testing pages take the test taxonomy
 	{"docs/testing/bootstrap.md", "google-cloud-id"},                                   // until the Terraform roots name the cloud gcp

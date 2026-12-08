@@ -8,7 +8,7 @@ name: go | infraweave labs
 # local-machine --capability-profile vcs-provider-integration
 # --version-control-provider <provider>, whose vcs platform starts
 # the provider, opens its webhook path, sweeps lab repositories a day old,
-# applies the provider's root under test/terraform/vcs, runs its source
+# applies the provider's root under test/terraform/hosted-vcs-providers, runs its source
 # contract and the sources, webhooks and feedback features each on a
 # Docker services deployment of its own, and removes and reads back
 # everything the run made.
@@ -90,7 +90,7 @@ jobs:
           "$RUNNER_TEMP/bin/infraweave-lab" changed --workflow vcs-lab.yml --job vcs-lab \
             --packages ./internal/vcs/... --packages ./internal/devtools/lab/hostedvcsproviders/... \
             --packages ./test/acceptance/internal/steps/vcs/... --packages ./test/lab/vcslive/... \
-            --paths test/acceptance/features/vcs/,test/lab/hosting-environments/local-machine/vcs-provider-integration.yaml,test/terraform/vcs/ \
+            --paths test/acceptance/features/vcs/,test/lab/hosting-environments/local-machine/vcs-provider-integration.yaml,test/terraform/hosted-vcs-providers/ \
             --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # One leg per provider the vcs platform registers; the provider's name is
