@@ -1,6 +1,6 @@
 target: process
 provisionedTestInfrastructure: hosted-vcs-providers
 terraformRoots:
-  - test/terraform/vcs/github
+  - test/terraform/hosted-vcs-providers/github
 gherkinPlacement: vcs-lab
 gherkinFeaturePath: features

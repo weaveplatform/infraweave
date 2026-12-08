@@ -1160,7 +1160,7 @@ jobs:
       # Every lab root the scheduled cloud and VCS jobs apply, against its
       # committed lock file.
       - name: Validate the lab roots
-        run: make labs-cloud labs-vcs
+        run: make terraform-validate-cloud-roots terraform-validate-hosted-vcs-providers
 
   vuln:
     name: 'govulncheck'

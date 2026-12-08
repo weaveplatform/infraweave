@@ -29,7 +29,7 @@ const (
 )
 
 // What the server reaches the services by on the suite's network: their
-// aliases and the credentials test/terraform/dockerservices gives them.
+// aliases and the credentials test/terraform/local-docker-services gives them.
 const (
 	databaseURL          = "postgres://infraweave:infraweave@postgres:5432/infraweave?sslmode=disable" //nolint:gosec // the run's own throwaway database
 	objectStoreEndpoint  = "http://objectstore:9000"

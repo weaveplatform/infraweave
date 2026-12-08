@@ -40,7 +40,6 @@ vocabulary (`internal/devtools/docscheck/vocabulary.go`).
 
 | Today | Target | Renamed by |
 |---|---|---|
-| `test/terraform/dockerservices`, `test/terraform/vcs/<dir>` | `test/terraform/local-docker-services`, `test/terraform/hosted-vcs-providers/<provider>` | TAXONOMY-06 (#1179) |
 | tags `@vcs-lab`, `@kubernetes-lab`, `@scim-compliance`, `@lab:<provider>`, `@policies`; `partitions.yaml`; provider `bitbucket-dc` | `@vcs-provider-integration`, `@kubernetes-worker-execution`, `@scim-protocol-compliance`, `@version-control-provider:<provider>`, `@policy-workflows`; `gherkin-placement.yaml`; `bitbucket-data-center` | TAXONOMY-07 (#1180) |
 | workflows `vcs-lab.yml`, `scim-compliance.yml`; jobs `accept-<partition>`, `accept-native`, `Terraform … acceptance suite`, `Deployed suite`; environment `vcs-lab` | see TAXONOMY-08a (#1183) | TAXONOMY-08a (#1183) |
 | environments `objectstore-cloud`, `kek-cloud`, `workers-cloud`; `objectstore-cloud.yml` | see TAXONOMY-08b (#1185) | TAXONOMY-08b (#1185) |

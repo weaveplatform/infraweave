@@ -91,7 +91,7 @@ capacity 4 and 16 vCPUs of headroom per cloud.
   built with `-cover`, from `worker-artifacts.yml` and `server-image.yml`'s
   run of the commit on `main`, or the latest successful one.
 - **Dex.** One Dex serves every platform: the runner's Dex container,
-  from `test/terraform/dockerservices`, which the run's `cloudflared`
+  from `test/terraform/local-docker-services`, which the run's `cloudflared`
   tunnel exposes. The cloud deployment trusts that issuer for
   onboarding. No cloud root runs Dex.
 - **Optional.** Nothing: every cloud is required.

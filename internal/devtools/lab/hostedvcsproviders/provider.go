@@ -56,7 +56,7 @@ type Spec struct {
 	// Name is the suffix of the provider's @lab: tag, which --provider and
 	// a suite file's optional list name it by.
 	Name string
-	// Root is the provider's directory below test/terraform/vcs, its
+	// Root is the provider's directory below test/terraform/hosted-vcs-providers, its
 	// Terraform root, and below internal/vcs/internal/adapters, its
 	// adapter.
 	Root string
@@ -208,7 +208,7 @@ var (
 
 var (
 	tagSuffix = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
-	directory = regexp.MustCompile(`^[a-z0-9]+$`)
+	directory = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 	testName  = regexp.MustCompile(`^TestE2E[A-Za-z0-9]+Lab$`)
 	envName   = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 )

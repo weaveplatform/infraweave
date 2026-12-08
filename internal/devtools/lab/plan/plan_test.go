@@ -236,11 +236,11 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 			want{suites: []string{"local-machine/deployed-server-journeys", "local-machine/kubernetes-worker-execution"}, images: []string{ServerImage}, goJobs: "tests build workers"},
 		},
 		"runner-local root": {
-			func(t *testing.T, dir string) { edit(t, dir, "test/terraform/dockerservices/main.tf") },
+			func(t *testing.T, dir string) { edit(t, dir, "test/terraform/local-docker-services/main.tf") },
 			want{suites: []string{"local-machine/deployed-server-journeys", "local-machine/kubernetes-worker-execution", "local-machine/policy-workflows"}, goJobs: "lint"},
 		},
 		"outside root": {
-			func(t *testing.T, dir string) { edit(t, dir, "test/terraform/vcs/github/main.tf") },
+			func(t *testing.T, dir string) { edit(t, dir, "test/terraform/hosted-vcs-providers/github/main.tf") },
 			want{goJobs: "lint"},
 		},
 		"runner image": {

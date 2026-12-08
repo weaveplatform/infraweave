@@ -1,4 +1,4 @@
-# The vcs-lab job's Azure DevOps lab: two repositories in the lab
+# vcs-provider-integration's Azure DevOps repositories: two in the lab
 # project, each holding seed.sh's history. Azure DevOps mints a run no
 # narrower token, so a run borrows the integration's, which reaches both.
 

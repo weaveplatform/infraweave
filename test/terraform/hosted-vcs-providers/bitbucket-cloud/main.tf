@@ -1,5 +1,5 @@
-# The vcs-lab job's Bitbucket Cloud lab: two private repositories in
-# the lab workspace, each holding seed.sh's history. Bitbucket Cloud mints
+# vcs-provider-integration's Bitbucket Cloud repositories: two private ones
+# in the lab workspace, each holding seed.sh's history. Bitbucket Cloud mints
 # a run no narrower token, so a run borrows the integration's, which
 # reaches both.
 

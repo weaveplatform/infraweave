@@ -19,7 +19,7 @@ documents every command and flag.
 ## Run a suite
 
 Use the official Terraform release pinned by `test/deps/tools.go` and a
-reachable Docker daemon. The [`dockerservices`](dockerservices/main.tf)
+reachable Docker daemon. The [`local-docker-services`](local-docker-services/main.tf)
 root holds the services; its provider is pinned to `kreuzwerker/docker` 4.7.0
 with checksums for local ARM64 and both Linux architectures. Service images
 come from the same immutable pins as ordinary acceptance. These suites use the
