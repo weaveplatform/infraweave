@@ -379,7 +379,7 @@ func TestUnitManifestRefusesADexOrGiteaNetworkURLItCannotUse(t *testing.T) {
 	}
 }
 
-func TestUnitManifestMatchesSuiteCloudGCPToWorkerProviderGoogle(t *testing.T) {
+func TestUnitManifestMatchesSuiteCloudGCPToItsTerraformWorkerProvider(t *testing.T) {
 	if got := workerProviders([]string{"aws", "azure", "gcp"}); !slices.Equal(got, []string{"aws", "azure", "google"}) {
 		t.Fatalf("workerProviders = %v", got)
 	}
