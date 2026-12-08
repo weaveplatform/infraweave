@@ -15,8 +15,11 @@
 // its data directory and variables file, which the deployment manifest's
 // vcs section names. The ingress records each delivery it receives, and
 // WriteFailureEvidence writes those records and, on GitLab, the repository
-// hooks' recent events and Sidekiq's queue metrics beside a failed scenario's
-// evidence, with the run's secrets replaced.
+// hooks' recent events and Sidekiq's queue metrics, and, on Bitbucket Cloud,
+// the repository hooks' URL, state and events with the reason the REST API
+// serves no request history (the hook keeps its history enabled for the
+// repository's webhooks page), beside a failed scenario's evidence, with the
+// run's secrets replaced.
 //
 // # Dependencies
 //

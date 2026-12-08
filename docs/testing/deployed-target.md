@@ -20,7 +20,7 @@ no tests.
 
 | Where | What runs |
 |---|---|
-| Pull request | the `deployed` suite when `infraweave-lab plan` selects it: a package its map entry covers, a `@target:deployed` feature, the suite file, the `dockerservices` root, the `dockerservices` package or `internal/devtools/lab/deployed` changes, or the plan selects the server image (its definition, the server binary or a package the binary links) |
+| Pull request | the `deployed` suite when `infraweave-lab plan` selects it: a package its map entry covers, a `@target:deployed` feature, the suite file, the `dockerservices` root, the `localdockerservices` package or `internal/devtools/lab/deployedserver` changes, or the plan selects the server image (its definition, the server binary or a package the binary links) |
 | Push to `main`, nightly, weekly | nothing |
 
 ## Platform and prerequisites

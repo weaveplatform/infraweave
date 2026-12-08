@@ -15,14 +15,14 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/containers"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/localtestcontainers"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
@@ -51,7 +51,7 @@ func (f *fakeGo) Start(s command.Spec) (command.Process, error) {
 		cover, features := strings.CutPrefix(s.Args[len(s.Args)-1], "-test.gocoverdir=")
 		report := `[{"uri": "features/a.feature", "elements": [{"type": "scenario", "steps": [{"result": {"status": "passed"}}]}]}]`
 		if features {
-			if err := os.WriteFile(filepath.Join(cover, scenario.CucumberFile), []byte(report), 0o600); err != nil {
+			if err := os.WriteFile(filepath.Join(cover, acceptancerun.CucumberFile), []byte(report), 0o600); err != nil {
 				return nil, err
 			}
 		}
@@ -73,7 +73,7 @@ func (done) Terminate(time.Duration, time.Duration) error { return nil }
 func repository(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("// the module\nmodule "+scenario.Module+"\n\ngo 1.27\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("// the module\nmodule "+acceptancerun.Module+"\n\ngo 1.27\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return dir
@@ -82,13 +82,13 @@ func repository(t *testing.T) string {
 func labTools(t *testing.T, repo string) (tools, *fakeGo) {
 	t.Helper()
 	f := &fakeGo{}
-	var r platform.Registry
-	r.Register(capabilityprofile.InfrastructureLocalTestcontainers, containers.Platform{})
+	var r testinfrastructure.Registry
+	r.Register(capabilityprofile.InfrastructureLocalTestcontainers, localtestcontainers.Provisioner{})
 	return tools{
 		commands:  f,
 		goTool:    "go",
 		git:       "git",
-		platforms: func(*Config, string) *platform.Registry { return &r },
+		platforms: func(*Config, string) *testinfrastructure.Registry { return &r },
 		dir:       repo,
 		environ:   func() []string { return []string{"PATH=/bin"} },
 	}, f
@@ -130,7 +130,7 @@ func TestUnitRunOneParallelJobPartitionAsMakeAcceptDoes(t *testing.T) {
 	}
 	test := f.tests[len(f.tests)-1]
 	for _, want := range []string{
-		"INFRAWEAVE_ACCEPT_PARTITION=core", "INFRAWEAVE_ACCEPT_TAGS=@op:viewer", "INFRAWEAVE_ACCEPT_STRESS=" + scenario.DefaultStress,
+		"INFRAWEAVE_ACCEPT_PARTITION=core", "INFRAWEAVE_ACCEPT_TAGS=@op:viewer", "INFRAWEAVE_ACCEPT_STRESS=" + acceptancerun.DefaultStress,
 		"GOFIPS140=certified", "GODEBUG=fips140=only", "PATH=/bin",
 	} {
 		if !slices.Contains(test.Env, want) {
@@ -227,10 +227,10 @@ func TestUnitRunKeepsWhatAPlanSelects(t *testing.T) {
 			if len(f.tests) != 1 {
 				t.Fatalf("%d tests ran: %s", len(f.tests), errOut)
 			}
-			i := slices.IndexFunc(f.tests[0].Env, func(kv string) bool { return strings.HasPrefix(kv, scenario.EnvFeatures+"=") })
+			i := slices.IndexFunc(f.tests[0].Env, func(kv string) bool { return strings.HasPrefix(kv, acceptancerun.EnvFeatures+"=") })
 			got := ""
 			if i >= 0 {
-				got = strings.TrimPrefix(f.tests[0].Env[i], scenario.EnvFeatures+"=")
+				got = strings.TrimPrefix(f.tests[0].Env[i], acceptancerun.EnvFeatures+"=")
 			}
 			if got != tc.features {
 				t.Errorf("features %q; want %q", got, tc.features)
@@ -332,7 +332,7 @@ func TestUnitRunRefusesWhatCannotStart(t *testing.T) {
 		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core", "--provisioned-test-infrastructure", "local-k3s-cluster"}, "local-k3s-cluster (available: [local-testcontainers])"},
 		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core", "--directory", used}, "is not empty; an existing run is never adopted"},
 		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core", "--directory", notDir}, "run:"},
-		{outside, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core"}, "holds the go.mod of " + scenario.Module},
+		{outside, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core"}, "holds the go.mod of " + acceptancerun.Module},
 		{tl, []string{"run"}, `--hosting-environment "" is none of the hosting environments local-machine, aws, azure, gcp`},
 		{tl, []string{"run", "core"}, "unknown command \"core\""},
 		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core", "--config", filepath.Join(t.TempDir(), "missing.yaml")}, "config"},
@@ -367,7 +367,7 @@ func TestUnitRunRefusesAParallelJobPartitionForAnUnsplitCapabilityProfile(t *tes
 	}
 	if _, errOut, code := runWith(t, tl, "run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance",
 		"--directory", filepath.Join(t.TempDir(), "run")); code != 0 || len(f.tests) != 1 ||
-		!slices.Contains(f.tests[0].Env, scenario.EnvPartition+"=") {
+		!slices.Contains(f.tests[0].Env, acceptancerun.EnvPartition+"=") {
 		t.Errorf("every parallel job partition: %d %s, ran %+v", code, errOut, f.tests)
 	}
 }
@@ -425,7 +425,7 @@ func TestUnitProgressPrintsOneSnapshot(t *testing.T) {
 	}
 }
 
-func TestUnitTheShippedRegistryRunsContainersDockerServicesKubeClusterAndVCS(t *testing.T) {
+func TestUnitTheShippedRegistryProvisionsEveryLocalInfrastructure(t *testing.T) {
 	r := defaultTools().platforms(&Config{Run: RunSettings{Root: "roots/services", VersionControlProvider: "gitlab"}}, "/repo")
 	if got := r.Names(); !slices.Equal(got, []capabilityprofile.Infrastructure{
 		capabilityprofile.InfrastructureLocalTestcontainers,
@@ -437,16 +437,16 @@ func TestUnitTheShippedRegistryRunsContainersDockerServicesKubeClusterAndVCS(t *
 	}
 	for _, name := range []capabilityprofile.Infrastructure{capabilityprofile.InfrastructureLocalDockerServices, capabilityprofile.InfrastructureLocalK3sCluster} {
 		p, err := r.Lookup(name)
-		if ds, ok := p.(*dockerservices.Platform); err != nil || !ok || ds.Root != filepath.Join("/repo", "roots", "services") || ds.Name() != name {
+		if ds, ok := p.(*localdockerservices.Provisioner); err != nil || !ok || ds.Root != filepath.Join("/repo", "roots", "services") || ds.Name() != name {
 			t.Errorf("%s = %+v, %v", name, p, err)
 		}
 	}
 	p, _ := r.Lookup(capabilityprofile.InfrastructureHostedVCSProviders)
-	vp, ok := p.(*vcsplatform.Platform)
+	vp, ok := p.(*hostedvcsproviders.Provisioner)
 	if !ok || vp.Provider != "gitlab" || vp.Repository != "/repo" || vp.Services.Root != "roots/services" {
 		t.Fatalf("the vcs platform is %+v", p)
 	}
-	if _, ok := p.(scenario.SuiteRunner); !ok {
+	if _, ok := p.(acceptancerun.SuiteRunner); !ok {
 		t.Error("the vcs platform runs no suite of its own")
 	}
 }
@@ -460,24 +460,24 @@ func TestUnitTheVCSPlatformRunsEveryProviderTheSuiteTags(t *testing.T) {
 
 // suiteRunner is a platform that runs its suites itself.
 type suiteRunner struct {
-	platform.Platform
+	testinfrastructure.Provisioner
 	result journal.Result
 	err    error
 }
 
-func (s suiteRunner) RunSuite(context.Context, scenario.Lab, scenario.Options) (journal.Result, error) {
+func (s suiteRunner) RunSuite(context.Context, acceptancerun.Lab, acceptancerun.Options) (journal.Result, error) {
 	return s.result, s.err
 }
 
 func TestUnitRunHandsASuiteToThePlatformThatRunsItAndSummarisesIt(t *testing.T) {
 	repo := repository(t)
 	tl, _ := labTools(t, repo)
-	var r platform.Registry
+	var r testinfrastructure.Registry
 	r.Register(
 		capabilityprofile.InfrastructureHostedVCSProviders,
 		suiteRunner{result: journal.Result{Suite: "local-machine/vcs-provider-integration", Provider: "gitlab", Passed: true, Census: &journal.Census{Scenarios: 4, Steps: 20}}},
 	)
-	tl.platforms = func(*Config, string) *platform.Registry { return &r }
+	tl.platforms = func(*Config, string) *testinfrastructure.Registry { return &r }
 	summary := filepath.Join(t.TempDir(), "summary.md")
 	out, errOut, code := runWith(
 		t,
@@ -501,7 +501,7 @@ func TestUnitRunHandsASuiteToThePlatformThatRunsItAndSummarisesIt(t *testing.T) 
 	}
 	r.Register(
 		capabilityprofile.InfrastructureHostedVCSProviders,
-		suiteRunner{result: journal.Result{Suite: "local-machine/vcs-provider-integration", Provider: "github", Error: "up on vcs: start"}, err: scenario.ErrFailed},
+		suiteRunner{result: journal.Result{Suite: "local-machine/vcs-provider-integration", Provider: "github", Error: "up on vcs: start"}, err: acceptancerun.ErrFailed},
 	)
 	if _, _, code := runWith(
 		t,
@@ -532,7 +532,7 @@ func TestUnitTheSummaryLineSaysHowTheRunEnded(t *testing.T) {
 	}{
 		{journal.Result{Suite: "local-machine/vcs-provider-integration", Provider: "bitbucket-dc", Skipped: "no licence"}, nil, "- **local-machine/vcs-provider-integration on bitbucket-dc skipped**, not passed: no licence"},
 		{journal.Result{Suite: "local-machine/product-feature-acceptance", Passed: true}, nil, "- **local-machine/product-feature-acceptance passed**"},
-		{journal.Result{Suite: "local-machine/vcs-provider-integration", Provider: "github", Phases: []journal.Phase{{Name: "source", Passed: true}, {Name: "webhooks"}, {Name: "feedback"}}}, scenario.ErrFailed, "- **local-machine/vcs-provider-integration on github failed**: webhooks, feedback"},
+		{journal.Result{Suite: "local-machine/vcs-provider-integration", Provider: "github", Phases: []journal.Phase{{Name: "source", Passed: true}, {Name: "webhooks"}, {Name: "feedback"}}}, acceptancerun.ErrFailed, "- **local-machine/vcs-provider-integration on github failed**: webhooks, feedback"},
 		{journal.Result{Suite: "local-machine/vcs-provider-integration", Passed: true}, ErrRun, "- **local-machine/vcs-provider-integration failed**"},
 		{journal.Result{Suite: "local-machine/vcs-provider-integration", Error: "first\nsecond"}, ErrRun, "- **local-machine/vcs-provider-integration failed**: first"},
 	} {

@@ -38,9 +38,9 @@ func write(t *testing.T, file, content string) {
 }
 
 // catalog has the pull request partition core, the lab partition kube,
-// and a capability profile on each: local-machine/core on containers,
+// and a capability profile on each: local-machine/core on local-testcontainers,
 // whose features record their own entries, and local-machine/kube on
-// kubecluster, which records the capability profile's.
+// local-k3s-cluster, which records the capability profile's.
 func catalog() (*capabilityprofile.Catalog, error) {
 	return capabilityprofile.Parse(fstest.MapFS{
 		"partitions.yaml": {Data: []byte("labs:\n  - name: kube\n    tags: [\"@kube\"]\npullRequest:\n  - name: core\n    tags: [\"@postgres\"]\nfallback: core\n")},

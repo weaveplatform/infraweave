@@ -38,7 +38,7 @@ const (
 	platformsDir = "internal/devtools/lab"
 	// deployedPackage is the package below platformsDir that deploys the
 	// server a suite of target deployed runs against.
-	deployedPackage = "deployed"
+	deployedPackage = "deployedserver"
 )
 
 var runnerImagesIgnored = []string{
@@ -139,10 +139,10 @@ var ErrUnknownInfrastructure = errors.New("no package provisions the infrastruct
 // provisions each infrastructure: a change to it reruns what runs on it.
 // The managed cloud platform has none, since a pull request never runs it.
 var infrastructurePackages = map[capabilityprofile.Infrastructure]string{
-	capabilityprofile.InfrastructureLocalTestcontainers: "containers",
-	capabilityprofile.InfrastructureLocalDockerServices: "dockerservices",
-	capabilityprofile.InfrastructureLocalK3sCluster:     "kubecluster",
-	capabilityprofile.InfrastructureHostedVCSProviders:  "vcsplatform",
+	capabilityprofile.InfrastructureLocalTestcontainers: "localtestcontainers",
+	capabilityprofile.InfrastructureLocalDockerServices: "localdockerservices",
+	capabilityprofile.InfrastructureLocalK3sCluster:     "localk3scluster",
+	capabilityprofile.InfrastructureHostedVCSProviders:  "hostedvcsproviders",
 }
 
 // choose builds the plan of in.

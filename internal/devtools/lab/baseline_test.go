@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/baseline"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 )
 
 // commitAll commits everything in dir, a new repository, and returns the
@@ -49,7 +49,7 @@ func TestUnitBaselineMergesInTheRepositoryAgainstItsHistory(t *testing.T) {
 	head := commitAll(t, repo)
 	tl := defaultTools()
 	tl.dir = repo
-	profile := "mode: atomic\n" + scenario.Module + "/internal/x/x.go:3.20,5.2 1 1\n"
+	profile := "mode: atomic\n" + acceptancerun.Module + "/internal/x/x.go:3.20,5.2 1 1\n"
 
 	unit := t.TempDir()
 	labFile(t, filepath.Join(unit, "cover-unit-ubuntu-latest", baseline.ProfileFile), profile)

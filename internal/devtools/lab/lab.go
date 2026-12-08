@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/app"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/baseline"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/bootstrap"
@@ -34,7 +35,6 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/repo"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
@@ -262,7 +262,7 @@ func newBaseline(t tools) *cobra.Command {
 			}
 			return c.Paths, nil
 		},
-		Module:   scenario.Module,
+		Module:   acceptancerun.Module,
 		GH:       gh,
 		Go:       t.goTool,
 		Commands: t.commands,

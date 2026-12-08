@@ -4,12 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/go-chi/chi/v5"
 
 	"github.com/weaveplatform/infraweave/internal/platform/private"
 )
@@ -27,6 +31,12 @@ func TestUnitTunnelProcessFixture(t *testing.T) {
 	fmt.Fprintln(os.Stderr, "discarded private-native-error")
 	if mode != "silent" {
 		fmt.Fprintln(os.Stderr, "| https://unit-proof.trycloudflare.com |")
+	}
+	if mode == "connections" {
+		fmt.Fprintln(os.Stderr, "INF Starting metrics server on "+os.Getenv("INFRAWEAVE_UNIT_TUNNEL_METRICS")+"/metrics")
+		fmt.Fprintln(os.Stderr, "INF Registered tunnel connection connIndex=0 location=lhr01")
+		fmt.Fprintln(os.Stderr, "ERR Request failed error=\"origin unreachable\" api_token=unit-secret-value")
+		fmt.Fprintln(os.Stderr, "INF Unregistered tunnel connection connIndex=0")
 	}
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()
@@ -218,5 +228,117 @@ func TestUnitQuickTunnelDoesNotInheritProviderCredentials(t *testing.T) {
 	}
 	if _, err := Process(t.Context(), "binary", "http://provider.example.com:80", dir); !errors.Is(err, ErrTunnel) {
 		t.Fatal("nonlocal tunnel origin accepted")
+	}
+}
+
+func TestUnitQuickTunnelKeepsLinesAfterTheURLAndReportsMetrics(t *testing.T) {
+	router := chi.NewRouter()
+	router.Get("/metrics", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("# HELP go_goroutines x\ngo_goroutines 7\ncloudflared_tunnel_total_requests 1\ncloudflared_tunnel_ha_connections 0\n"))
+	})
+	srv := httptest.NewServer(router)
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	dir := t.TempDir()
+	cmd := tunnelFixture(ctx, "connections", "")
+	cmd.Env = append(cmd.Env, "INFRAWEAVE_UNIT_TUNNEL_METRICS="+strings.TrimPrefix(srv.URL, "http://"))
+	done := make(chan error, 1)
+	go func() { done <- Run(ctx, cmd, dir) }()
+	waitTunnel(t, dir)
+	var log string
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	deadline := time.NewTimer(5 * time.Second)
+	defer deadline.Stop()
+	for !strings.Contains(log, "Unregistered tunnel connection") {
+		select {
+		case <-tick.C:
+			log, _ = ReadLog(dir)
+		case <-deadline.C:
+			t.Fatalf("the later lines never reached the log: %s", log)
+		}
+	}
+	for _, want := range []string{"Registered tunnel connection", "origin unreachable", "api_token=[redacted]"} {
+		if !strings.Contains(log, want) {
+			t.Fatalf("the log lacks %q: %s", want, log)
+		}
+	}
+	if strings.Contains(log, "unit-secret-value") {
+		t.Fatal("the log keeps a credential")
+	}
+	scrape, err := ScrapeMetrics(t.Context(), dir)
+	if err != nil || !strings.Contains(scrape, "cloudflared_tunnel_total_requests 1") || strings.Contains(scrape, "go_goroutines") {
+		t.Fatalf("scrape=%q err=%v", scrape, err)
+	}
+	if err := private.Check(filepath.Join(dir, LogFile)); err != nil {
+		t.Fatal(err)
+	}
+	if err := Stop(t.Context(), dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if err := Reset(dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{LogFile, MetricsFile} {
+		if _, err := os.Lstat(filepath.Join(dir, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("Reset leaves %s", name)
+		}
+	}
+}
+
+func TestUnitQuickTunnelLogStopsAtItsBound(t *testing.T) {
+	dir := t.TempDir()
+	keep, closeLog, err := logSession(dir, "id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := strings.Repeat("x", 1023)
+	for range 2048 {
+		keep(line)
+	}
+	closeLog()
+	log, err := ReadLog(dir)
+	if err != nil || len(log) > LogBound+len(truncatedMark) || !strings.HasSuffix(log, truncatedMark) {
+		t.Fatalf("len=%d err=%v", len(log), err)
+	}
+	if _, _, err := logSession(dir, "id"); !errors.Is(err, ErrTunnel) {
+		t.Fatal("a second session overwrote the first one's log")
+	}
+}
+
+func TestUnitQuickTunnelEvidenceRefusesWhatIsNotASession(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := ReadLog(dir); !errors.Is(err, ErrTunnel) {
+		t.Fatal("a missing log was read")
+	}
+	if _, err := ScrapeMetrics(t.Context(), dir); !errors.Is(err, ErrTunnel) {
+		t.Fatal("metrics were scraped without an address")
+	}
+	for _, address := range []string{"example.com:80", "127.0.0.1"} {
+		if err := writePrivateJSON(filepath.Join(dir, MetricsFile), tunnelMetrics{ID: "id", Address: address}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ScrapeMetrics(t.Context(), dir); !errors.Is(err, ErrTunnel) {
+			t.Fatalf("scraped %q", address)
+		}
+		_ = os.Remove(filepath.Join(dir, MetricsFile))
+	}
+	router := chi.NewRouter()
+	router.Get("/metrics", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusInternalServerError) })
+	srv := httptest.NewServer(router)
+	defer srv.Close()
+	if err := writePrivateJSON(filepath.Join(dir, MetricsFile), tunnelMetrics{ID: "id", Address: strings.TrimPrefix(srv.URL, "http://")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ScrapeMetrics(t.Context(), dir); !errors.Is(err, ErrTunnel) {
+		t.Fatal("a failing metrics server was read")
+	}
+	srv.Close()
+	if _, err := ScrapeMetrics(t.Context(), dir); !errors.Is(err, ErrTunnel) {
+		t.Fatal("a closed metrics server was read")
 	}
 }

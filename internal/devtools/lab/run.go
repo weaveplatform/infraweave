@@ -12,24 +12,24 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/containers"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/deployed"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/deployedserver"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/azuredevops"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/bitbucketcloud"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/bitbucketdatacenter"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/github"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/gitlab"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/kubecluster"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/localk3scluster"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/localtestcontainers"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/trace"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/azuredevops"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/bitbucketcloud"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/bitbucketdc"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/github"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/gitlab"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
@@ -71,7 +71,7 @@ type RunSettings struct {
 	All bool `mapstructure:"all"`
 	// Root is the Terraform root the local-docker-services and
 	// local-k3s-cluster infrastructures apply; a relative path is relative
-	// to the repository, and empty is dockerservices.DefaultRoot.
+	// to the repository, and empty is localdockerservices.DefaultRoot.
 	Root string `mapstructure:"root"`
 	// Terraform and Docker are the executables the local-docker-services
 	// and local-k3s-cluster infrastructures run; empty is terraform and
@@ -89,8 +89,8 @@ type RunSettings struct {
 // services are the local-docker-services and local-k3s-cluster
 // infrastructures' settings of
 // s.
-func (s RunSettings) services() dockerservices.Settings {
-	return dockerservices.Settings{Root: s.Root, Terraform: s.Terraform, Docker: s.Docker}
+func (s RunSettings) services() localdockerservices.Settings {
+	return localdockerservices.Settings{Root: s.Root, Terraform: s.Terraform, Docker: s.Docker}
 }
 
 // DefaultRunDirectory holds a run's directory when --directory names none,
@@ -108,11 +108,11 @@ type tools struct {
 	git      string
 	// platforms returns the platforms a command run with c in the
 	// repository at root can run a suite on.
-	platforms func(c *Config, root string) *platform.Registry
+	platforms func(c *Config, root string) *testinfrastructure.Registry
 	// controls returns the failure controls of the local-k3s-cluster infrastructure
 	// a command run with c in the repository at root provisions, from
 	// base, which names everything but that infrastructure.
-	controls func(c *Config, root string, base kubecluster.Controls) controller
+	controls func(c *Config, root string, base localk3scluster.Controls) controller
 	// dir is where the repository is looked for; empty is the working
 	// directory.
 	dir     string
@@ -126,29 +126,29 @@ func defaultTools() tools {
 }
 
 // registry holds every platform infraweave-lab provides.
-func registry(c *Config, root string) *platform.Registry {
-	var r platform.Registry
-	r.Register(capabilityprofile.InfrastructureLocalTestcontainers, containers.Platform{})
-	services := dockerservices.New(c.Run.services(), root)
-	services.Deployed = deployed.New(c.Run.services(), root)
+func registry(c *Config, root string) *testinfrastructure.Registry {
+	var r testinfrastructure.Registry
+	r.Register(capabilityprofile.InfrastructureLocalTestcontainers, localtestcontainers.Provisioner{})
+	services := localdockerservices.New(c.Run.services(), root)
+	services.Deployed = deployedserver.New(c.Run.services(), root)
 	r.Register(capabilityprofile.InfrastructureLocalDockerServices, services)
-	r.Register(capabilityprofile.InfrastructureLocalK3sCluster, kubecluster.New(c.Run.services(), root))
+	r.Register(capabilityprofile.InfrastructureLocalK3sCluster, localk3scluster.New(c.Run.services(), root))
 	r.Register(
 		capabilityprofile.InfrastructureHostedVCSProviders,
-		vcsplatform.New(vcsplatform.Settings{Services: c.Run.services(), Provider: c.Run.VersionControlProvider}, root, vcsProviders()),
+		hostedvcsproviders.New(hostedvcsproviders.Settings{Services: c.Run.services(), Provider: c.Run.VersionControlProvider}, root, vcsProviders()),
 	)
 	return &r
 }
 
 // vcsProviders are the providers hosted-vcs-providers runs the vcs suite
 // against; a new provider is its package and one line here.
-func vcsProviders() *vcsplatform.Registry {
-	return vcsplatform.MustRegistry(
+func vcsProviders() *hostedvcsproviders.Registry {
+	return hostedvcsproviders.MustRegistry(
 		github.Provider{},
 		gitlab.Provider{},
 		bitbucketcloud.Provider{},
 		azuredevops.Provider{},
-		bitbucketdc.Provider{},
+		bitbucketdatacenter.Provider{},
 	)
 }
 
@@ -230,12 +230,12 @@ func newRun(t tools) *cobra.Command {
 		"Default: the suite's features.\n"+
 		"When: to run the feature files a plan selects, or the one you are writing.")
 	cmd.Flags().String("stress", "", "")
-	cmd.Flags().Lookup("stress").NoOptDefVal = scenario.DefaultStress
+	cmd.Flags().Lookup("stress").NoOptDefVal = acceptancerun.DefaultStress
 	setting("stress", "Host stress the acceptance suite applies, as INFRAWEAVE_ACCEPT_STRESS.\n"+
 		"Values: --stress=<list> of refuse=<share of signed uploads the object store\n"+
 		"refuses, 0 to 1>, latency=<delay on each object store request> and\n"+
 		"cpus=<CPUs for each run container>, each optional; --stress alone is\n"+
-		scenario.DefaultStress+", make accept-stress's default.\n"+
+		acceptancerun.DefaultStress+", make accept-stress's default.\n"+
 		"Default: none; INFRAWEAVE_ACCEPT_STRESS from the environment, if set, applies.\n"+
 		"When: to reproduce the weekly stress run, or a timing failure on a busy host.")
 	cmd.Flags().String("directory", "", "")
@@ -308,7 +308,7 @@ func (t tools) run(cmd *cobra.Command) error {
 	if err := parallelJobPartition(s, cat.Partitions(), c.Run); err != nil {
 		return fmt.Errorf("%w: %w", ErrRun, err)
 	}
-	o := scenario.Options{
+	o := acceptancerun.Options{
 		Suite:                s,
 		ParallelJobPartition: c.Run.ParallelJobPartition,
 		Platform:             capabilityprofile.Infrastructure(c.Run.ProvisionedTestInfrastructure),
@@ -351,12 +351,12 @@ func (t tools) run(cmd *cobra.Command) error {
 	if o.Directory, err = runDirectory(o.Root, c.Run.Directory, s); err != nil {
 		return err
 	}
-	lab := scenario.Lab{
+	lab := acceptancerun.Lab{
 		Commands: t.commands, Go: t.goTool, Git: t.git, Out: cmd.OutOrStdout(),
 		Progress: evidence.NewProgress(cmd.ErrOrStderr(), &evidence.Redactor{}),
 	}
 	var result journal.Result
-	if runner, ok := p.(scenario.SuiteRunner); ok {
+	if runner, ok := p.(acceptancerun.SuiteRunner); ok {
 		result, err = runner.RunSuite(cmd.Context(), lab, o)
 	} else {
 		result, err = lab.Run(cmd.Context(), p, o)
@@ -419,19 +419,19 @@ func appendSummary(file string, r journal.Result, err error) error {
 }
 
 // repositoryRoot is the nearest directory at or above dir whose go.mod
-// declares scenario.Module.
+// declares acceptancerun.Module.
 func repositoryRoot(dir string) (string, error) {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrRun, err)
 	}
 	for {
-		if module(filepath.Join(dir, "go.mod")) == scenario.Module {
+		if module(filepath.Join(dir, "go.mod")) == acceptancerun.Module {
 			return dir, nil
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return "", fmt.Errorf("%w: no directory above the working directory holds the go.mod of %s", ErrRun, scenario.Module)
+			return "", fmt.Errorf("%w: no directory above the working directory holds the go.mod of %s", ErrRun, acceptancerun.Module)
 		}
 		dir = parent
 	}

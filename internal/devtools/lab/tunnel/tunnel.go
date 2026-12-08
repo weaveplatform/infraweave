@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"time"
 )
@@ -50,6 +51,11 @@ func runTunnel(ctx context.Context, command *exec.Cmd, readyFile, identity strin
 	}
 	defer func() { _ = stderr.Close() }()
 	command.Stdout = io.Discard
+	keep, closeLog, err := logSession(filepath.Dir(readyFile), identity)
+	if err != nil {
+		return tunnelOutcome{Err: ErrTunnel}
+	}
+	defer closeLog()
 	command.WaitDelay = 5 * time.Second
 	if err := command.Start(); err != nil {
 		return tunnelOutcome{Err: ErrTunnel}
@@ -62,6 +68,7 @@ func runTunnel(ctx context.Context, command *exec.Cmd, readyFile, identity strin
 		scanner.Buffer(make([]byte, 4096), 64<<10)
 		found := false
 		for scanner.Scan() {
+			keep(scanner.Text())
 			if found {
 				continue
 			}

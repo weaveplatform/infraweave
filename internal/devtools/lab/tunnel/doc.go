@@ -16,7 +16,10 @@
 // wait. Stop asks the session's Run to stop and verifies the recorded
 // end: a tunnel that opened and then exited on its own is a failure.
 // Reset clears an ended session's files, so a new session can run in its
-// directory.
+// directory. ReadLog returns the session's redacted, bounded cloudflared
+// log, and ScrapeMetrics reads the cloudflared series of its running
+// metrics server, so a failed phase can tell a webhook the provider never
+// sent from one the tunnel lost.
 //
 // NewCommand serves these as infraweave-lab's tunnel install, run, url and
 // stop; url waits DefaultWait unless --wait, the setting tunnel.wait, says
@@ -24,12 +27,15 @@
 //
 // # Input and output
 //
-// A session directory holds session.json, ready.json, stop.json and
-// result.json, each written once, atomically and readable by its owner
-// alone, and refused when another user may read it, when it is not a
-// regular file, or when it names another session. url prints the tunnel's
-// URL; nothing else is printed. cloudflared's own output is read for the
-// URL and never repeated, so errors carry no native log material.
+// A session directory holds session.json, ready.json, stop.json,
+// metrics.json and result.json, each written once, atomically and readable
+// by its owner alone, and refused when another user may read it, when it
+// is not a regular file, or when it names another session. metrics.json
+// names the loopback address of cloudflared's metrics server once it
+// prints it. cloudflared.log keeps the child's output, every line with
+// credential-named values replaced, up to LogBound bytes. url prints the
+// tunnel's URL; nothing else is printed. cloudflared's output reaches only
+// that log and never an error, so errors carry no native log material.
 // Pinned downloads cloudflared through test/deps.
 //
 // # Dependencies

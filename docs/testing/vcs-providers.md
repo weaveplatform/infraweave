@@ -81,7 +81,7 @@ infraweave-lab down --directory <the run's directory>
 
 The `vcs-lab.yml` workflow calls it once per provider, with no shell or
 Python steps of its own; `down` resumes a cleanup a cancelled job left.
-Each provider is a package under `internal/devtools/lab/vcsplatform`,
+Each provider is a package under `internal/devtools/lab/hostedvcsproviders`,
 registered in infraweave-lab's registry;
 [infraweave-lab.md](infraweave-lab.md#the-vcs-platform) says how to add
 one.
@@ -99,7 +99,16 @@ target `{space}` is the top space.
 Per provider: the run's `result.json`, with the revision, each phase's
 outcome and census, or the reason a run was skipped; `cleanup.json`, with
 what the cleanup removed and read back; the provider root's Terraform
-log; the `TestE2E<Provider>Lab` log; and each feature's own records. Every
+log; the `TestE2E<Provider>Lab` log; and each feature's own records. A failed
+scenario also keeps the listener's deliveries, GitLab's hook events and
+Sidekiq metrics, and Bitbucket Cloud's `bitbucket-hook-requests.json`: each
+hook's URL, state and events. Bitbucket Cloud's REST API serves no hook
+request history, so the file says so; the hook has its history enabled, and
+the repository's webhooks page shows it under View requests. Every phase
+delivered through the quick tunnel that fails keeps `tunnel-cloudflared.log`
+(cloudflared's redacted, bounded output) and `tunnel-metrics.txt` (one
+scrape of its request, error and edge-connection series), which tell a
+webhook the provider never sent from one the tunnel lost. Every
 value the run treats as a credential is redacted from them and masked in
 the job's log. The job summary has one line per provider: passed, skipped
 or failed. The runs' coverage replaces the `vcs` suite's entry of

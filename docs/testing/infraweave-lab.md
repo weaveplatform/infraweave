@@ -82,9 +82,9 @@ pull request may run it at all.
 
 The Registry (`registry` in `internal/devtools/lab/run.go`) maps each
 provisioned test infrastructure to the package that provides it:
-`local-testcontainers` to `containers`, `local-docker-services` to
-`dockerservices`, `local-k3s-cluster` to `kubecluster`,
-`hosted-vcs-providers` to `vcsplatform` with its five VCS providers, and
+`local-testcontainers` to `localtestcontainers`, `local-docker-services` to
+`localdockerservices`, `local-k3s-cluster` to `localk3scluster`,
+`hosted-vcs-providers` to `hostedvcsproviders` with its five VCS providers, and
 `managed-cloud-platform` to `cloudplatform` with its `aws`, `azure` and
 `gcp` providers for the host clouds. The plan's selection keeps its own
 table of those packages (`infrastructurePackages` in
@@ -116,7 +116,7 @@ optional provider, since nothing on that platform is optional.
 
 `run --hosting-environment local-machine --capability-profile
 vcs-provider-integration --version-control-provider <provider>` runs the
-vcs provider integration against one VCS provider; `vcs-lab.yml` runs it once for each. The `vcsplatform` package
+vcs provider integration against one VCS provider; `vcs-lab.yml` runs it once for each. The `hostedvcsproviders` package
 does the whole run, in order, and the run fails at the first step that
 fails:
 
@@ -169,14 +169,14 @@ fails:
 a run cancelled midway is cleaned up by the next `down`.
 
 **Adding a provider.** A provider is a package under
-`internal/devtools/lab/vcsplatform/<provider>` that implements
-`vcsplatform.Provider`: its `Spec` (its tag name, root, source contract
+`internal/devtools/lab/hostedvcsproviders/<provider>` that implements
+`hostedvcsproviders.Provider`: its `Spec` (its tag name, root, source contract
 test, prerequisites and delivery), `Check`, `Start`, `Environment`,
-`Sweep`, `TestEnv`, `Remaining` and `Stop`, and `vcsplatform.AppHook` or
-`vcsplatform.Bridged` when its webhooks are an App's or it runs as a
+`Sweep`, `TestEnv`, `Remaining` and `Stop`, and `hostedvcsproviders.AppHook` or
+`hostedvcsproviders.Bridged` when its webhooks are an App's or it runs as a
 container. Register it with one line in `vcsProviders` in
 `internal/devtools/lab/run.go`. Its package's tests run
-`vcsplatformtest.Run` against a fake of its API, which holds it to the
+`hostedvcsproviderstest.Run` against a fake of its API, which holds it to the
 contract every provider passes. Then add its root under
 `test/terraform/vcs` with `owner.tf`, its `@lab:<provider>` examples to
 the three feature files, and its leg and secrets to `vcs-lab.yml`'s
