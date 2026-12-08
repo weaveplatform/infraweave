@@ -20,6 +20,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/kubecluster"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/trace"
@@ -104,6 +105,8 @@ type tools struct {
 	// directory.
 	dir     string
 	environ func() []string
+	// gh returns gh run in the repository at root; nil is the gh on PATH.
+	gh func(root string) selection.GH
 }
 
 func defaultTools() tools {

@@ -103,6 +103,9 @@ value the run treats as a credential is redacted from them and masked in
 the job's log. The job summary has one line per provider: passed, skipped
 or failed. The runs' coverage replaces the `vcs` suite's entry of
 `main`'s coverage baseline.
+When `main`'s head commit has no baseline, as a documentation-only or
+release-only merge leaves, the coverage job skips the merge with a notice
+naming the commit and the run's result is its provider legs'.
 
 ## Cleanup and readback
 
