@@ -103,14 +103,14 @@ func TestUnitEveryCapabilityProfileFileLoads(t *testing.T) {
 	}
 }
 
-// Every reserved group has a definition placed in it, product feature
-// acceptance takes every pull request partition, and only the vcs provider
+// Every capability profile tag group has a definition placed in it, product
+// feature acceptance takes every parallel job partition, and only the vcs provider
 // integration names optional version control providers.
 func TestUnitEveryPlacementHasADefinition(t *testing.T) {
 	c := catalog(t)
-	for _, p := range c.Partitions().Labs {
+	for _, p := range c.Placement().CapabilityProfileTags {
 		if !slices.ContainsFunc(c.Definitions(), func(s capabilityprofile.Definition) bool { return s.GherkinPlacement == p.Name }) {
-			t.Errorf("no capability profile runs reserved group %s", p.Name)
+			t.Errorf("no capability profile runs tag group %s", p.Name)
 		}
 	}
 	split, err := c.Definition("local-machine", "product-feature-acceptance")
@@ -118,8 +118,8 @@ func TestUnitEveryPlacementHasADefinition(t *testing.T) {
 		t.Errorf("product-feature-acceptance = %+v, %v; want it placed in the parallel job partitions", split, err)
 	}
 	vcs, err := c.Definition("local-machine", "vcs-provider-integration")
-	if err != nil || !slices.Equal(vcs.OptionalVersionControlProviders, []string{"bitbucket-dc"}) {
-		t.Errorf("vcs optional providers = %v, %v; want bitbucket-dc alone", vcs.OptionalVersionControlProviders, err)
+	if err != nil || !slices.Equal(vcs.OptionalVersionControlProviders, []string{"bitbucket-data-center"}) {
+		t.Errorf("vcs optional providers = %v, %v; want bitbucket-data-center alone", vcs.OptionalVersionControlProviders, err)
 	}
 	for _, s := range c.Definitions() {
 		if s.ID() != vcs.ID() && len(s.OptionalVersionControlProviders) > 0 {
@@ -164,7 +164,8 @@ func TestUnitEveryHostingEnvironmentHasACrossCloudWorkersFileOrIsLocalMachine(t 
 }
 
 // A pull request may run only the capability profiles whose provisioned test
-// infrastructure runs on the runner: the partitions', the Docker services' and the cluster's.
+// infrastructure runs on the runner: the testcontainers', the Docker
+// services' and the cluster's.
 func TestUnitRunnerLocalSuites(t *testing.T) {
 	var local []string
 	for _, s := range catalog(t).Definitions() {
@@ -195,8 +196,8 @@ func TestUnitGoAcceptancePackagesRunsGoPackages(t *testing.T) {
 
 const cloudProfile = `target: process
 provisionedTestInfrastructure: managed-cloud-platform
-gherkinPlacement: managed-cloud-workers
-gherkinFeaturePath: features/workers/managed_cloud_workers.feature
+gherkinPlacement: cross-cloud-workers
+gherkinFeaturePath: features/workers/cross_cloud_workers.feature
 workerPoolClouds: [aws, azure, gcp]
 bounds:
   parallelism: 3
@@ -218,21 +219,28 @@ const localProfile = "target: process\nprovisionedTestInfrastructure: local-test
 func TestUnitInvalidDefinitionsAreRefused(t *testing.T) {
 	disk := onDisk(t)
 	valid := func(file, data string) fstest.MapFS {
-		fsys := fstest.MapFS{capabilityprofile.PartitionsFile: disk[capabilityprofile.PartitionsFile]}
+		fsys := fstest.MapFS{capabilityprofile.PlacementFile: disk[capabilityprofile.PlacementFile]}
 		fsys[file] = &fstest.MapFile{Data: []byte(data)}
 		return fsys
 	}
-	if _, err := capabilityprofile.Parse(valid("aws/workers-x.yaml", cloudProfile)); err != nil {
+	// The cloud fixture is placed in its own tag group, so every refusal of
+	// a variant below comes from the variant's change.
+	const cloudFile = "aws/cross-cloud-workers.yaml"
+	if _, err := capabilityprofile.Parse(valid(cloudFile, cloudProfile)); err != nil {
 		t.Fatalf("the valid fixture: %v", err)
 	}
 	for _, host := range []string{"azure", "gcp"} {
-		if _, err := capabilityprofile.Parse(valid(host+"/workers-x.yaml", cloudProfile)); err != nil {
+		if _, err := capabilityprofile.Parse(valid(host+"/cross-cloud-workers.yaml", cloudProfile)); err != nil {
 			t.Errorf("hosted on %s: %v", host, err)
 		}
 	}
-	for _, data := range []string{localProfile, localProfile + "gherkinPlacement: parallel-job-partitions\n", localProfile + "gherkinPlacement: vcs-lab\n"} {
-		if _, err := capabilityprofile.Parse(valid("local-machine/x.yaml", data)); err != nil {
-			t.Errorf("%q: %v", data, err)
+	for file, data := range map[string]string{
+		"local-machine/x.yaml":                        localProfile,
+		"local-machine/y.yaml":                        localProfile + "gherkinPlacement: parallel-job-partitions\n",
+		"local-machine/vcs-provider-integration.yaml": localProfile + "gherkinPlacement: vcs-provider-integration\n",
+	} {
+		if _, err := capabilityprofile.Parse(valid(file, data)); err != nil {
+			t.Errorf("%s %q: %v", file, data, err)
 		}
 	}
 	for name, data := range map[string]string{
@@ -253,13 +261,15 @@ func TestUnitInvalidDefinitionsAreRefused(t *testing.T) {
 		"multicloud":       strings.Replace(cloudProfile, "provisionedTestInfrastructure: managed-cloud-platform", "provisionedTestInfrastructure: multicloud", 1),
 		"runner-on-cloud":  localProfile,
 	} {
-		if _, err := capabilityprofile.Parse(valid("aws/"+name+".yaml", data)); !errors.Is(err, capabilityprofile.ErrInvalidDefinition) || !strings.Contains(err.Error(), name) {
-			t.Errorf("aws/%s: %v; want a refusal naming the file", name, err)
+		_, err := capabilityprofile.Parse(valid(cloudFile, data))
+		if !errors.Is(err, capabilityprofile.ErrInvalidDefinition) || !strings.Contains(err.Error(), "aws/cross-cloud-workers") ||
+			strings.Contains(err.Error(), "own name") {
+			t.Errorf("%s as %s: %v; want a refusal naming the file", name, cloudFile, err)
 		}
 	}
 	for name, data := range map[string]string{
 		"cloud-on-local":       cloudProfile,
-		"bounds-no-clouds":     strings.Replace(strings.Replace(cloudProfile, "workerPoolClouds: [aws, azure, gcp]\n", "", 1), "provisionedTestInfrastructure: managed-cloud-platform", "provisionedTestInfrastructure: hosted-vcs-providers", 1),
+		"bounds-no-clouds":     strings.Replace(strings.Replace(strings.Replace(cloudProfile, "workerPoolClouds: [aws, azure, gcp]\n", "", 1), "gherkinPlacement: cross-cloud-workers\n", "", 1), "provisionedTestInfrastructure: managed-cloud-platform", "provisionedTestInfrastructure: hosted-vcs-providers", 1),
 		"unknown-target":       "target: cloud\nprovisionedTestInfrastructure: local-testcontainers\ngherkinFeaturePath: features\n",
 		"no-target":            "provisionedTestInfrastructure: local-testcontainers\ngherkinFeaturePath: features\n",
 		"no-platform":          "target: process\ngherkinFeaturePath: features\n",
@@ -289,14 +299,14 @@ func TestUnitInvalidDefinitionsAreRefused(t *testing.T) {
 		if _, err := capabilityprofile.Parse(
 			valid("local-machine/"+name+".yaml", data),
 		); !errors.Is(err, capabilityprofile.ErrInvalidDefinition) ||
-			!strings.Contains(err.Error(), name) {
+			!strings.Contains(err.Error(), name) || strings.Contains(err.Error(), "own name") {
 			t.Errorf("local-machine/%s: %v; want a refusal naming the file", name, err)
 		}
 	}
 	for name, fsys := range map[string]fstest.MapFS{
 		"misnamed":    valid("local-machine/Core.yaml", localProfile),
 		"extension":   valid("local-machine/core.yml", localProfile),
-		"directory":   {capabilityprofile.PartitionsFile: disk[capabilityprofile.PartitionsFile], "local-machine/core.yaml/x": {}},
+		"directory":   {capabilityprofile.PlacementFile: disk[capabilityprofile.PlacementFile], "local-machine/core.yaml/x": {}},
 		"environment": valid("aws/environment.yaml", cloudProfile),
 		"root-file":   valid("core.yaml", localProfile),
 		"root-yml":    valid("notes.md", "notes"),
@@ -312,7 +322,7 @@ func TestUnitInvalidDefinitionsAreRefused(t *testing.T) {
 func TestUnitParseRefusesAnUnknownHostingEnvironment(t *testing.T) {
 	disk := onDisk(t)
 	for _, dir := range []string{"amazon", "local", "Local-Machine"} {
-		fsys := fstest.MapFS{capabilityprofile.PartitionsFile: disk[capabilityprofile.PartitionsFile]}
+		fsys := fstest.MapFS{capabilityprofile.PlacementFile: disk[capabilityprofile.PlacementFile]}
 		fsys[dir+"/x.yaml"] = &fstest.MapFile{Data: []byte(localProfile)}
 		if _, err := capabilityprofile.Parse(fsys); !errors.Is(err, capabilityprofile.ErrInvalidDefinition) || !strings.Contains(err.Error(), dir) {
 			t.Errorf("%s: %v; want a refusal naming it", dir, err)
@@ -324,43 +334,82 @@ func TestUnitParseRefusesAnUnknownHostingEnvironment(t *testing.T) {
 // profile is one level deep.
 func TestUnitParseRefusesANestedDirectory(t *testing.T) {
 	disk := onDisk(t)
-	fsys := fstest.MapFS{capabilityprofile.PartitionsFile: disk[capabilityprofile.PartitionsFile]}
+	fsys := fstest.MapFS{capabilityprofile.PlacementFile: disk[capabilityprofile.PlacementFile]}
 	fsys["local-machine/nested/x.yaml"] = &fstest.MapFile{Data: []byte(localProfile)}
 	if _, err := capabilityprofile.Parse(fsys); !errors.Is(err, capabilityprofile.ErrInvalidDefinition) || !strings.Contains(err.Error(), "local-machine/nested") {
 		t.Errorf("a nested directory: %v; want a refusal naming it", err)
 	}
 }
 
-// gherkinPlacement: parallel-job-partitions is refused while a partition
-// carries that name.
-func TestUnitParallelJobPartitionsIsRefusedWhenAPartitionTakesItsName(t *testing.T) {
-	good := string(onDisk(t)[capabilityprofile.PartitionsFile].Data)
-	clash := strings.Replace(good, "name: vcs-lab", "name: "+capabilityprofile.PlacementParallelJobPartitions, 1)
+// gherkinPlacement: parallel-job-partitions is refused while a placement
+// group carries that name.
+func TestUnitParallelJobPartitionsIsRefusedWhenAPlacementGroupTakesItsName(t *testing.T) {
+	good := string(onDisk(t)[capabilityprofile.PlacementFile].Data)
+	clash := strings.Replace(good, "name: vcs-provider-integration", "name: "+capabilityprofile.PlacementParallelJobPartitions, 1)
 	fsys := fstest.MapFS{
-		capabilityprofile.PartitionsFile: {Data: []byte(clash)},
-		"local-machine/x.yaml":           {Data: []byte(localProfile + "gherkinPlacement: parallel-job-partitions\n")},
+		capabilityprofile.PlacementFile: {Data: []byte(clash)},
+		"local-machine/x.yaml":          {Data: []byte(localProfile + "gherkinPlacement: parallel-job-partitions\n")},
 	}
 	if _, err := capabilityprofile.Parse(fsys); !errors.Is(err, capabilityprofile.ErrInvalidDefinition) {
 		t.Errorf("an ambiguous placement: %v; want a refusal", err)
 	}
 }
 
-func TestUnitInvalidPartitionsAreRefused(t *testing.T) {
-	good := string(onDisk(t)[capabilityprofile.PartitionsFile].Data)
+// A capability profile placed in a tag group carries the group's name, so
+// a profile's placement tag is its own name: a group is refused for any
+// other profile, in whichever hosting environment, and every profile on
+// disk placed in a group is named after it.
+func TestUnitAPlacementTagGroupIsNamedAfterItsCapabilityProfile(t *testing.T) {
+	disk := onDisk(t)
+	for _, file := range []string{"local-machine/x.yaml", "local-machine/kubernetes-worker-execution.yaml"} {
+		fsys := fstest.MapFS{
+			capabilityprofile.PlacementFile: disk[capabilityprofile.PlacementFile],
+			file:                            {Data: []byte(localProfile + "gherkinPlacement: vcs-provider-integration\n")},
+		}
+		_, err := capabilityprofile.Parse(fsys)
+		if !errors.Is(err, capabilityprofile.ErrInvalidDefinition) || !strings.Contains(err.Error(), "own name") {
+			t.Errorf("%s placed in vcs-provider-integration: %v; want a refusal for its name", file, err)
+		}
+	}
+	fsys := fstest.MapFS{
+		capabilityprofile.PlacementFile: disk[capabilityprofile.PlacementFile],
+		"gcp/workers.yaml":              {Data: []byte(cloudProfile)},
+	}
+	if _, err := capabilityprofile.Parse(fsys); !errors.Is(err, capabilityprofile.ErrInvalidDefinition) || !strings.Contains(err.Error(), "own name") {
+		t.Errorf("gcp/workers placed in cross-cloud-workers: %v; want a refusal for its name", err)
+	}
+	placed := 0
+	for _, d := range catalog(t).Definitions() {
+		if d.GherkinPlacement == "" || d.GherkinPlacement == capabilityprofile.PlacementParallelJobPartitions {
+			continue
+		}
+		placed++
+		if d.GherkinPlacement != d.Name {
+			t.Errorf("%s is placed in %s", d.ID(), d.GherkinPlacement)
+		}
+	}
+	if placed != 6 {
+		t.Errorf("%d capability profiles are placed in a tag group; want 6: three local-machine ones and cross-cloud-workers on each cloud", placed)
+	}
+}
+
+func TestUnitInvalidPlacementsAreRefused(t *testing.T) {
+	good := string(onDisk(t)[capabilityprofile.PlacementFile].Data)
 	for name, data := range map[string]string{
-		"unknown-key":       good + "extra: true\n",
-		"repeated-name":     strings.Replace(good, "name: identity", "name: core", 1),
-		"repeated-tag":      strings.Replace(good, `tags: ["@identity"]`, `tags: ["@postgres"]`, 1),
-		"untagged":          strings.Replace(good, `tags: ["@identity"]`, `tags: []`, 1),
-		"exempt-tag":        strings.Replace(good, `tags: ["@identity"]`, `tags: ["@quarantine"]`, 1),
-		"no-at":             strings.Replace(good, `tags: ["@identity"]`, `tags: ["identity"]`, 1),
-		"lab-fallback":      strings.Replace(good, "fallback: core", "fallback: vcs-lab", 1),
-		"no-pull-request":   strings.SplitN(good, "pullRequest:", 2)[0] + "fallback: core\n",
-		"missing-partition": "",
+		"unknown-key":           good + "extra: true\n",
+		"old-key":               strings.Replace(good, "capabilityProfileTags:", "labs:", 1),
+		"repeated-name":         strings.Replace(good, "name: identity", "name: core", 1),
+		"repeated-tag":          strings.Replace(good, `tags: ["@identity"]`, `tags: ["@postgres"]`, 1),
+		"untagged":              strings.Replace(good, `tags: ["@identity"]`, `tags: []`, 1),
+		"non-placing-tag":       strings.Replace(good, `tags: ["@identity"]`, `tags: ["@quarantine"]`, 1),
+		"no-at":                 strings.Replace(good, `tags: ["@identity"]`, `tags: ["identity"]`, 1),
+		"profile-tag-fallback":  strings.Replace(good, "fallbackParallelJobPartition: core", "fallbackParallelJobPartition: vcs-provider-integration", 1),
+		"no-parallel-partition": strings.SplitN(good, "parallelJobPartitions:", 2)[0] + "fallbackParallelJobPartition: core\n",
+		"missing-placement":     "",
 	} {
 		fsys := fstest.MapFS{}
 		if data != "" {
-			fsys[capabilityprofile.PartitionsFile] = &fstest.MapFile{Data: []byte(data)}
+			fsys[capabilityprofile.PlacementFile] = &fstest.MapFile{Data: []byte(data)}
 		}
 		if _, err := capabilityprofile.Parse(fsys); !errors.Is(err, capabilityprofile.ErrInvalidDefinition) {
 			t.Errorf("%s: %v; want a refusal", name, err)

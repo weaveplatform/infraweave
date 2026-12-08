@@ -22,6 +22,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
@@ -92,8 +93,8 @@ var ErrPlatform = errors.New("hosted-vcs-providers")
 // run.root, run.terraform, run.docker and run.version-control-provider.
 type Settings struct {
 	Services localdockerservices.Settings
-	// Provider is the provider a run reaches, as its @lab: tag's suffix
-	// names it.
+	// Provider is the provider a run reaches, as its
+	// @version-control-provider: tag's suffix names it.
 	Provider string
 }
 
@@ -131,7 +132,7 @@ type Provisioner struct {
 	Now func() time.Time
 	// Wait waits between retries and polls; nil waits on a timer.
 	Wait func(ctx context.Context, d time.Duration) error
-	// Tunnels opens the quick tunnel; nil is QuickTunnel.
+	// Tunnels opens the quick tunnel; nil is tunnel.Quick.
 	Tunnels Tunnels
 	// RunPhase runs one feature phase on a services platform; nil is the
 	// Lab's Run.
@@ -208,7 +209,7 @@ func (p *Provisioner) tunnels() Tunnels {
 	if p.Tunnels != nil {
 		return p.Tunnels
 	}
-	return QuickTunnel{}
+	return tunnel.Quick{}
 }
 
 // secret keeps value out of the run's evidence and, in GitHub Actions,
@@ -302,7 +303,7 @@ func (p *Provisioner) Preflight(ctx context.Context, r testinfrastructure.Run) (
 }
 
 func (p *Provisioner) root(spec Spec) string {
-	return filepath.Join(p.Repository, filepath.FromSlash(Roots), spec.Root)
+	return filepath.Join(p.Repository, filepath.FromSlash(Roots), spec.Name)
 }
 
 // services is the Docker services platform of one phase, whose manifest

@@ -39,7 +39,7 @@ func TestUnitDeployedFeaturesUseNoProcessOnlyStep(t *testing.T) {
 	}
 	for _, want := range []string{
 		"features/authz/spaces.feature", "features/stacks/stacks.feature", "features/runs/tracked_repository.feature",
-		"features/workers/private_pool.feature", "features/workers/managed_cloud_workers.feature",
+		"features/workers/private_pool.feature", "features/workers/cross_cloud_workers.feature",
 	} {
 		if !slices.Contains(files, want) {
 			t.Errorf("%s holds no %s scenario; the tagged features are %v", want, deployedTag, files)

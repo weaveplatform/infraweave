@@ -15,6 +15,6 @@ Feature: Scenarios a tag selection narrows
   Scenario: Neither operation's
     Given anything
 
-  @vcs-lab @op:first
+  @vcs-provider-integration @op:first
   Scenario: A lab's first operation's
     Given anything

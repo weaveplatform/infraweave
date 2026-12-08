@@ -13,7 +13,7 @@
 //
 // # Input and output
 //
-// It reads LAB_BITBUCKET_DC_LICENSE. It runs the Docker CLI, passing the
+// It reads LAB_BITBUCKET_DATA_CENTER_LICENSE. It runs the Docker CLI, passing the
 // licence and passwords in the environment rather than the arguments,
 // reaches the container over HTTPS through the run's CA, and keeps the
 // certificate, keystore and password in the provider's private directory.

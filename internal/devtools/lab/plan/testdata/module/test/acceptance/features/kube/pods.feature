@@ -1,4 +1,4 @@
-@kubernetes-lab
+@kubernetes-worker-execution
 Feature: Pods
 
   Scenario: pod

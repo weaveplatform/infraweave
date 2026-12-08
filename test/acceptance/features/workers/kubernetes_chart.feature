@@ -1,4 +1,4 @@
-@kubernetes-lab @kubernetes @postgres @vcs
+@kubernetes-worker-execution @kubernetes @postgres @vcs
 Feature: The Kubernetes worker chart
   The infraweave-workers chart installs a worker controller in the owned
   cluster through Helm's SDK, as helm install does: its Deployment of two

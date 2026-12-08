@@ -46,7 +46,7 @@ type run struct {
 func newRun(t *testing.T, pv hostedvcsproviders.Provider, store *hostedvcsproviderstest.Store) *run {
 	t.Helper()
 	repo := t.TempDir()
-	for _, dir := range []string{filepath.Join(hostedvcsproviders.Roots, pv.Spec().Root), localdockerservices.DefaultRoot} {
+	for _, dir := range []string{filepath.Join(hostedvcsproviders.Roots, pv.Spec().Name), localdockerservices.DefaultRoot} {
 		d := filepath.Join(repo, filepath.FromSlash(dir))
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
@@ -85,7 +85,7 @@ func newRun(t *testing.T, pv hostedvcsproviders.Provider, store *hostedvcsprovid
 			Name:                          "vcs",
 			Target:                        capabilityprofile.TargetProcess,
 			ProvisionedTestInfrastructure: capabilityprofile.InfrastructureHostedVCSProviders,
-			GherkinPlacement:              "vcs-lab",
+			GherkinPlacement:              "vcs-provider-integration",
 			GherkinFeaturePath:            "features",
 		},
 		Platform:  capabilityprofile.InfrastructureHostedVCSProviders,
@@ -326,7 +326,7 @@ func TestUnitABridgedProvidersReadbackAfterItsContainerIsGoneIsTheContainersAbse
 
 func TestUnitAnAppProviderRestoresItsHook(t *testing.T) {
 	pv := &app{provider: newProvider()}
-	pv.spec.Name, pv.spec.Root, pv.spec.Test = "apped", "apped", "TestE2EAppedLab"
+	pv.spec.Name, pv.spec.Test = "apped", "TestE2EAppedLab"
 	r := newRun(t, pv, pv.store)
 	if result, err := r.suite(t); err != nil || !result.Passed {
 		t.Fatalf("the run = %+v, %v", result, err)

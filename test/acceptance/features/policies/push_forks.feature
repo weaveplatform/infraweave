@@ -1,4 +1,4 @@
-@policy-push @policy-push-forks @postgres @objectstore @github @gitlab @bitbucket-cloud @bitbucket-dc @azure-devops
+@policy-push @policy-push-forks @postgres @objectstore @github @gitlab @bitbucket-cloud @bitbucket-data-center @azure-devops
 Feature: Fork push policy authorization
   Readable forks have their own native repository identities. Even a fork that
   shares the original commit needs an explicit allow_fork policy decision.

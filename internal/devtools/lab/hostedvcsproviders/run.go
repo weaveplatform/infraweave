@@ -451,7 +451,7 @@ func (r *redacting) Write(b []byte) (int, error) {
 
 // phase runs one feature file on a Docker services deployment of its own,
 // in the run directory's subdirectory of the phase's name, with the
-// provider's environment and the @lab: tag of the provider.
+// provider's environment and the @version-control-provider: tag of the provider.
 func (p *Provisioner) phase(ctx context.Context, l acceptancerun.Lab, o acceptancerun.Options, r testinfrastructure.Run, name string, s started) journal.Phase {
 	phase := journal.Phase{Name: name, Directory: name}
 	dir := filepath.Join(o.Directory, name)
@@ -471,7 +471,7 @@ func (p *Provisioner) phase(ctx context.Context, l acceptancerun.Lab, o acceptan
 	po.Directory = dir
 	po.Platform = capabilityprofile.InfrastructureHostedVCSProviders
 	po.Features = []string{FeatureFile(name)}
-	po.Tags = "@lab:" + p.Provider
+	po.Tags = "@version-control-provider:" + p.Provider
 	if o.Tags != "" {
 		po.Tags = "(" + po.Tags + ") and (" + o.Tags + ")"
 	}

@@ -97,7 +97,7 @@ Feature: VCS integrations
     And the answer's vcsIntegration is '{"id":"{main}"}'
 
   # ref: decisions 0007, 0012, 0016, 0021 and 0022
-  @gitlab @bitbucket-dc @op:gitlabIntegrationCreate @op:bitbucketDatacenterIntegrationCreate @op:vcsIntegrations @case:denial
+  @gitlab @bitbucket-data-center @op:gitlabIntegrationCreate @op:bitbucketDatacenterIntegrationCreate @op:vcsIntegrations @case:denial
   Scenario: Billing refuses effective non-defaults while one default per provider stays free
     Given the operator key is exchanged through A for token "op"
     And a GitLab user "dev" with a token kept as "tok"

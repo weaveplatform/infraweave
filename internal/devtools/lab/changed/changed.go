@@ -49,9 +49,10 @@ type Settings struct {
 	// pattern ending in / matches every path below it, and any other is
 	// path.Match's.
 	Paths []string `mapstructure:"paths"`
-	// Partitions are suite partitions: a change counts when the plan from
-	// the last pass selects one of their features, or everything.
-	Partitions []string `mapstructure:"partitions"`
+	// ParallelJobPartitions are parallel job partitions: a change counts
+	// when the plan from the last pass selects one of their features, or
+	// everything.
+	ParallelJobPartitions []string `mapstructure:"parallel-job-partitions"`
 	// Inputs is a file of the job's inputs from outside the repository,
 	// such as the release indexes it reads; it counts when it differs from
 	// the file the last pass uploaded as inputs-<job>.
@@ -106,8 +107,8 @@ func (s Settings) check() error {
 	if s.Workflow == "" || s.Job == "" {
 		return fmt.Errorf("%w: --workflow and --job are required", ErrSettings)
 	}
-	if len(s.Packages) == 0 && len(s.Paths) == 0 && len(s.Partitions) == 0 && s.Inputs == "" {
-		return fmt.Errorf("%w: name what %s covers with --packages, --paths, --partitions or --inputs", ErrSettings, s.Job)
+	if len(s.Packages) == 0 && len(s.Paths) == 0 && len(s.ParallelJobPartitions) == 0 && s.Inputs == "" {
+		return fmt.Errorf("%w: name what %s covers with --packages, --paths, --parallel-job-partitions or --inputs", ErrSettings, s.Job)
 	}
 	for _, p := range s.Paths {
 		if _, err := path.Match(strings.TrimSuffix(p, "/"), ""); err != nil || p == "" || path.IsAbs(p) {
@@ -150,8 +151,8 @@ func Decide(ctx context.Context, s Settings, t Tools) (Decision, error) {
 	if len(s.Packages) > 0 {
 		d.Reasons = append(d.Reasons, matchPackages(ctx, t.Go, s.Packages, paths)...)
 	}
-	if len(s.Partitions) > 0 {
-		d.Reasons = append(d.Reasons, matchPartitions(ctx, t.Plan, pass.Commit, s.Partitions)...)
+	if len(s.ParallelJobPartitions) > 0 {
+		d.Reasons = append(d.Reasons, matchPartitions(ctx, t.Plan, pass.Commit, s.ParallelJobPartitions)...)
 	}
 	if s.Inputs != "" {
 		d.Reasons = append(d.Reasons, matchInputs(ctx, t.GH, pass.Run, s.Job, s.Inputs)...)
@@ -313,7 +314,7 @@ func underTestdata(dirs map[string]bool, p string) bool {
 }
 
 // matchPartitions reports whether the plan from base selects a feature of
-// one of the partitions, or everything.
+// one of the parallel job partitions, or everything.
 func matchPartitions(ctx context.Context, planFrom Plan, base string, partitions []string) []string {
 	p, err := planFrom(ctx, base)
 	if err != nil {

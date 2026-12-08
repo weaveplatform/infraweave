@@ -872,7 +872,7 @@ Feature: VCS webhook protocol, event run budgets and request history
     Then it answers 200
     And provider lifecycle events leave every local account organization and space unchanged
 
-  @vcs-lab @objectstore @docker @terraform @case:success
+  @vcs-provider-integration @objectstore @docker @terraform @case:success
   Scenario Outline: Real lab pushes deliver tracked and proposed runs while request comments start nothing
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
@@ -899,27 +899,27 @@ Feature: VCS webhook protocol, event run budgets and request history
     And the live native check for run "proposed" reaches success in its original resource
     And an ordinary live pull request comment is stored and starts no run
 
-    @lab:github
+    @version-control-provider:github
     Examples: github
       | provider |
       | github |
 
-    @lab:gitlab
+    @version-control-provider:gitlab
     Examples: gitlab
       | provider |
       | gitlab |
 
-    @lab:bitbucket-cloud
+    @version-control-provider:bitbucket-cloud
     Examples: bitbucket-cloud
       | provider |
       | bitbucket-cloud |
 
-    @lab:bitbucket-dc
-    Examples: bitbucket-dc
+    @version-control-provider:bitbucket-data-center
+    Examples: bitbucket-data-center
       | provider |
-      | bitbucket-dc |
+      | bitbucket-data-center |
 
-    @lab:azure-devops
+    @version-control-provider:azure-devops
     Examples: azure-devops
       | provider |
       | azure-devops |
@@ -990,7 +990,7 @@ Feature: VCS webhook protocol, event run budgets and request history
       | provider        |
       | Bitbucket Cloud |
 
-    @bitbucket-dc
+    @bitbucket-data-center
     Examples:
       | provider     |
       | Bitbucket DC |

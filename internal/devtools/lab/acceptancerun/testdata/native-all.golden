@@ -18,7 +18,7 @@ env:
   GODEBUG=http2debug=1
   GIT_OPTIONAL_LOCKS=0
   GOWORK=off
-  INFRAWEAVE_ACCEPT_PARTITION=
+  INFRAWEAVE_ACCEPT_GHERKIN_PLACEMENT=
 cover: /repo/cover/native
 cucumber: 
 log: /run/evidence/acceptance.log

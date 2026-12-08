@@ -1,11 +1,11 @@
 # The @target:deployed scenarios against a server container from the pull
 # request's own server image, built with coverage, beside the Docker
 # services and Dex the local Terraform root applies on the runner, and
-# onboarded through Dex as a customer would. The managed cloud workers'
-# scenarios need the cloud suites' pools.
+# onboarded through Dex as a customer would. The cross-cloud workers'
+# scenarios need the cloud worker pools.
 target: deployed
 provisionedTestInfrastructure: local-docker-services
 terraformRoots:
   - test/terraform/local-docker-services
-gherkinTagExpression: "@target:deployed and not @managed-cloud-workers"
+gherkinTagExpression: "@target:deployed and not @cross-cloud-workers"
 gherkinFeaturePath: features

@@ -19,7 +19,7 @@ env:
   INFRAWEAVE_ACCEPT_PROGRESS=1
   GODEBUG=http2debug=1
   GOWORK=off
-  INFRAWEAVE_ACCEPT_PARTITION=core
+  INFRAWEAVE_ACCEPT_GHERKIN_PLACEMENT=core
   INFRAWEAVE_ACCEPT_TAGS=@op:viewer
 cover: /repo/cover/accept
 cucumber: /repo/cover/accept/cucumber.json

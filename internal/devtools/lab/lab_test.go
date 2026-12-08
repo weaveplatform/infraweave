@@ -128,7 +128,7 @@ func TestUnitCapabilityProfileListCoversEveryDefinition(t *testing.T) {
 			t.Errorf("line %q; want %s, %s, target %s", lines[i+1], s.HostingEnvironment, s.Name, s.Target)
 		}
 	}
-	if !regexp.MustCompile(`(?m)^local-machine +policy-workflows +process +local-docker-services +- +@policies +-$`).MatchString(out) {
+	if !regexp.MustCompile(`(?m)^local-machine +policy-workflows +process +local-docker-services +- +@policy-workflows +-$`).MatchString(out) {
 		t.Errorf("an empty column is not a dash:\n%s", out)
 	}
 	out, _, code = run(t, "capability-profile", "list", "--hosting-environment", "gcp")
@@ -145,7 +145,7 @@ func TestUnitCapabilityProfileShowPrintsTheDefinition(t *testing.T) {
 	out, _, code := run(t, "capability-profile", "show", "--hosting-environment", "aws", "--capability-profile", "cross-cloud-workers")
 	for _, want := range []string{
 		"hostingEnvironment: aws\ncapabilityProfile: cross-cloud-workers\n", "target: process\n",
-		"gherkinPlacement: managed-cloud-workers\n", "gherkinPlacementTags:\n  - '@managed-cloud-workers'\n",
+		"gherkinPlacement: cross-cloud-workers\n", "gherkinPlacementTags:\n  - '@cross-cloud-workers'\n",
 		"provisionedTestInfrastructure: managed-cloud-platform\n", "terraformRoots:\n  - test/terraform/cloud/aws\n",
 		"workerPoolClouds:\n  - aws\n  - azure\n  - gcp\n", "  ttlMinutes: 300\n", "digest: ",
 	} {
@@ -157,7 +157,7 @@ func TestUnitCapabilityProfileShowPrintsTheDefinition(t *testing.T) {
 		t.Errorf("capability-profile show prints platformCloud:\n%s", out)
 	}
 	out, _, _ = run(t, "capability-profile", "show", "--hosting-environment", "local-machine", "--capability-profile", "vcs-provider-integration")
-	if !strings.Contains(out, "optionalVersionControlProviders:\n  - bitbucket-dc\n") || strings.Contains(out, "bounds") {
+	if !strings.Contains(out, "optionalVersionControlProviders:\n  - bitbucket-data-center\n") || strings.Contains(out, "bounds") {
 		t.Errorf("capability-profile show vcs-provider-integration:\n%s", out)
 	}
 	out, _, _ = run(t, "capability-profile", "show", "--hosting-environment", "local-machine", "--capability-profile", "go-acceptance-packages")
@@ -167,7 +167,7 @@ func TestUnitCapabilityProfileShowPrintsTheDefinition(t *testing.T) {
 	}
 	out, _, _ = run(t, "capability-profile", "show", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance")
 	if !strings.Contains(out, "gherkinPlacement: parallel-job-partitions\ngherkinPlacementTags:\n  - '@terraform-plans'\n") ||
-		!strings.Contains(out, "  - '@postgres'\n") || strings.Contains(out, "'@vcs-lab'") {
+		!strings.Contains(out, "  - '@postgres'\n") || strings.Contains(out, "'@vcs-provider-integration'") {
 		t.Errorf("capability-profile show product-feature-acceptance names not every pull request partition's tags:\n%s", out)
 	}
 	_, errOut, code := run(t, "capability-profile", "show", "--hosting-environment", "local-machine", "--capability-profile", "nothing")
@@ -331,8 +331,8 @@ func TestUnitTheBaselineTreeKeepsCapabilityProfilesAndPartitions(t *testing.T) {
 			t.Errorf("the tree's suites %v lack %s", tree.Suites, want)
 		}
 	}
-	if slices.Contains(tree.Suites, "vcs-lab") || !slices.Contains(tree.Features, "features/stacks/stacks.feature") {
-		t.Errorf("the tree %+v keeps a reserved group or lacks a feature", tree)
+	if slices.Contains(tree.Suites, "vcs-provider-integration") || !slices.Contains(tree.Features, "features/stacks/stacks.feature") {
+		t.Errorf("the tree %+v keeps a capability profile tag group or lacks a feature", tree)
 	}
 	if _, err := baselineTree(t.TempDir()); err == nil {
 		t.Error("a tree without feature files loaded")

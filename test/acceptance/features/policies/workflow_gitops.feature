@@ -1,9 +1,9 @@
-@policies @terraform-vcs @postgres @objectstore @github @gitlab @bitbucket-cloud @bitbucket-dc @azure-devops @docker @terraform @policy-push @policy-push-workers @policy-plan-worker
+@policy-workflows @terraform-vcs @postgres @objectstore @github @gitlab @bitbucket-cloud @bitbucket-data-center @azure-devops @docker @terraform @policy-push @policy-push-workers @policy-plan-worker
 Feature: GitOps policy decisions reach real workers and native feedback
   Signed provider requests and their branch pushes create one proposed run.
   Actual Terraform uploads are evaluated by the linked OPA runtime before
   durable jobs deliver a native check and exactly one labelled plan comment.
-  These native HTTP fixtures are distinct from POL-18's upstream vcs-lab proof.
+  These native HTTP fixtures are distinct from POL-18's upstream version control provider integration proof.
   ref: decision 0009
   ref: decision 0012
   ref: decision 0016

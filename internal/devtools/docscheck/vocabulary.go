@@ -54,9 +54,6 @@ var vocabularyPending = []pending{
 	{"internal/devtools/lab/", "retired-lab"},                                          // until infraweave-lab's packages take the test taxonomy
 	{"internal/devtools/lab/", "retired-profile-name"},                                 // until infraweave-lab's packages take the test taxonomy
 	{"internal/devtools/lab/managedcloudplatform/provider/fake/", "bare-batch"},        // the fixture roots' ownership variable, until the roots rename it
-	{"test/acceptance/features/", "retired-lab"},                                       // until the feature tags name capability profiles
-	{"test/acceptance/features/", "retired-profile-name"},                              // until the feature tags name capability profiles
-	{"test/acceptance/features/", "retired-tag"},                                       // until the feature tags name capability profiles
 	{"test/lab/", "bare-case"},                                                         // until the capability profile files move
 	{"test/lab/", "bare-partition"},                                                    // until the capability profile files move
 	{"test/lab/", "bare-scenario"},                                                     // until the capability profile files move

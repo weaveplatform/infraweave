@@ -94,10 +94,10 @@ pass.
   `go.mod` or `go.sum`, a package that imports a `crypto/...` or
   `golang.org/x/crypto/...` package directly, or the build flags.
 
-Partitions and capability profiles are YAML files in
+The gherkin placement and the capability profiles are YAML files in
 `test/lab/hosting-environments`. Both `infraweave-lab` and the harness read
-them through the public package `test/lab/capabilityprofile`. `TestUnitFeaturePartitions` moves with them, and a tag
-no partition lists still fails.
+them through the public package `test/lab/capabilityprofile`, whose
+`TestUnitEveryGherkinTagIsPlaced` fails on a tag no placement group lists.
 
 ## Platform and prerequisites
 

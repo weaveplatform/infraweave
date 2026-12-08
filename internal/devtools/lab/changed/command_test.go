@@ -79,7 +79,7 @@ func TestUnitChangedFailsOnSettingsAndAnUnwritableOutput(t *testing.T) {
 
 func TestUnitChangedNamesEveryFlagASettingBinds(t *testing.T) {
 	cmd := changed.NewCommand(nil, changed.Tools{})
-	for _, name := range []string{"workflow", "job", "packages", "paths", "partitions", "inputs", "output"} {
+	for _, name := range []string{"workflow", "job", "packages", "paths", "parallel-job-partitions", "inputs", "output"} {
 		if cmd.Flags().Lookup(name) == nil {
 			t.Errorf("changed has no --%s", name)
 		}

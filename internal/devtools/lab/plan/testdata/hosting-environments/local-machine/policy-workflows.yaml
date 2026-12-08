@@ -2,5 +2,5 @@ target: process
 provisionedTestInfrastructure: local-docker-services
 terraformRoots:
   - test/terraform/local-docker-services
-gherkinTagExpression: "@policies"
+gherkinTagExpression: "@policy-workflows"
 gherkinFeaturePath: features

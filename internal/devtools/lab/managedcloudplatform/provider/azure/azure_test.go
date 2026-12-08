@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -496,7 +497,7 @@ func TestUnitEnvironmentNamesTheTokenFileAndKeepsTheRest(t *testing.T) {
 }
 
 func TestUnitEnvironmentMakesAPrivateTokenDirectoryOnce(t *testing.T) {
-	t.Setenv("TMPDIR", t.TempDir())
+	setTempDir(t, t.TempDir())
 	p := &azure.Provider{}
 	first := p.Environment(nil)
 	second := p.Environment(nil)
@@ -504,7 +505,7 @@ func TestUnitEnvironmentMakesAPrivateTokenDirectoryOnce(t *testing.T) {
 		t.Fatalf("Environment = %q then %q, want the one same token file", first, second)
 	}
 	dir := filepath.Dir(strings.TrimPrefix(first[0], "AZURE_FEDERATED_TOKEN_FILE="))
-	if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != 0o700 {
+	if info, err := os.Stat(dir); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o700) {
 		t.Errorf("token directory = %v, %v; want mode 0700", info, err)
 	}
 }
@@ -590,7 +591,7 @@ func TestUnitRefreshSignsInAgainAfterHalfAnHour(t *testing.T) {
 			t.Errorf("token audience = %q, want %q", a, azure.FederatedAudience)
 		}
 	}
-	if info, err := os.Stat(file); err != nil || info.Mode().Perm() != 0o600 {
+	if info, err := os.Stat(file); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 		t.Errorf("token file = %v, %v; want mode 0600", info, err)
 	}
 }
@@ -693,7 +694,7 @@ func TestUnitRefreshFailsWhenTheTokenCannotBeIssuedOrStored(t *testing.T) {
 }
 
 func TestUnitRefreshFailsWhenNoTokenDirectoryCanBeMade(t *testing.T) {
-	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
+	setTempDir(t, filepath.Join(t.TempDir(), "missing"))
 	i := &issuer{}
 	p := &azure.Provider{Environ: jobEnvironment(i.serve(t))}
 	if err := p.Refresh(t.Context()); !errors.Is(err, provider.ErrUnavailable) {
@@ -707,5 +708,14 @@ func TestUnitRefreshFailsWhenNoTokenDirectoryCanBeMade(t *testing.T) {
 func TestUnitAKSServerIDIsOneConstant(t *testing.T) {
 	if azure.AKSServerID != "6dae42f8-4368-4678-94ff-3960e28e3630" {
 		t.Errorf("AKSServerID = %q", azure.AKSServerID)
+	}
+}
+
+// setTempDir points os.TempDir at dir: TMPDIR on Unix, TMP and TEMP on
+// Windows.
+func setTempDir(t *testing.T, dir string) {
+	t.Helper()
+	for _, key := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(key, dir)
 	}
 }

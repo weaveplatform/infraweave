@@ -1,4 +1,4 @@
-@postgres @github @gitlab @bitbucket-cloud @bitbucket-dc @azure-devops
+@postgres @github @gitlab @bitbucket-cloud @bitbucket-data-center @azure-devops
 Feature: Aggregate check options follow the feature catalogue
   Every served provider create, replace and patch refuses gated aggregate modes
   before writing an integration. Default individual checks remain available.

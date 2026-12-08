@@ -1,0 +1,1 @@
+[{"cli": "aws", "match": ["ecs describe-clusters"], "exit": 254, "stderr": "An error occurred (AccessDeniedException) when calling the DescribeClusters operation"}]

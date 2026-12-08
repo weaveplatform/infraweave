@@ -26,7 +26,7 @@ var (
 // inherited is the environment of a CI job that ran an earlier run.
 var inherited = []string{
 	"PATH=/usr/bin", "INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1", "INFRAWEAVE_ACCEPT_PROGRESS=1",
-	"INFRAWEAVE_ACCEPT_PARTITION=stale", "INFRAWEAVE_ACCEPT_BINARY=/stale/infraweave", "INFRAWEAVE_ACCEPT_CUCUMBER=/stale.json",
+	"INFRAWEAVE_ACCEPT_GHERKIN_PLACEMENT=stale", "INFRAWEAVE_ACCEPT_BINARY=/stale/infraweave", "INFRAWEAVE_ACCEPT_CUCUMBER=/stale.json",
 	"INFRAWEAVE_LAB_MANIFEST=/stale/acceptance.json", "GOWORK=on", "GODEBUG=http2debug=1",
 }
 

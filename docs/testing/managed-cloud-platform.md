@@ -96,6 +96,39 @@ capacity 4 and 16 vCPUs of headroom per cloud.
   onboarding. No cloud root runs Dex.
 - **Optional.** Nothing: every cloud is required.
 
+## Identity provider
+
+The cloud deployment fetches its issuer's discovery document itself, over
+the internet, so Dex's issuer is the public URL of the run's quick tunnel.
+That URL exists only once the tunnel opens, and the deployment trusts one
+issuer for its life, so `internal/devtools/lab/managedcloudplatform`
+starts Dex in this order:
+
+1. A front: a plain HTTP listener on a free loopback port, the tunnel's
+   origin, which answers 503 until Dex exists.
+2. The quick tunnel (`tunnel.Quick`, the opener the hosted version control
+   providers use too) to the front, its session in `<run>/tunnel`. Its
+   URL is the issuer.
+3. The services root, applied in `<run>/services` with Dex alone and no
+   server container: Dex's issuer is the tunnel's URL, its client
+   `infraweave-lab`, its redirect URI the deployment's callback, and its
+   secrets in the private `dex.json`. The services journal records the
+   issuer before the apply.
+4. The front proxies to Dex's HTTPS port, verifying Dex's certificate
+   against the run's CA.
+5. The issuer's discovery document is read through the tunnel until it
+   answers 200 naming the tunnel's URL as its issuer, for up to two
+   minutes.
+
+A quick tunnel's URL changes when its process restarts, so a tunnel that
+dies mid-run is fatal: the identity provider's health check reads the
+discovery document again, and a failure fails the run, which cleans up.
+Stopping the identity provider stops the tunnel and the front; the run's
+teardown destroys the services root. The PostgreSQL, object store and
+Gitea containers the services root also starts go unused on a cloud run.
+`TestAccIdentityProviderServesDiscoveryThroughItsFront` proves the order
+with a real Dex container and a stand-in tunnel on loopback.
+
 ## Entry point
 
 ```sh
@@ -119,7 +152,7 @@ the account and one run space, and writes the tenants' key files.
 Scenarios authenticate with those key files only and create everything
 in the run space, which `{space}` names. The suite's target is
 `deployed`: `TestE2EFeatures` runs its features, which carry
-`@target:deployed @managed-cloud-workers`.
+`@target:deployed @cross-cloud-workers`.
 
 ## Evidence
 
@@ -146,6 +179,7 @@ cleanup resumes on a fresh runner from its state and journal under
 taggable resource carries
 `io.infraweave.lab.owner` and `io.infraweave.lab.expires-at`.
 
+<<<<<<< HEAD
 ## What the tool asks azure
 
 `internal/devtools/lab/managedcloudplatform/provider/azure` runs these
@@ -177,6 +211,45 @@ assertion and its access token have both expired, which a 300-minute run
 outlives. The token appears only in that command's argument list, which
 no error or log names. `ARM_USE_OIDC` and the other `ARM_` variables
 pass through: Terraform's provider asks GitHub's endpoint itself.
+=======
+### What the tool asks aws
+
+The `aws` provider issues these commands through the AWS CLI, each with
+`--output json`; the ones that take a Region also take `--region`. A
+command the cloud refuses for any reason but the one named below is read as
+unavailable, never as absent.
+
+| Method | Command | Reading |
+|---|---|---|
+| `VerifyIdentity` | `aws sts get-caller-identity` | `Account` equals `account_id` |
+| `AvailableVCPUs` | `aws service-quotas get-service-quota --service-code ec2 --quota-code L-1216C47A`; `aws service-quotas get-service-quota --service-code eks --quota-code L-1194D53C`; `aws eks list-clusters` | the vCPU quota's `Value`; fails when the cluster quota minus the number of clusters is below 1 |
+| `DeclaredVCPUs` | none | not declared: EKS Auto Mode's built-in node pool has no limit |
+| `RunningVCPUs` | `aws ec2 describe-instances --filters Name=tag:io.infraweave.lab.owner,Values=<owner> Name=instance-state-name,Values=pending,running` | sum of `CpuOptions.CoreCount` times `CpuOptions.ThreadsPerCore` |
+| `Cluster` | `aws eks describe-cluster --name <name>` | `ResourceNotFoundException` is absent; `cluster.status` `ACTIVE` is ready; any other status is not ready |
+| `ClusterID` | none | `arn:aws:eks:<region>:<account_id>:cluster/<name>` |
+| `ClusterCredential` | none | kubectl runs `aws eks get-token --cluster-name <name> --region <region> --output json` |
+| `Owned` | `aws resourcegroupstaggingapi get-resources --tag-filters Key=io.infraweave.lab.owner,Values=<owner>`, a page at a time | each hit kept only if `Present` |
+| `Present` | the describe call of the hit's service and resource type, below | gone when the answer says so; a type with no entry is present |
+
+The tag search lags a delete, so `Present` reads a hit back from its own
+service:
+
+| Resource | Command | Missing marker | Gone when |
+|---|---|---|---|
+| ECS cluster | `aws ecs describe-clusters --clusters <arn>` | none | every cluster is `INACTIVE` |
+| ECS service | `aws ecs describe-services --cluster <cluster> --services <arn>` | `ClusterNotFoundException` | every service is `INACTIVE` and every failure is `MISSING` |
+| ECS task definition | `aws ecs describe-task-definition --task-definition <arn>` | `Unable to describe task definition` | `INACTIVE` or `DELETE_IN_PROGRESS` |
+| KMS key | `aws kms describe-key --key-id <arn>` | `NotFoundException` | `PendingDeletion` or `PendingReplicaDeletion` |
+| EC2 NAT gateway | `aws ec2 describe-nat-gateways --nat-gateway-ids <id>` | `NatGatewayNotFound` | every gateway is `deleted` |
+| VPC endpoint | `aws ec2 describe-vpc-endpoints --vpc-endpoint-ids <id>` | `InvalidVpcEndpointId.NotFound` | every endpoint is `deleted` |
+| Security group rule | `aws ec2 describe-security-group-rules --security-group-rule-ids <id>` | `InvalidSecurityGroupRuleId.NotFound` | no rule is listed |
+
+In a job that may mint GitHub tokens and exports `AWS_ROLE_ARN`, the CLI,
+Terraform's provider and the S3 backend assume the role themselves from a
+web identity token file for audience `sts.amazonaws.com`, which `Refresh`
+rewrites with a token that is still valid. Elsewhere the
+caller's own AWS profile is used.
+>>>>>>> origin/main
 
 ## Pass, skip and fail rules
 

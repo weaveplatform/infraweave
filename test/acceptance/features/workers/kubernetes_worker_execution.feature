@@ -1,4 +1,4 @@
-@kubernetes-lab @kubernetes @postgres
+@kubernetes-worker-execution @kubernetes @postgres
 Feature: Terraform-owned local Kubernetes lab
   Terraform owns the cluster, namespace, network and storage. The normal
   harness borrows it without replacement and runs the current application.

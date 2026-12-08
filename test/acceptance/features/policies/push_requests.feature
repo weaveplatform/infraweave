@@ -1,4 +1,4 @@
-@policy-push @postgres @objectstore @github @gitlab @bitbucket-cloud @bitbucket-dc @azure-devops
+@policy-push @postgres @objectstore @github @gitlab @bitbucket-cloud @bitbucket-data-center @azure-devops
 Feature: Native request and comment push policies
   Signed provider deliveries retain the native source, target and actor. Stored
   child jobs evaluate real Rego before atomically creating deduplicated runs.

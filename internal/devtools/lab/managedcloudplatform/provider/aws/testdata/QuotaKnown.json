@@ -1,0 +1,5 @@
+[
+  {"cli": "aws", "match": ["--service-code ec2", "L-1216C47A"], "stdout": "{\"Quota\": {\"QuotaCode\": \"L-1216C47A\", \"Value\": 12.0}}"},
+  {"cli": "aws", "match": ["--service-code eks", "L-1194D53C"], "stdout": "{\"Quota\": {\"QuotaCode\": \"L-1194D53C\", \"Value\": 100.0}}"},
+  {"cli": "aws", "match": ["eks list-clusters"], "stdout": "{\"clusters\": [\"other\"]}"}
+]

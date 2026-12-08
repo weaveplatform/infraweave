@@ -34,14 +34,14 @@ const (
 // The acceptance suite's environment, as test/acceptance/internal/harness
 // and test/deps read it.
 const (
-	EnvPartition     = "INFRAWEAVE_ACCEPT_PARTITION"
-	EnvTags          = "INFRAWEAVE_ACCEPT_TAGS"
-	EnvFeatures      = "INFRAWEAVE_ACCEPT_FEATURES"
-	EnvCucumber      = "INFRAWEAVE_ACCEPT_CUCUMBER"
-	EnvOut           = "INFRAWEAVE_ACCEPT_OUT"
-	EnvBinary        = "INFRAWEAVE_ACCEPT_BINARY"
-	EnvRequireDocker = "INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"
-	EnvStress        = "INFRAWEAVE_ACCEPT_STRESS"
+	EnvGherkinPlacement = "INFRAWEAVE_ACCEPT_GHERKIN_PLACEMENT"
+	EnvTags             = "INFRAWEAVE_ACCEPT_TAGS"
+	EnvFeatures         = "INFRAWEAVE_ACCEPT_FEATURES"
+	EnvCucumber         = "INFRAWEAVE_ACCEPT_CUCUMBER"
+	EnvOut              = "INFRAWEAVE_ACCEPT_OUT"
+	EnvBinary           = "INFRAWEAVE_ACCEPT_BINARY"
+	EnvRequireDocker    = "INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"
+	EnvStress           = "INFRAWEAVE_ACCEPT_STRESS"
 	// EnvFeatureCoverage is featuremap's: each feature's coverage apart.
 	EnvFeatureCoverage = featuremap.EnvFeatureCoverage
 )
@@ -162,7 +162,7 @@ type Invocation struct {
 
 // owned are the variables a run sets itself; Environ's values are dropped.
 var owned = []string{
-	EnvPartition, EnvTags, EnvFeatures, EnvCucumber, EnvOut, EnvBinary, deployment.EnvManifest, "GOWORK", EnvFeatureCoverage,
+	EnvGherkinPlacement, EnvTags, EnvFeatures, EnvCucumber, EnvOut, EnvBinary, deployment.EnvManifest, "GOWORK", EnvFeatureCoverage,
 }
 
 // Entry is the test function that runs a features suite on platform p.
@@ -203,7 +203,7 @@ func Build(o Options) (Invocation, error) {
 		Entry: Entry(o.Platform), Dir: o.Root, Partition: partition, Tags: o.tags(),
 		Features: features, Listed: listed, Lab: o.Platform != capabilityprofile.InfrastructureLocalTestcontainers,
 	}
-	set := map[string]string{"GOWORK": "off", EnvPartition: inv.Partition}
+	set := map[string]string{"GOWORK": "off", EnvGherkinPlacement: inv.Partition}
 	if inv.Tags != "" {
 		set[EnvTags] = inv.Tags
 	}
@@ -267,7 +267,7 @@ func buildPackages(o Options) (Invocation, error) {
 			coverArgs("./"+FeaturesRoot, inv.Cover)...)
 	}
 	key, value, _ := strings.Cut(EnvNoGitLocks, "=")
-	inv.Env = o.environ(map[string]string{"GOWORK": "off", EnvPartition: "", key: value})
+	inv.Env = o.environ(map[string]string{"GOWORK": "off", EnvGherkinPlacement: "", key: value})
 	return inv, nil
 }
 
@@ -281,7 +281,7 @@ func coverArgs(packages, cover string) []string {
 	return append(out, "-args", "-test.gocoverdir="+cover)
 }
 
-// partition is the INFRAWEAVE_ACCEPT_PARTITION of the run: the selected
+// partition is the INFRAWEAVE_ACCEPT_GHERKIN_PLACEMENT of the run: the selected
 // parallel job partition of a definition placed in the pull request's
 // parallel job partitions, where empty runs them all, or the definition's
 // reserved group.

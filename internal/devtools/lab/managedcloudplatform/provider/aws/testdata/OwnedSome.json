@@ -1,0 +1,4 @@
+[
+  {"cli": "aws", "match": ["resourcegroupstaggingapi get-resources", "Values=iw-lab-contract-owner"], "stdout": "{\"ResourceTagMappingList\": [{\"ResourceARN\": \"arn:aws:ecs:eu-west-1:210987654321:cluster/iw-lab-contract-cluster\", \"Tags\": [{\"Key\": \"io.infraweave.lab.owner\", \"Value\": \"iw-lab-contract-owner\"}]}, {\"ResourceARN\": \"arn:aws:ec2:eu-west-1:210987654321:vpc/vpc-0a1b2c\", \"Tags\": []}]}"},
+  {"cli": "aws", "match": ["ecs describe-clusters"], "stdout": "{\"clusters\": [{\"status\": \"ACTIVE\"}]}"}
+]

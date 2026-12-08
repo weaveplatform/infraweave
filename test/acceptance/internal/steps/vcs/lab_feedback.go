@@ -45,7 +45,11 @@ func (s *liveLabSteps) register(sc *godog.ScenarioContext) {
 	s.pending = map[string]string{}
 	sc.Before(s.before)
 	sc.After(s.after)
-	harness.ProcessOnly(sc, `^a live "(github|gitlab|bitbucket-cloud|bitbucket-dc|azure-devops)" lab integration and stack with plan comments "(enabled|disabled)"$`, s.setup)
+	harness.ProcessOnly(
+		sc,
+		`^a live "(github|gitlab|bitbucket-cloud|bitbucket-data-center|azure-devops)" lab integration and stack with plan comments "(enabled|disabled)"$`,
+		s.setup,
+	)
 	harness.ProcessOnly(sc, `^the live lab pushes a "(TRACKED|PROPOSED)" commit$`, s.push)
 	harness.ProcessOnly(sc, `^the live signed push creates exactly one "(TRACKED|PROPOSED)" run kept as "(\w+)"$`, s.run)
 	harness.ProcessOnly(sc, `^the live native check for run "(\w+)" is pending before its worker reports$`, s.pendingCheck)
@@ -59,7 +63,7 @@ func (s *liveLabSteps) register(sc *godog.ScenarioContext) {
 }
 
 func (s *liveLabSteps) before(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
-	if !slices.Contains(s.w.Tags, "@vcs-lab") {
+	if !slices.Contains(s.w.Tags, "@vcs-provider-integration") {
 		return ctx, nil
 	}
 	vcs, err := s.w.Suite.Deployment.DeployedVCS()
@@ -106,7 +110,7 @@ func (s *liveLabSteps) setup(ctx context.Context, provider, comments string) err
 	case "bitbucket-cloud":
 		path, kind = "/api/v1/bitbucket-cloud-integrations", "BITBUCKET_CLOUD"
 		body["email"], body["apiToken"] = l.User, l.Token
-	case "bitbucket-dc":
+	case "bitbucket-data-center":
 		path, kind = "/api/v1/bitbucket-datacenter-integrations", "BITBUCKET_DATACENTER"
 		body["apiHost"], body["userFacingHost"], body["username"], body["accessToken"] = l.Host, l.Host, l.User, l.Token
 	case "azure-devops":

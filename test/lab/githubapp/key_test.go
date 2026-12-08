@@ -49,7 +49,7 @@ func TestUnitAppHookKeyCanonicalIdentityAndRotation(t *testing.T) {
 	if err != nil || c.secret == a.secret || c.Readiness == a.Readiness || c.Fingerprint == a.Fingerprint {
 		t.Fatal("key rotation reused signing identity")
 	}
-	if len(a.Secret()) != 64 || !strings.HasPrefix(a.Readiness, "v1:") {
+	if len(a.Secret()) != 64 || !strings.HasPrefix(a.Readiness, "v2:") {
 		t.Fatal("invalid signing-key format")
 	}
 	for _, rendered := range []string{fmt.Sprint(a), fmt.Sprintf("%+v", a), fmt.Sprintf("%#v", a), fmt.Sprintf("%#v", struct{ Key AppKey }{a})} {
@@ -90,7 +90,7 @@ func TestUnitAppHookKeyRefusesInvalidInputPrivately(t *testing.T) {
 
 // This permanently public synthetic key is never a provider credential. Its
 // independently computed HKDF vector pins the operator setup across releases.
-func TestUnitAppHookSetupVersionOneVector(t *testing.T) {
+func TestUnitAppHookSetupVersionTwoVector(t *testing.T) {
 	encoded, err := repofiles.Read(t, "test/lab/githubapp/testdata/synthetic-app-key.pem")
 	if err != nil {
 		t.Fatal(err)
@@ -99,9 +99,9 @@ func TestUnitAppHookSetupVersionOneVector(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if key.Secret() != "a1601615eaa2b0c4255b919d6f822da30373f32293061e9ea57aaa746af05982" ||
-		key.Readiness != "v1:24a448a31001964a1644702682428bac6979c4c3ade47cd02477f6fa90785948" ||
+	if key.Secret() != "846e7db452f9a9e4cd940b017377c912d3e7f6bddfb422adb2a60e61a6a19c8e" ||
+		key.Readiness != "v2:16550e3e92559deac6b42ce7340ba6a5444897b5b4ae7cd55033cb27112df73d" ||
 		key.Fingerprint != "d470326882cd40beff7398182698ebdecdceec4c684e9ffb3946067e984e4512" {
-		t.Fatal("version-one operator setup vector changed")
+		t.Fatal("version-two operator setup vector changed")
 	}
 }

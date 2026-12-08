@@ -12,10 +12,10 @@ import (
 	hostingenvironments "github.com/weaveplatform/infraweave/test/lab/hosting-environments"
 )
 
-// PartitionsFile is the one file at the root of
+// PlacementFile is the one file at the root of
 // test/lab/hosting-environments; every capability profile file lies in a
 // hosting environment's directory.
-const PartitionsFile = "partitions.yaml"
+const PlacementFile = "gherkin-placement.yaml"
 
 // environmentFile is the name a hosting environment's own settings will
 // take. Until its schema exists, Parse refuses it, so no file of that name
@@ -26,11 +26,11 @@ const environmentFile = "environment.yaml"
 // defines.
 var ErrUnknownDefinition = errors.New("unknown capability profile")
 
-// Catalog is every capability profile definition and the partitions they
-// place gherkin feature scenarios in.
+// Catalog is every capability profile definition and the placement of the
+// gherkin feature scenarios they run.
 type Catalog struct {
 	definitions []Definition
-	partitions  Partitions
+	placement   Placement
 }
 
 // Load returns the catalog of the capability profile files embedded from
@@ -39,7 +39,7 @@ func Load() (*Catalog, error) { return embedded() }
 
 var embedded = sync.OnceValues(func() (*Catalog, error) { return Parse(hostingenvironments.Files) })
 
-// Parse decodes and validates partitions.yaml at the root of fsys and every
+// Parse decodes and validates gherkin-placement.yaml at the root of fsys and every
 // <hosting-environment>/<name>.yaml below it. Any other root entry, a
 // directory that is not one of HostingEnvironments, a nested directory and
 // a file of another extension are refused, so a misplaced definition cannot
@@ -50,23 +50,23 @@ func Parse(fsys fs.FS) (*Catalog, error) {
 		return nil, fmt.Errorf("read the capability profile files: %w", err)
 	}
 	c := &Catalog{}
-	raw, err := fs.ReadFile(fsys, PartitionsFile)
+	raw, err := fs.ReadFile(fsys, PlacementFile)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidDefinition, err)
 	}
-	if err := decodeStrict(raw, &c.partitions); err != nil {
-		return nil, fmt.Errorf("%s: %w", PartitionsFile, err)
+	if err := decodeStrict(raw, &c.placement); err != nil {
+		return nil, fmt.Errorf("%s: %w", PlacementFile, err)
 	}
-	if err := c.partitions.validate(); err != nil {
-		return nil, fmt.Errorf("%s: %w", PartitionsFile, err)
+	if err := c.placement.validate(); err != nil {
+		return nil, fmt.Errorf("%s: %w", PlacementFile, err)
 	}
 	for _, e := range entries {
 		switch {
-		case e.Name() == PartitionsFile && !e.IsDir():
+		case e.Name() == PlacementFile && !e.IsDir():
 			continue
 		case !e.IsDir() || !slices.Contains(HostingEnvironments, e.Name()):
 			return nil, fmt.Errorf("%w: %s is neither %s nor a hosting environment's directory, one of %v",
-				ErrInvalidDefinition, e.Name(), PartitionsFile, HostingEnvironments)
+				ErrInvalidDefinition, e.Name(), PlacementFile, HostingEnvironments)
 		}
 		definitions, err := c.parseHostingEnvironment(fsys, e.Name())
 		if err != nil {
@@ -96,7 +96,7 @@ func (c *Catalog) parseHostingEnvironment(fsys fs.FS, dir string) ([]Definition,
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", file, err)
 		}
-		d, err := parseDefinition(dir, name, raw, &c.partitions)
+		d, err := parseDefinition(dir, name, raw, &c.placement)
 		if err != nil {
 			return nil, err
 		}
@@ -134,5 +134,5 @@ func (c *Catalog) InHostingEnvironment(hostingEnvironment string) []Definition {
 	return out
 }
 
-// Partitions are the partitions of partitions.yaml.
-func (c *Catalog) Partitions() *Partitions { return &c.partitions }
+// Placement is the placement of gherkin-placement.yaml.
+func (c *Catalog) Placement() *Placement { return &c.placement }

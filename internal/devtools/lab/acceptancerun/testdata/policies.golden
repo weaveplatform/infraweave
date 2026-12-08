@@ -20,16 +20,16 @@ env:
   GOWORK=off
   INFRAWEAVE_ACCEPT_CUCUMBER=/run/evidence/cucumber.json
   INFRAWEAVE_ACCEPT_FEATURES=features
+  INFRAWEAVE_ACCEPT_GHERKIN_PLACEMENT=
   INFRAWEAVE_ACCEPT_OUT=/run/evidence
-  INFRAWEAVE_ACCEPT_PARTITION=
   INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1
-  INFRAWEAVE_ACCEPT_TAGS=(@policies) and (@policy-check)
+  INFRAWEAVE_ACCEPT_TAGS=(@policy-workflows) and (@policy-check)
   INFRAWEAVE_LAB_MANIFEST=/run/acceptance.json
 cover: /run/coverage
 cucumber: /run/evidence/cucumber.json
 log: /run/evidence/acceptance.log
 partition: 
-tags: (@policies) and (@policy-check)
+tags: (@policy-workflows) and (@policy-check)
 features: features
 listed: false
 lab: true

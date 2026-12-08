@@ -60,7 +60,7 @@ type Lab struct {
 }
 
 // ErrNotConfigured reports a required variable that is unset.
-var ErrNotConfigured = errors.New("labrepo: the vcs-lab lab is not configured")
+var ErrNotConfigured = errors.New("labrepo: the version control provider's repository is not configured")
 
 // FromEnv reads the lab, failing with ErrNotConfigured when any of need,
 // which are Env names, is unset.

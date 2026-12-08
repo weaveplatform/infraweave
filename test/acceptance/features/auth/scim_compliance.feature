@@ -1,4 +1,4 @@
-@scim-compliance @oidc @postgres
+@scim-protocol-compliance @oidc @postgres
 Feature: The SCIM service provider passes scim2-tester's compliance checks
   scim2-tester, run through scim2-cli, checks /scim/v2 as a generic SCIM
   client: discovery of the service provider configuration, schemas and

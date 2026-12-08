@@ -18,9 +18,9 @@ env:
   INFRAWEAVE_ACCEPT_PROGRESS=1
   GOWORK=off
   INFRAWEAVE_ACCEPT_CUCUMBER=/run/evidence/cucumber.json
-  INFRAWEAVE_ACCEPT_FEATURES=features/workers/managed_cloud_workers.feature
+  INFRAWEAVE_ACCEPT_FEATURES=features/workers/cross_cloud_workers.feature
+  INFRAWEAVE_ACCEPT_GHERKIN_PLACEMENT=cross-cloud-workers
   INFRAWEAVE_ACCEPT_OUT=/run/evidence
-  INFRAWEAVE_ACCEPT_PARTITION=managed-cloud-workers
   INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1
   INFRAWEAVE_LAB_MANIFEST=/run/acceptance.json
   GOFIPS140=certified
@@ -28,8 +28,8 @@ env:
 cover: /run/coverage
 cucumber: /run/evidence/cucumber.json
 log: /run/evidence/acceptance.log
-partition: managed-cloud-workers
+partition: cross-cloud-workers
 tags: 
-features: features/workers/managed_cloud_workers.feature
+features: features/workers/cross_cloud_workers.feature
 listed: false
 lab: true

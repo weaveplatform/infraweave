@@ -1,4 +1,4 @@
-@policy-push-range @postgres @objectstore @github @gitlab @bitbucket-cloud @bitbucket-dc @azure-devops
+@policy-push-range @postgres @objectstore @github @gitlab @bitbucket-cloud @bitbucket-data-center @azure-devops
 Feature: Recovered push ranges remain bound to the signed native repository
   Recovery validates the original account integration and immutable repository
   identity before reading the head, history or files. Missing identity cannot

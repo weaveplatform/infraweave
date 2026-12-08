@@ -1,4 +1,4 @@
-@kubernetes-lab @kubernetes @postgres @vcs @tofu
+@kubernetes-worker-execution @kubernetes @postgres @vcs @tofu
 Feature: Initialization commands in Kubernetes helper Pods
   A real worker controller evaluates its local initialization policy for
   each run its slot claims, and each exec call of that policy runs in a
