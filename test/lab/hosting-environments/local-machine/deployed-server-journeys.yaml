@@ -4,7 +4,7 @@
 # onboarded through Dex as a customer would. The managed cloud workers'
 # scenarios need the cloud suites' pools.
 target: deployed
-provisionedTestInfrastructure: dockerservices
+provisionedTestInfrastructure: local-docker-services
 terraformRoots:
   - test/terraform/dockerservices
 gherkinTagExpression: "@target:deployed and not @managed-cloud-workers"

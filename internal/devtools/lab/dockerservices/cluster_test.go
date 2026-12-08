@@ -66,7 +66,7 @@ func clusterPlatform(t *testing.T, h *host) (*dockerservices.Platform, *cluster)
 func TestUnitAClusterMakesThePlatformKubeCluster(t *testing.T) {
 	h := newHost(t)
 	p, c := clusterPlatform(t, h)
-	if p.Name() != capabilityprofile.PlatformKubeCluster || h.platform(root(t)).Name() != capabilityprofile.PlatformDockerServices {
+	if p.Name() != capabilityprofile.InfrastructureLocalK3sCluster || h.platform(root(t)).Name() != capabilityprofile.InfrastructureLocalDockerServices {
 		t.Errorf("names %s and %s", p.Name(), h.platform(root(t)).Name())
 	}
 	r := up(t, h, p)
@@ -80,7 +80,7 @@ func TestUnitAClusterMakesThePlatformKubeCluster(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.DeployedOn != capabilityprofile.PlatformKubeCluster || d.Kubernetes == nil || *d.Kubernetes != *c.ready[0].Kubernetes ||
+	if d.DeployedOn != capabilityprofile.InfrastructureLocalK3sCluster || d.Kubernetes == nil || *d.Kubernetes != *c.ready[0].Kubernetes ||
 		d.Kubernetes.Namespace != deployment.KubernetesNamespace(r.Owner) {
 		t.Errorf("manifest %+v", d)
 	}
@@ -144,7 +144,7 @@ func TestUnitAKubeClusterPreflightNamesItsPlatform(t *testing.T) {
 	p, _ := clusterPlatform(t, h)
 	r, _ := newRun(t)
 	r.Suite.OptionalVersionControlProviders = []string{"aws"}
-	if _, err := p.Preflight(t.Context(), r); !errors.Is(err, dockerservices.ErrPrerequisite) || !strings.Contains(err.Error(), "nothing on platform kubecluster") {
+	if _, err := p.Preflight(t.Context(), r); !errors.Is(err, dockerservices.ErrPrerequisite) || !strings.Contains(err.Error(), "nothing on local-k3s-cluster") {
 		t.Errorf("Preflight = %v", err)
 	}
 }

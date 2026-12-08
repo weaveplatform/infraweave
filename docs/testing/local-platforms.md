@@ -5,9 +5,9 @@
 That the scenarios pass against Terraform-owned services rather than
 testcontainers, and that Kubernetes workers run real runs in Pods:
 
-- **`policies`** on the `dockerservices` platform: real Rego V0 and V1,
+- **`policies`** on `local-docker-services`: real Rego V0 and V1,
   approvals, warnings, flags, isolation and limits (`@policies`).
-- **`kubernetes`** on the `kubecluster` platform: an owned k3s API, node
+- **`kubernetes`** on `local-k3s-cluster`: an owned k3s API, node
   and namespace, the worker CRDs, replicated `infraweave worker-controller`
   processes against two servers, and runs executed in Pods
   (`kubernetes-lab` partition).
@@ -31,20 +31,20 @@ Pull requests when selected, and locally. A push to `main` runs no tests.
 ## Platform and prerequisites
 
 `ubuntu-latest` with Docker, and Terraform at the release
-`test/deps/tools.go` pins. `dockerservices` applies the Docker services
+`test/deps/tools.go` pins. `local-docker-services` applies the Docker services
 root, `test/terraform/dockerservices`, with the `kreuzwerker/docker`
 provider: PostgreSQL, RustFS and TLS Gitea on an owned network, each
 published to a random `127.0.0.1` port. The root adds Dex and the server
 container only for the `deployed` suite, whose onboarding alone signs in
 through Dex ([deployed-target.md](deployed-target.md)); these suites'
-scenarios use the seeded tenant keys. `kubecluster` adds k3s at the `ImageK3s` digest, privileged,
+scenarios use the seeded tenant keys. `local-k3s-cluster` adds k3s at the `ImageK3s` digest, privileged,
 with its image-pulling add-ons off. Nothing is optional.
 
 ## Entry point
 
 ```sh
-infraweave-lab run --hosting-environment local-machine --capability-profile policy-workflows --platform dockerservices --fips --directory <new dir>
-infraweave-lab run --hosting-environment local-machine --capability-profile kubernetes-worker-execution --platform kubecluster --fips --directory <new dir>
+infraweave-lab run --hosting-environment local-machine --capability-profile policy-workflows --provisioned-test-infrastructure local-docker-services --fips --directory <new dir>
+infraweave-lab run --hosting-environment local-machine --capability-profile kubernetes-worker-execution --provisioned-test-infrastructure local-k3s-cluster --fips --directory <new dir>
 # provision and write acceptance.json
 infraweave-lab up --hosting-environment local-machine --capability-profile policy-workflows --directory <new dir>
 infraweave-lab down --directory <dir>              # destroy and read back; safe to repeat
@@ -55,8 +55,8 @@ infraweave-lab controls kubernetes --directory <new dir>   # the cluster's failu
 The quality gate and `make accept` call `infraweave-lab run`;
 `TestE2EFeatures` runs the features.
 
-`verify` checks a deployment on the platform its manifest names; on
-`kubecluster` it adds the cluster control the acceptance suite attaches
+`verify` checks a deployment on the infrastructure its manifest names; on
+`local-k3s-cluster` it adds the cluster control the acceptance suite attaches
 with: each container running, labelled with the owner and publishing its
 endpoint's port, and the run's kubeconfig reaching `/readyz`, one Ready
 node and the namespace annotated with the owner. `controls` provisions
@@ -83,8 +83,8 @@ Pods reach the servers through the scenario's HTTPS front.
 ## Evidence
 
 The run directory's `result.json`, `readiness.json`, `cleanup.json`, the
-reports under `evidence/`, among them a failed `kubecluster` run's
-`kubecluster-kubernetes-failure.log` read with `kubectl`, and covered
+reports under `evidence/`, among them a failed `local-k3s-cluster` run's
+`local-k3s-cluster-kubernetes-failure.log` read with `kubectl`, and covered
 profiles under `coverage/`. CI uploads them as
 `terraform-<suite>-lab-evidence` and the coverage as `cover-lab-<suite>`,
 which merges with the rest of the pull request's coverage for the gate.

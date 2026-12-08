@@ -67,7 +67,7 @@ const EnvNoGitLocks = "GIT_OPTIONAL_LOCKS=0"
 // the Makefile's FIPS=1.
 var FIPSEnv = []string{"GOFIPS140=certified", "GODEBUG=fips140=only"}
 
-// The layout of a run. Coverage of a features suite on platform containers
+// The layout of a run. Coverage of a features suite on local-testcontainers
 // and its cucumber report go to cover/accept, the native suite's to
 // cover/native, where make cover merges them; every other suite's below its
 // run directory, beside the deployment it ran against.
@@ -100,7 +100,7 @@ type Options struct {
 	// runs; empty runs every one of them.
 	ParallelJobPartition string
 	// Platform is where the scenarios run; empty is the suite's.
-	Platform capabilityprofile.Platform
+	Platform capabilityprofile.Infrastructure
 	// Tags narrows the suite's scenarios with a Cucumber tag expression;
 	// empty takes INFRAWEAVE_ACCEPT_TAGS from Environ.
 	Tags string
@@ -117,7 +117,7 @@ type Options struct {
 	// Environ is the environment infraweave-lab was started with.
 	Environ []string
 	// RecordFeatures writes the run's feature map into Directory: each
-	// feature's coverage apart on platform containers, the whole run's as
+	// feature's coverage apart on local-testcontainers, the whole run's as
 	// the suite's entry on any other.
 	RecordFeatures bool
 	// All runs a suite of kind packages with Go's test cache off and its
@@ -166,15 +166,15 @@ var owned = []string{
 }
 
 // Entry is the test function that runs a features suite on platform p.
-func Entry(p capabilityprofile.Platform) string {
-	if p == capabilityprofile.PlatformContainers {
+func Entry(p capabilityprofile.Infrastructure) string {
+	if p == capabilityprofile.InfrastructureLocalTestcontainers {
 		return FeaturesOnContainers
 	}
 	return FeaturesOnLab
 }
 
 // Build returns the go test command that runs o: for a features suite on
-// platform containers, TestAccFeatures; on any other platform,
+// local-testcontainers, TestAccFeatures; on any other platform,
 // TestE2EFeatures against the deployment's manifest; for the suite of kind
 // packages, every TestAcc but TestAccFeatures, one package at a time on
 // Go's test cache. A containers or native run has sixty minutes, well
@@ -182,7 +182,7 @@ func Entry(p capabilityprofile.Platform) string {
 // never times out a passing suite.
 func Build(o Options) (Invocation, error) {
 	if o.Platform == "" {
-		o.Platform = o.Suite.Platform
+		o.Platform = o.Suite.ProvisionedTestInfrastructure
 	}
 	if o.Suite.Runs == capabilityprofile.RunsGoPackages {
 		return buildPackages(o)
@@ -201,7 +201,7 @@ func Build(o Options) (Invocation, error) {
 	}
 	inv := Invocation{
 		Entry: Entry(o.Platform), Dir: o.Root, Partition: partition, Tags: o.tags(),
-		Features: features, Listed: listed, Lab: o.Platform != capabilityprofile.PlatformContainers,
+		Features: features, Listed: listed, Lab: o.Platform != capabilityprofile.InfrastructureLocalTestcontainers,
 	}
 	set := map[string]string{"GOWORK": "off", EnvPartition: inv.Partition}
 	if inv.Tags != "" {
@@ -246,10 +246,10 @@ func Build(o Options) (Invocation, error) {
 }
 
 func buildPackages(o Options) (Invocation, error) {
-	if o.Platform != capabilityprofile.PlatformContainers || o.Tags != "" || len(o.Features) > 0 || o.Manifest != "" || o.RecordFeatures ||
+	if o.Platform != capabilityprofile.InfrastructureLocalTestcontainers || o.Tags != "" || len(o.Features) > 0 || o.Manifest != "" || o.RecordFeatures ||
 		o.ParallelJobPartition != "" {
 		return Invocation{}, fmt.Errorf("%w: suite %s runs packages on platform %s, without tags, features, a deployment or a feature record",
-			ErrOptions, o.Suite.ID(), capabilityprofile.PlatformContainers)
+			ErrOptions, o.Suite.ID(), capabilityprofile.InfrastructureLocalTestcontainers)
 	}
 	inv := Invocation{
 		Entry: "TestAcc", Dir: o.Root, Cover: filepath.Join(o.Root, filepath.FromSlash(CoverNative)),

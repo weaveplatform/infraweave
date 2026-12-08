@@ -128,7 +128,7 @@ func TestUnitCapabilityProfileListCoversEveryDefinition(t *testing.T) {
 			t.Errorf("line %q; want %s, %s, target %s", lines[i+1], s.HostingEnvironment, s.Name, s.Target)
 		}
 	}
-	if !regexp.MustCompile(`(?m)^local-machine +policy-workflows +process +dockerservices +- +@policies +-$`).MatchString(out) {
+	if !regexp.MustCompile(`(?m)^local-machine +policy-workflows +process +local-docker-services +- +@policies +-$`).MatchString(out) {
 		t.Errorf("an empty column is not a dash:\n%s", out)
 	}
 	out, _, code = run(t, "capability-profile", "list", "--hosting-environment", "gcp")
@@ -146,7 +146,7 @@ func TestUnitCapabilityProfileShowPrintsTheDefinition(t *testing.T) {
 	for _, want := range []string{
 		"hostingEnvironment: aws\ncapabilityProfile: cross-cloud-workers\n", "target: process\n",
 		"gherkinPlacement: managed-cloud-workers\n", "gherkinPlacementTags:\n  - '@managed-cloud-workers'\n",
-		"provisionedTestInfrastructure: aws\n", "terraformRoots:\n  - test/terraform/cloud/aws\n",
+		"provisionedTestInfrastructure: managed-cloud-platform\n", "terraformRoots:\n  - test/terraform/cloud/aws\n",
 		"workerPoolClouds:\n  - aws\n  - azure\n  - gcp\n", "  ttlMinutes: 300\n", "digest: ",
 	} {
 		if code != 0 || !strings.Contains(out, want) {
@@ -162,7 +162,7 @@ func TestUnitCapabilityProfileShowPrintsTheDefinition(t *testing.T) {
 	}
 	out, _, _ = run(t, "capability-profile", "show", "--hosting-environment", "local-machine", "--capability-profile", "go-acceptance-packages")
 	if !strings.Contains(out, "hostingEnvironment: local-machine\ncapabilityProfile: go-acceptance-packages\nruns: go-packages\n"+
-		"gherkinPlacement: \"\"\ngherkinTagExpression: \"\"\nprovisionedTestInfrastructure: containers\n") {
+		"gherkinPlacement: \"\"\ngherkinTagExpression: \"\"\nprovisionedTestInfrastructure: local-testcontainers\n") {
 		t.Errorf("capability-profile show go-acceptance-packages:\n%s", out)
 	}
 	out, _, _ = run(t, "capability-profile", "show", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance")

@@ -1,4 +1,4 @@
-// Package dockerservices is the dockerservices platform: a suite's
+// Package dockerservices is the local-docker-services infrastructure: a suite's
 // PostgreSQL, RustFS object store and TLS Gitea run as Terraform-owned
 // containers on the runner's Docker, on a network and volumes of their
 // own, each labelled with the run's owner and published to a random
@@ -25,13 +25,13 @@
 // suite does. It stops at the first control that fails and records them
 // in verify.json.
 //
-// A Cluster makes the platform kubecluster: Up applies the root with the
+// A Cluster makes local-k3s-cluster: Up applies the root with the
 // k3s cluster enabled and waits for it through the Cluster once the
 // services are ready, Attach's manifest carries the cluster and names the
 // platform that deployed it, and Diagnostics adds the cluster's. A VCS
-// makes the platform vcs: Preflight reads its section and admits a suite's
+// makes the hosted-vcs-providers: Preflight reads its section and admits a suite's
 // optional providers, since the section names the one provider the run
-// reaches, and Attach's manifest carries the section and names vcs.
+// reaches, and Attach's manifest carries the section and names hosted-vcs-providers.
 //
 // A Deployed deploys the server a suite of target deployed runs against,
 // on dockerservices alone. Up issues Dex's and the server front's

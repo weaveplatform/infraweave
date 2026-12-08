@@ -185,10 +185,10 @@ func listCapabilityProfiles(cmd *cobra.Command, _ []string) error {
 		definitions = cat.InHostingEnvironment(h)
 	}
 	w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "HOSTING ENVIRONMENT\tCAPABILITY PROFILE\tTARGET\tPLATFORM\tGHERKIN PLACEMENT\tGHERKIN TAG EXPRESSION\tWORKER POOL CLOUDS")
+	_, _ = fmt.Fprintln(w, "HOSTING ENVIRONMENT\tCAPABILITY PROFILE\tTARGET\tPROVISIONED TEST INFRASTRUCTURE\tGHERKIN PLACEMENT\tGHERKIN TAG EXPRESSION\tWORKER POOL CLOUDS")
 	for _, d := range definitions {
 		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
-			d.HostingEnvironment, d.Name, dash(string(d.Target)), d.Platform, dash(d.GherkinPlacement),
+			d.HostingEnvironment, d.Name, dash(string(d.Target)), d.ProvisionedTestInfrastructure, dash(d.GherkinPlacement),
 			dash(d.GherkinTagExpression), dash(strings.Join(d.WorkerPoolClouds, ",")))
 	}
 	if err := w.Flush(); err != nil {
@@ -228,7 +228,7 @@ func showCapabilityProfile(cmd *cobra.Command, _ []string) error {
 	out := shown{
 		HostingEnvironment: d.HostingEnvironment, CapabilityProfile: d.Name, Runs: string(d.Runs), Target: string(d.Target),
 		GherkinPlacement: d.GherkinPlacement, GherkinTagExpression: d.GherkinTagExpression, GherkinFeaturePath: d.GherkinFeaturePath,
-		ProvisionedTestInfrastructure: string(d.Platform), TerraformRoots: d.TerraformRoots, WorkerPoolClouds: d.WorkerPoolClouds,
+		ProvisionedTestInfrastructure: string(d.ProvisionedTestInfrastructure), TerraformRoots: d.TerraformRoots, WorkerPoolClouds: d.WorkerPoolClouds,
 		Bounds: d.Bounds, OptionalVersionControlProviders: d.OptionalVersionControlProviders, Digest: d.Digest,
 	}
 	partitions := cat.Partitions()

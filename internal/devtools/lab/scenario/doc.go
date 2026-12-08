@@ -3,7 +3,7 @@
 // go test command, and Lab.Run takes the capability profile through its
 // platform around it.
 //
-// A features suite on platform containers runs TestAccFeatures, its
+// A features suite on local-testcontainers runs TestAccFeatures, its
 // coverage and cucumber.json in cover/accept. A features suite on any
 // other platform, its own or the one the run names, runs TestE2EFeatures
 // against the deployment manifest its platform hands over, its coverage,
@@ -29,7 +29,7 @@
 // features only when every scenario came from the list and, without a tag
 // expression, every listed feature ran. A run that records features does
 // so from a clean working tree, as the map is keyed by the commit. On
-// platform containers it sets INFRAWEAVE_ACCEPT_FEATURE_COVERAGE=1, and
+// local-testcontainers it sets INFRAWEAVE_ACCEPT_FEATURE_COVERAGE=1, and
 // after the census writes features.json into the run directory and
 // merges the per-feature coverage into cover/accept; on any other
 // platform, whose deployment's servers are not the harness's

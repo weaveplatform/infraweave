@@ -48,7 +48,7 @@ func (p *Platform) RunSuite(ctx context.Context, l scenario.Lab, o scenario.Opti
 	if len(o.Features) > 0 {
 		return result, fmt.Errorf("%w runs its feature files, %s, each on a deployment of its own; --tags narrows them", ErrPlatform, strings.Join(Phases, ", "))
 	}
-	r := platform.Run{Suite: o.Suite, Platform: capabilityprofile.PlatformVCS, Directory: o.Directory, Owner: journal.NewOwner(), Progress: l.Progress}
+	r := platform.Run{Suite: o.Suite, Platform: capabilityprofile.InfrastructureHostedVCSProviders, Directory: o.Directory, Owner: journal.NewOwner(), Progress: l.Progress}
 	pre, err := p.Preflight(ctx, r)
 	if errors.Is(err, ErrSkipped) {
 		result.Skipped = err.Error()
@@ -60,7 +60,7 @@ func (p *Platform) RunSuite(ctx context.Context, l scenario.Lab, o scenario.Opti
 		result.TerraformVersion = pre.TerraformVersion
 		owned, err = p.suite(ctx, l, o, r, &result)
 	} else {
-		err = fmt.Errorf("preflight on %s: %w", capabilityprofile.PlatformVCS, err)
+		err = fmt.Errorf("preflight on %s: %w", capabilityprofile.InfrastructureHostedVCSProviders, err)
 	}
 	if err != nil {
 		result.Error = p.redact(err.Error())
@@ -110,7 +110,7 @@ func (p *Platform) suite(ctx context.Context, l scenario.Lab, o scenario.Options
 	}
 	s, err := p.up(ctx, r, pv)
 	if err != nil {
-		return s.owned, fmt.Errorf("up on %s: %w", capabilityprofile.PlatformVCS, err)
+		return s.owned, fmt.Errorf("up on %s: %w", capabilityprofile.InfrastructureHostedVCSProviders, err)
 	}
 	phase := p.source(ctx, l, o, pv, s.env)
 	result.Phases = append(result.Phases, phase)
@@ -154,7 +154,13 @@ func (p *Platform) up(ctx context.Context, r platform.Run, pv Provider) (started
 	if _, err := os.Lstat(filepath.Join(r.Directory, journal.File)); !errors.Is(err, os.ErrNotExist) {
 		return started{}, fmt.Errorf("%w: %s", dockerservices.ErrAdopt, r.Directory)
 	}
-	j := journal.Deployment{Schema: journal.Schema, Owner: r.Owner, Suite: r.Suite.ID(), Terraform: p.Terraform, Platform: string(capabilityprofile.PlatformVCS)}
+	j := journal.Deployment{
+		Schema:    journal.Schema,
+		Owner:     r.Owner,
+		Suite:     r.Suite.ID(),
+		Terraform: p.Terraform,
+		Platform:  string(capabilityprofile.InfrastructureHostedVCSProviders),
+	}
 	if err := journal.Write(r.Directory, &j); err != nil {
 		return started{}, fmt.Errorf("deployment journal: %w", err)
 	}
@@ -456,7 +462,7 @@ func (p *Platform) phase(ctx context.Context, l scenario.Lab, o scenario.Options
 	}
 	po := o
 	po.Directory = dir
-	po.Platform = capabilityprofile.PlatformVCS
+	po.Platform = capabilityprofile.InfrastructureHostedVCSProviders
 	po.Features = []string{FeatureFile(name)}
 	po.Tags = "@lab:" + p.Provider
 	if o.Tags != "" {

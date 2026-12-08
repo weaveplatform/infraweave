@@ -1,4 +1,4 @@
 target: process
-provisionedTestInfrastructure: containers
+provisionedTestInfrastructure: local-testcontainers
 gherkinPlacement: parallel-job-partitions
 gherkinFeaturePath: features

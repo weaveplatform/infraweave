@@ -83,7 +83,7 @@ func newHost(t *testing.T) *host {
 	return &host{t: t, deployments: map[string]*fakeDeployment{}, seen: map[string]int{}}
 }
 
-// platform is the kubecluster platform on h, with readiness bounds a test
+// platform is the local-k3s-cluster infrastructure on h, with readiness bounds a test
 // can wait out.
 func (h *host) platform(t *testing.T) (*dockerservices.Platform, *kubecluster.Cluster) {
 	t.Helper()

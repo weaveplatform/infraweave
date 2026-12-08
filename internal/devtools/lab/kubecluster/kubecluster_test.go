@@ -40,7 +40,7 @@ func newRun(t *testing.T) (platform.Run, *bytes.Buffer) {
 	t.Helper()
 	var progress bytes.Buffer
 	return platform.Run{
-		Suite: kubernetesSuite(t), Platform: capabilityprofile.PlatformKubeCluster, Directory: t.TempDir(),
+		Suite: kubernetesSuite(t), Platform: capabilityprofile.InfrastructureLocalK3sCluster, Directory: t.TempDir(),
 		Owner: journal.NewOwner(), Progress: evidence.NewProgress(&progress, &evidence.Redactor{}),
 	}, &progress
 }
@@ -70,7 +70,8 @@ func TestUnitAKubernetesRunDeploysTheServicesAndTheCluster(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.DeployedOn != capabilityprofile.PlatformKubeCluster || d.Kubernetes == nil || d.Kubernetes.Kubeconfig != filepath.Join(r.Directory, "pki", kubecluster.KubeconfigFile) {
+	if d.DeployedOn != capabilityprofile.InfrastructureLocalK3sCluster || d.Kubernetes == nil ||
+		d.Kubernetes.Kubeconfig != filepath.Join(r.Directory, "pki", kubecluster.KubeconfigFile) {
 		t.Fatalf("manifest %+v", d)
 	}
 	for _, file := range []string{d.Kubernetes.Kubeconfig, filepath.Join(r.Directory, "pki", "kubernetes-key.pem")} {
@@ -131,7 +132,7 @@ func TestUnitDiagnosticsReadTheClusterThroughTheRunsKubeconfig(t *testing.T) {
 	if err := p.Diagnostics(t.Context(), r); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := repofiles.Read(t, filepath.Join(r.Directory, evidence.Directory, "kubecluster-kubernetes-"+kubecluster.DiagnosticsPhase+".log"))
+	raw, err := repofiles.Read(t, filepath.Join(r.Directory, evidence.Directory, "local-k3s-cluster-kubernetes-"+kubecluster.DiagnosticsPhase+".log"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -37,7 +37,7 @@ func TestUnitE2EFeaturesFailRatherThanSkipWithoutALabDeployment(t *testing.T) {
 
 func TestUnitAccFeaturesRefuseADeploymentManifest(t *testing.T) {
 	output, failed := probeFeatures(t, "acc", deployment.EnvManifest+"="+filepath.Join(t.TempDir(), "acceptance.json"))
-	if !failed || !strings.Contains(output, "TestAccFeatures serves platform containers") || strings.Contains(output, "scenario order seed") {
+	if !failed || !strings.Contains(output, "TestAccFeatures serves local-testcontainers") || strings.Contains(output, "scenario order seed") {
 		t.Errorf("Features with a deployment manifest:\n%s\nwant it refused before any scenario, naming TestE2EFeatures", output)
 	}
 }

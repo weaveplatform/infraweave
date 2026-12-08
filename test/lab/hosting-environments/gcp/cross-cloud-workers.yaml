@@ -2,7 +2,7 @@
 # registered with it at once. The bounds cap what a reviewer approves
 # before billable provisioning.
 target: process
-provisionedTestInfrastructure: gcp
+provisionedTestInfrastructure: managed-cloud-platform
 terraformRoots:
   - test/terraform/cloud/google
   - test/terraform/cloud/workers/aws

@@ -189,7 +189,7 @@ func (pl Planner) Plan(ctx context.Context, s Settings) (*Plan, error) {
 			sinceMaps(ctx, r, head, &in)
 		}
 	}
-	return choose(in), nil
+	return choose(in)
 }
 
 // sinceMaps diffs from the commit of fetched maps older than the base: a

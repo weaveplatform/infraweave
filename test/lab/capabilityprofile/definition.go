@@ -59,41 +59,42 @@ const PlacementParallelJobPartitions = "parallel-job-partitions"
 // definition attaches, in the order the run provisions them.
 var WorkerPoolClouds = []string{"aws", "azure", "gcp"}
 
-// Platform is where a suite's scenarios run: what infraweave-lab provisions
-// before the scenarios start, and so whether a pull request may run the
-// suite at all.
-type Platform string
+// Infrastructure is what infraweave-lab provisions before a capability
+// profile's gherkin feature scenarios start, and so whether a pull request
+// may run the profile at all.
+type Infrastructure string
 
 const (
-	// PlatformContainers runs on the runner's Docker through
+	// InfrastructureLocalTestcontainers runs on the runner's Docker through
 	// testcontainers, and provisions nothing beforehand.
-	PlatformContainers Platform = "containers"
-	// PlatformDockerServices applies Terraform-owned services on the
-	// runner's Docker.
-	PlatformDockerServices Platform = "dockerservices"
-	// PlatformKubeCluster adds a k3s cluster on the runner's Docker to the
-	// Docker services.
-	PlatformKubeCluster Platform = "kubecluster"
-	// PlatformVCS reaches repositories on the hosted VCS providers.
-	PlatformVCS Platform = "vcs"
-	// PlatformAWS, PlatformAzure and PlatformGCP host the platform on the
-	// cloud they name, with worker pools on every cloud attached to it.
-	PlatformAWS   Platform = "aws"
-	PlatformAzure Platform = "azure"
-	PlatformGCP   Platform = "gcp"
+	InfrastructureLocalTestcontainers Infrastructure = "local-testcontainers"
+	// InfrastructureLocalDockerServices applies Terraform-owned services on
+	// the runner's Docker.
+	InfrastructureLocalDockerServices Infrastructure = "local-docker-services"
+	// InfrastructureLocalK3sCluster adds a k3s cluster on the runner's
+	// Docker to the Docker services.
+	InfrastructureLocalK3sCluster Infrastructure = "local-k3s-cluster"
+	// InfrastructureHostedVCSProviders reaches repositories on the hosted
+	// version control providers.
+	InfrastructureHostedVCSProviders Infrastructure = "hosted-vcs-providers"
+	// InfrastructureManagedCloudPlatform hosts the platform on the cloud of
+	// the profile's hosting environment, with worker pools on every cloud
+	// attached to it.
+	InfrastructureManagedCloudPlatform Infrastructure = "managed-cloud-platform"
 )
 
-// Platforms are the platforms a suite file may name.
-var Platforms = []Platform{
-	PlatformContainers, PlatformDockerServices, PlatformKubeCluster, PlatformVCS,
-	PlatformAWS, PlatformAzure, PlatformGCP,
+// Infrastructures are the provisioned test infrastructures a capability
+// profile file may name.
+var Infrastructures = []Infrastructure{
+	InfrastructureLocalTestcontainers, InfrastructureLocalDockerServices, InfrastructureLocalK3sCluster,
+	InfrastructureHostedVCSProviders, InfrastructureManagedCloudPlatform,
 }
 
-// RunnerLocal reports whether the platform runs entirely on the CI runner.
-// Only such a suite may run on a pull request; every other one needs
-// outside infrastructure and runs on its own cadence.
-func (p Platform) RunnerLocal() bool {
-	return p == PlatformContainers || p == PlatformDockerServices || p == PlatformKubeCluster
+// RunnerLocal reports whether the infrastructure runs entirely on the CI
+// runner. Only such a capability profile may run on a pull request; every
+// other one needs outside infrastructure and runs on its own cadence.
+func (i Infrastructure) RunnerLocal() bool {
+	return i == InfrastructureLocalTestcontainers || i == InfrastructureLocalDockerServices || i == InfrastructureLocalK3sCluster
 }
 
 // Definition is one capability profile file,
@@ -123,8 +124,8 @@ type Definition struct {
 	// GherkinFeaturePath is the feature directory or file, relative to
 	// test/acceptance.
 	GherkinFeaturePath string `yaml:"gherkinFeaturePath,omitempty"`
-	// Platform is the provisioned test infrastructure the run stands up.
-	Platform Platform `yaml:"provisionedTestInfrastructure"`
+	// ProvisionedTestInfrastructure is what the run stands up.
+	ProvisionedTestInfrastructure Infrastructure `yaml:"provisionedTestInfrastructure"`
 	// TerraformRoots are the Terraform root directories, relative to the
 	// repository, that the run applies; a change under one selects the
 	// definition.
@@ -245,7 +246,7 @@ func (d Definition) validate(p *Partitions) error {
 	if !slices.Contains(AllRuns, d.Runs) {
 		return fmt.Errorf("%w: runs %q is neither empty nor %s", ErrInvalidDefinition, d.Runs, RunsGoPackages)
 	}
-	if err := d.validateHostingEnvironment(); err != nil {
+	if err := d.validateInfrastructure(); err != nil {
 		return err
 	}
 	if d.Runs == RunsGoPackages {
@@ -267,25 +268,48 @@ func (d Definition) validate(p *Partitions) error {
 	if err := d.validateRoots(); err != nil {
 		return err
 	}
-	if err := d.validatePlatform(); err != nil {
-		return err
-	}
 	return d.validateClouds()
 }
 
-// validateHostingEnvironment holds a cloud hosting environment's
-// definitions to the provisioned test infrastructure of that cloud, and
-// keeps every cloud's infrastructure out of local-machine.
-func (d Definition) validateHostingEnvironment() error {
-	cloud := slices.Contains([]Platform{PlatformAWS, PlatformAzure, PlatformGCP}, d.Platform)
-	if d.HostingEnvironment == HostingEnvironmentLocalMachine {
-		if cloud {
-			return fmt.Errorf("%w: provisionedTestInfrastructure %s is a cloud's, not %s's", ErrInvalidDefinition, d.Platform, HostingEnvironmentLocalMachine)
+// validateInfrastructure holds the provisioned test infrastructure to the
+// hosting environment and the worker pool clouds: a managed cloud platform
+// runs in a cloud hosting environment with worker pools on every cloud, so
+// a profile proves its host with pools on all of them; every other
+// infrastructure runs on the local machine with none.
+func (d Definition) validateInfrastructure() error {
+	if !slices.Contains(Infrastructures, d.ProvisionedTestInfrastructure) {
+		return fmt.Errorf("%w: provisionedTestInfrastructure %q is not a provisioned test infrastructure", ErrInvalidDefinition, d.ProvisionedTestInfrastructure)
+	}
+	if d.ProvisionedTestInfrastructure != InfrastructureManagedCloudPlatform {
+		if d.HostingEnvironment != HostingEnvironmentLocalMachine {
+			return fmt.Errorf(
+				"%w: provisionedTestInfrastructure %s runs on %s, not %s",
+				ErrInvalidDefinition,
+				d.ProvisionedTestInfrastructure,
+				HostingEnvironmentLocalMachine,
+				d.HostingEnvironment,
+			)
+		}
+		if len(d.WorkerPoolClouds) != 0 {
+			return fmt.Errorf(
+				"%w: provisionedTestInfrastructure %s does not match worker pool clouds %v",
+				ErrInvalidDefinition,
+				d.ProvisionedTestInfrastructure,
+				d.WorkerPoolClouds,
+			)
 		}
 		return nil
 	}
-	if string(d.Platform) != d.HostingEnvironment {
-		return fmt.Errorf("%w: provisionedTestInfrastructure %q is not %s, its hosting environment", ErrInvalidDefinition, d.Platform, d.HostingEnvironment)
+	if !slices.Contains(WorkerPoolClouds, d.HostingEnvironment) {
+		return fmt.Errorf(
+			"%w: provisionedTestInfrastructure %s runs in a cloud hosting environment, not %q",
+			ErrInvalidDefinition,
+			d.ProvisionedTestInfrastructure,
+			d.HostingEnvironment,
+		)
+	}
+	if !slices.Equal(d.WorkerPoolClouds, WorkerPoolClouds) {
+		return fmt.Errorf("%w: provisionedTestInfrastructure %s does not match worker pool clouds %v", ErrInvalidDefinition, d.ProvisionedTestInfrastructure, d.WorkerPoolClouds)
 	}
 	return nil
 }
@@ -310,13 +334,19 @@ func (d Definition) validatePlacement(p *Partitions) error {
 		ErrInvalidDefinition, d.GherkinPlacement, PlacementParallelJobPartitions)
 }
 
-// validatePackages holds a suite of kind packages to its platform alone:
-// the packages run on the runner's Docker, and no partition, tag, feature,
-// root or cloud selects them.
+// validatePackages holds a definition that runs go-packages to its
+// provisioned test infrastructure alone: the packages run on the runner's
+// Docker, and no partition, tag, feature, root or cloud selects them.
 func (s Definition) validatePackages() error {
-	if s.Platform != PlatformContainers || s.Target != "" || s.GherkinPlacement != "" || s.GherkinTagExpression != "" || s.GherkinFeaturePath != "" ||
-		len(s.TerraformRoots) > 0 || len(s.WorkerPoolClouds) > 0 || s.Bounds != nil || len(s.OptionalVersionControlProviders) > 0 {
-		return fmt.Errorf("%w: a suite of kind %s names platform %s and nothing else", ErrInvalidDefinition, RunsGoPackages, PlatformContainers)
+	selected := s.Target != "" || s.GherkinPlacement != "" || s.GherkinTagExpression != "" || s.GherkinFeaturePath != "" ||
+		len(s.TerraformRoots) > 0 || len(s.WorkerPoolClouds) > 0 || s.Bounds != nil || len(s.OptionalVersionControlProviders) > 0
+	if s.ProvisionedTestInfrastructure != InfrastructureLocalTestcontainers || selected {
+		return fmt.Errorf(
+			"%w: a definition that runs %s names provisionedTestInfrastructure %s and nothing else",
+			ErrInvalidDefinition,
+			RunsGoPackages,
+			InfrastructureLocalTestcontainers,
+		)
 	}
 	return nil
 }
@@ -335,27 +365,8 @@ func (s Definition) validateRoots() error {
 	return nil
 }
 
-// validatePlatform holds the platform to the clouds: a managed cloud's
-// platform runs every cloud, in the order of Clouds, so a suite proves its
-// host with pools on all three; no other platform runs any.
-func (s Definition) validatePlatform() error {
-	if !slices.Contains(Platforms, s.Platform) {
-		return fmt.Errorf("%w: platform %q is not a suite platform", ErrInvalidDefinition, s.Platform)
-	}
-	var ok bool
-	switch s.Platform {
-	case PlatformAWS, PlatformAzure, PlatformGCP:
-		ok = slices.Equal(s.WorkerPoolClouds, WorkerPoolClouds)
-	default:
-		ok = len(s.WorkerPoolClouds) == 0
-	}
-	if !ok {
-		return fmt.Errorf("%w: platform %s does not match clouds %v", ErrInvalidDefinition, s.Platform, s.WorkerPoolClouds)
-	}
-	return nil
-}
-
-// validateClouds holds a managed cloud suite's bounds to Limits; validatePlatform has already held its clouds to every cloud.
+// validateClouds holds a managed cloud platform profile's bounds to Limits;
+// validateInfrastructure has already held its clouds to every cloud.
 func (s Definition) validateClouds() error {
 	if len(s.WorkerPoolClouds) == 0 {
 		if s.Bounds != nil {

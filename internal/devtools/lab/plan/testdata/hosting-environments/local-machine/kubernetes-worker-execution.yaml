@@ -1,5 +1,5 @@
 target: process
-provisionedTestInfrastructure: kubecluster
+provisionedTestInfrastructure: local-k3s-cluster
 terraformRoots:
   - test/terraform/dockerservices
 gherkinPlacement: kubernetes-lab

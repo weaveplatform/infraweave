@@ -19,7 +19,7 @@ import (
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
-// services is a dockerservices platform that writes a journal, hands over
+// services is a local-docker-services infrastructure that writes a journal, hands over
 // a services manifest and cleans up, failing the step fail names.
 type services struct {
 	fail  string
@@ -58,7 +58,7 @@ func (s *services) Attach(_ context.Context, j journal.Deployment) (deployment.M
 		Postgres:    deployment.Postgres{Container: strings.Repeat("a", 64), DSN: "postgres://infraweave@127.0.0.1:5432/infraweave"},
 		ObjectStore: deployment.ObjectStore{Container: strings.Repeat("b", 64), Endpoint: "http://127.0.0.1:9000"},
 		Gitea:       deployment.Gitea{Container: strings.Repeat("c", 64), URL: "https://127.0.0.1:3000", CAFile: "/lab/pki/gitea-ca.pem"},
-	}, capabilityprofile.PlatformDockerServices), s.step("attach")
+	}, capabilityprofile.InfrastructureLocalDockerServices), s.step("attach")
 }
 
 func (s *services) Diagnostics(context.Context, platform.Run) error { return s.step("diagnostics") }
@@ -77,8 +77,8 @@ func deploymentTools(t *testing.T, p *services) tools {
 	tl.platforms = func(c *Config, _ string) *platform.Registry {
 		p.settings = c
 		var r platform.Registry
-		r.Register(capabilityprofile.PlatformContainers, containers.Platform{})
-		r.Register(capabilityprofile.PlatformDockerServices, p)
+		r.Register(capabilityprofile.InfrastructureLocalTestcontainers, containers.Platform{})
+		r.Register(capabilityprofile.InfrastructureLocalDockerServices, p)
 		return &r
 	}
 	return tl
@@ -112,7 +112,7 @@ func TestUnitUpWritesTheManifestAndDownRemovesIt(t *testing.T) {
 	if _, err := deployment.Read(filepath.Join(dir, scenario.ManifestFile)); err != nil && !errors.Is(err, deployment.ErrManifest) {
 		t.Errorf("acceptance.json: %v", err)
 	}
-	if p.run.Platform != capabilityprofile.PlatformDockerServices || p.run.Directory != dir {
+	if p.run.Platform != capabilityprofile.InfrastructureLocalDockerServices || p.run.Directory != dir {
 		t.Errorf("up ran %+v", p.run)
 	}
 	out, errOut, code = runWith(t, tl, "down", "--directory", dir)
@@ -162,9 +162,9 @@ func TestUnitUpRefusesWhatItCannotProvision(t *testing.T) {
 	}{
 		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows"}, "--directory is required"},
 		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "missing", "--directory", t.TempDir()}, "missing"},
-		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows", "--platform", "moon", "--directory", t.TempDir()}, `platform "moon" is not one of`},
-		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows", "--platform", "aws", "--directory", t.TempDir()}, "not available to infraweave-lab"},
-		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--directory", t.TempDir()}, "platform containers provisions nothing"},
+		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows", "--provisioned-test-infrastructure", "moon", "--directory", t.TempDir()}, `provisioned test infrastructure "moon" is not one of`},
+		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows", "--provisioned-test-infrastructure", "managed-cloud-platform", "--directory", t.TempDir()}, "not available to infraweave-lab"},
+		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--directory", t.TempDir()}, "infrastructure local-testcontainers provisions nothing"},
 		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows", "--directory", used}, "is not empty"},
 		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "deployed-server-journeys", "--directory", t.TempDir()}, "runs a deployed server, whose front lives only as long as the run; use infraweave-lab run"},
 	} {
@@ -273,7 +273,7 @@ func TestUnitVerifyPrintsItsControlsAndFailsWithThem(t *testing.T) {
 	tl := deploymentTools(t, p)
 	tl.platforms = func(*Config, string) *platform.Registry {
 		var r platform.Registry
-		r.Register(capabilityprofile.PlatformDockerServices, containers.Platform{})
+		r.Register(capabilityprofile.InfrastructureLocalDockerServices, containers.Platform{})
 		return &r
 	}
 	if _, errOut, code := runWith(t, tl, "verify", "--directory", dir); code != 1 || !strings.Contains(errOut, "no controls to verify") {

@@ -1606,9 +1606,9 @@ jobs:
             args+=(--directory "$dir")
             mkdir -p "$out"
             rm -f "$base/cover/accept/cucumber.json"
-            platform=$(sed -n 's/^provisionedTestInfrastructure: *//p' "$definition")
+            infrastructure=$(sed -n 's/^provisionedTestInfrastructure: *//p' "$definition")
             echo "::group::$label on $BASE: ${features[*]}"
-            if [ "$platform" = containers ]; then
+            if [ "$infrastructure" = local-testcontainers ]; then
               (cd "$base" && "$lab" "${args[@]}") || echo "$label failed on the base."
             else
               (cd "$base" && GOFLAGS=-p=1 GOMAXPROCS=2 "$lab" "${args[@]}") || echo "$label failed on the base."

@@ -49,7 +49,7 @@ func (s *server) Prepare(_ context.Context, r platform.Run, v *dockerservices.Va
 func (s *server) Start(_ context.Context, r platform.Run, sv dockerservices.Services) (deployment.Platform, error) {
 	s.services = sv
 	return deployment.Platform{
-		Provider: string(capabilityprofile.PlatformDockerServices), PublicURL: "https://127.0.0.1:8443",
+		Provider: string(capabilityprofile.InfrastructureLocalDockerServices), PublicURL: "https://127.0.0.1:8443",
 		CAFile: filepath.Join(r.Directory, dockerservices.PKIDirectory, pki.CA), Organization: "iwlab-0000000000",
 		Account: "lab", KeyFiles: map[string]string{"accountAdmin": filepath.Join(r.Directory, "keys", "accountAdmin.json")},
 	}, s.hook("start")
@@ -91,7 +91,7 @@ func TestUnitADeployedSuiteDeploysItsServerBesideTheServicesAndFinishesItBeforeD
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Platform == nil || d.Platform.Provider != "dockerservices" || d.Services.Dex == nil || d.Services.Gitea.NetworkURL != "https://gitea:3000" {
+	if d.Platform == nil || d.Platform.Provider != "local-docker-services" || d.Services.Dex == nil || d.Services.Gitea.NetworkURL != "https://gitea:3000" {
 		t.Fatalf("manifest %+v", d)
 	}
 	if err := deployment.Write(filepath.Join(t.TempDir(), "acceptance.json"), &d); err != nil {

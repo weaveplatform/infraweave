@@ -88,7 +88,7 @@ func TestUnitControlsRefuseWhatTheyCannotProve(t *testing.T) {
 			t.Errorf("%v: %d %s; want %q", tc.args, code, errOut, tc.want)
 		}
 	}
-	for suiteName, want := range map[string]string{"missing": "missing", "policy-workflows": "controls prove platform kubecluster"} {
+	for suiteName, want := range map[string]string{"missing": "missing", "policy-workflows": "controls prove local-k3s-cluster"} {
 		tl := controlTools(t, &controlRun{})
 		root := newRoot(tl)
 		cmd, _, err := root.Find([]string{"controls", "kubernetes"})
@@ -123,7 +123,7 @@ func (failing) Start(command.Spec) (command.Process, error) { return nil, os.Err
 func TestUnitTheShippedControlsRunOnTheKubeClusterPlatform(t *testing.T) {
 	c := clusterControls(&Config{Run: RunSettings{Root: "roots/services"}}, "/repo", kubecluster.Controls{Directory: "/run"})
 	k, ok := c.(*kubecluster.Controls)
-	if !ok || k.Platform == nil || k.Platform.Name() != capabilityprofile.PlatformKubeCluster || k.Cluster == nil || k.Cluster.Services != k.Platform ||
+	if !ok || k.Platform == nil || k.Platform.Name() != capabilityprofile.InfrastructureLocalK3sCluster || k.Cluster == nil || k.Cluster.Services != k.Platform ||
 		k.Directory != "/run" || k.Platform.Root != filepath.Join("/repo", "roots", "services") {
 		t.Errorf("controls %+v", c)
 	}
@@ -147,7 +147,7 @@ func TestUnitDownAndVerifyUseThePlatformTheManifestNames(t *testing.T) {
 			Container: strings.Repeat("d", 64), Endpoint: "https://127.0.0.1:6443",
 			Namespace: deployment.KubernetesNamespace(owner), Kubeconfig: "/lab/pki/kubernetes.json",
 		},
-	}, capabilityprofile.PlatformKubeCluster)
+	}, capabilityprofile.InfrastructureLocalK3sCluster)
 	if err := deployment.Write(filepath.Join(dir, scenario.ManifestFile), &d); err != nil {
 		t.Fatal(err)
 	}
@@ -155,9 +155,9 @@ func TestUnitDownAndVerifyUseThePlatformTheManifestNames(t *testing.T) {
 	tl, _ := labTools(t, repository(t))
 	tl.platforms = func(*Config, string) *platform.Registry {
 		var r platform.Registry
-		r.Register(capabilityprofile.PlatformContainers, containers.Platform{})
-		r.Register(capabilityprofile.PlatformDockerServices, services)
-		r.Register(capabilityprofile.PlatformKubeCluster, cluster)
+		r.Register(capabilityprofile.InfrastructureLocalTestcontainers, containers.Platform{})
+		r.Register(capabilityprofile.InfrastructureLocalDockerServices, services)
+		r.Register(capabilityprofile.InfrastructureLocalK3sCluster, cluster)
 		return &r
 	}
 	for _, verb := range []string{"verify", "down"} {

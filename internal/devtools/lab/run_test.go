@@ -83,7 +83,7 @@ func labTools(t *testing.T, repo string) (tools, *fakeGo) {
 	t.Helper()
 	f := &fakeGo{}
 	var r platform.Registry
-	r.Register(capabilityprofile.PlatformContainers, containers.Platform{})
+	r.Register(capabilityprofile.InfrastructureLocalTestcontainers, containers.Platform{})
 	return tools{
 		commands:  f,
 		goTool:    "go",
@@ -277,7 +277,7 @@ func TestUnitRunKeepsWhatAPlanSelects(t *testing.T) {
 	}
 }
 
-// A suite on any platform but containers runs only when the plan lists
+// A suite on any infrastructure but local-testcontainers runs only when the plan lists
 // it, over the features the plan selects in its partition, or whole
 // without any.
 func TestUnitPlannedListsSuitesOffContainers(t *testing.T) {
@@ -327,9 +327,9 @@ func TestUnitRunRefusesWhatCannotStart(t *testing.T) {
 		want  string
 	}{
 		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "nothing"}, `--capability-profile "nothing" is none of hosting environment local-machine's capability profiles deployed-server-journeys, go-acceptance-packages`},
-		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core", "--platform", "laptop"}, `platform "laptop" is not one of`},
-		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows"}, "suite local-machine/policy-workflows: the platform is not available to infraweave-lab: dockerservices"},
-		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core", "--platform", "kubecluster"}, "kubecluster (available: [containers])"},
+		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core", "--provisioned-test-infrastructure", "laptop"}, `provisioned test infrastructure "laptop" is not one of`},
+		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows"}, "suite local-machine/policy-workflows: the platform is not available to infraweave-lab: local-docker-services"},
+		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core", "--provisioned-test-infrastructure", "local-k3s-cluster"}, "local-k3s-cluster (available: [local-testcontainers])"},
 		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core", "--directory", used}, "is not empty; an existing run is never adopted"},
 		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core", "--directory", notDir}, "run:"},
 		{outside, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core"}, "holds the go.mod of " + scenario.Module},
@@ -427,18 +427,21 @@ func TestUnitProgressPrintsOneSnapshot(t *testing.T) {
 
 func TestUnitTheShippedRegistryRunsContainersDockerServicesKubeClusterAndVCS(t *testing.T) {
 	r := defaultTools().platforms(&Config{Run: RunSettings{Root: "roots/services", VersionControlProvider: "gitlab"}}, "/repo")
-	if got := r.Names(); !slices.Equal(got, []capabilityprofile.Platform{
-		capabilityprofile.PlatformContainers, capabilityprofile.PlatformDockerServices, capabilityprofile.PlatformKubeCluster, capabilityprofile.PlatformVCS,
+	if got := r.Names(); !slices.Equal(got, []capabilityprofile.Infrastructure{
+		capabilityprofile.InfrastructureLocalTestcontainers,
+		capabilityprofile.InfrastructureLocalDockerServices,
+		capabilityprofile.InfrastructureLocalK3sCluster,
+		capabilityprofile.InfrastructureHostedVCSProviders,
 	}) {
 		t.Errorf("platforms %v", got)
 	}
-	for _, name := range []capabilityprofile.Platform{capabilityprofile.PlatformDockerServices, capabilityprofile.PlatformKubeCluster} {
+	for _, name := range []capabilityprofile.Infrastructure{capabilityprofile.InfrastructureLocalDockerServices, capabilityprofile.InfrastructureLocalK3sCluster} {
 		p, err := r.Lookup(name)
 		if ds, ok := p.(*dockerservices.Platform); err != nil || !ok || ds.Root != filepath.Join("/repo", "roots", "services") || ds.Name() != name {
 			t.Errorf("%s = %+v, %v", name, p, err)
 		}
 	}
-	p, _ := r.Lookup(capabilityprofile.PlatformVCS)
+	p, _ := r.Lookup(capabilityprofile.InfrastructureHostedVCSProviders)
 	vp, ok := p.(*vcsplatform.Platform)
 	if !ok || vp.Provider != "gitlab" || vp.Repository != "/repo" || vp.Services.Root != "roots/services" {
 		t.Fatalf("the vcs platform is %+v", p)
@@ -471,7 +474,7 @@ func TestUnitRunHandsASuiteToThePlatformThatRunsItAndSummarisesIt(t *testing.T) 
 	tl, _ := labTools(t, repo)
 	var r platform.Registry
 	r.Register(
-		capabilityprofile.PlatformVCS,
+		capabilityprofile.InfrastructureHostedVCSProviders,
 		suiteRunner{result: journal.Result{Suite: "local-machine/vcs-provider-integration", Provider: "gitlab", Passed: true, Census: &journal.Census{Scenarios: 4, Steps: 20}}},
 	)
 	tl.platforms = func(*Config, string) *platform.Registry { return &r }
@@ -497,7 +500,7 @@ func TestUnitRunHandsASuiteToThePlatformThatRunsItAndSummarisesIt(t *testing.T) 
 		t.Errorf("the summary %q, %v", raw, err)
 	}
 	r.Register(
-		capabilityprofile.PlatformVCS,
+		capabilityprofile.InfrastructureHostedVCSProviders,
 		suiteRunner{result: journal.Result{Suite: "local-machine/vcs-provider-integration", Provider: "github", Error: "up on vcs: start"}, err: scenario.ErrFailed},
 	)
 	if _, _, code := runWith(

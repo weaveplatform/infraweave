@@ -40,7 +40,7 @@ vocabulary (`internal/devtools/docscheck/vocabulary.go`).
 
 | Today | Target | Renamed by |
 |---|---|---|
-| platforms `containers`, `dockerservices`, `kubecluster`, `vcs`, `aws`/`azure`/`gcp`; flag `--platform` | `local-testcontainers`, `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`, `managed-cloud-platform`; `--provisioned-test-infrastructure` | TAXONOMY-05a (#1177), -05b |
+| Go packages `containers`, `dockerservices`, `kubecluster`, `vcsplatform`, `platform`, `deployed`, `scenario` | see TAXONOMY-05b (#1178) | TAXONOMY-05b (#1178) |
 | `test/terraform/dockerservices`, `test/terraform/vcs/<dir>` | `test/terraform/local-docker-services`, `test/terraform/hosted-vcs-providers/<provider>` | TAXONOMY-06 (#1179) |
 | tags `@vcs-lab`, `@kubernetes-lab`, `@scim-compliance`, `@lab:<provider>`, `@policies`; `partitions.yaml`; provider `bitbucket-dc` | `@vcs-provider-integration`, `@kubernetes-worker-execution`, `@scim-protocol-compliance`, `@version-control-provider:<provider>`, `@policy-workflows`; `gherkin-placement.yaml`; `bitbucket-data-center` | TAXONOMY-07 (#1180) |
 | workflows `vcs-lab.yml`, `scim-compliance.yml`; jobs `accept-<partition>`, `accept-native`, `Terraform … acceptance suite`, `Deployed suite`; environment `vcs-lab` | see TAXONOMY-08a (#1183) | TAXONOMY-08a (#1183) |
@@ -170,13 +170,15 @@ runs the same command locally.
   nothing selected does not start. A feature whose scenarios all run in
   labs has no entry, since only a pull request partition's run records
   features.
-- **Suites.** Each suite file declares its `platform` (`containers`,
-  `dockerservices`, `kubecluster`, `vcs`, `aws`, `azure` or `gcp`) and
-  the Terraform `roots` it applies. A suite whose platform
-  runs on the runner (`containers`, `dockerservices` or `kubecluster`) is
+- **Suites.** Each suite file declares its `provisionedTestInfrastructure`
+  (`local-testcontainers`, `local-docker-services`, `local-k3s-cluster`,
+  `hosted-vcs-providers` or `managed-cloud-platform`) and
+  the Terraform `roots` it applies. A suite whose infrastructure
+  runs on the runner (`local-testcontainers`, `local-docker-services` or
+  `local-k3s-cluster`) is
   selected when it runs a selected feature, or when its suite file, a
-  listed root, or its platform package or a package that one links
-  changes. A suite on `dockerservices` or `kubecluster` runs against a
+  listed root, or its infrastructure's package or a package that one links
+  changes. A suite on `local-docker-services` or `local-k3s-cluster` runs against a
   deployment whose servers are not the harness's subprocesses, so its
   coverage has no feature: its run records the suite's own entry, and it
   is also selected when that entry covers a changed package or the map
@@ -304,7 +306,7 @@ it needs failed or was cancelled, and passes a skipped job only when the
 plan selected nothing for it.
 
 Every run records what the next plan reads: its partitions and its
-`dockerservices` and `kubecluster` suites run with `--record-features`,
+`local-docker-services` and `local-k3s-cluster` suites run with `--record-features`,
 its unit and native runs set `INFRAWEAVE_TEST_READS`,
 and the `maps` job joins them, with the maps of `main` for what the run
 skipped, into `selection-maps-<merge commit>`. The `coverage` job leaves

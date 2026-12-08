@@ -19,11 +19,11 @@ import (
 const KubeconfigFile = "kubernetes.json"
 
 // DiagnosticsPhase names the evidence file Diagnostics writes:
-// evidence/kubecluster-kubernetes-failure.log.
+// evidence/local-k3s-cluster-kubernetes-failure.log.
 const DiagnosticsPhase = "failure"
 
-// New returns the kubecluster platform of s for the repository at repo:
-// the dockerservices platform with the k3s cluster beside its services.
+// New returns the local-k3s-cluster infrastructure of s for the repository at repo:
+// the local-docker-services infrastructure with the k3s cluster beside its services.
 func New(s dockerservices.Settings, repo string) *dockerservices.Platform {
 	p := dockerservices.New(s, repo)
 	p.Cluster = &Cluster{Services: p}

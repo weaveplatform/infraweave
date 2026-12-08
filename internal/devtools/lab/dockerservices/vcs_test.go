@@ -35,7 +35,7 @@ func TestUnitAVCSMakesThePlatformVCS(t *testing.T) {
 	h := newHost(t)
 	p := h.platform(root(t))
 	p.VCS = section{vcs: labVCS()}
-	if p.Name() != capabilityprofile.PlatformVCS {
+	if p.Name() != capabilityprofile.InfrastructureHostedVCSProviders {
 		t.Errorf("named %s", p.Name())
 	}
 	r := up(t, h, p)
@@ -46,7 +46,7 @@ func TestUnitAVCSMakesThePlatformVCS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.DeployedOn != capabilityprofile.PlatformVCS || d.Services == nil || d.Kubernetes != nil || d.VCS == nil || *d.VCS != labVCS() {
+	if d.DeployedOn != capabilityprofile.InfrastructureHostedVCSProviders || d.Services == nil || d.Kubernetes != nil || d.VCS == nil || *d.VCS != labVCS() {
 		t.Fatalf("manifest %+v", d)
 	}
 	if runtime.GOOS != "windows" {

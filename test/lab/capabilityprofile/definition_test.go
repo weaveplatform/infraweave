@@ -143,7 +143,7 @@ func TestUnitEveryPlacementHasADefinition(t *testing.T) {
 }
 
 // A cloud hosting environment holds its cross-cloud workers file, whose
-// provisioned test infrastructure is its own cloud, and local-machine every
+// provisioned test infrastructure is the managed cloud platform, and local-machine every
 // capability profile that runs on the runner.
 func TestUnitEveryHostingEnvironmentHasACrossCloudWorkersFileOrIsLocalMachine(t *testing.T) {
 	c := catalog(t)
@@ -151,24 +151,24 @@ func TestUnitEveryHostingEnvironmentHasACrossCloudWorkersFileOrIsLocalMachine(t 
 		in := c.InHostingEnvironment(h)
 		if h == capabilityprofile.HostingEnvironmentLocalMachine {
 			for _, d := range in {
-				if !d.Platform.RunnerLocal() && d.Platform != capabilityprofile.PlatformVCS {
-					t.Errorf("%s provisions %s, off the local machine", d.ID(), d.Platform)
+				if !d.ProvisionedTestInfrastructure.RunnerLocal() && d.ProvisionedTestInfrastructure != capabilityprofile.InfrastructureHostedVCSProviders {
+					t.Errorf("%s provisions %s, off the local machine", d.ID(), d.ProvisionedTestInfrastructure)
 				}
 			}
 			continue
 		}
-		if got := ids(in); !slices.Equal(got, []string{h + "/cross-cloud-workers"}) || string(in[0].Platform) != h {
-			t.Errorf("hosting environment %s holds %v; want its cross-cloud-workers file on its own cloud", h, got)
+		if got := ids(in); !slices.Equal(got, []string{h + "/cross-cloud-workers"}) || in[0].ProvisionedTestInfrastructure != capabilityprofile.InfrastructureManagedCloudPlatform {
+			t.Errorf("hosting environment %s holds %v; want its cross-cloud-workers file on the managed cloud platform", h, got)
 		}
 	}
 }
 
-// A pull request may run only the capability profiles whose platform runs
-// on the runner: the partitions', the Docker services' and the cluster's.
+// A pull request may run only the capability profiles whose provisioned test
+// infrastructure runs on the runner: the partitions', the Docker services' and the cluster's.
 func TestUnitRunnerLocalSuites(t *testing.T) {
 	var local []string
 	for _, s := range catalog(t).Definitions() {
-		if s.Platform.RunnerLocal() {
+		if s.ProvisionedTestInfrastructure.RunnerLocal() {
 			local = append(local, s.Name)
 		}
 	}
@@ -194,7 +194,7 @@ func TestUnitGoAcceptancePackagesRunsGoPackages(t *testing.T) {
 }
 
 const cloudProfile = `target: process
-provisionedTestInfrastructure: aws
+provisionedTestInfrastructure: managed-cloud-platform
 gherkinPlacement: managed-cloud-workers
 gherkinFeaturePath: features/workers/managed_cloud_workers.feature
 workerPoolClouds: [aws, azure, gcp]
@@ -208,7 +208,7 @@ bounds:
   cleanupSeconds: 3600
 `
 
-const localProfile = "target: process\nprovisionedTestInfrastructure: containers\ngherkinFeaturePath: features\n"
+const localProfile = "target: process\nprovisionedTestInfrastructure: local-testcontainers\ngherkinFeaturePath: features\n"
 
 // A capability profile file that breaks the schema is refused, naming the
 // file: an unknown key, a bound outside its limit or missing, worker pool
@@ -226,8 +226,7 @@ func TestUnitInvalidDefinitionsAreRefused(t *testing.T) {
 		t.Fatalf("the valid fixture: %v", err)
 	}
 	for _, host := range []string{"azure", "gcp"} {
-		data := strings.Replace(cloudProfile, "provisionedTestInfrastructure: aws", "provisionedTestInfrastructure: "+host, 1)
-		if _, err := capabilityprofile.Parse(valid(host+"/workers-x.yaml", data)); err != nil {
+		if _, err := capabilityprofile.Parse(valid(host+"/workers-x.yaml", cloudProfile)); err != nil {
 			t.Errorf("hosted on %s: %v", host, err)
 		}
 	}
@@ -251,8 +250,7 @@ func TestUnitInvalidDefinitionsAreRefused(t *testing.T) {
 		"boolean-bound":    strings.Replace(cloudProfile, "parallelism: 3", "parallelism: true", 1),
 		"host-key":         cloudProfile + "hostCloud: gcp\n",
 		"old-key":          strings.Replace(cloudProfile, "workerPoolClouds:", "clouds:", 1),
-		"multicloud":       strings.Replace(cloudProfile, "provisionedTestInfrastructure: aws", "provisionedTestInfrastructure: multicloud", 1),
-		"other-cloud":      strings.Replace(cloudProfile, "provisionedTestInfrastructure: aws", "provisionedTestInfrastructure: azure", 1),
+		"multicloud":       strings.Replace(cloudProfile, "provisionedTestInfrastructure: managed-cloud-platform", "provisionedTestInfrastructure: multicloud", 1),
 		"runner-on-cloud":  localProfile,
 	} {
 		if _, err := capabilityprofile.Parse(valid("aws/"+name+".yaml", data)); !errors.Is(err, capabilityprofile.ErrInvalidDefinition) || !strings.Contains(err.Error(), name) {
@@ -261,26 +259,26 @@ func TestUnitInvalidDefinitionsAreRefused(t *testing.T) {
 	}
 	for name, data := range map[string]string{
 		"cloud-on-local":       cloudProfile,
-		"bounds-no-clouds":     strings.Replace(strings.Replace(cloudProfile, "workerPoolClouds: [aws, azure, gcp]\n", "", 1), "provisionedTestInfrastructure: aws", "provisionedTestInfrastructure: vcs", 1),
-		"unknown-target":       "target: cloud\nprovisionedTestInfrastructure: containers\ngherkinFeaturePath: features\n",
-		"no-target":            "provisionedTestInfrastructure: containers\ngherkinFeaturePath: features\n",
+		"bounds-no-clouds":     strings.Replace(strings.Replace(cloudProfile, "workerPoolClouds: [aws, azure, gcp]\n", "", 1), "provisionedTestInfrastructure: managed-cloud-platform", "provisionedTestInfrastructure: hosted-vcs-providers", 1),
+		"unknown-target":       "target: cloud\nprovisionedTestInfrastructure: local-testcontainers\ngherkinFeaturePath: features\n",
+		"no-target":            "provisionedTestInfrastructure: local-testcontainers\ngherkinFeaturePath: features\n",
 		"no-platform":          "target: process\ngherkinFeaturePath: features\n",
 		"unknown-platform":     "target: process\nprovisionedTestInfrastructure: laptop\ngherkinFeaturePath: features\n",
-		"old-platform-key":     "target: process\nplatform: containers\ngherkinFeaturePath: features\n",
-		"clouds-on-runner":     strings.Replace(cloudProfile, "provisionedTestInfrastructure: aws", "provisionedTestInfrastructure: dockerservices", 1),
-		"root-outside":         "target: process\nprovisionedTestInfrastructure: dockerservices\nterraformRoots: [deploy/terraform]\ngherkinFeaturePath: features\n",
-		"root-unclean":         "target: process\nprovisionedTestInfrastructure: dockerservices\nterraformRoots: [test/terraform/vcs/../vcs]\ngherkinFeaturePath: features\n",
-		"root-twice":           "target: process\nprovisionedTestInfrastructure: dockerservices\nterraformRoots: [test/terraform/vcs, test/terraform/vcs]\ngherkinFeaturePath: features\n",
-		"unknown-runs":         "runs: scripts\ntarget: process\nprovisionedTestInfrastructure: containers\ngherkinFeaturePath: features\n",
-		"old-kind":             "kind: packages\nprovisionedTestInfrastructure: containers\n",
-		"packages-target":      "runs: go-packages\ntarget: process\nprovisionedTestInfrastructure: containers\n",
-		"packages-features":    "runs: go-packages\nprovisionedTestInfrastructure: containers\ngherkinFeaturePath: features\n",
-		"packages-placement":   "runs: go-packages\nprovisionedTestInfrastructure: containers\ngherkinPlacement: parallel-job-partitions\n",
-		"packages-platform":    "runs: go-packages\nprovisionedTestInfrastructure: dockerservices\n",
+		"old-platform-key":     "target: process\nplatform: local-testcontainers\ngherkinFeaturePath: features\n",
+		"clouds-on-runner":     strings.Replace(cloudProfile, "provisionedTestInfrastructure: managed-cloud-platform", "provisionedTestInfrastructure: local-docker-services", 1),
+		"root-outside":         "target: process\nprovisionedTestInfrastructure: local-docker-services\nterraformRoots: [deploy/terraform]\ngherkinFeaturePath: features\n",
+		"root-unclean":         "target: process\nprovisionedTestInfrastructure: local-docker-services\nterraformRoots: [test/terraform/vcs/../vcs]\ngherkinFeaturePath: features\n",
+		"root-twice":           "target: process\nprovisionedTestInfrastructure: local-docker-services\nterraformRoots: [test/terraform/vcs, test/terraform/vcs]\ngherkinFeaturePath: features\n",
+		"unknown-runs":         "runs: scripts\ntarget: process\nprovisionedTestInfrastructure: local-testcontainers\ngherkinFeaturePath: features\n",
+		"old-kind":             "kind: packages\nprovisionedTestInfrastructure: local-testcontainers\n",
+		"packages-target":      "runs: go-packages\ntarget: process\nprovisionedTestInfrastructure: local-testcontainers\n",
+		"packages-features":    "runs: go-packages\nprovisionedTestInfrastructure: local-testcontainers\ngherkinFeaturePath: features\n",
+		"packages-placement":   "runs: go-packages\nprovisionedTestInfrastructure: local-testcontainers\ngherkinPlacement: parallel-job-partitions\n",
+		"packages-platform":    "runs: go-packages\nprovisionedTestInfrastructure: local-docker-services\n",
 		"unknown-placement":    localProfile + "gherkinPlacement: everything\n",
 		"pull-request-placing": localProfile + "gherkinPlacement: core\n",
-		"outside-features":     "target: process\nprovisionedTestInfrastructure: containers\ngherkinFeaturePath: ../features\n",
-		"unclean-features":     "target: process\nprovisionedTestInfrastructure: containers\ngherkinFeaturePath: features/./core\n",
+		"outside-features":     "target: process\nprovisionedTestInfrastructure: local-testcontainers\ngherkinFeaturePath: ../features\n",
+		"unclean-features":     "target: process\nprovisionedTestInfrastructure: local-testcontainers\ngherkinFeaturePath: features/./core\n",
 		"optional-twice":       localProfile + "optionalVersionControlProviders: [gitlab, gitlab]\n",
 		"optional-shape":       localProfile + "optionalVersionControlProviders: [Bitbucket DC]\n",
 		"optional-hyphens":     localProfile + "optionalVersionControlProviders: [bitbucket--dc]\n",

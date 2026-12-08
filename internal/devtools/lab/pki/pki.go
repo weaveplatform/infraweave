@@ -67,7 +67,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 		Short: "Issue the lab's TLS fixture",
 		Long: "tls issues the TLS fixture a lab deployment's Gitea serves: a CA and a server\n" +
 			"certificate it signs for localhost, 127.0.0.1 and ::1, with FIPS-compatible keys.\n" +
-			"The dockerservices platform issues its own during up; tls issue writes one for\n" +
+			"The local-docker-services infrastructure issues its own during up; tls issue writes one for\n" +
 			"a deployment made another way.",
 		Example: "  infraweave-lab tls issue --directory /tmp/lab-pki",
 		Args:    cobra.NoArgs,

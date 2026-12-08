@@ -87,7 +87,7 @@ func TestUnitBuildMatchesTheGoldenCommands(t *testing.T) {
 			Suite: suiteNamed(t, "local-machine/product-feature-acceptance"), ParallelJobPartition: "core", Environ: append([]string{"INFRAWEAVE_ACCEPT_TAGS=@op:viewer"}, inherited...),
 		}},
 		{"policies", scenario.Options{Suite: suiteNamed(t, "local-machine/policy-workflows"), Manifest: manifest, Tags: "@policy-check"}},
-		{"core-dockerservices", scenario.Options{Suite: suiteNamed(t, "local-machine/product-feature-acceptance"), ParallelJobPartition: "core", Platform: capabilityprofile.PlatformDockerServices, Manifest: manifest}},
+		{"core-dockerservices", scenario.Options{Suite: suiteNamed(t, "local-machine/product-feature-acceptance"), ParallelJobPartition: "core", Platform: capabilityprofile.InfrastructureLocalDockerServices, Manifest: manifest}},
 		{"workers-aws", scenario.Options{Suite: suiteNamed(t, "aws/cross-cloud-workers"), Manifest: manifest, FIPS: true}},
 		{"native", scenario.Options{Suite: suiteNamed(t, "local-machine/go-acceptance-packages")}},
 		{"native-fips", scenario.Options{Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), FIPS: true}},
@@ -143,7 +143,7 @@ func TestUnitBuildRefusesWhatASuiteCannotRun(t *testing.T) {
 		"a partition of the packages suite": {Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), ParallelJobPartition: "core"},
 		"tags for the packages suite":       {Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), Tags: "@x"},
 		"features for the packages suite":   {Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), Features: []string{"features/a.feature"}},
-		"the packages suite on a lab":       {Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), Platform: capabilityprofile.PlatformDockerServices},
+		"the packages suite on a lab":       {Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), Platform: capabilityprofile.InfrastructureLocalDockerServices},
 		"a manifest for the packages suite": {Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), Manifest: "/run/acceptance.json"},
 		"a feature record of packages":      {Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), RecordFeatures: true},
 		"all for a features suite":          {Suite: suiteNamed(t, "local-machine/product-feature-acceptance"), All: true},
@@ -180,7 +180,7 @@ func TestUnitARecordedRunAsksTheHarnessForFeatureCoverage(t *testing.T) {
 	if !recorded.Record || recorded.RecordSuite || !slices.Contains(recorded.Env, scenario.EnvFeatureCoverage+"=1") || !slices.Equal(recorded.Args, plain.Args) {
 		t.Errorf("a recorded run = %+v", recorded)
 	}
-	o.Platform, o.Manifest = capabilityprofile.PlatformDockerServices, "/run/acceptance.json"
+	o.Platform, o.Manifest = capabilityprofile.InfrastructureLocalDockerServices, "/run/acceptance.json"
 	lab, err := scenario.Build(o)
 	if err != nil {
 		t.Fatal(err)
@@ -191,9 +191,9 @@ func TestUnitARecordedRunAsksTheHarnessForFeatureCoverage(t *testing.T) {
 }
 
 func TestUnitEntryFollowsThePlatform(t *testing.T) {
-	for _, p := range capabilityprofile.Platforms {
+	for _, p := range capabilityprofile.Infrastructures {
 		want := scenario.FeaturesOnLab
-		if p == capabilityprofile.PlatformContainers {
+		if p == capabilityprofile.InfrastructureLocalTestcontainers {
 			want = scenario.FeaturesOnContainers
 		}
 		if got := scenario.Entry(p); got != want {

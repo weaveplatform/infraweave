@@ -23,7 +23,7 @@ type controller interface {
 	Run(ctx context.Context) (kubecluster.Record, error)
 }
 
-// clusterControls are the controls of the kubecluster platform the
+// clusterControls are the controls of the local-k3s-cluster infrastructure the
 // settings c configure.
 func clusterControls(c *Config, root string, base kubecluster.Controls) controller {
 	p := kubecluster.New(c.Run.services(), root)
@@ -47,8 +47,8 @@ func newControls(t tools) *cobra.Command {
 	kubernetes := &cobra.Command{
 		Use:   "kubernetes",
 		Short: "Prove the kubernetes suite's cluster ownership and readiness controls",
-		Long: "kubernetes provisions two owners' deployments of the kubernetes suite on platform\n" +
-			"kubecluster into a new or empty --directory and requires: both verify; a manifest\n" +
+		Long: "kubernetes provisions two owners' deployments of the kubernetes suite on\n" +
+			"local-k3s-cluster into a new or empty --directory and requires: both verify; a manifest\n" +
 			"naming the other owner fails attachment; a cleanup journal naming the other owner\n" +
 			"is refused before anything is destroyed; a paused cluster fails verify and,\n" +
 			"resumed, the same cluster verifies again; and destroying the first owner, then\n" +
@@ -88,8 +88,8 @@ func (t tools) controlsRun(cmd *cobra.Command, name string) error {
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrDeployment, err)
 	}
-	if s.Platform != capabilityprofile.PlatformKubeCluster {
-		return fmt.Errorf("%w: suite %s is on platform %s, and controls prove platform %s", ErrDeployment, s.ID(), s.Platform, capabilityprofile.PlatformKubeCluster)
+	if s.ProvisionedTestInfrastructure != capabilityprofile.InfrastructureLocalK3sCluster {
+		return fmt.Errorf("%w: suite %s is on %s, and controls prove %s", ErrDeployment, s.ID(), s.ProvisionedTestInfrastructure, capabilityprofile.InfrastructureLocalK3sCluster)
 	}
 	root, err := repositoryRoot(t.dir)
 	if err != nil {

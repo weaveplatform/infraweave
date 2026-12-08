@@ -74,7 +74,7 @@ func runSuite(ctx context.Context, t *testing.T, h *host, g *goTool) (string, jo
 		h.services = &services{answers: []string{"200"}}
 	}
 	o := scenario.Options{
-		Suite: suiteNamed(t, "local-machine/policy-workflows"), Platform: capabilityprofile.PlatformDockerServices, Root: t.TempDir(),
+		Suite: suiteNamed(t, "local-machine/policy-workflows"), Platform: capabilityprofile.InfrastructureLocalDockerServices, Root: t.TempDir(),
 		Directory: t.TempDir(), FIPS: true, Environ: []string{"PATH=/bin", scenario.EnvBinary + "=/stale"},
 	}
 	var progress strings.Builder

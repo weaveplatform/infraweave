@@ -24,7 +24,7 @@
     }
   },
   "platform": {
-    "provider": "dockerservices",
+    "provider": "local-docker-services",
     "publicUrl": "https://127.0.0.1:8443",
     "caFile": "/lab/run/pki/gitea-ca.pem",
     "organization": "iwlab-0000000000",

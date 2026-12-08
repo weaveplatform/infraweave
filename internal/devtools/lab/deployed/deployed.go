@@ -64,7 +64,7 @@ const (
 var ErrServer = errors.New("deployed server")
 
 // Server deploys the server a suite of target deployed runs against, as
-// the dockerservices platform's Deployed: it builds the image, fronts the
+// the local-docker-services infrastructure's Deployed: it builds the image, fronts the
 // server with its public URL, onboards it through Dex, and offboards it
 // and copies its coverage out before Down.
 type Server struct {
@@ -224,7 +224,7 @@ func (s *Server) Start(ctx context.Context, r platform.Run, sv dockerservices.Se
 		return deployment.Platform{}, fmt.Errorf("%w: %w", ErrServer, err)
 	}
 	line(r, "onboarded organization "+record.Evidence().Organization)
-	section := record.PlatformSection(string(capabilityprofile.PlatformDockerServices), run.front.URL, keys)
+	section := record.PlatformSection(string(capabilityprofile.InfrastructureLocalDockerServices), run.front.URL, keys)
 	section.CAFile = ca
 	return section, nil
 }

@@ -11,7 +11,7 @@ contracts, and `TestAccCaptures`).
 **Kind.** `TestAcc`: the tests need only Docker on the runner, for
 testcontainers, the binary built from the checkout and the emulators.
 `TestAccFeatures` runs the features against the process target, for
-suites on platform `containers` only, and refuses to start when
+suites on `local-testcontainers` only, and refuses to start when
 `INFRAWEAVE_LAB_MANIFEST` is set: every run against a deployment manifest
 goes through `TestE2EFeatures`. Every other `TestAcc` function is a
 native package test.
@@ -39,7 +39,7 @@ pass.
   confirmed selection miss joined to a feature's entry. A feature the map
   does not list is selected, unless its scenarios all run in labs: only a
   pull request partition's run records features. A suite on
-  `dockerservices` or `kubecluster` records its whole run as its own
+  `local-docker-services` or `local-k3s-cluster` records its whole run as its own
   entry, and is selected when the entry covers a changed package or the
   map has none.
 
@@ -150,10 +150,10 @@ sets `GOFIPS140=certified` and `GODEBUG=fips140=only`, as `FIPS=1` does.
 
 `--record-features` refuses a working tree that differs from the
 checked-out commit, naming the changed paths, since the map is keyed by
-that commit. On any platform but `containers` it writes the suite's entry
+that commit. On any infrastructure but `local-testcontainers` it writes the suite's entry
 alone, covering every package that ran in any `GOCOVERDIR` below the run's
 `coverage` directory, as the deployment's servers are not the harness's
-subprocesses. On `containers` it sets
+subprocesses. On `local-testcontainers` it sets
 `INFRAWEAVE_ACCEPT_FEATURE_COVERAGE=1`. The harness then gives every
 process a scenario starts, servers, the operator, the CLI, secrets
 tooling and launchers among them, the `GOCOVERDIR`

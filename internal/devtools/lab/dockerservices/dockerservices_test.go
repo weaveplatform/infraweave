@@ -43,7 +43,7 @@ func newRun(t *testing.T) (platform.Run, *bytes.Buffer) {
 	t.Helper()
 	var progress bytes.Buffer
 	return platform.Run{
-		Suite: suiteNamed(t, "local-machine/policy-workflows"), Platform: capabilityprofile.PlatformDockerServices, Directory: t.TempDir(),
+		Suite: suiteNamed(t, "local-machine/policy-workflows"), Platform: capabilityprofile.InfrastructureLocalDockerServices, Directory: t.TempDir(),
 		Owner: journal.NewOwner(), Progress: evidence.NewProgress(&progress, &evidence.Redactor{}),
 	}, &progress
 }
@@ -76,7 +76,7 @@ func TestUnitPreflightNamesTheMissingPrerequisiteBeforeAnythingIsApplied(t *test
 		"another Terraform":     {func(h *host, _ *dockerservices.Platform, _ *platform.Run) { h.version = "1.2.3" }, "terraform is 1.2.3"},
 		"an unstable Terraform": {func(h *host, _ *dockerservices.Platform, _ *platform.Run) { h.version = "1.18.0-beta1" }, "official stable release"},
 		"no services root":      {func(_ *host, p *dockerservices.Platform, _ *platform.Run) { p.Root = t.TempDir() }, "the services root"},
-		"an optional provider":  {func(_ *host, _ *dockerservices.Platform, r *platform.Run) { r.Suite = optional }, "nothing on platform dockerservices is optional"},
+		"an optional provider":  {func(_ *host, _ *dockerservices.Platform, r *platform.Run) { r.Suite = optional }, "nothing on local-docker-services is optional"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHost(t)
@@ -137,7 +137,7 @@ func TestUnitUpWritesTheManifestTestDepsDecodes(t *testing.T) {
 	var fixture any
 	readJSON(t, file, &got)
 	readJSON(t, "test/lab/deployment/testdata/manifest-services.json", &fixture)
-	if got["deployedOn"] != string(capabilityprofile.PlatformDockerServices) {
+	if got["deployedOn"] != string(capabilityprofile.InfrastructureLocalDockerServices) {
 		t.Errorf("deployedOn = %v", got["deployedOn"])
 	}
 	delete(got, "deployedOn")

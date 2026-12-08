@@ -572,7 +572,7 @@ func TestUnitPlanJSONAndText(t *testing.T) {
 			t.Errorf("the text plan lacks %q:\n%s", line, buf.String())
 		}
 	}
-	empty := choose(input{base: "b", head: "worktree", catalog: mustCatalog(t), revision: nil, mapsErr: &Everything{Rule: RuleMaps, Detail: "missing"}})
+	empty, _ := choose(input{base: "b", head: "worktree", catalog: mustCatalog(t), revision: nil, mapsErr: &Everything{Rule: RuleMaps, Detail: "missing"}})
 	buf.Reset()
 	if err := empty.WriteText(&buf); err != nil {
 		t.Fatal(err)
