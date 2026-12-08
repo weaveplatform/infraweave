@@ -1,10 +1,13 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -264,5 +267,32 @@ func TestUnitServeDatabase(t *testing.T) {
 	); err == nil ||
 		!strings.Contains(err.Error(), "database.url") {
 		t.Errorf("unreachable server: %v", err)
+	}
+}
+
+func TestUnitTheServerLogsItsProvenanceAsItStarts(t *testing.T) {
+	for name, m := range map[string]Mode{"all": ModeAll, "serve": ModeServe, "scheduler": ModeScheduler} {
+		t.Run(name, func(t *testing.T) {
+			var out bytes.Buffer
+			log := slog.New(slog.NewJSONHandler(&out, nil))
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			// The configuration is incomplete, so Run returns after its
+			// first line; the line does not depend on how it ends.
+			_ = Run(ctx, config.Defaults(), log, m)
+			first, _, _ := strings.Cut(out.String(), "\n")
+			var line map[string]any
+			if err := json.Unmarshal([]byte(first), &line); err != nil {
+				t.Fatalf("the first line is not JSON: %q", first)
+			}
+			if line["msg"] != "server starting" {
+				t.Fatalf("the first line is %v", line)
+			}
+			for _, attr := range []string{"commit", "fips140", "fips140_module"} {
+				if _, ok := line[attr]; !ok {
+					t.Errorf("the line lacks %s: %v", attr, line)
+				}
+			}
+		})
 	}
 }
