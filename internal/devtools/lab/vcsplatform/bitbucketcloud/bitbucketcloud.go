@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform"
@@ -91,10 +92,19 @@ func (p Provider) remove(h vcsplatform.Host) func(context.Context, string) error
 	}
 }
 
-// Sweep deletes the workspace's lab repositories a day old, following
-// the listing's next page.
+// Sweep deletes the workspace's lab repositories a day old.
 func (p Provider) Sweep(ctx context.Context, h vcsplatform.Host) ([]string, error) {
-	var names []string
+	names, err := p.labRepositories(ctx, h)
+	if err != nil {
+		return nil, err
+	}
+	return vcsplatform.SweepStale(ctx, h, names, p.remove(h))
+}
+
+// labRepositories lists the slugs of the workspace's lab repositories,
+// following the listing's next page.
+func (p Provider) labRepositories(ctx context.Context, h vcsplatform.Host) ([]string, error) {
+	names := []string{}
 	next := p.repositories(h) + "?pagelen=100&q=" + url.QueryEscape(`name ~ "`+vcsplatform.RepositoryPrefix+`"`)
 	for next != "" {
 		var page struct {
@@ -120,12 +130,48 @@ func (p Provider) Sweep(ctx context.Context, h vcsplatform.Host) ([]string, erro
 		}
 		next = page.Next
 	}
-	return vcsplatform.SweepStale(ctx, h, names, p.remove(h))
+	return names, nil
+}
+
+var _ vcsplatform.Adopter = Provider{}
+
+// keys are the root's keys of the run's repositories, in the order
+// vcsplatform.Names gives their names.
+var keys = []string{"lab", "other"}
+
+// Adopt returns the keys of the run's repositories that the workspace
+// holds and managed lacks. The provider's read straight after a create
+// can answer 404 for a repository Bitbucket Cloud has just made, which
+// leaves it in the workspace and out of the state.
+func (p Provider) Adopt(ctx context.Context, h vcsplatform.Host, suffix string, managed []string) ([]string, error) {
+	adopt := []string{}
+	for i, name := range vcsplatform.Names(suffix) {
+		if slices.Contains(managed, `bitbucket_repository.lab["`+keys[i]+`"]`) {
+			continue
+		}
+		found, err := vcsplatform.Exists(ctx, h, p.repositories(h)+"/"+url.PathEscape(name), auth(h))
+		if err != nil {
+			return nil, err
+		}
+		if found {
+			adopt = append(adopt, keys[i])
+		}
+	}
+	return adopt, nil
 }
 
 // Remaining reads back the run's repositories; their hooks go with them.
+// A repository remains while its GET answers it or the workspace's
+// listing names it: Bitbucket Cloud can answer 404 to the GET of a
+// repository it holds, as the Terraform provider's read straight after a
+// create finds, so that 404 alone is no proof the repository is gone.
 func (p Provider) Remaining(ctx context.Context, h vcsplatform.Host, r vcsplatform.Readback) (vcsplatform.Remaining, error) {
 	return vcsplatform.ReadBack(ctx, h, r, func(ctx context.Context, name string) (bool, error) {
-		return vcsplatform.Exists(ctx, h, p.repositories(h)+"/"+url.PathEscape(name), auth(h))
+		found, err := vcsplatform.Exists(ctx, h, p.repositories(h)+"/"+url.PathEscape(name), auth(h))
+		if err != nil || found {
+			return found, err
+		}
+		listed, err := p.labRepositories(ctx, h)
+		return slices.Contains(listed, name), err
 	}, p.remove(h))
 }

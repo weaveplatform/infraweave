@@ -12,7 +12,9 @@
 // run (a quick tunnel for a hosted service, the Docker bridge for a
 // container), its lab repositories a day old are swept, and its root
 // under test/terraform/vcs is applied with the run's owner and repository
-// suffix, retrying the failures Transient finds. The provider's source
+// suffix, retrying the failures Transient finds. Before each plan an
+// Adopter names the run's repositories the service holds and the state
+// lacks, which its root imports rather than creates. The provider's source
 // contract, TestE2E<Provider>Lab, runs in its adapter's package, and each
 // feature file of Phases runs on a Docker services deployment of its own
 // whose manifest carries the vcs section. Every phase runs even after one
@@ -24,7 +26,8 @@
 // the root without one), the root destroyed once its state names the
 // owner, the provider's readback of repositories and hooks, which waits
 // for a repository the provider still answers for after its delete, then
-// deletes and reports what is left, the tunnel and the container. A
+// deletes and reports what is left and reads back that delete, the tunnel
+// and the container. A
 // bridged provider's server is its container, so once the container is
 // gone its absence is the readback. Down reads the run from vcs.json and
 // deployment.json, so a cleanup in another process resumes where a run

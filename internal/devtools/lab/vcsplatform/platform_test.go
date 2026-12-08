@@ -426,3 +426,76 @@ func TestUnitDiagnosticsRedactTheTerraformLog(t *testing.T) {
 		t.Error("a log that is a directory passed")
 	}
 }
+
+// adopter is a provider whose root imports the run's repositories its
+// store holds and the state lacks.
+type adopter struct {
+	*provider
+	managed [][]string
+}
+
+func (a *adopter) Adopt(_ context.Context, _ vcsplatform.Host, suffix string, managed []string) ([]string, error) {
+	if err := a.errs["adopt"]; err != nil {
+		return nil, err
+	}
+	a.managed = append(a.managed, managed)
+	adopt := []string{}
+	for i, name := range vcsplatform.Names(suffix) {
+		if a.store.Has(name) {
+			adopt = append(adopt, []string{"lab", "other"}[i])
+		}
+	}
+	return adopt, nil
+}
+
+// lostOnCreate is how Terraform reports a resource the provider's read
+// dropped straight after its create.
+const lostOnCreate = "Error: Provider produced inconsistent result after apply\n\n" +
+	"When applying changes to hosted_repository.lab[\"other\"], provider produced an\n" +
+	"unexpected new value: Root object was present, but now absent.\n\n" +
+	"This is a bug in the provider, which should be reported in the provider's own\nissue tracker."
+
+func TestUnitAnAdoptersRetryImportsTheRepositoryItsCreateLost(t *testing.T) {
+	pv := &adopter{provider: newProvider()}
+	r := newRun(t, pv, pv.store)
+	r.cmds.FailApply = []string{lostOnCreate}
+	r.cmds.LoseOnFailure = true
+	result, err := r.suite(t)
+	if err != nil || !result.Passed {
+		t.Fatalf("a run whose first apply lost a repository = %+v, %v", result, err)
+	}
+	var adopted [][]any
+	for _, v := range r.cmds.Planned {
+		if a, ok := v["adopt"].([]any); ok {
+			adopted = append(adopted, a)
+		}
+	}
+	if len(adopted) < 2 || len(adopted[0]) != 0 || len(adopted[1]) != 1 || adopted[1][0] != "other" {
+		t.Errorf("the plans adopted %v, want none and then other", adopted)
+	}
+	if len(pv.managed) < 2 || pv.managed[0] != nil || !slices.Equal(pv.managed[1], []string{"terraform_data.owner"}) {
+		t.Errorf("Adopt saw the state %v, want none before the first apply and the failed apply's after it", pv.managed)
+	}
+	if !strings.Contains(r.out.String(), "holds other, which the state lacks") {
+		t.Errorf("the run does not say what it imports:\n%s", r.out.String())
+	}
+	_, v := r.cleanup(t)
+	if v.Remaining == nil || !v.Remaining.Absent() {
+		t.Errorf("the cleanup left %+v", v.Remaining)
+	}
+
+	pv = &adopter{provider: newProvider()}
+	pv.errs["adopt"] = errStep
+	r = newRun(t, pv, pv.store)
+	if _, err := r.suite(t); !errors.Is(err, errStep) || !strings.Contains(err.Error(), "the repositories hosted holds") {
+		t.Errorf("an Adopt that fails = %v", err)
+	}
+	pv = &adopter{provider: newProvider()}
+	r = newRun(t, pv, pv.store)
+	r.cmds.FailApply = []string{lostOnCreate}
+	r.cmds.LoseOnFailure = true
+	r.cmds.Fail["terraform state"] = 1
+	if _, err := r.suite(t); err == nil || !strings.Contains(err.Error(), "the repositories of hosted") {
+		t.Errorf("a state that cannot be listed = %v", err)
+	}
+}
