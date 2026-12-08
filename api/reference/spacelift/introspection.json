@@ -9752,6 +9752,173 @@
           "possibleTypes": null
         },
         {
+          "kind": "OBJECT",
+          "name": "BillableLimit",
+          "description": "",
+          "fields": [
+            {
+              "name": "product",
+              "description": "",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "ENUM",
+                  "name": "BillableProduct",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "overLimitBehavior",
+              "description": "Null when there is no limit.",
+              "args": [],
+              "type": {
+                "kind": "ENUM",
+                "name": "BillableOverLimitBehavior",
+                "ofType": null
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "limit",
+              "description": "The cap: baseAllowance + extraAllowance. Null when there is no limit.",
+              "args": [],
+              "type": {
+                "kind": "SCALAR",
+                "name": "Int",
+                "ofType": null
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "used",
+              "description": "Used so far in the period, including today.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "limitReached",
+              "description": "True when used \u003e= limit. Always false when there is no limit.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Boolean",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "blocked",
+              "description": "True when new work for this product is refused right now.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Boolean",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "resetsAt",
+              "description": "When the cap resets, unix seconds. Equals billableUsage.period.end.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            }
+          ],
+          "inputFields": null,
+          "interfaces": [],
+          "enumValues": null,
+          "possibleTypes": null
+        },
+        {
+          "kind": "ENUM",
+          "name": "BillableOverLimitBehavior",
+          "description": "What happens once usage passes the allowance.",
+          "fields": null,
+          "inputFields": null,
+          "interfaces": null,
+          "enumValues": [
+            {
+              "name": "BLOCKED",
+              "description": "New work can't start until the period resets.",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "BILLED",
+              "description": "Work keeps going, and extra units are billed at overageUnitPrice.",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            }
+          ],
+          "possibleTypes": null
+        },
+        {
+          "kind": "ENUM",
+          "name": "BillableProduct",
+          "description": "",
+          "fields": null,
+          "inputFields": null,
+          "interfaces": null,
+          "enumValues": [
+            {
+              "name": "DEPLOY_MINUTES",
+              "description": "",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "INTELLIGENCE_CREDITS",
+              "description": "",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "FLOWS_EXECUTIONS",
+              "description": "",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            }
+          ],
+          "possibleTypes": null
+        },
+        {
           "kind": "ENUM",
           "name": "BillableRunState",
           "description": "BillableRunState represents a state that is billed.",
@@ -9808,6 +9975,412 @@
               "deprecationReason": ""
             }
           ],
+          "possibleTypes": null
+        },
+        {
+          "kind": "OBJECT",
+          "name": "BillableUsage",
+          "description": "",
+          "fields": [
+            {
+              "name": "period",
+              "description": "The billing period. `end` is the reset date.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "BillableUsagePeriod",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "product",
+              "description": "",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "ENUM",
+                  "name": "BillableProduct",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "used",
+              "description": "Used so far in the period, including today.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "baseAllowance",
+              "description": "Allowance from the plan. Null when there is no limit.",
+              "args": [],
+              "type": {
+                "kind": "SCALAR",
+                "name": "Int",
+                "ofType": null
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "extraAllowance",
+              "description": "Extra allowance that applies to this period. 0 when none.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "overLimitBehavior",
+              "description": "Null when baseAllowance is null.",
+              "args": [],
+              "type": {
+                "kind": "ENUM",
+                "name": "BillableOverLimitBehavior",
+                "ofType": null
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "overageUnitPrice",
+              "description": "Price of one extra unit, in cents. Set if and only if overLimitBehavior\nis BILLED.",
+              "args": [],
+              "type": {
+                "kind": "SCALAR",
+                "name": "Int",
+                "ofType": null
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "overageCost",
+              "description": "Extra usage cost so far in the period, in cents.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "crossedThreshold",
+              "description": "Highest configured alert threshold, as a percent of baseAllowance +\nextraAllowance, that current usage is at or above. Null when none.",
+              "args": [],
+              "type": {
+                "kind": "SCALAR",
+                "name": "Int",
+                "ofType": null
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "daily",
+              "description": "One point per day from the period start through today, zeros included.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "LIST",
+                  "name": "",
+                  "ofType": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "OBJECT",
+                      "name": "BillableUsageDailyPoint",
+                      "ofType": null
+                    }
+                  }
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "dailyBreakdown",
+              "description": "Per-day usage split by `breakdown`, for example run_state. `points` is\nempty when the product doesn't support the breakdown.",
+              "args": [
+                {
+                  "name": "breakdown",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                }
+              ],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "BillableUsageBreakdown",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            }
+          ],
+          "inputFields": null,
+          "interfaces": [],
+          "enumValues": null,
+          "possibleTypes": null
+        },
+        {
+          "kind": "OBJECT",
+          "name": "BillableUsageBreakdown",
+          "description": "",
+          "fields": [
+            {
+              "name": "breakdown",
+              "description": "The requested breakdown.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "String",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "points",
+              "description": "One point per (day, key) that has a value.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "LIST",
+                  "name": "",
+                  "ofType": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "OBJECT",
+                      "name": "BillableUsageBreakdownPoint",
+                      "ofType": null
+                    }
+                  }
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            }
+          ],
+          "inputFields": null,
+          "interfaces": [],
+          "enumValues": null,
+          "possibleTypes": null
+        },
+        {
+          "kind": "OBJECT",
+          "name": "BillableUsageBreakdownPoint",
+          "description": "",
+          "fields": [
+            {
+              "name": "day",
+              "description": "Unix seconds at midnight UTC.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "key",
+              "description": "Group the value belongs to, for example planning for run_state.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "String",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "value",
+              "description": "",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "billable",
+              "description": "Whether this value counts towards `used`.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Boolean",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            }
+          ],
+          "inputFields": null,
+          "interfaces": [],
+          "enumValues": null,
+          "possibleTypes": null
+        },
+        {
+          "kind": "OBJECT",
+          "name": "BillableUsageDailyPoint",
+          "description": "",
+          "fields": [
+            {
+              "name": "day",
+              "description": "Unix seconds at midnight UTC.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "value",
+              "description": "",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            }
+          ],
+          "inputFields": null,
+          "interfaces": [],
+          "enumValues": null,
+          "possibleTypes": null
+        },
+        {
+          "kind": "OBJECT",
+          "name": "BillableUsagePeriod",
+          "description": "",
+          "fields": [
+            {
+              "name": "start",
+              "description": "Unix seconds at midnight UTC, inclusive.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "end",
+              "description": "Unix seconds at midnight UTC, exclusive.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            }
+          ],
+          "inputFields": null,
+          "interfaces": [],
+          "enumValues": null,
           "possibleTypes": null
         },
         {
@@ -18924,7 +19497,7 @@
           "fields": [
             {
               "name": "visible",
-              "description": "False until the first preview is available. Both settings pages stay hidden while false.",
+              "description": "False while features is empty. Both settings pages stay hidden while false.",
               "args": [],
               "type": {
                 "kind": "NON_NULL",
@@ -18968,7 +19541,7 @@
             },
             {
               "name": "features",
-              "description": "Every preview, in display order.",
+              "description": "Every preview available to the current user, in display order.",
               "args": [],
               "type": {
                 "kind": "NON_NULL",
@@ -33580,6 +34153,18 @@
               "deprecationReason": ""
             },
             {
+              "name": "flowsIntegrationUnlink",
+              "description": "Unlinks the account from its Flows organization and returns the removed\nintegration. Requires an account admin. Role bindings of Flows projects\nare kept, and apply again if the same organization is linked later.",
+              "args": [],
+              "type": {
+                "kind": "OBJECT",
+                "name": "FlowsIntegration",
+                "ofType": null
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
               "name": "identityFederationUnlink",
               "description": "Unlink an external provider from the current user's identity.",
               "args": [
@@ -35613,77 +36198,6 @@
                 "ofType": {
                   "kind": "OBJECT",
                   "name": "UserGuideProgress",
-                  "ofType": null
-                }
-              },
-              "isDeprecated": false,
-              "deprecationReason": ""
-            },
-            {
-              "name": "openTofuMigrate",
-              "description": "Enqueues OpenTofu vendor migration (or rollback) for every stack that matches\nthe given search filter. The mutation is asynchronous.\n\nThe target argument determines direction:\n- target=OpenTofu: migrate matching legacy stacks (vendor=Terraform,\n  workflow_tool=OPEN_TOFU) to native OpenTofu vendor.\n- target=Terraform: roll back previously migrated stacks to the legacy shape.\n\nWhen triggerRun=true, the drain queues a tracked run on each stack after it\nsuccessfully migrates — useful for validating the new vendor against the\ncustomer's existing configuration.\n\nStacks already in the target state, already in the queue, or in conflict\nare silently skipped.",
-              "args": [
-                {
-                  "name": "input",
-                  "description": "",
-                  "type": {
-                    "kind": "NON_NULL",
-                    "name": "",
-                    "ofType": {
-                      "kind": "INPUT_OBJECT",
-                      "name": "SearchInput",
-                      "ofType": null
-                    }
-                  },
-                  "defaultValue": null
-                },
-                {
-                  "name": "target",
-                  "description": "",
-                  "type": {
-                    "kind": "NON_NULL",
-                    "name": "",
-                    "ofType": {
-                      "kind": "ENUM",
-                      "name": "StackVendor",
-                      "ofType": null
-                    }
-                  },
-                  "defaultValue": null
-                },
-                {
-                  "name": "triggerRun",
-                  "description": "",
-                  "type": {
-                    "kind": "SCALAR",
-                    "name": "Boolean",
-                    "ofType": null
-                  },
-                  "defaultValue": null
-                }
-              ],
-              "type": {
-                "kind": "NON_NULL",
-                "name": "",
-                "ofType": {
-                  "kind": "OBJECT",
-                  "name": "OpenTofuMigrateResult",
-                  "ofType": null
-                }
-              },
-              "isDeprecated": false,
-              "deprecationReason": ""
-            },
-            {
-              "name": "openTofuMigrationQueueClean",
-              "description": "Removes all pending (TO_MIGRATE / TO_ROLLBACK) entries from the migration\nqueue. Already-processed entries (MIGRATED, ROLLEDBACK, FAILED) are not affected.",
-              "args": [],
-              "type": {
-                "kind": "NON_NULL",
-                "name": "",
-                "ofType": {
-                  "kind": "OBJECT",
-                  "name": "OpenTofuMigrationQueueCleanResult",
                   "ofType": null
                 }
               },
@@ -37823,7 +38337,7 @@
             },
             {
               "name": "runRetry",
-              "description": "Retry a PR Run that has finished.",
+              "description": "Retry a Run that has finished.",
               "args": [
                 {
                   "name": "stack",
@@ -38536,7 +39050,7 @@
             },
             {
               "name": "scanCoverageGenerate",
-              "description": "Start generating a new scan coverage report. Schedules nothing within an hour of\nthe last one that didn't fail. Account admins only.",
+              "description": "Start generating a new scan coverage report. Schedules nothing within 10 minutes of\nthe last one that didn't fail. Account admins only.",
               "args": [
                 {
                   "name": "provider",
@@ -45372,6 +45886,201 @@
               },
               "isDeprecated": false,
               "deprecationReason": ""
+            },
+            {
+              "name": "stackVendorMigrationQueueCreate",
+              "description": "Queues the vendor migration of every stack that matches the search filter,\nfrom sourceVendor to targetVendor. The drain migrates the stacks one by one.\nThe input must have a predicate or a full-text search.\nSupported pairs: Terraform to OpenTofu, OpenTofu to Terraform, Terraform to\nTerragrunt, and Terragrunt to Terraform. Terragrunt to Terraform restores\nthe 'terragrunt' label.\n\nWhen triggerRun is true, the drain triggers a tracked run on each stack\nafter its migration succeeds.\n\nStacks that are not eligible for the pair, that are already queued, or that\na blueprint deployment manages, are skipped.",
+              "args": [
+                {
+                  "name": "input",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "INPUT_OBJECT",
+                      "name": "SearchInput",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                },
+                {
+                  "name": "sourceVendor",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "ENUM",
+                      "name": "StackVendor",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                },
+                {
+                  "name": "targetVendor",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "ENUM",
+                      "name": "StackVendor",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                },
+                {
+                  "name": "config",
+                  "description": "",
+                  "type": {
+                    "kind": "INPUT_OBJECT",
+                    "name": "StackVendorMigrationQueueInput",
+                    "ofType": null
+                  },
+                  "defaultValue": null
+                },
+                {
+                  "name": "triggerRun",
+                  "description": "",
+                  "type": {
+                    "kind": "SCALAR",
+                    "name": "Boolean",
+                    "ofType": null
+                  },
+                  "defaultValue": null
+                }
+              ],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "StackVendorMigrationQueueCreateResult",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "stackVendorMigrationQueueClean",
+              "description": "Removes the queued vendor migrations from sourceVendor to targetVendor of\nthe stacks that the caller can write. Finished migrations are not affected.",
+              "args": [
+                {
+                  "name": "sourceVendor",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "ENUM",
+                      "name": "StackVendor",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                },
+                {
+                  "name": "targetVendor",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "ENUM",
+                      "name": "StackVendor",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                }
+              ],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "StackVendorMigrationQueueCleanResult",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "openTofuMigrate",
+              "description": "Enqueues OpenTofu vendor migration (or rollback) for every stack that matches\nthe given search filter. The mutation is asynchronous.\n\nThe target argument determines direction:\n- target=OpenTofu: migrate matching legacy stacks (vendor=Terraform,\n  workflow_tool=OPEN_TOFU) to native OpenTofu vendor.\n- target=Terraform: roll back previously migrated stacks to the legacy shape.\n\nWhen triggerRun=true, the drain queues a tracked run on each stack after it\nsuccessfully migrates — useful for validating the new vendor against the\ncustomer's existing configuration.\n\nStacks already in the target state, already in the queue, or in conflict\nare silently skipped.",
+              "args": [
+                {
+                  "name": "input",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "INPUT_OBJECT",
+                      "name": "SearchInput",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                },
+                {
+                  "name": "target",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "ENUM",
+                      "name": "StackVendor",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                },
+                {
+                  "name": "triggerRun",
+                  "description": "",
+                  "type": {
+                    "kind": "SCALAR",
+                    "name": "Boolean",
+                    "ofType": null
+                  },
+                  "defaultValue": null
+                }
+              ],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "OpenTofuMigrateResult",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": true,
+              "deprecationReason": "Use stackVendorMigrationQueueCreate."
+            },
+            {
+              "name": "openTofuMigrationQueueClean",
+              "description": "Removes all pending (TO_MIGRATE / TO_ROLLBACK) Terraform–OpenTofu entries from\nthe migration queue.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "OpenTofuMigrationQueueCleanResult",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": true,
+              "deprecationReason": "Use stackVendorMigrationQueueClean."
             },
             {
               "name": "namedWebhooksIntegrationCreate",
@@ -55272,174 +55981,6 @@
               "deprecationReason": ""
             },
             {
-              "name": "openTofuMigrateSuggestions",
-              "description": "Returns search suggestions (predicate fields and possible values) for stacks\neligible for OpenTofu vendor migration or rollback. Same surface as\nsearchStacksSuggestions but scoped to the migration cohort selected by target:\n\n- target=OpenTofu: legacy Terraform stacks with terraform_workflow_tool=OPEN_TOFU\n  (forward migration candidates).\n- target=Terraform: native OpenTofu stacks previously migrated by this flow\n  (rollback candidates).",
-              "args": [
-                {
-                  "name": "input",
-                  "description": "",
-                  "type": {
-                    "kind": "NON_NULL",
-                    "name": "",
-                    "ofType": {
-                      "kind": "INPUT_OBJECT",
-                      "name": "SearchSuggestionsInput",
-                      "ofType": null
-                    }
-                  },
-                  "defaultValue": null
-                },
-                {
-                  "name": "target",
-                  "description": "",
-                  "type": {
-                    "kind": "NON_NULL",
-                    "name": "",
-                    "ofType": {
-                      "kind": "ENUM",
-                      "name": "StackVendor",
-                      "ofType": null
-                    }
-                  },
-                  "defaultValue": null
-                }
-              ],
-              "type": {
-                "kind": "NON_NULL",
-                "name": "",
-                "ofType": {
-                  "kind": "OBJECT",
-                  "name": "SearchSuggestionsOutput",
-                  "ofType": null
-                }
-              },
-              "isDeprecated": false,
-              "deprecationReason": ""
-            },
-            {
-              "name": "openTofuMigrateSearch",
-              "description": "Returns a paginated list of stacks eligible for OpenTofu vendor migration or\nrollback. This is the \"preview\" counterpart to openTofuMigrate: same eligible\ncohort and same predicate surface, but returns the matching stacks instead of\nenqueueing them.",
-              "args": [
-                {
-                  "name": "input",
-                  "description": "",
-                  "type": {
-                    "kind": "NON_NULL",
-                    "name": "",
-                    "ofType": {
-                      "kind": "INPUT_OBJECT",
-                      "name": "SearchInput",
-                      "ofType": null
-                    }
-                  },
-                  "defaultValue": null
-                },
-                {
-                  "name": "target",
-                  "description": "",
-                  "type": {
-                    "kind": "NON_NULL",
-                    "name": "",
-                    "ofType": {
-                      "kind": "ENUM",
-                      "name": "StackVendor",
-                      "ofType": null
-                    }
-                  },
-                  "defaultValue": null
-                }
-              ],
-              "type": {
-                "kind": "NON_NULL",
-                "name": "",
-                "ofType": {
-                  "kind": "OBJECT",
-                  "name": "SearchStacksOutput",
-                  "ofType": null
-                }
-              },
-              "isDeprecated": false,
-              "deprecationReason": ""
-            },
-            {
-              "name": "openTofuMigrationQueueSearch",
-              "description": "Searches the OpenTofu migration queue (opentofu_migration_stacks table). Powers\nthe dashboard widget, per-stack migration status checks, and the in-progress UI.\nUses the same SearchInput envelope as other search queries; predicates apply to\nthe queue row fields (state, createdAt, updatedAt) and to the migrated stack\n(stackName, stackSlug, space, label).",
-              "args": [
-                {
-                  "name": "input",
-                  "description": "",
-                  "type": {
-                    "kind": "NON_NULL",
-                    "name": "",
-                    "ofType": {
-                      "kind": "INPUT_OBJECT",
-                      "name": "SearchInput",
-                      "ofType": null
-                    }
-                  },
-                  "defaultValue": null
-                }
-              ],
-              "type": {
-                "kind": "NON_NULL",
-                "name": "",
-                "ofType": {
-                  "kind": "OBJECT",
-                  "name": "OpenTofuMigrationQueueSearchOutput",
-                  "ofType": null
-                }
-              },
-              "isDeprecated": false,
-              "deprecationReason": ""
-            },
-            {
-              "name": "openTofuMigrationQueueSearchSuggestions",
-              "description": "Returns search suggestions (predicate fields and possible values) for the\nOpenTofu migration queue. The suggestions counterpart of\nopenTofuMigrationQueueSearch: same rows, same predicate surface (state,\ncreatedAt, updatedAt, stackName, stackSlug, space, label).",
-              "args": [
-                {
-                  "name": "input",
-                  "description": "",
-                  "type": {
-                    "kind": "NON_NULL",
-                    "name": "",
-                    "ofType": {
-                      "kind": "INPUT_OBJECT",
-                      "name": "SearchSuggestionsInput",
-                      "ofType": null
-                    }
-                  },
-                  "defaultValue": null
-                }
-              ],
-              "type": {
-                "kind": "NON_NULL",
-                "name": "",
-                "ofType": {
-                  "kind": "OBJECT",
-                  "name": "SearchSuggestionsOutput",
-                  "ofType": null
-                }
-              },
-              "isDeprecated": false,
-              "deprecationReason": ""
-            },
-            {
-              "name": "openTofuMigrationCounts",
-              "description": "Returns the headline counters for the Terraform -\u003e OpenTofu migration, for\nevery stack in the account the caller can see. Meant for the migration\ndashboard: one call instead of four counting searches.",
-              "args": [],
-              "type": {
-                "kind": "NON_NULL",
-                "name": "",
-                "ofType": {
-                  "kind": "OBJECT",
-                  "name": "OpenTofuMigrationCounts",
-                  "ofType": null
-                }
-              },
-              "isDeprecated": false,
-              "deprecationReason": ""
-            },
-            {
               "name": "plugin",
               "description": "Details of a single Plugin.",
               "args": [
@@ -58175,6 +58716,120 @@
               "deprecationReason": ""
             },
             {
+              "name": "billableUsage",
+              "description": "Usage of the requested billable products in one billing period: one\nresult per product, in request order. `products` must not be empty.\n`cyclesAgo` selects the period the same way as in `workerUsage`: null or\n0 is the current period, 1 is the most recent completed one. Returns\nstubbed data that is the same for every `cyclesAgo`, and an error unless\nthe v6-billable-usage-api feature flag is on.",
+              "args": [
+                {
+                  "name": "products",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "LIST",
+                      "name": "",
+                      "ofType": {
+                        "kind": "NON_NULL",
+                        "name": "",
+                        "ofType": {
+                          "kind": "ENUM",
+                          "name": "BillableProduct",
+                          "ofType": null
+                        }
+                      }
+                    }
+                  },
+                  "defaultValue": null
+                },
+                {
+                  "name": "cyclesAgo",
+                  "description": "",
+                  "type": {
+                    "kind": "SCALAR",
+                    "name": "Int",
+                    "ofType": null
+                  },
+                  "defaultValue": null
+                }
+              ],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "LIST",
+                  "name": "",
+                  "ofType": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "OBJECT",
+                      "name": "BillableUsage",
+                      "ofType": null
+                    }
+                  }
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "billableLimit",
+              "description": "Cap state of the requested billable products in one billing period,\nwithout daily data: one result per product, in request order. `products`\nmust not be empty. `cyclesAgo` works as in `billableUsage`. Returns\nstubbed data that is the same for every `cyclesAgo`, and an error unless\nthe v6-billable-usage-api feature flag is on.",
+              "args": [
+                {
+                  "name": "products",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "LIST",
+                      "name": "",
+                      "ofType": {
+                        "kind": "NON_NULL",
+                        "name": "",
+                        "ofType": {
+                          "kind": "ENUM",
+                          "name": "BillableProduct",
+                          "ofType": null
+                        }
+                      }
+                    }
+                  },
+                  "defaultValue": null
+                },
+                {
+                  "name": "cyclesAgo",
+                  "description": "",
+                  "type": {
+                    "kind": "SCALAR",
+                    "name": "Int",
+                    "ofType": null
+                  },
+                  "defaultValue": null
+                }
+              ],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "LIST",
+                  "name": "",
+                  "ofType": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "OBJECT",
+                      "name": "BillableLimit",
+                      "ofType": null
+                    }
+                  }
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
               "name": "managedUser",
               "description": "Details about a single managed user.",
               "args": [
@@ -59920,6 +60575,174 @@
                       "ofType": null
                     }
                   }
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "openTofuMigrateSuggestions",
+              "description": "Returns search suggestions (predicate fields and possible values) for stacks\neligible for OpenTofu vendor migration or rollback. Same surface as\nsearchStacksSuggestions but scoped to the migration cohort selected by target:\n\n- target=OpenTofu: legacy Terraform stacks with terraform_workflow_tool=OPEN_TOFU\n  (forward migration candidates).\n- target=Terraform: native OpenTofu stacks previously migrated by this flow\n  (rollback candidates).",
+              "args": [
+                {
+                  "name": "input",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "INPUT_OBJECT",
+                      "name": "SearchSuggestionsInput",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                },
+                {
+                  "name": "target",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "ENUM",
+                      "name": "StackVendor",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                }
+              ],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "SearchSuggestionsOutput",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "openTofuMigrateSearch",
+              "description": "Returns a paginated list of stacks eligible for OpenTofu vendor migration or\nrollback. This is the \"preview\" counterpart to openTofuMigrate: same eligible\ncohort and same predicate surface, but returns the matching stacks instead of\nenqueueing them.",
+              "args": [
+                {
+                  "name": "input",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "INPUT_OBJECT",
+                      "name": "SearchInput",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                },
+                {
+                  "name": "target",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "ENUM",
+                      "name": "StackVendor",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                }
+              ],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "SearchStacksOutput",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "openTofuMigrationQueueSearch",
+              "description": "Searches the OpenTofu migration queue (opentofu_migration_stacks table). Powers\nthe dashboard widget, per-stack migration status checks, and the in-progress UI.\nUses the same SearchInput envelope as other search queries; predicates apply to\nthe queue row fields (state, createdAt, updatedAt) and to the migrated stack\n(stackName, stackSlug, space, label).",
+              "args": [
+                {
+                  "name": "input",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "INPUT_OBJECT",
+                      "name": "SearchInput",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                }
+              ],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "OpenTofuMigrationQueueSearchOutput",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "openTofuMigrationQueueSearchSuggestions",
+              "description": "Returns search suggestions (predicate fields and possible values) for the\nOpenTofu migration queue. The suggestions counterpart of\nopenTofuMigrationQueueSearch: same rows, same predicate surface (state,\ncreatedAt, updatedAt, stackName, stackSlug, space, label).",
+              "args": [
+                {
+                  "name": "input",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "INPUT_OBJECT",
+                      "name": "SearchSuggestionsInput",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                }
+              ],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "SearchSuggestionsOutput",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "openTofuMigrationCounts",
+              "description": "Returns the headline counters for the Terraform -\u003e OpenTofu migration, for\nevery stack in the account the caller can see. Meant for the migration\ndashboard: one call instead of four counting searches.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "OpenTofuMigrationCounts",
+                  "ofType": null
                 }
               },
               "isDeprecated": false,
@@ -62701,6 +63524,22 @@
                 "kind": "OBJECT",
                 "name": "Delta",
                 "ofType": null
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "deletesStack",
+              "description": "Whether the Stack is deleted when this Run finishes. True only for a\ndestroy Run that belongs to a stack deletion.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Boolean",
+                  "ofType": null
+                }
               },
               "isDeprecated": false,
               "deprecationReason": ""
@@ -71104,6 +71943,12 @@
               "description": "",
               "isDeprecated": false,
               "deprecationReason": ""
+            },
+            {
+              "name": "SPACELIFT",
+              "description": "",
+              "isDeprecated": false,
+              "deprecationReason": ""
             }
           ],
           "possibleTypes": null
@@ -71147,32 +71992,24 @@
             },
             {
               "name": "config",
-              "description": "",
+              "description": "The provider's own configuration. Null for providers that take no\nsettings, such as Spacelift.",
               "args": [],
               "type": {
-                "kind": "NON_NULL",
-                "name": "",
-                "ofType": {
-                  "kind": "UNION",
-                  "name": "ScanProviderSettings",
-                  "ofType": null
-                }
+                "kind": "UNION",
+                "name": "ScanProviderSettings",
+                "ofType": null
               },
               "isDeprecated": false,
               "deprecationReason": ""
             },
             {
               "name": "integration",
-              "description": "ULID of the integration supplying the credentials this configuration runs\nwith. Two cloud accounts in one scan are two configurations.",
+              "description": "ULID of the integration supplying the credentials this configuration runs\nwith. Two cloud accounts in one scan are two configurations. Null for\nproviders that take no integration, such as Spacelift.",
               "args": [],
               "type": {
-                "kind": "NON_NULL",
-                "name": "",
-                "ofType": {
-                  "kind": "SCALAR",
-                  "name": "ID",
-                  "ofType": null
-                }
+                "kind": "SCALAR",
+                "name": "ID",
+                "ofType": null
               },
               "isDeprecated": false,
               "deprecationReason": ""
@@ -71210,9 +72047,19 @@
         {
           "kind": "INPUT_OBJECT",
           "name": "ScanProviderConfigInput",
-          "description": "ScanProviderConfigInput is one provider configuration. Exactly one provider\nmember must be set, and it decides which provider the entry configures.",
+          "description": "ScanProviderConfigInput is one provider configuration.",
           "fields": null,
           "inputFields": [
+            {
+              "name": "provider",
+              "description": "Provider the entry configures. Defaults to AWS. SPACELIFT is allowed only\nwith the allow-spacelift-scans feature flag.",
+              "type": {
+                "kind": "ENUM",
+                "name": "ScanProvider",
+                "ofType": null
+              },
+              "defaultValue": null
+            },
             {
               "name": "version",
               "description": "Provider major to pin the scan to, one of ScanProviderSchema.majorVersions.",
@@ -71229,15 +72076,11 @@
             },
             {
               "name": "integration",
-              "description": "ULID of the integration supplying the credentials this configuration runs\nwith. Two cloud accounts in one scan are two configurations.",
+              "description": "ULID of the integration supplying the credentials this configuration runs\nwith. Two cloud accounts in one scan are two configurations. Required for\nAWS, must be omitted for Spacelift.",
               "type": {
-                "kind": "NON_NULL",
-                "name": "",
-                "ofType": {
-                  "kind": "SCALAR",
-                  "name": "ID",
-                  "ofType": null
-                }
+                "kind": "SCALAR",
+                "name": "ID",
+                "ofType": null
               },
               "defaultValue": null
             },
@@ -71253,7 +72096,7 @@
             },
             {
               "name": "aws",
-              "description": "Set if AWS is the provider.",
+              "description": "Required if AWS is the provider, must be omitted otherwise.",
               "type": {
                 "kind": "INPUT_OBJECT",
                 "name": "AWSScanSettingsInput",
@@ -71353,16 +72196,12 @@
             },
             {
               "name": "configSchema",
-              "description": "The provider's own configuration options, mirroring ScanProviderSettings.",
+              "description": "The provider's own configuration options, mirroring ScanProviderSettings.\nNull for providers that take no settings, such as Spacelift.",
               "args": [],
               "type": {
-                "kind": "NON_NULL",
-                "name": "",
-                "ofType": {
-                  "kind": "UNION",
-                  "name": "ScanProviderConfigSchema",
-                  "ofType": null
-                }
+                "kind": "UNION",
+                "name": "ScanProviderConfigSchema",
+                "ofType": null
               },
               "isDeprecated": false,
               "deprecationReason": ""
@@ -77786,6 +78625,18 @@
               },
               "isDeprecated": false,
               "deprecationReason": ""
+            },
+            {
+              "name": "flowsEnabled",
+              "description": "Whether the license includes Spacelift Flows. Null when this type of license can't say.",
+              "args": [],
+              "type": {
+                "kind": "SCALAR",
+                "name": "Boolean",
+                "ofType": null
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
             }
           ],
           "inputFields": null,
@@ -82677,7 +83528,7 @@
             },
             {
               "name": "wasMigratedFromTerraform",
-              "description": "Indicates whether the latest vendor migration of this Terragrunt stack took it from Terraform to native Terragrunt.",
+              "description": "Indicates whether the latest succeeded vendor migration of this Terragrunt stack took it from Terraform to native Terragrunt.",
               "args": [],
               "type": {
                 "kind": "NON_NULL",
@@ -87298,6 +88149,81 @@
         },
         {
           "kind": "OBJECT",
+          "name": "StackVendorMigrationQueueCleanResult",
+          "description": "Result of a stackVendorMigrationQueueClean call.",
+          "fields": [
+            {
+              "name": "removed",
+              "description": "Number of queued migrations that this call removed.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            }
+          ],
+          "inputFields": null,
+          "interfaces": [],
+          "enumValues": null,
+          "possibleTypes": null
+        },
+        {
+          "kind": "OBJECT",
+          "name": "StackVendorMigrationQueueCreateResult",
+          "description": "Result of a stackVendorMigrationQueueCreate call.",
+          "fields": [
+            {
+              "name": "queued",
+              "description": "Number of stacks that this call queued.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            }
+          ],
+          "inputFields": null,
+          "interfaces": [],
+          "enumValues": null,
+          "possibleTypes": null
+        },
+        {
+          "kind": "INPUT_OBJECT",
+          "name": "StackVendorMigrationQueueInput",
+          "description": "",
+          "fields": null,
+          "inputFields": [
+            {
+              "name": "terragrunt",
+              "description": "Terragrunt-specific configuration. Only Terraform to Terragrunt reads it.",
+              "type": {
+                "kind": "INPUT_OBJECT",
+                "name": "TerragruntMigrationInput",
+                "ofType": null
+              },
+              "defaultValue": null
+            }
+          ],
+          "interfaces": null,
+          "enumValues": null,
+          "possibleTypes": null
+        },
+        {
+          "kind": "OBJECT",
           "name": "StackWithAccessToSpaceEdge",
           "description": "",
           "fields": [
@@ -91600,7 +92526,7 @@
           "inputFields": [
             {
               "name": "terragruntVersion",
-              "description": "",
+              "description": "Without a version, the migration picks the latest Terragrunt version that\nis compatible with each stack's Terraform or OpenTofu version.",
               "type": {
                 "kind": "SCALAR",
                 "name": "String",

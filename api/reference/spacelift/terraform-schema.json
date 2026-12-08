@@ -970,6 +970,11 @@
           "description": "ID (slug) of the space the context is in",
           "optional": true,
           "computed": true
+        },
+        "ulid": {
+          "type": "string",
+          "description": "Globally unique identifier (ULID) of the context",
+          "computed": true
         }
       }
     },
@@ -1390,6 +1395,11 @@
           "type": "string",
           "description": "The module provider will by default be inferred from the repository name if it follows the terraform-provider-name naming convention. However, if the repository doesn't follow this convention, or you gave the module a custom name, you can provide the provider name here.",
           "optional": true,
+          "computed": true
+        },
+        "ulid": {
+          "type": "string",
+          "description": "Globally unique identifier (ULID) of the module",
           "computed": true
         },
         "worker_pool_id": {
@@ -1882,6 +1892,11 @@
           "type": "string",
           "description": "Type of the policy. Possible values are `ACCESS`, `APPROVAL`, `GIT_PUSH`, `INITIALIZATION`, `INTENT`, `LOGIN`, `PLAN`, `TASK`, `TRIGGER` and `NOTIFICATION`. Deprecated values are `STACK_ACCESS` (use `ACCESS` instead), `TASK_RUN` (use `TASK` instead), and `TERRAFORM_PLAN` (use `PLAN` instead).",
           "required": true
+        },
+        "ulid": {
+          "type": "string",
+          "description": "Globally unique identifier (ULID) of the policy",
+          "computed": true
         }
       }
     },
@@ -2937,6 +2952,11 @@
           "type": "string",
           "description": "Terraform workspace to select",
           "optional": true
+        },
+        "ulid": {
+          "type": "string",
+          "description": "Globally unique identifier (ULID) of the stack",
+          "computed": true
         },
         "worker_pool_id": {
           "type": "string",
@@ -5479,6 +5499,14 @@
             "string"
           ],
           "description": "the list of spacelift.io outgoing IP addresses",
+          "computed": true
+        },
+        "ipv6_cidrs": {
+          "type": [
+            "list",
+            "string"
+          ],
+          "description": "list of IPv6 ranges in CIDR notation Spacelift's outgoing traffic originates from, empty if not supported by the Spacelift instance",
           "computed": true
         }
       }

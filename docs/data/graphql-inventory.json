@@ -2544,6 +2544,189 @@
       ]
     },
     {
+      "id": "BillableLimit",
+      "kind": "OBJECT",
+      "fields": [
+        {
+          "name": "product",
+          "type": "BillableProduct!",
+          "nullable": false
+        },
+        {
+          "name": "overLimitBehavior",
+          "type": "BillableOverLimitBehavior",
+          "nullable": true
+        },
+        {
+          "name": "limit",
+          "type": "Int",
+          "nullable": true
+        },
+        {
+          "name": "used",
+          "type": "Int!",
+          "nullable": false
+        },
+        {
+          "name": "limitReached",
+          "type": "Boolean!",
+          "nullable": false
+        },
+        {
+          "name": "blocked",
+          "type": "Boolean!",
+          "nullable": false
+        },
+        {
+          "name": "resetsAt",
+          "type": "Int!",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "id": "BillableUsage",
+      "kind": "OBJECT",
+      "fields": [
+        {
+          "name": "period",
+          "type": "BillableUsagePeriod!",
+          "nullable": false
+        },
+        {
+          "name": "product",
+          "type": "BillableProduct!",
+          "nullable": false
+        },
+        {
+          "name": "used",
+          "type": "Int!",
+          "nullable": false
+        },
+        {
+          "name": "baseAllowance",
+          "type": "Int",
+          "nullable": true
+        },
+        {
+          "name": "extraAllowance",
+          "type": "Int!",
+          "nullable": false
+        },
+        {
+          "name": "overLimitBehavior",
+          "type": "BillableOverLimitBehavior",
+          "nullable": true
+        },
+        {
+          "name": "overageUnitPrice",
+          "type": "Int",
+          "nullable": true
+        },
+        {
+          "name": "overageCost",
+          "type": "Int!",
+          "nullable": false
+        },
+        {
+          "name": "crossedThreshold",
+          "type": "Int",
+          "nullable": true
+        },
+        {
+          "name": "daily",
+          "type": "[BillableUsageDailyPoint!]!",
+          "nullable": false
+        },
+        {
+          "name": "dailyBreakdown",
+          "args": [
+            {
+              "name": "breakdown",
+              "type": "String!",
+              "nullable": false
+            }
+          ],
+          "type": "BillableUsageBreakdown!",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "id": "BillableUsageBreakdown",
+      "kind": "OBJECT",
+      "fields": [
+        {
+          "name": "breakdown",
+          "type": "String!",
+          "nullable": false
+        },
+        {
+          "name": "points",
+          "type": "[BillableUsageBreakdownPoint!]!",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "id": "BillableUsageBreakdownPoint",
+      "kind": "OBJECT",
+      "fields": [
+        {
+          "name": "day",
+          "type": "Int!",
+          "nullable": false
+        },
+        {
+          "name": "key",
+          "type": "String!",
+          "nullable": false
+        },
+        {
+          "name": "value",
+          "type": "Int!",
+          "nullable": false
+        },
+        {
+          "name": "billable",
+          "type": "Boolean!",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "id": "BillableUsageDailyPoint",
+      "kind": "OBJECT",
+      "fields": [
+        {
+          "name": "day",
+          "type": "Int!",
+          "nullable": false
+        },
+        {
+          "name": "value",
+          "type": "Int!",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "id": "BillableUsagePeriod",
+      "kind": "OBJECT",
+      "fields": [
+        {
+          "name": "start",
+          "type": "Int!",
+          "nullable": false
+        },
+        {
+          "name": "end",
+          "type": "Int!",
+          "nullable": false
+        }
+      ]
+    },
+    {
       "id": "BillingAddon",
       "kind": "OBJECT",
       "fields": [
@@ -8966,6 +9149,11 @@
           "nullable": true
         },
         {
+          "name": "flowsIntegrationUnlink",
+          "type": "FlowsIntegration",
+          "nullable": true
+        },
+        {
           "name": "identityFederationUnlink",
           "args": [
             {
@@ -9742,33 +9930,6 @@
             }
           ],
           "type": "UserGuideProgress!",
-          "nullable": false
-        },
-        {
-          "name": "openTofuMigrate",
-          "args": [
-            {
-              "name": "input",
-              "type": "SearchInput!",
-              "nullable": false
-            },
-            {
-              "name": "target",
-              "type": "StackVendor!",
-              "nullable": false
-            },
-            {
-              "name": "triggerRun",
-              "type": "Boolean",
-              "nullable": true
-            }
-          ],
-          "type": "OpenTofuMigrateResult!",
-          "nullable": false
-        },
-        {
-          "name": "openTofuMigrationQueueClean",
-          "type": "OpenTofuMigrationQueueCleanResult!",
           "nullable": false
         },
         {
@@ -13650,6 +13811,86 @@
           "nullable": false
         },
         {
+          "name": "stackVendorMigrationQueueCreate",
+          "args": [
+            {
+              "name": "input",
+              "type": "SearchInput!",
+              "nullable": false
+            },
+            {
+              "name": "sourceVendor",
+              "type": "StackVendor!",
+              "nullable": false
+            },
+            {
+              "name": "targetVendor",
+              "type": "StackVendor!",
+              "nullable": false
+            },
+            {
+              "name": "config",
+              "type": "StackVendorMigrationQueueInput",
+              "nullable": true
+            },
+            {
+              "name": "triggerRun",
+              "type": "Boolean",
+              "nullable": true
+            }
+          ],
+          "type": "StackVendorMigrationQueueCreateResult!",
+          "nullable": false
+        },
+        {
+          "name": "stackVendorMigrationQueueClean",
+          "args": [
+            {
+              "name": "sourceVendor",
+              "type": "StackVendor!",
+              "nullable": false
+            },
+            {
+              "name": "targetVendor",
+              "type": "StackVendor!",
+              "nullable": false
+            }
+          ],
+          "type": "StackVendorMigrationQueueCleanResult!",
+          "nullable": false
+        },
+        {
+          "name": "openTofuMigrate",
+          "args": [
+            {
+              "name": "input",
+              "type": "SearchInput!",
+              "nullable": false
+            },
+            {
+              "name": "target",
+              "type": "StackVendor!",
+              "nullable": false
+            },
+            {
+              "name": "triggerRun",
+              "type": "Boolean",
+              "nullable": true
+            }
+          ],
+          "type": "OpenTofuMigrateResult!",
+          "nullable": false,
+          "deprecated": true,
+          "deprecationReason": "Use stackVendorMigrationQueueCreate."
+        },
+        {
+          "name": "openTofuMigrationQueueClean",
+          "type": "OpenTofuMigrationQueueCleanResult!",
+          "nullable": false,
+          "deprecated": true,
+          "deprecationReason": "Use stackVendorMigrationQueueClean."
+        },
+        {
           "name": "namedWebhooksIntegrationCreate",
           "args": [
             {
@@ -16635,69 +16876,6 @@
           "nullable": false
         },
         {
-          "name": "openTofuMigrateSuggestions",
-          "args": [
-            {
-              "name": "input",
-              "type": "SearchSuggestionsInput!",
-              "nullable": false
-            },
-            {
-              "name": "target",
-              "type": "StackVendor!",
-              "nullable": false
-            }
-          ],
-          "type": "SearchSuggestionsOutput!",
-          "nullable": false
-        },
-        {
-          "name": "openTofuMigrateSearch",
-          "args": [
-            {
-              "name": "input",
-              "type": "SearchInput!",
-              "nullable": false
-            },
-            {
-              "name": "target",
-              "type": "StackVendor!",
-              "nullable": false
-            }
-          ],
-          "type": "SearchStacksOutput!",
-          "nullable": false
-        },
-        {
-          "name": "openTofuMigrationQueueSearch",
-          "args": [
-            {
-              "name": "input",
-              "type": "SearchInput!",
-              "nullable": false
-            }
-          ],
-          "type": "OpenTofuMigrationQueueSearchOutput!",
-          "nullable": false
-        },
-        {
-          "name": "openTofuMigrationQueueSearchSuggestions",
-          "args": [
-            {
-              "name": "input",
-              "type": "SearchSuggestionsInput!",
-              "nullable": false
-            }
-          ],
-          "type": "SearchSuggestionsOutput!",
-          "nullable": false
-        },
-        {
-          "name": "openTofuMigrationCounts",
-          "type": "OpenTofuMigrationCounts!",
-          "nullable": false
-        },
-        {
           "name": "plugin",
           "args": [
             {
@@ -17725,6 +17903,40 @@
           "nullable": false
         },
         {
+          "name": "billableUsage",
+          "args": [
+            {
+              "name": "products",
+              "type": "[BillableProduct!]!",
+              "nullable": false
+            },
+            {
+              "name": "cyclesAgo",
+              "type": "Int",
+              "nullable": true
+            }
+          ],
+          "type": "[BillableUsage!]!",
+          "nullable": false
+        },
+        {
+          "name": "billableLimit",
+          "args": [
+            {
+              "name": "products",
+              "type": "[BillableProduct!]!",
+              "nullable": false
+            },
+            {
+              "name": "cyclesAgo",
+              "type": "Int",
+              "nullable": true
+            }
+          ],
+          "type": "[BillableLimit!]!",
+          "nullable": false
+        },
+        {
           "name": "managedUser",
           "args": [
             {
@@ -18387,6 +18599,69 @@
         {
           "name": "terragruntVersions",
           "type": "[String!]!",
+          "nullable": false
+        },
+        {
+          "name": "openTofuMigrateSuggestions",
+          "args": [
+            {
+              "name": "input",
+              "type": "SearchSuggestionsInput!",
+              "nullable": false
+            },
+            {
+              "name": "target",
+              "type": "StackVendor!",
+              "nullable": false
+            }
+          ],
+          "type": "SearchSuggestionsOutput!",
+          "nullable": false
+        },
+        {
+          "name": "openTofuMigrateSearch",
+          "args": [
+            {
+              "name": "input",
+              "type": "SearchInput!",
+              "nullable": false
+            },
+            {
+              "name": "target",
+              "type": "StackVendor!",
+              "nullable": false
+            }
+          ],
+          "type": "SearchStacksOutput!",
+          "nullable": false
+        },
+        {
+          "name": "openTofuMigrationQueueSearch",
+          "args": [
+            {
+              "name": "input",
+              "type": "SearchInput!",
+              "nullable": false
+            }
+          ],
+          "type": "OpenTofuMigrationQueueSearchOutput!",
+          "nullable": false
+        },
+        {
+          "name": "openTofuMigrationQueueSearchSuggestions",
+          "args": [
+            {
+              "name": "input",
+              "type": "SearchSuggestionsInput!",
+              "nullable": false
+            }
+          ],
+          "type": "SearchSuggestionsOutput!",
+          "nullable": false
+        },
+        {
+          "name": "openTofuMigrationCounts",
+          "type": "OpenTofuMigrationCounts!",
           "nullable": false
         },
         {
@@ -19097,6 +19372,11 @@
           "name": "delta",
           "type": "Delta",
           "nullable": true
+        },
+        {
+          "name": "deletesStack",
+          "type": "Boolean!",
+          "nullable": false
         },
         {
           "name": "dependsOn",
@@ -21423,13 +21703,13 @@
         },
         {
           "name": "config",
-          "type": "ScanProviderSettings!",
-          "nullable": false
+          "type": "ScanProviderSettings",
+          "nullable": true
         },
         {
           "name": "integration",
-          "type": "ID!",
-          "nullable": false
+          "type": "ID",
+          "nullable": true
         },
         {
           "name": "integrationName",
@@ -21464,8 +21744,8 @@
         },
         {
           "name": "configSchema",
-          "type": "ScanProviderConfigSchema!",
-          "nullable": false
+          "type": "ScanProviderConfigSchema",
+          "nullable": true
         }
       ]
     },
@@ -23170,6 +23450,11 @@
           "name": "validity",
           "type": "LicenseDateRange!",
           "nullable": false
+        },
+        {
+          "name": "flowsEnabled",
+          "type": "Boolean",
+          "nullable": true
         }
       ]
     },
@@ -25547,6 +25832,28 @@
         },
         {
           "name": "resourcesCount",
+          "type": "Int!",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "id": "StackVendorMigrationQueueCleanResult",
+      "kind": "OBJECT",
+      "fields": [
+        {
+          "name": "removed",
+          "type": "Int!",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "id": "StackVendorMigrationQueueCreateResult",
+      "kind": "OBJECT",
+      "fields": [
+        {
+          "name": "queued",
           "type": "Int!",
           "nullable": false
         }
@@ -31535,14 +31842,19 @@
       "kind": "INPUT_OBJECT",
       "fields": [
         {
+          "name": "provider",
+          "type": "ScanProvider",
+          "nullable": true
+        },
+        {
           "name": "version",
           "type": "String!",
           "nullable": false
         },
         {
           "name": "integration",
-          "type": "ID!",
-          "nullable": false
+          "type": "ID",
+          "nullable": true
         },
         {
           "name": "throttleInterval",
@@ -32629,6 +32941,17 @@
           "type": "[String!]",
           "nullable": true
         },
+        {
+          "name": "terragrunt",
+          "type": "TerragruntMigrationInput",
+          "nullable": true
+        }
+      ]
+    },
+    {
+      "id": "StackVendorMigrationQueueInput",
+      "kind": "INPUT_OBJECT",
+      "fields": [
         {
           "name": "terragrunt",
           "type": "TerragruntMigrationInput",
@@ -33976,6 +34299,33 @@
         },
         {
           "name": "MANAGED_USERS"
+        }
+      ]
+    },
+    {
+      "id": "BillableOverLimitBehavior",
+      "kind": "ENUM",
+      "values": [
+        {
+          "name": "BLOCKED"
+        },
+        {
+          "name": "BILLED"
+        }
+      ]
+    },
+    {
+      "id": "BillableProduct",
+      "kind": "ENUM",
+      "values": [
+        {
+          "name": "DEPLOY_MINUTES"
+        },
+        {
+          "name": "INTELLIGENCE_CREDITS"
+        },
+        {
+          "name": "FLOWS_EXECUTIONS"
         }
       ]
     },
@@ -35330,6 +35680,9 @@
       "values": [
         {
           "name": "AWS"
+        },
+        {
+          "name": "SPACELIFT"
         }
       ]
     },
