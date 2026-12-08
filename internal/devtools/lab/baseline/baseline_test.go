@@ -676,18 +676,19 @@ func TestUnitFetchReportsACommitWithoutABaselineApartFromAFailure(t *testing.T) 
 	}
 }
 
-// The vcs lab's merge replaces the vcs suite's entry and keeps main's as a
-// part, so it reads the files changed since that part's commit. A checkout
-// without that commit fails the merge partway, after the entries and meta
-// files are written and before baseline.json is; Check refuses what is
-// left, and with the history the merge's baseline passes it.
+// The vcs lab's merge replaces the vcs-provider-integration profile's
+// entry and keeps main's as a part, so it reads the files changed since
+// that part's commit. A checkout without that commit fails the merge
+// partway, after the entries and meta files are written and before
+// baseline.json is; Check refuses what is left, and with the history the
+// merge's baseline passes it.
 func TestUnitCheckRefusesWhatAMergeThatCannotReadAPartsHistoryLeaves(t *testing.T) {
 	bin := coverBinary(t)
-	tree := baseline.Tree{Suites: []string{"core", "vcs"}}
+	tree := baseline.Tree{Suites: []string{"core", "local-machine/vcs-provider-integration"}}
 	lab := func() string {
 		run := t.TempDir()
-		runCovered(t, bin, filepath.Join(run, "cover-lab-vcs", "cover-lab-vcs-github", "source", "coverage"), "a")
-		runCovered(t, bin, filepath.Join(run, "cover-lab-vcs", "cover-lab-vcs-azure-devops", "source", "coverage"), "b")
+		runCovered(t, bin, filepath.Join(run, "cover-lab-vcs-provider-integration", "cover-lab-vcs-github", "source", "coverage"), "a")
+		runCovered(t, bin, filepath.Join(run, "cover-lab-vcs-provider-integration", "cover-lab-vcs-azure-devops", "source", "coverage"), "b")
 		return run
 	}
 	main := filepath.Join(t.TempDir(), "main")
@@ -728,13 +729,13 @@ func TestUnitCheckRefusesWhatAMergeThatCannotReadAPartsHistoryLeaves(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(r.Ran, []string{"suite/vcs"}) {
+	if !slices.Equal(r.Ran, []string{"suite/local-machine/vcs-provider-integration"}) {
 		t.Errorf("the merge ran %v; want the vcs suite's entry", r.Ran)
 	}
 	if err := baseline.Check(merged, second); err != nil {
 		t.Errorf("Check of the merged baseline: %v", err)
 	}
-	if b, err := baseline.Load(merged); err != nil || b.Entries["suite/vcs"].Commit != second {
+	if b, err := baseline.Load(merged); err != nil || b.Entries["suite/local-machine/vcs-provider-integration"].Commit != second {
 		t.Errorf("the merged baseline = %+v, %v; want suite/vcs at %s", b, err, second)
 	}
 	if err := baseline.Check(merged, first); !errors.Is(err, baseline.ErrBaseline) || !strings.Contains(err.Error(), first) {
