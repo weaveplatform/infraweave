@@ -21,9 +21,10 @@ const File = "deployment.json"
 // Schema is the journal schema this package reads and writes.
 const Schema = 1
 
-// KindManagedCloudWorkers marks the journal of a managed cloud suite run;
+// KindManagedCloudPlatform marks the journal of a run that provisions the
+// managed cloud platform's test infrastructure;
 // a local platform's journal has no kind.
-const KindManagedCloudWorkers = "managed-cloud-workers"
+const KindManagedCloudPlatform = "managed-cloud-platform"
 
 // OwnerLabel is the label, or the annotation, that names a resource's owner
 // on Docker, Kubernetes and every cloud but Google.
