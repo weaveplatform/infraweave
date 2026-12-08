@@ -1280,7 +1280,7 @@ keeps fixes in one open PR through acceptance.
   skipped, with a named reason, when no licence is configured.
 - `TestUnitTestNames`, `TestUnitEveryGherkinTagIsPlaced` and
   `TestUnitCaptureRedaction` guard the rules above.
-- `test/acceptance/features/suite/harness.feature` proves the harness
+- `test/acceptance/features/selftest/harness.feature` proves the harness
   itself: a gherkin feature scenario skipped without Docker, a failure with
   `INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1`, a database per gherkin feature scenario,
   and evidence written on failure.

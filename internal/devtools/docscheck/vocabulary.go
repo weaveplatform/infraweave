@@ -37,7 +37,6 @@ var vocabularyPending = []pending{
 	{"Makefile", "bare-suite"},                                                         // until the make targets run capability profiles
 	{"Makefile", "retired-lab"},                                                        // until the make targets run capability profiles
 	{"Makefile", "retired-profile-name"},                                               // until the make targets run capability profiles
-	{"docs/research/decisions/0016-testing-and-acceptance.md", "bare-suite"},           // test/acceptance/features/suite/ until it is renamed
 	{"docs/research/decisions/0016-testing-and-acceptance.md", "retired-profile-name"}, // the link to docs/testing/objectstore-kek-cloud.md until that page is split
 	{"docs/testing/", "bare-batch"},                                                    // until the testing pages take the test taxonomy
 	{"docs/testing/", "bare-case"},                                                     // until the testing pages take the test taxonomy
