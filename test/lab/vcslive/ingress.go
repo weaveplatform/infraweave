@@ -9,6 +9,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +28,20 @@ type Ingress struct {
 	mu       sync.RWMutex
 	target   *url.URL
 	listener net.Listener
+
+	deliveryMu sync.Mutex
+	deliveries []Delivery
+}
+
+// Delivery is one request the listener received on the webhook path: when it
+// arrived, what it asked for and the status the listener answered. A delivery
+// the provider never made leaves no record, which is what tells a late or
+// missing hook from a refused one.
+type Delivery struct {
+	Time   time.Time `json:"time"`
+	Method string    `json:"method"`
+	Path   string    `json:"path"`
+	Status int       `json:"status"`
 }
 
 var intakePath = regexp.MustCompile(`^/webhooks/vcs/[a-z][a-z0-9_]*/[A-Za-z0-9_-]+$`)
@@ -49,7 +64,10 @@ func StartIngress(ctx context.Context, address string) (*Ingress, error) {
 		}
 	}, ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) { w.WriteHeader(http.StatusServiceUnavailable) }}
 	r := chi.NewRouter()
-	r.Handle("/webhooks/vcs/*", http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	r.Handle("/webhooks/vcs/*", http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+		w := &answered{ResponseWriter: rw, status: http.StatusOK}
+		received := time.Now().UTC()
+		defer func() { in.record(Delivery{Time: received, Method: req.Method, Path: req.URL.Path, Status: w.status}) }()
 		if req.Method != http.MethodPost || req.URL.RawPath != "" || req.URL.EscapedPath() != req.URL.Path || strings.Contains(req.URL.Path, "%") ||
 			!intakePath.MatchString(req.URL.Path) {
 			w.WriteHeader(http.StatusNotFound)
@@ -99,3 +117,32 @@ func (in *Ingress) Close(ctx context.Context) error {
 	}
 	return nil
 }
+
+// Deliveries are the requests the listener received on the webhook path, in
+// arrival order.
+func (in *Ingress) Deliveries() []Delivery {
+	in.deliveryMu.Lock()
+	defer in.deliveryMu.Unlock()
+	return slices.Clone(in.deliveries)
+}
+
+func (in *Ingress) record(d Delivery) {
+	in.deliveryMu.Lock()
+	in.deliveries = append(in.deliveries, d)
+	in.deliveryMu.Unlock()
+}
+
+// answered keeps the status a handler wrote; the proxy writes it for the
+// attached server's answer, so wrapping the writer sees every outcome.
+type answered struct {
+	http.ResponseWriter
+	status int
+}
+
+func (a *answered) WriteHeader(status int) {
+	a.status = status
+	a.ResponseWriter.WriteHeader(status)
+}
+
+// Unwrap lets the proxy reach the underlying writer's optional interfaces.
+func (a *answered) Unwrap() http.ResponseWriter { return a.ResponseWriter }
