@@ -14,8 +14,12 @@
 // applies the provider's root against the stage the platform applied:
 // its data directory and variables file, which the deployment manifest's
 // vcs section names. The ingress records each delivery it receives, and
-// WriteFailureEvidence writes those records and, on GitLab, the repository
-// hooks' recent events and Sidekiq's queue metrics, and, on Bitbucket Cloud,
+// WriteFailureEvidence writes those records, the listener's connection counts
+// (accepted, and closed before a request byte, which tells a connection
+// the provider dropped from one it never made) and, on GitLab, the repository
+// hooks' recent events, Sidekiq's queue metrics and, for each delivery GitLab
+// recorded without an HTTP status, its own error message and the log lines that
+// name a web hook, read from its container, and, on Bitbucket Cloud,
 // the repository hooks' URL, state and events with the reason the REST API
 // serves no request history (the hook keeps its history enabled for the
 // repository's webhooks page), beside a failed scenario's evidence, with the
@@ -23,7 +27,8 @@
 //
 // # Dependencies
 //
-// The standard library, go-git, chi, the platform's
+// The standard library, the Docker CLI (docker exec, to read GitLab's
+// container), go-git, chi, the platform's
 // private-file helper and test/repofiles, through which it reads CA files
 // and a clone's main.tf under the caller's test. Calls have caller-owned
 // deadlines. Cleanup uses an independent bounded context, and a failed

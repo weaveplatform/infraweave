@@ -31,6 +31,12 @@ type Ingress struct {
 
 	deliveryMu sync.Mutex
 	deliveries []Delivery
+
+	connMu   sync.Mutex
+	accepted int
+	early    int
+	// quiet holds the connections accepted that have sent no request byte.
+	quiet map[net.Conn]struct{}
 }
 
 // Delivery is one request the listener received on the webhook path: when it
@@ -82,7 +88,7 @@ func StartIngress(ctx context.Context, address string) (*Ingress, error) {
 		}
 		proxy.ServeHTTP(w, req)
 	}))
-	in.server = &http.Server{Handler: r, ReadHeaderTimeout: 10 * time.Second}
+	in.server = &http.Server{Handler: r, ReadHeaderTimeout: 10 * time.Second, ConnState: in.track}
 	go func() { _ = in.server.Serve(listener) }()
 	return in, nil
 }
@@ -146,3 +152,44 @@ func (a *answered) WriteHeader(status int) {
 
 // Unwrap lets the proxy reach the underlying writer's optional interfaces.
 func (a *answered) Unwrap() http.ResponseWriter { return a.ResponseWriter }
+
+// Connections counts what the listener accepted: every connection, and those
+// that ended before a single request byte arrived. A provider that reports a
+// failed delivery with no matching Delivery either never connected, which no
+// count here shows, or connected and closed or reset the connection first,
+// which Early shows.
+type Connections struct {
+	Accepted int `json:"accepted"`
+	Early    int `json:"closedBeforeRequest"`
+}
+
+// Connections are the counts so far.
+func (in *Ingress) Connections() Connections {
+	in.connMu.Lock()
+	defer in.connMu.Unlock()
+	return Connections{Accepted: in.accepted, Early: in.early}
+}
+
+// track follows each connection's state: the server reports StateActive when
+// the first request byte is read, so a connection that closes while still new
+// never carried a request.
+func (in *Ingress) track(c net.Conn, state http.ConnState) {
+	in.connMu.Lock()
+	defer in.connMu.Unlock()
+	switch state {
+	case http.StateNew:
+		in.accepted++
+		if in.quiet == nil {
+			in.quiet = map[net.Conn]struct{}{}
+		}
+		in.quiet[c] = struct{}{}
+	case http.StateActive:
+		delete(in.quiet, c)
+	case http.StateClosed, http.StateHijacked:
+		if _, ok := in.quiet[c]; ok {
+			delete(in.quiet, c)
+			in.early++
+		}
+	case http.StateIdle:
+	}
+}

@@ -18,6 +18,11 @@ import (
 const (
 	DeliveriesFile = "listener-deliveries.json"
 	HookEventsFile = "gitlab-hook-events.json"
+	// HookErrorsFile holds GitLab's own message for each delivery it recorded
+	// without an HTTP status, and the log lines that name a web hook.
+	HookErrorsFile = "gitlab-hook-errors.json"
+	// ConnectionsFile holds the listener's connection counts.
+	ConnectionsFile = "listener-connections.json"
 	// BitbucketHooksFile holds each Bitbucket Cloud hook's URL, state and
 	// events, and says why no request history accompanies them.
 	BitbucketHooksFile = "bitbucket-hook-requests.json"
@@ -47,13 +52,16 @@ var eventKeys = []string{
 // WriteFailureEvidence writes what a failed scenario's reader needs to tell a
 // hook GitLab sent late or never from one the listener refused, into dir: the
 // listener's deliveries and, for GitLab, the repository hooks' recent events
-// and Sidekiq's queue metrics, and, for Bitbucket Cloud, the repository hooks'
-// state. Each secret is replaced wherever it appears.
+// and Sidekiq's queue metrics and, for each delivery GitLab recorded without an
+// HTTP status, its own error message and log lines, and, for Bitbucket Cloud,
+// the repository hooks' state. The listener's connection counts accompany its
+// deliveries. Each secret is replaced wherever it appears.
 // Either of in and n may be nil. Sidekiq's metrics need an administrator's
 // token, so they are read with administrator when it is set and with n's token
-// otherwise. The files that can be written are written even when another
-// fails, and every failure is returned.
-func WriteFailureEvidence(ctx context.Context, dir string, in *Ingress, n *Native, administrator string, secrets ...string) error {
+// otherwise. container reads GitLab's container and may be nil when the
+// container is not named. The files that can be written are written even when
+// another fails, and every failure is returned.
+func WriteFailureEvidence(ctx context.Context, dir string, in *Ingress, n *Native, administrator string, container ContainerReader, secrets ...string) error {
 	if in == nil && n == nil {
 		return nil
 	}
@@ -92,10 +100,14 @@ func WriteFailureEvidence(ctx context.Context, dir string, in *Ingress, n *Nativ
 			deliveries = []Delivery{}
 		}
 		write(DeliveriesFile, deliveries, nil)
+		write(ConnectionsFile, in.Connections(), nil)
 	}
 	if n != nil && n.Provider == "gitlab" {
 		hooks, hookErr := n.GitLabHookEvents(ctx)
 		write(HookEventsFile, hooks, hookErr)
+		if report := GitLabHookErrors(ctx, container, hooks); report != nil {
+			write(HookErrorsFile, report, nil)
+		}
 		admin := *n
 		if administrator != "" {
 			admin.token = administrator
