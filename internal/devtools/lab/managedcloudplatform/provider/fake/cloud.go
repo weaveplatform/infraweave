@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
@@ -153,7 +154,7 @@ func listRecords(dir string, kind func(string) bool) ([]Record, error) {
 		return nil, nil
 	}
 	if err == nil && !info.IsDir() {
-		return nil, fmt.Errorf("fake cloud: %s is not a directory", dir)
+		return nil, fmt.Errorf("fake cloud: %s: %w", dir, syscall.ENOTDIR)
 	}
 	kinds, err := os.ReadDir(dir)
 	if err != nil {
