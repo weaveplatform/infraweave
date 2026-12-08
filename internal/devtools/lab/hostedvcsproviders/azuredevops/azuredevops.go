@@ -32,7 +32,7 @@ var _ hostedvcsproviders.Provider = Provider{}
 // Spec is Azure DevOps'.
 func (Provider) Spec() hostedvcsproviders.Spec {
 	return hostedvcsproviders.Spec{
-		Name: "azure-devops", Adapter: "azuredevops", Test: "TestE2EAzureDevOpsLab", Delivery: hostedvcsproviders.Tunnel,
+		Name: "azure-devops", Adapter: "azuredevops", Test: "TestE2EAzureDevOpsSourceContract", Delivery: hostedvcsproviders.Tunnel,
 		Prerequisites: []hostedvcsproviders.Prerequisite{
 			{Env: EnvOrganizationURL, Setting: "VCS_AZURE_DEVOPS_ORGANIZATION_URL"},
 			{Env: EnvProject, Setting: "VCS_AZURE_DEVOPS_PROJECT"},

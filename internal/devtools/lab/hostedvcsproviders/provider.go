@@ -62,7 +62,7 @@ type Spec struct {
 	// internal/vcs/internal/adapters, which holds Test. A Go package
 	// directory takes no hyphen, so it can differ from Name.
 	Adapter string
-	// Test is the provider's source contract, TestE2E<Provider>Lab, in its
+	// Test is the provider's source contract, TestE2E<Provider>SourceContract, in its
 	// adapter's package.
 	Test string
 	// Prerequisites are the variables the provider reads; every one must
@@ -211,13 +211,13 @@ var (
 var (
 	tagSuffix        = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 	packageDirectory = regexp.MustCompile(`^[a-z][a-z0-9]*$`)
-	testName         = regexp.MustCompile(`^TestE2E[A-Za-z0-9]+Lab$`)
+	testName         = regexp.MustCompile(`^TestE2E[A-Za-z0-9]+SourceContract$`)
 	envName          = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 )
 
 // Validate refuses a spec the platform cannot run: a name that is no tag
 // suffix, and so no directory name, an adapter that is no Go package
-// directory, a test that is no TestE2E lab test, a prerequisite without its
+// directory, a test that is no TestE2E source contract, a prerequisite without its
 // variable or secret, or no delivery.
 func (s Spec) Validate() error {
 	switch {
@@ -226,7 +226,7 @@ func (s Spec) Validate() error {
 	case !packageDirectory.MatchString(s.Adapter):
 		return fmt.Errorf("%w %s: adapter %q is no package directory", ErrProvider, s.Name, s.Adapter)
 	case !testName.MatchString(s.Test):
-		return fmt.Errorf("%w %s: test %q is no TestE2E<Provider>Lab", ErrProvider, s.Name, s.Test)
+		return fmt.Errorf("%w %s: test %q is no TestE2E<Provider>SourceContract", ErrProvider, s.Name, s.Test)
 	case s.Delivery != Tunnel && s.Delivery != Bridge:
 		return fmt.Errorf("%w %s: no delivery", ErrProvider, s.Name)
 	}

@@ -219,7 +219,7 @@ fails:
    the environment, and `seed.sh` pushes each repository's history. A
    failure that names a server error, a reset or timed-out connection or
    a push that ended `(failed)` is applied again, up to three attempts.
-6. **Source contract.** `TestE2E<Provider>Lab` in the provider's adapter
+6. **Source contract.** `TestE2E<Provider>SourceContract` in the provider's adapter
    package, with its coverage in `source/coverage`.
 7. **Features.** `sources.feature`, `webhooks.feature` and
    `feedback.feature`, in that order, each on a Docker services

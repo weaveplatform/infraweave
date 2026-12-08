@@ -41,7 +41,6 @@ vocabulary (`internal/devtools/docscheck/vocabulary.go`).
 |---|---|---|
 | workflows `vcs-lab.yml`, `scim-compliance.yml`; jobs `accept-<partition>`, `accept-native`, `Terraform … acceptance suite`, `Deployed suite`; environment `vcs-lab` | see TAXONOMY-08a (#1183) | TAXONOMY-08a (#1183) |
 | environments `objectstore-cloud`, `kek-cloud`, `workers-cloud`; `objectstore-cloud.yml` | see TAXONOMY-08b (#1185) | TAXONOMY-08b (#1185) |
-| `TestAcc…Cloud`, `TestAcc…Live`, `TestE2E<Provider>Lab` | `TestE2E…Cloud`, `TestE2E…Live`, `TestE2E<Provider>SourceContract` | TAXONOMY-09 (#1181) |
 | cloud ID `google` | `gcp` | TAXONOMY-10 (#1175) (Go test tooling, capability profile files, workflows), TAXONOMY-13a (#1186) and -13b (product Go code and the served API), CLOUD-27a (#1184) (Terraform root directories, state keys, secrets), CLOUD-27b (#1226) (identifiers inside the Terraform roots and modules, the product worker module and its `provider` value) | <!-- vocabulary:allow -->
 | plan keys `suites`, `features.partitions`; baseline entries `suite/<name>`, `native`; artifacts `cover-lab-*`, `cover-accept-*` | see TAXONOMY-11 (#1182) | TAXONOMY-11 (#1182) |
 
