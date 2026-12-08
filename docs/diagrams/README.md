@@ -38,14 +38,16 @@ Domains: the domains under `internal/` and the data each one owns.
 
 ## Workers
 
-The four worker configurations differ in who runs the workers, where the launcher runs and who creates the pool.
+The four worker configurations differ in who runs the workers, where the launcher runs and who creates the pool. Each topology draws the server along the bottom, because every connection starts on the worker's side.
 
 - [Choosing a worker configuration](workers/configuration-choose.drawio.svg): the three questions, the cluster and namespace choice, and cloud access.
 - [Private pool on a Docker host](workers/configuration-docker.drawio.svg): the pool token, the launcher and its runner containers.
 - [Managed pool on Kubernetes](workers/configuration-managed.drawio.svg): the chart's controller creates the pool with a worker-pool-controller API key.
 - [Existing pool on Kubernetes](workers/configuration-existing.drawio.svg): an admin creates the pool, and the controller only binds it.
-- [Public pool](workers/configuration-public.drawio.svg): the operator's installation-wide pool and the limits it enforces.
-- [How a run reaches a cloud](workers/configuration-cloud.drawio.svg): no integration, server-assumed, worker-assumed, and run OIDC federation.
+- [Public pool](workers/configuration-public.drawio.svg): the operator's installation-wide pool, the organizations' waiting runs and the limits it enforces.
+- [How a run reaches a cloud](workers/configuration-cloud.drawio.svg): no integration, and the three credential issuing paths: server-assumed, worker-assumed and run OIDC federation, each with the call that reaches the cloud's token service.
+- [run-flow](workers/run-flow.drawio.svg): one run on a worker, from the launcher's registration through the assignment, the sealed specification, the phase reports and uploads to the end of its container.
+- [pools-across-clouds](workers/pools-across-clouds.drawio.svg): one installation's private pools on EKS, AKS, GKE and a Docker host, each connecting out to the same worker API.
 
 ## Test
 

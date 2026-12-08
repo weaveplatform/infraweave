@@ -1,6 +1,7 @@
 package bootstrap_test
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -12,10 +13,10 @@ import (
 func TestUnitCheckListsTheSecretsEachEnvironmentLacks(t *testing.T) {
 	h := newHarness(t)
 	err := h.run(t, "", "--check")
-	if !errors.Is(err, bootstrap.ErrMissing) || !strings.Contains(err.Error(), "secrets missing: 2") {
+	if !errors.Is(err, bootstrap.ErrMissing) || !strings.Contains(err.Error(), "secrets or states missing: 2") {
 		t.Fatalf("check = %v, want 2 missing", err)
 	}
-	if want := "fixture-cloud: missing FIXTURE_BUCKET, FIXTURE_WRITER_ROLE\n"; h.stdout.String() != want {
+	if want := "fixture-cloud: missing FIXTURE_BUCKET, FIXTURE_WRITER_ROLE\nbase/aws: applied\nfixture/aws: applied\n"; h.stdout.String() != want {
 		t.Errorf("stdout = %q, want %q", h.stdout.String(), want)
 	}
 	if slices := h.runner.verbs(); len(slices) != 1 || slices[0] != "gh auth token" {
@@ -29,11 +30,12 @@ func TestUnitCheckPassesOnceTheEnvironmentHoldsEveryMappedAndManualSecret(t *tes
 	if err := h.run(t, "", fixtureRoot); err != nil {
 		t.Fatal(err)
 	}
+	states := []string{"base/aws: applied\nfixture/aws: applied\n", "fixture/aws: applied\n"}
 	for _, args := range [][]string{{"--check"}, {"--check", fixtureRoot}} {
 		if err := h.run(t, "", args...); err != nil {
 			t.Fatalf("%v = %v", args, err)
 		}
-		if want := "fixture-cloud: all 3 secrets present\n"; h.stdout.String() != want {
+		if want := "fixture-cloud: all 3 secrets present\n" + states[len(args)-1]; h.stdout.String() != want {
 			t.Errorf("%v stdout = %q, want %q", args, h.stdout.String(), want)
 		}
 		if found := leaks(h.stdout.String() + h.stderr.String()); len(found) > 0 {
@@ -51,7 +53,7 @@ func TestUnitCheckReportsAMissingEnvironmentAndRefusesWhatItCannotRead(t *testin
 	delete(h.github.environments, fixtureEnv)
 	err := h.run(t, "", "--check")
 	if !errors.Is(err, bootstrap.ErrMissing) ||
-		h.stdout.String() != "fixture-cloud: no such environment; missing FIXTURE_BUCKET, FIXTURE_INPUTS, FIXTURE_WRITER_ROLE\n" {
+		h.stdout.String() != "fixture-cloud: no such environment; missing FIXTURE_BUCKET, FIXTURE_INPUTS, FIXTURE_WRITER_ROLE\nbase/aws: applied\nfixture/aws: applied\n" {
 		t.Errorf("check = %v, %q", err, h.stdout.String())
 	}
 	h = newHarness(t)
@@ -65,12 +67,78 @@ func TestUnitCheckReportsAMissingEnvironmentAndRefusesWhatItCannotRead(t *testin
 	}
 }
 
-func TestUnitCheckOfOneRootRefusesARootWithoutSecrets(t *testing.T) {
+func TestUnitCheckRefusesAnUnknownRoot(t *testing.T) {
 	h := newHarness(t)
-	if err := h.run(t, "", "--check", "base/aws"); !errors.Is(err, bootstrap.ErrMapping) || !strings.Contains(err.Error(), "base/aws writes no secrets") {
-		t.Errorf("check base/aws = %v", err)
-	}
 	if err := h.run(t, "", "--check", "none/aws"); !errors.Is(err, bootstrap.ErrMapping) {
 		t.Errorf("check none/aws = %v", err)
+	}
+}
+
+func TestUnitCheckReportsARootWhoseStateIsMissing(t *testing.T) {
+	h := newHarness(t)
+	h.runner.outputs, h.runner.changes = h.runner.applied, nil
+	if err := h.run(t, "", fixtureRoot); err != nil {
+		t.Fatal(err)
+	}
+	delete(h.aws.objects, "base/aws/terraform.tfstate")
+	err := h.run(t, "", "--check")
+	if !errors.Is(err, bootstrap.ErrMissing) || !strings.Contains(err.Error(), "secrets or states missing: 1") {
+		t.Fatalf("check = %v, want 1 missing", err)
+	}
+	want := "fixture-cloud: all 3 secrets present\n" +
+		"base/aws: not applied (no state at base/aws/terraform.tfstate)\n" +
+		"fixture/aws: applied\n"
+	if h.stdout.String() != want {
+		t.Errorf("stdout = %q, want %q", h.stdout.String(), want)
+	}
+}
+
+func TestUnitCheckPassesWhenEveryRootHasStateAndSecrets(t *testing.T) {
+	h := newHarness(t)
+	h.runner.outputs, h.runner.changes = h.runner.applied, nil
+	if err := h.run(t, "", fixtureRoot); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.run(t, "", "--check"); err != nil {
+		t.Fatal(err)
+	}
+	want := "fixture-cloud: all 3 secrets present\nbase/aws: applied\nfixture/aws: applied\n"
+	if h.stdout.String() != want {
+		t.Errorf("stdout = %q, want %q", h.stdout.String(), want)
+	}
+}
+
+func TestUnitCheckOfARootWithoutSecretsReadsItsStateAlone(t *testing.T) {
+	h := newHarness(t)
+	if err := h.run(t, "", "--check", "base/aws"); err != nil {
+		t.Fatal(err)
+	}
+	if h.stdout.String() != "base/aws: applied\n" {
+		t.Errorf("stdout = %q", h.stdout.String())
+	}
+	if verbs := h.runner.verbs(); len(verbs) != 0 {
+		t.Errorf("check ran %v; a root without secrets needs no GitHub login", verbs)
+	}
+	delete(h.aws.objects, "base/aws/terraform.tfstate")
+	err := h.run(t, "", "--check", "base/aws")
+	if !errors.Is(err, bootstrap.ErrMissing) || h.stdout.String() != "base/aws: not applied (no state at base/aws/terraform.tfstate)\n" {
+		t.Errorf("check of a root without state = %v, %q", err, h.stdout.String())
+	}
+}
+
+func TestUnitCheckFailsWhenTheStateBucketCannotBeReached(t *testing.T) {
+	h := newHarness(t)
+	h.aws.objects = map[string]bool{}
+	h.aws.bucket = http.StatusForbidden
+	err := h.run(t, "", "--check", "base/aws")
+	if err == nil || errors.Is(err, bootstrap.ErrMissing) || !strings.Contains(err.Error(), "profile infraweave-lab") {
+		t.Errorf("check with an unreachable bucket = %v, want an error naming the profile", err)
+	}
+	h = newHarness(t)
+	h.tools.AWS = func(context.Context, bootstrap.State) (bootstrap.Backend, error) {
+		return nil, errors.New("no profile")
+	}
+	if err := h.run(t, "", "--check", "base/aws"); err == nil || !strings.Contains(err.Error(), "profile infraweave-lab: no profile") {
+		t.Errorf("check without a backend = %v, want an error naming the profile", err)
 	}
 }

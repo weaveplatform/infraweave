@@ -110,14 +110,22 @@ func Execute() int {
 }
 
 // Run runs infraweave-lab with args, writing to stdout and stderr, and
-// returns its exit code: 0, or 1 after printing the error.
+// returns its exit code: 0, baseline.ExitNoBaseline when baseline fetch finds
+// no baseline for its commit, or 1 after printing the error.
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	root := NewRoot() //nolint:contextcheck // RunE takes ctx from cmd.Context(), which ExecuteContext sets
+	return execute(ctx, NewRoot(), args, stdout, stderr) //nolint:contextcheck // RunE takes ctx from cmd.Context(), which ExecuteContext sets
+}
+
+// execute runs root with args and returns the exit code Run documents.
+func execute(ctx context.Context, root *cobra.Command, args []string, stdout, stderr io.Writer) int {
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 	if err := root.ExecuteContext(ctx); err != nil {
 		_, _ = fmt.Fprintln(stderr, "infraweave-lab:", err)
+		if errors.Is(err, baseline.ErrNoBaseline) {
+			return baseline.ExitNoBaseline
+		}
 		return 1
 	}
 	return 0
@@ -149,14 +157,14 @@ func newRoot(t tools) *cobra.Command {
 			"    shard to pass (fips-gate);\n" +
 			"  - decides whether a scheduled job has something to run, because something it\n" +
 			"    covers changed since its last pass (changed);\n" +
-			"  - merges a run's coverage with main's coverage baseline, and fetches and\n" +
-			"    publishes the baseline (baseline);\n" +
+			"  - merges a run's coverage with main's coverage baseline, and checks, fetches\n" +
+			"    and publishes the baseline (baseline);\n" +
 			"  - packs what a job used of Go's build and test cache, for main to publish\n" +
 			"    (gocache).\n\n" +
 			"Every setting is a flag, an INFRAWEAVE_LAB_* environment variable or a key of the\n" +
 			"--config YAML file, in that order of precedence. Every command exits 0 when it\n" +
 			"succeeds and 1, printing \"infraweave-lab: <error>\" to standard error, when it\n" +
-			"fails.\n\n" +
+			"fails; baseline fetch exits 3 when main published no baseline for its commit.\n\n" +
 			"The model, every setting and when to use each command are in\n" +
 			"docs/testing/infraweave-lab.md.",
 		Example: "  # What does my change select, and why?\n" +
@@ -173,9 +181,9 @@ func newRoot(t tools) *cobra.Command {
 		SilenceErrors: true,
 		RunE:          func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	root.PersistentFlags().String("config", "", "YAML file of settings: fips at the top, and the sections plan, unit, run,\n"+
-		"tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed, baseline\n"+
-		"and gocache, whose keys are their commands' flag names.\n"+
+	root.PersistentFlags().String("config", "", "YAML file of settings: fips at the top, and the sections plan, matrix, unit,\n"+
+		"run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed,\n"+
+		"baseline, gocache and issue, whose keys are their commands' flag names.\n"+
 		"Values: the path of a YAML file. A key that names no setting fails the command.\n"+
 		"Default: none; the settings come from flags and INFRAWEAVE_LAB_* variables alone.\n"+
 		"When: to keep settings across commands, such as run.root and run.terraform for\n"+
@@ -209,6 +217,10 @@ func newRoot(t tools) *cobra.Command {
 // repository holding the working directory and keeps the entries of its
 // feature files and of the suites infraweave-lab was built with.
 func newBaseline(t tools) *cobra.Command {
+	gh := t.gh
+	if gh == nil {
+		gh = selection.Command
+	}
 	return baseline.NewCommand(section(func(c *Config) baseline.Settings { return c.Baseline }), baseline.Repository{
 		Root: func(context.Context) (string, error) { return repositoryRoot(t.dir) },
 		Tree: func(root string) (baseline.Tree, error) {
@@ -238,7 +250,7 @@ func newBaseline(t tools) *cobra.Command {
 			return c.Paths, nil
 		},
 		Module:   scenario.Module,
-		GH:       selection.Command,
+		GH:       gh,
 		Go:       t.goTool,
 		Commands: t.commands,
 	})

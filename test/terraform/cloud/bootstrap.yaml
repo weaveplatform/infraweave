@@ -111,3 +111,14 @@ roots:
       INFRAWEAVE_TEST_GCPKMS_SIGNING_KEY: signing_key
       INFRAWEAVE_TEST_GCPKMS_FEDERATION_PKCS1_KEY: federation_pkcs1_key
       INFRAWEAVE_TEST_GCPKMS_FEDERATION_PSS_KEY: federation_pss_key
+
+  # The spend backstop: budgets that e-mail the maintainer.
+  - name: budget-alerts/aws
+    key: budget-alerts/aws/terraform.tfstate
+    requires: [landing-zone/aws]
+  - name: budget-alerts/azure
+    key: budget-alerts/azure/terraform.tfstate
+    requires: [landing-zone/azure]
+  - name: budget-alerts/google
+    key: budget-alerts/google/terraform.tfstate
+    requires: [landing-zone/google]

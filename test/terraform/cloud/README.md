@@ -57,7 +57,13 @@ bucket and how a root is destroyed.
 | AWS roots | `landing_zone_role_arn`, `landing-zone/aws`'s `role_arn`, which the provider assumes from the management account's credentials; for `objectstore/aws` and `workers-identity/aws`, the ARN of an existing GitHub OIDC provider, if the account has one, including one the other root created |
 | Azure roots | `subscription_id`, `landing-zone/azure`'s `subscription_id` |
 | Google roots | `project_id`, `landing-zone/google`'s `project_id` |
+| `budget-alerts/azure` | `subscription_id`, `landing-zone/azure`'s `subscription_id`; `notification_emails`; optionally `monthly_limit`, in the subscription's billing currency |
 | `dns/aws` | also `child_zones`: `{ azure = <dns/azure's name_servers>, gcp = <dns/google's name_servers> }` |
+
+`budget-alerts/aws` is the spend backstop behind a run's own cleanup: a monthly budget (50 USD) and a daily budget (15 USD) on the lab account that e-mail the addresses in its `terraform.tfvars` at 50, 80 and 100 percent of actual spend and at 100 percent of forecast spend. The daily budget is the one that reports a cluster or NAT gateway left running. Budgets only notify; nothing is stopped or deleted.
+
+`budget-alerts/azure` is the same backstop for the Azure lab subscription: a monthly budget (50 in the subscription's billing currency) that e-mails the same addresses at 50, 80 and 100 percent of actual spend and at 100 percent of forecast spend. Azure has no daily budget grain, so the monthly budget and the reaper are its backstop.
+`budget-alerts/google` is the same backstop for the lab project: a monthly budget (`monthly_limit`, 50 USD) on the billing account, filtered to `project_number`, that e-mails the addresses in its `terraform.tfvars` at 50, 80 and 100 percent of actual spend and at 100 percent of forecast spend. Its budget lives in the billing account rather than the project, so destroying the root needs billing permissions as well as the project's.
 
 The lab zones are applied once and outlive every batch. `dns/azure` and
 `dns/google` go first, then `dns/aws` with their name servers in

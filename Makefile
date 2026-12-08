@@ -39,7 +39,7 @@ init:
 
 ## mod-download: download every module the build, the tests and the go run tools need, retrying the module proxy (CI then builds from the module cache alone)
 mod-download:
-	bash .github/actions/go-mod-download/download.sh $(GO_RUN_TOOLS)
+	$(GO) run ./tools/gomoddownload $(GO_RUN_TOOLS)
 
 ## fmt: apply the formatters configured in .golangci.yml
 fmt:

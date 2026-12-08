@@ -69,29 +69,33 @@ func Configure(workspace, root string, h handoff.Handoff) ([]string, error) {
 	return Environment(h.RunToken), nil
 }
 
+// abs resolves a relative path against the process's working directory;
+// tests replace it so that none changes directory, which Go's test cache
+// would key on.
+var abs = filepath.Abs
+
 // checkUnits checks the selected units: every discovered unit under runAll,
 // otherwise the root alone, each with a valid workspace name and no backend.
 func checkUnits(workspace, root string, runAll bool) ([]string, error) {
-	units := []string{""}
-	if runAll {
-		var err error
-		if units, err = Units(root); err != nil {
-			return nil, err
-		}
-	}
 	// Terragrunt's functions answer absolute paths, which the include
 	// paths the check works out are built from.
-	abs, err := filepath.Abs(workspace)
+	absWorkspace, err := abs(workspace)
 	if err != nil {
 		return nil, fmt.Errorf("the workspace: %w", err)
 	}
-	absRoot, _ := filepath.Abs(root) // the working directory answered a moment ago
-	fsys, err := os.OpenRoot(abs)
+	absRoot, _ := abs(root) // the working directory answered a moment ago
+	units := []string{""}
+	if runAll {
+		if units, err = Units(absRoot); err != nil {
+			return nil, err
+		}
+	}
+	fsys, err := os.OpenRoot(absWorkspace)
 	if err != nil {
 		return nil, fmt.Errorf("open the workspace: %w", err)
 	}
 	defer fsys.Close()
-	p := &project{fs: fsys, workspace: abs, root: absRoot}
+	p := &project{fs: fsys, workspace: absWorkspace, root: absRoot}
 	for _, u := range units {
 		if err := checkName(u); err != nil {
 			return nil, err

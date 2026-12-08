@@ -1,14 +1,19 @@
 package auth
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -116,5 +121,35 @@ func TestUnitVaultRoleFixturesDecode(t *testing.T) {
 		if role["role_type"] != "jwt" || !strings.Contains(string(b), `"{vault.policy}"`) {
 			t.Errorf("%s is no jwt role granting the scenario's policy", path)
 		}
+	}
+}
+
+func TestUnitEvidenceKeepsTheDirectoryWhenTheLogReadFails(t *testing.T) {
+	out := t.TempDir()
+	r := &relyingPartySteps{w: &harness.World{Suite: &harness.Suite{Out: out}, Name: "key rotation"}}
+	readErr := errors.New("the Kubernetes API server's logs: the read timed out")
+	err := r.writeEvidence(t.Context(), func(context.Context) ([]byte, error) { return nil, readErr })
+	if !errors.Is(err, readErr) {
+		t.Fatalf("writeEvidence = %v, want the read error", err)
+	}
+	dir := filepath.Join(out, harness.Slug("key rotation"))
+	note, rerr := os.ReadFile(filepath.Join(dir, "kubernetes-api.log.error")) //nolint:forbidigo // a temporary evidence file, not a repository file
+	if rerr != nil || !strings.Contains(string(note), "the read timed out") {
+		t.Fatalf("error note = %q, %v", note, rerr)
+	}
+	if _, serr := os.Stat(filepath.Join(dir, "kubernetes-api.log")); !os.IsNotExist(serr) {
+		t.Errorf("kubernetes-api.log exists after a failed read: %v", serr)
+	}
+}
+
+func TestUnitEvidenceWritesTheControlPlaneLog(t *testing.T) {
+	out := t.TempDir()
+	r := &relyingPartySteps{w: &harness.World{Suite: &harness.Suite{Out: out}, Name: "key rotation"}}
+	if err := r.writeEvidence(t.Context(), func(context.Context) ([]byte, error) { return []byte("log"), nil }); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(out, harness.Slug("key rotation"), "kubernetes-api.log")) //nolint:forbidigo // a temporary evidence file, not a repository file
+	if err != nil || string(got) != "log" {
+		t.Fatalf("kubernetes-api.log = %q, %v", got, err)
 	}
 }

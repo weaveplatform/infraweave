@@ -15,6 +15,8 @@ C21, C66, C67, C68, C69 and private-priority C292 remain open.
 The [worker configuration diagrams](../diagrams/README.md#workers)
 show each configuration's topology: a private pool on a Docker host, a managed
 or existing pool on Kubernetes, the public pool, and how a run reaches a cloud.
+Two more follow one run on a worker from registration to the end of its
+container, and one installation's pools across clouds.
 
 ## Baseline and reconciliation
 

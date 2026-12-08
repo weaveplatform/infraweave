@@ -29,9 +29,9 @@ const KindManagedCloudWorkers = "managed-cloud-workers"
 // on Docker, Kubernetes and every cloud but Google.
 const OwnerLabel = "io.infraweave.lab.owner"
 
-// GoogleOwnerLabel is OwnerLabel as Google's label keys admit it, without
+// GCPOwnerLabel is OwnerLabel as GCP label keys admit it, without
 // dots.
-const GoogleOwnerLabel = "io_infraweave_lab_owner"
+const GCPOwnerLabel = "io_infraweave_lab_owner"
 
 // ownerPattern is cloudlab.py's OWNER_PATTERN.
 var ownerPattern = regexp.MustCompile(`^iw-lab-[a-z0-9-]{1,60}$`)

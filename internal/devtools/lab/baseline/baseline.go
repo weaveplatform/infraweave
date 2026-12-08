@@ -76,6 +76,16 @@ const (
 // read, merged or written.
 var ErrBaseline = errors.New("coverage baseline")
 
+// ErrNoBaseline is returned by Fetch when main published no baseline for the
+// commit, as a documentation-only or release-only merge publishes none. It
+// is not an ErrBaseline: a caller that skips the merge on it still fails on
+// every other fetch error.
+var ErrNoBaseline = errors.New("no recorded baseline")
+
+// ExitNoBaseline is the exit status of infraweave-lab when baseline fetch
+// returns ErrNoBaseline; a workflow tells it from the status 1 of a failure.
+const ExitNoBaseline = 3
+
 // covdataBound bounds each go tool covdata call.
 const covdataBound = 10 * time.Minute
 
@@ -611,6 +621,46 @@ func Publish(dir, out, commit string) error {
 	}
 	b.Commit = commit
 	return b.write(out)
+}
+
+// Check reads back the baseline in dir as a coverage gate reads it: its
+// baseline.json loads and names commit, each profile entry holds its
+// profile, and each covdata entry's counters have their meta files. A
+// merge that fails partway leaves entries and meta files without
+// baseline.json, and an upload of that directory publishes the newest
+// coverage-baseline-<commit> artifact, which every plan reading commit
+// then fetches and fails on.
+func Check(dir, commit string) error {
+	b, err := Load(dir)
+	if err != nil {
+		return err
+	}
+	if b.Commit != commit {
+		return fmt.Errorf("%w: %s is the baseline of commit %s, not %s", ErrBaseline, dir, b.Commit, commit)
+	}
+	for _, name := range slices.Sorted(maps.Keys(b.Entries)) {
+		entry := filepath.Join(dir, EntriesDir, filepath.FromSlash(name))
+		if b.Entries[name].Kind == KindProfile {
+			if _, err := os.Stat(filepath.Join(entry, ProfileFile)); err != nil {
+				return fmt.Errorf("%w: entry %s: %w", ErrBaseline, name, err)
+			}
+			continue
+		}
+		files, err := os.ReadDir(entry)
+		if err != nil {
+			return fmt.Errorf("%w: entry %s: %w", ErrBaseline, name, err)
+		}
+		for _, f := range files {
+			m := counterPattern.FindStringSubmatch(f.Name())
+			if m == nil {
+				continue
+			}
+			if _, err := os.Stat(filepath.Join(dir, MetaDir, "covmeta."+m[1])); err != nil {
+				return fmt.Errorf("%w: entry %s: %w", ErrBaseline, name, err)
+			}
+		}
+	}
+	return nil
 }
 
 // emptyDir creates dir, or accepts it when it exists and is empty.

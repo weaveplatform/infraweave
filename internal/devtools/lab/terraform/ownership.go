@@ -12,7 +12,7 @@ import (
 )
 
 // ownerKeys are the tag and label keys that name a resource's owner.
-var ownerKeys = []string{journal.OwnerLabel, journal.GoogleOwnerLabel}
+var ownerKeys = []string{journal.OwnerLabel, journal.GCPOwnerLabel}
 
 // dockerTypes are the Docker resources that must carry the owner label,
 // as a list of label and value pairs.

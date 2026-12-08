@@ -68,12 +68,12 @@ scenarios start, and so whether a pull request may run it at all.
 | `dockerservices` | Terraform-owned PostgreSQL, RustFS, TLS Gitea and Dex on the runner's Docker, from `test/terraform/dockerservices`, and for the `deployed` suite the server image beside them | yes |
 | `kubecluster` | the Docker services and a privileged k3s cluster beside them | yes |
 | `vcs` | one VCS provider's repositories, from its root in `test/terraform/vcs`, its webhook path, its container for GitLab and Bitbucket Data Center, and the Docker services once for each feature file | no |
-| `aws`, `azure`, `google` | the platform in the named host cloud and worker pools in all three clouds, from `test/terraform/cloud` | no |
+| `aws`, `azure`, `gcp` | the platform in the named host cloud and worker pools in all three clouds, from `test/terraform/cloud` | no |
 
 The Registry (`registry` in `internal/devtools/lab/run.go`) maps each
 platform to the package that provides it: `containers`,
 `dockerservices`, `kubecluster`, `vcsplatform` with its five VCS
-providers, and `cloudplatform` with its `aws`, `azure` and `google`
+providers, and `cloudplatform` with its `aws`, `azure` and `gcp`
 providers for the host clouds. A platform without an entry is refused by `run`
 and `up`, naming it. Every provided platform does the same five things in
 order: Preflight checks the prerequisites and applies nothing when one is
@@ -313,6 +313,7 @@ the next `down` can finish it; a second `down` verifies absence again.
 | [`mtimes`](#infraweave-lab-mtimes) | sets each tracked file's modification time to a time derived from its content, and every directory's to one fixed time | no | no | no |
 | [`changed`](#infraweave-lab-changed) | decides whether a scheduled job has something to run, because something it covers changed since its last pass | no | no | `gh`, for the job's runs and the maps |
 | [`baseline merge`](#infraweave-lab-baseline-merge) | merges a run's coverage with `main`'s coverage baseline | no | no | no |
+| [`baseline check`](#infraweave-lab-baseline-check) | reads a coverage baseline back as a coverage gate reads it | no | no | no |
 | [`baseline fetch`](#infraweave-lab-baseline-fetch) | downloads the coverage baseline `main` published for a commit | no | no | `gh`, for the baseline |
 | [`baseline publish`](#infraweave-lab-baseline-publish) | rekeys a landed run's coverage baseline to `main`'s commit | no | no | no |
 | [`gocache age`](#infraweave-lab-gocache-age) | sets every Go cache entry's time two hours back | no | no | no |
@@ -323,7 +324,8 @@ the next `down` can finish it; a second `down` verifies absence again.
 Every command exits 0 when it succeeds and 1 when it fails, after printing
 `infraweave-lab: <error>` to standard error; an unknown command, a missing
 argument and a setting that does not load fail the same way. No command
-has another exit status. Errors and progress lines go to standard error,
+has another exit status but `baseline fetch`, which exits 3 when no baseline
+exists for the commit. Errors and progress lines go to standard error,
 output to standard output.
 
 `run`, `up`, `down`, `verify` and `controls kubernetes` find the repository as the nearest
@@ -1141,6 +1143,22 @@ each dropped entry, as Markdown for the job summary.
 | `--base` | `baseline.base` | directory of the baseline the run's plan named, as `baseline fetch` writes it |
 | `--cover` | `baseline.cover` | directory to write the merged coverage to for `make cover`, as `baseline/coverage.out` |
 
+#### `infraweave-lab baseline check`
+
+`baseline check --commit <commit> <directory>` reads the baseline in the
+directory back as a pull request's coverage gate reads it: `baseline.json`
+loads and names `--commit`, each `profile` entry holds its `coverage.out`,
+and each `covdata` entry's counter files have their meta files in `meta/`.
+A merge that fails partway leaves `entries/` and `meta/` without
+`baseline.json`; the `vcs-lab coverage` job runs `baseline check` before it
+uploads the `coverage-baseline-<commit>` artifact, the newest of that name
+and so the one every plan reading the commit fetches, so such a directory
+fails the job instead of being published.
+
+| Flag | Setting | Meaning |
+|---|---|---|
+| `--commit` | `baseline.commit` | commit the baseline must name; required |
+
 #### `infraweave-lab baseline fetch`
 
 `baseline fetch -o <directory> <commit>` downloads the newest unexpired
@@ -1148,7 +1166,9 @@ each dropped entry, as Markdown for the job summary.
 `baseline.json` names that commit. The coverage job passes the plan's
 `maps` commit, whose baseline `main` published with the maps. An archive
 name outside the directory, a name the archive repeats and an archive
-over 2 GiB are refused.
+over 2 GiB are refused. A commit with no unexpired artifact, as a
+documentation-only or release-only merge leaves, exits 3 naming the commit;
+every other failure exits 1.
 
 | Flag | Setting | Meaning |
 |---|---|---|
@@ -1257,7 +1277,11 @@ of the `--config` YAML file, and the first of those that is set wins:
 The file is decoded strictly, with viper's `UnmarshalExact`: a key that
 names no setting fails every command, including one that ignores that
 setting. A command binds only its own flags, so a file may hold every
-command's settings. Flags that are no setting are never bound: `--config`,
+command's settings. The file holds `fips` at the top and one section each
+for `plan`, `matrix`, `unit`, `run`, `tunnel`, `app`, `tls`, `password`,
+`maps`, `misses`, `bootstrap`, `fips-gate`, `changed`, `baseline`, `gocache`
+and `issue`, whose keys are their commands' flag names. Flags that are no
+setting are never bound: `--config`,
 `--help`, `--version`, `plan --explain`, `progress --once` and
 `bootstrap --check`. The App's credentials, the GitHub token and
 passwords are never settings.
@@ -1323,7 +1347,7 @@ passwords are never settings.
 | `changed.inputs` | `--inputs` | `INFRAWEAVE_LAB_CHANGED_INPUTS` | none | `changed` |
 | `changed.output` | `--output` | `INFRAWEAVE_LAB_CHANGED_OUTPUT` | none | `changed` |
 | `baseline.output` | `--output`, `-o` | `INFRAWEAVE_LAB_BASELINE_OUTPUT` | required | `baseline merge`, `fetch`, `publish` |
-| `baseline.commit` | `--commit` | `INFRAWEAVE_LAB_BASELINE_COMMIT` | required | `baseline merge`, `publish` |
+| `baseline.commit` | `--commit` | `INFRAWEAVE_LAB_BASELINE_COMMIT` | required | `baseline merge`, `check`, `publish` |
 | `baseline.base` | `--base` | `INFRAWEAVE_LAB_BASELINE_BASE` | none | `baseline merge` |
 | `baseline.cover` | `--cover` | `INFRAWEAVE_LAB_BASELINE_COVER` | none | `baseline merge` |
 | `gocache.directory` | `--directory` | `INFRAWEAVE_LAB_GOCACHE_DIRECTORY` | required | `gocache age`, `pack`, `unpack` |

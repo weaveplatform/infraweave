@@ -221,7 +221,9 @@ reconciles every WorkerPool of its watch namespaces each five seconds:
   makes the leader unready, while a refusal (4xx, including 429) does not.
   `/livez` is the admin listener alone, so an outage never restarts it.
   The controller logs its commit and FIPS 140-3 mode and module as it
-  starts.
+  starts, in the line "worker controller starting"; every server mode logs
+  "server starting" with the same three attributes (`commit`, `fips140` as
+  `off`, `on` or `only`, and `fips140_module`).
 - **Uninstall.** `infraweave worker-controller uninstall --selector`
   deletes the WorkerPools of the watch namespaces the selector matches, each
   with a UID precondition, and waits while the running controller finalizes

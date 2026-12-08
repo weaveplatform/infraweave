@@ -1,10 +1,12 @@
 package bitbucketcloud_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -27,6 +29,9 @@ type fake struct {
 	router chi.Router
 	// next overrides the next page's URL.
 	next string
+	// unseen has a GET and a DELETE of a repository answer 404 while the
+	// workspace keeps it, as Bitbucket Cloud can for one it has just made.
+	unseen bool
 }
 
 func newFake() *fake {
@@ -65,14 +70,14 @@ func newFake() *fake {
 		_ = json.NewEncoder(w).Encode(out)
 	})
 	f.router.Get("/repositories/lab/{slug}", func(w http.ResponseWriter, r *http.Request) {
-		if !f.Has(chi.URLParam(r, "slug")) {
+		if f.unseen || !f.Has(chi.URLParam(r, "slug")) {
 			http.NotFound(w, r)
 			return
 		}
 		_, _ = w.Write([]byte(`{}`))
 	})
 	f.router.Delete("/repositories/lab/{slug}", func(w http.ResponseWriter, r *http.Request) {
-		if !f.Delete(chi.URLParam(r, "slug")) {
+		if f.unseen || !f.Delete(chi.URLParam(r, "slug")) {
 			http.NotFound(w, r)
 			return
 		}
@@ -128,5 +133,84 @@ func TestUnitBitbucketCloudTestsSignInWithTheAPIToken(t *testing.T) {
 	}
 	if err := (bitbucketcloud.Provider{}).Check(t.Context(), h); err != nil {
 		t.Error(err)
+	}
+}
+
+func host(t *testing.T, client *http.Client) vcsplatform.Host {
+	t.Helper()
+	e := env()
+	return vcsplatform.Host{
+		Getenv: func(k string) string { return e[k] }, Client: client, Now: time.Now,
+		Wait: func(ctx context.Context, _ time.Duration) error { return ctx.Err() },
+	}
+}
+
+// A failed apply can leave the run's other repository in the workspace
+// and out of the state, so the destroy never deletes it: the readback
+// finds it, deletes it and reports it, which fails the cleanup.
+func TestUnitBitbucketCloudsReadbackDeletesARepositoryTheDestroyLeft(t *testing.T) {
+	f := newFake()
+	server := httptest.NewServer(f)
+	t.Cleanup(server.Close)
+	names := vcsplatform.Names("1796680223-47926352505")
+	f.Create(names[1])
+	got, err := bitbucketcloud.Provider{API: server.URL}.Remaining(t.Context(), host(t, server.Client()), vcsplatform.Readback{Repositories: names})
+	if err != nil || got.Absent() || !slices.Equal(got.Repositories, names[1:]) || f.Has(names[1]) {
+		t.Errorf("a repository the destroy left = %+v, %v; the workspace still has it: %v", got, err, f.Has(names[1]))
+	}
+}
+
+// Bitbucket Cloud can answer 404 to a GET and a DELETE of a repository it
+// holds. The readback counts one the workspace still lists, deletes it,
+// and fails while the listing still names it.
+func TestUnitBitbucketCloudsReadbackFailsWhileTheWorkspaceListsARepositoryItDeleted(t *testing.T) {
+	f := newFake()
+	server := httptest.NewServer(f)
+	t.Cleanup(server.Close)
+	names := vcsplatform.Names("1796680223-47926352505")
+	f.Create(names[1])
+	f.unseen = true
+	got, err := bitbucketcloud.Provider{API: server.URL}.Remaining(t.Context(), host(t, server.Client()), vcsplatform.Readback{Repositories: names})
+	if !errors.Is(err, vcsplatform.ErrAPI) || !strings.Contains(err.Error(), names[1]+" still answers after the readback deleted it") ||
+		!slices.Equal(got.Repositories, names[1:]) || !f.Has(names[1]) {
+		t.Errorf("a repository the workspace keeps after its delete = %+v, %v", got, err)
+	}
+}
+
+func TestUnitBitbucketCloudAdoptsTheRepositoriesTheStateLacks(t *testing.T) {
+	f := newFake()
+	server := httptest.NewServer(f)
+	t.Cleanup(server.Close)
+	p := bitbucketcloud.Provider{API: server.URL}
+	h := host(t, server.Client())
+	names := vcsplatform.Names("1-run")
+	if got, err := p.Adopt(t.Context(), h, "1-run", nil); err != nil || got == nil || len(got) != 0 {
+		t.Errorf("a first apply adopts %v, %v", got, err)
+	}
+	f.Create(names[0])
+	f.Create(names[1])
+	got, err := p.Adopt(t.Context(), h, "1-run", []string{"terraform_data.owner", `bitbucket_repository.lab["lab"]`})
+	if err != nil || !slices.Equal(got, []string{"other"}) {
+		t.Errorf("a repository the state lost = %v, %v", got, err)
+	}
+	h.Getenv = func(string) string { return "" }
+	if _, err := p.Adopt(t.Context(), h, "1-run", nil); !errors.Is(err, vcsplatform.ErrAPI) {
+		t.Errorf("an Adopt the API refuses = %v", err)
+	}
+}
+
+// Bitbucket Cloud can answer 404 to the GET of a repository the workspace
+// lists, so Adopt returns the key of one the GET misses and the listing
+// names.
+func TestUnitBitbucketCloudAdoptsARepositoryTheGetMissesAndTheListingNames(t *testing.T) {
+	f := newFake()
+	server := httptest.NewServer(f)
+	t.Cleanup(server.Close)
+	names := vcsplatform.Names("1-run")
+	f.Create(names[1])
+	f.unseen = true
+	got, err := bitbucketcloud.Provider{API: server.URL}.Adopt(t.Context(), host(t, server.Client()), "1-run", nil)
+	if err != nil || !slices.Equal(got, []string{"other"}) {
+		t.Errorf("a repository the GET misses and the listing names = %v, %v", got, err)
 	}
 }

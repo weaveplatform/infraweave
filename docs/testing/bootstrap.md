@@ -14,6 +14,7 @@ feed the suites' secrets. The one-time roots under
 | `workers-identity/<cloud>` | the CI identity the `workers-cloud` environment federates to and, on AWS, the run-state role | the `WORKERS_*` secrets |
 | `objectstore/<cloud>` | the bucket and the writer and deleter identities | the `OBJECTSTORE_*` secrets of `objectstore-cloud` |
 | `kek/<cloud>` | the KEK and signing keys | the `kek-cloud` environment's `INFRAWEAVE_TEST_*` secrets |
+| `budget-alerts/<cloud>` | budgets that alert the maintainer on the lab account's spend | nothing reads it |
 
 ## Trigger and cadence
 
@@ -46,7 +47,7 @@ changes. The weekly and pre-release cloud suites depend on it.
 - **Order.** `state/aws` first; then `landing-zone`; then `dns/azure` and
   `dns/google`, then `dns/aws` with their name servers; then
   `workers-identity`, `objectstore` and `kek` in the account the
-  landing zone creates; then `state/aws` again, with the run-state role's
+  landing zone creates, with `budget-alerts` after the landing zones; then `state/aws` again, with the run-state role's
   ARN from `workers-identity/aws`, so the bucket admits it.
   `test/terraform/cloud/bootstrap.yaml` lists each
   root's prerequisites, and preflight checks their state is in the
@@ -186,6 +187,9 @@ its credentials above:
 
 ```sh
 infraweave-lab bootstrap landing-zone/aws --directory ~/infraweave-lab-bootstrap/landing-zone-aws
+infraweave-lab bootstrap budget-alerts/aws --directory ~/infraweave-lab-bootstrap/budget-alerts-aws
+infraweave-lab bootstrap budget-alerts/azure --directory ~/infraweave-lab-bootstrap/budget-alerts-azure
+infraweave-lab bootstrap budget-alerts/google --directory ~/infraweave-lab-bootstrap/budget-alerts-google
 infraweave-lab bootstrap objectstore/aws  --directory ~/infraweave-lab-bootstrap/objectstore-aws
 infraweave-lab bootstrap --check
 ```
@@ -194,6 +198,11 @@ A root already applied plans no change, skips the prompt and writes the
 same secrets again. `--check` lists what is still missing, such as
 `WORKERS_<CLOUD>_INPUTS`, which is set by hand with `gh secret set
 WORKERS_AWS_INPUTS --env workers-cloud < inputs.json`.
+
+`budget-alerts/aws` needs the e-mail addresses in its `terraform.tfvars` (`notification_emails`), which stays out of the repository, and the lab account's `landing_zone_role_arn`. It writes no secret. `--check` also prints, per root, `<root>: applied` or `<root>: not applied (no state at <key>)`, so an unapplied root is visible; it reads the state bucket as the `infraweave-lab` profile.
+
+`budget-alerts/azure` needs the same kind of `terraform.tfvars`: `subscription_id`, the lab subscription's `landing-zone/azure` `subscription_id` output, and `notification_emails`; `monthly_limit` is set there too when the subscription bills in another currency. Before the apply, `az account show --subscription <subscription_id> --query name` must name the infraweave lab subscription: the root applies into whatever subscription it is given. It writes no secret. Azure has no daily budget grain, so this monthly budget and the reaper are the Azure backstop.
+`budget-alerts/google` needs `billing_account` (the billing account's ID), `project_id` and `project_number` from `landing-zone/google`'s outputs, and the notification addresses (`notification_emails`, at most five) in its `terraform.tfvars`. The budget is created in the billing account, so the maintainer applies it with `roles/billing.costsManager` on that account. It writes no secret.
 
 **Destroying a root.** There is no destroy command. A maintainer
 destroys a root by hand, in the reverse of the order above:

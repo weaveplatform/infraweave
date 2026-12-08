@@ -1,4 +1,4 @@
-package suite
+package selftest
 
 import (
 	"context"
@@ -24,7 +24,7 @@ import (
 )
 
 // harnessSteps prove the harness itself: each dependency tag starts its
-// dependency, and nested runs of the suite over fixture features show the
+// dependency, and nested runs of the acceptance test binary over fixture features show the
 // Docker rules and the evidence of a failure.
 type harnessSteps struct {
 	w *harness.World
