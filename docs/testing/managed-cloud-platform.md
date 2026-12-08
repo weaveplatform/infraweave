@@ -146,6 +146,44 @@ cleanup resumes on a fresh runner from its state and journal under
 taggable resource carries
 `io.infraweave.lab.owner` and `io.infraweave.lab.expires-at`.
 
+### What the tool asks aws
+
+The `aws` provider issues these commands through the AWS CLI, each with
+`--output json`; the ones that take a Region also take `--region`. A
+command the cloud refuses for any reason but the one named below is read as
+unavailable, never as absent.
+
+| Method | Command | Reading |
+|---|---|---|
+| `VerifyIdentity` | `aws sts get-caller-identity` | `Account` equals `account_id` |
+| `AvailableVCPUs` | `aws service-quotas get-service-quota --service-code ec2 --quota-code L-1216C47A`; `aws service-quotas get-service-quota --service-code eks --quota-code L-1194D53C`; `aws eks list-clusters` | the vCPU quota's `Value`; fails when the cluster quota minus the number of clusters is below 1 |
+| `DeclaredVCPUs` | none | not declared: EKS Auto Mode's built-in node pool has no limit |
+| `RunningVCPUs` | `aws ec2 describe-instances --filters Name=tag:io.infraweave.lab.owner,Values=<owner> Name=instance-state-name,Values=pending,running` | sum of `CpuOptions.CoreCount` times `CpuOptions.ThreadsPerCore` |
+| `Cluster` | `aws eks describe-cluster --name <name>` | `ResourceNotFoundException` is absent; `cluster.status` `ACTIVE` is ready; any other status is not ready |
+| `ClusterID` | none | `arn:aws:eks:<region>:<account_id>:cluster/<name>` |
+| `ClusterCredential` | none | kubectl runs `aws eks get-token --cluster-name <name> --region <region> --output json` |
+| `Owned` | `aws resourcegroupstaggingapi get-resources --tag-filters Key=io.infraweave.lab.owner,Values=<owner>`, a page at a time | each hit kept only if `Present` |
+| `Present` | the describe call of the hit's service and resource type, below | gone when the answer says so; a type with no entry is present |
+
+The tag search lags a delete, so `Present` reads a hit back from its own
+service:
+
+| Resource | Command | Missing marker | Gone when |
+|---|---|---|---|
+| ECS cluster | `aws ecs describe-clusters --clusters <arn>` | none | every cluster is `INACTIVE` |
+| ECS service | `aws ecs describe-services --cluster <cluster> --services <arn>` | `ClusterNotFoundException` | every service is `INACTIVE` and every failure is `MISSING` |
+| ECS task definition | `aws ecs describe-task-definition --task-definition <arn>` | `Unable to describe task definition` | `INACTIVE` or `DELETE_IN_PROGRESS` |
+| KMS key | `aws kms describe-key --key-id <arn>` | `NotFoundException` | `PendingDeletion` or `PendingReplicaDeletion` |
+| EC2 NAT gateway | `aws ec2 describe-nat-gateways --nat-gateway-ids <id>` | `NatGatewayNotFound` | every gateway is `deleted` |
+| VPC endpoint | `aws ec2 describe-vpc-endpoints --vpc-endpoint-ids <id>` | `InvalidVpcEndpointId.NotFound` | every endpoint is `deleted` |
+| Security group rule | `aws ec2 describe-security-group-rules --security-group-rule-ids <id>` | `InvalidSecurityGroupRuleId.NotFound` | no rule is listed |
+
+In a job that may mint GitHub tokens and exports `AWS_ROLE_ARN`, the CLI,
+Terraform's provider and the S3 backend assume the role themselves from a
+web identity token file for audience `sts.amazonaws.com`, which `Refresh`
+rewrites with a token that is still valid. Elsewhere the
+caller's own AWS profile is used.
+
 ## Pass, skip and fail rules
 
 - Pass: every pool, on every cloud, executes a nonzero number of real

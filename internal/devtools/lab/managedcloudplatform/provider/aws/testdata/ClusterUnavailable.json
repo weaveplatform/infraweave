@@ -1,0 +1,1 @@
+[{"cli": "aws", "match": ["eks describe-cluster"], "exit": 254, "stderr": "An error occurred (AccessDenied) when calling the DescribeCluster operation: not authorized"}]
