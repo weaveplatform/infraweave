@@ -191,7 +191,8 @@ left.
 
 Interfaces infraweave does not serve because Spacelift supersedes them (such as
 `ACCESS` policies, `policyCreate` and `policyUpdate`, the versioned-blueprint
-family, the legacy per-stack AWS role and GCP service-account integration,
+family, the Terraform provider's legacy per-stack AWS role and GCP
+service-account resources,
 `/intent/mcp`, the standalone `spacelift-intent` stdio server and
 `pulumi-spacelift`) are recorded with their evidence in the
 [supersession register](capability-roadmap.md#supersession-register), under

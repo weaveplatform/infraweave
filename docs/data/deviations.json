@@ -1442,6 +1442,15 @@
       "source": "[0011 Scheduling and cron](../research/decisions/0011-persistent-work-queue.md#scheduling-and-cron)"
     },
     {
+      "id": "DV-144",
+      "group": "Identity and access: decisions 0006 and 0007",
+      "spacelift": "A stack's GCP integration always generates the token on Spacelift's side, for a service account Spacelift creates, and `stackIntegrationGcpCreate` takes only `tokenScopes` (report [12](../research/reference/12-cloud-integrations-and-oidc.md#5-gcp-service-account-integration-deprecated) section 5)",
+      "infraweave": "`stackIntegrationGcpCreate` also takes `generateCredentialsInWorker`, `workloadIdentityProvider` and `serviceAccountEmail`, and `audience` for a pool whose identity is `AZURE_MANAGED_IDENTITY`. With `generateCredentialsInWorker` true the installation creates no service account: before each phase the stack's private worker exchanges its pool's own identity at Google's Security Token Service through the customer's workload identity provider, impersonates the customer's service account and hands the run `GOOGLE_OAUTH_ACCESS_TOKEN`; `StackIntegrationGcp` also shows `generateCredentialsInWorker` and `workloadIdentityProvider`",
+      "why": "The worker-assumed path reaches Google Cloud as it reaches AWS and Azure, and the server then holds no Google credential for that stack",
+      "impact": "None for a Spacelift client, which never sends the new members and reads Spacelift's members unchanged",
+      "source": "[0006 Google Cloud integration credentials](../research/decisions/0006-authentication-and-tokens.md#google-cloud-integration-credentials)"
+    },
+    {
       "id": "DV-145",
       "group": "Names: decision 0001 and the glossary",
       "spacelift": "Spacelift's API names Google's cloud `GCP` where it names it at all (`STACK_GCP_INTEGRATION_CREATE`, the Terraform resource `spacelift_gcp_service_account`) and has no worker pool identity provider; `GOOGLE_OAUTH` and `GOOGLE` in its API name Google sign-in",
