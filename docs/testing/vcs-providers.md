@@ -6,9 +6,9 @@ That the provider fakes still match the real services. For each of
 GitHub, GitLab, Bitbucket Cloud, Bitbucket Data Center and Azure DevOps:
 
 - the provider's `Source`, through `sourcetest`, in
-  `TestE2E<Provider>Lab` (`TestE2EGitHubLab`, `TestE2EGitLabLab`,
-  `TestE2EBitbucketCloudLab`, `TestE2EBitbucketDCLab`,
-  `TestE2EAzureDevOpsLab`);
+  `TestE2E<Provider>SourceContract` (`TestE2EGitHubSourceContract`, `TestE2EGitLabSourceContract`,
+  `TestE2EBitbucketCloudSourceContract`, `TestE2EBitbucketDataCenterSourceContract`,
+  `TestE2EAzureDevOpsSourceContract`);
 - the reach of each run's source credential;
 - the `@vcs-provider-integration` scenarios: sources, signed webhooks, native feedback and
   Terraform runs from VCS, through `infraweave`.
@@ -104,7 +104,7 @@ target `{space}` is the top space.
 Per provider: the run's `result.json`, with the revision, each phase's
 outcome and census, or the reason a run was skipped; `cleanup.json`, with
 what the cleanup removed and read back; the provider root's Terraform
-log; the `TestE2E<Provider>Lab` log; and each feature's own records. A failed
+log; the `TestE2E<Provider>SourceContract` log; and each feature's own records. A failed
 scenario also keeps the listener's deliveries and connection counts
 (`listener-connections.json`: connections accepted, and those that closed
 before a request byte arrived, so a connection GitLab dropped differs from one

@@ -82,13 +82,13 @@ func TestUnitAzureKVMalformed(t *testing.T) {
 	}
 }
 
-// TestAccAzureKVLive runs the contract against Key Vault with azidentity's
+// TestE2EAzureKVLive runs the contract against Key Vault with azidentity's
 // default chain, and with RecordEnv=1 records the fixture TestUnitAzureKV
 // replays.
-func TestAccAzureKVLive(t *testing.T) {
+func TestE2EAzureKVLive(t *testing.T) {
 	raw := os.Getenv(URLEnv)
 	if raw == "" {
-		t.Skipf("%s is not set: no Key Vault key to test against", URLEnv)
+		t.Fatalf("%s is not set: key-encryption-keys provides the Key Vault key to test against", URLEnv)
 	}
 	u, err := url.Parse(raw)
 	name, ok := strings.CutPrefix(u.Path, "/keys/")

@@ -10,7 +10,7 @@ import (
 const IdentityEnv = "INFRAWEAVE_TEST_CLOUD_IDENTITY"
 
 // Cloud returns the identity IdentityEnv names and the values of vars, in
-// order, for a driver's test against its real service. It skips the test
+// order, for a driver's test against its real service. It fails the test
 // unless every one is set, as only the objectstore-cloud job sets them,
 // and fails it on an identity other than writer or deleter.
 func Cloud(t *testing.T, vars ...string) (Identity, []string) {
@@ -19,7 +19,7 @@ func Cloud(t *testing.T, vars ...string) (Identity, []string) {
 	for i, v := range append([]string{IdentityEnv}, vars...) {
 		value := os.Getenv(v)
 		if value == "" {
-			t.Skipf("%s is not set: the objectstore-cloud job runs this test", v)
+			t.Fatalf("%s is not set: object-storage-drivers provides it", v)
 		}
 		if i > 0 {
 			values[i-1] = value

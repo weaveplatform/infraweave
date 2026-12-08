@@ -34,7 +34,7 @@ type provider struct {
 func newProvider() *provider {
 	return &provider{
 		spec: hostedvcsproviders.Spec{
-			Name: "hosted", Adapter: "hosted", Test: "TestE2EHostedLab", Delivery: hostedvcsproviders.Tunnel,
+			Name: "hosted", Adapter: "hosted", Test: "TestE2EHostedSourceContract", Delivery: hostedvcsproviders.Tunnel,
 			Prerequisites: []hostedvcsproviders.Prerequisite{
 				{Env: "LAB_HOSTED_ORGANIZATION", Setting: "VCS_HOSTED_ORGANIZATION"},
 				{Env: "LAB_HOSTED_TOKEN", Setting: "VCS_HOSTED_TOKEN", Secret: true},
@@ -96,7 +96,7 @@ func (bridged) Container(h hostedvcsproviders.Host) string {
 
 func newBridged() bridged {
 	p := newProvider()
-	p.spec = hostedvcsproviders.Spec{Name: "bridged", Adapter: "bridged", Test: "TestE2EBridgedLab", Delivery: hostedvcsproviders.Bridge}
+	p.spec = hostedvcsproviders.Spec{Name: "bridged", Adapter: "bridged", Test: "TestE2EBridgedSourceContract", Delivery: hostedvcsproviders.Bridge}
 	return bridged{p}
 }
 
@@ -158,8 +158,8 @@ func TestUnitTheRegistryRefusesProvidersThatClash(t *testing.T) {
 		return p
 	}
 	for name, other := range map[string]hostedvcsproviders.Provider{
-		"name":    same(func(s *hostedvcsproviders.Spec) { s.Adapter, s.Test = "other", "TestE2EOtherLab" }),
-		"adapter": same(func(s *hostedvcsproviders.Spec) { s.Name, s.Test = "other", "TestE2EOtherLab" }),
+		"name":    same(func(s *hostedvcsproviders.Spec) { s.Adapter, s.Test = "other", "TestE2EOtherSourceContract" }),
+		"adapter": same(func(s *hostedvcsproviders.Spec) { s.Name, s.Test = "other", "TestE2EOtherSourceContract" }),
 		"test":    same(func(s *hostedvcsproviders.Spec) { s.Name, s.Adapter = "other", "other" }),
 	} {
 		if _, err := hostedvcsproviders.NewRegistry(newProvider(), other); !errors.Is(err, hostedvcsproviders.ErrProvider) || !strings.Contains(err.Error(), name) {
