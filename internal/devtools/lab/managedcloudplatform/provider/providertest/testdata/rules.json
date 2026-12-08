@@ -1,0 +1,5 @@
+[
+  { "cli": "cloud", "match": ["identity", "show"], "stdout": "{\"account\":\"a\"}", "stderr": "", "exit": 0 },
+  { "cli": "cloud", "match": ["cluster"], "stdout": "", "stderr": "NotFound", "exit": 1 },
+  { "cli": "kubectl", "match": ["apply"], "stdout": "applied", "stderr": "", "exit": 0 }
+]
