@@ -117,8 +117,10 @@ repository hooks a failed scenario left, destroys the root, stops the
 tunnel and the containers, and reads back that no owned repository or
 hook remains. A repository that still answers is asked again every five
 seconds for up to two minutes, since GitHub answers for a repository a
-while after deleting it; one that outlives that is deleted and still
-fails the run. GitLab removes a project for good only once it is marked
+while after deleting it; one that outlives that is deleted, read back
+again, and still fails the run. Bitbucket Cloud can answer 404 for a
+repository it holds, so its readback also counts a repository the
+workspace's listing still names. GitLab removes a project for good only once it is marked
 for deletion, so its readback marks a project first, then removes it by
 its id under the path GitLab renamed it to;
 on Azure DevOps it purges the run's repositories from the recycle bin and
@@ -133,7 +135,11 @@ without asking an API that no longer answers.
 A provider's server errors and failed connections are retried four times,
 from five seconds apart; an apply or destroy of its root that fails with a
 server error, a reset connection or a rejected push, three times, from
-thirty seconds apart.
+thirty seconds apart. So is an apply whose provider lost a repository it
+created, reporting "Root object was present, but now absent": Bitbucket
+Cloud can answer 404 to the read straight after a create, and the next
+attempt imports, through the root's `adopt` variable, each run repository
+the workspace holds and the state lacks rather than creating it again.
 
 ## Pass, skip and fail rules
 
@@ -154,7 +160,5 @@ branch rule is the only approval.
 
 ## Owning tickets
 
-- #1308 (STABILISE-04): the coverage job skips its merge with a notice
-  when `main`'s head has no coverage baseline.
-- #1312 (STABILISE-06): the `vcs-lab bitbucket-cloud` job applies and
-  removes its repositories reliably.
+- #1312 (STABILISE-06): the `vcs-lab bitbucket-cloud` job applies its
+  repositories reliably and leaves none behind.

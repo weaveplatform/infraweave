@@ -418,8 +418,8 @@ func (p *Platform) stage(r platform.Run, pv Provider, env map[string]string) *te
 
 // variables are the root's variables: the owner and suffix and, for a
 // root that sets repository hooks, none.
-func variables(pv Provider, owner, suffix string) map[string]string {
-	v := map[string]string{"owner": owner, "suffix": suffix}
+func variables(pv Provider, owner, suffix string) map[string]any {
+	v := map[string]any{"owner": owner, "suffix": suffix}
 	if _, app := pv.(AppHook); !app {
 		v["hook_url"], v["hook_secret"] = "", ""
 	}

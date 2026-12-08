@@ -8,6 +8,17 @@ variable "project_key" {
   type        = string
 }
 
+variable "adopt" {
+  description = "The keys of local.names whose repository the workspace holds and the state lacks, which the vcs platform finds before each apply."
+  type        = set(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for k in var.adopt : contains(["lab", "other"], k)])
+    error_message = "Adopt only the root's repositories: lab and other."
+  }
+}
+
 variable "suffix" {
   description = "What makes the run's repository names unique: the Unix time the run starts, then its ID, so the vcs platform's sweep reads a leftover's age from its name."
   type        = string

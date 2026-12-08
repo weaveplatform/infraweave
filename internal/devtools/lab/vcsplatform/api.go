@@ -215,7 +215,9 @@ const (
 // is absent or ReadbackBound passes, and deletes, with remove, each that
 // still exists then, so nothing of a run outlives the readback that
 // reports it: those it found are the Remaining repositories, which fail
-// the cleanup.
+// the cleanup. It reads back each it deleted the same way and fails for
+// one that still answers, since a delete's 404 is taken as success and
+// a hosted provider can answer 404 for a repository it holds.
 func ReadBack(ctx context.Context, h Host, r Readback, exists func(context.Context, string) (bool, error), remove func(context.Context, string) error) (Remaining, error) {
 	out := Remaining{Repositories: []string{}, Hooks: []string{}}
 	for _, name := range r.Repositories {
@@ -229,6 +231,13 @@ func ReadBack(ctx context.Context, h Host, r Readback, exists func(context.Conte
 		out.Repositories = append(out.Repositories, name)
 		if err := remove(ctx, name); err != nil {
 			return out, err
+		}
+		found, err = lingers(ctx, h, name, exists)
+		if err != nil {
+			return out, err
+		}
+		if found {
+			return out, fmt.Errorf("%w: %s still answers after the readback deleted it", ErrAPI, name)
 		}
 	}
 	return out, nil
@@ -248,7 +257,7 @@ func lingers(ctx context.Context, h Host, name string, exists func(context.Conte
 		if i >= checks {
 			return true, nil
 		}
-		h.Line(fmt.Sprintf("%s still answers after its delete; reading it back again in %s", name, ReadbackInterval))
+		h.Line(fmt.Sprintf("%s still answers; reading it back again in %s", name, ReadbackInterval))
 		if err := h.Wait(ctx, ReadbackInterval); err != nil {
 			return true, fmt.Errorf("%w: read back %s: %w", ErrAPI, name, err)
 		}
