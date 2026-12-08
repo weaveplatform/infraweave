@@ -32,7 +32,7 @@ Pull requests when selected, and locally. A push to `main` runs no tests.
 
 `ubuntu-latest` with Docker, and Terraform at the release
 `test/deps/tools.go` pins. `local-docker-services` applies the Docker services
-root, `test/terraform/dockerservices`, with the `kreuzwerker/docker`
+root, `test/terraform/local-docker-services`, with the `kreuzwerker/docker`
 provider: PostgreSQL, RustFS and TLS Gitea on an owned network, each
 published to a random `127.0.0.1` port. The root adds Dex and the server
 container only for the `deployed` suite, whose onboarding alone signs in
@@ -117,6 +117,6 @@ Free GitHub-hosted runners. No approval.
 ## Owning tickets
 
 - #1033: the quality gate and `make accept` call `infraweave-lab run`,
-  the `test/terraform/dockerservices` root, `{space}`, and the old helper
+  the `test/terraform/local-docker-services` root, `{space}`, and the old helper
   and Python go.
-- #1046: Dex in the `dockerservices` root.
+- #1046: Dex in the `local-docker-services` root.

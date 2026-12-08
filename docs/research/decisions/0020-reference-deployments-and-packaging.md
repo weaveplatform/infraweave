@@ -435,7 +435,7 @@ work, rather than becoming prerequisites of worker hosting. Keep published
 runner CLIs and explicit version overrides; Terraform acceptance infrastructure
 is not a replacement tool-image build.
 
-Local Kubernetes infrastructure extends `test/terraform/dockerservices`; real-cloud roots
+Local Kubernetes infrastructure extends `test/terraform/local-docker-services`; real-cloud roots
 are `test/terraform/cloud/workers/{aws,azure,google}`. Retain isolated owner/state,
 exact version evidence and destroy plus real cloud absence checks, including
 another owner's survival. k3s success cannot stand in for managed-cloud proof.

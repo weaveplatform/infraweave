@@ -6,8 +6,8 @@ row reads Done. The checks are the repository's `make gate` targets and the CI
 jobs in `.github/workflows/`; the test rules are
 [decision 0016](../research/decisions/0016-testing-and-acceptance.md)'s, and the
 package rules are [repo-layout.md](repo-layout.md)'s. `make gate` runs, in
-order: `docs-check`, `vet`, `lint`, `actionlint`, `lint-fixtures`, `labs-cloud`,
-`labs-vcs`, `test`, `accept`,
+order: `docs-check`, `vet`, `lint`, `actionlint`, `lint-fixtures`, `terraform-validate-cloud-roots`,
+`terraform-validate-hosted-vcs-providers`, `test`, `accept`,
 `verify-parity`, `verify-reference`, `verify-generate`, `cover`, `vuln`,
 `build`. A pull request runs `make gate`
 locally before review; CI runs the same targets as separate jobs, and the

@@ -1,5 +1,5 @@
-# The vcs-lab job's Bitbucket Data Center lab, on the container the job
-# starts: a project with two repositories, each holding seed.sh's
+# vcs-provider-integration's Bitbucket Data Center repositories, on the
+# container the job starts: a project with two repositories, each holding seed.sh's
 # history, and the integration's token: a project access token with
 # project admin, which reaches both repositories and may mint a
 # repository access token, so a run's token minted for the first must

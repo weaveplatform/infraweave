@@ -8,7 +8,7 @@ provider's root, runs that provider's `TestE2E<Provider>Lab`, then its
 `@vcs-lab` sources, webhooks and feedback features in that order, and
 destroys the root, pass or fail. Each feature runs on a Docker services
 deployment of its own, which [the shared Terraform services
-root](../dockerservices/) provisions and destroys.
+root](../local-docker-services/) provisions and destroys.
 [vcs-providers.md](../../../docs/testing/vcs-providers.md) and
 [infraweave-lab.md](../../../docs/testing/infraweave-lab.md#the-vcs-platform)
 describe the run. Nothing here is part of infraweave or its reference
@@ -18,9 +18,9 @@ deployments.
 |---|---|
 | `github` | two private repositories in the lab organization, which the lab App, installed on all its repositories, reaches |
 | `gitlab` | on the container the job starts: a group, two private projects, and a user who is the group's Maintainer, whose personal access token with `api`, expiring in two days, is the integration's (GitLab refuses a group access token's bot a project access token) |
-| `bitbucketcloud` | two private repositories in the lab workspace's project |
-| `azuredevops` | two repositories in the lab project |
-| `bitbucketdc` | on the container the job starts: a project, two repositories, and the integration's project access token with project admin, expiring in a day |
+| `bitbucket-cloud` | two private repositories in the lab workspace's project |
+| `azure-devops` | two repositories in the lab project |
+| `bitbucket-data-center` | on the container the job starts: a project, two repositories, and the integration's project access token with project admin, expiring in a day |
 
 Every repository is named `infraweave-lab-<Unix time>-<run ID>`, from the
 `suffix` variable, and the second ends `-other`. `seed.sh` pushes the
@@ -250,5 +250,5 @@ interrupted run left. `LAB_CA_BUNDLE` can select the host trust bundle
 that a container's CA joins; on macOS the platform reads
 `/etc/ssl/cert.pem`.
 
-`make labs-vcs` validates every root against its lock file;
-`make labs-cloud` does the same for `test/terraform/cloud`.
+`make terraform-validate-hosted-vcs-providers` validates every root against its lock file;
+`make terraform-validate-cloud-roots` does the same for `test/terraform/cloud`.

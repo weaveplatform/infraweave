@@ -6,11 +6,11 @@
 target: process
 provisionedTestInfrastructure: hosted-vcs-providers
 terraformRoots:
-  - test/terraform/vcs/azuredevops
-  - test/terraform/vcs/bitbucketcloud
-  - test/terraform/vcs/bitbucketdc
-  - test/terraform/vcs/github
-  - test/terraform/vcs/gitlab
+  - test/terraform/hosted-vcs-providers/azure-devops
+  - test/terraform/hosted-vcs-providers/bitbucket-cloud
+  - test/terraform/hosted-vcs-providers/bitbucket-data-center
+  - test/terraform/hosted-vcs-providers/github
+  - test/terraform/hosted-vcs-providers/gitlab
 gherkinPlacement: vcs-lab
 gherkinFeaturePath: features
 optionalVersionControlProviders:

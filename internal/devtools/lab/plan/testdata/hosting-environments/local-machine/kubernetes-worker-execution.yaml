@@ -1,6 +1,6 @@
 target: process
 provisionedTestInfrastructure: local-k3s-cluster
 terraformRoots:
-  - test/terraform/dockerservices
+  - test/terraform/local-docker-services
 gherkinPlacement: kubernetes-lab
 gherkinFeaturePath: features
