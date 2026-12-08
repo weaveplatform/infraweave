@@ -11,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -119,7 +120,7 @@ func TestUnitServicesVariablesAreTheServicesRootsVariables(t *testing.T) {
 	if err != nil || !strings.Contains(string(held), secrets.ClientSecret) {
 		t.Errorf("Dex's secrets file = %s, %v", held, err)
 	}
-	if info, err := os.Stat(filepath.Join(r.Directory, ServicesDirectory, DexSecretsFile)); err != nil || info.Mode().Perm() != 0o600 {
+	if info, err := os.Stat(filepath.Join(r.Directory, ServicesDirectory, DexSecretsFile)); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 		t.Errorf("Dex's secrets file mode = %v, %v", info, err)
 	}
 	if strings.Contains(string(raw), secrets.ClientSecret) {

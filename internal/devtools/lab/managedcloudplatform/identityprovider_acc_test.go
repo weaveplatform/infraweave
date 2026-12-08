@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -42,7 +43,7 @@ func TestAccIdentityProviderServesDiscoveryThroughItsFront(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := newStandIn(t, nil)
-	p := &Platform{Root: repofiles.Root(t), Terraform: bin, Docker: "docker", Tunnel: s, Client: s.server.Client()}
+	p := &Platform{Root: repofiles.Root(t), Terraform: bin, Docker: "docker", Tunnel: s, Client: s.server.Client(), Environ: toolEnviron}
 	r := cloudRun(t)
 	r.Progress = evidence.NewProgress(testWriter{t}, &evidence.Redactor{})
 	services := testinfrastructure.Run{Suite: r.Suite, Directory: filepath.Join(r.Directory, ServicesDirectory), Owner: r.Owner, Progress: r.Progress}
@@ -119,4 +120,14 @@ type testWriter struct{ t *testing.T }
 func (w testWriter) Write(p []byte) (int, error) {
 	w.t.Log(strings.TrimRight(string(p), "\n"))
 	return len(p), nil
+}
+
+// toolEnviron is the test's environment without the FIPS settings a FIPS
+// test run carries: they belong to the platform under test, and Terraform
+// under fips140=only panics on the SHA-1 fingerprint of the registry's
+// signing key.
+func toolEnviron() []string {
+	return slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		return strings.HasPrefix(kv, "GODEBUG=") || strings.HasPrefix(kv, "GOFIPS140=")
+	})
 }
