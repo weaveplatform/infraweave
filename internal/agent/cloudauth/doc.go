@@ -8,7 +8,7 @@
 // identity, from the AWS SDK's default chain (the environment, shared
 // files, EKS Pod Identity, IRSA or the instance role), or, from
 // NewHosted, a session of the launcher's own role that its host's
-// identity opens with a token from workeridentity: the Google service
+// identity opens with a token from workeridentity: the Google Cloud service
 // account's ID token for sts.amazonaws.com, or the Azure managed
 // identity's token for the Entra application launcher.cloud.aws.audience
 // names; the integration's role is then chained to it and so held to an

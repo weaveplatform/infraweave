@@ -5,13 +5,13 @@
 // Azure host, through azidentity's workload identity credential when
 // AZURE_FEDERATED_TOKEN_FILE is set, as on AKS, and its managed identity
 // credential otherwise, a user-assigned one when AZURE_CLIENT_ID names
-// it; Google, an ID token of a Google Cloud host's service account,
+// it; Google Cloud, an ID token of a Google Cloud host's service account,
 // from the metadata server, which GCE_METADATA_HOST may point elsewhere;
 // and AWS, a JWT of an AWS host's IAM role that AWS's outbound identity
 // federation issues through sts:GetWebIdentityToken, signed with the AWS
 // SDK's default chain, whose iss is the account's issuer and whose sub
 // is the role's ARN.
-// Google reads the metadata server alone, never a credentials file, so
+// Google Cloud reads the metadata server alone, never a credentials file, so
 // the identity a token names is always the host's, the one its pool
 // declares. A token is never logged, and an error never holds one.
 //
@@ -22,7 +22,7 @@
 //
 // Source.Token takes an audience and answers a compact JWT whose aud it
 // is: Azure asks its credential for the scope audience/.default, and
-// Google GETs the metadata server's
+// Google Cloud GETs the metadata server's
 // instance/service-accounts/default/identity with that audience in the
 // full format, and AWS calls STS's GetWebIdentityToken for it, RS256 and
 // five minutes, at its regional endpoint or AWS_ENDPOINT_URL_STS. Each
@@ -31,8 +31,8 @@
 // # Dependencies
 //
 // It imports azidentity and azcore for Azure, the compute metadata
-// client for Google, and the AWS SDK's config and STS client with
+// client for Google Cloud, and the AWS SDK's config and STS client with
 // smithy-go for AWS. internal/agent/cloudauth calls it before a phase,
 // for an Azure integration that trusts the worker's identity; a later
-// caller that needs the worker's Google identity calls Google as well.
+// caller that needs the worker's Google Cloud identity calls GCP as well.
 package workeridentity

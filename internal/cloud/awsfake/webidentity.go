@@ -106,7 +106,7 @@ func parseTrust(policy []byte) ([]statement, error) {
 			}
 			for key, values := range keys {
 				if !strings.HasSuffix(key, ":sub") && !strings.HasSuffix(key, ":aud") &&
-					key != GoogleProvider+":oaud" && !strings.HasPrefix(key, requestTag) {
+					key != GCPProvider+":oaud" && !strings.HasPrefix(key, requestTag) {
 					return nil, fmt.Errorf("%w: the condition key %s", ErrTrustPolicy, key)
 				}
 				st.conditions = append(st.conditions, condition{like: op == "StringLike", key: key, values: values})
@@ -135,7 +135,7 @@ func (s statement) admits(arn, host string, claims federationtest.Claims, tags m
 			got = claims.Audiences()
 			// Google's built-in provider maps its aud key to the token's
 			// azp when it has one, and its aud claim to oaud.
-			if azp := claims.String("azp"); host == GoogleProvider && azp != "" {
+			if azp := claims.String("azp"); host == GCPProvider && azp != "" {
 				got = []string{azp}
 			}
 		case host + ":oaud":
@@ -200,21 +200,21 @@ func (f *Fake) TrustWebIdentity(roleARN string, policy []byte) error {
 	return nil
 }
 
-// GoogleProvider is the Federated principal of Google's identity
+// GCPProvider is the Federated principal of Google's identity
 // provider, which IAM trusts without an OIDC provider in the account,
 // and the prefix of its condition keys: accounts.google.com:sub, :aud,
 // matched against the token's azp when it has one and its aud otherwise,
 // and :oaud, against its aud.
-const GoogleProvider = "accounts.google.com"
+const GCPProvider = "accounts.google.com"
 
-// SetGoogleIssuer makes the fake take tokens whose iss is issuer as
+// SetGCPIssuer makes the fake take tokens whose iss is issuer as
 // Google's, as STS takes https://accounts.google.com's: a statement
-// names GoogleProvider for them, no OIDC provider or client ID is
+// names GCPProvider for them, no OIDC provider or client ID is
 // needed, and only the trust policy's conditions decide their audience.
-func (f *Fake) SetGoogleIssuer(issuer string) {
+func (f *Fake) SetGCPIssuer(issuer string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.google = issuer
+	f.gcp = issuer
 }
 
 // SetIssuerClient makes the fake discover a provider's issuer, and read
@@ -256,10 +256,10 @@ func (f *Fake) webIdentity(r *http.Request, c *Call) (provider OIDCProvider, err
 	f.mu.Lock()
 	provider, known := f.providers[arn]
 	statements := f.web[c.RoleARN]
-	google := f.google != "" && claims.String("iss") == f.google
+	gcp := f.gcp != "" && claims.String("iss") == f.gcp
 	f.mu.Unlock()
-	if google {
-		host, arn, known = GoogleProvider, GoogleProvider, true
+	if gcp {
+		host, arn, known = GCPProvider, GCPProvider, true
 		provider = OIDCProvider{URL: claims.String("iss")}
 	}
 	if !known {
@@ -281,7 +281,7 @@ func (f *Fake) webIdentity(r *http.Request, c *Call) (provider OIDCProvider, err
 		return provider, invalidIdentity("The ID Token provided could not be verified against the provider's keys.")
 	}
 	c.Claims, c.Verified = verified, true
-	if !google && !verified.Contains(provider.ClientIDs) {
+	if !gcp && !verified.Contains(provider.ClientIDs) {
 		return provider, invalidIdentity("Incorrect token audience")
 	}
 	tags, transitive, err := sessionTags(verified)

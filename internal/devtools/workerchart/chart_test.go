@@ -388,16 +388,16 @@ func TestUnitWorkerChartConfiguresTheController(t *testing.T) {
 	if s.Cloud.AWS.Identity != "default" || s.Cloud.AWS.RoleARN != "" {
 		t.Fatalf("the default AWS identity = %+v", s.Cloud.AWS)
 	}
-	// On GKE the launchers' AWS identity is a role their Google service
+	// On GKE the launchers' AWS identity is a role their Google Cloud service
 	// account assumes, which the annotation binds.
-	google := values()
-	google["cloud"] = map[string]any{"aws": map[string]any{
+	gcp := values()
+	gcp["cloud"] = map[string]any{"aws": map[string]any{
 		"identity": "gcp", "roleArn": "arn:aws:iam::333333333333:role/gcp-workers",
 	}}
-	google["serviceAccount"] = map[string]any{"annotations": map[string]any{
+	gcp["serviceAccount"] = map[string]any{"annotations": map[string]any{
 		"iam.gke.io/gcp-service-account": "workers@project.iam.gserviceaccount.com",
 	}}
-	rel, err = render(t, "alpha", releaseNamespace, google)
+	rel, err = render(t, "alpha", releaseNamespace, gcp)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -408,7 +408,7 @@ func TestUnitWorkerChartConfiguresTheController(t *testing.T) {
 	}
 	if s, err = controller.LoadSettings(flags); err != nil || s.Cloud.AWS.Identity != "gcp" ||
 		s.Cloud.AWS.RoleARN != "arn:aws:iam::333333333333:role/gcp-workers" {
-		t.Fatalf("the Google identity = %+v, %v", s.Cloud.AWS, err)
+		t.Fatalf("the Google Cloud identity = %+v, %v", s.Cloud.AWS, err)
 	}
 	sa := decode[*corev1.ServiceAccount](t, find(t, all, "ServiceAccount", releaseNamespace, "alpha-worker-controller"))
 	if sa.Annotations["iam.gke.io/gcp-service-account"] != "workers@project.iam.gserviceaccount.com" {
@@ -438,8 +438,8 @@ func TestUnitWorkerChartConfiguresTheController(t *testing.T) {
 	if dep.Spec.Template.Labels["azure.workload.identity/use"] != "true" {
 		t.Fatalf("pod labels = %v", dep.Spec.Template.Labels)
 	}
-	google["cloud"] = map[string]any{"aws": map[string]any{"identity": "aws", "roleArn": ""}}
-	if _, err := render(t, "alpha", releaseNamespace, google); err == nil {
+	gcp["cloud"] = map[string]any{"aws": map[string]any{"identity": "aws", "roleArn": ""}}
+	if _, err := render(t, "alpha", releaseNamespace, gcp); err == nil {
 		t.Fatal("an unknown AWS identity rendered")
 	}
 }

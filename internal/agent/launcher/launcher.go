@@ -253,8 +253,8 @@ func NewContext(ctx context.Context, d Deps) (*Launcher, error) {
 		switch aws := d.Config.Cloud.AWS; aws.Identity {
 		case config.AWSIdentityGCP:
 			d.Cloud = cloudauth.NewHosted(cloudauth.HostRole{
-				RoleARN: aws.RoleARN, Audience: cloudauth.STSAudience, Holder: cloudauth.GoogleHolder,
-				Src: workeridentity.NewGoogle(nil),
+				RoleARN: aws.RoleARN, Audience: cloudauth.STSAudience, Holder: cloudauth.GCPHolder,
+				Src: workeridentity.NewGCP(nil),
 			})
 		case config.AWSIdentityAzure:
 			d.Cloud = cloudauth.NewHosted(cloudauth.HostRole{

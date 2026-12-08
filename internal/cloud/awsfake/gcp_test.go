@@ -16,20 +16,20 @@ import (
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/federationtest"
 )
 
-// googleTrust admits Google ID tokens of the service account whose unique
+// gcpTrust admits Google ID tokens of the service account whose unique
 // ID is 111, requested for sts.amazonaws.com.
-const googleTrust = `{"Version":"2012-10-17","Statement":[
+const gcpTrust = `{"Version":"2012-10-17","Statement":[
   {"Effect":"Allow","Principal":{"Federated":"accounts.google.com"},"Action":"sts:AssumeRoleWithWebIdentity",
    "Condition":{"StringEquals":{"accounts.google.com:sub":"111","accounts.google.com:aud":"111","accounts.google.com:oaud":"sts.amazonaws.com"}}}]}`
 
-func TestUnitWebIdentityGoogle(t *testing.T) {
-	google := federationtest.NewIssuer()
-	t.Cleanup(google.Close)
+func TestUnitWebIdentityGCP(t *testing.T) {
+	gcp := federationtest.NewIssuer()
+	t.Cleanup(gcp.Close)
 	f := awsfake.New()
 	f.SetIssuerClient(&http.Client{Timeout: 10 * time.Second})
-	f.SetGoogleIssuer(google.URL)
+	f.SetGCPIssuer(gcp.URL)
 	const platform, target = "arn:aws:iam::333333333333:role/platform", "arn:aws:iam::222222222222:role/deploy"
-	if err := f.TrustWebIdentity(platform, []byte(googleTrust)); err != nil {
+	if err := f.TrustWebIdentity(platform, []byte(gcpTrust)); err != nil {
 		t.Fatal(err)
 	}
 	f.AddRole(awsfake.Role{ARN: target, Trusted: []string{platform}, MaxDuration: 4 * time.Hour})
@@ -41,7 +41,7 @@ func TestUnitWebIdentityGoogle(t *testing.T) {
 		if azp != "" {
 			claims["azp"] = azp
 		}
-		return google.Sign(google.Token(claims))
+		return gcp.Sign(gcp.Token(claims))
 	}
 	web := func(tok string) (*sts.AssumeRoleWithWebIdentityOutput, error) {
 		return c.AssumeRoleWithWebIdentity(t.Context(), &sts.AssumeRoleWithWebIdentityInput{
@@ -82,7 +82,7 @@ func TestUnitWebIdentityGoogle(t *testing.T) {
 		!strings.Contains(err.Error(), "role chaining") {
 		t.Fatalf("two chained hours: %v", err)
 	}
-	// Another issuer's token is no Google token, and its issuer has no
+	// Another issuer's token is no Google Cloud token, and its issuer has no
 	// provider.
 	other := federationtest.NewIssuer()
 	t.Cleanup(other.Close)
@@ -91,7 +91,7 @@ func TestUnitWebIdentityGoogle(t *testing.T) {
 		t.Fatalf("another issuer: %v", err)
 	}
 	// Google's keys are condition keys of Google's provider alone.
-	if err := f.TrustWebIdentity(platform, []byte(strings.ReplaceAll(googleTrust, "accounts.google.com:oaud", "example.com:oaud"))); err == nil {
+	if err := f.TrustWebIdentity(platform, []byte(strings.ReplaceAll(gcpTrust, "accounts.google.com:oaud", "example.com:oaud"))); err == nil {
 		t.Fatal("an oaud key of another provider was taken")
 	}
 }

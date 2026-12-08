@@ -43,11 +43,11 @@ func TestAccPoolIdentity(t *testing.T) {
 		t.Fatalf("identities %+v, %v", ids, err)
 	}
 
-	google := workersapi.WorkerIdentity{
+	gcp := workersapi.WorkerIdentity{
 		Provider: workersapi.IdentityGCPServiceAccount, Issuer: "https://accounts.google.com", Subject: "1234567890",
 	}
-	up, err := f.svc.Update(ctx, f.admin, p.ID.String(), kernel.Expect{}, pool.Input{Name: "Azure", Identity: &google})
-	if err != nil || up.Identity == nil || *up.Identity != google {
+	up, err := f.svc.Update(ctx, f.admin, p.ID.String(), kernel.Expect{}, pool.Input{Name: "Azure", Identity: &gcp})
+	if err != nil || up.Identity == nil || *up.Identity != gcp {
 		t.Fatalf("updated %+v, %v", up.Identity, err)
 	}
 	role := workersapi.WorkerIdentity{
