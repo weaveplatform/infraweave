@@ -412,9 +412,14 @@
       "searchNamedWebhooksIntegrations"
     ],
     "untagged": [
+      "billableLimit",
+      "billableUsage",
+      "flowsIntegrationUnlink",
       "openTofuMigrate",
       "openTofuMigrationQueueClean",
-      "stackMigrateVendorAll"
+      "stackMigrateVendorAll",
+      "stackVendorMigrationQueueClean",
+      "stackVendorMigrationQueueCreate"
     ]
   },
   "reasons": {
