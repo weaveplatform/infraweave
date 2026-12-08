@@ -112,7 +112,7 @@ func tree(t *testing.T) fstest.MapFS {
 }
 
 func TestUnitCheckPasses(t *testing.T) {
-	found, err := Check(tree(t))
+	found, err := check(tree(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -485,7 +485,7 @@ func TestUnitCheckFindings(t *testing.T) {
 			}
 			m := tree(t)
 			tc.edit(m)
-			found, err := Check(m)
+			found, err := check(m, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -533,7 +533,7 @@ func TestUnitCheckScopeAndOpenQuestions(t *testing.T) {
 			} else {
 				delete(m, "api/reference/spacelift/spacelift.openapi.yaml")
 			}
-			found, err := Check(m)
+			found, err := check(m, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -563,7 +563,7 @@ func TestUnitCheckWithoutPlan(t *testing.T) {
 				delete(m, p)
 			}
 			m[referenceAPI] = file(spec)
-			found, err := Check(m)
+			found, err := check(m, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -578,7 +578,7 @@ func TestUnitCheckSortsFindings(t *testing.T) {
 	m := tree(t)
 	m["docs/b.md"] = file("[x](gone.md)\n[y](gone.md)\n")
 	m["docs/a.md"] = file("[x](gone.md)\n")
-	found, err := Check(m)
+	found, err := check(m, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -612,7 +612,7 @@ func TestUnitCheckReadErrors(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			m := tree(t)
 			m[referenceAPI] = file(spec)
-			if _, err := Check(failFS{m: m, name: name}); !errors.Is(err, errRead) {
+			if _, err := check(failFS{m: m, name: name}, nil); !errors.Is(err, errRead) {
 				t.Errorf("err = %v, want %v", err, errRead)
 			}
 		})
@@ -689,7 +689,7 @@ func TestUnitCheckProductTags(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := tree(t)
 			tc.edit(m)
-			found, err := Check(m)
+			found, err := check(m, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -727,7 +727,7 @@ func TestUnitCapabilitiesSchemaProduct(t *testing.T) {
 			m["docs/data/schema/capabilities.schema.json"] = &fstest.MapFile{Data: schema}
 			m["docs/data/schema/common.schema.json"] = &fstest.MapFile{Data: common}
 			m[capsReg] = file(fmt.Sprintf(documentFixture(t, "operation.golden"), product))
-			found, err := Check(m)
+			found, err := check(m, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -805,7 +805,7 @@ func TestUnitFeaturesSchemaPreview(t *testing.T) {
 			m["docs/data/schema/features.schema.json"] = &fstest.MapFile{Data: schema}
 			m["docs/data/schema/common.schema.json"] = &fstest.MapFile{Data: common}
 			m[featReg] = file(register)
-			found, err := Check(m)
+			found, err := check(m, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -858,7 +858,7 @@ func TestUnitCheckSupersededOperations(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := tree(t)
 			tc.edit(m)
-			found, err := Check(m)
+			found, err := check(m, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -921,7 +921,7 @@ func TestUnitCheckSupersededMembers(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := tree(t)
 			tc.edit(m)
-			found, err := Check(m)
+			found, err := check(m, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -995,7 +995,7 @@ func TestUnitCheckOwnTags(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := tree(t)
 			tc.edit(m)
-			found, err := Check(m)
+			found, err := check(m, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
