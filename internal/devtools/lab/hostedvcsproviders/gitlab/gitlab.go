@@ -84,7 +84,7 @@ var (
 // Spec is GitLab's: it needs no prerequisite, since the run makes every
 // credential.
 func (Provider) Spec() hostedvcsproviders.Spec {
-	return hostedvcsproviders.Spec{Name: "gitlab", Root: "gitlab", Test: "TestE2EGitLabLab", Delivery: hostedvcsproviders.Bridge}
+	return hostedvcsproviders.Spec{Name: "gitlab", Root: "gitlab", Adapter: "gitlab", Test: "TestE2EGitLabLab", Delivery: hostedvcsproviders.Bridge}
 }
 
 func (p Provider) host() string {

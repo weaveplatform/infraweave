@@ -47,7 +47,7 @@ var (
 // Spec is GitHub's.
 func (Provider) Spec() hostedvcsproviders.Spec {
 	return hostedvcsproviders.Spec{
-		Name: "github", Root: "github", Test: "TestE2EGitHubLab", Delivery: hostedvcsproviders.Tunnel,
+		Name: "github", Root: "github", Adapter: "github", Test: "TestE2EGitHubLab", Delivery: hostedvcsproviders.Tunnel,
 		Prerequisites: []hostedvcsproviders.Prerequisite{
 			{Env: EnvOrganization, Setting: "VCS_GITHUB_ORGANIZATION"},
 			{Env: EnvAdminToken, Setting: "VCS_GITHUB_ADMIN_TOKEN", Secret: true},

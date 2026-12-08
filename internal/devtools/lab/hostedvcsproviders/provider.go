@@ -56,10 +56,13 @@ type Spec struct {
 	// Name is the suffix of the provider's @lab: tag, which --provider and
 	// a suite file's optional list name it by.
 	Name string
-	// Root is the provider's directory below test/terraform/hosted-vcs-providers, its
-	// Terraform root, and below internal/vcs/internal/adapters, its
-	// adapter.
+	// Root is the provider's directory below test/terraform/hosted-vcs-providers,
+	// its Terraform root.
 	Root string
+	// Adapter is the provider's package directory below
+	// internal/vcs/internal/adapters, which holds Test. A Go package
+	// directory takes no hyphen, so it can differ from Root.
+	Adapter string
 	// Test is the provider's source contract, TestE2E<Provider>Lab, in its
 	// adapter's package.
 	Test string
@@ -207,14 +210,16 @@ var (
 )
 
 var (
-	tagSuffix = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
-	directory = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
-	testName  = regexp.MustCompile(`^TestE2E[A-Za-z0-9]+Lab$`)
-	envName   = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
+	tagSuffix        = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+	directory        = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+	packageDirectory = regexp.MustCompile(`^[a-z][a-z0-9]*$`)
+	testName         = regexp.MustCompile(`^TestE2E[A-Za-z0-9]+Lab$`)
+	envName          = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 )
 
 // Validate refuses a spec the platform cannot run: a name that is no tag
-// suffix, a root that is no directory name, a test that is no TestE2E
+// suffix, a root that is no directory name, an adapter that is no Go
+// package directory, a test that is no TestE2E
 // lab test, a prerequisite without its variable or secret, or no
 // delivery.
 func (s Spec) Validate() error {
@@ -223,6 +228,8 @@ func (s Spec) Validate() error {
 		return fmt.Errorf("%w %q: the name is no @lab: tag suffix", ErrProvider, s.Name)
 	case !directory.MatchString(s.Root):
 		return fmt.Errorf("%w %s: root %q is no directory name", ErrProvider, s.Name, s.Root)
+	case !packageDirectory.MatchString(s.Adapter):
+		return fmt.Errorf("%w %s: adapter %q is no package directory", ErrProvider, s.Name, s.Adapter)
 	case !testName.MatchString(s.Test):
 		return fmt.Errorf("%w %s: test %q is no TestE2E<Provider>Lab", ErrProvider, s.Name, s.Test)
 	case s.Delivery != Tunnel && s.Delivery != Bridge:
@@ -289,7 +296,7 @@ func NewRegistry(providers ...Provider) (*Registry, error) {
 		if _, ok := p.(Bridged); ok != (s.Delivery == Bridge) {
 			return nil, fmt.Errorf("%w %s: a provider delivers over the Docker bridge exactly when it names its container", ErrProvider, s.Name)
 		}
-		for _, key := range []string{"name " + s.Name, "root " + s.Root, "test " + s.Test} {
+		for _, key := range []string{"name " + s.Name, "root " + s.Root, "adapter " + s.Adapter, "test " + s.Test} {
 			if other, ok := seen[key]; ok {
 				return nil, fmt.Errorf("%w: %s and %s share %s", ErrProvider, other, s.Name, key)
 			}
