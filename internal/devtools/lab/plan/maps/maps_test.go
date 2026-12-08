@@ -65,7 +65,7 @@ func TestUnitLoadDecodesTheFixtureMaps(t *testing.T) {
 		t.Errorf("an entry with missed paths = %+v", f)
 	}
 	// A suite entry without a commit was recorded by the same run.
-	if s := m.Suites["policies"]; s.Commit != commit || !slices.Equal(s.Packages, []string{"example.com/fixture/internal/store"}) || len(m.Suites) != 3 {
+	if s := m.Suites["local-machine/policy-workflows"]; s.Commit != commit || !slices.Equal(s.Packages, []string{"example.com/fixture/internal/store"}) || len(m.Suites) != 3 {
 		t.Errorf("suites = %+v", m.Suites)
 	}
 }
@@ -77,27 +77,29 @@ func TestUnitInvalidMapsAreRefused(t *testing.T) {
 	reads, features := fixture(t)
 	r, f := string(reads), string(features)
 	for name, c := range map[string][2]string{
-		"reads schema":       {strings.Replace(r, `"schema": 1`, `"schema": 2`, 1), f},
-		"features schema":    {r, strings.Replace(f, `"schema": 1`, `"schema": 0`, 1)},
-		"unknown key":        {strings.Replace(r, `"schema": 1`, `"schema": 1, "extra": true`, 1), f},
-		"not JSON":           {"{", f},
-		"wrong type":         {r, strings.Replace(f, `"schema": 1`, `"schema": "1"`, 1)},
-		"two values":         {r + "{}", f},
-		"two commits":        {r, strings.Replace(f, commit, strings.Repeat("a", 40), 1)},
-		"short commit":       {strings.ReplaceAll(r, commit, "abc"), f},
-		"features commit":    {r, strings.ReplaceAll(f, commit, "HEAD")},
-		"no reads":           {`{"schema": 1, "commit": "` + commit + `"}`, f},
-		"no features":        {r, `{"schema": 1, "commit": "` + commit + `"}`},
-		"absolute read":      {strings.Replace(r, `"docs/data.json"`, `"/etc/passwd"`, 1), f},
-		"escaping read":      {strings.Replace(r, `"docs/diagrams"`, `"../docs"`, 1), f},
-		"unclean read":       {strings.Replace(r, `"docs/diagrams"`, `"docs//diagrams"`, 1), f},
-		"backslash read":     {strings.Replace(r, `"docs/diagrams"`, `"docs\\\\diagrams"`, 1), f},
-		"root read as file":  {strings.Replace(r, `"docs/data.json"`, `"."`, 1), f},
-		"root package":       {strings.Replace(r, `"internal/top"`, `"."`, 1), f},
-		"parent listing":     {strings.Replace(r, `"docs/diagrams"`, `".."`, 1), f},
-		"not a feature path": {r, strings.Replace(f, `"features/vcs/lab.feature"`, `"features/vcs/lab.txt"`, 1)},
-		"not a suite name":   {r, strings.Replace(f, `"policies": {`, `"Policies/x": {`, 1)},
-		"short suite commit": {r, strings.Replace(f, `"policies": {`, `"policies": {"commit": "abc",`, 1)},
+		"reads schema":        {strings.Replace(r, `"schema": 1`, `"schema": 2`, 1), f},
+		"features schema":     {r, strings.Replace(f, `"schema": 1`, `"schema": 0`, 1)},
+		"unknown key":         {strings.Replace(r, `"schema": 1`, `"schema": 1, "extra": true`, 1), f},
+		"not JSON":            {"{", f},
+		"wrong type":          {r, strings.Replace(f, `"schema": 1`, `"schema": "1"`, 1)},
+		"two values":          {r + "{}", f},
+		"two commits":         {r, strings.Replace(f, commit, strings.Repeat("a", 40), 1)},
+		"short commit":        {strings.ReplaceAll(r, commit, "abc"), f},
+		"features commit":     {r, strings.ReplaceAll(f, commit, "HEAD")},
+		"no reads":            {`{"schema": 1, "commit": "` + commit + `"}`, f},
+		"no features":         {r, `{"schema": 1, "commit": "` + commit + `"}`},
+		"absolute read":       {strings.Replace(r, `"docs/data.json"`, `"/etc/passwd"`, 1), f},
+		"escaping read":       {strings.Replace(r, `"docs/diagrams"`, `"../docs"`, 1), f},
+		"unclean read":        {strings.Replace(r, `"docs/diagrams"`, `"docs//diagrams"`, 1), f},
+		"backslash read":      {strings.Replace(r, `"docs/diagrams"`, `"docs\\\\diagrams"`, 1), f},
+		"root read as file":   {strings.Replace(r, `"docs/data.json"`, `"."`, 1), f},
+		"root package":        {strings.Replace(r, `"internal/top"`, `"."`, 1), f},
+		"parent listing":      {strings.Replace(r, `"docs/diagrams"`, `".."`, 1), f},
+		"not a feature path":  {r, strings.Replace(f, `"features/vcs/lab.feature"`, `"features/vcs/lab.txt"`, 1)},
+		"not a suite name":    {r, strings.Replace(f, `"local-machine/policy-workflows": {`, `"Local-machine/policy-workflows": {`, 1)},
+		"a bare suite name":   {r, strings.Replace(f, `"local-machine/policy-workflows": {`, `"policy-workflows": {`, 1)},
+		"a nested suite name": {r, strings.Replace(f, `"local-machine/policy-workflows": {`, `"local-machine/policy-workflows/x": {`, 1)},
+		"short suite commit":  {r, strings.Replace(f, `"local-machine/policy-workflows": {`, `"local-machine/policy-workflows": {"commit": "abc",`, 1)},
 		"short entry commit": {r, strings.Replace(f, `"`+commit+`",
       "paths"`, `"abc",
       "paths"`, 1)},

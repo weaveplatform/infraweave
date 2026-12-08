@@ -6,17 +6,18 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
-// partitions are the acceptance partitions of test/lab/suites. The suite
-// files are embedded and test/lab/suite's tests decode every one, so a
+// partitions are the acceptance partitions of
+// test/lab/hosting-environments. The capability profile files are embedded
+// and test/lab/capabilityprofile's tests decode every one, so a
 // failure here is a broken build, and the run stops rather than placing
 // scenarios by a guess.
 //
 // ref: decision 0016
-func partitions() *suite.Partitions {
-	c, err := suite.Load()
+func partitions() *capabilityprofile.Partitions {
+	c, err := capabilityprofile.Load()
 	if err != nil {
 		panic(fmt.Sprintf("acceptance partitions: %v", err))
 	}
@@ -30,7 +31,7 @@ func Exempt(tag string) bool { return partitions().IsExempt(tag) }
 var ErrUnknownPartition = errors.New("unknown acceptance partition")
 
 // ErrUnlistedTag is returned for a scenario tag no partition lists.
-var ErrUnlistedTag = suite.ErrUnlistedTag
+var ErrUnlistedTag = capabilityprofile.ErrUnlistedTag
 
 // Place returns the partition a scenario with tags runs in, or
 // ErrUnlistedTag naming the first tag no partition lists.

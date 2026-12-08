@@ -75,6 +75,7 @@
 //
 // cobra for the command, whose settings infraweave-lab loads; the
 // subpackages graph, maps and repo for go list, the maps and git;
-// test/lab/suite for the suites and partitions; the gherkin parser and
-// Cucumber tag expressions to place scenarios and match suites' tags.
+// test/lab/capabilityprofile for the capability profiles and partitions;
+// the gherkin parser and Cucumber tag expressions to place scenarios and
+// match capability profiles' tags.
 package plan

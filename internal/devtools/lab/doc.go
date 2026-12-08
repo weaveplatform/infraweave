@@ -1,28 +1,34 @@
 // Package lab is infraweave-lab, the developer command that reads the lab's
-// suites and runs them. Its suites and the
-// acceptance partitions come from test/lab/suite, the definition the
-// acceptance harness places scenarios by, so the two never disagree.
+// capability profiles and runs them. Its capability profiles and the
+// acceptance partitions come from test/lab/capabilityprofile, the
+// definition the acceptance harness places scenarios by, so the two never
+// disagree.
 //
 // The commands:
-//   - suite list prints every suite with its target, platform, partition,
-//     tags and clouds;
-//   - suite show <suite> prints one suite's definition as YAML, with its
-//     partition's selecting tags, its platform cloud and its file's digest;
+//   - capability-profile list prints every capability profile, or one
+//     hosting environment's, with its target, platform, gherkin placement,
+//     tag expression and worker pool clouds;
+//   - capability-profile show --hosting-environment <hosting-environment>
+//     --capability-profile <capability-profile> prints one definition as
+//     YAML, with its placement's selecting tags and its file's digest;
 //   - matrix prints the acceptance CI matrix as compact JSON, every pull
 //     request partition, with the native shard first under --fips, and
 //     only what a plan selects under --plan, each partition listing its
 //     selected features;
 //   - plan prints the features, suites, images, FIPS shards and Go jobs
 //     a change selects (the subpackage plan);
-//   - run <suite> runs a suite on its platform, or on --platform, and is
-//     what make accept and make accept-native call: a suite on platform
-//     containers through TestAccFeatures, any other through
-//     TestE2EFeatures against its platform's deployment, and native, of
-//     kind packages, over every package on Go's test cache; --plan keeps
+//   - run --hosting-environment <hosting-environment> --capability-profile
+//     <capability-profile> runs a capability profile on its platform, or
+//     on --platform, and is what make accept and make accept-go-packages
+//     call: a capability profile on platform containers through
+//     TestAccFeatures, narrowed to one pull request partition by
+//     --parallel-job-partition, any other through TestE2EFeatures against
+//     its platform's deployment, and go-acceptance-packages, which runs
+//     go-packages, over every package on Go's test cache; --plan keeps
 //     what a plan selects, --features runs exactly the listed feature
 //     files, --tags narrows the scenarios, --record-features writes the
 //     run's feature map, features.json, into the run directory, per
-//     feature on containers and per suite elsewhere (the subpackage
+//     feature on containers and per capability profile elsewhere (the subpackage
 //     featuremap), and --fips and --stress set what the
 //     Makefile sets (the subpackage scenario);
 //   - maps features -o features.json [--base <directory>] <fragment>...
@@ -44,7 +50,8 @@
 //     selection miss, with the paths changed since its last pass, and
 //     misses rerun lists the reruns the base needs (the subpackage
 //     misses);
-//   - up <suite> provisions the suite's platform, or --platform's, into a
+//   - up --hosting-environment <hosting-environment> --capability-profile
+//     <capability-profile> provisions its platform, or --platform's, into a
 //     new or empty --directory and writes its deployment manifest,
 //     removing what it applied when it fails; down --directory removes
 //     that deployment and verifies its absence, and verifies it again
@@ -55,7 +62,7 @@
 //     cluster control the acceptance suite attaches with; down and verify
 //     use the platform the manifest names as having deployed it;
 //   - controls prints its help; controls kubernetes provisions two
-//     owners' deployments of the kubernetes suite on platform kubecluster
+//     owners' deployments of kubernetes-worker-execution on platform kubecluster
 //     into a new or empty --directory and proves its ownership and
 //     readiness failure controls, destroying both on every exit path and
 //     writing controls.json (the subpackage kubecluster);
@@ -104,8 +111,10 @@
 // the flags of tunnel, app, tls, password, maps, misses, bootstrap,
 // fips-gate, changed, baseline, gocache and issue sit under their command's
 // name, so tunnel url's --session-directory is tunnel.session-directory.
-// up, down, verify and controls kubernetes share run's section: their
-// --directory and --platform are run.directory and run.platform, and the
+// up, down, verify, controls kubernetes and capability-profile share run's
+// section: their --hosting-environment, --capability-profile, --directory
+// and --platform are run.hosting-environment, run.capability-profile,
+// run.directory and run.platform, and the
 // dockerservices and kubecluster platforms' --root, --terraform and
 // --docker, which all five take, are run.root, run.terraform and
 // run.docker.
@@ -128,14 +137,15 @@
 //
 // # Input and output
 //
-// The commands read the embedded suite files and print to standard output;
+// The commands read the embedded capability profile files and print to standard output;
 // errors and run's progress lines go to standard error, prefixed
 // infraweave-lab:. --config names a YAML file to read; matrix reads the
-// plan file --plan names. suite and matrix write nothing; plan runs git, go and gh, and reaches the network to
+// plan file --plan names. capability-profile and matrix write nothing; plan runs git, go and gh, and reaches the network to
 // fetch the selection maps. run runs git and go from the repository
 // holding the working directory, writes coverage to cover/accept or
 // cover/native, or below the run directory, and the log and result.json
-// to the run directory, by default test/acceptance/out/lab/<suite>; on a
+// to the run directory, by default
+// test/acceptance/out/lab/<hosting-environment>/<capability-profile>; on a
 // platform that provisions, run, up, down, verify and controls kubernetes run
 // Terraform and Docker, and kubectl after a cluster's failure, and write
 // the platform's records to that directory; progress reads trace
@@ -150,7 +160,8 @@
 // # Dependencies
 //
 // cobra and viper for the command line and its settings, yaml.v3 to print
-// a suite, test/lab/suite for the suites and partitions, the subpackages
+// a capability profile, test/lab/capabilityprofile for the capability
+// profiles and partitions, the subpackages
 // app (over test/lab/githubapp), baseline, bootstrap, changed, command,
 // containers, deployed, dockerservices, drift, evidence, featuremap,
 // fipsgate, gocache, issue, journal, kube, kubecluster, misses, mtimes,

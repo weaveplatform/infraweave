@@ -18,7 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/graph"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/repo"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
 // DefaultMaxAge is how much older than the head commit the newest maps
@@ -58,14 +58,14 @@ type Checker struct {
 	// Catalog returns the suites and partitions, which tell the features
 	// a pull request partition's run records and the suites that record
 	// their own entry.
-	Catalog func() (*suite.Catalog, error)
+	Catalog func() (*capabilityprofile.Catalog, error)
 	// Dir is a directory in the repository.
 	Dir string
 }
 
 // Default runs git, gh and go from PATH in the working directory.
 func Default() Checker {
-	return Checker{Git: repo.Command, GH: selection.Command, Tested: TestedDirs, Catalog: suite.Load, Dir: "."}
+	return Checker{Git: repo.Command, GH: selection.Command, Tested: TestedDirs, Catalog: capabilityprofile.Load, Dir: "."}
 }
 
 // TestedDirs lists the module at root and returns the directories of its

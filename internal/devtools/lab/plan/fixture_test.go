@@ -12,11 +12,11 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/graph"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/repo"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-type suiteCatalog = suite.Catalog
+type suiteCatalog = capabilityprofile.Catalog
 
 // module is the fixture module's import path.
 const module = "example.com/fixture/"
@@ -77,9 +77,9 @@ func edit(t *testing.T, dir, name string) {
 	write(t, dir, name, string(raw)+line)
 }
 
-func catalog(t *testing.T) (*suite.Catalog, error) {
+func catalog(t *testing.T) (*capabilityprofile.Catalog, error) {
 	t.Helper()
-	return suite.Parse(repofiles.FS(t, "internal/devtools/lab/plan/testdata/suites"))
+	return capabilityprofile.Parse(repofiles.FS(t, "internal/devtools/lab/plan/testdata/hosting-environments"))
 }
 
 // noGH fails every gh call, as gh does without a login.
@@ -88,7 +88,7 @@ func noGH(string) selection.GH {
 }
 
 func planner(t *testing.T, dir string) Planner {
-	return Planner{Git: repo.Command, Go: graph.Go, GH: noGH, Catalog: func() (*suite.Catalog, error) { return catalog(t) }, Dir: dir}
+	return Planner{Git: repo.Command, Go: graph.Go, GH: noGH, Catalog: func() (*capabilityprofile.Catalog, error) { return catalog(t) }, Dir: dir}
 }
 
 func fixtureMaps(t *testing.T) string {

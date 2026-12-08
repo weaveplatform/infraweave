@@ -44,7 +44,7 @@ func raw(s string) json.RawMessage { return json.RawMessage(s) }
 func cloudJournal(t *testing.T, dir string) {
 	t.Helper()
 	d := &journal.Deployment{
-		Schema: journal.Schema, Kind: journal.KindManagedCloudWorkers, Owner: owner, Suite: "workers-aws",
+		Schema: journal.Schema, Kind: journal.KindManagedCloudWorkers, Owner: owner, Suite: "aws/cross-cloud-workers",
 		Terraform: "terraform", DefinitionSHA256: strings.Repeat("ab", 32), Parallelism: 3, CleanupSeconds: 3600,
 		ExpiresAt: time.Date(2026, 12, 2, 12, 0, 0, 999, time.FixedZone("x", 0)), Platform: "aws",
 		Clouds: map[string]*journal.Cloud{},
@@ -80,7 +80,7 @@ func cloudJournal(t *testing.T, dir string) {
 
 func localJournal(t *testing.T, dir string) {
 	t.Helper()
-	if err := journal.Write(dir, &journal.Deployment{Schema: 1, Owner: owner, Suite: "policies", Terraform: "terraform"}); err != nil {
+	if err := journal.Write(dir, &journal.Deployment{Schema: 1, Owner: owner, Suite: "local-machine/policy-workflows", Terraform: "terraform"}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -243,8 +243,8 @@ func TestUnitOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"owner":"` + owner + `","suite":"workers-aws","expires_at":"2026-12-02T12:00:00Z","labels":{` +
-		`"io.infraweave.lab.managed-by":"terraform","io.infraweave.lab.owner":"` + owner + `","io.infraweave.lab.suite":"workers-aws"}}`
+	want := `{"owner":"` + owner + `","suite":"aws/cross-cloud-workers","expires_at":"2026-12-02T12:00:00Z","labels":{` +
+		`"io.infraweave.lab.managed-by":"terraform","io.infraweave.lab.owner":"` + owner + `","io.infraweave.lab.suite":"aws/cross-cloud-workers"}}`
 	if string(got) != want {
 		t.Errorf("ownership %s; want %s", got, want)
 	}
@@ -264,7 +264,7 @@ func TestUnitRecords(t *testing.T) {
 	}
 	cleanupRaw := json.RawMessage(`{"passed": true}`)
 	result := journal.Result{
-		Suite: "policies", Revision: "abc", Passed: true, TerraformVersion: "1.17.2",
+		Suite: "local-machine/policy-workflows", Revision: "abc", Passed: true, TerraformVersion: "1.17.2",
 		Run: &journal.Run{
 			Features: "features", Tags: "@policies", FIPS: true,
 			Images: map[string]string{"postgres_image": "p@sha256:00"}, OPA: "v1.0.0",
@@ -298,7 +298,7 @@ func TestUnitRecords(t *testing.T) {
 }
 `,
 		journal.ResultFile: `{
-  "suite": "policies",
+  "suite": "local-machine/policy-workflows",
   "revision": "abc",
   "dirty": false,
   "passed": true,

@@ -26,7 +26,8 @@ come from the same immutable pins as ordinary acceptance. These suites use the
 runner's Docker and create no cloud resources.
 
 ```sh
-GOWORK=off go run ./tools/infraweave-lab run policies --fips --directory /private/tmp/new-policies
+GOWORK=off go run ./tools/infraweave-lab run --hosting-environment local-machine --capability-profile policy-workflows \
+  --fips --directory /private/tmp/new-policies
 ```
 
 The directory must be new or empty. Each deployment gets a unique owner,
@@ -101,15 +102,15 @@ writes it with `Write`; its schema is 2:
 | `platform` | provider, public URL, `caFile`, the certificate authority the URL is verified against beside the system roots, organization, account, and `keyFiles`, each tenant's private API key file | managed cloud suites |
 
 Decoding is strict: an unknown key in any section, another schema, an owner
-outside `iw-lab-*`, a suite the catalog in `test/lab/suites` does not define,
+outside `iw-lab-*`, a suite ID no capability profile in `test/lab/hosting-environments` defines,
 or a section missing from or added to what the suite's platform deploys fails
 the first scenario with a message naming the section. Secrets appear only as
 paths to owner-only files. The shared fixtures in `test/lab/deployment/testdata/` are
 the shape these writers' tests produce for a services, Kubernetes, VCS and
 managed cloud run, and the Go tests decode them, so neither side changes alone.
 
-`.github/workflows/vcs-lab.yml` runs `infraweave-lab run vcs --provider
-<provider>` once for each provider: the `vcs` platform applies the
+`.github/workflows/vcs-lab.yml` runs `infraweave-lab run --hosting-environment local-machine --capability-profile
+vcs-provider-integration --version-control-provider <provider>` once for each provider: the `vcs` platform applies the
 provider's repository and hook root and runs each source, webhook and
 feedback feature on a new deployment. The protected `vcs-lab` environment,
 its main-only rule and a stable concurrency key keep two runs from sharing
@@ -130,7 +131,8 @@ components and kubeconfig behavior; the digest is the executed pin, not a
 floating latest tag.
 
 ```sh
-GOWORK=off go run ./tools/infraweave-lab run kubernetes --fips --directory /private/tmp/new-kubernetes
+GOWORK=off go run ./tools/infraweave-lab run --hosting-environment local-machine --capability-profile kubernetes-worker-execution \
+  --fips --directory /private/tmp/new-kubernetes
 ```
 
 The private manifest includes the cluster container ID, exact HTTPS loopback

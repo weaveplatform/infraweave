@@ -1,0 +1,6 @@
+target: process
+provisionedTestInfrastructure: dockerservices
+terraformRoots:
+  - test/terraform/dockerservices
+gherkinTagExpression: "@policies"
+gherkinFeaturePath: features

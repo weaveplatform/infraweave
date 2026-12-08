@@ -66,7 +66,7 @@ func (s *Server) build(ctx context.Context, r platform.Run, dir string) (string,
 	var log bytes.Buffer
 	if err := command.Run(ctx, s.Runner, command.Spec{
 		Path: s.Go, Dir: s.Root, Env: env, Stdout: &log, Stderr: &log, Bound: goBuildBound,
-		Label: "covered server build", Progress: r.Progress, Where: r.Suite.Name,
+		Label: "covered server build", Progress: r.Progress, Where: r.Suite.ID(),
 		Args: []string{
 			"build", "-trimpath", "-cover", "-covermode=atomic", "-coverpkg=" + Module + "/...",
 			"-o", binary, "./cmd/infraweave",

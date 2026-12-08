@@ -43,9 +43,10 @@ with its image-pulling add-ons off. Nothing is optional.
 ## Entry point
 
 ```sh
-infraweave-lab run policies --platform dockerservices --fips --directory <new dir>
-infraweave-lab run kubernetes --platform kubecluster --fips --directory <new dir>
-infraweave-lab up policies --directory <new dir>   # provision and write acceptance.json
+infraweave-lab run --hosting-environment local-machine --capability-profile policy-workflows --platform dockerservices --fips --directory <new dir>
+infraweave-lab run --hosting-environment local-machine --capability-profile kubernetes-worker-execution --platform kubecluster --fips --directory <new dir>
+# provision and write acceptance.json
+infraweave-lab up --hosting-environment local-machine --capability-profile policy-workflows --directory <new dir>
 infraweave-lab down --directory <dir>              # destroy and read back; safe to repeat
 infraweave-lab verify --directory <dir>    # readiness, state ownership and owned resources, without provisioning
 infraweave-lab controls kubernetes --directory <new dir>   # the cluster's failure controls on two owners

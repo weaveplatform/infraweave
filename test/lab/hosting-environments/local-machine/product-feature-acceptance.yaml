@@ -1,0 +1,7 @@
+# The pull request's parallel job partitions of partitions.yaml: a run
+# selects one with --parallel-job-partition, as each pull request job does,
+# or runs every one's gherkin feature scenarios in one go test.
+target: process
+provisionedTestInfrastructure: containers
+gherkinPlacement: parallel-job-partitions
+gherkinFeaturePath: features

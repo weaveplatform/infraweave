@@ -40,9 +40,6 @@ vocabulary (`internal/devtools/docscheck/vocabulary.go`).
 
 | Today | Target | Renamed by |
 |---|---|---|
-| `test/lab/suites/<suite>.yaml`, `infraweave-lab run <suite>`, `suite list`, `suite show` | `test/lab/hosting-environments/<hosting-environment>/<capability-profile>.yaml`, `run --hosting-environment … --capability-profile …`, `capability-profile list`, `capability-profile show` | TAXONOMY-03 (#1176) |
-| suites `core`, `identity`, `integrations`, `run-credentials`, `runs`, `terraform`, `terraform-plans`, `terraform-vcs` | `local-machine/product-feature-acceptance` with `--parallel-job-partition` | TAXONOMY-03 (#1176) |
-| suites `native`, `policies`, `kubernetes`, `deployed`, `scim-compliance`, `vcs`, `workers-<cloud>` | `go-acceptance-packages`, `policy-workflows`, `kubernetes-worker-execution`, `deployed-server-journeys`, `scim-protocol-compliance`, `vcs-provider-integration`, `<cloud>/cross-cloud-workers` | TAXONOMY-03 (#1176) |
 | platforms `containers`, `dockerservices`, `kubecluster`, `vcs`, `aws`/`azure`/`gcp`; flag `--platform` | `local-testcontainers`, `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`, `managed-cloud-platform`; `--provisioned-test-infrastructure` | TAXONOMY-05a (#1177), -05b |
 | `test/terraform/dockerservices`, `test/terraform/vcs/<dir>` | `test/terraform/local-docker-services`, `test/terraform/hosted-vcs-providers/<provider>` | TAXONOMY-06 (#1179) |
 | tags `@vcs-lab`, `@kubernetes-lab`, `@scim-compliance`, `@lab:<provider>`, `@policies`; `partitions.yaml`; provider `bitbucket-dc` | `@vcs-provider-integration`, `@kubernetes-worker-execution`, `@scim-protocol-compliance`, `@version-control-provider:<provider>`, `@policy-workflows`; `gherkin-placement.yaml`; `bitbucket-data-center` | TAXONOMY-07 (#1180) |
@@ -107,13 +104,13 @@ maps the entry points below to the target names.
 | Hosting environment | Platform capability profile | Provisioned test infrastructure | Run trigger cadence | Page | Entry point |
 |---|---|---|---|---|---|
 | (none) | Go unit tests through `make test` | none | pull-request | [unit.md](unit.md) | `make test` |
-| local-machine | `go-acceptance-packages` | local-testcontainers | pull-request | [acceptance-process.md](acceptance-process.md) | `infraweave-lab run native` |
-| local-machine | `product-feature-acceptance` (parallel job partitions `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials`, `runs`, `integrations`, `identity`, `core`) | local-testcontainers | pull-request | [acceptance-process.md](acceptance-process.md) | `infraweave-lab run <parallel-job-partition>` |
-| local-machine | `policy-workflows` | local-docker-services | pull-request | [local-platforms.md](local-platforms.md) | `infraweave-lab run policies` |
-| local-machine | `kubernetes-worker-execution` | local-k3s-cluster | pull-request | [local-platforms.md](local-platforms.md) | `infraweave-lab run kubernetes` |
-| local-machine | `deployed-server-journeys` | local-docker-services and the pull request's `-cover` server image | pull-request | [deployed-target.md](deployed-target.md) | `infraweave-lab run deployed` |
-| local-machine | `scim-protocol-compliance` | local-testcontainers | pull-request | – | `infraweave-lab run scim-compliance` |
-| local-machine | `vcs-provider-integration` (five version control providers; `bitbucket-data-center` optional) | hosted-vcs-providers | nightly-if-changed | [vcs-providers.md](vcs-providers.md) | `infraweave-lab run vcs --provider <provider>` |
+| local-machine | `go-acceptance-packages` | local-testcontainers | pull-request | [acceptance-process.md](acceptance-process.md) | `infraweave-lab run --hosting-environment local-machine --capability-profile go-acceptance-packages` |
+| local-machine | `product-feature-acceptance` (parallel job partitions `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials`, `runs`, `integrations`, `identity`, `core`) | local-testcontainers | pull-request | [acceptance-process.md](acceptance-process.md) | `infraweave-lab run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition <parallel-job-partition>` |
+| local-machine | `policy-workflows` | local-docker-services | pull-request | [local-platforms.md](local-platforms.md) | `infraweave-lab run --hosting-environment local-machine --capability-profile policy-workflows` |
+| local-machine | `kubernetes-worker-execution` | local-k3s-cluster | pull-request | [local-platforms.md](local-platforms.md) | `infraweave-lab run --hosting-environment local-machine --capability-profile kubernetes-worker-execution` |
+| local-machine | `deployed-server-journeys` | local-docker-services and the pull request's `-cover` server image | pull-request | [deployed-target.md](deployed-target.md) | `infraweave-lab run --hosting-environment local-machine --capability-profile deployed-server-journeys` |
+| local-machine | `scim-protocol-compliance` | local-testcontainers | pull-request | – | `infraweave-lab run --hosting-environment local-machine --capability-profile scim-protocol-compliance` |
+| local-machine | `vcs-provider-integration` (five version control providers; `bitbucket-data-center` optional) | hosted-vcs-providers | nightly-if-changed | [vcs-providers.md](vcs-providers.md) | `infraweave-lab run --hosting-environment local-machine --capability-profile vcs-provider-integration --version-control-provider <provider>` |
 | aws, azure, gcp | `object-storage-drivers` | bootstrapped-cloud-resources | weekly-if-changed | [objectstore-kek-cloud.md](objectstore-kek-cloud.md) | none: `objectstore-cloud.yml` runs `go test -run '^TestAcc…Cloud$'` per driver package |
 | aws, azure, gcp | `key-encryption-keys` | bootstrapped-cloud-resources | weekly-if-changed | [objectstore-kek-cloud.md](objectstore-kek-cloud.md) | none |
 | aws, azure, gcp | `deployed-server-journeys` | managed-cloud-platform | weekly-if-changed | [managed-cloud-platform.md](managed-cloud-platform.md) | no runnable entry point |
@@ -218,8 +215,8 @@ runs the same command locally.
   diagrams. A path nothing reads selects nothing.
 - **Everything.** The plan selects everything when any of these change or
   are missing: `go.mod` or `go.sum`, the `Makefile`, `.github/workflows/`,
-  `.golangci.yml`, `.testcoverage.yml`, the suite files in
-  `test/lab/suites`, the selector itself (`internal/devtools/lab/plan`,
+  `.golangci.yml`, `.testcoverage.yml`, the capability profile files in
+  `test/lab/hosting-environments`, the selector itself (`internal/devtools/lab/plan`,
   `tools/infraweave-lab`), or the selection maps. Anything the plan
   cannot attribute also selects everything: a base or head that does not
   resolve, a `go list` failure, a feature it cannot parse or place.
@@ -410,7 +407,7 @@ unchanged ones. `make accept` runs the plan for the working tree against
 `native`. `ALL=1` runs everything with the cache off and
 tests in random order (`-count=1 -shuffle=on`), and `make gate` always
 does; these local full runs are the only ones that shuffle.
-`make accept PARTITION=<name>` runs one partition in full.
+`make accept PARALLEL_JOB_PARTITION=<name>` runs one partition in full.
 
 ## Glossary
 

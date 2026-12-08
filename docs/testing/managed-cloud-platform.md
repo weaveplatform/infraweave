@@ -99,9 +99,9 @@ capacity 4 and 16 vCPUs of headroom per cloud.
 ## Entry point
 
 ```sh
-infraweave-lab run workers-aws --fips
-infraweave-lab run workers-azure --fips
-infraweave-lab run workers-gcp --fips
+infraweave-lab run --hosting-environment aws --capability-profile cross-cloud-workers --fips
+infraweave-lab run --hosting-environment azure --capability-profile cross-cloud-workers --fips
+infraweave-lab run --hosting-environment gcp --capability-profile cross-cloud-workers --fips
 ```
 
 Preflight checks, in every cloud, the committed roots and lock files,

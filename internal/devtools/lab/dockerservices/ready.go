@@ -63,7 +63,7 @@ func (p *Platform) ready(ctx context.Context, r platform.Run, s Services) error 
 		return fmt.Errorf("gitea bootstrap: %w", err)
 	}
 	if r.Progress != nil {
-		r.Progress.Line(r.Suite.Name, "services ready")
+		r.Progress.Line(r.Suite.ID(), "services ready")
 	}
 	return nil
 }

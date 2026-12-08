@@ -1,0 +1,388 @@
+package capabilityprofile
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+// HostingEnvironments are the directories of test/lab/hosting-environments,
+// each the platform hosting environment of the capability profiles it holds.
+var HostingEnvironments = []string{HostingEnvironmentLocalMachine, "aws", "azure", "gcp"}
+
+// HostingEnvironmentLocalMachine is the hosting environment of every
+// capability profile that runs on the developer's machine or the CI runner.
+const HostingEnvironmentLocalMachine = "local-machine"
+
+// Target is what a definition's gherkin feature scenarios run against.
+type Target string
+
+const (
+	// TargetProcess runs infraweave as subprocesses of the acceptance
+	// harness, built from the checkout.
+	TargetProcess Target = "process"
+	// TargetDeployed runs the @target:deployed features against a platform
+	// the run deploys.
+	TargetDeployed Target = "deployed"
+)
+
+// Runs is what a definition runs.
+type Runs string
+
+const (
+	// RunsGherkinFeatures runs gherkin feature scenarios through the
+	// acceptance harness.
+	RunsGherkinFeatures Runs = ""
+	// RunsGoPackages runs the TestAcc tests beside the code: every one but
+	// TestAccFeatures, which runs the features.
+	RunsGoPackages Runs = "go-packages"
+)
+
+// AllRuns are the values a definition's runs may take.
+var AllRuns = []Runs{RunsGherkinFeatures, RunsGoPackages}
+
+// PlacementParallelJobPartitions places a definition's gherkin feature
+// scenarios in the pull request's parallel job partitions: a run selects
+// one with --parallel-job-partition, or runs them all.
+const PlacementParallelJobPartitions = "parallel-job-partitions"
+
+// WorkerPoolClouds are the clouds whose worker pools a managed cloud
+// definition attaches, in the order the run provisions them.
+var WorkerPoolClouds = []string{"aws", "azure", "gcp"}
+
+// Platform is where a suite's scenarios run: what infraweave-lab provisions
+// before the scenarios start, and so whether a pull request may run the
+// suite at all.
+type Platform string
+
+const (
+	// PlatformContainers runs on the runner's Docker through
+	// testcontainers, and provisions nothing beforehand.
+	PlatformContainers Platform = "containers"
+	// PlatformDockerServices applies Terraform-owned services on the
+	// runner's Docker.
+	PlatformDockerServices Platform = "dockerservices"
+	// PlatformKubeCluster adds a k3s cluster on the runner's Docker to the
+	// Docker services.
+	PlatformKubeCluster Platform = "kubecluster"
+	// PlatformVCS reaches repositories on the hosted VCS providers.
+	PlatformVCS Platform = "vcs"
+	// PlatformAWS, PlatformAzure and PlatformGCP host the platform on the
+	// cloud they name, with worker pools on every cloud attached to it.
+	PlatformAWS   Platform = "aws"
+	PlatformAzure Platform = "azure"
+	PlatformGCP   Platform = "gcp"
+)
+
+// Platforms are the platforms a suite file may name.
+var Platforms = []Platform{
+	PlatformContainers, PlatformDockerServices, PlatformKubeCluster, PlatformVCS,
+	PlatformAWS, PlatformAzure, PlatformGCP,
+}
+
+// RunnerLocal reports whether the platform runs entirely on the CI runner.
+// Only such a suite may run on a pull request; every other one needs
+// outside infrastructure and runs on its own cadence.
+func (p Platform) RunnerLocal() bool {
+	return p == PlatformContainers || p == PlatformDockerServices || p == PlatformKubeCluster
+}
+
+// Definition is one capability profile file,
+// test/lab/hosting-environments/<hosting-environment>/<name>.yaml: what
+// infraweave-lab run --hosting-environment <hosting-environment>
+// --capability-profile <name> runs.
+type Definition struct {
+	// HostingEnvironment is the file's directory.
+	HostingEnvironment string `yaml:"-"`
+	// Name is the file's base name without .yaml.
+	Name string `yaml:"-"`
+	// Runs is what the definition runs: empty runs gherkin feature
+	// scenarios through the acceptance harness, go-packages the TestAcc
+	// tests beside the code. A definition that runs go-packages names its
+	// provisioned test infrastructure alone.
+	Runs Runs `yaml:"runs,omitempty"`
+	// Target is what the gherkin feature scenarios run against.
+	Target Target `yaml:"target,omitempty"`
+	// GherkinPlacement is the reserved group of partitions.yaml whose
+	// scenarios the definition runs, or PlacementParallelJobPartitions for
+	// the pull request's parallel job partitions; empty runs every scenario
+	// outside the reserved groups.
+	GherkinPlacement string `yaml:"gherkinPlacement,omitempty"`
+	// GherkinTagExpression is a Cucumber tag expression that narrows the
+	// placement.
+	GherkinTagExpression string `yaml:"gherkinTagExpression,omitempty"`
+	// GherkinFeaturePath is the feature directory or file, relative to
+	// test/acceptance.
+	GherkinFeaturePath string `yaml:"gherkinFeaturePath,omitempty"`
+	// Platform is the provisioned test infrastructure the run stands up.
+	Platform Platform `yaml:"provisionedTestInfrastructure"`
+	// TerraformRoots are the Terraform root directories, relative to the
+	// repository, that the run applies; a change under one selects the
+	// definition.
+	TerraformRoots []string `yaml:"terraformRoots,omitempty"`
+	// WorkerPoolClouds and Bounds are set together, by a managed cloud
+	// definition only, whose worker pool clouds are every cloud: each one's
+	// pools attach to the platform, whichever cloud hosts it.
+	WorkerPoolClouds []string `yaml:"workerPoolClouds,omitempty"`
+	Bounds           *Bounds  `yaml:"bounds,omitempty"`
+	// OptionalVersionControlProviders names the providers whose missing
+	// prerequisites skip their run, reported as skipped; every other
+	// provider is required. A provider is named as its @lab: tag's suffix,
+	// such as bitbucket-dc.
+	OptionalVersionControlProviders []string `yaml:"optionalVersionControlProviders,omitempty"`
+	// Digest is the SHA-256 of the file, which a deployment journal records.
+	Digest string `yaml:"-"`
+}
+
+// ID is the definition's catalogue key, <hosting-environment>/<name>, or
+// the name alone when no hosting environment is set. It holds a slash, so
+// an artifact, directory or cloud label name is built from
+// HostingEnvironment and Name apart.
+func (d Definition) ID() string {
+	if d.HostingEnvironment == "" {
+		return d.Name
+	}
+	return d.HostingEnvironment + "/" + d.Name
+}
+
+// SplitID returns the hosting environment and name of id, as ID joins
+// them: an ID without a slash is a name alone.
+func SplitID(id string) (hostingEnvironment, name string) {
+	if h, n, ok := strings.Cut(id, "/"); ok {
+		return h, n
+	}
+	return "", id
+}
+
+// Bounds are the resource, cost and time limits of a managed cloud
+// definition.
+type Bounds struct {
+	Parallelism      int `yaml:"parallelism"`
+	TTLMinutes       int `yaml:"ttlMinutes"`
+	VCPUs            int `yaml:"vcpus"`
+	PoolCapacity     int `yaml:"poolCapacity"`
+	ProvisionSeconds int `yaml:"provisionSeconds"`
+	ReadinessSeconds int `yaml:"readinessSeconds"`
+	CleanupSeconds   int `yaml:"cleanupSeconds"`
+}
+
+// Limit is the inclusive range a definition may request for one bound.
+type Limit struct {
+	Bound    string
+	Low      int
+	High     int
+	selected func(*Bounds) int
+}
+
+// Limits cap what a reviewer approves before billable provisioning.
+var Limits = []Limit{
+	{"parallelism", 1, 3, func(b *Bounds) int { return b.Parallelism }},
+	{"ttlMinutes", 30, 720, func(b *Bounds) int { return b.TTLMinutes }},
+	{"vcpus", 2, 64, func(b *Bounds) int { return b.VCPUs }},
+	{"poolCapacity", 1, 4, func(b *Bounds) int { return b.PoolCapacity }},
+	{"provisionSeconds", 60, 5400, func(b *Bounds) int { return b.ProvisionSeconds }},
+	{"readinessSeconds", 5, 1800, func(b *Bounds) int { return b.ReadinessSeconds }},
+	{"cleanupSeconds", 60, 5400, func(b *Bounds) int { return b.CleanupSeconds }},
+}
+
+// ErrInvalidDefinition is returned for a capability profile file that
+// breaks its schema.
+var ErrInvalidDefinition = errors.New("invalid capability profile")
+
+var (
+	definitionName = regexp.MustCompile(`^[a-z0-9-]+$`)
+	providerName   = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+)
+
+// decodeStrict decodes the single YAML document in raw into out, refusing
+// unknown keys, an empty file and a second document.
+func decodeStrict(raw []byte, out any) error {
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	dec.KnownFields(true)
+	if err := dec.Decode(out); err != nil {
+		if errors.Is(err, io.EOF) {
+			return fmt.Errorf("%w: the file is empty", ErrInvalidDefinition)
+		}
+		return fmt.Errorf("%w: %w", ErrInvalidDefinition, err)
+	}
+	var extra any
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		return fmt.Errorf("%w: the file holds more than one document", ErrInvalidDefinition)
+	}
+	return nil
+}
+
+// parseDefinition decodes and validates the capability profile file
+// <hostingEnvironment>/<name>.yaml holding raw against the partitions of
+// partitions.yaml.
+func parseDefinition(hostingEnvironment, name string, raw []byte, p *Partitions) (Definition, error) {
+	d := Definition{HostingEnvironment: hostingEnvironment, Name: name}
+	if !definitionName.MatchString(name) {
+		return d, fmt.Errorf("%w: name %q is not lowercase letters, digits and dashes", ErrInvalidDefinition, name)
+	}
+	if err := decodeStrict(raw, &d); err != nil {
+		return d, fmt.Errorf("%s: %w", d.ID(), err)
+	}
+	d.HostingEnvironment, d.Name = hostingEnvironment, name
+	sum := sha256.Sum256(raw)
+	d.Digest = hex.EncodeToString(sum[:])
+	if err := d.validate(p); err != nil {
+		return d, fmt.Errorf("%s: %w", d.ID(), err)
+	}
+	return d, nil
+}
+
+func (d Definition) validate(p *Partitions) error {
+	if !slices.Contains(AllRuns, d.Runs) {
+		return fmt.Errorf("%w: runs %q is neither empty nor %s", ErrInvalidDefinition, d.Runs, RunsGoPackages)
+	}
+	if err := d.validateHostingEnvironment(); err != nil {
+		return err
+	}
+	if d.Runs == RunsGoPackages {
+		return d.validatePackages()
+	}
+	if d.Target != TargetProcess && d.Target != TargetDeployed {
+		return fmt.Errorf("%w: target %q is neither %s nor %s", ErrInvalidDefinition, d.Target, TargetProcess, TargetDeployed)
+	}
+	if err := d.validatePlacement(p); err != nil {
+		return err
+	}
+	clean := path.Clean(d.GherkinFeaturePath)
+	if clean != d.GherkinFeaturePath || clean != "features" && !strings.HasPrefix(clean, "features/") {
+		return fmt.Errorf("%w: gherkinFeaturePath %q is not a clean path under features", ErrInvalidDefinition, d.GherkinFeaturePath)
+	}
+	if err := distinct("optional version control provider", d.OptionalVersionControlProviders, providerName); err != nil {
+		return err
+	}
+	if err := d.validateRoots(); err != nil {
+		return err
+	}
+	if err := d.validatePlatform(); err != nil {
+		return err
+	}
+	return d.validateClouds()
+}
+
+// validateHostingEnvironment holds a cloud hosting environment's
+// definitions to the provisioned test infrastructure of that cloud, and
+// keeps every cloud's infrastructure out of local-machine.
+func (d Definition) validateHostingEnvironment() error {
+	cloud := slices.Contains([]Platform{PlatformAWS, PlatformAzure, PlatformGCP}, d.Platform)
+	if d.HostingEnvironment == HostingEnvironmentLocalMachine {
+		if cloud {
+			return fmt.Errorf("%w: provisionedTestInfrastructure %s is a cloud's, not %s's", ErrInvalidDefinition, d.Platform, HostingEnvironmentLocalMachine)
+		}
+		return nil
+	}
+	if string(d.Platform) != d.HostingEnvironment {
+		return fmt.Errorf("%w: provisionedTestInfrastructure %q is not %s, its hosting environment", ErrInvalidDefinition, d.Platform, d.HostingEnvironment)
+	}
+	return nil
+}
+
+// validatePlacement holds gherkinPlacement to a reserved group of
+// partitions.yaml or the pull request's parallel job partitions; the
+// literal is refused while a partition carries its name, which would make
+// it ambiguous.
+func (d Definition) validatePlacement(p *Partitions) error {
+	switch {
+	case d.GherkinPlacement == "":
+		return nil
+	case d.GherkinPlacement == PlacementParallelJobPartitions:
+		if slices.Contains(p.Names(), PlacementParallelJobPartitions) {
+			return fmt.Errorf("%w: gherkinPlacement %s is also a partition's name", ErrInvalidDefinition, PlacementParallelJobPartitions)
+		}
+		return nil
+	case slices.ContainsFunc(p.Labs, func(q Partition) bool { return q.Name == d.GherkinPlacement }):
+		return nil
+	}
+	return fmt.Errorf("%w: gherkinPlacement %q is neither a reserved group of partitions.yaml nor %s",
+		ErrInvalidDefinition, d.GherkinPlacement, PlacementParallelJobPartitions)
+}
+
+// validatePackages holds a suite of kind packages to its platform alone:
+// the packages run on the runner's Docker, and no partition, tag, feature,
+// root or cloud selects them.
+func (s Definition) validatePackages() error {
+	if s.Platform != PlatformContainers || s.Target != "" || s.GherkinPlacement != "" || s.GherkinTagExpression != "" || s.GherkinFeaturePath != "" ||
+		len(s.TerraformRoots) > 0 || len(s.WorkerPoolClouds) > 0 || s.Bounds != nil || len(s.OptionalVersionControlProviders) > 0 {
+		return fmt.Errorf("%w: a suite of kind %s names platform %s and nothing else", ErrInvalidDefinition, RunsGoPackages, PlatformContainers)
+	}
+	return nil
+}
+
+// TerraformRootsDirectory is the directory every suite root lies under.
+const TerraformRootsDirectory = "test/terraform"
+
+// validateRoots holds each root to a distinct, clean directory under
+// TerraformRoots, so a diff path's prefix match finds it.
+func (s Definition) validateRoots() error {
+	for i, r := range s.TerraformRoots {
+		if path.Clean(r) != r || !strings.HasPrefix(r, TerraformRootsDirectory+"/") || slices.Contains(s.TerraformRoots[:i], r) {
+			return fmt.Errorf("%w: root %q is not a distinct, clean directory under %s", ErrInvalidDefinition, r, TerraformRootsDirectory)
+		}
+	}
+	return nil
+}
+
+// validatePlatform holds the platform to the clouds: a managed cloud's
+// platform runs every cloud, in the order of Clouds, so a suite proves its
+// host with pools on all three; no other platform runs any.
+func (s Definition) validatePlatform() error {
+	if !slices.Contains(Platforms, s.Platform) {
+		return fmt.Errorf("%w: platform %q is not a suite platform", ErrInvalidDefinition, s.Platform)
+	}
+	var ok bool
+	switch s.Platform {
+	case PlatformAWS, PlatformAzure, PlatformGCP:
+		ok = slices.Equal(s.WorkerPoolClouds, WorkerPoolClouds)
+	default:
+		ok = len(s.WorkerPoolClouds) == 0
+	}
+	if !ok {
+		return fmt.Errorf("%w: platform %s does not match clouds %v", ErrInvalidDefinition, s.Platform, s.WorkerPoolClouds)
+	}
+	return nil
+}
+
+// validateClouds holds a managed cloud suite's bounds to Limits; validatePlatform has already held its clouds to every cloud.
+func (s Definition) validateClouds() error {
+	if len(s.WorkerPoolClouds) == 0 {
+		if s.Bounds != nil {
+			return fmt.Errorf("%w: bounds belong to a suite with clouds", ErrInvalidDefinition)
+		}
+		return nil
+	}
+	if s.Bounds == nil {
+		return fmt.Errorf("%w: a suite with clouds declares every resource, cost and time bound", ErrInvalidDefinition)
+	}
+	for _, l := range Limits {
+		if v := l.selected(s.Bounds); v < l.Low || v > l.High {
+			return fmt.Errorf("%w: bound %s is %d, outside %d..%d", ErrInvalidDefinition, l.Bound, v, l.Low, l.High)
+		}
+	}
+	return nil
+}
+
+// distinct reports the first empty, repeated or malformed entry of values.
+func distinct(what string, values []string, pattern *regexp.Regexp) error {
+	for i, v := range values {
+		if pattern != nil && !pattern.MatchString(v) {
+			return fmt.Errorf("%w: %s %q is not lowercase letters and digits", ErrInvalidDefinition, what, v)
+		}
+		if slices.Contains(values[:i], v) {
+			return fmt.Errorf("%w: %s %q is listed twice", ErrInvalidDefinition, what, v)
+		}
+	}
+	return nil
+}

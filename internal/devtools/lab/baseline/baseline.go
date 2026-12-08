@@ -72,6 +72,13 @@ const (
 	labArtifact    = "cover-lab-"
 )
 
+// labHostingEnvironment is the hosting environment of every cover-lab-
+// artifact. An artifact name may not hold "/", so it carries the
+// capability profile's name alone, and Collect names its entry by the
+// capability profile's ID; only runner-local capability profiles upload
+// lab coverage.
+const labHostingEnvironment = "local-machine"
+
 // ErrBaseline is returned for a baseline or run coverage that cannot be
 // read, merged or written.
 var ErrBaseline = errors.New("coverage baseline")
@@ -196,7 +203,9 @@ type source struct {
 //     feature/<feature>, and the partition's test binary, at the top of the
 //     artifact, with the processes its features share is entry
 //     suite/<suite>;
-//   - every GOCOVERDIR in cover-lab-<suite> is entry suite/<suite>.
+//   - every GOCOVERDIR in cover-lab-<capability-profile> is entry
+//     suite/local-machine/<capability-profile>, the capability profile's
+//     ID.
 //
 // A feature several partitions ran is one entry. Any other artifact, and
 // a partition without per-feature coverage, is refused: its coverage
@@ -227,7 +236,7 @@ func Collect(run string) (map[string]source, error) {
 			if err != nil {
 				return nil, err
 			}
-			out[SuitePrefix+strings.TrimPrefix(name, labArtifact)] = source{kind: KindCovdata, files: dirs}
+			out[SuitePrefix+labHostingEnvironment+"/"+strings.TrimPrefix(name, labArtifact)] = source{kind: KindCovdata, files: dirs}
 		default:
 			return nil, fmt.Errorf("%w: %s is no coverage artifact this package knows", ErrBaseline, name)
 		}

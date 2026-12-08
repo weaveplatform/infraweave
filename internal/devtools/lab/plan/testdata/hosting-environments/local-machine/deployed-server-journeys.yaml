@@ -1,0 +1,6 @@
+target: deployed
+provisionedTestInfrastructure: dockerservices
+terraformRoots:
+  - test/terraform/dockerservices
+gherkinTagExpression: "@target:deployed"
+gherkinFeaturePath: features

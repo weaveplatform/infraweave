@@ -24,8 +24,9 @@ exclude:
     # The plan fixture recorder, which make iac-fixtures runs against real
     # Terraform and OpenTofu releases and no test runs.
     - ^test/planfixtures/
-    # The suite catalog's embedded YAML, which test/lab/suite's tests read.
-    - ^test/lab/suites/
+    # The capability profile catalogue's embedded YAML, which
+    # test/lab/capabilityprofile's tests read.
+    - ^test/lab/hosting-environments/
     # The PostgreSQL test harness, for the same reason: every database test
     # runs it, and what no test reaches is Docker or a container failing and
     # Main's teardown after m.Run has written the profile.

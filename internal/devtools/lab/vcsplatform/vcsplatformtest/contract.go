@@ -22,8 +22,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -103,7 +103,7 @@ func (f *fixture) host(t *testing.T, cmds *Commands) vcsplatform.Host {
 }
 
 // Run holds the provider of c to the contract every provider passes:
-// a valid spec; prerequisites that fail a run unless the suite lists the
+// a valid spec; prerequisites that fail a run unless the capability profile lists the
 // provider as optional, which skips it, reported as skipped and never as
 // passed; a sweep that deletes only lab repositories a day old;
 // transient server errors retried and persistent ones failing; a readback
@@ -238,10 +238,10 @@ func (f *fixture) platformOf(t *testing.T, cmds *Commands, tun *Tunnels, env map
 	return p, &phases
 }
 
-func vcsSuite(optional []string) suite.Suite {
-	return suite.Suite{
-		Name: "vcs", Target: suite.TargetProcess, Platform: suite.PlatformVCS, Partition: "vcs-lab", Features: "features",
-		Optional: optional,
+func vcsSuite(optional []string) capabilityprofile.Definition {
+	return capabilityprofile.Definition{
+		Name: "vcs", Target: capabilityprofile.TargetProcess, Platform: capabilityprofile.PlatformVCS, GherkinPlacement: "vcs-lab", GherkinFeaturePath: "features",
+		OptionalVersionControlProviders: optional,
 	}
 }
 
@@ -251,7 +251,7 @@ func (c Contract) lab(cmds *Commands) scenario.Lab {
 
 func (c Contract) options(t *testing.T, repo string, optional []string) scenario.Options {
 	t.Helper()
-	return scenario.Options{Suite: vcsSuite(optional), Platform: suite.PlatformVCS, Root: repo, Directory: t.TempDir(), Environ: []string{"HOME=/home/lab"}}
+	return scenario.Options{Suite: vcsSuite(optional), Platform: capabilityprofile.PlatformVCS, Root: repo, Directory: t.TempDir(), Environ: []string{"HOME=/home/lab"}}
 }
 
 func (c Contract) optional(t *testing.T) {
@@ -560,7 +560,7 @@ func (c Contract) downAgain(t *testing.T, f *fixture, cmds *Commands, repo, dir 
 	t.Helper()
 	other, _ := f.platformOf(t, cmds, &Tunnels{Events: f.events}, f.env)
 	other.Repository = repo
-	again, err := other.Down(t.Context(), platform.Run{Suite: vcsSuite(nil), Platform: suite.PlatformVCS, Directory: dir})
+	again, err := other.Down(t.Context(), platform.Run{Suite: vcsSuite(nil), Platform: capabilityprofile.PlatformVCS, Directory: dir})
 	if err != nil || !again.Passed {
 		t.Fatalf("a second down = %+v, %v", again, err)
 	}
@@ -602,7 +602,7 @@ func (c Contract) interrupted(t *testing.T) {
 	p.RunPhase = func(ctx context.Context, _ scenario.Lab, _ platform.Platform, _ scenario.Options) (journal.Result, error) {
 		other, _ := f.platformOf(t, cmds, &Tunnels{Events: f.events}, f.env)
 		other.Repository = p.Repository
-		resumed, resumeErr = other.Down(ctx, platform.Run{Suite: vcsSuite(nil), Platform: suite.PlatformVCS, Directory: o.Directory})
+		resumed, resumeErr = other.Down(ctx, platform.Run{Suite: vcsSuite(nil), Platform: capabilityprofile.PlatformVCS, Directory: o.Directory})
 		return journal.Result{}, errContract
 	}
 	result, err := p.RunSuite(t.Context(), c.lab(cmds), o)

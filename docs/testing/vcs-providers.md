@@ -17,7 +17,7 @@ GitHub, GitLab, Bitbucket Cloud, Bitbucket Data Center and Azure DevOps:
 request runs. Inside it, `@lab:<provider>` (`@lab:github`, `@lab:gitlab`,
 `@lab:bitbucket-cloud`, `@lab:bitbucket-dc`, `@lab:azure-devops`) names
 the provider whose repositories the scenario or example reaches. It
-places nothing: `test/lab/suites/partitions.yaml` exempts the `@lab:`
+places nothing: `test/lab/hosting-environments/partitions.yaml` exempts the `@lab:`
 prefix, and a provider's run selects the scenarios tagged with its
 `@lab:<provider>`.
 
@@ -74,7 +74,8 @@ before a webhook scenario changes `main`.
 ## Entry point
 
 ```sh
-infraweave-lab run vcs --provider github|gitlab|bitbucket-cloud|bitbucket-dc|azure-devops
+infraweave-lab run --hosting-environment local-machine --capability-profile vcs-provider-integration \
+  --version-control-provider github|gitlab|bitbucket-cloud|bitbucket-dc|azure-devops
 infraweave-lab down --directory <the run's directory>
 ```
 

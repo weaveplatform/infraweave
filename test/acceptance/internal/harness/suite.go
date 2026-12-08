@@ -19,8 +19,8 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
 // The environment the suite reads. make accept sets PARTITION; CI sets
@@ -339,7 +339,7 @@ func RunFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World), run
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.target.Name() == suite.TargetDeployed {
+	if s.target.Name() == capabilityprofile.TargetDeployed {
 		refusals, err := ProcessOnlyUses(s.features, tags, areas)
 		if err != nil {
 			t.Fatal(err)

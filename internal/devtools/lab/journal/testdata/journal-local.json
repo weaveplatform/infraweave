@@ -1,6 +1,6 @@
 {
   "schema": 1,
   "owner": "iw-lab-0123456789abcdef0123456789abcdef",
-  "suite": "policies",
+  "suite": "local-machine/policy-workflows",
   "terraform": "terraform"
 }

@@ -8,16 +8,16 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
 // Run is one suite run as its platform sees it.
 type Run struct {
-	Suite suite.Suite
+	Suite capabilityprofile.Definition
 	// Platform is where the run's scenarios run: the suite's platform, or
 	// the one the run names instead.
-	Platform suite.Platform
+	Platform capabilityprofile.Platform
 	// Directory is the run directory, absolute; the platform keeps its
 	// journal, state and evidence there.
 	Directory string
@@ -66,30 +66,30 @@ var ErrUnregistered = errors.New("the platform is not available to infraweave-la
 
 // Registry holds the platforms infraweave-lab can run a suite on.
 type Registry struct {
-	platforms map[suite.Platform]Platform
+	platforms map[capabilityprofile.Platform]Platform
 }
 
 // Register makes p the platform called name, replacing any before it.
-func (r *Registry) Register(name suite.Platform, p Platform) {
+func (r *Registry) Register(name capabilityprofile.Platform, p Platform) {
 	if r.platforms == nil {
-		r.platforms = map[suite.Platform]Platform{}
+		r.platforms = map[capabilityprofile.Platform]Platform{}
 	}
 	r.platforms[name] = p
 }
 
 // Lookup returns the platform called name, or ErrUnregistered naming the
 // platforms there are.
-func (r *Registry) Lookup(name suite.Platform) (Platform, error) {
+func (r *Registry) Lookup(name capabilityprofile.Platform) (Platform, error) {
 	if p, ok := r.platforms[name]; ok {
 		return p, nil
 	}
 	return nil, fmt.Errorf("%w: %s (available: %v)", ErrUnregistered, name, r.Names())
 }
 
-// Names are the registered platforms, in the order of suite.Platforms.
-func (r *Registry) Names() []suite.Platform {
-	var out []suite.Platform
-	for _, name := range suite.Platforms {
+// Names are the registered platforms, in the order of capabilityprofile.Platforms.
+func (r *Registry) Names() []capabilityprofile.Platform {
+	var out []capabilityprofile.Platform
+	for _, name := range capabilityprofile.Platforms {
 		if _, ok := r.platforms[name]; ok {
 			out = append(out, name)
 		}

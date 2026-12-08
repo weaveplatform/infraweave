@@ -60,7 +60,7 @@ func cucumber(features map[string]bool) string {
 }
 
 // fixture writes a pull request's results, where three features failed in
-// the core partition and one in the FIPS policies suite, and the base's
+// the core partition of product-feature-acceptance and one in FIPS policy-workflows, and the base's
 // reruns: x fails again, y passes, z did not run, and p fails.
 func fixture(t *testing.T) (results, reruns, maps string) {
 	t.Helper()
@@ -68,14 +68,14 @@ func fixture(t *testing.T) (results, reruns, maps string) {
 	results, reruns, maps = filepath.Join(dir, "results"), filepath.Join(dir, "base"), filepath.Join(dir, "maps")
 	write(t, filepath.Join(results, "results-accept-core", "cover", "accept", misses.CucumberFile),
 		cucumber(map[string]bool{"features/x.feature": false, "features/y.feature": false, "features/z.feature": false, "features/ok.feature": true}))
-	write(t, filepath.Join(results, "results-accept-core", "lab", misses.ResultFile), `{"suite": "core", "fips": false}`)
+	write(t, filepath.Join(results, "results-accept-core", "lab", misses.ResultFile), `{"suite": "local-machine/product-feature-acceptance", "fips": false}`)
 	write(t, filepath.Join(results, "terraform-policies-lab-evidence", "evidence", misses.CucumberFile),
 		cucumber(map[string]bool{"features/p.feature": false}))
-	write(t, filepath.Join(results, "terraform-policies-lab-evidence", misses.ResultFile), `{"suite": "policies", "fips": true}`)
+	write(t, filepath.Join(results, "terraform-policies-lab-evidence", misses.ResultFile), `{"suite": "local-machine/policy-workflows", "fips": true}`)
 	write(t, filepath.Join(results, "terraform-policies-lab-evidence", "controls.json"), `{}`)
 	write(t, filepath.Join(results, "results-orphan", misses.CucumberFile), cucumber(map[string]bool{"features/o.feature": false}))
-	write(t, filepath.Join(reruns, "core", misses.CucumberFile), cucumber(map[string]bool{"features/x.feature": false, "features/y.feature": true}))
-	write(t, filepath.Join(reruns, "policies", misses.CucumberFile), cucumber(map[string]bool{"features/p.feature": false}))
+	write(t, filepath.Join(reruns, "product-feature-acceptance", misses.CucumberFile), cucumber(map[string]bool{"features/x.feature": false, "features/y.feature": true}))
+	write(t, filepath.Join(reruns, "policy-workflows-fips", misses.CucumberFile), cucumber(map[string]bool{"features/p.feature": false}))
 	write(t, filepath.Join(maps, "features.json"), `{"schema": 1, "commit": "`+base+`", "features": {
 		"features/x.feature": {"packages": ["p/x"], "steps": [], "commit": "`+recorded+`"}}}`)
 	return results, reruns, maps
@@ -102,16 +102,17 @@ func TestUnitFailedListsEachFailedFeatureWithTheSuiteItRanIn(t *testing.T) {
 		got = append(got, f.Feature+"@"+f.Suite+"@"+strings.Join(f.Sources, ","))
 	}
 	want := []string{
-		"features/o.feature@@results-orphan", "features/p.feature@policies@terraform-policies-lab-evidence",
-		"features/x.feature@core@results-accept-core", "features/y.feature@core@results-accept-core",
-		"features/z.feature@core@results-accept-core",
+		"features/o.feature@@results-orphan", "features/p.feature@local-machine/policy-workflows@terraform-policies-lab-evidence",
+		"features/x.feature@local-machine/product-feature-acceptance@results-accept-core",
+		"features/y.feature@local-machine/product-feature-acceptance@results-accept-core",
+		"features/z.feature@local-machine/product-feature-acceptance@results-accept-core",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("Failed = %v, want %v", got, want)
 	}
 	runs := misses.Reruns(failures)
-	if len(runs) != 2 || runs[0].Suite != "core" || runs[0].FIPS || len(runs[0].Features) != 3 ||
-		runs[1].Suite != "policies" || !runs[1].FIPS || !slices.Equal(runs[1].Features, []string{"features/p.feature"}) {
+	if len(runs) != 2 || runs[1].Suite != "local-machine/product-feature-acceptance" || runs[1].FIPS || len(runs[1].Features) != 3 ||
+		runs[0].Suite != "local-machine/policy-workflows" || !runs[0].FIPS || !slices.Equal(runs[0].Features, []string{"features/p.feature"}) {
 		t.Errorf("Reruns = %+v; the orphan names no suite and cannot run", runs)
 	}
 }
@@ -147,7 +148,7 @@ func TestUnitBuildConfirmsWhatFailsOnTheBaseToo(t *testing.T) {
 	}
 	for _, want := range []string{
 		"5 features failed; 2 failed on the base " + base + " too",
-		"| `features/x.feature` | core | results-accept-core | **failed: a confirmed miss** |",
+		"| `features/x.feature` | local-machine/product-feature-acceptance | results-accept-core | **failed: a confirmed miss** |",
 		"| `features/o.feature` | unknown | results-orphan | not rerun |",
 		"`features/x.feature`, last passed at " + recorded + ": 2 paths changed since",
 		"`features/p.feature`: main's maps hold no entry",

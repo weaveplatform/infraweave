@@ -24,8 +24,8 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/pkg/sdk"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -63,7 +63,7 @@ const (
 // run did not start, through its public URL alone.
 type Target interface {
 	// Name is the target as a suite file names it.
-	Name() suite.Target
+	Name() capabilityprofile.Target
 	// server gives w one more server, which steps address as A, then B.
 	server(ctx context.Context, w *World, settings map[string]any) (*Server, error)
 	// tenant is the named tenant, whose key exchanges on w's servers.
@@ -80,7 +80,7 @@ var Process Target = process{}
 
 type process struct{}
 
-func (process) Name() suite.Target { return suite.TargetProcess }
+func (process) Name() capabilityprofile.Target { return capabilityprofile.TargetProcess }
 
 func (process) server(ctx context.Context, w *World, settings map[string]any) (*Server, error) {
 	return w.startProcess(ctx, settings)
@@ -209,7 +209,7 @@ func readKeyFile(tb testing.TB, file string) (Tenant, error) {
 	return Tenant{Key: key.ID, secret: key.Secret}, nil
 }
 
-func (*Deployed) Name() suite.Target { return suite.TargetDeployed }
+func (*Deployed) Name() capabilityprofile.Target { return capabilityprofile.TargetDeployed }
 
 // server gives every step that starts a server the deployed one, so the
 // steps that address A and B both reach it. A server of the scenario's own
@@ -464,11 +464,11 @@ func (d *Deployed) Leftovers(ctx context.Context) ([]string, error) {
 // LabTarget is the target the suite file of the deployment m's suite
 // names.
 func LabTarget(tb testing.TB, m *deployment.Manifest) (Target, error) {
-	catalog, err := suite.Load()
+	catalog, err := capabilityprofile.Load()
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", deployment.ErrManifest, err)
 	}
-	s, err := catalog.Suite(m.Suite)
+	s, err := catalog.ByID(m.Suite)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", deployment.ErrManifest, err)
 	}
@@ -479,13 +479,13 @@ func LabTarget(tb testing.TB, m *deployment.Manifest) (Target, error) {
 // target is m's platform: its public URL, verified against the system
 // roots and the certificate authority its caFile names, and its tenants'
 // key files.
-func labTarget(tb testing.TB, m *deployment.Manifest, s suite.Suite) (Target, error) {
-	if s.Target != suite.TargetDeployed {
+func labTarget(tb testing.TB, m *deployment.Manifest, s capabilityprofile.Definition) (Target, error) {
+	if s.Target != capabilityprofile.TargetDeployed {
 		return Process, nil
 	}
 	if m.Platform == nil {
 		return nil, fmt.Errorf("%w: deployment manifest platform: suite %s targets a deployed server, and the run deployed none",
-			deployment.ErrManifest, s.Name)
+			deployment.ErrManifest, s.ID())
 	}
 	roots, err := repofiles.Read(tb, m.Platform.CAFile)
 	if err != nil {

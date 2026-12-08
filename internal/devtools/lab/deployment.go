@@ -16,8 +16,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
 // ErrDeployment is returned for an up, down or verify that cannot start.
@@ -35,7 +35,7 @@ const platformValues = "Values: containers provisions nothing, and testcontainer
 	"scenario needs; dockerservices applies Terraform-owned PostgreSQL, RustFS and TLS\n" +
 	"Gitea on the runner's Docker; kubecluster applies those services and a k3s\n" +
 	"cluster beside them; vcs, which run alone provisions, starts the provider\n" +
-	"--provider names and runs each feature file on services of its own. aws, azure\n" +
+	"--version-control-provider names and runs each feature file on services of its own. aws, azure\n" +
 	"and gcp, each hosting the platform with every\n" +
 	"cloud's worker pools, are platforms a suite file may name that this build does\n" +
 	"not provide yet, and are refused.\n"
@@ -80,24 +80,27 @@ const deploymentDirectory = "Directory of the deployment that up provisioned, or
 
 func newUp(t tools) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "up <suite>",
-		Short: "Provision a suite's platform and write its deployment manifest",
-		Long: "up provisions the platform of a suite of test/lab/suites, or --platform's, into\n" +
+		Use:   "up",
+		Short: "Provision a capability profile's platform and write its deployment manifest",
+		Long: "up provisions the platform of the capability profile --hosting-environment and\n" +
+			"--capability-profile select, or --platform's, into\n" +
 			"a new or empty --directory and runs no scenario. Preflight first checks the\n" +
 			"platform's prerequisites and applies nothing when one is missing. up then writes\n" +
 			"the journal deployment.json, which names the run's owner, before anything\n" +
 			"exists; applies the owned resources; waits for each service; and writes the\n" +
 			"deployment manifest acceptance.json, which it also prints. A failed up keeps\n" +
 			"its diagnostics in evidence/ and destroys what it applied. A platform that\n" +
-			"provisions nothing, containers, is refused, and so is a suite of target\n" +
+			"provisions nothing, containers, is refused, and so is a capability profile of target\n" +
 			"deployed, whose server's public URL lives only as long as infraweave-lab run.\n\n" +
 			"up provisions; verify reads the deployment, and down destroys it.",
-		Example: "  infraweave-lab up policies --directory /tmp/lab-policies\n" +
+		Example: "  infraweave-lab up --hosting-environment local-machine --capability-profile policy-workflows \\\n" +
+			"    --directory /tmp/lab-policies\n" +
 			"  infraweave-lab verify --directory /tmp/lab-policies\n" +
 			"  infraweave-lab down --directory /tmp/lab-policies",
-		Args: cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error { return t.up(cmd, args[0]) },
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return t.up(cmd) },
 	}
+	selectorFlags(cmd, []string{flagHostingEnvironment, flagCapabilityProfile}, flagHostingEnvironment, flagCapabilityProfile)
 	cmd.Flags().String("directory", "", "")
 	setting(cmd, "directory", "run.directory", "Directory to provision into: the journal, the platform's records and the\n"+
 		"deployment manifest.\n"+
@@ -149,7 +152,8 @@ func newVerify(t tools) *cobra.Command {
 			"It writes verify.json, prints it, and fails naming the first control that fails.\n\n" +
 			"verify only reads; it never provisions or destroys. controls kubernetes proves\n" +
 			"the cluster's two-owner controls.",
-		Example: "  infraweave-lab up policies --directory /tmp/lab-policies\n" +
+		Example: "  infraweave-lab up --hosting-environment local-machine --capability-profile policy-workflows \\\n" +
+			"    --directory /tmp/lab-policies\n" +
 			"  infraweave-lab verify --directory /tmp/lab-policies",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return t.verify(cmd) },
@@ -165,37 +169,33 @@ type verifier interface {
 	Verify(ctx context.Context, r platform.Run) (dockerservices.Verification, error)
 }
 
-func (t tools) up(cmd *cobra.Command, name string) error {
-	c, err := load(cmd)
+func (t tools) up(cmd *cobra.Command) error {
+	cat, c, err := catalog(cmd)
 	if err != nil {
 		return err
 	}
 	if c.Run.Directory == "" {
 		return fmt.Errorf("%w: --directory is required", ErrDeployment)
 	}
-	cat, err := suite.Load()
-	if err != nil {
-		return fmt.Errorf("suite files: %w", err)
-	}
-	s, err := cat.Suite(name)
+	s, err := selected(cat, c.Run)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrDeployment, err)
 	}
 	r := platform.Run{
-		Suite: s, Platform: suite.Platform(c.Run.Platform), Owner: journal.NewOwner(),
+		Suite: s, Platform: capabilityprofile.Platform(c.Run.Platform), Owner: journal.NewOwner(),
 		Progress: evidence.NewProgress(cmd.ErrOrStderr(), &evidence.Redactor{}),
 	}
 	if r.Platform == "" {
 		r.Platform = s.Platform
 	}
-	if !slices.Contains(suite.Platforms, r.Platform) {
-		return fmt.Errorf("%w: platform %q is not one of %v", ErrDeployment, r.Platform, suite.Platforms)
+	if !slices.Contains(capabilityprofile.Platforms, r.Platform) {
+		return fmt.Errorf("%w: platform %q is not one of %v", ErrDeployment, r.Platform, capabilityprofile.Platforms)
 	}
-	if s.Target == suite.TargetDeployed {
+	if s.Target == capabilityprofile.TargetDeployed {
 		// The server's public URL is a front that lives only as long as
 		// the process that started it.
-		return fmt.Errorf("%w: suite %s runs a deployed server, whose front lives only as long as the run; use infraweave-lab run %s",
-			ErrDeployment, s.Name, s.Name)
+		return fmt.Errorf("%w: capability profile %s runs a deployed server, whose front lives only as long as the run; use infraweave-lab run",
+			ErrDeployment, s.ID())
 	}
 	root, err := repositoryRoot(t.dir)
 	if err != nil {
@@ -205,12 +205,12 @@ func (t tools) up(cmd *cobra.Command, name string) error {
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrDeployment, err)
 	}
-	if r.Directory, err = runDirectory(root, c.Run.Directory, s.Name); err != nil {
+	if r.Directory, err = runDirectory(root, c.Run.Directory, s); err != nil {
 		return err
 	}
 	d, err := provision(cmd.Context(), p, r)
 	if err != nil {
-		return fmt.Errorf("%s on %s: %w", s.Name, r.Platform, err)
+		return fmt.Errorf("%s on %s: %w", s.ID(), r.Platform, err)
 	}
 	return printJSON(cmd, d)
 }
@@ -273,12 +273,12 @@ func (t tools) deployed(cmd *cobra.Command) (platform.Platform, platform.Run, er
 	if err != nil {
 		return nil, platform.Run{}, err
 	}
-	on := suite.PlatformDockerServices
+	on := capabilityprofile.PlatformDockerServices
 	if d, err := deployment.Read(filepath.Join(directory, scenario.ManifestFile)); err == nil && d.DeployedOn != "" {
 		on = d.DeployedOn
 	}
-	if j.Platform == string(suite.PlatformVCS) {
-		on = suite.PlatformVCS
+	if j.Platform == string(capabilityprofile.PlatformVCS) {
+		on = capabilityprofile.PlatformVCS
 	}
 	p, err := t.platforms(c, root).Lookup(on)
 	if err != nil {

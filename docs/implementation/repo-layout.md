@@ -380,9 +380,7 @@ every reference.
 
 | Today | Target |
 |---|---|
-| `test/lab/suites/<suite>.yaml` | `test/lab/hosting-environments/<hosting-environment>/<capability-profile>.yaml` |
-| `test/lab/suites/partitions.yaml` | `test/lab/hosting-environments/gherkin-placement.yaml` |
-| `test/lab/suite` | `test/lab/capabilityprofile` |
+| `test/lab/hosting-environments/partitions.yaml` | `test/lab/hosting-environments/gherkin-placement.yaml` |
 | `internal/devtools/lab/platform` | `internal/devtools/lab/testinfrastructure` |
 | `internal/devtools/lab/containers` | `internal/devtools/lab/localtestcontainers` |
 | `internal/devtools/lab/dockerservices` | `internal/devtools/lab/localdockerservices` |
@@ -399,7 +397,7 @@ every reference.
 | `deploy/infraweave-image/build.py`, `deploy/images/imagectl.py`, `tools/runnerimages/` | `deploy/docker-bake.hcl`, `tools/infraweave-image` over `internal/devtools/image` |
 | `test/scim-compliance/` (the pip-installed client) | deleted; the client runs from a digest-pinned image |
 | `.github/workflows/vcs-lab.yml`, `scim-compliance.yml` | `vcs-provider-integration.yml`, `scim-protocol-compliance.yml` |
-| `.github/workflows/objectstore-cloud.yml`, `managed-cloud-workers.yml` | `cloud-hosting-environments.yml`, with `cloud-resource-reaper.yml` beside it |
+| `.github/workflows/objectstore-cloud.yml` | `cloud-hosting-environments.yml`, with `cloud-resource-reaper.yml` beside it |
 | depguard rule `lab-suites` | `lab-data` |
 
 Python remains only in `deploy/images/runner-ansible/**` and

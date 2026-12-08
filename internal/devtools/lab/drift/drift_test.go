@@ -18,7 +18,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/drift"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -38,19 +38,22 @@ func write(t *testing.T, file, content string) {
 }
 
 // catalog has the pull request partition core, the lab partition kube,
-// and a suite on each: core on containers, whose features record their
-// own entries, and kube on kubecluster, which records the suite's.
-func catalog() (*suite.Catalog, error) {
-	return suite.Parse(fstest.MapFS{
+// and a capability profile on each: local-machine/core on containers,
+// whose features record their own entries, and local-machine/kube on
+// kubecluster, which records the capability profile's.
+func catalog() (*capabilityprofile.Catalog, error) {
+	return capabilityprofile.Parse(fstest.MapFS{
 		"partitions.yaml": {Data: []byte("labs:\n  - name: kube\n    tags: [\"@kube\"]\npullRequest:\n  - name: core\n    tags: [\"@postgres\"]\nfallback: core\n")},
-		"core.yaml":       {Data: []byte("target: process\nplatform: containers\npartition: core\nfeatures: features\n")},
-		"kube.yaml":       {Data: []byte("target: process\nplatform: kubecluster\npartition: kube\nfeatures: features\n")},
+		"local-machine/core.yaml": {Data: []byte("target: process\nprovisionedTestInfrastructure: containers\n" +
+			"gherkinPlacement: parallel-job-partitions\ngherkinFeaturePath: features\n")},
+		"local-machine/kube.yaml": {Data: []byte("target: process\nprovisionedTestInfrastructure: kubecluster\n" +
+			"gherkinPlacement: kube\ngherkinFeaturePath: features\n")},
 	})
 }
 
 // fixture is a repository root with two feature files in core, one in
 // the lab kube, and a maps directory recorded at old, which covers
-// internal/a, one feature and the suite kube.
+// internal/a, one feature and the capability profile local-machine/kube.
 func fixture(t *testing.T) (root, maps string) {
 	t.Helper()
 	root = t.TempDir()
@@ -61,7 +64,7 @@ func fixture(t *testing.T) (root, maps string) {
 	maps = filepath.Join(root, "maps")
 	write(t, filepath.Join(maps, selection.ReadsFile), `{"schema":1,"commit":"`+old+`","reads":{"internal/a":{"files":[],"dirs":[]}}}`)
 	write(t, filepath.Join(maps, selection.FeaturesFile), `{"schema":1,"commit":"`+old+`","features":{"features/a/x.feature":{"packages":["p"],"steps":[]}},`+
-		`"suites":{"kube":{"packages":["p"]}}}`)
+		`"suites":{"local-machine/kube":{"packages":["p"]}}}`)
 	return root, maps
 }
 
@@ -126,7 +129,7 @@ func TestUnitCheckFindsStaleOrIncompleteMaps(t *testing.T) {
 		t.Fatal(err)
 	}
 	problems := strings.Join(res.Problems(drift.DefaultMaxAge), "\n")
-	for _, want := range []string{"older than the head", "no entry for the tested package internal/b", "no entry for features/a/y.feature", "no entry for the suite kube"} {
+	for _, want := range []string{"older than the head", "no entry for the tested package internal/b", "no entry for features/a/y.feature", "no entry for the suite local-machine/kube"} {
 		if !strings.Contains(problems, want) {
 			t.Errorf("problems lack %q:\n%s", want, problems)
 		}
@@ -164,7 +167,7 @@ func TestUnitCheckRefusesWhatItCannotRead(t *testing.T) {
 		"no packages":   {failingTested(root, times), maps},
 		"no catalog": {drift.Checker{
 			Git: fakeGit(root, times), Tested: func(context.Context, string) ([]string, error) { return nil, nil },
-			Catalog: func() (*suite.Catalog, error) { return nil, errors.New("no suites") }, Dir: root,
+			Catalog: func() (*capabilityprofile.Catalog, error) { return nil, errors.New("no suites") }, Dir: root,
 		}, maps},
 	} {
 		if _, err := c.c.Check(t.Context(), drift.Settings{Directory: c.dir}); !errors.Is(err, drift.ErrDrift) {
@@ -202,7 +205,7 @@ func TestUnitCommandFailsOnDrift(t *testing.T) {
 	root, maps := fixture(t)
 	write(t, filepath.Join(maps, selection.FeaturesFile), `{"schema":1,"commit":"`+old+`","features":{
 		"features/a/x.feature":{"packages":["p"],"steps":[]},"features/a/y.feature":{"packages":["p"],"steps":[]}},
-		"suites":{"kube":{"packages":["p"]}}}`)
+		"suites":{"local-machine/kube":{"packages":["p"]}}}`)
 	current := checker(root, map[string]int64{head: 100, old: 50}, []string{"internal/a"})
 	out, err := run(t, drift.Settings{Directory: maps}, current)
 	if err != nil || !strings.Contains(out, "The maps are current") {

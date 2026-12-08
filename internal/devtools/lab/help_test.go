@@ -12,7 +12,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/password"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -22,11 +22,12 @@ const designDocument = "docs/testing/infraweave-lab.md"
 // enumerated are the flags whose values are a closed set, by name: the
 // help of each must name every value.
 var enumerated = map[string][]string{
-	"format": {plan.FormatJSON, plan.FormatText},
-	"scheme": {password.PBKDF2, password.Bcrypt},
+	"format":              {plan.FormatJSON, plan.FormatText},
+	"scheme":              {password.PBKDF2, password.Bcrypt},
+	"hosting-environment": capabilityprofile.HostingEnvironments,
 	"platform": func() []string {
-		values := make([]string, 0, len(suite.Platforms))
-		for _, p := range suite.Platforms {
+		values := make([]string, 0, len(capabilityprofile.Platforms))
+		for _, p := range capabilityprofile.Platforms {
 			values = append(values, string(p))
 		}
 		return values

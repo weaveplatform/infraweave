@@ -1,0 +1,8 @@
+# Every @policies scenario outside the labs, against the Docker services the
+# local Terraform root applies on the runner.
+target: process
+provisionedTestInfrastructure: dockerservices
+terraformRoots:
+  - test/terraform/dockerservices
+gherkinTagExpression: "@policies"
+gherkinFeaturePath: features

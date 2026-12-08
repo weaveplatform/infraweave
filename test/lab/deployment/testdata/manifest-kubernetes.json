@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "owner": "iw-lab-00000000000000000000000000000000",
-  "suite": "kubernetes",
+  "suite": "local-machine/kubernetes-worker-execution",
   "services": {
     "postgres": {
       "container": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

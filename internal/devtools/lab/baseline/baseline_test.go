@@ -178,9 +178,9 @@ func firstRun(t *testing.T, bin string) string {
 	runCovered(t, bin, filepath.Join(core, featuremap.FeatureCoverDir, "features", "gone.feature"), "b")
 	runCovered(t, bin, filepath.Join(core, featuremap.SharedCoverDir), "b")
 	writeFile(t, filepath.Join(core, "cucumber.json"), "[]")
-	runCovered(t, bin, filepath.Join(run, "cover-lab-policies", "server"), "b")
-	runCovered(t, bin, filepath.Join(run, "cover-lab-policies", "worker"), "c")
-	runCovered(t, bin, filepath.Join(run, "cover-lab-retired", "server"), "c")
+	runCovered(t, bin, filepath.Join(run, "cover-lab-policy-workflows", "server"), "b")
+	runCovered(t, bin, filepath.Join(run, "cover-lab-policy-workflows", "worker"), "c")
+	runCovered(t, bin, filepath.Join(run, "cover-lab-retired-profile", "server"), "c")
 	return run
 }
 
@@ -190,15 +190,18 @@ func options(base, run, commit, out string, tree baseline.Tree) baseline.Options
 
 func TestUnitMergeReplacesWhatTheRunRanKeepsTheRestAndDropsTheDeleted(t *testing.T) {
 	bin := coverBinary(t)
-	all := baseline.Tree{Features: []string{"features/kept.feature", "features/gone.feature"}, Suites: []string{"core", "policies", "retired"}}
+	all := baseline.Tree{
+		Features: []string{"features/kept.feature", "features/gone.feature"},
+		Suites:   []string{"core", "local-machine/policy-workflows", "local-machine/retired-profile"},
+	}
 	base := filepath.Join(t.TempDir(), "base")
 	r, err := baseline.Merge(t.Context(), options("", firstRun(t, bin), first, base, all))
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
-		"feature/features/gone.feature", "feature/features/kept.feature", "native", "suite/core", "suite/policies",
-		"suite/retired", "unit/ubuntu-latest", "unit/windows-latest",
+		"feature/features/gone.feature", "feature/features/kept.feature", "native", "suite/core", "suite/local-machine/policy-workflows",
+		"suite/local-machine/retired-profile", "unit/ubuntu-latest", "unit/windows-latest",
 	}
 	if !slices.Equal(r.Ran, want) || len(r.Kept) != 0 || len(r.Dropped) != 0 {
 		t.Fatalf("first merge = %+v", r)
@@ -209,13 +212,13 @@ func TestUnitMergeReplacesWhatTheRunRanKeepsTheRestAndDropsTheDeleted(t *testing
 	}
 	if got := covered(
 		t,
-		filepath.Join(base, baseline.EntriesDir, "suite", "policies"),
+		filepath.Join(base, baseline.EntriesDir, "suite", "local-machine", "policy-workflows"),
 		filepath.Join(base, baseline.MetaDir),
 	); !slices.Equal(
 		got,
 		[]string{"example.com/cov", "example.com/cov/b", "example.com/cov/c"},
 	) {
-		t.Errorf("suite/policies covers %v; want its server's and worker's packages", got)
+		t.Errorf("suite/local-machine/policy-workflows covers %v; want its server's and worker's packages", got)
 	}
 
 	// The second run ran the unit tests on one system, native and the
@@ -229,20 +232,20 @@ func TestUnitMergeReplacesWhatTheRunRanKeepsTheRestAndDropsTheDeleted(t *testing
 	runCovered(t, bin, filepath.Join(core, featuremap.FeatureCoverDir, "features", "kept.feature"), "c")
 	out := filepath.Join(t.TempDir(), "out")
 	r, err = baseline.Merge(t.Context(), options(base, run, second, out,
-		baseline.Tree{Features: []string{"features/kept.feature"}, Suites: []string{"core", "policies"}}))
+		baseline.Tree{Features: []string{"features/kept.feature"}, Suites: []string{"core", "local-machine/policy-workflows"}}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(r.Ran, []string{"feature/features/kept.feature", "native", "suite/core", "unit/ubuntu-latest"}) ||
-		!slices.Equal(r.Kept, []string{"suite/core@" + first, "suite/policies", "unit/windows-latest"}) ||
-		!slices.Equal(r.Dropped, []string{"feature/features/gone.feature", "suite/retired"}) || len(r.Superseded) != 0 {
+		!slices.Equal(r.Kept, []string{"suite/core@" + first, "suite/local-machine/policy-workflows", "unit/windows-latest"}) ||
+		!slices.Equal(r.Dropped, []string{"feature/features/gone.feature", "suite/local-machine/retired-profile"}) || len(r.Superseded) != 0 {
 		t.Fatalf("second merge = %+v", r)
 	}
 	b, err := baseline.Load(out)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Commit != second || b.Entries["suite/policies"].Commit != first || b.Entries["feature/features/kept.feature"].Commit != second ||
+	if b.Commit != second || b.Entries["suite/local-machine/policy-workflows"].Commit != first || b.Entries["feature/features/kept.feature"].Commit != second ||
 		b.Entries["native"].Kind != baseline.KindProfile || b.Entries["suite/core"].Kind != baseline.KindCovdata {
 		t.Errorf("baseline = %+v", b)
 	}
@@ -277,11 +280,11 @@ func TestUnitMergeReplacesWhatTheRunRanKeepsTheRestAndDropsTheDeleted(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Commit != landed || p.Entries["native"].Commit != landed || p.Entries["suite/policies"].Commit != first {
+	if p.Commit != landed || p.Entries["native"].Commit != landed || p.Entries["suite/local-machine/policy-workflows"].Commit != first {
 		t.Errorf("published = %+v", p)
 	}
-	if got := covered(t, filepath.Join(published, baseline.EntriesDir, "suite", "policies"), filepath.Join(published, baseline.MetaDir)); len(got) != 3 {
-		t.Errorf("the published suite/policies covers %v", got)
+	if got := covered(t, filepath.Join(published, baseline.EntriesDir, "suite", "local-machine", "policy-workflows"), filepath.Join(published, baseline.MetaDir)); len(got) != 3 {
+		t.Errorf("the published suite/local-machine/policy-workflows covers %v", got)
 	}
 }
 
@@ -320,7 +323,7 @@ func TestUnitMergeRefusesWhatItCannotPlace(t *testing.T) {
 		t.Errorf("a missing run directory: %v", err)
 	}
 	failing := options("", t.TempDir(), first, t.TempDir(), tree)
-	runCovered(t, bin, filepath.Join(failing.Run, "cover-lab-policies"), "a")
+	runCovered(t, bin, filepath.Join(failing.Run, "cover-lab-policy-workflows"), "a")
 	failing.Go = filepath.Join(t.TempDir(), "no-go")
 	if _, err := baseline.Merge(t.Context(), failing); err == nil {
 		t.Error("a failing covdata merge passed")

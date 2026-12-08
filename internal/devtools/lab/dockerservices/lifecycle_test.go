@@ -18,8 +18,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
 // passedReport is a cucumber report of one scenario whose step passed.
@@ -74,7 +74,7 @@ func runSuite(ctx context.Context, t *testing.T, h *host, g *goTool) (string, jo
 		h.services = &services{answers: []string{"200"}}
 	}
 	o := scenario.Options{
-		Suite: suiteNamed(t, "policies"), Platform: suite.PlatformDockerServices, Root: t.TempDir(),
+		Suite: suiteNamed(t, "local-machine/policy-workflows"), Platform: capabilityprofile.PlatformDockerServices, Root: t.TempDir(),
 		Directory: t.TempDir(), FIPS: true, Environ: []string{"PATH=/bin", scenario.EnvBinary + "=/stale"},
 	}
 	var progress strings.Builder
@@ -118,7 +118,7 @@ func TestUnitFailedAndSuccessfulRunsAlwaysCleanUp(t *testing.T) {
 		r := recorded(t, directory)
 		cleanup, _ := r["cleanup"].(map[string]any)
 		if r["passed"] != (code == 0) || cleanup["passed"] != true || r["terraformVersion"] != deps.Terraform.Version ||
-			r["suite"] != "policies" || r["fips"] != true {
+			r["suite"] != "local-machine/policy-workflows" || r["fips"] != true {
 			t.Errorf("go test exiting %d: result.json = %v", code, r)
 		}
 		for _, key := range []string{"revision", "dirty", "features", "tags", "partition", "images", "opa"} {

@@ -1,5 +1,0 @@
-# Every TestAcc test beside the code but TestAccFeatures: the storage,
-# queue and key contracts against real dependencies, and the capture
-# replays. Go's test cache decides which packages run again.
-kind: packages
-platform: containers

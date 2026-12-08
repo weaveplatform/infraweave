@@ -97,11 +97,11 @@ func newMerge(load func(*cobra.Command) (Settings, error), repo Repository) *cob
 		Long: "merge reads the coverage artifacts a run uploaded, downloaded into the run\n" +
 			"directory each in a directory of its name: cover-unit-<system>/coverage.out is\n" +
 			"entry unit/<system>, cover-native/coverage.out entry native, each feature\n" +
-			"directory of cover-accept-<suite>/by-feature entry feature/<feature>, the\n" +
-			"partition's own and shared GOCOVERDIRs entry suite/<suite>, and the GOCOVERDIRs of\n" +
-			"cover-lab-<suite> entry suite/<suite>. Each entry the run produced replaces main's;\n" +
-			"main's other entries stay while the working tree still has their feature file or\n" +
-			"suite. Covdata entries keep one counter file per binary, and one copy of each\n" +
+			"directory of cover-accept-<partition>/by-feature entry feature/<feature>, the\n" +
+			"partition's own and shared GOCOVERDIRs entry suite/<partition>, and the GOCOVERDIRs\n" +
+			"of cover-lab-<capability-profile> entry suite/local-machine/<capability-profile>.\n" +
+			"Each entry the run produced replaces main's; main's other entries stay while the\n" +
+			"working tree still has their feature file, partition or capability profile. Covdata entries keep one counter file per binary, and one copy of each\n" +
 			"meta file serves them all. --cover writes the result as one text profile for make\n" +
 			"cover, without each entry's blocks of the files changed since its commit, which\n" +
 			"no longer describe the checked-out tree. It prints what came from where as\n" +

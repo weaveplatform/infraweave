@@ -176,9 +176,9 @@ jobs:
           PARTITION: ${{ matrix.partition }}
         run: |
           if [ "$PARTITION" = native ]; then
-            make accept-native
+            make accept-go-packages
           else
-            make accept PARTITION="$PARTITION"
+            make accept PARALLEL_JOB_PARTITION="$PARTITION"
           fi
 
       - name: Record tested revision
@@ -259,9 +259,9 @@ jobs:
           PARTITION: ${{ matrix.partition }}
         run: |
           if [ -n "$SETTINGS" ]; then
-            make accept-stress PARTITION="$PARTITION" INFRAWEAVE_ACCEPT_STRESS="$SETTINGS"
+            make accept-stress PARALLEL_JOB_PARTITION="$PARTITION" INFRAWEAVE_ACCEPT_STRESS="$SETTINGS"
           else
-            make accept-stress PARTITION="$PARTITION"
+            make accept-stress PARALLEL_JOB_PARTITION="$PARTITION"
           fi
 
       - name: Report the partition's scenarios

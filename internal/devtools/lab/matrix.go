@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
 // MatrixSettings are matrix's settings, the matrix section of
@@ -43,7 +43,7 @@ const JobBudget = 75
 // each partition only with the features the plan selects in it, which the
 // shard lists; under FIPS it keeps no shard unless the plan selects FIPS,
 // and then native, which runs on Go's test cache, beside those partitions.
-func Matrix(p *suite.Partitions, fips bool, pl *plan.Plan) map[string][]Shard {
+func Matrix(p *capabilityprofile.Partitions, fips bool, pl *plan.Plan) map[string][]Shard {
 	narrow := pl != nil && pl.Everything == nil
 	jobs := make([]Shard, 0, 1+len(p.PullRequest))
 	if fips && narrow && !pl.FIPS.Selected {
@@ -76,7 +76,7 @@ func newMatrix() *cobra.Command {
 		Short: "Print an acceptance CI matrix as compact JSON",
 		Long: "matrix prints the GitHub Actions matrix of the acceptance partitions as one line\n" +
 			"of JSON, {\"include\": [...]}: every pull request partition of\n" +
-			"test/lab/suites/partitions.yaml in placement order, each with a 75-minute job\n" +
+			"test/lab/hosting-environments/partitions.yaml in placement order, each with a 75-minute job\n" +
 			"budget. --fips prints the certified FIPS jobs' matrix, which puts the native\n" +
 			"shard first. --plan keeps only what a plan selects: each partition with a\n" +
 			"selected feature, listing those features; under --fips, nothing unless the plan\n" +
@@ -90,11 +90,7 @@ func newMatrix() *cobra.Command {
 			"  infraweave-lab plan > plan.json && infraweave-lab matrix --plan plan.json",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := load(cmd)
-			if err != nil {
-				return err
-			}
-			c, err := catalog(cmd)
+			c, cfg, err := catalog(cmd)
 			if err != nil {
 				return err
 			}

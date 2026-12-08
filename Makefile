@@ -137,7 +137,7 @@ build:
 LAB = $(if $(filter 1,$(FIPS)),env -u GOFIPS140 -u GODEBUG )$(GO) run ./tools/infraweave-lab
 LAB_FIPS = $(if $(filter 1,$(FIPS)),--fips)
 
-## accept: the acceptance suites through infraweave-lab run: make accept PARTITION=<suite> runs one suite of test/lab/suites (core, identity, scim-compliance, policies on Terraform-owned Docker services, ...) in full; with no PARTITION, the pull request partitions' features infraweave-lab plan selects for the working tree against origin/main, as a pull request's accept jobs run them, each partition into cover/accept-<partition> with their cucumber.json joined in cover/accept, then native, on Go's test cache, into cover/native; ALL=1 runs every partition in full and native with the cache off and shuffled, as make gate does (INFRAWEAVE_ACCEPT_TAGS='@a or (@b and not @c)' narrows a run with Cucumber's or, and, not and parentheses, and fails when it selects no scenario)
+## accept: the acceptance suites through infraweave-lab run: make accept CAPABILITY_PROFILE=<name> runs one capability profile of test/lab/hosting-environments/local-machine (scim-protocol-compliance, policy-workflows on Terraform-owned Docker services, ...) in full, and make accept PARALLEL_JOB_PARTITION=<partition> one parallel job partition of product-feature-acceptance (core, identity, ...); with neither, the pull request partitions' features infraweave-lab plan selects for the working tree against origin/main, as a pull request's accept jobs run them, each partition into cover/accept-<partition> with their cucumber.json joined in cover/accept, then go-acceptance-packages, on Go's test cache, into cover/native; ALL=1 runs every partition in full and go-acceptance-packages with the cache off and shuffled, as make gate does (INFRAWEAVE_ACCEPT_TAGS='@a or (@b and not @c)' narrows a run with Cucumber's or, and, not and parentheses, and fails when it selects no scenario)
 # The plan goes to cover/plan.json; infraweave-lab plan --format text
 # prints its reasons for a reader. Without gh, or with no maps of main
 # published, the plan selects everything under rule maps, so a local run
@@ -145,8 +145,11 @@ LAB_FIPS = $(if $(filter 1,$(FIPS)),--fips)
 # ref: docs/testing/README.md
 accept:
 	@rm -rf $(COVER_DIR)/accept $(COVER_DIR)/accept-* $(COVER_DIR)/plan.json
-ifneq ($(strip $(PARTITION)),)
-	$(LAB) run $(PARTITION) $(LAB_FIPS)
+ifneq ($(strip $(CAPABILITY_PROFILE)),)
+	$(LAB) run --hosting-environment local-machine --capability-profile $(CAPABILITY_PROFILE) $(LAB_FIPS)
+else ifneq ($(strip $(PARALLEL_JOB_PARTITION)),)
+	$(LAB) run --hosting-environment local-machine --capability-profile product-feature-acceptance \
+		--parallel-job-partition $(PARALLEL_JOB_PARTITION) $(LAB_FIPS)
 else
 	@set -euo pipefail; \
 	plan=; \
@@ -158,7 +161,8 @@ else
 			else "make accept: the plan selects \([.features.partitions[].entries[]] | length) features" end' "$$plan"; \
 	fi; \
 	for p in $$($(LAB) matrix $${plan:+--plan "$$plan"} | jq -r '.include[].partition'); do \
-		$(LAB) run "$$p" $(LAB_FIPS) $${plan:+--plan "$$plan"}; \
+		$(LAB) run --hosting-environment local-machine --capability-profile product-feature-acceptance \
+			--parallel-job-partition "$$p" $(LAB_FIPS) $${plan:+--plan "$$plan"}; \
 		mv $(COVER_DIR)/accept $(COVER_DIR)/accept-$$p; \
 	done; \
 	mkdir -p $(COVER_DIR)/accept; \
@@ -169,20 +173,20 @@ else
 	else \
 		jq -s add "$${reports[@]}" > $(COVER_DIR)/accept/cucumber.json; \
 	fi
-	$(LAB) run native $(LAB_FIPS)$(if $(filter 1,$(ALL)), --all)
+	$(LAB) run --hosting-environment local-machine --capability-profile go-acceptance-packages $(LAB_FIPS)$(if $(filter 1,$(ALL)), --all)
 endif
 
-## accept-native: every non-feature TestAcc, including captures and real PostgreSQL contracts, through infraweave-lab run native
-accept-native:
-	$(LAB) run native $(LAB_FIPS)
+## accept-go-packages: every non-feature TestAcc, including captures and real PostgreSQL contracts, through infraweave-lab run --capability-profile go-acceptance-packages
+accept-go-packages:
+	$(LAB) run --hosting-environment local-machine --capability-profile go-acceptance-packages $(LAB_FIPS)
 
-## accept-stress: make accept under the stress INFRAWEAVE_ACCEPT_STRESS names, by default a fifth of the signed uploads refused, 500ms on each object store request and half a CPU for each run container (make accept-stress PARTITION=runs)
+## accept-stress: make accept under the stress INFRAWEAVE_ACCEPT_STRESS names, by default a fifth of the signed uploads refused, 500ms on each object store request and half a CPU for each run container (make accept-stress PARALLEL_JOB_PARTITION=runs)
 # The default applies only here: a variable this file sets is not exported,
 # so make accept runs unstressed unless the environment names a stress.
 # ref: decision 0016
 INFRAWEAVE_ACCEPT_STRESS ?= refuse=0.2,latency=500ms,cpus=0.5
 accept-stress:
-	INFRAWEAVE_ACCEPT_STRESS='$(INFRAWEAVE_ACCEPT_STRESS)' $(MAKE) accept PARTITION=$(PARTITION)
+	INFRAWEAVE_ACCEPT_STRESS='$(INFRAWEAVE_ACCEPT_STRESS)' $(MAKE) accept PARALLEL_JOB_PARTITION=$(PARALLEL_JOB_PARTITION)
 
 # PRODUCTS are the Spacelift products with a reference; specref --product
 # picks each one's reference directory, inventory outputs and parity
@@ -320,4 +324,4 @@ docs-check:
 gate: ALL := 1
 gate: docs-check vet lint actionlint lint-fixtures labs-cloud labs-vcs test accept verify-parity verify-reference verify-generate cover vuln build
 
-.PHONY: help init docs-check fmt lint actionlint sig-check sig-join lint-fixtures labs-cloud labs-vcs vet test accept accept-native accept-stress reference-fetch scaffold vendors-fixtures iac-fixtures bundle generate verify-generate reference reference-inventory verify-reference parity verify-parity parity-baseline cover vuln build gate
+.PHONY: help init docs-check fmt lint actionlint sig-check sig-join lint-fixtures labs-cloud labs-vcs vet test accept accept-go-packages accept-stress reference-fetch scaffold vendors-fixtures iac-fixtures bundle generate verify-generate reference reference-inventory verify-reference parity verify-parity parity-baseline cover vuln build gate

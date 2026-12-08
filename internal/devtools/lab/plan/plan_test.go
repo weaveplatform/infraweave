@@ -81,7 +81,7 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 	every := func(goJobs string) want {
 		return want{
 			features: []string{"terraform:features/stacks/create.feature", core("policies/check"), core("stacks/create")},
-			suites:   []string{"core", "kubernetes", "policies", "terraform"},
+			suites:   []string{"local-machine/kubernetes-worker-execution", "local-machine/policy-workflows", "local-machine/product-feature-acceptance"},
 			goJobs:   goJobs,
 		}
 	}
@@ -91,11 +91,11 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 	}{
 		"leaf": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/leaf/leaf.go") },
-			want{suites: []string{"deployed"}, images: []string{ServerImage}, goJobs: "tests build lint workers"},
+			want{suites: []string{"local-machine/deployed-server-journeys"}, images: []string{ServerImage}, goJobs: "tests build lint workers"},
 		},
 		"widely imported": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/base/base.go") },
-			want{features: []string{core("policies/check")}, suites: []string{"core", "deployed", "policies"}, images: []string{ServerImage}, goJobs: "tests build lint workers"},
+			want{features: []string{core("policies/check")}, suites: []string{"local-machine/deployed-server-journeys", "local-machine/policy-workflows", "local-machine/product-feature-acceptance"}, images: []string{ServerImage}, goJobs: "tests build lint workers"},
 		},
 		"test file only": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/mid/mid_test.go") },
@@ -119,7 +119,7 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 		},
 		"below a path a confirmed miss joined": {
 			func(t *testing.T, dir string) { write(t, dir, "docs/runbooks/restore.md", "steps\n") },
-			want{features: []string{"terraform:features/stacks/create.feature", core("stacks/create")}, suites: []string{"core", "terraform"}},
+			want{features: []string{"terraform:features/stacks/create.feature", core("stacks/create")}, suites: []string{"local-machine/product-feature-acceptance"}},
 		},
 		"diagram only": {
 			func(t *testing.T, dir string) { edit(t, dir, "docs/diagrams/flow.drawio.svg") },
@@ -179,7 +179,7 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 		},
 		"native TestAcc package": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/store/store.go") },
-			want{features: []string{core("policies/check")}, suites: []string{"core", "policies"}, goJobs: "tests build lint"},
+			want{features: []string{core("policies/check")}, suites: []string{"local-machine/policy-workflows", "local-machine/product-feature-acceptance"}, goJobs: "tests build lint"},
 		},
 		"package that imports crypto": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/seal/seal.go") },
@@ -199,11 +199,11 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 		},
 		"feature file": {
 			func(t *testing.T, dir string) { edit(t, dir, "test/acceptance/features/stacks/create.feature") },
-			want{features: []string{"terraform:features/stacks/create.feature", core("stacks/create")}, suites: []string{"core", "terraform"}, goJobs: "tests"},
+			want{features: []string{"terraform:features/stacks/create.feature", core("stacks/create")}, suites: []string{"local-machine/product-feature-acceptance"}, goJobs: "tests"},
 		},
 		"lab feature": {
 			func(t *testing.T, dir string) { edit(t, dir, "test/acceptance/features/kube/pods.feature") },
-			want{suites: []string{"kubernetes"}, goJobs: "tests"},
+			want{suites: []string{"local-machine/kubernetes-worker-execution"}, goJobs: "tests"},
 		},
 		"outside feature": {
 			func(t *testing.T, dir string) { edit(t, dir, "test/acceptance/features/vcs/lab.feature") },
@@ -213,15 +213,15 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 			func(t *testing.T, dir string) {
 				write(t, dir, "test/acceptance/features/new/unmapped.feature", "Feature: New\n\n  Scenario: new\n    Given it\n")
 			},
-			want{features: []string{core("new/unmapped")}, suites: []string{"core"}, goJobs: "tests"},
+			want{features: []string{core("new/unmapped")}, suites: []string{"local-machine/product-feature-acceptance"}, goJobs: "tests"},
 		},
 		"step package": {
 			func(t *testing.T, dir string) { edit(t, dir, "test/acceptance/steps/stacks/stacks.go") },
-			want{features: []string{"terraform:features/stacks/create.feature", core("stacks/create")}, suites: []string{"core", "kubernetes", "terraform"}, goJobs: "tests build lint"},
+			want{features: []string{"terraform:features/stacks/create.feature", core("stacks/create")}, suites: []string{"local-machine/kubernetes-worker-execution", "local-machine/product-feature-acceptance"}, goJobs: "tests build lint"},
 		},
 		"package a step links": {
 			func(t *testing.T, dir string) { edit(t, dir, "pkg/sdk/sdk.go") },
-			want{features: []string{"terraform:features/stacks/create.feature", core("stacks/create")}, suites: []string{"core", "kubernetes", "terraform"}, goJobs: "tests build lint"},
+			want{features: []string{"terraform:features/stacks/create.feature", core("stacks/create")}, suites: []string{"local-machine/kubernetes-worker-execution", "local-machine/product-feature-acceptance"}, goJobs: "tests build lint"},
 		},
 		"harness": {
 			func(t *testing.T, dir string) { edit(t, dir, "test/acceptance/harness/harness.go") },
@@ -233,11 +233,11 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 		},
 		"embedded file": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/web/static/app.css") },
-			want{suites: []string{"deployed", "kubernetes"}, images: []string{ServerImage}, goJobs: "tests build workers"},
+			want{suites: []string{"local-machine/deployed-server-journeys", "local-machine/kubernetes-worker-execution"}, images: []string{ServerImage}, goJobs: "tests build workers"},
 		},
 		"runner-local root": {
 			func(t *testing.T, dir string) { edit(t, dir, "test/terraform/dockerservices/main.tf") },
-			want{suites: []string{"deployed", "kubernetes", "policies"}, goJobs: "lint"},
+			want{suites: []string{"local-machine/deployed-server-journeys", "local-machine/kubernetes-worker-execution", "local-machine/policy-workflows"}, goJobs: "lint"},
 		},
 		"outside root": {
 			func(t *testing.T, dir string) { edit(t, dir, "test/terraform/vcs/github/main.tf") },
@@ -253,27 +253,27 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 		},
 		"server image": {
 			func(t *testing.T, dir string) { edit(t, dir, "deploy/infraweave-image/server.Dockerfile") },
-			want{suites: []string{"deployed"}, images: []string{ServerImage}, goJobs: "workers"},
+			want{suites: []string{"local-machine/deployed-server-journeys"}, images: []string{ServerImage}, goJobs: "workers"},
 		},
 		"server binary": {
 			func(t *testing.T, dir string) { edit(t, dir, "cmd/infraweave/main.go") },
-			want{suites: []string{"deployed", "kubernetes"}, images: []string{ServerImage}, goJobs: "tests build lint workers"},
+			want{suites: []string{"local-machine/deployed-server-journeys", "local-machine/kubernetes-worker-execution"}, images: []string{ServerImage}, goJobs: "tests build lint workers"},
 		},
 		"deployed server's package": {
 			func(t *testing.T, dir string) {
 				write(t, dir, "internal/devtools/lab/deployed/deployed.go", "package deployed\n")
 			},
-			want{suites: []string{"deployed"}, goJobs: "tests build lint"},
+			want{suites: []string{"local-machine/deployed-server-journeys"}, goJobs: "tests build lint"},
 		},
 		"deployed suite's platform package": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/devtools/lab/kubecluster/kubecluster.go") },
-			want{suites: []string{"kubernetes"}, goJobs: "tests build lint"},
+			want{suites: []string{"local-machine/kubernetes-worker-execution"}, goJobs: "tests build lint"},
 		},
 		"containers platform package": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/devtools/lab/containers/containers.go") },
 			want{
 				features: []string{"terraform:features/stacks/create.feature", core("policies/check"), core("stacks/create")},
-				suites:   []string{"core", "policies", "terraform"},
+				suites:   []string{"local-machine/policy-workflows", "local-machine/product-feature-acceptance"},
 				goJobs:   "tests build lint",
 			},
 		},
@@ -318,12 +318,12 @@ func TestUnitPlanAbsencesFromTheMap(t *testing.T) {
 		"no suite entries": {
 			`"features/stacks/create.feature":{"packages":["example.com/fixture/internal/top"],"steps":[]},` +
 				`"features/policies/check.feature":{"packages":["example.com/fixture/internal/store"],"steps":[]}}}`,
-			[]string{"deployed", "kubernetes", "policies"},
+			[]string{"local-machine/deployed-server-journeys", "local-machine/kubernetes-worker-execution", "local-machine/policy-workflows"},
 		},
 		"no lab feature entries": {
 			`"features/stacks/create.feature":{"packages":["example.com/fixture/internal/top"],"steps":[]},` +
 				`"features/policies/check.feature":{"packages":["example.com/fixture/internal/store"],"steps":[]}},` +
-				`"suites":{"deployed":{"packages":["example.com/fixture/cmd/infraweave"]},"kubernetes":{"packages":["example.com/fixture/internal/web"]},"policies":{"packages":["example.com/fixture/internal/store"]}}}`,
+				`"suites":{"local-machine/deployed-server-journeys":{"packages":["example.com/fixture/cmd/infraweave"]},"local-machine/kubernetes-worker-execution":{"packages":["example.com/fixture/internal/web"]},"local-machine/policy-workflows":{"packages":["example.com/fixture/internal/store"]}}}`,
 			nil,
 		},
 	} {
@@ -361,7 +361,7 @@ func TestUnitMappedNamesWhatTheMapMustHold(t *testing.T) {
 	}
 	slices.Sort(features)
 	if !slices.Equal(features, []string{"features/policies/check.feature", "features/stacks/create.feature"}) ||
-		!slices.Equal(suites, []string{"deployed", "kubernetes", "policies"}) {
+		!slices.Equal(suites, []string{"local-machine/deployed-server-journeys", "local-machine/kubernetes-worker-execution", "local-machine/policy-workflows"}) {
 		t.Errorf("Mapped = %v, %v", features, suites)
 	}
 	write(t, dir, "test/acceptance/features/broken.feature", "not gherkin\n")
@@ -449,7 +449,7 @@ func TestUnitPlanEverythingRules(t *testing.T) {
 	}
 	for _, f := range []string{
 		"go.mod", "go.sum", "Makefile", ".github/workflows/gate.yml", ".golangci.yml", ".testcoverage.yml",
-		"test/lab/suites/core.yaml", "internal/devtools/lab/plan/plan.go", "tools/infraweave-lab/main.go",
+		"test/lab/hosting-environments/local-machine/product-feature-acceptance.yaml", "internal/devtools/lab/plan/plan.go", "tools/infraweave-lab/main.go",
 	} {
 		cases["path "+f] = struct {
 			rule  string
@@ -467,7 +467,17 @@ func TestUnitPlanEverythingRules(t *testing.T) {
 			if p.Everything == nil || p.Everything.Rule != c.rule || p.Everything.Detail == "" {
 				t.Fatalf("everything = %+v; want rule %s", p.Everything, c.rule)
 			}
-			if got := names(p.Suites.Entries); !slices.Equal(got, []string{"core", "deployed", "kubernetes", "policies", "terraform"}) {
+			if got := names(
+				p.Suites.Entries,
+			); !slices.Equal(
+				got,
+				[]string{
+					"local-machine/deployed-server-journeys",
+					"local-machine/kubernetes-worker-execution",
+					"local-machine/policy-workflows",
+					"local-machine/product-feature-acceptance",
+				},
+			) {
 				t.Errorf("suites %v; want every runner-local suite", got)
 			}
 			if got := names(p.Images.Entries); !slices.Equal(got, []string{RunnerImages, ServerImage}) {
@@ -505,7 +515,7 @@ func TestUnitPlanDefaultBaseAndHead(t *testing.T) {
 	}
 	want{
 		features: []string{"terraform:features/stacks/create.feature", "core:features/stacks/create.feature"},
-		suites:   []string{"core", "deployed", "terraform"}, images: []string{ServerImage}, goJobs: "tests build lint workers",
+		suites:   []string{"local-machine/deployed-server-journeys", "local-machine/product-feature-acceptance"}, images: []string{ServerImage}, goJobs: "tests build lint workers",
 	}.check(t, p)
 	if p.Base != base || p.Head != head {
 		t.Errorf("base %s head %s; want %s %s", p.Base, p.Head, base, head)

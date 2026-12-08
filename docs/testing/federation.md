@@ -56,9 +56,9 @@ applies. No cloud is optional.
 ## Entry point
 
 ```sh
-infraweave-lab run federation-aws
-infraweave-lab run federation-azure
-infraweave-lab run federation-gcp
+infraweave-lab run --hosting-environment aws --capability-profile cloud-credential-federation
+infraweave-lab run --hosting-environment azure --capability-profile cloud-credential-federation
+infraweave-lab run --hosting-environment gcp --capability-profile cloud-credential-federation
 ```
 
 ## System under test

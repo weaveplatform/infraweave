@@ -21,40 +21,49 @@ every flag says what it does, its values, its default and when to use it.
 
 ## The model
 
-### Suites
+### Capability profiles
 
-A suite is one YAML file of [`test/lab/suites`](../../test/lab/suites),
-named for the file: what `infraweave-lab run <suite>` runs. The binary
-embeds the files, and the acceptance harness reads the same files through
-`test/lab/suite`, so the tool and the harness never disagree about which
-scenarios a suite runs. A suite file sets:
+A capability profile is one YAML file of
+[`test/lab/hosting-environments`](../../test/lab/hosting-environments),
+`<hosting-environment>/<capability-profile>.yaml`: what
+`infraweave-lab run --hosting-environment <hosting-environment>
+--capability-profile <capability-profile>` runs. The hosting environment
+is the directory, one of `local-machine`, `aws`, `azure` and `gcp`, and the
+capability profile the file's base name; `<hosting-environment>/<name>` is
+its ID, the name plans, maps, baselines, journals and results key it by.
+The binary embeds the files, and the acceptance harness reads the same
+files through `test/lab/capabilityprofile`, so the tool and the harness
+never disagree about which scenarios a capability profile runs. A file
+sets:
 
 | Key | Meaning |
 |---|---|
-| `kind` | empty runs godog features; `packages` runs the native `TestAcc` tests beside the code (the `native` suite) |
-| `target` | `process`, infraweave built from the checkout and started by the harness, or `deployed`, a platform the suite deploys |
-| `partition` | the partition whose scenarios the suite runs; empty runs every scenario outside the labs |
-| `tags` | a Cucumber tag expression that narrows the partition |
-| `features` | the feature directory or file, relative to `test/acceptance` |
-| `platform` | where the scenarios run (below) |
-| `roots` | the Terraform roots the suite applies; a change under one selects the suite |
-| `clouds`, `hostCloud`, `bounds` | a managed cloud suite's clouds, the cloud hosting its platform, and the resource, cost and time limits a reviewer approves |
-| `optional` | providers whose missing prerequisites skip their part of the run, reported as skipped, never as passed |
+| `runs` | empty runs gherkin features; `go-packages` runs the Go `TestAcc` tests beside the code (`go-acceptance-packages`) |
+| `target` | `process`, infraweave built from the checkout and started by the harness, or `deployed`, a platform the capability profile deploys |
+| `gherkinPlacement` | the reserved group whose scenarios the capability profile runs, or `parallel-job-partitions`, every pull request partition, one CI job each, selected by `--parallel-job-partition`; empty runs every scenario outside the reserved groups |
+| `gherkinTagExpression` | a Cucumber tag expression that narrows the placement |
+| `gherkinFeaturePath` | the feature directory or file, relative to `test/acceptance` |
+| `provisionedTestInfrastructure` | where the scenarios run (below); a cloud hosting environment's files name their own cloud |
+| `terraformRoots` | the Terraform roots the capability profile applies; a change under one selects it |
+| `workerPoolClouds`, `bounds` | a cross-cloud workers capability profile's clouds and the resource, cost and time limits a reviewer approves |
+| `optionalVersionControlProviders` | providers whose missing prerequisites skip their part of the run, reported as skipped, never as passed |
 
-`infraweave-lab suite list` prints them all and `suite show <suite>` one,
-with its SHA-256 digest, which a deployment journal records.
+`infraweave-lab capability-profile list` prints them all and
+`capability-profile show` one, with its SHA-256 digest, which a deployment
+journal records.
 
 ### Partitions
 
-`test/lab/suites/partitions.yaml` is no suite: it places each scenario in
-one partition, the first that lists one of its tags. The partitions only
-a suite on another platform runs (`vcs-lab`, `kubernetes-lab`,
+`test/lab/hosting-environments/partitions.yaml` is no capability profile:
+it places each scenario in one partition, the first that lists one of its
+tags. The reserved groups only a capability profile on another platform runs (`vcs-lab`, `kubernetes-lab`,
 `managed-cloud-workers`, `scim-compliance`) come first and never run in a
 partition job; then the pull request
 partitions, each one CI job (`terraform-plans`, `terraform-vcs`,
 `terraform`, `run-credentials`, `runs`, `integrations`, `identity`, and
-`core`, which takes every scenario no other partition lists). `matrix`
-prints the pull request partitions as the CI matrix.
+`core`, which takes every scenario no other partition lists), which
+`local-machine/product-feature-acceptance` runs as its parallel job
+partitions. `matrix` prints the pull request partitions as the CI matrix.
 [acceptance-process.md](acceptance-process.md) describes them.
 
 ### Platforms and the Registry
@@ -91,21 +100,22 @@ path from a manifest to the scenarios. `--platform` on `run` and `up` replaces t
 A provider is one external service a platform reaches: a VCS provider
 (`github`, `gitlab`, `bitbucket-cloud`, `bitbucket-dc`, `azure-devops`,
 the suffix of its `@lab:` tag) or a
-managed cloud. A provider is required unless its suite file lists it under
-`optional`; an optional provider whose prerequisites are missing reports
+managed cloud. A provider is required unless its capability profile lists it under
+`optionalVersionControlProviders`; an optional provider whose prerequisites are missing reports
 as skipped. A `TestE2E` test fails, and never skips, when any other
 prerequisite is missing. `dockerservices` refuses a suite that declares an
 optional provider, since nothing on that platform is optional.
 
 ### The vcs platform
 
-`run vcs --provider <provider>` runs the `vcs` suite against one VCS
-provider; `vcs-lab.yml` runs it once for each. The `vcsplatform` package
+`run --hosting-environment local-machine --capability-profile
+vcs-provider-integration --version-control-provider <provider>` runs the
+vcs provider integration against one VCS provider; `vcs-lab.yml` runs it once for each. The `vcsplatform` package
 does the whole run, in order, and the run fails at the first step that
 fails:
 
 1. **Preflight.** Every prerequisite the provider declares is set, or,
-   for a provider the suite file lists under `optional`, the run is
+   for a provider the capability profile lists under `optionalVersionControlProviders`, the run is
    skipped: `result.json` records `skipped` with the missing secrets and
    `passed: false`, the job summary says so, and `run` exits 0. Then the
    provider's own check (for GitHub, `app check` and the App's live hook
@@ -196,11 +206,11 @@ cancelled or lost run.
 | `evidence/` | `run`, a failed `up` | `acceptance.log`, the cucumber report, and redacted diagnostics such as `terraform.log` |
 | `coverage/` | `run` on a provisioning platform | the covered profiles; `coverage/server` the deployed server's |
 | `pki/`, the Terraform stage's files, `bootstrap.log` | `dockerservices` and `kubecluster` Up; `kubecluster` adds the cluster's CA, client identity and kubeconfig under `pki/`, and the `deployed` suite Dex's and the server front's certificates | private inputs; Down deletes the keys, the saved plan and the state backup once absence is verified |
-| `server/`, `keys/` | `run deployed` | private inputs: the server's configuration and KEK and Dex's secrets, and the tenants' key files; Down deletes them, and the server image, once absence is verified |
+| `server/`, `keys/` | `run` of `deployed-server-journeys` | private inputs: the server's configuration and KEK and Dex's secrets, and the tenants' key files; Down deletes them, and the server image, once absence is verified |
 
 `run` on `containers` writes its coverage and `cucumber.json` to
-`cover/accept`, and `run native` to `cover/native`, where `make accept`
-and `make accept-native` write them.
+`cover/accept`, and `run` of `go-acceptance-packages` to `cover/native`,
+where `make accept` and `make accept-go-packages` write them.
 
 ### Evidence
 
@@ -287,12 +297,12 @@ the next `down` can finish it; a second `down` verifies absence again.
 
 | Command | Does | Provisions | Destroys | Network |
 |---|---|---|---|---|
-| [`suite list`, `suite show`](#infraweave-lab-suite) | prints the suites | no | no | no |
+| [`capability-profile list`, `capability-profile show`](#infraweave-lab-capability-profile) | prints the capability profiles | no | no | no |
 | [`matrix`](#infraweave-lab-matrix) | prints the CI matrix | no | no | no |
 | [`plan`](#infraweave-lab-plan) | prints the features, suites, images and FIPS a change selects | no | no | `gh`, for the maps |
 | [`unit`](#infraweave-lab-unit) | runs the unit tests, one package at a time on Go's test cache | no | no | no |
-| [`run`](#infraweave-lab-run) | runs a suite | on a provisioning platform | what it provisioned, on every exit | what the scenarios reach |
-| [`up`](#infraweave-lab-up) | provisions a platform | yes | what it applied, when it fails | image pulls |
+| [`run`](#infraweave-lab-run) | runs a capability profile of a hosting environment | on a provisioning platform | what it provisioned, on every exit | what the scenarios reach |
+| [`up`](#infraweave-lab-up) | provisions a capability profile's platform | yes | what it applied, when it fails | image pulls |
 | [`verify`](#infraweave-lab-verify) | checks a deployment's controls | no | no | the services' and the cluster's loopback ports |
 | [`down`](#infraweave-lab-down) | removes a deployment | no | yes | no |
 | [`controls kubernetes`](#infraweave-lab-controls-kubernetes) | proves the cluster's two-owner failure controls | two owners' deployments | both, on every exit | image pulls |
@@ -338,23 +348,31 @@ The root prints its help. Its one flag, `--config`, is global: every
 command takes it (see [Settings](#settings)). `--version` prints the
 build's version and `--help` the help of any command.
 
-### `infraweave-lab suite`
+### `infraweave-lab capability-profile`
 
-Prints the help of `list` and `show`. Reads the embedded suite files and
-nothing else, and writes nothing.
+Prints the help of `list` and `show`. Reads the embedded capability
+profile files and nothing else, and writes nothing.
 
-#### `infraweave-lab suite list`
+#### `infraweave-lab capability-profile list`
 
-Prints one row per suite: name, target (`-` for the native suite),
-platform, partition (`-` for every scenario outside the labs), tags and
-clouds. Use it to find the suite to run and the platform it provisions.
+Prints one row per capability profile, ordered by ID: hosting environment,
+capability profile, target (`-` for `go-acceptance-packages`), platform,
+gherkin placement (`-` for every scenario outside the reserved groups),
+gherkin tag expression and worker pool clouds. `--hosting-environment`
+(`run.hosting-environment`) lists one hosting environment's. Use it to find
+the capability profile to run and the platform it provisions.
 
-#### `infraweave-lab suite show`
+#### `infraweave-lab capability-profile show`
 
-`suite show <suite>` prints one suite's file as YAML, with
-`partitionTags`, the tags that place a scenario in its partition;
-`platformCloud`, the cloud hosting a managed cloud suite's platform; and
-`digest`. It fails naming the suite when no file defines it.
+`capability-profile show --hosting-environment <hosting-environment>
+--capability-profile <capability-profile>` prints one file as YAML, with
+`hostingEnvironment`, `capabilityProfile`, `gherkinPlacementTags`, the tags
+that place a scenario in its placement (every pull request partition's for
+`parallel-job-partitions`), and `digest`. Both flags are required; a
+missing or unknown value fails listing the hosting environments, or the
+hosting environment's capability profiles.
+Flags: `--hosting-environment` (`run.hosting-environment`) and
+`--capability-profile` (`run.capability-profile`).
 
 ### `infraweave-lab matrix`
 
@@ -439,9 +457,17 @@ package runs whatever fails; `unit` then fails naming the failed ones.
 
 ### `infraweave-lab run`
 
-`run <suite>` runs one suite and fails unless it passes. A features suite
-on `containers` runs `TestAccFeatures`, which is how
-`make accept PARTITION=<partition>` runs a partition. A features suite on
+`run --hosting-environment <hosting-environment> --capability-profile
+<capability-profile>` runs one capability profile and fails unless it
+passes. Both flags are required: without `--hosting-environment` it fails
+listing the hosting environments, and without `--capability-profile` the
+hosting environment's capability profiles. A features capability profile
+on `containers` runs `TestAccFeatures`. `--parallel-job-partition` narrows
+a capability profile placed in `parallel-job-partitions` to one pull
+request partition, which is how
+`make accept PARALLEL_JOB_PARTITION=<partition>` runs a partition; without
+it `local-machine/product-feature-acceptance` runs every partition's
+scenarios in one `go test`, and any other capability profile refuses it. A features suite on
 any other platform runs `TestE2EFeatures`: the
 platform's Preflight, Up and Attach, then the scenarios against the
 manifest, then Down on every exit once Up provisioned anything, then
@@ -475,7 +501,7 @@ only when every scenario came from the list.
 `run` prints `result.json` on standard output.
 
 On `vcs`, `run` runs the whole of [the vcs platform](#the-vcs-platform)'s
-run for `--provider`: the source contract and each feature file on a
+run for `--version-control-provider`: the source contract and each feature file on a
 deployment of its own. `--tags` narrows every phase beside its
 `@lab:<provider>` tag, and `--features` and `--record-features` are
 refused, since the platform runs its three feature files and its coverage
@@ -483,17 +509,20 @@ is the suite's entry of `main`'s baseline.
 
 | Flag | Setting | Meaning |
 |---|---|---|
+| `--hosting-environment` | `run.hosting-environment` | the hosting environment: `local-machine`, `aws`, `azure` or `gcp`; required |
+| `--capability-profile` | `run.capability-profile` | the capability profile of the hosting environment; required |
+| `--parallel-job-partition` | `run.parallel-job-partition` | the one pull request partition of a capability profile placed in `parallel-job-partitions` to run; refused for any other |
 | `--platform` | `run.platform` | platform to run on instead of the suite's; any platform the Registry provides |
 | `--tags` | `run.tags` | tag expression ANDed with the suite's; default `INFRAWEAVE_ACCEPT_TAGS` |
 | `--features` | `run.features` | feature files, relative to `test/acceptance`, below the suite's features |
 | `--stress` | `run.stress` | `INFRAWEAVE_ACCEPT_STRESS` for the run; `--stress` alone is `refuse=0.2,latency=500ms,cpus=0.5`; give a value as `--stress=<list>` |
-| `--directory` | `run.directory` | new or empty run directory; default `test/acceptance/out/lab/<suite>`, emptied |
+| `--directory` | `run.directory` | new or empty run directory; default `test/acceptance/out/lab/<hosting-environment>/<capability-profile>`, emptied |
 | `--plan` | `run.plan` | plan file whose selection the suite runs; a suite the plan selects nothing for prints `nothing selected` and exits 0 |
 | `--record-features` | `run.record-features` | write `features.json` beside `result.json`: on `containers` each feature's coverage from its own GOCOVERDIR, on any other platform the whole run's as the suite's entry; refuses a working tree with uncommitted changes |
 | `--all` | `run.all` | the native suite with Go's test cache off and its tests shuffled, `-count=1 -shuffle=on`, as `make accept ALL=1` and `make gate` run it; a features suite, which always runs uncached, refuses it; never in CI |
 | `--fips` | `fips` | build with `GOFIPS140=certified` and run with `GODEBUG=fips140=only`, as `FIPS=1` |
 | `--root`, `--terraform`, `--docker` | `run.root`, `run.terraform`, `run.docker` | the `dockerservices` and `kubecluster` platforms' Terraform root, `test/terraform/dockerservices` by default, and executables |
-| `--provider` | `run.provider` | the VCS provider a run on `vcs` reaches, as its `@lab:` tag names it: `github`, `gitlab`, `bitbucket-cloud`, `azure-devops` or `bitbucket-dc`; required on `vcs` |
+| `--version-control-provider` | `run.version-control-provider` | the VCS provider a run on `vcs` reaches, as its `@lab:` tag names it: `github`, `gitlab`, `bitbucket-cloud`, `azure-devops` or `bitbucket-dc`; required on `vcs` |
 | `--summary` | `run.summary` | a file, such as `$GITHUB_STEP_SUMMARY`, to append the run's outcome to as one Markdown line: passed, failed with what failed, or skipped with why |
 
 The variables `run` sets for the acceptance suite (`INFRAWEAVE_ACCEPT_PARTITION`,
@@ -512,7 +541,8 @@ harness's subprocesses, so it records the suite's entry: every package
 that ran in any `GOCOVERDIR` below the run's `coverage` directory, the
 deployed server's `coverage/server` among them.
 
-`run deployed` builds the pull request's server image with `-cover`,
+`run --hosting-environment local-machine --capability-profile
+deployed-server-journeys` builds the pull request's server image with `-cover`,
 deploys it beside the Docker services behind an HTTPS front it serves on
 loopback, onboards through Dex, and once the scenarios pass offboards,
 stops the server and copies its coverage to `coverage/server`; the
@@ -520,8 +550,10 @@ stops the server and copies its coverage to `coverage/server`; the
 
 ### `infraweave-lab up`
 
-`up <suite>` provisions the suite's platform, or `--platform`'s, into
-`--directory` and runs no scenario. Preflight applies nothing when a
+`up --hosting-environment <hosting-environment> --capability-profile
+<capability-profile>` provisions the capability profile's platform, or
+`--platform`'s, into `--directory` and runs no scenario. Both flags are
+required, as for `run`. Preflight applies nothing when a
 prerequisite is missing: for `dockerservices`, a Docker CLI that reaches
 no daemon, a Terraform other than the pinned release (naming both
 versions), a missing services root, or a suite that declares an optional
@@ -535,12 +567,13 @@ fails `up`, and `run`, naming the check that last failed. Attach writes
 `acceptance.json`, which `up` also prints. A
 failed `up` keeps its diagnostics in `evidence/` and destroys what it
 applied. `containers`, which provisions nothing, is refused, and so is
-the `deployed` suite, whose server's public URL is a front that lives
+`deployed-server-journeys`, whose server's public URL is a front that lives
 only as long as the `run` that serves it, and `vcs`, which deploys the
 Docker services once for each feature file as `run` runs it.
 
-Flags: `--directory` (`run.directory`, required), `--platform`
-(`run.platform`), and `--root`, `--terraform` and `--docker` as for
+Flags: `--hosting-environment` (`run.hosting-environment`, required),
+`--capability-profile` (`run.capability-profile`, required), `--directory`
+(`run.directory`, required), `--platform` (`run.platform`), and `--root`, `--terraform` and `--docker` as for
 `run`.
 Use `up` to keep a deployment between runs while you work against it, and
 `down` when you are done.
@@ -847,8 +880,9 @@ confirms selection misses. A pull request runs only the features its plan
 selects, so a feature an earlier change broke without selecting it passes
 unseen until a later plan selects it. When a job of a pull request fails,
 the `misses` job runs each failed feature again on the pull request's
-base, through `infraweave-lab run <suite> --features` as the failing run
-ran it, and `misses` reads both sets of results: a directory per job,
+base, through `infraweave-lab run --hosting-environment <hosting-environment>
+--capability-profile <capability-profile> --features` as the failing run
+ran it, when the base holds `test/lab/hosting-environments`, and `misses` reads both sets of results: a directory per job,
 whose `cucumber.json` files give the features with a failed or undefined
 step and whose `result.json` the suite and FIPS mode. Every plan selects
 every package, since Go's test cache, not the plan, decides which
@@ -1281,16 +1315,19 @@ passwords are never settings.
 | `unit.profile` | `--profile` | `INFRAWEAVE_LAB_UNIT_PROFILE` | `cover/unit/coverage.out` | `unit` |
 | `unit.all` | `--all` | `INFRAWEAVE_LAB_UNIT_ALL` | `false` | `unit` |
 | `unit.parallel` | `--parallel` | `INFRAWEAVE_LAB_UNIT_PARALLEL` | `0`, the CPU count | `unit` |
-| `run.platform` | `--platform` | `INFRAWEAVE_LAB_RUN_PLATFORM` | the suite's | `run`, `up` |
+| `run.hosting-environment` | `--hosting-environment` | `INFRAWEAVE_LAB_RUN_HOSTING_ENVIRONMENT` | none; required | `run`, `up`, `capability-profile list`, `capability-profile show` |
+| `run.capability-profile` | `--capability-profile` | `INFRAWEAVE_LAB_RUN_CAPABILITY_PROFILE` | none; required | `run`, `up`, `capability-profile show` |
+| `run.parallel-job-partition` | `--parallel-job-partition` | `INFRAWEAVE_LAB_RUN_PARALLEL_JOB_PARTITION` | none, every parallel job partition | `run` |
+| `run.platform` | `--platform` | `INFRAWEAVE_LAB_RUN_PLATFORM` | the capability profile's | `run`, `up` |
 | `run.tags` | `--tags` | `INFRAWEAVE_LAB_RUN_TAGS` | `INFRAWEAVE_ACCEPT_TAGS`, or none | `run` |
 | `run.features` | `--features` | `INFRAWEAVE_LAB_RUN_FEATURES` | the suite's features | `run` |
 | `run.stress` | `--stress` | `INFRAWEAVE_LAB_RUN_STRESS` | none | `run` |
-| `run.directory` | `--directory` | `INFRAWEAVE_LAB_RUN_DIRECTORY` | `test/acceptance/out/lab/<suite>` for `run`; required for `up`, `verify`, `down`, `controls kubernetes` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
+| `run.directory` | `--directory` | `INFRAWEAVE_LAB_RUN_DIRECTORY` | `test/acceptance/out/lab/<hosting-environment>/<capability-profile>` for `run`; required for `up`, `verify`, `down`, `controls kubernetes` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
 | `run.plan` | `--plan` | `INFRAWEAVE_LAB_RUN_PLAN` | none | `run` |
 | `run.root` | `--root` | `INFRAWEAVE_LAB_RUN_ROOT` | `test/terraform/dockerservices` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
 | `run.terraform` | `--terraform` | `INFRAWEAVE_LAB_RUN_TERRAFORM` | `terraform` on the `PATH` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
 | `run.docker` | `--docker` | `INFRAWEAVE_LAB_RUN_DOCKER` | `docker` on the `PATH` | `run`, `up`, `verify`, `down`, `controls kubernetes` |
-| `run.provider` | `--provider` | `INFRAWEAVE_LAB_RUN_PROVIDER` | none; required on platform `vcs` | `run` |
+| `run.version-control-provider` | `--version-control-provider` | `INFRAWEAVE_LAB_RUN_VERSION_CONTROL_PROVIDER` | none; required on platform `vcs` | `run` |
 | `run.summary` | `--summary` | `INFRAWEAVE_LAB_RUN_SUMMARY` | none | `run` |
 | `tunnel.destination` | `--destination` | `INFRAWEAVE_LAB_TUNNEL_DESTINATION` | required | `tunnel install` |
 | `tunnel.binary` | `--binary` | `INFRAWEAVE_LAB_TUNNEL_BINARY` | required | `tunnel run` |
@@ -1348,7 +1385,7 @@ run:
 ```
 
 ```sh
-infraweave-lab up policies --config lab.yaml
+infraweave-lab up --hosting-environment local-machine --capability-profile policy-workflows --config lab.yaml
 infraweave-lab verify --config lab.yaml
 infraweave-lab down --config lab.yaml
 ```
@@ -1360,11 +1397,14 @@ infraweave-lab down --config lab.yaml
 - `infraweave-lab plan --format text` before pushing, to see what CI will
   run and why; `--explain <entry>` when something is selected that you do
   not expect.
-- `infraweave-lab run <partition>` to run one partition as its CI job
+- `infraweave-lab run --hosting-environment local-machine --capability-profile
+  product-feature-acceptance --parallel-job-partition <partition>` to run
+  one partition as its CI job
   does, with `--features` and `--tags` to narrow it to what you are
   working on, and `--fips` or `--stress` to reproduce a FIPS or stress
   failure.
-- `infraweave-lab up <suite> --directory <dir>`, `verify` and `down` to
+- `infraweave-lab up --hosting-environment local-machine --capability-profile
+  <capability-profile> --directory <dir>`, `verify` and `down` to
   keep a `dockerservices` or `kubecluster` deployment while you work
   against it, and to check its controls without provisioning again.
 - `infraweave-lab controls kubernetes --directory <dir>` after changing
@@ -1374,10 +1414,12 @@ infraweave-lab down --config lab.yaml
   a long suite runs.
 
 **CI on a pull request.** Go's cache, restored from `main`, decides the
-packages: `make test` on three systems and `run native` run every package
+packages: `make test` on three systems and `run` of `go-acceptance-packages` run every package
 and Go skips the unchanged. `plan` decides the rest: each selected
-partition runs `run <partition>` with the plan's features, a selected
-runner-local suite runs `run <suite> --directory "$RUNNER_TEMP/..."`,
+partition runs `run` of `product-feature-acceptance` with
+`--parallel-job-partition <partition>` and the plan's features, a selected
+runner-local capability profile runs `run --hosting-environment local-machine
+--capability-profile <capability-profile> --directory "$RUNNER_TEMP/..."`,
 and the FIPS shards run with `--fips` when the plan selects FIPS. CI
 uploads each run directory's evidence. A job that fails runs `misses`.
 This run is the only gating run. See
@@ -1388,8 +1430,9 @@ run's maps, coverage baseline and Go caches, and runs `maps check`.
 
 **Nightly.** Only what pull requests never run, each only when something
 it covers changed since its last pass: postgres-next, the newest tool
-releases, and the VCS providers, one `run vcs --provider <provider>` each,
-whose coverage then replaces the `vcs` suite's entry of `main`'s
+releases, and the VCS providers, one `run` of `vcs-provider-integration`
+with `--version-control-provider <provider>` each, whose coverage then
+replaces `local-machine/vcs-provider-integration`'s entry of `main`'s
 baseline.
 
 **Weekly, before a release and on dispatch.** `run --stress` on the
@@ -1473,7 +1516,7 @@ authenticate with the key files alone; Dex serves onboarding only. There
 is no `onboard` or `offboard` command.
 
 **The deployed server is the release image, covered, behind a front.**
-`run deployed` builds the server image from the release Dockerfile around
+`run` of `deployed-server-journeys` builds the server image from the release Dockerfile around
 a `-cover` binary built as a release is, rather than pulling one, so the
 pull request's own server runs. The server listens on plain HTTP, as
 behind an ingress, and its public URL is an HTTPS front on loopback,
@@ -1495,11 +1538,11 @@ a miss may select the feature for more changes than the one that broke
 it.
 
 **`TestE2E` fails, never skips.** A missing prerequisite fails an
-end-to-end run; only a provider the suite file lists under `optional`
+end-to-end run; only a provider the capability profile lists under `optionalVersionControlProviders`
 reports as skipped, and a skip is never a pass.
 
-**A VCS provider is a package.** `--provider` and a suite file's
-`optional` name a provider as its `@lab:` tag's suffix (`bitbucket-dc`),
+**A VCS provider is a package.** `--version-control-provider` and a
+capability profile's `optionalVersionControlProviders` name a provider as its `@lab:` tag's suffix (`bitbucket-dc`),
 and the platform maps it to its root's directory
 (`test/terraform/vcs/bitbucketdc`). Each provider runs its three feature
 files on three deployments, in the order sources, webhooks, feedback.

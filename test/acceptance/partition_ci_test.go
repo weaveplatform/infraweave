@@ -9,7 +9,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -85,7 +85,7 @@ func samePartitions(t *testing.T, name string, actual, expected []string) {
 func TestUnitCIPartitionsRunAndCollectEveryRegisteredWorkload(t *testing.T) {
 	quality := partitionWorkflowAt(t, "quality-gate.yml")
 	nightly := partitionWorkflowAt(t, "nightly.yml")
-	catalog, err := suite.Load()
+	catalog, err := capabilityprofile.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,8 @@ func TestUnitCIPartitionsRunAndCollectEveryRegisteredWorkload(t *testing.T) {
 		}
 	}
 	if !slices.ContainsFunc(quality.Jobs["accept"].Steps, func(step partitionStep) bool {
-		return strings.Contains(step.Run, `args=(run "$PARTITION" --directory "$RUNNER_TEMP/lab" --record-features)`) &&
+		return strings.Contains(step.Run, `args=(run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition "$PARTITION"`) &&
+			strings.Contains(step.Run, `--directory "$RUNNER_TEMP/lab" --record-features)`) &&
 			strings.Contains(step.Run, `args+=(--features "$FEATURES")`) && step.Env["FEATURES"] == "${{ matrix.features }}" &&
 			step.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1"
 	}) {
@@ -136,8 +137,11 @@ func TestUnitCIPartitionsRunAndCollectEveryRegisteredWorkload(t *testing.T) {
 func TestUnitCINativeAcceptanceIsRequired(t *testing.T) {
 	quality := partitionWorkflowAt(t, "quality-gate.yml")
 	if !slices.ContainsFunc(quality.Jobs["native"].Steps, func(step partitionStep) bool {
-		return strings.Contains(step.Run, `"$RUNNER_TEMP/bin/infraweave-lab" run native --directory "$RUNNER_TEMP/lab"`) &&
-			!strings.Contains(step.Run, "--plan") && strings.Contains(step.Run, "INFRAWEAVE_TEST_READS") &&
+		run := `"$RUNNER_TEMP/bin/infraweave-lab" run --hosting-environment local-machine ` +
+			`--capability-profile go-acceptance-packages --directory "$RUNNER_TEMP/lab"`
+		return strings.Contains(step.Run, run) &&
+			!strings.Contains(step.Run, "--plan") &&
+			strings.Contains(step.Run, "INFRAWEAVE_TEST_READS") &&
 			step.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1"
 	}) {
 		t.Error("required native acceptance must run every non-feature TestAcc, record the queue's reads and require Docker")
@@ -161,13 +165,13 @@ func TestUnitCINativeAcceptanceIsRequired(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, recipe, ok := strings.Cut(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\naccept-native:\n")
+	_, recipe, ok := strings.Cut(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\naccept-go-packages:\n")
 	if !ok {
-		t.Fatal("missing native acceptance target")
+		t.Fatal("missing go-acceptance-packages target")
 	}
 	recipe, _, _ = strings.Cut(recipe, "\n\n")
-	if !strings.Contains(recipe, "$(LAB) run native") {
-		t.Errorf("native target runs %q, not infraweave-lab run native", recipe)
+	if !strings.Contains(recipe, "$(LAB) run --hosting-environment local-machine --capability-profile go-acceptance-packages") {
+		t.Errorf("accept-go-packages runs %q, not infraweave-lab's run of go-acceptance-packages", recipe)
 	}
 }
 
@@ -182,7 +186,7 @@ func TestUnitNextPostgresPreservesNativeAndIdentityCoverage(t *testing.T) {
 	next := nightly.Jobs["postgres-next"]
 	if !slices.ContainsFunc(next.Steps, func(step partitionStep) bool {
 		return step.Env["INFRAWEAVE_POSTGRES"] == "next" && step.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1" &&
-			strings.Contains(step.Run, "make accept-native") && strings.Contains(step.Run, "make accept PARTITION=")
+			strings.Contains(step.Run, "make accept-go-packages") && strings.Contains(step.Run, "make accept PARALLEL_JOB_PARTITION=")
 	}) {
 		t.Error("next PostgreSQL omits an acceptance workload")
 	}
@@ -242,8 +246,9 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 		t.Errorf("fips-unit runs under %q and the shards under %q, not as the plan's FIPS verdict selects", unit.If, suites.If)
 	}
 	if !slices.ContainsFunc(suites.Steps, func(step partitionStep) bool {
-		return step.ID == "suite" && strings.Contains(step.Run, "args=(run native --fips") &&
-			strings.Contains(step.Run, `args=(run "$PARTITION" --fips`) && strings.Contains(step.Run, `args+=(--features "$FEATURES")`) &&
+		return step.ID == "suite" && strings.Contains(step.Run, "args=(run --hosting-environment local-machine --capability-profile go-acceptance-packages --fips") &&
+			strings.Contains(step.Run, `args=(run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition "$PARTITION"`) &&
+			strings.Contains(step.Run, `args+=(--features "$FEATURES")`) &&
 			step.Env["PARTITION"] == "${{ matrix.partition }}" && step.Env["SHARD"] == "${{ matrix.shard }}" &&
 			step.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1" && step.Env["INFRAWEAVE_ACCEPT_PROGRESS"] == "1" &&
 			strings.Contains(step.Run, `"$RUNNER_TEMP/bin/infraweave-lab" progress test/acceptance/out &`)
@@ -279,7 +284,10 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, selector := range []string{"$(LAB) run $(PARTITION) $(LAB_FIPS)", "$(LAB) matrix", "$(LAB) run native $(LAB_FIPS)", "PACKAGES ?= ./..."} {
+	for _, selector := range []string{
+		"--parallel-job-partition $(PARALLEL_JOB_PARTITION) $(LAB_FIPS)", "$(LAB) matrix",
+		"$(LAB) run --hosting-environment local-machine --capability-profile go-acceptance-packages $(LAB_FIPS)", "PACKAGES ?= ./...",
+	} {
 		if !strings.Contains(string(raw), selector) {
 			t.Errorf("feature partitions can omit a newly registered catalogue entry or share an unbounded budget: missing %s", selector)
 		}
@@ -296,7 +304,7 @@ func TestUnitCIPullRequestReportsConfirmedMisses(t *testing.T) {
 	workflow := partitionWorkflowAt(t, "quality-gate.yml")
 	for job, artifact := range map[string]string{
 		"accept":    "results-accept-${{ matrix.partition }}",
-		"lab-suite": "terraform-${{ matrix.suite }}-lab-evidence",
+		"lab-suite": "terraform-${{ matrix.capabilityProfile }}-lab-evidence",
 		"deployed":  "terraform-deployed-lab-evidence",
 	} {
 		if !slices.ContainsFunc(workflow.Jobs[job].Steps, func(step partitionStep) bool {
@@ -315,7 +323,9 @@ func TestUnitCIPullRequestReportsConfirmedMisses(t *testing.T) {
 		`gh api "repos/$GH_REPO/pulls/$NUMBER" --jq .head.sha`,
 		"misses rerun --results",
 		`git worktree add --detach "$base" "$BASE"`,
-		`args=(run "$suite" --features`,
+		`if [ ! -d "$base/test/lab/hosting-environments" ]; then`,
+		"The base predates the capability profile catalogue; no rerun.",
+		`args=(run --hosting-environment "$hosting_environment" --capability-profile "$capability_profile"`,
 		"misses --results",
 		"--base-results",
 		"--label selector-miss --label area:testing --label bug",
@@ -473,7 +483,8 @@ func TestUnitCIDeployedJobFeedsTheCoverageGateAndTheMaps(t *testing.T) {
 		t.Errorf("the deployed job runs under %q after %v", deployed.If, deployed.Needs)
 	}
 	if !slices.ContainsFunc(deployed.Steps, func(s partitionStep) bool {
-		return s.ID == "suite" && strings.Contains(s.Run, `run deployed --fips --record-features --directory "$RUNNER_TEMP/infraweave-deployed"`)
+		return s.ID == "suite" && strings.Contains(s.Run, "run --hosting-environment local-machine --capability-profile deployed-server-journeys") &&
+			strings.Contains(s.Run, `--fips --record-features --directory "$RUNNER_TEMP/infraweave-deployed"`)
 	}) {
 		t.Error("the deployed job does not run the deployed suite recording its features")
 	}
@@ -482,7 +493,9 @@ func TestUnitCIDeployedJobFeedsTheCoverageGateAndTheMaps(t *testing.T) {
 	}) {
 		t.Error("the deployed job does not remove what a cancelled run left")
 	}
-	for _, artifact := range []string{"cover-lab-deployed", "features-lab-deployed"} {
+	// The baseline names a cover-lab- artifact's entry by the capability
+	// profile's ID, so the artifact carries the capability profile's name.
+	for _, artifact := range []string{"cover-lab-deployed-server-journeys", "features-lab-deployed"} {
 		if !slices.ContainsFunc(deployed.Steps, func(s partitionStep) bool {
 			return s.With["name"] == artifact && s.If == "steps.suite.outcome == 'success'"
 		}) {
@@ -500,7 +513,7 @@ func TestUnitCIDeployedJobFeedsTheCoverageGateAndTheMaps(t *testing.T) {
 		t.Error("the required check passes a skipped deployed job the plan selected")
 	}
 	if !slices.ContainsFunc(workflow.Jobs["plan"].Steps, func(s partitionStep) bool {
-		return s.ID == "plan" && strings.Contains(s.Run, `deployed=$(jq 'any(.suites.entries[]; .name == "deployed")' "$plan")`)
+		return s.ID == "plan" && strings.Contains(s.Run, `deployed=$(jq 'any(.suites.entries[]; .name == "local-machine/deployed-server-journeys")' "$plan")`)
 	}) {
 		t.Error("the plan does not decide the deployed job from its suites")
 	}

@@ -118,7 +118,7 @@ func splitArgs(s string) []string {
 }
 
 // No Make target runs an acceptance or end-to-end test itself:
-// infraweave-lab run is the only entry point to them.
+// infraweave-lab's run command is the only entry point to them.
 func TestUnitNoMakeTargetRunsAnAcceptanceTestDirectly(t *testing.T) {
 	m := readMakefile(t)
 	for target, recipe := range m.recipes {
@@ -128,7 +128,7 @@ func TestUnitNoMakeTargetRunsAnAcceptanceTestDirectly(t *testing.T) {
 			}
 		}
 	}
-	for _, target := range []string{"accept", "accept-native"} {
+	for _, target := range []string{"accept", "accept-go-packages"} {
 		if !slices.ContainsFunc(m.recipes[target], func(l string) bool { return strings.Contains(l, "$(LAB) run") }) {
 			t.Errorf("make %s does not call infraweave-lab run: %v", target, m.recipes[target])
 		}
@@ -143,7 +143,7 @@ func TestUnitFIPSAndStressAreTheMakefiles(t *testing.T) {
 	if got := []string{"GOFIPS140=" + m.vars["GOFIPS140"], "GODEBUG=" + m.vars["GODEBUG"]}; !slices.Equal(got, scenario.FIPSEnv) {
 		t.Errorf("make FIPS=1 exports %v; the lab sets %v", got, scenario.FIPSEnv)
 	}
-	if !slices.Contains(m.recipes["accept-stress"], "INFRAWEAVE_ACCEPT_STRESS='$(INFRAWEAVE_ACCEPT_STRESS)' $(MAKE) accept PARTITION=$(PARTITION)") {
+	if !slices.Contains(m.recipes["accept-stress"], "INFRAWEAVE_ACCEPT_STRESS='$(INFRAWEAVE_ACCEPT_STRESS)' $(MAKE) accept PARALLEL_JOB_PARTITION=$(PARALLEL_JOB_PARTITION)") {
 		t.Errorf("make accept-stress no longer hands accept the stress: %v", m.recipes["accept-stress"])
 	}
 }

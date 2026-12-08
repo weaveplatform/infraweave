@@ -1,0 +1,378 @@
+package capabilityprofile_test
+
+import (
+	"errors"
+	"io/fs"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
+	"github.com/weaveplatform/infraweave/test/repofiles"
+)
+
+// root is the catalogue as the checkout holds it.
+const root = "test/lab/hosting-environments"
+
+// onDisk is test/lab/hosting-environments as the checkout holds it, without
+// the Go files that embed it.
+func onDisk(t *testing.T) fstest.MapFS {
+	t.Helper()
+	files := fstest.MapFS{}
+	err := repofiles.Walk(t, root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || strings.HasSuffix(p, ".go") {
+			return err
+		}
+		raw, err := repofiles.Read(t, p)
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(filepath.FromSlash(root), p)
+		files[filepath.ToSlash(rel)] = &fstest.MapFile{Data: raw}
+		return err
+	})
+	if err != nil || len(files) == 0 {
+		t.Fatalf("read %s: %v", root, err)
+	}
+	return files
+}
+
+func catalog(t *testing.T) *capabilityprofile.Catalog {
+	t.Helper()
+	c, err := capabilityprofile.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// ids are the IDs of definitions, in order.
+func ids(definitions []capabilityprofile.Definition) []string {
+	out := make([]string, 0, len(definitions))
+	for _, d := range definitions {
+		out = append(out, d.ID())
+	}
+	return out
+}
+
+// Every file of test/lab/hosting-environments loads, the embedded catalog
+// is the checkout's, and each definition's features and roots exist.
+func TestUnitEveryCapabilityProfileFileLoads(t *testing.T) {
+	disk, err := capabilityprofile.Parse(onDisk(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	embedded := catalog(t)
+	if !slices.EqualFunc(disk.Definitions(), embedded.Definitions(), func(a, b capabilityprofile.Definition) bool {
+		return a.Digest == b.Digest && a.ID() == b.ID()
+	}) {
+		t.Errorf("the embedded capability profile files differ from %s", root)
+	}
+	want := []string{
+		"aws/cross-cloud-workers", "azure/cross-cloud-workers", "gcp/cross-cloud-workers",
+		"local-machine/deployed-server-journeys", "local-machine/go-acceptance-packages",
+		"local-machine/kubernetes-worker-execution", "local-machine/policy-workflows",
+		"local-machine/product-feature-acceptance", "local-machine/scim-protocol-compliance",
+		"local-machine/vcs-provider-integration",
+	}
+	if got := ids(embedded.Definitions()); !slices.Equal(got, want) {
+		t.Errorf("definitions %v; want %v, ordered by ID", got, want)
+	}
+	for _, s := range embedded.Definitions() {
+		if s.Runs == capabilityprofile.RunsGoPackages {
+			continue
+		}
+		if _, err := fs.Stat(repofiles.FS(t, "."), path.Join("test/acceptance", s.GherkinFeaturePath)); err != nil {
+			t.Errorf("%s: features %s: %v", s.ID(), s.GherkinFeaturePath, err)
+		}
+		want := capabilityprofile.TargetProcess
+		if s.ID() == "local-machine/deployed-server-journeys" {
+			want = capabilityprofile.TargetDeployed
+		}
+		if s.Target != want {
+			t.Errorf("%s: target %s; want %s: deployed-server-journeys alone runs a deployed server", s.ID(), s.Target, want)
+		}
+		for _, r := range s.TerraformRoots {
+			if fi, err := fs.Stat(repofiles.FS(t, "."), r); err != nil || !fi.IsDir() {
+				t.Errorf("%s: root %s is no directory: %v", s.ID(), r, err)
+			}
+		}
+	}
+}
+
+// Every reserved group has a definition placed in it, product feature
+// acceptance takes every pull request partition, and only the vcs provider
+// integration names optional version control providers.
+func TestUnitEveryPlacementHasADefinition(t *testing.T) {
+	c := catalog(t)
+	for _, p := range c.Partitions().Labs {
+		if !slices.ContainsFunc(c.Definitions(), func(s capabilityprofile.Definition) bool { return s.GherkinPlacement == p.Name }) {
+			t.Errorf("no capability profile runs reserved group %s", p.Name)
+		}
+	}
+	split, err := c.Definition("local-machine", "product-feature-acceptance")
+	if err != nil || split.GherkinPlacement != capabilityprofile.PlacementParallelJobPartitions {
+		t.Errorf("product-feature-acceptance = %+v, %v; want it placed in the parallel job partitions", split, err)
+	}
+	vcs, err := c.Definition("local-machine", "vcs-provider-integration")
+	if err != nil || !slices.Equal(vcs.OptionalVersionControlProviders, []string{"bitbucket-dc"}) {
+		t.Errorf("vcs optional providers = %v, %v; want bitbucket-dc alone", vcs.OptionalVersionControlProviders, err)
+	}
+	for _, s := range c.Definitions() {
+		if s.ID() != vcs.ID() && len(s.OptionalVersionControlProviders) > 0 {
+			t.Errorf("%s declares optional providers %v; only %s does", s.ID(), s.OptionalVersionControlProviders, vcs.ID())
+		}
+	}
+	for _, id := range []string{"local-machine/nothing", "nowhere/policy-workflows", "policy-workflows"} {
+		if _, err := c.ByID(id); !errors.Is(err, capabilityprofile.ErrUnknownDefinition) {
+			t.Errorf("an unknown capability profile %s: %v", id, err)
+		}
+	}
+	if d, err := c.ByID("local-machine/policy-workflows"); err != nil || d.Name != "policy-workflows" || d.HostingEnvironment != "local-machine" {
+		t.Errorf("ByID = %+v, %v", d, err)
+	}
+	if h, n := capabilityprofile.SplitID("local-machine/policy-workflows"); h != "local-machine" || n != "policy-workflows" {
+		t.Errorf("SplitID = %q, %q", h, n)
+	}
+	if h, n := capabilityprofile.SplitID("policies"); h != "" || n != "policies" || (capabilityprofile.Definition{Name: n}).ID() != "policies" {
+		t.Errorf("SplitID of a bare name = %q, %q", h, n)
+	}
+}
+
+// A cloud hosting environment holds its cross-cloud workers file, whose
+// provisioned test infrastructure is its own cloud, and local-machine every
+// capability profile that runs on the runner.
+func TestUnitEveryHostingEnvironmentHasACrossCloudWorkersFileOrIsLocalMachine(t *testing.T) {
+	c := catalog(t)
+	for _, h := range capabilityprofile.HostingEnvironments {
+		in := c.InHostingEnvironment(h)
+		if h == capabilityprofile.HostingEnvironmentLocalMachine {
+			for _, d := range in {
+				if !d.Platform.RunnerLocal() && d.Platform != capabilityprofile.PlatformVCS {
+					t.Errorf("%s provisions %s, off the local machine", d.ID(), d.Platform)
+				}
+			}
+			continue
+		}
+		if got := ids(in); !slices.Equal(got, []string{h + "/cross-cloud-workers"}) || string(in[0].Platform) != h {
+			t.Errorf("hosting environment %s holds %v; want its cross-cloud-workers file on its own cloud", h, got)
+		}
+	}
+}
+
+// A pull request may run only the capability profiles whose platform runs
+// on the runner: the partitions', the Docker services' and the cluster's.
+func TestUnitRunnerLocalSuites(t *testing.T) {
+	var local []string
+	for _, s := range catalog(t).Definitions() {
+		if s.Platform.RunnerLocal() {
+			local = append(local, s.Name)
+		}
+	}
+	want := []string{
+		"deployed-server-journeys", "go-acceptance-packages", "kubernetes-worker-execution", "policy-workflows",
+		"product-feature-acceptance", "scim-protocol-compliance",
+	}
+	if !slices.Equal(local, want) {
+		t.Errorf("runner-local capability profiles %v; want %v", local, want)
+	}
+}
+
+func TestUnitGoAcceptancePackagesRunsGoPackages(t *testing.T) {
+	var packages []string
+	for _, s := range catalog(t).Definitions() {
+		if s.Runs == capabilityprofile.RunsGoPackages {
+			packages = append(packages, s.ID())
+		}
+	}
+	if !slices.Equal(packages, []string{"local-machine/go-acceptance-packages"}) {
+		t.Errorf("capability profiles that run go-packages %v; want go-acceptance-packages alone", packages)
+	}
+}
+
+const cloudProfile = `target: process
+provisionedTestInfrastructure: aws
+gherkinPlacement: managed-cloud-workers
+gherkinFeaturePath: features/workers/managed_cloud_workers.feature
+workerPoolClouds: [aws, azure, gcp]
+bounds:
+  parallelism: 3
+  ttlMinutes: 300
+  vcpus: 16
+  poolCapacity: 4
+  provisionSeconds: 3600
+  readinessSeconds: 900
+  cleanupSeconds: 3600
+`
+
+const localProfile = "target: process\nprovisionedTestInfrastructure: containers\ngherkinFeaturePath: features\n"
+
+// A capability profile file that breaks the schema is refused, naming the
+// file: an unknown key, a bound outside its limit or missing, worker pool
+// clouds other than every cloud in order, infrastructure outside its
+// hosting environment, and a malformed target, infrastructure, root, runs,
+// placement, feature path or optional provider.
+func TestUnitInvalidDefinitionsAreRefused(t *testing.T) {
+	disk := onDisk(t)
+	valid := func(file, data string) fstest.MapFS {
+		fsys := fstest.MapFS{capabilityprofile.PartitionsFile: disk[capabilityprofile.PartitionsFile]}
+		fsys[file] = &fstest.MapFile{Data: []byte(data)}
+		return fsys
+	}
+	if _, err := capabilityprofile.Parse(valid("aws/workers-x.yaml", cloudProfile)); err != nil {
+		t.Fatalf("the valid fixture: %v", err)
+	}
+	for _, host := range []string{"azure", "gcp"} {
+		data := strings.Replace(cloudProfile, "provisionedTestInfrastructure: aws", "provisionedTestInfrastructure: "+host, 1)
+		if _, err := capabilityprofile.Parse(valid(host+"/workers-x.yaml", data)); err != nil {
+			t.Errorf("hosted on %s: %v", host, err)
+		}
+	}
+	for _, data := range []string{localProfile, localProfile + "gherkinPlacement: parallel-job-partitions\n", localProfile + "gherkinPlacement: vcs-lab\n"} {
+		if _, err := capabilityprofile.Parse(valid("local-machine/x.yaml", data)); err != nil {
+			t.Errorf("%q: %v", data, err)
+		}
+	}
+	for name, data := range map[string]string{
+		"unknown-key":      cloudProfile + "region: eu-west-1\n",
+		"unknown-bound":    strings.Replace(cloudProfile, "  vcpus: 16", "  vcpus: 16\n  gpus: 1", 1),
+		"unbounded":        strings.Replace(cloudProfile, "vcpus: 16", "vcpus: 1000", 1),
+		"missing-bound":    strings.Replace(cloudProfile, "  ttlMinutes: 300\n", "", 1),
+		"no-bounds":        strings.SplitN(cloudProfile, "bounds:", 2)[0],
+		"unknown-cloud":    strings.Replace(cloudProfile, "gcp]", "other]", 1),
+		"duplicate-cloud":  strings.Replace(cloudProfile, "gcp]", "aws]", 1),
+		"own-cloud-only":   strings.Replace(cloudProfile, "[aws, azure, gcp]", "[aws]", 1),
+		"missing-cloud":    strings.Replace(cloudProfile, "[aws, azure, gcp]", "[aws, azure]", 1),
+		"reordered-clouds": strings.Replace(cloudProfile, "[aws, azure, gcp]", "[azure, aws, gcp]", 1),
+		"parallelism":      strings.Replace(cloudProfile, "parallelism: 3", "parallelism: 4", 1),
+		"boolean-bound":    strings.Replace(cloudProfile, "parallelism: 3", "parallelism: true", 1),
+		"host-key":         cloudProfile + "hostCloud: gcp\n",
+		"old-key":          strings.Replace(cloudProfile, "workerPoolClouds:", "clouds:", 1),
+		"multicloud":       strings.Replace(cloudProfile, "provisionedTestInfrastructure: aws", "provisionedTestInfrastructure: multicloud", 1),
+		"other-cloud":      strings.Replace(cloudProfile, "provisionedTestInfrastructure: aws", "provisionedTestInfrastructure: azure", 1),
+		"runner-on-cloud":  localProfile,
+	} {
+		if _, err := capabilityprofile.Parse(valid("aws/"+name+".yaml", data)); !errors.Is(err, capabilityprofile.ErrInvalidDefinition) || !strings.Contains(err.Error(), name) {
+			t.Errorf("aws/%s: %v; want a refusal naming the file", name, err)
+		}
+	}
+	for name, data := range map[string]string{
+		"cloud-on-local":       cloudProfile,
+		"bounds-no-clouds":     strings.Replace(strings.Replace(cloudProfile, "workerPoolClouds: [aws, azure, gcp]\n", "", 1), "provisionedTestInfrastructure: aws", "provisionedTestInfrastructure: vcs", 1),
+		"unknown-target":       "target: cloud\nprovisionedTestInfrastructure: containers\ngherkinFeaturePath: features\n",
+		"no-target":            "provisionedTestInfrastructure: containers\ngherkinFeaturePath: features\n",
+		"no-platform":          "target: process\ngherkinFeaturePath: features\n",
+		"unknown-platform":     "target: process\nprovisionedTestInfrastructure: laptop\ngherkinFeaturePath: features\n",
+		"old-platform-key":     "target: process\nplatform: containers\ngherkinFeaturePath: features\n",
+		"clouds-on-runner":     strings.Replace(cloudProfile, "provisionedTestInfrastructure: aws", "provisionedTestInfrastructure: dockerservices", 1),
+		"root-outside":         "target: process\nprovisionedTestInfrastructure: dockerservices\nterraformRoots: [deploy/terraform]\ngherkinFeaturePath: features\n",
+		"root-unclean":         "target: process\nprovisionedTestInfrastructure: dockerservices\nterraformRoots: [test/terraform/vcs/../vcs]\ngherkinFeaturePath: features\n",
+		"root-twice":           "target: process\nprovisionedTestInfrastructure: dockerservices\nterraformRoots: [test/terraform/vcs, test/terraform/vcs]\ngherkinFeaturePath: features\n",
+		"unknown-runs":         "runs: scripts\ntarget: process\nprovisionedTestInfrastructure: containers\ngherkinFeaturePath: features\n",
+		"old-kind":             "kind: packages\nprovisionedTestInfrastructure: containers\n",
+		"packages-target":      "runs: go-packages\ntarget: process\nprovisionedTestInfrastructure: containers\n",
+		"packages-features":    "runs: go-packages\nprovisionedTestInfrastructure: containers\ngherkinFeaturePath: features\n",
+		"packages-placement":   "runs: go-packages\nprovisionedTestInfrastructure: containers\ngherkinPlacement: parallel-job-partitions\n",
+		"packages-platform":    "runs: go-packages\nprovisionedTestInfrastructure: dockerservices\n",
+		"unknown-placement":    localProfile + "gherkinPlacement: everything\n",
+		"pull-request-placing": localProfile + "gherkinPlacement: core\n",
+		"outside-features":     "target: process\nprovisionedTestInfrastructure: containers\ngherkinFeaturePath: ../features\n",
+		"unclean-features":     "target: process\nprovisionedTestInfrastructure: containers\ngherkinFeaturePath: features/./core\n",
+		"optional-twice":       localProfile + "optionalVersionControlProviders: [gitlab, gitlab]\n",
+		"optional-shape":       localProfile + "optionalVersionControlProviders: [Bitbucket DC]\n",
+		"optional-hyphens":     localProfile + "optionalVersionControlProviders: [bitbucket--dc]\n",
+		"two-documents":        localProfile + "---\ntarget: process\n",
+		"empty":                "",
+		"not-yaml":             "target: [process\n",
+	} {
+		if _, err := capabilityprofile.Parse(
+			valid("local-machine/"+name+".yaml", data),
+		); !errors.Is(err, capabilityprofile.ErrInvalidDefinition) ||
+			!strings.Contains(err.Error(), name) {
+			t.Errorf("local-machine/%s: %v; want a refusal naming the file", name, err)
+		}
+	}
+	for name, fsys := range map[string]fstest.MapFS{
+		"misnamed":    valid("local-machine/Core.yaml", localProfile),
+		"extension":   valid("local-machine/core.yml", localProfile),
+		"directory":   {capabilityprofile.PartitionsFile: disk[capabilityprofile.PartitionsFile], "local-machine/core.yaml/x": {}},
+		"environment": valid("aws/environment.yaml", cloudProfile),
+		"root-file":   valid("core.yaml", localProfile),
+		"root-yml":    valid("notes.md", "notes"),
+	} {
+		if _, err := capabilityprofile.Parse(fsys); !errors.Is(err, capabilityprofile.ErrInvalidDefinition) {
+			t.Errorf("%s: %v; want a refusal", name, err)
+		}
+	}
+}
+
+// A directory other than a hosting environment is refused, naming it, so
+// a misspelt one never goes unread.
+func TestUnitParseRefusesAnUnknownHostingEnvironment(t *testing.T) {
+	disk := onDisk(t)
+	for _, dir := range []string{"amazon", "local", "Local-Machine"} {
+		fsys := fstest.MapFS{capabilityprofile.PartitionsFile: disk[capabilityprofile.PartitionsFile]}
+		fsys[dir+"/x.yaml"] = &fstest.MapFile{Data: []byte(localProfile)}
+		if _, err := capabilityprofile.Parse(fsys); !errors.Is(err, capabilityprofile.ErrInvalidDefinition) || !strings.Contains(err.Error(), dir) {
+			t.Errorf("%s: %v; want a refusal naming it", dir, err)
+		}
+	}
+}
+
+// A directory inside a hosting environment is refused: a capability
+// profile is one level deep.
+func TestUnitParseRefusesANestedDirectory(t *testing.T) {
+	disk := onDisk(t)
+	fsys := fstest.MapFS{capabilityprofile.PartitionsFile: disk[capabilityprofile.PartitionsFile]}
+	fsys["local-machine/nested/x.yaml"] = &fstest.MapFile{Data: []byte(localProfile)}
+	if _, err := capabilityprofile.Parse(fsys); !errors.Is(err, capabilityprofile.ErrInvalidDefinition) || !strings.Contains(err.Error(), "local-machine/nested") {
+		t.Errorf("a nested directory: %v; want a refusal naming it", err)
+	}
+}
+
+// gherkinPlacement: parallel-job-partitions is refused while a partition
+// carries that name.
+func TestUnitParallelJobPartitionsIsRefusedWhenAPartitionTakesItsName(t *testing.T) {
+	good := string(onDisk(t)[capabilityprofile.PartitionsFile].Data)
+	clash := strings.Replace(good, "name: vcs-lab", "name: "+capabilityprofile.PlacementParallelJobPartitions, 1)
+	fsys := fstest.MapFS{
+		capabilityprofile.PartitionsFile: {Data: []byte(clash)},
+		"local-machine/x.yaml":           {Data: []byte(localProfile + "gherkinPlacement: parallel-job-partitions\n")},
+	}
+	if _, err := capabilityprofile.Parse(fsys); !errors.Is(err, capabilityprofile.ErrInvalidDefinition) {
+		t.Errorf("an ambiguous placement: %v; want a refusal", err)
+	}
+}
+
+func TestUnitInvalidPartitionsAreRefused(t *testing.T) {
+	good := string(onDisk(t)[capabilityprofile.PartitionsFile].Data)
+	for name, data := range map[string]string{
+		"unknown-key":       good + "extra: true\n",
+		"repeated-name":     strings.Replace(good, "name: identity", "name: core", 1),
+		"repeated-tag":      strings.Replace(good, `tags: ["@identity"]`, `tags: ["@postgres"]`, 1),
+		"untagged":          strings.Replace(good, `tags: ["@identity"]`, `tags: []`, 1),
+		"exempt-tag":        strings.Replace(good, `tags: ["@identity"]`, `tags: ["@quarantine"]`, 1),
+		"no-at":             strings.Replace(good, `tags: ["@identity"]`, `tags: ["identity"]`, 1),
+		"lab-fallback":      strings.Replace(good, "fallback: core", "fallback: vcs-lab", 1),
+		"no-pull-request":   strings.SplitN(good, "pullRequest:", 2)[0] + "fallback: core\n",
+		"missing-partition": "",
+	} {
+		fsys := fstest.MapFS{}
+		if data != "" {
+			fsys[capabilityprofile.PartitionsFile] = &fstest.MapFile{Data: []byte(data)}
+		}
+		if _, err := capabilityprofile.Parse(fsys); !errors.Is(err, capabilityprofile.ErrInvalidDefinition) {
+			t.Errorf("%s: %v; want a refusal", name, err)
+		}
+	}
+	if _, err := capabilityprofile.Parse(failingFS{}); err == nil {
+		t.Error("an unreadable directory parsed")
+	}
+}
+
+type failingFS struct{}
+
+func (failingFS) Open(string) (fs.File, error) { return nil, fs.ErrPermission }

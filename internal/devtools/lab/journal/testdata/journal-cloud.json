@@ -2,7 +2,7 @@
   "schema": 1,
   "kind": "managed-cloud-workers",
   "owner": "iw-lab-0123456789abcdef0123456789abcdef",
-  "suite": "workers-aws",
+  "suite": "aws/cross-cloud-workers",
   "terraform": "terraform",
   "definitionSHA256": "abababababababababababababababababababababababababababababababab",
   "parallelism": 3,
