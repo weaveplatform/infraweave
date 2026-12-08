@@ -264,7 +264,7 @@ func (d *docker) answer(c call) reply {
 
 func ownedLabels() map[string]string {
 	return map[string]string{
-		journal.OwnerLabel: owner, "io.infraweave.lab.suite": "kubernetes",
+		journal.OwnerLabel: owner, "io.infraweave.lab.suite": "local-machine/kubernetes-worker-execution",
 		"io.infraweave.lab.managed-by": "terraform", "io.infraweave.lab.service": "kubernetes",
 	}
 }
@@ -292,7 +292,7 @@ func readiness(t *testing.T, endpoint string, d *docker) (*kube.Readiness, *fake
 	}
 	f := &fake{answer: d.answer}
 	return &kube.Readiness{
-		Owner: owner, Suite: "kubernetes", Directory: directory, Runner: f, Interval: time.Millisecond,
+		Owner: owner, Suite: "local-machine/kubernetes-worker-execution", Directory: directory, Runner: f, Interval: time.Millisecond,
 		Cluster: kube.Local{
 			Container: "cluster", Endpoint: endpoint, Namespace: "owned",
 			Kubeconfig: filepath.Join(directory, kube.PKIDirectory, "kubernetes.json"),
@@ -520,7 +520,7 @@ func TestUnitAContainerInspectionThatIsNotOneContainerIsRefused(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := &kube.Readiness{
-				Owner: owner, Suite: "kubernetes", Cluster: kube.Local{Container: "cluster"},
+				Owner: owner, Suite: "local-machine/kubernetes-worker-execution", Cluster: kube.Local{Container: "cluster"},
 				Runner: &fake{answer: func(call) reply { return tc.r }},
 			}
 			err := r.Wait(t.Context())

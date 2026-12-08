@@ -2,7 +2,8 @@
 
 The repositories that decision 0016's scheduled `vcs-lab` job
 (`.github/workflows/vcs-lab.yml`) runs against, as one Terraform root per
-VCS provider. `infraweave-lab run vcs --provider <provider>` applies its
+VCS provider. `infraweave-lab run --hosting-environment local-machine --capability-profile vcs-provider-integration
+--version-control-provider <provider>` applies its
 provider's root, runs that provider's `TestE2E<Provider>Lab`, then its
 `@vcs-lab` sources, webhooks and feedback features in that order, and
 destroys the root, pass or fail. Each feature runs on a Docker services
@@ -234,8 +235,8 @@ State is local and ignored, and the provider lock files are committed.
 GitLab needs only Docker:
 
 ```sh
-GOWORK=off go run ./tools/infraweave-lab run vcs --provider gitlab \
-  --directory /tmp/gitlab-lab
+GOWORK=off go run ./tools/infraweave-lab run --hosting-environment local-machine --capability-profile vcs-provider-integration \
+  --version-control-provider gitlab --directory /tmp/gitlab-lab
 ```
 
 A hosted provider needs its `LAB_*` variables, the ones `vcs-lab.yml`

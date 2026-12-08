@@ -523,8 +523,8 @@ linters:
               desc: test/deps serves the acceptance suite and the tests beside the code, and imports neither
             - pkg: github.com/weaveplatform/infraweave/test/lab
               desc: test/deps only starts and borrows dependencies; the suites and the deployment manifest build on it
-        # infraweave-lab reads the suites and partitions through the public
-        # test/lab/suite, which the acceptance harness reads too, writes the
+        # infraweave-lab reads the capability profiles and partitions through
+        # the public test/lab/capabilityprofile, which the acceptance harness reads too, writes the
         # deployment manifest through test/lab/deployment, which the harness
         # borrows through, and leases the GitHub App's hook through
         # test/lab/githubapp, as the VCS scenarios do. Of the product's

@@ -99,9 +99,9 @@ capacity 4 and 16 vCPUs of headroom per cloud.
 ## Entry point
 
 ```sh
-infraweave-lab run workers-aws --fips
-infraweave-lab run workers-azure --fips
-infraweave-lab run workers-gcp --fips
+infraweave-lab run --hosting-environment aws --capability-profile cross-cloud-workers --fips
+infraweave-lab run --hosting-environment azure --capability-profile cross-cloud-workers --fips
+infraweave-lab run --hosting-environment gcp --capability-profile cross-cloud-workers --fips
 ```
 
 Preflight checks, in every cloud, the committed roots and lock files,
@@ -169,8 +169,7 @@ run once.
 
 - #1028: the cloud platforms in Go, the `workers-<cloud>` suites on the
   deployed target with pools on all three clouds, onboarding through Dex,
-  coverage collection, the weekly and pre-release runs, and the deletion
-  of `onboard.py` and `cloudlab.py`. It is frozen until #1033 has landed and `main` is green.
+  coverage collection, and the weekly and pre-release runs. It is frozen until #1033 has landed and `main` is green.
 - #1033: the `test/terraform/cloud` paths.
 - HOST-06 #759: the product proof of the worker grant, which builds on
   #1028.

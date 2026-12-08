@@ -25,7 +25,7 @@ references and their deletion are superseded by this public-image design.
 | Cached image choice and rollback remain exact | Actual created containers use test-support, the retained previous Terraform digest, current Terraform and current OpenTofu in turn; inspection checks the requested reference. |
 | Custom/default images, mirrors, caps and real workers | Existing runner-image, runtime-config, worker-pool and worker-protocol acceptance remains in the unchanged required CI partitions, including the complete certified-FIPS run. |
 
-The regression is a `TestAcc` test beside the harness. `make accept PARTITION=core`
+The regression is a `TestAcc` test beside the harness. `make accept PARALLEL_JOB_PARTITION=core`
 and the complete `make accept FIPS=1` execute it with
 `INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1`; unavailable Docker fails the test.
 The complete quality gate retains the existing race, FIPS and 95% total / 90%

@@ -19,7 +19,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform/vcsplatformtest"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -72,8 +72,16 @@ func newRun(t *testing.T, pv vcsplatform.Provider, store *vcsplatformtest.Store)
 	}
 	r.lab = scenario.Lab{Commands: r.cmds, Go: "go", Git: "git", Out: r.out, Progress: evidence.NewProgress(r.out, &evidence.Redactor{})}
 	r.o = scenario.Options{
-		Suite:    suite.Suite{Name: "vcs", Target: suite.TargetProcess, Platform: suite.PlatformVCS, Partition: "vcs-lab", Features: "features"},
-		Platform: suite.PlatformVCS, Root: repo, Directory: t.TempDir(),
+		Suite: capabilityprofile.Definition{
+			Name:               "vcs",
+			Target:             capabilityprofile.TargetProcess,
+			Platform:           capabilityprofile.PlatformVCS,
+			GherkinPlacement:   "vcs-lab",
+			GherkinFeaturePath: "features",
+		},
+		Platform:  capabilityprofile.PlatformVCS,
+		Root:      repo,
+		Directory: t.TempDir(),
 	}
 	return r
 }
@@ -354,7 +362,10 @@ func TestUnitDownResumesFromTheRunsJournals(t *testing.T) {
 	r.phase = func(name string) (journal.Result, error) {
 		if name == "sources" {
 			// A phase that deployed: its journal is there for Down.
-			if err := journal.Write(filepath.Join(r.o.Directory, name), &journal.Deployment{Schema: journal.Schema, Owner: journal.NewOwner(), Suite: "vcs"}); err != nil {
+			if err := journal.Write(
+				filepath.Join(r.o.Directory, name),
+				&journal.Deployment{Schema: journal.Schema, Owner: journal.NewOwner(), Suite: "local-machine/vcs-provider-integration"},
+			); err != nil {
 				return journal.Result{}, err
 			}
 		}
@@ -367,7 +378,7 @@ func TestUnitDownResumesFromTheRunsJournals(t *testing.T) {
 	if pc, ok := c.Phases["sources"]; !ok || !pc.Passed || len(c.Phases) != 1 {
 		t.Errorf("the phases' cleanup %+v", c.Phases)
 	}
-	run := platform.Run{Suite: r.o.Suite, Platform: suite.PlatformVCS, Directory: r.o.Directory}
+	run := platform.Run{Suite: r.o.Suite, Platform: capabilityprofile.PlatformVCS, Directory: r.o.Directory}
 	r.p.Registry = vcsplatform.MustRegistry(newBridged())
 	if _, err := r.p.Down(t.Context(), run); !errors.Is(err, vcsplatform.ErrProvider) {
 		t.Errorf("a journal of a provider the registry lacks = %v", err)

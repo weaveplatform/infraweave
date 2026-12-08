@@ -79,7 +79,18 @@ func TestUnitMapsOutputAndRecordFeaturesAreSettings(t *testing.T) {
 	if c, err := commandSettings(t, []string{"maps", "features"}, "a.json"); err != nil || c.Maps.Output != "/environment.json" {
 		t.Errorf("INFRAWEAVE_LAB_MAPS_OUTPUT = %+v, %v", c, err)
 	}
-	if c, err := commandSettings(t, []string{"run"}, "--record-features", "identity"); err != nil || !c.Run.RecordFeatures {
+	if c, err := commandSettings(
+		t,
+		[]string{"run"},
+		"--record-features",
+		"--hosting-environment",
+		"local-machine",
+		"--capability-profile",
+		"product-feature-acceptance",
+		"--parallel-job-partition",
+		"identity",
+	); err != nil || !c.Run.RecordFeatures || c.Run.HostingEnvironment != "local-machine" ||
+		c.Run.CapabilityProfile != "product-feature-acceptance" || c.Run.ParallelJobPartition != "identity" {
 		t.Errorf("run --record-features = %+v, %v", c, err)
 	}
 }

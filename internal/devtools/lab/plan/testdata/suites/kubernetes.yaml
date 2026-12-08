@@ -1,6 +1,0 @@
-target: process
-platform: kubecluster
-roots:
-  - test/terraform/dockerservices
-partition: kubernetes-lab
-features: features

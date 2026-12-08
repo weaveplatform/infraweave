@@ -1,4 +1,4 @@
-# The values the managed-cloud-workers workflow reads as its environment's
+# The values a cloud run's workflow reads as its environment's
 # secrets.
 
 output "role_arn" {

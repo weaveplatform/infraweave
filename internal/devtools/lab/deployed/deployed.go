@@ -23,8 +23,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
 // The run directory's entries this package writes: the private inputs,
@@ -224,7 +224,7 @@ func (s *Server) Start(ctx context.Context, r platform.Run, sv dockerservices.Se
 		return deployment.Platform{}, fmt.Errorf("%w: %w", ErrServer, err)
 	}
 	line(r, "onboarded organization "+record.Evidence().Organization)
-	section := record.PlatformSection(string(suite.PlatformDockerServices), run.front.URL, keys)
+	section := record.PlatformSection(string(capabilityprofile.PlatformDockerServices), run.front.URL, keys)
 	section.CAFile = ca
 	return section, nil
 }
@@ -440,6 +440,6 @@ func (s *Server) dockerBound(ctx context.Context, bound time.Duration, args ...s
 
 func line(r platform.Run, message string) {
 	if r.Progress != nil {
-		r.Progress.Line(r.Suite.Name, message)
+		r.Progress.Line(r.Suite.ID(), message)
 	}
 }

@@ -24,7 +24,8 @@ func LabEnv(t testing.TB, need ...string) labrepo.Lab {
 	t.Helper()
 	lab, err := labrepo.FromEnv(need...)
 	if err != nil {
-		t.Fatalf("%v: infraweave-lab run vcs --provider <provider> sets them", err)
+		t.Fatalf("%v: infraweave-lab run --hosting-environment local-machine --capability-profile vcs-provider-integration "+
+			"--version-control-provider <provider> sets them", err)
 	}
 	return lab
 }

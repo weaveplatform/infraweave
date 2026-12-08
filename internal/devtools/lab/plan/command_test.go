@@ -53,7 +53,7 @@ func TestUnitPlanExplain(t *testing.T) {
 			"  the features' test binary lists the root, where NOTES.md is added or deleted (recorded)\n",
 		"test/acceptance/features/policies/check.feature": "feature features/policies/check.feature\n" +
 			"  uses step package example.com/fixture/test/acceptance/steps/policies, which links example.com/fixture/internal/base\n",
-		"policies": "suite policies\n  runs selected feature features/policies/check.feature\n" +
+		"local-machine/policy-workflows": "suite local-machine/policy-workflows\n  runs selected feature features/policies/check.feature\n" +
 			"      uses step package example.com/fixture/test/acceptance/steps/policies, which links example.com/fixture/internal/base\n" +
 			"        example.com/fixture/test/acceptance/steps/policies imports example.com/fixture/internal/store\n",
 		"server-image":    "image server-image\n  the server binary links example.com/fixture/internal/base\n",
@@ -112,7 +112,7 @@ func TestUnitDefaultRunsGitGoAndGH(t *testing.T) {
 	if d.Git == nil || d.Go == nil || d.GH == nil || d.GH(".") == nil || d.Catalog == nil || d.Dir != "." {
 		t.Errorf("Default() = %+v", d)
 	}
-	if c, err := d.Catalog(); err != nil || len(c.Suites()) == 0 {
+	if c, err := d.Catalog(); err != nil || len(c.Definitions()) == 0 {
 		t.Errorf("the embedded suites: %v", err)
 	}
 }

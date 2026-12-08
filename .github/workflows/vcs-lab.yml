@@ -1,10 +1,12 @@
 name: go | infraweave labs
 
 # Each night on main, every VCS provider against its real service, when
-# something the vcs suite covers changed since the last nightly pass: a
-# covered package, a @vcs-lab feature, the suite file or a provider's
-# root. A dispatched run always runs. Each provider is one leg calling
-# infraweave-lab run vcs --provider <provider>, whose vcs platform starts
+# something vcs-provider-integration covers changed since the last
+# nightly pass: a covered package, a @vcs-lab feature, the capability
+# profile file or a provider's root. A dispatched run always runs. Each
+# provider is one leg calling infraweave-lab run --hosting-environment
+# local-machine --capability-profile vcs-provider-integration
+# --version-control-provider <provider>, whose vcs platform starts
 # the provider, opens its webhook path, sweeps lab repositories a day old,
 # applies the provider's root under test/terraform/vcs, runs its source
 # contract and the sources, webhooks and feedback features each on a
@@ -88,7 +90,7 @@ jobs:
           "$RUNNER_TEMP/bin/infraweave-lab" changed --workflow vcs-lab.yml --job vcs-lab \
             --packages ./internal/vcs/... --packages ./internal/devtools/lab/vcsplatform/... \
             --packages ./test/acceptance/internal/steps/vcs/... --packages ./test/lab/vcslive/... \
-            --paths test/acceptance/features/vcs/,test/lab/suites/vcs.yaml,test/terraform/vcs/ \
+            --paths test/acceptance/features/vcs/,test/lab/hosting-environments/local-machine/vcs-provider-integration.yaml,test/terraform/vcs/ \
             --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # One leg per provider the vcs platform registers; the provider's name is
@@ -111,7 +113,7 @@ jobs:
     env:
       # The run's directory: run's default for the vcs suite, in the
       # workspace, where hashFiles finds its journal.
-      RUN_DIRECTORY: test/acceptance/out/lab/vcs
+      RUN_DIRECTORY: test/acceptance/out/lab/local-machine/vcs-provider-integration
       LAB_GITHUB_ORGANIZATION: ${{ vars.VCS_GITHUB_ORGANIZATION }}
       LAB_GITHUB_ADMIN_TOKEN: ${{ secrets.VCS_GITHUB_ADMIN_TOKEN }}
       LAB_GITHUB_APP_ID: ${{ secrets.VCS_GITHUB_APP_ID }}
@@ -171,13 +173,15 @@ jobs:
         id: run
         env:
           PROVIDER: ${{ matrix.provider }}
-        run: '"$RUNNER_TEMP/bin/infraweave-lab" run vcs --provider "$PROVIDER" --directory "$RUN_DIRECTORY" --summary "$GITHUB_STEP_SUMMARY"'
+        run: |
+          "$RUNNER_TEMP/bin/infraweave-lab" run --hosting-environment local-machine --capability-profile vcs-provider-integration \
+            --version-control-provider "$PROVIDER" --directory "$RUN_DIRECTORY" --summary "$GITHUB_STEP_SUMMARY"
 
       # The run removes what it provisions on every exit it handles; this
       # resumes from its journals what a cancelled job left, and reads back
       # absence again. A run that provisioned nothing left no journal.
       - name: Remove what an interrupted run left
-        if: always() && hashFiles('test/acceptance/out/lab/vcs/deployment.json') != ''
+        if: always() && hashFiles('test/acceptance/out/lab/local-machine/vcs-provider-integration/deployment.json') != ''
         run: '"$RUNNER_TEMP/bin/infraweave-lab" down --directory "$RUN_DIRECTORY"'
 
       - name: Retain the run's records and evidence
@@ -262,7 +266,7 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: cover-lab-vcs-*
-          path: ${{ runner.temp }}/run/cover-lab-vcs
+          path: ${{ runner.temp }}/run/cover-lab-vcs-provider-integration
 
       # Exit status 3 is a head commit with no baseline, as a documentation-only or
       # release-only merge leaves; the job then writes none and passes. Any other

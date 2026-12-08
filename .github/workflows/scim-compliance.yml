@@ -83,7 +83,7 @@ jobs:
         env:
           INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
           INFRAWEAVE_ACCEPT_PROGRESS: '1'
-        run: make accept PARTITION=scim-compliance
+        run: make accept CAPABILITY_PROFILE=scim-protocol-compliance
 
       # Each check is one JSON line of report.jsonl; the summary counts
       # them by outcome and lists the failed ones.

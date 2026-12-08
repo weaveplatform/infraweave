@@ -13,6 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
@@ -72,7 +73,7 @@ func (p *Platform) Verify(ctx context.Context, r platform.Run) (Verification, er
 	if j.Kind != "" {
 		return Verification{}, fmt.Errorf("verify: %w: it names owner %s of kind %q", ErrForeign, j.Owner, j.Kind)
 	}
-	r.Suite.Name = j.Suite
+	r.Suite.HostingEnvironment, r.Suite.Name = capabilityprofile.SplitID(j.Suite)
 	v := Verification{Owner: j.Owner}
 	var d *deployment.Manifest
 	controls := []struct {

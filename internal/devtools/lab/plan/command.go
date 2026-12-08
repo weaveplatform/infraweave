@@ -11,7 +11,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/graph"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/repo"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
 // Mainline is the revision whose merge-base with HEAD is the default base.
@@ -53,14 +53,14 @@ type Planner struct {
 	Git     repo.Git
 	Go      graph.Runner
 	GH      func(dir string) selection.GH
-	Catalog func() (*suite.Catalog, error)
+	Catalog func() (*capabilityprofile.Catalog, error)
 	// Dir is a directory in the repository; empty is the working directory.
 	Dir string
 }
 
 // Default runs git, go and gh from PATH against the embedded suite files.
 func Default() Planner {
-	return Planner{Git: repo.Command, Go: graph.Go, GH: selection.Command, Catalog: suite.Load, Dir: "."}
+	return Planner{Git: repo.Command, Go: graph.Go, GH: selection.Command, Catalog: capabilityprofile.Load, Dir: "."}
 }
 
 // NewCommand returns the plan command; load reads its settings.
@@ -274,13 +274,13 @@ func (pl Planner) loadMaps(ctx context.Context, r *repo.Repo, s Settings, in *in
 
 // checkTags parses every suite's tag expression, so a suite that cannot
 // say which scenarios it runs selects everything rather than nothing.
-func checkTags(c *suite.Catalog) error {
-	for _, s := range c.Suites() {
-		if s.Tags == "" {
+func checkTags(c *capabilityprofile.Catalog) error {
+	for _, s := range c.Definitions() {
+		if s.GherkinTagExpression == "" {
 			continue
 		}
-		if _, err := tagexpressions.Parse(s.Tags); err != nil {
-			return fmt.Errorf("%w: suite %s tags %q: %w", errFeatures, s.Name, s.Tags, err)
+		if _, err := tagexpressions.Parse(s.GherkinTagExpression); err != nil {
+			return fmt.Errorf("%w: suite %s tags %q: %w", errFeatures, s.ID(), s.GherkinTagExpression, err)
 		}
 	}
 	return nil

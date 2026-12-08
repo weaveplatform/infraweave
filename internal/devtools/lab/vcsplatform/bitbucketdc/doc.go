@@ -1,7 +1,7 @@
 // Package bitbucketdc is Bitbucket Data Center as a provider of the vcs
 // platform, in a container the run starts on the runner with the lab's
-// licence. It is the one provider without a hosted service, and the vcs
-// suite lists it as optional: without the licence its run is skipped,
+// licence. It is the one provider without a hosted service, and
+// vcs-provider-integration lists it as optional: without the licence its run is skipped,
 // never passed.
 //
 // Start issues the run's certificate as the PKCS #12 keystore Bitbucket

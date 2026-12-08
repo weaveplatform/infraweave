@@ -15,8 +15,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
 // services is a dockerservices platform that writes a journal, hands over
@@ -45,7 +45,7 @@ func (s *services) Preflight(context.Context, platform.Run) (platform.Prerequisi
 
 func (s *services) Up(_ context.Context, r platform.Run) (journal.Deployment, error) {
 	s.run = r
-	j := journal.Deployment{Schema: journal.Schema, Owner: r.Owner, Suite: r.Suite.Name, Terraform: "terraform"}
+	j := journal.Deployment{Schema: journal.Schema, Owner: r.Owner, Suite: r.Suite.ID(), Terraform: "terraform"}
 	if err := journal.Write(r.Directory, &j); err != nil {
 		return journal.Deployment{}, err
 	}
@@ -58,7 +58,7 @@ func (s *services) Attach(_ context.Context, j journal.Deployment) (deployment.M
 		Postgres:    deployment.Postgres{Container: strings.Repeat("a", 64), DSN: "postgres://infraweave@127.0.0.1:5432/infraweave"},
 		ObjectStore: deployment.ObjectStore{Container: strings.Repeat("b", 64), Endpoint: "http://127.0.0.1:9000"},
 		Gitea:       deployment.Gitea{Container: strings.Repeat("c", 64), URL: "https://127.0.0.1:3000", CAFile: "/lab/pki/gitea-ca.pem"},
-	}, suite.PlatformDockerServices), s.step("attach")
+	}, capabilityprofile.PlatformDockerServices), s.step("attach")
 }
 
 func (s *services) Diagnostics(context.Context, platform.Run) error { return s.step("diagnostics") }
@@ -77,8 +77,8 @@ func deploymentTools(t *testing.T, p *services) tools {
 	tl.platforms = func(c *Config, _ string) *platform.Registry {
 		p.settings = c
 		var r platform.Registry
-		r.Register(suite.PlatformContainers, containers.Platform{})
-		r.Register(suite.PlatformDockerServices, p)
+		r.Register(capabilityprofile.PlatformContainers, containers.Platform{})
+		r.Register(capabilityprofile.PlatformDockerServices, p)
 		return &r
 	}
 	return tl
@@ -88,8 +88,22 @@ func TestUnitUpWritesTheManifestAndDownRemovesIt(t *testing.T) {
 	p := &services{}
 	tl := deploymentTools(t, p)
 	dir := filepath.Join(t.TempDir(), "policies")
-	out, errOut, code := runWith(t, tl, "up", "policies", "--directory", dir, "--root", "roots/services", "--terraform", "/bin/terraform")
-	if code != 0 || !strings.Contains(out, `"suite":"policies"`) {
+	out, errOut, code := runWith(
+		t,
+		tl,
+		"up",
+		"--hosting-environment",
+		"local-machine",
+		"--capability-profile",
+		"policy-workflows",
+		"--directory",
+		dir,
+		"--root",
+		"roots/services",
+		"--terraform",
+		"/bin/terraform",
+	)
+	if code != 0 || !strings.Contains(out, `"suite":"local-machine/policy-workflows"`) {
 		t.Fatalf("up: %d\n%s\n%s", code, out, errOut)
 	}
 	if p.settings.Run.Root != "roots/services" || p.settings.Run.Terraform != "/bin/terraform" {
@@ -98,7 +112,7 @@ func TestUnitUpWritesTheManifestAndDownRemovesIt(t *testing.T) {
 	if _, err := deployment.Read(filepath.Join(dir, scenario.ManifestFile)); err != nil && !errors.Is(err, deployment.ErrManifest) {
 		t.Errorf("acceptance.json: %v", err)
 	}
-	if p.run.Platform != suite.PlatformDockerServices || p.run.Directory != dir {
+	if p.run.Platform != capabilityprofile.PlatformDockerServices || p.run.Directory != dir {
 		t.Errorf("up ran %+v", p.run)
 	}
 	out, errOut, code = runWith(t, tl, "down", "--directory", dir)
@@ -120,7 +134,17 @@ func TestUnitAFailedUpRetainsDiagnosticsAndRemovesWhatItApplied(t *testing.T) {
 		{"attach", []string{"preflight", "up", "attach", "diagnostics", "down"}},
 	} {
 		p := &services{fail: tc.fail}
-		_, errOut, code := runWith(t, deploymentTools(t, p), "up", "policies", "--directory", filepath.Join(t.TempDir(), "new"))
+		_, errOut, code := runWith(
+			t,
+			deploymentTools(t, p),
+			"up",
+			"--hosting-environment",
+			"local-machine",
+			"--capability-profile",
+			"policy-workflows",
+			"--directory",
+			filepath.Join(t.TempDir(), "new"),
+		)
 		if code != 1 || !strings.Contains(errOut, errStep.Error()) || !slices.Equal(p.steps, tc.steps) {
 			t.Errorf("%s failing: %d %s; steps %v, want %v", tc.fail, code, errOut, p.steps, tc.steps)
 		}
@@ -136,13 +160,13 @@ func TestUnitUpRefusesWhatItCannotProvision(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"up", "policies"}, "--directory is required"},
-		{[]string{"up", "missing", "--directory", t.TempDir()}, "missing"},
-		{[]string{"up", "policies", "--platform", "moon", "--directory", t.TempDir()}, `platform "moon" is not one of`},
-		{[]string{"up", "policies", "--platform", "aws", "--directory", t.TempDir()}, "not available to infraweave-lab"},
-		{[]string{"up", "core", "--directory", t.TempDir()}, "platform containers provisions nothing"},
-		{[]string{"up", "policies", "--directory", used}, "is not empty"},
-		{[]string{"up", "deployed", "--directory", t.TempDir()}, "use infraweave-lab run deployed"},
+		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows"}, "--directory is required"},
+		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "missing", "--directory", t.TempDir()}, "missing"},
+		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows", "--platform", "moon", "--directory", t.TempDir()}, `platform "moon" is not one of`},
+		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows", "--platform", "aws", "--directory", t.TempDir()}, "not available to infraweave-lab"},
+		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--directory", t.TempDir()}, "platform containers provisions nothing"},
+		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows", "--directory", used}, "is not empty"},
+		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "deployed-server-journeys", "--directory", t.TempDir()}, "runs a deployed server, whose front lives only as long as the run; use infraweave-lab run"},
 	} {
 		p := &services{}
 		if _, errOut, code := runWith(t, deploymentTools(t, p), tc.args...); code != 1 || !strings.Contains(errOut, tc.want) {
@@ -154,7 +178,18 @@ func TestUnitUpRefusesWhatItCannotProvision(t *testing.T) {
 func TestUnitUpOutsideTheRepositoryFails(t *testing.T) {
 	tl := deploymentTools(t, &services{})
 	tl.dir = t.TempDir()
-	if _, errOut, code := runWith(t, tl, "up", "policies", "--directory", t.TempDir()); code != 1 || !strings.Contains(errOut, "go.mod") {
+	if _, errOut, code := runWith(
+		t,
+		tl,
+		"up",
+		"--hosting-environment",
+		"local-machine",
+		"--capability-profile",
+		"policy-workflows",
+		"--directory",
+		t.TempDir(),
+	); code != 1 ||
+		!strings.Contains(errOut, "go.mod") {
 		t.Errorf("up: %d %s", code, errOut)
 	}
 }
@@ -181,7 +216,7 @@ func TestUnitDownRefusesWhatItDoesNotRemove(t *testing.T) {
 func TestUnitAFailedDownPrintsItsCleanupAndFails(t *testing.T) {
 	dir := t.TempDir()
 	owner := journal.NewOwner()
-	if err := journal.Write(dir, &journal.Deployment{Schema: journal.Schema, Owner: owner, Suite: "policies"}); err != nil {
+	if err := journal.Write(dir, &journal.Deployment{Schema: journal.Schema, Owner: owner, Suite: "local-machine/policy-workflows"}); err != nil {
 		t.Fatal(err)
 	}
 	out, errOut, code := runWith(t, deploymentTools(t, &services{fail: "down"}), "down", "--directory", dir)
@@ -200,7 +235,7 @@ func TestUnitDeploymentSettingsComeFromTheEnvironment(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "env")
 	t.Setenv("INFRAWEAVE_LAB_RUN_DIRECTORY", dir)
 	t.Setenv("INFRAWEAVE_LAB_RUN_DOCKER", "/bin/docker")
-	if _, errOut, code := runWith(t, deploymentTools(t, p), "up", "policies"); code != 0 {
+	if _, errOut, code := runWith(t, deploymentTools(t, p), "up", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows"); code != 0 {
 		t.Fatalf("up: %s", errOut)
 	}
 	if p.run.Directory != dir || p.settings.Run.Docker != "/bin/docker" {
@@ -220,7 +255,7 @@ func (s *services) Verify(_ context.Context, r platform.Run) (dockerservices.Ver
 func TestUnitVerifyPrintsItsControlsAndFailsWithThem(t *testing.T) {
 	dir := t.TempDir()
 	owner := journal.NewOwner()
-	if err := journal.Write(dir, &journal.Deployment{Schema: journal.Schema, Owner: owner, Suite: "policies"}); err != nil {
+	if err := journal.Write(dir, &journal.Deployment{Schema: journal.Schema, Owner: owner, Suite: "local-machine/policy-workflows"}); err != nil {
 		t.Fatal(err)
 	}
 	p := &services{}
@@ -238,7 +273,7 @@ func TestUnitVerifyPrintsItsControlsAndFailsWithThem(t *testing.T) {
 	tl := deploymentTools(t, p)
 	tl.platforms = func(*Config, string) *platform.Registry {
 		var r platform.Registry
-		r.Register(suite.PlatformDockerServices, containers.Platform{})
+		r.Register(capabilityprofile.PlatformDockerServices, containers.Platform{})
 		return &r
 	}
 	if _, errOut, code := runWith(t, tl, "verify", "--directory", dir); code != 1 || !strings.Contains(errOut, "no controls to verify") {

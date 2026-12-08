@@ -1,17 +1,20 @@
-// Package scenario runs a suite's tests: Build turns a suite of
-// test/lab/suite and the run's options into one go test command, and
-// Lab.Run takes the suite through its platform around it.
+// Package scenario runs a capability profile's tests: Build turns a
+// definition of test/lab/capabilityprofile and the run's options into one
+// go test command, and Lab.Run takes the capability profile through its
+// platform around it.
 //
 // A features suite on platform containers runs TestAccFeatures, its
 // coverage and cucumber.json in cover/accept. A features suite on any
 // other platform, its own or the one the run names, runs TestE2EFeatures
 // against the deployment manifest its platform hands over, its coverage,
-// cucumber report and evidence below the run directory. The native suite,
-// of kind packages, runs every TestAcc but TestAccFeatures in every
-// package, Go's test cache deciding which run again, its coverage in
-// cover/native. make accept and make accept-native run these suites
-// through infraweave-lab run. A run hands the acceptance suite the
-// suite's partition, its tags narrowed by the run's focus, the listed
+// cucumber report and evidence below the run directory.
+// go-acceptance-packages, which runs go-packages, runs every TestAcc but
+// TestAccFeatures in every package, Go's test cache deciding which run
+// again, its coverage in cover/native. make accept and make
+// accept-go-packages run these capability profiles through infraweave-lab
+// run. A run hands the acceptance suite the selected parallel job
+// partition or the capability profile's reserved group, its tags narrowed
+// by the run's focus, the listed
 // feature files joined by ";", and FIPS and stress settings as the
 // Makefile sets them; every variable it sets replaces the inherited one,
 // and the rest of the environment passes through.
@@ -34,7 +37,7 @@
 // GOCOVERDIR below the run's coverage directory ran (the subpackage
 // featuremap). Diagnostics
 // follows a failure and Down every exit once Up provisioned anything;
-// result.json records the outcome with cloudlab.py's keys.
+// result.json records the outcome.
 //
 // # Input and output
 //
@@ -46,7 +49,8 @@
 //
 // # Dependencies
 //
-// test/lab/suite for the suites, test/deps for the manifest and the image
+// test/lab/capabilityprofile for the capability profiles, test/deps for
+// the manifest and the image
 // pins, and internal/devtools/lab's platform, command, journal, evidence,
 // featuremap and plan/maps for the platform interface, the bounded
 // commands, result.json, the progress lines, the feature map and the

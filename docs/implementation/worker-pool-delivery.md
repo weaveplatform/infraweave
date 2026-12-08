@@ -104,7 +104,7 @@ The concurrent-claim proof is native over real PostgreSQL: fifty public
 workers poll at once across application replicas for three accounts' waiting
 runs. With pooled organization grants and lower account ceilings exactly 1, 2
 and 2 runs are assigned; with billing off every waiting run is assigned; no run
-is assigned twice. A separate suite shows an owner at its full quota is skipped
+is assigned twice. A separate test shows an owner at its full quota is skipped
 without starving an eligible account. The tier gate is exercised in both
 directions: a Bare tier is refused every pool projection with `feature-not-in-tier`, Starter and Free are refused
 private pools, Business is admitted and its aggregate three private workers stop

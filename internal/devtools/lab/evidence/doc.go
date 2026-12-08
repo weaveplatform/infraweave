@@ -4,8 +4,7 @@
 // each secret, in its raw, JSON-escaped and base64 forms, with a marker;
 // Scrub also removes every PEM private key block, and ScrubError scrubs an
 // error's message. Publish writes redacted evidence; Progress prints
-// scrubbed, timestamped lifecycle lines and GitHub Actions log groups, with
-// the text test/terraform/lab/cloudlab.py redacts and reports with.
+// scrubbed, timestamped lifecycle lines and GitHub Actions log groups.
 //
 // Private files are their owner's alone: WritePrivate creates files with
 // mode 0600 and Publish an evidence directory with 0700, and ReadPrivate

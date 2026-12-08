@@ -14,8 +14,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
 // ControlsFile is the record Controls writes in its directory.
@@ -66,7 +66,7 @@ type Controls struct {
 	Platform *dockerservices.Platform
 	Cluster  *Cluster
 	// Suite is the kubecluster suite both owners deploy.
-	Suite suite.Suite
+	Suite capabilityprofile.Definition
 	// Directory is new or empty; each owner's deployment goes to one of
 	// its Invocations.
 	Directory string
@@ -187,7 +187,7 @@ func (c *Controls) run(directory, owner string) platform.Run {
 
 func (c *Controls) line(message string) {
 	if c.Progress != nil {
-		c.Progress.Line(c.Suite.Name+" controls", message)
+		c.Progress.Line(c.Suite.ID()+" controls", message)
 	}
 }
 
@@ -293,7 +293,7 @@ func (c *Controls) paused(ctx context.Context, a invocation) (err error) {
 			err = errors.Join(err, fmt.Errorf("%s: %w", ControlRecovered, uerr))
 			return
 		}
-		if werr := c.Cluster.Wait(ctx, a.run.Directory, a.run.Owner, c.Suite.Name, *a.manifest.Kubernetes); werr != nil {
+		if werr := c.Cluster.Wait(ctx, a.run.Directory, a.run.Owner, c.Suite.ID(), *a.manifest.Kubernetes); werr != nil {
 			err = errors.Join(err, fmt.Errorf("%s: %w", ControlRecovered, werr))
 		}
 	}()

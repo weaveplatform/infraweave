@@ -10,7 +10,7 @@ import (
 )
 
 // Redacted are the identifier keys that name a cloud account; their values
-// never reach published evidence. The list matches cloudlab.py's REDACTED.
+// never reach published evidence.
 var Redacted = []string{"account_id", "tenant_id", "subscription_id", "project_id", "project_number"}
 
 // PrivateKeyBlock matches a PEM private key of any type, across lines.
@@ -59,7 +59,7 @@ func (r *Redactor) Secret(secret, with string) {
 }
 
 // Redact returns text with every identifier and secret replaced, in the
-// order they were added, as cloudlab.py's redact does.
+// order they were added.
 func (r *Redactor) Redact(text string) string {
 	if r == nil {
 		return text
@@ -86,8 +86,8 @@ func (r *Redactor) Scrub(text string) string {
 	return r.Redact(PrivateKeyBlock.ReplaceAllLiteralString(text, PrivateKeyMarker))
 }
 
-// marshal renders value as cloudlab.py's write_json does: two-space indent,
-// no HTML escaping and a final newline.
+// marshal renders value with a two-space indent, no HTML escaping and a
+// final newline.
 func marshal(value any) ([]byte, error) {
 	var out bytes.Buffer
 	enc := json.NewEncoder(&out)

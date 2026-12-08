@@ -37,8 +37,8 @@ locals {
   stage_roles    = "${local.iam}:role${var.iam_path}${var.name_prefix}*"
   stage_policies = "${local.iam}:policy${var.iam_path}${var.name_prefix}*"
 
-  # OWNER_LABEL in test/terraform/lab/cloudlab.py; cleanup's tag search
-  # finds what carries it.
+  # The label every owned resource carries; cleanup's tag search finds
+  # what carries it.
   owner_tag = "io.infraweave.lab.owner"
 
   # AWS managed policies a stage role may attach: the EKS cluster, Auto Mode
@@ -152,8 +152,8 @@ data "aws_iam_policy_document" "trust" {
   }
 }
 
-# 14400 seconds matches role-duration-seconds in managed-cloud-workers.yml:
-# an hour to provision, the scenarios, and an hour to clean up.
+# 14400 seconds is the longest session a cloud run asks for: an hour to
+# provision, the gherkin feature scenarios, and an hour to clean up.
 resource "aws_iam_role" "ci" {
   name                 = "${local.self}-ci"
   assume_role_policy   = data.aws_iam_policy_document.trust.json
@@ -181,7 +181,7 @@ data "aws_iam_policy_document" "inventory" {
   }
 
   # Running On-Demand Standard instance vCPUs and EKS clusters per Region,
-  # the two quotas cloudlab.py's verify_quota reads.
+  # the two quotas the cloud run's preflight reads.
   statement {
     sid     = "ReadQuotas"
     actions = ["servicequotas:GetServiceQuota"]

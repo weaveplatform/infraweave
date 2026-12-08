@@ -34,7 +34,7 @@ account that [`landing-zone/aws`](../../landing-zone/aws) creates: the
 provider refuses any other account, and the coordinator's preflight compares
 the AWS CLI's identity with `cloud.identifiers.account_id`.
 
-- In CI, `managed-cloud-workers.yml` signs in as `workers-identity/aws`'s role,
+- In CI, the cloud run signs in as `workers-identity/aws`'s role,
   whose grants are exactly what these stages need.
 - Locally, a profile that assumes the lab account's administrator role
   through the operator profile:
@@ -106,17 +106,17 @@ The coordinator sets:
   and that account's top space by slug.
 - `module_revision`: this checkout's `HEAD` commit.
 - `artifacts`: `revision`, `controller_image`, `bootstrap_image`,
-  `runner_images` and `chart` of the `worker-artifacts.json` that
-  `cloudlab.py --artifacts` names: a release's asset
+  `runner_images` and `chart` of the `worker-artifacts.json` the cloud run is
+  given: a release's asset
   (`gh release download v<version> --pattern worker-artifacts.json`), or the
   `worker-artifacts` artifact of a `worker-artifacts.yml` run on `main`.
-  `managed-cloud-workers.yml` downloads the run of the checkout's commit, or
-  the latest successful one.
 
 So the file holds only what stays fixed across commits and publishes: the
 account, sizes and names. When this cloud hosts the batch's platform, the
-file adds the `platform` section the [lab README](../../../lab/README.md#inputs-and-stage-interface)
-shows.
+file adds a `platform` section holding the variables of the
+[`aws`](../../aws) platform root. Another cloud's file may have one
+too, which is dropped unread, so one file per cloud serves every run: its own,
+where it hosts the platform, and the other clouds', where it does not.
 
 The public endpoint must admit wherever Terraform and the coordinator run: a
 GitHub-hosted runner has no fixed address, so CI needs `0.0.0.0/0`, and the
@@ -132,8 +132,10 @@ shows.
 The deployment stage consumes a namespace and Secrets that already exist;
 it never reads Secret data or generates a key. With a `setup` section in the
 inputs, the coordinator creates them between the stages and removes them
-before destroying the cluster, as the
-[lab README](../../../lab/README.md#setup-between-the-stages) describes:
+before destroying the cluster. Every setup file is a private (0600) JSON file of at most 16 KiB, and
+Secret documents reach `kubectl apply` on standard input, so no value
+reaches a command line. Cleanup removes them after the deployment stage
+and before the cluster stage, reading each back as absent:
 
 ```json
 {"setup": {}}
@@ -158,16 +160,8 @@ kubectl -n iw-workers create secret generic deploy-credentials --from-file=priva
 
 ## Apply, run and destroy
 
-The coordinator runs both stages under one owner:
-
-```sh
-python3 test/terraform/lab/cloudlab.py run --batch workers-aws --fips \
-  --lab /private/tmp/infraweave-lab --directory /private/tmp/new-eks-batch \
-  --artifacts /private/tmp/worker-artifacts.json --server-image "$server_image" \
-  --inputs aws=/private/tmp/aws.json
-```
-
-By hand, each stage takes the same sequence with its own private paths:
+These roots have no runnable entry point until
+`infraweave-lab run --hosting-environment aws` exists. By hand, each stage takes the same sequence with its own private paths:
 
 ```sh
 terraform -chdir=test/terraform/cloud/workers/aws/cluster init -input=false -lockfile=readonly \

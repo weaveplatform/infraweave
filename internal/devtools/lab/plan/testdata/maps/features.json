@@ -39,18 +39,18 @@
     }
   },
   "suites": {
-    "deployed": {
+    "local-machine/deployed-server-journeys": {
       "packages": [
         "example.com/fixture/cmd/infraweave"
       ]
     },
-    "kubernetes": {
+    "local-machine/kubernetes-worker-execution": {
       "packages": [
         "example.com/fixture/cmd/infraweave",
         "example.com/fixture/internal/web"
       ]
     },
-    "policies": {
+    "local-machine/policy-workflows": {
       "packages": [
         "example.com/fixture/internal/store"
       ]

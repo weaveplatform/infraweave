@@ -14,7 +14,7 @@ import (
 	messages "github.com/cucumber/messages/go/v34"
 	tagexpressions "github.com/cucumber/tag-expressions/go/v6"
 
-	"github.com/weaveplatform/infraweave/test/lab/suite"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
 // AcceptanceDir is the directory, relative to the repository, that a suite
@@ -39,7 +39,7 @@ type scenario struct {
 
 // readFeatures parses every .feature file under AcceptanceDir/features in
 // root and places each scenario.
-func readFeatures(root string, p *suite.Partitions) ([]feature, error) {
+func readFeatures(root string, p *capabilityprofile.Partitions) ([]feature, error) {
 	base := filepath.Join(root, filepath.FromSlash(AcceptanceDir))
 	var out []feature
 	err := filepath.WalkDir(filepath.Join(base, "features"), func(file string, d fs.DirEntry, err error) error {
@@ -69,7 +69,7 @@ func readFeatures(root string, p *suite.Partitions) ([]feature, error) {
 	return out, nil
 }
 
-func parseFeature(file, rel string, p *suite.Partitions) (feature, error) {
+func parseFeature(file, rel string, p *capabilityprofile.Partitions) (feature, error) {
 	f := feature{path: rel}
 	r, err := os.Open(file)
 	if err != nil {
@@ -95,7 +95,7 @@ func parseFeature(file, rel string, p *suite.Partitions) (feature, error) {
 
 // pullRequestPartitions are the pull request partitions the feature's
 // scenarios run in, in placement order.
-func (f feature) pullRequestPartitions(p *suite.Partitions) []string {
+func (f feature) pullRequestPartitions(p *capabilityprofile.Partitions) []string {
 	var out []string
 	for _, q := range p.PullRequest {
 		if slices.ContainsFunc(f.scenarios, func(s scenario) bool { return s.partition == q.Name }) {
@@ -105,26 +105,27 @@ func (f feature) pullRequestPartitions(p *suite.Partitions) []string {
 	return out
 }
 
-// runs reports whether the suite s runs one of the feature's scenarios:
-// one under its features path, in its partition (or, with none, in a pull
-// request partition, as a run of none excludes the labs), that its tag
+// runs reports whether the definition s runs one of the feature's
+// scenarios: one under its feature path, in its reserved group (or, with
+// none or placed in the parallel job partitions, in a pull request
+// partition, as a run of none excludes the reserved groups), that its tag
 // expression accepts.
-func (f feature) runs(s suite.Suite, p *suite.Partitions) (bool, error) {
-	if f.path != s.Features && !strings.HasPrefix(f.path, s.Features+"/") {
+func (f feature) runs(s capabilityprofile.Definition, p *capabilityprofile.Partitions) (bool, error) {
+	if f.path != s.GherkinFeaturePath && !strings.HasPrefix(f.path, s.GherkinFeaturePath+"/") {
 		return false, nil
 	}
 	var expr tagexpressions.Evaluatable
-	if s.Tags != "" {
-		e, err := tagexpressions.Parse(s.Tags)
+	if s.GherkinTagExpression != "" {
+		e, err := tagexpressions.Parse(s.GherkinTagExpression)
 		if err != nil {
-			return false, fmt.Errorf("%w: suite %s tags %q: %w", errFeatures, s.Name, s.Tags, err)
+			return false, fmt.Errorf("%w: suite %s tags %q: %w", errFeatures, s.ID(), s.GherkinTagExpression, err)
 		}
 		expr = e
 	}
 	for _, sc := range f.scenarios {
-		in := sc.partition == s.Partition
-		if s.Partition == "" {
-			in = slices.ContainsFunc(p.PullRequest, func(q suite.Partition) bool { return q.Name == sc.partition })
+		in := sc.partition == s.GherkinPlacement
+		if s.GherkinPlacement == "" || s.GherkinPlacement == capabilityprofile.PlacementParallelJobPartitions {
+			in = slices.ContainsFunc(p.PullRequest, func(q capabilityprofile.Partition) bool { return q.Name == sc.partition })
 		}
 		if in && (expr == nil || expr.Evaluate(sc.tags)) {
 			return true, nil
@@ -141,7 +142,7 @@ func (f feature) repoPath() string { return path.Join(AcceptanceDir, f.path) }
 // partition, relative to AcceptanceDir, in walk order, and each suite of
 // c that records its own entry. A feature that runs only in labs has
 // none.
-func Mapped(root string, c *suite.Catalog) (features, suites []string, err error) {
+func Mapped(root string, c *capabilityprofile.Catalog) (features, suites []string, err error) {
 	fs, err := readFeatures(root, c.Partitions())
 	if err != nil {
 		return nil, nil, err
@@ -151,9 +152,9 @@ func Mapped(root string, c *suite.Catalog) (features, suites []string, err error
 			features = append(features, f.path)
 		}
 	}
-	for _, st := range c.Suites() {
+	for _, st := range c.Definitions() {
 		if RecordsSuite(st) {
-			suites = append(suites, st.Name)
+			suites = append(suites, st.ID())
 		}
 	}
 	return features, suites, nil

@@ -29,7 +29,8 @@
 //
 // # Dependencies
 //
-// test/lab/suite for the suite whose sections a manifest must carry,
+// test/lab/capabilityprofile for the capability profile whose sections a
+// manifest must carry,
 // test/deps for the services it lends and the cluster client, and the moby
 // API types to read docker inspect.
 package deployment

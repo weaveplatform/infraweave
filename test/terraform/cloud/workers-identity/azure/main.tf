@@ -90,7 +90,7 @@ resource "azurerm_role_assignment" "assign_roles" {
   condition            = local.assignment_condition
 }
 
-# What cloudlab.py reads outside the worker group: regional core quota
+# What the cloud run reads outside the worker group: regional core quota
 # (az vm list-usage), the owner tag search (az resource list, az group
 # list), an existing cluster (az aks show), and the AKS versions a stage
 # plans against.

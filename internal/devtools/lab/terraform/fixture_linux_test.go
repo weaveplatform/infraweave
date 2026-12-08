@@ -86,7 +86,7 @@ func fixture(t *testing.T) (*terraform.Stage, *bytes.Buffer) {
 func variables(owner, name string, fail bool) map[string]any {
 	return map[string]any{
 		"ownership": map[string]any{
-			"owner": owner, "suite": "workers-aws", "expires_at": "2026-12-02T12:00:00Z",
+			"owner": owner, "suite": "aws/cross-cloud-workers", "expires_at": "2026-12-02T12:00:00Z",
 			"labels": map[string]string{"io.infraweave.lab.owner": owner},
 		},
 		"name": name, "token": token, "fail": fail,

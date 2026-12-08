@@ -249,8 +249,8 @@ func (s Spec) Missing(getenv func(string) string) []string {
 }
 
 // Admit decides whether a run of the spec's provider can start,
-// given the suite's optional providers: nil when every prerequisite is
-// set, ErrSkipped naming the missing ones when the suite lists the
+// given the capability profile's optional providers: nil when every prerequisite is
+// set, ErrSkipped naming the missing ones when the capability profile lists the
 // provider as optional, and ErrPrerequisite naming them otherwise.
 func (s Spec) Admit(getenv func(string) string, optional []string) error {
 	missing := s.Missing(getenv)

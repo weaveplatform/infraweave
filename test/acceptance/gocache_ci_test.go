@@ -18,7 +18,7 @@ import (
 func TestUnitCIRunsEveryPackageOnMainsGoCache(t *testing.T) {
 	for _, file := range []string{
 		"quality-gate.yml", "nightly.yml", "vcs-lab.yml", "scim-compliance.yml", "objectstore-cloud.yml",
-		"managed-cloud-workers.yml", "vendors-upstream.yml",
+		"vendors-upstream.yml",
 	} {
 		for name, job := range partitionWorkflowAt(t, file).Jobs {
 			setup := slices.IndexFunc(job.Steps, func(step partitionStep) bool {
@@ -56,7 +56,8 @@ func TestUnitCIRunsEveryPackageOnMainsGoCache(t *testing.T) {
 			return strings.Contains(step.Run, "infraweave-lab mtimes") || strings.Contains(step.Run, `infraweave-lab" mtimes`)
 		})
 		tests := slices.IndexFunc(steps, func(step partitionStep) bool {
-			return step.ID == "suite" || strings.Contains(step.Run, "make test") || strings.Contains(step.Run, " run native ")
+			return step.ID == "suite" || strings.Contains(step.Run, "make test") ||
+				strings.Contains(step.Run, " --capability-profile go-acceptance-packages ")
 		})
 		if checkout < 0 || stamp < checkout || tests < stamp {
 			t.Errorf("%s runs its tests before stamping the checkout's files: checkout %d, mtimes %d, tests %d",

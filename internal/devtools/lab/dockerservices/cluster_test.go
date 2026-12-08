@@ -11,8 +11,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
 // cluster records the services it waited for and the runs it diagnosed,
@@ -66,7 +66,7 @@ func clusterPlatform(t *testing.T, h *host) (*dockerservices.Platform, *cluster)
 func TestUnitAClusterMakesThePlatformKubeCluster(t *testing.T) {
 	h := newHost(t)
 	p, c := clusterPlatform(t, h)
-	if p.Name() != suite.PlatformKubeCluster || h.platform(root(t)).Name() != suite.PlatformDockerServices {
+	if p.Name() != capabilityprofile.PlatformKubeCluster || h.platform(root(t)).Name() != capabilityprofile.PlatformDockerServices {
 		t.Errorf("names %s and %s", p.Name(), h.platform(root(t)).Name())
 	}
 	r := up(t, h, p)
@@ -80,7 +80,7 @@ func TestUnitAClusterMakesThePlatformKubeCluster(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.DeployedOn != suite.PlatformKubeCluster || d.Kubernetes == nil || *d.Kubernetes != *c.ready[0].Kubernetes ||
+	if d.DeployedOn != capabilityprofile.PlatformKubeCluster || d.Kubernetes == nil || *d.Kubernetes != *c.ready[0].Kubernetes ||
 		d.Kubernetes.Namespace != deployment.KubernetesNamespace(r.Owner) {
 		t.Errorf("manifest %+v", d)
 	}
@@ -143,7 +143,7 @@ func TestUnitAKubeClusterPreflightNamesItsPlatform(t *testing.T) {
 	h := newHost(t)
 	p, _ := clusterPlatform(t, h)
 	r, _ := newRun(t)
-	r.Suite.Optional = []string{"aws"}
+	r.Suite.OptionalVersionControlProviders = []string{"aws"}
 	if _, err := p.Preflight(t.Context(), r); !errors.Is(err, dockerservices.ErrPrerequisite) || !strings.Contains(err.Error(), "nothing on platform kubecluster") {
 		t.Errorf("Preflight = %v", err)
 	}

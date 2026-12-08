@@ -18,18 +18,18 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-func kubernetesSuite(t *testing.T) suite.Suite {
+func kubernetesSuite(t *testing.T) capabilityprofile.Definition {
 	t.Helper()
-	c, err := suite.Load()
+	c, err := capabilityprofile.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := c.Suite("kubernetes")
+	s, err := c.ByID("local-machine/kubernetes-worker-execution")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func newRun(t *testing.T) (platform.Run, *bytes.Buffer) {
 	t.Helper()
 	var progress bytes.Buffer
 	return platform.Run{
-		Suite: kubernetesSuite(t), Platform: suite.PlatformKubeCluster, Directory: t.TempDir(),
+		Suite: kubernetesSuite(t), Platform: capabilityprofile.PlatformKubeCluster, Directory: t.TempDir(),
 		Owner: journal.NewOwner(), Progress: evidence.NewProgress(&progress, &evidence.Redactor{}),
 	}, &progress
 }
@@ -70,7 +70,7 @@ func TestUnitAKubernetesRunDeploysTheServicesAndTheCluster(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.DeployedOn != suite.PlatformKubeCluster || d.Kubernetes == nil || d.Kubernetes.Kubeconfig != filepath.Join(r.Directory, "pki", kubecluster.KubeconfigFile) {
+	if d.DeployedOn != capabilityprofile.PlatformKubeCluster || d.Kubernetes == nil || d.Kubernetes.Kubeconfig != filepath.Join(r.Directory, "pki", kubecluster.KubeconfigFile) {
 		t.Fatalf("manifest %+v", d)
 	}
 	for _, file := range []string{d.Kubernetes.Kubeconfig, filepath.Join(r.Directory, "pki", "kubernetes-key.pem")} {
@@ -149,7 +149,7 @@ func TestUnitDiagnosticsOfAClusterNeverReachedKeepNothing(t *testing.T) {
 	if err := p.Diagnostics(t.Context(), r); err == nil {
 		t.Error("Diagnostics without a journal passed")
 	}
-	if err := journal.Write(r.Directory, &journal.Deployment{Schema: journal.Schema, Owner: r.Owner, Suite: "kubernetes"}); err != nil {
+	if err := journal.Write(r.Directory, &journal.Deployment{Schema: journal.Schema, Owner: r.Owner, Suite: "local-machine/kubernetes-worker-execution"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.Diagnostics(t.Context(), r); err != nil {

@@ -23,35 +23,39 @@ const owner = "iw-lab-0123456789abcdef0123456789abcdef"
 
 const clusterID = "arn:aws:eks:eu-west-1:123456789012:cluster/lab-workers"
 
-// ids are the cloud identities labctl-cloud.json's journal records.
+// ids are the cloud identities journal-cloud.json's journal records.
 var ids = map[string]map[string]string{
 	"aws": {"account_id": "123456789012", "region": "eu-west-1"},
 	"azure": {
 		"tenant_id": "11111111-1111-1111-1111-111111111111", "subscription_id": "22222222-2222-2222-2222-222222222222",
 		"location": "westeurope", "resource_group_name": "iw-lab-workers",
 	},
-	"google": {"project_id": "iw-lab-project", "project_number": "987654321", "location": "europe-west1"},
+	"gcp": {"project_id": "iw-lab-project", "project_number": "987654321", "location": "europe-west1"},
 }
+
+// roots are the worker root directories of each cloud, which keep the
+// Terraform provider's name for gcp.
+var roots = map[string]string{"aws": "aws", "azure": "azure", "gcp": "google"}
 
 func raw(s string) json.RawMessage { return json.RawMessage(s) }
 
 // cloudJournal builds, through Journal, the managed cloud journal of
-// labctl-cloud.json.
+// journal-cloud.json.
 func cloudJournal(t *testing.T, dir string) {
 	t.Helper()
 	d := &journal.Deployment{
-		Schema: journal.Schema, Kind: journal.KindManagedCloudWorkers, Owner: owner, Suite: "workers-aws",
+		Schema: journal.Schema, Kind: journal.KindManagedCloudWorkers, Owner: owner, Suite: "aws/cross-cloud-workers",
 		Terraform: "terraform", DefinitionSHA256: strings.Repeat("ab", 32), Parallelism: 3, CleanupSeconds: 3600,
 		ExpiresAt: time.Date(2026, 12, 2, 12, 0, 0, 999, time.FixedZone("x", 0)), Platform: "aws",
 		Clouds: map[string]*journal.Cloud{},
 	}
-	for _, name := range []string{"aws", "azure", "google"} {
+	for _, name := range []string{"aws", "azure", "gcp"} {
 		stages := map[string]string{"cluster": "pending", "deployment": "pending"}
 		if name == "aws" {
 			stages["platform"] = "pending"
 		}
 		d.Clouds[name] = &journal.Cloud{
-			Root: "/lab/test/terraform/cloud/workers/" + name, Stages: stages, Identifiers: ids[name],
+			Root: "/lab/test/terraform/cloud/workers/" + roots[name], Stages: stages, Identifiers: ids[name],
 			Cluster: raw(`{"name": "lab-workers", "owned": true}`),
 		}
 	}
@@ -76,7 +80,7 @@ func cloudJournal(t *testing.T, dir string) {
 
 func localJournal(t *testing.T, dir string) {
 	t.Helper()
-	if err := journal.Write(dir, &journal.Deployment{Schema: 1, Owner: owner, Suite: "policies", Terraform: "terraform"}); err != nil {
+	if err := journal.Write(dir, &journal.Deployment{Schema: 1, Owner: owner, Suite: "local-machine/policy-workflows", Terraform: "terraform"}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -96,10 +100,9 @@ func decoded(t *testing.T, path string) any {
 	return v
 }
 
-// A journal this package writes is byte for byte its golden file and means
-// what the Python lab's journal of the same run, labctl-<kind>.json, says:
-// cloudlab.py still writes the managed cloud kind.
-func TestUnitGoJournalsMatchTheirGoldenAndPythonsMeaning(t *testing.T) {
+// A journal this package writes is byte for byte its golden file,
+// journal-<kind>.json, and owner-only.
+func TestUnitGoJournalsMatchTheirGolden(t *testing.T) {
 	for kind, build := range map[string]func(*testing.T, string){"local": localJournal, "cloud": cloudJournal} {
 		dir := t.TempDir()
 		build(t, dir)
@@ -121,20 +124,17 @@ func TestUnitGoJournalsMatchTheirGoldenAndPythonsMeaning(t *testing.T) {
 		if !bytes.Equal(got, want) {
 			t.Errorf("%s journal:\n%s\ngolden:\n%s", kind, got, want)
 		}
-		if python := filepath.Join("internal/devtools/lab/journal/testdata", "labctl-"+kind+".json"); !reflect.DeepEqual(decoded(t, written), decoded(t, python)) {
-			t.Errorf("the %s journal means something other than %s", kind, python)
-		}
 		if info, err := os.Stat(written); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 			t.Errorf("journal mode %v, %v; want 0600", info.Mode(), err)
 		}
 	}
 }
 
-// A journal in the Python lab's format reads strictly and writes back with
-// nothing lost.
-func TestUnitPythonJournalsRoundTrip(t *testing.T) {
+// A golden journal reads strictly and writes back with nothing lost, and the
+// cloud journal's records and redactor read as written.
+func TestUnitJournalsRoundTrip(t *testing.T) {
 	for _, kind := range []string{"local", "cloud"} {
-		src := filepath.Join("internal/devtools/lab/journal/testdata", "labctl-"+kind+".json")
+		src := filepath.Join("internal/devtools/lab/journal/testdata", "journal-"+kind+".json")
 		dir := t.TempDir()
 		b, err := repofiles.Read(t, src)
 		if err != nil {
@@ -158,7 +158,7 @@ func TestUnitPythonJournalsRoundTrip(t *testing.T) {
 			t.Errorf("%s changed in a round trip", src)
 		}
 	}
-	d := readFixture(t, "labctl-cloud.json")
+	d := readFixture(t, "journal-cloud.json")
 	if d.Kind != journal.KindManagedCloudWorkers || d.Clouds["aws"].Stages["platform"] != "applied" ||
 		!d.ExpiresAt.Equal(time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)) || len(d.Clouds["aws"].Inventory) != 1 {
 		t.Errorf("cloud journal read as %+v", d)
@@ -238,20 +238,20 @@ func TestUnitJournalRefusesAnUnknownCloud(t *testing.T) {
 }
 
 func TestUnitOwnership(t *testing.T) {
-	d := readFixture(t, "labctl-cloud.json")
+	d := readFixture(t, "journal-cloud.json")
 	got, err := json.Marshal(d.Ownership())
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"owner":"` + owner + `","suite":"workers-aws","expires_at":"2026-12-02T12:00:00Z","labels":{` +
-		`"io.infraweave.lab.managed-by":"terraform","io.infraweave.lab.owner":"` + owner + `","io.infraweave.lab.suite":"workers-aws"}}`
+	want := `{"owner":"` + owner + `","suite":"aws/cross-cloud-workers","expires_at":"2026-12-02T12:00:00Z","labels":{` +
+		`"io.infraweave.lab.managed-by":"terraform","io.infraweave.lab.owner":"` + owner + `","io.infraweave.lab.suite":"aws/cross-cloud-workers"}}`
 	if string(got) != want {
 		t.Errorf("ownership %s; want %s", got, want)
 	}
 }
 
-// The outcome records carry cloudlab.py's keys in its order, with an empty
-// list for each kind of resource none remains of.
+// The outcome records carry their keys in a fixed order, with an empty list
+// for each kind of resource none remains of.
 func TestUnitRecords(t *testing.T) {
 	dir := t.TempDir()
 	empty := true
@@ -264,7 +264,7 @@ func TestUnitRecords(t *testing.T) {
 	}
 	cleanupRaw := json.RawMessage(`{"passed": true}`)
 	result := journal.Result{
-		Suite: "policies", Revision: "abc", Passed: true, TerraformVersion: "1.17.2",
+		Suite: "local-machine/policy-workflows", Revision: "abc", Passed: true, TerraformVersion: "1.17.2",
 		Run: &journal.Run{
 			Features: "features", Tags: "@policies", FIPS: true,
 			Images: map[string]string{"postgres_image": "p@sha256:00"}, OPA: "v1.0.0",
@@ -298,7 +298,7 @@ func TestUnitRecords(t *testing.T) {
 }
 `,
 		journal.ResultFile: `{
-  "suite": "policies",
+  "suite": "local-machine/policy-workflows",
   "revision": "abc",
   "dirty": false,
   "passed": true,

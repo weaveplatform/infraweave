@@ -1,0 +1,8 @@
+# The @kubernetes-lab scenarios against the Docker services and the k3s
+# cluster the local Terraform root applies on the runner.
+target: process
+provisionedTestInfrastructure: kubecluster
+terraformRoots:
+  - test/terraform/dockerservices
+gherkinPlacement: kubernetes-lab
+gherkinFeaturePath: features

@@ -60,9 +60,9 @@ belongs to `azure_pg_admin` and is not a superuser.
   `server-image` artifact of a dispatch on `main`, which publishes main's
   head. The image, `ghcr.io/weaveplatform/infraweave`, is public, its
   entrypoint is `infraweave all`, and its distroless base holds the system
-  CA roots that verify the PostgreSQL server's certificate. In a managed
-  cloud worker batch the lab coordinator sets `image` from
-  `cloudlab.py --server-image`, so the batch's inputs file leaves it out.
+  CA roots that verify the PostgreSQL server's certificate. In a cloud run
+  the run sets `image` to the server image it is given, so the run's inputs
+  file leaves it out.
 - `dns_zone` is a public Azure DNS zone in the lab subscription, already
   delegated from its parent. The root adds records to it and never
   changes the zone itself.
@@ -80,12 +80,12 @@ belongs to `azure_pg_admin` and is not a superuser.
 | Variable | Required | Meaning |
 |---|---|---|
 | `subscription_id` | yes | `landing-zone/azure`'s `subscription_id` |
-| `ownership` | yes | `{owner, batch, expires_at, labels}`, as `cloudlab.py` supplies it to every stage. `labels` must carry `io.infraweave.lab.owner` with `owner`. Every taggable resource carries the labels and `io.infraweave.lab.expires-at` |
+| `ownership` | yes | `{owner, batch, expires_at, labels}`, as the cloud run supplies it to every stage. `labels` must carry `io.infraweave.lab.owner` with `owner`. Every taggable resource carries the labels and `io.infraweave.lab.expires-at` |
 | `image` | yes | `<repository>@sha256:<digest>` |
 | `domain_name` | yes | `server.public_url`'s host, below `dns_zone.name` |
 | `dns_zone` | yes | `{name, resource_group_name}` of the borrowed zone: `dns/azure`'s `dns_zone` |
 | `idp_image` | yes | Dex pinned by digest: `test/deps/images.go`'s `ImageDex` |
-| `idp` | yes | `{client_id, client_secret, user_email, user_password_bcrypt}`, sensitive, which `cloudlab.py` generates per batch: Dex's one client, whose redirect URI is `<public_url>/auth/oidc/callback`, and its one static user |
+| `idp` | yes | `{client_id, client_secret, user_email, user_password_bcrypt}`, sensitive, which the cloud run generates per batch: Dex's one client, whose redirect URI is `<public_url>/auth/oidc/callback`, and its one static user |
 | `operator_keys` | no | `auth.operator.keys`: `{id, secret_sha256}` with a ULID and the lower-case hex SHA-256 of a secret that only the runner holds. Never use the acceptance harness's derived operator key on this public server |
 | `resource_group_name` | no | an existing group to build in, `workers-identity/azure`'s `platform_resource_group_name` when its CI identity applies the root; it holds one batch's platform at a time. Null creates `<owner>-platform` |
 | `register_resource_providers` | no | `true`; `false` when `workers-identity/azure`'s CI identity applies the root, which registers them instead |

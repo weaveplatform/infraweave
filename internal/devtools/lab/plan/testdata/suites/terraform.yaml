@@ -1,4 +1,0 @@
-target: process
-platform: containers
-partition: terraform
-features: features

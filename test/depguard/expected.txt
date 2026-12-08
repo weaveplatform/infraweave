@@ -39,10 +39,10 @@ test/acceptance/internal/steps/api/api.go acceptance-areas github.com/weaveplatf
 test/acceptance/internal/steps/api/api.go devtools github.com/weaveplatform/infraweave/internal/devtools/specref
 test/acceptance/internal/steps/api/api.go forbidigo time.Sleep
 test/deps/deps.go test-deps github.com/weaveplatform/infraweave/test/acceptance
-test/deps/deps.go test-deps github.com/weaveplatform/infraweave/test/lab/suite
+test/deps/deps.go test-deps github.com/weaveplatform/infraweave/test/lab/capabilityprofile
+test/lab/capabilityprofile/capabilityprofile.go lab-suites github.com/weaveplatform/infraweave/internal/kernel
+test/lab/capabilityprofile/capabilityprofile.go lab-suites github.com/weaveplatform/infraweave/test/acceptance
 test/lab/githubapp/githubapp.go lab-githubapp github.com/weaveplatform/infraweave/internal/kernel
-test/lab/suite/suite.go lab-suites github.com/weaveplatform/infraweave/internal/kernel
-test/lab/suite/suite.go lab-suites github.com/weaveplatform/infraweave/test/acceptance
 test/lab/vcslive/vcslive.go lab-vcslive github.com/weaveplatform/infraweave/internal/kernel
 test/repofiles/repofiles.go forbidigo os.ReadFile
 test/repofiles/repofiles.go test-repofiles github.com/weaveplatform/infraweave/internal/kernel

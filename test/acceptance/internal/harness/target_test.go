@@ -18,8 +18,8 @@ import (
 	"github.com/cucumber/godog"
 	"github.com/go-chi/chi/v5"
 
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/lab/suite"
 )
 
 // deployedAPI models the public API a deployed target reaches: the token
@@ -132,7 +132,7 @@ func TestUnitTheProcessTargetKeepsNamesAsWritten(t *testing.T) {
 	if w.IDs[PrefixID] != "" || w.IDs[SpaceID] != "acme" || w.IDs[TopID] != "acme" || w.IDs[noRoleName+keyID] != NoRole.Key {
 		t.Errorf("the process target's names = %v", w.IDs)
 	}
-	if w.Deployed() || w.Origin() != PublicURL || Process.Name() != suite.TargetProcess {
+	if w.Deployed() || w.Origin() != PublicURL || Process.Name() != capabilityprofile.TargetProcess {
 		t.Error("the process target reads as deployed")
 	}
 	if _, err := Process.tenant(t.Context(), w, "nobody"); !errors.Is(err, ErrStep) {
@@ -156,7 +156,7 @@ func TestUnitADeployedTargetGivesEveryServerStepTheDeployedServer(t *testing.T) 
 		w.APITokens[1] != "token-"+accountAdminName+"-key" {
 		t.Errorf("servers %v, APIs %v, tokens %v; want the deployed server twice", w.Servers, w.APIs, w.APITokens)
 	}
-	if !w.Deployed() || w.Origin() != d.URL || d.Name() != suite.TargetDeployed {
+	if !w.Deployed() || w.Origin() != d.URL || d.Name() != capabilityprofile.TargetDeployed {
 		t.Error("the deployed target reads as the process target")
 	}
 	if err := w.Servers[0].Stop(t.Context()); err != nil || w.Servers[0].Evidence(t.TempDir()) != nil {
@@ -376,8 +376,8 @@ func TestUnitADeployedTargetCreatesInTheRunSpaceItsManifestNames(t *testing.T) {
 }
 
 func TestUnitALabRunTargetsWhatItsSuiteFileNames(t *testing.T) {
-	process := suite.Suite{Name: "core", Target: suite.TargetProcess}
-	deployed := suite.Suite{Name: "deployed", Target: suite.TargetDeployed}
+	process := capabilityprofile.Definition{Name: "core", Target: capabilityprofile.TargetProcess}
+	deployed := capabilityprofile.Definition{Name: "deployed", Target: capabilityprofile.TargetDeployed}
 	if got, err := labTarget(t, &deployment.Manifest{}, process); err != nil || got != Process {
 		t.Errorf("a process suite: %v, %v", got, err)
 	}
@@ -411,7 +411,7 @@ func TestUnitALabRunTargetsWhatItsSuiteFileNames(t *testing.T) {
 	if _, err := labTarget(t, m, deployed); !errors.Is(err, deployment.ErrManifest) {
 		t.Errorf("an absent certificate authority: %v", err)
 	}
-	if got, err := LabTarget(t, &deployment.Manifest{Suite: "core"}); err != nil || got != Process {
+	if got, err := LabTarget(t, &deployment.Manifest{Suite: "local-machine/product-feature-acceptance"}); err != nil || got != Process {
 		t.Errorf("the core suite's run: %v, %v", got, err)
 	}
 	if _, err := LabTarget(t, &deployment.Manifest{Suite: "absent"}); !errors.Is(err, deployment.ErrManifest) {

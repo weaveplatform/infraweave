@@ -58,12 +58,12 @@ for RDS is signed for.
 
 | Variable | Required | Meaning |
 |---|---|---|
-| `ownership` | yes | `{owner, batch, expires_at, labels}`, which `cloudlab.py` supplies to every stage; `labels` must carry `io.infraweave.lab.owner` with `owner`'s value |
+| `ownership` | yes | `{owner, batch, expires_at, labels}`, which the cloud run supplies to every stage; `labels` must carry `io.infraweave.lab.owner` with `owner`'s value |
 | `image` | yes | the infraweave server image pinned by digest, `<repository>@sha256:<digest>`; its entrypoint must be `infraweave all` |
 | `domain_name` | yes | the lab domain the platform answers at |
 | `route53_zone_id` | yes | the public hosted zone in the same account that holds `domain_name`: `dns/aws`'s `zone_id` |
 | `idp_image` | yes | Dex pinned by digest: `test/deps/images.go`'s `ImageDex` |
-| `idp` | yes | `{client_id, client_secret, user_email, user_password_bcrypt}`, sensitive, which `cloudlab.py` generates per batch: Dex's one client, whose redirect URI is `<public_url>/auth/oidc/callback`, and its one static user |
+| `idp` | yes | `{client_id, client_secret, user_email, user_password_bcrypt}`, sensitive, which the cloud run generates per batch: Dex's one client, whose redirect URI is `<public_url>/auth/oidc/callback`, and its one static user |
 | `landing_zone_role_arn` | no | `landing-zone/aws`'s `role_arn`; null applies into the caller's own account |
 | `operator_keys` | no | `[{id, secret_sha256}]` for `auth.operator.keys`, where `id` is a ULID and `secret_sha256` the hex SHA-256 of a secret only the runner holds |
 | `role_scope` | no | `workers-identity/aws`'s `stage_scope` when its CI role applies the root: the two roles take its name prefix, path and permissions boundary. Null creates them unscoped |
@@ -82,8 +82,8 @@ for RDS is signed for.
 head. The image is `ghcr.io/weaveplatform/infraweave` for linux/amd64 and
 linux/arm64, so either `cpu_architecture` runs it, with `infraweave all` as
 its entrypoint. Both images must be public, because the execution role holds
-no registry credential. In a managed cloud worker batch the lab coordinator sets `image` from
-`cloudlab.py --server-image`, so the batch's inputs file leaves it out.
+no registry credential. In a cloud run the run sets `image` to the server image it
+is given, so the run's inputs file leaves it out.
 
 The zone must be in this account; a lab subdomain delegated from the
 organization's own domain is enough.

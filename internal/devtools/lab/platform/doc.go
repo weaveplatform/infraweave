@@ -5,8 +5,8 @@
 // retains evidence of a failed run (Diagnostics) and removes everything
 // the run owns (Down). A Finisher also finishes a run between its passing
 // scenarios and Down, while what it deployed still runs. A Registry maps
-// each suite platform of
-// test/lab/suite to the Platform that provides it; a platform without an
+// each capability profile platform of
+// test/lab/capabilityprofile to the Platform that provides it; a platform without an
 // entry cannot run.
 //
 // # Input and output
@@ -17,7 +17,8 @@
 //
 // # Dependencies
 //
-// test/lab/suite for the suites and their platforms, test/deps for the
+// test/lab/capabilityprofile for the capability profiles and their
+// platforms, test/deps for the
 // deployment manifest, internal/devtools/lab/journal for the journal and
 // cleanup records, and internal/devtools/lab/evidence for progress lines.
 package platform
