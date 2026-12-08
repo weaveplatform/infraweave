@@ -8,8 +8,8 @@ description: >-
 runs:
   using: composite
   steps:
-    # bash on every runner, Windows included: the script and the Makefile
-    # both need it.
+    # bash on every runner, Windows included: the Makefile runs its recipes
+    # under it.
     - name: Download modules, retrying the proxy
       shell: bash
       env:

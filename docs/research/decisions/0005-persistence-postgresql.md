@@ -547,7 +547,7 @@ sees the same keys, buckets and switches.
     every driver: `s3` on RustFS, `gcs` on fake-gcs-server and `azureblob` on
     Azurite, each in testcontainers (`TestAcc`), and `fs` (`TestUnit`). The
     emulators' gaps, and the nightly run against real AWS, Google Cloud and
-    Azure buckets that covers them, are [0016](0016-testing-and-acceptance.md#contract-suites)'s;
+    Azure buckets that covers them, are [0016](0016-testing-and-acceptance.md#contract-tests)'s;
     `TestUnitObjectstoreGaps` keeps every skipped case named, with its reason.
     Every driver's suite sends its requests through a client that fails the
     test on any MD5.

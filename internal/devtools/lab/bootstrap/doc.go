@@ -15,7 +15,8 @@
 // prints the plan's redacted summary through the terraform package's
 // Stage, applies only after the maintainer types the root's name, and
 // writes each mapped output to its secret. check lists the mapped secrets
-// each environment lacks.
+// each environment lacks, then reports per root whether its state is in
+// the state bucket, which needs the state profile.
 //
 // # Input and output
 //

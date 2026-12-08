@@ -637,6 +637,9 @@ linters:
         # ref: docs/testing/unit.md
         - pattern: ^os\.(ReadFile|Open|DirFS)$
           msg: read repository files through test/repofiles
+        # ref: docs/testing/unit.md
+        - pattern: ^(os|testing\.(T|B|F|TB))\.Chdir$
+          msg: a test that changes directory never replays from Go's test cache; pass the directory instead
     nakedret:
       max-func-lines: 40
     wrapcheck:

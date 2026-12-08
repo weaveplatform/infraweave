@@ -21,12 +21,13 @@ rules decided for it.
 | Cloud platforms | the Go `aws`, `azure` and `google` platforms, each hosting the deployment with pools on all three clouds, and their `workers-<cloud>` suites, weekly when what they cover changed, and before each release | no Go platform: `cloudlab.py`, its batch files in `test/terraform/lab/batches`, `onboard.py` and workflow shell in `managed-cloud-workers.yml` | #1028 |
 | Real-cloud object store and KEK | the `objectstore-cloud` and `kek-cloud` suites, on the cloud suites' weekly cadence | `objectstore-cloud.yml` runs `go test` directly every night; the KEK and signer tests have no CI path | #1028 |
 | One-time cloud roots | remote, locked state; `infraweave-lab bootstrap` | `bootstrap` exists; the roots' state has not moved to the remote state bucket | #1028 |
+| Cloud spend backstop | budgets with e-mail alerts on all three lab accounts | aws applied once the maintainer runs bootstrap; azure and gcp follow | SAFETY-02 (#1199), SAFETY-03 (#1200) |
 | Product proofs on the clouds | the worker grant and federation suites on the deployed target | wait on the cloud cut-over | #759, #870, #871, #872 |
 
 The open work is four tickets, in this order: #1033 alone, then #1046 and
 #1027 in parallel, then #1028. The VCS and cloud cut-overs start only once
 #1033 has landed and `main` is green. A ticket closes under the done rule
-in [0016](../research/decisions/0016-testing-and-acceptance.md#migration-to-the-go-lab-and-the-done-rule).
+in [0016](../research/decisions/0016-testing-and-acceptance.md#migration-to-infraweave-lab-and-the-done-rule).
 The image tooling is tracked apart, in #1060, #1061 and #1062.
 
 ## Names today and their targets

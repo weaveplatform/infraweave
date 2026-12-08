@@ -2,167 +2,210 @@ package gomoddownload
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"fmt"
+	"go/parser"
+	"go/token"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-// script is the action's download script, relative to the module root.
-const script = ".github/actions/go-mod-download/download.sh"
+// proxyError is what the module proxy writes when a connection drops.
+const proxyError = "go: example.com/m@v1.0.0: stream error: stream ID 547; INTERNAL_ERROR; received from peer\n"
 
-// stubGo records each call and fails the first STUB_FAILURES calls whose
-// arguments start with STUB_FAIL_ON, as a dropped proxy connection does.
-const stubGo = `#!/usr/bin/env bash
-echo "$*" >> "$STUB_DIR/calls"
-case "$*" in
-"$STUB_FAIL_ON"*)
-	n=$(( $(cat "$STUB_DIR/failed" 2>/dev/null || echo 0) + 1 ))
-	if [ "$n" -le "$STUB_FAILURES" ]; then
-		echo "$n" > "$STUB_DIR/failed"
-		echo "go: example.com/m@v1.0.0: stream error: stream ID 547; INTERNAL_ERROR; received from peer" >&2
-		exit 1
-	fi
-	;;
-esac
-`
-
-// stubSleep records its delay rather than waiting.
-const stubSleep = `#!/usr/bin/env bash
-echo "$1" >> "$STUB_DIR/sleeps"
-`
-
-// outcome is one run of the script: how it exited, what it wrote to
-// standard error, and the go calls and sleeps the stubs recorded.
-type outcome struct {
-	err    error
-	stderr string
-	calls  []string
-	sleeps []string
+// fakeGo records each go command and fails the first failures commands
+// whose arguments start with failOn, returning the proxy error as output.
+type fakeGo struct {
+	failOn   string
+	failures int
+	failed   int
+	calls    []string
+	sleeps   []time.Duration
 }
 
-// run runs the script with tools as its arguments, the stub go failing
-// the first failures calls that start with failOn.
-func run(t *testing.T, failOn string, failures int, tools ...string) outcome {
+func (f *fakeGo) run(_ context.Context, _ string, args ...string) ([]byte, error) {
+	call := strings.Join(args, " ")
+	f.calls = append(f.calls, call)
+	if f.failOn != "" && strings.HasPrefix(call, f.failOn) && f.failed < f.failures {
+		f.failed++
+		return []byte(proxyError), errors.New("exit status 1")
+	}
+	return nil, nil
+}
+
+func (f *fakeGo) sleep(d time.Duration) { f.sleeps = append(f.sleeps, d) }
+
+// download runs Download with the fake and returns its error, the standard
+// error it wrote and the fake's record.
+func download(t *testing.T, f *fakeGo, tools ...string) (string, error) {
 	t.Helper()
-	bash, err := exec.LookPath("bash")
-	if err != nil {
-		if runtime.GOOS == "windows" {
-			t.Skipf("no bash on this Windows host: %v", err)
-		}
-		t.Fatalf("no bash: %v", err)
-	}
-	source, err := repofiles.Read(t, script)
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := t.TempDir()
-	stubs := filepath.Join(dir, "bin")
-	if err := os.Mkdir(stubs, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	for name, body := range map[string]string{"download.sh": string(source), "bin/go": stubGo, "bin/sleep": stubSleep} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o700); err != nil { //nolint:gosec // the stubs run as programs
-			t.Fatal(err)
-		}
-	}
-	// Slash paths read the same to bash on every system, Git Bash's
-	// included.
-	args := append([]string{filepath.ToSlash(filepath.Join(dir, "download.sh"))}, tools...)
-	cmd := exec.CommandContext(t.Context(), bash, args...)
-	cmd.Env = append(os.Environ(),
-		"PATH="+stubs+string(os.PathListSeparator)+os.Getenv("PATH"),
-		"STUB_DIR="+filepath.ToSlash(stubs), "STUB_FAIL_ON="+failOn, "STUB_FAILURES="+strconv.Itoa(failures))
 	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	o := outcome{err: cmd.Run(), stderr: stderr.String()}
-	o.calls = lines(t, filepath.Join(stubs, "calls"))
-	o.sleeps = lines(t, filepath.Join(stubs, "sleeps"))
-	return o
-}
-
-// lines returns the lines of the file a stub appends to, none when the
-// stub never ran.
-func lines(t *testing.T, path string) []string {
-	t.Helper()
-	b, err := repofiles.Read(t, path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	return strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
+	err := Download(t.Context(), Settings{Tools: tools, Run: f.run, Sleep: f.sleep, Stderr: &stderr})
+	return stderr.String(), err
 }
 
 func TestUnitDownloadsTheModuleGraphThenEachTool(t *testing.T) {
-	o := run(t, "", 0, "example.com/a/cmd/a@v1.2.3", "example.com/b@v0.1.0")
-	if o.err != nil {
-		t.Fatalf("%v\n%s", o.err, o.stderr)
+	f := &fakeGo{}
+	stderr, err := download(t, f, "example.com/a/cmd/a@v1.2.3", "example.com/b@v0.1.0")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
 	}
 	if want := []string{
 		"mod download", "install -n example.com/a/cmd/a@v1.2.3", "install -n example.com/b@v0.1.0",
-	}; !slices.Equal(o.calls, want) {
-		t.Errorf("go calls %q; want %q", o.calls, want)
+	}; !slices.Equal(f.calls, want) {
+		t.Errorf("go calls %q; want %q", f.calls, want)
 	}
-	if len(o.sleeps) != 0 {
-		t.Errorf("slept %q", o.sleeps)
+	if len(f.sleeps) != 0 {
+		t.Errorf("slept %v", f.sleeps)
+	}
+	if stderr != "" {
+		t.Errorf("stderr %q; want nothing for a download that succeeds", stderr)
 	}
 }
 
 func TestUnitATransientFailureIsRetriedAfterADelay(t *testing.T) {
-	o := run(t, "mod download", 1)
-	if o.err != nil {
-		t.Fatalf("%v\n%s", o.err, o.stderr)
+	f := &fakeGo{failOn: "mod download", failures: 1}
+	stderr, err := download(t, f)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
 	}
-	if want := []string{"mod download", "mod download"}; !slices.Equal(o.calls, want) {
-		t.Errorf("go calls %q; want %q", o.calls, want)
+	if want := []string{"mod download", "mod download"}; !slices.Equal(f.calls, want) {
+		t.Errorf("go calls %q; want %q", f.calls, want)
 	}
-	if want := []string{"10"}; !slices.Equal(o.sleeps, want) {
-		t.Errorf("slept %q; want %q", o.sleeps, want)
+	if want := []time.Duration{10 * time.Second}; !slices.Equal(f.sleeps, want) {
+		t.Errorf("slept %v; want %v", f.sleeps, want)
 	}
-	if want := "::warning::'go mod download' failed (attempt 1 of 3); retrying in 10s"; !strings.Contains(o.stderr, want) {
-		t.Errorf("stderr lacks %q:\n%s", want, o.stderr)
+	if want := "::warning::'go mod download' failed (attempt 1 of 3); retrying in 10s\n"; !strings.Contains(stderr, want) {
+		t.Errorf("stderr lacks %q:\n%s", want, stderr)
+	}
+	if !strings.Contains(stderr, proxyError) {
+		t.Errorf("stderr lacks the failed download's output:\n%s", stderr)
 	}
 }
 
 func TestUnitToolResolutionIsRetriedAndShowsItsOutputOnFailure(t *testing.T) {
-	o := run(t, "install", 2, "example.com/a@v1.2.3")
-	if o.err != nil {
-		t.Fatalf("%v\n%s", o.err, o.stderr)
+	const tool = "example.com/a@v1.2.3"
+	f := &fakeGo{failOn: "install -n example.com/a", failures: 2}
+	stderr, err := download(t, f, tool, "example.com/b@v0.1.0")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
 	}
-	install := "install -n example.com/a@v1.2.3"
-	if want := []string{"mod download", install, install, install}; !slices.Equal(o.calls, want) {
-		t.Errorf("go calls %q; want %q", o.calls, want)
+	install := "install -n " + tool
+	if want := []string{"mod download", install, install, install, "install -n example.com/b@v0.1.0"}; !slices.Equal(f.calls, want) {
+		t.Errorf("go calls %q; want %q", f.calls, want)
 	}
-	if want := []string{"10", "30"}; !slices.Equal(o.sleeps, want) {
-		t.Errorf("slept %q; want %q", o.sleeps, want)
+	if want := []time.Duration{10 * time.Second, 30 * time.Second}; !slices.Equal(f.sleeps, want) {
+		t.Errorf("slept %v; want %v", f.sleeps, want)
 	}
-	if !strings.Contains(o.stderr, "INTERNAL_ERROR") {
-		t.Errorf("stderr lacks the failed resolution's output:\n%s", o.stderr)
+	if want := "::warning::'resolve " + tool + "' failed (attempt 1 of 3); retrying in 10s\n"; !strings.Contains(stderr, want) {
+		t.Errorf("stderr lacks %q:\n%s", want, stderr)
+	}
+	if n := strings.Count(stderr, proxyError); n != 2 {
+		t.Errorf("the failed resolutions wrote their output %d times; want 2:\n%s", n, stderr)
+	}
+	if strings.Contains(stderr, "example.com/b") {
+		t.Errorf("stderr names the tool that succeeded:\n%s", stderr)
 	}
 }
 
 func TestUnitAPersistentFailureFailsTheStepAfterThreeAttempts(t *testing.T) {
-	o := run(t, "mod download", 99, "example.com/a@v1.2.3")
-	var exit *exec.ExitError
-	if !errors.As(o.err, &exit) {
-		t.Fatalf("the script exited %v; want a failure\n%s", o.err, o.stderr)
+	f := &fakeGo{failOn: "mod download", failures: 99}
+	stderr, err := download(t, f, "example.com/a@v1.2.3")
+	if err == nil {
+		t.Fatalf("Download succeeded; want a failure\n%s", stderr)
 	}
-	if want := []string{"mod download", "mod download", "mod download"}; !slices.Equal(o.calls, want) {
-		t.Errorf("go calls %q; want %q", o.calls, want)
+	if want := []string{"mod download", "mod download", "mod download"}; !slices.Equal(f.calls, want) {
+		t.Errorf("go calls %q; want %q: no later command may run", f.calls, want)
 	}
-	if want := []string{"10", "30"}; !slices.Equal(o.sleeps, want) {
-		t.Errorf("slept %q; want %q", o.sleeps, want)
+	if want := []time.Duration{10 * time.Second, 30 * time.Second}; !slices.Equal(f.sleeps, want) {
+		t.Errorf("slept %v; want %v", f.sleeps, want)
 	}
-	if want := "::error::'go mod download' failed 3 times; the Go module proxy is unreachable or a module is missing"; !strings.Contains(o.stderr, want) {
-		t.Errorf("stderr lacks %q:\n%s", want, o.stderr)
+	if want := "::error::'go mod download' failed 3 times; the Go module proxy is unreachable or a module is missing\n"; !strings.Contains(stderr, want) {
+		t.Errorf("stderr lacks %q:\n%s", want, stderr)
+	}
+}
+
+// TestMain turns the test binary into the go command for
+// TestUnitEveryCommandRunsWithGOWORKOff, which runs it through the default
+// Run. The helper prints the GOWORK it was started with.
+func TestMain(m *testing.M) {
+	if os.Getenv("GOMODDOWNLOAD_TEST_GO") == "1" {
+		fmt.Printf("GOWORK=%s\n", os.Getenv("GOWORK"))
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+func TestUnitEveryCommandRunsWithGOWORKOff(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GOMODDOWNLOAD_TEST_GO", "1")
+	// An inherited GOWORK must not reach the command.
+	t.Setenv("GOWORK", "/elsewhere/go.work")
+	var stderr bytes.Buffer
+	if err := Download(t.Context(), Settings{Go: self, Stderr: &stderr}); err != nil {
+		t.Fatalf("%v\n%s", err, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "GOWORK=off") {
+		t.Errorf("the command's output %q; want GOWORK=off", stderr.String())
+	}
+}
+
+func TestUnitTheToolImportsOnlyTheStandardLibrary(t *testing.T) {
+	const self = "github.com/weaveplatform/infraweave/internal/devtools/gomoddownload"
+	for _, file := range []string{"internal/devtools/gomoddownload/download.go", "tools/gomoddownload/main.go"} {
+		src, err := repofiles.Read(t, file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), file, src, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, imp := range f.Imports {
+			path, err := strconv.Unquote(imp.Path.Value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(path, ".") && path != self {
+				t.Errorf("%s imports %q; the tool may import only the standard library", file, path)
+			}
+		}
+	}
+}
+
+func TestUnitUnsetSettingsTakeTheirDefaults(t *testing.T) {
+	f := &fakeGo{}
+	if err := Download(t.Context(), Settings{Tools: []string{"example.com/a@v1.2.3"}, Run: f.run}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"mod download", "install -n example.com/a@v1.2.3"}; !slices.Equal(f.calls, want) {
+		t.Errorf("go calls %q; want %q", f.calls, want)
+	}
+}
+
+func TestUnitAMissingGoCommandFailsEveryAttempt(t *testing.T) {
+	var stderr bytes.Buffer
+	f := &fakeGo{}
+	missing := filepath.Join(t.TempDir(), "no-such-go")
+	err := Download(t.Context(), Settings{Go: missing, Sleep: f.sleep, Stderr: &stderr})
+	if err == nil {
+		t.Fatal("Download succeeded with no go command; want a failure")
+	}
+	if want := []time.Duration{10 * time.Second, 30 * time.Second}; !slices.Equal(f.sleeps, want) {
+		t.Errorf("slept %v; want %v", f.sleeps, want)
+	}
+	if !strings.Contains(stderr.String(), "::error::'go mod download' failed 3 times") {
+		t.Errorf("stderr lacks the failure annotation:\n%s", stderr.String())
 	}
 }
