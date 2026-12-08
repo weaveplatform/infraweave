@@ -399,7 +399,7 @@ func TestUnitReadFailure(t *testing.T) {
 	lines := append(slices.Clone(many[:20]), "Error: Unsupported argument", "", "  on main.tf line 3:", "   3:   colour = 1", "")
 	lines = append(lines, many...)
 	summary, excerpt = terraform.ReadFailure(write(strings.Join(lines, "\n")), 0)
-	if summary != "Unsupported argument ("+many[24]+")" {
+	if summary != "Unsupported argument ("+strings.Join(strings.Fields(strings.Join(many, "\n")), " ")[:300]+")" {
 		t.Errorf("summary = %q", summary)
 	}
 	if len(excerpt) != 50 || excerpt[10] != "Error: Unsupported argument" {
@@ -408,5 +408,44 @@ func TestUnitReadFailure(t *testing.T) {
 	summary, _ = terraform.ReadFailure(write("Error: only\n"), 0)
 	if summary != "only" {
 		t.Errorf("an error without detail = %q", summary)
+	}
+}
+
+func writeFailureLog(t *testing.T, text string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "terraform.log")
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestUnitAFailureIsSummarisedByItsDetailsFirstSentence(t *testing.T) {
+	log := `bitbucket_repository.lab["other"]: Creating...
+bitbucket_repository.lab["lab"]: Creation complete after 5s [id=<workspace>/infraweave-lab-example]
+
+Error: Provider produced inconsistent result after apply
+
+When applying changes to bitbucket_repository.lab["other"], provider
+"provider[\"registry.terraform.io/drfaust92/bitbucket\"]" produced an
+unexpected new value: Root object was present, but now absent.
+
+This is a bug in the provider, which should be reported in the provider's own
+issue tracker.
+`
+	summary, _ := terraform.ReadFailure(writeFailureLog(t, log), 0)
+	want := `Provider produced inconsistent result after apply (When applying changes to bitbucket_repository.lab["other"], ` +
+		`provider "provider[\"registry.terraform.io/drfaust92/bitbucket\"]" produced an unexpected new value: ` +
+		`Root object was present, but now absent.)`
+	if summary != want {
+		t.Errorf("summary = %q, want %q", summary, want)
+	}
+}
+
+func TestUnitAMultiParagraphErrorKeepsOnlyItsFirstParagraph(t *testing.T) {
+	log := "Error: Invalid value\n\n  on main.tf line 3, in resource \"x\" \"y\":\n   3:   a = 1\n\nthe value\nis wrong\n\nA second paragraph.\n"
+	summary, _ := terraform.ReadFailure(writeFailureLog(t, log), 0)
+	if want := "Invalid value (the value is wrong)"; summary != want {
+		t.Errorf("summary = %q, want %q", summary, want)
 	}
 }
