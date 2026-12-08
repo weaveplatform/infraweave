@@ -3707,6 +3707,140 @@ components:
         - name
       type: object
       x-graphql-args-of: azureIntegrationUpdate
+    BillableLimit:
+      properties:
+        blocked:
+          description: True when new work for this product is refused right now.
+          type: boolean
+        limit:
+          description: 'The cap: baseAllowance + extraAllowance. Null when there is no limit.'
+          format: int32
+          nullable: true
+          type: integer
+        limitReached:
+          description: True when used >= limit. Always false when there is no limit.
+          type: boolean
+        overLimitBehavior:
+          $ref: '#/components/schemas/BillableOverLimitBehavior'
+        product:
+          $ref: '#/components/schemas/BillableProduct'
+        resetsAt:
+          description: When the cap resets, unix seconds. Equals billableUsage.period.end.
+          format: int32
+          type: integer
+        used:
+          description: Used so far in the period, including today.
+          format: int32
+          type: integer
+      required:
+        - blocked
+        - limitReached
+        - product
+        - resetsAt
+        - used
+      type: object
+      x-graphql-type: BillableLimit
+    BillableOverLimitBehavior:
+      description: What happens once usage passes the allowance.
+      enum:
+        - BLOCKED
+        - BILLED
+      type: string
+      x-enum-descriptions:
+        BILLED: Work keeps going, and extra units are billed at overageUnitPrice.
+        BLOCKED: New work can't start until the period resets.
+      x-graphql-type: BillableOverLimitBehavior
+    BillableProduct:
+      enum:
+        - DEPLOY_MINUTES
+        - INTELLIGENCE_CREDITS
+        - FLOWS_EXECUTIONS
+      type: string
+      x-graphql-type: BillableProduct
+    BillableUsage:
+      properties:
+        baseAllowance:
+          description: Allowance from the plan. Null when there is no limit.
+          format: int32
+          nullable: true
+          type: integer
+        crossedThreshold:
+          description: |-
+            Highest configured alert threshold, as a percent of baseAllowance +
+            extraAllowance, that current usage is at or above. Null when none.
+          format: int32
+          nullable: true
+          type: integer
+        daily:
+          description: One point per day from the period start through today, zeros included.
+          items:
+            $ref: '#/components/schemas/BillableUsageDailyPoint'
+          type: array
+        extraAllowance:
+          description: Extra allowance that applies to this period. 0 when none.
+          format: int32
+          type: integer
+        overLimitBehavior:
+          $ref: '#/components/schemas/BillableOverLimitBehavior'
+        overageCost:
+          description: Extra usage cost so far in the period, in cents.
+          format: int32
+          type: integer
+        overageUnitPrice:
+          description: |-
+            Price of one extra unit, in cents. Set if and only if overLimitBehavior
+            is BILLED.
+          format: int32
+          nullable: true
+          type: integer
+        period:
+          $ref: '#/components/schemas/BillableUsagePeriod'
+        product:
+          $ref: '#/components/schemas/BillableProduct'
+        used:
+          description: Used so far in the period, including today.
+          format: int32
+          type: integer
+      required:
+        - daily
+        - extraAllowance
+        - overageCost
+        - period
+        - product
+        - used
+      type: object
+      x-graphql-omitted:
+        dailyBreakdown: takes arguments; not reachable from an item route
+      x-graphql-type: BillableUsage
+    BillableUsageDailyPoint:
+      properties:
+        day:
+          description: Unix seconds at midnight UTC.
+          format: int32
+          type: integer
+        value:
+          format: int32
+          type: integer
+      required:
+        - day
+        - value
+      type: object
+      x-graphql-type: BillableUsageDailyPoint
+    BillableUsagePeriod:
+      properties:
+        end:
+          description: Unix seconds at midnight UTC, exclusive.
+          format: int32
+          type: integer
+        start:
+          description: Unix seconds at midnight UTC, inclusive.
+          format: int32
+          type: integer
+      required:
+        - end
+        - start
+      type: object
+      x-graphql-type: BillableUsagePeriod
     BillingAddon:
       description: BillingAddon represents an addon that can be bought along with the plan.
       properties:
@@ -6547,7 +6681,7 @@ components:
     FeaturePreview:
       properties:
         features:
-          description: Every preview, in display order.
+          description: Every preview available to the current user, in display order.
           items:
             $ref: '#/components/schemas/FeaturePreviewFeature'
           type: array
@@ -6556,7 +6690,7 @@ components:
         personal:
           $ref: '#/components/schemas/FeaturePreviewPersonalSettings'
         visible:
-          description: False until the first preview is available. Both settings pages stay hidden while false.
+          description: False while features is empty. Both settings pages stay hidden while false.
           type: boolean
       required:
         - features
@@ -12284,6 +12418,11 @@ components:
           type: integer
         customRuntimeConfig:
           $ref: '#/components/schemas/RuntimeConfig'
+        deletesStack:
+          description: |-
+            Whether the Stack is deleted when this Run finishes. True only for a
+            destroy Run that belongs to a stack deletion.
+          type: boolean
         delta:
           $ref: '#/components/schemas/Delta'
         dependsOn:
@@ -12428,6 +12567,7 @@ components:
         - commit
         - commits
         - createdAt
+        - deletesStack
         - dependsOn
         - driftDetection
         - expired
@@ -14925,6 +15065,7 @@ components:
       description: ScanProvider is the cloud provider a Scan targets.
       enum:
         - AWS
+        - SPACELIFT
       type: string
       x-graphql-type: ScanProvider
     ScanProviderConfig:
@@ -14935,7 +15076,9 @@ components:
         integration:
           description: |-
             ULID of the integration supplying the credentials this configuration runs
-            with. Two cloud accounts in one scan are two configurations.
+            with. Two cloud accounts in one scan are two configurations. Null for
+            providers that take no integration, such as Spacelift.
+          nullable: true
           type: string
         integrationName:
           description: |-
@@ -14952,24 +15095,24 @@ components:
         version:
           type: string
       required:
-        - config
-        - integration
         - type
         - version
       type: object
       x-graphql-type: ScanProviderConfig
     ScanProviderConfigInput:
-      description: |-
-        ScanProviderConfigInput is one provider configuration. Exactly one provider
-        member must be set, and it decides which provider the entry configures.
+      description: ScanProviderConfigInput is one provider configuration.
       properties:
         aws:
           $ref: '#/components/schemas/AWSScanSettingsInput'
         integration:
           description: |-
             ULID of the integration supplying the credentials this configuration runs
-            with. Two cloud accounts in one scan are two configurations.
+            with. Two cloud accounts in one scan are two configurations. Required for
+            AWS, must be omitted for Spacelift.
+          nullable: true
           type: string
+        provider:
+          $ref: '#/components/schemas/ScanProvider'
         throttleInterval:
           description: |-
             How long to wait between list calls, as a Go duration string ("100ms",
@@ -14980,7 +15123,6 @@ components:
           description: Provider major to pin the scan to, one of ScanProviderSchema.majorVersions.
           type: string
       required:
-        - integration
         - version
       type: object
       x-graphql-type: ScanProviderConfigInput
@@ -15020,7 +15162,6 @@ components:
         type:
           $ref: '#/components/schemas/ScanProvider'
       required:
-        - configSchema
         - majorVersions
         - resourceTypes
         - type
@@ -17044,6 +17185,10 @@ components:
       x-graphql-type: SecurityKey
     SelfHostedLicence:
       properties:
+        flowsEnabled:
+          description: Whether the license includes Spacelift Flows. Null when this type of license can't say.
+          nullable: true
+          type: boolean
         validity:
           $ref: '#/components/schemas/LicenseDateRange'
       required:
@@ -18161,7 +18306,7 @@ components:
         vendorConfig:
           $ref: '#/components/schemas/StackConfigVendor'
         wasMigratedFromTerraform:
-          description: Indicates whether the latest vendor migration of this Terragrunt stack took it from Terraform to native Terragrunt.
+          description: Indicates whether the latest succeeded vendor migration of this Terragrunt stack took it from Terraform to native Terragrunt.
           type: boolean
         workerPool:
           $ref: '#/components/schemas/WorkerPoolRef'
@@ -19976,6 +20121,66 @@ components:
           $ref: '#/components/schemas/TerragruntMigrationInput'
       type: object
       x-graphql-type: StackVendorMigrationInput
+    StackVendorMigrationQueueCleanRequest:
+      description: The arguments of stackVendorMigrationQueueClean not carried in the path.
+      properties:
+        sourceVendor:
+          $ref: '#/components/schemas/StackVendor'
+        targetVendor:
+          $ref: '#/components/schemas/StackVendor'
+      required:
+        - sourceVendor
+        - targetVendor
+      type: object
+      x-graphql-args-of: stackVendorMigrationQueueClean
+    StackVendorMigrationQueueCleanResult:
+      description: Result of a stackVendorMigrationQueueClean call.
+      properties:
+        removed:
+          description: Number of queued migrations that this call removed.
+          format: int32
+          type: integer
+      required:
+        - removed
+      type: object
+      x-graphql-type: StackVendorMigrationQueueCleanResult
+    StackVendorMigrationQueueCreateRequest:
+      description: The arguments of stackVendorMigrationQueueCreate not carried in the path.
+      properties:
+        config:
+          $ref: '#/components/schemas/StackVendorMigrationQueueInput'
+        input:
+          $ref: '#/components/schemas/SearchInput'
+        sourceVendor:
+          $ref: '#/components/schemas/StackVendor'
+        targetVendor:
+          $ref: '#/components/schemas/StackVendor'
+        triggerRun:
+          nullable: true
+          type: boolean
+      required:
+        - input
+        - sourceVendor
+        - targetVendor
+      type: object
+      x-graphql-args-of: stackVendorMigrationQueueCreate
+    StackVendorMigrationQueueCreateResult:
+      description: Result of a stackVendorMigrationQueueCreate call.
+      properties:
+        queued:
+          description: Number of stacks that this call queued.
+          format: int32
+          type: integer
+      required:
+        - queued
+      type: object
+      x-graphql-type: StackVendorMigrationQueueCreateResult
+    StackVendorMigrationQueueInput:
+      properties:
+        terragrunt:
+          $ref: '#/components/schemas/TerragruntMigrationInput'
+      type: object
+      x-graphql-type: StackVendorMigrationQueueInput
     StackWithAccessToSpaceEdge:
       properties:
         cursor:
@@ -21393,6 +21598,9 @@ components:
       description: Configuration options specific to Terragrunt vendor migration.
       properties:
         terragruntVersion:
+          description: |-
+            Without a version, the migration picks the latest Terragrunt version that
+            is compatible with each stack's Terraform or OpenTofu version.
           nullable: true
           type: string
       type: object
@@ -23565,19 +23773,19 @@ components:
 info:
   description: The Spacelift GraphQL API projected onto resource-oriented REST routes. Generated by `specref generate` from the pinned introspection snapshot, the spacelift-api-bruno collection and the Spacelift Terraform provider; see docs/research/reference/02-graphql-to-rest-mapping.md. Every operation names the GraphQL field it stands for in `x-graphql`.
   title: Spacelift API reference (REST projection)
-  version: schema-9795c7cf85ad
+  version: schema-4b669b24ab2a
   x-sources:
     bruno:
-      ref: bb9ee53ee694cfb20e1a1ee310846af9286b7b77
+      ref: addefaad78138f597c51ab7b5196ffdfed36dd0e
       repository: spacelift-io/spacelift-api-bruno
-      sha256: 817063417c689a8529a56519905968a30a8f373de67c2fe046403d1703b06bb6
+      sha256: 62806b08a2a8d8fc41b262c4b58b4a961085c9f783d345830d760a236ac819ab
     introspection:
       endpoint: https://demo.app.spacelift.io/graphql
-      sha256: 9795c7cf85ad0a483c9cf09b7ed4097f31683aafe7e5b84815602286972388b9
+      sha256: 4b669b24ab2ad0fc7b3c0fd942b93520e644c331a216db0f7f2c779b0bdc2034
     provider:
-      ref: v1.61.0
+      ref: v1.62.0
       repository: spacelift-io/terraform-provider-spacelift
-      sha256: eae23004113cdc65b03d28a5167c6067271345b839ba140561d0cb426487387c
+      sha256: 1f313ca68f4a2540b61fa20f15d75b2b11577778d8f71aef23f6afceace2928e
 openapi: 3.0.3
 paths:
   /account/api-key-non-root-managers:
@@ -27233,6 +27441,89 @@ paths:
         operation: mutation
         type: Mutation
       x-rest-style: action
+  /billable-limit:
+    get:
+      description: |-
+        Cap state of the requested billable products in one billing period,
+        without daily data: one result per product, in request order. `products`
+        must not be empty. `cyclesAgo` works as in `billableUsage`. Returns
+        stubbed data that is the same for every `cyclesAgo`, and an error unless
+        the v6-billable-usage-api feature flag is on.
+      operationId: billableLimit
+      parameters:
+        - in: query
+          name: products
+          required: true
+          schema:
+            items:
+              $ref: '#/components/schemas/BillableProduct'
+            type: array
+          x-graphql-arg: products
+        - in: query
+          name: cyclesAgo
+          schema:
+            format: int32
+            type: integer
+          x-graphql-arg: cyclesAgo
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/BillableLimit'
+                type: array
+          description: The billableLimit result.
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Billable limit
+      x-graphql:
+        field: billableLimit
+        operation: query
+        type: Query
+      x-rest-style: read
+  /billable-usage:
+    get:
+      description: |-
+        Usage of the requested billable products in one billing period: one
+        result per product, in request order. `products` must not be empty.
+        `cyclesAgo` selects the period the same way as in `workerUsage`: null or
+        0 is the current period, 1 is the most recent completed one. Returns
+        stubbed data that is the same for every `cyclesAgo`, and an error unless
+        the v6-billable-usage-api feature flag is on.
+      operationId: billableUsage
+      parameters:
+        - in: query
+          name: products
+          required: true
+          schema:
+            items:
+              $ref: '#/components/schemas/BillableProduct'
+            type: array
+          x-graphql-arg: products
+        - in: query
+          name: cyclesAgo
+          schema:
+            format: int32
+            type: integer
+          x-graphql-arg: cyclesAgo
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/BillableUsage'
+                type: array
+          description: The billableUsage result.
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Billable usage
+      x-graphql:
+        field: billableUsage
+        operation: query
+        type: Query
+      x-rest-style: read
   /billed-externally:
     get:
       description: Whether the account is billed externally (not through Stripe)
@@ -29363,6 +29654,27 @@ paths:
         type: Query
       x-rest-style: read
   /flows-integration:
+    delete:
+      description: |-
+        Unlinks the account from its Flows organization and returns the removed
+        integration. Requires an account admin. Role bindings of Flows projects
+        are kept, and apply again if the same organization is linked later.
+      operationId: flowsIntegrationUnlink
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlowsIntegration'
+          description: The flowsIntegrationUnlink result.
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Flows integration unlink
+      x-graphql:
+        field: flowsIntegrationUnlink
+        operation: mutation
+        type: Mutation
+      x-rest-style: override
     get:
       description: Returns the Flows integration for the current account, if linked.
       operationId: flowsIntegration
@@ -35171,8 +35483,8 @@ paths:
   /open-tofu-migration-queue/clean:
     post:
       description: |-
-        Removes all pending (TO_MIGRATE / TO_ROLLBACK) entries from the migration
-        queue. Already-processed entries (MIGRATED, ROLLEDBACK, FAILED) are not affected.
+        Removes all pending (TO_MIGRATE / TO_ROLLBACK) Terraform–OpenTofu entries from
+        the migration queue.
       operationId: openTofuMigrationQueueClean
       responses:
         "200":
@@ -38355,7 +38667,7 @@ paths:
       x-rest-style: override
     post:
       description: |-
-        Start generating a new scan coverage report. Schedules nothing within an hour of
+        Start generating a new scan coverage report. Schedules nothing within 10 minutes of
         the last one that didn't fail. Account admins only.
       operationId: scanCoverageGenerate
       requestBody:
@@ -40714,6 +41026,70 @@ paths:
         operation: mutation
         type: Mutation
       x-rest-style: update
+  /stack-vendor-migration-queue/clean:
+    post:
+      description: |-
+        Removes the queued vendor migrations from sourceVendor to targetVendor of
+        the stacks that the caller can write. Finished migrations are not affected.
+      operationId: stackVendorMigrationQueueClean
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StackVendorMigrationQueueCleanRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackVendorMigrationQueueCleanResult'
+          description: The stackVendorMigrationQueueClean result.
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Stack vendor migration queue clean
+      x-graphql:
+        field: stackVendorMigrationQueueClean
+        operation: mutation
+        type: Mutation
+      x-rest-style: override
+  /stack-vendor-migration-queues:
+    post:
+      description: |-
+        Queues the vendor migration of every stack that matches the search filter,
+        from sourceVendor to targetVendor. The drain migrates the stacks one by one.
+        The input must have a predicate or a full-text search.
+        Supported pairs: Terraform to OpenTofu, OpenTofu to Terraform, Terraform to
+        Terragrunt, and Terragrunt to Terraform. Terragrunt to Terraform restores
+        the 'terragrunt' label.
+
+        When triggerRun is true, the drain triggers a tracked run on each stack
+        after its migration succeeds.
+
+        Stacks that are not eligible for the pair, that are already queued, or that
+        a blueprint deployment manages, are skipped.
+      operationId: stackVendorMigrationQueueCreate
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StackVendorMigrationQueueCreateRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackVendorMigrationQueueCreateResult'
+          description: Created.
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Stack vendor migration queue create
+      x-graphql:
+        field: stackVendorMigrationQueueCreate
+        operation: mutation
+        type: Mutation
+      x-rest-style: create
   /stacks:
     get:
       description: List of all the stacks in the account.
@@ -42703,7 +43079,7 @@ paths:
       x-rest-style: action
   /stacks/{stackId}/runs/{runId}/retry:
     post:
-      description: Retry a PR Run that has finished.
+      description: Retry a Run that has finished.
       operationId: runRetry
       parameters:
         - in: path

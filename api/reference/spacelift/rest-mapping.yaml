@@ -152,6 +152,9 @@ operations:
     path: /identity-federations/{provider}
 
   # --- Account settings and singletons.
+  flowsIntegrationUnlink:
+    method: DELETE
+    path: /flows-integration
   apiKeyEnableNonRootManagers:
     method: PUT
     path: /account/api-key-non-root-managers
@@ -334,6 +337,9 @@ operations:
   openTofuMigrationQueueClean:
     method: POST
     path: /open-tofu-migration-queue/clean
+  stackVendorMigrationQueueClean:
+    method: POST
+    path: /stack-vendor-migration-queue/clean
 
   # --- Policies, plugins, blueprints and templates.
   policySimulatev2:
