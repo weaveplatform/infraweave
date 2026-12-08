@@ -233,10 +233,14 @@ jobs:
         with:
           egress-policy: audit
 
+      # The whole history: the merge compares the vcs suite's earlier parts
+      # with the files changed since each part's commit, which a shallow
+      # checkout does not hold.
       - name: Check Out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -276,9 +280,21 @@ jobs:
             *) exit "$status" ;;
           esac
 
+      # pipefail: without it tee's status is the step's, and a merge that
+      # fails partway leaves a directory without baseline.json to upload.
       - name: Replace the vcs suite's entry
         if: steps.fetch.outputs.found == 'true'
-        run: '"$RUNNER_TEMP/bin/infraweave-lab" baseline merge -o "$RUNNER_TEMP/coverage-baseline" --commit "$GITHUB_SHA" --base "$RUNNER_TEMP/main-baseline" "$RUNNER_TEMP/run" | tee -a "$GITHUB_STEP_SUMMARY"'
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/bin/infraweave-lab" baseline merge -o "$RUNNER_TEMP/coverage-baseline" --commit "$GITHUB_SHA" \
+            --base "$RUNNER_TEMP/main-baseline" "$RUNNER_TEMP/run" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The upload is the newest coverage-baseline-<commit> artifact, which
+      # every plan reading this commit fetches: a baseline that does not
+      # read back fails the job here instead.
+      - name: Check the coverage baseline
+        if: steps.fetch.outputs.found == 'true'
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" baseline check --commit "$GITHUB_SHA" "$RUNNER_TEMP/coverage-baseline"'
 
       - name: Upload the coverage baseline
         if: steps.fetch.outputs.found == 'true'
