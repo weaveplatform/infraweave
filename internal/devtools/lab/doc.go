@@ -66,7 +66,7 @@
 //     owners' deployments of kubernetes-worker-execution on local-k3s-cluster
 //     into a new or empty --directory and proves its ownership and
 //     readiness failure controls, destroying both on every exit path and
-//     writing controls.json (the subpackage kubecluster);
+//     writing controls.json (the subpackage localk3scluster);
 //   - progress <directory> prints the acceptance progress traces under the
 //     directory every 30 seconds, or --once (the subpackage trace).
 //   - tunnel install, run, url and stop install, run, read and stop the
@@ -128,10 +128,13 @@
 // runs one owned Terraform stage, and kube reads, diagnoses and cleans a
 // suite's Kubernetes cluster. onboard creates and removes a deployed
 // platform's lab organizations, accounts, run space and keys through its
-// public API. platform is what a suite runs on, and run's Registry holds
-// containers, dockerservices, kubecluster and vcsplatform (hosted-vcs-providers),
-// the subpackages of those names; dockerservices' Deployed is the deployed
-// subpackage, which deploys the server image on Docker services. Every
+// public API. testinfrastructure is what a suite runs on, and run's
+// Registry holds localtestcontainers, localdockerservices, localk3scluster
+// and hostedvcsproviders, the subpackages that provision the
+// local-testcontainers, local-docker-services, local-k3s-cluster and
+// hosted-vcs-providers infrastructures; localdockerservices' Deployed is
+// the deployedserver subpackage, which deploys the server image on Docker
+// services. Every
 // command's help says what each flag does, its values, its default and when
 // to use it, and the design document describes every
 // command; help_test.go holds both to the command tree.
@@ -166,10 +169,11 @@
 // a capability profile, test/lab/capabilityprofile for the capability
 // profiles and partitions, the subpackages
 // app (over test/lab/githubapp), baseline, bootstrap, changed, command,
-// containers, deployed, dockerservices, drift, evidence, featuremap,
-// fipsgate, gocache, issue, journal, kube, kubecluster, misses, mtimes,
-// onboard, perpackage, pki, password, plan, platform, scenario, terraform,
-// trace, tunnel and vcsplatform for their commands, test/deps for the
+// deployedserver, drift, evidence, featuremap, fipsgate, gocache,
+// hostedvcsproviders, issue, journal, kube, localdockerservices,
+// localk3scluster, localtestcontainers, misses, mtimes, onboard,
+// perpackage, pki, password, plan, acceptancerun, terraform, testinfrastructure,
+// trace and tunnel for their commands, test/deps for the
 // deployment manifest, and internal/platform/buildinfo for the version.
 // tools/infraweave-lab runs Execute. It may import test/deps,
 // test/repofiles and the packages under test/lab, and nothing else under

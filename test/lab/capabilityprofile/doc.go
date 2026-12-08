@@ -20,7 +20,7 @@
 // for a cross-cloud workers definition its worker pool clouds and bounds
 // within Limits. The placement parallel-job-partitions runs every pull
 // request partition, one CI job each. A platform that runs entirely on the
-// runner (containers, dockerservices, kubecluster) is runner-local: only
+// runner (local-testcontainers, local-docker-services, local-k3s-cluster) is runner-local: only
 // such a definition runs on a pull request. A definition that runs
 // go-packages names its platform alone: it runs the TestAcc tests beside
 // the code rather than features. OptionalVersionControlProviders names the

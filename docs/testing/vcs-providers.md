@@ -81,7 +81,7 @@ infraweave-lab down --directory <the run's directory>
 
 The `vcs-lab.yml` workflow calls it once per provider, with no shell or
 Python steps of its own; `down` resumes a cleanup a cancelled job left.
-Each provider is a package under `internal/devtools/lab/vcsplatform`,
+Each provider is a package under `internal/devtools/lab/hostedvcsproviders`,
 registered in infraweave-lab's registry;
 [infraweave-lab.md](infraweave-lab.md#the-vcs-platform) says how to add
 one.

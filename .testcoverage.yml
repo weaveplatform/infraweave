@@ -44,7 +44,7 @@ exclude:
     - ^internal/platform/crypt/signer/signertest/
     # The VCS providers' contract and its fakes, for the same reason: what
     # no provider's test reaches is a provider failing a clause.
-    - ^internal/devtools/lab/vcsplatform/vcsplatformtest/
+    - ^internal/devtools/lab/hostedvcsproviders/hostedvcsproviderstest/
     # oapi-codegen and stubgen output; the generators are tested instead.
     - ^internal/platform/gen/
     - ^internal/agent/wire/

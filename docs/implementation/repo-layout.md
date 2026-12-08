@@ -381,13 +381,6 @@ every reference.
 | Today | Target |
 |---|---|
 | `test/lab/hosting-environments/partitions.yaml` | `test/lab/hosting-environments/gherkin-placement.yaml` |
-| `internal/devtools/lab/platform` | `internal/devtools/lab/testinfrastructure` |
-| `internal/devtools/lab/containers` | `internal/devtools/lab/localtestcontainers` |
-| `internal/devtools/lab/dockerservices` | `internal/devtools/lab/localdockerservices` |
-| `internal/devtools/lab/kubecluster` | `internal/devtools/lab/localk3scluster` |
-| `internal/devtools/lab/vcsplatform` | `internal/devtools/lab/hostedvcsproviders` |
-| `internal/devtools/lab/deployed` | `internal/devtools/lab/deployedserver` |
-| `internal/devtools/lab/scenario` | `internal/devtools/lab/acceptancerun` |
 | `test/acceptance/*_ci_test.go` | `internal/devtools/lab/ci` |
 | `test/terraform/lab/` (`cloudlab.py`, `onboard.py`, the batch files) | deleted; `internal/devtools/lab/managedcloudplatform` and `internal/devtools/lab/onboard` |
 | `test/terraform/dockerservices` | `test/terraform/local-docker-services` |
@@ -398,7 +391,6 @@ every reference.
 | `test/scim-compliance/` (the pip-installed client) | deleted; the client runs from a digest-pinned image |
 | `.github/workflows/vcs-lab.yml`, `scim-compliance.yml` | `vcs-provider-integration.yml`, `scim-protocol-compliance.yml` |
 | `.github/workflows/objectstore-cloud.yml` | `cloud-hosting-environments.yml`, with `cloud-resource-reaper.yml` beside it |
-| depguard rule `lab-suites` | `lab-data` |
 
 Python remains only in `deploy/images/runner-ansible/**` and
 `deploy/images/tests/pulumi.py`, which run inside an image; a guard in the

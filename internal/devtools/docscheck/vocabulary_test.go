@@ -119,29 +119,29 @@ func TestUnitVocabularyAdmitsTheQualifiedTerms(t *testing.T) {
 		"In that case, in case, in this case, in either case, in which case: case-insensitive, lower case.",
 		"Scenario: A pool is created",
 		"Scenario Outline: pools",
-		"It quotes `internal/devtools/lab/scenario/run.go`, `scenario.Build` and internal/devtools/lab/scenario/.",
-		"It imports `github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices` from test/terraform/google/.",
+		"It quotes `internal/devtools/lab/legacy/scenario/run.go`, `scenario.Build` and internal/devtools/lab/legacy/scenario/.",
+		"It imports `github.com/weaveplatform/infraweave/internal/devtools/lab/legacy/dockerservices` from test/terraform/google/.",
 		"It imports `github.com/google/uuid` and github.com/google/go-cmp/cmp.",
 		"A godog.Scenario, a sc.Scenario and the INFRAWEAVE_LAB_ROOT variable.",
 	}, "\n")
 	repo := fstest.MapFS{
-		"docs/testing/a.md":                         file(admitted + "\n```\nthe suite\n```\n"),
-		"docs/testing/testdata/a.md":                file("the suite\n"),
-		"docs/research/decisions/0001-a.md":         file("the suite\n"),
-		"docs/research/decisions/0016-x.md":         file("the suite\n"),
-		"test/terraform/x/main.md":                  file("the suite\n"),
-		"test/terraform/google/README.md":           file("Roots under test/terraform/google/ hold provider \"google\".\n"),
-		"test/lab/a.yaml":                           file("suite: x # in that case\n  - name: parallel job partition\n"),
-		"test/lab/a.yml":                            file("# the suite\n"),
-		".github/workflows/nightly.yml":             file("# the suite\n"),
-		".github/workflows/vendors-upstream.yml":    file("# the suite\n"),
-		".github/workflows/sub/a.yml":               file("# the suite\n"),
-		".github/actions/a/other.yml":               file("# the suite\n"),
-		"Makefile":                                  file("SUITE := x\nA := suite\n\techo suite\nprofile-run: x ## run the infraweave-lab tool\n"),
-		"internal/devtools/lab/scenario/run.go":     file("package scenario\n\n// ScenarioContext is godog's.\nvar suiteName = 1\n"),
-		"internal/devtools/lab/dockerservices/a.go": file("package dockerservices\n"),
-		"test/acceptance/features/a.feature":        file("@case:success @op:stackCreate\nFeature: the suite\n  Scenario: a case\n"),
-		"test/acceptance/steps.go":                  file("// the suite\npackage acceptance\n"),
+		"docs/testing/a.md":                                file(admitted + "\n```\nthe suite\n```\n"),
+		"docs/testing/testdata/a.md":                       file("the suite\n"),
+		"docs/research/decisions/0001-a.md":                file("the suite\n"),
+		"docs/research/decisions/0016-x.md":                file("the suite\n"),
+		"test/terraform/x/main.md":                         file("the suite\n"),
+		"test/terraform/google/README.md":                  file("Roots under test/terraform/google/ hold provider \"google\".\n"),
+		"test/lab/a.yaml":                                  file("suite: x # in that case\n  - name: parallel job partition\n"),
+		"test/lab/a.yml":                                   file("# the suite\n"),
+		".github/workflows/nightly.yml":                    file("# the suite\n"),
+		".github/workflows/vendors-upstream.yml":           file("# the suite\n"),
+		".github/workflows/sub/a.yml":                      file("# the suite\n"),
+		".github/actions/a/other.yml":                      file("# the suite\n"),
+		"Makefile":                                         file("SUITE := x\nA := suite\n\techo suite\nprofile-run: x ## run the infraweave-lab tool\n"),
+		"internal/devtools/lab/legacy/scenario/run.go":     file("package scenario\n\n// ScenarioContext is godog's.\nvar suiteName = 1\n"),
+		"internal/devtools/lab/legacy/dockerservices/a.go": file("package dockerservices\n"),
+		"test/acceptance/features/a.feature":               file("@case:success @op:stackCreate\nFeature: the suite\n  Scenario: a case\n"),
+		"test/acceptance/steps.go":                         file("// the suite\npackage acceptance\n"),
 		"GLOSSARY.md": file("# G\n\nthe suite\n\n### Testing\n\n**Term**:\nA term.\n_Avoid_: suite, scenario, lab\n\n" +
 			"### Other\n\nthe suite\n"),
 	}
@@ -157,7 +157,7 @@ func TestUnitVocabularyRefusesTheRetiredScenarioPhrases(t *testing.T) {
 	repo := fstest.MapFS{
 		"docs/testing/a.md": file("a capability scenario\na platform capability scenario\na platform scenario\n" +
 			"a test scenario\na gherkin test scenario\nthe scenario\n" +
-			"`internal/devtools/lab/scenario/gone.go`\n`scenario`\n"),
+			"`internal/devtools/lab/legacy/scenario/gone.go`\n`scenario`\n"),
 	}
 	want := []string{
 		`docs/testing/a.md:1: vocabulary bare-scenario: "capability scenario" is retired; write "capability profile"`,

@@ -544,7 +544,7 @@ linters:
             - github.com/weaveplatform/infraweave/test/deps$
             - github.com/weaveplatform/infraweave/test/lab/
             - github.com/weaveplatform/infraweave/test/repofiles$
-        lab-suites:
+        lab-data:
           files:
             - "**/test/lab/**"
             - "!**/test/lab/githubapp/**"
@@ -647,7 +647,7 @@ linters:
         # infraweave-lab's VCS providers build their API calls, containers
         # and readbacks on the vcs platform, whose errors name the call and
         # the provider; wrapping them again says nothing more
-        - github.com/weaveplatform/infraweave/internal/devtools/lab/vcsplatform
+        - github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders
 
   # 4) Issue-filtering (not disabling analysis, just silencing reports)
   exclusions:

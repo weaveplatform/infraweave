@@ -31,13 +31,13 @@
 // is selected only when its platform runs on the runner, and then when it
 // runs a selected feature, a root it applies changes, or its platform's
 // package under internal/devtools/lab is or links a changed package; on
-// containers that last selects the features the suite runs, as the
-// partitions' jobs run them. A suite on dockerservices or kubecluster,
+// local-testcontainers that last selects the features the suite runs, as the
+// partitions' jobs run them. A suite on local-docker-services or local-k3s-cluster,
 // whose deployment's servers are not the harness's subprocesses, records
 // its whole run as its own entry in the feature map, and is selected
 // when that entry covers a changed package or the map has none. A suite
 // of target deployed runs the server image, so it is also selected with
-// server-image, or when internal/devtools/lab/deployed is or links a
+// server-image, or when internal/devtools/lab/deployedserver is or links a
 // changed package. runner-images follows the paths of deploy/images that
 // build an image; server-image follows deploy/infraweave-image and the
 // packages cmd/infraweave links.

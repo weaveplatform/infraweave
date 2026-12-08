@@ -11,7 +11,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/kubecluster"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/localk3scluster"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
@@ -20,14 +20,14 @@ const gitBound = 2 * time.Minute
 
 // controller runs a platform's failure controls.
 type controller interface {
-	Run(ctx context.Context) (kubecluster.Record, error)
+	Run(ctx context.Context) (localk3scluster.Record, error)
 }
 
 // clusterControls are the controls of the local-k3s-cluster infrastructure the
 // settings c configure.
-func clusterControls(c *Config, root string, base kubecluster.Controls) controller {
-	p := kubecluster.New(c.Run.services(), root)
-	cluster, _ := p.Cluster.(*kubecluster.Cluster)
+func clusterControls(c *Config, root string, base localk3scluster.Controls) controller {
+	p := localk3scluster.New(c.Run.services(), root)
+	cluster, _ := p.Cluster.(*localk3scluster.Cluster)
 	base.Platform, base.Cluster = p, cluster
 	return &base
 }
@@ -95,7 +95,7 @@ func (t tools) controlsRun(cmd *cobra.Command, name string) error {
 	if err != nil {
 		return err
 	}
-	base := kubecluster.Controls{Suite: s, Progress: evidence.NewProgress(cmd.ErrOrStderr(), &evidence.Redactor{})}
+	base := localk3scluster.Controls{Suite: s, Progress: evidence.NewProgress(cmd.ErrOrStderr(), &evidence.Redactor{})}
 	if base.Directory, err = runDirectory(root, c.Run.Directory, s); err != nil {
 		return err
 	}
