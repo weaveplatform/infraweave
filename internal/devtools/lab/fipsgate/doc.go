@@ -26,6 +26,6 @@
 //
 // # Dependencies
 //
-// internal/devtools/lab/scenario for the cover directories and the
+// internal/devtools/lab/acceptancerun for the cover directories and the
 // cucumber census, and evidence for owner-only files.
 package fipsgate

@@ -1,0 +1,496 @@
+package hostedvcsproviders
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
+)
+
+// RunSuite runs the vcs suite against the platform's provider:
+// Preflight, then the provider started, its webhook path open, its stale
+// repositories swept and its root applied; its source contract; each
+// feature file of Phases on a Docker services deployment of its own; and
+// Down on every exit once anything was started. An optional provider
+// whose prerequisites are missing runs nothing: result.json records it
+// skipped and not passed, and RunSuite returns no error. It writes
+// result.json into the run directory, which must exist.
+func (p *Provisioner) RunSuite(ctx context.Context, l acceptancerun.Lab, o acceptancerun.Options) (journal.Result, error) {
+	result := journal.Result{Suite: o.Suite.ID(), Provider: p.Provider}
+	if p.Out == nil {
+		p.Out = l.Out
+	}
+	revision, changed, err := l.Revision(ctx, o.Root)
+	if err != nil {
+		return result, fmt.Errorf("%w: %w", ErrPlatform, err)
+	}
+	result.Revision, result.Dirty = revision, len(changed) > 0
+	if o.RecordFeatures {
+		return result, fmt.Errorf("%w records no feature map: its coverage is the vcs suite's entry of main's baseline", ErrPlatform)
+	}
+	if len(o.Features) > 0 {
+		return result, fmt.Errorf("%w runs its feature files, %s, each on a deployment of its own; --tags narrows them", ErrPlatform, strings.Join(Phases, ", "))
+	}
+	r := testinfrastructure.Run{
+		Suite:     o.Suite,
+		Platform:  capabilityprofile.InfrastructureHostedVCSProviders,
+		Directory: o.Directory,
+		Owner:     journal.NewOwner(),
+		Progress:  l.Progress,
+	}
+	pre, err := p.Preflight(ctx, r)
+	if errors.Is(err, ErrSkipped) {
+		result.Skipped = err.Error()
+		p.line(r, "skipped: "+err.Error())
+		return result, writeResult(o.Directory, &result)
+	}
+	var owned bool
+	if err == nil {
+		result.TerraformVersion = pre.TerraformVersion
+		owned, err = p.suite(ctx, l, o, r, &result)
+	} else {
+		err = fmt.Errorf("preflight on %s: %w", capabilityprofile.InfrastructureHostedVCSProviders, err)
+	}
+	if err != nil {
+		result.Error = p.redact(err.Error())
+		if owned {
+			err = errors.Join(err, p.Diagnostics(context.WithoutCancel(ctx), r))
+		}
+	}
+	if owned {
+		cleanup, downErr := p.Down(context.WithoutCancel(ctx), r)
+		raw, marshalErr := json.Marshal(cleanup)
+		if downErr = errors.Join(downErr, marshalErr); downErr == nil {
+			record := json.RawMessage(raw)
+			result.Cleanup = &record
+		} else {
+			result.CleanupError = downErr.Error()
+			err = errors.Join(err, downErr, p.Diagnostics(context.WithoutCancel(ctx), r))
+		}
+	}
+	result.Passed = err == nil
+	if werr := writeResult(o.Directory, &result); werr != nil {
+		result.Passed = false
+		err = errors.Join(err, werr)
+	}
+	return result, err
+}
+
+func writeResult(dir string, result *journal.Result) error {
+	if err := journal.WriteJSON(filepath.Join(dir, journal.ResultFile), result); err != nil {
+		return fmt.Errorf("%w: %w", ErrPlatform, err)
+	}
+	return nil
+}
+
+func (p *Provisioner) line(r testinfrastructure.Run, message string) {
+	if r.Progress != nil {
+		r.Progress.Line(p.Provider, message)
+	}
+}
+
+// suite starts the provider and runs the source contract and the phases,
+// reporting whether the run owns anything Down must remove. Every phase
+// runs even after one fails, so a night's run reports them all.
+func (p *Provisioner) suite(ctx context.Context, l acceptancerun.Lab, o acceptancerun.Options, r testinfrastructure.Run, result *journal.Result) (bool, error) {
+	pv, err := p.provider()
+	if err != nil {
+		return false, err
+	}
+	s, err := p.up(ctx, r, pv)
+	if err != nil {
+		return s.owned, fmt.Errorf("up on %s: %w", capabilityprofile.InfrastructureHostedVCSProviders, err)
+	}
+	phase := p.source(ctx, l, o, pv, s.env)
+	result.Phases = append(result.Phases, phase)
+	failed := []string{}
+	if !phase.Passed {
+		failed = append(failed, phase.Name)
+	}
+	for _, name := range Phases {
+		phase := p.phase(ctx, l, o, r, name, s)
+		result.Phases = append(result.Phases, phase)
+		if !phase.Passed {
+			failed = append(failed, phase.Name)
+		}
+	}
+	if len(failed) > 0 {
+		return true, fmt.Errorf("%w: %s failed: %s; each phase's records are in its directory", acceptancerun.ErrFailed, p.Provider, strings.Join(failed, ", "))
+	}
+	census := journal.Census{}
+	for _, ph := range result.Phases {
+		if ph.Census != nil {
+			census.Scenarios += ph.Scenarios
+			census.Steps += ph.Steps
+		}
+	}
+	result.Census = &census
+	return true, nil
+}
+
+// started is what up leaves for the phases.
+type started struct {
+	owned   bool
+	section deployment.VCS
+	env     map[string]string
+}
+
+// up writes the run's journals, starts the provider, opens its webhook
+// path, sweeps its stale repositories, applies its root and returns the
+// vcs section and environment the phases run with.
+func (p *Provisioner) up(ctx context.Context, r testinfrastructure.Run, pv Provider) (started, error) {
+	spec := pv.Spec()
+	if _, err := os.Lstat(filepath.Join(r.Directory, journal.File)); !errors.Is(err, os.ErrNotExist) {
+		return started{}, fmt.Errorf("%w: %s", localdockerservices.ErrAdopt, r.Directory)
+	}
+	j := journal.Deployment{
+		Schema:    journal.Schema,
+		Owner:     r.Owner,
+		Suite:     r.Suite.ID(),
+		Terraform: p.Terraform,
+		Platform:  string(capabilityprofile.InfrastructureHostedVCSProviders),
+	}
+	if err := journal.Write(r.Directory, &j); err != nil {
+		return started{}, fmt.Errorf("deployment journal: %w", err)
+	}
+	s := started{owned: true}
+	rec := &record{Provider: spec.Name, Suffix: p.suffix(r.Owner)}
+	if err := writeRecord(r.Directory, rec); err != nil {
+		return s, err
+	}
+	for _, dir := range []string{ProviderDirectory, filepath.Join(ProviderDirectory, StageDirectory), HookDirectory} {
+		if err := os.Mkdir(filepath.Join(r.Directory, dir), 0o700); err != nil {
+			return s, fmt.Errorf("%w: %w", ErrPlatform, err)
+		}
+	}
+	h := p.host(r, r.Owner)
+	rec.Started = true
+	if err := writeRecord(r.Directory, rec); err != nil {
+		return s, err
+	}
+	h.Line(spec.Name + ": starting")
+	if err := pv.Start(ctx, h); err != nil {
+		return s, fmt.Errorf("start %s: %w", spec.Name, err)
+	}
+	env, err := pv.Environment(h)
+	if err != nil {
+		return s, fmt.Errorf("%s's environment: %w", spec.Name, err)
+	}
+	p.secrets(env)
+	rec.Delivering = true
+	if err := writeRecord(r.Directory, rec); err != nil {
+		return s, err
+	}
+	public, listen, err := p.deliver(ctx, r, pv)
+	if err != nil {
+		return s, err
+	}
+	rec.PublicURL = public
+	if err := writeRecord(r.Directory, rec); err != nil {
+		return s, err
+	}
+	swept, err := pv.Sweep(ctx, h)
+	if err != nil {
+		return s, fmt.Errorf("sweep %s: %w", spec.Name, err)
+	}
+	if len(swept) > 0 {
+		h.Line(fmt.Sprintf("%s: swept %d repositories more than a day old: %s", spec.Name, len(swept), strings.Join(swept, ", ")))
+	}
+	rec.Applying = true
+	if err := writeRecord(r.Directory, rec); err != nil {
+		return s, err
+	}
+	stage := p.stage(r, pv, env)
+	outputs, err := p.apply(ctx, stage, h, pv, variables(pv, r.Owner, rec.Suffix), rec.Suffix)
+	if err != nil {
+		return s, err
+	}
+	tests, err := pv.TestEnv(h, outputs)
+	if err != nil {
+		return s, fmt.Errorf("%s's tests' environment: %w", spec.Name, err)
+	}
+	p.secrets(tests)
+	s.env = maps.Clone(env)
+	maps.Copy(s.env, tests)
+	s.section = deployment.VCS{
+		PublicURL: public, WebhookListen: listen, HookJournals: filepath.Join(r.Directory, HookDirectory),
+		TerraformRoot: stage.Root, TerraformData: filepath.Join(stage.Directory, terraform.DataDirectory),
+		TerraformVariables: filepath.Join(stage.Directory, terraform.VariablesFile),
+	}
+	if app, ok := pv.(AppHook); ok {
+		s.section.GitHub = app.Section(h)
+	}
+	if err := s.section.Validate(); err != nil {
+		return s, fmt.Errorf("%w: %w", ErrPlatform, err)
+	}
+	return s, nil
+}
+
+// deliver opens the provider's webhook path and returns the public URL
+// that reaches the run and the address its listener listens on. A tunnel
+// that does not open fails the run.
+func (p *Provisioner) deliver(ctx context.Context, r testinfrastructure.Run, pv Provider) (string, string, error) {
+	spec := pv.Spec()
+	h := p.host(r, r.Owner)
+	if b, ok := pv.(Bridged); ok {
+		gateway, err := Gateway(ctx, h, b.Container(h))
+		if err != nil {
+			return "", "", err
+		}
+		return "http://" + gateway + ":" + Listener, "0.0.0.0:" + Listener, nil
+	}
+	dir := filepath.Join(r.Directory, ProviderDirectory, TunnelDirectory)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		return "", "", fmt.Errorf("%w: %w", ErrPlatform, err)
+	}
+	h.Line(spec.Name + ": opening the quick tunnel")
+	public, stop, err := p.tunnels().Open(ctx, dir, "http://127.0.0.1:"+Listener)
+	if err != nil {
+		return "", "", fmt.Errorf("%s's webhooks reach the run through a quick tunnel, which did not open: %w", spec.Name, err)
+	}
+	p.mu.Lock()
+	if p.open == nil {
+		p.open = map[string]func(context.Context) error{}
+	}
+	p.open[dir] = stop
+	p.mu.Unlock()
+	p.secret(public)
+	return public, "127.0.0.1:" + Listener, nil
+}
+
+// apply plans and applies the stage with vars, retrying a transient
+// failure, and returns its outputs as strings. Before each plan an
+// Adopter names the run's repositories its root imports.
+func (p *Provisioner) apply(ctx context.Context, stage *terraform.Stage, h Host, pv Provider, vars map[string]any, suffix string) (map[string]string, error) {
+	err := p.retry(ctx, stage, func() error {
+		if err := stage.Init(ctx); err != nil {
+			return err //nolint:wrapcheck // the stage names Terraform's failure
+		}
+		if a, ok := pv.(Adopter); ok {
+			adopt, err := adoption(ctx, stage, h, a, suffix)
+			if err != nil {
+				return err
+			}
+			vars["adopt"] = adopt
+		}
+		if err := stage.Plan(ctx, vars); err != nil {
+			return err //nolint:wrapcheck // the stage names Terraform's failure
+		}
+		return stage.Apply(ctx, applyBound) //nolint:wrapcheck // the stage names Terraform's failure
+	})
+	if err != nil {
+		return nil, fmt.Errorf("apply %s: %w", stage.Where, err)
+	}
+	raw, err := stage.Outputs(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("the outputs of %s: %w", stage.Where, err)
+	}
+	outputs := make(map[string]string, len(raw))
+	for name, value := range raw {
+		var s string
+		if json.Unmarshal(value, &s) != nil {
+			s = string(value)
+		}
+		outputs[name] = s
+	}
+	return outputs, nil
+}
+
+// adoption is a's adopt variable for stage: the run's repositories the
+// service holds that the stage's state, when it has one, lacks.
+func adoption(ctx context.Context, stage *terraform.Stage, h Host, a Adopter, suffix string) ([]string, error) {
+	var managed []string
+	if _, err := os.Stat(filepath.Join(stage.Directory, terraform.StateFile)); err == nil {
+		managed, err = stage.StateList(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("the repositories of %s: %w", stage.Where, err)
+		}
+	}
+	adopt, err := a.Adopt(ctx, h, suffix, managed)
+	if err != nil {
+		return nil, fmt.Errorf("the repositories %s holds: %w", stage.Where, err)
+	}
+	if len(adopt) > 0 {
+		h.Line(fmt.Sprintf("%s holds %s, which the state lacks; the apply imports it", stage.Where, strings.Join(adopt, ", ")))
+	}
+	if adopt == nil {
+		adopt = []string{}
+	}
+	return adopt, nil
+}
+
+// transient are the marks of a failure a provider's service or network
+// causes and a later attempt can pass: a server error, a reset or timed
+// out connection, the bare "(failed)" a push rejected mid-stream reports,
+// and a resource whose read straight after its create found nothing,
+// which an Adopter's next attempt imports.
+var transient = []string{
+	"500 Internal Server Error", "502 Bad Gateway", "503 Service Unavailable", "504 Gateway Timeout",
+	"status code 500", "status code 502", "status code 503", "status code 504",
+	"HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504", "Internal Server Error",
+	"connection reset by peer", "i/o timeout", "TLS handshake timeout", "unexpected EOF",
+	"(failed)", "the remote end hung up unexpectedly",
+	"Root object was present, but now absent",
+}
+
+// Transient reports whether err is a Terraform failure whose summary or
+// log excerpt carries a mark of a transient failure.
+func Transient(err error) bool {
+	var f *terraform.Failure
+	if !errors.As(err, &f) {
+		return false
+	}
+	text := f.Summary + "\n" + strings.Join(f.Excerpt, "\n")
+	return slices.ContainsFunc(transient, func(mark string) bool { return strings.Contains(text, mark) })
+}
+
+// retry runs attempt on stage up to ApplyAttempts times while it fails
+// with a transient error, waiting ApplyBackoff and then twice that
+// between attempts. Applying again re-creates what a failed attempt left
+// tainted, such as a seed whose push failed.
+func (p *Provisioner) retry(ctx context.Context, stage *terraform.Stage, attempt func() error) error {
+	wait := ApplyBackoff
+	for n := 1; ; n++ {
+		err := attempt()
+		if err == nil || !Transient(err) || n == ApplyAttempts {
+			if err != nil && n > 1 {
+				return fmt.Errorf("after %d attempts: %w", n, err)
+			}
+			return err
+		}
+		if stage.Progress != nil {
+			stage.Progress.Line(stage.Where, fmt.Sprintf("attempt %d failed transiently; trying again in %s", n, evidence.Duration(wait)))
+		}
+		if err := p.wait(ctx, wait); err != nil {
+			return err
+		}
+		wait *= 2
+	}
+}
+
+// source runs the provider's source contract, TestE2E<Provider>Lab, in its
+// adapter's package, with its coverage in source/coverage and its output
+// in source/evidence.
+func (p *Provisioner) source(ctx context.Context, l acceptancerun.Lab, o acceptancerun.Options, pv Provider, env map[string]string) journal.Phase {
+	spec := pv.Spec()
+	phase := journal.Phase{Name: SourcePhase, Directory: SourcePhase}
+	dir := filepath.Join(o.Directory, SourcePhase)
+	cover := filepath.Join(dir, acceptancerun.CoverProvisioned)
+	fail := func(err error) journal.Phase {
+		phase.Error = p.redact(err.Error())
+		return phase
+	}
+	for _, d := range []string{dir, cover, filepath.Join(dir, evidence.Directory)} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			return fail(fmt.Errorf("%w: %w", ErrPlatform, err))
+		}
+	}
+	log, err := os.OpenFile(filepath.Join(dir, evidence.Directory, SourceLog), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // the run's own log
+	if err != nil {
+		return fail(fmt.Errorf("%w: %w", ErrPlatform, err))
+	}
+	defer func() { _ = log.Close() }()
+	out := io.Writer(&redacting{p: p, w: log})
+	if l.Out != nil {
+		out = io.MultiWriter(&redacting{p: p, w: l.Out}, out)
+	}
+	args := []string{
+		"test", "-count=1", "-v", "-run", "^" + spec.Test + "$", "-timeout", sourceBound.String(),
+		"-covermode=atomic", "-cover", "-coverpkg=" + acceptancerun.Module + "/...",
+		"./" + Adapters + "/" + spec.Root, "-args", "-test.gocoverdir=" + cover,
+	}
+	environ := append(slices.Clone(o.Environ), "GOWORK=off")
+	for _, k := range slices.Sorted(maps.Keys(env)) {
+		environ = append(environ, k+"="+env[k])
+	}
+	started := time.Now()
+	p.line(testinfrastructure.Run{Progress: l.Progress}, spec.Test+" started; output in "+filepath.Join(dir, evidence.Directory, SourceLog))
+	err = command.Run(ctx, l.Commands, command.Spec{
+		Path: l.Go, Args: args, Env: environ, Dir: o.Root, Stdout: out, Stderr: out,
+		Bound: sourceBound + time.Minute, Label: "go test " + spec.Test, Progress: l.Progress, Where: spec.Name,
+	})
+	if err != nil {
+		p.line(testinfrastructure.Run{Progress: l.Progress}, spec.Test+" failed after "+evidence.Duration(time.Since(started)))
+		return fail(fmt.Errorf("the source contract %s: %w", spec.Test, err))
+	}
+	p.line(testinfrastructure.Run{Progress: l.Progress}, spec.Test+" passed after "+evidence.Duration(time.Since(started)))
+	phase.Passed = true
+	return phase
+}
+
+// redacting writes through p's redactor, a write at a time.
+type redacting struct {
+	p *Provisioner
+	w io.Writer
+}
+
+func (r *redacting) Write(b []byte) (int, error) {
+	if _, err := io.WriteString(r.w, r.p.redact(string(b))); err != nil {
+		return 0, fmt.Errorf("%w: %w", ErrPlatform, err)
+	}
+	return len(b), nil
+}
+
+// phase runs one feature file on a Docker services deployment of its own,
+// in the run directory's subdirectory of the phase's name, with the
+// provider's environment and the @lab: tag of the provider.
+func (p *Provisioner) phase(ctx context.Context, l acceptancerun.Lab, o acceptancerun.Options, r testinfrastructure.Run, name string, s started) journal.Phase {
+	phase := journal.Phase{Name: name, Directory: name}
+	dir := filepath.Join(o.Directory, name)
+	rec, err := readRecord(r.Directory)
+	if err == nil {
+		rec.Phases = append(rec.Phases, name)
+		err = writeRecord(r.Directory, rec)
+	}
+	if err == nil {
+		err = os.Mkdir(dir, 0o700)
+	}
+	if err != nil {
+		phase.Error = err.Error()
+		return phase
+	}
+	po := o
+	po.Directory = dir
+	po.Platform = capabilityprofile.InfrastructureHostedVCSProviders
+	po.Features = []string{FeatureFile(name)}
+	po.Tags = "@lab:" + p.Provider
+	if o.Tags != "" {
+		po.Tags = "(" + po.Tags + ") and (" + o.Tags + ")"
+	}
+	po.Environ = slices.Clone(o.Environ)
+	for _, k := range slices.Sorted(maps.Keys(s.env)) {
+		po.Environ = append(po.Environ, k+"="+s.env[k])
+	}
+	section := s.section
+	run := p.RunPhase
+	if run == nil {
+		run = func(ctx context.Context, l acceptancerun.Lab, pl testinfrastructure.Provisioner, o acceptancerun.Options) (journal.Result, error) {
+			return l.Run(ctx, pl, o)
+		}
+	}
+	res, err := run(ctx, l, p.services(&section), po)
+	phase.Census = res.Census
+	if err != nil {
+		phase.Error = p.redact(err.Error())
+		return phase
+	}
+	phase.Passed = res.Passed
+	return phase
+}

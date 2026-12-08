@@ -52,7 +52,6 @@ var vocabularyPending = []pending{
 	{"internal/devtools/lab/", "bare-scenario"},                                        // until infraweave-lab's packages take the test taxonomy
 	{"internal/devtools/lab/", "bare-suite"},                                           // until infraweave-lab's packages take the test taxonomy
 	{"internal/devtools/lab/", "google-cloud-id"},                                      // until the cloud ID is gcp
-	{"internal/devtools/lab/", "retired-infrastructure"},                               // until infraweave-lab's packages take the test taxonomy
 	{"internal/devtools/lab/", "retired-lab"},                                          // until infraweave-lab's packages take the test taxonomy
 	{"internal/devtools/lab/", "retired-profile-name"},                                 // until infraweave-lab's packages take the test taxonomy
 	{"test/acceptance/features/", "retired-lab"},                                       // until the feature tags name capability profiles
@@ -62,7 +61,6 @@ var vocabularyPending = []pending{
 	{"test/lab/", "bare-partition"},                                                    // until the capability profile files move
 	{"test/lab/", "bare-scenario"},                                                     // until the capability profile files move
 	{"test/lab/", "bare-suite"},                                                        // until the capability profile files move
-	{"test/lab/", "retired-infrastructure"},                                            // until the capability profile files move
 	{"test/lab/", "retired-lab"},                                                       // until the capability profile files move
 	{"test/lab/", "retired-profile-name"},                                              // until the capability profile files move
 	{"test/lab/deployment/", "google-cloud-id"},                                        // until the worker-hosting contract names the cloud gcp

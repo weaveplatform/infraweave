@@ -88,7 +88,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/bin/infraweave-lab" changed --workflow vcs-lab.yml --job vcs-lab \
-            --packages ./internal/vcs/... --packages ./internal/devtools/lab/vcsplatform/... \
+            --packages ./internal/vcs/... --packages ./internal/devtools/lab/hostedvcsproviders/... \
             --packages ./test/acceptance/internal/steps/vcs/... --packages ./test/lab/vcslive/... \
             --paths test/acceptance/features/vcs/,test/lab/hosting-environments/local-machine/vcs-provider-integration.yaml,test/terraform/vcs/ \
             --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"

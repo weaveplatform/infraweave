@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/containers"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/localtestcontainers"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
 	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
@@ -26,7 +26,7 @@ type services struct {
 	steps []string
 	// settings are the settings the registry was built with.
 	settings *Config
-	run      platform.Run
+	run      testinfrastructure.Run
 }
 
 var errStep = errors.New("the platform step failed")
@@ -39,11 +39,11 @@ func (s *services) step(name string) error {
 	return nil
 }
 
-func (s *services) Preflight(context.Context, platform.Run) (platform.Prerequisites, error) {
-	return platform.Prerequisites{TerraformVersion: deps.Terraform.Version}, s.step("preflight")
+func (s *services) Preflight(context.Context, testinfrastructure.Run) (testinfrastructure.Prerequisites, error) {
+	return testinfrastructure.Prerequisites{TerraformVersion: deps.Terraform.Version}, s.step("preflight")
 }
 
-func (s *services) Up(_ context.Context, r platform.Run) (journal.Deployment, error) {
+func (s *services) Up(_ context.Context, r testinfrastructure.Run) (journal.Deployment, error) {
 	s.run = r
 	j := journal.Deployment{Schema: journal.Schema, Owner: r.Owner, Suite: r.Suite.ID(), Terraform: "terraform"}
 	if err := journal.Write(r.Directory, &j); err != nil {
@@ -53,7 +53,7 @@ func (s *services) Up(_ context.Context, r platform.Run) (journal.Deployment, er
 }
 
 func (s *services) Attach(_ context.Context, j journal.Deployment) (deployment.Manifest, error) {
-	return dockerservices.Manifest(dockerservices.Services{
+	return localdockerservices.Manifest(localdockerservices.Services{
 		Owner: j.Owner, Suite: j.Suite,
 		Postgres:    deployment.Postgres{Container: strings.Repeat("a", 64), DSN: "postgres://infraweave@127.0.0.1:5432/infraweave"},
 		ObjectStore: deployment.ObjectStore{Container: strings.Repeat("b", 64), Endpoint: "http://127.0.0.1:9000"},
@@ -61,9 +61,11 @@ func (s *services) Attach(_ context.Context, j journal.Deployment) (deployment.M
 	}, capabilityprofile.InfrastructureLocalDockerServices), s.step("attach")
 }
 
-func (s *services) Diagnostics(context.Context, platform.Run) error { return s.step("diagnostics") }
+func (s *services) Diagnostics(context.Context, testinfrastructure.Run) error {
+	return s.step("diagnostics")
+}
 
-func (s *services) Down(_ context.Context, r platform.Run) (journal.Cleanup, error) {
+func (s *services) Down(_ context.Context, r testinfrastructure.Run) (journal.Cleanup, error) {
 	j, err := journal.Read(r.Directory)
 	if err != nil {
 		return journal.Cleanup{}, err
@@ -74,10 +76,10 @@ func (s *services) Down(_ context.Context, r platform.Run) (journal.Cleanup, err
 func deploymentTools(t *testing.T, p *services) tools {
 	t.Helper()
 	tl, _ := labTools(t, repository(t))
-	tl.platforms = func(c *Config, _ string) *platform.Registry {
+	tl.platforms = func(c *Config, _ string) *testinfrastructure.Registry {
 		p.settings = c
-		var r platform.Registry
-		r.Register(capabilityprofile.InfrastructureLocalTestcontainers, containers.Platform{})
+		var r testinfrastructure.Registry
+		r.Register(capabilityprofile.InfrastructureLocalTestcontainers, localtestcontainers.Provisioner{})
 		r.Register(capabilityprofile.InfrastructureLocalDockerServices, p)
 		return &r
 	}
@@ -109,7 +111,7 @@ func TestUnitUpWritesTheManifestAndDownRemovesIt(t *testing.T) {
 	if p.settings.Run.Root != "roots/services" || p.settings.Run.Terraform != "/bin/terraform" {
 		t.Errorf("settings %+v", p.settings.Run)
 	}
-	if _, err := deployment.Read(filepath.Join(dir, scenario.ManifestFile)); err != nil && !errors.Is(err, deployment.ErrManifest) {
+	if _, err := deployment.Read(filepath.Join(dir, acceptancerun.ManifestFile)); err != nil && !errors.Is(err, deployment.ErrManifest) {
 		t.Errorf("acceptance.json: %v", err)
 	}
 	if p.run.Platform != capabilityprofile.InfrastructureLocalDockerServices || p.run.Directory != dir {
@@ -243,13 +245,13 @@ func TestUnitDeploymentSettingsComeFromTheEnvironment(t *testing.T) {
 	}
 }
 
-func (s *services) Verify(_ context.Context, r platform.Run) (dockerservices.Verification, error) {
+func (s *services) Verify(_ context.Context, r testinfrastructure.Run) (localdockerservices.Verification, error) {
 	j, err := journal.Read(r.Directory)
 	if err != nil {
-		return dockerservices.Verification{}, err
+		return localdockerservices.Verification{}, err
 	}
 	err = s.step("verify")
-	return dockerservices.Verification{Owner: j.Owner, Passed: err == nil}, err
+	return localdockerservices.Verification{Owner: j.Owner, Passed: err == nil}, err
 }
 
 func TestUnitVerifyPrintsItsControlsAndFailsWithThem(t *testing.T) {
@@ -271,9 +273,9 @@ func TestUnitVerifyPrintsItsControlsAndFailsWithThem(t *testing.T) {
 		t.Errorf("verify without a directory: %d %s", code, errOut)
 	}
 	tl := deploymentTools(t, p)
-	tl.platforms = func(*Config, string) *platform.Registry {
-		var r platform.Registry
-		r.Register(capabilityprofile.InfrastructureLocalDockerServices, containers.Platform{})
+	tl.platforms = func(*Config, string) *testinfrastructure.Registry {
+		var r testinfrastructure.Registry
+		r.Register(capabilityprofile.InfrastructureLocalDockerServices, localtestcontainers.Provisioner{})
 		return &r
 	}
 	if _, errOut, code := runWith(t, tl, "verify", "--directory", dir); code != 1 || !strings.Contains(errOut, "no controls to verify") {

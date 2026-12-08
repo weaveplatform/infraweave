@@ -8,10 +8,10 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/mtimes"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/perpackage"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 )
 
 // UnitSettings are unit's settings, the unit section of infraweave-lab's
@@ -119,12 +119,12 @@ func (t tools) unit(cmd *cobra.Command, c *Config) error {
 	if _, err := mtimes.StampRoot(root); err != nil {
 		return fmt.Errorf("unit: %w", err)
 	}
-	env := append(t.environ(), "GOWORK=off", scenario.EnvNoGitLocks)
+	env := append(t.environ(), "GOWORK=off", acceptancerun.EnvNoGitLocks)
 	if c.FIPS {
-		env = append(env, scenario.FIPSEnv...)
+		env = append(env, acceptancerun.FIPSEnv...)
 	}
 	res, err := perpackage.Run(cmd.Context(), t.commands, perpackage.Options{
-		Go: t.goTool, Dir: root, Env: env, Module: scenario.Module, Flags: flags,
+		Go: t.goTool, Dir: root, Env: env, Module: acceptancerun.Module, Flags: flags,
 		Packages: strings.Fields(c.Unit.Packages), Profile: profile, Parallel: c.Unit.Parallel, Out: cmd.OutOrStdout(),
 	})
 	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "unit: %d packages, %d replayed from the cache, %d failed\n",

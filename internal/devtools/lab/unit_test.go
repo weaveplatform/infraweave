@@ -9,9 +9,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/mtimes"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -29,7 +29,7 @@ func (u *unitGo) Start(s command.Spec) (command.Process, error) {
 	u.specs = append(u.specs, s)
 	u.mu.Unlock()
 	if s.Args[0] == "list" {
-		_, _ = io.WriteString(s.Stdout, scenario.Module+"/a\n"+scenario.Module+"/b\n")
+		_, _ = io.WriteString(s.Stdout, acceptancerun.Module+"/a\n"+acceptancerun.Module+"/b\n")
 		return done{}, nil
 	}
 	pkg := s.Args[len(s.Args)-1]
@@ -71,8 +71,8 @@ func TestUnitUnitRunsEachPackageOnTheCacheAndMergesTheProfiles(t *testing.T) {
 	}
 	test := u.specs[1]
 	if !slices.Equal(test.Args[:4], []string{"test", "-race", "-run", "^TestUnit"}) || test.Dir != repo ||
-		!slices.Contains(test.Env, "GOWORK=off") || !slices.Contains(test.Env, scenario.EnvNoGitLocks) ||
-		slices.Contains(test.Env, scenario.FIPSEnv[0]) {
+		!slices.Contains(test.Env, "GOWORK=off") || !slices.Contains(test.Env, acceptancerun.EnvNoGitLocks) ||
+		slices.Contains(test.Env, acceptancerun.FIPSEnv[0]) {
 		t.Errorf("go %v in %s with %v", test.Args, test.Dir, test.Env)
 	}
 	if info, err := os.Stat(filepath.Join(repo, mtimes.GitDir)); err != nil || !info.ModTime().Equal(mtimes.DirTime) {
@@ -86,7 +86,7 @@ func TestUnitUnitRunsEachPackageOnTheCacheAndMergesTheProfiles(t *testing.T) {
 func TestUnitUnitAllTurnsTheCacheOffAndFIPSSetsTheModule(t *testing.T) {
 	repo := repository(t)
 	tl, _ := labTools(t, repo)
-	u := &unitGo{fail: scenario.Module + "/b"}
+	u := &unitGo{fail: acceptancerun.Module + "/b"}
 	tl.commands = u
 	profile := filepath.Join(t.TempDir(), "unit.out")
 	out, errOut, code := runWith(t, tl, "unit", "--all", "--fips", "--packages", "./a ./b", "--profile", profile)
@@ -95,7 +95,7 @@ func TestUnitUnitAllTurnsTheCacheOffAndFIPSSetsTheModule(t *testing.T) {
 	}
 	test := u.specs[1]
 	if !slices.Equal(test.Args[:6], []string{"test", "-count=1", "-shuffle=on", "-race", "-run", "^TestUnit"}) ||
-		!slices.Contains(test.Env, scenario.FIPSEnv[0]) || !slices.Contains(test.Env, scenario.FIPSEnv[1]) {
+		!slices.Contains(test.Env, acceptancerun.FIPSEnv[0]) || !slices.Contains(test.Env, acceptancerun.FIPSEnv[1]) {
 		t.Errorf("go %v with %v", test.Args, test.Env)
 	}
 	if !slices.Equal(u.specs[0].Args, []string{"list", "./a", "./b"}) {

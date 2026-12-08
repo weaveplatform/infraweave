@@ -1,0 +1,516 @@
+package hostedvcsproviders_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/hostedvcsproviderstest"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
+	"github.com/weaveplatform/infraweave/test/repofiles"
+)
+
+// run is a vcs run of the tests: the platform, its fakes and the options
+// RunSuite takes.
+type run struct {
+	p       *hostedvcsproviders.Provisioner
+	cmds    *hostedvcsproviderstest.Commands
+	tunnels *hostedvcsproviderstest.Tunnels
+	events  *hostedvcsproviderstest.Events
+	lab     acceptancerun.Lab
+	o       acceptancerun.Options
+	env     map[string]string
+	out     *strings.Builder
+	// phase is what each feature phase returns.
+	phase func(name string) (journal.Result, error)
+}
+
+func newRun(t *testing.T, pv hostedvcsproviders.Provider, store *hostedvcsproviderstest.Store) *run {
+	t.Helper()
+	repo := t.TempDir()
+	for _, dir := range []string{filepath.Join(hostedvcsproviders.Roots, pv.Spec().Root), localdockerservices.DefaultRoot} {
+		d := filepath.Join(repo, filepath.FromSlash(dir))
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d, "main.tf"), []byte("terraform {\n  backend \"local\" {}\n}\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := &run{
+		events: &hostedvcsproviderstest.Events{},
+		env:    map[string]string{"LAB_HOSTED_ORGANIZATION": "hosted-lab", "LAB_HOSTED_TOKEN": "hosted-token"},
+		out:    &strings.Builder{},
+	}
+	r.cmds = hostedvcsproviderstest.NewCommands(t, api{store}, r.events, true)
+	r.tunnels = &hostedvcsproviderstest.Tunnels{Events: r.events, Public: "https://run.trycloudflare.com"}
+	r.p = hostedvcsproviders.New(hostedvcsproviders.Settings{Provider: pv.Spec().Name}, repo, hostedvcsproviders.MustRegistry(pv))
+	r.p.Commands, r.p.Tunnels = r.cmds, r.tunnels
+	r.p.Environ = func() []string {
+		out := make([]string, 0, len(r.env))
+		for k, v := range r.env {
+			out = append(out, k+"="+v)
+		}
+		return out
+	}
+	r.p.Wait = func(ctx context.Context, _ time.Duration) error { return ctx.Err() }
+	r.phase = func(string) (journal.Result, error) {
+		return journal.Result{Passed: true, Census: &journal.Census{Scenarios: 2, Steps: 5}}, nil
+	}
+	r.p.RunPhase = func(_ context.Context, _ acceptancerun.Lab, _ testinfrastructure.Provisioner, o acceptancerun.Options) (journal.Result, error) {
+		r.events.Add("phase " + filepath.Base(o.Directory))
+		return r.phase(filepath.Base(o.Directory))
+	}
+	r.lab = acceptancerun.Lab{Commands: r.cmds, Go: "go", Git: "git", Out: r.out, Progress: evidence.NewProgress(r.out, &evidence.Redactor{})}
+	r.o = acceptancerun.Options{
+		Suite: capabilityprofile.Definition{
+			Name:                          "vcs",
+			Target:                        capabilityprofile.TargetProcess,
+			ProvisionedTestInfrastructure: capabilityprofile.InfrastructureHostedVCSProviders,
+			GherkinPlacement:              "vcs-lab",
+			GherkinFeaturePath:            "features",
+		},
+		Platform:  capabilityprofile.InfrastructureHostedVCSProviders,
+		Root:      repo,
+		Directory: t.TempDir(),
+	}
+	return r
+}
+
+func (r *run) suite(t *testing.T) (journal.Result, error) {
+	t.Helper()
+	return r.p.RunSuite(t.Context(), r.lab, r.o)
+}
+
+func (r *run) cleanup(t *testing.T) (journal.Cleanup, hostedvcsproviders.Cleanup) {
+	t.Helper()
+	var c journal.Cleanup
+	if err := journal.ReadJSON(filepath.Join(r.o.Directory, journal.CleanupFile), &c); err != nil {
+		t.Fatal(err)
+	}
+	var v hostedvcsproviders.Cleanup
+	if len(c.VCS) > 0 {
+		if err := json.Unmarshal(c.VCS, &v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return c, v
+}
+
+func TestUnitAVCSRunRefusesTheFeatureOptionsItDoesNotTake(t *testing.T) {
+	r := newRun(t, newProvider(), &hostedvcsproviderstest.Store{})
+	r.o.RecordFeatures = true
+	if _, err := r.suite(t); !errors.Is(err, hostedvcsproviders.ErrPlatform) {
+		t.Errorf("--record-features = %v", err)
+	}
+	r.o.RecordFeatures, r.o.Features = false, []string{"features/vcs/sources.feature"}
+	if _, err := r.suite(t); !errors.Is(err, hostedvcsproviders.ErrPlatform) || !strings.Contains(err.Error(), "sources, webhooks, feedback") {
+		t.Errorf("--features = %v", err)
+	}
+	r.cmds.Fail["git -C"] = 128
+	if _, err := r.suite(t); !errors.Is(err, hostedvcsproviders.ErrPlatform) {
+		t.Errorf("a repository without a revision = %v", err)
+	}
+}
+
+func TestUnitAVCSRunThatFailsItsPreflightStartsNothing(t *testing.T) {
+	for name, change := range map[string]func(*run, *provider){
+		"provider": func(r *run, _ *provider) { r.p.Provider = "" },
+		"unknown":  func(r *run, _ *provider) { r.p.Provider = "gitea" },
+		"root":     func(r *run, _ *provider) { _ = os.RemoveAll(filepath.Join(r.o.Root, hostedvcsproviders.Roots)) },
+		"check":    func(_ *run, p *provider) { p.errs["check"] = errStep },
+		"docker":   func(r *run, _ *provider) { r.cmds.Fail["docker version"] = 1 },
+		"secret":   func(r *run, _ *provider) { delete(r.env, "LAB_HOSTED_TOKEN") },
+	} {
+		pv := newProvider()
+		r := newRun(t, pv, pv.store)
+		change(r, pv)
+		result, err := r.suite(t)
+		if err == nil || result.Passed || result.Error == "" || result.Skipped != "" {
+			t.Errorf("%s: %+v, %v", name, result, err)
+		}
+		if _, err := os.Stat(filepath.Join(r.o.Directory, journal.File)); !errors.Is(err, os.ErrNotExist) || len(r.events.All()) != 0 {
+			t.Errorf("%s: the run started %v", name, r.events.All())
+		}
+	}
+}
+
+func TestUnitAVCSRunCleansUpWhateverItStarted(t *testing.T) {
+	for _, step := range []string{"start", "environment", "sweep", "testenv"} {
+		pv := newProvider()
+		r := newRun(t, pv, pv.store)
+		pv.errs[step] = errStep
+		result, err := r.suite(t)
+		if !errors.Is(err, errStep) || result.Passed {
+			t.Errorf("%s: %+v, %v", step, result, err)
+			continue
+		}
+		// Without its environment, the provider's cleanup fails too.
+		c, v := r.cleanup(t)
+		if c.Passed == (step == "environment") || (result.Cleanup == nil) != (step == "environment") {
+			t.Errorf("%s: cleanup %+v", step, c)
+		}
+		if !v.Stopped || r.tunnels.Opened() != 0 {
+			t.Errorf("%s: the provider %+v, %d tunnels", step, v, r.tunnels.Opened())
+		}
+	}
+}
+
+func TestUnitAVCSRunNamesTheTerraformStepThatFailed(t *testing.T) {
+	for _, verb := range []string{"init", "plan", "output"} {
+		pv := newProvider()
+		r := newRun(t, pv, pv.store)
+		r.cmds.Fail["terraform "+verb] = 1
+		if result, err := r.suite(t); err == nil || result.Passed || !strings.Contains(err.Error(), "hosted") {
+			t.Errorf("terraform %s failing = %v", verb, err)
+		}
+	}
+}
+
+func TestUnitAVCSRunNamesATunnelThatDidNotOpen(t *testing.T) {
+	pv := newProvider()
+	r := newRun(t, pv, pv.store)
+	r.tunnels.Fail = errStep
+	if _, err := r.suite(t); !errors.Is(err, errStep) || !strings.Contains(err.Error(), "quick tunnel, which did not open") {
+		t.Errorf("a tunnel that did not open = %v", err)
+	}
+}
+
+func TestUnitAVCSRunRetriesATransientApplyAndNoOther(t *testing.T) {
+	pv := newProvider()
+	r := newRun(t, pv, pv.store)
+	r.cmds.FailApply = []string{"Error: 503 Service Unavailable", "Error: HTTP 502", "Error: i/o timeout"}
+	result, err := r.suite(t)
+	if err == nil || !strings.Contains(err.Error(), "after 3 attempts") || result.Passed {
+		t.Errorf("three transient failures = %v", err)
+	}
+	pv = newProvider()
+	r = newRun(t, pv, pv.store)
+	r.cmds.FailApply = []string{"Error: Invalid credentials"}
+	if _, err := r.suite(t); err == nil || strings.Contains(err.Error(), "attempts") {
+		t.Errorf("a failure that is not transient = %v", err)
+	}
+	if n := strings.Count(strings.Join(r.events.All(), "\n"), "terraform apply"); n != 1 {
+		t.Errorf("%d applies of a failure that is not transient", n)
+	}
+	if hostedvcsproviders.Transient(errStep) {
+		t.Error("an error that is no Terraform failure is transient")
+	}
+}
+
+func TestUnitAVCSRunRunsEveryPhaseAndReportsThoseThatFailed(t *testing.T) {
+	pv := newProvider()
+	r := newRun(t, pv, pv.store)
+	r.cmds.Fail["go test"] = 1
+	r.phase = func(name string) (journal.Result, error) {
+		switch name {
+		case "sources":
+			return journal.Result{Passed: false, Census: &journal.Census{Scenarios: 1}}, nil
+		case "webhooks":
+			return journal.Result{}, errors.New("webhooks: token hosted-token refused")
+		}
+		return journal.Result{Passed: true}, nil
+	}
+	result, err := r.suite(t)
+	if !errors.Is(err, acceptancerun.ErrFailed) || !strings.Contains(err.Error(), "source, sources, webhooks") {
+		t.Fatalf("failed phases = %v", err)
+	}
+	if len(result.Phases) != 4 || !result.Phases[3].Passed || result.Phases[2].Error == "" || strings.Contains(result.Phases[2].Error, "hosted-token") {
+		t.Errorf("phases %+v", result.Phases)
+	}
+	if !strings.Contains(result.Phases[0].Error, "TestE2EHostedLab") {
+		t.Errorf("the source contract's failure %q", result.Phases[0].Error)
+	}
+}
+
+func TestUnitAVCSRunCountsItsPhasesScenarios(t *testing.T) {
+	pv := newProvider()
+	r := newRun(t, pv, pv.store)
+	r.env["GITHUB_ACTIONS"], r.env["GITHUB_RUN_ID"] = "true", "777"
+	stale := hostedvcsproviders.RepositoryPrefix + "1-left"
+	pv.store.Create(stale)
+	result, err := r.suite(t)
+	if err != nil || !result.Passed || result.Census == nil || result.Scenarios != 6 || result.Steps != 15 {
+		t.Fatalf("the run = %+v, %v", result, err)
+	}
+	if pv.store.Has(stale) || !strings.Contains(r.out.String(), "swept 1 repositories more than a day old: "+stale) {
+		t.Error("the run kept a repository a day old")
+	}
+	if !strings.Contains(r.out.String(), "::add-mask::hosted-token") {
+		t.Error("the token is not masked in Actions")
+	}
+	if strings.Contains(r.out.String(), "::add-mask::hosted-lab") {
+		t.Error("the organization's name, a variable, is masked as a credential")
+	}
+	var rec map[string]any
+	if err := journal.ReadJSON(filepath.Join(r.o.Directory, hostedvcsproviders.RecordFile), &rec); err != nil || !strings.HasSuffix(rec["suffix"].(string), "-777") {
+		t.Errorf("the record %v, %v", rec, err)
+	}
+	_, v := r.cleanup(t)
+	if v.Hooks != "detached" || v.Tunnel != "stopped" || !v.Stopped || v.Terraform == nil || v.Remaining == nil {
+		t.Errorf("the cleanup %+v", v)
+	}
+	raw, err := repofiles.Read(t, filepath.Join(r.o.Directory, hostedvcsproviders.SourcePhase, evidence.Directory, hostedvcsproviders.SourceLog))
+	if err != nil || !strings.Contains(string(raw), "--- PASS") {
+		t.Errorf("the source log %q, %v", raw, err)
+	}
+}
+
+func TestUnitAVCSRunAdoptsNoDirectory(t *testing.T) {
+	pv := newProvider()
+	r := newRun(t, pv, pv.store)
+	if err := journal.WriteJSON(filepath.Join(r.o.Directory, journal.File), map[string]string{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.suite(t); !errors.Is(err, localdockerservices.ErrAdopt) {
+		t.Errorf("a directory with a journal = %v", err)
+	}
+}
+
+func TestUnitABridgedProviderDeliversOverTheDockerBridge(t *testing.T) {
+	pv := newBridged()
+	r := newRun(t, pv, pv.store)
+	result, err := r.suite(t)
+	if err != nil || !result.Passed {
+		t.Fatalf("the run = %+v, %v", result, err)
+	}
+	if slices.ContainsFunc(r.events.All(), func(e string) bool { return strings.HasPrefix(e, "tunnel") }) {
+		t.Errorf("a bridged provider opened a tunnel: %v", r.events.All())
+	}
+	pv = newBridged()
+	r = newRun(t, pv, pv.store)
+	r.cmds.Gateway = ""
+	if _, err := r.suite(t); !errors.Is(err, hostedvcsproviders.ErrContainer) {
+		t.Errorf("no gateway = %v", err)
+	}
+}
+
+func TestUnitABridgedProvidersReadbackAfterItsContainerIsGoneIsTheContainersAbsence(t *testing.T) {
+	pv := newBridged()
+	r := newRun(t, pv, pv.store)
+	if result, err := r.suite(t); err != nil || !result.Passed {
+		t.Fatalf("the run = %+v, %v", result, err)
+	}
+	down := testinfrastructure.Run{Suite: r.o.Suite, Platform: r.o.Platform, Directory: r.o.Directory}
+	c, err := r.p.Down(t.Context(), down)
+	_, v := r.cleanup(t)
+	if err != nil || !c.Passed || v.Remaining == nil || !v.Remaining.ContainerGone || !v.Remaining.Absent() {
+		t.Fatalf("a down after the container went = %+v, %+v, %v", c, v, err)
+	}
+	r.cmds.Fail["docker ps"] = 1
+	if _, err := r.p.Down(t.Context(), down); !errors.Is(err, hostedvcsproviders.ErrRemains) || !strings.Contains(err.Error(), "docker ps") {
+		t.Errorf("a down that cannot list the container = %v", err)
+	}
+	if _, v := r.cleanup(t); v.Remaining != nil {
+		t.Errorf("a readback that could not list the container = %+v", *v.Remaining)
+	}
+}
+
+func TestUnitAnAppProviderRestoresItsHook(t *testing.T) {
+	pv := &app{provider: newProvider()}
+	pv.spec.Name, pv.spec.Root, pv.spec.Test = "apped", "apped", "TestE2EAppedLab"
+	r := newRun(t, pv, pv.store)
+	if result, err := r.suite(t); err != nil || !result.Passed {
+		t.Fatalf("the run = %+v, %v", result, err)
+	}
+	_, v := r.cleanup(t)
+	if v.Hooks != "restored" || len(pv.restored) != 1 || pv.restored[0] != filepath.Join(r.o.Directory, hostedvcsproviders.HookDirectory) {
+		t.Errorf("the cleanup %+v restored %v", v, pv.restored)
+	}
+	pv.errs["restore"] = errStep
+	r = newRun(t, pv, pv.store)
+	if _, err := r.suite(t); !errors.Is(err, hostedvcsproviders.ErrRemains) {
+		t.Errorf("a hook that is not restored = %v", err)
+	}
+}
+
+func TestUnitACleanupReportsWhatRemains(t *testing.T) {
+	for name, change := range map[string]func(*run, *provider){
+		"destroy":   func(r *run, _ *provider) { r.cmds.Fail["terraform destroy"] = 1 },
+		"detach":    func(r *run, _ *provider) { r.cmds.Fail["terraform state"] = 1 },
+		"remaining": func(_ *run, p *provider) { p.errs["remaining"] = errStep },
+		"left":      func(_ *run, p *provider) { p.left.Hooks = []string{"https://run.trycloudflare.com/hook"} },
+		"stop":      func(_ *run, p *provider) { p.errs["stop"] = errStep },
+	} {
+		pv := newProvider()
+		r := newRun(t, pv, pv.store)
+		change(r, pv)
+		result, err := r.suite(t)
+		if !errors.Is(err, hostedvcsproviders.ErrRemains) || result.Passed || result.CleanupError == "" {
+			t.Errorf("%s: %+v, %v", name, result, err)
+			continue
+		}
+		c, _ := r.cleanup(t)
+		if c.Passed || c.Error == "" {
+			t.Errorf("%s: cleanup %+v", name, c)
+		}
+	}
+}
+
+func TestUnitDownResumesFromTheRunsJournals(t *testing.T) {
+	pv := newProvider()
+	r := newRun(t, pv, pv.store)
+	r.phase = func(name string) (journal.Result, error) {
+		if name == "sources" {
+			// A phase that deployed: its journal is there for Down.
+			if err := journal.Write(
+				filepath.Join(r.o.Directory, name),
+				&journal.Deployment{Schema: journal.Schema, Owner: journal.NewOwner(), Suite: "local-machine/vcs-provider-integration"},
+			); err != nil {
+				return journal.Result{}, err
+			}
+		}
+		return journal.Result{Passed: true}, nil
+	}
+	if result, err := r.suite(t); err != nil || !result.Passed {
+		t.Fatalf("the run = %+v, %v", result, err)
+	}
+	c, _ := r.cleanup(t)
+	if pc, ok := c.Phases["sources"]; !ok || !pc.Passed || len(c.Phases) != 1 {
+		t.Errorf("the phases' cleanup %+v", c.Phases)
+	}
+	run := testinfrastructure.Run{Suite: r.o.Suite, Platform: capabilityprofile.InfrastructureHostedVCSProviders, Directory: r.o.Directory}
+	r.p.Registry = hostedvcsproviders.MustRegistry(newBridged())
+	if _, err := r.p.Down(t.Context(), run); !errors.Is(err, hostedvcsproviders.ErrProvider) {
+		t.Errorf("a journal of a provider the registry lacks = %v", err)
+	}
+	if err := os.Remove(filepath.Join(r.o.Directory, journal.File)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.p.Down(t.Context(), run); !errors.Is(err, hostedvcsproviders.ErrPlatform) {
+		t.Errorf("no deployment journal = %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(r.o.Directory, hostedvcsproviders.RecordFile), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.p.Down(t.Context(), run); err == nil {
+		t.Error("an unreadable provider journal passed")
+	}
+	if _, err := r.p.Down(t.Context(), testinfrastructure.Run{Directory: t.TempDir()}); err == nil {
+		t.Error("a directory of neither a run nor a phase passed")
+	}
+}
+
+func TestUnitTheVCSPlatformOnlyRunsSuites(t *testing.T) {
+	pv := newProvider()
+	r := newRun(t, pv, pv.store)
+	if _, err := r.p.Up(t.Context(), testinfrastructure.Run{}); !errors.Is(err, hostedvcsproviders.ErrPlatform) {
+		t.Errorf("Up = %v", err)
+	}
+	if _, err := r.p.Attach(t.Context(), journal.Deployment{}); !errors.Is(err, hostedvcsproviders.ErrPlatform) {
+		t.Errorf("Attach = %v", err)
+	}
+	if hostedvcsproviders.FeatureFile("sources") != "features/vcs/sources.feature" {
+		t.Error(hostedvcsproviders.FeatureFile("sources"))
+	}
+}
+
+func TestUnitDiagnosticsRedactTheTerraformLog(t *testing.T) {
+	pv := newProvider()
+	r := newRun(t, pv, pv.store)
+	run := testinfrastructure.Run{Directory: r.o.Directory}
+	if err := r.p.Diagnostics(t.Context(), run); err != nil {
+		t.Errorf("no log = %v", err)
+	}
+	r.cmds.FailApply = []string{"Error: token hosted-token refused"}
+	if _, err := r.suite(t); err == nil {
+		t.Fatal("the run passed")
+	}
+	raw, err := repofiles.Read(t, filepath.Join(r.o.Directory, evidence.Directory, terraform.LogFile))
+	if err != nil || strings.Contains(string(raw), "hosted-token") || !strings.Contains(string(raw), "refused") {
+		t.Errorf("the published log %q, %v", raw, err)
+	}
+	bad := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(bad, hostedvcsproviders.ProviderDirectory, hostedvcsproviders.StageDirectory, terraform.LogFile), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.p.Diagnostics(t.Context(), testinfrastructure.Run{Directory: bad}); err == nil {
+		t.Error("a log that is a directory passed")
+	}
+}
+
+// adopter is a provider whose root imports the run's repositories its
+// store holds and the state lacks.
+type adopter struct {
+	*provider
+	managed [][]string
+}
+
+func (a *adopter) Adopt(_ context.Context, _ hostedvcsproviders.Host, suffix string, managed []string) ([]string, error) {
+	if err := a.errs["adopt"]; err != nil {
+		return nil, err
+	}
+	a.managed = append(a.managed, managed)
+	adopt := []string{}
+	for i, name := range hostedvcsproviders.Names(suffix) {
+		if a.store.Has(name) {
+			adopt = append(adopt, []string{"lab", "other"}[i])
+		}
+	}
+	return adopt, nil
+}
+
+// lostOnCreate is how Terraform reports a resource the provider's read
+// dropped straight after its create.
+const lostOnCreate = "Error: Provider produced inconsistent result after apply\n\n" +
+	"When applying changes to hosted_repository.lab[\"other\"], provider produced an\n" +
+	"unexpected new value: Root object was present, but now absent.\n\n" +
+	"This is a bug in the provider, which should be reported in the provider's own\nissue tracker."
+
+func TestUnitAnAdoptersRetryImportsTheRepositoryItsCreateLost(t *testing.T) {
+	pv := &adopter{provider: newProvider()}
+	r := newRun(t, pv, pv.store)
+	r.cmds.FailApply = []string{lostOnCreate}
+	r.cmds.LoseOnFailure = true
+	result, err := r.suite(t)
+	if err != nil || !result.Passed {
+		t.Fatalf("a run whose first apply lost a repository = %+v, %v", result, err)
+	}
+	var adopted [][]any
+	for _, v := range r.cmds.Planned {
+		if a, ok := v["adopt"].([]any); ok {
+			adopted = append(adopted, a)
+		}
+	}
+	if len(adopted) < 2 || len(adopted[0]) != 0 || len(adopted[1]) != 1 || adopted[1][0] != "other" {
+		t.Errorf("the plans adopted %v, want none and then other", adopted)
+	}
+	if len(pv.managed) < 2 || pv.managed[0] != nil || !slices.Equal(pv.managed[1], []string{"terraform_data.owner"}) {
+		t.Errorf("Adopt saw the state %v, want none before the first apply and the failed apply's after it", pv.managed)
+	}
+	if !strings.Contains(r.out.String(), "holds other, which the state lacks") {
+		t.Errorf("the run does not say what it imports:\n%s", r.out.String())
+	}
+	_, v := r.cleanup(t)
+	if v.Remaining == nil || !v.Remaining.Absent() {
+		t.Errorf("the cleanup left %+v", v.Remaining)
+	}
+
+	pv = &adopter{provider: newProvider()}
+	pv.errs["adopt"] = errStep
+	r = newRun(t, pv, pv.store)
+	if _, err := r.suite(t); !errors.Is(err, errStep) || !strings.Contains(err.Error(), "the repositories hosted holds") {
+		t.Errorf("an Adopt that fails = %v", err)
+	}
+	pv = &adopter{provider: newProvider()}
+	r = newRun(t, pv, pv.store)
+	r.cmds.FailApply = []string{lostOnCreate}
+	r.cmds.LoseOnFailure = true
+	r.cmds.Fail["terraform state"] = 1
+	if _, err := r.suite(t); err == nil || !strings.Contains(err.Error(), "the repositories of hosted") {
+		t.Errorf("a state that cannot be listed = %v", err)
+	}
+}

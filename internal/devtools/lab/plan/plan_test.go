@@ -261,16 +261,20 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 		},
 		"deployed server's package": {
 			func(t *testing.T, dir string) {
-				write(t, dir, "internal/devtools/lab/deployed/deployed.go", "package deployed\n")
+				write(t, dir, "internal/devtools/lab/deployedserver/deployedserver.go", "package deployedserver\n")
 			},
 			want{suites: []string{"local-machine/deployed-server-journeys"}, goJobs: "tests build lint"},
 		},
 		"deployed suite's platform package": {
-			func(t *testing.T, dir string) { edit(t, dir, "internal/devtools/lab/kubecluster/kubecluster.go") },
+			func(t *testing.T, dir string) {
+				edit(t, dir, "internal/devtools/lab/localk3scluster/localk3scluster.go")
+			},
 			want{suites: []string{"local-machine/kubernetes-worker-execution"}, goJobs: "tests build lint"},
 		},
 		"containers platform package": {
-			func(t *testing.T, dir string) { edit(t, dir, "internal/devtools/lab/containers/containers.go") },
+			func(t *testing.T, dir string) {
+				edit(t, dir, "internal/devtools/lab/localtestcontainers/localtestcontainers.go")
+			},
 			want{
 				features: []string{"terraform:features/stacks/create.feature", core("policies/check"), core("stacks/create")},
 				suites:   []string{"local-machine/policy-workflows", "local-machine/product-feature-acceptance"},

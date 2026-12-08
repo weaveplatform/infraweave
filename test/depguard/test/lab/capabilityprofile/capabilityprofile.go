@@ -1,4 +1,4 @@
-// Package capabilityprofile breaks lab-suites by importing the acceptance
+// Package capabilityprofile breaks lab-data by importing the acceptance
 // harness and an internal package, neither of which the shared capability
 // profile definitions may use.
 package capabilityprofile

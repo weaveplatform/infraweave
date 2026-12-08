@@ -1,4 +1,4 @@
-// Package deployment passes lab-suites by importing test/deps, which the
+// Package deployment passes lab-data by importing test/deps, which the
 // manifest lends its services to.
 package deployment
 
