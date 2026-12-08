@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cloud: [aws, google, azure]
+        cloud: [aws, gcp, azure]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # The AWS and Azure trust admits this environment's token subject, and
@@ -99,7 +99,7 @@ jobs:
         run: |
           case "$CLOUD" in
             aws) need="AWS_BUCKET AWS_REGION_NAME AWS_WRITER_ROLE AWS_DELETER_ROLE" ;;
-            google) need="GCS_BUCKET GCS_PROVIDER GCS_WRITER GCS_DELETER" ;;
+            gcp) need="GCS_BUCKET GCS_PROVIDER GCS_WRITER GCS_DELETER" ;;
             azure) need="AZURE_ACCOUNT_URL AZURE_CONTAINER AZURE_TENANT AZURE_SUBSCRIPTION AZURE_WRITER AZURE_DELETER" ;;
           esac
           missing=""
@@ -170,14 +170,14 @@ jobs:
           go test -count=1 -v -run '^TestAccS3Cloud$' ./internal/platform/objectstore/s3 2>&1 | tee -a cloud.log
 
       - name: Google writer credentials
-        if: ${{ steps.config.outputs.configured == 'true' && matrix.cloud == 'google' }}
+        if: ${{ steps.config.outputs.configured == 'true' && matrix.cloud == 'gcp' }}
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ secrets.OBJECTSTORE_GCS_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ secrets.OBJECTSTORE_GCS_WRITER }}
 
       - name: Cloud Storage as the writer
-        if: ${{ steps.config.outputs.configured == 'true' && matrix.cloud == 'google' }}
+        if: ${{ steps.config.outputs.configured == 'true' && matrix.cloud == 'gcp' }}
         env:
           INFRAWEAVE_TEST_CLOUD_IDENTITY: writer
           INFRAWEAVE_TEST_GCS_BUCKET: ${{ secrets.OBJECTSTORE_GCS_BUCKET }}
@@ -186,14 +186,14 @@ jobs:
           go test -count=1 -v -run '^TestAccGCSCloud$' ./internal/platform/objectstore/gcs 2>&1 | tee -a cloud.log
 
       - name: Google deleter credentials
-        if: ${{ steps.config.outputs.configured == 'true' && matrix.cloud == 'google' }}
+        if: ${{ steps.config.outputs.configured == 'true' && matrix.cloud == 'gcp' }}
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ secrets.OBJECTSTORE_GCS_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ secrets.OBJECTSTORE_GCS_DELETER }}
 
       - name: Cloud Storage as the deleter
-        if: ${{ steps.config.outputs.configured == 'true' && matrix.cloud == 'google' }}
+        if: ${{ steps.config.outputs.configured == 'true' && matrix.cloud == 'gcp' }}
         env:
           INFRAWEAVE_TEST_CLOUD_IDENTITY: deleter
           INFRAWEAVE_TEST_GCS_BUCKET: ${{ secrets.OBJECTSTORE_GCS_BUCKET }}

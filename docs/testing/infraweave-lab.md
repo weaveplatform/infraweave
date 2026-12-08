@@ -68,12 +68,12 @@ scenarios start, and so whether a pull request may run it at all.
 | `dockerservices` | Terraform-owned PostgreSQL, RustFS, TLS Gitea and Dex on the runner's Docker, from `test/terraform/dockerservices`, and for the `deployed` suite the server image beside them | yes |
 | `kubecluster` | the Docker services and a privileged k3s cluster beside them | yes |
 | `vcs` | one VCS provider's repositories, from its root in `test/terraform/vcs`, its webhook path, its container for GitLab and Bitbucket Data Center, and the Docker services once for each feature file | no |
-| `aws`, `azure`, `google` | the platform in the named host cloud and worker pools in all three clouds, from `test/terraform/cloud` | no |
+| `aws`, `azure`, `gcp` | the platform in the named host cloud and worker pools in all three clouds, from `test/terraform/cloud` | no |
 
 The Registry (`registry` in `internal/devtools/lab/run.go`) maps each
 platform to the package that provides it: `containers`,
 `dockerservices`, `kubecluster`, `vcsplatform` with its five VCS
-providers, and `cloudplatform` with its `aws`, `azure` and `google`
+providers, and `cloudplatform` with its `aws`, `azure` and `gcp`
 providers for the host clouds. A platform without an entry is refused by `run`
 and `up`, naming it. Every provided platform does the same five things in
 order: Preflight checks the prerequisites and applies nothing when one is

@@ -132,7 +132,7 @@ func TestUnitWriteKubeconfigTrustsTheStageCAAndStoresNoToken(t *testing.T) {
 		{testdata + "/kubeconfig-aws.json", kube.Credential{Command: "aws", Args: []string{
 			"eks", "get-token", "--cluster-name", "lab-workers", "--region", "eu-west-1", "--output", "json",
 		}}},
-		{testdata + "/kubeconfig-google.json", kube.Credential{Command: "gke-gcloud-auth-plugin", ProvideClusterInfo: true}},
+		{testdata + "/kubeconfig-gcp.json", kube.Credential{Command: "gke-gcloud-auth-plugin", ProvideClusterInfo: true}},
 	} {
 		t.Run(filepath.Base(tc.golden), func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "kubeconfig")

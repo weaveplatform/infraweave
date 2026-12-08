@@ -53,8 +53,8 @@ suites. No cloud is optional.
 ## Entry point
 
 ```sh
-infraweave-lab run objectstore-cloud [--cloud aws|google|azure]
-infraweave-lab run kek-cloud [--cloud aws|google|azure]
+infraweave-lab run objectstore-cloud [--cloud aws|gcp|azure]
+infraweave-lab run kek-cloud [--cloud aws|gcp|azure]
 ```
 
 The suite names the Go tests; `infraweave-lab` signs in as each identity
