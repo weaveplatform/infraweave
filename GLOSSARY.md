@@ -429,12 +429,14 @@ _Avoid_: schedule, nightly, weekly
 A split of one platform capability profile across CI jobs. It exists only in CI and has no meaning for what is proven.
 _Avoid_: partition, shard, suite
 
+<!-- vocabulary:off -->
 **Lab**:
 The tool `infraweave-lab` and its data under `test/lab`, and nothing else.
 _Avoid_: lab for a run, a deployment, a workflow, a provider's repositories or a cloud account
+<!-- vocabulary:on -->
 
 **Gherkin feature scenario**:
-One `Scenario:` or `Example:` block, or one row of a `Scenario Outline`, of a feature file under `test/acceptance/features`. It is the only meaning of the word "scenario".
+One `Scenario:` or `Example:` block, or one row of a `Scenario Outline`, of a feature file under `test/acceptance/features`. It is the only meaning of the word "scenario". <!-- vocabulary:allow -->
 _Avoid_: scenario on its own, test scenario, gherkin test scenario, case, test
 
 **Go test function**:

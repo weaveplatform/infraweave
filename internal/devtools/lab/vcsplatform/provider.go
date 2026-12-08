@@ -173,6 +173,18 @@ type AppHook interface {
 	Restore(ctx context.Context, h Host, journals string) error
 }
 
+// Adopter is a provider whose root can lose a repository it created: the
+// create succeeds, the provider's read straight after it answers not
+// found, and Terraform drops the repository from the state while the
+// service keeps it. Its root takes an adopt variable, the keys of the
+// repositories it imports rather than creates.
+type Adopter interface {
+	// Adopt returns the keys of the run's repositories, those whose names
+	// end suffix, that the service holds and managed, the addresses in
+	// the root's state, lacks.
+	Adopt(ctx context.Context, h Host, suffix string, managed []string) ([]string, error)
+}
+
 // Bridged is a provider that runs as a container on the runner, whose
 // webhooks reach the run over the Docker bridge.
 type Bridged interface {

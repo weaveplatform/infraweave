@@ -35,6 +35,8 @@ The image tooling is tracked apart, in #1060, #1061 and #1062.
 The pages under `docs/testing/` and the code still use these names. Each
 ticket deletes its rows when it lands; TAXONOMY-12 (#1230) deletes this
 section.
+`make docs-check` holds the files outside its pending list to this
+vocabulary (`internal/devtools/docscheck/vocabulary.go`).
 
 | Today | Target | Renamed by |
 |---|---|---|

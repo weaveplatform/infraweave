@@ -5,6 +5,10 @@
 // Sweep follows the workspace's pages of lab repositories, refusing a next
 // page on another host, so the token is sent to the API alone; Remaining
 // reads back the run's two by slug. The repositories' hooks go with them.
+// Adopt names the run's repositories the workspace holds and the root's
+// state lacks, which the root's next apply imports: the Terraform
+// provider's read straight after a create can answer 404 and drop a
+// repository Bitbucket Cloud has just made.
 //
 // # Input and output
 //

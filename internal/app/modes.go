@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/app/config"
+	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware/idempotency"
@@ -70,6 +71,7 @@ func (m Mode) String() string {
 //
 // ref: decision 0017
 func Run(ctx context.Context, c config.Config, log *slog.Logger, m Mode) error {
+	log.Info("server starting", buildinfo.Provenance()...)
 	errs := []error{c.Server.Validate(), c.Database.Validate(), c.ObjectStore.Require()}
 	if m.API {
 		errs = append(errs, c.Server.RequirePublicURL())

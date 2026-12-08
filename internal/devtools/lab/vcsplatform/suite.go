@@ -206,7 +206,7 @@ func (p *Platform) up(ctx context.Context, r platform.Run, pv Provider) (started
 		return s, err
 	}
 	stage := p.stage(r, pv, env)
-	outputs, err := p.apply(ctx, stage, variables(pv, r.Owner, rec.Suffix))
+	outputs, err := p.apply(ctx, stage, h, pv, variables(pv, r.Owner, rec.Suffix), rec.Suffix)
 	if err != nil {
 		return s, err
 	}
@@ -264,11 +264,19 @@ func (p *Platform) deliver(ctx context.Context, r platform.Run, pv Provider) (st
 }
 
 // apply plans and applies the stage with vars, retrying a transient
-// failure, and returns its outputs as strings.
-func (p *Platform) apply(ctx context.Context, stage *terraform.Stage, vars map[string]string) (map[string]string, error) {
+// failure, and returns its outputs as strings. Before each plan an
+// Adopter names the run's repositories its root imports.
+func (p *Platform) apply(ctx context.Context, stage *terraform.Stage, h Host, pv Provider, vars map[string]any, suffix string) (map[string]string, error) {
 	err := p.retry(ctx, stage, func() error {
 		if err := stage.Init(ctx); err != nil {
 			return err //nolint:wrapcheck // the stage names Terraform's failure
+		}
+		if a, ok := pv.(Adopter); ok {
+			adopt, err := adoption(ctx, stage, h, a, suffix)
+			if err != nil {
+				return err
+			}
+			vars["adopt"] = adopt
 		}
 		if err := stage.Plan(ctx, vars); err != nil {
 			return err //nolint:wrapcheck // the stage names Terraform's failure
@@ -293,16 +301,41 @@ func (p *Platform) apply(ctx context.Context, stage *terraform.Stage, vars map[s
 	return outputs, nil
 }
 
+// adoption is a's adopt variable for stage: the run's repositories the
+// service holds that the stage's state, when it has one, lacks.
+func adoption(ctx context.Context, stage *terraform.Stage, h Host, a Adopter, suffix string) ([]string, error) {
+	var managed []string
+	if _, err := os.Stat(filepath.Join(stage.Directory, terraform.StateFile)); err == nil {
+		managed, err = stage.StateList(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("the repositories of %s: %w", stage.Where, err)
+		}
+	}
+	adopt, err := a.Adopt(ctx, h, suffix, managed)
+	if err != nil {
+		return nil, fmt.Errorf("the repositories %s holds: %w", stage.Where, err)
+	}
+	if len(adopt) > 0 {
+		h.Line(fmt.Sprintf("%s holds %s, which the state lacks; the apply imports it", stage.Where, strings.Join(adopt, ", ")))
+	}
+	if adopt == nil {
+		adopt = []string{}
+	}
+	return adopt, nil
+}
+
 // transient are the marks of a failure a provider's service or network
 // causes and a later attempt can pass: a server error, a reset or timed
-// out connection, and the bare "(failed)" a push rejected mid-stream
-// reports.
+// out connection, the bare "(failed)" a push rejected mid-stream reports,
+// and a resource whose read straight after its create found nothing,
+// which an Adopter's next attempt imports.
 var transient = []string{
 	"500 Internal Server Error", "502 Bad Gateway", "503 Service Unavailable", "504 Gateway Timeout",
 	"status code 500", "status code 502", "status code 503", "status code 504",
 	"HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504", "Internal Server Error",
 	"connection reset by peer", "i/o timeout", "TLS handshake timeout", "unexpected EOF",
 	"(failed)", "the remote end hung up unexpectedly",
+	"Root object was present, but now absent",
 }
 
 // Transient reports whether err is a Terraform failure whose summary or

@@ -156,6 +156,12 @@ type Commands struct {
 	Hooks bool
 	// FailApply holds the Terraform failures the next applies print.
 	FailApply []string
+	// LoseOnFailure has a failing apply write the state and still create
+	// the run's second repository, as a create whose read straight after
+	// it found nothing leaves it on the service and out of the state.
+	LoseOnFailure bool
+	// Planned holds the variables of each plan, in order.
+	Planned []map[string]any
 	// Fail is the exit code of each command, by its program and first
 	// argument ("docker run", "terraform destroy", "go test"), that fails.
 	Fail map[string]int
@@ -172,12 +178,18 @@ type Commands struct {
 type stage struct {
 	// state is the file the stage's applies write.
 	state     string
-	variables map[string]string
+	variables map[string]any
 	applied   bool
 	// applies counts the applies that passed: the first applies the
 	// root, and the fake then holds a hook a failed scenario left, which
 	// the next apply, the detach, removes.
 	applies int
+}
+
+// variable is the string variable called name of the stage's last plan.
+func (st *stage) variable(name string) string {
+	s, _ := st.variables[name].(string)
+	return s
 }
 
 // NewCommands returns the fake commands of a run against api, recording
@@ -307,10 +319,14 @@ func (c *Commands) terraform(s command.Spec, out io.Writer) int {
 		}
 		st.state = state
 	case "plan":
+		st.variables = nil
 		if err := journal.ReadJSON(flagValue(s.Args, "var-file"), &st.variables); err != nil {
 			_, _ = fmt.Fprintf(out, "Error: %v\n", err)
 			return 1
 		}
+		c.mu.Lock()
+		c.Planned = append(c.Planned, st.variables)
+		c.mu.Unlock()
 		if err := os.WriteFile(flagValue(s.Args, "out"), []byte("plan"), 0o600); err != nil {
 			return 1
 		}
@@ -322,10 +338,15 @@ func (c *Commands) terraform(s command.Spec, out io.Writer) int {
 		}
 		c.mu.Unlock()
 		if failure != "" {
+			if c.LoseOnFailure {
+				c.api.Create(vcsplatform.Names(st.variable("suffix"))[1])
+				st.applied = true
+				_ = os.WriteFile(st.state, []byte("{}"), 0o600)
+			}
 			_, _ = fmt.Fprintln(out, failure)
 			return 1
 		}
-		for _, name := range vcsplatform.Names(st.variables["suffix"]) {
+		for _, name := range vcsplatform.Names(st.variable("suffix")) {
 			c.api.Create(name)
 		}
 		st.applied = true
@@ -335,7 +356,7 @@ func (c *Commands) terraform(s command.Spec, out io.Writer) int {
 			return 1
 		}
 	case "output":
-		names := vcsplatform.Names(st.variables["suffix"])
+		names := vcsplatform.Names(st.variable("suffix"))
 		values := map[string]map[string]string{}
 		for k, v := range map[string]string{
 			"namespace": "lab", "repository": names[0], "other": names[1], "host": "https://localhost", "user": "x-token-auth", "token": "integration-token",
@@ -352,9 +373,9 @@ func (c *Commands) terraform(s command.Spec, out io.Writer) int {
 		}
 	case "show":
 		_, _ = fmt.Fprintf(out, `{"values":{"root_module":{"resources":[{"mode":"managed","type":"terraform_data","values":{"input":{%q:%q}}}]}}}`+"\n",
-			journal.OwnerLabel, st.variables["owner"])
+			journal.OwnerLabel, st.variable("owner"))
 	case "destroy":
-		for _, name := range vcsplatform.Names(st.variables["suffix"]) {
+		for _, name := range vcsplatform.Names(st.variable("suffix")) {
 			c.api.Destroy(name)
 		}
 		st.applied = false
