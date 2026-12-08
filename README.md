@@ -8,93 +8,131 @@
 [![OpenAPI](https://img.shields.io/badge/OpenAPI-3.0.3-6BA539?logo=openapiinitiative&logoColor=white)](api/api.openapi.yaml)
 [![FIPS 140-3](https://img.shields.io/badge/FIPS%20140--3-certified%20Go%20module-0A66C2)](docs/research/decisions/0013-secrets-at-rest.md#fips-140-3)
 
-infraweave is a containerised self-hosted platform for running infrastructure and configuration as code, as a
-team. Stacks plan and apply from your repositories, policies decide what may
-run and who may approve it, runs borrow cloud credentials without a stored
-key, and worker pools execute the work next to the infrastructure it
-changes. Everything it does is an operation of one REST API described by
+infraweave is a containerised, self-hosted platform for running infrastructure
+and configuration as code as a team. It runs Terraform, OpenTofu and
+Terragrunt today. Pulumi, AWS CloudFormation, Kubernetes manifests and
+Ansible are next, under the same stacks, policies and audit trail.
+- **Stacks:** they plan and apply from your repositories.
+- **Policies:** they decide what may run and who may approve it.
+- **Cloud credentials:** runs borrow them without a stored key.
+- **Worker pools:** they execute the work next to the infrastructure it changes.
+
+Everything infraweave does is an operation of one REST API described by
 OpenAPI 3, so a script, a pipeline, the Go SDK and the `infraweavectl` CLI
 all drive it the same way.
 
 > [!NOTE]
 > infraweave has not published its first release yet. The API and the
-> configuration may still change between commits on `main`; follow
+> configuration may still change between commits on `main`. Follow
 > [the build status](docs/implementation/plan.md#build-status) for what each
 > phase delivers.
 
-## Overview
+## Why infraweave
 
-infraweave brings the capabilities of [Spacelift](https://spacelift.io)
-(stacks, runs, policies, contexts, drift detection and worker pools) to an
-installation you run yourself, on PostgreSQL and the object store you
-already have. Where Spacelift exposes GraphQL, infraweave serves REST: every
-one of Spacelift's GraphQL root fields is mapped to a REST route in a
-machine-checked reference, and infraweave's own API is measured against that
-reference on every pull request, so capability parity is something the build
-proves rather than claims
-([decision 0001](docs/research/decisions/0001-rest-first-spacelift-surface.md)).
+- **One control plane for every infrastructure tool.** Teams running
+  Terraform, OpenTofu, Terragrunt and, as they land, Pulumi, CloudFormation,
+  Kubernetes and Ansible get one way to:
+  - review a change;
+  - approve it;
+  - apply it;
+  - see who did what.
+- **Every change reviewed like code.** A push to a tracked branch plans the
+  stack and reports the change on the commit or merge request, and merging
+  applies it. Every run keeps its plan, its log and its approvals, so an
+  auditor's question has an answer in the run itself.
+- **Guardrails that explain themselves.**
+  - Rego policies decide who signs in, which pushes start runs, whether a plan may apply, who must approve it and what a run may initialize.
+  - Every decision is recorded with the input it saw.
+  - A policy can be simulated against real recorded inputs before it is enforced.
+- **No standing cloud keys.**
+  - infraweave is an OpenID Connect identity provider.
+  - AWS, Google Cloud, Azure, Vault and Kubernetes trust it directly, so a run assumes a short-lived role for its stack.
+  - No long-lived secret sits in a variable waiting to leak.
+- **Runs inside your network.** Private worker pools run on your Docker
+  hosts or your Kubernetes clusters. A run reaches private endpoints without
+  you opening them to the internet, and the server can be held to admit only
+  signed runs.
+- **Drift caught before it bites.** Scheduled proposed runs compare live
+  infrastructure with its code and surface the difference, or reconcile it.
+  Stack dependencies apply in order and pass outputs downstream.
+- **Self-service without handing out admin.**
+  - **Spaces:** nest, so a platform team publishes shared contexts and policies once.
+  - **Roles and bindings:** delegate stacks to the teams that own them.
+  - **Teams:** sign in through your identity provider with SSO, SCIM and MFA.
+- **Your data, your keys, your cloud.** infraweave needs only PostgreSQL and
+  an object store, so it runs in any cloud, on premises or air-gapped.
+  - **Every secret** is sealed under a key encryption key you hold: locally, or in AWS KMS, Google Cloud KMS, Azure Key Vault or Vault Transit.
+  - **Rotation** is built in.
+  - **Builds** use the certified FIPS 140-3 Go Cryptographic Module.
+- **Automation-first.** The console, the CLI and the Go SDK all use the
+  public REST API, and none of them has a private route. So anything you can
+  do by hand, a pipeline can do too.
 
-## Use cases
+## How it works
 
-- **Infrastructure changes through pull requests**
-  Each push to a tracked branch plans the stack and reports the change on the
-  commit; merging applies it. Every run keeps its plan, its log and who
-  approved it.
+```mermaid
+flowchart LR
+  vcs["Version control<br/>GitHub · GitLab · Bitbucket · Azure DevOps"]
+  you["People and pipelines<br/>REST API · Go SDK · CLI"]
+  subgraph platform["infraweave"]
+    api["API server"]
+    sched["Scheduler<br/>queues · cron · drift"]
+  end
+  pg[("PostgreSQL")]
+  obj[("Object store<br/>S3 · Cloud Storage · Blob · filesystem")]
+  kms["Key encryption key<br/>local · KMS · Key Vault · Vault"]
+  subgraph pools["Worker pools, in your network"]
+    docker["Docker launcher"]
+    k8s["Kubernetes controller"]
+  end
+  clouds["Clouds and services<br/>AWS · Google Cloud · Azure · Vault · Kubernetes"]
 
-- **Guardrails as code**
-  Policies written in Rego decide who signs in, which pushes trigger runs,
-  whether a plan may apply, who must approve it and where notifications go,
-  and each decision is recorded with its inputs.
+  vcs -- signed webhooks --> api
+  api -- commit checks --> vcs
+  you --> api
+  api --- pg
+  sched --- pg
+  api --- obj
+  api --- kms
+  pools -- poll for work, stream logs --> api
+  pools -- OIDC token for a short-lived role --> clouds
+```
 
-- **Short-lived cloud credentials**
-  The installation is an OIDC identity provider. AWS, Google Cloud, Azure,
-  Vault and Kubernetes trust it directly, so runs assume roles without a
-  long-lived key in a variable.
+- **One binary:** `infraweave` runs in one mode per role:
+  - `serve`, the API;
+  - `scheduler`, the queues, cron and drift;
+  - `all`, both in one process for a small installation.
+- **Stateless roles:** both scale out behind a load balancer. Rate limits and idempotency keys are shared through PostgreSQL.
+- **Workers:** they make only outbound connections to the server. A pool can sit in a private network with nothing listening.
+- **Operations:** liveness, startup and readiness probes, JSON logs and OpenTelemetry metrics are built in.
 
-- **Drift detection**
-  Scheduled proposed runs compare live infrastructure with its code and
-  surface the difference, or reconcile it, before someone else trips over it.
+## Capabilities
 
-- **Runs where your infrastructure lives**
-  Private worker pools run inside your network, on Docker hosts or on
-  Kubernetes, so a run reaches private endpoints without opening them to the
-  internet.
+| Area | What you get | Status |
+|---|---|---|
+| Stacks and runs | Tracked, proposed and task runs; triggers; run timers; approvals and stop requests; stack outputs | Available |
+| Managed state | Each stack's Terraform state with versions, locks and rollback, or a backend the stack names | Available |
+| Version control | GitHub (github.com and Enterprise Server), GitLab, Bitbucket Cloud, Bitbucket Data Center and Azure DevOps, with signed webhooks and commit checks | Available |
+| Policies | Rego for login, Git push, initialization, plan, approval, trigger, notification, task and intent decisions, with sampling and simulation | Available |
+| Scheduling and drift | Scheduled runs, tasks and deletions; drift detection and reconciliation; stack dependencies with output passing | Available |
+| Identity and access | Organizations, accounts and spaces; roles and bindings; SSO through OIDC, SAML or GitHub OAuth; SCIM provisioning; MFA; API keys; an OAuth 2.1 server for MCP clients | Available |
+| Secrets at rest | Envelope encryption under a local, AWS, Google Cloud, Azure or Vault key, with rotation and rewrap | Available |
+| Worker pools | Private pools on Docker with `infraweave launcher`; the Kubernetes worker controller and [its Helm chart](deploy/helm/infraweave-workers/README.md); a public pool; signed-run admission | In progress |
+| Cloud credentials | OIDC federation for AWS, Google Cloud, Azure, Vault and Kubernetes, with per-account subject templates and rotating signing keys | In progress |
+| More infrastructure tools | Pulumi, AWS CloudFormation, Kubernetes and Ansible runs | In progress |
+| Module and provider registry | Private Terraform modules and providers, with versions and GPG keys | Planned |
+| Notifications and audit | Webhooks, Slack, event streams and a full audit trail | Planned |
+| Blueprints and templates | Self-service stack creation from approved patterns | Planned |
+| Resources and search | Every managed resource across stacks, searchable, with scans | Planned |
+| Flows | Visual, event-driven automation built on the same events as runs | Planned |
+| AI assistance | Infra Assistant, run summaries, natural-language Intent and an MCP server, on the model provider you choose | Planned |
+| Console | A web interface over the same public API | Planned |
+| Terraform provider | Manage infraweave itself as code | Planned |
+| Reference deployments | Packaged installs for Kubernetes and each major cloud | Planned |
 
-- **Self-service for platform teams**
-  Spaces, roles and contexts let a platform team publish shared
-  configuration and delegate stacks to other teams without handing out
-  administrator rights.
-
-## Key features
-
-- **Stacks and runs**: tracked, proposed and task runs; triggers and stack
-  dependencies; run timers, approvals and stop requests; stack outputs.
-- **Managed state**: infraweave keeps each stack's Terraform state, with its
-  versions, locks and rollback, or the stack names its own state backend.
-- **Version control**: GitHub (one GitHub App per account, on github.com or
-  GitHub Enterprise Server), GitLab, Bitbucket Cloud, Bitbucket Data Center
-  and Azure DevOps, with signed webhooks and commit checks.
-- **Policies**: Rego policies for login, Git push, initialization, plan,
-  approval, trigger, notification, task and intent decisions.
-- **Identity and access**: organizations, accounts and spaces; roles and
-  bindings; SSO through OIDC, SAML or GitHub OAuth; SCIM provisioning; MFA;
-  API keys with a secret or an OIDC token; a built-in OAuth 2.1 server for
-  MCP clients.
-- **Worker pools**: a public pool, and private pools run by
-  `infraweave launcher` on Docker or by the Kubernetes worker controller and
-  [its Helm chart](deploy/helm/infraweave-workers/README.md).
-- **Secrets at rest**: every secret sealed under a data key wrapped by a key
-  encryption key held locally, in AWS KMS, Google Cloud KMS, Azure Key Vault
-  or Vault Transit, with rotation and rewrap built in.
-- **Storage you already run**: PostgreSQL 18 or newer, and Amazon S3, Google
-  Cloud Storage, Azure Blob Storage or a shared filesystem for objects.
-- **FIPS 140-3**: release binaries and images are built with the certified
-  Go Cryptographic Module, and the tests also run with
-  `GODEBUG=fips140=only`, where an algorithm the mode refuses fails.
-- **Operations**: one binary with a mode per role (`serve`, `scheduler`,
-  `all`), liveness, startup and readiness probes, JSON logs, OpenTelemetry
-  metrics, and per-caller rate limits and idempotency keys shared by every
-  replica.
+[The feature catalogue](docs/implementation/tiers.md) lists every feature,
+and [the implementation plan](docs/implementation/plan.md) says which phase
+delivers it.
 
 ### Infrastructure-as-code tools
 
@@ -107,6 +145,20 @@ proves rather than claims
 | AWS CloudFormation | Accepted as a stack's vendor by the API; runs planned |
 | Kubernetes | Accepted as a stack's vendor by the API; runs planned |
 | Ansible | Accepted as a stack's vendor by the API; runs planned |
+
+## Built to be trusted
+
+A platform that applies changes to production has to be more reliable than
+the changes it applies. Every pull request to infraweave proves the
+following before it can merge:
+- **The API matches its contract.** The served OpenAPI document is checked operation by operation against infraweave's capability reference, and every deliberate difference is recorded with its reason.
+- **Real dependencies, not mocks.** Acceptance tests run against real PostgreSQL, object store emulators, Docker worker pools and a k3s cluster in containers. The five version control providers are exercised live every night a change could affect them.
+- **Coverage is enforced:** at least 95% in total and 90% in every package, merged across every operating system and the acceptance runs.
+- **FIPS-only runs.** The tests also run under `GODEBUG=fips140=only`, where any algorithm outside FIPS 140-3 fails the build.
+
+[The definition of done](docs/implementation/definition-of-done.md) lists
+every check, and [the testing docs](docs/testing/README.md) say what each
+test proves and when it runs.
 
 ## Getting started
 
@@ -155,11 +207,9 @@ You need Docker, for PostgreSQL, and [Go](https://go.dev/dl/) at the version
    curl localhost:9090/readyz
    ```
 
-The API listens on `:8080` under `/api/v1` and the probes on `:9090`. To
-create the first organization, add an operator key and follow
-[bootstrapping an installation](docs/implementation/configuration.md#bootstrapping-an-installation);
-every other setting, with its flag, environment variable and default, is in
-[configuration](docs/implementation/configuration.md).
+The API listens on `:8080` under `/api/v1`, and the probes on `:9090`.
+- **First organization:** add an operator key and follow [bootstrapping an installation](docs/implementation/configuration.md#bootstrapping-an-installation).
+- **Every other setting:** [configuration](docs/implementation/configuration.md) gives each one's flag, environment variable and default.
 
 ## Clients
 
@@ -168,7 +218,6 @@ every other setting, with its flag, environment variable and default, is in
 | The REST API | [`api/api.openapi.yaml`](api/api.openapi.yaml), served under `/api/v1`; the operator API, [`api/operator.openapi.yaml`](api/operator.openapi.yaml), under `/operator/v1` |
 | Go SDK | [`pkg/sdk`](pkg/sdk): bearer tokens, idempotency keys, retries, pagination and a typed error per problem |
 | CLI | `infraweavectl`, built from [`cmd/infraweavectl`](cmd/infraweavectl) |
-| Spacelift reference | [`api/reference/spacelift/`](api/reference/spacelift/coverage.md): every Spacelift GraphQL root field as a REST route |
 
 ## Documentation
 
@@ -194,18 +243,14 @@ every other setting, with its flag, environment variable and default, is in
 | `make generate` | Bundles the OpenAPI fragments and regenerates the servers and clients |
 | `make gate` | Everything a pull request can run, in full and uncached |
 
-Pull requests must pass the quality gate: lint, unit and acceptance tests,
-API parity, at least 95% coverage in total and 90% per package, and, when
-a change can affect it, the FIPS-only runs. [The definition of done](docs/implementation/definition-of-done.md)
-lists every check, and [the testing docs](docs/testing/README.md) say what
-each test proves and when it runs. Commit messages and pull request titles
-follow [Conventional Commits](https://www.conventionalcommits.org), from which
-release-please writes the changelog, and pull requests merge by squash.
+Pull requests must pass the quality gate described under
+[Built to be trusted](#built-to-be-trusted).
+- **Commits and pull request titles** follow [Conventional Commits](https://www.conventionalcommits.org), from which release-please writes the changelog.
+- **Pull requests** merge by squash.
 
 ## Licence
 
 infraweave is released under the [MIT License](LICENSE).
 
-The committed Spacelift references include material from MIT-licensed
-Spacelift repositories; see `api/reference/spacelift/NOTICE` and
-`api/reference/spacelift-flows/NOTICE`.
+The committed API references include third-party MIT-licensed material; see
+`api/reference/spacelift/NOTICE` and `api/reference/spacelift-flows/NOTICE`.
