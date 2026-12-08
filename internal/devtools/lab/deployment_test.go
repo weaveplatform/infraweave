@@ -202,7 +202,7 @@ func TestUnitDownRefusesWhatItDoesNotRemove(t *testing.T) {
 	managed := t.TempDir()
 	if err := journal.Write(
 		managed,
-		&journal.Deployment{Schema: journal.Schema, Kind: journal.KindManagedCloudWorkers, Owner: journal.NewOwner(), HostingEnvironment: "aws"},
+		&journal.Deployment{Schema: journal.Schema, Kind: journal.KindManagedCloudPlatform, Owner: journal.NewOwner(), HostingEnvironment: "aws"},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func TestUnitDownRefusesWhatItDoesNotRemove(t *testing.T) {
 	}{
 		{[]string{"down"}, "--directory is required"},
 		{[]string{"down", "--directory", t.TempDir()}, "deployment.json"},
-		{[]string{"down", "--directory", managed}, "of kind managed-cloud-workers"},
+		{[]string{"down", "--directory", managed}, "of kind managed-cloud-platform"},
 	} {
 		if _, errOut, code := runWith(t, deploymentTools(t, &services{}), tc.args...); code != 1 || !strings.Contains(errOut, tc.want) {
 			t.Errorf("%v: %d %s; want %q", tc.args, code, errOut, tc.want)

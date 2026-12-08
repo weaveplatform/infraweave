@@ -1,0 +1,30 @@
+// Package azure is the provider.Provider of the azure hosting environment:
+// it reads identity, vCPU quota and use, the AKS cluster and the resources
+// an owner's tag names through the Azure CLI, and reaches the cluster with
+// an Entra ID token that kubelogin mints on each connection, so no token
+// is written to a kubeconfig. Every command names the subscription from
+// the identifiers; nothing selects or changes the CLI's default
+// subscription.
+//
+// In a GitHub Actions job that may mint tokens, Refresh writes a federated
+// token for the Entra ID token exchange to the token file kubelogin's
+// workloadidentity login reads, and signs the CLI in again with it when
+// the last sign-in is half an hour old: the CLI caches the assertion it
+// was given and fails once that and its access token have both expired.
+// Outside a job it does nothing and the CLI keeps the operator's own
+// sign-in.
+//
+// # Input and output
+//
+// az runs through a command.Runner. Refresh asks the job's token endpoint
+// for a token over HTTPS and writes it to a file readable by its owner
+// alone, below a private directory.
+//
+// # Dependencies
+//
+// internal/devtools/lab/managedcloudplatform/provider for the interface and
+// the CLI, internal/devtools/lab/ciidentity for the token endpoint,
+// internal/devtools/lab/command for the runner, internal/devtools/lab/evidence
+// to scrub failures and internal/devtools/lab/kube for the cluster
+// credential.
+package azure

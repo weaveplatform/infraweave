@@ -139,7 +139,7 @@ func TestUnitVerifyReadsOnlyALocalPlatformsJournal(t *testing.T) {
 	managed := t.TempDir()
 	if err := journal.Write(
 		managed,
-		&journal.Deployment{Schema: journal.Schema, Kind: journal.KindManagedCloudWorkers, Owner: journal.NewOwner(), HostingEnvironment: "aws"},
+		&journal.Deployment{Schema: journal.Schema, Kind: journal.KindManagedCloudPlatform, Owner: journal.NewOwner(), HostingEnvironment: "aws"},
 	); err != nil {
 		t.Fatal(err)
 	}

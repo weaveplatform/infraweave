@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "kind": "managed-cloud-workers",
+  "kind": "managed-cloud-platform",
   "owner": "iw-lab-0123456789abcdef0123456789abcdef",
   "hostingEnvironment": "aws",
   "terraform": "terraform",

@@ -96,6 +96,39 @@ capacity 4 and 16 vCPUs of headroom per cloud.
   onboarding. No cloud root runs Dex.
 - **Optional.** Nothing: every cloud is required.
 
+## Identity provider
+
+The cloud deployment fetches its issuer's discovery document itself, over
+the internet, so Dex's issuer is the public URL of the run's quick tunnel.
+That URL exists only once the tunnel opens, and the deployment trusts one
+issuer for its life, so `internal/devtools/lab/managedcloudplatform`
+starts Dex in this order:
+
+1. A front: a plain HTTP listener on a free loopback port, the tunnel's
+   origin, which answers 503 until Dex exists.
+2. The quick tunnel (`tunnel.Quick`, the opener the hosted version control
+   providers use too) to the front, its session in `<run>/tunnel`. Its
+   URL is the issuer.
+3. The services root, applied in `<run>/services` with Dex alone and no
+   server container: Dex's issuer is the tunnel's URL, its client
+   `infraweave-lab`, its redirect URI the deployment's callback, and its
+   secrets in the private `dex.json`. The services journal records the
+   issuer before the apply.
+4. The front proxies to Dex's HTTPS port, verifying Dex's certificate
+   against the run's CA.
+5. The issuer's discovery document is read through the tunnel until it
+   answers 200 naming the tunnel's URL as its issuer, for up to two
+   minutes.
+
+A quick tunnel's URL changes when its process restarts, so a tunnel that
+dies mid-run is fatal: the identity provider's health check reads the
+discovery document again, and a failure fails the run, which cleans up.
+Stopping the identity provider stops the tunnel and the front; the run's
+teardown destroys the services root. The PostgreSQL, object store and
+Gitea containers the services root also starts go unused on a cloud run.
+`TestAccIdentityProviderServesDiscoveryThroughItsFront` proves the order
+with a real Dex container and a stand-in tunnel on loopback.
+
 ## Entry point
 
 ```sh
@@ -183,6 +216,38 @@ Terraform's provider and the S3 backend assume the role themselves from a
 web identity token file for audience `sts.amazonaws.com`, which `Refresh`
 rewrites with a token that is still valid. Elsewhere the
 caller's own AWS profile is used.
+
+### What the tool asks azure
+
+`internal/devtools/lab/managedcloudplatform/provider/azure` runs these
+commands, every one with `--output json` and, where the command takes
+one, `--subscription` set to the run's `subscription_id`; nothing selects
+the CLI's default subscription.
+
+| Question | Command | Reading |
+|---|---|---|
+| Who is signed in | `az account show` | `tenantId` and `id` equal the identifiers |
+| Quota headroom | `az vm list-usage --location` | the `cores` entry's `limit` less `currentValue` |
+| vCPUs a cluster declares | `az vm list-skus --resource-type virtualMachines --size` for each pool's `vm_size` | the system pool's `node_count` and the workers pool's `max_count`, each times the size's `vCPUs` capability |
+| vCPUs an owner runs | `az vmss list --query` on the owner tag | each scale set's `sku.capacity` times its size's `vCPUs`; AKS copies the cluster's tags onto the scale sets of its node resource group |
+| The cluster | `az aks show --resource-group --name` | `ResourceNotFound` or `ResourceGroupNotFound` is absent; `provisioningState` `Succeeded` with `powerState.code` `Running` is ready |
+| What an owner left | `az resource list --tag` and `az group list --tag` | every entry, the groups as kind `resources:group` |
+| One resource | `az resource show --ids`, or `az group exists --name` for a group | `ResourceNotFound` is absent |
+
+kubectl reaches the cluster through `kubelogin get-token --server-id`
+with the AKS Entra ID server application, `--login azurecli` on a
+machine and `--login workloadidentity` in a job; the kubeconfig holds the
+command and no token.
+
+In a job, `Refresh` fetches a GitHub token for the audience
+`api://AzureADTokenExchange` on every call, writes it to the file
+`AZURE_FEDERATED_TOKEN_FILE` names (which `workloadidentity` reads), and
+runs `az login --service-principal --federated-token` when the last
+sign-in is 30 minutes old: the CLI fails with `AADSTS700024` once the
+assertion and its access token have both expired, which a 300-minute run
+outlives. The token appears only in that command's argument list, which
+no error or log names. `ARM_USE_OIDC` and the other `ARM_` variables
+pass through: Terraform's provider asks GitHub's endpoint itself.
 
 ## Pass, skip and fail rules
 

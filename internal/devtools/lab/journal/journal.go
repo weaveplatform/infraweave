@@ -21,9 +21,10 @@ const File = "deployment.json"
 // Schema is the journal schema this package reads and writes.
 const Schema = 2
 
-// KindManagedCloudWorkers marks the journal of a managed cloud suite run;
+// KindManagedCloudPlatform marks the journal of a run that provisions the
+// managed cloud platform's test infrastructure;
 // a local platform's journal has no kind.
-const KindManagedCloudWorkers = "managed-cloud-workers"
+const KindManagedCloudPlatform = "managed-cloud-platform"
 
 // OwnerLabel is the label, or the annotation, that names a resource's owner
 // on Docker, Kubernetes and every cloud but Google.
@@ -83,9 +84,12 @@ type Deployment struct {
 	Parallelism      int    `json:"parallelism,omitempty"`
 	CleanupSeconds   int    `json:"cleanupSeconds,omitempty"`
 	// ExpiresAt is in UTC, to the second.
-	ExpiresAt                     time.Time         `json:"expiresAt,omitzero"`
-	ProvisionedTestInfrastructure string            `json:"provisionedTestInfrastructure,omitempty"`
-	Clouds                        map[string]*Cloud `json:"clouds,omitempty"`
+	ExpiresAt                     time.Time `json:"expiresAt,omitzero"`
+	ProvisionedTestInfrastructure string    `json:"provisionedTestInfrastructure,omitempty"`
+	// Issuer is the issuer of the runner's Dex that a deployment outside
+	// the runner signs users in through; empty when the run applied none.
+	Issuer string            `json:"issuer,omitempty"`
+	Clouds map[string]*Cloud `json:"clouds,omitempty"`
 }
 
 // Cloud is one cloud's entry in a managed cloud journal. The stage values

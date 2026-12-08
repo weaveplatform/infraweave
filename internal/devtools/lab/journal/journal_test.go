@@ -44,7 +44,7 @@ func raw(s string) json.RawMessage { return json.RawMessage(s) }
 func cloudJournal(t *testing.T, dir string) {
 	t.Helper()
 	d := &journal.Deployment{
-		Schema: journal.Schema, Kind: journal.KindManagedCloudWorkers, Owner: owner, HostingEnvironment: "aws",
+		Schema: journal.Schema, Kind: journal.KindManagedCloudPlatform, Owner: owner, HostingEnvironment: "aws",
 		Terraform: "terraform", DefinitionSHA256: strings.Repeat("ab", 32), Parallelism: 3, CleanupSeconds: 3600,
 		ExpiresAt: time.Date(2026, 12, 2, 12, 0, 0, 999, time.FixedZone("x", 0)), ProvisionedTestInfrastructure: "managed-cloud-platform",
 		Clouds: map[string]*journal.Cloud{},
@@ -161,7 +161,7 @@ func TestUnitJournalsRoundTrip(t *testing.T) {
 		}
 	}
 	d := readFixture(t, "journal-cloud.json")
-	if d.Kind != journal.KindManagedCloudWorkers || d.Clouds["aws"].Stages["platform"] != "applied" ||
+	if d.Kind != journal.KindManagedCloudPlatform || d.Clouds["aws"].Stages["platform"] != "applied" ||
 		!d.ExpiresAt.Equal(time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)) || len(d.Clouds["aws"].Inventory) != 1 {
 		t.Errorf("cloud journal read as %+v", d)
 	}

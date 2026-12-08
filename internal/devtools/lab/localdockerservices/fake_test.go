@@ -51,6 +51,9 @@ type host struct {
 	owner string
 	// output replaces the services output when set.
 	output map[string]any
+	// outputHook, when set, makes the services output; it runs without
+	// the host's lock, so it may call servicesOutput.
+	outputHook func() map[string]any
 	// silent makes docker version print nothing.
 	silent bool
 	// caFile, when set, is the base name of the Gitea CA file the output
@@ -189,6 +192,13 @@ func (h *host) terraform(args []string, out, errOut io.Writer) int {
 		h.applied = true
 		h.writeState(args)
 	case "output":
+		if h.outputHook != nil {
+			h.mu.Unlock()
+			value := h.outputHook()
+			h.mu.Lock()
+			_ = json.NewEncoder(out).Encode(value)
+			break
+		}
 		_ = json.NewEncoder(out).Encode(h.servicesOutput())
 	case "state":
 		if h.applied {
