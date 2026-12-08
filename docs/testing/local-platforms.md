@@ -6,11 +6,11 @@ That the scenarios pass against Terraform-owned services rather than
 testcontainers, and that Kubernetes workers run real runs in Pods:
 
 - **`policies`** on `local-docker-services`: real Rego V0 and V1,
-  approvals, warnings, flags, isolation and limits (`@policies`).
+  approvals, warnings, flags, isolation and limits (`@policy-workflows`).
 - **`kubernetes`** on `local-k3s-cluster`: an owned k3s API, node
   and namespace, the worker CRDs, replicated `infraweave worker-controller`
   processes against two servers, and runs executed in Pods
-  (`kubernetes-lab` partition).
+  (the `kubernetes-worker-execution` placement tag group).
 
 **Kind.** `TestE2E`, on the runner: `infraweave-lab` provisions each
 platform on the runner's Docker, and nothing outside the runner is

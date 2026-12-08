@@ -1,4 +1,4 @@
-@postgres @bitbucket-dc
+@postgres @bitbucket-data-center
 Feature: Bitbucket Data Center integrations
   An account reaches a Bitbucket Data Center server with an HTTP access
   token, which it never reads back, and the username git checks out as. A

@@ -1,4 +1,4 @@
-@kubernetes-lab @kubernetes @postgres
+@kubernetes-worker-execution @kubernetes @postgres
 Feature: Kubernetes worker controller
   Real worker controllers, as separate processes, reconcile WorkerPool
   resources in the owned cluster against two infraweave servers on one

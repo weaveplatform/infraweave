@@ -12,7 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 )
 
-// bitbucketDCSteps run the Bitbucket Data Center a @bitbucket-dc
+// bitbucketDCSteps run the Bitbucket Data Center a @bitbucket-data-center
 // scenario's servers reach: an in-process bitbucketdcfake over TLS, whose
 // certificate they trust through vcs.ca_file. Its URL is
 // {bitbucketDCHost} to the scenario's requests.
@@ -43,16 +43,16 @@ func (b *bitbucketDCSteps) start() []byte {
 	return b.srv.CA
 }
 
-// VCS starts the fake for a @bitbucket-dc scenario on first use, and returns the
-// vcs settings and certificate every server of the scenario needs while
-// it runs.
+// VCS starts the fake for a @bitbucket-data-center scenario on first use,
+// and returns the vcs settings and certificate every server of the
+// scenario needs while it runs.
 func (b *bitbucketDCSteps) VCS(_ context.Context, w *harness.World) (map[string]any, []byte, error) {
 	// Feature-level fake tags also reach live examples; the lab owns their endpoints.
-	if slices.Contains(w.Tags, "@vcs-lab") {
+	if slices.Contains(w.Tags, "@vcs-provider-integration") {
 		return nil, nil, nil
 	}
 
-	if slices.Contains(w.Tags, "@bitbucket-dc") && b.srv == nil {
+	if slices.Contains(w.Tags, "@bitbucket-data-center") && b.srv == nil {
 		return nil, b.start(), nil
 	}
 	if b.srv != nil {
@@ -72,7 +72,7 @@ func (b *bitbucketDCSteps) Stop() {
 func (b *bitbucketDCSteps) user(username, key string) error {
 	if b.fake == nil {
 		return fmt.Errorf(
-			"%w: a Bitbucket Data Center user needs a @bitbucket-dc scenario",
+			"%w: a Bitbucket Data Center user needs a @bitbucket-data-center scenario",
 			harness.ErrStep,
 		)
 	}

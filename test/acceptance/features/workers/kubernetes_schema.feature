@@ -1,4 +1,4 @@
-@kubernetes-lab @kubernetes
+@kubernetes-worker-execution @kubernetes
 Feature: Native worker resource schemas
   These cases exercise actual Kubernetes admission and persistence. Explicit
   status fixtures prove schema transitions, not remote pool creation or execution.

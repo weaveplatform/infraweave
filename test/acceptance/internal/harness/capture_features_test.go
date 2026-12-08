@@ -37,7 +37,7 @@ func TestUnitFeatureReplayRequiresExecutedScenario(t *testing.T) {
 			}
 			cmd := exec.CommandContext(t.Context(), binary, "-test.run=^TestUnitFeatureReplayProbe$", "-test.count=1")
 			cmd.Env = append(os.Environ(), captureProbe+"="+tc.name, "INFRAWEAVE_CAPTURE_REPLAY_DIRECTORY="+directory,
-				EnvPartition+"=core", EnvTags+"=@never-select", EnvFeatures+"=/no/such/features")
+				EnvGherkinPlacement+"=core", EnvTags+"=@never-select", EnvFeatures+"=/no/such/features")
 			output, err := cmd.CombinedOutput()
 			if (err == nil) != tc.success {
 				t.Fatalf("capture execution success %t, want %t: %s", err == nil, tc.success, output)

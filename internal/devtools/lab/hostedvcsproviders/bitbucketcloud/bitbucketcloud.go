@@ -35,7 +35,7 @@ var _ hostedvcsproviders.Provider = Provider{}
 // Spec is Bitbucket Cloud's.
 func (Provider) Spec() hostedvcsproviders.Spec {
 	return hostedvcsproviders.Spec{
-		Name: "bitbucket-cloud", Root: "bitbucket-cloud", Adapter: "bitbucketcloud", Test: "TestE2EBitbucketCloudLab", Delivery: hostedvcsproviders.Tunnel,
+		Name: "bitbucket-cloud", Adapter: "bitbucketcloud", Test: "TestE2EBitbucketCloudLab", Delivery: hostedvcsproviders.Tunnel,
 		Prerequisites: []hostedvcsproviders.Prerequisite{
 			{Env: EnvWorkspace, Setting: "VCS_BITBUCKET_CLOUD_WORKSPACE"},
 			{Env: EnvProjectKey, Setting: "VCS_BITBUCKET_CLOUD_PROJECT_KEY"},

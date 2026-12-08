@@ -1,4 +1,4 @@
-@kubernetes-lab @kubernetes @postgres @vcs @tofu
+@kubernetes-worker-execution @kubernetes @postgres @vcs @tofu
 Feature: A worker controller signs its runs in to Azure with its own identity
   A Managed WorkerPool declares in spec.identity the platform identity
   its workers hold, which the controller writes to its remote pool. Its

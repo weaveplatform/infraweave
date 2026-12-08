@@ -76,7 +76,7 @@ func TestUnitNightlyJobsRunOnlyWhenWhatTheyCoverChangedSinceTheirLastPass(t *tes
 	}
 	stress := decides(nightly, "nightly.yml", "stress", "17 5 * * 6")
 	partitions := nightly.Jobs["stress"].Strategy.Matrix.Partition
-	if len(partitions) == 0 || !strings.Contains(stress, "--partitions "+strings.Join(partitions, ",")+" ") {
+	if len(partitions) == 0 || !strings.Contains(stress, "--parallel-job-partitions "+strings.Join(partitions, ",")+" ") {
 		t.Errorf("stress's change check does not cover its partitions %v: %q", partitions, stress)
 	}
 	outputs := nightly.Jobs["changed"].Outputs

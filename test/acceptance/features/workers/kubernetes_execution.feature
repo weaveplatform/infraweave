@@ -1,4 +1,4 @@
-@kubernetes-lab @kubernetes @postgres @vcs
+@kubernetes-worker-execution @kubernetes @postgres @vcs
 Feature: Runs in Kubernetes Pods
   A real worker controller hosts a Managed pool's slot in the owned
   cluster, and its launcher executes each run the slot claims in a Pod of

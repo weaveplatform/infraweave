@@ -1,4 +1,4 @@
-# The pull request's parallel job partitions of partitions.yaml: a run
+# The pull request's parallel job partitions of gherkin-placement.yaml: a run
 # selects one with --parallel-job-partition, as each pull request job does,
 # or runs every one's gherkin feature scenarios in one go test.
 target: process

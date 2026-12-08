@@ -1,8 +1,9 @@
-# Every @policies scenario outside the labs, against the Docker services the
-# local Terraform root applies on the runner.
+# Every @policy-workflows scenario outside the capability profiles' tag
+# groups, against the Docker services the local Terraform root applies on
+# the runner.
 target: process
 provisionedTestInfrastructure: local-docker-services
 terraformRoots:
   - test/terraform/local-docker-services
-gherkinTagExpression: "@policies"
+gherkinTagExpression: "@policy-workflows"
 gherkinFeaturePath: features

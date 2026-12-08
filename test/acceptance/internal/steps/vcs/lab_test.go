@@ -66,14 +66,14 @@ func TestUnitLivePolicyProgramsCompileWithActualOPA(t *testing.T) {
 func TestUnitLiveLabIgnoresInheritedFakeTags(t *testing.T) {
 	w := &harness.World{
 		IDs:  map[string]string{},
-		Tags: []string{"@vcs-lab", "@vcs", "@github", "@provider:github-public", "@gitlab", "@bitbucket-cloud", "@bitbucket-dc", "@azure-devops"},
+		Tags: []string{"@vcs-provider-integration", "@vcs", "@github", "@provider:github-public", "@gitlab", "@bitbucket-cloud", "@bitbucket-data-center", "@azure-devops"},
 	}
 	for name, fake := range map[string]harness.Fake{
-		"github":          &githubSteps{w: w},
-		"gitlab":          &gitlabSteps{w: w},
-		"bitbucket-cloud": &bitbucketCloudSteps{w: w},
-		"bitbucket-dc":    &bitbucketDCSteps{w: w},
-		"azure-devops":    &azureDevOpsSteps{w: w},
+		"github":                &githubSteps{w: w},
+		"gitlab":                &gitlabSteps{w: w},
+		"bitbucket-cloud":       &bitbucketCloudSteps{w: w},
+		"bitbucket-data-center": &bitbucketDCSteps{w: w},
+		"azure-devops":          &azureDevOpsSteps{w: w},
 	} {
 		t.Run(name, func(t *testing.T) {
 			defer fake.Stop()

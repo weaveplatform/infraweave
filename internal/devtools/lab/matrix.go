@@ -43,16 +43,16 @@ const JobBudget = 75
 // each partition only with the features the plan selects in it, which the
 // shard lists; under FIPS it keeps no shard unless the plan selects FIPS,
 // and then native, which runs on Go's test cache, beside those partitions.
-func Matrix(p *capabilityprofile.Partitions, fips bool, pl *plan.Plan) map[string][]Shard {
+func Matrix(p *capabilityprofile.Placement, fips bool, pl *plan.Plan) map[string][]Shard {
 	narrow := pl != nil && pl.Everything == nil
-	jobs := make([]Shard, 0, 1+len(p.PullRequest))
+	jobs := make([]Shard, 0, 1+len(p.ParallelJobPartitions))
 	if fips && narrow && !pl.FIPS.Selected {
 		return map[string][]Shard{"include": jobs}
 	}
 	if fips {
 		jobs = append(jobs, Shard{Shard: "native", Timeout: JobBudget})
 	}
-	for _, q := range p.PullRequest {
+	for _, q := range p.ParallelJobPartitions {
 		s := Shard{Shard: q.Name, Partition: q.Name, Timeout: JobBudget}
 		if narrow {
 			i := slices.IndexFunc(pl.Features.Partitions, func(f plan.Partition) bool { return f.Name == q.Name })
@@ -76,7 +76,7 @@ func newMatrix() *cobra.Command {
 		Short: "Print an acceptance CI matrix as compact JSON",
 		Long: "matrix prints the GitHub Actions matrix of the acceptance partitions as one line\n" +
 			"of JSON, {\"include\": [...]}: every pull request partition of\n" +
-			"test/lab/hosting-environments/partitions.yaml in placement order, each with a 75-minute job\n" +
+			"test/lab/hosting-environments/gherkin-placement.yaml in placement order, each with a 75-minute job\n" +
 			"budget. --fips prints the certified FIPS jobs' matrix, which puts the native\n" +
 			"shard first. --plan keeps only what a plan selects: each partition with a\n" +
 			"selected feature, listing those features; under --fips, nothing unless the plan\n" +
@@ -100,7 +100,7 @@ func newMatrix() *cobra.Command {
 					return err //nolint:wrapcheck // plan.Read names the file
 				}
 			}
-			if err := json.NewEncoder(cmd.OutOrStdout()).Encode(Matrix(c.Partitions(), cfg.FIPS, pl)); err != nil {
+			if err := json.NewEncoder(cmd.OutOrStdout()).Encode(Matrix(c.Placement(), cfg.FIPS, pl)); err != nil {
 				return fmt.Errorf("print the matrix: %w", err)
 			}
 			return nil

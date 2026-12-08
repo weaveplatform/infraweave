@@ -1,4 +1,4 @@
-@postgres @bitbucket-dc
+@postgres @bitbucket-data-center
 Feature: Verified Bitbucket Data Center webhook intake
   The fake sends documented payloads with repository ID seven. Consumed
   deliveries retain their signatures and bytes, while signed diagnostics

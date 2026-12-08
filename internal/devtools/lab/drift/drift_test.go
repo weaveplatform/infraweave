@@ -37,13 +37,15 @@ func write(t *testing.T, file, content string) {
 	}
 }
 
-// catalog has the pull request partition core, the lab partition kube,
-// and a capability profile on each: local-machine/core on local-testcontainers,
-// whose features record their own entries, and local-machine/kube on
-// local-k3s-cluster, which records the capability profile's.
+// catalog has the parallel job partition core, the capability profile tag
+// group kube, and a capability profile on each: local-machine/core on
+// local-testcontainers, whose features record their own entries, and
+// local-machine/kube on local-k3s-cluster, which records the capability
+// profile's.
 func catalog() (*capabilityprofile.Catalog, error) {
 	return capabilityprofile.Parse(fstest.MapFS{
-		"partitions.yaml": {Data: []byte("labs:\n  - name: kube\n    tags: [\"@kube\"]\npullRequest:\n  - name: core\n    tags: [\"@postgres\"]\nfallback: core\n")},
+		capabilityprofile.PlacementFile: {Data: []byte("capabilityProfileTags:\n  - name: kube\n    tags: [\"@kube\"]\n" +
+			"parallelJobPartitions:\n  - name: core\n    tags: [\"@postgres\"]\nfallbackParallelJobPartition: core\n")},
 		"local-machine/core.yaml": {Data: []byte("target: process\nprovisionedTestInfrastructure: local-testcontainers\n" +
 			"gherkinPlacement: parallel-job-partitions\ngherkinFeaturePath: features\n")},
 		"local-machine/kube.yaml": {Data: []byte("target: process\nprovisionedTestInfrastructure: local-k3s-cluster\n" +

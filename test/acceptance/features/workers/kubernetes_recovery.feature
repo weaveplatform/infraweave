@@ -1,4 +1,4 @@
-@kubernetes-lab @kubernetes @postgres @vcs @tofu
+@kubernetes-worker-execution @kubernetes @postgres @vcs @tofu
 Feature: Kubernetes run recovery
   Two real worker controllers, as separate processes, host a Managed
   pool's slot in the owned cluster; one leads its Lease and the other

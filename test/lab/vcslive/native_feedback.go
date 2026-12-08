@@ -122,7 +122,7 @@ func (n *Native) Checks(ctx context.Context, sha, name string) ([]NativeCheck, e
 				break
 			}
 		}
-	case "bitbucket-cloud", "bitbucket-dc":
+	case "bitbucket-cloud", "bitbucket-data-center":
 		var response struct {
 			Key   string `json:"key"`
 			Name  string `json:"name"`
@@ -192,7 +192,7 @@ func (n *Native) Comments(ctx context.Context, number int) ([]NativeComment, err
 			if page == 1 {
 				path = base + "?pagelen=100"
 			}
-		case "bitbucket-dc":
+		case "bitbucket-data-center":
 			path = base + "?limit=100&start=" + strconv.Itoa(start)
 		case "azure-devops":
 			path = base + "?api-version=7.1"
@@ -233,7 +233,7 @@ func (n *Native) Comments(ctx context.Context, number int) ([]NativeComment, err
 			if n.Provider == "bitbucket-cloud" {
 				last = next == ""
 			}
-			if n.Provider == "bitbucket-dc" {
+			if n.Provider == "bitbucket-data-center" {
 				if envelope.Last == nil {
 					return nil, ErrNative
 				}
@@ -271,7 +271,7 @@ func (n *Native) Comments(ctx context.Context, number int) ([]NativeComment, err
 			if n.Provider == "bitbucket-cloud" {
 				body = v.Content.Raw
 			}
-			if n.Provider == "bitbucket-dc" {
+			if n.Provider == "bitbucket-data-center" {
 				body = v.Text
 			}
 			result = append(result, NativeComment{ID: strconv.FormatInt(v.ID, 10), NodeID: v.Node, Body: body})
@@ -286,7 +286,7 @@ func (n *Native) Comments(ctx context.Context, number int) ([]NativeComment, err
 			}
 			path = strings.TrimPrefix(next, n.Host)
 		}
-		if n.Provider == "bitbucket-dc" {
+		if n.Provider == "bitbucket-data-center" {
 			if nextStart == nil || *nextStart <= start {
 				return nil, ErrNative
 			}

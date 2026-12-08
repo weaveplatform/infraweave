@@ -14,20 +14,21 @@
 // @docker, @terraform, @tofu, @terragrunt) once, on first use, from test/deps. Without a Docker daemon it skips the
 // scenarios that need one, unless INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1, which
 // fails the run instead. A failed scenario leaves its evidence in
-// out/<scenario>/. INFRAWEAVE_ACCEPT_PARTITION selects one partition of
-// test/lab/hosting-environments/partitions.yaml, which internal/harness
-// reads through test/lab/capabilityprofile, and each capability profile's
-// run sets it: make accept PARALLEL_JOB_PARTITION=core runs the core
-// parallel job partition of product-feature-acceptance through
-// infraweave-lab run, and empty runs every scenario outside the reserved
-// groups. The vcs-lab partition holds the @vcs-lab scenarios, which reach
-// the real VCS providers only vcs-provider-integration's run provisions,
-// and which every other
-// run excludes; likewise the scim-compliance partition holds the
-// @scim-compliance scenario, which runs scim2-tester against /scim/v2 in
-// the optional SCIM compliance job.
+// out/<scenario>/. INFRAWEAVE_ACCEPT_GHERKIN_PLACEMENT selects one placement
+// group of test/lab/hosting-environments/gherkin-placement.yaml, which
+// internal/harness reads through test/lab/capabilityprofile, and each
+// capability profile's run sets it: make accept PARALLEL_JOB_PARTITION=core
+// runs the core parallel job partition of product-feature-acceptance through
+// infraweave-lab run, and empty runs every scenario outside the capability
+// profiles' tag groups. The vcs-provider-integration group holds the
+// @vcs-provider-integration scenarios, which reach the real VCS providers
+// only vcs-provider-integration's run provisions, and which every other run
+// excludes; likewise the scim-protocol-compliance group holds the
+// @scim-protocol-compliance scenario, which runs scim2-tester against
+// /scim/v2 in the optional SCIM compliance job.
 // INFRAWEAVE_ACCEPT_TAGS narrows a run further, as the vcs platform does to
-// one provider's @lab: tag, with a Cucumber tag expression such as
+// one provider's @version-control-provider: tag, with a Cucumber tag
+// expression such as
 // "@op:a or (@op:b and not @quarantine)"; godog's ",", "&&" and "~" mean
 // or, and and not there too. INFRAWEAVE_ACCEPT_FEATURES lists the feature
 // directories and files to read, joined by ";" on every operating system. A run

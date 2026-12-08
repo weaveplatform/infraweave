@@ -2,7 +2,7 @@
 
 The required `fips-only` check aggregates complete, separately bounded suites.
 `fips-unit` runs the existing race/shuffle unit command and emits a matrix from
-the pull request partitions of `test/lab/hosting-environments/partitions.yaml`. That matrix contains exactly
+the parallel job partitions of `test/lab/hosting-environments/gherkin-placement.yaml`. That matrix contains exactly
 one native suite and every regular scenario partition. No new workload list or
 tag filter is maintained in the workflow. Scheduled lab partitions retain their
 existing explicit infrastructure jobs.

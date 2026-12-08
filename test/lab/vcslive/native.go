@@ -54,7 +54,7 @@ func NewNative(tb testing.TB, in NativeConfig) (*Native, error) {
 		base = "https://api.github.com"
 	case "bitbucket-cloud":
 		base = "https://api.bitbucket.org/2.0"
-	case "gitlab", "bitbucket-dc", "azure-devops":
+	case "gitlab", "bitbucket-data-center", "azure-devops":
 	default:
 		return nil, ErrNative
 	}
@@ -97,7 +97,7 @@ func (n *Native) repoPath() string {
 		return "/api/v4/projects/" + url.PathEscape(n.Namespace+"/"+n.Repository)
 	case "bitbucket-cloud":
 		return "/repositories/" + ns + "/" + repo
-	case "bitbucket-dc":
+	case "bitbucket-data-center":
 		return "/rest/api/1.0/projects/" + ns + "/repos/" + repo
 	default:
 		return "/" + ns + "/_apis/git/repositories/" + repo
@@ -127,7 +127,7 @@ func (n *Native) send(ctx context.Context, method, path string, body, out any) e
 		req.Header.Set("PRIVATE-TOKEN", n.token)
 	case "bitbucket-cloud":
 		req.SetBasicAuth(n.User, n.token)
-	case "bitbucket-dc":
+	case "bitbucket-data-center":
 		req.Header.Set("Authorization", "Bearer "+n.token)
 	case "azure-devops":
 		req.SetBasicAuth("", n.token)
@@ -165,7 +165,7 @@ func (n *Native) OpenPullRequest(ctx context.Context, branch string) (int, error
 			"source":      map[string]any{"branch": map[string]string{"name": branch}},
 			"destination": map[string]any{"branch": map[string]string{"name": "main"}},
 		}
-	case "bitbucket-dc":
+	case "bitbucket-data-center":
 		path += "/pull-requests"
 		repo := map[string]any{"slug": n.Repository, "project": map[string]string{"key": n.Namespace}}
 		body = map[string]any{
@@ -210,7 +210,7 @@ func (n *Native) commentsPath(number int) string {
 		return n.repoPath() + "/merge_requests/" + id + "/notes"
 	case "bitbucket-cloud":
 		return n.repoPath() + "/pullrequests/" + id + "/comments"
-	case "bitbucket-dc":
+	case "bitbucket-data-center":
 		return n.repoPath() + "/pull-requests/" + id + "/comments"
 	default:
 		return n.repoPath() + "/pullRequests/" + id + "/threads"
@@ -230,7 +230,7 @@ func (n *Native) Comment(ctx context.Context, number int, text string) error {
 		body = map[string]string{"body": text}
 	case "bitbucket-cloud":
 		body = map[string]any{"content": map[string]string{"raw": text}}
-	case "bitbucket-dc":
+	case "bitbucket-data-center":
 		body = map[string]string{"text": text}
 	case "azure-devops":
 		path += "?api-version=7.1"

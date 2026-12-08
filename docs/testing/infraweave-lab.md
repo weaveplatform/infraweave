@@ -52,18 +52,25 @@ sets:
 `capability-profile show` one, with its SHA-256 digest, which a deployment
 journal records.
 
-### Partitions
+### Gherkin placement
 
-`test/lab/hosting-environments/partitions.yaml` is no capability profile:
-it places each scenario in one partition, the first that lists one of its
-tags. The reserved groups only a capability profile on another platform runs (`vcs-lab`, `kubernetes-lab`,
-`managed-cloud-workers`, `scim-compliance`) come first and never run in a
-partition job; then the pull request
-partitions, each one CI job (`terraform-plans`, `terraform-vcs`,
-`terraform`, `run-credentials`, `runs`, `integrations`, `identity`, and
-`core`, which takes every scenario no other partition lists), which
-`local-machine/product-feature-acceptance` runs as its parallel job
-partitions. `matrix` prints the pull request partitions as the CI matrix.
+`test/lab/hosting-environments/gherkin-placement.yaml` is no capability
+profile: it places each gherkin feature scenario in one placement group,
+the first that lists one of its tags. `capabilityProfileTags` come first:
+each group is named after the one capability profile that runs it, and its
+tag is that name (`@vcs-provider-integration`,
+`@kubernetes-worker-execution`, `@cross-cloud-workers`,
+`@scim-protocol-compliance`); no parallel job partition runs their
+scenarios. Then `parallelJobPartitions`, each one CI job
+(`terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials`,
+`runs`, `integrations`, `identity`, and `fallbackParallelJobPartition`
+`core`, which takes every scenario no other group lists), which
+`local-machine/product-feature-acceptance` runs. `nonPlacingTags` lists
+the tags and tag prefixes that place nothing, such as `@case:` and
+`@version-control-provider:`; any other tag no group lists fails
+`TestUnitEveryGherkinTagIsPlaced`. A capability profile's
+`gherkinPlacement` names its own tag group or `parallel-job-partitions`.
+`matrix` prints the parallel job partitions as the CI matrix.
 [acceptance-process.md](acceptance-process.md) describes them.
 
 ### Provisioned test infrastructure and the Registry
@@ -104,8 +111,8 @@ path from a manifest to the scenarios. `--provisioned-test-infrastructure` on `r
 ### Providers
 
 A provider is one external service a platform reaches: a VCS provider
-(`github`, `gitlab`, `bitbucket-cloud`, `bitbucket-dc`, `azure-devops`,
-the suffix of its `@lab:` tag) or a
+(`github`, `gitlab`, `bitbucket-cloud`, `bitbucket-data-center`, `azure-devops`,
+the suffix of its `@version-control-provider:` tag) or a
 managed cloud. A provider is required unless its capability profile lists it under
 `optionalVersionControlProviders`; an optional provider whose prerequisites are missing reports
 as skipped. A `TestE2E` test fails, and never skips, when any other
@@ -152,7 +159,7 @@ fails:
 7. **Features.** `sources.feature`, `webhooks.feature` and
    `feedback.feature`, in that order, each on a Docker services
    deployment of its own in `sources/`, `webhooks/` and `feedback/`, with
-   the `@lab:<provider>` tag. Each deployment's manifest carries the
+   the `@version-control-provider:<provider>` tag. Each deployment's manifest carries the
    `vcs` section, and the scenarios reach the provider through
    `test/lab/vcslive`. Every phase runs even after one fails.
 8. **Down**, on every exit once anything started: each phase's
@@ -170,15 +177,15 @@ a run cancelled midway is cleaned up by the next `down`.
 
 **Adding a provider.** A provider is a package under
 `internal/devtools/lab/hostedvcsproviders/<provider>` that implements
-`hostedvcsproviders.Provider`: its `Spec` (its tag name, root, source contract
-test, prerequisites and delivery), `Check`, `Start`, `Environment`,
+`hostedvcsproviders.Provider`: its `Spec` (its tag name, which also names its
+root, its adapter package, source contract test, prerequisites and delivery), `Check`, `Start`, `Environment`,
 `Sweep`, `TestEnv`, `Remaining` and `Stop`, and `hostedvcsproviders.AppHook` or
 `hostedvcsproviders.Bridged` when its webhooks are an App's or it runs as a
 container. Register it with one line in `vcsProviders` in
 `internal/devtools/lab/run.go`. Its package's tests run
 `hostedvcsproviderstest.Run` against a fake of its API, which holds it to the
 contract every provider passes. Then add its root under
-`test/terraform/hosted-vcs-providers` with `owner.tf`, its `@lab:<provider>` examples to
+`test/terraform/hosted-vcs-providers` with `owner.tf`, its `@version-control-provider:<provider>` examples to
 the three feature files, and its leg and secrets to `vcs-lab.yml`'s
 matrix, which `TestUnitTheVCSLabMatrixIsTheRegistry` holds to the
 registry.
@@ -510,7 +517,7 @@ only when every scenario came from the list.
 On `hosted-vcs-providers`, `run` runs the whole of [the vcs platform](#the-vcs-platform)'s
 run for `--version-control-provider`: the source contract and each feature file on a
 deployment of its own. `--tags` narrows every phase beside its
-`@lab:<provider>` tag, and `--features` and `--record-features` are
+`@version-control-provider:<provider>` tag, and `--features` and `--record-features` are
 refused, since the platform runs its three feature files and its coverage
 is the suite's entry of `main`'s baseline.
 
@@ -529,10 +536,10 @@ is the suite's entry of `main`'s baseline.
 | `--all` | `run.all` | the native suite with Go's test cache off and its tests shuffled, `-count=1 -shuffle=on`, as `make accept ALL=1` and `make gate` run it; a features suite, which always runs uncached, refuses it; never in CI |
 | `--fips` | `fips` | build with `GOFIPS140=certified` and run with `GODEBUG=fips140=only`, as `FIPS=1` |
 | `--root`, `--terraform`, `--docker` | `run.root`, `run.terraform`, `run.docker` | the `local-docker-services` and `local-k3s-cluster` infrastructures' Terraform root, `test/terraform/local-docker-services` by default, and executables |
-| `--version-control-provider` | `run.version-control-provider` | the VCS provider a run on `hosted-vcs-providers` reaches, as its `@lab:` tag names it: `github`, `gitlab`, `bitbucket-cloud`, `azure-devops` or `bitbucket-dc`; required on `hosted-vcs-providers` |
+| `--version-control-provider` | `run.version-control-provider` | the VCS provider a run on `hosted-vcs-providers` reaches, as its `@version-control-provider:` tag names it: `github`, `gitlab`, `bitbucket-cloud`, `azure-devops` or `bitbucket-data-center`; required on `hosted-vcs-providers` |
 | `--summary` | `run.summary` | a file, such as `$GITHUB_STEP_SUMMARY`, to append the run's outcome to as one Markdown line: passed, failed with what failed, or skipped with why |
 
-The variables `run` sets for the acceptance suite (`INFRAWEAVE_ACCEPT_PARTITION`,
+The variables `run` sets for the acceptance suite (`INFRAWEAVE_ACCEPT_GHERKIN_PLACEMENT`,
 `_TAGS`, `_FEATURES`, `_CUCUMBER`, `_OUT`, `_BINARY`, `INFRAWEAVE_LAB_MANIFEST`
 and `GOWORK`) replace the inherited ones; the rest of the environment
 passes through.
@@ -1072,7 +1079,7 @@ commit to `HEAD` and reports a change when:
   directories, their `testdata`, or `go.mod` and `go.sum`, which pin every
   dependency's version;
 - the plan from the last pass's commit selects a feature of one of
-  `--partitions`, or everything;
+  `--parallel-job-partitions`, or everything;
 - the `--inputs` file differs from the one file of the `inputs-<job>`
   artifact the last pass uploaded, or that pass kept none.
 
@@ -1093,7 +1100,7 @@ the decision and always runs. The decision needs the full history
 | Workflow | Job | What it covers |
 |---|---|---|
 | `nightly.yml` | `postgres-next` | `--packages` `./internal/.../pg`, `./internal/platform/sql/...` and `./internal/platform/queue/...`, the store packages, and `--paths test/deps/images.go`, the next major's image |
-| `nightly.yml` | `stress`, the weekly run | `--partitions` `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and `runs` |
+| `nightly.yml` | `stress`, the weekly run | `--parallel-job-partitions` `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and `runs` |
 | `vendors-upstream.yml` | `vendors-upstream` | `--inputs`: the release indexes as `tools/vendorsfixtures` trims them, without their fetch dates, and `--packages ./internal/vendors/internal/index/...`, their readers |
 
 | Flag | Setting | Meaning |
@@ -1102,7 +1109,7 @@ the decision and always runs. The decision needs the full history
 | `--job` | `changed.job` | the job's name in the runs; required |
 | `--packages` | `changed.packages` | `go list` patterns whose main-module dependencies the job covers |
 | `--paths` | `changed.paths` | slash-separated path patterns: one ending in `/` matches every path below it, any other is `path.Match`'s |
-| `--partitions` | `changed.partitions` | partitions whose features the job runs |
+| `--parallel-job-partitions` | `changed.parallel-job-partitions` | parallel job partitions whose features the job runs |
 | `--inputs` | `changed.inputs` | file of the job's inputs from outside the repository, compared with the last pass's `inputs-<job>` artifact |
 | `--output` | `changed.output` | file the decision is appended to, `$GITHUB_OUTPUT` in Actions |
 
@@ -1386,7 +1393,7 @@ passwords are never settings.
 | `changed.job` | `--job` | `INFRAWEAVE_LAB_CHANGED_JOB` | required | `changed` |
 | `changed.packages` | `--packages` | `INFRAWEAVE_LAB_CHANGED_PACKAGES` | none | `changed` |
 | `changed.paths` | `--paths` | `INFRAWEAVE_LAB_CHANGED_PATHS` | none | `changed` |
-| `changed.partitions` | `--partitions` | `INFRAWEAVE_LAB_CHANGED_PARTITIONS` | none | `changed` |
+| `changed.parallel-job-partitions` | `--parallel-job-partitions` | `INFRAWEAVE_LAB_CHANGED_PARALLEL_JOB_PARTITIONS` | none | `changed` |
 | `changed.inputs` | `--inputs` | `INFRAWEAVE_LAB_CHANGED_INPUTS` | none | `changed` |
 | `changed.output` | `--output` | `INFRAWEAVE_LAB_CHANGED_OUTPUT` | none | `changed` |
 | `baseline.output` | `--output`, `-o` | `INFRAWEAVE_LAB_BASELINE_OUTPUT` | required | `baseline merge`, `fetch`, `publish` |
@@ -1565,7 +1572,7 @@ end-to-end run; only a provider the capability profile lists under `optionalVers
 reports as skipped, and a skip is never a pass.
 
 **A VCS provider is a package.** `--version-control-provider` and a
-capability profile's `optionalVersionControlProviders` name a provider as its `@lab:` tag's suffix (`bitbucket-dc`),
+capability profile's `optionalVersionControlProviders` name a provider as its `@version-control-provider:` tag's suffix (`bitbucket-data-center`),
 and the platform maps it to its root's directory
 (`test/terraform/hosted-vcs-providers/bitbucket-data-center`). Each provider runs its three feature
 files on three deployments, in the order sources, webhooks, feedback.

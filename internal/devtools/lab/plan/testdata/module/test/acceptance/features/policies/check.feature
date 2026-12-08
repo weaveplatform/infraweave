@@ -1,4 +1,4 @@
-@policies
+@policy-workflows
 Feature: Check
 
   @postgres

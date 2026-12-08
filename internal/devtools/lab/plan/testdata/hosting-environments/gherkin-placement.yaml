@@ -1,0 +1,14 @@
+capabilityProfileTags:
+  - name: vcs-provider-integration
+    tags: ["@vcs-provider-integration"]
+  - name: kubernetes-worker-execution
+    tags: ["@kubernetes-worker-execution"]
+parallelJobPartitions:
+  - name: terraform
+    tags: ["@terraform"]
+  - name: core
+    tags: ["@postgres"]
+fallbackParallelJobPartition: core
+nonPlacingTags:
+  prefixes: []
+  tags: ["@policy-workflows"]

@@ -21,8 +21,8 @@ type Result struct {
 	*Run
 	// Census is set once every selected scenario passed.
 	*Census
-	// Provider is the provider a vcs run reached, as its @lab: tag's
-	// suffix names it.
+	// Provider is the provider a vcs run reached, as its
+	// @version-control-provider: tag's suffix names it.
 	Provider string `json:"provider,omitempty"`
 	// Skipped is why an optional provider's run ran nothing. A skipped
 	// run never passed: Passed stays false.

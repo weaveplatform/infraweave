@@ -119,7 +119,7 @@ the account and one run space, and writes the tenants' key files.
 Scenarios authenticate with those key files only and create everything
 in the run space, which `{space}` names. The suite's target is
 `deployed`: `TestE2EFeatures` runs its features, which carry
-`@target:deployed @managed-cloud-workers`.
+`@target:deployed @cross-cloud-workers`.
 
 ## Evidence
 

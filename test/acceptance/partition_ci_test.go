@@ -90,7 +90,7 @@ func TestUnitCIPartitionsRunAndCollectEveryRegisteredWorkload(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stress []string
-	for _, partition := range catalog.Partitions().PullRequest {
+	for _, partition := range catalog.Placement().ParallelJobPartitions {
 		if strings.HasPrefix(partition.Name, "terraform") || partition.Name == "runs" || partition.Name == "run-credentials" {
 			stress = append(stress, partition.Name)
 		}

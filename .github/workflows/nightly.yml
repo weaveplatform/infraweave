@@ -126,7 +126,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/bin/infraweave-lab" changed --workflow nightly.yml --job stress \
-            --partitions terraform-plans,terraform-vcs,terraform,run-credentials,runs \
+            --parallel-job-partitions terraform-plans,terraform-vcs,terraform,run-credentials,runs \
             --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The sqltest suites and accept-core on the next PostgreSQL major, its

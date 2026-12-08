@@ -1,4 +1,4 @@
-@managed-cloud-workers @postgres @target:deployed
+@cross-cloud-workers @postgres @target:deployed
 Feature: Managed cloud worker hosting under one application control plane
   A managed cloud suite applies each selected cloud's committed cluster
   and deployment roots under one owner and validates their hosting

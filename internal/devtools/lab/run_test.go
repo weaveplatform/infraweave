@@ -130,7 +130,7 @@ func TestUnitRunOneParallelJobPartitionAsMakeAcceptDoes(t *testing.T) {
 	}
 	test := f.tests[len(f.tests)-1]
 	for _, want := range []string{
-		"INFRAWEAVE_ACCEPT_PARTITION=core", "INFRAWEAVE_ACCEPT_TAGS=@op:viewer", "INFRAWEAVE_ACCEPT_STRESS=" + acceptancerun.DefaultStress,
+		"INFRAWEAVE_ACCEPT_GHERKIN_PLACEMENT=core", "INFRAWEAVE_ACCEPT_TAGS=@op:viewer", "INFRAWEAVE_ACCEPT_STRESS=" + acceptancerun.DefaultStress,
 		"GOFIPS140=certified", "GODEBUG=fips140=only", "PATH=/bin",
 	} {
 		if !slices.Contains(test.Env, want) {
@@ -350,10 +350,10 @@ func TestUnitRunRefusesAParallelJobPartitionForAnUnsplitCapabilityProfile(t *tes
 	repo := repository(t)
 	tl, f := labTools(t, repo)
 	for args, want := range map[string]string{
-		"policy-workflows core":              "capability profile local-machine/policy-workflows is not placed in the parallel job partitions, so --parallel-job-partition is refused",
-		"scim-protocol-compliance core":      "capability profile local-machine/scim-protocol-compliance is not placed in the parallel job partitions",
-		"product-feature-acceptance vcs-lab": `--parallel-job-partition "vcs-lab" is none of the pull request partitions terraform-plans, terraform-vcs`,
-		"product-feature-acceptance nothing": `--parallel-job-partition "nothing" is none of the pull request partitions`,
+		"policy-workflows core":                               "capability profile local-machine/policy-workflows is not placed in the parallel job partitions, so --parallel-job-partition is refused",
+		"scim-protocol-compliance core":                       "capability profile local-machine/scim-protocol-compliance is not placed in the parallel job partitions",
+		"product-feature-acceptance vcs-provider-integration": `--parallel-job-partition "vcs-provider-integration" is none of the pull request partitions terraform-plans, terraform-vcs`,
+		"product-feature-acceptance nothing":                  `--parallel-job-partition "nothing" is none of the pull request partitions`,
 	} {
 		profile, partition, _ := strings.Cut(args, " ")
 		_, errOut, code := runWith(t, tl, "run", "--hosting-environment", "local-machine", "--capability-profile", profile,
@@ -367,7 +367,7 @@ func TestUnitRunRefusesAParallelJobPartitionForAnUnsplitCapabilityProfile(t *tes
 	}
 	if _, errOut, code := runWith(t, tl, "run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance",
 		"--directory", filepath.Join(t.TempDir(), "run")); code != 0 || len(f.tests) != 1 ||
-		!slices.Contains(f.tests[0].Env, acceptancerun.EnvPartition+"=") {
+		!slices.Contains(f.tests[0].Env, acceptancerun.EnvGherkinPlacement+"=") {
 		t.Errorf("every parallel job partition: %d %s, ran %+v", code, errOut, f.tests)
 	}
 }
@@ -452,7 +452,7 @@ func TestUnitTheShippedRegistryProvisionsEveryLocalInfrastructure(t *testing.T) 
 }
 
 func TestUnitTheVCSPlatformRunsEveryProviderTheSuiteTags(t *testing.T) {
-	want := []string{"github", "gitlab", "bitbucket-cloud", "azure-devops", "bitbucket-dc"}
+	want := []string{"github", "gitlab", "bitbucket-cloud", "azure-devops", "bitbucket-data-center"}
 	if got := vcsProviders().Names(); !slices.Equal(got, want) {
 		t.Errorf("providers %v, want %v", got, want)
 	}
@@ -530,7 +530,7 @@ func TestUnitTheSummaryLineSaysHowTheRunEnded(t *testing.T) {
 		err    error
 		want   string
 	}{
-		{journal.Result{Suite: "local-machine/vcs-provider-integration", Provider: "bitbucket-dc", Skipped: "no licence"}, nil, "- **local-machine/vcs-provider-integration on bitbucket-dc skipped**, not passed: no licence"},
+		{journal.Result{Suite: "local-machine/vcs-provider-integration", Provider: "bitbucket-data-center", Skipped: "no licence"}, nil, "- **local-machine/vcs-provider-integration on bitbucket-data-center skipped**, not passed: no licence"},
 		{journal.Result{Suite: "local-machine/product-feature-acceptance", Passed: true}, nil, "- **local-machine/product-feature-acceptance passed**"},
 		{journal.Result{Suite: "local-machine/vcs-provider-integration", Provider: "github", Phases: []journal.Phase{{Name: "source", Passed: true}, {Name: "webhooks"}, {Name: "feedback"}}}, acceptancerun.ErrFailed, "- **local-machine/vcs-provider-integration on github failed**: webhooks, feedback"},
 		{journal.Result{Suite: "local-machine/vcs-provider-integration", Passed: true}, ErrRun, "- **local-machine/vcs-provider-integration failed**"},

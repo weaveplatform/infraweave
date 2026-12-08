@@ -1,4 +1,4 @@
-@policy-push-range @postgres @objectstore @github @gitlab @bitbucket-cloud @bitbucket-dc @azure-devops
+@policy-push-range @postgres @objectstore @github @gitlab @bitbucket-cloud @bitbucket-data-center @azure-devops
 Feature: Push range paths survive missing native commit collections
   Source preparation must retain every touched path in the immutable pushed
   range, including an intermediate edit reverted before the final commit.

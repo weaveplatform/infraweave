@@ -25,7 +25,7 @@ func TestUnitLiveLabScenariosOwnTheSharedIngressSequentially(t *testing.T) {
 		}
 	})
 	t.Run("live lab retains exclusive ingress", func(t *testing.T) {
-		status, collision, output := sharedIngressScenarios(t, featureConcurrency("vcs-lab", 0))
+		status, collision, output := sharedIngressScenarios(t, featureConcurrency("vcs-provider-integration", 0))
 		if status != 0 || collision {
 			t.Fatalf("live lab shared its ingress between active scenarios: status=%d collision=%v\n%s", status, collision, output)
 		}
@@ -106,11 +106,11 @@ func TestUnitKubernetesLabScenariosRunAtMostOnePerNodeCPU(t *testing.T) {
 		cpus      int
 		want      int
 	}{
-		{"kubernetes-lab", 2, 2},
-		{"kubernetes-lab", 16, 10},
-		{"kubernetes-lab", 0, 10},
+		{"kubernetes-worker-execution", 2, 2},
+		{"kubernetes-worker-execution", 16, 10},
+		{"kubernetes-worker-execution", 0, 10},
 		{"core", 2, 10},
-		{"vcs-lab", 2, 1},
+		{"vcs-provider-integration", 2, 1},
 	} {
 		if got := featureConcurrency(c.partition, c.cpus); got != c.want {
 			t.Errorf("featureConcurrency(%q, %d) = %d, want %d", c.partition, c.cpus, got, c.want)
