@@ -96,16 +96,8 @@ func labTools(t *testing.T, repo string) (tools, *fakeGo) {
 
 func runWith(t *testing.T, tl tools, args ...string) (string, string, int) {
 	t.Helper()
-	root := newRoot(tl)
 	var out, errOut bytes.Buffer
-	root.SetArgs(args)
-	root.SetOut(&out)
-	root.SetErr(&errOut)
-	code := 0
-	if err := root.ExecuteContext(context.Background()); err != nil {
-		errOut.WriteString("infraweave-lab: " + err.Error())
-		code = 1
-	}
+	code := execute(context.Background(), newRoot(tl), args, &out, &errOut)
 	return out.String(), errOut.String(), code
 }
 

@@ -1,6 +1,8 @@
 package lab
 
 import (
+	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -8,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/baseline"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
 )
 
@@ -85,5 +88,33 @@ func TestUnitBaselineMergesInTheRepositoryAgainstItsHistory(t *testing.T) {
 	if _, errOut, code := runWith(t, tl, "baseline", "merge", "-o", filepath.Join(t.TempDir(), "out"), "--commit", head, run); code != 1 ||
 		!strings.Contains(errOut, "feature files") {
 		t.Errorf("without feature files: %d %s", code, errOut)
+	}
+}
+
+// A commit main published no baseline for exits 3, which a workflow tells
+// from the 1 of every other failure.
+func TestUnitBaselineFetchExitsApartForACommitWithNoBaselineAndOtherwiseFails(t *testing.T) {
+	commit := strings.Repeat("a", 40)
+	tl := defaultTools()
+	tl.dir = repository(t)
+	for name, want := range map[string]struct {
+		gh   func(context.Context, ...string) ([]byte, error)
+		code int
+		msg  string
+	}{
+		"no artifact": {
+			gh:   func(context.Context, ...string) ([]byte, error) { return []byte(`{"artifacts":[]}`), nil },
+			code: baseline.ExitNoBaseline, msg: "no recorded baseline for commit " + commit,
+		},
+		"an API error": {
+			gh:   func(context.Context, ...string) ([]byte, error) { return nil, errors.New("HTTP 502") },
+			code: 1, msg: "HTTP 502",
+		},
+	} {
+		tl.gh = func(string) selection.GH { return want.gh }
+		_, errOut, code := runWith(t, tl, "baseline", "fetch", "-o", filepath.Join(t.TempDir(), "base"), commit)
+		if code != want.code || !strings.Contains(errOut, want.msg) {
+			t.Errorf("%s: exit %d, %q; want exit %d naming %q", name, code, errOut, want.code, want.msg)
+		}
 	}
 }

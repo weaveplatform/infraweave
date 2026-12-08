@@ -402,7 +402,6 @@ func TestUnitFetchDownloadsTheCommitsBaseline(t *testing.T) {
 		t.Errorf("the native profile = %q, %v", raw, err)
 	}
 	for name, gh := range map[string]selection.GH{
-		"no artifact":       artifactGH(first, zipped),
 		"another commit's":  artifactGH(first, archive(t, map[string]string{baseline.File: strings.ReplaceAll(index, landed, second)})),
 		"an escaping name":  artifactGH(landed, archive(t, map[string]string{"../x": ""})),
 		"not a zip":         artifactGH(landed, []byte("zip")),
@@ -659,5 +658,17 @@ func TestUnitASuiteKeepsItsEarlierPartsWhileTheyCoverWhatTheNewerLack(t *testing
 		`"native@`+first+`": {"kind": "profile", "commit": "`+first+`"}}}`)
 	if _, err := baseline.Load(dir); !errors.Is(err, baseline.ErrBaseline) {
 		t.Errorf("a part of no suite: %v", err)
+	}
+}
+
+func TestUnitFetchReportsACommitWithoutABaselineApartFromAFailure(t *testing.T) {
+	err := baseline.Fetch(t.Context(), artifactGH(first, nil), landed, filepath.Join(t.TempDir(), "base"))
+	if !errors.Is(err, baseline.ErrNoBaseline) || errors.Is(err, baseline.ErrBaseline) || !strings.Contains(err.Error(), landed) {
+		t.Errorf("fetch of a commit with no artifact = %v; want ErrNoBaseline naming %s", err, landed)
+	}
+	failing := func(context.Context, ...string) ([]byte, error) { return nil, errors.New("HTTP 502") }
+	err = baseline.Fetch(t.Context(), failing, landed, filepath.Join(t.TempDir(), "base"))
+	if errors.Is(err, baseline.ErrNoBaseline) || !errors.Is(err, baseline.ErrBaseline) {
+		t.Errorf("fetch with an API error = %v; want ErrBaseline, not ErrNoBaseline", err)
 	}
 }
