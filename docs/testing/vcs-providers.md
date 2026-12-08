@@ -148,3 +148,10 @@ thirty seconds apart.
 Free GitHub-hosted runners, and the test organization, workspace and
 project the maintainer provides once on each provider. The environment's
 branch rule is the only approval.
+
+## Owning tickets
+
+- #1308 (STABILISE-04): the coverage job skips its merge with a notice
+  when `main`'s head has no coverage baseline.
+- #1312 (STABILISE-06): the `vcs-lab bitbucket-cloud` job applies and
+  removes its repositories reliably.
