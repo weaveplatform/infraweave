@@ -33,7 +33,8 @@ var errScope = errors.New("cloud: a phase's scope is read or write")
 // name, for the integration's duration in its region, with the session
 // tags when it tags its sessions, beside the variables of the Azure
 // attachment that serves the side and the exchange its worker makes, as
-// azurePhase answers them. An
+// azurePhase answers them, and the Google Cloud integration's token on
+// either side, as gcpPhase answers it. An
 // integration the server assumes is
 // assumed now, once per handover, and its credentials are answered as
 // the four computed AWS variables, each a secret, and kept nowhere. An
@@ -67,6 +68,11 @@ func (s *Service) ForPhase(ctx context.Context, r cloudapi.PhaseRequest) (clouda
 	if err != nil {
 		return cloudapi.Phase{}, err
 	}
+	gcpVars, err := s.gcpPhase(ctx, r.Account, st)
+	if err != nil {
+		return cloudapi.Phase{}, err
+	}
+	azure = append(azure, gcpVars...)
 	attached, err := s.Effective(ctx, r.Account, st, labels[st.ID], tree)
 	if err != nil {
 		return cloudapi.Phase{}, err
@@ -164,8 +170,9 @@ func assumeFailed(i Integration, err error) error {
 // CredentialVariables are the computed variables the runs of each of
 // stacks receive their cloud credentials in, keyed by stack ID and sorted:
 // the AWS variables for a stack an AWS attachment serves, stored or
-// computed, on either side, and the Azure ones azureVariables names; a
-// stack none serves is absent.
+// computed, on either side, the Azure ones azureVariables names, and the
+// Google Cloud one for a stack whose integration the server mints tokens
+// for; a stack none serves is absent.
 func (s *Service) CredentialVariables(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID][]string, error) {
 	attached, err := s.Attached(ctx, acct, stacks)
 	if err != nil {
@@ -178,8 +185,13 @@ func (s *Service) CredentialVariables(ctx context.Context, acct kernel.AccountID
 	for id, as := range attached {
 		if len(as) > 0 {
 			out[id] = append(out[id], cloudapi.AWSVariables()...)
-			slices.Sort(out[id])
 		}
+	}
+	if err := s.gcpVariables(ctx, acct, stacks, out); err != nil {
+		return nil, err
+	}
+	for id := range out {
+		slices.Sort(out[id])
 	}
 	return out, nil
 }

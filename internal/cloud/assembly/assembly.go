@@ -18,6 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/aws"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/azure"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/internal/gcp"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/hostidentity"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/http"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/pg"
@@ -54,12 +55,16 @@ const (
 const Feature = "cloud-integrations"
 
 // Settings are the cloud domain's: cloud.aws, where the server reaches
-// AWS STS, and cloud.azure, the operator's Entra application that creates
-// each Azure integration's application. Without cloud.azure the
-// installation serves no Azure integration.
+// AWS STS, cloud.azure, the operator's Entra application that creates
+// each Azure integration's application, and cloud.gcp, the installation's
+// Google Cloud project that each stack's Google Cloud integration's
+// service account is created in. Without cloud.azure the installation
+// serves no Azure integration, and without cloud.gcp.project no
+// Google Cloud integration.
 type Settings struct {
 	AWS   aws.Settings   `mapstructure:"aws"`
 	Azure azure.Settings `mapstructure:"azure"`
+	GCP   gcp.Settings   `mapstructure:"gcp"`
 }
 
 // ErrConfig reports a cloud setting the server could not start with.
@@ -67,10 +72,11 @@ var ErrConfig = errors.New("invalid cloud configuration")
 
 // Validate refuses a cloud.aws the server's identity cannot reach STS
 // with, such as an sts_endpoint that is not an absolute http or https
-// URL or an identity it does not know, and a cloud.azure the operator's
-// application cannot be reached with.
+// URL or an identity it does not know, a cloud.azure the operator's
+// application cannot be reached with, and a cloud.gcp the installation's
+// Google Cloud identity cannot act with.
 func (s Settings) Validate() error {
-	if err := errors.Join(s.AWS.Validate(), s.Azure.Validate(os.Getenv)); err != nil {
+	if err := errors.Join(s.AWS.Validate(), s.Azure.Validate(os.Getenv), s.GCP.Validate()); err != nil {
 		return fmt.Errorf("%w: %w", ErrConfig, err)
 	}
 	return nil
@@ -86,7 +92,8 @@ func (s Settings) Validate() error {
 // switches with the
 // organization each account belongs to, its settings, the meter the
 // maintenance's alarm is counted on, otel's global one when nil, and,
-// for a test, the STS client's options and the Graph client's.
+// for a test, the STS client's options, the Graph client's and the Google Cloud
+// client's.
 type Deps struct {
 	DB           pg.DB
 	Keys         pg.Sealer
@@ -102,6 +109,7 @@ type Deps struct {
 	Settings     Settings
 	STS          []func(*sts.Options)
 	Graph        azure.Options
+	GCP          gcp.Options
 	Meter        metric.Meter
 	Now          func() time.Time
 }
@@ -112,10 +120,13 @@ type Domain struct {
 	store   *pg.Store
 	api     http.Server
 	failing metric.Int64Counter
+	// host is the Google Cloud client whose default identity Ready asks.
+	host *gcp.Client
 }
 
-// New constructs the domain on d. It fails only when the meter refuses
-// the maintenance's instrument.
+// New constructs the domain on d. It fails when the meter refuses the
+// maintenance's instrument, and when cloud.gcp's settings build no
+// Google Cloud client.
 func New(d Deps) (*Domain, error) {
 	store := pg.New(d.DB)
 	var apps core.Applications
@@ -129,8 +140,21 @@ func New(d Deps) (*Domain, error) {
 		}
 		apps = azure.Applications{C: azure.New(d.Settings.Azure, graph)}
 	}
+	client, err := serviceAccounts(d)
+	if err != nil {
+		return nil, err
+	}
+	var sas core.ServiceAccounts
+	var host *gcp.Client
+	if client != nil {
+		sas = client
+		if d.Settings.GCP.Identity == "" || d.Settings.GCP.Identity == gcp.IdentityDefault {
+			host = client
+		}
+	}
 	svc := core.New(core.Deps{
-		Store: store, Azure: pg.NewAzure(d.DB, d.Keys), Applications: apps, Trusts: d.Trusts, Pools: d.Pools, DB: d.DB,
+		Store: store, Azure: pg.NewAzure(d.DB, d.Keys), GCP: store, ServiceAccounts: sas,
+		Applications: apps, Trusts: d.Trusts, Pools: d.Pools, DB: d.DB,
 		Spaces: d.Spaces, Accounts: d.Accounts, Stacks: d.Stacks, Authz: d.Authz,
 		Roles:   roles{aws.New(d.Settings.AWS, d.STS...)},
 		Enabled: enabled(d.Features, d.Organization), Now: d.Now,
@@ -145,7 +169,40 @@ func New(d Deps) (*Domain, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cloud: %s: %w", FailingMetric, err)
 	}
-	return &Domain{svc: svc, store: store, api: http.New(svc, d.Spaces, d.Stacks), failing: failing}, nil
+	return &Domain{svc: svc, store: store, api: http.New(svc, d.Spaces, d.Stacks), failing: failing, host: host}, nil
+}
+
+// serviceAccounts is the installation's Google Cloud identity in cloud.gcp's
+// project, nil without one.
+func serviceAccounts(d Deps) (*gcp.Client, error) {
+	if !d.Settings.GCP.Configured() {
+		return nil, nil //nolint:nilnil // no project has no service accounts
+	}
+	o := d.GCP
+	if o.AWS == nil {
+		o.AWS = hostidentity.NewAWS(d.Settings.AWS.STSEndpoint, d.STS...)
+	}
+	c, err := gcp.New(d.Settings.GCP, o)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrConfig, err)
+	}
+	return c, nil
+}
+
+// Ready asks the host for its Google Cloud token when cloud.gcp names a
+// project with the default identity, so the server stops before it
+// serves, naming the setting, on a host with no Google Cloud identity
+// rather than failing each stack's runs later.
+func (d *Domain) Ready(ctx context.Context) error {
+	if d.host == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, gcp.DefaultTimeout)
+	defer cancel()
+	if err := d.host.Ready(ctx); err != nil {
+		return fmt.Errorf("%w: %w", ErrConfig, err)
+	}
+	return nil
 }
 
 // SealedColumns are the cloud stream's sealed columns, which
@@ -270,16 +327,19 @@ const PurgeBatch = 500
 
 // Purge deletes the deleted account acct's integrations and attachments,
 // PurgeBatch rows at a time, the Azure ones with their Entra
-// applications. internal/app runs it for each accessapi.Deleted; a purge
-// stopped part way keeps what it deleted, and running it again finishes.
+// applications and the Google Cloud ones with their service accounts.
+// internal/app runs it for each accessapi.Deleted; a purge stopped part
+// way keeps what it deleted, and running it again finishes.
 func (d *Domain) Purge(ctx context.Context, acct kernel.AccountID) error {
-	for {
-		done, err := d.svc.PurgeAzure(ctx, acct, PurgeBatch)
-		if err != nil {
-			return err //nolint:wrapcheck // the service names the purge
-		}
-		if done {
-			break
+	for _, purge := range []func(context.Context, kernel.AccountID, int) (bool, error){d.svc.PurgeAzure, d.svc.PurgeGCP} {
+		for {
+			done, err := purge(ctx, acct, PurgeBatch)
+			if err != nil {
+				return err //nolint:wrapcheck // the service names the purge
+			}
+			if done {
+				break
+			}
 		}
 	}
 	for {

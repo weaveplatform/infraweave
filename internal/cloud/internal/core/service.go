@@ -24,21 +24,27 @@ import (
 // and Applications is the installation's Graph client, nil without
 // cloud.azure. Trusts renders the claims of the runs' OIDC federation
 // tokens a federated credential trusts, and Pools reads the identities
-// worker pools declare, which a worker identity integration trusts.
+// worker pools declare, which a worker identity integration trusts. GCP
+// stores Google Cloud integrations, and ServiceAccounts is the
+// installation's Google Cloud identity in its project, nil without
+// cloud.gcp.project; a service without GCP holds no Google Cloud
+// integration.
 type Deps struct {
-	Store        Store
-	Azure        AzureStore
-	Applications Applications
-	Trusts       accessapi.FederationTrusts
-	Pools        workersapi.PoolIdentities
-	DB           tx.Beginner
-	Spaces       accessapi.Spaces
-	Accounts     accessapi.Accounts
-	Stacks       stacksapi.Stacks
-	Authz        accessapi.Authorizer
-	Roles        Roles
-	Enabled      func(ctx context.Context, acct kernel.AccountID) (bool, error)
-	Now          func() time.Time
+	Store           Store
+	Azure           AzureStore
+	GCP             GCPStore
+	ServiceAccounts ServiceAccounts
+	Applications    Applications
+	Trusts          accessapi.FederationTrusts
+	Pools           workersapi.PoolIdentities
+	DB              tx.Beginner
+	Spaces          accessapi.Spaces
+	Accounts        accessapi.Accounts
+	Stacks          stacksapi.Stacks
+	Authz           accessapi.Authorizer
+	Roles           Roles
+	Enabled         func(ctx context.Context, acct kernel.AccountID) (bool, error)
+	Now             func() time.Time
 }
 
 // Service is the cloud domain's logic. Every write runs in one
@@ -47,6 +53,8 @@ type Deps struct {
 type Service struct {
 	store    Store
 	azure    AzureStore
+	gcpStore GCPStore
+	sas      ServiceAccounts
 	apps     Applications
 	trusts   accessapi.FederationTrusts
 	pools    workersapi.PoolIdentities
@@ -58,6 +66,9 @@ type Service struct {
 	roles    Roles
 	enabled  func(ctx context.Context, acct kernel.AccountID) (bool, error)
 	now      func() time.Time
+	// wait waits between the tries of a token Google Cloud has not yet
+	// replicated the account of.
+	wait func(ctx context.Context, d time.Duration) error
 }
 
 // New returns the service over d.
@@ -66,10 +77,13 @@ func New(d Deps) *Service {
 	if now == nil {
 		now = time.Now
 	}
+	if d.GCP == nil {
+		d.GCP = noGCP{}
+	}
 	return &Service{
-		store: d.Store, azure: d.Azure, apps: d.Applications, trusts: d.Trusts, pools: d.Pools, db: d.DB, spaces: d.Spaces,
+		store: d.Store, azure: d.Azure, gcpStore: d.GCP, sas: d.ServiceAccounts, apps: d.Applications, trusts: d.Trusts, pools: d.Pools, db: d.DB, spaces: d.Spaces,
 		accounts: d.Accounts, stacks: d.Stacks,
-		authz: d.Authz, roles: d.Roles, enabled: d.Enabled, now: now,
+		authz: d.Authz, roles: d.Roles, enabled: d.Enabled, now: now, wait: sleep,
 	}
 }
 

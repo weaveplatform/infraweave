@@ -15,7 +15,10 @@
 // for secrets.reseal; Rotate opens the current one and reseals it as the
 // previous, since the column's name is part of the associated data, and
 // Maintainable finds the integrations of every account that maintenance
-// is due for.
+// is due for. Store implements core.GCPStore over gcp_integrations too,
+// one row per stack with a Google Cloud integration, keyed by the stack,
+// with its service account's email and unique ID and its token scopes;
+// no column holds a token.
 // Stream is the cloud migration stream, Held the
 // columns that hold other domains' rows for the nightly orphan count, and
 // Purge deletes a deleted account's rows in batches. Audit records an

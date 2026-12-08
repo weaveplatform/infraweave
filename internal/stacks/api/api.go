@@ -527,14 +527,25 @@ type StackAwsAttachments interface {
 // which is constructed after stacks and implements it: the computed
 // environment variables each of the account's stacks' runs receive their
 // cloud credentials in, by name, keyed by stack ID, with a stack no cloud
-// integration serves absent. The stack's runtimeConfig lists each as a
-// computed element unless a stored variable of its name replaces it. The
-// stacks domain declares it, so the back edge internal/app binds after
+// integration serves absent, and each stack's Google Cloud integration,
+// with a stack that has none absent. The stack's runtimeConfig lists each
+// variable as a computed element unless a stored variable of its name
+// replaces it, and its integrations answer the Google Cloud integration.
+// The stacks domain declares it, so the back edge internal/app binds after
 // construction adds no import.
 //
 // ref: decision 0004
 type StackCredentials interface {
 	CredentialVariables(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID][]string, error)
+	GCPIntegrations(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]GCPIntegration, error)
+}
+
+// GCPIntegration is a stack's Google Cloud integration as its view shows
+// it: the service account the installation created for the stack and the
+// scopes of each run's token for it.
+type GCPIntegration struct {
+	ServiceAccountEmail string
+	TokenScopes         []string
 }
 
 // StackStatus is what the stack view reads of the runs domain, which is

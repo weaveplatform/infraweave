@@ -221,13 +221,17 @@ func (g StackGuard) LostOnMove(ctx context.Context, m stacksapi.StackMove) ([]st
 	return lost, err
 }
 
-// Deleting deletes the stack's AWS and Azure attachments and its legacy
-// AWS integration, which mean nothing without it.
+// Deleting deletes the stack's AWS and Azure attachments, its legacy AWS
+// integration and its Google Cloud integration with the service account
+// the installation created for it, which mean nothing without it.
 func (g StackGuard) Deleting(ctx context.Context, st stacksapi.Stack) error {
 	if err := g.s.store.DeleteStack(ctx, st.Account, st.ID); err != nil {
 		return err //nolint:wrapcheck // the store names the write
 	}
-	return g.s.azure.DeleteStack(ctx, st.Account, st.ID) //nolint:wrapcheck // as above
+	if err := g.s.azure.DeleteStack(ctx, st.Account, st.ID); err != nil {
+		return err //nolint:wrapcheck // as above
+	}
+	return g.s.deleteStackGCP(ctx, st)
 }
 
 // integrationMove refuses moving i to space when a stack i is stored as

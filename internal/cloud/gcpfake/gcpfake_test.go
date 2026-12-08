@@ -36,7 +36,7 @@ func setup(t *testing.T, condition string) *fixture {
 	t.Helper()
 	is := federationtest.NewIssuer()
 	t.Cleanup(is.Close)
-	f := gcpfake.New()
+	f := gcpfake.New(gcpfake.Options{})
 	f.SetIssuerClient(&http.Client{Timeout: 10 * time.Second})
 	err := f.AddProvider(gcpfake.Provider{
 		Name: providerName,
@@ -285,7 +285,7 @@ func TestUnitClock(t *testing.T) {
 }
 
 func TestUnitUndiscoverableIssuer(t *testing.T) {
-	f := gcpfake.New()
+	f := gcpfake.New(gcpfake.Options{})
 	if err := f.AddProvider(gcpfake.Provider{
 		Name: providerName, AttributeMapping: map[string]string{"google.subject": "assertion.sub"},
 		OIDC: gcpfake.OIDC{IssuerURI: "http://127.0.0.1:1", AllowedAudiences: []string{"a"}},
@@ -302,7 +302,7 @@ func TestUnitUndiscoverableIssuer(t *testing.T) {
 }
 
 func TestUnitProviderRefused(t *testing.T) {
-	f := gcpfake.New()
+	f := gcpfake.New(gcpfake.Options{})
 	sub := map[string]string{"google.subject": "assertion.sub"}
 	for _, p := range []gcpfake.Provider{
 		{Name: "projects/1/providers/x", AttributeMapping: sub},

@@ -1422,6 +1422,14 @@ func (UnimplementedStrict) StackEntity(context.Context, StackEntityRequestObject
 	return nil, &problem.NotImplementedError{OperationID: "stackEntity", Route: "GET /stacks/{stackId}/entity"}
 }
 
+func (UnimplementedStrict) StackIntegrationGcpDelete(context.Context, StackIntegrationGcpDeleteRequestObject) (StackIntegrationGcpDeleteResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "stackIntegrationGcpDelete", Route: "DELETE /stacks/{stackId}/gcp-service-account"}
+}
+
+func (UnimplementedStrict) StackIntegrationGcpCreate(context.Context, StackIntegrationGcpCreateRequestObject) (StackIntegrationGcpCreateResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "stackIntegrationGcpCreate", Route: "PUT /stacks/{stackId}/gcp-service-account"}
+}
+
 func (UnimplementedStrict) UploadLocalWorkspace(context.Context, UploadLocalWorkspaceRequestObject) (UploadLocalWorkspaceResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "uploadLocalWorkspace", Route: "POST /stacks/{stackId}/local-workspace-uploads"}
 }

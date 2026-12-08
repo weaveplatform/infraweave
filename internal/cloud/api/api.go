@@ -125,6 +125,17 @@ func AWSVariables() []string {
 	return []string{AWSAccessKeyID, AWSSecretAccessKey, AWSSecurityToken, AWSSessionToken}
 }
 
+// GCPAccessToken is the computed environment variable a phase
+// receives the access token of its stack's Google Cloud integration's
+// service account in, which Google's Terraform provider reads.
+//
+// ref: report 12 § "5. GCP service-account integration (deprecated)"
+const GCPAccessToken = "GOOGLE_OAUTH_ACCESS_TOKEN" //nolint:gosec // an environment variable's name, not a credential
+
+// GCPVariables are the computed Google Cloud credential variables, by
+// name.
+func GCPVariables() []string { return []string{GCPAccessToken} }
+
 // The computed environment variables a phase receives an Azure
 // integration's credentials in, as the azurerm provider and the Azure CLI
 // read them. ARMClientSecret is a client secret integration's; ARMUseOIDC

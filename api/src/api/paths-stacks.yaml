@@ -5761,6 +5761,35 @@ components:
         - generateCredentialsInWorker
       type: object
       x-graphql-type: StackIntegrationAws
+    StackIntegrationGcp:
+      description: |-
+        Google Cloud integration - with that set up, a Stack gets its dedicated
+        Google Cloud service account and each run and task receives a temporary
+        access token for it.
+      properties:
+        activated:
+          description: |-
+            Is this integration activated. If not, serviceAccountEmail is null and
+            tokenScopes is empty.
+          type: boolean
+        serviceAccountEmail:
+          description: |-
+            Email of the Google Cloud service account created for this stack. Runs
+            and tasks receive a temporary access token for this account.
+          nullable: true
+          type: string
+        tokenScopes:
+          description: |-
+            The scopes of each run's access token for the service account. It is
+            empty when the integration is not activated.
+          items:
+            type: string
+          type: array
+      required:
+        - activated
+        - tokenScopes
+      type: object
+      x-graphql-type: StackIntegrationGcp
     StackIntegrationSlack:
       description: |-
         Slack integration - with that set up, a Stack or Module can send notifications
@@ -5800,6 +5829,8 @@ components:
           type: array
         driftDetection:
           $ref: '#/components/schemas/DriftDetectionIntegration'
+        gcp:
+          $ref: '#/components/schemas/StackIntegrationGcp'
         slack:
           $ref: '#/components/schemas/StackIntegrationSlack'
         webhooks:
@@ -5811,11 +5842,11 @@ components:
         - aws
         - awsV2
         - azure
+        - gcp
         - slack
         - webhooks
       type: object
       x-graphql-omitted:
-        gcp: superseded by SUP-10; use OIDC
         webhook: takes arguments; not reachable from an item route
       x-graphql-type: StackIntegrations
     StackLockRequest:
