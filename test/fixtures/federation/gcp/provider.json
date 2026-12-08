@@ -1,7 +1,7 @@
 {
   "name": "projects/123456789012/locations/global/workloadIdentityPools/infraweave/providers/acme",
   "displayName": "infraweave acme",
-  "description": "Trusts the OIDC federation tokens of the acme account's runs in the legacy space and the spaces below it. google.subject maps the token's sub, which Google limits to 127 bytes: a subject template whose rendered sub can exceed that, such as {spacePath} of a deep space, fails the exchange, so a long path is mapped to an attribute instead.",
+  "description": "Trusts the OIDC federation tokens of the acme account's runs in the legacy space and the spaces below it. google.subject maps the token's sub, which Google Cloud limits to 127 bytes: a subject template whose rendered sub can exceed that, such as {spacePath} of a deep space, fails the exchange, so a long path is mapped to an attribute instead.",
   "attributeMapping": {
     "google.subject": "assertion.sub",
     "attribute.spacePath": "assertion.spacePath",

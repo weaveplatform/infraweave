@@ -78,9 +78,9 @@ Feature: A private worker pool declares the platform identity of its workers
     Then it answers a 422 problem "validation-failed"
     And the problem refuses the field "/identity/issuer" as "format"
     And the problem refuses the field "/identity/subject" as "format"
-    Given token "h" sends "POST /api/v1/worker-pools" with '{"name":"Google","certificateSigningRequest":"{csr}"}' through A
+    Given token "h" sends "POST /api/v1/worker-pools" with '{"name":"GCP","certificateSigningRequest":"{csr}"}' through A
     And the answer's id names "pool"
-    When token "h" sends "PUT /api/v1/worker-pools/{pool}" with '{"name":"Google","identity":{"provider":"GCP_SERVICE_ACCOUNT","issuer":"https://accounts.google.com","subject":"sa@project.iam.gserviceaccount.com"}}' through B
+    When token "h" sends "PUT /api/v1/worker-pools/{pool}" with '{"name":"GCP","identity":{"provider":"GCP_SERVICE_ACCOUNT","issuer":"https://accounts.google.com","subject":"sa@project.iam.gserviceaccount.com"}}' through B
     Then it answers a 422 problem "validation-failed"
     And the problem refuses the field "/identity/subject" as "format"
     When token "h" sends "PATCH /api/v1/worker-pools/{pool}" with '{"identity":{"provider":"GCP_SERVICE_ACCOUNT","issuer":"https://accounts.google.com"}}' through A

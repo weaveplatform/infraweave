@@ -25,11 +25,11 @@
 // api-version 2019-08-01 and a
 // resource, and X-IDENTITY-HEADER as the header the fake was given,
 // answering 401 without it and the token as JSON; and GET
-// /google/.well-known/openid-configuration and /google/jwks, and GET
+// /gcp/.well-known/openid-configuration and /gcp/jwks, and GET
 // /computeMetadata/v1/instance/service-accounts/default/identity with an
 // audience and Metadata-Flavor: Google, answering 403 without the header
 // and the token as text. Azure's issuer is the fake's URL followed by
-// /azure/{AzureTenant}/v2.0, and Google's by /google.
+// /azure/{AzureTenant}/v2.0, and Google's by /gcp.
 //
 // # Dependencies
 //

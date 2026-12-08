@@ -132,7 +132,7 @@ type Fake struct {
 	nextN      int
 	roleFaults map[string]Fault
 	providers  map[string]OIDCProvider
-	google     string
+	gcp        string
 	web        map[string][]statement
 	verifier   *federationtest.Verifier
 	// outbound is each account's outbound issuer once its federation is

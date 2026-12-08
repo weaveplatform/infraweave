@@ -42,11 +42,11 @@ var ErrProvider = errors.New("the worker has no source of its identity's token f
 var ErrEmpty = errors.New("the worker's identity answered an empty token")
 
 // New answers Azure, which calls its platform through client, the azcore
-// default when nil; Google, through the metadata package's own client,
+// default when nil; Google Cloud, through the metadata package's own client,
 // which reaches the metadata server directly, past any proxy the
 // environment names; and AWS, through the AWS SDK's own client.
 func New(client *http.Client) Sources {
-	return Sources{AzureManaged: NewAzure(client), GCPServiceAccount: NewGoogle(nil), AWSRole: NewAWS()}
+	return Sources{AzureManaged: NewAzure(client), GCPServiceAccount: NewGCP(nil), AWSRole: NewAWS()}
 }
 
 // Token answers a token of p's source for audience.
@@ -138,22 +138,22 @@ func (a *Azure) credential() (azcore.TokenCredential, error) {
 	return cred, nil
 }
 
-// Google is the service account of the worker's Google Cloud host, as
+// GCP is the service account of the worker's Google Cloud host, as
 // its metadata server answers it.
-type Google struct {
+type GCP struct {
 	md *metadata.Client
 }
 
-// NewGoogle answers the Google source, which reads the metadata server
+// NewGCP answers the GCP source, which reads the metadata server
 // through client, the metadata package's default when nil.
-func NewGoogle(client *http.Client) *Google {
-	return &Google{md: metadata.NewClient(client)}
+func NewGCP(client *http.Client) *GCP {
+	return &GCP{md: metadata.NewClient(client)}
 }
 
 // Token asks the metadata server for an ID token of the default service
 // account whose aud is audience, in the full format, which names the
 // account's unique ID as sub.
-func (g *Google) Token(ctx context.Context, audience string) (string, error) {
+func (g *GCP) Token(ctx context.Context, audience string) (string, error) {
 	q := url.Values{"audience": {audience}, "format": {"full"}}
 	tok, err := g.md.GetWithContext(ctx, "instance/service-accounts/default/identity?"+q.Encode())
 	if err != nil {

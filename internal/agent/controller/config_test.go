@@ -140,7 +140,7 @@ func TestUnitControllerConfigurationRequiresBoundedScopeAndLeadership(t *testing
 		{"invalid admin address", func(c *controller.Settings) { c.AdminListen = "invalid" }},
 		{"invalid admin port", func(c *controller.Settings) { c.AdminListen = ":70000" }},
 		{"invalid log level", func(c *controller.Settings) { c.Log.Level = "all" }},
-		{"Google identity without a role", func(c *controller.Settings) { c.Cloud.AWS.Identity = "gcp" }},
+		{"Google Cloud identity without a role", func(c *controller.Settings) { c.Cloud.AWS.Identity = "gcp" }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			c := configuredSettings()

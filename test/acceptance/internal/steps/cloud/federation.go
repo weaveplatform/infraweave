@@ -56,20 +56,20 @@ func (f *federationSteps) register(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^the cloud token services verify federation tokens against the issuer through ([AB])$`, f.serve)
 	sc.Step(`^AWS IAM holds the OIDC provider of the fixture "([^"]+)" in the account "(\d{12})"$`, f.awsProvider)
 	sc.Step(`^the AWS role "([^"]+)" trusts web identities as the fixture "([^"]+)" says$`, f.awsRole)
-	sc.Step(`^Google holds the workload identity provider of the fixture "([^"]+)"$`, f.gcpProvider)
+	sc.Step(`^Google Cloud holds the workload identity provider of the fixture "([^"]+)"$`, f.gcpProvider)
 	sc.Step(`^Google's service account "([^"]+)" has the IAM policy of the fixture "([^"]+)"$`, f.gcpAccount)
 	sc.Step(`^Entra ID's application "([^"]+)" of the tenant "([^"]+)" holds the federated credentials of the fixture "([^"]+)"$`,
 		f.entraCredentials)
 	sc.Step(`^the cloud token services' clocks run "([^"]+)" ahead$`, f.clocks)
 	sc.Step(`^token "(\w+)" creates the context "([^"]+)" in the space "([^"]+)", attached to the stack "([^"]+)", `+
 		`through ([AB]), mounting the fixtures "([^"]*)" and setting:$`, f.context)
-	sc.Step(`^the (AWS|Google|Entra) token service exchanged the run "(\w+)"'s verified federation token `+
+	sc.Step(`^the (AWS|Google Cloud|Entra) token service exchanged the run "(\w+)"'s verified federation token `+
 		`with the subject "([^"]+)"$`, f.exchanged)
-	sc.Step(`^the (AWS|Google|Entra) token service refused the run "(\w+)"'s federation token, answering "([^"]+)"$`,
+	sc.Step(`^the (AWS|Google Cloud|Entra) token service refused the run "(\w+)"'s federation token, answering "([^"]+)"$`,
 		f.refused)
 	sc.Step(`^the AWS token service read the session tags "([^"]*)", passing on "([^"]*)", in the run "(\w+)"'s tokens$`,
 		f.tagged)
-	sc.Step(`^Google issued the run "(\w+)" an access token of the service account "([^"]+)"$`, f.impersonated)
+	sc.Step(`^Google Cloud issued the run "(\w+)" an access token of the service account "([^"]+)"$`, f.impersonated)
 	sc.Step(`^Entra ID matched the run "(\w+)"'s verified federation tokens to the federated credentials "([^"]*)"$`,
 		f.matched)
 }
@@ -307,7 +307,7 @@ func (f *federationSteps) exchanges(cloud, run string) ([]exchange, error) {
 				})
 			}
 		}
-	case "Google":
+	case "Google Cloud":
 		for _, c := range f.gcp.Calls() {
 			if c.Action == "token" && c.Claims.String("runId") == id {
 				out = append(out, exchange{
@@ -415,7 +415,7 @@ func (f *federationSteps) impersonated(run, email string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("%w: Google issued %s no access token of %s", harness.ErrStep, run, email)
+	return fmt.Errorf("%w: Google Cloud issued %s no access token of %s", harness.ErrStep, run, email)
 }
 
 // matched checks the federated credentials Entra ID matched the run's

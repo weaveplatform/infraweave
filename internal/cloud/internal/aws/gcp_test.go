@@ -33,11 +33,11 @@ func trust(sa string) []byte {
 		`","accounts.google.com:oaud":"sts.amazonaws.com"}}}]}`)
 }
 
-// google serves the server's host, whose service account is sa, and an
+// gcp serves the server's host, whose service account is sa, and an
 // STS that knows Google's tokens by its issuer, with the installation's
 // role trusting serverSA and the customer's role trusting the
 // installation's role. The SDK's chain finds no key.
-func google(t *testing.T, sa string) (*awsfake.Fake, *identityfake.Fake, *aws.Client) {
+func gcp(t *testing.T, sa string) (*awsfake.Fake, *identityfake.Fake, *aws.Client) {
 	t.Helper()
 	environment(t, false)
 	host := identityfake.New("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "header", sa)
@@ -50,7 +50,7 @@ func google(t *testing.T, sa string) (*awsfake.Fake, *identityfake.Fake, *aws.Cl
 	t.Setenv("GCE_METADATA_HOST", u.Host)
 	f := awsfake.New()
 	f.SetIssuerClient(&http.Client{Timeout: 10 * time.Second})
-	f.SetGoogleIssuer(host.Issuer(identityfake.Google))
+	f.SetGCPIssuer(host.Issuer(identityfake.GCP))
 	if err := f.TrustWebIdentity(platformRole, trust(serverSA)); err != nil {
 		t.Fatal(err)
 	}
@@ -60,8 +60,8 @@ func google(t *testing.T, sa string) (*awsfake.Fake, *identityfake.Fake, *aws.Cl
 	return f, host, aws.New(aws.Settings{STSEndpoint: srv.URL, Identity: aws.IdentityGCP, RoleARN: platformRole}, once)
 }
 
-func TestUnitGoogleIdentity(t *testing.T) {
-	f, host, c := google(t, serverSA)
+func TestUnitGCPIdentity(t *testing.T) {
+	f, host, c := gcp(t, serverSA)
 	account, err := c.CallerAccount(t.Context())
 	if err != nil || account != "333333333333" {
 		t.Fatalf("CallerAccount = %q, %v", account, err)
@@ -94,8 +94,8 @@ func TestUnitGoogleIdentity(t *testing.T) {
 	}
 }
 
-func TestUnitGoogleIdentityRefused(t *testing.T) {
-	f, host, c := google(t, otherSA)
+func TestUnitGCPIdentityRefused(t *testing.T) {
+	f, host, c := gcp(t, otherSA)
 	_, err := c.CallerAccount(t.Context())
 	var refused *aws.IdentityRefused
 	if !errors.As(err, &refused) || refused.Code != "AccessDenied" || refused.Role != platformRole {
@@ -113,7 +113,7 @@ func TestUnitGoogleIdentityRefused(t *testing.T) {
 		}
 	}
 	// No token at all is a refusal without STS's code.
-	host.FailNext(identityfake.Google, 1<<20)
+	host.FailNext(identityfake.GCP, 1<<20)
 	_, err = aws.New(aws.Settings{STSEndpoint: "http://127.0.0.1:1", Identity: aws.IdentityGCP, RoleARN: platformRole}, once).
 		AssumeRole(t.Context(), input())
 	if !errors.As(err, &refused) || refused.Code != "" || !strings.Contains(err.Error(), "metadata server") {

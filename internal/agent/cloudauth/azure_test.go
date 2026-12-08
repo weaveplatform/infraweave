@@ -129,13 +129,13 @@ func exchange(provider wire.RunSpecAzureExchangeIdentityProvider) wire.RunSpecAz
 
 func TestUnitAzureExchange(t *testing.T) {
 	h, _ := sharedHost()
-	f := newAzureFixture(t, trusts(h, identityfake.Azure), trusts(h, identityfake.Google))
+	f := newAzureFixture(t, trusts(h, identityfake.Azure), trusts(h, identityfake.GCP))
 	for _, c := range []struct {
 		provider wire.RunSpecAzureExchangeIdentityProvider
 		platform string
 	}{
 		{wire.AZUREMANAGEDIDENTITY, identityfake.Azure},
-		{wire.GCPSERVICEACCOUNT, identityfake.Google},
+		{wire.GCPSERVICEACCOUNT, identityfake.GCP},
 	} {
 		f.entra.Reset()
 		f.host.Reset()

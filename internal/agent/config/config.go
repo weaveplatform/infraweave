@@ -111,7 +111,7 @@ type Cloud struct {
 }
 
 // The sources of the launcher's own AWS identity that CloudAWS.Identity
-// names: the SDK's default chain, also what empty means, the Google
+// names: the SDK's default chain, also what empty means, the Google Cloud
 // service account of the launcher's Google Cloud host, and the managed
 // identity of its Azure host.
 const (

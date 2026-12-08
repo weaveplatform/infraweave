@@ -36,7 +36,7 @@ func (e *entraSteps) registerWorkerIdentity(sc *godog.ScenarioContext) {
 // platformOf is the fake's platform of the identity the scenario names.
 func platformOf(kind string) string {
 	if kind == "Google service account" {
-		return identityfake.Google
+		return identityfake.GCP
 	}
 	return identityfake.Azure
 }
@@ -56,7 +56,7 @@ func (entraCA) Stop() {}
 // identity endpoint answering tokens of the object ID oid and a Compute
 // Engine metadata server answering ID tokens of the unique ID uid, each
 // under its own issuer, which the scenario keeps as identity.azure and
-// identity.google. The launchers and worker controllers the scenario
+// identity.gcp. The launchers and worker controllers the scenario
 // starts from now on reach both, and Entra ID over TLS, trusting its
 // certificate through launcher.ca_file; the servers' Azure credentials
 // are blanked in their environment so azidentity selects the managed
@@ -77,7 +77,7 @@ func (e *entraSteps) workerIdentity(oid, uid string) error {
 	}
 	e.w.Fakes = append(e.w.Fakes, entraCA{ca: e.srv.CA})
 	e.w.IDs["identity.azure"] = e.identity.Issuer(identityfake.Azure)
-	e.w.IDs["identity.google"] = e.identity.Issuer(identityfake.Google)
+	e.w.IDs["identity.gcp"] = e.identity.Issuer(identityfake.GCP)
 	for k, v := range map[string]string{
 		"IDENTITY_ENDPOINT": e.identitySrv.URL + "/azure/msi/token", "IDENTITY_HEADER": identityHeader,
 		"GCE_METADATA_HOST": u.Host, "AZURE_AUTHORITY_HOST": e.srv.URL,

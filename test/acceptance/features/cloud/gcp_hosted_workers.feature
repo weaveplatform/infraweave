@@ -11,7 +11,7 @@ Feature: Workers hosted on Google Cloud sign in to AWS and Azure as their servic
   fails the run in preparation, naming the integration and the
   launcher's role, never a token. The launchers run as the service
   account 112233445566778899000 on a fake Google Cloud whose issuer the
-  scenario keeps as identity.google, with no managed identity endpoint;
+  scenario keeps as identity.gcp, with no managed identity endpoint;
   AWS STS takes that issuer as Google's, and their own role is in the
   account 333333333333. The hooks exchange the token at the fake Entra
   ID as the azurerm provider does. The accountAdmin key is space-admin on the
@@ -35,7 +35,7 @@ Feature: Workers hosted on Google Cloud sign in to AWS and Azure as their servic
     And the head of "main" of "infra" is kept as "seed"
     And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
     And the answer's id names "pool"
-    And token "h" sends "PATCH /api/v1/worker-pools/{pool}" with '{"identity":{"provider":"GCP_SERVICE_ACCOUNT","issuer":"{identity.google}","subject":"112233445566778899000"}}' through B
+    And token "h" sends "PATCH /api/v1/worker-pools/{pool}" with '{"identity":{"provider":"GCP_SERVICE_ACCOUNT","issuer":"{identity.gcp}","subject":"112233445566778899000"}}' through B
     And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"opentofu":{}},"afterPlan":["sh /mnt/workspace/azure-exchange.sh"],"afterApply":["sh /mnt/workspace/azure-exchange.sh"]},"manageState":true}' through B
     And token "h" creates the context "Azure" in the space "legacy", attached to the stack "infra", through A, mounting the fixtures "azure/azure-exchange.sh" and setting:
@@ -52,7 +52,7 @@ Feature: Workers hosted on Google Cloud sign in to AWS and Azure as their servic
   @op:workerPoolPatch @op:awsIntegrationCreate @op:awsIntegrationAttach @op:azureIntegrationCreate @op:azureIntegrationAttach @op:runTrigger @op:runConfirm @op:runLogs @case:success
   Scenario: A tracked run plans and applies with an AWS role and an Entra token the launcher's Google service account obtains
     Given the application of the Azure integration "azure" trusts the worker identities:
-      | {identity.google} | 112233445566778899000 |
+      | {identity.gcp} | 112233445566778899000 |
     When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through A
     And the answer's id names "run"
     And token "h" eventually reads the run "run" in the state "UNCONFIRMED" through B

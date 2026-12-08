@@ -16,14 +16,14 @@ if ! answer=$(curl -sS --fail-with-body "$(jq -r .token_url "$config")" \
   --data-urlencode requested_token_type=urn:ietf:params:oauth:token-type:access_token \
   --data-urlencode "subject_token_type=$(jq -r .subject_token_type "$config")" \
   --data-urlencode "subject_token=$token"); then
-  echo "google sts: refused: $answer"
+  echo "gcp sts: refused: $answer"
   exit 1
 fi
 federated=$(printf %s "$answer" | jq -r .access_token)
 if ! answer=$(curl -sS --fail-with-body "$(jq -r .service_account_impersonation_url "$config")" \
   -H "Authorization: Bearer $federated" -H "Content-Type: application/json" \
   -d '{"scope":["https://www.googleapis.com/auth/cloud-platform"],"lifetime":"3600s"}'); then
-  echo "google iam: refused: $answer"
+  echo "gcp iam: refused: $answer"
   exit 1
 fi
-echo "google: impersonated the service account until $(printf %s "$answer" | jq -r .expireTime)"
+echo "gcp: impersonated the service account until $(printf %s "$answer" | jq -r .expireTime)"

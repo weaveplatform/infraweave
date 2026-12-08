@@ -17,7 +17,7 @@ Feature: Runs sign in to Azure with the identity their worker holds
   the pool and the integration. The launchers hold the managed identity
   aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee and the service account
   112233445566778899000, on a fake platform whose issuers the scenario
-  keeps as identity.azure and identity.google. The hooks exchange the
+  keeps as identity.azure and identity.gcp. The hooks exchange the
   token at the fake Entra ID as the azurerm provider does. The accountAdmin key
   is space-admin on the account's top space; stacks live in legacy, keep
   their state in infraweave and run on the pool, whose launcher is real.
@@ -69,11 +69,11 @@ Feature: Runs sign in to Azure with the identity their worker holds
     And token "h" reads the run "run"'s APPLYING log through A, which holds "entra: issued a Bearer token" and not "entra: refused"
     And Entra ID issued the application of the Azure integration "deploy" tokens for the launchers' Azure managed identity
     And the launchers' Google service account answered 0 tokens
-    Given token "h" sends "PATCH /api/v1/worker-pools/{pool}" with '{"identity":{"provider":"GCP_SERVICE_ACCOUNT","issuer":"{identity.google}","subject":"112233445566778899000"}}' through B
+    Given token "h" sends "PATCH /api/v1/worker-pools/{pool}" with '{"identity":{"provider":"GCP_SERVICE_ACCOUNT","issuer":"{identity.gcp}","subject":"112233445566778899000"}}' through B
     When token "h" sends "PUT /api/v1/azure-integration-attachments/{att}" with '{"read":true,"write":false}' through A
     Then it answers 200
     And the application of the Azure integration "deploy" trusts the worker identities:
-      | {identity.google} | 112233445566778899000 |
+      | {identity.gcp} | 112233445566778899000 |
     When token "h" sends "POST /api/v1/stacks/infra/proposed-runs" with '{"commitSha":"{seed}"}' through B
     And the answer's id names "proposed"
     Then token "h" eventually reads the run "proposed" in the state "FINISHED" through A
