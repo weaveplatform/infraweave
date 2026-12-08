@@ -198,3 +198,19 @@ func TestUnitBitbucketCloudAdoptsTheRepositoriesTheStateLacks(t *testing.T) {
 		t.Errorf("an Adopt the API refuses = %v", err)
 	}
 }
+
+// Bitbucket Cloud can answer 404 to the GET of a repository the workspace
+// lists, so Adopt returns the key of one the GET misses and the listing
+// names.
+func TestUnitBitbucketCloudAdoptsARepositoryTheGetMissesAndTheListingNames(t *testing.T) {
+	f := newFake()
+	server := httptest.NewServer(f)
+	t.Cleanup(server.Close)
+	names := vcsplatform.Names("1-run")
+	f.Create(names[1])
+	f.unseen = true
+	got, err := bitbucketcloud.Provider{API: server.URL}.Adopt(t.Context(), host(t, server.Client()), "1-run", nil)
+	if err != nil || !slices.Equal(got, []string{"other"}) {
+		t.Errorf("a repository the GET misses and the listing names = %v, %v", got, err)
+	}
+}
