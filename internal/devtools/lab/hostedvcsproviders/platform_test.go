@@ -4,12 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/go-chi/chi/v5"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
@@ -19,6 +23,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
+	"github.com/weaveplatform/infraweave/internal/platform/private"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
@@ -512,5 +517,81 @@ func TestUnitAnAdoptersRetryImportsTheRepositoryItsCreateLost(t *testing.T) {
 	r.cmds.Fail["terraform state"] = 1
 	if _, err := r.suite(t); err == nil || !strings.Contains(err.Error(), "the repositories of hosted") {
 		t.Errorf("a state that cannot be listed = %v", err)
+	}
+}
+
+func TestUnitAVCSRunKeepsTheTunnelsLogAndMetricsOfAFailedPhaseOnly(t *testing.T) {
+	router := chi.NewRouter()
+	router.Get("/metrics", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("go_goroutines 3\ncloudflared_tunnel_total_requests 1\n"))
+	})
+	srv := httptest.NewServer(router)
+	defer srv.Close()
+	pv := newProvider()
+	r := newRun(t, pv, pv.store)
+	r.cmds.Fail["go test"] = 1
+	tunnelDir := filepath.Join(r.o.Directory, hostedvcsproviders.ProviderDirectory, hostedvcsproviders.TunnelDirectory)
+	r.phase = func(name string) (journal.Result, error) {
+		if name != "webhooks" {
+			return journal.Result{Passed: true}, nil
+		}
+		// The fake tunnel opens no session, so the phase leaves what a
+		// running cloudflared would.
+		session := map[string]string{
+			"session.json":    `{"id":"i"}`,
+			"cloudflared.log": "INF Unregistered tunnel connection connIndex=0 hosted-token\n",
+			"metrics.json":    `{"id":"i","address":"` + strings.TrimPrefix(srv.URL, "http://") + `"}`,
+		}
+		for file, text := range session {
+			if err := os.WriteFile(filepath.Join(tunnelDir, file), []byte(text), 0o600); err != nil {
+				return journal.Result{}, err
+			}
+			// The tunnel reads only files its owner alone can read, Windows included.
+			if err := private.Restrict(filepath.Join(tunnelDir, file)); err != nil {
+				return journal.Result{}, err
+			}
+		}
+		return journal.Result{Passed: false}, nil
+	}
+	if _, err := r.suite(t); !errors.Is(err, acceptancerun.ErrFailed) {
+		t.Fatalf("err=%v", err)
+	}
+	read := func(phase, name string) (string, error) {
+		raw, err := os.ReadFile(filepath.Join(r.o.Directory, phase, evidence.Directory, name)) //nolint:forbidigo // the evidence the run just wrote
+		return string(raw), err
+	}
+	log, err := read("webhooks", hostedvcsproviders.TunnelLog)
+	if err != nil || !strings.Contains(log, "Unregistered tunnel connection") || strings.Contains(log, "hosted-token") {
+		t.Fatalf("log=%q err=%v", log, err)
+	}
+	metrics, err := read("webhooks", hostedvcsproviders.TunnelMetrics)
+	if err != nil || !strings.Contains(metrics, "cloudflared_tunnel_total_requests 1") {
+		t.Fatalf("metrics=%q err=%v", metrics, err)
+	}
+	if _, err := read("feedback", hostedvcsproviders.TunnelLog); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("a phase that passed keeps the tunnel's log")
+	}
+}
+
+func TestUnitAVCSRunRecordsAMetricsScrapeThatFailed(t *testing.T) {
+	pv := newProvider()
+	r := newRun(t, pv, pv.store)
+	r.cmds.Fail["go test"] = 1
+	tunnelDir := filepath.Join(r.o.Directory, hostedvcsproviders.ProviderDirectory, hostedvcsproviders.TunnelDirectory)
+	r.phase = func(name string) (journal.Result, error) {
+		if name == "webhooks" {
+			if err := os.WriteFile(filepath.Join(tunnelDir, "session.json"), []byte(`{"id":"i"}`), 0o600); err != nil {
+				return journal.Result{}, err
+			}
+			return journal.Result{}, errors.New("no run")
+		}
+		return journal.Result{Passed: true}, nil
+	}
+	if _, err := r.suite(t); !errors.Is(err, acceptancerun.ErrFailed) {
+		t.Fatalf("err=%v", err)
+	}
+	raw, err := os.ReadFile(filepath.Join(r.o.Directory, "webhooks", evidence.Directory, hostedvcsproviders.TunnelMetrics)) //nolint:forbidigo // the evidence the run just wrote
+	if err != nil || !strings.Contains(string(raw), "no metrics scrape") {
+		t.Fatalf("metrics=%q err=%v", raw, err)
 	}
 }

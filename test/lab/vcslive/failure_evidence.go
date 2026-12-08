@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -15,8 +16,11 @@ import (
 
 // The files WriteFailureEvidence leaves beside a failed scenario's evidence.
 const (
-	DeliveriesFile     = "listener-deliveries.json"
-	HookEventsFile     = "gitlab-hook-events.json"
+	DeliveriesFile = "listener-deliveries.json"
+	HookEventsFile = "gitlab-hook-events.json"
+	// BitbucketHooksFile holds each Bitbucket Cloud hook's URL, state and
+	// events, and says why no request history accompanies them.
+	BitbucketHooksFile = "bitbucket-hook-requests.json"
 	SidekiqMetricsFile = "sidekiq-metrics.json"
 )
 
@@ -43,7 +47,8 @@ var eventKeys = []string{
 // WriteFailureEvidence writes what a failed scenario's reader needs to tell a
 // hook GitLab sent late or never from one the listener refused, into dir: the
 // listener's deliveries and, for GitLab, the repository hooks' recent events
-// and Sidekiq's queue metrics. Each secret is replaced wherever it appears.
+// and Sidekiq's queue metrics, and, for Bitbucket Cloud, the repository hooks'
+// state. Each secret is replaced wherever it appears.
 // Either of in and n may be nil. Sidekiq's metrics need an administrator's
 // token, so they are read with administrator when it is set and with n's token
 // otherwise. The files that can be written are written even when another
@@ -98,6 +103,10 @@ func WriteFailureEvidence(ctx context.Context, dir string, in *Ingress, n *Nativ
 		sidekiq, sidekiqErr := admin.GitLabSidekiqMetrics(ctx)
 		write(SidekiqMetricsFile, sidekiq, sidekiqErr)
 	}
+	if n != nil && n.Provider == "bitbucket-cloud" {
+		hooks, hookErr := n.BitbucketHooks(ctx)
+		write(BitbucketHooksFile, hooks, hookErr)
+	}
 	return err
 }
 
@@ -141,4 +150,58 @@ func (n *Native) GitLabSidekiqMetrics(ctx context.Context) (map[string]any, erro
 		return nil, fmt.Errorf("%w: read Sidekiq metrics", err)
 	}
 	return metrics, nil
+}
+
+// BitbucketHookHistoryAbsent is why BitbucketHooksFile holds no request
+// history: Bitbucket Cloud's REST API (version 2.0) has no endpoint for a
+// hook's requests, which only the repository's "View requests" page shows
+// once the hook's history is enabled. A reader tells a delivery Bitbucket
+// never sent from one the tunnel lost with the listener's deliveries and the
+// tunnel's log and metrics.
+const BitbucketHookHistoryAbsent = "Bitbucket Cloud's REST API serves no hook request history; " +
+	"read it on the repository's webhooks page, under View requests"
+
+// BitbucketHook is one repository hook as Bitbucket Cloud reports it. A hook
+// that cannot be read leaves Error and what the listing gave, so one hook's
+// failure does not hide the others.
+type BitbucketHook struct {
+	UUID   string   `json:"uuid"`
+	URL    string   `json:"url"`
+	Active bool     `json:"active"`
+	Events []string `json:"events"`
+	Error  string   `json:"error,omitempty"`
+}
+
+// BitbucketHooksReport is BitbucketHooksFile's content.
+type BitbucketHooksReport struct {
+	RequestHistory string          `json:"requestHistory"`
+	Hooks          []BitbucketHook `json:"hooks"`
+}
+
+// BitbucketHooks reads the repository's hooks, each by its own request so
+// that a hook that fails to read is recorded beside the ones that do.
+func (n *Native) BitbucketHooks(ctx context.Context) (*BitbucketHooksReport, error) {
+	var listing struct {
+		Values []BitbucketHook `json:"values"`
+	}
+	base := n.repoPath() + "/hooks"
+	if err := n.send(ctx, http.MethodGet, base+"?pagelen=100", nil, &listing); err != nil {
+		return nil, fmt.Errorf("%w: list Bitbucket Cloud hooks", err)
+	}
+	report := &BitbucketHooksReport{RequestHistory: BitbucketHookHistoryAbsent, Hooks: make([]BitbucketHook, 0, len(listing.Values))}
+	for _, listed := range listing.Values {
+		hook := BitbucketHook{}
+		if err := n.send(ctx, http.MethodGet, base+"/"+url.PathEscape(listed.UUID), nil, &hook); err != nil {
+			hook = listed
+			hook.Error = err.Error()
+		}
+		if hook.UUID == "" {
+			hook.UUID = listed.UUID
+		}
+		if hook.Events == nil {
+			hook.Events = []string{}
+		}
+		report.Hooks = append(report.Hooks, hook)
+	}
+	return report, nil
 }

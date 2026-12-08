@@ -202,7 +202,7 @@ func URL(ctx context.Context, directory string, wait time.Duration) (string, err
 
 // sessionFiles are the files of a session in its directory, its result
 // last, so that a Reset cut short still leaves an ended session.
-var sessionFiles = []string{"session.json", "ready.json", "stop.json", "cloudflared-config.yml", "result.json"}
+var sessionFiles = []string{"session.json", "ready.json", "stop.json", "cloudflared-config.yml", LogFile, MetricsFile, "result.json"}
 
 // Reset removes the files of the session in directory once it has ended,
 // so that a new session can run there. A session without a result, which

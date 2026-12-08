@@ -20,6 +20,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
@@ -489,8 +490,28 @@ func (p *Provisioner) phase(ctx context.Context, l acceptancerun.Lab, o acceptan
 	phase.Census = res.Census
 	if err != nil {
 		phase.Error = p.redact(err.Error())
-		return phase
+	} else {
+		phase.Passed = res.Passed
 	}
-	phase.Passed = res.Passed
+	// Only a run delivered through a quick tunnel has a session to read.
+	tunnelDir := filepath.Join(r.Directory, ProviderDirectory, TunnelDirectory)
+	if _, statErr := os.Stat(filepath.Join(tunnelDir, "session.json")); !phase.Passed && statErr == nil {
+		p.keepTunnelEvidence(ctx, dir, tunnelDir)
+	}
 	return phase
+}
+
+// keepTunnelEvidence copies the quick tunnel's log and one scrape of its
+// metrics, read while the tunnel still runs, into the failed phase's
+// evidence. Each is kept on its own: a scrape that fails is recorded in its
+// file, since the log alone still serves and a missing file would hide why.
+func (p *Provisioner) keepTunnelEvidence(ctx context.Context, phaseDir, tunnelDir string) {
+	if log, err := tunnel.ReadLog(tunnelDir); err == nil {
+		_ = evidence.Publish(phaseDir, TunnelLog, p.redact(log), nil)
+	}
+	scrape, err := tunnel.ScrapeMetrics(ctx, tunnelDir)
+	if err != nil {
+		scrape = "no metrics scrape: " + err.Error() + "\n"
+	}
+	_ = evidence.Publish(phaseDir, TunnelMetrics, p.redact(scrape), nil)
 }
