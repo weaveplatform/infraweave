@@ -8,8 +8,8 @@ import (
 )
 
 // Failure is a Terraform command that exited with an error: its summary is
-// Terraform's first error with its last line of detail, and its excerpt
-// the log around that error, both redacted.
+// Terraform's first error with the first sentence of its detail, and its
+// excerpt the log around that error, both redacted.
 type Failure struct {
 	Verb, Where, Stage string
 	Summary            string
@@ -31,22 +31,25 @@ func (f *Failure) Unwrap() error { return ErrFailed }
 // error, such as "  18:   provisioner \"local-exec\" {".
 var sourceLine = regexp.MustCompile(`^\s*\d+:`)
 
-// The lines ReadFailure keeps: the detail it reads after the first error,
-// the excerpt's lines before and from it, and the tail of a log without
-// an error.
+// The lines and characters ReadFailure keeps: detailLines after the first
+// error are searched for the detail's first paragraph, of which the summary
+// keeps maxSummaryDetail characters; the excerpt holds beforeError lines
+// before the error and fromError from it, and a log without an error keeps
+// its last tailNoErrors lines.
 const (
-	detailLines  = 30
-	beforeError  = 10
-	fromError    = 40
-	tailNoErrors = 40
+	detailLines      = 30
+	maxSummaryDetail = 200
+	beforeError      = 10
+	fromError        = 40
+	tailNoErrors     = 40
 )
 
 // ReadFailure returns the summary and excerpt of the failed command whose
 // output the log at path holds from offset start. The summary is the
-// first "Error: " line's text, with the last line of its detail in
-// parentheses, where the detail leaves out where the error is and the
-// quoted source; the excerpt is the ten lines before that error and forty
-// from it. A log without an error has no summary and its last forty lines
+// first "Error: " line's text, with the first sentence of its detail in
+// parentheses, cut at 200 characters, where the detail is its first paragraph
+// without where the error is and the quoted source; the excerpt is the ten
+// lines before that error and forty from it. A log without an error has no summary and its last forty lines
 // as the excerpt; one that cannot be read has neither.
 func ReadFailure(path string, start int64) (string, []string) {
 	f, err := os.Open(path) //nolint:gosec // the stage's own log
@@ -72,17 +75,9 @@ func ReadFailure(path string, start int64) (string, []string) {
 	if first < 0 {
 		return "", lines[max(0, len(lines)-tailNoErrors):]
 	}
-	var detail []string
-	for _, l := range lines[first+1 : min(len(lines), first+detailLines)] {
-		if strings.TrimSpace(l) == "" || strings.HasPrefix(l, "  with ") || strings.HasPrefix(l, "  on ") ||
-			sourceLine.MatchString(l) {
-			continue
-		}
-		detail = append(detail, strings.TrimSpace(l))
-	}
 	summary := strings.TrimPrefix(lines[first], "Error: ")
-	if len(detail) > 0 {
-		summary += " (" + detail[len(detail)-1] + ")"
+	if sentence := firstSentence(lines[first+1 : min(len(lines), first+detailLines)]); sentence != "" {
+		summary += " (" + sentence + ")"
 	}
 	return summary, lines[max(0, first-beforeError):min(len(lines), first+fromError)]
 }
@@ -98,4 +93,33 @@ func splitLines(text string) []string {
 		lines[i] = strings.TrimSuffix(l, "\r")
 	}
 	return lines
+}
+
+// firstSentence joins the first paragraph of an error's detail, without the
+// lines that say where the error is and the source it quotes, and cuts it
+// at the end of its first sentence or at maxSummaryDetail characters. A
+// paragraph ends at the first blank line after some text, so the detail's
+// closing boilerplate never reaches the summary.
+func firstSentence(detail []string) string {
+	var words []string
+	for _, l := range detail {
+		if strings.TrimSpace(l) == "" {
+			if len(words) > 0 {
+				break
+			}
+			continue
+		}
+		if strings.HasPrefix(l, "  with ") || strings.HasPrefix(l, "  on ") || sourceLine.MatchString(l) {
+			continue
+		}
+		words = append(words, strings.TrimSpace(l))
+	}
+	text := strings.Join(words, " ")
+	if i := strings.Index(text, ". "); i >= 0 {
+		text = text[:i+1]
+	}
+	if r := []rune(text); len(r) > maxSummaryDetail {
+		text = string(r[:maxSummaryDetail])
+	}
+	return text
 }
