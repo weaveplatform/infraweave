@@ -34,9 +34,9 @@ Feature: A private worker pool declares the platform identity of its workers
     When token "h" sends "PATCH /api/v1/worker-pools/{pool}" with '{"description":"Azure workers"}' through A
     Then it answers 200
     And the answer's identity is '{"provider":"AZURE_MANAGED_IDENTITY","issuer":"https://login.microsoftonline.com/11111111-2222-3333-4444-555555555555/v2.0","subject":"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"}'
-    When token "h" sends "PUT /api/v1/worker-pools/{pool}" with '{"name":"Azure","space":"legacy","identity":{"provider":"GOOGLE_SERVICE_ACCOUNT","issuer":"https://accounts.google.com","subject":"112233445566778899000"}}' through B
+    When token "h" sends "PUT /api/v1/worker-pools/{pool}" with '{"name":"Azure","space":"legacy","identity":{"provider":"GCP_SERVICE_ACCOUNT","issuer":"https://accounts.google.com","subject":"112233445566778899000"}}' through B
     Then it answers 200
-    And the answer's identity is '{"provider":"GOOGLE_SERVICE_ACCOUNT","issuer":"https://accounts.google.com","subject":"112233445566778899000"}'
+    And the answer's identity is '{"provider":"GCP_SERVICE_ACCOUNT","issuer":"https://accounts.google.com","subject":"112233445566778899000"}'
     When token "h" sends "GET /api/v1/worker-pools" through A
     Then the answer lists the worker pools "{pool}"
     When token "h" sends "PATCH /api/v1/worker-pools/{pool}" with '{"identity":null}' through B
@@ -54,13 +54,13 @@ Feature: A private worker pool declares the platform identity of its workers
     Given token "h" sends "POST /api/v1/worker-pools" with '{"name":"Open","space":"legacy","certificateSigningRequest":"{csr}"}' through A
     And the answer's id names "open"
     And the noRole key is space-reader on the space "legacy"
-    When token "m" sends "POST /api/v1/worker-pools" with '{"name":"Mine","space":"legacy","certificateSigningRequest":"{csr}","identity":{"provider":"GOOGLE_SERVICE_ACCOUNT","issuer":"https://accounts.google.com","subject":"1"}}' through B
+    When token "m" sends "POST /api/v1/worker-pools" with '{"name":"Mine","space":"legacy","certificateSigningRequest":"{csr}","identity":{"provider":"GCP_SERVICE_ACCOUNT","issuer":"https://accounts.google.com","subject":"1"}}' through B
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"WORKER_POOL_CREATE"'
-    When token "m" sends "PUT /api/v1/worker-pools/{open}" with '{"name":"Open","space":"legacy","identity":{"provider":"GOOGLE_SERVICE_ACCOUNT","issuer":"https://accounts.google.com","subject":"1"}}' through A
+    When token "m" sends "PUT /api/v1/worker-pools/{open}" with '{"name":"Open","space":"legacy","identity":{"provider":"GCP_SERVICE_ACCOUNT","issuer":"https://accounts.google.com","subject":"1"}}' through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"WORKER_POOL_UPDATE"'
-    When token "m" sends "PATCH /api/v1/worker-pools/{open}" with '{"identity":{"provider":"GOOGLE_SERVICE_ACCOUNT","issuer":"https://accounts.google.com","subject":"1"}}' through B
+    When token "m" sends "PATCH /api/v1/worker-pools/{open}" with '{"identity":{"provider":"GCP_SERVICE_ACCOUNT","issuer":"https://accounts.google.com","subject":"1"}}' through B
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"WORKER_POOL_UPDATE"'
     When token "h" sends "GET /api/v1/worker-pools/{open}" through A
@@ -71,16 +71,19 @@ Feature: A private worker pool declares the platform identity of its workers
     When token "h" sends "POST /api/v1/worker-pools" with '{"name":"Azure","certificateSigningRequest":"{csr}","identity":{"provider":"AWS_ROLE","issuer":"https://sts.amazonaws.com","subject":"x"}}' through A
     Then it answers a 400 problem "invalid-request"
     And the problem refuses the field "/identity/provider" as "enum"
+    When token "h" sends "POST /api/v1/worker-pools" with '{"name":"Azure","certificateSigningRequest":"{csr}","identity":{"provider":"GOOGLE_SERVICE_ACCOUNT","issuer":"https://accounts.google.com","subject":"112233445566778899000"}}' through B
+    Then it answers a 400 problem "invalid-request"
+    And the problem refuses the field "/identity/provider" as "enum"
     When token "h" sends "POST /api/v1/worker-pools" with '{"name":"Azure","certificateSigningRequest":"{csr}","identity":{"provider":"AZURE_MANAGED_IDENTITY","issuer":"login.microsoftonline.com","subject":"not-a-guid"}}' through B
     Then it answers a 422 problem "validation-failed"
     And the problem refuses the field "/identity/issuer" as "format"
     And the problem refuses the field "/identity/subject" as "format"
     Given token "h" sends "POST /api/v1/worker-pools" with '{"name":"Google","certificateSigningRequest":"{csr}"}' through A
     And the answer's id names "pool"
-    When token "h" sends "PUT /api/v1/worker-pools/{pool}" with '{"name":"Google","identity":{"provider":"GOOGLE_SERVICE_ACCOUNT","issuer":"https://accounts.google.com","subject":"sa@project.iam.gserviceaccount.com"}}' through B
+    When token "h" sends "PUT /api/v1/worker-pools/{pool}" with '{"name":"Google","identity":{"provider":"GCP_SERVICE_ACCOUNT","issuer":"https://accounts.google.com","subject":"sa@project.iam.gserviceaccount.com"}}' through B
     Then it answers a 422 problem "validation-failed"
     And the problem refuses the field "/identity/subject" as "format"
-    When token "h" sends "PATCH /api/v1/worker-pools/{pool}" with '{"identity":{"provider":"GOOGLE_SERVICE_ACCOUNT","issuer":"https://accounts.google.com"}}' through A
+    When token "h" sends "PATCH /api/v1/worker-pools/{pool}" with '{"identity":{"provider":"GCP_SERVICE_ACCOUNT","issuer":"https://accounts.google.com"}}' through A
     Then it answers a 422 problem "validation-failed"
     And the problem refuses the field "/identity/subject" as "format"
     When token "h" sends "PATCH /api/v1/worker-pools/{pool}" with '{"identity":{"provider":"AWS_IAM_ROLE","issuer":"https://0f1e2d3c.tokens.sts.global.api.aws","subject":"arn:aws:sts::444444444444:assumed-role/workers/session"}}' through B

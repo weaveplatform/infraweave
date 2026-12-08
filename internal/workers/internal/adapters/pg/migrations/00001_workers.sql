@@ -54,7 +54,7 @@ CREATE TABLE worker_pools (
     preparing_timeout_seconds integer     CHECK (preparing_timeout_seconds > 0),
     drift_detection_run_limit integer,
     identity_provider         text
-        CHECK (identity_provider IN ('AZURE_MANAGED_IDENTITY', 'GOOGLE_SERVICE_ACCOUNT', 'AWS_IAM_ROLE')),
+        CHECK (identity_provider IN ('AZURE_MANAGED_IDENTITY', 'GCP_SERVICE_ACCOUNT', 'AWS_IAM_ROLE')),
     identity_issuer           text,
     identity_subject          text,
     certificate               bytea       NOT NULL,

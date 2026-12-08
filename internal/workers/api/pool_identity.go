@@ -9,15 +9,15 @@ import (
 // IdentityProvider is where a private pool's workers obtain their own
 // platform identity's token: IdentityAzureManaged from the managed
 // identity of their Azure host, or its AKS workload identity,
-// IdentityGoogleServiceAccount an ID token of their Google Cloud host's
+// IdentityGCPServiceAccount an ID token of their Google Cloud host's
 // service account from its metadata server, and IdentityAWSRole a token
 // of their AWS host's IAM role from sts:GetWebIdentityToken.
 type IdentityProvider string
 
 const (
-	IdentityAzureManaged         IdentityProvider = "AZURE_MANAGED_IDENTITY"
-	IdentityGoogleServiceAccount IdentityProvider = "GOOGLE_SERVICE_ACCOUNT"
-	IdentityAWSRole              IdentityProvider = "AWS_IAM_ROLE"
+	IdentityAzureManaged      IdentityProvider = "AZURE_MANAGED_IDENTITY"
+	IdentityGCPServiceAccount IdentityProvider = "GCP_SERVICE_ACCOUNT"
+	IdentityAWSRole           IdentityProvider = "AWS_IAM_ROLE"
 )
 
 // WorkerIdentity is the platform identity a private pool declares its

@@ -260,7 +260,7 @@ no static cloud credential at all.
 `default` keeps each SDK's own chain. Both settings are strict: `gcp`
 needs `role_arn` for AWS, and `role_arn` without `gcp` is refused. A
 `WORKER_IDENTITY` Azure integration needs no launcher setting: its
-application trusts the pool's declared `GOOGLE_SERVICE_ACCOUNT`.
+application trusts the pool's declared `GCP_SERVICE_ACCOUNT`.
 
 Use one service account per process role, the server's and the
 launchers', so each AWS role and federated credential admits exactly one.

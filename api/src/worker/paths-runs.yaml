@@ -475,11 +475,11 @@ components:
           description: The application ID of the integration's Entra application.
         identityProvider:
           type: string
-          enum: [AZURE_MANAGED_IDENTITY, GOOGLE_SERVICE_ACCOUNT, AWS_IAM_ROLE]
+          enum: [AZURE_MANAGED_IDENTITY, GCP_SERVICE_ACCOUNT, AWS_IAM_ROLE]
           description: >-
             Where the worker obtains its identity's token, as its pool
             declares: AZURE_MANAGED_IDENTITY from the Azure host's managed
-            identity, or its AKS workload identity; GOOGLE_SERVICE_ACCOUNT
+            identity, or its AKS workload identity; GCP_SERVICE_ACCOUNT
             an ID token of the Google Cloud host's service account;
             AWS_IAM_ROLE a token of the AWS host's IAM role from
             sts:GetWebIdentityToken.

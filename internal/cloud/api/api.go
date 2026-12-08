@@ -75,9 +75,9 @@ type Assumption struct {
 type IdentityProvider string
 
 const (
-	IdentityAzureManaged         IdentityProvider = "AZURE_MANAGED_IDENTITY"
-	IdentityGoogleServiceAccount IdentityProvider = "GOOGLE_SERVICE_ACCOUNT"
-	IdentityAWSRole              IdentityProvider = "AWS_IAM_ROLE"
+	IdentityAzureManaged      IdentityProvider = "AZURE_MANAGED_IDENTITY"
+	IdentityGCPServiceAccount IdentityProvider = "GCP_SERVICE_ACCOUNT"
+	IdentityAWSRole           IdentityProvider = "AWS_IAM_ROLE"
 )
 
 // AzureExchange is the Entra token exchange a private worker makes for a

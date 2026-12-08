@@ -69,7 +69,7 @@ Feature: Runs sign in to Azure with the identity their worker holds
     And token "h" reads the run "run"'s APPLYING log through A, which holds "entra: issued a Bearer token" and not "entra: refused"
     And Entra ID issued the application of the Azure integration "deploy" tokens for the launchers' Azure managed identity
     And the launchers' Google service account answered 0 tokens
-    Given token "h" sends "PATCH /api/v1/worker-pools/{pool}" with '{"identity":{"provider":"GOOGLE_SERVICE_ACCOUNT","issuer":"{identity.google}","subject":"112233445566778899000"}}' through B
+    Given token "h" sends "PATCH /api/v1/worker-pools/{pool}" with '{"identity":{"provider":"GCP_SERVICE_ACCOUNT","issuer":"{identity.google}","subject":"112233445566778899000"}}' through B
     When token "h" sends "PUT /api/v1/azure-integration-attachments/{att}" with '{"read":true,"write":false}' through A
     Then it answers 200
     And the application of the Azure integration "deploy" trusts the worker identities:

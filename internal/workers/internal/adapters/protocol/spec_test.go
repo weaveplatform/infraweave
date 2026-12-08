@@ -114,7 +114,7 @@ func TestUnitProtocolRunSpec(t *testing.T) {
 			},
 			AzureExchange: &workersapi.AzureExchange{
 				Integration: integration, IntegrationName: "Azure", TenantID: "9a9b9c9d-0000-1111-2222-333344445555",
-				ClientID: "5a5b5c5d-6666-7777-8888-999900001111", Provider: workersapi.IdentityGoogleServiceAccount,
+				ClientID: "5a5b5c5d-6666-7777-8888-999900001111", Provider: workersapi.IdentityGCPServiceAccount,
 			},
 		},
 	}})
@@ -211,7 +211,7 @@ func TestUnitProtocolRunSpec(t *testing.T) {
 		"azureExchange": map[string]any{
 			"integrationId": integration.String(), "integration": "Azure",
 			"tenantId": "9a9b9c9d-0000-1111-2222-333344445555", "clientId": "5a5b5c5d-6666-7777-8888-999900001111",
-			"identityProvider": "GOOGLE_SERVICE_ACCOUNT",
+			"identityProvider": "GCP_SERVICE_ACCOUNT",
 		},
 	}
 	if !reflect.DeepEqual(body, want) {

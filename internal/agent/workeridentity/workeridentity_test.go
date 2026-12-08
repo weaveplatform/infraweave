@@ -165,7 +165,7 @@ func TestUnitAzureWorkloadIdentity(t *testing.T) {
 
 func TestUnitGoogleServiceAccount(t *testing.T) {
 	f := platform(t)
-	tok, err := New(nil).Token(t.Context(), GoogleServiceAccount, audience)
+	tok, err := New(nil).Token(t.Context(), GCPServiceAccount, audience)
 	if err != nil {
 		t.Fatalf("Token = %v", err)
 	}
@@ -192,13 +192,13 @@ func (s stub) Token(context.Context, string) (string, error) { return s.tok, s.e
 
 func TestUnitSources(t *testing.T) {
 	boom := errors.New("boom")
-	s := Sources{AzureManaged: stub{tok: ""}, GoogleServiceAccount: stub{err: boom}}
+	s := Sources{AzureManaged: stub{tok: ""}, GCPServiceAccount: stub{err: boom}}
 	for _, c := range []struct {
 		p    Provider
 		want error
 	}{
 		{AzureManaged, ErrEmpty},
-		{GoogleServiceAccount, boom},
+		{GCPServiceAccount, boom},
 		{"AWS_ROLE", ErrProvider},
 	} {
 		if _, err := s.Token(t.Context(), c.p, audience); !errors.Is(err, c.want) {
